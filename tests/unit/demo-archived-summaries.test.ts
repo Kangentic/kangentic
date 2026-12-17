@@ -113,7 +113,7 @@ describe('demo archived task summaries', () => {
  * An archived task's window shows the completed task view, whose report the mock derives from the
  * task's summary (`buildTaskReport`) and the seed completes with what the recorded run adds: its
  * agent, effort and permission mode. The mock is evaluated here as the browser evaluates it, so the
- * Runs table, the header strip and the Models card are held to the same run the Completed Tasks
+ * Runs table, the header strip and the Agents card are held to the same run the Completed Tasks
  * row is.
  */
 describe('demo archived task reports', () => {
@@ -126,10 +126,11 @@ describe('demo archived task reports', () => {
       conversations: Array<{
         runs: Array<{ agent: string; effort: string | null; permissionMode: string | null; costUsd: number; runtimeMs: number; toolCallCount: number; model: string | null }>;
       }>;
-      modelFallback: Array<{ model: string; inputWithCacheTokens: number; outputTokens: number }>;
+      agents: Array<{ kind: string; model: string | null; inputTokens: number | null; outputTokens: number | null; cacheReadTokens: number | null; toolCallCount: number; costUsd: number | null }>;
+      agentTokenSource: string;
       totals: {
         runs: { runCount: number; runtimeMs: number | null; costUsd: number | null; toolCallCount: number; compactionCount: number };
-        models: unknown;
+        agents: unknown;
         backgroundCalls: { durationMs: number | null; costUsd: number | null; tokens: number | null };
       };
       summaryState: { kind: string };
@@ -215,13 +216,15 @@ describe('demo archived task reports', () => {
         costUsd: summary.costUsd, runtimeMs: summary.durationMs, toolCallCount, model: summary.modelDisplayName,
         agent: run.agent, effort: run.effort ?? null, permissionMode: run.permissionMode,
       });
-      expect(report.modelFallback, summary.taskId).toEqual([
-        { model: summary.modelDisplayName, inputWithCacheTokens: summary.inputTokens, outputTokens: summary.outputTokens },
-      ]);
+      expect(report.agentTokenSource, summary.taskId).toBe('sessions');
+      expect(report.agents, summary.taskId).toEqual([expect.objectContaining({
+        kind: 'main', model: summary.modelDisplayName, inputTokens: summary.inputTokens, outputTokens: summary.outputTokens,
+        cacheReadTokens: null, toolCallCount, costUsd: summary.costUsd,
+      })]);
       // The Usage tab's Total rows read the report's totals, which are this one run's.
       expect(report.totals, summary.taskId).toEqual({
         runs: { runCount: 1, runtimeMs: summary.durationMs, activeMs: null, waitingMs: null, costUsd: summary.costUsd, toolCallCount, compactionCount: 0 },
-        models: null,
+        agents: { inputTokens: summary.inputTokens, outputTokens: summary.outputTokens, cacheReadTokens: null, toolCallCount, costUsd: summary.costUsd },
         backgroundCalls: { durationMs: null, costUsd: null, tokens: null },
       });
       // Summaries are on in the sample install and none is written (no agent is chosen to write
@@ -275,24 +278,23 @@ describe('demo archived task reports', () => {
       expect(latest?.exitCode).toBe(0);
       for (const entry of runs) {
         expect(entry.agent, entry.recordId).toBe(run.agent);
-        expect(entry.model, entry.recordId).toBe(report.models?.[0]?.model);
+        expect(entry.model, entry.recordId).toBe(report.agents.find((agent) => agent.kind === 'main')?.model);
         expect(entry.permissionMode, entry.recordId).toBe(run.permissionMode);
         expect(entry.effort, entry.recordId).toBe(run.effort ?? null);
       }
     });
 
     it('reads its tokens from the recorded run: the ledger adds up to the run\'s input and output', () => {
-      const models = report.models ?? [];
-      expect(models.length, 'no ledger, so the view shows the fallback card instead').toBeGreaterThan(0);
-      const input = models.reduce((sum, row) => sum + row.freshInputTokens + row.cacheWriteTokens + row.cacheReadTokens, 0);
-      expect(input).toBe(run.inputTokens);
-      expect(models.reduce((sum, row) => sum + row.outputTokens, 0)).toBe(run.outputTokens);
+      expect(report.agentTokenSource, 'no ledger, so the view reads session totals instead').toBe('ledger');
+      const agents = report.agents;
+      // Vacuity guard: the view's point is the task agent apart from its isolated review.
+      expect(agents.map((agent) => agent.kind)).toEqual(['main', 'isolated']);
+      expect(agents.reduce((sum, agent) => sum + (agent.inputTokens ?? 0) + (agent.cacheReadTokens ?? 0), 0)).toBe(run.inputTokens);
+      expect(agents.reduce((sum, agent) => sum + (agent.outputTokens ?? 0), 0)).toBe(run.outputTokens);
       // A turn that reported usage is one of the run's turns, never more.
-      expect(models.reduce((sum, row) => sum + row.turns, 0)).toBeLessThanOrEqual(run.numTurns);
-      // The runs' own token readings add up to the run as well, and the Models card falls back to
-      // them when the ledger cannot be read.
-      expect(report.modelFallback.reduce((sum, row) => sum + row.inputWithCacheTokens, 0)).toBe(run.inputTokens);
-      expect(report.modelFallback.reduce((sum, row) => sum + row.outputTokens, 0)).toBe(run.outputTokens);
+      expect(demoCompletedTaskReportInput().ledger?.reduce((sum, row) => sum + row.turns, 0)).toBeLessThanOrEqual(run.numTurns);
+      // The agents' costs are the strip's: no Design agent spent on this task.
+      expect(agents.reduce((sum, agent) => sum + (agent.costUsd ?? 0), 0)).toBeCloseTo(summary.costUsd, 6);
       // The changed files are the run's own, as many as the row counts.
       expect(report.knowledge?.changedFileCount).toBe(run.filesChanged);
     });

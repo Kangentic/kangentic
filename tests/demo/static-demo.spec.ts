@@ -575,9 +575,12 @@ const SCENE_MARKERS: Record<string, (page: Page) => Promise<void>> = {
     expect(new Set(sessionPills).size).toBe(DEMO_COMPLETED_TASK_REPORT.conversations.length);
     // The Runs Total adds back to the row's cost.
     await expect(page.locator('[data-testid="completed-runs-total"]')).toContainText(formatCost(rowSummary.costUsd));
-    // The ledger card, never the derived report's fallback card.
-    await expect(page.locator('[data-testid="completed-model-row"]')).toHaveCount(DEMO_COMPLETED_TASK_REPORT.models?.length ?? 0);
-    await expect(page.locator('[data-testid="completed-models-fallback"]')).toHaveCount(0);
+    // The Agents card reads the seeded ledger, never the derived report's session totals.
+    const agents = page.locator('[data-testid="completed-agents"]');
+    await expect(agents.locator('[data-testid="completed-agent-row"]')).toHaveCount(DEMO_COMPLETED_TASK_REPORT.agents.length);
+    await expect(agents).not.toContainText('From session totals');
+    // Its Total is the strip's Cost.
+    await expect(agents.locator('[data-testid="completed-agents-total"]')).toContainText(formatCost(rowSummary.costUsd));
     // A condition met and a condition not met, in the order they were asked.
     const outcomes = await page.locator('[data-testid="completed-call-outcome"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-outcome')));
     expect(outcomes).toEqual(['ran', 'skipped']);

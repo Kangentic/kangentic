@@ -99,6 +99,27 @@ describe('handleGetUsageStats subagent message section', () => {
     expect(response.message).toContain('Active time: 90 min total, 30 min avg; waiting on you: 30 min total, 10 min avg; over 3 session(s) with activity tracking');
   });
 
+  it('says how much of the totals the Design agents spent, by model and effort, and nothing when they spent none (#1453)', async () => {
+    mockGetDashboardStats.mockReturnValue(makeStats({
+      designAgents: {
+        totals: { costUsd: 64.3, toolCallCount: 1_240, inputTokens: 900_000, outputTokens: 100_000, sessionCount: 4 },
+        byModelEffort: [
+          { agent: 'claude', modelId: 'claude-opus-5-5', modelDisplayName: 'Opus 5.5', effort: 'high', costUsd: 38.4, toolCallCount: 800, inputTokens: 600_000, outputTokens: 60_000, sessionCount: 2 },
+          { agent: 'claude', modelId: 'claude-sonnet-5-5', modelDisplayName: 'Sonnet 5.5', effort: null, costUsd: 25.9, toolCallCount: 440, inputTokens: 300_000, outputTokens: 40_000, sessionCount: 2 },
+        ],
+      },
+    }));
+    const spent = await handleGetUsageStats({ allProjects: true }, makeContext());
+    expect(spent.message).toContain('Design agents (in the totals above): $64.30, 1,240 tool calls, ');
+    expect(spent.message).toContain('By model: Opus 5.5 high $38.40, Sonnet 5.5 (default) $25.90.');
+
+    mockGetDashboardStats.mockReturnValue(makeStats({
+      designAgents: { totals: { costUsd: 0, toolCallCount: 0, inputTokens: 0, outputTokens: 0, sessionCount: 0 }, byModelEffort: [] },
+    }));
+    const none = await handleGetUsageStats({ allProjects: true }, makeContext());
+    expect(none.message).not.toContain('Design agents');
+  });
+
   it('pluralizes the caveat for several blind agents', async () => {
     mockGetDashboardStats.mockReturnValue(makeStats({ subagentBlindAgents: ['codex', 'gemini'] }));
 

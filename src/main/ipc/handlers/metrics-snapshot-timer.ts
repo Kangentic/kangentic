@@ -87,7 +87,7 @@ function snapshotRunningSessions(sessionManager: SessionManager): void {
             }
             // Nor has a Design agent; its spend has its own table and writer.
             if (isDesignAgentSession(session)) {
-              captureDesignAgentUsage(sessionManager, designAgentUsageRepo, session);
+              captureDesignAgentUsage(sessionManager, { designAgentUsage: designAgentUsageRepo, usageHistory: usageHistoryRepo }, session);
               continue;
             }
             // The session's own record with no fallback (see resolveOwnSessionRecord).

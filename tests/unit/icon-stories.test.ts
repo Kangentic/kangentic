@@ -41,13 +41,14 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
     files: ['components/artifacts/ArtifactsChip.tsx', 'components/artifacts/view/ArtifactPublishButton.tsx', 'components/artifacts/view/ArtifactVersionMenu.tsx'],
   },
   Wallpaper: {
-    story: 'the Artifacts view and its settings',
+    story: 'the Artifacts view, its settings, and the Design agents that draw for it',
     files: [
       'components/artifacts/ArtifactsChip.tsx',
       'components/artifacts/view/ArtifactsOverview.tsx',
       'components/dialogs/task-detail/ArtifactsHeaderButton.tsx',
       'components/dialogs/task-detail/TaskDetailHeader.tsx',
       'components/settings/AppSettingsPanel.tsx',
+      'components/stats/DesignAgentsCard.tsx',
     ],
   },
   Tag: { story: 'task labels', files: ['components/dialogs/board-manager/ConditionList.tsx'] },

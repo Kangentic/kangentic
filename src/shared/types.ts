@@ -2720,7 +2720,13 @@ export interface SentSessionMessage {
 
 export interface SessionSummary {
   sessionId: string;
+  /** Every agent's spend on the task: its own conversations plus its Design agent's. */
   totalCostUsd: number;
+  /**
+   * The Design agent's share of `totalCostUsd` (#1453). Its tokens and tool
+   * calls stay out of the other fields, which are the task agent's own.
+   */
+  designAgentCostUsd: number;
   totalInputTokens: number;
   totalOutputTokens: number;
   modelDisplayName: string;
@@ -2855,23 +2861,39 @@ export interface TaskReportConversation {
   runs: TaskReportRun[];
 }
 
-/** Turns and tokens one model spent on the task, from the turn ledger. */
-export interface TaskReportModelUsage {
-  model: string;
-  /** The subagent type the turns ran under, or null for the main thread. */
-  subagent: string | null;
-  turns: number;
-  freshInputTokens: number;
-  cacheWriteTokens: number;
-  cacheReadTokens: number;
-  outputTokens: number;
-}
+/**
+ * Which agent spent it: the task's main conversation, its isolated columns'
+ * own conversations, or its Design agent (#1453).
+ */
+export type TaskReportAgentKind = 'main' | 'isolated' | 'design';
 
-/** A model's tokens read from the session rows, when the turn ledger cannot be read. */
-export interface TaskReportModelFallback {
-  model: string;
-  inputWithCacheTokens: number;
-  outputTokens: number;
+/**
+ * Where the Agents card's tokens came from: the turn ledger (subagents
+ * included), where Input is fresh input and cache writes and Cache read is
+ * apart from it, or each conversation's latest session row when the ledger
+ * cannot be read, where Input includes the cache and there is no Cache read.
+ */
+export type TaskReportAgentTokenSource = 'ledger' | 'sessions';
+
+/** One row of the Agents card: what one kind of agent spent on the task. */
+export interface TaskReportAgentUsage {
+  kind: TaskReportAgentKind;
+  /** The base model labels its runs reported, joined with ", "; null when none did. */
+  model: string | null;
+  /** The efforts its runs applied, joined with ", "; null for the agent's default. */
+  effort: string | null;
+  conversationCount: number;
+  /**
+   * Null, never zero, when nothing was read: always for the Design agent,
+   * whose turns are not the task's. See `TaskReportAgentTokenSource` for what
+   * input counts.
+   */
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  toolCallCount: number;
+  /** Null, never zero, when no run reported a cost. */
+  costUsd: number | null;
 }
 
 /**
@@ -2929,13 +2951,13 @@ export interface TaskReportRunsTotal {
   compactionCount: number;
 }
 
-/** The Models and tokens card's Total row: the ledger's rows added up. */
-export interface TaskReportModelsTotal {
-  turns: number;
-  freshInputTokens: number;
-  cacheWriteTokens: number;
-  cacheReadTokens: number;
-  outputTokens: number;
+/** The Agents card's Total row: its rows added up. A figure no row read is null. */
+export interface TaskReportAgentsTotal {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  toolCallCount: number;
+  costUsd: number | null;
 }
 
 /**
@@ -2952,8 +2974,7 @@ export interface TaskReportBackgroundCallsTotal {
 /** The Total rows of the Usage tab's cards. */
 export interface TaskReportTotals {
   runs: TaskReportRunsTotal;
-  /** Null when the turn ledger cannot be read, as `TaskReport.models` is. */
-  models: TaskReportModelsTotal | null;
+  agents: TaskReportAgentsTotal;
   backgroundCalls: TaskReportBackgroundCallsTotal;
 }
 
@@ -2990,9 +3011,13 @@ export interface TaskReport {
   /** Null when the task has no closed activity interval (the ledger starts 2026-07-23). */
   activity: TaskReportActivity | null;
   conversations: TaskReportConversation[];
-  /** Null when the turn ledger cannot be read (indexing off, or the index restarting). */
-  models: TaskReportModelUsage[] | null;
-  modelFallback: TaskReportModelFallback[];
+  /**
+   * Main, Isolated and Design, in that order, each only when it ran. Their
+   * costs add up to `summary.totalCostUsd`.
+   */
+  agents: TaskReportAgentUsage[];
+  /** `sessions` when the turn ledger cannot be read (indexing off, or the index restarting). */
+  agentTokenSource: TaskReportAgentTokenSource;
   backgroundCalls: TaskReportBackgroundCall[];
   totals: TaskReportTotals;
   /** Null when the index cannot be read. */
@@ -4191,6 +4216,40 @@ export interface UsageDashboardStats {
    * never added to `kpis`. Optional: a payload from an older build has none.
    */
   background?: BackgroundUsage;
+  /**
+   * What the tasks' Design agents spent in the range (#1453). Unlike
+   * `background`, this is already inside `kpis` and every breakdown: it says
+   * how much of them was Design agents. Optional: a payload from an older build
+   * has none.
+   */
+  designAgents?: DesignAgentUsage;
+}
+
+/** The sums the Design agents card shows. */
+export interface DesignAgentUsageTotals {
+  costUsd: number;
+  toolCallCount: number;
+  /** From the turn ledger, main thread only, as the Tokens tile counts them. */
+  inputTokens: number;
+  outputTokens: number;
+  /** Design agent sessions in the range; a resumed conversation is one per session. */
+  sessionCount: number;
+}
+
+/** Design agent sessions on one agent, base model and effort (a lane segment and legend entry). */
+export interface DesignAgentModelEffortUsage extends DesignAgentUsageTotals {
+  agent: string | null;
+  /** The base model id (a context-window suffix dropped), or null when none was reported. */
+  modelId: string | null;
+  modelDisplayName: string | null;
+  /** Null is the CLI's own level. */
+  effort: string | null;
+}
+
+export interface DesignAgentUsage {
+  totals: DesignAgentUsageTotals;
+  /** Most cost first. */
+  byModelEffort: DesignAgentModelEffortUsage[];
 }
 
 /** One agent and model a set of background calls ran on, with how many. */

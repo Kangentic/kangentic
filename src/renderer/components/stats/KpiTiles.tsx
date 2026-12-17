@@ -248,6 +248,11 @@ export function KpiTiles({
     liveOverlayCostUsd: live.cost,
   });
   const costKnown = (kpis?.costKnown ?? false) || live.cost > 0;
+  // The Design agents' share, already inside the ledger cost above (#1453). Live
+  // shows the running sessions' overlay alone, which leaves Design agents out.
+  const designAgentCostUsd = isLive ? 0 : payload?.designAgents?.totals.costUsd ?? 0;
+  const designAgentCostText = formatCost(designAgentCostUsd);
+  const costSub = designAgentCostUsd > 0 ? t`incl. ${designAgentCostText} Design agents` : (costKnown ? t`API-equivalent` : undefined);
 
   // The four disjoint token types, off the per-turn ledger. Only INPUT has a
   // cached counterpart, which is why it alone carries the `fresh` qualifier.
@@ -436,7 +441,7 @@ export function KpiTiles({
           label={t`Cost`}
           icon={<CircleDollarSign size={14} />}
           value={formatCost(displayCost)}
-          sub={costKnown ? t`API-equivalent` : undefined}
+          sub={costSub}
           tip={costKnown
             ? t`Priced at API list rates from the tokens each agent reported. Not what a subscription was billed.`
             : t`No cost reported by agents in this range`}

@@ -320,7 +320,7 @@ Repository: `DesignGuideDeliveryRepository` in `src/main/db/repositories/design-
 
 ## design_agent_usage table
 
-What each Design agent session spent (#1449), one row per session. A task's Design agent is a session with no `sessions` row, so `usage_history` and the task's stats never see its cost. One measured canvas run spent $10.04 of its $11.16 there. This table is the capture only. It is separate from `usage_history`, whose every aggregate reads as session usage, so no figure in the app changes until a reader is written for it.
+What each Design agent session spent (#1449), one row per session. A task's Design agent is a session with no `sessions` row, so the task's own session readers never see its cost. One measured canvas run spent $10.04 of its $11.16 there. Since #1453 the same capture also writes a `usage_history` row for the session (keyed on the PTY session id, with the conversation as its lineage, as the workflow agent's are), so the Usage page counts it like any session. This table is what tells a Design agent's spend apart: the task's summary adds its per-conversation cost to the task's cost (`designAgentCostUsd`), the task report's Agents rows read it through `listForTask`, and the Usage page's Design agents card joins it to `usage_history` (`listDesignAgentGroups`).
 
 | Column | Type | Constraints | Default |
 |--------|------|-------------|---------|
@@ -346,7 +346,7 @@ Index: `idx_design_agent_usage_task` on (task_id, session_started_at).
 
 `cumulative_cost_usd` and `cumulative_duration_ms` are the CLI's running readings for the whole conversation, stored as reported. A resumed session starts from where the last one ended, so a sum of the column counts a conversation once per session. A reader takes the highest reading per conversation, or the difference from the session before it, which is what `usage_history` stores. The two token columns are the context window at the last capture, not tokens consumed, as in `usage_history`. `tool_call_count` and `compaction_count` are this session's own, so those two do sum. `effort` is the status line's level, else the one the session was started with (the Settings choice, else the adapter's `designEffort`). NULL is the CLI's own level.
 
-`captureDesignAgentUsage` (`src/main/artifacts/design-agent-usage.ts`) upserts the row at three points: the 45 s metrics snapshot, the synchronous quit path, and each Design agent end, before the session leaves the session manager and its readings with it. A session whose agent reported no usage writes no row.
+`captureDesignAgentUsage` (`src/main/artifacts/design-agent-usage.ts`) upserts the row at three points: the 45 s metrics snapshot, the synchronous quit path, and each Design agent end, before the session leaves the session manager and its readings with it. A session whose agent reported no usage writes no row. Each capture then records the session in `usage_history` through `recordSessionUsage`, skipped when the agent has reported no conversation id yet, by the same no-lineage rule as the workflow agent. Rows captured before #1453 reach `usage_history` through the backfill migration. The Design agent's turns are indexed into `conversation_turn_usage` with no task id (`index.offTaskAgentTurns`), so the Usage page has their tokens while the task's own ledger stays the task agent's.
 
 Repository: `DesignAgentUsageRepository` in `src/main/db/repositories/design-agent-usage-repository.ts`.
 

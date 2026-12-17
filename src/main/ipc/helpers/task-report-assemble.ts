@@ -22,9 +22,9 @@ import type {
   TaskReportColumn,
   TaskReportConversation,
   TaskReportKnowledge,
-  TaskReportModelFallback,
-  TaskReportModelsTotal,
-  TaskReportModelUsage,
+  TaskReportAgentKind,
+  TaskReportAgentUsage,
+  TaskReportAgentsTotal,
   TaskReportRouteColumn,
   TaskReportRun,
   TaskReportRunsTotal,
@@ -36,7 +36,8 @@ import { baseModelLabel, parseModelId } from '../../../shared/agent/model-id';
 import { isBackgroundCallJob } from '../../../shared/usage-stats/background-call-jobs';
 import { parseToolBreakdown, type TaskReportSessionRecord } from '../../db/repositories/session-repository';
 import type { TaskBackgroundCallRow } from '../../db/repositories/background-call-repository';
-import type { TaskModelUsageRow } from '../../retrieval/conversation/conversation-usage-store';
+import type { TaskConversationUsageRow } from '../../retrieval/conversation/conversation-usage-store';
+import type { DesignAgentUsageRow } from '../../db/repositories/design-agent-usage-repository';
 import type { TaskKnowledge } from '../../retrieval/task-knowledge';
 import type { SessionActivityInterval } from '../../activity-engine/activity-interval-store';
 
@@ -57,7 +58,9 @@ export interface TaskReportInput {
   conditionsByAutomationId: ReadonlyMap<string, string>;
   backgroundCalls: ReadonlyArray<TaskBackgroundCallRow>;
   /** Null when the turn ledger could not be read. */
-  ledger: ReadonlyArray<TaskModelUsageRow> | null;
+  ledger: ReadonlyArray<TaskConversationUsageRow> | null;
+  /** The task's Design agent sessions (`design_agent_usage`). Absent reads as none. */
+  designAgentUsage?: ReadonlyArray<DesignAgentUsageRow>;
   knowledge: TaskKnowledge | null;
   summaryState: TaskReportSummaryState;
   /** Epoch ms, standing in for the end of a stay or a run that has not ended. */
@@ -357,65 +360,6 @@ function conversationsOf(
   return [...byConversation.values()];
 }
 
-/** The label a ledger model id reads as: the task's own sessions' display name for it, when one ran it. */
-function ledgerLabels(sessions: ReadonlyArray<TaskReportSessionRecord>): (modelId: string | null) => string {
-  const displayByBase = new Map<string, string>();
-  for (const record of sessions) {
-    if (record.model_id && record.model_display_name) displayByBase.set(parseModelId(record.model_id).baseId, record.model_display_name);
-  }
-  return (modelId) => {
-    if (!modelId) return 'Unknown model';
-    const baseId = parseModelId(modelId).baseId;
-    return baseModelLabel(displayByBase.get(baseId) ?? null, baseId);
-  };
-}
-
-/** The ledger's rows merged by label, so `opus-4-8` and `opus-4-8[1m]` are one row. */
-function modelsOf(ledger: ReadonlyArray<TaskModelUsageRow>, sessions: ReadonlyArray<TaskReportSessionRecord>): TaskReportModelUsage[] {
-  const labelOf = ledgerLabels(sessions);
-  const merged = new Map<string, TaskReportModelUsage>();
-  for (const row of ledger) {
-    const model = labelOf(row.modelId);
-    const subagent = row.subagentType === null ? null : (row.subagentType || 'subagent');
-    const key = `${model}\u0000${subagent ?? ''}`;
-    const entry = merged.get(key) ?? { model, subagent, turns: 0, freshInputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
-    entry.turns += row.turns;
-    entry.freshInputTokens += row.freshInputTokens;
-    entry.cacheWriteTokens += row.cacheWriteTokens;
-    entry.cacheReadTokens += row.cacheReadTokens;
-    entry.outputTokens += row.outputTokens;
-    merged.set(key, entry);
-  }
-  return [...merged.values()];
-}
-
-/**
- * Tokens by model from the session rows: each conversation's latest reading, as
- * the summary takes it, so over the records that reported usage (a cost) only.
- */
-function modelFallbackOf(sessions: ReadonlyArray<TaskReportSessionRecord>): TaskReportModelFallback[] {
-  const latestByConversation = new Map<string, TaskReportSessionRecord>();
-  for (const record of sessions) {
-    if (record.total_cost_usd === null) continue;
-    if (record.total_input_tokens === null && record.total_output_tokens === null) continue;
-    const conversationId = record.agent_session_id ?? record.id;
-    const latest = latestByConversation.get(conversationId);
-    // Equal start times break on the id, as the summary's `ORDER BY started_at DESC, id DESC` does.
-    const isNewer = !latest || record.started_at > latest.started_at
-      || (record.started_at === latest.started_at && record.id > latest.id);
-    if (isNewer) latestByConversation.set(conversationId, record);
-  }
-  const byModel = new Map<string, TaskReportModelFallback>();
-  for (const record of latestByConversation.values()) {
-    const model = modelLabelOf(record) ?? 'Unknown model';
-    const entry = byModel.get(model) ?? { model, inputWithCacheTokens: 0, outputTokens: 0 };
-    entry.inputWithCacheTokens += record.total_input_tokens ?? 0;
-    entry.outputTokens += record.total_output_tokens ?? 0;
-    byModel.set(model, entry);
-  }
-  return [...byModel.values()];
-}
-
 /**
  * What happened to an automation a Condition check was asked about, or null
  * for a run no check was asked about (no Condition, a spent Frequency, a column
@@ -556,15 +500,163 @@ function runsTotalOf(conversations: ReadonlyArray<TaskReportConversation>, activ
   return total;
 }
 
-/** The Models and tokens card's Total: the merged ledger rows added up. */
-function modelsTotalOf(models: ReadonlyArray<TaskReportModelUsage>): TaskReportModelsTotal {
-  const total: TaskReportModelsTotal = { turns: 0, freshInputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
-  for (const row of models) {
-    total.turns += row.turns;
-    total.freshInputTokens += row.freshInputTokens;
-    total.cacheWriteTokens += row.cacheWriteTokens;
-    total.cacheReadTokens += row.cacheReadTokens;
-    total.outputTokens += row.outputTokens;
+/** Distinct values in first-seen order, joined with ", "; null when there is none. */
+function joinDistinct(values: ReadonlyArray<string | null>): string | null {
+  const distinct = [...new Set(values.filter((value): value is string => value !== null && value !== ''))];
+  return distinct.length > 0 ? distinct.join(', ') : null;
+}
+
+interface AgentTokens {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number | null;
+}
+
+function addTokens(tokensByKind: Map<TaskReportAgentKind, AgentTokens>, kind: TaskReportAgentKind, tokens: AgentTokens): void {
+  const entry = tokensByKind.get(kind);
+  if (!entry) {
+    tokensByKind.set(kind, { ...tokens });
+    return;
+  }
+  entry.inputTokens += tokens.inputTokens;
+  entry.outputTokens += tokens.outputTokens;
+  entry.cacheReadTokens = tokens.cacheReadTokens === null ? entry.cacheReadTokens : (entry.cacheReadTokens ?? 0) + tokens.cacheReadTokens;
+}
+
+/**
+ * Main's and Isolated's tokens from the turn ledger. A ledger row is keyed by
+ * the agent's conversation id, which a session record carries as
+ * `agent_session_id`. A subagent's turns sit under the conversation that
+ * spawned it, so they count there. A row no isolated record claims counts as
+ * Main's, so the card never drops a turn the ledger holds.
+ */
+function ledgerTokensByKind(ledger: ReadonlyArray<TaskConversationUsageRow>, isolatedConversations: ReadonlySet<string>): Map<TaskReportAgentKind, AgentTokens> {
+  const tokensByKind = new Map<TaskReportAgentKind, AgentTokens>();
+  for (const row of ledger) {
+    const kind: TaskReportAgentKind = row.agentSessionId !== null && isolatedConversations.has(row.agentSessionId) ? 'isolated' : 'main';
+    // Input is fresh input and cache writes, so Input and Cache read add up to all of it.
+    addTokens(tokensByKind, kind, { inputTokens: row.freshInputTokens + row.cacheWriteTokens, outputTokens: row.outputTokens, cacheReadTokens: row.cacheReadTokens });
+  }
+  return tokensByKind;
+}
+
+/**
+ * Main's and Isolated's tokens from the session rows, when the ledger cannot
+ * be read: each conversation's latest reading, as the summary takes it, over
+ * the records that reported usage (a cost) only. Input includes cache, and
+ * there is no cache read figure.
+ */
+function sessionTokensByKind(sessions: ReadonlyArray<TaskReportSessionRecord>): Map<TaskReportAgentKind, AgentTokens> {
+  const latestByConversation = new Map<string, TaskReportSessionRecord>();
+  for (const record of sessions) {
+    if (record.total_cost_usd === null) continue;
+    if (record.total_input_tokens === null && record.total_output_tokens === null) continue;
+    const conversationId = record.agent_session_id ?? record.id;
+    const latest = latestByConversation.get(conversationId);
+    // Equal start times break on the id, as the summary's `ORDER BY started_at DESC, id DESC` does.
+    const isNewer = !latest || record.started_at > latest.started_at
+      || (record.started_at === latest.started_at && record.id > latest.id);
+    if (isNewer) latestByConversation.set(conversationId, record);
+  }
+  const tokensByKind = new Map<TaskReportAgentKind, AgentTokens>();
+  for (const record of latestByConversation.values()) {
+    addTokens(tokensByKind, record.isolated_swimlane_id ? 'isolated' : 'main', {
+      inputTokens: record.total_input_tokens ?? 0,
+      outputTokens: record.total_output_tokens ?? 0,
+      cacheReadTokens: null,
+    });
+  }
+  return tokensByKind;
+}
+
+/** The Main or Isolated row: its conversations' runs, and the tokens read for its kind. */
+function taskAgentRow(kind: TaskReportAgentKind, conversations: ReadonlyArray<TaskReportConversation>, tokens: AgentTokens | undefined): TaskReportAgentUsage | null {
+  if (conversations.length === 0 && !tokens) return null;
+  const runs = conversations.flatMap((conversation) => conversation.runs);
+  let costUsd: number | null = null;
+  let toolCallCount = 0;
+  for (const run of runs) {
+    costUsd = addReported(costUsd, run.costUsd);
+    toolCallCount += run.toolCallCount;
+  }
+  return {
+    kind,
+    model: joinDistinct(runs.map((run) => run.model)),
+    effort: joinDistinct(runs.map((run) => run.effort)),
+    conversationCount: conversations.length,
+    inputTokens: tokens?.inputTokens ?? null,
+    outputTokens: tokens?.outputTokens ?? null,
+    cacheReadTokens: tokens?.cacheReadTokens ?? null,
+    toolCallCount,
+    costUsd,
+  };
+}
+
+/**
+ * The Design row (#1453). Its cost is each conversation's highest reading,
+ * summed, by the rule the summary's SQL uses (`COALESCE(conversation_id,
+ * session_id)`), so the card and the header strip add up. Tool calls are each
+ * session's own count, summed. Its model and effort are the newest reading's.
+ * Its turns are not the task's, so its tokens stay null.
+ */
+function designAgentRow(rows: ReadonlyArray<DesignAgentUsageRow>): TaskReportAgentUsage | null {
+  if (rows.length === 0) return null;
+  const highestByConversation = new Map<string, number>();
+  let toolCallCount = 0;
+  let newest = rows[0];
+  for (const row of rows) {
+    const conversationId = row.conversationId ?? row.sessionId;
+    highestByConversation.set(conversationId, Math.max(highestByConversation.get(conversationId) ?? 0, row.cumulativeCostUsd));
+    toolCallCount += row.toolCallCount;
+    if (row.recordedAt > newest.recordedAt) newest = row;
+  }
+  let costUsd = 0;
+  for (const highest of highestByConversation.values()) costUsd += highest;
+  const model = newest.modelId || newest.modelDisplayName
+    ? baseModelLabel(newest.modelDisplayName, parseModelId(newest.modelId ?? '').baseId)
+    : null;
+  return {
+    kind: 'design',
+    model,
+    effort: newest.effort,
+    conversationCount: highestByConversation.size,
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    toolCallCount,
+    costUsd,
+  };
+}
+
+/**
+ * The Agents card: Main, Isolated and Design, each only when it ran. A
+ * conversation is Isolated by its records' own flag, never by its column,
+ * which can since have been deleted: cost and tokens then still land on one row.
+ */
+function agentsOf(input: TaskReportInput, conversations: ReadonlyArray<TaskReportConversation>): TaskReportAgentUsage[] {
+  const isolatedConversations = new Set<string>();
+  for (const record of input.sessions) {
+    if (record.isolated_swimlane_id) isolatedConversations.add(record.agent_session_id ?? record.id);
+  }
+  const tokensByKind = input.ledger === null ? sessionTokensByKind(input.sessions) : ledgerTokensByKind(input.ledger, isolatedConversations);
+  const isIsolated = (conversation: TaskReportConversation) => isolatedConversations.has(conversation.conversationId);
+  const rows = [
+    taskAgentRow('main', conversations.filter((conversation) => !isIsolated(conversation)), tokensByKind.get('main')),
+    taskAgentRow('isolated', conversations.filter(isIsolated), tokensByKind.get('isolated')),
+    designAgentRow(input.designAgentUsage ?? []),
+  ];
+  return rows.filter((row): row is TaskReportAgentUsage => row !== null);
+}
+
+/** The Agents card's Total. A figure no row read totals to null. */
+function agentsTotalOf(agents: ReadonlyArray<TaskReportAgentUsage>): TaskReportAgentsTotal {
+  const total: TaskReportAgentsTotal = { inputTokens: null, outputTokens: null, cacheReadTokens: null, toolCallCount: 0, costUsd: null };
+  for (const row of agents) {
+    total.inputTokens = addReported(total.inputTokens, row.inputTokens);
+    total.outputTokens = addReported(total.outputTokens, row.outputTokens);
+    total.cacheReadTokens = addReported(total.cacheReadTokens, row.cacheReadTokens);
+    total.toolCallCount += row.toolCallCount;
+    total.costUsd = addReported(total.costUsd, row.costUsd);
   }
   return total;
 }
@@ -637,11 +729,11 @@ export function assembleTaskReport(input: TaskReportInput): TaskReport {
   const laneBands = onOneLine(bands);
   const activity = activityOf(laneBands);
   const conversations = conversationsOf(input, intervals, columnsById, bands);
-  const models = input.ledger === null ? null : modelsOf(input.ledger, input.sessions);
+  const agents = agentsOf(input, conversations);
   const backgroundCalls = backgroundCallsOf(input, columnsById);
   const totals: TaskReportTotals = {
     runs: runsTotalOf(conversations, activity),
-    models: models === null ? null : modelsTotalOf(models),
+    agents: agentsTotalOf(agents),
     backgroundCalls: backgroundCallsTotalOf(backgroundCalls),
   };
   return {
@@ -651,8 +743,8 @@ export function assembleTaskReport(input: TaskReportInput): TaskReport {
     route: routeOf(intervals, input.swimlanes, activity === null ? null : laneBands),
     activity,
     conversations,
-    models,
-    modelFallback: modelFallbackOf(input.sessions),
+    agents,
+    agentTokenSource: input.ledger === null ? 'sessions' : 'ledger',
     backgroundCalls,
     totals,
     knowledge: knowledgeOf(input.knowledge),

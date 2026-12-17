@@ -760,10 +760,13 @@ describe('listAllSummaries lifetime rollup (SQL-aggregated)', () => {
     const repo = new SessionRepository(db);
     repo.listAllSummaries();
 
-    expect(capturedSql).toHaveLength(2);
+    // The first statement asks whether the Design agent ledger exists (#1453).
+    const statements = capturedSql.filter((statement) => !statement.includes('sqlite_master'));
+    expect(capturedSql).toHaveLength(3);
+    expect(statements).toHaveLength(2);
     // The breakdown merges over exactly the costed rows the count sums.
-    expect(capturedSql[1]).toMatch(/WHERE\s+total_cost_usd\s+IS\s+NOT\s+NULL\s+AND\s+tool_breakdown\s+IS\s+NOT\s+NULL/i);
-    const sql = capturedSql[0];
+    expect(statements[1]).toMatch(/WHERE\s+total_cost_usd\s+IS\s+NOT\s+NULL\s+AND\s+tool_breakdown\s+IS\s+NOT\s+NULL/i);
+    const sql = statements[0];
     // Costed rows only, grouped per task.
     expect(sql).toMatch(/WHERE\s+total_cost_usd\s+IS\s+NOT\s+NULL/i);
     expect(sql).toMatch(/GROUP\s+BY\s+task_id/i);

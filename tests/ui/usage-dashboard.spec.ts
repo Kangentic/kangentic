@@ -1013,6 +1013,42 @@ test.describe('usage dashboard', () => {
     }
   });
 
+  test('the Design agents card and the Cost subline say how much of the totals the Design agents spent, and Live shows neither (#1453)', async () => {
+    const { browser, page } = await launchWithState(twoProjectPreConfig());
+    try {
+      await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+      await openDashboard(page);
+      // Live reads the running sessions alone, which leave the Design agents out.
+      await expect(page.locator('[data-testid="kpi-cost"]')).toBeVisible({ timeout: 10000 });
+      await expect(page.locator('[data-testid="kpi-cost"]')).not.toContainText('Design agents');
+      await expect(page.locator('[data-testid="design-agents-card"]')).toHaveCount(0);
+
+      await page.locator('[data-testid="stats-period-group"] button:has-text("This Week")').click();
+      // The mock's Design agents cost $2.40 of the $12.34 the tile already counts.
+      await expect(page.locator('[data-testid="kpi-cost"]')).toContainText('$12.34', { timeout: 10000 });
+      await expect(page.locator('[data-testid="kpi-cost"]')).toContainText('incl. $2.40 Design agents');
+
+      const card = page.locator('[data-testid="design-agents-card"]');
+      await expect(page.locator('[data-testid="design-agents-total-value"]')).toHaveText('$2.40');
+      await expect(page.locator('[data-testid="design-agents-total"]')).toContainText('36 tool calls');
+      await expect(page.locator('[data-testid="design-agents-total"]')).toContainText('24k tokens');
+      await expect(page.locator('[data-testid="design-agents-card-about"]'))
+        .toHaveAccessibleDescription('The agents that draw each task\'s designs, already counted in the totals above');
+      // One entry per model and effort, costliest first, a CLI-chosen effort read as default.
+      const entries = card.locator('[data-testid="design-agents-entry"]');
+      await expect(entries).toHaveText(['Mock Large High$1.90', 'Mock Large default$0.50']);
+      await expect(entries.first()).toHaveAccessibleDescription('Mock Large High: $1.90, 28 tool calls, 18.6k tokens');
+
+      // Tokens view: the Total and the entries follow the toggle, and the Total keeps its cost.
+      await page.locator('[data-testid="stats-metric-group"] button:has-text("Tokens")').click();
+      await expect(page.locator('[data-testid="design-agents-total-value"]')).toHaveText('24k');
+      await expect(page.locator('[data-testid="design-agents-total"]')).toContainText('$2.40');
+      await expect(entries).toHaveText(['Mock Large High18.6k', 'Mock Large default5.4k']);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('a job that reported exactly zero has no band and a hollow swatch, apart from reported and unreported jobs', async () => {
     const { browser, page } = await launchWithState(twoProjectPreConfig());
     try {

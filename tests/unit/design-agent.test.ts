@@ -33,6 +33,8 @@ const mocks = vi.hoisted(() => ({
   getExistingProjectDb: vi.fn(),
   reportHandled: vi.fn(),
   reportResumeRejected: vi.fn(),
+  retrievalCall: vi.fn(),
+  recordSessionUsage: vi.fn(),
 }));
 
 vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: { get: mocks.agentGet } }));
@@ -67,6 +69,13 @@ vi.mock('../../src/main/db/repositories/design-agent-usage-repository', () => ({
     }
   },
 }));
+vi.mock('../../src/main/db/repositories/usage-history-repository', () => ({
+  UsageHistoryRepository: class {
+    recordSessionUsage = mocks.recordSessionUsage;
+  },
+}));
+vi.mock('../../src/main/retrieval/retrieval-client', () => ({ retrievalClient: { call: mocks.retrievalCall } }));
+vi.mock('../../src/main/retrieval/remote-targets', () => ({ collectRemoteTargets: () => ({}) }));
 vi.mock('../../src/main/accounts/account-env', () => ({ buildSessionEnv: mocks.buildSessionEnv }));
 vi.mock('../../src/main/remote/remote-launch', () => ({ resolveSpawnCli: mocks.resolveSpawnCli }));
 vi.mock('../../src/main/remote/host-file-sync', () => ({
@@ -184,6 +193,7 @@ function makeContext(): Context {
     getToolCallCount: () => 7,
     getCompactionCount: () => 0,
     getSessionCliTarget: () => null,
+    getReportedTranscriptPath: () => null,
     on: (event: string, listener: (sessionId: string) => void) => {
       listeners.set(event, [...(listeners.get(event) ?? []), listener]);
     },
@@ -295,6 +305,7 @@ beforeEach(() => {
   mocks.isSameCliPlace.mockReturnValue(true);
   mocks.mayReadPlaceUnattended.mockResolvedValue(true);
   mocks.getExistingProjectDb.mockReturnValue({});
+  mocks.retrievalCall.mockResolvedValue({ outcome: 'indexed' });
   mocks.resolveSpawnCli.mockResolvedValue({ cliPath: '/bin/claude', cliTarget: null, remoteLaunch: null, version: '1.0.0' });
   mocks.buildSessionEnv.mockReturnValue(null);
   mocks.pullHostFilesFor.mockResolvedValue(null);
@@ -428,7 +439,44 @@ describe('designAgentSessionFor', () => {
       toolCallCount: 7,
       sessionStillRegistered: true,
     })]);
+    // The ledger the Usage page reads gets the same session, on the conversation's lineage.
+    expect(mocks.recordSessionUsage).toHaveBeenCalledWith(expect.objectContaining({
+      sessionRecordId: sessionId,
+      conversationId: 'conversation-spent',
+      cumulativeCostUsd: 10.04,
+      effort: 'high',
+    }));
     expect(sessions.has(sessionId)).toBe(false);
+  });
+
+  it('writes its turns to the token ledger with no task, at each turn end and as it ends', async () => {
+    addTask('task-turns');
+    mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), sessionType: 'claude_agent' });
+    const { designAgentSessionFor, endDesignAgentSession, registerDesignAgentLifecycle } = await freshModule();
+    const context = makeContext();
+    registerDesignAgentLifecycle(context);
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-turns') ?? '';
+    const session = sessions.get(sessionId);
+    if (!session) throw new Error('no session');
+    session.agentSessionId = 'conversation-turns';
+    const turnEnded = listeners.get('transient-turn-ended') ?? [];
+    expect(turnEnded).toHaveLength(1);
+
+    // Another transient session's turn (a Command Terminal) is not this one's to write.
+    sessions.set('session-other', { id: 'session-other', designAgentFor: null } as Session);
+    (turnEnded[0] as unknown as (payload: { sessionId: string; turnStartedAt: number }) => void)({ sessionId: 'session-other', turnStartedAt: 0 });
+    expect(mocks.retrievalCall).not.toHaveBeenCalled();
+
+    (turnEnded[0] as unknown as (payload: { sessionId: string; turnStartedAt: number }) => void)({ sessionId, turnStartedAt: 0 });
+    await endDesignAgentSession(context, sessionId);
+
+    expect(mocks.retrievalCall).toHaveBeenCalledTimes(2);
+    expect(mocks.retrievalCall).toHaveBeenLastCalledWith('index.offTaskAgentTurns', expect.objectContaining({
+      projectId: PROJECT_ID,
+      sessionId,
+      agentSessionId: 'conversation-turns',
+      sessionType: 'claude_agent',
+    }));
   });
 
   it('writes nothing for a session whose agent reported no usage', async () => {

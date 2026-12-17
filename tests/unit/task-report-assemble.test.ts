@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { assembleTaskReport, assembleTaskRoute, type TaskReportInput } from '../../src/main/ipc/helpers/task-report-assemble';
 import type { TaskBackgroundCallRow } from '../../src/main/db/repositories/background-call-repository';
+import type { DesignAgentUsageRow } from '../../src/main/db/repositories/design-agent-usage-repository';
 import type { SessionActivityInterval } from '../../src/main/activity-engine/activity-interval-store';
 import type { AutomationRun, SessionRecord, Swimlane, TaskMoveRecord } from '../../src/shared/types';
 
@@ -301,34 +302,6 @@ describe('assembleTaskReport', () => {
     expect(notMet.reason).toBe('The reply does not end with "Findings: applied".');
   });
 
-  it('merges the ledger by model label, the main thread apart from each subagent type', () => {
-    const report = assembleTaskReport(baseInput({
-      sessions: SESSIONS_797,
-      ledger: [
-        { modelId: 'claude-opus-5-5', subagentType: null, turns: 200, freshInputTokens: 400, cacheWriteTokens: 900, cacheReadTokens: 70_000, outputTokens: 200 },
-        { modelId: 'claude-opus-5-5[1m]', subagentType: null, turns: 37, freshInputTokens: 98, cacheWriteTokens: 84, cacheReadTokens: 6_600, outputTokens: 33 },
-        { modelId: 'claude-haiku-5-5-20260101', subagentType: 'doc-auditor', turns: 11, freshInputTokens: 26, cacheWriteTokens: 203, cacheReadTokens: 1_640, outputTokens: 34 },
-      ],
-    }));
-
-    expect(report.models).toEqual([
-      { model: 'Opus 5.5', subagent: null, turns: 237, freshInputTokens: 498, cacheWriteTokens: 984, cacheReadTokens: 76_600, outputTokens: 233 },
-      { model: 'Haiku 5.5', subagent: 'doc-auditor', turns: 11, freshInputTokens: 26, cacheWriteTokens: 203, cacheReadTokens: 1_640, outputTokens: 34 },
-    ]);
-  });
-
-  it('reads no models when the ledger cannot be read, and falls back to the session rows', () => {
-    const sessions = SESSIONS_797.map((record) => ({ ...record, total_input_tokens: 1_000, total_output_tokens: 100 }));
-    const report = assembleTaskReport(baseInput({ sessions, ledger: null }));
-
-    expect(report.models).toBeNull();
-    // Each conversation's latest reading: main's leg-3 (Sonnet) and the review run (Opus).
-    expect(report.modelFallback).toEqual(expect.arrayContaining([
-      { model: 'Sonnet 5.5', inputWithCacheTokens: 1_000, outputTokens: 100 },
-      { model: 'Opus 5.5', inputWithCacheTokens: 1_000, outputTokens: 100 },
-    ]));
-    expect(report.modelFallback).toHaveLength(2);
-  });
 });
 
 describe('assembleTaskReport background calls', () => {
@@ -441,51 +414,88 @@ describe('assembleTaskReport background calls', () => {
   });
 });
 
-describe('assembleTaskReport models', () => {
-  const COUNTS = { turns: 3, freshInputTokens: 10, cacheWriteTokens: 20, cacheReadTokens: 30, outputTokens: 40 };
+describe('assembleTaskReport agents (#1453)', () => {
+  /** One Design agent session's latest reading. */
+  function designReading(overrides: Partial<DesignAgentUsageRow> & { sessionId: string; cumulativeCostUsd: number; recordedAt: string }): DesignAgentUsageRow {
+    return {
+      taskId: 'task-797', conversationId: null, agent: 'claude', modelId: 'claude-opus-5-5', modelDisplayName: 'Opus 5.5', effort: 'high',
+      sessionStartedAt: overrides.recordedAt, cumulativeDurationMs: null, contextInputTokens: 0, contextOutputTokens: 0, toolCallCount: 0, compactionCount: 0,
+      ...overrides,
+    };
+  }
 
-  it('reads a ledger row that named no model as Unknown model', () => {
-    const report = assembleTaskReport(baseInput({
-      sessions: SESSIONS_797,
-      ledger: [{ modelId: null, subagentType: null, ...COUNTS }],
-    }));
+  const LEDGER_797 = [
+    { agentSessionId: 'main', turns: 237, freshInputTokens: 498, cacheWriteTokens: 984, cacheReadTokens: 76_600, outputTokens: 233 },
+    { agentSessionId: 'review', turns: 11, freshInputTokens: 26, cacheWriteTokens: 203, cacheReadTokens: 1_640, outputTokens: 34 },
+  ];
 
-    expect(report.models).toEqual([{ model: 'Unknown model', subagent: null, ...COUNTS }]);
-  });
+  const DESIGN_797 = [
+    // One Design conversation resumed across two sessions: its highest reading counts, once.
+    designReading({ sessionId: 'pty-1', conversationId: 'design-a', cumulativeCostUsd: 4, toolCallCount: 5, recordedAt: at(1) }),
+    designReading({ sessionId: 'pty-2', conversationId: 'design-a', cumulativeCostUsd: 10.04, toolCallCount: 9, recordedAt: at(2), effort: 'xhigh' }),
+    // A session that never reported its conversation stands alone.
+    designReading({ sessionId: 'pty-3', cumulativeCostUsd: 0.5, toolCallCount: 1, recordedAt: at(3), effort: 'xhigh' }),
+  ];
 
-  it('reads a subagent of no known type as subagent, apart from the main thread on the same model', () => {
-    const report = assembleTaskReport(baseInput({
-      sessions: SESSIONS_797,
-      ledger: [
-        { modelId: 'claude-opus-5-5', subagentType: '', ...COUNTS },
-        { modelId: 'claude-opus-5-5', subagentType: null, ...COUNTS },
-      ],
-    }));
+  it('splits the task into Main, Isolated and Design, each with its own cost, tool calls, model and effort', () => {
+    const report = assembleTaskReport(baseInput({ sessions: SESSIONS_797, ledger: LEDGER_797, designAgentUsage: DESIGN_797 }));
 
-    expect(report.models).toEqual([
-      { model: 'Opus 5.5', subagent: 'subagent', ...COUNTS },
-      { model: 'Opus 5.5', subagent: null, ...COUNTS },
+    expect(report.agentTokenSource).toBe('ledger');
+    expect(report.agents).toEqual([
+      {
+        kind: 'main', model: 'Opus 5.5, Sonnet 5.5', effort: 'xhigh, high', conversationCount: 1,
+        // Input is fresh input and cache writes; Cache read sits apart from it.
+        inputTokens: 498 + 984, outputTokens: 233, cacheReadTokens: 76_600,
+        toolCallCount: 23 + 241 + 92, costUsd: expect.closeTo(30.84, 10),
+      },
+      {
+        kind: 'isolated', model: 'Opus 5.5', effort: 'xhigh', conversationCount: 1,
+        inputTokens: 26 + 203, outputTokens: 34, cacheReadTokens: 1_640,
+        toolCallCount: 274, costUsd: expect.closeTo(16.74, 10),
+      },
+      {
+        // Its turns are not the task's, so its tokens are not read.
+        kind: 'design', model: 'Opus 5.5', effort: 'xhigh', conversationCount: 2,
+        inputTokens: null, outputTokens: null, cacheReadTokens: null,
+        toolCallCount: 15, costUsd: expect.closeTo(10.54, 10),
+      },
     ]);
+    expect(report.totals.agents).toEqual({
+      inputTokens: 498 + 984 + 26 + 203, outputTokens: 233 + 34, cacheReadTokens: 76_600 + 1_640,
+      toolCallCount: 23 + 241 + 92 + 274 + 15, costUsd: expect.closeTo(30.84 + 16.74 + 10.54, 10),
+    });
   });
 
-  it('reads an empty ledger as no models, and an unreadable one as unknown', () => {
-    const empty = assembleTaskReport(baseInput({ ledger: [] }));
-    const unreadable = assembleTaskReport(baseInput({ ledger: null }));
+  it('counts a ledger conversation no isolated record claims as Main, so no turn is dropped', () => {
+    const report = assembleTaskReport(baseInput({
+      sessions: SESSIONS_797,
+      ledger: [...LEDGER_797, { agentSessionId: null, turns: 1, freshInputTokens: 5, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 7 }],
+    }));
 
-    expect(empty.models).not.toBeNull();
-    expect(empty.models).toEqual([]);
-    expect(unreadable.models).toBeNull();
+    expect(report.agents.find((agent) => agent.kind === 'main')).toMatchObject({ inputTokens: 498 + 984 + 5, outputTokens: 233 + 7 });
+  });
+
+  it('reads tokens from each conversation\'s latest session row when the ledger cannot be read, with no Cache read', () => {
+    const sessions = SESSIONS_797.map((record) => ({ ...record, total_input_tokens: 1_000, total_output_tokens: 100 }));
+    const report = assembleTaskReport(baseInput({ sessions, ledger: null }));
+
+    expect(report.agentTokenSource).toBe('sessions');
+    expect(report.agents.map((agent) => [agent.kind, agent.inputTokens, agent.outputTokens, agent.cacheReadTokens])).toEqual([
+      ['main', 1_000, 100, null],
+      ['isolated', 1_000, 100, null],
+    ]);
+    expect(report.totals.agents.cacheReadTokens).toBeNull();
   });
 
   it('takes a conversation\'s latest reading from the rows that reported usage, not from a newer row with tokens and no cost', () => {
     const sessions = [
       session({ id: 'costed', agent_session_id: 'main', started_at: at(0), suspended_at: at(10), total_cost_usd: 1, total_duration_ms: MINUTE, total_input_tokens: 1_000, total_output_tokens: 100 }),
-      // The newest row of the conversation, on another model, with tokens but no cost.
-      session({ id: 'uncosted', agent_session_id: 'main', started_at: at(20), suspended_at: at(30), total_cost_usd: null, total_input_tokens: 9_000, total_output_tokens: 900, model_id: 'claude-sonnet-5-5', model_display_name: 'Sonnet 5.5' }),
+      // The newest row of the conversation, with tokens but no cost.
+      session({ id: 'uncosted', agent_session_id: 'main', started_at: at(20), suspended_at: at(30), total_cost_usd: null, total_input_tokens: 9_000, total_output_tokens: 900 }),
     ];
-    const report = assembleTaskReport(baseInput({ sessions }));
+    const [main] = assembleTaskReport(baseInput({ sessions })).agents;
 
-    expect(report.modelFallback).toEqual([{ model: 'Opus 5.5', inputWithCacheTokens: 1_000, outputTokens: 100 }]);
+    expect(main).toMatchObject({ inputTokens: 1_000, outputTokens: 100 });
   });
 
   it('breaks a tie between a conversation\'s records that started together on the greater id, whatever order the records come in', () => {
@@ -494,12 +504,30 @@ describe('assembleTaskReport models', () => {
     const lesserId = session({ id: 'run-a', agent_session_id: 'main', started_at: at(0), total_cost_usd: 1, total_duration_ms: MINUTE, total_input_tokens: 1_000, total_output_tokens: 100 });
     const greaterId = session({ id: 'run-b', agent_session_id: 'main', started_at: at(0), total_cost_usd: 2, total_duration_ms: MINUTE, total_input_tokens: 2_000, total_output_tokens: 200 });
 
-    const lesserFirst = assembleTaskReport(baseInput({ sessions: [lesserId, greaterId] }));
-    const greaterFirst = assembleTaskReport(baseInput({ sessions: [greaterId, lesserId] }));
+    for (const sessions of [[lesserId, greaterId], [greaterId, lesserId]]) {
+      expect(assembleTaskReport(baseInput({ sessions })).agents[0]).toMatchObject({ inputTokens: 2_000, outputTokens: 200 });
+    }
+  });
 
-    const expected = [{ model: 'Opus 5.5', inputWithCacheTokens: 2_000, outputTokens: 200 }];
-    expect(lesserFirst.modelFallback).toEqual(expected);
-    expect(greaterFirst.modelFallback).toEqual(expected);
+  it('keeps an isolated conversation Isolated after its column was deleted', () => {
+    const report = assembleTaskReport(baseInput({ sessions: SESSIONS_797, ledger: LEDGER_797, swimlanes: SWIMLANES.filter((column) => column.id !== 'review') }));
+    const isolated = report.agents.find((agent) => agent.kind === 'isolated');
+
+    expect(isolated).toMatchObject({ costUsd: expect.closeTo(16.74, 10), inputTokens: 26 + 203 });
+  });
+
+  it('shows only the Design row for a task whose only spend is its Design agent', () => {
+    const report = assembleTaskReport(baseInput({ ledger: [], designAgentUsage: DESIGN_797 }));
+
+    expect(report.agents.map((agent) => agent.kind)).toEqual(['design']);
+    expect(report.totals.agents).toEqual({ inputTokens: null, outputTokens: null, cacheReadTokens: null, toolCallCount: 15, costUsd: expect.closeTo(10.54, 10) });
+  });
+
+  it('has no rows and an empty total for a task with no agent spend', () => {
+    const report = assembleTaskReport(baseInput({ ledger: null }));
+
+    expect(report.agents).toEqual([]);
+    expect(report.totals.agents).toEqual({ inputTokens: null, outputTokens: null, cacheReadTokens: null, toolCallCount: 0, costUsd: null });
   });
 });
 
@@ -567,21 +595,6 @@ describe('assembleTaskReport totals', () => {
     const total = assembleTaskReport(baseInput({ sessions })).totals.runs;
 
     expect(total).toEqual({ runCount: 0, runtimeMs: null, activeMs: null, waitingMs: null, costUsd: null, toolCallCount: 0, compactionCount: 0 });
-  });
-
-  it('adds up the merged ledger rows, and has no models total when the ledger cannot be read', () => {
-    const ledger = [
-      { modelId: 'claude-opus-5-5', subagentType: null, turns: 200, freshInputTokens: 400, cacheWriteTokens: 900, cacheReadTokens: 70_000, outputTokens: 200 },
-      { modelId: 'claude-opus-5-5[1m]', subagentType: null, turns: 37, freshInputTokens: 98, cacheWriteTokens: 84, cacheReadTokens: 6_600, outputTokens: 33 },
-      { modelId: 'claude-haiku-5-5-20260101', subagentType: 'doc-auditor', turns: 11, freshInputTokens: 26, cacheWriteTokens: 203, cacheReadTokens: 1_640, outputTokens: 34 },
-    ];
-    expect(assembleTaskReport(baseInput({ sessions: SESSIONS_797, ledger })).totals.models).toEqual({
-      turns: 248, freshInputTokens: 524, cacheWriteTokens: 1_187, cacheReadTokens: 78_240, outputTokens: 267,
-    });
-    expect(assembleTaskReport(baseInput({ ledger: [] })).totals.models).toEqual({
-      turns: 0, freshInputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0,
-    });
-    expect(assembleTaskReport(baseInput({ ledger: null })).totals.models).toBeNull();
   });
 
   it('counts a check that answered two automations once, and adds a title call', () => {

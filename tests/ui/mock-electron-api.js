@@ -84,20 +84,24 @@
 
   // The completed task view's report, derived from a task's summary the way
   // main assembles one for a task with no column moves and no index: one run in
-  // one conversation, no route, models from the summary's own tokens. What a
+  // one conversation, no route, and an Agents card from the summary's own
+  // tokens (no ledger), with a Design row when the summary holds Design agent
+  // spend, which main counts apart from the run. What a
   // seed knows about the run beyond its summary (its agent, effort and
   // permission mode) comes from taskRunFacts.
   function buildMockTaskReport(taskId) {
     var summary = summaryCache[taskId] || null;
     var facts = taskRunFacts[taskId] || {};
     var conversations = [];
-    var modelFallback = [];
+    var agents = [];
     // The totals main computes (assembleTaskReport), here over the one run: none
     // without a summary, and no ledger or background call to total.
     // No activity intervals: a derived report has none, so the run's split and
     // the totals' Active and Waiting stay null, as main's are for such a task.
     var runsTotal = { runCount: 0, runtimeMs: null, activeMs: null, waitingMs: null, costUsd: null, toolCallCount: 0, compactionCount: 0 };
+    var agentsTotal = { inputTokens: null, outputTokens: null, cacheReadTokens: null, toolCallCount: 0, costUsd: null };
     if (summary) {
+      var designCostUsd = summary.designAgentCostUsd || 0;
       var run = {
         recordId: summary.sessionId,
         agent: facts.agent || 'claude',
@@ -106,7 +110,7 @@
         model: summary.modelDisplayName || null,
         effort: facts.effort || null,
         permissionMode: facts.permissionMode || null,
-        costUsd: summary.totalCostUsd,
+        costUsd: summary.totalCostUsd - designCostUsd,
         runtimeMs: summary.durationMs,
         activeMs: null,
         waitingMs: null,
@@ -129,11 +133,21 @@
         toolCallCount: run.toolCallCount,
         compactionCount: run.compactionCount,
       };
-      modelFallback.push({
-        model: summary.modelDisplayName || 'Unknown model',
-        inputWithCacheTokens: summary.totalInputTokens,
-        outputTokens: summary.totalOutputTokens,
+      agents.push({
+        kind: 'main', model: run.model, effort: run.effort, conversationCount: 1,
+        inputTokens: summary.totalInputTokens, outputTokens: summary.totalOutputTokens, cacheReadTokens: null,
+        toolCallCount: run.toolCallCount, costUsd: run.costUsd,
       });
+      if (designCostUsd > 0) {
+        agents.push({
+          kind: 'design', model: null, effort: null, conversationCount: 1,
+          inputTokens: null, outputTokens: null, cacheReadTokens: null, toolCallCount: 0, costUsd: designCostUsd,
+        });
+      }
+      agentsTotal = {
+        inputTokens: summary.totalInputTokens, outputTokens: summary.totalOutputTokens, cacheReadTokens: null,
+        toolCallCount: run.toolCallCount, costUsd: summary.totalCostUsd,
+      };
     }
     return {
       summary: summary,
@@ -142,12 +156,12 @@
       route: [],
       activity: null,
       conversations: conversations,
-      models: null,
-      modelFallback: modelFallback,
+      agents: agents,
+      agentTokenSource: 'sessions',
       backgroundCalls: [],
       totals: {
         runs: runsTotal,
-        models: null,
+        agents: agentsTotal,
         backgroundCalls: { durationMs: null, costUsd: null, tokens: null },
       },
       knowledge: null,
@@ -4663,6 +4677,16 @@
           costSeries: costSeries,
           tokenModelSeries: tokenModelSeries,
           background: { totals: backgroundTotals, byJob: backgroundByJob, byDay: backgroundDays },
+          // Design agent sessions (#1453). Unlike background, they are sessions,
+          // so their spend is already inside kpis and the breakdowns below: each
+          // entry's cost sits within 'mock-model-large' and 'claude'.
+          designAgents: {
+            totals: { costUsd: 2.4, toolCallCount: 36, inputTokens: 18000, outputTokens: 6000, sessionCount: 2 },
+            byModelEffort: [
+              { agent: 'claude', modelId: 'mock-model-large', modelDisplayName: 'Mock Large', effort: 'high', costUsd: 1.9, toolCallCount: 28, inputTokens: 14000, outputTokens: 4600, sessionCount: 1 },
+              { agent: 'claude', modelId: 'mock-model-large', modelDisplayName: 'Mock Large', effort: null, costUsd: 0.5, toolCallCount: 8, inputTokens: 4000, outputTokens: 1400, sessionCount: 1 },
+            ],
+          },
           // 'mock-model-legacy' has cost and no turn tokens, the shape of a
           // model whose sessions predate per-turn capture: it belongs in the
           // Cost view's breakdown and not in the Tokens view's.

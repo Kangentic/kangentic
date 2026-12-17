@@ -74,6 +74,11 @@ msgstr "Ścieżka {0} nie istnieje na hoście {1}."
 msgid "{activeText} working, out of {runningText} with an agent running"
 msgstr "{activeText} pracy z {runningText} działania agenta"
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task cost by agent"
+msgid "{agentName} {agentCost}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
@@ -402,11 +407,6 @@ msgstr "{changedCount, plural, one {Przygotowano {stagedCount} z # pliku} few {P
 msgid "{statusLabel}: {filePath}"
 msgstr "{statusLabel}: {filePath}"
 
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgid "{subagentName} subagent"
-msgstr "Subagent {subagentName}"
-
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
 msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
@@ -638,6 +638,11 @@ msgctxt "board overview group"
 msgid "Agent"
 msgstr "Agent"
 
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Agent"
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
 msgctxt "condition group"
@@ -671,6 +676,11 @@ msgstr "Czas pracy agenta"
 #, fuzzy
 msgid "Agent: {agentOverrideLabel}"
 msgstr "Agent: {agentOverrideLabel}"
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "completed task card"
+msgid "Agents"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #, fuzzy
@@ -907,12 +917,6 @@ msgstr "Wbudowana"
 msgctxt "column header"
 msgid "Cache read"
 msgstr "Odczyt z cache"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgctxt "column header"
-msgid "Cache write"
-msgstr "Zapis do cache"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -1647,6 +1651,11 @@ msgstr "Opis"
 msgid "Deselect commit"
 msgstr "Odznacz commit"
 
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Design"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgctxt "image compare mode"
@@ -1963,12 +1972,6 @@ msgstr "Płaska lista"
 msgid "Frequency"
 msgstr "Częstotliwość"
 
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgctxt "column header"
-msgid "Fresh input"
-msgstr "Nowe wejście"
-
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "From {pushRepository}, {pushBranch}"
@@ -2155,10 +2158,20 @@ msgid "Inline when narrow"
 msgstr "Wbudowany, gdy wąski"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Input"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
 msgctxt "column header"
 msgid "Input with cache"
 msgstr "Wejście z cache"
+
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Isolated"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2248,6 +2261,11 @@ msgstr "lokalna"
 msgid "Locate Folder..."
 msgstr "Wskaż folder..."
 
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Main"
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgctxt "session target"
@@ -2323,11 +2341,6 @@ msgstr "Model"
 msgctxt "column header"
 msgid "Model"
 msgstr "Model"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgid "Models and tokens"
-msgstr "Modele i tokeny"
 
 #: src/renderer/components/dialogs/task-detail/changes/file-status.ts
 #, fuzzy
@@ -4171,12 +4184,6 @@ msgstr "Tylko na koniec tury"
 #, fuzzy
 msgid "Turn on \"Start an agent here\" in the Agent section to enable {label}."
 msgstr "Włącz opcję „Uruchom tutaj agenta” w sekcji Agent, aby aktywować {label}."
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgctxt "column header"
-msgid "Turns"
-msgstr "Tury"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy

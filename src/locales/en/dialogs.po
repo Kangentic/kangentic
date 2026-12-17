@@ -62,6 +62,11 @@ msgstr "{0} does not exist on {1}."
 msgid "{activeText} working, out of {runningText} with an agent running"
 msgstr "{activeText} working, out of {runningText} with an agent running"
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task cost by agent"
+msgid "{agentName} {agentCost}"
+msgstr "{agentName} {agentCost}"
+
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
 msgstr "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
@@ -325,10 +330,6 @@ msgstr "{stagedCount} of {changedCount, plural, one {# file staged} other {# fil
 msgid "{statusLabel}: {filePath}"
 msgstr "{statusLabel}: {filePath}"
 
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-msgid "{subagentName} subagent"
-msgstr "{subagentName} subagent"
-
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
 msgstr "{targetCount, plural, one {Stage # file} other {Stage # files}}"
@@ -516,6 +517,11 @@ msgctxt "board overview group"
 msgid "Agent"
 msgstr "Agent"
 
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Agent"
+msgstr "Agent"
+
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgctxt "condition group"
 msgid "Agent"
@@ -543,6 +549,11 @@ msgstr "Agent runtime"
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 msgid "Agent: {agentOverrideLabel}"
 msgstr "Agent: {agentOverrideLabel}"
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "completed task card"
+msgid "Agents"
+msgstr "Agents"
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 msgid "All columns"
@@ -734,11 +745,6 @@ msgstr "Built-in"
 msgctxt "column header"
 msgid "Cache read"
 msgstr "Cache read"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-msgctxt "column header"
-msgid "Cache write"
-msgstr "Cache write"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"
@@ -1336,6 +1342,11 @@ msgstr "Description"
 msgid "Deselect commit"
 msgstr "Deselect commit"
 
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Design"
+msgstr "Design"
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 msgctxt "image compare mode"
 msgid "Diff"
@@ -1594,11 +1605,6 @@ msgstr "Flat list"
 msgid "Frequency"
 msgstr "Frequency"
 
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-msgctxt "column header"
-msgid "Fresh input"
-msgstr "Fresh input"
-
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 msgid "From {pushRepository}, {pushBranch}"
 msgstr "From {pushRepository}, {pushBranch}"
@@ -1750,8 +1756,18 @@ msgstr "Inline when narrow"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"
+msgid "Input"
+msgstr "Input"
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
 msgid "Input with cache"
 msgstr "Input with cache"
+
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Isolated"
+msgstr "Isolated"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgctxt "session target"
@@ -1825,6 +1841,11 @@ msgstr "local"
 msgid "Locate Folder..."
 msgstr "Locate Folder..."
 
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Main"
+msgstr "Main"
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgctxt "session target"
 msgid "Main"
@@ -1886,10 +1907,6 @@ msgstr "Model"
 msgctxt "column header"
 msgid "Model"
 msgstr "Model"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-msgid "Models and tokens"
-msgstr "Models and tokens"
 
 #: src/renderer/components/dialogs/task-detail/changes/file-status.ts
 msgctxt "file status"
@@ -3381,11 +3398,6 @@ msgstr "Turn end only"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Turn on \"Start an agent here\" in the Agent section to enable {label}."
 msgstr "Turn on \"Start an agent here\" in the Agent section to enable {label}."
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-msgctxt "column header"
-msgid "Turns"
-msgstr "Turns"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "Type"

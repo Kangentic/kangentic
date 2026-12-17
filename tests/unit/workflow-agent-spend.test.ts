@@ -16,7 +16,7 @@
  * after the stop finds nothing to write and leaves no row.
  *
  * Turns. Alongside the spend row, every capture asks the retrieval worker to
- * write the conversation's turns to the token ledger (`index.workflowAgentTurns`),
+ * write the conversation's turns to the token ledger (`index.offTaskAgentTurns`),
  * fire and forget: a rejection is logged and never breaks the stop. A live
  * session with no conversation id of its own is filed under the one its workflow
  * records, and under nothing when the row has none either.
@@ -457,7 +457,7 @@ describe('a workflow\'s own agent: spend and conversation', () => {
     });
   });
 
-  const TURNS_CALL = (cwd: string, conversationId = 'conv-1') => ['index.workflowAgentTurns', {
+  const TURNS_CALL = (cwd: string, conversationId = 'conv-1') => ['index.offTaskAgentTurns', {
     projectId: 'home',
     sessionId: 'pty-agent',
     agentSessionId: conversationId,

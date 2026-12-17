@@ -68,12 +68,10 @@ export interface GroupedTurnUsageRow {
   allocatedCostUsd: number;
 }
 
-/** One model's tokens on one task (`getTaskModelUsage`). */
-export interface TaskModelUsageRow {
-  /** The model id the transcript named, or null when it named none. */
-  modelId: string | null;
-  /** Null for the main thread; the subagent type otherwise ('' when unknown). */
-  subagentType: string | null;
+/** One conversation's tokens on one task (`getTaskConversationUsage`). */
+export interface TaskConversationUsageRow {
+  /** The agent's own conversation id the turns were recorded under, or null when none was. */
+  agentSessionId: string | null;
   turns: number;
   freshInputTokens: number;
   cacheWriteTokens: number;
@@ -498,20 +496,23 @@ export class ConversationUsageStore {
   }
 
   /**
-   * One task's turns and tokens by model, the main thread apart from each
-   * subagent type, for the completed task view's Models card. Oldest model
-   * first. Reports NO cost, for the reason `getSubagentTotalsByType` gives.
+   * One task's turns and tokens by conversation, for the completed task view's
+   * Agents card, which splits them into the main and isolated conversations.
+   * A subagent's turns are recorded under the conversation that spawned it, so
+   * they count there. Oldest conversation first. Reports NO cost, for the
+   * reason `getSubagentTotalsByType` gives.
    *
-   * A turn that reports no tokens at all is left out, and so is a model named
-   * in angle brackets: an agent's own sentinel for a turn no model produced
-   * (Claude's `<synthetic>`), a shape rather than an agent name.
+   * Grouped by the agent's conversation id, never by `session_id`: a resume
+   * re-points a turn's session to the latest writer, while the conversation
+   * id stays. A turn that reports no tokens at all is left out, and so is a
+   * model named in angle brackets: an agent's own sentinel for a turn no model
+   * produced (Claude's `<synthetic>`), a shape rather than an agent name.
    */
-  getTaskModelUsage(taskId: string): TaskModelUsageRow[] {
+  getTaskConversationUsage(taskId: string): TaskConversationUsageRow[] {
     return this.db
       .prepare(
         `SELECT
-           model AS modelId,
-           CASE WHEN subagent_id IS NULL THEN NULL ELSE COALESCE(agent_type, '') END AS subagentType,
+           agent_session_id AS agentSessionId,
            COUNT(*) AS turns,
            SUM(input_tokens) AS freshInputTokens,
            SUM(cache_creation_input_tokens) AS cacheWriteTokens,
@@ -521,10 +522,10 @@ export class ConversationUsageStore {
          WHERE task_id = ?
            AND (input_tokens + output_tokens + cache_creation_input_tokens + cache_read_input_tokens) > 0
            AND (model IS NULL OR NOT (model LIKE '<%' AND model LIKE '%>'))
-         GROUP BY model, subagentType
+         GROUP BY agent_session_id
          ORDER BY MIN(ts) ASC`,
       )
-      .all(taskId) as TaskModelUsageRow[];
+      .all(taskId) as TaskConversationUsageRow[];
   }
 
   /**

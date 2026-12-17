@@ -1610,7 +1610,7 @@ describe('a workflow\'s own agent starting over', () => {
       manager.emit('idle-timeout', session.id, workflowId, 5);
 
       expect(harness.retrievalCall).toHaveBeenCalledTimes(1);
-      expect(harness.retrievalCall).toHaveBeenCalledWith('index.workflowAgentTurns', expect.objectContaining({
+      expect(harness.retrievalCall).toHaveBeenCalledWith('index.offTaskAgentTurns', expect.objectContaining({
         projectId: 'home',
         sessionId: session.id,
         agentSessionId: 'conv-gone',
@@ -1631,7 +1631,7 @@ describe('a workflow\'s own agent starting over', () => {
 
       manager.emit('idle-timeout', session.id, workflowId, 5);
 
-      expect(harness.retrievalCall).toHaveBeenCalledWith('index.workflowAgentTurns', expect.objectContaining({ agentSessionId: 'conv-gone' }));
+      expect(harness.retrievalCall).toHaveBeenCalledWith('index.offTaskAgentTurns', expect.objectContaining({ agentSessionId: 'conv-gone' }));
     });
 
     it('does nothing for a task\'s session (the control)', () => {

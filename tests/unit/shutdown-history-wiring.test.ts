@@ -711,7 +711,12 @@ describe('syncShutdownCleanup history wire-up', () => {
 
       expect(mockCaptureDesignAgentUsage).toHaveBeenCalledTimes(1);
       expect(createdDesignUsageInstances).toHaveLength(1);
-      expect(mockCaptureDesignAgentUsage).toHaveBeenCalledWith(sessionManager, createdDesignUsageInstances[0], designAgent);
+      // Both tables from the project's own database: the usage ledger the Usage page reads too.
+      expect(mockCaptureDesignAgentUsage).toHaveBeenCalledWith(
+        sessionManager,
+        { designAgentUsage: createdDesignUsageInstances[0], usageHistory: createdHistoryInstances[createdHistoryInstances.length - 1] },
+        designAgent,
+      );
       expect(mockCaptureWorkflowAgentUsage).not.toHaveBeenCalled();
       expect(mockFindByAnyId).not.toHaveBeenCalled();
       expect(mockCaptureSessionMetrics).not.toHaveBeenCalled();

@@ -482,7 +482,8 @@ export function selectLiveSessionIds(
       .filter((session) => !isCommandTerminalSession(session))
       // A shell pane (#1302) runs no agent and spends nothing.
       .filter((session) => !isShellPaneSession(session))
-      // A Design agent (#1370) has no ledger row behind it.
+      // A Design agent's spend reaches the ledger on the metrics snapshot (#1453), and stays out
+      // of Live by decision, as it does in main.
       .filter((session) => !isDesignAgentSession(session))
       .filter((session) => !scopedToProject || session.projectId === options.effectiveProjectId)
       .map((session) => session.id),

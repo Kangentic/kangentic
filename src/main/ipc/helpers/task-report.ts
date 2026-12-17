@@ -13,6 +13,7 @@
 import type { AppConfig, TaskLastMessage, TaskReport, TaskReportRouteColumn, TaskReportSummaryState } from '../../../shared/types';
 import { taskSummariesOn } from '../../../shared/retrieval/answer-agent';
 import { SessionRepository } from '../../db/repositories/session-repository';
+import { DesignAgentUsageRepository } from '../../db/repositories/design-agent-usage-repository';
 import { ActivityIntervalStore } from '../../activity-engine/activity-interval-store';
 import { getProjectDb } from '../../db/database';
 import { retrievalClient } from '../../retrieval/retrieval-client';
@@ -41,6 +42,12 @@ const DEFAULT_COMMIT_LIMIT = 20;
 export interface TaskReportReadOptions {
   commitLimit?: number;
   includeLedger?: boolean;
+  /**
+   * False reads nothing from the index (no ledger, summary or commits), so
+   * the read never waits on the worker. `get_task_stats` wants only the
+   * cost split, which the database holds.
+   */
+  includeIndex?: boolean;
 }
 
 /**
@@ -93,12 +100,13 @@ export async function readTaskReport(context: IpcContext, projectId: string, tas
     knowledgeGraph = undefined;
   }
   const indexingOn = knowledgeGraph?.indexingEnabled !== false;
+  const readIndex = indexingOn && options.includeIndex !== false;
 
   // The index holds the ledger, the written summary, and the linked commits and
   // files. With indexing off it is not read at all, as MCP's task reads do.
-  const [ledger, knowledgeByTask, summaryText] = indexingOn
+  const [ledger, knowledgeByTask, summaryText] = readIndex
     ? await Promise.all([
-      includeLedger ? readFromIndex(() => retrievalClient.call('usage.taskModels', { projectId, taskId })) : null,
+      includeLedger ? readFromIndex(() => retrievalClient.call('usage.taskConversations', { projectId, taskId })) : null,
       readFromIndex(() => retrievalClient.call('task.knowledge', { projectId, taskIds: [taskId], limits: { commits: commitLimit, files: null } })),
       readFromIndex(() => retrievalClient.call('summary.forTask', { projectId, taskId })),
     ])
@@ -121,6 +129,7 @@ export async function readTaskReport(context: IpcContext, projectId: string, tas
     conditionsByAutomationId,
     backgroundCalls: repos.backgroundCalls.listForTask(taskId),
     ledger,
+    designAgentUsage: new DesignAgentUsageRepository(projectDb).listForTask(taskId),
     knowledge: knowledgeByTask?.get(taskId) ?? null,
     summaryState,
     nowMs: Date.now(),

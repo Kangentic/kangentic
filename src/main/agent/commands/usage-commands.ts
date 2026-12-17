@@ -81,9 +81,28 @@ function formatUsageMessage(stats: UsageDashboardStats): string {
     const skipped = stats.skippedProjects?.length ?? 0;
     lines.push(`  Projects aggregated: ${stats.perProject.length}${skipped > 0 ? ` (${skipped} skipped, unreadable DB)` : ''}`);
   }
+  const designAgentsLine = formatDesignAgentsLine(stats);
+  if (designAgentsLine) lines.push(designAgentsLine);
   const backgroundLine = formatBackgroundLine(stats.background);
   if (backgroundLine) lines.push(backgroundLine);
   return lines.join('\n');
+}
+
+/**
+ * What the tasks' Design agents spent (#1453): already inside the figures
+ * above, so this says how much of them it was, as the dashboard's Design
+ * agents card does. This tool reads the ledger for every period, Live
+ * included, so the line shows wherever the totals above hold them; only the
+ * dashboard's Live overlay leaves them out.
+ */
+export function formatDesignAgentsLine(stats: UsageDashboardStats): string | null {
+  const designAgents = stats.designAgents;
+  if (!designAgents || designAgents.totals.costUsd <= 0) return null;
+  const totals = designAgents.totals;
+  const byModel = designAgents.byModelEffort
+    .map((entry) => `${entry.modelDisplayName ?? entry.modelId ?? '(unknown)'} ${entry.effort ?? '(default)'} $${entry.costUsd.toFixed(2)}`)
+    .join(', ');
+  return `  Design agents (in the totals above): $${totals.costUsd.toFixed(2)}, ${totals.toolCallCount.toLocaleString()} tool calls, ${formatTokens(totals.inputTokens + totals.outputTokens)} tokens. By model: ${byModel}.`;
 }
 
 /**

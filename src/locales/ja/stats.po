@@ -17,6 +17,11 @@ msgstr "(既定)"
 msgid "(unknown)"
 msgstr "(不明)"
 
+#. placeholder {0}: totals.toolCallCount
+#: src/renderer/components/stats/DesignAgentsCard.tsx
+msgid "{0, plural, one {# tool call} other {# tool calls}}"
+msgstr ""
+
 #: src/renderer/components/stats/background-display.ts
 #, fuzzy
 msgid "{agentName} default"
@@ -97,6 +102,10 @@ msgstr "{jobName}。"
 msgid "{liveSessionCount} active now"
 msgstr "{liveSessionCount} 件稼働中"
 
+#: src/renderer/components/stats/DesignAgentsCard.tsx
+msgid "{name}: {costText}, {toolCalls}, {tokens} tokens"
+msgstr ""
+
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{nestedCount, plural, one {{nestedCountText} of {subagentTotalText} was spawned by another subagent.} other {{nestedCountText} of {subagentTotalText} were spawned by another subagent.}}"
@@ -162,6 +171,15 @@ msgstr "{tokenCount} トークン"
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} トークン/時"
 
+#: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
+msgid "{toolCallCount, plural, one {# tool call} other {# tool calls}}"
+msgstr "{toolCallCount, plural, other {ツール呼び出し # 回}}"
+
+#: src/renderer/components/stats/DesignAgentsCard.tsx
+msgid "{totalTokensText} tokens"
+msgstr ""
+
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{usdPerHourText}/hr"
@@ -177,6 +195,10 @@ msgstr "/時"
 #, fuzzy
 msgid "About background calls"
 msgstr "バックグラウンド呼び出しについて"
+
+#: src/renderer/components/stats/DesignAgentsCard.tsx
+msgid "About Design agents"
+msgstr ""
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
@@ -465,6 +487,19 @@ msgstr "カスタム"
 msgid "Day"
 msgstr "日"
 
+#: src/renderer/components/stats/DesignAgentsCard.tsx
+msgctxt "agent effort level"
+msgid "default"
+msgstr ""
+
+#: src/renderer/components/stats/DesignAgentsCard.tsx
+msgid "Design agents"
+msgstr ""
+
+#: src/renderer/components/stats/StatsDashboardBody.tsx
+msgid "Design agents draw each task's designs. They are sessions, so their spend is in every figure above, outside Live."
+msgstr ""
+
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #, fuzzy
 msgid "Failed"
@@ -525,6 +560,10 @@ msgstr "開始"
 #, fuzzy
 msgid "Headless agent calls Kangentic makes for you, kept out of the totals above"
 msgstr "Kangentic が自動で行うヘッドレスのエージェント呼び出し (上記の合計には含まれません)"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+msgid "incl. {designAgentCostText} Design agents"
+msgstr ""
 
 #: src/renderer/components/stats/useStatsData.ts
 #, fuzzy
@@ -727,6 +766,10 @@ msgstr "サブエージェント"
 msgid "The agent reported no usage for these calls, so their tokens and cost are not known."
 msgstr "エージェントがこれらの呼び出しの使用量を報告しなかったため、トークン数とコストは不明です。"
 
+#: src/renderer/components/stats/DesignAgentsCard.tsx
+msgid "The agents that draw each task's designs, already counted in the totals above"
+msgstr ""
+
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
 msgid "The Knowledge Graph index is restarting. The figures refresh when it is back."
@@ -833,9 +876,14 @@ msgid "Top Agent"
 msgstr "最多エージェント"
 
 #: src/renderer/components/stats/BackgroundCard.tsx
+#: src/renderer/components/stats/DesignAgentsCard.tsx
 #, fuzzy
 msgid "Total"
 msgstr "合計"
+
+#: src/renderer/components/stats/DesignAgentsCard.tsx
+msgid "Unknown model"
+msgstr ""
 
 #: src/renderer/components/stats/StatsPage.tsx
 #, fuzzy

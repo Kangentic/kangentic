@@ -74,6 +74,11 @@ msgstr "{0} は {1} に存在しません。"
 msgid "{activeText} working, out of {runningText} with an agent running"
 msgstr "エージェント実行時間 {runningText} のうち {activeText} が作業中"
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task cost by agent"
+msgid "{agentName} {agentCost}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
@@ -402,11 +407,6 @@ msgstr "{changedCount, plural, other {# 件中 {stagedCount} 件のファイル�
 msgid "{statusLabel}: {filePath}"
 msgstr "{statusLabel}: {filePath}"
 
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgid "{subagentName} subagent"
-msgstr "{subagentName} サブエージェント"
-
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
 msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
@@ -638,6 +638,11 @@ msgctxt "board overview group"
 msgid "Agent"
 msgstr "エージェント"
 
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Agent"
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
 msgctxt "condition group"
@@ -671,6 +676,11 @@ msgstr "エージェント実行時間"
 #, fuzzy
 msgid "Agent: {agentOverrideLabel}"
 msgstr "エージェント: {agentOverrideLabel}"
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "completed task card"
+msgid "Agents"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #, fuzzy
@@ -907,12 +917,6 @@ msgstr "組み込み"
 msgctxt "column header"
 msgid "Cache read"
 msgstr "キャッシュ読み取り"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgctxt "column header"
-msgid "Cache write"
-msgstr "キャッシュ書き込み"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -1647,6 +1651,11 @@ msgstr "説明"
 msgid "Deselect commit"
 msgstr "コミットの選択を解除"
 
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Design"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgctxt "image compare mode"
@@ -1963,12 +1972,6 @@ msgstr "フラット リスト"
 msgid "Frequency"
 msgstr "頻度"
 
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgctxt "column header"
-msgid "Fresh input"
-msgstr "新規入力"
-
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "From {pushRepository}, {pushBranch}"
@@ -2155,10 +2158,20 @@ msgid "Inline when narrow"
 msgstr "狭い場合はインライン"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Input"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
 msgctxt "column header"
 msgid "Input with cache"
 msgstr "入力 (キャッシュ含む)"
+
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Isolated"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2248,6 +2261,11 @@ msgstr "ローカル"
 msgid "Locate Folder..."
 msgstr "フォルダーを指定..."
 
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Main"
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgctxt "session target"
@@ -2323,11 +2341,6 @@ msgstr "モデル"
 msgctxt "column header"
 msgid "Model"
 msgstr "モデル"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgid "Models and tokens"
-msgstr "モデルとトークン"
 
 #: src/renderer/components/dialogs/task-detail/changes/file-status.ts
 #, fuzzy
@@ -4171,12 +4184,6 @@ msgstr "ターン終了時のみ"
 #, fuzzy
 msgid "Turn on \"Start an agent here\" in the Agent section to enable {label}."
 msgstr "{label} を有効にするには、エージェント セクションで「ここでエージェントを開始」をオンにしてください。"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgctxt "column header"
-msgid "Turns"
-msgstr "ターン"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy

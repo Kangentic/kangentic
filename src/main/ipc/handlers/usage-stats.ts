@@ -24,7 +24,8 @@ function buildLiveSessionRows(sessionManager: SessionManager, scope: UsageStatsS
   const rows: LiveSessionRow[] = [];
   for (const session of sessionManager.listSessions()) {
     if (session.status !== 'running' && session.status !== 'queued') continue;
-    // No ledger row behind any: a Command Terminal, a shell pane (#1302), or a Design agent (#1370).
+    // A Command Terminal and a shell pane (#1302) have no ledger row behind them. A Design agent
+    // has one (#1453), written on the metrics snapshot, and stays out of Live by decision.
     if (isCommandTerminalSession(session) || isShellPaneSession(session) || isDesignAgentSession(session)) continue;
     if (scope.kind === 'project' && session.projectId !== scope.projectId) continue;
 

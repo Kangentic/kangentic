@@ -11,9 +11,10 @@ import type {
 } from '../../shared/types';
 import { PATHS } from '../config/paths';
 import { ProjectRepository } from '../db/repositories/project-repository';
-import type { UsageCostGroupRow, UsageRollupRow, UsageWindowTotals } from '../db/repositories/usage-history-repository';
+import type { DesignAgentGroupRow, UsageCostGroupRow, UsageRollupRow, UsageWindowTotals } from '../db/repositories/usage-history-repository';
 import type { BackgroundCallGroupRow } from '../db/repositories/background-call-repository';
 import { foldBackgroundUsage } from './background-usage';
+import { foldDesignAgentUsage } from './design-agent-usage-fold';
 import { agentRegistry } from '../agent/agent-registry';
 import type { GroupedTurnUsageRow } from '../retrieval/conversation/conversation-usage-store';
 import { retrievalClient, RetrievalUnavailableError } from '../retrieval/retrieval-client';
@@ -256,6 +257,7 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
     const subagentTotalsList: SubagentUsageTotals[][] = [];
     const previousSubagentTotalsList: SubagentUsageTotals[][] = [];
     const backgroundGroups: BackgroundCallGroupRow[] = [];
+    const designAgentGroups: DesignAgentGroupRow[] = [];
     const perProject: ProjectUsageSummary[] = [];
     const skippedProjects: Array<{ projectId: string; projectName: string }> = [];
     let liveSessionCountTotal = 0;
@@ -282,6 +284,8 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
         // Background calls: their own ledger, never folded into the session
         // figures this loop gathers.
         const projectBackgroundGroups = await reader.listBackgroundCallGroups(sinceIso, untilIso, COST_GROUP_MS);
+        // Design agent sessions: already in the reads above, read again to say how much was theirs.
+        const projectDesignAgentGroups = await reader.listDesignAgentGroups(sinceIso, untilIso, sinceMs, untilMs);
         const projectActivity = await reader.getActivityTotals(sinceMs, untilMs);
         const projectEarliestTurnMs = await reader.getEarliestTurnMs();
         // The previous window feeds previousKpis only (no breakdowns or
@@ -329,6 +333,7 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
         combinedGroups.push(...groups);
         subagentTotalsList.push(subagentTotals);
         backgroundGroups.push(...projectBackgroundGroups);
+        designAgentGroups.push(...projectDesignAgentGroups);
         addActivityTotals(activityTotal, projectActivity);
         // Earliest across projects: the app-wide token coverage starts when
         // the FIRST project began capturing turns.
@@ -467,6 +472,7 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
       liveLedgerBaseline,
       earliestTurnMs,
       background: foldBackgroundUsage(backgroundGroups),
+      designAgents: foldDesignAgentUsage(designAgentGroups),
     };
     if (scope.kind === 'all') {
       stats.perProject = perProject;
@@ -498,6 +504,7 @@ function workerUsageReader(projectId: string): AsyncProjectUsageReader {
     getEarliestTurnMs: read('getEarliestTurnMs'),
     getActivityTotals: read('getActivityTotals'),
     listBackgroundCallGroups: read('listBackgroundCallGroups'),
+    listDesignAgentGroups: read('listDesignAgentGroups'),
   };
 }
 
