@@ -835,12 +835,12 @@ in one Sentry org, one triage surface.
     below). Both were sent, because the `cpu_limited` check asked for a visible host and a lane has
     none. It now also takes a lane, told by `hold: no_host`. A host whose window cannot be read
     (`host_window: none` with `hold: skipped_hidden`) and a minimized host still report under that
-    limit. A timeout inside which the pty host's own watchdog
-    wrote a `process not scheduled` line counts as `not_scheduled` too: the capture takes the
-    host's mark (`hostSchedulingGap`) when it starts, and the driver asks about it once the agent
-    has its answer. The host writes that line only once the OS runs it again, so a host hidden
-    outright in that background state waits up to 15 s for it (`CAPTURE_HOST_GAP_WAIT_MS`). A
-    focused app, or one holding no activity, reports at once, a lane included.
+    limit. A timeout inside which the pty host's own watchdog wrote a `process not scheduled` line
+    counts as `not_scheduled` too: the capture takes the host's mark (`hostSchedulingGap`) when it
+    starts, and the driver asks about it once the agent has its answer. The host writes that line
+    only once the OS runs it again, so a host hidden outright in that background state waits up to
+    15 s for it (`CAPTURE_HOST_GAP_WAIT_MS`). A focused app, or one holding no activity, reports at
+    once, a lane included.
     The ninth, `document_commits` (`none`, `restarted`, `over_cap`), says whether the page committed
     a new document while the capture waited. Two Windows lane events (0.71.0 and 0.72.0, focused
     and in the background, no limit, no gap) started their capture as the page loaded again, and a
