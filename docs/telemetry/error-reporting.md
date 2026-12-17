@@ -820,8 +820,8 @@ in one Sentry org, one triage surface.
     so Linux always reads `unknown`, and so does a run whose limit never changed. `unknown` never
     means unthrottled. It came after the 0.62.0 Windows event, whose trail was about 100
     `speed-limit-change` crumbs, one every 1 to 2 s, that filled main's ring and evicted every
-    other crumb (see the breadcrumbs section). A timeout on a visible host under a limit below
-    half is counted, not sent (see Counted, not reported). So is a timeout with `hold: armed` in a
+    other crumb (see the breadcrumbs section). A timeout on a visible host or a lane under a limit
+    below half is counted, not sent (see Counted, not reported). So is a timeout with `hold: armed` in a
     background app whose main holds its App Nap activity (`appMayBeDescheduled`, which only macOS
     sets), counted as `not_scheduled` whatever `host_hold` and `guest_hold` read. A settled side
     says that renderer ran, not that the compositor drew a frame while macOS treated the app as
@@ -831,7 +831,11 @@ in one Sentry org, one triage surface.
     offscreen window has no host and is never minimized, so its hold always reads `no_host` and
     the armed rule could not see it. The one macOS lane event, on 0.71.0, waited 15 s for a gap
     line that never came and reported. The lane before it, on 0.65.0, was Windows under a limit
-    below half, which `cpu_limited` covers. A timeout inside which the pty host's own watchdog
+    below half, and so was one on 0.72.0 (2026-12-16 14:55Z, not the full-speed 0.72.0 lane event
+    below). Both were sent, because the `cpu_limited` check asked for a visible host and a lane has
+    none. It now also takes a lane, told by `hold: no_host`. A host whose window cannot be read
+    (`host_window: none` with `hold: skipped_hidden`) and a minimized host still report under that
+    limit. A timeout inside which the pty host's own watchdog
     wrote a `process not scheduled` line counts as `not_scheduled` too: the capture takes the
     host's mark (`hostSchedulingGap`) when it starts, and the driver asks about it once the agent
     has its answer. The host writes that line only once the OS runs it again, so a host hidden
@@ -3214,11 +3218,11 @@ this".
   (`src/main/browser/browser-pane-driver.ts`) sends a `ScreenshotNotComposited` whose cause is the
   computer and not the app to usage analytics as `browser_capture_unavailable`, with `shape` and the
   capture's `surface`, once per pair per run, and never to Sentry. `cpu_limited` is a visible host
-  while the OS held the CPU below half speed (`isCpuLimitedTimeout` in `cdp/cdp.ts`).
+  or a lane while the OS held the CPU below half speed (`isCpuLimitedTimeout` in `cdp/cdp.ts`).
   `not_scheduled` is a timeout inside which the pty host's watchdog wrote a `process not scheduled`
   line, read once the host runs again, or any armed hold or lane in a background app with main's
   App Nap activity held (the `browser_driver` bullet above). Every other timeout still reports with its
-  eight tags and `host_gap`. The agent gets the error's own message either way.
+  nine tags and `host_gap`. The agent gets the error's own message either way.
   Decision 44 in `docs/architecture/embedded-browser/decision-log.md` holds the measurement.
 - **User-configuration errors are a deliberate exclusion.** `reportHandledError`
   early-returns on a `UserConfigurationError` (`src/shared/error-reporting/user-configuration-error.ts`). A

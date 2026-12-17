@@ -144,9 +144,10 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
 /**
  * A capture the computer stopped, so it is counted and never sent to Sentry
  * (decision 44 says what was measured). The agent still gets the error's own
- * answer. `cpu_limited` names its cause there. `not_scheduled` is a timeout
- * the OS did not run the work for. Either the capture was an armed hold or a
- * lane, with the app in the background and main's activity held
+ * answer. `cpu_limited`, a visible host or a lane, names its cause there, and
+ * wins when both shapes fit. `not_scheduled` is a timeout the OS did not run
+ * the work for. Either the capture was an armed hold or a lane, with the app in
+ * the background and main's activity held
  * (`neededFrameWhileMacOsTreatedAppAsBackground`), or the pty host's own watchdog
  * says the OS did not run it, which is known only once the host runs again,
  * after the agent has its answer.
@@ -160,7 +161,7 @@ type UnavailableCaptureShape = 'cpu_limited' | 'not_scheduled';
 
 function unavailableCaptureShape(error: unknown, surface: CaptureSurfaceTag): UnavailableCaptureShape | null {
   if (!isScreenshotTimeout(error)) return null;
-  if (isCpuLimitedTimeout(error.hostState, error.cpuSpeedLimit)) return 'cpu_limited';
+  if (isCpuLimitedTimeout(error)) return 'cpu_limited';
   if (neededFrameWhileMacOsTreatedAppAsBackground(error, surface)) return 'not_scheduled';
   return null;
 }

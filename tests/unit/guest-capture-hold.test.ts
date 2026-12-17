@@ -436,14 +436,15 @@ describe('a new document committing mid-capture restarts the capture (DESKTOP-46
 
 describe('a timeout after a document committed blames the loading page first', () => {
   it.each([
-    { label: 'a minimized host', hostState: 'minimized', cpuSpeedLimit: 'unknown' },
-    { label: 'a visible host under a CPU limit below half', hostState: 'visible', cpuSpeedLimit: '<50' },
-  ] as const)('keeps the navigation message over the window and CPU ones for $label', ({ hostState, cpuSpeedLimit }) => {
+    { label: 'a minimized host', hold: 'armed', hostState: 'minimized', cpuSpeedLimit: 'unknown' },
+    { label: 'a visible host under a CPU limit below half', hold: 'armed', hostState: 'visible', cpuSpeedLimit: '<50' },
+    { label: 'a lane under a CPU limit below half', hold: 'no_host', hostState: 'none', cpuSpeedLimit: '<50' },
+  ] as const)('keeps the navigation message over the window and CPU ones for $label', ({ hold, hostState, cpuSpeedLimit }) => {
     const error = new ScreenshotNotComposited({
-      hold: 'armed',
+      hold,
       hostState,
-      hostHold: 'settled',
-      guestHold: 'settled',
+      hostHold: 'none',
+      guestHold: 'none',
       cpuSpeedLimit,
       documentCommits: 'restarted',
     });
@@ -451,6 +452,25 @@ describe('a timeout after a document committed blames the loading page first', (
     expect(error.message).toMatch(/kept loading new documents/);
     expect(error.message).toMatch(/Retry once the page has finished navigating/);
     expect(error.message).not.toMatch(/not being composited|limiting the processor/);
+  });
+});
+
+describe('a timeout under a CPU limit below half names the processor only where the limit is the cause', () => {
+  it.each([
+    { label: 'a lane', hold: 'no_host', hostState: 'none', expected: /limiting the processor to under half its speed/ },
+    { label: 'a host whose window cannot be read', hold: 'skipped_hidden', hostState: 'none', expected: /drew no frame within \d+s\. / },
+  ] as const)('answers for $label', ({ hold, hostState, expected }) => {
+    const error = new ScreenshotNotComposited({
+      hold,
+      hostState,
+      hostHold: 'none',
+      guestHold: 'none',
+      cpuSpeedLimit: '<50',
+      documentCommits: 'none',
+    });
+
+    expect(error.message).toMatch(expected);
+    expect(error.message).not.toMatch(/Kangentic is showing again/);
   });
 });
 
