@@ -1786,7 +1786,7 @@ in one Sentry org, one triage surface.
     the account refused is now counted once (`reason: cache_stale_plan_refused`) and never reported.
     A `no-cache` read, sent only for an account that had a reading, carries `agent_cli_version` and
     `reading_source`: `idle` when an idle read once found a cache in the home, `live` when every
-    stored reading came from a running session's report (which proves no cache), `unknown` for
+    stored reading came from a running session's report, `unknown` for
     readings from before the account's `usage_source` column. DESKTOP-4E's 0.73.1 event was a
     `no-cache` report with no tags, which could not tell a lost cache from a home where no idle read
     had found one. Both stay reported: on Claude Code 2.1.352 the first `claude -p /usage` run in a

@@ -74,6 +74,23 @@ describe('AgentAccountRepository', () => {
       expect(repository.usageSourceOf(account.id)).toBeNull();
     });
 
+    it('follows the same rule when a live report also brings an absent window back', () => {
+      const fresh = repository.insert({ agent: 'claude', kind: 'default' });
+      repository.updateUsage(fresh.id, [weekly], [], 'live');
+      expect(repository.usageSourceOf(fresh.id)).toBe('live');
+      const unsourced = repository.insert({ agent: 'claude', kind: 'folder', folderPath: '/accounts/claude/2' });
+      repository.updateUsage(unsourced.id, [weekly], ['five-hour']);
+      repository.updateUsage(unsourced.id, [weekly], [], 'live');
+      expect(repository.usageSourceOf(unsourced.id)).toBeNull();
+    });
+
+    it('never replaces a recorded source with live, even with no reading stored', () => {
+      const account = repository.insert({ agent: 'claude', kind: 'default' });
+      database.prepare("UPDATE agent_accounts SET usage_source = 'idle' WHERE id = ?").run(account.id);
+      repository.updateUsage(account.id, [weekly], undefined, 'live');
+      expect(repository.usageSourceOf(account.id)).toBe('idle');
+    });
+
     it('is forgotten with the usage, so the next login starts again', () => {
       const account = repository.insert({ agent: 'claude', kind: 'default' });
       repository.updateUsage(account.id, [weekly], undefined, 'idle');
