@@ -126,6 +126,8 @@ function rig(submit: (payload: string) => Promise<void>) {
   const pasted: string[] = [];
   const context = {
     configManager: { load: () => ({ artifacts: { designGuide: config.designGuide } }) },
+    // No project row, so no design kit line: the brief tests read the guide and the sender's words.
+    projectRepo: { getById: () => undefined },
     sessionManager: { getSessionAgentName: () => undefined, getSession: () => undefined, getSessionCommandCwd: () => undefined },
     terminalSubmit: {
       submitContent: async (_sessionId: string, payload: string) => {

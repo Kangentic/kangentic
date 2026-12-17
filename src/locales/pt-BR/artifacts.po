@@ -774,6 +774,10 @@ msgstr "Vídeo"
 msgid "What should change here?"
 msgstr "O que deve mudar aqui?"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Wireframe"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "Without leaving the canvas."

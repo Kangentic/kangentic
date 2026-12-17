@@ -38,6 +38,8 @@ export interface ViewerLabels {
   original: string;
   /** The button beside Play that copies the board as an image. */
   copy: string;
+  /** The chip beside a board's title when the board is drawn as a wireframe (#1488). */
+  wireframe: string;
 }
 
 /** Room the view's own floating controls take, so a board opens and stops clear of them. */

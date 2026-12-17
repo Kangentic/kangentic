@@ -469,7 +469,8 @@ describe('local artifact MCP handlers', () => {
         });
         expect(fs.readFileSync(data.file, 'utf8')).toBe('<h1>The checkout page</h1>');
         // The capture's own one-board manifest is not written: the agent's canvas.json is the list.
-        expect(fs.readdirSync(drawingFolder)).toEqual(['checkout-page.html']);
+        // The canvas sheet the guide names is put beside it (#1488).
+        expect(fs.readdirSync(drawingFolder).sort()).toEqual(['checkout-page.html', 'kangentic-canvas.css']);
         // The answer is all an agent reads: the file, the folder, the entry to add and the id to save with.
         for (const value of [data.file, drawingFolder, JSON.stringify(data.board), artifactId]) expect(answer.message).toContain(value);
 

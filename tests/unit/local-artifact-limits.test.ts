@@ -530,6 +530,15 @@ describe('parseCanvasManifest', () => {
       options: [{ label: 'Option 1', recommended: true }],
     });
   });
+
+  it('keeps a wireframe board, drops "real" as the default, and refuses any other fidelity', () => {
+    const wireframe = parseCanvasManifest(text([{ ...board, fidelity: 'wireframe' }]));
+    expect('manifest' in wireframe && wireframe.manifest.boards[0]).toEqual({ file: 'a.html', title: 'A', width: 800, fidelity: 'wireframe' });
+    const real = parseCanvasManifest(text([{ ...board, fidelity: 'real' }]));
+    expect('manifest' in real && real.manifest.boards[0]).toEqual({ file: 'a.html', title: 'A', width: 800 });
+    expect(parseCanvasManifest(text([{ ...board, fidelity: 'medium' }]))).toMatchObject({ error: 'boards[0].fidelity must be "wireframe" or "real".' });
+    expect(parseCanvasManifest(text([{ ...board, fidelity: true }]))).toMatchObject({ error: expect.stringContaining('fidelity') });
+  });
 });
 
 describe('shared local artifact helpers', () => {

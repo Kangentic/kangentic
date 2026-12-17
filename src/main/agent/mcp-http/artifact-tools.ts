@@ -4,11 +4,13 @@ import { callHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handle
 import { ALWAYS_LOADED_META, READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import type { AutomationConfigReader } from './browser-tools';
 import type { RequestResolver } from './project-resolver';
-import { originalFromPane } from '../../artifacts/local/pane-original';
+import { kitFromPane, originalFromPane } from '../../artifacts/local/pane-original';
+import { FRAGMENT_NAME } from '../../artifacts/local/design-kit';
+import { MAX_KIT_FRAGMENTS } from '../../artifacts/local/page-serializer';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import { writeBrowserCaptureFile, type CaptureDelivery } from './browser-capture-file';
 import {
-  ORCHESTRATOR_LIST_TAIL, ORCHESTRATOR_ORIGINAL_LEAD, ORCHESTRATOR_READ_DESCRIPTION, ORCHESTRATOR_SAVE_DESCRIPTION, type DesignRole,
+  ORCHESTRATOR_KIT_LEAD, ORCHESTRATOR_LIST_TAIL, ORCHESTRATOR_ORIGINAL_LEAD, ORCHESTRATOR_READ_DESCRIPTION, ORCHESTRATOR_SAVE_DESCRIPTION, type DesignRole,
 } from '../../artifacts/design-roles';
 
 const TASK_ID_DESCRIPTION = 'Task id or #number. Omit to use the task this session belongs to.';
@@ -54,7 +56,7 @@ export function registerArtifactTools(
     'kangentic_artifact_save',
     {
       description: sendsDesigns ? ORCHESTRATOR_SAVE_DESCRIPTION : 'Save an HTML page or a design canvas as one of the task\'s artifacts. It stays in the project, off the web, and shows in the task\'s Artifacts view, where the owner reviews it and sends you notes. One turn is one version (v1, v2, ...): your first save of an artifact in a turn makes the version, later saves in that turn replace it, so save as you go, and once the turn ends or the owner\'s notes reach you that version never changes. '
-        + 'path is an .html file (saved as a page), one file of any other type (a picture, PDF, video, Markdown or other text, a Word, Excel or PowerPoint file, shown as it is), or a folder. A folder holds an index.html (a page) or a canvas.json (a canvas): {"boards": [{"file": "boards/pricing.html", "title": "Pricing", "width": 1280, "options": [{"label": "A1"}, {"label": "A2", "recommended": true}]}]}. '
+        + 'path is an .html file (saved as a page), one file of any other type (a picture, PDF, video, Markdown or other text, a Word, Excel or PowerPoint file, shown as it is), or a folder. A folder holds an index.html (a page) or a canvas.json (a canvas): {"boards": [{"file": "pricing.html", "title": "Pricing", "width": 1280, "options": [{"label": "A1"}, {"label": "A2", "recommended": true}]}, {"file": "layout.html", "title": "One board or several", "width": 1280, "fidelity": "wireframe"}]}. A board drawn as a wireframe says "fidelity": "wireframe"; any other board is drawn real. '
         + 'Boards are stacked top to bottom and the view measures their heights; each board is its own HTML file drawn at its width. Pages and boards are refused every fetch and connection to another origin and open no windows, so inline styles, scripts and images, or keep them in the folder. '
         + 'Omit artifactId for a new artifact (name it); pass it to save the next version. This tool publishes nothing. Put a page on the web only when the owner asks for that.',
       inputSchema: z.object({
@@ -105,6 +107,42 @@ export function registerArtifactTools(
         capturedOriginal = captured.data;
       }
       return callHandler('artifact_original', { path, name, artifactId, taskId }, { ...projectContext, designRole, callerTaskId, callerSessionId, capturedOriginal }, 'Failed to save the Original');
+    }),
+  );
+
+  // --- kangentic_artifact_kit ---
+  server.registerTool(
+    'kangentic_artifact_kit',
+    {
+      description: (sendsDesigns ? `${ORCHESTRATOR_KIT_LEAD} ` : '') + 'Capture the page open in your Browser pane into the project\'s design kit, the app\'s own stylesheet and markup that a real drawing is built from. Open the app there first, served from the current code and never an old build. '
+        + 'The kit is kept for the project, so a later canvas starts from it: each capture adds the page and the fragments you name, and clears the old ones when the app\'s styles changed. '
+        + 'It is copied into your drawing folder: kit/styles.css and kit/assets/ for boards to link, and kit-markup/ with the page and each fragment, one tag per line. The answer lists the files and their sizes, never their contents: read them by search, never whole.',
+      inputSchema: z.object({
+        fragments: z.record(z.string(), z.string().min(1).max(400)).optional()
+          .describe(`Parts of the page to keep as files, by name: {"task-card": "[data-testid=task-card]", "column-header": ".column header"}. Each takes the first element its CSS selector matches. Names are lowercase words joined by dashes. At most ${MAX_KIT_FRAGMENTS}.`),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+      ...drawingMeta,
+    },
+    async ({ fragments, taskId, project }) => withProject(resolver, project, async (projectContext) => {
+      const picks = Object.entries(fragments ?? {}).map(([name, selector]) => ({ name, selector }));
+      if (picks.length > MAX_KIT_FRAGMENTS) {
+        return { content: [{ type: 'text' as const, text: `Name at most ${MAX_KIT_FRAGMENTS} fragments in one capture. Capture again for more.` }], isError: true };
+      }
+      const badName = picks.find((pick) => !FRAGMENT_NAME.test(pick.name));
+      if (badName) {
+        return { content: [{ type: 'text' as const, text: `"${badName.name}" is not a fragment name. Use lowercase letters, digits and dashes, like "task-card".` }], isError: true };
+      }
+      const read = await kitFromPane({
+        projectId: pane.projectId,
+        callerSessionId: callerSessionId ?? undefined,
+        browserOwner: pane.browserOwner,
+        config: pane.getAutomationConfig(),
+      }, picks.map((pick) => pick.selector));
+      const capturedKit = read.ok ? { ok: true as const, ...read.data } : { ok: false as const, detail: read.error.detail };
+      return callHandler('artifact_kit', { picks, taskId }, { ...projectContext, designRole, callerTaskId, callerSessionId, capturedKit }, 'Failed to capture the design kit');
     }),
   );
 

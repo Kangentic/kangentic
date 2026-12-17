@@ -13,7 +13,7 @@ import { withGuest, type DriverResult } from '../../browser/browser-pane-driver'
 import type { ResolvedBrowserAutomationConfig } from '../../browser/browser-automation-config';
 import { boundedEvaluate } from '../../browser/cdp/bounded-evaluate';
 import { linkBoardManifest, type OriginalInput } from './artifact-originals';
-import { SERIALIZE_PAGE_SCRIPT, inlineFiles, isSerializedPage } from './page-serializer';
+import { SERIALIZE_PAGE_SCRIPT, inlineFiles, isSerializedPage, kitFromPage, serializeKitScript, type PageKit } from './page-serializer';
 
 export interface PaneOriginalRequest {
   projectId: string;
@@ -27,6 +27,36 @@ export interface PaneOriginalRequest {
 function webAddress(url: string): URL | undefined {
   const parsed = URL.canParse(url) ? new URL(url) : undefined;
   return parsed && /^https?:$/.test(parsed.protocol) ? parsed : undefined;
+}
+
+/**
+ * Read the pane's page into a design kit (#1488): its stylesheet, its markup and each element
+ * `selectors` picks, in the order given. A pane that cannot be read answers with the driver's own
+ * error, for the agent.
+ */
+export async function kitFromPane(request: PaneOriginalRequest, selectors: readonly string[]): Promise<DriverResult<{ url: string; kit: PageKit }>> {
+  const read = await withGuest(
+    {
+      selector: { projectId: request.projectId, callerSessionId: request.callerSessionId, callerTaskId: request.browserOwner },
+      capability: 'observe',
+      config: request.config,
+    },
+    async (webContents) => ({
+      evaluated: await boundedEvaluate(webContents, serializeKitScript(selectors)),
+      address: webAddress(webContents.getURL()),
+      session: webContents.session,
+    }),
+  );
+  if (!read.ok) return read;
+  const { evaluated, address, session } = read.data;
+  if (!address) {
+    return { ok: false, error: { kind: 'page-not-saved', detail: 'The Browser pane shows no web page. Open the app\'s page in it first (kangentic_browser_open_pane), served from the current code.' } };
+  }
+  const page = evaluated.value;
+  if (evaluated.error !== null || !isSerializedPage(page)) {
+    return { ok: false, error: { kind: 'page-not-saved', detail: `The page in the Browser pane could not be read${evaluated.error ? `: ${evaluated.error}` : '.'}` } };
+  }
+  return { ok: true, data: { url: address.href, kit: await kitFromPage(session, page) } };
 }
 
 /** Read the pane's page. A pane that cannot be read answers with the driver's own error, for the agent. */

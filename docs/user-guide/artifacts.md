@@ -168,6 +168,7 @@ While it works, the task's card shows it working.
 **Settings > Artifacts > Design guide** holds the text every drawing agent gets. The default asks for:
 
 - the real screen, with each change drawn in place
+- each board drawn real, from the app's own styles, unless its options differ in which screens or steps exist: then it is a gray wireframe, marked with a **Wireframe** chip beside its title, and the option you pick is drawn real in the next version
 - one board per decision, with today's screen headed Current and its options beside it: one when the answer is clear, two or three when there are real alternatives, up to five
 - a code for every option: A1, A2, A3 on the first board, B1, B2 on the next, so you can answer "A2"
 - one option marked **Recommended**

@@ -73,6 +73,8 @@ import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { sessionOutputPaths } from '../transition-engine/session-paths';
 import { workflowMemoryGate } from '../workflows/workflow-memory-gate';
 import { drawingFolderFor } from './drawing-folder';
+import { writeTaskCanvasSheet } from './local/canvas-sheet';
+import { artifactPlaceFor } from './local/local-artifact-service';
 import {
   canResumeDesignAgentConversation,
   designAgentReporter,
@@ -559,6 +561,12 @@ async function launchDesignAgent(
     await context.remoteHosting.hostService.endSessionsLeftRunning(project.remote.hostId, new Set([projectId]), { onlySessionIds: new Set([resumed.sessionId]) });
   }
 
+  // The canvas framing, in the drawing folder before the agent's first board, so a canvas drawn
+  // as wireframes alone finds it too (#1488). Not awaited: a slow host never holds the start.
+  writeTaskCanvasSheet(artifactPlaceFor(project.path), task).catch((error: unknown) => {
+    // report-warning: the agent still starts, and its first save or picture adds the sheet to what it reads
+    designAgentReporter.report(error, { tags: { stage: 'canvas_sheet' }, level: 'warning' });
+  });
   const shell = shellForTarget(cliTarget) ?? await context.sessionManager.getShell();
   const permissionMode = designAgentPermission(choice.permissionMode, adapter.permissions, adapter.defaultPermission);
   const designTaskId = uuidv4();

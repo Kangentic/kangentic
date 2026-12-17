@@ -13,7 +13,7 @@ import { claudeArtifactFrame } from '../../src/main/artifacts/local/claude-artif
 import { originalFromClaudeCanvas } from '../../src/main/artifacts/local/claude-canvas-original';
 import { checkClaudeShell } from '../../src/main/artifacts/local/claude-shell-check';
 import type { ArtifactFileInput } from '../../src/main/artifacts/local/local-artifact-store';
-import { SERIALIZE_PAGE_SCRIPT, savedFrame } from '../../src/main/artifacts/local/page-serializer';
+import { SERIALIZE_PAGE_SCRIPT, isSerializedPage, kitFromPage, savedFrame, serializeKitScript } from '../../src/main/artifacts/local/page-serializer';
 
 const SITE = 'https://canvas.test/';
 const CONTENT = 'https://content.test/app/';
@@ -311,6 +311,69 @@ test('a saved page keeps the pictures and fonts its styles draw with, and leaves
   expect(Math.abs(await widthOf() - liveWidth)).toBeLessThan(0.5);
   expect(await page.evaluate(() => document.fonts.check('40px Sample'))).toBe(true);
   expect(stray.filter((address) => !address.endsWith('/favicon.ico'))).toEqual([]);
+});
+
+test('a design kit keeps the picked parts, only the attributes a sheet names, and draws as the page did from its own files (#1488)', async ({ page }) => {
+  const picture = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(2,0,0)"/></svg>');
+  const files: Record<string, { type: string; body: string | Buffer }> = {
+    [SITE]: {
+      type: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/app.css">
+        <ul><li class="card" data-testid="card" data-state="open" aria-selected="true"><b>Fix login</b> <i>today</i></li></ul>
+        <img class="logo" src="/logo.svg">`,
+    },
+    [`${SITE}app.css`]: { type: 'text/css', body: '.card{height:30px;background:url(img/card.svg)}.card[data-state="open"]{color:rgb(9,8,7)}' },
+    [`${SITE}img/card.svg`]: { type: 'image/svg+xml', body: picture },
+    [`${SITE}logo.svg`]: { type: 'image/svg+xml', body: picture },
+  };
+  await page.route('**/*', (route) => {
+    const file = files[route.request().url()];
+    return file ? route.fulfill({ contentType: file.type, body: file.body }) : route.fulfill({ status: 404, body: '' });
+  });
+  await page.goto(SITE);
+  const read: unknown = await page.evaluate(serializeKitScript(['[data-testid=card]', '.nothing']));
+  if (!isSerializedPage(read)) throw new Error('The kit script returned no page');
+  const jar = {
+    fetch: async (address: string) => {
+      const file = files[address];
+      return file ? new Response(file.body as BodyInit, { headers: { 'content-type': file.type } }) : new Response('', { status: 404 });
+    },
+  } as unknown as Session;
+  const kit = await kitFromPage(jar, read);
+
+  // Matched before the attributes were thinned; data-state stays because the sheet styles on it.
+  expect(kit.fragments[1]).toBeNull();
+  const card = kit.fragments[0] ?? '';
+  expect(card).toContain('data-state="open"');
+  expect(card).not.toContain('data-testid');
+  expect(card).not.toContain('aria-selected');
+  expect(card).not.toContain('data-kng-fragment');
+  // A break inside every tag and none in the text, so the space between the two words stays one.
+  expect(card.replace(/\n(\/?>)/g, '$1')).toBe('<li class="card" data-state="open"><b>Fix login</b> <i>today</i></li>');
+  const [asset] = [...kit.assets.keys()];
+  expect(asset).toMatch(/^[0-9a-f]{16}\.svg$/);
+  expect(kit.styles).toContain(`url("assets/${asset}")`);
+  expect(kit.page).toContain('<link rel="stylesheet" href="kit/styles.css"\n>');
+  expect(kit.page).toContain(`src="kit/assets/${asset}"`);
+
+  // The kit as a drawing folder serves it: a board drawn from its markup looks like the page.
+  const kitFiles: Record<string, { type: string; body: string | Buffer }> = {
+    'https://kit.test/board.html': { type: 'text/html', body: kit.page },
+    'https://kit.test/kit/styles.css': { type: 'text/css', body: kit.styles },
+    ...Object.fromEntries([...kit.assets].map(([name, bytes]) => [`https://kit.test/kit/assets/${name}`, { type: 'image/svg+xml', body: bytes }])),
+  };
+  await page.unroute('**/*');
+  await page.route('**/*', (route) => {
+    const file = kitFiles[route.request().url()];
+    return file ? route.fulfill({ contentType: file.type, body: file.body }) : route.abort();
+  });
+  await page.goto('https://kit.test/board.html');
+  const drawn = await page.locator('.card').evaluate((element) => ({
+    color: getComputedStyle(element).color,
+    background: getComputedStyle(element).backgroundImage,
+    text: element.textContent,
+  }));
+  expect(drawn).toEqual({ color: 'rgb(9, 8, 7)', background: `url("https://kit.test/kit/assets/${asset}")`, text: 'Fix login today' });
+  await expect(page.locator('.logo')).toHaveJSProperty('naturalWidth', 8);
 });
 
 test('the page script lists the files the page loaded, and answers null once the browser\'s own list cannot be trusted', async ({ page }) => {

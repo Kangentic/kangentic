@@ -182,6 +182,7 @@ All runtime data lives under `<project>/.kangentic/`, which ignores itself throu
 - `project-owner.json` - the marker that says which per-project database owns this folder
 - `artifacts/<taskId>/<artifactId>/` - pages and canvases agents saved: `artifact.json`, `original/`, `v<N>/`
 - `drawings/<taskId>/` - where an agent draws an artifact before it saves one (also in a worktree's own `.kangentic/`)
+- `design-kit/` - the app's stylesheet and markup a real drawing is built from, one per project
 - `set-aside/<worktrees|tasks|artifacts>/<name>-<timestamp>-<random>/` - orphans the sweep moved aside, kept 14 days
 
 ### Database

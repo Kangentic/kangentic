@@ -14,6 +14,7 @@ import { hostAccessFor, type HostAccess } from '../../remote/host-transfer';
 import { DRAWINGS_FOLDER, PUBLISH_FOLDER_SUFFIX } from '../drawing-folder';
 import { localArtifactFs, type ArtifactFs } from './artifact-fs';
 import { hostArtifactFs } from './host-artifact-fs';
+import { DESIGN_KIT_FOLDER } from './kit-folders';
 import { LocalArtifactRefusal, LocalArtifactStore } from './local-artifact-store';
 
 const localArtifactsReporter = createChokepointReporter('local_artifacts');
@@ -61,6 +62,11 @@ export function drawingsFsFor(place: ArtifactPlace, agentRunFolder: string): Art
     return hostArtifactFs(access, place.agentPaths.toAgent(agentRunFolder), DRAWINGS_FOLDER);
   }
   return localArtifactFs(agentRunFolder, DRAWINGS_FOLDER);
+}
+
+/** The project's design kit (#1488), on the machine the project's files live on. A remote project whose host is not reachable is refused. */
+export function designKitFsFor(place: ArtifactPlace): ArtifactFs {
+  return artifactFsFor(place, DESIGN_KIT_FOLDER);
 }
 
 /** The store on the machine the project's files live on. A remote project whose host is not reachable is refused. */

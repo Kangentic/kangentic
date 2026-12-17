@@ -100,6 +100,9 @@ export const ORCHESTRATOR_SAVE_DESCRIPTION = [
 /** Goes ahead of kangentic_artifact_original's own description for an orchestrator. */
 export const ORCHESTRATOR_ORIGINAL_LEAD = `Starts a design from the app as it is now. Starting a design is the task's Design agent's work: send the request with ${DESIGN_SEND} instead, unless the owner told you to draw this one yourself.`;
 
+/** Goes ahead of kangentic_artifact_kit's own description for an orchestrator. */
+export const ORCHESTRATOR_KIT_LEAD = `Captures the app's styles and markup for a real drawing. Drawing a design is the task's Design agent's work: send the request with ${DESIGN_SEND} instead, unless the owner told you to draw this one yourself.`;
+
 /** kangentic_artifact_read, as an orchestrator reads it. */
 export const ORCHESTRATOR_READ_DESCRIPTION = `Find one version of a local artifact: the folder its files are in where you run, and for a canvas the boards its canvas.json lists. Read it to learn what was drawn, to quote it, or to record a signed-off design. Do not copy and edit a design: a change to a canvas goes to the task's Design agent with ${DESIGN_SEND}. A note the owner sends names the version it was made on; read that one.`;
 

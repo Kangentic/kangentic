@@ -7,7 +7,7 @@
  * size, rename, remove) is one fixed `sh` script run over `runCommand`, every
  * value an argument. The script refuses any path that is not strictly inside
  * the project's `.kangentic/artifacts` folder (or `.kangentic/drawings`, which a
- * task's delete clears), whose real path must itself lie
+ * task's delete clears, or `.kangentic/design-kit`), whose real path must itself lie
  * beneath the home, and refuses a `.` or `..` segment before it touches
  * anything. A host that cannot answer is an error, never an empty folder.
  */
@@ -18,6 +18,7 @@ import type { HostCommandRequest } from '../../remote/protocol/messages';
 import { HostTransferError, copyHostFile, readHostBytes, readHostRange, writeHostBytes, writeHostFileFrom, type HostCommandAccess } from '../../remote/host-transfer';
 import { DRAWINGS_FOLDER } from '../drawing-folder';
 import { isInsideRoot, type ArtifactFs, type ArtifactDirEntry } from './artifact-fs';
+import { DESIGN_KIT_FOLDER } from './kit-folders';
 
 const HOST_SCRIPT_TIMEOUT_MS = 60_000;
 
@@ -40,7 +41,7 @@ if [ -n "$second" ]; then check "$second" || { echo KG:refused; exit 0; }; fi
 if [ -d "$root/" ]; then
   realroot=$(cd "$root/" && pwd -P) || { echo KG:error:no-root; exit 3; }
   case "$realroot/" in "$home"/*) ;; *) echo KG:refused; exit 0 ;; esac
-  case "$realroot" in */.kangentic/${ARTIFACTS_FOLDER}|*/.kangentic/${DRAWINGS_FOLDER}) ;; *) echo KG:refused; exit 0 ;; esac
+  case "$realroot" in */.kangentic/${ARTIFACTS_FOLDER}|*/.kangentic/${DRAWINGS_FOLDER}|*/.kangentic/${DESIGN_KIT_FOLDER}) ;; *) echo KG:refused; exit 0 ;; esac
 fi
 parent_inside() {
   p=\${1%/*}

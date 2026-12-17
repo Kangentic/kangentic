@@ -9,6 +9,7 @@ import type { TaskReportReadOptions } from '../../ipc/helpers/task-report';
 import type { AgentPaths } from '../../remote/host-paths';
 import type { HostAccess } from '../../remote/host-transfer';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
+import type { PageKit } from '../../artifacts/local/page-serializer';
 import type { DesignRole } from '../../artifacts/design-roles';
 import type { DeliveredCapture } from '../mcp-http/browser-capture-file';
 import type { PreparedAttachments } from './attachment-input';
@@ -232,6 +233,12 @@ export interface CommandContext {
    * never a parameter: an agent cannot name what its own pane shows.
    */
   capturedOriginal?: OriginalInput;
+  /**
+   * The page open in the caller's Browser pane, read into a design kit by the
+   * `kangentic_artifact_kit` registration before its handler runs, or why it
+   * could not be read. Like `capturedOriginal`, never a parameter.
+   */
+  capturedKit?: { ok: true; url: string; kit: PageKit } | { ok: false; detail: string };
   /**
    * Where `kangentic_artifact_picture` writes its PNG: the caller's capture folder inside its
    * working directory, copied to the host for a remote project. Set by that registration only.

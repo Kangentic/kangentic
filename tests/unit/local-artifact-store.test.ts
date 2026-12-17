@@ -12,6 +12,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ABANDONED_STAGING_MS, localArtifactFs, stagingName } from '../../src/main/artifacts/local/artifact-fs';
 import { hostArtifactFs } from '../../src/main/artifacts/local/host-artifact-fs';
+import { copyKitInto, writeDesignKit } from '../../src/main/artifacts/local/design-kit';
+import { DESIGN_KIT_FOLDER } from '../../src/main/artifacts/local/kit-folders';
 import { runHostCommand } from '../../src/main/remote/helper/host-command';
 import type { HostCommandAccess } from '../../src/main/remote/host-transfer';
 import { LocalArtifactRefusal, LocalArtifactStore, checkVersionFiles } from '../../src/main/artifacts/local/local-artifact-store';
@@ -531,6 +533,18 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
     expect(fs.existsSync(path.join(hostProject, '.kangentic', 'artifacts', TASK_ID, artifact.id, 'v1'))).toBe(false);
     await store.deleteTask(TASK_ID);
     expect(fs.existsSync(path.join(hostProject, '.kangentic', 'artifacts', TASK_ID))).toBe(false);
+  });
+
+  it('writes a design kit on the host and copies it into a task\'s drawing folder there (#1488)', async () => {
+    const kitFs = hostArtifactFs(host, hostProject, DESIGN_KIT_FOLDER);
+    const kit = { styles: '.a{color:red}', page: '<main\n>Board</main\n>', fragments: ['<div\n>Card</div\n>'], assets: new Map([['00aa.woff2', Buffer.from('font')]]) };
+    await writeDesignKit(kitFs, { url: 'http://localhost:5173/board', kit, picks: [{ name: 'card', selector: '.card' }] });
+    expect(fs.readFileSync(path.join(hostProject, '.kangentic', DESIGN_KIT_FOLDER, 'styles.css'), 'utf8')).toBe('.a{color:red}');
+    const drawings = hostArtifactFs(host, hostProject, 'drawings');
+    const taskFolder = drawings.join(drawings.root, TASK_ID);
+    await copyKitInto(kitFs, drawings, taskFolder);
+    expect(fs.readFileSync(path.join(taskFolder, 'kit', 'assets', '00aa.woff2'), 'utf8')).toBe('font');
+    expect(fs.readFileSync(path.join(taskFolder, 'kit-markup', 'fragments', 'card.html'), 'utf8')).toContain('<div');
   });
 
   it('fills an old stand-in on the host where it is, and keeps that copy from a weaker one', async () => {
