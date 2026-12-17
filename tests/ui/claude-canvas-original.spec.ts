@@ -254,7 +254,10 @@ test('a saved page keeps the pictures and fonts its styles draw with, and leaves
   });
   await page.goto(SITE);
   await page.evaluate(() => document.fonts.ready);
-  const widthOf = () => page.locator('.hero').evaluate((hero) => {
+  // Only a listed picture is kept, and a background can still be on its way.
+  await page.waitForFunction((addresses) => addresses.every((address) => performance.getEntriesByName(address).length > 0),
+    ['hero', 'tile', 'inline'].map((name) => `${SITE}static/img/${name}.svg`));
+  const widthOf =() => page.locator('.hero').evaluate((hero) => {
     const range = document.createRange();
     range.selectNodeContents(hero.firstChild ?? hero);
     return range.getBoundingClientRect().width;
@@ -330,6 +333,8 @@ test('a design kit keeps the picked parts, only the attributes a sheet names, an
     return file ? route.fulfill({ contentType: file.type, body: file.body }) : route.fulfill({ status: 404, body: '' });
   });
   await page.goto(SITE);
+  // The capture keeps a styled picture only once the browser lists it as loaded, and a background can still be on its way.
+  await page.waitForFunction((address) => performance.getEntriesByName(address).length > 0, `${SITE}img/card.svg`);
   const read: unknown = await page.evaluate(serializeKitScript(['[data-testid=card]', '.nothing']));
   if (!isSerializedPage(read)) throw new Error('The kit script returned no page');
   const jar = {
