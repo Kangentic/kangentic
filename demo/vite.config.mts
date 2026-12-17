@@ -23,7 +23,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { buildSync, transformSync, type BuildOptions } from 'esbuild';
-import { bakeBoardHtml, bakedFaceStyle, demoArtifactToken, loadDemoArtifacts, loadDemoArtifactStills, servedSegments } from '../tests/captures/helpers/demo-artifacts';
+import { bakeBoardHtml, bakedFaceStyle, demoArtifactToken, loadDemoArtifacts, loadDemoArtifactStills, servedSegments, type DemoArtifact } from '../tests/captures/helpers/demo-artifacts';
 import { buildDemoPreConfig, buildDemoSceneRowScripts, buildDemoSendFrameScripts, DEMO_PROJECTS, DEMO_SCENE_TASKS, shippedKnowledgeGraph } from '../tests/captures/helpers/demo-dataset';
 import { buildCellWidthTable, loadDemoChanges, loadDemoEnds, loadDemoHistory, loadDemoMessageTrails, loadDemoOpenFrames, loadDemoPeeks, loadDemoPeekTimelines, loadDemoRecordings, loadDemoScrollback, loadDemoSendFrames, loadDemoTiledFrames, loadDemoTranscripts, readLiveTailMs, type DemoRecordingEntry, type DemoSendEntry } from '../tests/captures/helpers/demo-scrollback';
 // The cap main keeps per session, so a replayed trail slices exactly as a pushed one does.
@@ -120,7 +120,7 @@ const BOARD_FACE_NAMES = new Set(['roboto-latin-400.woff2', 'roboto-latin-700.wo
  * artifact's files under `a/<token>/` beside it, which is where the viewer looks. Returns what
  * the mock's `localArtifacts.urls` answers with, by artifact id.
  */
-function planArtifactAssets(base: string, files: PlannedAsset[]): Record<string, { page: string; token: string }> {
+function planArtifactAssets(base: string, files: PlannedAsset[], artifacts: Record<string, DemoArtifact>): Record<string, { page: string; token: string }> {
   const viewerFiles = buildArtifactViewerFiles();
   const viewerHash = createHash('sha256');
   for (const file of viewerFiles) viewerHash.update(`${file.name}\0`).update(file.source);
@@ -132,7 +132,7 @@ function planArtifactAssets(base: string, files: PlannedAsset[]): Record<string,
   if (faces.length !== BOARD_FACE_NAMES.size) throw new Error(`[demo] a recorded board's faces are missing: found ${faces.length} of ${BOARD_FACE_NAMES.size}.`);
   const faceStyle = bakedFaceStyle(faces, DEMO_FONT_STACKS);
   const viewers: Record<string, { page: string; token: string }> = {};
-  for (const [artifactId, recorded] of Object.entries(loadDemoArtifacts())) {
+  for (const [artifactId, recorded] of Object.entries(artifacts)) {
     const token = demoArtifactToken(recorded);
     const segments = servedSegments(recorded.artifact);
     for (const [folder, folderFiles] of Object.entries(recorded.folders)) {
@@ -154,9 +154,9 @@ function planArtifactAssets(base: string, files: PlannedAsset[]): Record<string,
  * hashed name, and the URL by `id:version` the mock's `localArtifacts.still` answers with. An
  * `<img>` takes the URL as it takes main's data URL, and no frame carries the pictures in its seed.
  */
-function planArtifactStills(base: string, files: PlannedAsset[]): Record<string, string> {
+function planArtifactStills(base: string, files: PlannedAsset[], artifacts: Record<string, DemoArtifact>): Record<string, string> {
   const stills: Record<string, string> = {};
-  for (const [key, bytes] of Object.entries(loadDemoArtifactStills(loadDemoArtifacts()))) {
+  for (const [key, bytes] of Object.entries(loadDemoArtifactStills(artifacts))) {
     const fileName = hashedName(`artifact-stills/${key.replace(':', '-v')}.jpg`, bytes);
     files.push({ fileName, source: bytes });
     stills[key] = `${base}${fileName}`;
@@ -266,8 +266,10 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
     guestPages[project.dev_url] = `${base}${fileName}`;
   }
   console.log(`[demo] guest pages emitted: ${Object.keys(guestPages).length}`);
-  const artifactViewers = planArtifactAssets(base, files);
-  const artifactStills = planArtifactStills(base, files);
+  // Read once: every version folder of every recorded artifact, which both planners take.
+  const recordedArtifacts = loadDemoArtifacts();
+  const artifactViewers = planArtifactAssets(base, files, recordedArtifacts);
+  const artifactStills = planArtifactStills(base, files, recordedArtifacts);
   // Each scene-only row's recorded sessions, one classic script per row (demo-dataset.ts,
   // buildDemoSceneRowScripts), which the seed leaves out. demo/boot.js writes a row's script into
   // the page ahead of the seed only on a frame whose scene names the row, so no other frame loads

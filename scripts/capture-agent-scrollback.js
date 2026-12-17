@@ -227,6 +227,16 @@ function endsOnPermissionQuestion(raw) {
 }
 
 /**
+ * The text --stop-when is matched against: the last 8KB of output, and after a paste only what
+ * came after the paste's Enter (`fromIndex`), so the reprint and the pasted text never match. A
+ * cursor move reads as the space it draws, as Claude lays a tool result out with them.
+ */
+function stopWhenTail(raw, fromIndex = null) {
+  const start = fromIndex === null ? Math.max(0, raw.length - 8192) : Math.max(fromIndex, raw.length - 8192);
+  return raw.slice(start).replace(/\x1b\[\d*C/g, ' ').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+}
+
+/**
  * What the Browser pane's Send writes into the agent's terminal: the text with line endings made
  * LF and control characters dropped (`sanitizeForPaste`), wrapped in the bracketed-paste markers
  * (src/main/pty/paste-engine.ts). tests/unit/capture-agent-scrollback-args.test.ts holds the two
@@ -780,10 +790,7 @@ async function main() {
     // which lands at the same point of the work however fast the model was that run.
     if (options.stopAfter && elapsed > options.stopAfter * 1000) { reason = 'stop-after'; break; }
     if (options.stopWhen && elapsed > 5000 && (pasteText === null || paste.enterAtMs !== null)) {
-      // After a paste, only the reply's own output: the reprint and the pasted text never match.
-      // A cursor move reads as the space it draws, as Claude lays a tool result out with them.
-      const tail = raw.slice(pasteText === null ? -8192 : Math.max(rawLengthAtEnter, raw.length - 8192)).replace(/\x1b\[\d*C/g, ' ').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
-      if (options.stopWhen.test(tail)) { reason = 'stop-when'; break; }
+      if (options.stopWhen.test(stopWhenTail(raw, pasteText === null ? null : rawLengthAtEnter))) { reason = 'stop-when'; break; }
     }
     // The owner's Yes to a permission question the reply asks, pressed once the question has been
     // on screen and still for a moment, as a person reads it. Each question is answered once: only
@@ -1105,4 +1112,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseArgs, buildCommand, endsOnPermissionQuestion, pastePacket, missedSecondTurn, serializeThroughXterm, wslSpawnArgs, withoutDriveMounts, settleWslLeftovers, collectChanges, claudeVersionOf, outputJustBefore, PASTE_TIMINGS, CLAUDE_READ_ONLY_TOOLS, WSL_AGENT_ENV, FOLLOW_UP_QUIET_MS };
+module.exports = { parseArgs, buildCommand, endsOnPermissionQuestion, stopWhenTail,pastePacket, missedSecondTurn, serializeThroughXterm, wslSpawnArgs, withoutDriveMounts, settleWslLeftovers, collectChanges, claudeVersionOf, outputJustBefore, PASTE_TIMINGS, CLAUDE_READ_ONLY_TOOLS, WSL_AGENT_ENV, FOLLOW_UP_QUIET_MS };

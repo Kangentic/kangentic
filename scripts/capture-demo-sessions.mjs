@@ -75,7 +75,7 @@ import { importTsModule } from './lib/bundle-ts-module.mjs';
 import { buildScaffoldRepo, stageScaffoldRefresh } from './lib/demo-scaffold-repo.mjs';
 import { prepareMcpCapture, prepareWorkflowAgentCapture } from './lib/demo-mcp-capture.mjs';
 import { applyRecordedChanges, excludeFromGit } from './lib/demo-browser-send.mjs';
-import { artifactNotesPayload, claudeHistoryFile, pendingPromptOf, placeArtifact, sceneSendInput, spaceVersionsByTurn, typedSendInput, writePayloadFile } from './lib/demo-artifact-send.mjs';
+import { artifactNotesPayload, claudeHistoryFile, claudeHistoryFolder, pendingPromptOf, placeArtifact, sceneSendInput, sendTurnMs, spaceVersionsByTurn, typedSendInput, writePayloadFile } from './lib/demo-artifact-send.mjs';
 import { evaluateInPreview } from './lib/preview-bridge.mjs';
 import { HOST_IDENTITY } from './lib/demo-sanitizer.js';
 
@@ -251,7 +251,9 @@ function artifactSendEntries() {
   return (manifest.artifactSends ?? []).map((send, index) => {
     const source = manifest.captures.find((capture) => capture.file === send.recording);
     if (!source || !source.mcp || !source.artifact) throw new Error(`[matrix] artifactSends names ${send.recording}, which is no artifact recording in the manifest`);
-    if (!send.scene === !send.note) throw new Error(`[matrix] ${send.file} names its note by a scene that adds it or as typed text, one of the two`);
+    const namesScene = Boolean(send.scene);
+    const namesNote = Boolean(send.note);
+    if (namesScene === namesNote) throw new Error(`[matrix] ${send.file} names its note by a scene that adds it or as typed text, one of the two`);
     return {
       kind: 'artifactSend',
       ...send,
@@ -266,6 +268,7 @@ function artifactSendEntries() {
       idle: 6,
       timeout: send.timeout ?? 600,
       stopWhen: send.stopWhen,
+      // Always: every reply copies the version's files and edits them, which Claude asks about.
       answerYes: true,
     };
   });
@@ -350,7 +353,7 @@ function recordedClaudeHistory(recordingFile, cwd) {
   }
   const uuids = (recording.messageTrail || []).map((line) => line.uuid).filter(Boolean);
   if (uuids.length === 0) return null;
-  const historyDir = path.join(os.homedir(), '.claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+  const historyDir = claudeHistoryFolder(os.homedir(), cwd);
   if (!fs.existsSync(historyDir)) return null;
   for (const name of fs.readdirSync(historyDir)) {
     if (!name.endsWith('.jsonl')) continue;
@@ -381,9 +384,31 @@ function withoutRigExit(historyText) {
 
 /**
  * The conversation the artifact sends resume, as it was before the first of them: they run in one
- * conversation, each on the one the last left, so it is put back once, after the matrix.
+ * conversation, each on the one the last left, so it is put back once, as the process exits. An
+ * exit hook rather than a line after the matrix, so a throw between two sends still puts it back:
+ * the committed trails and transcripts came from that file.
  */
 const artifactSendHistory = { file: null, original: null };
+
+function keepArtifactSendHistory(historyFile) {
+  if (artifactSendHistory.file !== null) return;
+  artifactSendHistory.file = historyFile;
+  artifactSendHistory.original = fs.readFileSync(historyFile);
+  process.once('exit', () => fs.writeFileSync(artifactSendHistory.file, artifactSendHistory.original));
+}
+
+/**
+ * Release a seeded preview. A cleanup that fails is reported, not fatal: the next `mcp` capture
+ * releases the board and worktree again before it seeds, and the recording is already written.
+ */
+async function releaseMcp(mcp, label) {
+  if (!mcp) return;
+  try {
+    await mcp.cleanup();
+  } catch (error) {
+    console.error(`[matrix] ${label}: cleanup failed (${error.message ?? error}); the next mcp capture retries it`);
+  }
+}
 
 /** The design guide the preview's Settings hold, or the default, as main reads it for a note. */
 async function previewDesignGuide(port) {
@@ -395,20 +420,23 @@ async function previewDesignGuide(port) {
 /**
  * Each version's still as main renders it for the Timeline's cards (a JPEG, artifact-still.ts),
  * beside the recording. The preview's store holds the record under its own task: the one an agent
- * just saved, or the committed recording placed there (--artifact-stills).
+ * just saved, or the committed recording placed there (--artifact-stills). Every still is drawn
+ * before the folder is replaced, so a draw that fails leaves the committed stills as they were.
  */
 async function writeArtifactStills(mcp, artifactId) {
   const record = JSON.parse(fs.readFileSync(path.join(fixturesDir, 'artifacts', artifactId, 'artifact.json'), 'utf-8'));
-  const outDir = path.join(fixturesDir, 'artifact-stills', artifactId);
-  fs.rmSync(outDir, { recursive: true, force: true });
-  fs.mkdirSync(outDir, { recursive: true });
+  const stills = [];
   for (const version of record.versions) {
     const dataUrl = await evaluateInPreview(mcp.port, `window.electronAPI.localArtifacts.still(${JSON.stringify(mcp.previewTaskId)}, ${JSON.stringify(artifactId)}, ${JSON.stringify(mcp.projectId)}, ${version.number})`, 120_000);
     const match = typeof dataUrl === 'string' ? dataUrl.match(/^data:image\/jpeg;base64,(.+)$/) : null;
     if (!match) throw new Error(`[matrix] the preview drew no JPEG still for v${version.number} (${typeof dataUrl === 'string' ? dataUrl.slice(0, 24) : String(dataUrl)})`);
-    fs.writeFileSync(path.join(outDir, `v${version.number}.jpg`), Buffer.from(match[1], 'base64'));
+    stills.push({ name: `v${version.number}.jpg`, bytes: Buffer.from(match[1], 'base64') });
   }
-  console.error(`[matrix] ${record.versions.length} still(s) written to ${outDir}`);
+  const outDir = path.join(fixturesDir, 'artifact-stills', artifactId);
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+  for (const still of stills) fs.writeFileSync(path.join(outDir, still.name), still.bytes);
+  console.error(`[matrix] ${stills.length} still(s) written to ${outDir}`);
 }
 
 /**
@@ -426,7 +454,7 @@ async function redrawArtifactStills(entry, root) {
     console.error(`[matrix] ${entry.artifactId} stills: ${error.message ?? error}`);
     return 'stills';
   } finally {
-    if (mcp) await mcp.cleanup().catch((error) => console.error(`[matrix] cleanup failed (${error.message ?? error})`));
+    await releaseMcp(mcp, `${entry.artifactId} stills`);
   }
 }
 
@@ -448,10 +476,7 @@ async function runArtifactSend(entry, root) {
     console.error(`[matrix] ${entry.file}: no conversation ${entry.captureSessionId} in Claude's history for ${worktree}; re-recording the first turn is the owner's call`);
     return 'no conversation';
   }
-  if (artifactSendHistory.file === null) {
-    artifactSendHistory.file = historyFile;
-    artifactSendHistory.original = fs.readFileSync(historyFile);
-  }
+  keepArtifactSendHistory(historyFile);
   const historyText = withoutRigExit(fs.readFileSync(historyFile, 'utf-8'));
   fs.writeFileSync(historyFile, historyText);
 
@@ -459,7 +484,10 @@ async function runArtifactSend(entry, root) {
   const previous = JSON.parse(fs.readFileSync(path.join(fixtureFolder, 'artifact.json'), 'utf-8'));
   const newest = Math.max(...previous.versions.map((version) => version.number));
   if (newest !== entry.version) {
-    console.error(`[matrix] ${entry.file}: the note is on v${entry.version}, and the recording so far ends at v${newest}; record the sends in order`);
+    // The committed record already holds every send's version, so the sends re-record only after
+    // the first turn does: its capture writes the record back to v1 (a new conversation, whose id
+    // goes in the manifest's artifactSends).
+    console.error(`[matrix] ${entry.file}: the note is on v${entry.version}, and the recording so far ends at v${newest}; re-record the first turn (${entry.recording}), then the sends in order`);
     return 'prepare';
   }
   let mcp = null;
@@ -482,7 +510,7 @@ async function runArtifactSend(entry, root) {
     if (code !== 0) return code;
     const recording = JSON.parse(fs.readFileSync(path.join(fixturesDir, entry.file), 'utf-8'));
     if (recording.stopReason !== 'stop-when' || !recording.paste) throw new Error(`[matrix] ${entry.file}: the reply ended on ${recording.stopReason}, not on its save`);
-    const turnMs = recording.durationMs - recording.paste.enterAtMs;
+    const turnMs = sendTurnMs(recording);
     const { DEMO_FRAME_CLOCK_MS } = await importTsModule(path.join(repoRoot, 'tests', 'captures', 'scenes.ts'));
     await mcp.writeArtifact(path.join(fixturesDir, 'artifacts'), DEMO_FRAME_CLOCK_MS, (saved, frameClockMs) => spaceVersionsByTurn(previous, saved, frameClockMs, turnMs));
     await writeArtifactStills(mcp, entry.artifactId);
@@ -492,13 +520,7 @@ async function runArtifactSend(entry, root) {
     return 'artifact';
   } finally {
     if (payloadFile) payloadFile.remove();
-    if (mcp) {
-      try {
-        await mcp.cleanup();
-      } catch (error) {
-        console.error(`[matrix] ${entry.file}: cleanup failed (${error.message ?? error}); the next mcp capture retries it`);
-      }
-    }
+    await releaseMcp(mcp, entry.file);
   }
 }
 
@@ -932,22 +954,16 @@ for (const entry of entries) {
   } finally {
     if (history) fs.writeFileSync(history.historyFile, originalHistory);
     if (send) send.cleanup();
-    if (mcp) {
-      // A cleanup that fails is reported, not fatal: the next `mcp` capture releases the board
-      // and worktree again before it seeds, and the recording above is already written.
-      try {
-        await mcp.cleanup();
-      } catch (error) {
-        console.error(`[matrix] ${entry.file}: cleanup failed (${error.message ?? error}); the next mcp capture retries it`);
-      }
-    }
+    await releaseMcp(mcp, entry.file);
   }
   results.push({ file: entry.file, status: code === 0 ? 'captured' : `failed (${code})` });
   await resetRepo(repo);
 }
 
-// The committed trails came from the conversation as it was before the artifact sends resumed it.
-if (artifactSendHistory.file) fs.writeFileSync(artifactSendHistory.file, artifactSendHistory.original);
+// --artifact-stills draws from the last send's entry, which --only can leave out.
+if (artifactStillsOnly && !results.some((result) => result.status === 'captured' || result.status.startsWith('failed'))) {
+  console.error(`[matrix] --artifact-stills drew nothing: no artifact send's last entry ran${only ? ` (--only ${only} left it out)` : ''}`);
+}
 
 console.error('\n[matrix] summary');
 for (const result of results) console.error(`  ${result.status.padEnd(12)} ${result.file}`);

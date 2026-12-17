@@ -78,6 +78,11 @@ export function loadDemoArtifacts(artifactsDir: string = DEMO_ARTIFACTS_DIR): Re
  */
 export const DEMO_ARTIFACT_STILLS_DIR = path.join(DEMO_FIXTURES_DIR, 'artifact-stills');
 
+/** What Finder or Explorer leaves in a folder someone opened, which is no still. */
+function isFolderMetadata(name: string): boolean {
+  return name.startsWith('.') || /^(?:thumbs\.db|desktop\.ini)$/i.test(name);
+}
+
 export function loadDemoArtifactStills(artifacts: Record<string, DemoArtifact>, stillsDir: string = DEMO_ARTIFACT_STILLS_DIR): Record<string, Buffer> {
   const stills: Record<string, Buffer> = {};
   if (!fs.existsSync(stillsDir)) return stills;
@@ -87,7 +92,7 @@ export function loadDemoArtifactStills(artifacts: Record<string, DemoArtifact>, 
     if (!recorded) throw new Error(`${path.join(stillsDir, entry.name)} holds stills for an artifact nothing recorded`);
     // A JPEG, as main draws a still (src/main/artifacts/local/artifact-still.ts).
     const listed = new Set(recorded.artifact.versions.map((version) => `v${version.number}.jpg`));
-    const found = fs.readdirSync(path.join(stillsDir, entry.name)).sort();
+    const found = fs.readdirSync(path.join(stillsDir, entry.name)).filter((name) => !isFolderMetadata(name)).sort();
     for (const name of found) {
       if (!listed.has(name)) throw new Error(`${path.join(stillsDir, entry.name, name)} is a still for a version ${entry.name} does not list`);
       stills[`${entry.name}:${name.slice(1, -'.jpg'.length)}`] = fs.readFileSync(path.join(stillsDir, entry.name, name));

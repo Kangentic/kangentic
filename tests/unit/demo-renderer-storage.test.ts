@@ -15,6 +15,11 @@ const rendererRoot = path.join(repoRoot, 'src', 'renderer');
 const KEY_PREFIX = 'kng-';
 
 const STORAGE_CALL = /localStorage\.(?:getItem|setItem|removeItem)\(\s*([^,)]+?)\s*[,)]/g;
+/**
+ * A use of localStorage the call scan cannot follow: the object taken into a name, indexed, or
+ * reached through another member (`.key`, `.clear`). Prose that mentions it matches none of these.
+ */
+const UNREAD_STORAGE_USE = /=\s*(?:window\.)?localStorage\b\s*[;,)\n]|localStorage\s*\[|localStorage\.(?!(?:getItem|setItem|removeItem)\()[A-Za-z_$]/g;
 
 function sourceFiles(directory: string): string[] {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -46,6 +51,7 @@ function storageKeysOf(source: string): Array<string | null> {
     else if (template) keys.push(template[2] || null);
     else keys.push(null);
   }
+  for (const _unread of source.matchAll(UNREAD_STORAGE_USE)) keys.push(null);
   return keys;
 }
 
@@ -56,6 +62,11 @@ describe('the renderer\'s localStorage keys', () => {
     expect(storageKeysOf("const PREFIX = 'kng-c:'; localStorage.getItem(`${PREFIX}${id}`)")).toEqual(['kng-c:']);
     expect(storageKeysOf("localStorage.removeItem('theme')")).toEqual(['theme']);
     expect(storageKeysOf('localStorage.getItem(keyFor(id))')).toEqual([null]);
+    // An alias or another member hides the key, so it is a key this test cannot read.
+    expect(storageKeysOf("const storage = window.localStorage;\nstorage.setItem('theme', value)")).toEqual([null]);
+    expect(storageKeysOf("localStorage['theme'] = value")).toEqual([null]);
+    expect(storageKeysOf('localStorage.clear()')).toEqual([null]);
+    expect(storageKeysOf('// keeps the corner in localStorage, per viewer')).toEqual([]);
   });
 
   it('starts every key with the prefix boot.js clears', () => {
@@ -77,7 +88,9 @@ describe('the renderer\'s localStorage keys', () => {
     const boot = fs.readFileSync(path.join(repoRoot, 'demo', 'boot.js'), 'utf8');
     const clear = boot.indexOf('function forgetAppStorage');
     expect(clear, 'demo/boot.js no longer clears the renderer\'s storage').toBeGreaterThan(-1);
-    expect(boot.slice(clear, clear + 600)).toContain(`'${KEY_PREFIX}'`);
-    expect(boot.slice(clear, clear + 600)).toContain('removeItem');
+    // The function's own body: from its name to the IIFE's close.
+    const body = boot.slice(clear, boot.indexOf('})();', clear));
+    expect(body).toContain(`'${KEY_PREFIX}'`);
+    expect(body).toContain('removeItem');
   });
 });

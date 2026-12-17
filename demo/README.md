@@ -201,12 +201,12 @@ All parameters are optional; `demo/boot.js` reads them once, before the mock loa
 
 Each frame starts from the sample install, not from the frame before it. The renderer keeps a few
 choices in `localStorage` under keys that start with `kng-` (the Artifacts view's canvas tool, the
-annotation bar's corner), and every frame of the demo shares one origin, so a key one frame wrote
+annotation bar's corner, the resolved theme), and every frame of the demo shares one origin, so a key one frame wrote
 was read by the next. `artifacts-canvas` failed every other boot that way: its pose leaves Select
 stored, and the next cycle's click on Select turned it off. `demo/boot.js` removes every `kng-` key
 before the renderer mounts. The frame is cross-origin to the site, so nothing of the site's goes
 with it. `tests/unit/demo-renderer-storage.test.ts` fails on a renderer key without the prefix,
-and `static-demo.spec.ts` boots each Artifacts scene twice in one browser.
+and `static-demo.spec.ts` boots each Artifacts scene that stores a canvas tool twice in one browser.
 
 On success the frame stamps `data-demo-ready="1"` and `data-demo-scene` on `<html>` and posts
 `{ type: 'kangentic-demo-ready', scene, version, focus }` to its parent; a page fades the frame in
