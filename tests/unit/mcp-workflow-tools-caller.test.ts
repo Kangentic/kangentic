@@ -69,3 +69,21 @@ describe('kangentic_pause_workflow caller', () => {
     expect(lastPauseCall().context).toMatchObject({ callerTaskId: null, callerSessionId: null });
   });
 });
+
+describe('kangentic_rename_workflow', () => {
+  it('sends the workflow and the new name to rename_workflow, and no caller in the params', async () => {
+    let renameTool: ToolCallback | undefined;
+    const server = {
+      registerTool: vi.fn((toolName: string, _config: unknown, callback: ToolCallback) => {
+        if (toolName === 'kangentic_rename_workflow') renameTool = callback;
+      }),
+    };
+    registerWorkflowTools(server as never, {} as RequestResolver, { taskId: 'task-caller', sessionId: 'session-caller' });
+    if (!renameTool) throw new Error('kangentic_rename_workflow was not registered');
+
+    await renameTool({ workflow: 'Release 0.74.0', title: 'Release 0.73.1' });
+
+    const call = vi.mocked(callHandler).mock.calls.find(([name]) => name === 'rename_workflow');
+    expect(call?.[1]).toEqual({ workflow: 'Release 0.74.0', title: 'Release 0.73.1' });
+  });
+});

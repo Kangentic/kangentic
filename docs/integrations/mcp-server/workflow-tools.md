@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Workflow tools
-description: "Workflows over MCP: routes, Waits and blockers, the task lock while a workflow runs, save, start, pause, resume and delete, adding, linking and rerouting tasks, and request_project_access for a workflow's own agent."
+description: "Workflows over MCP: routes, Waits and blockers, the task lock while a workflow runs, save, start, pause, resume, rename and delete, adding, linking and rerouting tasks, and request_project_access for a workflow's own agent."
 tags: [mcp, workflows]
 sources:
   - resource: src/main/agent/mcp-http/workflow-tools.ts
@@ -331,6 +331,22 @@ and `failed`.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `workflow` | string | Yes | The workflow's id or exact title. |
+| `project` | string | No | Project name or UUID. Omit for the active project. |
+
+## kangentic_rename_workflow
+
+Rename a workflow in any state: not started, running, paused or finished. It is the Workflows
+view's Rename (`renameWorkflow`), so the view, every board holding its tasks and a paired phone
+redraw with the new name. The reply names both titles: `Renamed "Release 0.74.0" to "Release
+0.73.1".` A rename bumps the workflow's revision, so for one that has not started the reply adds the
+new revision to pass to `kangentic_save_workflow`. Other workflow tools then find it by its new
+title or its id. A blank name is refused, and so is a name another workflow in the project already
+has, in any case, since a title shared by two workflows selects neither. A refusal writes nothing.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `workflow` | string | Yes | The workflow's id or exact title. |
+| `title` | string | Yes | The new name (max 200 chars), trimmed. |
 | `project` | string | No | Project name or UUID. Omit for the active project. |
 
 ## kangentic_add_workflow_task
