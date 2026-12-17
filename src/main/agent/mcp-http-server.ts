@@ -427,10 +427,10 @@ export function buildAllowedHosts(localPort: number | string, networkConfig: Mcp
  * emitted) ONLY when browser automation is enabled in settings. When it is off,
  * every CDP-driving browser tool is already blocked by the withGuest capability
  * gate, and the one non-gated tool (kangentic_browser_list_panes) could only
- * report panes the agent cannot act on, so advertising the 26 unusable tools
- * would add about 12.6k tokens of dead schema to the context of an agent that
- * loads every schema (Gemini CLI; derived from the total measured 2026-12-04,
- * #1069). The policy is read once here, per request, so a Settings toggle
+ * report panes the agent cannot act on, so advertising the 27 unusable tools
+ * would add about 14.6k tokens of dead schema to the context of an agent that
+ * loads every schema (Gemini CLI; 52,720 schema bytes on 2026-12-17, at the
+ * bytes-per-token ratio measured 2026-12-04, #1069). The policy is read once here, per request, so a Settings toggle
  * takes effect on the next agent session.
  */
 export function buildConfiguredMcpServer(

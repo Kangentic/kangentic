@@ -1,11 +1,13 @@
 import { webContents as electronWebContents, type WebContents } from 'electron';
 import {
   getThrottleState,
+  NO_NETWORK_CONDITIONS,
   setCpuThrottlingRate,
   setNetworkConditions,
   setRequestHolds,
   type NetworkConditions,
   type RequestHoldRule,
+  type ThrottleState,
 } from './cdp/cdp';
 import {
   forgetThrottleOwner,
@@ -42,13 +44,6 @@ export const MAX_REQUEST_HOLD_RULES = 10;
 export const MAX_NETWORK_LATENCY_MS = 60_000;
 export const MAX_NETWORK_KBPS = 1_000_000;
 
-const NO_THROTTLE: NetworkConditions = {
-  offline: false,
-  latencyMs: 0,
-  downloadBytesPerSecond: -1,
-  uploadBytesPerSecond: -1,
-};
-
 /**
  * DevTools' presets, with its own numbers (devtools-frontend
  * `front_end/core/sdk/NetworkManager.ts`): the advertised rate times an
@@ -77,7 +72,9 @@ const PRESET_CONDITIONS: Record<Exclude<NetworkPreset, 'none'>, NetworkCondition
     downloadBytesPerSecond: (500 * 1000) / 8 * 0.8,
     uploadBytesPerSecond: (500 * 1000) / 8 * 0.8,
   },
-  offline: { ...NO_THROTTLE, offline: true },
+  // Spelled out rather than spread from `NO_NETWORK_CONDITIONS`, so this table
+  // reads nothing from `cdp.ts` at load.
+  offline: { offline: true, latencyMs: 0, downloadBytesPerSecond: -1, uploadBytesPerSecond: -1 },
 };
 
 export interface ThrottleRequest {
@@ -164,9 +161,9 @@ export function resolveNetworkConditions(
   if (!touchesNetwork) return undefined;
   const base =
     request.network === undefined
-      ? current ?? NO_THROTTLE
+      ? current ?? NO_NETWORK_CONDITIONS
       : request.network === 'none'
-        ? NO_THROTTLE
+        ? NO_NETWORK_CONDITIONS
         : PRESET_CONDITIONS[request.network];
   const resolved: NetworkConditions = {
     offline: base.offline,
@@ -176,7 +173,7 @@ export function resolveNetworkConditions(
     uploadBytesPerSecond:
       request.uploadKbps === undefined ? base.uploadBytesPerSecond : kbpsToBytesPerSecond(request.uploadKbps),
   };
-  return isSameConditions(resolved, NO_THROTTLE) ? null : resolved;
+  return isSameConditions(resolved, NO_NETWORK_CONDITIONS) ? null : resolved;
 }
 
 function refusal(what: string): Error {
@@ -185,9 +182,7 @@ function refusal(what: string): Error {
   );
 }
 
-/** What is in force on this surface, or null when nothing is. */
-export function describeThrottle(webContents: WebContents): ThrottleInForce | null {
-  const state = getThrottleState(webContents);
+function describeState(state: ThrottleState | null): ThrottleInForce | null {
   if (!state) return null;
   if (!state.network && state.cpuThrottlingRate === 1 && state.requestHoldRules.length === 0) return null;
   return {
@@ -197,18 +192,33 @@ export function describeThrottle(webContents: WebContents): ThrottleInForce | nu
   };
 }
 
+/** What is in force on this surface, or null when nothing is. */
+export function describeThrottle(webContents: WebContents): ThrottleInForce | null {
+  return describeState(getThrottleState(webContents));
+}
+
 function outcomeFor(webContents: WebContents): ThrottleOutcome {
   const state = getThrottleState(webContents);
-  const inForce = describeThrottle(webContents) ?? { network: null, cpuSlowdown: 1, delays: [] };
-  const anything = inForce.network !== null || inForce.cpuSlowdown !== 1 || inForce.delays.length > 0;
+  const described = describeState(state);
   return {
-    inForce,
+    inForce: described ?? { network: null, cpuSlowdown: 1, delays: [] },
     held: { now: state?.heldNow ?? 0, total: state?.heldTotal ?? 0 },
     frames: state?.frameCount ?? 0,
-    note: anything
+    note: described
       ? 'In force until you lift it, your session ends, or the page moves to a new surface (kangentic_browser_pop_out and kangentic_browser_dock start one with no throttle). It reaches the page and its iframes, cross-site ones included, and while it is in force kangentic_browser_network and kangentic_browser_console list the iframes\' requests and messages too. A worker\'s own fetches are not held. Pass reset: true when you are done, since the user sees this pane slowed too.'
       : 'Nothing is throttled on this surface.',
   };
+}
+
+function requestNamesAnAxis(request: ThrottleRequest): boolean {
+  return (
+    request.network !== undefined ||
+    request.latencyMs !== undefined ||
+    request.downloadKbps !== undefined ||
+    request.uploadKbps !== undefined ||
+    request.cpuSlowdown !== undefined ||
+    request.delays !== undefined
+  );
 }
 
 /**
@@ -223,17 +233,25 @@ export async function applyThrottle(
 ): Promise<ThrottleOutcome> {
   const current = getThrottleState(webContents);
   const network = resolveNetworkConditions(request, current?.network ?? null);
-  if (network !== undefined && !(await setNetworkConditions(webContents, network))) {
-    throw refusal('network throttle');
+  try {
+    if (network !== undefined && !(await setNetworkConditions(webContents, network))) {
+      throw refusal('network throttle');
+    }
+    if (request.cpuSlowdown !== undefined && !(await setCpuThrottlingRate(webContents, request.cpuSlowdown))) {
+      throw refusal('CPU slowdown');
+    }
+    if (request.delays !== undefined && !(await setRequestHolds(webContents, request.delays))) {
+      throw refusal('request holds');
+    }
+  } finally {
+    // Recorded after a refusal too, because the axes before it stay in force
+    // and the session's end must still lift them. Never on a bare read, which
+    // must not take a throttle from the session that set it.
+    if (requestNamesAnAxis(request)) {
+      if (describeThrottle(webContents)) rememberThrottleOwner(webContents.id, ownerSessionId);
+      else forgetThrottleOwner(webContents.id);
+    }
   }
-  if (request.cpuSlowdown !== undefined && !(await setCpuThrottlingRate(webContents, request.cpuSlowdown))) {
-    throw refusal('CPU slowdown');
-  }
-  if (request.delays !== undefined && !(await setRequestHolds(webContents, request.delays))) {
-    throw refusal('request holds');
-  }
-  if (describeThrottle(webContents)) rememberThrottleOwner(webContents.id, ownerSessionId);
-  else forgetThrottleOwner(webContents.id);
   return outcomeFor(webContents);
 }
 
@@ -251,7 +269,7 @@ export async function clearThrottle(webContents: WebContents): Promise<ThrottleO
  * Lift what this guest is throttled by, from a lifecycle path. Never throws: a
  * throttle that fails to lift must not stop a session ending.
  */
-export async function releaseThrottle(webContents: WebContents): Promise<void> {
+async function releaseThrottle(webContents: WebContents): Promise<void> {
   forgetThrottleOwner(webContents.id);
   if (webContents.isDestroyed()) return;
   await setNetworkConditions(webContents, null);
@@ -265,12 +283,15 @@ export async function releaseThrottle(webContents: WebContents): Promise<void> {
  * stays slow with nothing on screen to say why.
  */
 export async function releaseThrottlesForSession(sessionId: string): Promise<void> {
-  for (const webContentsId of webContentsIdsWithThrottleForSession(sessionId)) {
-    const guest = electronWebContents.fromId(webContentsId);
-    if (!guest) {
-      forgetThrottleOwner(webContentsId);
-      continue;
-    }
-    await releaseThrottle(guest);
-  }
+  // Every guest at once, so one guest slow to answer never holds back another.
+  await Promise.all(
+    webContentsIdsWithThrottleForSession(sessionId).map(async (webContentsId) => {
+      const guest = electronWebContents.fromId(webContentsId);
+      if (!guest) {
+        forgetThrottleOwner(webContentsId);
+        return;
+      }
+      await releaseThrottle(guest);
+    }),
+  );
 }

@@ -22,6 +22,7 @@ vi.mock('../../src/main/browser/browser-url-store', () => ({ browserUrlStore: { 
 vi.mock('../../src/main/browser/command-terminal-browser-store', () => ({ commandTerminalBrowserStore: { clear: vi.fn() } }));
 vi.mock('../../src/main/browser/annotation-drafts', () => ({ discardAnnotationDraft: vi.fn(async () => undefined) }));
 vi.mock('../../src/main/browser/viewport-override', () => ({ releaseViewportOverridesForSession: vi.fn(async () => undefined) }));
+vi.mock('../../src/main/browser/throttle', () => ({ releaseThrottlesForSession: vi.fn(async () => undefined) }));
 vi.mock('../../src/main/pop-out/pop-out-window-manager', () => ({
   popOutWindowManager: { has: vi.fn(() => false), close: vi.fn() },
 }));
@@ -35,6 +36,7 @@ import { destroyLanesForTask } from '../../src/main/browser/browser-lane-manager
 import { browserUrlStore } from '../../src/main/browser/browser-url-store';
 import { commandTerminalBrowserStore } from '../../src/main/browser/command-terminal-browser-store';
 import { discardAnnotationDraft } from '../../src/main/browser/annotation-drafts';
+import { releaseThrottlesForSession } from '../../src/main/browser/throttle';
 import { endCommandTerminalShellPane } from '../../src/main/shell-pane/shell-pane-service';
 import { popOutWindowManager } from '../../src/main/pop-out/pop-out-window-manager';
 import { broadcast } from '../../src/main/pop-out/window-broadcast';
@@ -144,6 +146,37 @@ describe('installCommandTerminalBrowserCleanup', () => {
     expect(browserUrlStore.clear).toHaveBeenCalledWith('/projects/app', OWNER);
     expect(commandTerminalBrowserStore.clear).toHaveBeenCalledWith('/projects/app', 'slot-2');
     expect(discardAnnotationDraft).toHaveBeenCalledWith('/projects/app', OWNER, { retire: true });
+  });
+
+  // Pins that a Command Terminal ending lifts the throttle its agent set on a
+  // pane. Dropping the call leaves the slot's pane slow with nothing to say why.
+  it("releases the throttles the ended terminal's session set, by that session id", () => {
+    sessionManager.emit('session-removed', 'terminal-session', terminalSession());
+
+    expect(releaseThrottlesForSession).toHaveBeenCalledTimes(1);
+    expect(releaseThrottlesForSession).toHaveBeenCalledWith('terminal-session');
+  });
+
+  it('releases no throttles through a respawn of the slot', () => {
+    markCommandTerminalRespawn('terminal-session');
+
+    sessionManager.emit('session-removed', 'terminal-session', terminalSession());
+
+    expect(releaseThrottlesForSession).not.toHaveBeenCalled();
+  });
+
+  it('swallows a rejecting throttle release with a warning and still clears the rest of the slot', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.mocked(releaseThrottlesForSession).mockRejectedValueOnce(new Error('synthetic throttle reset failure'));
+
+    try {
+      expect(() => sessionManager.emit('session-removed', 'terminal-session', terminalSession())).not.toThrow();
+      await vi.waitFor(() => expect(warnSpy).toHaveBeenCalledTimes(1));
+      expect(String(warnSpy.mock.calls[0][0])).toContain('throttles');
+      expect(commandTerminalBrowserStore.clear).toHaveBeenCalledWith('/projects/app', 'slot-2');
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it("forgets the reason the slot's agent gave when the terminal ends, and no other owner's", () => {

@@ -39,6 +39,13 @@ vi.mock('../../src/main/browser/viewport-override', () => ({
     releaseViewportOverridesForSessionMock(...(args as [string])),
 }));
 
+const releaseThrottlesForSessionMock = vi.fn(() => Promise.resolve());
+
+vi.mock('../../src/main/browser/throttle', () => ({
+  releaseThrottlesForSession: (...args: unknown[]) =>
+    releaseThrottlesForSessionMock(...(args as [string])),
+}));
+
 import { markRecordExited } from '../../src/main/transition-engine/session-lifecycle';
 import {
   setBrowserPaneReason,
@@ -147,6 +154,54 @@ describe('markRecordExited: releaseViewportOverridesForSession wiring (red-green
     // LATER test rather than failing this one.
     await Promise.resolve();
     await Promise.resolve();
+  });
+});
+
+describe('markRecordExited: releaseThrottlesForSession wiring (red-green)', () => {
+  beforeEach(() => {
+    releaseViewportOverridesForSessionMock.mockClear();
+    releaseViewportOverridesForSessionMock.mockReturnValue(Promise.resolve());
+    releaseThrottlesForSessionMock.mockClear();
+    releaseThrottlesForSessionMock.mockReturnValue(Promise.resolve());
+  });
+
+  // Pins that a session ending lifts the throttle it set on a pane the user
+  // keeps. Dropping the call leaves the pane slow with nothing on screen to say why.
+  it('releases the exiting session\'s throttles when the CAS transition to exited succeeds', () => {
+    const transitioned = markRecordExited(makeSessionRepoStub(true), 'record-abc12345');
+
+    expect(transitioned).toBe(true);
+    expect(releaseThrottlesForSessionMock).toHaveBeenCalledTimes(1);
+    expect(releaseThrottlesForSessionMock).toHaveBeenCalledWith('record-abc12345');
+  });
+
+  it('does NOT release throttles when the CAS fails (record already suspended)', () => {
+    const transitioned = markRecordExited(makeSessionRepoStub(false), 'record-xyz98765');
+
+    expect(transitioned).toBe(false);
+    expect(releaseThrottlesForSessionMock).not.toHaveBeenCalled();
+  });
+
+  // The throttle release shares a Promise.all with the viewport release; a
+  // rejection must only warn and never change what markRecordExited returns.
+  it('only warns when releaseThrottlesForSession rejects, and still reports the transition', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    releaseThrottlesForSessionMock.mockReturnValueOnce(
+      Promise.reject(new Error('synthetic throttle reset failure')),
+    );
+
+    let transitioned = false;
+    expect(() => {
+      transitioned = markRecordExited(makeSessionRepoStub(true), 'record-def45678');
+    }).not.toThrow();
+    expect(transitioned).toBe(true);
+
+    try {
+      await vi.waitFor(() => expect(warnSpy).toHaveBeenCalledTimes(1));
+      expect(String(warnSpy.mock.calls[0][0])).toContain('record-d');
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });
 

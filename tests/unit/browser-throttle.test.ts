@@ -10,6 +10,8 @@
  *
  * Tier: Unit (vitest; the debugger is a spy, no Electron).
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebContents } from 'electron';
 
@@ -25,6 +27,8 @@ import {
   fetchPatternForSubstring,
   getConsoleEntries,
   getThrottleState,
+  setCpuThrottlingRate,
+  setRequestHolds,
 } from '../../src/main/browser/cdp/cdp';
 import {
   applyThrottle,
@@ -104,7 +108,6 @@ function fakeGuest(options: { refuse?: string[]; neverAnswer?: string[] } = {}) 
   };
 }
 
-/** Let the fire-and-forget continue sends settle. */
 /** Settle pending promises, and run the zero-delay timer a frame's setup is
  *  deferred to, under real or fake timers alike. */
 async function flush(): Promise<void> {
@@ -505,5 +508,274 @@ describe('reset and ownership', () => {
     await applyThrottle(fake.guest, { cpuSlowdown: 4 }, 'session-a');
     await applyThrottle(fake.guest, { cpuSlowdown: 1 }, 'session-a');
     expect(webContentsIdsWithThrottleForSession('session-a')).toEqual([]);
+  });
+
+  it('records the owner even when a later axis is refused, so the session end still lifts the earlier one', async () => {
+    const fake = fakeGuest({ refuse: ['Fetch.enable'] });
+    attachDebugger(fake.guest);
+    await expect(
+      applyThrottle(fake.guest, { network: 'slow-4g', delays: [{ urlContains: 'x', delayMs: 10 }] }, 'session-a'),
+    ).rejects.toThrow(/request holds/);
+    expect(getThrottleState(fake.guest)?.network).not.toBeNull();
+    expect(webContentsIdsWithThrottleForSession('session-a')).toEqual([fake.guest.id]);
+    await releaseThrottlesForSession('session-a');
+    expect(getThrottleState(fake.guest)?.network).toBeNull();
+    expect(webContentsIdsWithThrottleForSession('session-a')).toEqual([]);
+  });
+
+  it('a bare call by another session does not take ownership of a throttle', async () => {
+    const fake = fakeGuest();
+    attachDebugger(fake.guest);
+    await applyThrottle(fake.guest, { cpuSlowdown: 4 }, 'session-a');
+    await applyThrottle(fake.guest, {}, 'session-b');
+    expect(webContentsIdsWithThrottleForSession('session-a')).toEqual([fake.guest.id]);
+    expect(webContentsIdsWithThrottleForSession('session-b')).toEqual([]);
+  });
+
+  it('a clear whose network reset is refused rejects and keeps the owner', async () => {
+    const refuse: string[] = [];
+    const fake = fakeGuest({ refuse });
+    attachDebugger(fake.guest);
+    await applyThrottle(fake.guest, { network: '3g' }, 'session-a');
+    refuse.push('Network.emulateNetworkConditions');
+    await expect(clearThrottle(fake.guest)).rejects.toThrow(/reset/);
+    expect(webContentsIdsWithThrottleForSession('session-a')).toEqual([fake.guest.id]);
+  });
+
+  it('a release for a destroyed guest forgets the owner and sends nothing', async () => {
+    const fake = fakeGuest();
+    attachDebugger(fake.guest);
+    await applyThrottle(fake.guest, { cpuSlowdown: 4 }, 'session-a');
+    (fake.guest as unknown as { isDestroyed: () => boolean }).isDestroyed = () => true;
+    const sentBefore = fake.sent.length;
+    await releaseThrottlesForSession('session-a');
+    expect(fake.sent).toHaveLength(sentBefore);
+    expect(webContentsIdsWithThrottleForSession('session-a')).toEqual([]);
+  });
+
+  it('a release never rejects when the guest refuses every lift', async () => {
+    const refuse: string[] = [];
+    const fake = fakeGuest({ refuse });
+    attachDebugger(fake.guest);
+    await applyThrottle(
+      fake.guest,
+      { network: '3g', cpuSlowdown: 4, delays: [{ urlContains: 'x', delayMs: 10 }] },
+      'session-a',
+    );
+    refuse.push('Network.emulateNetworkConditions', 'Emulation.setCPUThrottlingRate', 'Fetch.disable');
+    await expect(releaseThrottlesForSession('session-a')).resolves.toBeUndefined();
+    expect(webContentsIdsWithThrottleForSession('session-a')).toEqual([]);
+  });
+});
+
+describe('frames announced after a lift', () => {
+  it('resumes and lets go of a frame announced once nothing is throttled, configuring nothing', async () => {
+    const fake = fakeGuest();
+    attachDebugger(fake.guest);
+    await applyThrottle(fake.guest, { cpuSlowdown: 4 }, null);
+    await clearThrottle(fake.guest);
+    fake.emit('Target.attachedToTarget', { sessionId: 'frame-late', targetInfo: { type: 'iframe' } });
+    await flush();
+    expect(fake.frameMethods('frame-late')).toEqual(['Runtime.runIfWaitingForDebugger']);
+    expect(
+      fake.commands('Target.detachFromTarget', '').filter((entry) => entry.params?.sessionId === 'frame-late'),
+    ).toHaveLength(1);
+    expect(getThrottleState(fake.guest)?.frameCount).toBe(0);
+  });
+});
+
+describe('a frame that never answers', () => {
+  it('does not hold a setter past the frame wait', async () => {
+    vi.useFakeTimers();
+    const fake = fakeGuest({ neverAnswer: ['frame-1:Network.emulateNetworkConditions'] });
+    attachDebugger(fake.guest);
+    await applyThrottle(fake.guest, { cpuSlowdown: 4 }, null);
+    fake.emit('Target.attachedToTarget', { sessionId: 'frame-1', targetInfo: { type: 'iframe' } });
+    await flush();
+    let settled = false;
+    const call = applyThrottle(fake.guest, { network: '3g' }, null).then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await call;
+    expect(settled).toBe(true);
+  });
+
+  it('a release lifts one guest without waiting on another whose frame never answers', async () => {
+    vi.useFakeTimers();
+    const slow = fakeGuest({ neverAnswer: ['frame-1:Network.emulateNetworkConditions'] });
+    const quick = fakeGuest();
+    attachDebugger(slow.guest);
+    attachDebugger(quick.guest);
+    await applyThrottle(slow.guest, { network: '3g' }, 'session-a');
+    slow.emit('Target.attachedToTarget', { sessionId: 'frame-1', targetInfo: { type: 'iframe' } });
+    await flush();
+    await applyThrottle(quick.guest, { cpuSlowdown: 4 }, 'session-a');
+    let released = false;
+    const release = releaseThrottlesForSession('session-a').then(() => {
+      released = true;
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(getThrottleState(quick.guest)?.cpuThrottlingRate).toBe(1);
+    expect(released).toBe(false);
+    await vi.advanceTimersByTimeAsync(2000);
+    await release;
+    expect(released).toBe(true);
+    expect(getThrottleState(slow.guest)?.network).toBeNull();
+  });
+});
+
+describe('refusal and rollback', () => {
+  it('Fetch.enable refused: reports false and puts the previous rules back', async () => {
+    const refuse: string[] = [];
+    const fake = fakeGuest({ refuse });
+    attachDebugger(fake.guest);
+    const previous = [{ urlContains: 'old', delayMs: 100 }];
+    expect(await setRequestHolds(fake.guest, previous)).toBe(true);
+    refuse.push('Fetch.enable');
+    expect(await setRequestHolds(fake.guest, [{ urlContains: 'new', delayMs: 200 }])).toBe(false);
+    expect(getThrottleState(fake.guest)?.requestHoldRules).toEqual(previous);
+  });
+
+  it('Network.emulateNetworkConditions refused on the page: network stays null and the call rejects', async () => {
+    const fake = fakeGuest({ refuse: ['Network.emulateNetworkConditions'] });
+    attachDebugger(fake.guest);
+    await expect(applyThrottle(fake.guest, { network: '3g' }, null)).rejects.toThrow(/network throttle/);
+    expect(getThrottleState(fake.guest)?.network).toBeNull();
+  });
+
+  it('Fetch.disable refused on a lift: the rules are restored', async () => {
+    const refuse: string[] = [];
+    const fake = fakeGuest({ refuse });
+    attachDebugger(fake.guest);
+    const rules = [{ urlContains: 'x', delayMs: 100 }];
+    await applyThrottle(fake.guest, { delays: rules }, null);
+    refuse.push('Fetch.disable');
+    expect(await setRequestHolds(fake.guest, [])).toBe(false);
+    expect(getThrottleState(fake.guest)?.requestHoldRules).toEqual(rules);
+  });
+
+  it('page Target.setAutoAttach refused: the setter returns false and the call rejects', async () => {
+    const refusing = fakeGuest({ refuse: ['Target.setAutoAttach'] });
+    attachDebugger(refusing.guest);
+    expect(await setCpuThrottlingRate(refusing.guest, 4)).toBe(false);
+    const other = fakeGuest({ refuse: ['Target.setAutoAttach'] });
+    attachDebugger(other.guest);
+    await expect(applyThrottle(other.guest, { cpuSlowdown: 4 }, null)).rejects.toThrow(/CPU slowdown/);
+  });
+});
+
+describe('network presets', () => {
+  it.each([
+    ['fast-4g', { offline: false, latency: 165, downloadThroughput: 1012500, uploadThroughput: 168750 }, 165, 8100, 1350],
+    ['slow-4g', { offline: false, latency: 562.5, downloadThroughput: 180000, uploadThroughput: 84375 }, 562.5, 1440, 675],
+    ['3g', { offline: false, latency: 2000, downloadThroughput: 50000, uploadThroughput: 50000 }, 2000, 400, 400],
+    ['offline', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, 0, null, null],
+  ] as const)('%s sends its DevTools payload and reports its own name and numbers', async (
+    preset,
+    payload,
+    latencyMs,
+    downloadKbps,
+    uploadKbps,
+  ) => {
+    const fake = fakeGuest();
+    attachDebugger(fake.guest);
+    const outcome = await applyThrottle(fake.guest, { network: preset }, null);
+    expect(fake.commands('Network.emulateNetworkConditions').at(-1)?.params).toEqual(payload);
+    expect(outcome.inForce.network).toEqual({
+      preset,
+      offline: preset === 'offline',
+      latencyMs,
+      downloadKbps,
+      uploadKbps,
+    });
+  });
+
+  it('a download rate with no preset starts from no throttle and sends bytes per second', async () => {
+    const fake = fakeGuest();
+    attachDebugger(fake.guest);
+    await applyThrottle(fake.guest, { downloadKbps: 1440 }, null);
+    expect(fake.commands('Network.emulateNetworkConditions').at(-1)?.params).toEqual({
+      offline: false,
+      latency: 0,
+      downloadThroughput: 180000,
+      uploadThroughput: -1,
+    });
+  });
+});
+
+describe('held total', () => {
+  it('survives a swap to another non-empty rule list and resets after a lift and re-apply', async () => {
+    vi.useFakeTimers();
+    const fake = fakeGuest();
+    attachDebugger(fake.guest);
+    await applyThrottle(fake.guest, { delays: [{ urlContains: 'a', delayMs: 60000 }] }, null);
+    fake.emit('Fetch.requestPaused', { requestId: 'r1', request: { url: 'https://example.test/a' } });
+    expect(getThrottleState(fake.guest)?.heldTotal).toBe(1);
+    await applyThrottle(fake.guest, { delays: [{ urlContains: 'b', delayMs: 60000 }] }, null);
+    expect(getThrottleState(fake.guest)?.heldTotal).toBe(1);
+    await applyThrottle(fake.guest, { delays: [] }, null);
+    await applyThrottle(fake.guest, { delays: [{ urlContains: 'a', delayMs: 60000 }] }, null);
+    expect(getThrottleState(fake.guest)?.heldTotal).toBe(0);
+  });
+});
+
+describe('CDP event shapes', () => {
+  // The fixture follows the published Chrome DevTools Protocol shapes for
+  // Fetch.requestPaused, Target.attachedToTarget and Target.detachedFromTarget.
+  // It is NOT a live capture: no Electron session was available when it was
+  // written, so a field a real Chromium adds or renames is not covered here.
+  const events = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'cdp-throttle-events.json'), 'utf-8'),
+  ) as {
+    fetchRequestPaused: Record<string, unknown> & { requestId: string };
+    targetAttachedToTarget: Record<string, unknown> & { sessionId: string };
+    targetDetachedFromTarget: Record<string, unknown> & { sessionId: string };
+  };
+
+  it('holds a paused request on the page, configures a frame announced to it, and detaches it', async () => {
+    vi.useFakeTimers();
+    const fake = fakeGuest();
+    attachDebugger(fake.guest);
+    await applyThrottle(fake.guest, { delays: [{ urlContains: '/kangentic/a/', delayMs: 1500 }] }, null);
+
+    fake.emit('Fetch.requestPaused', events.fetchRequestPaused);
+    expect(getThrottleState(fake.guest)).toMatchObject({ heldNow: 1, heldTotal: 1 });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(fake.commands('Fetch.continueRequest').map((entry) => [entry.sessionId, entry.params])).toEqual([
+      ['', { requestId: events.fetchRequestPaused.requestId }],
+    ]);
+
+    fake.emit('Target.attachedToTarget', events.targetAttachedToTarget);
+    await flush();
+    const frameSessionId = events.targetAttachedToTarget.sessionId;
+    expect(fake.frameMethods(frameSessionId)).toContain('Fetch.enable');
+    expect(fake.frameMethods(frameSessionId).at(-1)).toBe('Runtime.runIfWaitingForDebugger');
+    expect(getThrottleState(fake.guest)?.frameCount).toBe(1);
+
+    fake.emit('Fetch.requestPaused', events.fetchRequestPaused, frameSessionId);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(fake.commands('Fetch.continueRequest', frameSessionId).map((entry) => entry.params)).toEqual([
+      { requestId: events.fetchRequestPaused.requestId },
+    ]);
+
+    fake.emit('Target.detachedFromTarget', events.targetDetachedFromTarget);
+    expect(getThrottleState(fake.guest)?.frameCount).toBe(0);
+  });
+
+  it('ignores a paused request with no requestId and an attach with no sessionId', async () => {
+    vi.useFakeTimers();
+    const fake = fakeGuest();
+    attachDebugger(fake.guest);
+    await applyThrottle(fake.guest, { delays: [{ urlContains: '/kangentic/a/', delayMs: 1500 }] }, null);
+    const { requestId: _omittedRequestId, ...pausedWithoutId } = events.fetchRequestPaused;
+    const { sessionId: _omittedSessionId, ...attachedWithoutSession } = events.targetAttachedToTarget;
+    expect(() => fake.emit('Fetch.requestPaused', pausedWithoutId)).not.toThrow();
+    expect(() => fake.emit('Target.attachedToTarget', attachedWithoutSession)).not.toThrow();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fake.commands('Fetch.continueRequest')).toHaveLength(0);
+    expect(getThrottleState(fake.guest)).toMatchObject({ heldNow: 0, heldTotal: 0, frameCount: 0 });
   });
 });

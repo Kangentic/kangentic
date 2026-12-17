@@ -3,7 +3,7 @@
  * every spawned agent pays (tool schemas + instructions live in the agent's
  * system prompt):
  *
- *   1. The kangentic_browser_* family (26 tools, about 12.6k tokens where an agent
+ *   1. The kangentic_browser_* family (27 tools, about 14.6k tokens where an agent
  *      loads every schema) is registered
  *      ONLY when browser automation is enabled. When it is off, every
  *      CDP-driving tool is already blocked by the withGuest capability gate (and
