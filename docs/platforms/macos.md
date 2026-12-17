@@ -64,6 +64,7 @@ On 0.70.0 the same Mac, hidden with every activity held, sent four events in 18 
 - **A heartbeat stall waits up to 10 s for the host's gap line.** The host answered after 16.4 s and wrote its gap line 1.5 s after the one read (DESKTOP-43).
 - **An armed capture that times out in the background is counted.** With main's activity held, `hold: armed` counts as `not_scheduled` whatever either side read: a settled side says a renderer ran, not that a frame was drawn, and the pty host's gap mark cannot see the compositor (DESKTOP-46).
 - **So is a lane capture.** A lane's offscreen window is never minimized, so its hold never arms, and nothing says its compositor drew while the app was in the background. Lane rendering has never been measured on a Mac (DESKTOP-46 on 0.71.0).
+- **A CPU limit below half wins over both.** A lane, or a capture with a visible host, counts as `cpu_limited` there and not as `not_scheduled`.
 
 The next events read as follows. A `request_timeout` with the app in the background means the write-lock probe said held, or threw. A `ready_timeout` with `app_focused=no` means the fork had no gap evidence, or main was not held. A DESKTOP-43 event is still sent for every stall that does not meet all of that rule: one with a held line or with no not-scheduled line after the wait, a host or main that said neither `held` nor `none`, a `none` while an agent worked, an app in front, or one never answered. A late beat with no held line still measured main and is not sent.
 
