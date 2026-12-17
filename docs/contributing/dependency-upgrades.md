@@ -70,7 +70,7 @@ picks a set that matches.
 Electron is the Browser pane's engine, so its Chromium decides what an agent sees when it checks a
 page. Electron's Chromium major moves only with an Electron major. Each major lands about eight
 weeks after the last, and its Chromium is at or near Chrome stable on the day it ships. Between
-majors the pane falls behind. When kangentic.com #192 was found, Electron 45 was on Chromium 156
+majors the pane falls behind. In December 2026, Electron 45 was on Chromium 156
 while Chrome stable had reached 159, and Chrome 158's block on script focus in a sandboxed frame
 passed in the pane while it failed for every visitor.
 

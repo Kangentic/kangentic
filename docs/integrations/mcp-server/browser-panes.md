@@ -267,7 +267,7 @@ Returns `{ automationEnabled, projectId, panes, otherProjectPaneCount, unknownPr
 ### The pane's engine
 
 The pane is a `<webview>` in Kangentic's own Electron, and Electron's Chromium trails Chrome
-stable. When kangentic.com #192 was found, Electron 45 was on Chromium 156 while Chrome stable had
+stable. In December 2026, Electron 45 was on Chromium 156 while Chrome stable had
 reached 159, and Chrome 158 had started blocking script `focus()` in a sandboxed frame. A page
 checked in the pane passed where it failed for every visitor on current Chrome.
 
