@@ -8,7 +8,7 @@
  * the zero off-origin request check in a way only a release would show.
  */
 import { describe, expect, it } from 'vitest';
-import { DEMO_SCENE_TASKS, DEMO_SUBSCRIPTIONS_ARTIFACT } from '../captures/helpers/demo-dataset';
+import { DEMO_SCENE_TASKS, DEMO_SUBSCRIPTIONS_ARTIFACT, artifactAsOfVersion } from '../captures/helpers/demo-dataset';
 import { DEMO_FRAME_CLOCK_MS, SCENES } from '../captures/scenes';
 import { bakeBoardHtml, loadDemoArtifacts, servedSegments } from '../captures/helpers/demo-artifacts';
 import { summarizeLocalArtifact } from '../../src/shared/artifacts/local-artifacts';
@@ -65,9 +65,18 @@ describe('recorded demo artifacts', () => {
       expect(row?.local_artifacts, `${artifact.taskId}'s card does not list ${artifact.id}`).toContainEqual(summarizeLocalArtifact(artifact));
       const seededBy = seeds.filter((seed) => seed.taskId === artifact.taskId && seed.artifacts.some((candidate) => candidate.id === artifact.id));
       expect(seededBy.length, `no scene seeds ${artifact.id}`).toBeGreaterThan(0);
+      // A scene that shows an earlier version seeds the record as it stood then, which the
+      // recording holds whole: its versions up to that one, nothing written by hand.
+      const asOfEach = artifact.versions.map((version) => artifactAsOfVersion(artifact, version.number));
       for (const seed of seededBy) {
-        expect(seed.artifacts.find((candidate) => candidate.id === artifact.id), `${seed.scene} seeds another ${artifact.id} than the recording`).toEqual(artifact);
+        const seeded = seed.artifacts.find((candidate) => candidate.id === artifact.id);
+        expect(asOfEach, `${seed.scene} seeds another ${artifact.id} than the recording as of one of its versions`).toContainEqual(seeded);
+        // The card lists what the view opens: a scene on an earlier record patches the row's index to it.
+        const patched = SCENES[seed.scene].tasks?.find((task) => task.id === artifact.taskId)?.local_artifacts as unknown;
+        const cardLists = patched ?? row?.local_artifacts;
+        expect(cardLists, `${seed.scene}'s card lists another ${artifact.id} than the one it seeds`).toContainEqual(summarizeLocalArtifact(seeded as LocalArtifact));
       }
+      expect(asOfEach.at(-1), 'the record as of its newest version is the recording').toEqual(artifact);
     }
     for (const seed of seeds) {
       for (const artifact of seed.artifacts) expect(recorded[artifact.id], `${seed.scene} seeds ${artifact.id}, which no recording saved`).toBeDefined();

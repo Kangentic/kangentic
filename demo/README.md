@@ -199,6 +199,15 @@ All parameters are optional; `demo/boot.js` reads them once, before the mock loa
 | `loop` | `1` | A working session that reaches its recording's end goes back to working and replays it, and a scene's choreography plays by itself (Choreography and timelines below), so a frame left running keeps moving. Off by default, because a hero or a docs figure must not reset state under a visitor who has taken control. Refused together with `still=1`, which has no replay to loop. |
 | `fs` | `8` to `32` | Root font size for the UI and the terminal font size, in pixels. |
 
+Each frame starts from the sample install, not from the frame before it. The renderer keeps a few
+choices in `localStorage` under keys that start with `kng-` (the Artifacts view's canvas tool, the
+annotation bar's corner), and every frame of the demo shares one origin, so a key one frame wrote
+was read by the next. `artifacts-canvas` failed every other boot that way: its pose leaves Select
+stored, and the next cycle's click on Select turned it off. `demo/boot.js` removes every `kng-` key
+before the renderer mounts. The frame is cross-origin to the site, so nothing of the site's goes
+with it. `tests/unit/demo-renderer-storage.test.ts` fails on a renderer key without the prefix,
+and `static-demo.spec.ts` boots each Artifacts scene twice in one browser.
+
 On success the frame stamps `data-demo-ready="1"` and `data-demo-scene` on `<html>` and posts
 `{ type: 'kangentic-demo-ready', scene, version, focus }` to its parent; a page fades the frame in
 on that message. Ready fires only once the scene's `ready` element exists (a restored task window
@@ -406,6 +415,8 @@ lists it, with no other file touched. What the catalog holds, and where each com
 | `task`, `browser` | state | `workspaceByProject` (a floating window sized to its session's recording, a maximized one) and `detail_view_state.browserOpen`; the guest is the project's dev URL (Browser guest below). `browser` patches the middleware session idle, so its terminal rests on the frame its recorded Send starts from. Under `loop=1` it types that recording's note into the pane's own field and presses Send: the recording plays on (the payload pasted and echoed whole, the screenshot read, the agent working), and a few seconds in the frame cuts and the seed takes the Send back behind the veil (Live replay below) |
 | `browser-annotations` | state | the `browser` scene's window and pane, plus a `__mockBrowserAnnotationDrafts` seed that `browser.loadAnnotations` serves once for the middleware task: three element annotations on the contoso page (`tests/captures/helpers/demo-browser-annotations.ts`), each the fingerprint Inspect takes of that element, with a note. The badges are the renderer's own annotation layer, which `executeJavaScript` runs in the guest (Browser guest below). The session stays working, since an idle one would load `browser`'s send frame. Under `loop=1` the pointer goes over two rows, which shows each annotation's badge alone, makes the first active, switches Draw on and off, makes the third active again and clicks the page, which leaves no field focused. Send is never pressed: the one recorded Send carries a note and no annotations |
 | `task-mcp` | state | `rows` adds the scene-only Validate request bodies task (Scene-only rows below), and `workspaceByProject` restores its window maximized. Its session is the MCP recording (An agent calling Kangentic's MCP tools below), working, with a `liveTailMs` cut to that recording: a still paints the moment `kangentic_get_current_task`, `kangentic_list_columns` and `kangentic_list_automations` have printed their results, and live, the agent then reads Testing with `kangentic_get_column_detail` and moves the card with `kangentic_move_task`, about eleven seconds that `loop=1` replays. The whole `terminal` block is spelled out with a larger font, the one exception to the type rule above (One viewport, one scale). It also seeds `__mockAgentListOverrides` with the dataset's agent list and Claude Code at 2.1.302, the version the recording ran on, so the context bar and the terminal's header agree. Its `timeline` moves the card to Testing when the recording ends, which is where the move's result lands (the manifest's `stopWhen` cut it there), through the push main sends for an agent's move; `loop=1` puts the card back in Code Review as the stretch starts over. The session stays: on this board Testing names the same agent, changes no model or effort, and sends no column message, which is `handleTaskMove`'s keep-alive case for a live session (Priority 3 in `task-move.ts`). The capture's preview did spawn there, because the recorded agent ran in the rig's own terminal, so the preview's task had no live session to keep |
+| `artifacts-canvas` | boot | `rows` adds the scene-only Subscriptions page layout task, `tasks` opens its window on the Artifacts view, and `__mockLocalArtifacts` seeds the recorded canvas as its first turn saved it (`artifactAsOfVersion(..., 1)`), with the card's index patched to that record. Under `loop=1` the pointer picks Select, boxes the table's toolbar, types a note and adds it as note 1, which is the pose; the cut removes the note and puts the tool back on Draw |
+| `artifacts-timeline` | boot | the same task and window, with the whole recorded canvas: v1 from the first turn, and v2 and v3 from two recorded sends (Artifact sends below), each version's Prompt the note that asked for it. Every card's picture is main's still of that version, served as a file beside the artifact (`fixtures/demo/artifact-stills/`). Under `loop=1` the pointer opens the Timeline on v3, the arrow keys step back to v1 and forward to v2, and the Prompt toggle opens v2's note, which is the pose; the cycle then closes the Prompt, steps to v3 and closes the Timeline. Nothing is written, so there is no cut |
 | `ssh-remote-project` | state | `rows` names the redis board's five cards (`DEMO_REDIS_ROWS`), scene-only rows on a scene-only project (Scene-only rows below), so the seed brings redis in, opens the frame on it and seeds the Build server host as connected. `workspaceByProject` floats the Executing card's window, fitted to its 110-column recording with `fitAnchor: 'right'`: it keeps the frame's right edge, so the Planning column and its waiting plan stay clear. The terminals are Claude Code on Linux (A project on a Linux host below), and the context bar reads bash, the host's login shell. Under `loop=1` the pointer rests on the host chip, whose tip names the host and its state, and on the Planning card's mark, whose tip says the plan waits for approval |
 | `ssh-remote-host` | boot | the same `rows`, so the host and its one project are seeded, then the gear and the SSH tab. The host's program line reads the app's own version and the two terminals redis runs there, which the seed's wrap of `ssh.hostProgram` counts from the running sessions. Under `loop=1` it opens the row's Edit form, picks the key-file sign-in so its path field shows, and cancels. Save is never pressed: it would sign in to a machine a visitor cannot reach. The empty tab is `settings-ssh` |
 | `windows-tiled` | state | `workspaceByProject` with two `tiled` windows under one horizontal split, in the footprint a dock produces; both sessions have a recording at the tiled width (Terminal recordings below) |
@@ -1977,6 +1988,22 @@ too, by `scripts/capture-demo-sessions.mjs` from the dataset rather than from a 
   needs-you, and restores the card and the Monitor. A visitor's own Send stops the choreography,
   so nothing takes it back. Any other note reaches the mock alone, since what the agent would
   answer to it was never recorded. The `browser` scene sends the middleware session's note.
+- A note sent from the Artifacts view (an artifact send) asks the task's agent for the next
+  version of a canvas, and is recorded the same way (`artifact-send-<n>-<sessionId>.json`, the manifest's
+  `artifactSends`, the `artifactSend` kind in `scripts/capture-demo-sessions.mjs`). Each send
+  resumes the subscriptions conversation against a seeded `/preview`, places the recording so far
+  in the preview's store with the notes pending as main's `keepingPrompt` writes them, and pastes
+  main's own `buildNotesMessage`. The first send's input is what the built demo's Send hands the
+  mock for the `artifacts-canvas` note; the second is the notes model's input for typed text with
+  no mark. The pasted message names no picture: the view's capture is the stand-in's blank image
+  in a browser, and main sends the same message without one when no capture arrives. The capture
+  answers Claude's permission questions Yes (`--answer-yes`, each answer's time kept as
+  `answers`), as the owner does on the board, and cuts each reply on its first `Saved vN of`
+  line, since a save from the rig's own terminal is in no known turn and each one makes a new
+  version. Each saved version is read back with its times spaced one recorded reply apart, and
+  each version's still is drawn by the preview. `--artifact-stills` draws the stills again with
+  no agent turn. The sends play nowhere: what the demo shows of them is the versions and their
+  Prompts in the `artifacts-timeline` scene.
 - A workflow's own agent, which the Workflows page's agent pane opens, shows the recording of that
   workflow's agent planning it (`workflow-<workflowId>.json`, the manifest's `workflowAgents`),
   at its end: the agent saved its plan and ended its turn, so the pane opens idle on its final

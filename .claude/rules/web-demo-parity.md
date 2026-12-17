@@ -291,7 +291,7 @@ three things staying in step, and each is enforced rather than remembered.
 - **Test (mechanical, CI):** `tests/unit/demo-artifact-seeded.test.ts` fails when a recorded
   artifact is missing a version's folder, its `canvas.json` or a board that lists, belongs to no
   scene-only row or is not on that row's card index, is seeded by no scene or seeded as anything
-  but the recording, was saved after the frame's clock or more than a day before it, declares an
+  but the recording or the recording as of one of its versions (`artifactAsOfVersion`), was saved after the frame's clock or more than a day before it, declares an
   animation, a transition or anything off its origin, or when the build's bake changes more of a
   board than the faces and the height reporter. `demo-fixtures-sanitized.test.ts` reads the
   artifact's text files with the recordings. Runs via `npm run test:unit`.
@@ -305,6 +305,12 @@ three things staying in step, and each is enforced rather than remembered.
   mic closed, was recorded on other models than the Dictation tab names, commits a final that names
   no Dictation setting, or stops reaching the seed (which then answered `stop` with nothing). Runs
   via `npm run test:unit`.
+- **Test (mechanical, CI):** `tests/unit/demo-renderer-storage.test.ts` fails on a renderer
+  `localStorage` key that does not start with `kng-`, or one it cannot resolve, and when
+  `demo/boot.js` stops removing that prefix before the renderer mounts. Every frame shares one
+  origin, so a key one frame wrote was read by the next (`artifacts-canvas` failed every other
+  boot on its stored canvas tool). `static-demo.spec.ts` boots each Artifacts scene twice in one
+  browser. Runs via `npm run test:unit`.
 - **Test (mechanical, CI):** `tests/unit/demo-browser-send-seeded.test.ts` fails when a browser
   send the manifest lists is missing or not whole (no paste, Enter sooner than the paste engine
   sends it, a reply cut short, another grid than the tiled pane's, no trail), when the frame it
@@ -312,6 +318,12 @@ three things staying in step, and each is enforced rather than remembered.
   or leaves the session working, when the seed stops playing it or stops taking it back at the
   cut, and when the frame it rests on moves back into the seed every frame loads. `tests/unit/capture-agent-scrollback-args.test.ts` holds the capture's paste packet equal to
   the paste engine's. Runs via `npm run test:unit`.
+- **Test (mechanical, CI):** `tests/unit/demo-artifact-send-seeded.test.ts` fails when an
+  artifact send the manifest lists is missing or not whole (no paste, a paste that is not main's
+  note block for its version, Enter before the paste, a question answered before it, a reply not
+  cut on its save, no trail), when a saved version's Prompt is not the note its send pasted or a
+  note is left pending, and when a version has no still or `artifacts-timeline` seeds anything
+  but the whole recording. Runs via `npm run test:unit`.
 - **Test (mechanical, CI):** `tests/unit/demo-workflow-request-seeded.test.ts` fails when the
   workflow agent recording `workflow-create` types to carries no request, or one other than the
   scene's `send`, sent sooner than its keys could be typed, with output still arriving as the first

@@ -306,6 +306,22 @@ export const SESSION_SUBSCRIPTIONS_LAYOUT = 'sess-cw-subscriptions-layout';
  * files beside the viewer page (demo/vite.config.mts), and the artifacts-canvas scene seeds it.
  */
 export const DEMO_SUBSCRIPTIONS_ARTIFACT = subscriptionsLayoutArtifactFixture as LocalArtifact;
+
+/**
+ * The record as it stood the moment version `number` was saved: the versions up to it, the next
+ * number after it, its save time as the record's last change, and no notes waiting. The Artifacts
+ * view opens on the newest version and nothing in a window's saved state names another, so a scene
+ * that shows an earlier version seeds the record from before the later saves, which main wrote
+ * the same way at the time.
+ */
+export function artifactAsOfVersion(artifact: LocalArtifact, number: number): LocalArtifact {
+  const versions = artifact.versions.filter((version) => version.number <= number);
+  const saved = versions.find((version) => version.number === number);
+  if (!saved) throw new Error(`${artifact.id} has no v${number}`);
+  if (versions.length === artifact.versions.length) return artifact;
+  const { pendingPrompt: _laterNotes, published: _laterPublish, ...rest } = artifact;
+  return { ...rest, versions, nextVersion: number + 1, updatedAt: saved.savedAt };
+}
 // The redis board's two cards with an agent on the host: a plan waiting in Planning, and the
 // Executing card whose window the SSH project scene floats beside the board.
 export const TASK_REDIS_SLOWLOG = 'task-rd-slowlog';

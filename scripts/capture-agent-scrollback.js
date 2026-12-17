@@ -39,8 +39,12 @@
  *          --paste-file <path>      once the first turn goes quiet, paste this file's text the way the
  *                                   Browser pane's Send does (a bracketed paste, then Enter once the
  *                                   TUI settles; src/main/pty/paste-engine.ts), and record until the
- *                                   reply goes quiet. With --resume: the browser note reaching a
+ *                                   reply goes quiet, or with --stop-when until the reply's own
+ *                                   output matches. With --resume: the browser note reaching a
  *                                   running conversation
+ *          --answer-yes             (with --paste-file) press Enter on "1. Yes" when the reply asks a
+ *                                   permission question, as the owner approves it on the board; each
+ *                                   answer's time is recorded as `answers`
  *          --mcp-config <path>      attach Kangentic's MCP server the way a spawn attaches it
  *          --settings <path>        (claude only, both): the mcp.json naming a preview's server and
  *                                   the settings file whose one rule allows its tools
@@ -82,7 +86,7 @@ const { buildSanitizer, forwardSlash, sanitizeDeep } = require('./lib/demo-sanit
 const { toSpawnable, childAgentEnv } = require('./lib/spawnable');
 
 function parseArgs(argv) {
-  const options = { cols: 120, rows: 40, timeout: 240, idle: 25, min: 40, mode: null, model: null, trust: true, stopAfter: null, stopWhen: null, liveTail: 0, prompt: '', followUp: null, pasteFile: null, messageTrail: true, transcriptOut: null, resume: null, mcpConfig: null, settings: null, readOnly: false, scratchRoot: null, wsl: null, demoPath: null };
+  const options = { cols: 120, rows: 40, timeout: 240, idle: 25, min: 40, mode: null, model: null, trust: true, stopAfter: null, stopWhen: null, answerYes: false, liveTail: 0, prompt: '', followUp: null, pasteFile: null, messageTrail: true, transcriptOut: null, resume: null, mcpConfig: null, settings: null, readOnly: false, scratchRoot: null, wsl: null, demoPath: null };
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
     const next = () => argv[++index];
@@ -103,6 +107,7 @@ function parseArgs(argv) {
       case '--model': options.model = next(); break;
       case '--stop-after': options.stopAfter = Number(next()); break;
       case '--stop-when': options.stopWhen = new RegExp(next(), 'i'); break;
+      case '--answer-yes': options.answerYes = true; break;
       case '--live-tail': options.liveTail = Number(next()); break;
       case '--no-trust': options.trust = false; break;
       // A Command Terminal's session is transient, and MessageTrailTracker skips those, so its
@@ -129,7 +134,12 @@ function parseArgs(argv) {
   if (options.followUp !== null && !options.followUp.trim()) throw new Error('--follow-up needs the text the user types');
   if (options.followUp && (options.stopAfter || options.stopWhen)) throw new Error('--follow-up waits for the turn to end, which --stop-after and --stop-when cut short');
   if (options.pasteFile && options.followUp) throw new Error('--paste-file and --follow-up are both a second turn; give one');
-  if (options.pasteFile && (options.stopAfter || options.stopWhen)) throw new Error('--paste-file waits for the turn to end, which --stop-after and --stop-when cut short');
+  // With a paste, --stop-when reads only what came after it: a reply cut on its first save, the way
+  // an artifact's first turn is cut, since a save from the rig's own terminal is in no known turn and
+  // each one would make a new version. A fixed second cannot say where the reply is.
+  if (options.pasteFile && options.stopAfter) throw new Error('--paste-file waits for the turn to end, which --stop-after cuts short');
+  // Only a reply to a paste is answered: a first turn's question is the scene's to show.
+  if (options.answerYes && !options.pasteFile) throw new Error('--answer-yes answers the reply to a --paste-file');
   if (options.scratchRoot) {
     // Outside the root is a path that climbs out of it, or, for a --cwd on another Windows drive,
     // an absolute one. A folder whose own name starts with ".." is still inside.
@@ -200,6 +210,11 @@ function wslSpawnArgs(invocationArgs, linuxCwd) {
  * middle of the call, so a slower call measures it less exactly than the card's trail needs.
  */
 const MAX_CLOCK_READ_MS = 1000;
+
+/** How long a permission question sits still on screen before --answer-yes presses Yes. */
+const ANSWER_QUIET_MS = 1500;
+/** More questions than this in one reply is a loop, not a turn: the capture stops on it. */
+const MAX_ANSWERS = 8;
 
 /**
  * Whether the agent went quiet on a permission question (Claude's "Do you want to ...?" over a
@@ -745,6 +760,11 @@ async function main() {
   const pasteText = options.pasteFile ? fs.readFileSync(options.pasteFile, 'utf-8') : null;
   let pasteSent = false;
   const paste = { atMs: null, enterAtMs: null };
+  // How much output there was when the paste's first Enter went in: --stop-when reads from here.
+  let rawLengthAtEnter = 0;
+  // --answer-yes: when each permission question was answered, and how much output there was then.
+  const answers = [];
+  let rawLengthAtLastAnswer = 0;
   // When the follow-up's first key and its Enter went in, on the recording's clock. The web build
   // rests the terminal just before `atMs`, plays the echo of each key the scene types (one every
   // FOLLOW_UP_KEY_MS), and plays on from `enterAtMs` when the scene sends Enter.
@@ -759,9 +779,24 @@ async function main() {
     // --stop-when ends it on the first output that matches (the test command starting, say),
     // which lands at the same point of the work however fast the model was that run.
     if (options.stopAfter && elapsed > options.stopAfter * 1000) { reason = 'stop-after'; break; }
-    if (options.stopWhen && elapsed > 5000) {
-      const tail = raw.slice(-8192).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+    if (options.stopWhen && elapsed > 5000 && (pasteText === null || paste.enterAtMs !== null)) {
+      // After a paste, only the reply's own output: the reprint and the pasted text never match.
+      // A cursor move reads as the space it draws, as Claude lays a tool result out with them.
+      const tail = raw.slice(pasteText === null ? -8192 : Math.max(rawLengthAtEnter, raw.length - 8192)).replace(/\x1b\[\d*C/g, ' ').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
       if (options.stopWhen.test(tail)) { reason = 'stop-when'; break; }
+    }
+    // The owner's Yes to a permission question the reply asks, pressed once the question has been
+    // on screen and still for a moment, as a person reads it. Each question is answered once: only
+    // output after the last answer is read for the next.
+    if (options.answerYes && paste.enterAtMs !== null && Date.now() - lastOutputAt > ANSWER_QUIET_MS
+      && endsOnPermissionQuestion(raw.slice(rawLengthAtLastAnswer))) {
+      if (answers.length >= MAX_ANSWERS) { reason = 'question'; break; }
+      answers.push({ atMs: Date.now() - startedAt });
+      console.error(`[capture] answering the permission question Yes (${answers.length})`);
+      child.write('\r');
+      rawLengthAtLastAnswer = raw.length;
+      lastOutputAt = Date.now();
+      continue;
     }
     if (elapsed > options.min * 1000 && Date.now() - lastOutputAt > options.idle * 1000) {
       if (options.followUp && !followUpSent && endsOnPermissionQuestion(raw)) {
@@ -810,6 +845,7 @@ async function main() {
           if (lastOutputAt > outputBeforePaste && Date.now() - lastOutputAt >= PASTE_TIMINGS.settleIdleMs) break;
         }
         if (Date.now() - pastedAt < PASTE_TIMINGS.minGapMs) await sleep(PASTE_TIMINGS.minGapMs - (Date.now() - pastedAt));
+        rawLengthAtEnter = raw.length;
         for (const waitMs of PASTE_TIMINGS.enterWaitsMs) {
           const bytesBeforeEnter = raw.length;
           paste.enterAtMs = Date.now() - startedAt;
@@ -1018,6 +1054,7 @@ async function main() {
     const beforePaste = await serializeThroughXterm(cleanStream.filter((window) => window.t <= paste.atMs).map((window) => window.data).join(''), options.cols, options.rows);
     sanitizer.assertClean(beforePaste.serialized, 'frame before the paste');
     record.paste = { atMs: paste.atMs, enterAtMs: paste.enterAtMs, text: pastedText, frame: beforePaste.serialized };
+    if (options.answerYes) record.answers = answers;
     console.error(`[capture] frame before the paste: ${beforePaste.serialized.length} bytes`);
   }
   if (followUpSent) {
