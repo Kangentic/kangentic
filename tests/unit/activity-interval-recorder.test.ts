@@ -235,6 +235,50 @@ describe('ActivityIntervalRecorder', () => {
       );
     });
 
+    it('opens a row for a Design agent seeded thinking, with no transition behind it, under the real task id', () => {
+      buildRecorder({ nowMs: () => 4000 });
+      sessionManager.session = { transient: true, designAgentFor: 'task-real' };
+      sessionManager.taskId = 'design-made-up-id';
+      sessionManager.recentTransitions = [];
+
+      sessionManager.emit('activity', 'sess-design', 'thinking', { kind: 'turn-active' } satisfies ActivityReason);
+
+      expect(storeHandle.openInterval).toHaveBeenCalledTimes(1);
+      expect(storeHandle.openInterval).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 'sess-design', agent: 'design', taskId: 'task-real', enterTrigger: 'seed', startedMs: 4000 }),
+        expect.any(String),
+      );
+    });
+
+    it('closes a Design agent\'s open interval when it exits', () => {
+      buildRecorder();
+      sessionManager.session = { transient: true, designAgentFor: 'task-real' };
+
+      sessionManager.emit('exit', 'sess-design', 0, true);
+
+      expect(storeHandle.closeOpenInterval).toHaveBeenCalledTimes(1);
+      expect(storeHandle.closeOpenInterval).toHaveBeenCalledWith('sess-design', Date.now(), 'session-exit');
+    });
+
+    it('splits a Design agent\'s thinking span where only background work holds it, filed under the real task', () => {
+      buildRecorder({ nowMs: () => 9000 });
+      sessionManager.session = { transient: true, designAgentFor: 'task-real' };
+      sessionManager.taskId = 'design-made-up-id';
+      sessionManager.recentTransitions = [
+        { ts: 8000, from: 'idle', to: 'thinking', reasonKind: 'turn-active', trigger: 'event:prompt' },
+      ];
+      sessionManager.emit('activity', 'sess-design', 'thinking', { kind: 'turn-active' } satisfies ActivityReason);
+
+      sessionManager.emit('activity-reason', 'sess-design', 'thinking', { kind: 'background-shell', count: 1, ids: ['b1'] } satisfies ActivityReason);
+
+      expect(storeHandle.closeOpenInterval).toHaveBeenLastCalledWith('sess-design', 9000, 'reason:background-shell');
+      expect(storeHandle.openInterval).toHaveBeenCalledTimes(2);
+      expect(storeHandle.openInterval).toHaveBeenLastCalledWith(
+        expect.objectContaining({ agent: 'design', taskId: 'task-real', enterTrigger: 'reason:background-shell', reasonKind: 'background-shell' }),
+        expect.any(String),
+      );
+    });
+
     it('still records nothing for a Command Terminal, the other transient session', () => {
       buildRecorder();
       sessionManager.session = { transient: true };

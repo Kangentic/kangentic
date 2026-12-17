@@ -117,6 +117,42 @@ describe('session-send coordinator', () => {
     }
   });
 
+  it('counts every paste still under way to a session, running or waiting, and drops the count as each finishes', async () => {
+    const sessionManager = createFakeSessionManager({ writable: ['target'], activity: { target: 'idle' } });
+    const finishers: Array<() => void> = [];
+    const entered: Array<() => void> = [];
+    const submitContent = vi.fn((_sessionId: string, _text: string, opts?: { onEntered?: () => void }) =>
+      new Promise<void>((resolve) => {
+        finishers.push(resolve);
+        entered.push(() => opts?.onEntered?.());
+      }));
+    const coordinator = createSessionSendCoordinator({ sessionManager, terminalSubmit: { submitContent } });
+    expect(coordinator.pendingFor('target')).toBe(0);
+
+    const first = coordinator.send({ targetSessionId: 'target', message: 'one', callerSessionId: 'caller', deliverWhen: 'now' });
+    const second = coordinator.send({ targetSessionId: 'target', message: 'two', callerSessionId: 'caller', deliverWhen: 'now' });
+    // One is pasting and one waits behind it: both are on their way.
+    await vi.waitFor(() => expect(submitContent).toHaveBeenCalledTimes(1));
+    expect(coordinator.pendingFor('target')).toBe(2);
+    expect(coordinator.pendingFor('another-session')).toBe(0);
+
+    finishers[0]();
+    await first;
+    await vi.waitFor(() => expect(submitContent).toHaveBeenCalledTimes(2));
+    expect(coordinator.pendingFor('target')).toBe(1);
+
+    entered[1]();
+    expect(coordinator.lastEnteredAt('target')).not.toBeNull();
+    finishers[1]();
+    await second;
+    await flushMicrotasks();
+    expect(coordinator.pendingFor('target')).toBe(0);
+
+    // A disposed coordinator forgets when the last Enter went in.
+    coordinator.dispose();
+    expect(coordinator.lastEnteredAt('target')).toBeNull();
+  });
+
   it('delivers the message VERBATIM through the bracketed-paste submit path', async () => {
     const sessionManager = createFakeSessionManager({ writable: ['target'], activity: { target: 'idle' } });
     const submitContent = vi.fn(() => Promise.resolve());

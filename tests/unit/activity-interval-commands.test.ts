@@ -132,6 +132,37 @@ describe('handleGetActivityIntervals: a task\'s Design agent (#1497)', () => {
     expect(result.message).toContain('pass agent "design"');
     expect(result.data.note).toContain('agent "design"');
   });
+
+  it('with a sessionId and agent "design", reads that session and never falls back to the caller\'s task', () => {
+    const db = createDb({
+      tasks,
+      intervalsBySession: { 'sess-design': [row({ id: 9, session_id: 'sess-design', duration_ms: 1234 })] },
+      designIntervalsByTask: { 'task-uuid-1': designRows },
+    });
+    const context = { ...createContext(db), callerTaskId: 'task-uuid-1' };
+    const result = handleGetActivityIntervals({ sessionId: 'sess-design', agent: 'design' }, context) as { success: boolean; message: string; data: Record<string, unknown> };
+
+    expect(result.success).toBe(true);
+    expect(result.message).toContain('session sess-design');
+    expect(result.data.intervals).toEqual([expect.objectContaining({ id: 9, sessionId: 'sess-design' })]);
+    expect(result.data.totals).toEqual({ activeMs: 0, idleMs: 1234 });
+    // A session read names no task, so it says nothing of an agent.
+    expect(result.data).not.toHaveProperty('agent');
+  });
+
+  it('adds no note, and no hint to the message, when the task\'s own agent has rows, whatever its Design agent has', () => {
+    const db = createDb({
+      tasks,
+      intervalsByTask: { 'task-uuid-1': [row({ id: 1, session_id: 'sess-1', duration_ms: 4000 })] },
+      designIntervalsByTask: { 'task-uuid-1': designRows },
+    });
+    const result = handleGetActivityIntervals({ taskId: '42' }, createContext(db)) as { success: boolean; message: string; data: Record<string, unknown> };
+
+    expect(result.data.intervals).toHaveLength(1);
+    expect(result.data).not.toHaveProperty('note');
+    expect(result.message).not.toContain('agent "design"');
+    expect(result.data.agent).toBe('task');
+  });
 });
 
 describe('handleGetActivityIntervals', () => {

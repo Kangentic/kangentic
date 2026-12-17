@@ -70,10 +70,14 @@ const designAgent = vi.hoisted(() => ({
   session: (): Promise<string | null> => Promise.resolve('design-session'),
   startedBy: [] as string[],
   laneRole: null as string | null,
+  /** Whether a start of the task's Design agent is on its way. */
+  starting: false,
 }));
 vi.mock('../../src/main/artifacts/design-agent', () => ({
   designAgentIsSet: () => designAgent.isSet,
   designAgentIsUp: () => false,
+  designAgentStarting: () => designAgent.starting,
+  liveDesignAgentSessionId: () => null,
   designAgentSessionFor: (_context: unknown, _projectId: string, _taskId: string, startedBy: string) => {
     designAgent.startedBy.push(startedBy);
     return designAgent.session();
@@ -90,6 +94,7 @@ beforeEach(() => {
   designAgent.session = () => Promise.resolve('design-session');
   designAgent.startedBy.length = 0;
   designAgent.laneRole = null;
+  designAgent.starting = false;
 });
 
 import fs from 'node:fs';
@@ -104,7 +109,7 @@ import { canvasManifestFile } from '../../src/main/artifacts/local/canvas-manife
 import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
 import { writeDesignKit } from '../../src/main/artifacts/local/design-kit';
 import { DESIGN_KIT_FOLDER } from '../../src/main/artifacts/local/kit-folders';
-import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
+import { deliveryInFlight, inDeliveryOrder, sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
 import { briefInFirstMessage, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
 import { designAgentGateway } from '../../src/main/artifacts/design-agent-send';
 import { DESIGN_SEND_REFUSALS } from '../../src/main/artifacts/design-roles';
@@ -719,6 +724,71 @@ describe('a brief from the task\'s own agent', () => {
     designAgent.laneRole = state.laneRole;
     const { context } = rig(() => Promise.resolve());
     expect(designAgentGateway(context).refusal('project-1', 'task-asked')).toBe(sentence);
+  });
+});
+
+describe('whether a delivery is in flight', () => {
+  it('is true while a delivery runs or waits its turn, and false once it resolves', async () => {
+    const running = deferred<string>();
+    expect(deliveryInFlight('project-1', 'task-inflight')).toBe(false);
+    const delivery = inDeliveryOrder('project-1', 'task-inflight', () => running.promise);
+    expect(deliveryInFlight('project-1', 'task-inflight')).toBe(true);
+    // Per project and task: another task's or project's delivery is not this one.
+    expect(deliveryInFlight('project-1', 'task-elsewhere')).toBe(false);
+    expect(deliveryInFlight('project-2', 'task-inflight')).toBe(false);
+
+    running.resolve('done');
+    await delivery;
+    await settle();
+    expect(deliveryInFlight('project-1', 'task-inflight')).toBe(false);
+  });
+
+  it('is false again after a delivery that failed', async () => {
+    const running = deferred<string>();
+    const delivery = inDeliveryOrder('project-1', 'task-inflight-failed', () => running.promise);
+    expect(deliveryInFlight('project-1', 'task-inflight-failed')).toBe(true);
+
+    running.reject(new Error('no agent'));
+    await expect(delivery).rejects.toThrow('no agent');
+    await settle();
+    expect(deliveryInFlight('project-1', 'task-inflight-failed')).toBe(false);
+  });
+
+  it('stays true until the last queued delivery ends', async () => {
+    const first = deferred<string>();
+    const second = deferred<string>();
+    const firstDelivery = inDeliveryOrder('project-1', 'task-inflight-queued', () => first.promise);
+    const secondDelivery = inDeliveryOrder('project-1', 'task-inflight-queued', () => second.promise);
+
+    first.resolve('first');
+    await firstDelivery;
+    await settle();
+    expect(deliveryInFlight('project-1', 'task-inflight-queued')).toBe(true);
+
+    second.resolve('second');
+    await secondDelivery;
+    await settle();
+    expect(deliveryInFlight('project-1', 'task-inflight-queued')).toBe(false);
+  });
+
+  it('makes the Design agent gateway say a send is arriving with no start under way, and not otherwise', async () => {
+    const { context } = rig(() => Promise.resolve());
+    const gateway = designAgentGateway(context);
+    expect(gateway.arriving('project-1', 'task-arriving')).toBe(false);
+
+    const running = deferred<string>();
+    const delivery = inDeliveryOrder('project-1', 'task-arriving', () => running.promise);
+    expect(designAgent.starting).toBe(false);
+    expect(gateway.arriving('project-1', 'task-arriving')).toBe(true);
+    expect(gateway.arriving('project-1', 'task-not-arriving')).toBe(false);
+
+    running.resolve('done');
+    await delivery;
+    await settle();
+    expect(gateway.arriving('project-1', 'task-arriving')).toBe(false);
+
+    designAgent.starting = true;
+    expect(gateway.arriving('project-1', 'task-arriving')).toBe(true);
   });
 });
 

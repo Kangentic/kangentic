@@ -1497,3 +1497,39 @@ describe('the conversation', () => {
     expect(conversations.size).toBe(0);
   });
 });
+
+describe('the gateway reads', () => {
+  it('says a Design agent is starting only while its start is in progress', async () => {
+    addTask('task-starting');
+    let release!: (ready: boolean) => void;
+    const ready = new Promise<boolean>((resolve) => { release = resolve; });
+    awaitAgentReady.mockReturnValue(ready);
+    awaitInputReady.mockReturnValue(ready);
+    const { designAgentSessionFor, designAgentStarting } = await freshModule();
+    expect(designAgentStarting('task-starting')).toBe(false);
+
+    const start = designAgentSessionFor(makeContext(), PROJECT_ID, 'task-starting');
+    await vi.waitFor(() => expect(designAgentStarting('task-starting')).toBe(true));
+    expect(designAgentStarting('task-other')).toBe(false);
+
+    release(true);
+    await start;
+    expect(designAgentStarting('task-starting')).toBe(false);
+  });
+
+  it('answers the live Design agent session of the task, and null for none, an ended one, or another task', async () => {
+    addTask('task-live');
+    const { designAgentSessionFor, liveDesignAgentSessionId } = await freshModule();
+    const context = makeContext();
+    expect(liveDesignAgentSessionId(context, 'task-live')).toBeNull();
+
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-live');
+    expect(sessionId).not.toBeNull();
+    expect(liveDesignAgentSessionId(context, 'task-live')).toBe(sessionId);
+    // The agent that runs for one task is not another task's.
+    expect(liveDesignAgentSessionId(context, 'task-unrelated')).toBeNull();
+
+    sessions.get(sessionId ?? '')!.status = 'exited';
+    expect(liveDesignAgentSessionId(context, 'task-live')).toBeNull();
+  });
+});

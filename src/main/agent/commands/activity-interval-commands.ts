@@ -17,6 +17,9 @@ interface OpenIntervalSummary {
   liveElapsedMs: number;
 }
 
+/** Said when the task's own agent has no rows and its Design agent does. */
+const DESIGN_ONLY_NOTE = 'No intervals for the task\'s own agent. Its Design agent has some: pass agent "design".';
+
 /**
  * Read-only MCP surface over `session_activity_intervals` (see
  * activity-interval-store.ts / activity-interval-recorder.ts). Accepts
@@ -45,7 +48,7 @@ export const handleGetActivityIntervals: CommandHandler = (
   const store = new ActivityIntervalStore(database);
   let intervals: SessionActivityInterval[];
   let resolvedTaskId: string | null = null;
-  let hint = '';
+  let onlyDesignRows = false;
 
   if (sessionId) {
     intervals = store.getForSession(sessionId);
@@ -55,9 +58,7 @@ export const handleGetActivityIntervals: CommandHandler = (
     if (!task) return { success: false, error: `Task "${taskId}" not found` };
     resolvedTaskId = task.id;
     intervals = store.getForTask(task.id, agent);
-    if (intervals.length === 0 && agent === 'task' && store.getForTask(task.id, 'design').length > 0) {
-      hint = '. Its Design agent has intervals: pass agent "design"';
-    }
+    onlyDesignRows = intervals.length === 0 && agent === 'task' && store.getForTask(task.id, 'design').length > 0;
   }
 
   const now = Date.now();
@@ -84,13 +85,13 @@ export const handleGetActivityIntervals: CommandHandler = (
     : `session ${sessionId}`;
   return {
     success: true,
-    message: `${intervals.length} interval(s) for ${scopeLabel} (${totals.activeMs}ms active, ${totals.idleMs}ms idle, ${openIntervals.length} open)${hint}`,
+    message: `${intervals.length} interval(s) for ${scopeLabel} (${totals.activeMs}ms active, ${totals.idleMs}ms idle, ${openIntervals.length} open)${onlyDesignRows ? ` ${DESIGN_ONLY_NOTE}` : ''}`,
     data: {
       ...(resolvedTaskId ? { agent } : {}),
       intervals,
       totals,
       openIntervals,
-      ...(hint ? { note: 'No intervals for the task\'s own agent. Its Design agent has some: pass agent "design".' } : {}),
+      ...(onlyDesignRows ? { note: DESIGN_ONLY_NOTE } : {}),
     },
   };
 };

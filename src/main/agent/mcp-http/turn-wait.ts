@@ -30,6 +30,7 @@ export const TURN_WAIT_DEFAULT_TIMEOUT_MS = 30_000;
 /** A backstop read between events, for what emits none: a start finishing, a held send landing. */
 export const TURN_WAIT_POLL_MS = 1_000;
 
+/** How a wait ended. A caller's abort also reads `timeout`, with `TurnWaitResult.aborted` set. */
 export type TurnWaitOutcome = 'idle' | 'permission' | 'exited' | 'not_running' | 'timeout';
 
 /** The engine reads the wait needs (`SessionManager` provides them). */
@@ -89,27 +90,39 @@ export function clampTurnWaitTimeout(requested: number | undefined): number {
   return Math.min(Math.floor(requested), TURN_WAIT_MAX_TIMEOUT_MS);
 }
 
-/** The newest turn end (an active-to-idle transition) at or after `since`, from the engine's ring. */
-function turnEndSince(engine: TurnWaitEngine, sessionId: string, since: number): number | null {
-  const transitions = engine.getActivityStatsSnapshot(sessionId)?.recentTransitions ?? [];
+type Transition = { ts: number; from: ActivityState; to: ActivityState };
+
+/** The engine's ring of recent transitions for a session, read once per check. */
+function transitionsOf(engine: TurnWaitEngine, sessionId: string): ReadonlyArray<Transition> {
+  return engine.getActivityStatsSnapshot(sessionId)?.recentTransitions ?? [];
+}
+
+/** The newest real transition at or after `since` that `matches` accepts, scanning the ring newest first. */
+function newestTransitionSince(
+  transitions: ReadonlyArray<Transition>,
+  since: number,
+  matches: (transition: Transition) => boolean,
+): Transition | null {
   for (let index = transitions.length - 1; index >= 0; index--) {
     const transition = transitions[index];
     if (transition.ts < since) return null;
-    if (transition.from === transition.to) continue;
-    if (dispositionOf(transition.from) === 'active' && dispositionOf(transition.to) === 'idle') return transition.ts;
+    if (transition.from !== transition.to && matches(transition)) return transition;
   }
   return null;
 }
 
-/** Whether a turn began at or after `since`: an idle-to-active transition in the ring. */
-function turnStartSince(engine: TurnWaitEngine, sessionId: string, since: number): boolean {
-  const transitions = engine.getActivityStatsSnapshot(sessionId)?.recentTransitions ?? [];
-  for (let index = transitions.length - 1; index >= 0; index--) {
-    const transition = transitions[index];
-    if (transition.ts < since) return false;
-    if (transition.from !== transition.to && dispositionOf(transition.to) === 'active') return true;
-  }
-  return false;
+/** The newest turn end (an active-to-idle transition) at or after `since`. */
+function turnEndSince(transitions: ReadonlyArray<Transition>, since: number): number | null {
+  return newestTransitionSince(
+    transitions,
+    since,
+    (transition) => dispositionOf(transition.from) === 'active' && dispositionOf(transition.to) === 'idle',
+  )?.ts ?? null;
+}
+
+/** Whether a turn began at or after `since`: an idle-to-active transition. */
+function turnStartSince(transitions: ReadonlyArray<Transition>, since: number): boolean {
+  return newestTransitionSince(transitions, since, (transition) => dispositionOf(transition.to) === 'active') !== null;
 }
 
 export function waitForTurnEnd(
@@ -132,17 +145,31 @@ export function waitForTurnEnd(
     const countsFrom = (sessionId: string): number => Math.max(since, target.lastEnteredAt(sessionId) ?? since);
 
     const snapshot = (outcome: TurnWaitOutcome, aborted = false): TurnWaitResult => {
-      const sessionId = target.currentSession() ?? (outcome === 'exited' ? seenSessionId : null);
       const live = target.currentSession();
-      const state = live ? engine.getActivityCache()[live] ?? null : null;
+      const waitedMs = now() - startedAt;
+      if (!live) {
+        return {
+          outcome,
+          state: null,
+          sessionId: outcome === 'exited' ? seenSessionId : null,
+          turnEndedAt: null,
+          turnStarted: false,
+          pendingSends: 0,
+          waitedMs,
+          aborted,
+        };
+      }
+      const state = engine.getActivityCache()[live] ?? null;
+      const transitions = transitionsOf(engine, live);
+      const countsFromMs = countsFrom(live);
       return {
         outcome,
         state,
-        sessionId,
-        turnEndedAt: live ? turnEndSince(engine, live, countsFrom(live)) : null,
-        turnStarted: live ? (state !== null && dispositionOf(state) === 'active') || turnStartSince(engine, live, countsFrom(live)) : false,
-        pendingSends: live ? target.pendingSends(live) : 0,
-        waitedMs: now() - startedAt,
+        sessionId: live,
+        turnEndedAt: turnEndSince(transitions, countsFromMs),
+        turnStarted: (state !== null && dispositionOf(state) === 'active') || turnStartSince(transitions, countsFromMs),
+        pendingSends: target.pendingSends(live),
+        waitedMs,
         aborted,
       };
     };
@@ -152,9 +179,9 @@ export function waitForTurnEnd(
       settled = true;
       if (deadline) clearTimeout(deadline);
       if (poll) clearInterval(poll);
-      engine.off('activity', check);
-      engine.off('exit', check);
-      engine.off('session-removed', check);
+      engine.off('activity', onEngineEvent);
+      engine.off('exit', onEngineEvent);
+      engine.off('session-removed', onEngineEvent);
       options.signal?.removeEventListener('abort', onAbort);
       resolve(snapshot(outcome, aborted));
     };
@@ -172,7 +199,7 @@ export function waitForTurnEnd(
       // activity-state-ok: granular, a prompt for the owner answers the wait however long ago it opened.
       if (state === 'permission') return 'permission';
       if (dispositionOf(state) === 'active') return null;
-      if (turnEndSince(engine, sessionId, countsFrom(sessionId)) === null) return null;
+      if (turnEndSince(transitionsOf(engine, sessionId), countsFrom(sessionId)) === null) return null;
       if (target.pendingSends(sessionId) > 0 || target.arriving()) return null;
       return 'idle';
     }
@@ -181,6 +208,19 @@ export function waitForTurnEnd(
       if (settled) return;
       const outcome = decide();
       if (outcome) finish(outcome);
+    }
+
+    /**
+     * Every session's events reach this, so another session's are dropped before
+     * the full check. Each event's first argument is its session id. One about a
+     * session this wait has not seen still checks when it is the target now: a
+     * Design agent that just started.
+     */
+    function onEngineEvent(...args: unknown[]): void {
+      if (settled) return;
+      const eventSessionId = args[0];
+      if (typeof eventSessionId === 'string' && eventSessionId !== seenSessionId && eventSessionId !== target.currentSession()) return;
+      check();
     }
 
     function onAbort(): void {
@@ -193,9 +233,9 @@ export function waitForTurnEnd(
     }
     check();
     if (settled) return;
-    engine.on('activity', check);
-    engine.on('exit', check);
-    engine.on('session-removed', check);
+    engine.on('activity', onEngineEvent);
+    engine.on('exit', onEngineEvent);
+    engine.on('session-removed', onEngineEvent);
     options.signal?.addEventListener('abort', onAbort, { once: true });
     deadline = setTimeout(() => finish('timeout'), options.timeoutMs);
     poll = setInterval(check, options.pollMs ?? TURN_WAIT_POLL_MS);

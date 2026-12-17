@@ -691,7 +691,7 @@ describe('assembleTaskReport activity', () => {
     return {
       id: nextIntervalId++, sessionId, taskId: 'task-797', disposition, state, previousState: 'idle', enterTrigger: 'event:prompt',
       startedMs, startedAt: new Date(startedMs).toISOString(), endedMs, endedAt: endedMs === null ? null : new Date(endedMs).toISOString(),
-      durationMs: endedMs === null ? null : endedMs - startedMs, exitTrigger: endedMs === null ? null : 'event:idle', recordedAt: at(0), reasonKind: null,
+      durationMs: endedMs === null ? null : endedMs - startedMs, exitTrigger: endedMs === null ? null : 'event:idle', recordedAt: at(0), reasonKind: null, agent: 'task',
     };
   }
 

@@ -111,8 +111,8 @@ export class ActivityIntervalRecorder {
   private handleActivity(sessionId: string, activity: ActivityState): void {
     if (this.disposed) return;
     const session = this.options.sessionManager.getSession(sessionId);
-    // Command Terminal sessions carry a synthetic taskId that is not a real
-    // task row - skip them, matching the guard in handlers/sessions.ts.
+    // A transient session other than a Design agent (a Command Terminal) has a
+    // synthetic taskId that names no task row: skip it (recordsSession).
     if (!session || !recordsSession(session)) return;
     const projectId = this.options.sessionManager.getSessionProjectId(sessionId);
     if (!projectId) return;

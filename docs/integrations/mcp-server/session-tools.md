@@ -283,7 +283,15 @@ Wait until a task's agent, or its Design agent, finishes its turn, and say how i
 
 It reads main's activity engine and changes nothing. The engine runs on the hook records a remote host relays, so the tool works on an SSH project as on a local one. While an SSH link is down the engine holds the last state, so the wait times out instead of reading the drop as the end of a turn.
 
-The answer is about a turn, not a state. An agent that is idle may not have started on the message just sent: a send to a Design agent that is not up returns at once while the agent starts, and a `deliverWhen: "idle"` send is held for the next idle. So the wait answers `idle` only when a turn ended at or after `since`, and after the Enter of the last message pasted into the agent, and no message is still on its way to it: a start in progress, a send held for idle, or a paste still queued. The Enter check covers the moment between a paste and the agent showing as working, when it still reads idle with nothing pending and its previous turn's end would otherwise pass. It times from the Enter, not from the paste's proof of submission, which can come after a short turn has already ended. With `since` left out, it is when the caller's newest message to that agent went in: its Enter while the agent still runs, the `session_messages_sent` row after a restart, or else the call's own start. The row is written once the paste proved it submitted, which comes after the turn it started began, and after a short turn ended. So "send, then wait" catches a turn that ended before the wait began, and an agent that never started a turn keeps the wait going.
+The answer is about a turn, not a state. An agent that is idle may not have started on the message just sent. A send to a Design agent that is not up returns at once while the agent starts, and a `deliverWhen: "idle"` send is held for the next idle. The wait answers `idle` only when all three hold:
+
+- A turn ended at or after `since`.
+- That turn ended after the Enter of the last message pasted into the agent.
+- No message is still on its way to the agent: a start in progress, a send held for idle, or a paste still queued.
+
+The Enter check covers the moment between a paste and the agent showing as working. In that moment the agent still reads idle with nothing pending, and its previous turn's end would otherwise pass. The wait times from the Enter, not from the paste's proof of submission, because that proof can come after a short turn has already ended.
+
+With `since` left out, the wait uses the time the caller's newest message to that agent went in. While the agent still runs, that is the message's Enter. After a restart, it is the message's `session_messages_sent` row, and with neither, it is the call's own start. The row is written once the paste proved it submitted, which can be after the turn it started has begun or even ended. So "send, then wait" catches a turn that ended before the wait began, and an agent that never started a turn keeps the wait going.
 
 | `outcome` | Meaning |
 |-----------|---------|
@@ -291,7 +299,7 @@ The answer is about a turn, not a state. An agent that is idle may not have star
 | `permission` | The agent waits on a question or an approval from the owner. Returned whenever it began, since waiting longer cannot change it. |
 | `exited` | The session the wait saw exited or was removed. |
 | `not_running` | No session runs and none is starting. |
-| `timeout` | None of the above within `timeoutMs`. Call again to keep waiting. |
+| `timeout` | None of the above within `timeoutMs`. Call again to keep waiting. A cancelled request also ends as `timeout`. |
 
 One call waits at most 45 s, the ceiling `kangentic_browser_wait` measured against Claude Code's MCP client (a 60 s call came back as the client's own timeout). A caller cannot wait on its own session, whose turn cannot end while it sits in the call. The wait also ends when the client cancels the request.
 
