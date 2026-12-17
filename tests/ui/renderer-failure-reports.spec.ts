@@ -961,6 +961,9 @@ test.describe('failure reports from the renderer, on a running task', () => {
       await loadViewer({ show: 'held' });
       await expect.poll(() => page.evaluate(() => (window as unknown as ViewerHost).__viewerPage.heldShows.length)).toBe(1);
       await loadViewer({ show: { ok: true } });
+      // The newer load asked for its own show, so React has cancelled the held one. The page load
+      // event alone does not: an answer that lands before the next render is still heard.
+      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerHost).__viewerPage.showAsks)).toBe(1);
       await page.evaluate((result) => {
         for (const resolve of (window as unknown as ViewerHost).__viewerPage.heldShows.splice(0)) resolve(result);
       }, failed('load_failed'));
