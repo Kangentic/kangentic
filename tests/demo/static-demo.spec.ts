@@ -27,7 +27,7 @@ import { transformSync } from 'esbuild';
 import { parsePoFile } from '@lingui/format-po';
 import { startDemoServer } from '../../demo/static-server.mjs';
 import { isBenignRendererError } from '../ui/helpers';
-import { PLANNED_BILLING_PAGE, PLANNED_HEADER_TOGGLE, SCENES, WORKFLOW_DARK_MODE, WORKFLOW_DARK_MODE_REQUEST, WORKFLOW_AGENT_TERMINAL, playsCycle, type SceneDefinition } from '../captures/scenes';
+import { ARTIFACT_VIEWER_FRAME, PLANNED_BILLING_PAGE, PLANNED_HEADER_TOGGLE, SCENES, WORKFLOW_DARK_MODE, WORKFLOW_DARK_MODE_REQUEST, WORKFLOW_AGENT_TERMINAL, playsCycle, type SceneDefinition } from '../captures/scenes';
 import { SEND_TURN_TIMEOUT_MS } from '../../demo/send-turn';
 import INVOICE_PDF_PLAN from '../captures/fixtures/demo/workflow-plans/wf-cw-invoice-pdf.json';
 import DEMO_MANIFEST from '../captures/fixtures/demo/manifest.json';
@@ -47,7 +47,10 @@ import { cropOnPage } from '../../src/main/artifacts/local/picture-size';
 
 const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
 
-/** demo/boot.js gives itself 20s to reach the reveal; the cold module load rides on top of that. */
+/**
+ * demo/boot.js gives itself 20s to reach the reveal; the cold module load rides on top of that.
+ * site-embed.spec.ts keeps the same number, so change both together.
+ */
 const READY_TIMEOUT_MS = 25_000;
 
 /** The opening project's columns, in board order, straight from the sample install. */
@@ -3265,8 +3268,7 @@ test('view=artifacts-timeline draws each version\'s own still on its Timeline ca
   await expect.poll(pictures, { timeout: 15_000 }).toEqual(['1', '2', '3'].map((version) => ({ version, drawn: true, still: version })));
 });
 
-/** The Artifacts view's canvas page, the webview stand-in's iframe, and the table board inside it. */
-const ARTIFACT_VIEWER_FRAME = '[data-testid="artifact-viewer-webview"] iframe';
+/** The table board inside the Artifacts view's canvas page (ARTIFACT_VIEWER_FRAME). */
 const TABLE_BOARD_FRAME = 'iframe[title="A. Table"]';
 /** The width the subscriptions boards lay out at, in their own pixels (canvas.json). */
 const SUBSCRIPTIONS_BOARD_WIDTH = 1280;

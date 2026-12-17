@@ -23,8 +23,14 @@ import { SCENES } from '../captures/scenes';
 
 const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
 
-/** demo/boot.js gives itself 20s to reach the reveal; the cold module load rides on top of that. */
+/**
+ * demo/boot.js gives itself 20s to reach the reveal; the cold module load rides on top of that.
+ * static-demo.spec.ts keeps the same number, so change both together.
+ */
 const READY_TIMEOUT_MS = 25_000;
+
+/** How long the held case holds each board file, standing in for a page busy booting other frames. */
+const BOARD_FILE_HOLD_MS = 1500;
 
 /** What kangentic.com allows its frames, so a scene that types can focus its field. */
 const SITE_ALLOW = 'focus-without-user-activation';
@@ -85,7 +91,8 @@ async function hostSiteFrame(page: Page, sceneName: string, options: SiteFrameOp
     + ` sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer" credentialless${allow}`
     + ` style="display:block;border:0;opacity:0.01" src="${frameUrl.toString()}"></iframe>`;
   // The site keeps a booting frame at 1 percent and shows it on the ready message. Opacity 0 would
-  // stall it: Chromium does not render a sandboxed board under an opacity 0 ancestor (demo/README.md).
+  // stall it, because Chromium does not render a sandboxed board under an opacity 0 ancestor
+  // (demo/README.md).
   const recorder = '<script>window.__demoMessages = []; window.addEventListener("message", (event) => {'
     + ' window.__demoMessages.push(event.data);'
     + ' if (event.data && event.data.type === "kangentic-demo-ready") document.getElementById("demo").style.opacity = "1"; });</script>';
@@ -125,7 +132,11 @@ async function expectReady(page: Page): Promise<void> {
   await expect(page.locator('#demo')).toHaveCSS('opacity', '1');
 }
 
-/** Every scene that moves: its pose plays before ready, and its cycle under loop=1 after. */
+/**
+ * Every scene that moves. A frame plays its choreography up to the pose before it posts ready, so
+ * these boots run those steps in the site's frame. The cycle after ready posts nothing to the host,
+ * so a boot here does not check it. static-demo.spec.ts plays each cycle back to rest.
+ */
 const CHOREOGRAPHED_SCENES = Object.values(SCENES).filter((scene) => (scene.choreography ?? []).length > 0);
 
 test('the registry carries choreographed scenes, among them artifacts-canvas', () => {
@@ -148,7 +159,7 @@ for (const shape of SITE_FRAME_SHAPES) {
       });
     }
 
-    test('view=artifacts-canvas posts kangentic-demo-ready with its board files held 1.5s', async ({ page }) => {
+    test(`view=artifacts-canvas posts kangentic-demo-ready with its board files held ${BOARD_FILE_HOLD_MS / 1000}s`, async ({ page }) => {
       // On a page that boots many frames at once the viewer lays its boards out late, and a drag
       // that does not wait for that lands on the empty canvas (kangentic.com #192). Holding the
       // board files stands in for that page. Each is held from its own request.
@@ -156,7 +167,7 @@ for (const shape of SITE_FRAME_SHAPES) {
       let held = false;
       await page.route((url) => url.pathname.startsWith(`${server.base}a/`), async (route) => {
         held = true;
-        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await new Promise((resolve) => setTimeout(resolve, BOARD_FILE_HOLD_MS));
         await route.continue();
       });
       await hostSiteFrame(page, 'artifacts-canvas', shape);
@@ -167,7 +178,8 @@ for (const shape of SITE_FRAME_SHAPES) {
 }
 
 /** The dialog's shape: not inert, so the focus allow is the only thing between the frame and focus. */
-const DIALOG_SHAPE = SITE_FRAME_SHAPES.find((shape) => !shape.inert) ?? SITE_FRAME_SHAPES[0];
+const DIALOG_SHAPE = SITE_FRAME_SHAPES.find((shape) => !shape.inert);
+if (!DIALOG_SHAPE) throw new Error('SITE_FRAME_SHAPES has no shape that is not inert, which the focus policy case needs');
 
 test.describe(`${DIALOG_SHAPE.name} without the focus allow`, () => {
   test.use({ viewport: { width: DIALOG_SHAPE.width, height: DIALOG_SHAPE.height } });
@@ -178,7 +190,6 @@ test.describe(`${DIALOG_SHAPE.name} without the focus allow`, () => {
     test.setTimeout(READY_TIMEOUT_MS + 20_000);
     const major = Number(browser.version().split('.')[0]);
     expect(major, `Chromium ${browser.version()} predates the focus policy this case checks`).toBeGreaterThanOrEqual(158);
-    expect(DIALOG_SHAPE.inert, 'the policy case needs a shape that is not inert').toBe(false);
     await hostSiteFrame(page, 'artifacts-canvas', { ...DIALOG_SHAPE, allowFocus: false });
     const outcome = await bootOutcome(page);
     expect(

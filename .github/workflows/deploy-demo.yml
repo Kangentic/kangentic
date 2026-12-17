@@ -99,6 +99,7 @@ jobs:
     # The unsharded demo tier is most of this job: 11m38s of v0.73.1's 13m16s, and
     # tests/demo/site-embed.spec.ts adds about 13 percent to it. A timeout here fails
     # a release, so it keeps several minutes over the slowest run seen (14m53s).
+    # Re-measure it from the first release run that includes site-embed.spec.ts.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
