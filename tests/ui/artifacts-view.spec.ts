@@ -1873,9 +1873,10 @@ test.describe('Artifacts view', () => {
       await patchDesignSession({ hasUserInput: false });
       await expect(handle).toHaveCount(0);
       await page.evaluate(() => {
-        const target = window as unknown as { __openSendGate: () => void };
+        const target = window as unknown as { __openSendGate: () => void; __sentArtifact: { artifactId: string; projectId: string } };
         const gate = new Promise<void>((resolve) => { target.__openSendGate = resolve; });
-        window.electronAPI.localArtifacts.send = async () => {
+        window.electronAPI.localArtifacts.send = async (_taskId, input, projectId) => {
+          target.__sentArtifact = { artifactId: input.artifactId, projectId };
           await gate;
           return { outcome: 'sent', sessionId: 'sess-design' };
         };
@@ -1903,6 +1904,14 @@ test.describe('Artifacts view', () => {
       await expect(mark).toHaveAttribute('data-mark', 'agent-working');
       expect(await page.evaluate(() => (window as unknown as { __marksSeen: string[] }).__marksSeen)).toEqual([]);
       await setActivity('sess-design', 'idle');
+      // Main says the turn that read the message ended, so nothing is on its way to the agent.
+      await page.evaluate(() => {
+        const target = window as unknown as {
+          __sentArtifact: { artifactId: string; projectId: string };
+          __mockEndArtifactBuild: (event: object) => void;
+        };
+        target.__mockEndArtifactBuild({ ...target.__sentArtifact, taskId: 'task-art', sessionId: 'sess-design' });
+      });
       await expect(mark).toHaveAttribute('data-mark', 'agent-idle');
       await setActivity('sess-design', 'thinking');
       await setDesignAgent(null);
@@ -3255,6 +3264,11 @@ test.describe('Artifacts view', () => {
     await test.step('when the turn ends the Original is no longer drawn beside it', async () => {
       const shownBefore = (await showRequests()).length;
       await setActivity('idle');
+      await page.evaluate(({ projectId }) => {
+        (window as unknown as { __mockEndArtifactBuild: (event: object) => void }).__mockEndArtifactBuild({
+          projectId, taskId: 'task-art', artifactId: 'art-source', sessionId: 'sess-art',
+        });
+      }, { projectId: PROJECT_ID });
       await expect(chip).not.toHaveAttribute('data-building', 'true');
       await expect.poll(async () => {
         const requests = await showRequests();
