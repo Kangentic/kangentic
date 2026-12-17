@@ -697,15 +697,17 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
 
   it('holds the folder script to its three roots: the design kit is allowed, a name that only starts like it and a worktrees folder are refused (#1488)', async () => {
     const kitFs = hostArtifactFs(host, hostProject, DESIGN_KIT_FOLDER);
-    await kitFs.writeFile(kitFs.join(kitFs.root, 'styles.css'), Buffer.from('.a{}'));
-    expect((await kitFs.listDir(kitFs.root))?.map((entry) => entry.name)).toEqual(['styles.css']);
+    // A folder inside the root, never the root itself: the guard before the script refuses that.
+    const assets = kitFs.join(kitFs.root, 'assets');
+    await kitFs.writeFile(kitFs.join(assets, 'a.png'), Buffer.from('12345'));
+    expect((await kitFs.listDir(assets))?.map((entry) => entry.name)).toEqual(['a.png']);
 
     // Each folder exists, so the script's root check (and no missing-folder shortcut) is what answers.
     for (const folder of [`${DESIGN_KIT_FOLDER}x`, 'worktrees']) {
       const lookalike = path.join(hostProject, '.kangentic', folder);
       fs.mkdirSync(path.join(lookalike, 'task'), { recursive: true });
       const files = hostArtifactFs(host, hostProject, folder);
-      await expect(files.listDir(files.root)).rejects.toThrow(/refused/);
+      await expect(files.listDir(files.join(files.root, 'task'))).rejects.toThrow(/refused/);
       await expect(files.removeTree(files.join(files.root, 'task'))).rejects.toThrow(/refused/);
       expect(fs.existsSync(path.join(lookalike, 'task'))).toBe(true);
     }
