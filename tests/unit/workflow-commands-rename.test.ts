@@ -2,7 +2,8 @@
  * kangentic_rename_workflow: an agent renames a workflow in any state, as the
  * Workflows view's Rename does. On 2026-12-17 a release workflow started as
  * "Release 0.74.0" became a patch, and no tool could rename it once started.
- * Real, migrated SQLite and the real handler and service.
+ * Real, migrated SQLite and the real handler and service. The handler is read
+ * from the command registry, which is how the MCP tool reaches it by name.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type Database from 'better-sqlite3';
@@ -26,7 +27,8 @@ vi.mock('../../src/main/workflows/workflow-runtime', async (importOriginal) => (
 
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
 const { WorkflowRepository } = await import('../../src/main/db/repositories/workflow-repository');
-const { handleRenameWorkflow } = await import('../../src/main/agent/commands/workflow-commands');
+const { commandHandlers } = await import('../../src/main/agent/commands');
+const handleRenameWorkflow = commandHandlers.rename_workflow;
 const service = await import('../../src/main/workflows/workflow-service');
 
 import { openTestDatabase } from './helpers/test-database';
@@ -117,8 +119,10 @@ describe('kangentic_rename_workflow', () => {
     expect(storedTitle(workflow.id)).toBe('release 0.74.0');
   });
 
-  it('refuses another workflow\'s name in any case, which would leave neither reachable by title', async () => {
-    service.createWorkflow('home', { title: 'Release 0.73.1' });
+  // A finished workflow still answers a title selector, so its name is taken too.
+  it('refuses a finished workflow\'s name in any case, which would leave neither reachable by title', async () => {
+    const finished = service.createWorkflow('home', { title: 'Release 0.73.1' });
+    new WorkflowRepository(database).setState(finished.id, 'done');
     const workflow = service.createWorkflow('home', { title: 'Release 0.74.0' });
 
     const response = await handleRenameWorkflow({ workflow: workflow.id, title: 'release 0.73.1' }, commandContext);
