@@ -404,11 +404,11 @@ const SUBSCRIPTIONS_NOTE = 'Keep the status chips but move the search to the rig
  * In board pixels rather than fractions of the frame, because the canvas opens at 100 percent or
  * zoomed to fit, centred, so a fraction of the frame lands on other content at every other size.
  */
-const SUBSCRIPTIONS_BOX = { left: 31, top: 146, right: 847, bottom: 226 };
+const SUBSCRIPTIONS_BOX = { left: 48, top: 158, right: 860, bottom: 222 };
 
 /** A point on the subscriptions canvas's table board, through the viewer page to the board's frame. */
 function subscriptionsTableAt(x: number, y: number): ChoreographyElementPoint {
-  return { on: ['[data-testid="artifact-viewer-webview"] iframe', 'iframe[title="Option A: Table"]'], x, y };
+  return { on: ['[data-testid="artifact-viewer-webview"] iframe', 'iframe[title="A. Table"]'], x, y };
 }
 
 /**
@@ -2031,7 +2031,7 @@ export const SCENES: Record<string, SceneDefinition> = {
   'artifacts-canvas': {
     name: 'artifacts-canvas',
     reach: 'boot',
-    description: 'A maximized task window on its Artifacts view, opened on the canvas its Claude Code session saved with kangentic_artifact_save. The canvas holds a table layout and a cards layout for the subscriptions page, and the view opens at 100 percent on the first, Option A: Table, with the cards board below it. The task and session are scene-only rows (rows), and the canvas is the recorded save, served beside the real viewer page the web build emits. Live, the pointer picks Select, boxes the table board\'s search field and status chips, types a note and presses Enter, which puts it in the notes bar at the foot of the canvas as note 1 and sends nothing. That is the pose a still paints. The cut removes the note and puts the tool back on Draw.',
+    description: 'A maximized task window on its Artifacts view, opened on the canvas its Claude Code session saved with kangentic_artifact_save. The canvas holds a table layout and a cards layout for the subscriptions page, and the view opens at 100 percent on the first, A. Table, with the cards board below it. The task and session are scene-only rows (rows), and the canvas is the recorded save, served beside the real viewer page the web build emits. Live, the pointer picks Select, boxes the table board\'s search field and status chips, types a note and presses Enter, which puts it in the notes bar at the foot of the canvas as note 1 and sends nothing. That is the pose a still paints. The cut removes the note and puts the tool back on Draw.',
     alt: 'A task window open on its Artifacts view: a table layout for a subscriptions page, its search field and status chips boxed as mark 1, and the note for that mark in the bar at the foot of the canvas.',
     rows: [TASK_SUBSCRIPTIONS_LAYOUT],
     tasks: SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS_V1,
