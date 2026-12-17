@@ -26,6 +26,7 @@ import {
   detachDebugger,
   fetchPatternForSubstring,
   getConsoleEntries,
+  getNetworkEntries,
   getThrottleState,
   setCpuThrottlingRate,
   setRequestHolds,
@@ -461,6 +462,54 @@ describe('iframes', () => {
     await flush();
     await applyThrottle(fake.guest, { network: '3g' }, null);
     expect(fake.commands('Network.emulateNetworkConditions', 'frame-1').at(-1)?.params).toMatchObject({ latency: 2000 });
+  });
+
+  // The tool tells an agent to call it twice to stack axes, so the second axis
+  // arrives after the frame did. The first axis differs from the one asserted,
+  // or the frame's own setup at attach would send the command.
+  it.each([
+    {
+      axis: 'CPU slowdown',
+      first: { network: 'slow-4g' as const },
+      then: { cpuSlowdown: 6 },
+      method: 'Emulation.setCPUThrottlingRate',
+      params: { rate: 6 },
+    },
+    {
+      axis: 'request hold',
+      first: { cpuSlowdown: 4 },
+      then: { delays: [{ urlContains: '/kangentic/a/', delayMs: 1500 }] },
+      method: 'Fetch.enable',
+      params: { patterns: [{ urlPattern: '*/kangentic/a/*', requestStage: 'Request' }] },
+    },
+  ])('a $axis added after a frame attached reaches that frame', async ({ first, then, method, params }) => {
+    const fake = fakeGuest();
+    attachDebugger(fake.guest);
+    await applyThrottle(fake.guest, first, null);
+    fake.emit('Target.attachedToTarget', { sessionId: 'frame-1', targetInfo: { type: 'iframe' } });
+    await flush();
+    await applyThrottle(fake.guest, then, null);
+    expect(fake.commands(method, 'frame-1').at(-1)?.params).toEqual(params);
+  });
+
+  it('puts a frame\'s own requests in the page network ring', async () => {
+    // The throttle tool promises that kangentic_browser_network lists the
+    // iframes' requests, which is where an agent sees a held one arrive late.
+    const fake = fakeGuest();
+    attachDebugger(fake.guest);
+    await applyThrottle(fake.guest, { delays: [{ urlContains: '/kangentic/a/', delayMs: 1500 }] }, null);
+    fake.emit('Target.attachedToTarget', { sessionId: 'frame-1', targetInfo: { type: 'iframe' } });
+    await flush();
+    const url = 'https://demo.example.test/kangentic/a/board.json';
+    fake.emit(
+      'Network.requestWillBeSent',
+      { requestId: 'n1', request: { url, method: 'GET' }, type: 'Fetch', timestamp: 10 },
+      'frame-1',
+    );
+    fake.emit('Network.responseReceived', { requestId: 'n1', response: { status: 200 }, timestamp: 11.5 }, 'frame-1');
+    expect(getNetworkEntries(fake.guest).map((entry) => [entry.url, entry.status, entry.durationMs])).toEqual([
+      [url, 200, 1500],
+    ]);
   });
 });
 
