@@ -31,6 +31,7 @@ vi.mock('../../src/main/browser/browser-pane-registry', () => ({
 }));
 vi.mock('../../src/main/browser/cdp/cdp', () => ({
   getNetworkEntries: vi.fn(() => []),
+  getThrottleState: vi.fn(() => null),
   dropFilesOnSelector: vi.fn(async () => true),
   getOuterHtml: vi.fn(async () => '<p>hello</p>'),
   runtimeEvaluate: vi.fn(async () => ({ value: 'page text', error: null })),
