@@ -189,6 +189,18 @@ then the lowest the canvas goes. A view the renderer restores is taken again as 
 it lands where the user left it once the boards are tall enough, unless the user moves the view
 first.
 
+A canvas opens in a fit once, for its first version. After that only the user moves it. Every later
+show (a new version, a revision, the end of v1's build beside the Original) keeps x, y and zoom, and
+the renderer sends a view only with the first show and after a reload of the page. The viewer keeps
+the place the same way it keeps a restored one, so it waits for the new boards to grow into it. It
+holds on the board at the top of the view, by its file, so a board added, removed or resized above
+it does not move what the user was reading, and it keeps x and y when that board is gone. A fit that
+is on fits the new version again from the kept place, holding its top: Fit width keeps its spot,
+and Fit view still shows every board. Before a send's picture, `showMarks` moves the view so every
+mark shows whole, and `returnFromMarks` puts it back once the picture is taken, unless the user
+moved it in between. A version that shows while the picture is taken keeps the place from before
+the marks moved it. A resize under a fit still refits.
+
 The Artifacts view hosts the viewer in a `<webview>` on its own in-memory partition,
 `ARTIFACT_VIEWER_PARTITION`. Main tells that guest from a Browser pane by its session, so two
 things meant for a pane leave it alone: the Mark shortcut, and Ctrl+wheel

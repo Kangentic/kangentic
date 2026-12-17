@@ -15,6 +15,7 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   acceptBoardHeight,
+  boardAtViewTop,
   boardTops,
   clampPan,
   fitView,
@@ -24,6 +25,7 @@ import {
   initialView,
   openFit,
   sanitizeView,
+  yHeldOnBoard,
   zoomAt,
   zoomFloor,
   type BoardSizing,
@@ -59,6 +61,31 @@ describe('initialView and boardTops', () => {
       CANVAS_PADDING + BOARD_HEADER_HEIGHT + 500 + BOARD_GAP,
       CANVAS_PADDING + (BOARD_HEADER_HEIGHT + BOARD_GAP) * 2 + 800,
     ]);
+  });
+});
+
+describe('holding a kept place on a board', () => {
+  const heights = [500, 300, 100];
+  const tops = boardTops(heights);
+
+  it('names the board the view\'s top edge is on, the next one from the padding or a gap, and the last one past them all', () => {
+    // At the top, the edge is in the padding over the first board.
+    expect(boardAtViewTop({ x: 0, y: 0, zoom: 1 }, tops, heights)).toBe(0);
+    // At half zoom the edge is at canvas y 900, inside the second board (648 to 984).
+    expect(boardAtViewTop({ x: 0, y: -450, zoom: 0.5 }, tops, heights)).toBe(1);
+    // In the gap under the first board.
+    const gap = tops[0] + BOARD_HEADER_HEIGHT + heights[0] + BOARD_GAP / 2;
+    expect(boardAtViewTop({ x: 0, y: -gap, zoom: 1 }, tops, heights)).toBe(1);
+    expect(boardAtViewTop({ x: 0, y: -100_000, zoom: 1 }, tops, heights)).toBe(2);
+    expect(boardAtViewTop({ x: 0, y: 0, zoom: 1 }, [], [])).toBe(-1);
+  });
+
+  it('moves the view by as far as its board moved on screen, and not at all when it stayed', () => {
+    // The board moved 200 canvas pixels down, at zoom 0.96.
+    expect(yHeldOnBoard(-1600, 0.96, 700, 900)).toBeCloseTo(-1792);
+    expect(yHeldOnBoard(-1600, 0.96, 700, 500)).toBeCloseTo(-1408);
+    // Exactly the same y, with no rounding drift.
+    expect(yHeldOnBoard(-1600.37, 0.96, 700, 700)).toBe(-1600.37);
   });
 });
 
