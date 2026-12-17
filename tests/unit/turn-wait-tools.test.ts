@@ -31,6 +31,20 @@ vi.mock('../../src/main/db/repositories/sent-session-message-repository', () => 
   },
 }));
 
+/** The `since` each wait was started with, read through a spy on the real wait. */
+const waitSinceValues: number[] = [];
+
+vi.mock('../../src/main/agent/mcp-http/turn-wait', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/agent/mcp-http/turn-wait')>();
+  return {
+    ...actual,
+    waitForTurnEnd: ((...args: Parameters<typeof actual.waitForTurnEnd>) => {
+      waitSinceValues.push(args[2].since);
+      return actual.waitForTurnEnd(...args);
+    }) as typeof actual.waitForTurnEnd,
+  };
+});
+
 const { registerTurnWaitTools } = await import('../../src/main/agent/mcp-http/turn-wait-tools');
 type Dependencies = Parameters<typeof registerTurnWaitTools>[2];
 type ToolHandler = (args: Record<string, unknown>, extra: { signal?: AbortSignal }) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
@@ -44,7 +58,18 @@ class StubEngine extends EventEmitter {
 
 const START = Date.parse('2026-12-17T12:00:00.000Z');
 
-function capture(options: { callerSessionId?: string; liveTaskSession?: string | null; designUp?: boolean; enteredAt?: number; engine: StubEngine }): ToolHandler {
+function capture(options: {
+  callerSessionId?: string;
+  /** The board task the caller's session runs on. */
+  callerTaskId?: string;
+  liveTaskSession?: string | null;
+  designUp?: boolean;
+  /** The project has no Design agent gateway at all. */
+  noDesignAgent?: boolean;
+  designSessionId?: string;
+  enteredAt?: number;
+  engine: StubEngine;
+}): ToolHandler {
   let handler: ToolHandler | undefined;
   const server = { registerTool: (_name: string, _config: unknown, toolHandler: ToolHandler) => { handler = toolHandler; } };
   const resolver = { resolveProject: () => ({ context: { getProjectDb: () => 'db' }, projectId: 'project-1', projectName: 'p', isDefault: true }) };
@@ -52,9 +77,11 @@ function capture(options: { callerSessionId?: string; liveTaskSession?: string |
     coordinator: { pendingFor: () => 0, lastEnteredAt: () => options.enteredAt ?? null },
     sessions: {
       findLiveSessionByTaskId: () => (options.liveTaskSession ? { id: options.liveTaskSession } : undefined),
-      getSessionTaskId: () => undefined,
+      getSessionTaskId: (sessionId: string) => (sessionId === options.callerSessionId ? options.callerTaskId : undefined),
     },
-    designAgent: fakeDesignAgent({ up: options.designUp, sessionId: 'design-session' }).gateway,
+    designAgent: options.noDesignAgent
+      ? undefined
+      : fakeDesignAgent({ up: options.designUp, sessionId: options.designSessionId ?? 'design-session' }).gateway,
     callerSessionId: options.callerSessionId,
     engine: options.engine,
   } as unknown as Dependencies;
@@ -69,6 +96,7 @@ describe('kangentic_wait_for_turn', () => {
     vi.setSystemTime(START);
     landedQueries.length = 0;
     landedAt = null;
+    waitSinceValues.length = 0;
   });
 
   afterEach(() => {
@@ -132,5 +160,100 @@ describe('kangentic_wait_for_turn', () => {
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toContain('"outcome": "not_running"');
+  });
+
+  it('agent "design" with no taskId waits on the caller\'s own task\'s Design agent', async () => {
+    const engine = new StubEngine();
+    engine.states['design-session'] = 'idle';
+    engine.transitions['design-session'] = [
+      { ts: START - 5_000, from: 'idle', to: 'thinking' },
+      { ts: START - 2_000, from: 'thinking', to: 'idle' },
+    ];
+    landedAt = START - 6_000;
+    const handler = capture({ callerSessionId: 'command-session', callerTaskId: TASK.id, designUp: true, engine });
+
+    const result = await handler({ agent: 'design' }, {});
+
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0].text).toContain(`Task #7's Design agent finished its turn`);
+  });
+
+  it('names the task to wait on when neither taskId nor a caller task is available', async () => {
+    const taskResult = await capture({ engine: new StubEngine() })({}, {});
+    const designResult = await capture({ engine: new StubEngine() })({ agent: 'design' }, {});
+
+    expect(taskResult.isError).toBe(true);
+    expect(taskResult.content[0].text).toBe('Name the task whose agent to wait on with taskId.');
+    expect(designResult.isError).toBe(true);
+    expect(designResult.content[0].text).toBe('Name the task whose Design agent to wait on with taskId.');
+  });
+
+  it('an unknown task is an error naming the reference', async () => {
+    const result = await capture({ engine: new StubEngine() })({ taskId: '999' }, {});
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('No task found for "999"');
+  });
+
+  it('a Design wait with no Design agent gateway says it cannot be read here', async () => {
+    const result = await capture({ noDesignAgent: true, engine: new StubEngine() })({ taskId: '7', agent: 'design' }, {});
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe('Task #7\'s Design agent cannot be read here.');
+  });
+
+  it('refuses a wait on the caller\'s own Design session', async () => {
+    const engine = new StubEngine();
+    const handler = capture({ callerSessionId: 'design-session', designUp: true, engine });
+
+    const result = await handler({ taskId: '7', agent: 'design' }, {});
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('your own turn');
+  });
+
+  it('a live task agent\'s default reference is its newest landed message, queried by session and caller', async () => {
+    const engine = new StubEngine();
+    engine.states['task-session'] = 'idle';
+    landedAt = START - 3_000;
+    const handler = capture({ callerSessionId: 'command-terminal', liveTaskSession: 'task-session', engine });
+
+    const pending = handler({ taskId: '7', timeoutMs: 1_000 }, {});
+    await vi.advanceTimersByTimeAsync(1_000);
+    await pending;
+
+    expect(landedQueries).toEqual([{ target: { agent: 'task', sessionId: 'task-session' }, callerSessionId: 'command-terminal' }]);
+    expect(waitSinceValues).toEqual([START - 3_000]);
+  });
+
+  it('with no landed row a live task agent is waited on from the call\'s start, so an earlier turn end does not count', async () => {
+    const engine = new StubEngine();
+    engine.states['task-session'] = 'idle';
+    engine.transitions['task-session'] = [
+      { ts: START - 9_000, from: 'idle', to: 'thinking' },
+      { ts: START - 4_000, from: 'thinking', to: 'idle' },
+    ];
+    const handler = capture({ callerSessionId: 'command-terminal', liveTaskSession: 'task-session', engine });
+
+    const pending = handler({ taskId: '7', timeoutMs: 1_000 }, {});
+    await vi.advanceTimersByTimeAsync(1_000);
+    const result = await pending;
+
+    expect(waitSinceValues).toEqual([START]);
+    expect(result.content[0].text).toContain('"outcome": "timeout"');
+    expect(result.content[0].text).toContain('has not finished a turn yet');
+  });
+
+  it('when a later message entered after the row landed, the wait counts from the row (the earlier of the two)', async () => {
+    const engine = new StubEngine();
+    engine.states['task-session'] = 'idle';
+    landedAt = START - 10_000;
+    const handler = capture({ callerSessionId: 'command-terminal', liveTaskSession: 'task-session', enteredAt: START - 1_000, engine });
+
+    const pending = handler({ taskId: '7', timeoutMs: 1_000 }, {});
+    await vi.advanceTimersByTimeAsync(1_000);
+    await pending;
+
+    expect(waitSinceValues).toEqual([START - 10_000]);
   });
 });

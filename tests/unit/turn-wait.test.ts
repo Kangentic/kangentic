@@ -217,6 +217,98 @@ describe('waitForTurnEnd', () => {
     expect(result.turnStarted).toBe(true);
   });
 
+  it('a turn end with nothing pending still waits while a start or send is arriving, and answers on the next poll once it lands', async () => {
+    engine.states['agent-1'] = 'idle';
+    engine.transitions['agent-1'] = [{ ts: START - 1_000, from: 'thinking', to: 'idle' }];
+    const { handle, state } = target({ arriving: true });
+    let settled = false;
+
+    const wait = waitForTurnEnd(engine, handle, { since: START - 2_000, timeoutMs: 30_000, pollMs: 1_000 });
+    void wait.then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(settled).toBe(false);
+
+    state.arriving = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    const result = await wait;
+
+    expect(result.outcome).toBe('idle');
+    expect(result.turnEndedAt).toBe(START - 1_000);
+  });
+
+  it('an already-aborted signal answers a cancelled timeout at once and starts no listener or timer', async () => {
+    engine.states['agent-1'] = 'thinking';
+    const controller = new AbortController();
+    controller.abort();
+
+    const result = await waitForTurnEnd(engine, target().handle, { since: START, timeoutMs: 30_000, signal: controller.signal });
+
+    expect(result.outcome).toBe('timeout');
+    expect(result.aborted).toBe(true);
+    expect(engine.listenerTotal()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a session-removed event after the session was seen answers exited, naming that session', async () => {
+    engine.states['agent-1'] = 'thinking';
+    const { handle, state } = target();
+
+    const wait = waitForTurnEnd(engine, handle, { since: START, timeoutMs: 30_000 });
+    state.session = null;
+    // No time advances, so only the event can answer, not a poll tick.
+    engine.emit('session-removed', 'agent-1');
+    const result = await wait;
+
+    expect(result.outcome).toBe('exited');
+    expect(result.sessionId).toBe('agent-1');
+  });
+
+  it('a timeout while the agent is working reports that a turn is in progress', async () => {
+    engine.states['agent-1'] = 'thinking';
+
+    const wait = waitForTurnEnd(engine, target().handle, { since: START, timeoutMs: 3_000 });
+    await vi.advanceTimersByTimeAsync(3_000);
+    const result = await wait;
+
+    expect(result.outcome).toBe('timeout');
+    expect(result.state).toBe('thinking');
+    expect(result.turnStarted).toBe(true);
+    expect(result.aborted).toBe(false);
+  });
+
+  it('another session\'s event runs no check, and the target\'s own unseen session event checks at once', async () => {
+    engine.states['agent-1'] = 'thinking';
+    const cacheReads = vi.spyOn(engine, 'getActivityCache');
+    const { handle, state } = target();
+
+    const wait = waitForTurnEnd(engine, handle, { since: START, timeoutMs: 30_000, pollMs: 1_000 });
+    const readsAfterFirstCheck = cacheReads.mock.calls.length;
+
+    // The target's turn ends without an event of its own, then a stranger emits.
+    engine.states['agent-1'] = 'idle';
+    engine.transitions['agent-1'] = [{ ts: START, from: 'thinking', to: 'idle' }];
+    engine.emit('activity', 'another-agent', 'thinking');
+    expect(cacheReads.mock.calls.length).toBe(readsAfterFirstCheck);
+
+    // The next poll tick, not the stranger's event, is what notices.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await wait).outcome).toBe('idle');
+
+    // A Design agent that just started: no session seen yet, then its own event names it.
+    const starting = target({ session: null, arriving: true });
+    engine.states['design-1'] = 'idle';
+    engine.transitions['design-1'] = [{ ts: START + 1_000, from: 'thinking', to: 'idle' }];
+    const designWait = waitForTurnEnd(engine, starting.handle, { since: START, timeoutMs: 30_000, pollMs: 60_000 });
+    starting.state.session = 'design-1';
+    starting.state.arriving = false;
+    engine.emit('activity', 'design-1', 'idle');
+    const designResult = await designWait;
+
+    expect(designResult.outcome).toBe('idle');
+    expect(designResult.sessionId).toBe('design-1');
+    expect(state.session).toBe('agent-1');
+  });
+
   it('leaves no listener or timer behind after an answer, a timeout, or the caller\'s abort', async () => {
     engine.states['agent-1'] = 'thinking';
 

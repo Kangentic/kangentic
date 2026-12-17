@@ -406,6 +406,21 @@ describe('buildConfiguredMcpServer - steering tool gating', () => {
     // deleting the call) makes these absent even with steering supplied.
     expect(names).toContain('kangentic_send_session_message');
     expect(names).toContain('kangentic_get_session_messages_sent');
+    // The wait tool needs the engine: steering without one leaves it out.
+    expect(names).not.toContain('kangentic_wait_for_turn');
+  });
+
+  it('registers kangentic_wait_for_turn when the steering dependencies carry the engine', async () => {
+    const engine = {
+      getActivityCache: () => ({}),
+      getActivityStatsSnapshot: () => null,
+      on: () => undefined,
+      off: () => undefined,
+    };
+    const names = await listToolNames(true, { ...fakeSteeringDependencies(), engine });
+
+    // Red: deleting the `if (steering.engine) registerTurnWaitTools(...)` line.
+    expect(names).toContain('kangentic_wait_for_turn');
   });
 
   it('omits the steering tools when steering is undefined (IPC context not ready yet)', async () => {
@@ -413,6 +428,7 @@ describe('buildConfiguredMcpServer - steering tool gating', () => {
 
     expect(names).not.toContain('kangentic_send_session_message');
     expect(names).not.toContain('kangentic_get_session_messages_sent');
+    expect(names).not.toContain('kangentic_wait_for_turn');
     // Confirms the omission is scoped to steering, not a broken server.
     expect(names).toContain('kangentic_create_task');
   });
@@ -426,5 +442,6 @@ describe('buildConfiguredMcpServer - steering tool gating', () => {
 
     expect(names).not.toContain('kangentic_send_session_message');
     expect(names).not.toContain('kangentic_get_session_messages_sent');
+    expect(names).not.toContain('kangentic_wait_for_turn');
   });
 });

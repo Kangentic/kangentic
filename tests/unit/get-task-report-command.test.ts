@@ -227,7 +227,7 @@ describe('get_task_report', () => {
     const interval = (disposition: 'active' | 'idle', state: 'thinking' | 'permission', startMinutes: number, endMinutes: number): SessionActivityInterval => ({
       id: startMinutes, sessionId: 'record-1', taskId: TASK_UUID, disposition, state, previousState: 'idle', enterTrigger: 'event:prompt',
       startedMs: T0 + startMinutes * MINUTE, startedAt: at(startMinutes), endedMs: T0 + endMinutes * MINUTE, endedAt: at(endMinutes),
-      durationMs: (endMinutes - startMinutes) * MINUTE, exitTrigger: 'event:idle', recordedAt: at(endMinutes), reasonKind: null,
+      durationMs: (endMinutes - startMinutes) * MINUTE, exitTrigger: 'event:idle', recordedAt: at(endMinutes), reasonKind: null, agent: 'task',
     });
     const moves = [move(0, 'todo', 0), move(1, 'executing', 10), move(2, 'done', 70)];
     const tracked = stubContext(

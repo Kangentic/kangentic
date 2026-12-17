@@ -110,20 +110,24 @@ export function registerTurnWaitTools(
       const task = resolveTask(new TaskRepository(context.getProjectDb()), reference);
       if (!task) return errorResult(`No task found for "${reference}". Use kangentic_list_tasks or kangentic_find_task to get a valid task ID.`);
       const who = `Task #${task.display_id}'s ${wantsDesign ? 'Design agent' : 'agent'}`;
-      if (wantsDesign && !designAgent) return errorResult(`${who} cannot be read here.`);
+      const designGateway = wantsDesign ? designAgent : undefined;
+      if (wantsDesign && !designGateway) return errorResult(`${who} cannot be read here.`);
 
-      const target: TurnWaitTarget = wantsDesign && designAgent
+      // Messages to either agent go through the coordinator, so its two reads are shared.
+      const sendReads: Pick<TurnWaitTarget, 'pendingSends' | 'lastEnteredAt'> = {
+        pendingSends: (sessionId) => coordinator.pendingFor(sessionId),
+        lastEnteredAt: (sessionId) => coordinator.lastEnteredAt(sessionId),
+      };
+      const target: TurnWaitTarget = designGateway
         ? {
-          currentSession: () => designAgent.liveSession(task.id),
-          arriving: () => designAgent.arriving(resolved.projectId, task.id),
-          pendingSends: (sessionId) => coordinator.pendingFor(sessionId),
-          lastEnteredAt: (sessionId) => coordinator.lastEnteredAt(sessionId),
+          ...sendReads,
+          currentSession: () => designGateway.liveSession(task.id),
+          arriving: () => designGateway.arriving(resolved.projectId, task.id),
         }
         : {
+          ...sendReads,
           currentSession: () => sessions.findLiveSessionByTaskId(task.id)?.id ?? null,
           arriving: () => false,
-          pendingSends: (sessionId) => coordinator.pendingFor(sessionId),
-          lastEnteredAt: (sessionId) => coordinator.lastEnteredAt(sessionId),
         };
 
       // Its turn cannot end while it sits in this call.

@@ -175,6 +175,40 @@ describe('session_messages_sent migration + repository round-trip', () => {
     expect(repository.newestLandedAt(target, 'nobody')).toBeNull();
   });
 
+  it('newestLandedAt reads a task agent session\'s own newest landed message, never another session\'s or a Design agent\'s', () => {
+    seedTask('task-own');
+    // This test is about the query, not the cascade: the rows name sessions that have no sessions row.
+    database.pragma('foreign_keys = OFF');
+    const insert = database.prepare(
+      "INSERT INTO session_messages_sent (id, session_id, task_id, caller_session_id, message, status, created_at, agent) VALUES (?, ?, 'task-own', ?, 'hello', ?, ?, ?)",
+    );
+    insert.run('older', 'session-a', 'watcher', 'delivered', '2026-12-17T10:00:00.000Z', 'task');
+    insert.run('newest', 'session-a', 'watcher', 'queued', '2026-12-17T11:00:00.000Z', 'task');
+    insert.run('refused', 'session-a', 'watcher', 'refused', '2026-12-17T12:00:00.000Z', 'task');
+    insert.run('other-session', 'session-b', 'watcher', 'delivered', '2026-12-17T13:00:00.000Z', 'task');
+    insert.run('design-row', null, 'watcher', 'delivered', '2026-12-17T14:00:00.000Z', 'design');
+
+    const repository = new SentSessionMessageRepository(database);
+    const own = { agent: 'task' as const, sessionId: 'session-a' };
+    expect(repository.newestLandedAt(own, 'watcher')).toBe(Date.parse('2026-12-17T11:00:00.000Z'));
+    expect(repository.newestLandedAt(own, null)).toBe(Date.parse('2026-12-17T11:00:00.000Z'));
+    expect(repository.newestLandedAt({ agent: 'task', sessionId: 'session-b' }, 'watcher')).toBe(Date.parse('2026-12-17T13:00:00.000Z'));
+    expect(repository.newestLandedAt(own, 'nobody')).toBeNull();
+    expect(repository.newestLandedAt({ agent: 'task', sessionId: 'session-none' }, null)).toBeNull();
+    // A Design agent's target never reads a task agent's rows.
+    const design = { agent: 'design' as const, taskId: 'task-own' };
+    expect(repository.newestLandedAt(design, null)).toBe(Date.parse('2026-12-17T14:00:00.000Z'));
+  });
+
+  it('newestLandedAt answers null when the newest row\'s time cannot be read', () => {
+    seedTask('task-garbled');
+    // A string that is not a time sorts after every ISO time, so it is the newest row.
+    database.prepare(
+      "INSERT INTO session_messages_sent (id, task_id, message, status, created_at, agent) VALUES ('good', 'task-garbled', 'draw', 'delivered', '2026-12-17T10:00:00.000Z', 'design'), ('garbled', 'task-garbled', 'draw', 'delivered', 'not-a-time', 'design')",
+    ).run();
+    expect(new SentSessionMessageRepository(database).newestLandedAt({ agent: 'design', taskId: 'task-garbled' }, null)).toBeNull();
+  });
+
   it('indexes session_id and (task_id, status), the columns the reads filter on', () => {
     const indexes = database.pragma('index_list(session_messages_sent)') as Array<{ name: string }>;
     expect(indexes.some((index) => index.name === 'idx_session_messages_sent_session_id')).toBe(true);
