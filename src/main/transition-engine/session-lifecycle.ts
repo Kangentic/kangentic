@@ -4,6 +4,7 @@ import type { SessionRecord, SuspendedBy } from '../../shared/types';
 import { destroyLanesForSession } from '../browser/browser-lane-manager';
 import { clearBrowserPaneReasonsForSession } from '../browser/browser-pane-reason';
 import { releaseViewportOverridesForSession } from '../browser/viewport-override';
+import { releaseThrottlesForSession } from '../browser/throttle';
 
 // ---------------------------------------------------------------------------
 // Session lifecycle: centralized state machine for session DB records
@@ -84,9 +85,15 @@ export function markRecordExited(
     //
     // Same guard and same best-effort posture as the lanes above: a viewport
     // that fails to reset must never stop a session record being marked exited.
-    void releaseViewportOverridesForSession(recordId).catch((error: unknown) => {
+    //
+    // A throttle is the same story: a pane left on Slow 4G by an agent that is
+    // gone is a slow pane with nothing on screen to say why.
+    void Promise.all([
+      releaseViewportOverridesForSession(recordId),
+      releaseThrottlesForSession(recordId),
+    ]).catch((error: unknown) => {
       console.warn(
-        `[browser-viewport] Could not reset viewports for session ${recordId.slice(0, 8)}:`,
+        `[browser-viewport] Could not reset viewports or throttles for session ${recordId.slice(0, 8)}:`,
         error,
       );
     });

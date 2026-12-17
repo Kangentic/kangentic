@@ -5,6 +5,7 @@ import { detachDebugger, isDebuggerAttached } from './cdp/cdp';
 // reaches the lane manager, which imports this registry, so importing it here
 // would close a runtime cycle. The store imports nothing.
 import { forgetViewportOverride } from './viewport-override-store';
+import { forgetThrottleOwner } from './throttle-store';
 import { trackFeatureUsed } from '../analytics/usage';
 import type { BrowserPaneVisibility } from '../../shared/types';
 import {
@@ -501,6 +502,9 @@ export class BrowserPaneRegistry {
     // stops the override map growing one dead entry per pane the user closes
     // and reopens over a long session.
     forgetViewportOverride(entry.webContentsId);
+    // The throttle's owner, for the same reason. The throttle itself lives on the
+    // guest's CDP session and dies with it.
+    forgetThrottleOwner(entry.webContentsId);
     console.log(
       `[browser-pane] unregister handle=${handle} owner=${shortId(entry.ownerSessionId)} ` +
         `task=${entry.taskId.slice(0, 8)} wc=${entry.webContentsId} project=${entry.projectId ?? 'none'} ` +

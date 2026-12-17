@@ -128,6 +128,7 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown> | null> = {
   kangentic_browser_pop_out: null,
   kangentic_browser_dock: null,
   kangentic_browser_set_viewport: { width: 1920, height: 1080 },
+  kangentic_browser_throttle: { cpuSlowdown: 4 },
   kangentic_browser_navigate: { url: 'http://localhost:1' },
   kangentic_browser_screenshot: {},
   kangentic_browser_screenshot_element: { selector: 'body' },

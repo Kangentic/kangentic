@@ -219,6 +219,25 @@ vi.mock('../../src/main/browser/viewport-override', async (importOriginal) => {
   };
 });
 
+// The throttle mechanisms are driven for real in `browser-throttle.test.ts`.
+// Here they are stubbed so the TOOL's own job (validating, routing set vs
+// reset, carrying the owner, the tier) can be asserted.
+const throttleOutcome = {
+  inForce: { network: null, cpuSlowdown: 1, delays: [] },
+  held: { now: 0, total: 0 },
+  note: 'Nothing is throttled on this surface.',
+};
+const applyThrottle = vi.fn(async () => throttleOutcome);
+const clearThrottle = vi.fn(async () => throttleOutcome);
+vi.mock('../../src/main/browser/throttle', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/browser/throttle')>();
+  return {
+    ...actual,
+    applyThrottle: (...args: unknown[]) => applyThrottle(...(args as [])),
+    clearThrottle: (...args: unknown[]) => clearThrottle(...(args as [])),
+  };
+});
+
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildConfiguredMcpServer } from '../../src/main/agent/mcp-http-server';
@@ -1480,6 +1499,52 @@ describe('kangentic_browser_set_viewport: validation and set-vs-reset routing', 
     });
 
     expect(applyViewport).not.toHaveBeenCalled();
+    expect(result.isError).toBe(true);
+    await close();
+  });
+});
+
+describe('kangentic_browser_throttle: validation, tier and set-vs-reset routing', () => {
+  it('routes a throttle to applyThrottle at the interact tier, passing every axis', async () => {
+    const { client, close } = await connect();
+
+    await client.callTool({
+      name: 'kangentic_browser_throttle',
+      arguments: { network: 'slow-4g', cpuSlowdown: 6, delays: [{ urlContains: '/kangentic/a/', delayMs: 1500 }] },
+    });
+
+    expect(clearThrottle).not.toHaveBeenCalled();
+    expect(applyThrottle).toHaveBeenCalledTimes(1);
+    const [, request] = applyThrottle.mock.calls[0] as unknown as [unknown, Record<string, unknown>];
+    expect(request).toMatchObject({
+      network: 'slow-4g',
+      cpuSlowdown: 6,
+      delays: [{ urlContains: '/kangentic/a/', delayMs: 1500 }],
+    });
+    const [options] = vi.mocked(withGuest).mock.calls[0] as unknown as [{ capability: string }];
+    expect(options.capability).toBe('interact');
+    await close();
+  });
+
+  it('routes reset to clearThrottle and never to the set path', async () => {
+    const { client, close } = await connect();
+
+    await client.callTool({ name: 'kangentic_browser_throttle', arguments: { reset: true, cpuSlowdown: 4 } });
+
+    expect(clearThrottle).toHaveBeenCalledTimes(1);
+    expect(applyThrottle).not.toHaveBeenCalled();
+    await close();
+  });
+
+  it('refuses an out-of-range value without reaching the guest', async () => {
+    const { client, close } = await connect();
+
+    const result = await client.callTool({
+      name: 'kangentic_browser_throttle',
+      arguments: { delays: [{ urlContains: 'x', delayMs: 600000 }] },
+    });
+
+    expect(applyThrottle).not.toHaveBeenCalled();
     expect(result.isError).toBe(true);
     await close();
   });

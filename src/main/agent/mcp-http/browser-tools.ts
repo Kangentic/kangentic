@@ -68,6 +68,18 @@ import {
   WINDOW_ANCHORS,
   type ApplyViewportOutcome,
 } from '../../browser/viewport-override';
+import {
+  applyThrottle,
+  clearThrottle,
+  describeThrottle,
+  MAX_CPU_SLOWDOWN,
+  MAX_NETWORK_KBPS,
+  MAX_NETWORK_LATENCY_MS,
+  MAX_REQUEST_HOLD_MS,
+  MAX_REQUEST_HOLD_RULES,
+  NETWORK_PRESETS,
+  type ThrottleOutcome,
+} from '../../browser/throttle';
 import { driverToolResult, screenshotToolResult, errorToolResult, type McpToolResult } from './tool-result';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import { BROWSER_PANE_OPEN_PURPOSES, BROWSER_PANE_REASON_MAX_LENGTH } from '../../../shared/types';
@@ -100,6 +112,45 @@ const TARGET_SHAPE = {
   sessionId: z.string().optional().describe(SESSION_DESC),
   taskId: z.string().optional().describe(TASK_DESC),
 };
+
+/**
+ * Why a throttle request cannot be sent, or null when it can. The schema checks
+ * the same bounds; this is the second check `set_viewport` also makes, for a
+ * value that reaches the body as NaN or out of range.
+ */
+export function invalidThrottleInput(input: {
+  latencyMs?: number;
+  downloadKbps?: number;
+  uploadKbps?: number;
+  cpuSlowdown?: number;
+  delays?: { urlContains: string; delayMs: number }[];
+}): string | null {
+  const inRange = (value: number, minimum: number, maximum: number): boolean =>
+    Number.isFinite(value) && value >= minimum && value <= maximum;
+  if (input.latencyMs !== undefined && !inRange(input.latencyMs, 0, MAX_NETWORK_LATENCY_MS)) {
+    return `latencyMs must be between 0 and ${MAX_NETWORK_LATENCY_MS}. Got ${String(input.latencyMs)}.`;
+  }
+  for (const [name, value] of [['downloadKbps', input.downloadKbps], ['uploadKbps', input.uploadKbps]] as const) {
+    if (value !== undefined && (!inRange(value, 0, MAX_NETWORK_KBPS) || value === 0)) {
+      return `${name} must be above 0 and at most ${MAX_NETWORK_KBPS}. Got ${String(value)}. Pass network: "none" to lift the limit.`;
+    }
+  }
+  if (input.cpuSlowdown !== undefined && !inRange(input.cpuSlowdown, 1, MAX_CPU_SLOWDOWN)) {
+    return `cpuSlowdown must be between 1 and ${MAX_CPU_SLOWDOWN}. Got ${String(input.cpuSlowdown)}.`;
+  }
+  if (input.delays !== undefined) {
+    if (input.delays.length > MAX_REQUEST_HOLD_RULES) {
+      return `delays takes at most ${MAX_REQUEST_HOLD_RULES} entries. Got ${input.delays.length}.`;
+    }
+    for (const delay of input.delays) {
+      if (delay.urlContains.length === 0) return 'Each delay needs a non-empty urlContains.';
+      if (!Number.isInteger(delay.delayMs) || !inRange(delay.delayMs, 1, MAX_REQUEST_HOLD_MS)) {
+        return `delayMs must be a whole number of ms between 1 and ${MAX_REQUEST_HOLD_MS}. Got ${String(delay.delayMs)}.`;
+      }
+    }
+  }
+  return null;
+}
 
 /**
  * What `kangentic_browser_open_pane` answers when the agent leaves out why it
@@ -1153,7 +1204,10 @@ export function registerBrowserTools(
           entries = entries.filter((entry) => entry.errorText !== null || (entry.status ?? 0) >= 400);
         }
         const tail = entries.slice(-(limit ?? 50));
-        return { requests: tail, returned: tail.length, total: entries.length };
+        // Said here as well as by the throttle tool, because a duration read
+        // under a throttle the agent forgot about is a wrong conclusion.
+        const throttle = describeThrottle(webContents);
+        return { requests: tail, returned: tail.length, total: entries.length, ...(throttle ? { throttle } : {}) };
       });
       return paneUrlResult(result);
     },
@@ -1257,6 +1311,81 @@ export function registerBrowserTools(
                 webContents,
                 entry,
                 { width, height, deviceScaleFactor, zoom, position },
+                callerSessionId ?? null,
+              ),
+      );
+      return driverToolResult(result);
+    },
+  );
+
+  // ── Throttling ────────────────────────────────────────────────────────
+  server.registerTool(
+    'kangentic_browser_throttle',
+    {
+      description:
+        "Slow the task's Browser surface down the way a slow visitor's machine would, to reproduce a bug that only shows when a page loads late: a race between two parts of the page, a spinner that never ends, a layout that measures too early. Three axes, each lasting until you lift it, and any mix of them: `network` (DevTools' presets, or a custom latency and throughput), `cpuSlowdown` (4 and 6 are DevTools' choices), and `delays`, which hold every request whose URL contains a given text for a fixed time before it is sent. A delay is the sharpest of the three for a race: it makes ONE side late, where a slow network makes everything late. Each axis you omit keeps what is in force, so call it twice to stack them, and call it with no arguments to read the state. Every response reports what is in force and how many requests are being held. Throttling survives navigation and reloads, and ends on `reset: true`, when your session ends, or when the page moves to a new surface (kangentic_browser_pop_out and kangentic_browser_dock start one with none). It reaches the page and its iframes, cross-site ones included (an embedded demo or widget on another origin), and while it is in force kangentic_browser_network and kangentic_browser_console list the iframes' requests and messages too; a worker's own fetches are not held. A delay on the page's own URL delays its load too, so kangentic_browser_navigate may time out waiting for it. The user sees their pane slowed as well, so pass `reset: true` when you are done." + PANE_LOCK_NOTE,
+      inputSchema: z.object({
+        ...TARGET_SHAPE,
+        network: z
+          .enum(NETWORK_PRESETS)
+          .optional()
+          .describe('A DevTools network preset: fast-4g, slow-4g, 3g, offline, or none to lift network throttling. latencyMs, downloadKbps and uploadKbps adjust it.'),
+        latencyMs: z
+          .number()
+          .min(0)
+          .max(MAX_NETWORK_LATENCY_MS)
+          .optional()
+          .describe('Added round trip per request, in ms. Starts from the named preset, or from what is in force when none is named.'),
+        downloadKbps: z
+          .number()
+          .positive()
+          .max(MAX_NETWORK_KBPS)
+          .optional()
+          .describe('Download limit in kilobits per second, e.g. 1440 for Slow 4G.'),
+        uploadKbps: z
+          .number()
+          .positive()
+          .max(MAX_NETWORK_KBPS)
+          .optional()
+          .describe('Upload limit in kilobits per second.'),
+        cpuSlowdown: z
+          .number()
+          .min(1)
+          .max(MAX_CPU_SLOWDOWN)
+          .optional()
+          .describe('How many times slower the page\'s renderer runs, e.g. 4 or 6. 1 lifts it.'),
+        delays: z
+          .array(
+            z.object({
+              urlContains: z.string().min(1).describe('Hold requests whose URL contains this text, e.g. "/api/" or "/kangentic/a/".'),
+              delayMs: z.number().int().min(1).max(MAX_REQUEST_HOLD_MS).describe('How long to hold each one before it is sent, in ms.'),
+            }),
+          )
+          .max(MAX_REQUEST_HOLD_RULES)
+          .optional()
+          .describe('Requests to hold. Replaces the list in force; the first matching entry wins. [] lifts every hold and sends any held request on at once.'),
+        reset: z
+          .boolean()
+          .optional()
+          .describe('Lift every throttle on this surface. Ignores the other fields.'),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ sessionId, taskId, network, latencyMs, downloadKbps, uploadKbps, cpuSlowdown, delays, reset }) => {
+      // Validated here as well as in zod, because a NaN that reaches Chromium
+      // becomes a throttle nobody can read back rather than an error.
+      const invalid = invalidThrottleInput({ latencyMs, downloadKbps, uploadKbps, cpuSlowdown, delays });
+      if (invalid) return errorToolResult({ kind: 'invalid-throttle', detail: invalid });
+
+      const result = await drive<ThrottleOutcome>(
+        'interact',
+        { sessionId, taskId },
+        (webContents) =>
+          reset === true
+            ? clearThrottle(webContents)
+            : applyThrottle(
+                webContents,
+                { network, latencyMs, downloadKbps, uploadKbps, cpuSlowdown, delays },
                 callerSessionId ?? null,
               ),
       );
