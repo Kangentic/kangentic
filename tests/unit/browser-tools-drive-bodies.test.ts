@@ -222,17 +222,22 @@ vi.mock('../../src/main/browser/viewport-override', async (importOriginal) => {
 // The throttle mechanisms are driven for real in `browser-throttle.test.ts`.
 // Here they are stubbed so the TOOL's own job (validating, routing set vs
 // reset, carrying the owner, the tier) can be asserted.
-const throttleOutcome = {
+const throttleOutcome: ThrottleOutcome = {
   inForce: { network: null, cpuSlowdown: 1, delays: [] },
   held: { now: 0, total: 0 },
+  frames: 0,
   note: 'Nothing is throttled on this surface.',
 };
 const applyThrottle = vi.fn(async () => throttleOutcome);
 const clearThrottle = vi.fn(async () => throttleOutcome);
+// describeThrottle decides whether `kangentic_browser_network` carries a
+// `throttle` field; null (nothing in force) is the default.
+const describeThrottle = vi.fn((): ThrottleInForce | null => null);
 vi.mock('../../src/main/browser/throttle', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/main/browser/throttle')>();
   return {
     ...actual,
+    describeThrottle: (...args: unknown[]) => describeThrottle(...(args as [])),
     applyThrottle: (...args: unknown[]) => applyThrottle(...(args as [])),
     clearThrottle: (...args: unknown[]) => clearThrottle(...(args as [])),
   };
@@ -247,6 +252,7 @@ import type { TaskCounter } from '../../src/main/agent/mcp-http/handler-helpers'
 import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
 import type { ResolvedBrowserAutomationConfig } from '../../src/main/browser/browser-automation-config';
 import type { BrowserToolDependencies } from '../../src/main/agent/mcp-http/browser-tools';
+import type { ThrottleInForce, ThrottleOutcome } from '../../src/main/browser/throttle';
 import { PANE_FREE_NOTE, PANE_LOCK_NOTE } from '../../src/main/agent/mcp-http/browser-tools';
 
 const CALLER_PROJECT = 'p1';
@@ -266,9 +272,10 @@ function automationConfig(): ResolvedBrowserAutomationConfig {
   return { enabled: true, allowInteraction: true, allowNavigation: true, allowEval: true, restrictNavigationToLocalhost: false };
 }
 
-async function connect(captureDirectory?: string, captureCopyDirectory?: string) {
+async function connect(captureDirectory?: string, captureCopyDirectory?: string, callerSessionId?: string) {
   const browser: BrowserToolDependencies = {
     projectId: CALLER_PROJECT,
+    ...(callerSessionId ? { callerSessionId } : {}),
     ...(captureDirectory ? { captureDirectory: () => captureDirectory } : {}),
     ...(captureCopyDirectory ? { captureCopyDirectory: () => captureCopyDirectory } : {}),
   };
@@ -1546,6 +1553,59 @@ describe('kangentic_browser_throttle: validation, tier and set-vs-reset routing'
 
     expect(applyThrottle).not.toHaveBeenCalled();
     expect(result.isError).toBe(true);
+    await close();
+  });
+
+  // The third argument is the owner a later session end uses to lift the
+  // throttle, so it must be the caller's own session id, and null (not
+  // undefined) for a caller with no session.
+  it('hands applyThrottle the caller session id as the throttle owner', async () => {
+    const { client, close } = await connect(undefined, undefined, 'mock-session-1');
+
+    await client.callTool({ name: 'kangentic_browser_throttle', arguments: { cpuSlowdown: 4 } });
+
+    expect(applyThrottle).toHaveBeenCalledTimes(1);
+    expect(applyThrottle.mock.calls[0][2]).toBe('mock-session-1');
+    await close();
+  });
+
+  it('hands applyThrottle a null owner when the caller has no session', async () => {
+    const { client, close } = await connect();
+
+    await client.callTool({ name: 'kangentic_browser_throttle', arguments: { cpuSlowdown: 4 } });
+
+    expect(applyThrottle).toHaveBeenCalledTimes(1);
+    expect(applyThrottle.mock.calls[0][2]).toBeNull();
+    await close();
+  });
+});
+
+describe('kangentic_browser_network: throttle field', () => {
+  const inForce: ThrottleInForce = { network: null, cpuSlowdown: 6, delays: [] };
+
+  // An agent reading durations under a throttle it forgot about draws a wrong
+  // conclusion, so the result says so whenever one is in force.
+  it('carries the throttle in force alongside the requests', async () => {
+    describeThrottle.mockReturnValueOnce(inForce);
+    const { client, close } = await connect();
+
+    const result = await client.callTool({ name: 'kangentic_browser_network', arguments: {} });
+
+    expect(describeThrottle).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(result)).toContain('"cpuSlowdown":6');
+    await close();
+  });
+
+  it('omits the throttle key entirely when nothing is throttled', async () => {
+    describeThrottle.mockReturnValueOnce(null);
+    const { client, close } = await connect();
+
+    const result = await client.callTool({ name: 'kangentic_browser_network', arguments: {} });
+
+    expect(describeThrottle).toHaveBeenCalledTimes(1);
+    expect(result.isError).not.toBe(true);
+    expect(JSON.stringify(result)).toContain('"requests"');
+    expect(JSON.stringify(result)).not.toContain('throttle');
     await close();
   });
 });

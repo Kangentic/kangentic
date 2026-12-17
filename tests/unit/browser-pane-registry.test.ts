@@ -32,6 +32,11 @@ import { trackFeatureUsed } from '../../src/main/analytics/usage';
 import { BrowserPaneRegistry, type RegisterSurfaceInput } from '../../src/main/browser/browser-pane-registry';
 import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 import {
+  rememberThrottleOwner,
+  resetThrottleStore,
+  webContentsIdsWithThrottleForSession,
+} from '../../src/main/browser/throttle-store';
+import {
   getViewportOverride,
   rememberViewportOverride,
   resetViewportOverrideStore,
@@ -172,6 +177,41 @@ describe('BrowserPaneRegistry', () => {
 
       expect(getViewportOverride(REGISTER_A.webContentsId)).toBeNull();
       expect(getViewportOverride(REGISTER_B.webContentsId)).not.toBeNull();
+    });
+  });
+
+  /**
+   * `forget()` also drops the guest's throttle owner (`forgetThrottleOwner`),
+   * so a session that ends later cannot find a dead guest to lift, and the
+   * owner map does not grow one entry per pane closed over a long session.
+   * Uses the real throttle store.
+   */
+  describe('unregister forgets the guest throttle owner', () => {
+    beforeEach(() => {
+      resetThrottleStore();
+    });
+
+    it('drops the throttle owner for the guest unregistered by handle, and only that guest', () => {
+      registry.register(REGISTER_A);
+      registry.register(REGISTER_B);
+      rememberThrottleOwner(REGISTER_A.webContentsId, 'sess-a');
+      rememberThrottleOwner(REGISTER_B.webContentsId, 'sess-a');
+      expect(webContentsIdsWithThrottleForSession('sess-a')).toEqual(
+        expect.arrayContaining([REGISTER_A.webContentsId, REGISTER_B.webContentsId]),
+      );
+
+      registry.unregister('pane_aaaaaaaa');
+
+      expect(webContentsIdsWithThrottleForSession('sess-a')).toEqual([REGISTER_B.webContentsId]);
+    });
+
+    it('drops the throttle owner for the guest unregistered by webContentsId', () => {
+      registry.register(REGISTER_A);
+      rememberThrottleOwner(REGISTER_A.webContentsId, 'sess-a');
+
+      registry.unregisterByWebContentsId(REGISTER_A.webContentsId);
+
+      expect(webContentsIdsWithThrottleForSession('sess-a')).toEqual([]);
     });
   });
 

@@ -131,7 +131,7 @@ export function invalidThrottleInput(input: {
     return `latencyMs must be between 0 and ${MAX_NETWORK_LATENCY_MS}. Got ${String(input.latencyMs)}.`;
   }
   for (const [name, value] of [['downloadKbps', input.downloadKbps], ['uploadKbps', input.uploadKbps]] as const) {
-    if (value !== undefined && (!inRange(value, 0, MAX_NETWORK_KBPS) || value === 0)) {
+    if (value !== undefined && !(inRange(value, 0, MAX_NETWORK_KBPS) && value > 0)) {
       return `${name} must be above 0 and at most ${MAX_NETWORK_KBPS}. Got ${String(value)}. Pass network: "none" to lift the limit.`;
     }
   }

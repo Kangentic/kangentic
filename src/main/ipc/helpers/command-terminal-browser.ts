@@ -198,7 +198,7 @@ function endCommandTerminalBrowser(context: IpcContext, projectId: string, slot:
   ]).catch((error: unknown) => {
     // report-ok: releaseViewportOverride and the throttle setters catch their own failure for
     // each guest and forget the record either way, and this terminal's pane is closing.
-    console.warn(`[browser-viewport] Could not reset viewports or throttles for session ${sessionId.slice(0, 8)}:`, error);
+    console.warn(`[browser-release] Could not reset viewports or throttles for session ${sessionId.slice(0, 8)}:`, error);
   });
 
   // The next terminal in this slot starts on no page, with its pane closed and

@@ -759,22 +759,26 @@ export async function clearDeviceMetrics(webContents: WebContents): Promise<bool
 // the two sends, and a frame that missed one change gets the whole state again
 // when it next attaches.
 
-const NO_NETWORK_THROTTLE = {
+/** The network with no throttle: online, no added latency, no limit either way. */
+export const NO_NETWORK_CONDITIONS: Readonly<NetworkConditions> = Object.freeze({
   offline: false,
-  latency: 0,
-  downloadThroughput: -1,
-  uploadThroughput: -1,
-} as const;
+  latencyMs: 0,
+  downloadBytesPerSecond: -1,
+  uploadBytesPerSecond: -1,
+});
 
-function networkConditionsPayload(conditions: NetworkConditions | null): Record<string, unknown> {
-  return conditions
-    ? {
-        offline: conditions.offline,
-        latency: conditions.latencyMs,
-        downloadThroughput: conditions.downloadBytesPerSecond,
-        uploadThroughput: conditions.uploadBytesPerSecond,
-      }
-    : { ...NO_NETWORK_THROTTLE };
+/** How long a setter waits for one frame's answer. Only the page's answer
+ *  decides success, so a frame that never answers must not hold the call. */
+const FRAME_COMMAND_WAIT_MS = 2000;
+
+function networkConditionsPayload(conditions: Readonly<NetworkConditions> | null): Record<string, unknown> {
+  const resolved = conditions ?? NO_NETWORK_CONDITIONS;
+  return {
+    offline: resolved.offline,
+    latency: resolved.latencyMs,
+    downloadThroughput: resolved.downloadBytesPerSecond,
+    uploadThroughput: resolved.uploadBytesPerSecond,
+  };
 }
 
 function fetchEnablePayload(rules: RequestHoldRule[]): Record<string, unknown> {
@@ -798,7 +802,11 @@ function sendToSession(
     : webContents.debugger.sendCommand(method, params);
 }
 
-/** Send one command to every frame session. Never throws. */
+/**
+ * Send one command to every frame session. Never throws, and never waits
+ * longer than `FRAME_COMMAND_WAIT_MS` for a frame: Chromium can sit on a
+ * command, and a throttle call or a session's release must not hang on it.
+ */
 async function sendToFrames(
   webContents: WebContents,
   state: AttachedState,
@@ -807,10 +815,18 @@ async function sendToFrames(
 ): Promise<void> {
   await Promise.all(
     [...state.frameSessions.keys()].map(async (sessionId) => {
+      let waitTimer: ReturnType<typeof setTimeout> | undefined;
       try {
-        await sendToSession(webContents, sessionId, method, params);
+        await Promise.race([
+          sendToSession(webContents, sessionId, method, params),
+          new Promise<void>((resolve) => {
+            waitTimer = setTimeout(resolve, FRAME_COMMAND_WAIT_MS);
+          }),
+        ]);
       } catch {
         // report-ok: the frame detached between the page's send and this one, and a frame that attaches later gets the whole state in configureFrameSession
+      } finally {
+        if (waitTimer !== undefined) clearTimeout(waitTimer);
       }
     }),
   );
@@ -890,6 +906,32 @@ async function syncFrameSessions(webContents: WebContents, state: AttachedState)
  */
 async function configureFrameSession(webContents: WebContents, state: AttachedState, sessionId: string): Promise<void> {
   if (webContents.isDestroyed()) return;
+  // A frame announced as the throttle was lifted, or recorded before a lift
+  // cleared the set, has nothing to be throttled by. It still waits for us, so
+  // it is resumed, then let go. Read from the throttle itself, never
+  // `frameAutoAttach`: Chromium announces the existing frames while it is still
+  // answering `Target.setAutoAttach`, before that flag is set.
+  if (!throttleInForce(state) || !state.frameSessions.has(sessionId)) {
+    const parentSessionId = state.frameSessions.get(sessionId) ?? '';
+    forgetFrameSession(state, sessionId);
+    const releases: [string, string, Record<string, unknown>?][] = [
+      [sessionId, 'Runtime.runIfWaitingForDebugger'],
+      [parentSessionId, 'Target.detachFromTarget', { sessionId }],
+    ];
+    await Promise.all(
+      releases.map(([targetSessionId, method, params]) => {
+        try {
+          return sendToSession(webContents, targetSessionId, method, params).catch(() => {
+            // report-ok: the frame already went away, which resumed and detached it
+          });
+        } catch {
+          // report-ok: a send that throws before it goes out means the guest or the frame's session is gone, which ended the wait on its own
+          return Promise.resolve();
+        }
+      }),
+    );
+    return;
+  }
   const commands: [string, Record<string, unknown>?][] = [
     // `Network` and `Console` put the frame's own requests and messages in
     // the page's rings, so an agent can see a held request arrive late and

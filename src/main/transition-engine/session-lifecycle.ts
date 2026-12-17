@@ -93,7 +93,7 @@ export function markRecordExited(
       releaseThrottlesForSession(recordId),
     ]).catch((error: unknown) => {
       console.warn(
-        `[browser-viewport] Could not reset viewports or throttles for session ${recordId.slice(0, 8)}:`,
+        `[browser-release] Could not reset viewports or throttles for session ${recordId.slice(0, 8)}:`,
         error,
       );
     });

@@ -210,7 +210,10 @@ Per category after that cut, derived from each category's schema bytes at the me
 | Browser | 26 | 45,507 | about 12.6k |
 | Diagnostics | 6 | 8,814 | about 2.4k |
 
-Turning off Browser automation saves about 12.6k of that. A few tools carry much of the rest:
+The table is the snapshot from that cut. The browser family has grown since: on 2026-12-17, after
+`kangentic_browser_throttle` landed, its 27 tools measured 52,720 schema bytes, about 14.6k tokens
+at the same ratio. Turning off Browser automation saves that much. A few tools carry much of the
+rest:
 `kangentic_create_task` (12.1 KB) and `kangentic_update_task` (11.8 KB) together cost about 6.6k
 tokens, more than the whole diagnostics group twice over.
 

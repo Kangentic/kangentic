@@ -1,0 +1,37 @@
+{
+  "fetchRequestPaused": {
+    "requestId": "interception-job-3.0",
+    "request": {
+      "url": "https://demo.example.test/kangentic/a/board.json",
+      "method": "GET",
+      "headers": {
+        "Accept": "*/*",
+        "Accept-Language": "en-US",
+        "Referer": "https://demo.example.test/",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+      },
+      "initialPriority": "High",
+      "referrerPolicy": "strict-origin-when-cross-origin"
+    },
+    "frameId": "7C3A1F2E9B4D5A6C8E0F1A2B3C4D5E6F",
+    "resourceType": "Fetch",
+    "networkId": "41782.12"
+  },
+  "targetAttachedToTarget": {
+    "sessionId": "5D2B8A7C1E3F4A6B9C0D1E2F3A4B5C6D",
+    "targetInfo": {
+      "targetId": "9A8B7C6D5E4F3A2B1C0D9E8F7A6B5C4D",
+      "type": "iframe",
+      "title": "Demo frame",
+      "url": "https://demo.example.test/embed",
+      "attached": true,
+      "canAccessOpener": false,
+      "browserContextId": "1F2E3D4C5B6A79880123456789ABCDEF"
+    },
+    "waitingForDebugger": true
+  },
+  "targetDetachedFromTarget": {
+    "sessionId": "5D2B8A7C1E3F4A6B9C0D1E2F3A4B5C6D",
+    "targetId": "9A8B7C6D5E4F3A2B1C0D9E8F7A6B5C4D"
+  }
+}
