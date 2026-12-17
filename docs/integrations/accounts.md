@@ -720,7 +720,8 @@ A running session's report stores a reading too, so a stored reading does not pr
 kept a cache. The row records where its readings came from (`usage_source`), and the report carries
 it as `reading_source` with `agent_cli_version`. `idle` means an idle read once found a cache in the
 home, so the cache went. `live` means every reading came from sessions' reports, and no idle read had
-found one yet. `unknown` means the readings predate the column. DESKTOP-4E's 0.73.1 event was a
+found one yet. `unknown` means the row held a reading before the column and no idle read has stored
+one since: a live report on such a row records no source. DESKTOP-4E's 0.73.1 event was a
 `no-cache` report that could say none of this. A `live` home is still reported. Measured on Claude
 Code 2.1.352 in a Linux container (task #1494), a subscription home signed in fresh had no cache,
 and held one after the first `claude -p /usage --no-session-persistence --safe-mode` run. The idle

@@ -310,8 +310,9 @@ have (a Claude plan with no 5h limit), as a JSON array. Only an idle usage read 
 report of one of those windows takes it off, and `clearUsage` clears it with the usage.
 `usage_source` says what stored the account's readings (task #1494): `idle` once an idle usage read
 stored one, `live` when the first reading came from a running session's report and no idle read
-stored one since. It never moves from `idle` back to `live`, `clearUsage` clears it, and a row that
-held a reading before the column stays null. It is not a field of `AgentAccount`: only the
+stored one since. It never moves from `idle` back to `live`, and `clearUsage` clears it. A live
+report on a row that held a reading before the column leaves it null, until an idle read sets it to
+`idle`. It is not a field of `AgentAccount`: only the
 `no-cache` usage report reads it (`usageSourceOf`).
 Each project database's `sessions.account_id` names the row of the home a session was spawned in,
 written at insert. A live session whose home changes login follows the new login in memory only, so
