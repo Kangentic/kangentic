@@ -256,8 +256,8 @@ export class AgentAccountRepository {
 
   /**
    * What produced the account's stored readings (`usage_source`): `idle` once an idle read stored
-   * one, `live` when only running sessions' reports have. Null when no reading was stored with a
-   * source: none yet, or every one predates the column.
+   * one, `live` when only running sessions' reports have. Null when the row holds no reading, or
+   * held one before the column and no idle read has stored one since.
    */
   usageSourceOf(id: string): AccountUsageSource | null {
     const row = this.database().prepare('SELECT usage_source FROM agent_accounts WHERE id = ?').get(id) as { usage_source: string | null } | undefined;

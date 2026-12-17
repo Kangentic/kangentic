@@ -1270,7 +1270,8 @@ export class AccountService {
    * A running session's report stores a reading too, so a stored reading does not prove an idle read
    * ever found a cache in the home. The report says which kind of reading the home had
    * (`reading_source`): `idle` when an idle read once found a cache there, `live` when only
-   * sessions' reports were stored, `unknown` for readings from before that was recorded. Sentry
+   * sessions' reports were stored, `unknown` for a row whose history began before that was
+   * recorded and that no idle read has stored since. Sentry
    * DESKTOP-4E's 0.73.1 `no-cache` event could not say which, nor the CLI's version. A `live` home
    * is still reported: measured on Claude Code 2.1.352 (Linux, task #1494), a subscription home
    * signed in fresh, with no cache, held one after the first `claude -p /usage` run. The read is
