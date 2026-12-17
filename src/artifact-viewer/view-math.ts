@@ -214,14 +214,14 @@ export function boardTops(frameHeights: readonly number[]): number[] {
 /**
  * The board a kept place holds on: the one the view's top edge is on, or the first one under it when
  * the edge is in the padding or a gap. The last board when the edge is past them all, and -1 with
- * none. `boardTops` and `frameHeights` are in canvas pixels, as `boardTops` lays them out.
+ * none. `tops` and `frameHeights` are in canvas pixels, as `boardTops` lays them out.
  */
-export function boardAtViewTop(view: ViewState, boardTops: readonly number[], frameHeights: readonly number[]): number {
+export function boardAtViewTop(view: ViewState, tops: readonly number[], frameHeights: readonly number[]): number {
   const edge = -view.y / view.zoom;
-  for (let index = 0; index < boardTops.length; index += 1) {
-    if (boardTops[index] + BOARD_HEADER_HEIGHT + (frameHeights[index] ?? 0) > edge) return index;
+  for (let index = 0; index < tops.length; index += 1) {
+    if (tops[index] + BOARD_HEADER_HEIGHT + (frameHeights[index] ?? 0) > edge) return index;
   }
-  return boardTops.length - 1;
+  return tops.length - 1;
 }
 
 /** The view's y that keeps a board where it was on screen once its top moved from `keptTop` to `top`, at `zoom`. */

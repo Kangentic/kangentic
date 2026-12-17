@@ -128,7 +128,7 @@ async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>, 
   return page;
 }
 
-interface ViewerStub { setLiveCalls: number; shows: number; shown: string; picture: string[]; resets: number; widthFits: number; fits: number; focuses: number; glides: string[]; tools: string[]; marks: { number: number; pending?: boolean; rects?: unknown[] }[] }
+interface ViewerStub { setLiveCalls: number; shows: number; shown: string; shownAll: string[]; returnedView: { x: number; y: number; zoom: number } | null; marksMoved: boolean; picture: string[]; resets: number; widthFits: number; fits: number; focuses: number; glides: string[]; tools: string[]; marks: { number: number; pending?: boolean; rects?: unknown[] }[] }
 type ViewerStubWindow = Window & { __viewerStub: ViewerStub; __pushViewerEvent: (event: unknown) => void; __mockArtifactPick: unknown };
 
 /** The mock has no viewer page: stand in for its commands, its event queue, and where its marks are. */
@@ -136,7 +136,7 @@ async function stubViewer(page: Page): Promise<void> {
   await page.getByTestId('artifact-viewer-webview').waitFor({ state: 'attached' });
   await page.evaluate(() => {
     const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown>; getWebContentsId: () => number };
-    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, shown: '', resets: 0, widthFits: 0, fits: 0, focuses: 0, glides: [] as string[], tools: [] as string[], picture: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
+    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, shown: '', shownAll: [] as string[], returnedView: null as { x: number; y: number; zoom: number } | null, marksMoved: true, resets: 0, widthFits: 0, fits: 0, focuses: 0, glides: [] as string[], tools: [] as string[], picture: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
     const host = window as unknown as { __viewerStub: typeof state; __pushViewerEvent: (event: unknown) => void };
     host.__viewerStub = state;
     host.__pushViewerEvent = (event) => {
@@ -152,6 +152,7 @@ async function stubViewer(page: Page): Promise<void> {
       if (code.includes('.show(')) {
         state.shows += 1;
         state.shown = code;
+        state.shownAll.push(code);
         return Promise.resolve({ ok: true });
       }
       if (code.includes('.setLive(null)')) state.setLiveCalls += 1;
@@ -171,11 +172,11 @@ async function stubViewer(page: Page): Promise<void> {
       // The view moves for a send's picture, and goes back once it is taken.
       if (code.includes('.showMarks()')) {
         state.picture.push('showMarks');
-        return Promise.resolve(true);
+        return Promise.resolve(state.marksMoved);
       }
       if (code.includes('.returnFromMarks()')) {
         state.picture.push('returnFromMarks');
-        return Promise.resolve(null);
+        return Promise.resolve(state.returnedView);
       }
       const tool = /\.setTool\("(\w+)"\)$/.exec(code);
       if (tool) state.tools.push(tool[1]);
@@ -1978,6 +1979,103 @@ test.describe('Artifacts view', () => {
     await retain([]);
     await stubViewer(page);
     await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.shown)).toContain('"view":{"x":12,"y":-340,"zoom":0.7}');
+  });
+
+  test('only the first show and a reload of the viewer page carry a place, a later save or Timeline pick carries none', async () => {
+    test.setTimeout(45_000);
+    const page = await openTaskWindow(true);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+    const chip = page.getByTestId('artifact-version-chip');
+    await expect(chip).toHaveText('v3');
+    await stubViewer(page);
+    const shownCodes = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.shownAll);
+    await expect.poll(async () => (await shownCodes()).length).toBeGreaterThan(0);
+    await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'view', x: 12, y: -340, zoom: 0.7 }));
+    await expect.poll(() => page.evaluate(() => {
+      const stores = (window as unknown as { __zustandStores: { session: { getState: () => { artifactsPlace: Record<string, { zoom: number }> } } } }).__zustandStores;
+      return stores.session.getState().artifactsPlace['task-art']?.zoom ?? null;
+    })).toBe(0.7);
+
+    await test.step('a new save of the artifact shows with no place, so the viewer keeps its own', async () => {
+      const before = (await shownCodes()).length;
+      // The mock has no save call: the list answers with a v4 the next time it is read, and a delete announces the change.
+      await page.evaluate(() => {
+        const api = window.electronAPI.localArtifacts;
+        const readList = api.list.bind(api);
+        api.list = async (taskId, projectId) => {
+          const artifacts = await readList(taskId, projectId);
+          return artifacts.map((artifact) => artifact.id !== 'art-pricing' ? artifact : {
+            ...artifact,
+            versions: [...artifact.versions, { number: 4, savedAt: '2026-12-05T10:00:00.000Z', bytes: 512 }],
+            nextVersion: 5,
+          });
+        };
+        return api.deleteVersion('task-art', 'art-pricing', 2, 'proj-artifacts-view');
+      });
+      await expect(chip).toHaveText('v4');
+      await expect.poll(async () => (await shownCodes()).length).toBeGreaterThan(before);
+      const later = (await shownCodes()).slice(before);
+      expect(later.some((code) => code.includes('"version":4'))).toBe(true);
+      for (const code of later) expect(code).not.toContain('"view":');
+    });
+
+    await test.step('a version picked in the Timeline shows with no place', async () => {
+      const before = (await shownCodes()).length;
+      await page.getByTestId('artifacts-view-timeline').click();
+      await expect(page.getByTestId('artifact-timeline')).toBeVisible();
+      await page.keyboard.press('ArrowLeft');
+      await expect(chip).toHaveText('v3');
+      await expect.poll(async () => (await shownCodes()).length).toBeGreaterThan(before);
+      for (const code of (await shownCodes()).slice(before)) expect(code).not.toContain('"view":');
+    });
+
+    await test.step('a reload of the viewer page shows with the last kept place', async () => {
+      const before = (await shownCodes()).length;
+      await page.getByTestId('artifact-viewer-webview').evaluate((element) => element.dispatchEvent(new Event('dom-ready')));
+      await expect.poll(async () => (await shownCodes()).length).toBeGreaterThan(before);
+      const reloaded = (await shownCodes()).at(-1) ?? '';
+      expect(reloaded).toContain('"view":{"x":12,"y":-340,"zoom":0.7}');
+    });
+  });
+
+  test('a send that takes a picture keeps the place the viewer returns, and a send whose view did not move has nothing to return', async () => {
+    test.setTimeout(45_000);
+    const page = await openTaskWindow(true);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v3');
+    await stubViewer(page);
+    const field = page.getByTestId('artifact-notes-input');
+    const place = () => page.evaluate(() => {
+      const stores = (window as unknown as { __zustandStores: { session: { getState: () => { artifactsPlace: Record<string, { x: number; y: number; zoom: number }> } } } }).__zustandStores;
+      return stores.session.getState().artifactsPlace['task-art'] ?? null;
+    });
+    const picture = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.picture);
+    await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'view', x: 12, y: -340, zoom: 0.7 }));
+    await expect.poll(async () => (await place())?.zoom).toBe(0.7);
+
+    await test.step('the view the viewer returns after the picture is the place the renderer keeps', async () => {
+      await page.evaluate(() => { (window as unknown as ViewerStubWindow).__viewerStub.returnedView = { x: 7, y: -55, zoom: 0.42 }; });
+      await field.fill('Say the total on the button');
+      await field.press('Enter');
+      await expect.poll(picture).toEqual(['showMarks', 'returnFromMarks']);
+      await expect.poll(place).toMatchObject({ x: 7, y: -55, zoom: 0.42 });
+    });
+
+    await test.step('a canvas that did not move for the picture is not put back, and keeps its place', async () => {
+      await page.evaluate(() => {
+        const stub = (window as unknown as ViewerStubWindow).__viewerStub;
+        stub.picture.length = 0;
+        stub.marksMoved = false;
+        stub.returnedView = { x: 1, y: 1, zoom: 0.11 };
+      });
+      await field.fill('A second note');
+      await field.press('Enter');
+      await expect.poll(picture).toEqual(['showMarks']);
+      await expect(field).toHaveValue('');
+      expect(await place()).toMatchObject({ x: 7, y: -55, zoom: 0.42 });
+    });
   });
 
   test('Open in new window takes the whole task, on the artifact, version and place on screen, and closing it reads the view back', async () => {
