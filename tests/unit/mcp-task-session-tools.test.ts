@@ -1906,6 +1906,7 @@ describe('the session tools that read a task\'s Design agent', () => {
     ['kangentic_get_transcript', 'get_transcript', mockCallHandler],
     ['kangentic_get_session_files', 'get_session_files', mockRunHandler],
     ['kangentic_get_session_events', 'get_session_events', mockRunHandler],
+    ['kangentic_get_activity_intervals', 'get_activity_intervals', mockRunHandler],
   ])('%s hands `agent` from the parsed arguments to %s', async (toolName, handlerName, handlerSpy) => {
     vi.clearAllMocks();
     const server = makeFakeServer();
