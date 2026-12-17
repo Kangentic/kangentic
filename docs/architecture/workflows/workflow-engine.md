@@ -706,7 +706,7 @@ src/main/workflows/
   stop an agent raises a toast naming its task, the MCP reply's counts, and the phone's board-tool
   result. Start answers a `WorkflowStartReport` the same way: its `countedFinished` take-ins raise
   a toast naming them.
-- **MCP:** fourteen workflow tools in their own category (`workflow-tools.ts`,
+- **MCP:** fifteen workflow tools in their own category (`workflow-tools.ts`,
   `workflow-commands.ts`). Only list, get, pause and resume reach the phone's board-tool path.
   `kangentic_remove_from_workflow`'s reply names the To Do tasks the removal freed and the ones
   that still wait on another blocker (`WorkflowRemoval`).
