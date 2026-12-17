@@ -89,7 +89,7 @@ interface AttachedState {
   interceptionReady: Promise<void>;
   /** Electron passes the CDP session an event came from as `sessionId`: empty
    *  for this page's own session, and a child's id for a frame the throttle
-   *  attached to. Only the network ring and the throttle branches read it. */
+   *  attached to. Only the request-hold and frame branches read it. */
   messageListener: (event: Electron.Event, method: string, params: unknown, sessionId?: string) => void;
   detachListener: (event: Electron.Event, reason: string) => void;
   /** `Emulation.setFocusEmulationEnabled` has been sent for THIS CDP session.

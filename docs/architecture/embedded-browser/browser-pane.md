@@ -429,7 +429,7 @@ src/main/browser/
   annotation-drafts.ts                      a task's unsent annotations and their captures, on disk
 
 src/main/agent/mcp-http/
-  browser-tools.ts                          the 26 kangentic_browser_* tools
+  browser-tools.ts                          the 27 kangentic_browser_* tools
 
 src/renderer/components/browser/
   BrowserPane.tsx                           top-level component (loading/empty/active)
