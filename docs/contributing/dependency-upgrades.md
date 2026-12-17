@@ -65,6 +65,22 @@ A lockstep group moves whole. Publishing a set takes minutes and a `@types` pack
 library, so a run can catch members on different numbers. The inventory flags that, and the researcher
 picks a set that matches.
 
+## Electron majors keep the Browser pane near Chrome
+
+Electron is the Browser pane's engine, so its Chromium decides what an agent sees when it checks a
+page. Electron's Chromium moves only with an Electron major. Each major lands about eight weeks after
+the last, and its Chromium is at or near Chrome stable on the day it ships. Between majors the pane
+falls behind: Electron 45 stayed on Chromium 156 while Chrome stable reached 159, and Chrome 158's
+block on script focus in a sandboxed frame passed in the pane while it failed for every visitor
+(kangentic.com #192).
+
+So a new Electron stable major is due the week it ships, through `/upgrade-deps` like any other
+group. Patch releases on the current major carry security fixes but never a new Chromium. The rule
+against prereleases still holds: the inventory does not offer a beta major, and nothing here pins
+one. For the weeks between majors, `kangentic_browser_open_pane` and `kangentic_browser_list_panes`
+report the pane's Chromium in `engine`, so an agent knows when to ask the user to check in their own
+browser ([browser panes](../integrations/mcp-server/browser-panes.md#the-panes-engine)).
+
 ## Supply chain signals
 
 There is no age gate. A target can be minutes old, so `/upgrade-deps` does not wait for someone else

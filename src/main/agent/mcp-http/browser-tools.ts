@@ -14,6 +14,7 @@ import {
   type ResolveTargetSelector,
 } from '../../browser/browser-pane-registry';
 import { openPaneForCallerTask, closePanes } from '../../browser/browser-pane-opener';
+import { browserEngine } from '../../browser/browser-engine';
 import { popOutPaneForCallerTask, dockPaneForCallerTask } from '../../browser/browser-pane-detach';
 import type { ResolvedBrowserAutomationConfig } from '../../browser/browser-automation-config';
 import { GUEST_DRIVE_WAIT_TIMEOUT_MS } from '../../browser/guest-drive-queue';
@@ -350,7 +351,7 @@ export function registerBrowserTools(
     'kangentic_browser_list_panes',
     {
       description:
-        'List the embedded Browser surfaces open in your project - at most one per task: each entry carries its surface handle (`sessionId`, pass it back as sessionId), `ownerSessionId` (the agent session it serves), taskId, kind (`pane` = a visible pane, `lane` = the offscreen form of the same surface, used when no pane can mount), `visibility` (showing = the user can see it; hidden = the user hid it behind the terminal; parked = its task window is closed; offscreen = a lane; every value is still driveable), current URL, and whether it is alive / debugger-attached. A pane the user CLOSED is not listed: its handle answers `surface-gone` saying the user closed the browser, and kangentic_browser_open_pane opens a fresh one. Use this to discover a handle or taskId to pass to the other kangentic_browser_* tools, or to confirm the user has a dev server loaded. Panes in other projects are excluded by default and cannot be driven from this connection; pass includeOtherProjects to see them too. Returns an empty list when no pane is open.' + PANE_FREE_NOTE,
+        'List the embedded Browser surfaces open in your project - at most one per task: each entry carries its surface handle (`sessionId`, pass it back as sessionId), `ownerSessionId` (the agent session it serves), taskId, kind (`pane` = a visible pane, `lane` = the offscreen form of the same surface, used when no pane can mount), `visibility` (showing = the user can see it; hidden = the user hid it behind the terminal; parked = its task window is closed; offscreen = a lane; every value is still driveable), current URL, and whether it is alive / debugger-attached. A pane the user CLOSED is not listed: its handle answers `surface-gone` saying the user closed the browser, and kangentic_browser_open_pane opens a fresh one. Use this to discover a handle or taskId to pass to the other kangentic_browser_* tools, or to confirm the user has a dev server loaded. Panes in other projects are excluded by default and cannot be driven from this connection; pass includeOtherProjects to see them too. Returns an empty list when no pane is open. `engine` names the pane\'s Chromium version, which can trail Chrome stable: when a result depends on recent browser behavior, ask the user to confirm in their own browser.' + PANE_FREE_NOTE,
       inputSchema: z.object({
         includeOtherProjects: z
           .boolean()
@@ -386,6 +387,7 @@ export function registerBrowserTools(
         panes,
         otherProjectPaneCount: scoped.otherProjectPaneCount,
         unknownProjectPaneCount: scoped.unknownProjectPaneCount,
+        engine: browserEngine(),
       };
       return {
         content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
@@ -399,7 +401,7 @@ export function registerBrowserTools(
     'kangentic_browser_open_pane',
     {
       description:
-        "Open the embedded Browser pane for YOUR OWN task and load a URL, so you can drive it with the other kangentic_browser_* tools. Say why with `purpose` and `reason`. \"for-user\": a page the user should look at; the pane opens beside the terminal, and a pane the user hid is shown again. \"own-work\": a page you use yourself; the pane opens behind the terminal, where the user can open it to watch, and a pane already showing stays as it is. While you drive the page, its label reads \"Agent is <reason>\". It never opens, raises or focuses a window: with the task's window closed the pane runs out of sight, fully driveable, and `pane.visibility` says so. Returns the surface once it is registered and driveable; `pane.sessionId` is its handle. A task has exactly ONE browser surface: calling again with a different url navigates it, and there is no way to open one for another task or project. If your project is not the one open in Kangentic, or your task's own agent is not running, the surface comes up OFFSCREEN (`offscreen: true`), fully driveable, and becomes a visible pane by itself once one can mount. " + PASSKEY_NOTE + PANE_LOCK_NOTE,
+        "Open the embedded Browser pane for YOUR OWN task and load a URL, so you can drive it with the other kangentic_browser_* tools. Say why with `purpose` and `reason`. \"for-user\": a page the user should look at; the pane opens beside the terminal, and a pane the user hid is shown again. \"own-work\": a page you use yourself; the pane opens behind the terminal, where the user can open it to watch, and a pane already showing stays as it is. While you drive the page, its label reads \"Agent is <reason>\". It never opens, raises or focuses a window: with the task's window closed the pane runs out of sight, fully driveable, and `pane.visibility` says so. Returns the surface once it is registered and driveable; `pane.sessionId` is its handle, and `engine` names the pane's Chromium version, which can trail Chrome stable: when a result depends on recent browser behavior, ask the user to confirm in their own browser. A task has exactly ONE browser surface: calling again with a different url navigates it, and there is no way to open one for another task or project. If your project is not the one open in Kangentic, or your task's own agent is not running, the surface comes up OFFSCREEN (`offscreen: true`), fully driveable, and becomes a visible pane by itself once one can mount. " + PASSKEY_NOTE + PANE_LOCK_NOTE,
       inputSchema: z.object({
         url: z
           .string()
@@ -436,7 +438,7 @@ export function registerBrowserTools(
         capability: 'navigate',
         config: getAutomationConfig(),
       });
-      return paneUrlResult(result);
+      return paneUrlResult(result.ok ? { ok: true, data: { ...result.data, engine: browserEngine() } } : result);
     },
   );
 
