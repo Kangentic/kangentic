@@ -2343,13 +2343,22 @@ export function plannedPlanApproval(
   return view ? normalizeTaskPlanApproval(planApproval, view.columnValue) : planApproval;
 }
 
+/**
+ * The form a title selector matches on: two titles with the same key select
+ * the same workflow. A rename that would share a key with another workflow
+ * leaves neither reachable by title, so it checks with this too.
+ */
+export function workflowTitleKey(title: string): string {
+  return title.trim().toLowerCase();
+}
+
 /** Find a workflow by id or (case-insensitive) title in a home project. */
 export function resolveWorkflow(homeProjectId: string, selector: string): Workflow {
   const repository = new WorkflowRepository(getProjectDb(homeProjectId));
   const byId = repository.getById(selector.trim());
   if (byId) return byId;
-  const wanted = selector.trim().toLowerCase();
-  const matches = repository.listAll().filter((workflow) => workflow.title.trim().toLowerCase() === wanted);
+  const wanted = workflowTitleKey(selector);
+  const matches = repository.listAll().filter((workflow) => workflowTitleKey(workflow.title) === wanted);
   if (matches.length === 1) return matches[0];
   if (matches.length > 1) throw new WorkflowRequestError(`More than one workflow is named "${selector}". Use its id.`);
   throw new WorkflowRequestError(`${WORKFLOW_REFUSALS.notFound(selector)} List them with kangentic_list_workflows.`);

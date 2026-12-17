@@ -86,4 +86,19 @@ describe('kangentic_rename_workflow', () => {
     const call = vi.mocked(callHandler).mock.calls.find(([name]) => name === 'rename_workflow');
     expect(call?.[1]).toEqual({ workflow: 'Release 0.74.0', title: 'Release 0.73.1' });
   });
+
+  it('caps the title at 200 characters in the tool schema', () => {
+    interface RenameToolConfig { inputSchema: { safeParse: (value: unknown) => { success: boolean } } }
+    let renameConfig: RenameToolConfig | undefined;
+    const server = {
+      registerTool: vi.fn((toolName: string, config: unknown) => {
+        if (toolName === 'kangentic_rename_workflow') renameConfig = config as RenameToolConfig;
+      }),
+    };
+    registerWorkflowTools(server as never, {} as RequestResolver);
+    if (!renameConfig) throw new Error('kangentic_rename_workflow was not registered');
+
+    expect(renameConfig.inputSchema.safeParse({ workflow: 'w', title: 'a'.repeat(200) }).success).toBe(true);
+    expect(renameConfig.inputSchema.safeParse({ workflow: 'w', title: 'a'.repeat(201) }).success).toBe(false);
+  });
 });
