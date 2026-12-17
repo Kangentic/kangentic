@@ -1141,7 +1141,10 @@ export interface ArtifactSendInput {
 export interface ArtifactSendResult {
   /** Pasted into a running agent, or on its way to one that is still starting; or held for the task's next agent. */
   outcome: 'sent' | 'held';
-  /** The session that takes it, whose turn end ends the view's building state. Null when held. */
+  /**
+   * The session that takes it, whose turn end ends the view's building state. Null when held, and
+   * when a delivery already under way carries the same held message, so no build of its own starts.
+   */
   sessionId: string | null;
   /**
    * Images that did not go: their saved file is gone, or the project's host did not take them. A message held for the
