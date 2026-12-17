@@ -30,6 +30,25 @@ describe('foldDesignAgentUsage', () => {
     expect(result.totals.costUsd).toBe(3);
   });
 
+  it('takes a later row\'s display name when the first row of a model had none', () => {
+    const result = foldDesignAgentUsage([
+      group({ modelId: 'claude-opus-4-8[1m]', modelDisplayName: null }),
+      group({ modelId: 'claude-opus-4-8', modelDisplayName: 'Opus 4.8' }),
+    ]);
+
+    expect(result.byModelEffort.map((entry) => entry.modelDisplayName)).toEqual(['Opus 4.8']);
+  });
+
+  it('lists the costliest model and effort first, whatever order the projects were read in', () => {
+    const result = foldDesignAgentUsage([
+      group({ effort: 'medium', costUsd: 1 }),
+      group({ effort: 'high', costUsd: 7 }),
+      group({ effort: 'low', costUsd: 3 }),
+    ]);
+
+    expect(result.byModelEffort.map((entry) => entry.effort)).toEqual(['high', 'low', 'medium']);
+  });
+
   it('keeps a group with a null model id as its own group without throwing', () => {
     const result = foldDesignAgentUsage([
       group({ modelId: null, modelDisplayName: null, costUsd: 5 }),
