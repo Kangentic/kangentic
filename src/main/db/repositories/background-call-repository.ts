@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { tableExists } from '../table-exists';
 import type { AgentCallUsage, BackgroundCallJob, BackgroundCallOutcome } from '../../../shared/types';
 
 /**
@@ -74,13 +75,10 @@ export interface TaskBackgroundCallRow {
   startedAt: string;
 }
 
-/** True once the table exists. The retrieval worker opens a project's database
- *  with migrations off, so a project main has not opened since the upgrade has
- *  none yet, and its dashboard read must come back empty rather than throw. */
+/** True once the table exists (see `tableExists`): the dashboard read of a
+ *  project main has not opened since the upgrade comes back empty. */
 function hasBackgroundCallsTable(db: Database.Database): boolean {
-  return db
-    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'background_calls'")
-    .get() !== undefined;
+  return tableExists(db, 'background_calls');
 }
 
 export class BackgroundCallRepository {

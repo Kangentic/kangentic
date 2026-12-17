@@ -1335,6 +1335,40 @@ test.describe('Completed task view', () => {
     }
   });
 
+  // Two tests, not one launch: each needs its own report. Both read the strip alone (#1453).
+  test('the strip\'s Cost has no split while only one of several agent rows spent', async () => {
+    const fullAgents = (fullReport() as { agents: Array<Record<string, unknown>> }).agents;
+    const agents = [
+      fullAgents[0],
+      { ...fullAgents[1], costUsd: null },
+      { ...fullAgents[2], costUsd: 0 },
+    ];
+    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, report: fullReport({ agents }) }));
+    try {
+      await openCompletedTask(page);
+      const cost = page.locator('[data-testid="completed-header-strip"] [data-testid="completed-metric-cost"]');
+      await expect(cost).toContainText('$47.58');
+      // Three agent rows exist, but a null and a zero cost leave one line, which is no split.
+      await expect(cost).toHaveAccessibleDescription('');
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('the strip\'s Cost splits by agent once exactly two agent rows each spent', async () => {
+    const fullAgents = (fullReport() as { agents: Array<Record<string, unknown>> }).agents;
+    const agents = [fullAgents[0], fullAgents[1]];
+    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, report: fullReport({ agents }) }));
+    try {
+      await openCompletedTask(page);
+      const cost = page.locator('[data-testid="completed-header-strip"] [data-testid="completed-metric-cost"]');
+      await expect(cost).toContainText('$47.58');
+      await expect(cost).toHaveAccessibleDescription(/^Main \$26\.04\s+Isolated \$16\.74$/);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('the Usage Total rows show report.totals, not a sum of the rows above them', async () => {
     // These totals are deliberately NOT the sum of the rows `fullReport` seeds (the rows sum to
     // $42.78 and 6,037,000 ms of runtime, 550 agent tool calls, and 40.7k background tokens in 42.6s), so

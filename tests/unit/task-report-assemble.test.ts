@@ -516,6 +516,53 @@ describe('assembleTaskReport agents (#1453)', () => {
     expect(isolated).toMatchObject({ costUsd: expect.closeTo(16.74, 10), inputTokens: 26 + 203 });
   });
 
+  it('falls back to the session rows for a ledger that reads but is empty, and keeps the ledger once it holds a turn', () => {
+    const sessions = SESSIONS_797.map((record) => ({ ...record, total_input_tokens: 1_000, total_output_tokens: 100 }));
+
+    const emptyLedger = assembleTaskReport(baseInput({ sessions, ledger: [] }));
+    expect(emptyLedger.agentTokenSource).toBe('sessions');
+    expect(emptyLedger.agents.map((agent) => [agent.kind, agent.inputTokens, agent.outputTokens])).toEqual([
+      ['main', 1_000, 100],
+      ['isolated', 1_000, 100],
+    ]);
+
+    expect(assembleTaskReport(baseInput({ sessions, ledger: null })).agentTokenSource).toBe('sessions');
+    const withTurns = assembleTaskReport(baseInput({ sessions, ledger: LEDGER_797 }));
+    expect(withTurns.agentTokenSource).toBe('ledger');
+    expect(withTurns.agents[0]).toMatchObject({ kind: 'main', inputTokens: 498 + 984 });
+  });
+
+  it('puts a conversation on the Isolated row, tokens and cost, when only an earlier record of it carries the isolated column', () => {
+    const sessions = [
+      session({ id: 'iso-early', agent_session_id: 'iso', isolated_swimlane_id: 'review', started_at: at(0), suspended_at: at(5), total_cost_usd: 1, total_duration_ms: MINUTE, total_input_tokens: 500, total_output_tokens: 50 }),
+      // The latest record of the conversation has no isolated column of its own.
+      session({ id: 'iso-late', agent_session_id: 'iso', isolated_swimlane_id: null, started_at: at(10), suspended_at: at(15), total_cost_usd: 3, total_duration_ms: 2 * MINUTE, total_input_tokens: 900, total_output_tokens: 90 }),
+    ];
+    const report = assembleTaskReport(baseInput({ sessions, ledger: null }));
+
+    expect(report.agents.map((agent) => agent.kind)).toEqual(['isolated']);
+    expect(report.agents[0]).toMatchObject({ inputTokens: 900, outputTokens: 90, costUsd: expect.closeTo(3, 10) });
+  });
+
+  it('leaves the Design row\'s model null when its newest reading names none', () => {
+    const report = assembleTaskReport(baseInput({
+      designAgentUsage: [designReading({ sessionId: 'pty-1', cumulativeCostUsd: 1, recordedAt: at(1), modelId: null, modelDisplayName: null })],
+    }));
+
+    expect(report.agents).toHaveLength(1);
+    expect(report.agents[0]).toMatchObject({ kind: 'design', model: null });
+  });
+
+  it('takes the Design row\'s model and effort from the newest reading by recordedAt, whatever order the rows come in', () => {
+    const older = designReading({ sessionId: 'pty-1', cumulativeCostUsd: 1, recordedAt: at(1), modelId: 'claude-sonnet-5-5', modelDisplayName: 'Sonnet 5.5', effort: 'low' });
+    const newer = designReading({ sessionId: 'pty-2', cumulativeCostUsd: 2, recordedAt: at(5), modelId: 'claude-opus-5-5', modelDisplayName: 'Opus 5.5', effort: 'xhigh' });
+
+    for (const designAgentUsage of [[older, newer], [newer, older]]) {
+      const design = assembleTaskReport(baseInput({ designAgentUsage })).agents[0];
+      expect(design).toMatchObject({ kind: 'design', model: 'Opus 5.5', effort: 'xhigh' });
+    }
+  });
+
   it('shows only the Design row for a task whose only spend is its Design agent', () => {
     const report = assembleTaskReport(baseInput({ ledger: [], designAgentUsage: DESIGN_797 }));
 

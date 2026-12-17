@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   reportResumeRejected: vi.fn(),
   retrievalCall: vi.fn(),
   recordSessionUsage: vi.fn(),
+  collectRemoteTargets: vi.fn(),
 }));
 
 vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: { get: mocks.agentGet } }));
@@ -75,7 +76,7 @@ vi.mock('../../src/main/db/repositories/usage-history-repository', () => ({
   },
 }));
 vi.mock('../../src/main/retrieval/retrieval-client', () => ({ retrievalClient: { call: mocks.retrievalCall } }));
-vi.mock('../../src/main/retrieval/remote-targets', () => ({ collectRemoteTargets: () => ({}) }));
+vi.mock('../../src/main/retrieval/remote-targets', () => ({ collectRemoteTargets: mocks.collectRemoteTargets }));
 vi.mock('../../src/main/accounts/account-env', () => ({ buildSessionEnv: mocks.buildSessionEnv }));
 vi.mock('../../src/main/remote/remote-launch', () => ({ resolveSpawnCli: mocks.resolveSpawnCli }));
 vi.mock('../../src/main/remote/host-file-sync', () => ({
@@ -149,6 +150,9 @@ let waitingForSlot: number;
 let activity: Record<string, string>;
 const locateSessionHistoryFile = vi.fn();
 const buildCommand = vi.fn();
+const getSessionAgentName = vi.fn();
+const getSessionCliTarget = vi.fn();
+const getReportedTranscriptPath = vi.fn();
 
 function makeContext(): Context {
   const sessionManager = {
@@ -188,12 +192,12 @@ function makeContext(): Context {
     getActivityCache: () => activity,
     getPendingDraft,
     getOpenWork,
-    getSessionAgentName: () => 'claude',
+    getSessionAgentName,
     getUsageCache: () => usageCache,
     getToolCallCount: () => 7,
     getCompactionCount: () => 0,
-    getSessionCliTarget: () => null,
-    getReportedTranscriptPath: () => null,
+    getSessionCliTarget,
+    getReportedTranscriptPath,
     on: (event: string, listener: (sessionId: string) => void) => {
       listeners.set(event, [...(listeners.get(event) ?? []), listener]);
     },
@@ -265,8 +269,13 @@ beforeEach(() => {
   usageWrites = [];
   usageCache = {};
 
-  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, awaitStartupDrawn, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft, noteDesignAgentExitedAtStart]) mock.mockReset();
+  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, awaitStartupDrawn, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft, noteDesignAgentExitedAtStart, getSessionAgentName, getSessionCliTarget, getReportedTranscriptPath]) mock.mockReset();
   for (const mock of Object.values(mocks)) mock.mockReset();
+
+  getSessionAgentName.mockReturnValue('claude');
+  getSessionCliTarget.mockReturnValue(null);
+  getReportedTranscriptPath.mockReturnValue(null);
+  mocks.collectRemoteTargets.mockReturnValue({});
 
   listSessions.mockImplementation(() => [...sessions.values()]);
   kill.mockImplementation(() => undefined);
@@ -693,6 +702,144 @@ describe('designAgentSessionFor', () => {
     expect(remove).toHaveBeenCalledWith('stale-session');
     expect(sessions.has('stale-session')).toBe(false);
   });
+});
+
+describe('the turn ledger write (recordDesignAgentTurns)', () => {
+  type TurnEndedListener = (payload: { sessionId: string; turnStartedAt: number }) => void;
+
+  /** Starts a Design agent for a task and returns its session with a way to fire its turn end. */
+  async function startWithTurnEnds(taskId: string): Promise<{ session: Session; fireTurnEnd: (sessionId?: string) => void; module: DesignAgentModule; context: Context }> {
+    addTask(taskId);
+    mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), sessionType: 'claude_agent' });
+    const module = await freshModule();
+    const context = makeContext();
+    module.registerDesignAgentLifecycle(context);
+    const sessionId = await module.designAgentSessionFor(context, PROJECT_ID, taskId) ?? '';
+    const session = sessions.get(sessionId);
+    if (!session) throw new Error('no session');
+    session.agentSessionId = `conversation-${taskId}`;
+    const listener = (listeners.get('transient-turn-ended') ?? [])[0] as unknown as TurnEndedListener;
+    return { session, fireTurnEnd: (target = sessionId) => listener({ sessionId: target, turnStartedAt: 0 }), module, context };
+  }
+
+  /** Lets resolved promises and their continuations run. */
+  const settle = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+
+  it('hands the worker the session\'s own target, transcript path and the remote targets, and no task id', async () => {
+    const cliTarget = { kind: 'wsl', distro: 'Ubuntu' };
+    const remoteTargets = { 'host-a': { kind: 'ssh' } };
+    getSessionCliTarget.mockReturnValue(cliTarget);
+    getReportedTranscriptPath.mockReturnValue('/home/dev/transcript.jsonl');
+    mocks.collectRemoteTargets.mockReturnValue(remoteTargets);
+    const { session, fireTurnEnd } = await startWithTurnEnds('task-params');
+
+    fireTurnEnd();
+
+    expect(mocks.retrievalCall).toHaveBeenCalledTimes(1);
+    const [method, params] = mocks.retrievalCall.mock.calls[0];
+    expect(method).toBe('index.offTaskAgentTurns');
+    expect(params).toEqual({
+      projectId: PROJECT_ID,
+      sessionId: session.id,
+      agentSessionId: 'conversation-task-params',
+      sessionType: 'claude_agent',
+      cwd: session.cwd,
+      cliTarget,
+      transcriptPath: '/home/dev/transcript.jsonl',
+      remoteTargets,
+    });
+    expect(params).not.toHaveProperty('taskId');
+    expect(params.remoteTargets).toBe(remoteTargets);
+  });
+
+  it('writes nothing for an agent with no session type, a session with no conversation id, or one with no cwd', async () => {
+    const { session, fireTurnEnd } = await startWithTurnEnds('task-early');
+
+    // No registered session type for the agent.
+    mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), sessionType: undefined });
+    fireTurnEnd();
+    // No agent name at all.
+    mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), sessionType: 'claude_agent' });
+    getSessionAgentName.mockReturnValue(null);
+    fireTurnEnd();
+    getSessionAgentName.mockReturnValue('claude');
+    // No conversation id yet.
+    session.agentSessionId = null;
+    fireTurnEnd();
+    session.agentSessionId = 'conversation-early';
+    // No cwd.
+    session.cwd = '';
+    fireTurnEnd();
+    await settle();
+
+    expect(mocks.retrievalCall).not.toHaveBeenCalled();
+
+    // Positive control: with everything present the same turn end writes.
+    session.cwd = projectRoot;
+    fireTurnEnd();
+    expect(mocks.retrievalCall).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a rejected write with the turn_index stage', async () => {
+    const failure = new Error('worker down');
+    mocks.retrievalCall.mockRejectedValueOnce(failure);
+    const { fireTurnEnd } = await startWithTurnEnds('task-rejected');
+
+    fireTurnEnd();
+    await settle();
+
+    expect(mocks.reportHandled).toHaveBeenCalledTimes(1);
+    expect(mocks.reportHandled).toHaveBeenCalledWith(failure, { tags: { stage: 'turn_index' } });
+  });
+
+  it('collapses turn ends that land during a write into one write after it, with the last turn end\'s parameters', async () => {
+    let settleFirst: (value: unknown) => void = () => undefined;
+    mocks.retrievalCall.mockImplementationOnce(() => new Promise((resolve) => { settleFirst = resolve; }));
+    const { session, fireTurnEnd, module, context } = await startWithTurnEnds('task-coalesce');
+
+    fireTurnEnd();
+    expect(mocks.retrievalCall).toHaveBeenCalledTimes(1);
+    session.agentSessionId = 'conversation-second';
+    fireTurnEnd();
+    session.agentSessionId = 'conversation-third';
+    fireTurnEnd();
+    await settle();
+    // Both later turn ends wait for the write in flight.
+    expect(mocks.retrievalCall).toHaveBeenCalledTimes(1);
+
+    // Another session's turn end is not held behind this one's write.
+    const other = await startOther(module, context, 'task-coalesce-other');
+    other.fire();
+    expect(mocks.retrievalCall).toHaveBeenCalledTimes(2);
+    expect(mocks.retrievalCall.mock.calls[1][1]).toMatchObject({ sessionId: other.sessionId });
+
+    settleFirst({ outcome: 'indexed' });
+    await settle();
+
+    // Exactly one more write for the session, carrying the last turn end's parameters.
+    const forSession = mocks.retrievalCall.mock.calls.filter(([, params]) => params.sessionId === session.id);
+    expect(forSession).toHaveLength(2);
+    expect(forSession[0][1].agentSessionId).toBe('conversation-task-coalesce');
+    expect(forSession[1][1].agentSessionId).toBe('conversation-third');
+
+    // Once everything has settled, a new turn end writes at once.
+    session.agentSessionId = 'conversation-fourth';
+    fireTurnEnd();
+    const afterSettle = mocks.retrievalCall.mock.calls.filter(([, params]) => params.sessionId === session.id);
+    expect(afterSettle).toHaveLength(3);
+    expect(afterSettle[2][1].agentSessionId).toBe('conversation-fourth');
+  });
+
+  /** A second Design agent in the same module, with its own turn-end trigger. */
+  async function startOther(module: DesignAgentModule, context: Context, taskId: string): Promise<{ sessionId: string; fire: () => void }> {
+    addTask(taskId);
+    const sessionId = await module.designAgentSessionFor(context, PROJECT_ID, taskId) ?? '';
+    const session = sessions.get(sessionId);
+    if (!session) throw new Error('no session');
+    session.agentSessionId = `conversation-${taskId}`;
+    const listener = (listeners.get('transient-turn-ended') ?? [])[0] as unknown as TurnEndedListener;
+    return { sessionId, fire: () => listener({ sessionId, turnStartedAt: 0 }) };
+  }
 });
 
 describe('registerDesignAgentLifecycle session-removed', () => {

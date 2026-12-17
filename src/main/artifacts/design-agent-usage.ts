@@ -12,6 +12,7 @@
  * before the session leaves the manager and its usage cache with it.
  */
 
+import type Database from 'better-sqlite3';
 import type { Session } from '../../shared/types';
 import type { SessionManager } from '../pty/session-manager';
 import { getExistingProjectDb } from '../db/database';
@@ -45,7 +46,7 @@ export interface DesignAgentUsageRepos {
 }
 
 /** Both repositories over one project database. */
-export function designAgentUsageRepos(database: ConstructorParameters<typeof DesignAgentUsageRepository>[0]): DesignAgentUsageRepos {
+export function designAgentUsageRepos(database: Database.Database): DesignAgentUsageRepos {
   return { designAgentUsage: new DesignAgentUsageRepository(database), usageHistory: new UsageHistoryRepository(database) };
 }
 
