@@ -1461,20 +1461,13 @@ function schedulePlanExitRetry(context: IpcContext, move: PlanExitMove, firstErr
 }
 
 /**
- * One macrotask, which usually lets a worker's write-hold message queued
- * behind main's busy wait land before the report reads it. Nothing orders the
- * two, so the holder context can still miss it.
- */
-function nextMacrotask(): Promise<void> {
-  return new Promise((resolve) => { setTimeout(resolve, 0); });
-}
-
-/**
  * The one retry of a plan-exit move that found the database busy. The task lock
  * is held only to check the task is still where the first attempt found it,
  * with the same session: `handleTaskMove` takes that lock itself, and it is not
  * reentrant. The move then re-checks the column under its own lock
- * (`expectedFromSwimlaneId`), so a move made in the gap wins.
+ * (`expectedFromSwimlaneId`), so a move made in the gap wins. A busy report is
+ * sent late on its own (`SQLITE_BUSY_REPORT_DELAY_MS`), so its holder context
+ * sees a worker hold that committed after the wait.
  */
 async function retryPlanExitMove(context: IpcContext, move: PlanExitMove, firstError: unknown): Promise<void> {
   try {
@@ -1491,7 +1484,6 @@ async function retryPlanExitMove(context: IpcContext, move: PlanExitMove, firstE
     });
     if (verdict === 'superseded') return;
     if (verdict === 'landed') {
-      await nextMacrotask();
       sessionHandlersReporter.report(firstError, { tags: { stage: 'plan_exit_move' }, detailTags: { plan_exit_retry: 'landed' } });
       return;
     }
@@ -1499,7 +1491,6 @@ async function retryPlanExitMove(context: IpcContext, move: PlanExitMove, firstE
     console.log(`[plan-exit] Auto-moved to "${move.targetName}" on retry`);
   } catch (error) {
     console.error('[plan-exit] Auto-move retry failed:', error);
-    await nextMacrotask();
     sessionHandlersReporter.report(error, { tags: { stage: 'plan_exit_move' }, detailTags: { plan_exit_retry: 'failed' } });
   }
 }

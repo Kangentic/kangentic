@@ -9,7 +9,7 @@ import { captureDesignAgentUsage } from '../../artifacts/design-agent-usage';
 import type { SessionManager } from '../../pty/session-manager';
 import type { Session } from '../../../shared/types';
 import { writeTransaction } from '../../db/transaction';
-import { createChokepointReporter } from '../../analytics/handled-report';
+import { createChokepointReporter, isEnvironmentFailure } from '../../analytics/handled-report';
 
 /** The crash-resilience snapshot, which had no log at all. */
 const metricsSnapshotReporter = createChokepointReporter('metrics_snapshot');
@@ -107,6 +107,9 @@ function snapshotRunningSessions(sessionManager: SessionManager): void {
             // throw) inside the shared transaction so it cannot roll back its
             // siblings' captures in this batch. Runs every 45 s, so the
             // reporter's once-per-key latch is what keeps this to one event.
+            // An error, unlike the batch's busy wait: this runs with the write
+            // lock already held, so no other writer can make it wait, and what
+            // fails here is a read or a capture that will fail on every tick.
             metricsSnapshotReporter.report(error, { tags: { stage: 'session' } });
           }
         }
@@ -117,8 +120,13 @@ function snapshotRunningSessions(sessionManager: SessionManager): void {
     } catch (error) {
       // Best-effort: a project DB may be transiently unavailable. A throw here
       // aborts only this project's batch; other projects still snapshot. A
-      // locked database groups as an environment issue; anything else is a defect.
-      metricsSnapshotReporter.report(error, { tags: { stage: 'batch' } });
+      // locked database groups as an environment issue; anything else is a defect,
+      // which fails every tick and so stays an error (Sentry DESKTOP-5V).
+      metricsSnapshotReporter.report(error, {
+        tags: { stage: 'batch' },
+        // report-warning: a locked or unavailable database in a background snapshot; nobody sees it and the next tick writes the same figures
+        level: isEnvironmentFailure(error) ? 'warning' : 'error',
+      });
     }
   }
 }

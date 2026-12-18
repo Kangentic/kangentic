@@ -103,7 +103,8 @@ function initialize(message: InitMessage): void {
   checkpointRunner.configure(message.checkpointThreadPath ?? null);
   setAfterCommitHook(createCheckpointPacer());
   // A long hold also goes to main, which names it on a `SQLITE_BUSY` report
-  // (Sentry DESKTOP-5V). Posted after the commit, so a hold under way is not.
+  // (Sentry DESKTOP-5V). Posted after the commit, which is why main sends that
+  // report `SQLITE_BUSY_REPORT_DELAY_MS` late: a hold under way at the failure lands first.
   installWriteBudget((heldMs) => {
     const holdMessage = writeHoldMessageFor(heldMs);
     if (holdMessage) post(holdMessage);

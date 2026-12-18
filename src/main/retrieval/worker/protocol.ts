@@ -127,7 +127,8 @@ export const LONG_WRITE_HOLD_MS = 1_000;
 /** A write transaction of the worker's that held the database's lock at
  *  least `LONG_WRITE_HOLD_MS`, posted when it committed, in production too.
  *  Main keeps the recent ones for a `SQLITE_BUSY` report's `sqlite_busy`
- *  context (`src/main/diagnostics/sqlite-busy-holders.ts`, Sentry DESKTOP-5V). */
+ *  context (`src/main/diagnostics/sqlite-busy-holders.ts`, Sentry DESKTOP-5V),
+ *  which it builds `SQLITE_BUSY_REPORT_DELAY_MS` after the failure. */
 export interface WriteHoldMessage {
   type: 'write-hold';
   heldMs: number;

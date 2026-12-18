@@ -375,31 +375,117 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       expect(mocks.setContextSpy).not.toHaveBeenCalled();
     });
 
-    it('adds a sqlite_busy context of the holder buckets to a SQLITE_BUSY report (Sentry DESKTOP-5V)', async () => {
-      const errorReporting = await importFreshErrorReporting();
-      const holders = await import('../../src/main/diagnostics/sqlite-busy-holders');
-      holders.resetRetrievalWriteHolds();
-      errorReporting.initErrorReporting();
-      holders.recordRetrievalWriteHold(9_800);
-      errorReporting.setSqliteBusyContextSource(() => holders.buildSqliteBusyContext('no'));
+    describe('a SQLITE_BUSY report (Sentry DESKTOP-5V)', () => {
+      afterEach(() => {
+        vi.useRealTimers();
+      });
 
-      errorReporting.reportHandledError(new Error('database is locked'), { source: 'session_handlers', errno: 'SQLITE_BUSY' });
+      it('adds a sqlite_busy context of the holder buckets, built when the report is sent', async () => {
+        vi.useFakeTimers();
+        const errorReporting = await importFreshErrorReporting();
+        const holders = await import('../../src/main/diagnostics/sqlite-busy-holders');
+        holders.resetRetrievalWriteHolds();
+        errorReporting.initErrorReporting();
+        holders.recordRetrievalWriteHold(9_800);
+        errorReporting.setSqliteBusyContextSource(() => holders.buildSqliteBusyContext('no'));
 
-      expect(mocks.setContextSpy.mock.calls).toEqual([
-        ['sqlite_busy', { retrieval_longest_hold: '5-10s', pty_host_held: 'no' }],
-      ]);
-    });
+        expect(errorReporting.reportHandledError(new Error('database is locked'), { source: 'session_handlers', errno: 'SQLITE_BUSY' })).toBe(true);
+        vi.advanceTimersByTime(holders.SQLITE_BUSY_REPORT_DELAY_MS);
 
-    it('sends a SQLITE_BUSY report without the context when the holder source throws or is unset', async () => {
-      const errorReporting = await importFreshErrorReporting();
-      errorReporting.initErrorReporting();
+        expect(mocks.setContextSpy.mock.calls).toEqual([
+          ['sqlite_busy', { retrieval_longest_hold: '5-10s', pty_host_held: 'no' }],
+        ]);
+      });
 
-      errorReporting.reportHandledError(new Error('database is locked'), { source: 'session_handlers', errno: 'SQLITE_BUSY' });
-      errorReporting.setSqliteBusyContextSource(() => { throw new Error('transport gone'); });
-      errorReporting.reportHandledError(new Error('database is locked'), { source: 'session_handlers', errno: 'SQLITE_BUSY' });
+      // The worker posts a hold when it commits. A report built at the throw, the moment
+      // main's busy wait ended, read `none` while the hold that blocked it was still open.
+      it('names a retrieval hold that was still open when the report was made and committed after it', async () => {
+        vi.useFakeTimers();
+        const errorReporting = await importFreshErrorReporting();
+        const holders = await import('../../src/main/diagnostics/sqlite-busy-holders');
+        holders.resetRetrievalWriteHolds();
+        errorReporting.initErrorReporting();
+        errorReporting.setSqliteBusyContextSource(() => holders.buildSqliteBusyContext('no'));
 
-      expect(mocks.sentryMock.captureException).toHaveBeenCalledTimes(2);
-      expect(mocks.setContextSpy).not.toHaveBeenCalled();
+        errorReporting.reportHandledError(new Error('database is locked'), { source: 'metrics_snapshot', errno: 'SQLITE_BUSY' });
+        expect(mocks.sentryMock.captureException).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(2_000);
+        holders.recordRetrievalWriteHold(9_800);
+        vi.advanceTimersByTime(holders.SQLITE_BUSY_REPORT_DELAY_MS);
+
+        expect(mocks.sentryMock.captureException).toHaveBeenCalledTimes(1);
+        expect(mocks.setContextSpy.mock.calls).toEqual([
+          ['sqlite_busy', { retrieval_longest_hold: '5-10s', pty_host_held: 'no' }],
+        ]);
+      });
+
+      // `tagRunState` keeps an event's own tags over its later read at the send, so the
+      // run-state tags read when the report is made are the ones that stay.
+      it('puts the run-state tags on the event itself, under the caller\'s tags', async () => {
+        vi.useFakeTimers();
+        const errorReporting = await importFreshErrorReporting();
+        const holders = await import('../../src/main/diagnostics/sqlite-busy-holders');
+        const { runStateTags } = await import('../../src/main/analytics/run-state-tags');
+        errorReporting.initErrorReporting();
+        const atReport = runStateTags();
+
+        errorReporting.reportHandledError(new Error('database is locked'), { source: 'metrics_snapshot', errno: 'SQLITE_BUSY' });
+        vi.advanceTimersByTime(holders.SQLITE_BUSY_REPORT_DELAY_MS);
+
+        const sentTags = Object.fromEntries(mocks.setTagSpy.mock.calls as Array<[string, string]>);
+        expect(sentTags).toMatchObject({ ...atReport, source: 'metrics_snapshot', errno: 'SQLITE_BUSY' });
+      });
+
+      it('sends without the context when the holder source throws or is unset', async () => {
+        vi.useFakeTimers();
+        const errorReporting = await importFreshErrorReporting();
+        const holders = await import('../../src/main/diagnostics/sqlite-busy-holders');
+        errorReporting.initErrorReporting();
+
+        errorReporting.reportHandledError(new Error('database is locked'), { source: 'session_handlers', errno: 'SQLITE_BUSY' });
+        errorReporting.setSqliteBusyContextSource(() => { throw new Error('transport gone'); });
+        errorReporting.reportHandledError(new Error('database is locked'), { source: 'session_handlers', errno: 'SQLITE_BUSY' });
+        vi.advanceTimersByTime(holders.SQLITE_BUSY_REPORT_DELAY_MS);
+
+        expect(mocks.sentryMock.captureException).toHaveBeenCalledTimes(2);
+        expect(mocks.setContextSpy).not.toHaveBeenCalled();
+      });
+
+      it('does not throw when the SDK throws at the delayed send', async () => {
+        vi.useFakeTimers();
+        const errorReporting = await importFreshErrorReporting();
+        const holders = await import('../../src/main/diagnostics/sqlite-busy-holders');
+        errorReporting.initErrorReporting();
+        mocks.sentryMock.captureException.mockImplementationOnce(() => {
+          throw new Error('sentry transport exploded');
+        });
+
+        errorReporting.reportHandledError(new Error('database is locked'), { source: 'metrics_snapshot', errno: 'SQLITE_BUSY' });
+
+        expect(() => vi.advanceTimersByTime(holders.SQLITE_BUSY_REPORT_DELAY_MS)).not.toThrow();
+      });
+
+      // A busy global database at startup shows a Retry or Quit dialog, and a Quit inside the
+      // delay would drop a report the user saw fail. No other process writes that database.
+      it('sends a busy report about the global database at once', async () => {
+        vi.useFakeTimers();
+        const errorReporting = await importFreshErrorReporting();
+        errorReporting.initErrorReporting();
+
+        errorReporting.reportHandledError(new Error('database is locked'), { source: 'db_open', database: 'global', errno: 'SQLITE_BUSY' });
+
+        expect(mocks.sentryMock.captureException).toHaveBeenCalledTimes(1);
+      });
+
+      it('leaves every other report synchronous', async () => {
+        vi.useFakeTimers();
+        const errorReporting = await importFreshErrorReporting();
+        errorReporting.initErrorReporting();
+
+        errorReporting.reportHandledError(new Error('ENOSPC: write failed'), { source: 'config', errno: 'ENOSPC' });
+
+        expect(mocks.sentryMock.captureException).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('adds no sqlite_busy context to an EMFILE report', async () => {
