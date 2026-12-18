@@ -5,7 +5,7 @@ import type { ArtifactsPlace, ChangesFileGroup, ConversationTabRequest, GitDiffS
 import type { SessionStore } from './types';
 import { isViewerFit, type ViewerVersionRef } from '../../../shared/artifacts/artifact-viewer-protocol';
 import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
-import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
+import { commandTerminalBrowserOwner, isCommandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
 import { sharedModuleState } from '../hmr-store-pin';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { EMPTY_NOTES_DRAFT, isNotesDraftEmpty, readNotesDraft, type ArtifactNotesDraft } from '../../components/artifacts/view/artifact-notes-model';
@@ -452,9 +452,6 @@ function buildDetailViewBlob(state: SessionStore, taskId: string): TaskDetailVie
   return blob;
 }
 
-/** The prefix every Command Terminal Changes-panel entity id starts with. */
-const COMMAND_TERMINAL_ENTITY_PREFIX = 'command-terminal';
-
 /**
  * A Command Terminal's Changes-panel entity id: the slot's Browser owner key
  * (`command-terminal::<projectId>::<slot>`), so the terminal uses one key for its
@@ -485,10 +482,12 @@ const NON_TASK_DETAIL_VIEW_IDS = new Set(['new-task-dialog', 'new-backlog-task-d
 /** The prefix of a completed task's Changes tab entity id (`completed-<taskId>`). */
 export const COMPLETED_CHANGES_ENTITY_PREFIX = 'completed-';
 
-const NON_TASK_DETAIL_VIEW_PREFIXES = [`${COMMAND_TERMINAL_ENTITY_PREFIX}::`, 'dialog-', 'popout-', COMPLETED_CHANGES_ENTITY_PREFIX];
+const NON_TASK_DETAIL_VIEW_PREFIXES = ['dialog-', 'popout-', COMPLETED_CHANGES_ENTITY_PREFIX];
 
 function isNonTaskDetailViewId(entityId: string): boolean {
-  return NON_TASK_DETAIL_VIEW_IDS.has(entityId) || NON_TASK_DETAIL_VIEW_PREFIXES.some((prefix) => entityId.startsWith(prefix));
+  return NON_TASK_DETAIL_VIEW_IDS.has(entityId)
+    || isCommandTerminalBrowserOwner(entityId)
+    || NON_TASK_DETAIL_VIEW_PREFIXES.some((prefix) => entityId.startsWith(prefix));
 }
 
 /**

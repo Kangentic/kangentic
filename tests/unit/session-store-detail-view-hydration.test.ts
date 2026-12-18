@@ -725,15 +725,15 @@ describe('setChangesHistoryHeight - null clears the stored height', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Behavior 4: a Command Terminal window's per-slot entity id is excluded from
+// Behavior 4: a Command Terminal window's entity id is excluded from
 // detail_view_state persistence, the same as the old shared 'command-terminal'
-// sentinel was. Each window now gets its own id via commandTerminalChangesEntityId
-// (e.g. 'command-terminal::proj-a::slot-1'), so the exclusion check must recognize the
-// whole family, not just the single old literal.
+// sentinel was. Each window gets its own id, by project and slot, via
+// commandTerminalChangesEntityId (e.g. 'command-terminal::proj-a::slot-1'), so the
+// exclusion check must recognize the whole family, not just the single old literal.
 // Red condition: revert isNonTaskDetailViewId to a bare
-// `NON_TASK_DETAIL_VIEW_IDS.has(taskId)` (no prefix check) and this test fails -
-// the per-slot id no longer matches, so scheduleDetailViewSave stops skipping it
-// and setDetailViewStateMock is called twice instead of once.
+// `NON_TASK_DETAIL_VIEW_IDS.has(taskId)` (no Command Terminal check) and this test
+// fails - the window's id no longer matches, so scheduleDetailViewSave stops
+// skipping it and setDetailViewStateMock is called twice instead of once.
 //
 // The second test below pins the OTHER branch of isNonTaskDetailViewId's OR: the
 // fixed-literal NON_TASK_DETAIL_VIEW_IDS.has(entityId) set (the create dialogs and
@@ -750,7 +750,7 @@ describe('commandTerminalChangesEntityId - excluded from detail_view_state persi
     resetSliceState();
   });
 
-  it('does not schedule a setDetailViewState save for a per-slot command-terminal id, but does for a real task id', () => {
+  it('does not schedule a setDetailViewState save for a Command Terminal id, but does for a real task id', () => {
     const slotOneEntityId = commandTerminalChangesEntityId('proj-a', 'slot-1');
     const slotTwoEntityId = commandTerminalChangesEntityId('proj-a', 'slot-2');
 

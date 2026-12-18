@@ -408,6 +408,13 @@ test.describe('Renaming a Command Terminal', () => {
       // Running moves its front mark to the terminal the menu brought up.
       await expect(runningRowOf(page, 'slot-2')).toHaveAttribute('data-front', 'true');
       await expect(runningRowOf(page, 'slot-1')).toHaveAttribute('data-front', 'false');
+
+      // The row menu reads the same project-scoped flag back: with Changes open it offers
+      // to hide them. A slot-only id lookup would leave it saying "Show changes".
+      await runningRowOf(page, 'slot-2').click({ button: 'right' });
+      await expect(page.getByTestId('command-terminal-row-menu-toggle-changes')).toHaveText('Hide changes');
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('command-terminal-row-menu')).toHaveCount(0);
     } finally {
       await browser.close();
     }
