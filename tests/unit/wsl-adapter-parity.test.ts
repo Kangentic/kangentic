@@ -47,7 +47,7 @@ function writtenFiles(directory: string): Array<{ path: string; text: string }> 
 }
 
 beforeEach(() => {
-  // A spawn refuses an OpenCode whose version cannot be read, and CI has none installed.
+  // An OpenCode whose version cannot be read is wired as OpenCode 2, and CI has none installed, so the build is given OpenCode 1's.
   vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.14.25');
 });
 

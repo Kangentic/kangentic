@@ -7,19 +7,37 @@
  *
  * `opencode --version` prints `opencode v2.2.5` on V2 and the bare version on
  * V1 (`1.18.31`); the detector strips the `opencode ` prefix, which leaves a
- * `v` on V2. A version this cannot read (none, or a new format) answers null.
- * A session spawn then refuses (`OPENCODE_VERSION_UNREADABLE`): treated as
- * OpenCode 1, an OpenCode 2 ran with V1's flags and no activity plugin (Sentry
- * DESKTOP-3A on 0.73.1). Wiring OpenCode 2 in that case instead is a separate follow-up.
+ * `v` on V2. A version this cannot read (none, or a new format) answers null,
+ * and a session spawn then gets OpenCode 2's wiring (`openCodeSpawnWiresV2`).
  */
 export function openCodeMajorVersion(version: string | null | undefined): number | null {
   return openCodeVersionParts(version)?.[0] ?? null;
 }
 
-/** True for OpenCode 2 and later. */
+/** True for a version read as OpenCode 2 or later. False for one that cannot be read. */
 export function isOpenCodeV2(version: string | null | undefined): boolean {
   const major = openCodeMajorVersion(version);
   return major !== null && major >= 2;
+}
+
+/**
+ * Whether a session spawn gets OpenCode 2's command line and plugin: OpenCode 2
+ * and later, and a version that cannot be read. Only a version read as below 2
+ * gets OpenCode 1's.
+ *
+ * Taken as OpenCode 1, an OpenCode 2 whose version could not be read ran with
+ * V1's flags and no activity plugin (Sentry DESKTOP-3A on 0.73.1). OpenCode 1
+ * prints its version through yargs as a bare `1.18.31`, so a version in another
+ * shape is far more likely a newer OpenCode than an older one. An OpenCode 1
+ * wired this way prints its help and exits, and the card says why
+ * (`describeOpenCodeStartupFailure`).
+ *
+ * Only the local and SSH spawn reads this. Remote mode and the helper runs
+ * (`run`, `session`, `models`) still pick their flags with `isOpenCodeV2`.
+ */
+export function openCodeSpawnWiresV2(version: string | null | undefined): boolean {
+  const major = openCodeMajorVersion(version);
+  return major === null || major >= 2;
 }
 
 /**
@@ -39,8 +57,9 @@ function openCodeVersionParts(version: string | null | undefined): [number, numb
  * explicitly denied". OpenCode 1 added it in 1.17.12 (PRs #33279 and #34641,
  * both first released in v1.17.12; listed by `opencode --help` on 1.18.31),
  * and OpenCode 2 keeps it on its TUI command (`packages/cli/src/commands/commands.ts`
- * at v2.2.5, `PermissionParams`). A version that cannot be read gets no flag,
- * since an older TUI would reject it.
+ * at v2.2.5, `PermissionParams`). A version that cannot be read answers false
+ * here. Its spawn is wired as OpenCode 2 and passes the flag for that reason
+ * (`passesAutoApprove`).
  */
 export function openCodeSupportsAutoApprove(version: string | null | undefined): boolean {
   const parts = openCodeVersionParts(version);
@@ -84,8 +103,10 @@ export function openCodeHasArchivedRun(version: string | null | undefined): bool
 }
 
 /**
- * The first sentence of the refusal a session spawn gives when the detected OpenCode version
- * cannot be read, so its major is unknown. What the probe saw follows it.
+ * The first sentence of the refusal a remote-mode spawn gives when the detected OpenCode version
+ * cannot be read, so its major is unknown. What the probe saw follows it. OpenCode 1 attaches to
+ * a server and OpenCode 2 drives one with `--server`, and neither is a safe guess. Any other
+ * spawn is wired as OpenCode 2 instead (`openCodeSpawnWiresV2`).
  */
 export const OPENCODE_VERSION_UNREADABLE = 'Kangentic could not read the OpenCode version, so it cannot tell OpenCode 1 from OpenCode 2.';
 

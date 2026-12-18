@@ -10,6 +10,8 @@ import {
   OPENCODE_REMOTE_NEEDS_SERVER_FLAG,
   OPENCODE_REMOTE_SESSION_NOT_CREATED,
   openCodeHasServerFlag,
+  openCodeMajorVersion,
+  openCodeSpawnWiresV2,
   openCodeSupportsAutoApprove,
 } from './version';
 import type { PermissionMode, ResolvedExecutionTarget } from '../../../../shared/types';
@@ -39,7 +41,8 @@ export interface OpenCodeCommandOptions {
   effort?: string;
   /**
    * The detected `opencode --version`, or null when detection has not run.
-   * Picks the OpenCode 1 or OpenCode 2 command line (`version.ts`).
+   * Picks the OpenCode 1 or OpenCode 2 command line (`version.ts`). One that
+   * cannot be read gets OpenCode 2's, except in remote mode (`openCodeSpawnWiresV2`).
    */
   cliVersion?: string | null;
   /** Present only when this project's OpenCode execution mode is 'remote'. */
@@ -83,14 +86,15 @@ export function runsActivityPlugin(options: Pick<ActivityPluginOptions, 'eventsO
  * copy in the project root (Sentry DESKTOP-3A). A copy in the worktree would be
  * read, but OpenCode 1 runs an npm install in every `.opencode` it finds and
  * waits for it: measured on 1.18.31, 3,672 files and 66 s, against 1.1 s named.
+ * A version that cannot be read is not OpenCode 1 here (`openCodeSpawnWiresV2`).
  */
 export function namesActivityPlugin(options: ActivityPluginOptions): boolean {
-  return runsActivityPlugin(options) && !isOpenCodeV2(options.cliVersion) && options.cliTarget?.kind !== 'ssh';
+  return runsActivityPlugin(options) && !openCodeSpawnWiresV2(options.cliVersion) && options.cliTarget?.kind !== 'ssh';
 }
 
 /**
  * Whether a spawn installs the activity plugin into a folder's
- * `.opencode/plugins/`: OpenCode 2, and either major on a host over SSH, whose
+ * `.opencode/plugins/`: OpenCode 2, a version that cannot be read, and either major on a host over SSH, whose
  * copy goes in its working folder (its events ride the hook folder, see the
  * plugin script). OpenCode 2 reads every `.opencode` from its working folder up
  * to the filesystem root, so a worktree session loads the project root's copy:
@@ -180,22 +184,25 @@ export function activityPluginRoot(options: Pick<OpenCodeCommandOptions, 'projec
 export class OpenCodeCommandBuilder {
   buildOpenCodeCommand(options: OpenCodeCommandOptions): string {
     const { shell } = options;
-    const openCode2 = isOpenCodeV2(options.cliVersion);
 
     // Remote mode: attach to the user-run server instead of spawning a local
     // session. The server owns providers/models/MCP/tools (per the task's
     // acceptance criteria), so - unlike the local branch below - this never
     // emits --model or installs the activity plugin (there is no local
     // project directory to write it into; the server's filesystem is not
-    // ours to touch).
+    // ours to touch). It goes by the version as read: the adapter refuses a
+    // remote-mode spawn whose version cannot be read before it gets here.
     if (options.executionTarget) {
-      if (!openCode2) return buildOpenCodeAttachCommand(options, options.executionTarget, shell);
+      if (!isOpenCodeV2(options.cliVersion)) return buildOpenCodeAttachCommand(options, options.executionTarget, shell);
       // OpenCode 2 has no `attach`: its TUI drives a server session with
       // `--server`, from 2.2.5. Thrown, so the spawn is blocked with the
       // reason rather than started with flags an older OpenCode 2 rejects.
       if (!openCodeHasServerFlag(options.cliVersion)) throw new Error(OPENCODE_REMOTE_NEEDS_SERVER_FLAG);
       return buildOpenCodeServerCommand(options, options.executionTarget, shell);
     }
+
+    // OpenCode 2's command line and plugin, for a version that cannot be read too.
+    const openCode2 = openCodeSpawnWiresV2(options.cliVersion);
 
     if (namesActivityPlugin(options)) {
       // OpenCode 1 is given the packaged plugin by URL (`buildOpenCodeEnv`). It
@@ -315,8 +322,9 @@ export class OpenCodeCommandBuilder {
     // config, and the standalone server the TUI starts inherits this env.
     // Measured on 2.2.5: `default_agent: "plan"` opens the TUI in Plan. A
     // resume names neither, as the V1 command does, so the session keeps the
-    // agent the user last picked with Tab.
-    if (isOpenCodeV2(options.cliVersion) && !(options.resume && options.sessionId)) {
+    // agent the user last picked with Tab. A version that cannot be read is
+    // wired as OpenCode 2, so it names them here too.
+    if (openCodeSpawnWiresV2(options.cliVersion) && !(options.resume && options.sessionId)) {
       const agentName = mapPermissionModeToAgent(options.permissionMode);
       if (agentName) inlineConfig.default_agent = agentName;
       const model = options.model?.trim();
@@ -474,9 +482,14 @@ export function openCodeModelFromCommand(command: string): string | null {
  * (opencode.ai/docs/permissions, `opencode --help` on 1.18.31), so a rule the
  * user wrote as `deny` still holds. `attach` is never given it: nothing
  * documents the flag there.
+ *
+ * A version that cannot be read is wired as OpenCode 2, every release of which
+ * is passed the flag, so it is passed too. Without it such a column's agent
+ * would stop at each permission prompt.
  */
 function passesAutoApprove(options: OpenCodeCommandOptions): boolean {
-  return options.permissionMode === 'bypassPermissions' && openCodeSupportsAutoApprove(options.cliVersion);
+  if (options.permissionMode !== 'bypassPermissions') return false;
+  return openCodeMajorVersion(options.cliVersion) === null || openCodeSupportsAutoApprove(options.cliVersion);
 }
 
 /**
