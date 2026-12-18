@@ -1003,6 +1003,14 @@
 .agent-drawer-in  { animation: agent-drawer-in  var(--panel-enter-duration) var(--overlay-enter-ease) forwards; }
 .agent-drawer-out { animation: agent-drawer-out var(--panel-exit-duration)  var(--overlay-exit-ease)  forwards; }
 
+/* The Artifacts view going away to show the task's agent, and rising back (#1489 F1). Only a
+   person's toggle sets these (`TaskDetailWindow`): a restore, a project switch or an agent's
+   first save shows the view flat. A composited transform, which `.no-motion` zeroes. */
+@keyframes artifacts-view-in  { from { transform: translateY(100%) } }
+@keyframes artifacts-view-out { to   { transform: translateY(100%) } }
+.artifacts-view-in  { animation: artifacts-view-in  180ms var(--overlay-enter-ease) forwards; }
+.artifacts-view-out { animation: artifacts-view-out 180ms var(--overlay-exit-ease)  forwards; }
+
 .overlay-panel-in     { animation: settings-panel-in   var(--panel-enter-duration)   var(--overlay-enter-ease) forwards; }
 .overlay-panel-out    { animation: settings-panel-out  var(--panel-exit-duration)    var(--overlay-exit-ease)  forwards; }
 .overlay-inspector-in { animation: inspector-panel-in  var(--panel-enter-duration)   var(--overlay-enter-ease) forwards; }

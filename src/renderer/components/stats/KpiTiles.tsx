@@ -252,7 +252,7 @@ export function KpiTiles({
   // shows the running sessions' overlay alone, which leaves Design agents out.
   const designAgentCostUsd = isLive ? 0 : payload?.designAgents?.totals.costUsd ?? 0;
   const designAgentCostText = formatCost(designAgentCostUsd);
-  const costSub = designAgentCostUsd > 0 ? t`incl. ${designAgentCostText} Design agents` : (costKnown ? t`API-equivalent` : undefined);
+  const costSub = designAgentCostUsd > 0 ? t`incl. ${designAgentCostText} Designers` : (costKnown ? t`API-equivalent` : undefined);
 
   // The four disjoint token types, off the per-turn ledger. Only INPUT has a
   // cached counterpart, which is why it alone carries the `fresh` qualifier.

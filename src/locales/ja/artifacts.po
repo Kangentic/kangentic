@@ -92,6 +92,12 @@ msgstr "{age}に追加"
 msgid "Added from {origin}"
 msgstr "{origin} から追加"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#, fuzzy
+msgctxt "the task agent button in the Artifacts view"
+msgid "Agent"
+msgstr "エージェント"
+
 #: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
@@ -281,8 +287,8 @@ msgstr "v{versionNumber} を削除"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
-msgid "Design agent"
-msgstr "デザインエージェント"
+msgid "Designer"
+msgstr "デザイナー"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy
@@ -340,6 +346,7 @@ msgstr "次のエージェントに引き継ぎます"
 msgid "Hotkey"
 msgstr "ホットキー"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
@@ -396,6 +403,7 @@ msgstr "ライブ"
 msgid "Message about {artifactName}"
 msgstr "{artifactName} に関するメッセージ"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
@@ -425,6 +433,11 @@ msgstr "プロンプトなし"
 #, fuzzy
 msgid "No versions"
 msgstr "バージョンなし"
+
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#, fuzzy
+msgid "Not running"
+msgstr "未実行"
 
 #: src/renderer/components/artifacts/view/MarkNoteField.tsx
 #, fuzzy
@@ -602,8 +615,8 @@ msgstr "選択"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
-msgid "Send a message to the Design agent"
-msgstr "デザインエージェントにメッセージを送信"
+msgid "Send a message to the Designer"
+msgstr "デザイナーにメッセージを送信"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -687,13 +700,13 @@ msgstr "アーティファクトビュー"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
-msgid "The Design agent finished without a link."
-msgstr "デザインエージェントはリンクを返さずに終了しました。"
+msgid "The Designer finished without a link."
+msgstr "デザイナーはリンクを返さずに終了しました。"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
-msgid "The Design agent stopped before it published."
-msgstr "デザインエージェントは公開前に停止しました。"
+msgid "The Designer stopped before it published."
+msgstr "デザイナーは公開前に停止しました。"
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy
@@ -775,14 +788,16 @@ msgid "What should change here?"
 msgstr "ここで何を変更しますか?"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Wireframe"
-msgstr ""
+msgstr "ワイヤーフレーム"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "Without leaving the canvas."
 msgstr "キャンバスから離れる必要はありません。"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"

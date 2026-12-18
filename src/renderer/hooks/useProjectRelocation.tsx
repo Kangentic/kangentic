@@ -107,7 +107,7 @@ export function useProjectRelocation(onRelocated?: (project: Project) => void) {
     (session: (typeof sessions)[number]): string => {
       if (session.workflowId) return t`Workflow agent`;
       if (isShellPaneSession(session)) return t`Shell`;
-      if (isDesignAgentSession(session)) return t`Design agent`;
+      if (isDesignAgentSession(session)) return t`Designer`;
       if (session.transient) return t`Command terminal`;
       const task = tasks.find((candidate) => candidate.id === session.taskId);
       return task ? task.title : session.taskId.slice(0, 8);

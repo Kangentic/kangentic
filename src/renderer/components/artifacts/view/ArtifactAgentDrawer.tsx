@@ -71,6 +71,20 @@ export function selectArtifactAgentSession(
   return own && own.status === 'running' && own.projectId === projectId ? own : null;
 }
 
+/**
+ * Whether this drawer can hold the TASK's own terminal: no Designer is set and none runs. Then the
+ * window's own terminal comes down under the view, since one session has one xterm. Otherwise the
+ * window keeps its terminal mounted under the view, so it is there the moment the view goes (#1489 F1).
+ */
+export function useDrawerMayHoldTaskSession(projectId: string | null, taskId: string): boolean {
+  const designAgent = useConfigStore((state) => designAgentChoice(state.config.artifacts).agent);
+  return useSessionStore((state) => {
+    if (projectId === null) return false;
+    const own = findSessionForTask(state.sessions, taskId);
+    return own !== null && own !== undefined && selectArtifactAgentSession(state.sessions, projectId, taskId, designAgent)?.id === own.id;
+  });
+}
+
 type DrawerPhase = 'closed' | 'open' | 'closing';
 
 interface ArtifactAgentDrawerProps {
@@ -262,7 +276,7 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent 
               />
             </span>
           </Tooltip>
-          <span className="whitespace-nowrap text-fg-muted">{session.designAgentFor ? t`Design agent` : t`Task's agent`}</span>
+          <span className="whitespace-nowrap text-fg-muted">{session.designAgentFor ? t`Designer` : t`Task's agent`}</span>
           <span className="mx-1 h-4 w-px flex-shrink-0 bg-edge" aria-hidden="true" />
           <span className="flex min-w-0 items-center gap-1.5 overflow-hidden" data-testid="artifact-agent-drawer-runs-on">
             {runsOn.map((value, index) => <span key={index} className={`${pill} text-fg-muted`}>{value}</span>)}

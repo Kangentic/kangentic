@@ -946,8 +946,8 @@ msgstr "为智能体描述任务…"
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
-msgid "Design agent"
-msgstr "Design 智能体"
+msgid "Designer"
+msgstr "设计师"
 
 #: src/renderer/hooks/useDictation.ts
 msgid "Dictation could not start: {reason}"

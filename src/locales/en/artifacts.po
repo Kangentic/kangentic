@@ -75,6 +75,11 @@ msgstr "Added {age}"
 msgid "Added from {origin}"
 msgstr "Added from {origin}"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
+msgctxt "the task agent button in the Artifacts view"
+msgid "Agent"
+msgstr "Agent"
+
 #: src/renderer/components/artifacts/view/FloatingPill.tsx
 msgid "All artifacts"
 msgstr "All artifacts"
@@ -228,8 +233,8 @@ msgid "Delete v{versionNumber}"
 msgstr "Delete v{versionNumber}"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
-msgid "Design agent"
-msgstr "Design agent"
+msgid "Designer"
+msgstr "Designer"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 msgctxt "canvas tool"
@@ -276,6 +281,7 @@ msgstr "Held for the next agent"
 msgid "Hotkey"
 msgstr "Hotkey"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Idle"
 msgstr "Idle"
@@ -321,6 +327,7 @@ msgstr "Live"
 msgid "Message about {artifactName}"
 msgstr "Message about {artifactName}"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Needs you"
 msgstr "Needs you"
@@ -344,6 +351,10 @@ msgstr "No prompt"
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "No versions"
 msgstr "No versions"
+
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
+msgid "Not running"
+msgstr "Not running"
 
 #: src/renderer/components/artifacts/view/MarkNoteField.tsx
 msgid "Note {number}"
@@ -487,8 +498,8 @@ msgid "Select"
 msgstr "Select"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Send a message to the Design agent"
-msgstr "Send a message to the Design agent"
+msgid "Send a message to the Designer"
+msgstr "Send a message to the Designer"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Send a message to the task's agent"
@@ -555,12 +566,12 @@ msgid "The Artifacts view"
 msgstr "The Artifacts view"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
-msgid "The Design agent finished without a link."
-msgstr "The Design agent finished without a link."
+msgid "The Designer finished without a link."
+msgstr "The Designer finished without a link."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
-msgid "The Design agent stopped before it published."
-msgstr "The Design agent stopped before it published."
+msgid "The Designer stopped before it published."
+msgstr "The Designer stopped before it published."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 msgid "The page did not finish drawing."
@@ -634,6 +645,7 @@ msgstr "Wireframe"
 msgid "Without leaving the canvas."
 msgstr "Without leaving the canvas."
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Working"
 msgstr "Working"

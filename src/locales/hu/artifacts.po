@@ -92,6 +92,12 @@ msgstr "Hozzáadva: {age}"
 msgid "Added from {origin}"
 msgstr "Hozzáadva innen: {origin}"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#, fuzzy
+msgctxt "the task agent button in the Artifacts view"
+msgid "Agent"
+msgstr "Ágens"
+
 #: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
@@ -281,8 +287,8 @@ msgstr "v{versionNumber} törlése"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
-msgid "Design agent"
-msgstr "Tervezőügynök"
+msgid "Designer"
+msgstr "Tervező"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy
@@ -340,6 +346,7 @@ msgstr "Megőrizve a következő ügynöknek"
 msgid "Hotkey"
 msgstr "Gyorsbillentyű"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
@@ -396,6 +403,7 @@ msgstr "Élő"
 msgid "Message about {artifactName}"
 msgstr "Üzenet a következőről: {artifactName}"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
@@ -425,6 +433,11 @@ msgstr "Nincs prompt"
 #, fuzzy
 msgid "No versions"
 msgstr "Nincsenek verziók"
+
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#, fuzzy
+msgid "Not running"
+msgstr "Nem fut"
 
 #: src/renderer/components/artifacts/view/MarkNoteField.tsx
 #, fuzzy
@@ -602,8 +615,8 @@ msgstr "Kijelölés"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
-msgid "Send a message to the Design agent"
-msgstr "Üzenet küldése a tervezőügynöknek"
+msgid "Send a message to the Designer"
+msgstr "Üzenet küldése a Tervezőnek"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -687,13 +700,13 @@ msgstr "Az Artefaktumok nézet"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
-msgid "The Design agent finished without a link."
-msgstr "A tervezőügynök hivatkozás nélkül fejezte be a munkát."
+msgid "The Designer finished without a link."
+msgstr "A Tervező hivatkozás nélkül fejezte be a munkát."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
-msgid "The Design agent stopped before it published."
-msgstr "A tervezőügynök a közzététel előtt leállt."
+msgid "The Designer stopped before it published."
+msgstr "A Tervező a közzététel előtt leállt."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy
@@ -775,14 +788,16 @@ msgid "What should change here?"
 msgstr "Mit kellene itt módosítani?"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Wireframe"
-msgstr ""
+msgstr "Drótváz"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "Without leaving the canvas."
 msgstr "A vászon elhagyása nélkül."
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"

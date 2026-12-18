@@ -19,8 +19,9 @@ msgstr "(알 수 없음)"
 
 #. placeholder {0}: totals.toolCallCount
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgid "{0, plural, one {# tool call} other {# tool calls}}"
-msgstr ""
+msgstr "{0, plural, other {도구 호출 #회}}"
 
 #: src/renderer/components/stats/background-display.ts
 #, fuzzy
@@ -103,8 +104,9 @@ msgid "{liveSessionCount} active now"
 msgstr "현재 {liveSessionCount}개 활성"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgid "{name}: {costText}, {toolCalls}, {tokens} tokens"
-msgstr ""
+msgstr "{name}: {costText}, {toolCalls}, 토큰 {tokens}개"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -177,8 +179,9 @@ msgid "{toolCallCount, plural, one {# tool call} other {# tool calls}}"
 msgstr "{toolCallCount, plural, other {도구 호출 #회}}"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgid "{totalTokensText} tokens"
-msgstr ""
+msgstr "토큰 {totalTokensText}개"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -197,8 +200,9 @@ msgid "About background calls"
 msgstr "백그라운드 호출 정보"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
-msgid "About Design agents"
-msgstr ""
+#, fuzzy
+msgid "About Designers"
+msgstr "디자이너 정보"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
@@ -488,17 +492,20 @@ msgid "Day"
 msgstr "날짜"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgctxt "agent effort level"
 msgid "default"
-msgstr ""
+msgstr "기본값"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
-msgid "Design agents"
-msgstr ""
+#, fuzzy
+msgid "Designers"
+msgstr "디자이너"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
-msgid "Design agents draw each task's designs. They are sessions, so their spend is in every figure above, outside Live."
-msgstr ""
+#, fuzzy
+msgid "Designers draw each task's designs. They are sessions, so their spend is in every figure above, outside Live."
+msgstr "디자이너는 각 작업의 디자인을 그립니다. 디자이너도 세션이므로 그 비용은 실시간을 제외한 위의 모든 수치에 포함됩니다."
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #, fuzzy
@@ -562,8 +569,9 @@ msgid "Headless agent calls Kangentic makes for you, kept out of the totals abov
 msgstr "Kangentic이 대신 수행하는 헤드리스 에이전트 호출이며, 위 합계에는 포함되지 않습니다"
 
 #: src/renderer/components/stats/KpiTiles.tsx
-msgid "incl. {designAgentCostText} Design agents"
-msgstr ""
+#, fuzzy
+msgid "incl. {designAgentCostText} Designers"
+msgstr "디자이너 {designAgentCostText} 포함"
 
 #: src/renderer/components/stats/useStatsData.ts
 #, fuzzy
@@ -767,8 +775,9 @@ msgid "The agent reported no usage for these calls, so their tokens and cost are
 msgstr "에이전트가 이 호출의 사용량을 보고하지 않아 토큰과 비용을 알 수 없습니다."
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgid "The agents that draw each task's designs, already counted in the totals above"
-msgstr ""
+msgstr "각 작업의 디자인을 그리는 에이전트이며, 위 합계에 이미 포함되어 있습니다"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
@@ -882,8 +891,9 @@ msgid "Total"
 msgstr "합계"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgid "Unknown model"
-msgstr ""
+msgstr "알 수 없는 모델"
 
 #: src/renderer/components/stats/StatsPage.tsx
 #, fuzzy

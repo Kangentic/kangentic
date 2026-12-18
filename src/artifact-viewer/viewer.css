@@ -95,6 +95,10 @@ body {
 }
 
 .board-header {
+  /* Over the frame's edge (z-index 3), since the Copy and Play tab slides down over the page on a
+     board panned past its top. Nothing else in the header reaches the frame. */
+  position: relative;
+  z-index: 4;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -134,38 +138,60 @@ body {
   white-space: nowrap;
 }
 
-/* Copy and Play, at the right of the title row, kept on screen together. */
+/* Copy and Play as one tab on the frame's top right edge (#1489 B1): the canvas's own color and
+   muted words, so it reads as part of the board and not as a control floating over the drawing.
+   Its bottom meets the frame's top across the header's margin, which is in board pixels, so the
+   offset is divided by the header's scale. viewer.ts keeps it on screen (`pinActionsInView`). */
 .board-actions {
-  margin-left: auto;
-  flex: none;
+  position: absolute;
+  right: 0;
+  bottom: calc(-8px / var(--header-scale, 1));
   display: flex;
-  gap: 6px;
+  height: 20px;
+  border: 1px solid var(--viewer-border);
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+  background: var(--viewer-background);
+  overflow: hidden;
+}
+
+/* Pinned below the band it sits over the page, so it takes a bottom edge of its own there. */
+.board-actions[data-pinned='true'] {
+  border-bottom: 1px solid var(--viewer-border);
+  border-radius: 5px;
 }
 
 .board-action {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid var(--viewer-border);
-  border-radius: 6px;
-  background: var(--viewer-chip);
-  color: var(--viewer-foreground);
+  gap: 5px;
+  height: 100%;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--viewer-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
+}
+
+.board-action + .board-action {
+  border-left: 1px solid var(--viewer-border);
+}
+
+.board-action:hover {
+  color: var(--viewer-foreground);
 }
 
 .board-action:focus-visible {
   outline: 2px solid var(--viewer-accent);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
 .board-action svg {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   fill: currentColor;
 }
 
@@ -177,8 +203,9 @@ body {
   stroke-linejoin: round;
 }
 
+/* Live says so in its own words, and the frame's edge turns the accent below. No stripe. */
 .board[data-live='true'] .board-action:not(.board-copy) {
-  border-color: var(--viewer-accent);
+  color: var(--viewer-accent);
 }
 
 .board-action kbd {
@@ -230,8 +257,16 @@ body {
   cursor: inherit;
 }
 
+/* A live board's page takes the pointer only while no tool is lit (#1489): with Draw or Select lit,
+   the shield is back over the playing page, so a mark lands on it where it is, and turning the
+   tool off hands the page its input again. The page keeps its own state either way. */
 .board[data-live='true'] .board-shield {
   display: none;
+}
+
+.canvas[data-tool='draw'] .board[data-live='true'] .board-shield,
+.canvas[data-tool='select'] .board[data-live='true'] .board-shield {
+  display: block;
 }
 
 /* The version before, still drawn until the next one's pages have loaded. */

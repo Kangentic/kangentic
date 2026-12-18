@@ -3,6 +3,7 @@ import { useLingui } from '@lingui/react/macro';
 import { Tooltip } from '../../Tooltip';
 import type { ViewerPressedTool, ViewerTool } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { ARTIFACT_TOOL_KEYS, nextArtifactTool } from './artifact-tool-choice';
+import { FLOAT_SURFACE_CLASS } from './floating-pill-classes';
 
 interface ArtifactToolbarProps {
   tool: ViewerTool;
@@ -43,7 +44,7 @@ export function ArtifactToolbar({ tool, onTool }: ArtifactToolbarProps) {
     <div
       role="group"
       aria-label={t`Canvas tools`}
-      className="pointer-events-auto flex w-fit items-stretch justify-self-start overflow-hidden rounded-lg border border-edge bg-surface-raised shadow-lg has-[:focus-visible]:border-accent"
+      className={`pointer-events-auto flex w-fit items-stretch justify-self-start overflow-hidden rounded-lg border border-transparent ${FLOAT_SURFACE_CLASS} has-[:focus-visible]:border-accent`}
       data-testid="artifact-tools"
     >
       {button('draw', LineSquiggle, t({ message: 'Draw', context: 'canvas tool' }), 'artifact-tool-draw')}

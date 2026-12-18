@@ -90,7 +90,7 @@ interface ArtifactViewerFrameProps {
   onSend?: () => void;
   /** A note's mark was right-clicked at this point of the window, for its menu. */
   onBoardMenu?: (board: number, mark: number, x: number, y: number) => void;
-  /** Copy, beside Play on a board's title row, was pressed. */
+  /** Copy, beside Play on a board's tab, was pressed. */
   onCopyBoard?: (board: number) => void;
   /** A Select drag on a still board: the element main found for it, or the box itself when it held none. */
   onBox?: (board: number, boardTitle: string, element: ArtifactPickedElement) => void;
@@ -98,6 +98,10 @@ interface ArtifactViewerFrameProps {
   onToolKey?: (tool: ViewerPressedTool) => void;
   /** The tools' hotkeys, which the canvas passes on when it has the keyboard. */
   toolKeys?: ViewerToolKeys;
+  /** A board was made live (Play, or a double click), or none is. */
+  onLiveChange?: (board: number | null) => void;
+  /** The view's own toggle was pressed with the canvas focused. */
+  onToggleView?: () => void;
   /** A press or a key in the canvas, which closes that menu. */
   onBoardMenuDismiss?: () => void;
   /** What the view asks of the canvas: glide to a mark, capture what shows. */
@@ -121,7 +125,13 @@ export interface ArtifactViewerHandle {
 /** The app theme's own colors, read where they are drawn. */
 function themeColors(): ViewerThemeColors {
   const style = getComputedStyle(document.documentElement);
-  return { background: style.getPropertyValue('--color-surface').trim(), dot: style.getPropertyValue('--color-edge').trim() };
+  const edge = style.getPropertyValue('--color-edge').trim();
+  return {
+    background: style.getPropertyValue('--color-surface').trim(),
+    dot: edge,
+    muted: style.getPropertyValue('--color-fg-muted').trim(),
+    border: edge,
+  };
 }
 
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
@@ -186,7 +196,7 @@ const MAX_FAILED_POLLS = 3;
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onPickWithdrawn, onMark, onMoving, onPlaces, onBack, onSend, onBoardMenu, onBoardMenuDismiss, onCopyBoard, onBox, onToolKey, toolKeys, handleRef,
+  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onPickWithdrawn, onMark, onMoving, onPlaces, onBack, onSend, onBoardMenu, onBoardMenuDismiss, onCopyBoard, onBox, onToolKey, toolKeys, onLiveChange, onToggleView, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -198,7 +208,7 @@ export function ArtifactViewerFrame({
   // The newest handlers, read when the viewer's events arrive: the poll outlives a render.
   const handlers = {
     onView, onLiveLinkClosed, onStroke, onPick, onPickMissed, onPickWithdrawn, onBack, onSend, onBoardMenu, onBoardMenuDismiss,
-    onCopyBoard, onBox, onToolKey, onViewClick, onViewKey, onMark, onMoving, onPlaces,
+    onCopyBoard, onBox, onToolKey, onViewClick, onViewKey, onMark, onMoving, onPlaces, onLiveChange, onToggleView,
   };
   const handlersRef = useRef(handlers);
   useEffect(() => { handlersRef.current = handlers; });
@@ -483,7 +493,10 @@ export function ArtifactViewerFrame({
         setFailure(null);
         setLiveBoard(null);
         setLoadedGeneration((generation) => generation + 1);
-      } else if (event.type === 'live') setLiveBoard(event.board);
+      } else if (event.type === 'live') {
+        setLiveBoard(event.board);
+        handlersRef.current.onLiveChange?.(event.board);
+      } else if (event.type === 'toggleView') handlersRef.current.onToggleView?.();
       else if (event.type === 'back') handlersRef.current.onBack?.();
       else if (event.type === 'send') handlersRef.current.onSend?.();
       else if (event.type === 'viewClick') handlersRef.current.onViewClick?.();

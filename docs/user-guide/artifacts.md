@@ -22,8 +22,12 @@ the web until you press **Publish**.
 
 ## Open the view
 
-Click **Artifacts** in the task window's header, left of Search. Click it again to go back to the
-terminal. The artifacts pill on a board card opens a page or a canvas straight in the view, and opens
+Click **Artifacts** in the task window's header, left of Search, or press Ctrl+Shift+O (Cmd+Shift+O
+on a Mac). The view rises over the terminal. To go back, click **Agent** at the top right of the
+view, press the shortcut again, or click the header button: the view slides down and the terminal
+is ready under it, scrollback and all. Agent carries the task agent's own mark in grey, so you can
+see whether it is working, waiting for you or idle. A project switch or a reopened window shows the
+view without the slide. The artifacts pill on a board card opens a page or a canvas straight in the view, and opens
 a link in your default browser. A To Do task opens on its form, and the same button is in the form's
 title bar.
 
@@ -99,11 +103,12 @@ A canvas is a column of boards that share one left edge.
 | Go to 100% | Ctrl+0, or click the percentage |
 | Fill the view with the widest board | **Fit width** |
 | See every board at once | **Fit view** |
-| Use a board: click its buttons, play its video | **Play** on the board, or double-click it |
+| Use a board: click its buttons, play its video | **Play** on the tab at the board's top right, or double-click it |
 | Go back to the overview | The button at the left of the artifact's name, or the mouse's back button |
 
 On a Mac, use Cmd for Ctrl. Fit width and Fit view stay on as the window changes size, until you pan or zoom. The overview
-pans and zooms the same way.
+pans and zooms the same way. A fitted canvas keeps clear of the controls at the top and bottom, and on
+a board taller than the view, the Copy and Play tab stays at the top of the part you can see.
 
 Click the artifact's name for **Open in default browser** and **Delete**. Delete removes the Original
 and every version.
@@ -119,6 +124,10 @@ The toolbar at the bottom left has two tools. Press 1 or 2 to switch between the
 Each mark gets a number and a field beside it. Type the note and press Enter to add it. Shift+Enter
 starts a new line, and Escape drops the mark. Click a number to open its note again. Click the lit
 tool to turn it off, and dragging moves the canvas.
+
+Play turns the lit tool off, so the board takes your clicks. Turn Draw or Select back on to mark the
+playing board where it is, without leaving it, and turn the tool off again to go on using it. Escape
+stops the board.
 
 The field at the bottom is for the artifact as a whole. Paste or drop pictures into it, and each
 becomes a note of its own. Your notes stack above the field, and a click on one moves the view to its
@@ -141,8 +150,11 @@ Original while it is built.
 
 ## The Design agent
 
+The app calls it the **Designer**: the settings card, the bar under the message field and the
+toasts all use that name. Agents still read it as the Design agent.
+
 Without a Design agent, your notes go to the task's own agent. With one, they go to a second agent
-that only draws, so the task's agent keeps coding. Pick it in **Settings > Artifacts > Design agent**,
+that only draws, so the task's agent keeps coding. Pick it in **Settings > Artifacts > Designer**,
 or with **Choose agent** in the view when the task has no agent at all. A new install starts with Claude
 here if Claude Code is installed when you add your first project. For a project on an SSH host, it must be
 installed on that host. Pick **Task's agent** there to have the task's own agent draw.
@@ -196,7 +208,7 @@ newest.
 
 ## Copy a picture
 
-**Copy** on a board's title row puts that board on the clipboard as a picture, at its own size. To
+**Copy** on the tab at a board's top right puts that board on the clipboard as a picture, at its own size. To
 copy part of one, pick it with Select, right-click it and choose **Copy image**. A card in the
 overview and a card in the Timeline have Copy image on a right-click too.
 

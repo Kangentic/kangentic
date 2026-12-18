@@ -3,6 +3,7 @@ import { useLingui } from '@lingui/react/macro';
 import { fitTextarea } from '../../dialogs/task-detail/changes/LineCommentField';
 import type { ViewerMarkPlaces } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { placeNoteField, type PlaceBox } from './mark-note-place';
+import { FLOAT_SURFACE_CLASS } from './floating-pill-classes';
 
 interface MarkNoteFieldProps {
   /** The note's number, as its mark's badge shows it. */
@@ -91,7 +92,7 @@ export function MarkNoteField({ number, pending, places, text, onText, moving, c
   return (
     <div
       ref={rootRef}
-      className={`absolute z-10 flex w-[280px] max-w-[calc(100%-16px)] items-end gap-2 rounded-lg border border-edge-input bg-surface-raised px-2.5 py-1.5 shadow-lg ${moving || !placed ? 'pointer-events-none opacity-0' : ''}`}
+      className={`absolute z-10 flex w-[280px] max-w-[calc(100%-16px)] items-end gap-2 rounded-lg border border-transparent ${FLOAT_SURFACE_CLASS} px-2.5 py-1.5 ${moving || !placed ? 'pointer-events-none opacity-0' : ''}`}
       data-testid="artifact-mark-note"
     >
       <span

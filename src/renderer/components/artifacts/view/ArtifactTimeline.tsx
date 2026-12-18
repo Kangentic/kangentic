@@ -14,6 +14,7 @@ import type { ArtifactTimelineState } from './use-artifact-timeline';
 import { useArtifactStills } from './use-artifact-stills';
 import { ArtifactPictureMenu } from './ArtifactPictureMenu';
 import { useArtifactPictureMenu } from './use-artifact-picture-menu';
+import { FLOAT_SURFACE_CLASS } from './floating-pill-classes';
 
 const VIEW_KEYS: Readonly<Record<string, ViewerViewKey>> = { ArrowLeft: 'left', ArrowRight: 'right', Enter: 'enter', Escape: 'escape' };
 
@@ -134,7 +135,7 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, shor
 
   return (
     <div
-      className="pointer-events-auto w-full min-w-0 max-w-[632px] justify-self-center rounded-[14px] border border-edge bg-surface-raised px-[15px] pb-3.5 pt-2.5 shadow-lg"
+      className={`pointer-events-auto w-full min-w-0 max-w-[632px] justify-self-center rounded-[14px] border border-transparent ${FLOAT_SURFACE_CLASS} px-[15px] pb-3.5 pt-2.5`}
       // A press on the window's chrome goes to its terminal, and stops a prompt being selected.
       {...{ [KEEPS_PANE_FOCUS_ATTRIBUTE]: '' }}
       data-testid="artifact-timeline"

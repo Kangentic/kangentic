@@ -52,6 +52,10 @@ export interface ViewerInsets {
 export interface ViewerThemeColors {
   background: string;
   dot: string;
+  /** A board tab's text (#1489 B1). */
+  muted?: string;
+  /** A board tab's edge. */
+  border?: string;
 }
 
 export interface ViewerShowRequest {
@@ -179,7 +183,9 @@ export type ViewerEvent =
   | { type: 'box'; board: number; boardTitle: string; rect: ViewerRect; frameUrl: string }
   /** A tool's hotkey was pressed with the canvas focused: the toolbar does what a press on it does. */
   | { type: 'tool'; tool: ViewerPressedTool }
-  /** Copy, beside Play on a board's title row, was pressed. */
+  /** The view's own toggle (`taskDetail.toggleArtifacts`) was pressed with the canvas focused: put the view away. */
+  | { type: 'toggleView' }
+  /** Copy, beside Play on a board's tab, was pressed. */
   | { type: 'copyBoard'; board: number }
   /** In Select: a click on the canvas off every board, or on the Original beside one. */
   | { type: 'pickMissed' }
@@ -213,9 +219,13 @@ export function isViewerTool(value: unknown): value is ViewerTool {
   return typeof value === 'string' && (VIEWER_TOOLS as readonly string[]).includes(value);
 }
 
-/** Each tool's hotkey as the person bound it (a canonical combo), and whether Mod is Cmd. */
+/**
+ * Each tool's hotkey as the person bound it (a canonical combo), and whether Mod is Cmd. `toggleView`
+ * is the view's own toggle, which the canvas passes on whenever it is sent, tools or not.
+ */
 export interface ViewerToolKeys {
   combos: Partial<Record<ViewerPressedTool, string>>;
+  toggleView?: string;
   isMac: boolean;
 }
 
