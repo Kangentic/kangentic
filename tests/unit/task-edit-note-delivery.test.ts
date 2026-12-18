@@ -123,6 +123,19 @@ describe('deliverTaskEditNote', () => {
     expect(mockHold).toHaveBeenCalledWith(context, { projectId: 'p1', taskId: 'task-1', message: 'Re-read your task.' });
   });
 
+  it('still returns the routed state and warns when the hold is refused', () => {
+    latestRecords.set('task-1', RESUMABLE);
+    mockHold.mockReturnValue({ status: 'refused', error: 'x' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(deliverTaskEditNote(makeContext(undefined), 'p1', TASK, 'Re-read your task.')).toBe('suspended');
+      expect(warn).toHaveBeenCalledOnce();
+      expect(String(warn.mock.calls[0][0])).toContain('#12');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('sends nothing to a task whose agent never started', () => {
     expect(deliverTaskEditNote(makeContext(undefined), 'p1', TASK, 'Re-read your task.')).toBe('none');
     expect(mockPaste).not.toHaveBeenCalled();

@@ -4,8 +4,7 @@ import { boardWaitColumnIds } from '../../workflows/workflow-wait';
 import { listBoardColumns } from './column-resolver';
 import { columnTasksInOrder } from './column-task-order';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
-import type { TaskAgentState } from './task-edit-note';
-import { NEVER_AUTO_SPAWN_ROLES } from '../../../shared/types';
+import { agentCanRun, type TaskAgentState } from './task-edit-note';
 
 export const handleListColumns: CommandHandler = (
   _params: Record<string, unknown>,
@@ -109,8 +108,8 @@ export const handleListTasks: CommandHandler = (
     // column, and the ordinal is what the placement tools
     // (kangentic_move_task's `position`, kangentic_reorder_tasks) consume.
     const swimlaneTasks = columnTasksInOrder(context, taskRepo, swimlane);
-    const readAgentState = swimlane.role !== null && NEVER_AUTO_SPAWN_ROLES.has(swimlane.role) ? undefined : context.readTaskAgentState;
     swimlaneTasks.forEach((task, slot) => {
+      const agentState = agentCanRun(task, swimlane.role) ? context.readTaskAgentState?.(task, swimlane.role) : undefined;
       tasks.push({
         id: task.id,
         displayId: task.display_id,
@@ -120,7 +119,7 @@ export const handleListTasks: CommandHandler = (
         position: slot,
         labels: task.labels,
         // Whether the task has an agent (#1501), so a caller sees whose plan it would change.
-        ...(readAgentState ? { agentState: readAgentState(task) } : {}),
+        ...(agentState !== undefined ? { agentState } : {}),
       });
     });
   }

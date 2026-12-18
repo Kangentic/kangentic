@@ -155,6 +155,20 @@ describe('handleListTasks agent state', () => {
     for (const task of listed) expect(task).not.toHaveProperty('agentState');
     expect(readTaskAgentState).not.toHaveBeenCalled();
   });
+
+  it('leaves it out for a task in Done, where no agent runs', () => {
+    const doneLane = { id: 'lane-done', name: 'Done', role: 'done', is_archived: false };
+    mockSwimlaneRepoList.mockReturnValue([doneLane]);
+    mockTaskRepoList.mockReturnValue(GAPPED_REVIEW_TASKS.map((task) => ({ ...task, swimlane_id: doneLane.id })));
+    const readTaskAgentState = vi.fn(() => 'suspended');
+    const context = { ...makeContext(), readTaskAgentState } as unknown as CommandContext;
+
+    const listed = handleListTasks({ column: 'Done' }, context).data as Array<Record<string, unknown>>;
+
+    expect(listed.length).toBeGreaterThan(0);
+    for (const task of listed) expect(task).not.toHaveProperty('agentState');
+    expect(readTaskAgentState).not.toHaveBeenCalled();
+  });
 });
 
 /**

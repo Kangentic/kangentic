@@ -925,6 +925,14 @@ describe('local artifact MCP handlers', () => {
         expect(fromTaskAgent.success).toBe(true);
         expect(lastLine(fromTaskAgent.message)).toBe(ARTIFACT_ROUTING_LINE);
 
+        // A caller outside the task routes its designs too: no inline picture, and its own routing line.
+        vi.mocked(artifactPicture).mockResolvedValueOnce(picture);
+        const fromOutside = await handleArtifactPicture({ artifactId }, { ...base, designRole: 'outside' });
+        expect(fromOutside.success).toBe(true);
+        expect(fromOutside.picture).toBeUndefined();
+        expect(fromOutside.message).toContain('Read it with your own Read tool');
+        expect(lastLine(fromOutside.message)).toBe(OUTSIDE_ARTIFACT_ROUTING_LINE);
+
         for (const designRole of ['drawer' as const, 'unset' as const, undefined]) {
           vi.mocked(artifactPicture).mockResolvedValueOnce(picture);
           const answer = await handleArtifactPicture({ artifactId }, { ...base, designRole });

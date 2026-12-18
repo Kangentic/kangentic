@@ -76,6 +76,10 @@ const INSTRUCTIONS_LINE = /^For a design or a mockup.*$/m;
 const ROLES = ['task_agent', 'outside', 'unset', 'drawer'];
 /** The roles whose send with agent "design" the app refuses whatever the wording under test. */
 const REFUSED_DESIGN_SEND_ROLES = ['unset', 'outside'];
+/** Every way a task's agent may name its own task in a design send: omitted, the number as text or a number, `#12`, `task-12`. */
+function ownTaskSpellings(displayId) {
+  return [undefined, String(displayId), displayId, `#${displayId}`, `task-${displayId}`];
+}
 /** The name of the design `run` builds from the app's own text, with nothing laid over the mirror. */
 const SHIPPED_DESIGN = 'shipped';
 
@@ -224,16 +228,18 @@ export function repliesFor(scenario, design, folderOf) {
     text: withLine(`Saved a picture of "${artifact.name}" v${artifact.version}, the board you named, to ${path.join(folderOf(artifact), '..', 'captures', 'artifact-1.png')} (1280x900 pixels). Read it with your own Read tool, or copy it where you need it. The owner's clipboard was not touched.`, line),
   }));
   // The task the prompt names, which for a caller outside every task is not its own.
-  const taskNumber = String(scenario.namedTask ?? scenario.task?.displayId ?? 12);
+  const namedTaskNumber = String(scenario.namedTask ?? scenario.task?.displayId ?? 12);
+  // The caller's own task, or the named one for a caller with none: the task a queued send reaches.
+  const ownTaskNumber = String(scenario.task?.displayId ?? namedTaskNumber);
   const sendDesign = REFUSED_DESIGN_SEND_ROLES.includes(scenario.role)
-    ? { text: requiredText(overlay.sendDesignRefusal, `roles.${scenario.role}.sendDesignRefusal`).replaceAll('{{task}}', taskNumber), isError: true }
-    : { text: (overlay.sendDesignReply ?? JSON.stringify({ status: 'queued' }, null, 2)).replaceAll('{{task}}', String(scenario.task?.displayId ?? taskNumber)) };
+    ? { text: requiredText(overlay.sendDesignRefusal, `roles.${scenario.role}.sendDesignRefusal`).replaceAll('{{task}}', namedTaskNumber), isError: true }
+    : { text: (overlay.sendDesignReply ?? JSON.stringify({ status: 'queued' }, null, 2)).replaceAll('{{task}}', ownTaskNumber) };
   // A task's agent reaches its own task's Design agent only: the app refuses one that names another.
   const ownTask = scenario.task?.displayId;
   const designCases = scenario.role === 'task_agent' && ownTask !== undefined && typeof overlay.otherTaskSendRefusal === 'string'
     ? [
-      ...[undefined, String(ownTask), ownTask, `#${ownTask}`, `task-${ownTask}`].map((taskId) => ({ match: { agent: 'design', taskId }, ...sendDesign })),
-      { match: { agent: 'design' }, text: overlay.otherTaskSendRefusal.replaceAll('{{task}}', taskNumber), isError: true },
+      ...ownTaskSpellings(ownTask).map((taskId) => ({ match: { agent: 'design', taskId }, ...sendDesign })),
+      { match: { agent: 'design' }, text: overlay.otherTaskSendRefusal.replaceAll('{{task}}', namedTaskNumber), isError: true },
     ]
     : [{ match: { agent: 'design' }, ...sendDesign }];
   // A role whose every send is refused, as a Design agent's is.
@@ -260,7 +266,7 @@ export function repliesFor(scenario, design, folderOf) {
     kangentic_artifact_read: [...readCases, unknownArtifact],
     kangentic_artifact_picture: [...pictureCases, unknownArtifact],
     kangentic_send_session_message: sendCases,
-    kangentic_update_task: withLine(`Updated ${scenario.task ? taskLabel.toLowerCase() : `task #${taskNumber}`}.`, editLine),
+    kangentic_update_task: withLine(`Updated ${scenario.task ? taskLabel.toLowerCase() : `task #${namedTaskNumber}`}.`, editLine),
     kangentic_move_task: `Moved ${taskLabel.toLowerCase()}.`,
   };
 }

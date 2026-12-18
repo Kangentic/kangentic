@@ -36,9 +36,10 @@ its work in the Artifacts view and sends it notes there.
 ### Messages flow down (#1501)
 
 Only a task's own agent briefs its Design agent, because that agent plans the task. Everyone else
-asks the task's agent: a Command Terminal, a client with no session, and another task's agent. A
-workflow's own agent has neither the send nor the artifact tools (`buildWorkflowAgentMcpServer`). They send their request with `kangentic_send_session_message`, `agent: "task"` and
-the task's `taskId`, and the task's agent briefs its Design agent.
+asks the task's agent: a Command Terminal, a client with no session, and another task's agent.
+Those callers send their request with `kangentic_send_session_message`, `agent: "task"` and the
+task's `taskId`, and the task's agent briefs its Design agent. A workflow's own agent has neither
+the send nor the artifact tools (`buildWorkflowAgentMcpServer`).
 
 A send with `agent: "design"` from anyone but the task's own agent is refused with
 `DESIGN_SEND_REFUSALS.notYourTask`, which names that call. The check lives in `sendToDesignAgent`
@@ -222,6 +223,6 @@ node scripts/eval-design-routing.mjs run --tools <dir>/tools.json --arms haiku:l
 
 A mirror with no `--caller` reads as a session with no task of its own, so the `task_agent` mirror
 needs a task agent's session id. The `unset` mirror needs the Design agent set to "none" in
-Settings while it runs. A candidate
-wording can be tried before it is built: `--designs <file>` lays text over the mirrored list.
+Settings while it runs. A candidate wording can be tried before it is built: `--designs <file>`
+lays text over the mirrored list.
 `--dry` prints the calls and their cost ceiling and spends nothing.

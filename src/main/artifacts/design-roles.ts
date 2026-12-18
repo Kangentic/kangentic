@@ -47,8 +47,11 @@ export function routesDesigns(role: DesignRole | null | undefined): boolean {
 /** The call that reaches a task's Design agent, spelled once. */
 export const DESIGN_SEND = 'kangentic_send_session_message with agent: "design"';
 
+/** The send to a task's own agent, without its taskId. */
+const TASK_AGENT_SEND_CALL = 'kangentic_send_session_message with agent: "task"';
+
 /** The call that reaches a task's own agent from outside the task, spelled once. */
-export const TASK_AGENT_SEND = 'kangentic_send_session_message with agent: "task" and that task\'s taskId';
+export const TASK_AGENT_SEND = `${TASK_AGENT_SEND_CALL} and that task's taskId`;
 
 /** A rough sketch the owner picks from is a design too: the one case a small model drew in chat. */
 const SKETCH_IS_A_DESIGN = 'A sketch, wireframe or side-by-side of options the owner will pick from is a design too, even a rough one: send it, never draw it in your reply.';
@@ -119,7 +122,8 @@ export const DESIGN_SEND_REFUSALS = {
   noTask: `This session belongs to no task, and a task's Design agent takes briefs only from that task's own agent. Send your request to the task's own agent instead: ${TASK_AGENT_SEND}. It briefs its Design agent.`,
   otherProject: 'Your own task is in another project, and only a task\'s own agent briefs its Design agent. Leave taskId out and pass `project` naming your own task\'s project.',
   takesNoSession: 'agent: "design" takes taskId and no sessionId: a task has one Design agent, and Kangentic finds it.',
-  notYourTask: (displayId: number): string => `Refused: task #${displayId}'s Design agent takes briefs only from task #${displayId}'s own agent, which plans the task. Send your request to that agent instead: kangentic_send_session_message with agent: "task" and taskId "${displayId}", written as a request for it to brief its Design agent.`,
+  // A string too: the design-routing eval fills it with its `{{task}}` placeholder.
+  notYourTask: (displayId: number | string): string => `Refused: task #${displayId}'s Design agent takes briefs only from task #${displayId}'s own agent, which plans the task. Send your request to that agent instead: ${TASK_AGENT_SEND_CALL} and taskId "${displayId}", written as a request for it to brief its Design agent.`,
   inToDo: (displayId: number): string => `Task #${displayId} is in To Do, where it has no folder for a Design agent to draw in. Move it out of To Do, then send again.`,
   inDone: (displayId: number): string => `Task #${displayId} is done, so its Design agent is not started. Move it out of Done, then send again.`,
 } as const;
@@ -149,32 +153,32 @@ export const OUTSIDE_SAVE_DESCRIPTION = [
 ].join(' ');
 
 /** Goes ahead of kangentic_artifact_original's own description for a task's agent. */
-export const TASK_AGENT_ORIGINAL_LEAD = `Starts a design from the app as it is now. Starting a design is the task's Design agent's work: send the request with ${DESIGN_SEND} instead, unless the owner told you to draw this one yourself.`;
+const TASK_AGENT_ORIGINAL_LEAD = `Starts a design from the app as it is now. Starting a design is the task's Design agent's work: send the request with ${DESIGN_SEND} instead, unless the owner told you to draw this one yourself.`;
 
 /** Goes ahead of kangentic_artifact_original's own description for a session outside the task. */
-export const OUTSIDE_ORIGINAL_LEAD = `Starts a design from the app as it is now. Starting a design is the task's Design agent's work, briefed by the task's own agent: ask that agent with ${TASK_AGENT_SEND} instead, unless the owner told you to draw this one yourself.`;
+const OUTSIDE_ORIGINAL_LEAD = `Starts a design from the app as it is now. Starting a design is the task's Design agent's work, briefed by the task's own agent: ask that agent with ${TASK_AGENT_SEND} instead, unless the owner told you to draw this one yourself.`;
 
 /** Goes ahead of kangentic_artifact_kit's own description for a task's agent. */
-export const TASK_AGENT_KIT_LEAD = `Captures the app's styles and markup for a real drawing. Drawing a design is the task's Design agent's work: send the request with ${DESIGN_SEND} instead, unless the owner told you to draw this one yourself.`;
+const TASK_AGENT_KIT_LEAD = `Captures the app's styles and markup for a real drawing. Drawing a design is the task's Design agent's work: send the request with ${DESIGN_SEND} instead, unless the owner told you to draw this one yourself.`;
 
 /** Goes ahead of kangentic_artifact_kit's own description for a session outside the task. */
-export const OUTSIDE_KIT_LEAD = `Captures the app's styles and markup for a real drawing. Drawing a design is the task's Design agent's work, briefed by the task's own agent: ask that agent with ${TASK_AGENT_SEND} instead, unless the owner told you to draw this one yourself.`;
+const OUTSIDE_KIT_LEAD = `Captures the app's styles and markup for a real drawing. Drawing a design is the task's Design agent's work, briefed by the task's own agent: ask that agent with ${TASK_AGENT_SEND} instead, unless the owner told you to draw this one yourself.`;
 
 const READ_LEAD = 'Find one version of a local artifact: the folder its files are in where you run, and for a canvas the boards its canvas.json lists. Read it to learn what was drawn, to quote it, or to record a signed-off design.';
 
 const READ_NOTE_VERSION = 'A note the owner sends names the version it was made on; read that one.';
 
 /** kangentic_artifact_read, as a task's agent reads it. */
-export const TASK_AGENT_READ_DESCRIPTION = `${READ_LEAD} Do not copy and edit a design: a change to a canvas goes to the task's Design agent with ${DESIGN_SEND}. ${READ_NOTE_VERSION}`;
+const TASK_AGENT_READ_DESCRIPTION = `${READ_LEAD} Do not copy and edit a design: a change to a canvas goes to the task's Design agent with ${DESIGN_SEND}. ${READ_NOTE_VERSION}`;
 
 /** kangentic_artifact_read, as a session outside the task reads it. */
-export const OUTSIDE_READ_DESCRIPTION = `${READ_LEAD} Do not copy and edit a design: a change to a canvas goes to the task's own agent, which briefs its Design agent, with ${TASK_AGENT_SEND}. ${READ_NOTE_VERSION}`;
+const OUTSIDE_READ_DESCRIPTION = `${READ_LEAD} Do not copy and edit a design: a change to a canvas goes to the task's own agent, which briefs its Design agent, with ${TASK_AGENT_SEND}. ${READ_NOTE_VERSION}`;
 
 /** Goes after kangentic_artifact_list's own description for a task's agent. */
-export const TASK_AGENT_LIST_TAIL = `To have a design changed, send the change to the task's Design agent with ${DESIGN_SEND}.`;
+const TASK_AGENT_LIST_TAIL = `To have a design changed, send the change to the task's Design agent with ${DESIGN_SEND}.`;
 
 /** Goes after kangentic_artifact_list's own description for a session outside the task. */
-export const OUTSIDE_LIST_TAIL = `To have a design changed, ask the task's own agent, which briefs its Design agent, with ${TASK_AGENT_SEND}.`;
+const OUTSIDE_LIST_TAIL = `To have a design changed, ask the task's own agent, which briefs its Design agent, with ${TASK_AGENT_SEND}.`;
 
 /** The artifact tools' text for a caller that sends its designs on, or null for one that draws its own. */
 export interface ArtifactToolTexts {
