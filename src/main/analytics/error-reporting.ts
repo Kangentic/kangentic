@@ -244,7 +244,7 @@ export function reportHandledError(
         try {
           captureHandledError(error, tagsAtFailure, contexts, fingerprint, level);
         } catch {
-          // report-ok: error reporting must never throw out of its own timer; the report is lost and nothing else is
+          // report-ok: an SDK throw at the delayed send has no caller left to tell, and reporting it would go through the same SDK; only this one report is lost
         }
       }, SQLITE_BUSY_REPORT_DELAY_MS);
       timer.unref?.();
