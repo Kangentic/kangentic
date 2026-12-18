@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
+import { OpenCodeAdapter, OpenCodeDetector } from '../../src/main/agent/adapters/opencode';
 import {
   LOAD_MARKER_CLOCK_SLACK_MS,
   LOAD_MARKER_DISTRO_CLOCK_SLACK_MS,
@@ -34,6 +34,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.resetModules();
   fs.rmSync(sessionFolder, { recursive: true, force: true });
@@ -92,6 +93,7 @@ describe('OpenCodeAdapter hookLoadEvidence in a WSL distro', () => {
   it('reads unknown for a spawn the adapter recorded as a remote OpenCode server', async () => {
     writeMarker({ setupAt: spawnedAt.getTime() + 1000, firstEventAt: null });
     await expect(check()).resolves.toBe('setup');
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
     adapter.buildCommand({
       agentPath: '/usr/bin/opencode',
       taskId: 'task-001',

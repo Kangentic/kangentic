@@ -444,7 +444,7 @@ in one Sentry org, one triage surface.
   frames survived" distinguishable from "no app frames" without counting by hand. Tagging is
   annotation, not filtering: it never drops an event.
 - **Run state rides every event.** `tagRunState` runs in the same hook and puts eight fixed-enum
-  tags on every event that is not a native crash (`src/main/analytics/run-state-tags.ts`):
+  tags, nine on macOS, on every event that is not a native crash (`src/main/analytics/run-state-tags.ts`):
   `since_wake` (`none`, `under_30s`, `under_2m`, `under_10m`, `over_10m`, the time since the last
   `unlock-screen` or `resume`), `cpu_speed_limit` (`100`, `75-99`, `50-74`, `<50`, `unknown`),
   `run_uptime` (`<1m`, `1-5m`, `5-30m`, `30m-2h`, `2-8h`, `8h+`, or `unknown` before the app is
@@ -462,7 +462,13 @@ in one Sentry org, one triage surface.
   and `utility_process.appNapActivity` on a retrieval worker crash, each `held`, `none`,
   `unsupported`, `failed` or `unreported` (the process never said, which a worker that never ran
   its first task cannot). Sentry DESKTOP-43 on 0.66.0 read `held` and could not say whether the
-  host held one too. For `background_for`, `index.ts`
+  host held one too. On macOS the ninth, `thermal_state` (`nominal`, `fair`, `serious`,
+  `critical`, `unknown` when the read throws or answers another word), is
+  `powerMonitor.getCurrentThermalState()` read when the event is sent. Windows and Linux have no
+  such read and send no tag. It came after Sentry DESKTOP-83: `cpu_speed_limit` read `unknown` on
+  every Mac event of the 2026-12-18 sweep, because Electron sends `speed-limit-change` on macOS
+  only when the limit changes, so no Mac report could say whether the CPU was held down. It is a
+  few-value fact about the machine, the class `cpu_speed_limit` already is. For `background_for`, `index.ts`
   stamps the blur from `browser-window-blur` (`src/main/analytics/focus-clock.ts`), and the live
   focus read decides `focused`, so a blur from one Kangentic window to another reads focused. A
   window behind other apps still reads `visible`, so before `background_for` Sentry DESKTOP-63 and
@@ -820,7 +826,11 @@ in one Sentry org, one triage surface.
     so Linux always reads `unknown`, and so does a run whose limit never changed. `unknown` never
     means unthrottled. It came after the 0.62.0 Windows event, whose trail was about 100
     `speed-limit-change` crumbs, one every 1 to 2 s, that filled main's ring and evicted every
-    other crumb (see the breadcrumbs section). A timeout on a visible host or a lane under a limit
+    other crumb (see the breadcrumbs section). A Mac capture reads `unknown` there unless the
+    limit changed this run, so a Mac event says how hot the machine ran through the run-state
+    `thermal_state` instead. A timeout at `serious` or `critical` is still sent, not counted:
+    macOS captures are unmeasured, and the one event behind the tag (DESKTOP-83) is not a pattern.
+    Counting it waits for events that show timeouts gathering at those states. A timeout on a visible host or a lane under a limit
     below half is counted, not sent (see Counted, not reported). So is a timeout with `hold: armed` in a
     background app whose main holds its App Nap activity (`appMayBeDescheduled`, which only macOS
     sets), counted as `not_scheduled` whatever `host_hold` and `guest_hold` read. A settled side
@@ -1390,14 +1400,18 @@ in one Sentry org, one triage surface.
     raises on any version and nothing Kangentic passes stops. None of them is macOS-only. The Codex
     adapter names each one (`codexNamesStartupScreen`), so a late id held by one reads
     `output_class: startup_screen` with its `startup_screen` word. A late id behind a screen that
-    waits on the user and that Kangentic does not try to stop sends nothing and logs a local
-    `console.warn` (`startupScreenWaitsOnUser`), when no prompt had reached the agent by the window:
-    the wait was the user's, not a missed capture. For Codex that is the model migration notice only.
-    A folder trust screen still reports, because Kangentic writes the trust entry to stop it, so it
-    showing means that write failed or the folder holds the user's own answer (`folder_trust` says
-    which). So does hooks review: it also shows when Kangentic's own hook
-    trust did not take, and its screen gives only a count, which cannot tell those hooks from the
-    user's. A late id with plain output and no input is a wait Codex awaits on its own (its server
+    waits on the user and that Kangentic does not try to stop sends nothing, logs a local
+    `console.warn` and is counted as `app_error` (`source: agent_session_id`, `reason:
+    id_behind_user_screen`, `agent`, `startup_screen`, `platform`) once per agent and screen per run
+    (`startupScreenWaitsOnUser`), when no prompt had reached the agent by the window: the wait was
+    the user's, not a missed capture. For Codex that is the model migration notice, and hooks review
+    when the session's `hook_trust` is `confirmed`. Codex counts the hooks under review through its
+    own app server with the spawn's `-c` overrides applied (read at `rust-v0.177.0`), so with
+    Kangentic's hook set confirmed trusted, a review that still shows lists the user's or the
+    project's own hooks. Sentry DESKTOP-4C on 0.73.1 was that case. Hooks review under any other
+    `hook_trust` still reports, because Kangentic's own trust did not take. A folder trust screen
+    still reports, because Kangentic writes the trust entry to stop it, so it showing means that
+    write failed or the folder holds the user's own answer (`folder_trust` says which). A late id with plain output and no input is a wait Codex awaits on its own (its server
     start, a required MCP server), and still reports. A never-captured session that is no death at
     start (below) reads the same window: it sends `output_class` and its detail tags. It sends
     nothing behind a screen that waits on the user when no prompt had reached the agent by the
@@ -1708,7 +1722,12 @@ in one Sentry org, one triage surface.
     for whether the spawn passed hooks its CLI confirmed it trusts, below, sent only by an agent that
     says; DESKTOP-4C on 0.72.0 stopped at Codex's "Hooks need review" with `captured_by=hook` and
     could not say whose hooks the screen listed), `folder_trust` (the launch reports' word for what
-    came of the folder's trust entry, below, sent only by an agent that says) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
+    came of the folder's trust entry, below, sent only by an agent that says), `plugin_major` (`1`,
+    `2`, `none`, `other`: which major's activity plugin the spawn's command wired, from the adapter's
+    `takeSpawnPluginMajor` at the spawn, sent only by an agent whose majors take different plugins,
+    OpenCode today. `none` is a remote server or a spawn with no events pipeline. DESKTOP-3A on 0.73.1
+    could not say whether an OpenCode 2 ran OpenCode 1's wiring; beside `agent_cli_version` this says
+    it) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
     login, from the adapter's `sessionId.loginEvidence`, asked at the window about the home the
     session ran in, its account's folder or the agent's own. Codex reads `auth.json` there and
     runs `codex login status` only when there is none; every other agent, a CLI in a distro or on
@@ -1876,7 +1895,9 @@ in one Sentry org, one triage surface.
   content. And it names the run-state tags, in their own line: how long the app had been
   running, how recently the computer woke, whether its window was showing and focused, how long
   since it was last focused, whether the processor was being slowed, and on a Mac whether the App
-  Nap opt-out was held (`held`, `none`, `unsupported` or `failed`), each as a fixed range or word.
+  Nap opt-out was held (`held`, `none`, `unsupported` or `failed`) and how hot the computer ran
+  (`thermal_state`: `nominal`, `fair`, `serious`, `critical` or `unknown`), each as a fixed range
+  or word.
   Those rode one reporter's events before
   (`browser_driver`); on every event they are a class of their own, so they are listed. The same
   line names `window_kind`, which window an event came from: it describes the app and not the
@@ -2131,6 +2152,7 @@ in one Sentry org, one triage surface.
   | `never_started` | The sweep, or a timer where the sweep cannot judge, found no agent and no sign one ran; or a launch on an SSH host whose adapter reports its start and whose output named its cause; or a never-captured launch whose shell never ran the typed line, whose agent showed no sign of its own and that is still running at the ceiling (`judge` `id_ceiling`, sent from the `agent_session_id` report) | `AgentLaunchNeverStartedError` |
   | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure, with no prompt, no session store and no deliberate kill, or a never-captured session's settled print, read before any stop, showed its agent exited (`other_from` `agent_exited`) with no prompt, nothing typed into it and no session store (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
   | `abandoned` | A person, or a quit an update or the OS began, ended a launch that had shown nothing for 15 s | `AgentLaunchAbandonedError` |
+  | `start_stalled` | A Design agent did not reach its input box in its start's wait and its output named no screen its user answers. Sent at the stall, with `resumed` (`yes`, `no`), so its later kill or exit sends nothing. A stall on a screen the user answers (a trust prompt, a bypass warning) is counted in usage analytics instead (`agent_launch`, `start_stalled_on_user_screen`). Before this, DESKTOP-2J reported only at a kill minutes later, as `abandoned (other)` | `AgentLaunchStartStalledError` |
   | `pty_port` | A renderer that stays open never got its terminal port | `PtyPortDeliveryError` |
 
   `reportHandledError` takes a fingerprint, and these reports pass `['agent-launch', stage, cause]`,
@@ -2146,7 +2168,9 @@ in one Sentry org, one triage surface.
   `wsl`, `ssh`: where the agent ran, which a host session's report once showed only by what it
   lacked), `start_path` (`board`,
   `resume`, `command_terminal`, `workflow`, `phone`, `startup_recovery`, `retry`, `open`, `phone_open`, `design_agent`; never `shell_pane`, since a shell pane runs no agent and makes no launch report), `shell`, `attempt`,
-  `launcher` (`none`, `present`, `missing`), `typed_route` (`typed`, `launcher`, `shim_direct`,
+  `launcher` (`none`, `present`, `missing`; for an `abandoned` report, read where Kangentic decided to
+  end the launch, since the session's folder that holds the file can be gone by the exit, as it was
+  for DESKTOP-2J), `typed_route` (`typed`, `launcher`, `shim_direct`,
   `none` with no typed line: how the typed line reached its program; `shim_direct` is a `.cmd` head
   the line stepped around, so cmd never read the line), `command_head` (`present`, `missing`, or `unknown`
   for no recorded path, a bare command name or a WSL shell: whether the CLI path the command builder

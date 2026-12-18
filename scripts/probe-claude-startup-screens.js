@@ -18,6 +18,8 @@
  *   bypass-reverted  settings.json without it (what a refresh that copied the home's file left)
  *   allow-reverted   the same, launched with --allow-dangerously-skip-permissions
  *   bypass-legacy    only the old .claude.json bypassPermissionsModeAccepted, which 2.1.332 migrates
+ *   bypass-flag-skip settings.json without it, the key in the `--settings` file instead (the shape
+ *                    a Design agent start would pass, Sentry DESKTOP-2J)
  *   trust-missing    default mode, the folder's trust entry missing from the account's .claude.json
  *
  * Resume cells (Sentry DESKTOP-2E and 2G: a `--resume` reported never_started on a machine with no
@@ -48,6 +50,7 @@ const CELLS = {
   'bypass-reverted': { args: ['--dangerously-skip-permissions'], settings: {}, trusted: true },
   'allow-reverted': { args: ['--allow-dangerously-skip-permissions'], settings: {}, trusted: true },
   'bypass-legacy': { args: ['--dangerously-skip-permissions'], settings: {}, trusted: true, legacyAccepted: true },
+  'bypass-flag-skip': { args: ['--dangerously-skip-permissions'], settings: {}, trusted: true, flagSettings: { skipDangerousModePermissionPrompt: true } },
   'trust-missing': { args: [], settings: {}, trusted: false },
   'resume-control': { args: ['--dangerously-skip-permissions'], settings: { skipDangerousModePermissionPrompt: true }, trusted: true, resume: true },
   'resume-proxy-hangs': {
@@ -117,7 +120,8 @@ function sandbox(cellName, cell) {
   const mark = (name) => `"${node}" "${markScript.replace(/\\/g, '/')}" "${markers.replace(/\\/g, '/')}" ${name}`;
   const flagSettings = path.join(root, 'flag-settings.json');
   fs.writeFileSync(flagSettings, JSON.stringify({
-    hooks: { SessionStart: [{ hooks: [{ type: 'command', command: mark('session_start') }] }] },
+    ...(cell.flagSettings ?? {}),
+    hooks:{ SessionStart: [{ hooks: [{ type: 'command', command: mark('session_start') }] }] },
     statusLine: { type: 'command', command: mark('status') },
   }, null, 2));
   return { root, home, account, project, markers, flagSettings };

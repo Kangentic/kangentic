@@ -123,6 +123,8 @@ import {
   reportSessionIdCaptureOutcome,
   reportPreflightFailure,
   reportSessionLaunchFailure,
+  reportStalledStart,
+  launcherTag,
   stoppedBeforeShellsUsualLine,
   type LaunchEndedBy,
   type LaunchOutputClass,
@@ -2193,6 +2195,18 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * A Design agent's start did not reach its input box in its wait, and stays up for the
+   * person to answer what holds it. Judged now, while its output is what it stopped on,
+   * rather than at a kill minutes later (Sentry DESKTOP-2J): see `reportStalledStart`.
+   * `unwatched` is a start no message had asked for yet. A quit reports nothing.
+   */
+  noteDesignAgentStalledAtStart(sessionId: string, unwatched: boolean): void {
+    const session = this.registry.get(sessionId);
+    if (!session || isShuttingDown()) return;
+    reportStalledStart(session, this.launchOutputReaderOf(session), unwatched);
+  }
+
+  /**
    * The launches a quit is about to end that a person gave up on, by the same
    * test as `noteLaunchEnded`. Synchronous, for the quit path: no exit listener
    * runs there, so these go on disk for the next launch (`abandoned-launches.ts`).
@@ -2251,6 +2265,8 @@ export class SessionManager extends EventEmitter {
    */
   private noteAgentProcessBeforeEnd(session: ManagedSession, shellPid: number | null): void {
     if (isShuttingDown() || !this.mayReportAbandoned(session)) return;
+    // Read now: the session's folder, which holds the launcher, can be gone by the exit (DESKTOP-2J).
+    session.launcherAtEnd = launcherTag(session);
     const readOutput = this.launchOutputReaderOf(session);
     if (readOutput) {
       const launchOutput = readOutput();

@@ -3923,8 +3923,8 @@ msgstr "清除 Kangentic 浏览器的 Cookie、localStorage、IndexedDB、Servic
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "With an error on a Mac, whether App Nap was held off"
-msgstr "在 Mac 上出错时，App Nap 是否被阻止"
+msgid "With an error on a Mac, whether App Nap was held off and how hot the computer ran"
+msgstr "在 Mac 上出错时，App Nap 是否被阻止以及计算机的发热程度"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -4514,8 +4514,8 @@ msgstr "Usuwa pliki cookie, localStorage, IndexedDB, service workery oraz pamię
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "With an error on a Mac, whether App Nap was held off"
-msgstr "Przy błędzie na Macu informacja, czy App Nap został wstrzymany"
+msgid "With an error on a Mac, whether App Nap was held off and how hot the computer ran"
+msgstr "Przy błędzie na Macu informacja, czy App Nap został wstrzymany, oraz jak bardzo nagrzewał się komputer"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

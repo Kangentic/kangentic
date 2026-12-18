@@ -3,7 +3,7 @@
  * long ago the machine woke, the CPU speed limit, this run's uptime, the main
  * window's state, whether the app is focused, for how long it has not been and
  * for how long it has been,
- * and whether the App Nap opt-out was held. They exist so a timeout, a stall
+ * and whether the App Nap opt-out was held, plus the thermal state on macOS. They exist so a timeout, a stall
  * or a missing frame says what the machine was doing on its first event
  * (Sentry DESKTOP-46 needed three releases to collect three of them). A wrong
  * value here misleads every investigation that reads it, and a throw would cost
@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { appUnfocusedSince, noteAppNapProcessFailure, runStateTags, setAppNapActivitySource, setRunStateSource, type WindowStateReadable } from '../../src/main/analytics/run-state-tags';
+import { appUnfocusedSince, noteAppNapProcessFailure, registerThermalStateSource, runStateTags, setAppNapActivitySource, setRunStateSource, setThermalStateSource, type WindowStateReadable } from '../../src/main/analytics/run-state-tags';
 import { initRunUptimeTracking, resetRunUptimeForTests } from '../../src/main/analytics/run-uptime';
 import { noteCpuSpeedLimit, resetCpuSpeedLimitForTests } from '../../src/main/browser/cpu-speed-limit';
 import { noteWake, resetWakeClockForTests } from '../../src/main/browser/wake-clock';
@@ -39,6 +39,7 @@ beforeEach(() => {
   resetFocusClockForTests();
   setRunStateSource(null);
   setAppNapActivitySource(null);
+  setThermalStateSource(null);
 });
 
 afterEach(() => {
@@ -266,7 +267,42 @@ describe('runStateTags', () => {
     expect(runStateTags(NOW).app_nap_activity).toBe('failed');
   });
 
+  // Sentry DESKTOP-83: `cpu_speed_limit` reads unknown on every Mac event, so a Mac capture
+  // timeout could not say whether the machine was throttled. The thermal state answers at any time.
+  describe('thermal_state', () => {
+    it.each(['nominal', 'fair', 'serious', 'critical'] as const)('reads %s from the powerMonitor on macOS', (state) => {
+      registerThermalStateSource({ getCurrentThermalState: () => state }, 'darwin');
+      expect(runStateTags(NOW).thermal_state).toBe(state);
+    });
+
+    it.each(['win32', 'linux'] as const)('leaves the tag off on %s, where Electron has no thermal read', (platform) => {
+      registerThermalStateSource({ getCurrentThermalState: () => 'serious' }, platform);
+      expect(runStateTags(NOW)).not.toHaveProperty('thermal_state');
+    });
+
+    it('reads it when the event is sent, not when it was registered', () => {
+      let state = 'nominal';
+      registerThermalStateSource({ getCurrentThermalState: () => state }, 'darwin');
+      state = 'critical';
+      expect(runStateTags(NOW).thermal_state).toBe('critical');
+    });
+
+    it('reads unknown, and never throws, when the read does or answers a word it does not know', () => {
+      registerThermalStateSource({ getCurrentThermalState: () => { throw new Error('native call failed'); } }, 'darwin');
+      expect(runStateTags(NOW).thermal_state).toBe('unknown');
+      registerThermalStateSource({ getCurrentThermalState: () => 'Users/someone/path' }, 'darwin');
+      expect(runStateTags(NOW).thermal_state).toBe('unknown');
+    });
+
+    // src/main/index.ts cannot be imported in a test, so the registration is read as text.
+    it('is registered in main with the real powerMonitor and platform', () => {
+      const indexSource = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+      expect(indexSource).toMatch(/registerThermalStateSource\(\s*powerMonitor\s*,\s*process\.platform\s*\)/);
+    });
+  });
+
   it('holds only fixed words, so nothing a user wrote can ride a tag', () => {
+    registerThermalStateSource({ getCurrentThermalState: () => 'serious' }, 'darwin');
     noteWake(NOW - 5 * 60_000);
     noteCpuSpeedLimit(100);
     initRunUptimeTracking(path.join(temporaryDirectory, 'run.json'), NOW - 3 * 3_600_000);

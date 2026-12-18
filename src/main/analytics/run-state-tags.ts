@@ -1,7 +1,7 @@
 /**
  * What the machine and the app's window were doing when an event was sent, as
- * eight fixed-enum tags `beforeSendEvent` puts on every event that is not a
- * native crash (`error-reporting.ts`).
+ * eight fixed-enum tags, nine on macOS, that `beforeSendEvent` puts on every
+ * event that is not a native crash (`error-reporting.ts`).
  *
  * Sentry DESKTOP-46 took three releases to learn three of these for one report:
  * `since_wake`, then the host window, then `cpu_speed_limit`. Each was added to
@@ -27,10 +27,16 @@
  *   which each hold their own). Each worker's own state rides its own report
  *   (`pty_host.hostAppNapActivity`, `utility_process.appNapActivity`).
  *   See `src/main/platform/app-nap-activity.ts`.
+ * - `thermal_state` (macOS only): the OS's thermal state when the event is sent,
+ *   `nominal`, `fair`, `serious`, `critical` or `unknown`. Sentry DESKTOP-83:
+ *   `cpu_speed_limit` reads `unknown` on every Mac event, because Electron sends
+ *   `speed-limit-change` there only when the limit changes, so no Mac report could
+ *   say whether the CPU was held down. `powerMonitor.getCurrentThermalState()`
+ *   answers at any time. Other platforms have no such read and send no tag.
  *
- * No electron import: `src/main/index.ts` registers the window and App Nap
- * reads, as it stamps the wake and focus clocks. Every value is a fixed word,
- * never a title or a path.
+ * No electron import: `src/main/index.ts` registers the window, App Nap and
+ * thermal reads, as it stamps the wake and focus clocks. Every value is a fixed
+ * word, never a title or a path.
  */
 
 import { cpuSpeedLimitBucket } from '../browser/cpu-speed-limit';
@@ -136,9 +142,47 @@ export function appUnfocusedSince(sinceMs: number): boolean {
   return blurAt === null || blurAt <= sinceMs;
 }
 
-/** The eight tags, read now. Never throws. */
+export type ThermalState = 'nominal' | 'fair' | 'serious' | 'critical' | 'unknown';
+
+const THERMAL_STATES: ReadonlySet<string> = new Set<ThermalState>(['nominal', 'fair', 'serious', 'critical', 'unknown']);
+
+let thermalStateSource: (() => string) | null = null;
+
+/** Register the thermal read, or clear it. `registerThermalStateSource` is the caller. */
+export function setThermalStateSource(next: (() => string) | null): void {
+  thermalStateSource = next;
+}
+
+/** The part of Electron's `powerMonitor` the thermal read needs. */
+export interface ThermalStateReadable {
+  getCurrentThermalState(): string;
+}
+
+/**
+ * Register the thermal read on macOS, the one platform where Electron has it. Elsewhere it
+ * registers nothing, so the tag stays off the event. Called once from `src/main/index.ts`.
+ */
+export function registerThermalStateSource(powerMonitor: ThermalStateReadable, platform: NodeJS.Platform): void {
+  setThermalStateSource(platform === 'darwin' ? () => powerMonitor.getCurrentThermalState() : null);
+}
+
+/** The thermal state as one of its fixed words, or null with no source registered. */
+function readThermalState(): ThermalState | null {
+  if (!thermalStateSource) return null;
+  try {
+    const state = thermalStateSource();
+    // A word Electron adds later reads unknown, so the tag stays a fixed word.
+    return THERMAL_STATES.has(state) ? state as ThermalState : 'unknown';
+  } catch {
+    // report-ok: read inside beforeSend, where a throw drops the event; the tag says unknown instead.
+    return 'unknown';
+  }
+}
+
+/** The tags, read now: eight, and `thermal_state` where it can be read. Never throws. */
 export function runStateTags(now: number = Date.now()): Record<string, string> {
   const focusedNow = readFocusedNow();
+  const thermalState = readThermalState();
   return {
     since_wake: sinceWakeBucket(now),
     cpu_speed_limit: cpuSpeedLimitBucket(),
@@ -148,5 +192,6 @@ export function runStateTags(now: number = Date.now()): Record<string, string> {
     background_for: backgroundForBucket(now, focusedNow),
     focused_for: focusedForBucket(now, focusedNow),
     app_nap_activity: readAppNapActivity(),
+    ...(thermalState !== null ? { thermal_state: thermalState } : {}),
   };
 }

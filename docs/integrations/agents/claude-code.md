@@ -143,10 +143,22 @@ fit that, and DESKTOP-65 reported such a copy 13 s before them. A refresh now ke
 account holds ([Agent accounts](../accounts.md)). An account that had already lost the key still
 stops until the user accepts the screen there.
 
-Kangentic does not answer the screen for the user. The launch report names it
-(`namesStartupScreen`, `startup_screen: bypass_warning`), and the trust prompt the same way
-(`trust_prompt`). Measured with `scripts/probe-claude-startup-screens.js` on 2.1.332 (Windows) and
-by the same cells under bash on 2.1.328 (Linux).
+Kangentic does not answer the screen for the user on a board spawn, where the user picked the
+mode. The launch report names it (`namesStartupScreen`, `startup_screen: bypass_warning`), and the
+trust prompt the same way (`trust_prompt`). Measured with `scripts/probe-claude-startup-screens.js`
+on 2.1.332 (Windows) and by the same cells under bash on 2.1.328 (Linux).
+
+2.1.352 draws the footer in lower case ("enter to confirm · esc to cancel"), so the screen read
+matches in any case. Before that, a case-exact read named neither screen, and the stalled Design
+agent behind Sentry DESKTOP-2J on 0.73.1 reported `other`.
+
+A Design agent is the one spawn whose bypass mode Kangentic picks
+(`DESIGN_AGENT_DEFAULT_PERMISSION`), and nobody watches its terminal for the warning. So a Design
+agent in bypass writes `skipDangerousModePermissionPrompt: true` into its own session `--settings`
+file (`CommandOptions.skipBypassWarning`). The probe's `bypass-flag-skip` cell measured that on
+2.1.352 (Windows): Claude started straight to its input box, with SessionStart and the status line,
+where the same launch without the key stopped at the warning. macOS and Linux are unmeasured for
+this cell. A board spawn still leaves the warning to the user's own settings.
 
 ### Root refuses both bypass flags
 

@@ -68,7 +68,7 @@ import { classifyTaskAcrossOpenProjects, createHostMemoryCensus, createHostMemor
 import { crashNoticeHolder } from './analytics/crash-notice';
 import { initUsageAnalytics, trackUpdateOutcome } from './analytics/usage';
 import { initRunUptimeTracking, checkpointRunUptime, recordRunExit, previousRunLaunchProps, previousRunLastAliveAt, previousRunLogLine, peekPreviousRun, RUN_UPTIME_CHECKPOINT_INTERVAL_MS } from './analytics/run-uptime';
-import { setAppNapActivitySource, setRunStateSource } from './analytics/run-state-tags';
+import { registerThermalStateSource, setAppNapActivitySource, setRunStateSource } from './analytics/run-state-tags';
 import { noteAppBlur, noteAppFocus } from './analytics/focus-clock';
 import { createAppNapActivity, importKoffiForAppNap } from './platform/app-nap-activity';
 import { AppNapHolder, attachToSessionManager } from './platform/app-nap-holder';
@@ -1241,6 +1241,8 @@ const appNapActivity = createAppNapActivity({
   reporter: appNapReporter,
 });
 setAppNapActivitySource(() => appNapActivity.state());
+// macOS: the thermal state, read when an event is sent (Sentry DESKTOP-83).
+registerThermalStateSource(powerMonitor, process.platform);
 let appNapHolder: AppNapHolder | null = null;
 let activateAllProjectsTimer: ReturnType<typeof setTimeout> | null = null;
 let mcpServerHandle: McpHttpServerHandle | null = null;

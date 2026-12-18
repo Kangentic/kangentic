@@ -157,6 +157,13 @@ describe('claudeNamesStartupScreen', () => {
     expect(claudeNamesStartupScreen(launchCaptures.conptyBypassWarningExited)).toBe('bypass_warning');
   });
 
+  // Sentry DESKTOP-2J on 0.73.1: Claude Code 2.1.352 draws the footer in lower case,
+  // and a case-exact read named nothing, so the stalled start reported `other`.
+  it('names the bypass warning Claude Code 2.1.352 draws with its lower-case footer', () => {
+    expect(launchCaptures.conptyBypassWarning2_1_352).toContain('enter\x1b[1Cto\x1b[1Cconfirm');
+    expect(claudeNamesStartupScreen(launchCaptures.conptyBypassWarning2_1_352)).toBe('bypass_warning');
+  });
+
   it('names the trust prompt, which Claude leaves with its own sentence', () => {
     expect(claudeNamesStartupScreen(launchCaptures.bashTrustPromptExited)).toBe('trust_prompt');
   });

@@ -121,6 +121,9 @@ vi.mock('../../src/main/activity-engine/session-telemetry', () => {
   return { SessionTelemetry: MockSessionTelemetry };
 });
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import launchCaptures from '../fixtures/launch-output-captures.json';
 import { SessionManager } from '../../src/main/pty/session-manager';
 import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
@@ -675,6 +678,24 @@ describe('SessionManager agent-absence wiring', () => {
         expect(read).toHaveBeenCalledTimes(1);
       });
 
+      // Sentry DESKTOP-2J on 0.73.1: `launcher=missing` was read after the session's folder,
+      // which holds the launcher, was removed. It is read where the end is decided.
+      it('reads the launcher as it was when the launch was ended, not at the report', async () => {
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-launcher-at-end-'));
+        try {
+          const launcherPath = path.join(folder, 'launch.sh');
+          fs.writeFileSync(launcherPath, '#!/bin/sh\n');
+          const session = seedAbandonable({ launcherPath });
+          manager.kill('session-1');
+          answerListing([{ pid: SHELL_PID, ppid: 1, comm: 'zsh' }]);
+          fs.rmSync(folder, { recursive: true, force: true });
+
+          expect(await exitAfterEnd(session)).toMatchObject({ stage: 'abandoned', launcher: 'present' });
+        } finally {
+          fs.rmSync(folder, { recursive: true, force: true });
+        }
+      });
+
       it('lets go of the read at the exit, so a row that outlives it keeps no copy of the ring', async () => {
         const session = seedAbandonable({ firstOutputAt: Date.now() - 60_000 });
         vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue('$ claude\r\nzsh: command not found: claude\r\n$ ');
@@ -895,6 +916,72 @@ describe('SessionManager agent-absence wiring', () => {
         // No report was claimed and no read of the output began, so none can follow.
         expect(session.launchFailureNoted).not.toBe(true);
         expect(session.launchOutputRead).toBeUndefined();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+    });
+
+    // Sentry DESKTOP-2J on 0.73.1: a Design agent stalled at start reported nothing until a
+    // kill three minutes later, which sent `abandoned (other)` and named no screen.
+    describe('a Design agent stalled before its input box', () => {
+      const SCREEN_LINE = 'Quick safety check: trust this folder?';
+      function seedStalled(printed: string, overrides: Partial<ManagedSession> = {}): ManagedSession {
+        vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(printed);
+        const agentParser = { namesStartupScreen: (output: string) => (output.includes(SCREEN_LINE) ? 'trust_prompt' : null) } as unknown as AgentParser;
+        return seedSession({
+          agentName: 'claude', startPath: 'design_agent', transient: true, designAgentFor: 'task-1',
+          reportsAgentStart: true, firstOutputAt: Date.now(), agentParser, ...overrides,
+        });
+      }
+      function endLaunch(session: ManagedSession): void {
+        (manager as unknown as {
+          noteLaunchEnded(row: ManagedSession, ending: { exitCode: number; signal: number | null; intentional: boolean }): void;
+        }).noteLaunchEnded(session, { exitCode: 0, signal: 1, intentional: true });
+      }
+
+      it.each([
+        { resuming: false, resumed: 'no' },
+        { resuming: true, resumed: 'yes' },
+      ])('sends one start_stalled at error for output that names no screen, resumed $resumed, and nothing at its kill', async ({ resuming, resumed }) => {
+        const session = seedStalled('drawing Acme billing\r\n', { resuming });
+        vi.mocked(trackEvent).mockClear();
+
+        manager.noteDesignAgentStalledAtStart('session-1', false);
+        expect(session.launchFailureNoted).toBe(true);
+        await session.launchOutputRead;
+        // Its kill and a later exit at start, the paths that reported before, send nothing more.
+        manager.kill('session-1');
+        endLaunch(session);
+        manager.noteDesignAgentExitedAtStart('session-1', false);
+        await session.launchOutputRead;
+
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        const [error, tags, , , level] = reportHandledError.mock.calls[0];
+        expect(error.name).toBe('AgentLaunchStartStalledError');
+        expect(tags).toMatchObject({ stage: 'start_stalled', start_path: 'design_agent', resumed, output_class: 'other' });
+        expect(level).toBe('error');
+        expect(JSON.stringify(reportHandledError.mock.calls)).not.toContain('Acme');
+      });
+
+      it('counts a screen its user answers and sends nothing, at the stall or at its kill', async () => {
+        const session = seedStalled(`${SCREEN_LINE}\r\n`);
+        vi.mocked(trackEvent).mockClear();
+
+        manager.noteDesignAgentStalledAtStart('session-1', false);
+        await session.launchOutputRead;
+        manager.kill('session-1');
+        endLaunch(session);
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(vi.mocked(trackEvent).mock.calls.filter((call) => call[0] === 'app_error').map((call) => call[1])).toEqual([
+          expect.objectContaining({ source: 'agent_launch', reason: 'start_stalled_on_user_screen', agent: 'claude', startup_screen: 'trust_prompt' }),
+        ]);
+      });
+
+      it('reports nothing during a quit', () => {
+        const session = seedStalled('drawing\r\n');
+        shutdown.active = true;
+        manager.noteDesignAgentStalledAtStart('session-1', false);
+        expect(session.launchFailureNoted).not.toBe(true);
         expect(reportHandledError).not.toHaveBeenCalled();
       });
     });

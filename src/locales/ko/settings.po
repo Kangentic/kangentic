@@ -4514,8 +4514,8 @@ msgstr "Kangentic 브라우저의 쿠키, localStorage, IndexedDB, 서비스 워
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "With an error on a Mac, whether App Nap was held off"
-msgstr "Mac에서 오류 발생 시 App Nap 방지 여부"
+msgid "With an error on a Mac, whether App Nap was held off and how hot the computer ran"
+msgstr "Mac에서 오류 발생 시 App Nap 방지 여부 및 컴퓨터 발열 정도"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

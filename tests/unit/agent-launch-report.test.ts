@@ -3017,6 +3017,27 @@ describe('the session id capture reports', () => {
     });
   });
 
+  // Sentry DESKTOP-3A on 0.73.1: an OpenCode with no id could not say which major's plugin it was
+  // given, so an OpenCode 2 run on OpenCode 1's wiring read the same as a plugin that failed.
+  describe('a late capture says which major\'s activity plugin the spawn wired', () => {
+    it.each(['1', '2', 'none'] as const)('sends plugin_major %s', async (pluginMajor) => {
+      await settle({ agentName: 'opencode', pluginMajor }, late);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ plugin_major: pluginMajor });
+    });
+
+    it('sends other, never the raw value, for a stamp that is none of the words', async () => {
+      const bogus = '/home/dev/plugin.mjs' as unknown as '1';
+      await settle({ agentName: 'opencode', pluginMajor: bogus }, late);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ plugin_major: 'other' });
+      expect(JSON.stringify(reportHandledError.mock.calls[0][1])).not.toContain('plugin.mjs');
+    });
+
+    it('sends no plugin_major for an agent that does not say', async () => {
+      await settle({ agentName: 'codex' }, late);
+      expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('plugin_major');
+    });
+  });
+
   // Sentry DESKTOP-4C: a Codex terminal started with no prompt. Its first prompt
   // came minutes in, the id right behind it, and the report counted that late
   // against the spawn. An agent may have no conversation until someone types.
@@ -5134,6 +5155,48 @@ describe('the session id capture reports', () => {
         } finally {
           warn.mockRestore();
         }
+      });
+
+      // Sentry DESKTOP-4C on 0.73.1: Codex confirmed it trusts Kangentic's hooks, so the
+      // review that held the id listed the user's own hooks, which the user answered.
+      describe('a hooks review', () => {
+        const hooksReviewScreen = '\x1b[?1049h\x1b[2;3HHooks need review\x1b[3;3H2 hooks are new or changed.\x1b[4;3HHooks can run outside the sandbox after you trust them.\x1b[5;3H› 1. Review hooks\x1b[6;3H  2. Trust all and continue';
+        const countedBehindScreen = (): unknown[][] => vi.mocked(trackEvent).mock.calls.filter(
+          ([name, properties]) => name === 'app_error' && (properties as Record<string, unknown>).reason === 'id_behind_user_screen',
+        );
+
+        it('is counted once per agent and screen, and sends nothing, when Codex confirmed Kangentic\'s hooks', async () => {
+          vi.mocked(trackEvent).mockClear();
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+          try {
+            for (const id of ['session-hooks-1-long-id', 'session-hooks-2-long-id']) {
+              const confirmed = session({ resuming: false, ...codexSession, id, hookTrust: 'confirmed' });
+              noteSessionIdCaptureWindowPassed(confirmed, null, null, null, { readOutput: async () => hooksReviewScreen });
+              reportSessionIdCaptureOutcome(confirmed.id, lateByHook, 'running');
+              await flushReportChain();
+            }
+            expect(reportHandledError).not.toHaveBeenCalled();
+            expect(warn).toHaveBeenCalledWith(expect.stringMatching(/waited on a hooks_review screen/));
+            expect(countedBehindScreen()).toEqual([['app_error', {
+              source: 'agent_session_id',
+              message: 'An agent session id waited behind a startup screen its user answers',
+              reason: 'id_behind_user_screen',
+              agent: 'codex',
+              startup_screen: 'hooks_review',
+              platform: process.platform,
+            }]]);
+          } finally {
+            warn.mockRestore();
+          }
+        });
+
+        it('still sends when Codex did not confirm Kangentic\'s hooks, since our own trust did not take', async () => {
+          vi.mocked(trackEvent).mockClear();
+          await settle({ ...codexSession, hookTrust: 'not_confirmed' }, lateByHook, null, { readOutput: async () => hooksReviewScreen });
+          expect(reportHandledError).toHaveBeenCalledTimes(1);
+          expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'startup_screen', startup_screen: 'hooks_review' });
+          expect(countedBehindScreen()).toEqual([]);
+        });
       });
 
       it('still sends a Claude trust prompt, which Kangentic\'s own trust write exists to stop', async () => {

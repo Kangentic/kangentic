@@ -4514,8 +4514,8 @@ msgstr "Kangentic tarayıcısının çerezlerini, localStorage, IndexedDB, servi
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "With an error on a Mac, whether App Nap was held off"
-msgstr "Mac'te bir hatayla birlikte, App Nap'in engellenip engellenmediği"
+msgid "With an error on a Mac, whether App Nap was held off and how hot the computer ran"
+msgstr "Mac'te bir hatayla birlikte, App Nap'in engellenip engellenmediği ve bilgisayarın ne kadar ısındığı"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

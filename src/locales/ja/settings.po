@@ -4514,8 +4514,8 @@ msgstr "Kangentic ブラウザーの Cookie、localStorage、IndexedDB、Service
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "With an error on a Mac, whether App Nap was held off"
-msgstr "Mac でのエラー発生時、App Nap が抑止されていたかどうか"
+msgid "With an error on a Mac, whether App Nap was held off and how hot the computer ran"
+msgstr "Mac でのエラー発生時、App Nap が抑止されていたかどうかと、コンピューターの発熱状況"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

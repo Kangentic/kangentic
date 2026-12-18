@@ -71,7 +71,7 @@ export function openCodeKangenticMcpEntry(server: KangenticMcpServer): Record<st
 type ActivityPluginOptions = Pick<OpenCodeCommandOptions, 'eventsOutputPath' | 'executionTarget' | 'cliTarget' | 'cliVersion'>;
 
 /** Whether a spawn runs the activity plugin at all: any but a remote server's, with an events pipeline. */
-function runsActivityPlugin(options: Pick<ActivityPluginOptions, 'eventsOutputPath' | 'executionTarget'>): boolean {
+export function runsActivityPlugin(options: Pick<ActivityPluginOptions, 'eventsOutputPath' | 'executionTarget'>): boolean {
   return Boolean(options.eventsOutputPath) && !options.executionTarget;
 }
 

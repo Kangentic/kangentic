@@ -153,7 +153,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/agent/adapters/opencode/distro-sessions.ts': 4,
   'src/main/agent/adapters/opencode/export-reader.ts': 1,
   'src/main/agent/adapters/opencode/hook-manager.ts': 7,
-  'src/main/agent/adapters/opencode/opencode-adapter.ts': 8,
+  'src/main/agent/adapters/opencode/opencode-adapter.ts': 7,
   'src/main/agent/adapters/opencode/project-relocation.ts': 3,
   'src/main/agent/adapters/opencode/remote-client-v2.ts': 6,
   'src/main/agent/adapters/opencode/remote-client.ts': 4,

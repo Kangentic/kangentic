@@ -4514,8 +4514,8 @@ msgstr "Löscht Cookies, localStorage, IndexedDB, Service Worker und HTTP-/Auth-
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "With an error on a Mac, whether App Nap was held off"
-msgstr "Bei einem Fehler auf einem Mac, ob App Nap unterdrückt wurde"
+msgid "With an error on a Mac, whether App Nap was held off and how hot the computer ran"
+msgstr "Bei einem Fehler auf einem Mac, ob App Nap unterdrückt wurde und wie heiß der Computer lief"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -37,7 +37,9 @@ import type {
   StoredCliTarget,
   SessionIdCreation,
   AgentStartupScreen,
+  StartupScreenFacts,
   SpawnFolderTrust,
+  SpawnPluginMajor,
   SpawnHookTrust,
 } from '../../shared/types';
 import type { UserSetupMatch } from '../../shared/error-reporting/user-configuration-error';
@@ -360,6 +362,14 @@ export interface CommandOptions {
    * Droid hold it with a hook; any other adapter ignores it.
    */
   editFolders?: readonly string[];
+  /**
+   * Start with no warning screen for a bypass permission mode the agent was given. Set only for
+   * a Design agent, whose permission Kangentic picks for it (`DESIGN_AGENT_DEFAULT_PERMISSION`),
+   * and only while that mode is bypass. A start stopped at that screen runs no hook and never
+   * reaches the input box (Sentry DESKTOP-2J). Claude writes it into its session settings; any
+   * other adapter ignores it.
+   */
+  skipBypassWarning?: boolean;
   /**
    * Present only when this project's execution mode for this agent is
    * 'remote' (resolved by the spawn chokepoint from `agent.executionServers`
@@ -1036,6 +1046,17 @@ export interface AgentAdapter {
    * Default (if not implemented): no value, and no report tag.
    */
   takeSpawnFolderTrust?(sessionId: string): SpawnFolderTrust | null;
+
+  /**
+   * Optional: which major's activity plugin the command `buildCommand` built for this session
+   * (`SpawnCommandOptions.ptySessionId`) wired, for an agent whose majors take different plugins
+   * (OpenCode), so a late or missing id can say whether one major ran another's plugin (Sentry
+   * DESKTOP-3A). `performSpawn` takes it once onto the session row, and the adapter forgets it
+   * there or at `removeHooks`.
+   *
+   * Default (if not implemented): no value, and no report tag.
+   */
+  takeSpawnPluginMajor?(sessionId: string): SpawnPluginMajor | null;
 
   /**
    * Detect whether the agent has produced its first meaningful output.
@@ -1820,9 +1841,11 @@ export interface AgentAdapter {
    * and that Kangentic does not try to stop. A session id captured late behind it
    * is the user's wait, not a missed capture, so its report is not sent (Sentry
    * DESKTOP-4C). A screen Kangentic writes config to prevent (a folder trust
-   * prompt) answers false: seeing it means that write failed.
+   * prompt) answers false: seeing it means that write failed. `facts` says what the
+   * spawn knew, such as whether the CLI confirmed it trusts Kangentic's own hooks,
+   * which tells a screen Kangentic's write should have stopped from one it could not.
    */
-  startupScreenWaitsOnUser?(screen: AgentStartupScreen): boolean;
+  startupScreenWaitsOnUser?(screen: AgentStartupScreen, facts: StartupScreenFacts): boolean;
 
   /**
    * Optional: why Kangentic's own keys must wait, read from the screen the
