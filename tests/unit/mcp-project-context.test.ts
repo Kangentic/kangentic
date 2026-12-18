@@ -172,6 +172,15 @@ vi.mock('../../src/main/artifacts/artifact-domain-report', () => ({
 const endDesignAgentForSpy = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('../../src/main/artifacts/design-agent', () => ({ endDesignAgentFor: endDesignAgentForSpy }));
 
+// The agent state and the edit note delivery are tested where they live
+// (task-edit-note-delivery.test.ts); here only that the context delegates to them (#1501).
+const taskAgentStateSpy = vi.hoisted(() => vi.fn());
+const deliverTaskEditNoteSpy = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/held-messages/task-edit-note-delivery', () => ({
+  taskAgentState: taskAgentStateSpy,
+  deliverTaskEditNote: deliverTaskEditNoteSpy,
+}));
+
 // RequestResolver is imported by mcp-project-context and called with `new`.
 // Track constructor calls via a hoisted spy variable that the test body can
 // inspect after each call.
@@ -2064,5 +2073,37 @@ describe('buildCommandContextForProject - onTaskDeleted worktree teardown orderi
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(prepareWorktreeForRemoval).not.toHaveBeenCalled();
     expect(WorktreeManager).not.toHaveBeenCalled();
+  });
+});
+
+// Both fields are optional on CommandContext, so dropping either type-checks and the
+// task reads and the edit note silently go quiet (#1501).
+describe('buildCommandContextForProject - task agent state and edit note', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('readTaskAgentState reads through taskAgentState with the IPC context, the project, the task and the role', () => {
+    taskAgentStateSpy.mockReturnValue('suspended');
+    const ipcContext = makeIpcContext(makeProject({ id: DEFAULT_ID }));
+    const context = buildCommandContextForProject(ipcContext, DEFAULT_ID)!;
+    const task = { id: 'task-1' } as never;
+
+    const state = context.readTaskAgentState!(task, 'todo');
+
+    expect(taskAgentStateSpy).toHaveBeenCalledWith(ipcContext, DEFAULT_ID, task, 'todo');
+    expect(state).toBe('suspended');
+  });
+
+  it('notifyTaskAgentOfEdit delivers through deliverTaskEditNote and returns the routed state', () => {
+    deliverTaskEditNoteSpy.mockReturnValue('running');
+    const ipcContext = makeIpcContext(makeProject({ id: DEFAULT_ID }));
+    const context = buildCommandContextForProject(ipcContext, DEFAULT_ID)!;
+    const task = { id: 'task-1' } as never;
+
+    const state = context.notifyTaskAgentOfEdit!(task, 'Re-read your task.');
+
+    expect(deliverTaskEditNoteSpy).toHaveBeenCalledWith(ipcContext, DEFAULT_ID, task, 'Re-read your task.');
+    expect(state).toBe('running');
   });
 });

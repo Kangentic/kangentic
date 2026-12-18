@@ -69,6 +69,22 @@ describe('the tools the running-work guard reads', () => {
     expect(params).not.toHaveProperty('callerTaskId');
   });
 
+  // The context is how an edit to a task's description reaches the task's own agent (#1501):
+  // without callerKind the handler reads the call as a person's and sends no note.
+  it('kangentic_update_task marks the call as an agent\'s, with its task and session, on the context', async () => {
+    const { handlers } = registeredTools('task-caller', 'session-caller');
+
+    await handlers.get('kangentic_update_task')!({ taskId: '42', appendDescription: 'More.' });
+
+    const { params, context } = lastHandlerCall();
+    expect(mockCallHandler).toHaveBeenCalledWith('update_task', expect.anything(), expect.anything(), expect.anything());
+    expect(context).toMatchObject({ callerKind: 'agent', callerTaskId: 'task-caller', callerSessionId: 'session-caller' });
+    expect(params).toMatchObject({ taskId: '42', appendDescription: 'More.' });
+    expect(params).not.toHaveProperty('callerKind');
+    expect(params).not.toHaveProperty('callerTaskId');
+    expect(params).not.toHaveProperty('callerSessionId');
+  });
+
   it.each(['kangentic_delete_task', 'kangentic_move_task', 'kangentic_run_automation'])('%s marks a caller with no task as an agent too', (toolName) => {
     const { handlers } = registeredTools(null, null);
 

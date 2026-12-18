@@ -138,7 +138,8 @@ caller not to send a note of its own, for example "The task is in Design with it
 that agent gets a note about this change when its turn ends. Do not send it one yourself." The task's
 own agent editing its own task sends nothing, and neither does a title, label or setting change. Only
 an agent's MCP call sends a note: an edit from the phone or the desktop edit dialog is the owner's
-own, and the owner can tell the agent.
+own, and the owner can tell the agent. Removing an attachment (`kangentic_remove_task_attachment`)
+sends no note either, since it gives the agent nothing new to read.
 
 `agent`, `model`, and `effort` get the same call-time validation as their `create_task`
 counterparts (see [Call-time override validation](#kangentic_create_task)). Only the fields present

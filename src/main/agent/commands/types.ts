@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { BoardPromptChange, BoardPromptChangeResult, BoardPromptFiles } from '../../../shared/board/board-prompts';
-import type { AutomationRunAgainResult, BoardProfile, GitTaskChangesResult, SessionSummary, Task, TaskMoveInput, TaskReport, Swimlane } from '../../../shared/types';
+import type { AutomationRunAgainResult, BoardProfile, GitTaskChangesResult, SessionSummary, Task, TaskMoveInput, TaskReport, Swimlane, SwimlaneRole } from '../../../shared/types';
 import type { RunGroupOf } from '../../../shared/sessions/column-run-order';
 import type { ApprovalTask, OwnerApproval } from '../../running-work-approval/owner-approval';
 import type { PRResolveOptions } from '../../pr/shared/pr-connector';
@@ -141,10 +141,11 @@ export interface CommandContext {
   /**
    * Whether the task has an agent, read from the live registry first and its
    * session records after (`task-edit-note-delivery.ts`). The task reads print
-   * it beside the column. Optional because test suites hand-build a context;
-   * absent prints nothing.
+   * it beside the column. `role` is the role of the task's column, which the
+   * reads already hold, so a list reads no column per task. Optional because
+   * test suites hand-build a context; absent prints nothing.
    */
-  readTaskAgentState?: (task: Task) => TaskAgentState;
+  readTaskAgentState?: (task: Task, role: SwimlaneRole | null) => TaskAgentState;
   /**
    * Another session changed this task's description or attachments (#1501):
    * tell the task's agent. A running agent gets `note` once its turn ends, one

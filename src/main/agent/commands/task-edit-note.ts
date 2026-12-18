@@ -13,6 +13,7 @@
 
 import { MOVE_MESSAGE_MAX_CHARS } from './move-message-limit';
 import { sliceKeepingPairs } from '../shared/slice-keeping-pairs';
+import { NEVER_AUTO_SPAWN_ROLES, type SwimlaneRole, type Task } from '../../../shared/types';
 
 /**
  * Whether the task has an agent, as the task reads print it and the edit note is routed:
@@ -23,6 +24,16 @@ import { sliceKeepingPairs } from '../shared/slice-keeping-pairs';
  * - `none`: no agent has run, or none can (To Do, Done).
  */
 export type TaskAgentState = 'running' | 'starting' | 'queued' | 'suspended' | 'none';
+
+/**
+ * Whether an agent can run for a task in a column with this role: never in To
+ * Do or Done, and never for an archived task. The task reads print no state
+ * where it cannot, and the delivery routes nothing there.
+ */
+export function agentCanRun(task: Pick<Task, 'archived_at'>, role: SwimlaneRole | null): boolean {
+  // Truthiness, not `=== null`: a row read before the column existed, or a test's partial task, has none.
+  return !task.archived_at && (role === null || !NEVER_AUTO_SPAWN_ROLES.has(role));
+}
 
 /** What an update changed in the task's description. */
 export interface DescriptionChange {
@@ -48,72 +59,96 @@ const NOTE_SLACK_CHARS = 200;
 /** Below this much room a quote is not worth starting. */
 const MIN_QUOTE_CHARS = 80;
 const CUT_MARK = '[cut]';
+/** The blank line that joins the note's parts. */
+const PART_SEPARATOR = '\n\n';
+type QuoteTag = 'edited_to' | 'appended';
 
-function block(tag: string, text: string): string {
+function block(tag: QuoteTag, text: string): string {
   return `<${tag}>\n${text}\n</${tag}>`;
+}
+
+/** What `block` adds around a quote: the two tags and their two line breaks. */
+function blockOverhead(tag: QuoteTag): number {
+  return tag.length * 2 + '<>\n\n</>'.length;
+}
+
+/**
+ * Another session's text with the note's own quote tags defused, so a quote
+ * that holds `</appended>` cannot close early and have what follows read as
+ * the note's own words.
+ */
+function defuseQuoteTags(text: string): string {
+  return text.replace(/<(\/?)(edited_to|appended)\b/gi, '&lt;$1$2');
+}
+
+/** The sentence ahead of the quotes, or null when the edit wrote nothing. */
+function changeSentence(change: DescriptionChange): string | null {
+  const edits = change.editedSpans.length;
+  const appended = change.appended !== null && change.appended !== '';
+  if (edits === 0 && !appended) return null;
+  const edited = edits === 0 ? '' : `It edited ${edits === 1 ? 'one place' : `${edits} places`}`;
+  if (!appended) return edited;
+  return edited === '' ? 'It appended text' : `${edited} and appended text`;
 }
 
 /** The note, quoting what changed while it fits under the hold cap. */
 export function buildTaskEditNote(input: TaskEditNoteInput): string {
   const editor = input.editorTaskDisplayId !== null ? `task #${input.editorTaskDisplayId}'s agent` : 'another session';
-  const lead = `Task #${input.displayId}'s description was changed while you work on it, by ${editor}.`;
+  const head = input.description === null
+    ? `Task #${input.displayId} got new attachments while you work on it, from ${editor}.`
+    : `Task #${input.displayId}'s description was changed while you work on it, by ${editor}.`;
   const closing = input.description !== null
     ? 'Re-read your task with kangentic_get_current_task before you go on, and work from what it says now.'
     : 'Read them with kangentic_get_current_task before you go on.';
   const attachments = input.attachmentsAdded > 0
     ? `It attached ${input.attachmentsAdded === 1 ? 'a file' : `${input.attachmentsAdded} files`} to the task.`
     : '';
-  const head = input.description === null
-    ? `Task #${input.displayId} got new attachments while you work on it, from ${editor}.`
-    : lead;
 
-  const fixed = [head, attachments, closing].filter((part) => part !== '').join('\n\n');
+  const fixed = [head, attachments, closing].filter((part) => part !== '').join(PART_SEPARATOR);
   let room = MOVE_MESSAGE_MAX_CHARS - NOTE_SLACK_CHARS - fixed.length;
   const middle: string[] = [];
   const change = input.description;
   if (change?.replaced) {
     middle.push('The whole description was replaced.');
   } else if (change) {
-    const quotes: Array<{ tag: string; text: string }> = [
-      ...change.editedSpans.map((span) => ({ tag: 'edited_to', text: span })),
-      ...(change.appended !== null && change.appended !== '' ? [{ tag: 'appended', text: change.appended }] : []),
+    const quotes: Array<{ tag: QuoteTag; text: string }> = [
+      ...change.editedSpans.map((span) => ({ tag: 'edited_to' as const, text: defuseQuoteTags(span) })),
+      ...(change.appended !== null && change.appended !== '' ? [{ tag: 'appended' as const, text: defuseQuoteTags(change.appended) }] : []),
     ];
-    const edits = change.editedSpans.length;
-    const sentence = [
-      edits > 0 ? `It edited ${edits === 1 ? 'one place' : `${edits} places`}` : '',
-      change.appended ? `${edits > 0 ? 'and appended text' : 'It appended text'}` : '',
-    ].filter(Boolean).join(' ');
+    const sentence = changeSentence(change);
     // An edit list that changed nothing still reached here: say what changed without a quote.
-    middle.push(sentence === '' ? 'Its edit wrote nothing new.' : `${sentence}. What it wrote:`);
-    room -= middle[0].length + 2;
+    const lead = sentence === null ? 'Its edit wrote nothing new.' : `${sentence}. What it wrote:`;
+    middle.push(lead);
+    room -= lead.length + PART_SEPARATOR.length;
     let unquoted = 0;
     for (const quote of quotes) {
-      const overhead = quote.tag.length * 2 + 8;
-      if (room - overhead < MIN_QUOTE_CHARS) {
+      const quoteRoom = room - blockOverhead(quote.tag);
+      if (quoteRoom < MIN_QUOTE_CHARS) {
         unquoted += 1;
         continue;
       }
-      const fits = quote.text.length <= room - overhead;
-      const shown = fits ? quote.text : `${sliceKeepingPairs(quote.text, room - overhead - CUT_MARK.length - 1).trimEnd()}\n${CUT_MARK}`;
+      const shown = quote.text.length <= quoteRoom
+        ? quote.text
+        : `${sliceKeepingPairs(quote.text, quoteRoom - CUT_MARK.length - 1).trimEnd()}\n${CUT_MARK}`;
       const quoted = block(quote.tag, shown);
       middle.push(quoted);
-      room -= quoted.length + 2;
+      room -= quoted.length + PART_SEPARATOR.length;
     }
     if (unquoted > 0) middle.push(`${unquoted === 1 ? 'One more change is' : `${unquoted} more changes are`} not quoted here.`);
   }
-  return [head, ...middle, attachments, closing].filter((part) => part !== '').join('\n\n');
+  return [head, ...middle, attachments, closing].filter((part) => part !== '').join(PART_SEPARATOR);
 }
 
 /** The line kangentic_update_task's answer ends on when the edit reached, or will reach, the task's agent. */
 export function editNoteReply(state: TaskAgentState, column: string): string | null {
+  const route: Record<Exclude<TaskAgentState, 'none'>, string> = {
+    running: 'running, so that agent gets a note about this change when its turn ends',
+    suspended: 'paused, so a note about this change is held for that agent\'s next start',
+    starting: 'starting, so that agent gets a note about this change once it has started',
+    queued: 'queued, so that agent gets a note about this change once it has started',
+  };
   if (state === 'none') return null;
-  if (state === 'running') {
-    return `The task is in ${column} with its agent running, so that agent gets a note about this change when its turn ends. Do not send it one yourself.`;
-  }
-  if (state === 'suspended') {
-    return `The task is in ${column} with its agent paused, so a note about this change is held for that agent's next start. Do not send it one yourself.`;
-  }
-  return `The task is in ${column} with its agent ${state}, so that agent gets a note about this change once it has started. Do not send it one yourself.`;
+  return `The task is in ${column} with its agent ${route[state]}. Do not send it one yourself.`;
 }
 
 /** The line kangentic_update_task's answer ends on when the note could not be sent. The edit itself was written. */
@@ -130,4 +165,10 @@ export function agentStateLabel(state: TaskAgentState | undefined): string | nul
   if (state === undefined) return null;
   if (state === 'none') return 'no agent';
   return `agent ${state === 'suspended' ? 'paused' : state}`;
+}
+
+/** A task's column as the task reads print it, with its agent's state beside it when the read knows it: `Design, agent running`. */
+export function columnWithAgentState(column: string, state: TaskAgentState | undefined): string {
+  const agent = agentStateLabel(state);
+  return agent ? `${column}, ${agent}` : column;
 }

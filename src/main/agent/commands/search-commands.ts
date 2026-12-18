@@ -3,7 +3,7 @@ import { TaskRepository } from '../../db/repositories/task-repository';
 import { BacklogRepository } from '../../db/repositories/backlog-repository';
 import { listActiveSwimlanes } from './column-resolver';
 import { priorityName, priorityScaleOf } from './label-and-priority';
-import { NEVER_AUTO_SPAWN_ROLES, type Task, type BacklogTask, type ValueLocation } from '../../../shared/types';
+import type { Task, BacklogTask, ValueLocation } from '../../../shared/types';
 import { parseTicketQuery, matchesTicketPrefix } from '../../../shared/board/ticket-query';
 import { isPullRequestLink } from '../../../shared/issue-links/issue-reference';
 import { issueLinkServers } from '../../issue-links/issue-link-servers';
@@ -12,7 +12,7 @@ import { taskKnowledgeFor } from './task-knowledge-lines';
 import { formatArtifactLines } from './artifact-params';
 import { sliceKeepingPairs } from '../shared/slice-keeping-pairs';
 import { agentPathsOf, type AgentPaths } from '../../remote/host-paths';
-import { agentStateLabel, type TaskAgentState } from './task-edit-note';
+import { agentCanRun, columnWithAgentState, type TaskAgentState } from './task-edit-note';
 
 /** What follows a path in a message when it is not on this computer. Nothing for a local project, whose message never changes. */
 function hostNote(paths: AgentPaths): string {
@@ -36,8 +36,7 @@ function worktreeFields(task: Task, paths: AgentPaths): { worktreePath: string |
  * task's own agent, does not.
  */
 function taskLine(task: Task, column: string, paths: AgentPaths, agentState?: TaskAgentState): string {
-  const agent = agentStateLabel(agentState);
-  const parts = [`"${task.title}" [${agent ? `${column}, ${agent}` : column}]`];
+  const parts = [`"${task.title}" [${columnWithAgentState(column, agentState)}]`];
   if (task.branch_name) parts.push(`branch: ${task.branch_name}`);
   if (task.base_branch) parts.push(`base: ${task.base_branch}`);
   if (task.worktree_path) parts.push(`worktree: ${paths.toAgent(task.worktree_path)}${hostNote(paths)}`);
@@ -338,8 +337,7 @@ export const handleFindTask: CommandHandler = async (
     const lines = taskMatches.map((task) => {
       const column = task.archived_at !== null ? 'Done' : (swimlaneMap.get(task.swimlane_id) ?? 'Unknown');
       const role = swimlaneRoleById.get(task.swimlane_id) ?? null;
-      const agentRunsHere = task.archived_at === null && (role === null || !NEVER_AUTO_SPAWN_ROLES.has(role));
-      const agentState = agentRunsHere ? context.readTaskAgentState?.(task) : undefined;
+      const agentState = agentCanRun(task, role) ? context.readTaskAgentState?.(task, role) : undefined;
       return [taskLine(task, column, paths, agentState), ...taskDescriptionLines(task, descriptionChars), ...taskIssueLines(task), ...taskArtifactLines(task), ...(knowledge.linesByTask.get(task.id) ?? [])].join('\n');
     });
     sections.push(lines.join('\n'));

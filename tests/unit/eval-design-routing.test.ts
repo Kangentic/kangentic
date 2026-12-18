@@ -243,7 +243,7 @@ describe('reading a CLI\'s JSON stream', () => {
     const filled = withAppRefusal(worded, shipped);
     expect(filled.roles.unset).toEqual({ sendDesignRefusal: 'Own words.' });
     // The refusals a wording cannot change, and the update's line, come from the app.
-    expect(filled.roles.outside?.sendDesignRefusal).toBe(designRoles.DESIGN_SEND_REFUSALS.notYourTask('{{task}}' as unknown as number));
+    expect(filled.roles.outside?.sendDesignRefusal).toBe(designRoles.DESIGN_SEND_REFUSALS.notYourTask('{{task}}'));
     expect(filled.roles.task_agent?.otherTaskSendRefusal).toBe(shipped.roles.task_agent.otherTaskSendRefusal);
     expect(withAppRefusal(filled, shipped)).toBe(filled);
     expect(() => repliesFor(scenarioFor, { name: 'bare', roles: {} }, () => '/work/v1')).toThrow('roles.unset.sendDesignRefusal');

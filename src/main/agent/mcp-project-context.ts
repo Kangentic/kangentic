@@ -239,7 +239,7 @@ export function buildCommandContextForProject(
     },
 
     // Whether the task has an agent, beside its column in the task reads (#1501).
-    readTaskAgentState: (task) => taskAgentState(ipcContext, projectId, task),
+    readTaskAgentState: (task, role) => taskAgentState(ipcContext, projectId, task, role),
 
     // Another agent changed this task's description or attachments (#1501): its
     // own agent hears about it after its turn, or at its next start.

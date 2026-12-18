@@ -165,10 +165,11 @@ export function registerSteeringTools(
     // Ahead of To Do and Done: a sender outside the task never sends here, wherever the task is.
     const outsideTask = task.id !== callerTaskId;
     if (outsideTask && !input.forEvaluation) return errorResult(DESIGN_SEND_REFUSALS.notYourTask(task.display_id));
+    const liftedForEvaluation = outsideTask && input.forEvaluation;
     const refusal = designAgent.refusal(project.projectId, task.id);
     if (refusal) return errorResult(refusal);
     // Counted when a design run is measured: a session outside the task briefed its Design agent.
-    if (outsideTask) {
+    if (liftedForEvaluation) {
       console.log(`[DESIGN-AGENT] outside send for evaluation (task #${task.display_id}, session ${(callerSessionId ?? 'none').slice(0, 8)})`);
     }
 
