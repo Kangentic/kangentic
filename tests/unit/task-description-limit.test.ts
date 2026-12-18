@@ -13,9 +13,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ZodType } from 'zod/v4';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
+import { OpenCodeDetector } from '../../src/main/agent/adapters/opencode';
 import { registerTaskTools } from '../../src/main/agent/mcp-http/task-tools';
 import { registerWorkflowTools } from '../../src/main/agent/mcp-http/workflow-tools';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
@@ -73,6 +74,8 @@ const hostPlatform = process.platform;
 // Windows command the limits are about. The folders are as long as a real
 // Windows worktree's and session's, which a temp folder on Linux is not.
 beforeEach(() => {
+  // A spawn refuses an OpenCode whose version cannot be read, and CI has none installed.
+  vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
   Object.defineProperty(process, 'platform', { value: 'win32' });
   workingFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-description-limit-cwd-at-the-length-of-a-windows-worktree-path-'));
   sessionFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-description-limit-session-at-the-length-of-a-windows-session-path-'));

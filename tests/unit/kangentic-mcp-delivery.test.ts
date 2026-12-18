@@ -23,6 +23,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { agentRegistry } from '../../src/main/agent/agent-registry';
+import { OpenCodeDetector } from '../../src/main/agent/adapters/opencode';
 import type { AgentAdapter, SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 
 // A computer with node, which Goose's, Droid's, Kimi's and Antigravity's relay runs on. Without it Droid, Kimi and
@@ -40,6 +41,8 @@ let workingFolder: string;
 let sessionFolder: string;
 
 beforeEach(() => {
+  // A spawn refuses an OpenCode whose version cannot be read, and CI has none installed.
+  vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
   workingFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-mcp-delivery-cwd-'));
   sessionFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-mcp-delivery-session-'));
 });

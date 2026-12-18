@@ -19,8 +19,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
+import { OpenCodeDetector } from '../../src/main/agent/adapters/opencode';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import { textLeftToType } from '../../src/main/transition-engine/resume-prompt-delivery';
 
@@ -50,6 +51,8 @@ let workingFolder: string;
 let sessionFolder: string;
 
 beforeEach(() => {
+  // A spawn refuses an OpenCode whose version cannot be read, and CI has none installed.
+  vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
   workingFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-resume-prompt-cwd-'));
   sessionFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-resume-prompt-session-'));
 });
