@@ -26,7 +26,11 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { HeaderActionButton } from '../../components/HeaderActionButton';
 import { Tooltip } from '../../components/Tooltip';
 import { TaskWorkflowPanel } from '../../components/workflows/TaskWorkflowPanel';
-import { ArtifactsView } from '../../components/artifacts/view/ArtifactsView';
+import { ArtifactsView, type ArtifactsViewMotion } from '../../components/artifacts/view/ArtifactsView';
+import { useDrawerMayHoldTaskSession } from '../../components/artifacts/view/ArtifactAgentDrawer';
+
+/** Ends a slide of the Artifacts view whose `animationend` never fired: well past its 180ms. */
+const ARTIFACTS_MOTION_FALLBACK_MS = 400;
 import { ArtifactsHeaderButton } from '../../components/dialogs/task-detail/ArtifactsHeaderButton';
 import { openTaskPopOut } from '../../components/dialogs/task-detail/open-task-pop-out';
 import { PopOutButton } from '../../pop-out/PopOutButton';
@@ -336,6 +340,16 @@ export function TaskDetailWindow({
   // outside To Do no edit either.
   const formCoversArtifacts = formOverArtifacts && (isEditing || isInTodo);
   const artifactsShown = artifactsOpen && !formCoversArtifacts && artifactsProjectId !== null;
+  // The person's slide of the view, in or away (#1489 F1). Null for every other open and close.
+  const [artifactsMotion, setArtifactsMotion] = useState<ArtifactsViewMotion | null>(null);
+  // The terminal stays mounted under the view, so it is ready the moment the view slides away:
+  // a remount waits on main's 150-400ms scrollback replay, and a terminal mount measured
+  // 238-267ms (terminal-arrival-focus.md), both longer than the 180ms slide. It comes down only
+  // when the view's own drawer can hold the same session, since one session has one xterm.
+  const drawerMayHoldTaskSession = useDrawerMayHoldTaskSession(artifactsProjectId, task.id);
+  const terminalDownUnderView = artifactsShown && drawerMayHoldTaskSession;
+  const focusTerminalAfterViewRef = useRef(false);
+  const bodySlotRef = useRef<HTMLDivElement>(null);
   const handleCloseBrowser = useCallback(() => {
     void closeBrowserForTask(task.id, browserProjectId);
   }, [task.id, browserProjectId]);
@@ -737,21 +751,62 @@ export function TaskDetailWindow({
   // The Artifacts view (#1370) covers the window body rather than sharing the
   // split, so opening it puts every other view away. A showing Browser pane is
   // HELD through the toggle, never discarded, so its page and any drive survive.
-  const handleToggleArtifacts = useCallback(() => changeLayout(() => {
-    // Open, but under the form: the button shows it.
-    if (formCoversArtifacts) {
-      setFormOverArtifacts(false);
-      if (artifactsOpen) return;
+  // A person's toggle slides the view (#1489 F1): away over 180ms to show the
+  // agent, and up again on the way in. Only this handler sets the motion, so a
+  // restore, a project switch and an agent's first save show the view flat.
+  const handleToggleArtifacts = useCallback(() => {
+    // A press while the view slides away keeps it.
+    if (artifactsMotion === 'exit') {
+      setArtifactsMotion(null);
+      return;
     }
-    if (!artifactsOpen) {
-      if (browserOpen) toggleBrowserOpen(task.id);
-      if (changesOpen) toggleChangesOpen(task.id);
-      if (descriptionPeekOpen) setDescriptionPeekOpen(false);
-      if (shellOpen) setShellOpen(task.id, false);
-      setWorkflowPanelOpen(false);
+    if (artifactsShown && artifactsOpen) {
+      setArtifactsMotion('exit');
+      return;
     }
-    toggleArtifactsOpen(task.id);
-  }), [formCoversArtifacts, changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
+    changeLayout(() => {
+      // Open, but under the form: the button shows it.
+      if (formCoversArtifacts) {
+        setFormOverArtifacts(false);
+        if (artifactsOpen) {
+          setArtifactsMotion('enter');
+          return;
+        }
+      }
+      if (!artifactsOpen) {
+        if (browserOpen) toggleBrowserOpen(task.id);
+        if (changesOpen) toggleChangesOpen(task.id);
+        if (descriptionPeekOpen) setDescriptionPeekOpen(false);
+        if (shellOpen) setShellOpen(task.id, false);
+        setWorkflowPanelOpen(false);
+        setArtifactsMotion('enter');
+      }
+      toggleArtifactsOpen(task.id);
+    });
+  }, [artifactsMotion, artifactsShown, formCoversArtifacts, changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
+
+  // A slide ends on the view's `animationend`, or on this timer when Chromium drops it. An exit
+  // closes the view only then, so the terminal under it is uncovered as the view leaves.
+  const finishArtifactsMotion = useCallback(() => {
+    if (artifactsMotion === 'exit' && artifactsOpen) {
+      // The terminal stayed mounted under the view, so it takes the keyboard back at once.
+      if (!drawerMayHoldTaskSession) focusTerminalAfterViewRef.current = true;
+      changeLayout(() => toggleArtifactsOpen(task.id));
+    }
+    setArtifactsMotion(null);
+  }, [artifactsMotion, artifactsOpen, drawerMayHoldTaskSession, changeLayout, toggleArtifactsOpen, task.id]);
+  useEffect(() => {
+    if (artifactsMotion === null) return;
+    const timer = window.setTimeout(finishArtifactsMotion, ARTIFACTS_MOTION_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [artifactsMotion, finishArtifactsMotion]);
+  // The person put the view away, so the terminal it covered takes the keys: a user gesture, not an arrival.
+  useEffect(() => {
+    if (artifactsShown || !focusTerminalAfterViewRef.current) return;
+    focusTerminalAfterViewRef.current = false;
+    // arrival-focus-ok: the person's own close of the view, which covered this mounted terminal
+    bodySlotRef.current?.querySelector<HTMLTextAreaElement>('.xterm-helper-textarea')?.focus({ preventScroll: true });
+  }, [artifactsShown]);
 
   // It also opens by itself, on an agent's first save outside To Do, so the views this window alone holds go here.
   const [artifactsWereOpen, setArtifactsWereOpen] = useState(artifactsOpen);
@@ -1226,6 +1281,7 @@ export function TaskDetailWindow({
               which stop the guest compositing. */}
           {(!isEditing || bodyConcealed) && (
             <div
+              ref={bodySlotRef}
               className={bodyConcealed ? 'absolute inset-0 flex flex-col opacity-0 pointer-events-none' : 'contents'}
               aria-hidden={bodyConcealed ? true : undefined}
               inert={bodyConcealed ? true : undefined}
@@ -1264,9 +1320,10 @@ export function TaskDetailWindow({
                 browserOpen={browserOpen}
                 descriptionPeekOpen={descriptionPeekOpen}
                 retainedProjectId={retainedProjectId}
-                // The terminal comes down under the form, and under the
-                // Artifacts view, as it does in a dormant window: nobody can see it.
-                dormant={dormant || bodyConcealed || artifactsShown}
+                // The terminal comes down under the form, as it does in a dormant
+                // window: nobody can see it. Under the Artifacts view it stays up,
+                // inert, so it is ready when the view goes (#1489 F1).
+                dormant={dormant || bodyConcealed || terminalDownUnderView}
                 parked={parked === true}
                 concealed={bodyConcealed}
                 linkBrowser={linkBrowser}
@@ -1349,6 +1406,9 @@ export function TaskDetailWindow({
               projectId={artifactsProjectId}
               showing={!dormant}
               ownsKeys={windowOwnsKeys}
+              onShowAgent={handleToggleArtifacts}
+              motion={artifactsMotion}
+              onMotionEnd={finishArtifactsMotion}
             />
           )}
         </div>

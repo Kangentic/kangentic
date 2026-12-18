@@ -2,6 +2,7 @@ import { Maximize, Maximize2, type LucideIcon } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { ViewerFit } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { Tooltip } from '../../Tooltip';
+import { FLOAT_SURFACE_CLASS } from './floating-pill-classes';
 
 interface ZoomControlProps {
   /** Null until the canvas says where it opened. */
@@ -26,7 +27,7 @@ export function ZoomControl({ zoom, fit, onReset, onFitWidth, onFitView }: ZoomC
   const percent = (value: number) => i18n.number(value, { style: 'percent', maximumFractionDigits: 0 });
   const atFull = zoom !== null && Math.round(zoom * 100) === 100;
   return (
-    <div className="pointer-events-auto flex w-fit items-stretch justify-self-end overflow-hidden rounded-lg border border-edge bg-surface-raised shadow-lg has-[:focus-visible]:border-accent" data-testid="artifact-zoom">
+    <div className={`pointer-events-auto flex w-fit items-stretch justify-self-end overflow-hidden rounded-lg border border-transparent ${FLOAT_SURFACE_CLASS} has-[:focus-visible]:border-accent`} data-testid="artifact-zoom">
       <Tooltip label={t`Reset zoom to 100%`} keys="browser.zoomReset">
         <button
           type="button"

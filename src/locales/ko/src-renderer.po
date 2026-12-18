@@ -1110,8 +1110,8 @@ msgstr "에이전트에게 맡길 작업을 설명하세요..."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
-msgid "Design agent"
-msgstr "Design 에이전트"
+msgid "Designer"
+msgstr "디자이너"
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy

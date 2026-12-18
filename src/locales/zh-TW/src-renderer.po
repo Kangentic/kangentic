@@ -946,8 +946,8 @@ msgstr "描述要交給代理的任務..."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
-msgid "Design agent"
-msgstr "設計代理"
+msgid "Designer"
+msgstr "設計師"
 
 #: src/renderer/hooks/useDictation.ts
 msgid "Dictation could not start: {reason}"

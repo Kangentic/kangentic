@@ -83,17 +83,17 @@ export function DesignAgentsCard({ designAgents, metric }: {
 
   return (
     <section
-      aria-label={t`Design agents`}
+      aria-label={t`Designers`}
       className="@container bg-surface-raised border border-edge rounded-lg px-4 py-3"
       data-testid="design-agents-card"
     >
       <div className="flex items-center gap-2 min-w-0">
         <Wallpaper size={14} className="text-fg-muted flex-shrink-0" aria-hidden />
-        <span className="text-[11px] uppercase tracking-wider text-fg-muted flex-shrink-0"><Trans>Design agents</Trans></span>
+        <span className="text-[11px] uppercase tracking-wider text-fg-muted flex-shrink-0"><Trans>Designers</Trans></span>
         <Tooltip label={t`The agents that draw each task's designs, already counted in the totals above`}>
           <button
             type="button"
-            aria-label={t`About Design agents`}
+            aria-label={t`About Designers`}
             className="flex items-center text-fg-faint hover:text-fg-muted cursor-help"
             data-testid="design-agents-card-about"
           >

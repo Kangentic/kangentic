@@ -142,8 +142,9 @@ describe('clampPan', () => {
 });
 
 describe('fitting the boards', () => {
-  const insets = { top: 28, bottom: 56 };
-  const home = { x: 0, y: 28, zoom: 1 };
+  // The Artifacts view's own insets (VIEWER_INSETS), the keep-out band less fit's own room (#1489 C1).
+  const insets = { top: 38, bottom: 52 };
+  const home = { x: 0, y: 38, zoom: 1 };
   /** Where the boards sit on screen: the first one's header down to the last one's frame. */
   const onScreen = (view: { x: number; y: number; zoom: number }, contentWidth: number, contentHeight: number) => {
     const frameTop = view.y + (CANVAS_PADDING + BOARD_HEADER_HEIGHT) * view.zoom;
@@ -161,14 +162,15 @@ describe('fitting the boards', () => {
       const fitted = fitView(contentWidth, contentHeight, 1200, 700, insets);
       if (!fitted) throw new Error('nothing to fit');
       const box = onScreen(fitted, contentWidth, contentHeight);
-      // The name pill ends 48 down and the message field starts 56 up.
-      expect(box.top).toBeGreaterThanOrEqual(51);
-      expect(box.bottom).toBeLessThanOrEqual(700 - 63);
+      // The keep-out band (#1489 C1): nothing of a fitted board, its title included, within 62
+      // of the top or 60 of the bottom, where the floating controls sit.
+      expect(box.top).toBeGreaterThanOrEqual(62 - 1);
+      expect(box.bottom).toBeLessThanOrEqual(700 - 60 + 1);
       expect(box.left).toBeGreaterThanOrEqual(63);
       expect(Math.abs(box.left - (1200 - box.right))).toBeLessThanOrEqual(2);
-      expect(Math.abs((box.top - 52) - (700 - 64 - box.bottom))).toBeLessThanOrEqual(2);
+      expect(Math.abs((box.top - 62) - (700 - 60 - box.bottom))).toBeLessThanOrEqual(2);
       // Whichever way is tighter is filled.
-      expect(Math.min(box.left - 64, box.top - 52)).toBeLessThanOrEqual(1);
+      expect(Math.min(box.left - 64, box.top - 62)).toBeLessThanOrEqual(1);
     }
     expect(fitView(600, 400, 1200, 700, insets)?.zoom).toBeGreaterThan(1);
   });
@@ -178,9 +180,9 @@ describe('fitting the boards', () => {
     if (!fitted) throw new Error('nothing to fit');
     expect(fitted.zoom).toBeLessThan(MIN_ZOOM);
     const box = onScreen(fitted, 1300, 9000);
-    expect(box.top).toBeGreaterThanOrEqual(51);
-    expect(box.bottom).toBeLessThanOrEqual(700 - 63);
-    expect(box.bottom).toBeGreaterThan(700 - 67);
+    expect(box.top).toBeGreaterThanOrEqual(62 - 1);
+    expect(box.bottom).toBeLessThanOrEqual(700 - 60 + 1);
+    expect(box.bottom).toBeGreaterThan(700 - 64);
     // That is as far out as this canvas zooms, and a step in from it does not jump to 10%.
     const floor = zoomFloor(1300, 9000, 1200, 700, insets);
     expect(floor).toBe(fitted.zoom);
@@ -224,7 +226,7 @@ describe('fitting the boards', () => {
     const whole = fitWidth(home, 600, 400, 1200, 700, insets);
     if (!whole) throw new Error('nothing to fit');
     const box = onScreen(whole, 600, 400);
-    expect(Math.abs((box.top - 52) - (700 - 64 - box.bottom))).toBeLessThanOrEqual(2);
+    expect(Math.abs((box.top - 62) - (700 - 60 - box.bottom))).toBeLessThanOrEqual(2);
   });
 
   it('a canvas opens in Fit view, and in Fit width when its height makes the whole too small to read', () => {

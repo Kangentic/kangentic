@@ -112,7 +112,7 @@ export function PrivacyTab() {
             <li><Trans>Agent session starts, exit codes, and duration</Trans></li>
             <li><Trans>Which features get used, as daily counts (never their content)</Trans></li>
             <li><Trans>The domain of an artifact link we do not recognise, once (never the rest of the link)</Trans></li>
-            <li><Trans>When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)</Trans></li>
+            <li><Trans>When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)</Trans></li>
             <li><Trans>When an artifact or its picture does not draw, or a copied claude.ai page is laid out in a new way, a fixed reason (never the artifact or its link)</Trans></li>
           </ul>
         </CardTile>

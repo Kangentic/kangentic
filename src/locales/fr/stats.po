@@ -19,8 +19,9 @@ msgstr "(inconnu)"
 
 #. placeholder {0}: totals.toolCallCount
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgid "{0, plural, one {# tool call} other {# tool calls}}"
-msgstr ""
+msgstr "{0, plural, one {# appel d'outil} many {# d'appels d'outils} other {# appels d'outils}}"
 
 #: src/renderer/components/stats/background-display.ts
 #, fuzzy
@@ -103,8 +104,9 @@ msgid "{liveSessionCount} active now"
 msgstr "{liveSessionCount} actives"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgid "{name}: {costText}, {toolCalls}, {tokens} tokens"
-msgstr ""
+msgstr "{name} : {costText}, {toolCalls}, {tokens} jetons"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -177,8 +179,9 @@ msgid "{toolCallCount, plural, one {# tool call} other {# tool calls}}"
 msgstr "{toolCallCount, plural, one {# appel d'outil} many {# d'appels d'outils} other {# appels d'outils}}"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgid "{totalTokensText} tokens"
-msgstr ""
+msgstr "{totalTokensText} jetons"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -197,8 +200,9 @@ msgid "About background calls"
 msgstr "À propos des appels en arrière-plan"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
-msgid "About Design agents"
-msgstr ""
+#, fuzzy
+msgid "About Designers"
+msgstr "À propos des designers"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
@@ -488,17 +492,20 @@ msgid "Day"
 msgstr "Jour"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgctxt "agent effort level"
 msgid "default"
-msgstr ""
+msgstr "par défaut"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
-msgid "Design agents"
-msgstr ""
+#, fuzzy
+msgid "Designers"
+msgstr "Designers"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
-msgid "Design agents draw each task's designs. They are sessions, so their spend is in every figure above, outside Live."
-msgstr ""
+#, fuzzy
+msgid "Designers draw each task's designs. They are sessions, so their spend is in every figure above, outside Live."
+msgstr "Les designers dessinent les maquettes de chaque tâche. Ce sont des sessions : leurs dépenses figurent donc dans tous les chiffres ci-dessus, hors Live."
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #, fuzzy
@@ -562,8 +569,9 @@ msgid "Headless agent calls Kangentic makes for you, kept out of the totals abov
 msgstr "Appels d'agent headless effectués par Kangentic pour vous, exclus des totaux ci-dessus"
 
 #: src/renderer/components/stats/KpiTiles.tsx
-msgid "incl. {designAgentCostText} Design agents"
-msgstr ""
+#, fuzzy
+msgid "incl. {designAgentCostText} Designers"
+msgstr "dont {designAgentCostText} pour les Designers"
 
 #: src/renderer/components/stats/useStatsData.ts
 #, fuzzy
@@ -767,8 +775,9 @@ msgid "The agent reported no usage for these calls, so their tokens and cost are
 msgstr "L'agent n'a signalé aucune utilisation pour ces appels ; leurs jetons et leur coût sont donc inconnus."
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgid "The agents that draw each task's designs, already counted in the totals above"
-msgstr ""
+msgstr "Les agents qui dessinent les designs de chaque tâche, déjà inclus dans les totaux ci-dessus"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
@@ -882,8 +891,9 @@ msgid "Total"
 msgstr "Total"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
+#, fuzzy
 msgid "Unknown model"
-msgstr ""
+msgstr "Modèle inconnu"
 
 #: src/renderer/components/stats/StatsPage.tsx
 #, fuzzy

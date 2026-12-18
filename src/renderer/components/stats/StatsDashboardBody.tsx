@@ -515,7 +515,7 @@ export function StatsDashboardBody() {
             t`Tokens are counted per turn and kept apart by type, because cache reads are far larger and far cheaper than fresh input. Per-turn counting started later than cost, so a long range covers less of it.`,
             t`Avg Active is time the agent was working, over the sessions with activity tracking, which is fewer than the Sessions count.`,
             t`Background calls are headless agent calls Kangentic makes for you, such as Condition checks and task titles. None is a session, so none is in the session figures.`,
-            t`Design agents draw each task's designs. They are sessions, so their spend is in every figure above, outside Live.`,
+            t`Designers draw each task's designs. They are sessions, so their spend is in every figure above, outside Live.`,
           ].join('\n')}
         >
           <p

@@ -1204,15 +1204,15 @@ msgid "Description"
 msgstr "描述"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Design agent"
-msgstr "Design 智能体"
-
-#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
 #, fuzzy
 msgid "Design guide"
 msgstr "设计指南"
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Designer"
+msgstr "设计师"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3784,8 +3784,8 @@ msgstr "数据库写入需要等待时，后台写入占用数据库时长的范
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "当 Design 智能体发布后未获得链接或恢复会话被拒绝时，记录所用智能体和一个固定原因（绝不含链接或对话内容）"
+msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr "当 Designer 发布后未获得链接或恢复会话被拒绝时，记录所用智能体和一个固定原因（绝不含链接或对话内容）"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When a plan finishes and the task auto-moves"

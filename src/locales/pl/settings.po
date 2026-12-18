@@ -1396,15 +1396,15 @@ msgid "Description"
 msgstr "Opis"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Design agent"
-msgstr "Agent Design"
-
-#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
 #, fuzzy
 msgid "Design guide"
 msgstr "Wytyczne projektowe"
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Designer"
+msgstr "Projektant"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4356,8 +4356,8 @@ msgstr "Gdy zapis do bazy danych musiał czekać, przedział tego, jak długo ba
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Gdy publikacja agenta Design nie otrzyma linku lub wznowienie zostanie odrzucone: agent i stały powód (nigdy link ani rozmowa)"
+msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr "Gdy publikacja w Designer nie otrzyma linku lub wznowienie zostanie odrzucone: agent i stały powód (nigdy link ani rozmowa)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

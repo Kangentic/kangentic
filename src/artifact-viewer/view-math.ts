@@ -89,8 +89,11 @@ export function headerScale(zoom: number): number {
 /** A board header's row and the space under it, whose sum is BOARD_HEADER_HEIGHT. */
 const HEADER_ROW_HEIGHT = 28;
 const HEADER_MARGIN = BOARD_HEADER_HEIGHT - HEADER_ROW_HEIGHT;
-/** The least screen room between the insets and the first board's header. */
-const HEADER_TOP_ROOM = 24;
+/**
+ * The least screen room between the insets and the first board's header. The insets plus this are
+ * the top of the keep-out band (#1489 C1), where a board's Copy and Play tab stops.
+ */
+export const HEADER_TOP_ROOM = 24;
 
 /** The insets with the room the first board's header needs at `zoom`: zoomed out it grows up while the padding over it shrinks. */
 export function insetsAtZoom(insets: ViewerInsets, zoom: number): ViewerInsets {

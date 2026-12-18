@@ -87,6 +87,12 @@ msgstr "新增於 {age}"
 msgid "Added from {origin}"
 msgstr "新增自 {origin}"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#, fuzzy
+msgctxt "the task agent button in the Artifacts view"
+msgid "Agent"
+msgstr "代理程式"
+
 #: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
@@ -274,8 +280,8 @@ msgstr "刪除 v{versionNumber}"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
-msgid "Design agent"
-msgstr "設計代理"
+msgid "Designer"
+msgstr "設計師"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy
@@ -331,6 +337,7 @@ msgstr "留給下一個代理"
 msgid "Hotkey"
 msgstr "快速鍵"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
@@ -387,6 +394,7 @@ msgstr "即時"
 msgid "Message about {artifactName}"
 msgstr "關於 {artifactName} 的訊息"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
@@ -416,6 +424,11 @@ msgstr "無提示詞"
 #, fuzzy
 msgid "No versions"
 msgstr "沒有版本"
+
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#, fuzzy
+msgid "Not running"
+msgstr "未執行"
 
 #: src/renderer/components/artifacts/view/MarkNoteField.tsx
 #, fuzzy
@@ -587,8 +600,8 @@ msgstr "選取"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
-msgid "Send a message to the Design agent"
-msgstr "傳送訊息給設計代理"
+msgid "Send a message to the Designer"
+msgstr "傳送訊息給設計師"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -671,13 +684,13 @@ msgstr "產物檢視"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
-msgid "The Design agent finished without a link."
-msgstr "設計代理已完成，但未提供連結。"
+msgid "The Designer finished without a link."
+msgstr "設計師已完成，但未提供連結。"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
-msgid "The Design agent stopped before it published."
-msgstr "設計代理在發佈前已停止。"
+msgid "The Designer stopped before it published."
+msgstr "設計師在發佈前已停止。"
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy
@@ -756,14 +769,16 @@ msgid "What should change here?"
 msgstr "這裡應該改成什麼樣？"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Wireframe"
-msgstr ""
+msgstr "線框圖"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "Without leaving the canvas."
 msgstr "無需離開畫布。"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"

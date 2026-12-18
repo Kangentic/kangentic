@@ -1131,13 +1131,13 @@ msgid "Description"
 msgstr "Description"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Design agent"
-msgstr "Design agent"
-
-#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
 msgid "Design guide"
 msgstr "Design guide"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Designer"
+msgstr "Designer"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
@@ -3523,8 +3523,8 @@ msgid "When a database write had to wait, a range for how long a background writ
 msgstr "When a database write had to wait, a range for how long a background write held the database"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When a plan finishes and the task auto-moves"

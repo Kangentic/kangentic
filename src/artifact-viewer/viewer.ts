@@ -53,6 +53,7 @@ import {
   BOARD_GAP,
   BOARD_HEADER_HEIGHT,
   CANVAS_PADDING,
+  HEADER_TOP_ROOM,
   KEYBOARD_ZOOM_STEP,
   NO_INSETS,
   acceptBoardHeight,
@@ -585,20 +586,32 @@ function reclampView(): void {
 /** Room kept between a pinned Play and the canvas's right edge, in screen pixels. */
 const ACTION_EDGE_MARGIN = 12;
 
+/** A board's Copy and Play tab, in header pixels: `.board-actions` in viewer.css. */
+const ACTION_TAB_HEIGHT = 20;
+
 /**
- * Keep each board's Play on screen. It sits at the board's right edge, and a
- * board wider than the view opens at 100% with that edge past the canvas
- * (a link's page is 1280 wide), so Play slides left to the view's right edge,
- * never past the board's own left.
+ * Keep each board's Copy and Play tab on screen. It sits at the board's top right
+ * edge, and a board wider than the view opens at 100% with that edge past the
+ * canvas (a link's page is 1280 wide), so the tab slides left to the view's right
+ * edge, never past the board's own left. On a board taller than the view, panned
+ * down, it slides down with the view and stops under the keep-out band (#1489 C1),
+ * so Play is never a pan back to the top away. It stops at the frame's bottom.
  */
 function pinActionsInView(): void {
   const scale = headerScale(view.zoom);
   const visibleRight = (canvas.clientWidth - view.x) / view.zoom - ACTION_EDGE_MARGIN / view.zoom;
+  const bandTop = (insets.top + HEADER_TOP_ROOM - view.y) / view.zoom;
+  const tabHeight = ACTION_TAB_HEIGHT * scale;
   for (const entry of mounted) {
-    const overflow = pageOrigin(entry).left + entry.board.width - visibleRight;
+    const origin = pageOrigin(entry);
+    const overflow = origin.left + entry.board.width - visibleRight;
     const room = Math.max(0, entry.board.width - entry.actions.offsetWidth * scale);
-    const shift = Math.min(Math.max(0, overflow), room);
-    entry.actions.style.transform = shift > 0 ? `translateX(${-shift / scale}px)` : '';
+    const shiftX = Math.min(Math.max(0, overflow), room);
+    // The tab's bottom rests on the frame's top (`origin.top`); its top is a tab's height over it.
+    const above = bandTop - (origin.top - tabHeight);
+    const shiftY = Math.min(Math.max(0, above), entry.sizing.height);
+    entry.actions.style.transform = shiftX > 0 || shiftY > 0 ? `translate(${-shiftX / scale}px, ${shiftY / scale}px)` : '';
+    entry.actions.dataset.pinned = shiftY > 0 ? 'true' : 'false';
   }
 }
 
@@ -1709,7 +1722,13 @@ function takeToolKeys(value: unknown): void {
     const combo = value.combos[tool];
     if (typeof combo === 'string' && combo.length > 0 && combo.length <= 40) combos[tool] = combo;
   }
-  toolKeys = { combos, isMac: value.isMac === true };
+  const toggleView = typeof value.toggleView === 'string' && value.toggleView.length > 0 && value.toggleView.length <= 40 ? value.toggleView : undefined;
+  toolKeys = { combos, toggleView, isMac: value.isMac === true };
+}
+
+/** Whether this press is the view's own toggle, which the canvas passes on whether or not it takes marks. */
+function isToggleViewKey(event: KeyboardEvent): boolean {
+  return toolKeys.toggleView !== undefined && keyStateMatchesCombo(event, toolKeys.toggleView, toolKeys.isMac);
 }
 
 /** The tool whose hotkey this press is, while the canvas takes marks, or null. */
@@ -1737,8 +1756,14 @@ canvas.addEventListener('wheel', (event) => {
 }, { passive: false });
 
 canvas.addEventListener('pointerdown', (event) => {
-  const onLiveBoard = liveBoard !== null && mounted[liveBoard]?.frameBox.contains(event.target as Node);
   const target = event.target as Element;
+  // On the live page itself. With a tool lit the page wears its shield again (#1489), so a press
+  // on the shield is a press on the canvas: Draw and Select reach a board that is playing.
+  const onLiveBoard = liveBoard !== null
+    && (mounted[liveBoard]?.frameBox.contains(target) ?? false)
+    && target.closest('.board-shield') === null;
+  // Anywhere on the live board's frame, shield included: a press there leaves it playing.
+  const onLiveFrame = liveBoard !== null && (mounted[liveBoard]?.frameBox.contains(target) ?? false);
   if (event.button === 0 && target.closest('.board-action')) return;
   // A note's own mark opens that note. A press on it starts no new one.
   const badge = event.button === 0 && !spaceHeld && !viewOnly ? target.closest<HTMLElement>('.mark-badge:not([data-pending])') : null;
@@ -1750,7 +1775,7 @@ canvas.addEventListener('pointerdown', (event) => {
   if (viewOnly) cancelPendingPick();
   const clicks = viewOnly && event.button === 0 && !spaceHeld && liveBoard === null;
   // A click outside the live board puts it back to a still.
-  if (event.button === 0 && liveBoard !== null && !onLiveBoard) setLive(null);
+  if (event.button === 0 && liveBoard !== null && !onLiveFrame) setLive(null);
   // In Draw a left drag draws. In Select a click picks the element under it and a left drag
   // boxes what it holds. Both work from anywhere but the live board and the Original beside a
   // version. Space held and the middle button still pan.
@@ -1861,6 +1886,12 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     return;
   }
+  // The view's own toggle never reaches the app from in here either, so it is passed on (#1489 E1).
+  if (isToggleViewKey(event)) {
+    event.preventDefault();
+    if (!event.repeat) emit({ type: 'toggleView' });
+    return;
+  }
   const viewKey = viewOnly && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey ? VIEW_KEYS.get(event.key) : undefined;
   if (viewKey && !(viewKey === 'enter' && event.target instanceof HTMLButtonElement)) {
     event.preventDefault();
@@ -1920,7 +1951,13 @@ function setTheme(theme: unknown, colors?: unknown): void {
   root.dataset.theme = value;
   if (!isRecord(colors)) return;
   // The app's own theme colors, so the canvas is the window's, whichever theme is picked.
-  for (const [property, color] of [['--viewer-background', colors.background], ['--viewer-dot', colors.dot]] as const) {
+  const pairs = [
+    ['--viewer-background', colors.background],
+    ['--viewer-dot', colors.dot],
+    ['--viewer-muted', colors.muted],
+    ['--viewer-border', colors.border],
+  ] as const;
+  for (const [property, color] of pairs) {
     if (isColor(color)) root.style.setProperty(property, color);
   }
 }
@@ -1930,7 +1967,12 @@ function hearMotion(motionOff: unknown): void {
 }
 
 // In the URL, so the page's first paint is already the window's colors.
-setTheme(initialQuery.get('theme'), { background: initialQuery.get('background'), dot: initialQuery.get('dot') });
+setTheme(initialQuery.get('theme'), {
+  background: initialQuery.get('background'),
+  dot: initialQuery.get('dot'),
+  muted: initialQuery.get('muted'),
+  border: initialQuery.get('border'),
+});
 
 const viewerApi: ViewerCommands = Object.freeze({
   show,

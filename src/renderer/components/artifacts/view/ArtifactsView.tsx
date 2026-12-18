@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GalleryThumbnails, PencilSparkles } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -41,6 +41,7 @@ import { latestVersion, neverCopied, shownPdf, versionRevision, versionsBefore }
 import { openInDefaultBrowser } from './open-in-default-browser';
 import { ArtifactsIntroCard } from './ArtifactsIntroCard';
 import { ZoomControl } from './ZoomControl';
+import { AgentBackButton } from './AgentBackButton';
 import { ArtifactToolbar } from './ArtifactToolbar';
 import { ARTIFACT_TOOL_KEYS, nextArtifactTool, readArtifactTool, storeArtifactTool } from './artifact-tool-choice';
 import { effectiveCombo } from '../../../../shared/keybindings/keybindings';
@@ -56,10 +57,24 @@ interface ArtifactsViewProps {
   showing: boolean;
   /** The window takes the keyboard's shortcuts: it is the focused one, with nothing over it. */
   ownsKeys: boolean;
+  /** Put the view away and show the task's agent: the title bar's Artifacts toggle, shared so the two cannot differ. */
+  onShowAgent: () => void;
+  /** A person's toggle slides the view in or away (#1489 F1); anything else shows it flat. */
+  motion?: ArtifactsViewMotion | null;
+  /** The slide ended, or its fallback timer did. */
+  onMotionEnd?: () => void;
 }
 
-/** How far the floating controls reach over the canvas: the pills at the top, the message field at the bottom. */
-const VIEWER_INSETS: ViewerInsets = { top: 28, bottom: 56 };
+export type ArtifactsViewMotion = 'enter' | 'exit';
+
+const MOTION_CLASS: Record<ArtifactsViewMotion, string> = { enter: 'artifacts-view-in', exit: 'artifacts-view-out' };
+
+/**
+ * The keep-out band (#1489 C1): 62px at the top and 60px at the bottom, the controls' height plus
+ * their 12px inset. Fit adds the first board's header room (24) above the top inset and 8px
+ * below the bottom one (`fitRows`), so a fitted board, its title and its tab clear the band.
+ */
+const VIEWER_INSETS: ViewerInsets = { top: 38, bottom: 52 };
 /** A PDF is Chromium's own viewer, with its toolbar at the top: it fills the room between the floating controls. */
 const PDF_INSETS: ViewerInsets = { top: 60, bottom: 64 };
 /** While the Timeline is open the canvas ends above it, so it covers nothing. */
@@ -98,7 +113,7 @@ function useBuildingEnd(projectId: string, taskId: string) {
  * every linked artifact, or one local artifact in the canvas viewer with its
  * version menu. It covers the task window's body.
  */
-export function ArtifactsView({ task, projectId, showing, ownsKeys }: ArtifactsViewProps) {
+export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent, motion = null, onMotionEnd }: ArtifactsViewProps) {
   const key = localArtifactsKey(projectId, task.id);
   const entry = useLocalArtifactsStore((state) => state.byKey[key]);
   const selectedId = useSessionStore((state) => state.artifactsSelected[task.id] ?? null);
@@ -166,11 +181,17 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys }: ArtifactsV
     select(null);
   }, [select, selectedId]);
 
+  const agentButton = <AgentBackButton taskId={task.id} onShowAgent={onShowAgent} />;
+
   return (
     <div
-      className="absolute inset-0 z-10 flex flex-col bg-surface"
+      className={`absolute inset-0 z-10 flex flex-col bg-surface ${motion ? MOTION_CLASS[motion] : ''}`}
       style={CANVAS_DOTS}
       data-testid="artifacts-view"
+      data-motion={motion ?? undefined}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget && motion) onMotionEnd?.();
+      }}
       onMouseUp={(event) => {
         // The mouse's back button over the pills or the notes goes back to the overview,
         // as the canvas does, and its forward button there returns to the artifact just left.
@@ -194,6 +215,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys }: ArtifactsV
           name={linkName(openingLink.url, task.artifacts ?? [], artifacts ?? [])}
           copy={openingLink.copy}
           onBack={goBack}
+          agentButton={agentButton}
         />
       ) : selected ? (
         <ArtifactDetail
@@ -209,17 +231,23 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys }: ArtifactsV
           onView={(view) => setPlace(task.id, { artifactId: selected.id, ...view })}
           onBack={goBack}
           agent={artifactAgent}
+          agentButton={agentButton}
+          onShowAgent={onShowAgent}
         />
       ) : (
-        <ArtifactsOverview
-          task={task}
-          projectId={projectId}
-          showing={showing}
-          ownsKeys={ownsKeys}
-          artifacts={artifacts}
-          failed={entry?.failed ?? false}
-          onOpen={select}
-        />
+        <>
+          <ArtifactsOverview
+            task={task}
+            projectId={projectId}
+            showing={showing}
+            ownsKeys={ownsKeys}
+            artifacts={artifacts}
+            failed={entry?.failed ?? false}
+            onOpen={select}
+          />
+          {/* The overview has no pills of its own; the way back to the agent stays on screen. */}
+          <FloatingRow left={null} right={agentButton} />
+        </>
       )}
       <ArtifactAgentDrawer
         projectId={projectId}
@@ -245,9 +273,13 @@ interface ArtifactDetailProps {
   onBack: () => void;
   /** Who takes the notes. With no one, the view is for looking: no marks, no Edit, no field. */
   agent: ArtifactAgent;
+  /** The way back to the task's agent, leading the top-right pill. */
+  agentButton: ReactNode;
+  /** The same way back, for the shortcut the canvas passes on. */
+  onShowAgent: () => void;
 }
 
-function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, agent }: ArtifactDetailProps) {
+function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, agent, agentButton, onShowAgent }: ArtifactDetailProps) {
   const { t } = useLingui();
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
   // The task header's pop-out opens on this version too.
@@ -668,13 +700,21 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   useKeybinding(ARTIFACT_TOOL_KEYS.draw, () => pressTool('draw'), toolKeyOptions);
   useKeybinding(ARTIFACT_TOOL_KEYS.select, () => pressTool('select'), toolKeyOptions);
   const hotkeyOverrides = useConfigStore((state) => state.globalConfig.hotkeyOverrides);
+  // The view's own toggle works whenever the window has the keyboard, tools or not (#1489 E1).
+  const toggleKeysUp = showing && ownsKeys;
   const toolKeys = useMemo<ViewerToolKeys>(() => ({
     combos: toolsUp ? {
       draw: effectiveCombo(ARTIFACT_TOOL_KEYS.draw, hotkeyOverrides),
       select: effectiveCombo(ARTIFACT_TOOL_KEYS.select, hotkeyOverrides),
     } : {},
+    toggleView: toggleKeysUp ? effectiveCombo('taskDetail.toggleArtifacts', hotkeyOverrides) || undefined : undefined,
     isMac: IS_MAC,
-  }), [toolsUp, hotkeyOverrides]);
+  }), [toolsUp, toggleKeysUp, hotkeyOverrides]);
+  // Play hands the page its input, so a lit tool goes off with it (#1489); lighting one again
+  // marks the playing page where it is.
+  const onLiveChange = (board: number | null) => {
+    if (board !== null && tool !== 'none') chooseTool('none');
+  };
   const insets = useMemo(() => {
     const closed = pdfShowing ? PDF_INSETS : VIEWER_INSETS;
     return timelineOpen ? { top: closed.top, bottom: short ? SHORT_TIMELINE_BOTTOM : TIMELINE_BOTTOM } : closed;
@@ -749,13 +789,15 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     <div ref={detailRef} className="@container relative flex min-h-0 flex-1 flex-col" data-artifact-detail>
       <FloatingRow
         left={pill}
-        right={publishButton || timelineButton ? (
+        right={(
           <>
-            {publishButton}
-            {publishButton && timelineButton && <PillDivider />}
+            {agentButton}
+            {timelineButton && <PillDivider />}
             {timelineButton}
+            {publishButton && <PillDivider />}
+            {publishButton}
           </>
-        ) : null}
+        )}
       />
       {shown === null ? (
         <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-fg-muted">
@@ -806,6 +848,8 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           onBox={onBox}
           onToolKey={pressTool}
           toolKeys={toolKeys}
+          onLiveChange={onLiveChange}
+          onToggleView={onShowAgent}
           onBoardMenuDismiss={pictureMenu.close}
           handleRef={viewerRef}
         />

@@ -482,14 +482,14 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
     rebindable: true,
   },
   {
-    // Ships unbound (#1370): every short Mod+Shift letter near the other
-    // toggles is taken, and a default is the owner's pick. Bind it in Hotkeys.
+    // The owner's pick (#1489 E1). The Artifacts view's canvas is a page of its own, so it is sent
+    // this combo too and passes it back as the viewer's `toggleView` event.
     id: 'taskDetail.toggleArtifacts',
     label: msg`Toggle Artifacts view`,
     description: msg`Show or hide the task's artifacts over the task window body.`,
     group: 'Task Detail',
     scope: 'task-dialog',
-    defaultCombo: '',
+    defaultCombo: 'Mod+Shift+O',
     rebindable: true,
   },
   // The canvas tools in the Artifacts view (#1370 [82]), numbered in toolbar order.

@@ -1110,8 +1110,8 @@ msgstr "Görevi ajan için açıklayın..."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
-msgid "Design agent"
-msgstr "Tasarım ajanı"
+msgid "Designer"
+msgstr "Tasarımcı"
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy

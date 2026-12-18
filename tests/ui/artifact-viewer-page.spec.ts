@@ -509,6 +509,91 @@ test.describe('Canvas viewer page', () => {
     await expect.poll(() => takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
   });
 
+  test('Copy and Play are a tab on the frame\'s top right edge that stays under the keep-out band on a tall board (#1489)', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await serveViewer(page);
+    await gotoViewer(page, `?a=${TOKEN}`);
+    const insets = { top: 38, bottom: 52 };
+    expect((await showVersion(page, { version: 1, kind: 'canvas', insets })).ok).toBe(true);
+    await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 4000 });
+    const board = page.locator('section.board').first();
+    const tab = board.locator('.board-actions');
+    const boxes = async () => {
+      const tabBox = await tab.boundingBox();
+      const frameBox = await board.locator('.board-frame').boundingBox();
+      if (!tabBox || !frameBox) throw new Error('the board has no box');
+      return { tab: tabBox, frame: frameBox };
+    };
+
+    await test.step('at rest it sits on the frame: its bottom on the frame\'s top, its right on the frame\'s right', async () => {
+      await callViewer(page, 'setView', [{ x: 40, y: 38, zoom: 1 }]);
+      await expect.poll(async () => {
+        const { tab: tabBox, frame } = await boxes();
+        return Math.abs(tabBox.y + tabBox.height - frame.y) <= 2 && Math.abs(tabBox.x + tabBox.width - (frame.x + frame.width)) <= 2;
+      }).toBe(true);
+      await expect(tab).toHaveAttribute('data-pinned', 'false');
+    });
+
+    await test.step('panned down the board, it stays at the band, 62px down, inside the frame', async () => {
+      await callViewer(page, 'setView', [{ x: 40, y: -1500, zoom: 1 }]);
+      await expect(tab).toHaveAttribute('data-pinned', 'true');
+      const { tab: tabBox, frame } = await boxes();
+      expect(Math.abs(tabBox.y - (insets.top + 24))).toBeLessThanOrEqual(2);
+      expect(tabBox.y).toBeGreaterThan(frame.y);
+      // Still pressable where it sits.
+      await tab.locator('.board-action:not(.board-copy)').click();
+      await expect.poll(() => takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
+    });
+
+    await test.step('past the frame\'s bottom it stops with the frame', async () => {
+      await callViewer(page, 'setView', [{ x: 40, y: -3990, zoom: 1 }]);
+      const { tab: tabBox, frame } = await boxes();
+      expect(tabBox.y + tabBox.height).toBeLessThanOrEqual(frame.y + frame.height + 2);
+    });
+  });
+
+  test('a lit tool marks a board that is playing, and turning it off hands the page its input (#1489)', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 600, height: 400 });
+    await openViewer(page);
+    await callViewer(page, 'reset', [true]);
+    const board = page.locator('section.board').first();
+    const shield = board.locator('.board-shield');
+    const frame = await board.locator('.board-frame').boundingBox();
+    if (!frame) throw new Error('no board');
+    const spot = { x: frame.x + frame.width / 2, y: frame.y + 60 };
+
+    await callViewer(page, 'setTool', ['none']);
+    await callViewer(page, 'setLive', [0]);
+    await expect(board).toHaveAttribute('data-live', 'true');
+    await expect(shield).toBeHidden();
+    await takeEvents(page);
+
+    await test.step('with Select lit the shield is back, and a drag boxes the playing page where it is', async () => {
+      await callViewer(page, 'setTool', ['select']);
+      await expect(shield).toBeVisible();
+      await page.mouse.move(spot.x, spot.y);
+      await page.mouse.down();
+      await page.mouse.move(spot.x + 60, spot.y + 40, { steps: 6 });
+      await page.mouse.up();
+      await expect.poll(async () => (await takeEvents(page)).map((event) => event.type)).toContain('box');
+      await expect(board).toHaveAttribute('data-live', 'true');
+    });
+
+    await test.step('turning the tool off hides the shield again, and the board still plays', async () => {
+      await callViewer(page, 'setTool', ['none']);
+      await expect(shield).toBeHidden();
+      await expect(board).toHaveAttribute('data-live', 'true');
+    });
+
+    await test.step('Escape still stills it', async () => {
+      await page.locator('#canvas').focus();
+      await page.keyboard.press('Escape');
+      await expect(board).toHaveAttribute('data-live', 'false');
+    });
+  });
+
   test('an Escape sent by the live board leaves live, and one from a still board does nothing', async ({ page }) => {
     test.setTimeout(30_000);
     await openViewer(page);
@@ -1904,6 +1989,20 @@ test.describe('Canvas viewer page', () => {
       await page.keyboard.press('ArrowLeft');
       // The arrow key's own event arrives after the tool key's, so reading it proves the key was ignored.
       await expect.poll(async () => (await takeEvents(page)).map((event) => event.type).filter((type) => type === 'tool' || type === 'viewKey')).toEqual(['viewKey']);
+    });
+
+    await test.step('the view\'s own toggle is passed on once per press, view only or not (#1489)', async () => {
+      await callViewer(page, 'setToolKeys', [{ combos: {}, toggleView: 'Mod+Shift+O', isMac: false }]);
+      await takeEvents(page);
+      await page.keyboard.down('Control');
+      await page.keyboard.down('Shift');
+      await page.keyboard.down('o');
+      await page.keyboard.down('o');
+      await page.keyboard.up('o');
+      await page.keyboard.up('Shift');
+      await page.keyboard.up('Control');
+      await page.keyboard.press('ArrowLeft');
+      await expect.poll(async () => (await takeEvents(page)).map((event) => event.type).filter((type) => type === 'toggleView' || type === 'viewKey')).toEqual(['toggleView', 'viewKey']);
     });
   });
 

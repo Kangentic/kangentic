@@ -6,11 +6,12 @@
 import { Trans } from '@lingui/react/macro';
 import { Settings } from 'lucide-react';
 import { openArtifactsAgentSettings } from './open-artifacts-agent-settings';
+import { FLOAT_SURFACE_CLASS } from './floating-pill-classes';
 
 export function ArtifactNoAgentRow() {
   return (
     <div
-      className="pointer-events-auto flex h-10 min-w-0 items-center gap-1.5 rounded-[20px] border border-edge-input bg-surface-raised pl-3.5 pr-[5px] shadow-lg"
+      className={`pointer-events-auto flex h-10 min-w-0 items-center gap-1.5 rounded-[20px] border border-transparent ${FLOAT_SURFACE_CLASS} pl-3.5 pr-[5px]`}
       data-testid="artifact-no-agent"
     >
       <span className="min-w-0 flex-1 truncate text-xs text-fg-tertiary"><Trans>Set up an agent to draw or send notes</Trans></span>

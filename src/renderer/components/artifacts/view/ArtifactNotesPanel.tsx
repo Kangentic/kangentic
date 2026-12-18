@@ -6,6 +6,7 @@ import { fitTextarea } from '../../dialogs/task-detail/changes/LineCommentField'
 import type { ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { imageNumbers, type ArtifactNoteImage, type ArtifactViewNote } from './artifact-notes-model';
 import { dragHoldsImage, imageFilesIn } from './message-image';
+import { FLOAT_EDGE_CLASS } from './floating-pill-classes';
 
 interface ArtifactNotesPanelProps {
   /** The open artifact's name, which the field's own name carries. */
@@ -123,7 +124,7 @@ export function ArtifactNotesPanel({ artifactName, notes, shown, text, onText, o
     onImages(files);
   };
 
-  const empty = toDesignAgent ? t`Send a message to the Design agent` : t`Send a message to the task's agent`;
+  const empty = toDesignAgent ? t`Send a message to the Designer` : t`Send a message to the task's agent`;
   const placeholder = noteCount > 0 ? t`Add a message` : sending ? t`Sending` : empty;
   return (
     <div
@@ -131,8 +132,8 @@ export function ArtifactNotesPanel({ artifactName, notes, shown, text, onText, o
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`pointer-events-auto min-w-0 rounded-[20px] border shadow-lg ${
-        imageOver ? 'border-accent bg-[color-mix(in_srgb,var(--color-accent)_10%,var(--color-surface-raised))]' : 'border-edge-input bg-surface-raised'
+      className={`pointer-events-auto min-w-0 rounded-[20px] border ${FLOAT_EDGE_CLASS} ${
+        imageOver ? 'border-accent bg-[color-mix(in_srgb,var(--color-accent)_10%,var(--color-surface-raised))]' : 'border-transparent bg-surface-raised'
       }`}
       data-image-over={imageOver || undefined}
       data-testid="artifact-notes"

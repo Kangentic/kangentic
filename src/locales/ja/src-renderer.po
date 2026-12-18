@@ -1110,8 +1110,8 @@ msgstr "エージェントへのタスクの説明を入力..."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
-msgid "Design agent"
-msgstr "デザインエージェント"
+msgid "Designer"
+msgstr "デザイナー"
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy

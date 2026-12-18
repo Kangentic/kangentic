@@ -92,6 +92,12 @@ msgstr "Hinzugefügt {age}"
 msgid "Added from {origin}"
 msgstr "Hinzugefügt aus {origin}"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#, fuzzy
+msgctxt "the task agent button in the Artifacts view"
+msgid "Agent"
+msgstr "Agent"
+
 #: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
@@ -281,8 +287,8 @@ msgstr "v{versionNumber} löschen"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
-msgid "Design agent"
-msgstr "Design-Agent"
+msgid "Designer"
+msgstr "Designer"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy
@@ -340,6 +346,7 @@ msgstr "Für den nächsten Agent vorgemerkt"
 msgid "Hotkey"
 msgstr "Tastenkürzel"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
@@ -396,6 +403,7 @@ msgstr "Live"
 msgid "Message about {artifactName}"
 msgstr "Nachricht zu {artifactName}"
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
@@ -425,6 +433,11 @@ msgstr "Kein Prompt"
 #, fuzzy
 msgid "No versions"
 msgstr "Keine Versionen"
+
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#, fuzzy
+msgid "Not running"
+msgstr "Nicht aktiv"
 
 #: src/renderer/components/artifacts/view/MarkNoteField.tsx
 #, fuzzy
@@ -602,8 +615,8 @@ msgstr "Auswählen"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
-msgid "Send a message to the Design agent"
-msgstr "Nachricht an den Design-Agenten senden"
+msgid "Send a message to the Designer"
+msgstr "Nachricht an den Designer senden"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -687,13 +700,13 @@ msgstr "Die Artefaktansicht"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
-msgid "The Design agent finished without a link."
-msgstr "Der Design-Agent wurde ohne Link abgeschlossen."
+msgid "The Designer finished without a link."
+msgstr "Der Designer wurde ohne Link abgeschlossen."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
-msgid "The Design agent stopped before it published."
-msgstr "Der Design-Agent wurde vor der Veröffentlichung beendet."
+msgid "The Designer stopped before it published."
+msgstr "Der Designer wurde vor der Veröffentlichung beendet."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy
@@ -775,14 +788,16 @@ msgid "What should change here?"
 msgstr "Was soll hier geändert werden?"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Wireframe"
-msgstr ""
+msgstr "Wireframe"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "Without leaving the canvas."
 msgstr "Ohne das Canvas zu verlassen."
 
+#: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"

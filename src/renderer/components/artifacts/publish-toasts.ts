@@ -52,11 +52,11 @@ export function showPublishButton(projectId: string, taskId: string, artifactId:
 
 function failureReason(failure: ArtifactPublishFailure | undefined): string {
   switch (failure) {
-    case 'agent-exited': return i18n._(msg`The Design agent stopped before it published.`);
+    case 'agent-exited': return i18n._(msg`The Designer stopped before it published.`);
     case 'timed-out': return i18n._(msg`No link came back within 10 minutes.`);
     case 'not-saved': return i18n._(msg`The page was published, but its link could not be saved.`);
     case 'no-link':
-    default: return i18n._(msg`The Design agent finished without a link.`);
+    default: return i18n._(msg`The Designer finished without a link.`);
   }
 }
 

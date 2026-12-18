@@ -1396,15 +1396,15 @@ msgid "Description"
 msgstr "Beschreibung"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Design agent"
-msgstr "Design-Agent"
-
-#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
 #, fuzzy
 msgid "Design guide"
 msgstr "Designleitfaden"
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Designer"
+msgstr "Designer"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4356,8 +4356,8 @@ msgstr "Wenn ein Datenbank-Schreibvorgang warten musste, ein Bereich dafür, wie
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Wenn eine Veröffentlichung des Design-Agents keinen Link erhält oder eine Fortsetzung abgelehnt wird: der Agent und ein fest vorgegebener Grund (nie der Link oder die Unterhaltung)"
+msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr "Wenn eine Designer-Veröffentlichung keinen Link erhält oder eine Fortsetzung abgelehnt wird: der Agent und ein fest vorgegebener Grund (nie der Link oder die Unterhaltung)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

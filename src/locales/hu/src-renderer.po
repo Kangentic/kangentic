@@ -1110,8 +1110,8 @@ msgstr "Írja le a feladatot az ügynöknek..."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
-msgid "Design agent"
-msgstr "Tervezőügynök"
+msgid "Designer"
+msgstr "Tervező"
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy

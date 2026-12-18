@@ -423,7 +423,7 @@ test.describe('A To Do task is sessionless in the renderer', () => {
         }, { taskId: STALE_TASK_ID, projectId: PROJECT_ID });
         await expect(form).toHaveCount(0);
         await expect(view).toHaveCount(0);
-        await expect(toggle).toHaveAccessibleDescription('Show artifacts');
+        await expect(toggle).toHaveAccessibleDescription(/^Show artifacts/);
       });
 
       await test.step('the window\'s Artifacts button shows the view in one press', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ipcFailureToastFields } from '../../../lib/ipc-error';
@@ -18,6 +18,8 @@ interface LinkOpeningViewProps {
   name: string;
   copy: ArtifactLinkCopyState;
   onBack: () => void;
+  /** The way back to the task's agent, in the top-right pill. */
+  agentButton: ReactNode;
 }
 
 /**
@@ -26,7 +28,7 @@ interface LinkOpeningViewProps {
  * person can't open the link, where a sign-in or another account works. There is no artifact
  * yet, so nothing here edits, marks, sends, zooms or publishes.
  */
-export function LinkOpeningView({ projectId, taskId, url, name, copy, onBack }: LinkOpeningViewProps) {
+export function LinkOpeningView({ projectId, taskId, url, name, copy, onBack, agentButton }: LinkOpeningViewProps) {
   const { t } = useLingui();
   const rootRef = useRef<HTMLDivElement>(null);
   // Where the keyboard was once the click had landed. The card it was on is gone by then.
@@ -69,7 +71,7 @@ export function LinkOpeningView({ projectId, taskId, url, name, copy, onBack }: 
             </span>
           </ArtifactPill>
         )}
-        right={null}
+        right={agentButton}
       />
       {copy.status === 'failed' ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">

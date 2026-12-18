@@ -1204,15 +1204,15 @@ msgid "Description"
 msgstr "描述"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Design agent"
-msgstr "設計代理"
-
-#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
 #, fuzzy
 msgid "Design guide"
 msgstr "設計指南"
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Designer"
+msgstr "設計師"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3784,8 +3784,8 @@ msgstr "資料庫寫入需要等待時，背景寫入佔用資料庫時間的範
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "當設計代理發佈後未取得連結，或繼續工作階段遭拒時，記錄該代理與固定的原因（絕不包含連結或對話）"
+msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr "當 Designer 發佈後未取得連結，或繼續工作階段遭拒時，記錄該代理與固定的原因（絕不包含連結或對話）"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When a plan finishes and the task auto-moves"

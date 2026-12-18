@@ -162,8 +162,8 @@ msgid "About background calls"
 msgstr "About background calls"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
-msgid "About Design agents"
-msgstr "About Design agents"
+msgid "About Designers"
+msgstr "About Designers"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 msgid "About these numbers"
@@ -402,12 +402,12 @@ msgid "default"
 msgstr "default"
 
 #: src/renderer/components/stats/DesignAgentsCard.tsx
-msgid "Design agents"
-msgstr "Design agents"
+msgid "Designers"
+msgstr "Designers"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
-msgid "Design agents draw each task's designs. They are sessions, so their spend is in every figure above, outside Live."
-msgstr "Design agents draw each task's designs. They are sessions, so their spend is in every figure above, outside Live."
+msgid "Designers draw each task's designs. They are sessions, so their spend is in every figure above, outside Live."
+msgstr "Designers draw each task's designs. They are sessions, so their spend is in every figure above, outside Live."
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 msgid "Failed"
@@ -459,8 +459,8 @@ msgid "Headless agent calls Kangentic makes for you, kept out of the totals abov
 msgstr "Headless agent calls Kangentic makes for you, kept out of the totals above"
 
 #: src/renderer/components/stats/KpiTiles.tsx
-msgid "incl. {designAgentCostText} Design agents"
-msgstr "incl. {designAgentCostText} Design agents"
+msgid "incl. {designAgentCostText} Designers"
+msgstr "incl. {designAgentCostText} Designers"
 
 #: src/renderer/components/stats/useStatsData.ts
 msgctxt "Usage statistics"

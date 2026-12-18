@@ -1020,13 +1020,13 @@ test.describe('usage dashboard', () => {
       await openDashboard(page);
       // Live reads the running sessions alone, which leave the Design agents out.
       await expect(page.locator('[data-testid="kpi-cost"]')).toBeVisible({ timeout: 10000 });
-      await expect(page.locator('[data-testid="kpi-cost"]')).not.toContainText('Design agents');
+      await expect(page.locator('[data-testid="kpi-cost"]')).not.toContainText('Designers');
       await expect(page.locator('[data-testid="design-agents-card"]')).toHaveCount(0);
 
       await page.locator('[data-testid="stats-period-group"] button:has-text("This Week")').click();
       // The mock's Design agents cost $2.40 of the $12.34 the tile already counts.
       await expect(page.locator('[data-testid="kpi-cost"]')).toContainText('$12.34', { timeout: 10000 });
-      await expect(page.locator('[data-testid="kpi-cost"]')).toContainText('incl. $2.40 Design agents');
+      await expect(page.locator('[data-testid="kpi-cost"]')).toContainText('incl. $2.40 Designers');
 
       const card = page.locator('[data-testid="design-agents-card"]');
       await expect(page.locator('[data-testid="design-agents-total-value"]')).toHaveText('$2.40');
@@ -1434,7 +1434,7 @@ test.describe('usage dashboard', () => {
       await expect(page.locator('[data-testid="background-history"]')).toHaveCount(0);
       // Zero Design agent cost draws no Design agents card and no Cost subline about it.
       await expect(page.locator('[data-testid="design-agents-card"]')).toHaveCount(0);
-      await expect(page.locator('[data-testid="kpi-cost"]')).not.toContainText('Design agents');
+      await expect(page.locator('[data-testid="kpi-cost"]')).not.toContainText('Designers');
     } finally {
       await browser.close();
     }
