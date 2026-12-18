@@ -14,7 +14,10 @@ export function openCodeMajorVersion(version: string | null | undefined): number
   return openCodeVersionParts(version)?.[0] ?? null;
 }
 
-/** True for a version read as OpenCode 2 or later. False for one that cannot be read. */
+/**
+ * True for a version read as OpenCode 2 or later. False for one that cannot be
+ * read. A session spawn picks its wiring with `openCodeSpawnWiresV2` instead.
+ */
 export function isOpenCodeV2(version: string | null | undefined): boolean {
   const major = openCodeMajorVersion(version);
   return major !== null && major >= 2;

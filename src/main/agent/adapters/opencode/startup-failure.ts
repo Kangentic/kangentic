@@ -1,4 +1,5 @@
-import { finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-failure';
+import { FINAL_OUTPUT_TAIL_CHARACTERS, finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-failure';
+import { readableTerminalText } from '../../../../shared/terminal/ansi-strip';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 
 /**
@@ -33,6 +34,18 @@ const HELP_LINE_COUNT = 120;
 /** The OpenCode 2 flag a spawn passes when it could not read the version (`openCodeSpawnWiresV2`). */
 const STANDALONE_FLAG = '--standalone';
 
+/**
+ * Whether the launch line the shell echoed holds `--standalone`, read the way the
+ * help lines are: escapes gone, from the same tail. Its line breaks are joined,
+ * because a terminal narrower than the echoed line can break the flag in two, and
+ * a PowerShell prompt plus the CLI's path already fills most of 80 columns.
+ */
+function launchPassedStandalone(finalOutput: string): boolean {
+  return readableTerminalText(finalOutput.slice(-FINAL_OUTPUT_TAIL_CHARACTERS))
+    .replace(/\r?\n|\r/g, '')
+    .includes(STANDALONE_FLAG);
+}
+
 /** The notice for an OpenCode 1 that was started as OpenCode 2. Two sentences under the notice's 200-character cap. */
 export const OPENCODE_1_STARTED_AS_2 =
   'This OpenCode is OpenCode 1, which does not take --standalone. '
@@ -50,7 +63,7 @@ export const OPENCODE_1_STARTED_AS_2 =
  * OpenCode 1 prints it for any option it does not know.
  */
 export function describeOpenCodeStartupFailure(finalOutput: string, _exitCode: number): string | null {
-  if (!finalOutput.includes(STANDALONE_FLAG)) return null;
+  if (!launchPassedStandalone(finalOutput)) return null;
   const lines = finalLinesOf(finalOutput, HELP_LINE_COUNT);
   const endsInOpenCode1Help = OPENCODE_1_HELP_LINES.every((shape) => lines.some((line) => shape.test(line)));
   return endsInOpenCode1Help ? OPENCODE_1_STARTED_AS_2 : null;
