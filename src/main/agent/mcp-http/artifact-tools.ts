@@ -10,7 +10,7 @@ import { MAX_KIT_FRAGMENTS } from '../../artifacts/local/page-serializer';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import { writeBrowserCaptureFile, type CaptureDelivery } from './browser-capture-file';
 import {
-  ORCHESTRATOR_KIT_LEAD, ORCHESTRATOR_LIST_TAIL, ORCHESTRATOR_ORIGINAL_LEAD, ORCHESTRATOR_READ_DESCRIPTION, ORCHESTRATOR_SAVE_DESCRIPTION, type DesignRole,
+  artifactToolTexts, type DesignRole,
 } from '../../artifacts/design-roles';
 
 const TASK_ID_DESCRIPTION = 'Task id or #number. Omit to use the task this session belongs to.';
@@ -41,13 +41,15 @@ export function registerArtifactTools(
   // The calling session, from the request's caller segment: a save in the turn that already saved an artifact replaces that turn's version.
   callerSessionId: string | null,
   pane: ArtifactPaneDependencies,
-  // Who draws a design for this caller (#1449). A task's own agent, where the task has a Design
-  // agent, reads save, Original, list and read as tools for filing its own work, and is sent to
-  // the Design agent for a design. A Design agent, and any agent where none is set, reads them
-  // as the tools it draws with. No tool is refused to either.
+  // Who draws a design for this caller (#1449, #1501). A task's own agent, where the task has a
+  // Design agent, reads save, Original, list and read as tools for filing its own work, and is
+  // sent to the Design agent for a design. A session outside the task is sent to the task's own
+  // agent instead. A Design agent, and any agent where none is set, reads them as the tools it
+  // draws with. No tool is refused to any of them.
   designRole: DesignRole = 'unset',
 ): void {
-  const sendsDesigns = designRole === 'orchestrator';
+  // Null for a caller that draws its own designs.
+  const routing = artifactToolTexts(designRole);
   // A Design agent saves, reads and pictures in nearly every turn, so it never waits to find these.
   const drawingMeta = designRole === 'drawer' ? { _meta: ALWAYS_LOADED_META } : {};
 
@@ -55,7 +57,7 @@ export function registerArtifactTools(
   server.registerTool(
     'kangentic_artifact_save',
     {
-      description: sendsDesigns ? ORCHESTRATOR_SAVE_DESCRIPTION : 'Save an HTML page or a design canvas as one of the task\'s artifacts. It stays in the project, off the web, and shows in the task\'s Artifacts view, where the owner reviews it and sends you notes. One turn is one version (v1, v2, ...): your first save of an artifact in a turn makes the version, later saves in that turn replace it, so save as you go, and once the turn ends or the owner\'s notes reach you that version never changes. '
+      description: routing ? routing.saveDescription : 'Save an HTML page or a design canvas as one of the task\'s artifacts. It stays in the project, off the web, and shows in the task\'s Artifacts view, where the owner reviews it and sends you notes. One turn is one version (v1, v2, ...): your first save of an artifact in a turn makes the version, later saves in that turn replace it, so save as you go, and once the turn ends or the owner\'s notes reach you that version never changes. '
         + 'path is an .html file (saved as a page), one file of any other type (a picture, PDF, video, Markdown or other text, a Word, Excel or PowerPoint file, shown as it is), or a folder. A folder holds an index.html (a page) or a canvas.json (a canvas): {"boards": [{"file": "pricing.html", "title": "Pricing", "width": 1280, "options": [{"label": "A1"}, {"label": "A2", "recommended": true}]}, {"file": "layout.html", "title": "One board or several", "width": 1280, "fidelity": "wireframe"}]}. A board drawn as a wireframe says "fidelity": "wireframe"; any other board is drawn real. '
         + 'Boards are stacked top to bottom and the view measures their heights; each board is its own HTML file drawn at its width. Pages and boards are refused every fetch and connection to another origin and open no windows, so inline styles, scripts and images, or keep them in the folder. '
         + 'Omit artifactId for a new artifact (name it); pass it to save the next version. This tool publishes nothing. Put a page on the web only when the owner asks for that.',
@@ -81,7 +83,7 @@ export function registerArtifactTools(
   server.registerTool(
     'kangentic_artifact_original',
     {
-      description: (sendsDesigns ? `${ORCHESTRATOR_ORIGINAL_LEAD} ` : '') + 'Save the app as it is now as a new artifact\'s Original, the page a design starts from. With no path it saves the page open in your Browser pane, so open the app\'s page there first. For an app with no web page, pass path to a screenshot you took of it. '
+      description: (routing ? `${routing.originalLead} ` : '') + 'Save the app as it is now as a new artifact\'s Original, the page a design starts from. With no path it saves the page open in your Browser pane, so open the app\'s page there first. For an app with no web page, pass path to a screenshot you took of it. '
         + 'A picture the owner pasted or attached is a reference for what they want. It is never the Original. '
         + 'Then copy the Original into the folder this answers with, change the copy, and save it with kangentic_artifact_save and this artifactId. '
         + 'For another screen of a canvas you already have, pass that artifactId: the page in your Browser pane is written into the drawing folder as one more board file, no artifact is made, and the answer gives the canvas.json entry to add.',
@@ -114,7 +116,7 @@ export function registerArtifactTools(
   server.registerTool(
     'kangentic_artifact_kit',
     {
-      description: (sendsDesigns ? `${ORCHESTRATOR_KIT_LEAD} ` : '') + 'Capture the page open in your Browser pane into the project\'s design kit, the app\'s own stylesheet and markup that a real drawing is built from. Open the app there first, served from the current code and never an old build. '
+      description: (routing ? `${routing.kitLead} ` : '') + 'Capture the page open in your Browser pane into the project\'s design kit, the app\'s own stylesheet and markup that a real drawing is built from. Open the app there first, served from the current code and never an old build. '
         + 'The kit is kept for the project, so a later canvas starts from it: each capture adds the page and the fragments you name, and clears the old ones when the app\'s styles changed. '
         + 'It is copied into your drawing folder: kit/styles.css and kit/assets/ for boards to link, and kit-markup/ with the page and each fragment, one tag per line. The answer lists the files and their sizes, never their contents: read them by search, never whole.',
       inputSchema: z.object({
@@ -150,7 +152,7 @@ export function registerArtifactTools(
   server.registerTool(
     'kangentic_artifact_list',
     {
-      description: 'List a task\'s local artifacts: each one\'s id, name, kind (page or canvas), its versions with their sizes and times, and its Original when the owner started it from a link or a file.' + (sendsDesigns ? ` ${ORCHESTRATOR_LIST_TAIL}` : ''),
+      description: 'List a task\'s local artifacts: each one\'s id, name, kind (page or canvas), its versions with their sizes and times, and its Original when the owner started it from a link or a file.' + (routing ? ` ${routing.listTail}` : ''),
       inputSchema: z.object({
         taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
@@ -166,7 +168,7 @@ export function registerArtifactTools(
   server.registerTool(
     'kangentic_artifact_read',
     {
-      description: sendsDesigns ? ORCHESTRATOR_READ_DESCRIPTION : 'Find one version of a local artifact: the folder its files are in where you run, and for a canvas the boards its canvas.json lists. Read the files from there, copy them to change them, and save the result with kangentic_artifact_save. A note the owner sends names the version it was made on; read that one.',
+      description: routing ? routing.readDescription : 'Find one version of a local artifact: the folder its files are in where you run, and for a canvas the boards its canvas.json lists. Read the files from there, copy them to change them, and save the result with kangentic_artifact_save. A note the owner sends names the version it was made on; read that one.',
       inputSchema: z.object({
         artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
         version: z.union([z.number().int().min(1), z.literal('original')]).optional().describe('A version number, or "original" for what the owner brought. Omit for the newest version.'),
@@ -188,7 +190,7 @@ export function registerArtifactTools(
     'kangentic_artifact_picture',
     {
       description: 'Save a picture of one board as a PNG file you can read or attach, the way the owner\'s Copy image grabs one. It is drawn at the board\'s own width. '
-        + (sendsDesigns ? '' : 'The answer shows you the picture too, so you need not open the file. ')
+        + (routing ? '' : 'The answer shows you the picture too, so you need not open the file. ')
         + 'Pass artifactId for a saved version or the Original, or path for a file or folder you have not saved yet, so you can check how it draws before you save it. '
         + 'Pass file to picture one HTML file as a board of its own, whether or not canvas.json lists it. '
         + 'Pass selector to cut it to the element a CSS selector finds on the board, or crop for a box in the board\'s own pixels; omit both for the whole board. It writes a file in a Kangentic captures folder inside your working directory, saves no artifact and never touches the clipboard. '

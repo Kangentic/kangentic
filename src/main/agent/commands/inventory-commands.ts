@@ -4,6 +4,8 @@ import { boardWaitColumnIds } from '../../workflows/workflow-wait';
 import { listBoardColumns } from './column-resolver';
 import { columnTasksInOrder } from './column-task-order';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
+import type { TaskAgentState } from './task-edit-note';
+import { NEVER_AUTO_SPAWN_ROLES } from '../../../shared/types';
 
 export const handleListColumns: CommandHandler = (
   _params: Record<string, unknown>,
@@ -57,6 +59,19 @@ export const handleListColumns: CommandHandler = (
   return { success: true, data: columns };
 };
 
+/** One task as kangentic_list_tasks gets it. */
+export interface ListedTask {
+  id: string;
+  displayId: number;
+  title: string;
+  description: string;
+  column: string;
+  position: number;
+  labels: string[];
+  /** Absent for a task in To Do or Done, where no agent runs, and when the context cannot read it (a hand-built test context). */
+  agentState?: TaskAgentState;
+}
+
 export const handleListTasks: CommandHandler = (
   params: Record<string, unknown>,
   context: CommandContext,
@@ -86,7 +101,7 @@ export const handleListTasks: CommandHandler = (
     targetSwimlanes = [matched];
   }
 
-  const tasks: Array<{ id: string; displayId: number; title: string; description: string; column: string; position: number; labels: string[] }> = [];
+  const tasks: ListedTask[] = [];
   for (const swimlane of targetSwimlanes) {
     // The loop index IS the task's zero-based slot in its column, as the board
     // draws it. Report that ordinal rather than the raw
@@ -94,6 +109,7 @@ export const handleListTasks: CommandHandler = (
     // column, and the ordinal is what the placement tools
     // (kangentic_move_task's `position`, kangentic_reorder_tasks) consume.
     const swimlaneTasks = columnTasksInOrder(context, taskRepo, swimlane);
+    const readAgentState = swimlane.role !== null && NEVER_AUTO_SPAWN_ROLES.has(swimlane.role) ? undefined : context.readTaskAgentState;
     swimlaneTasks.forEach((task, slot) => {
       tasks.push({
         id: task.id,
@@ -103,6 +119,8 @@ export const handleListTasks: CommandHandler = (
         column: swimlane.name,
         position: slot,
         labels: task.labels,
+        // Whether the task has an agent (#1501), so a caller sees whose plan it would change.
+        ...(readAgentState ? { agentState: readAgentState(task) } : {}),
       });
     });
   }

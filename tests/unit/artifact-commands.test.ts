@@ -19,7 +19,14 @@ import { LocalArtifactRefusal, LocalArtifactStore } from '../../src/main/artifac
 import { drawingsFsFor, hostUnavailableRefusal, localArtifactEvents } from '../../src/main/artifacts/local/local-artifact-service';
 import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
 import { closeArtifactBuild } from '../../src/main/artifacts/local/artifact-builds';
-import { ARTIFACT_ROUTING_LINE, DESIGN_SAVED_ROUTING_LINE, READ_ROUTING_LINE } from '../../src/main/artifacts/design-roles';
+import {
+  ARTIFACT_ROUTING_LINE,
+  DESIGN_SAVED_ROUTING_LINE,
+  OUTSIDE_ARTIFACT_ROUTING_LINE,
+  OUTSIDE_DESIGN_SAVED_ROUTING_LINE,
+  OUTSIDE_READ_ROUTING_LINE,
+  READ_ROUTING_LINE,
+} from '../../src/main/artifacts/design-roles';
 import { linkBoardManifest } from '../../src/main/artifacts/local/artifact-originals';
 import { MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../src/shared/artifacts/local-artifacts';
 import { MAX_BOARD_TITLE_LENGTH } from '../../src/shared/artifacts/canvas-manifest';
@@ -812,7 +819,7 @@ describe('local artifact MCP handlers', () => {
     const lastLine = (message: string | undefined): string => (message ?? '').split('\n').at(-1) ?? '';
 
     it('ends each answer to the task\'s own agent, and says it more firmly after a canvas save', async () => {
-      const context: CommandContext = { ...makeContext(db, projectPath, task.id), designRole: 'orchestrator' };
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), designRole: 'task_agent' };
 
       const report = await handleArtifactSave({ path: writeReport('report'), name: 'Test run' }, context);
       const canvas = await handleArtifactSave({ path: writeCanvas('drawn', 'Pricing'), name: 'Pricing page' }, context);
@@ -830,6 +837,26 @@ describe('local artifact MCP handlers', () => {
       expect(read.message).not.toContain(ARTIFACT_ROUTING_LINE);
       // How an answer was classed stays inside the handler.
       for (const answer of [report, canvas, list, read]) expect(answer).not.toHaveProperty('routing');
+    });
+
+    // #1501: a Command Terminal is sent to the task's own agent, never to its Design agent.
+    it('ends each answer to a session outside the task on the task\'s own agent', async () => {
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), designRole: 'outside' };
+
+      const report = await handleArtifactSave({ path: writeReport('report'), name: 'Test run' }, context);
+      const canvas = await handleArtifactSave({ path: writeCanvas('drawn', 'Pricing'), name: 'Pricing page' }, context);
+      const list = await handleArtifactList({}, context);
+      const read = await handleArtifactRead({ artifactId: (canvas.data as { artifactId: string }).artifactId }, context);
+
+      expect(lastLine(report.message)).toBe(OUTSIDE_ARTIFACT_ROUTING_LINE);
+      expect(lastLine(canvas.message)).toBe(OUTSIDE_DESIGN_SAVED_ROUTING_LINE);
+      expect(lastLine(list.message)).toBe(OUTSIDE_ARTIFACT_ROUTING_LINE);
+      expect(lastLine(read.message)).toBe(OUTSIDE_READ_ROUTING_LINE);
+      expect(read.message).not.toContain('Copy the folder');
+      for (const answer of [report, canvas, list, read]) {
+        expect(answer.message).toContain('agent: "task"');
+        expect(answer.message).not.toContain('agent: "design"');
+      }
     });
 
     it.each([
@@ -858,15 +885,15 @@ describe('local artifact MCP handlers', () => {
       const delivered = async (bytes: Buffer) => ({ filePath: '/work/.kangentic/captures/s/artifact-1.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const });
 
       it('ends an Original with the saved-design line for the task\'s own agent, new or added to a canvas, and for no other caller', async () => {
-        const orchestrator: CommandContext = { ...makeContext(db, projectPath, task.id), designRole: 'orchestrator', capturedOriginal: PANE_PAGE };
+        const taskAgent: CommandContext = { ...makeContext(db, projectPath, task.id), designRole: 'task_agent', capturedOriginal: PANE_PAGE };
         const screenshot = path.join(root, 'home-screen.png');
         fs.writeFileSync(screenshot, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 
-        const fromPath = await handleArtifactOriginal({ path: screenshot }, orchestrator);
-        const fromPane = await handleArtifactOriginal({ name: 'Checkout page' }, orchestrator);
-        const saved = await handleArtifactSave({ path: writeCanvas('first-screen', 'Pricing'), name: 'Pricing page' }, orchestrator);
+        const fromPath = await handleArtifactOriginal({ path: screenshot }, taskAgent);
+        const fromPane = await handleArtifactOriginal({ name: 'Checkout page' }, taskAgent);
+        const saved = await handleArtifactSave({ path: writeCanvas('first-screen', 'Pricing'), name: 'Pricing page' }, taskAgent);
         const artifactId = (saved.data as { artifactId: string }).artifactId;
-        const intoCanvas = await handleArtifactOriginal({ artifactId, name: 'Checkout screen' }, orchestrator);
+        const intoCanvas = await handleArtifactOriginal({ artifactId, name: 'Checkout screen' }, taskAgent);
 
         for (const answer of [fromPath, fromPane, intoCanvas]) {
           expect(answer.success).toBe(true);
@@ -875,7 +902,7 @@ describe('local artifact MCP handlers', () => {
         }
 
         for (const designRole of ['drawer' as const, 'unset' as const, undefined]) {
-          const other: CommandContext = { ...orchestrator, designRole };
+          const other: CommandContext = { ...taskAgent, designRole };
           const answers = [
             await handleArtifactOriginal({ path: screenshot, name: `Shot ${String(designRole)}` }, other),
             await handleArtifactOriginal({ artifactId, name: `Screen ${String(designRole)}` }, other),
@@ -894,9 +921,9 @@ describe('local artifact MCP handlers', () => {
         const artifactId = (saved.data as { artifactId: string }).artifactId;
 
         vi.mocked(artifactPicture).mockResolvedValueOnce(picture);
-        const orchestrated = await handleArtifactPicture({ artifactId }, { ...base, designRole: 'orchestrator' });
-        expect(orchestrated.success).toBe(true);
-        expect(lastLine(orchestrated.message)).toBe(ARTIFACT_ROUTING_LINE);
+        const fromTaskAgent = await handleArtifactPicture({ artifactId }, { ...base, designRole: 'task_agent' });
+        expect(fromTaskAgent.success).toBe(true);
+        expect(lastLine(fromTaskAgent.message)).toBe(ARTIFACT_ROUTING_LINE);
 
         for (const designRole of ['drawer' as const, 'unset' as const, undefined]) {
           vi.mocked(artifactPicture).mockResolvedValueOnce(picture);
@@ -908,7 +935,7 @@ describe('local artifact MCP handlers', () => {
     });
 
     it('leaves an error as it is', async () => {
-      const context: CommandContext = { ...makeContext(db, projectPath, task.id), designRole: 'orchestrator' };
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), designRole: 'task_agent' };
       const refused = await handleArtifactRead({ artifactId: 'not an id' }, context);
       expect(refused.success).toBe(false);
       expect(refused.error).not.toContain('Design agent');
@@ -983,9 +1010,9 @@ describe('local artifact MCP handlers', () => {
       expect(drawer.message).not.toContain('Read tool');
 
       vi.mocked(artifactPicture).mockResolvedValueOnce(picture);
-      const orchestrator = await handleArtifactPicture({ artifactId }, { ...base, designRole: 'orchestrator' });
-      expect(orchestrator.picture).toBeUndefined();
-      expect(orchestrator.message).toContain('Read it with your own Read tool');
+      const taskAgent = await handleArtifactPicture({ artifactId }, { ...base, designRole: 'task_agent' });
+      expect(taskAgent.picture).toBeUndefined();
+      expect(taskAgent.message).toContain('Read it with your own Read tool');
     });
 
     it('reads and pictures an Original saved from a claude.ai canvas board by board', async () => {

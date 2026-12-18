@@ -19,6 +19,8 @@ import { resolveForceFresh, resolveSessionTarget } from '../../transition-engine
 import { resolveColumn } from './column-resolver';
 import { resolveTask } from './task-resolver';
 import { MOVE_MESSAGE_MAX_CHARS } from './move-message-limit';
+import { buildTaskEditNote, editNoteFailedReply, editNoteReply, type DescriptionChange } from './task-edit-note';
+import { mcpCommandReporter } from '../mcp-http/tool-reporting';
 import { resolveMoveTarget, routeOf } from '../../automations/move-target';
 import { checkWorkflowMoveForAgent, taskHoldRefusal } from '../../workflows/workflow-lock-check';
 import { isInWorkflow } from '../../workflows/workflow-home';
@@ -468,6 +470,41 @@ export const handleCreateTask: CommandHandler = async (
   };
 };
 
+/**
+ * Tell the task's own agent that another agent changed its description or
+ * attachments, and say so in the update's answer (#1501). Nothing for the
+ * task's own agent, a person's call, or an edit that touched neither.
+ */
+function notifyTaskAgentOfOthersEdit(
+  context: CommandContext,
+  before: Task,
+  updated: Task,
+  change: { description: DescriptionChange | null; attachmentsAdded: number },
+): string | null {
+  if (change.description === null && change.attachmentsAdded === 0) return null;
+  if (context.callerKind !== 'agent' || context.callerTaskId === before.id) return null;
+  if (!context.notifyTaskAgentOfEdit) return null;
+  const taskRepository = new TaskRepository(context.getProjectDb());
+  const editorTask = context.callerTaskId ? taskRepository.getById(context.callerTaskId) : undefined;
+  const note = buildTaskEditNote({
+    displayId: updated.display_id,
+    description: change.description,
+    attachmentsAdded: change.attachmentsAdded,
+    editorTaskDisplayId: editorTask?.display_id ?? null,
+  });
+  // The edit is already written, so a failed note must not turn the update into an
+  // error: a retried appendDescription would append twice. The caller sends it instead.
+  try {
+    const state = context.notifyTaskAgentOfEdit(updated, note);
+    const column = new SwimlaneRepository(context.getProjectDb()).getById(updated.swimlane_id)?.name ?? 'its column';
+    return editNoteReply(state, column);
+  } catch (error) {
+    // report-warning: the edit landed and the caller is told to send the note itself, so the owner sees no failure
+    mcpCommandReporter.report(error, { tags: { command: 'update_task', stage: 'edit_note' }, level: 'warning' });
+    return editNoteFailedReply(updated.display_id);
+  }
+}
+
 export const handleUpdateTask: CommandHandler = (
   params: Record<string, unknown>,
   context: CommandContext,
@@ -769,6 +806,21 @@ function applyTaskUpdate(
 
   context.onTaskUpdated(updated);
 
+  // Another agent's edit to what this task asks for reaches the task's own
+  // agent (#1501): a resume never sends the description again, so an agent
+  // that already read it would plan from the old one. Only an agent's MCP call:
+  // a person's edit (the phone) is the owner's to mention.
+  const editNoteLine = notifyTaskAgentOfOthersEdit(context, task, updated, {
+    description: descriptionChanged
+      ? {
+        replaced: newDescription !== null,
+        editedSpans: newDescription === null ? (newDescriptionEdits ?? []).map((edit) => edit.replace) : [],
+        appended: newDescription === null ? newAppendDescription : null,
+      }
+      : null,
+    attachmentsAdded,
+  });
+
   // A write that moves the task's model or effort target reaches a running
   // session, as a ContextBar pick does. Compared on the stored row, so a write
   // that re-sends a value the task already holds restarts nothing: the apply
@@ -829,7 +881,8 @@ function applyTaskUpdate(
           + ' A queued session starts with them.'
         : '')
       + attachmentNote
-      + (artifactNotes.length > 0 ? `\nAlready on the task:\n${artifactNotes.join('\n')}` : ''),
+      + (artifactNotes.length > 0 ? `\nAlready on the task:\n${artifactNotes.join('\n')}` : '')
+      + (editNoteLine ? `\n${editNoteLine}` : ''),
     data: {
       id: updated.id,
       displayId: updated.display_id,

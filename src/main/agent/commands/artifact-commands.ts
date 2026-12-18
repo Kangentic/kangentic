@@ -39,7 +39,7 @@ import { removeArtifactParts, servedViewerUrl, withOneOffViewerUrl, type Artifac
 import { artifactPicture, draftPicture, type DrawnPicture, PictureCaptureFailed, PictureSelectorMiss, type PictureTarget } from '../../artifacts/local/artifact-still';
 import { shownPicture } from '../../artifacts/local/shown-picture';
 import { withCanvasSheet, writeTaskCanvasSheet } from '../../artifacts/local/canvas-sheet';
-import { READ_ROUTING_LINE, artifactRoutingLine } from '../../artifacts/design-roles';
+import { artifactRoutingLine, readRoutingLine, routesDesigns } from '../../artifacts/design-roles';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { resolveTask } from './task-resolver';
 import type { CommandContext, CommandResponse } from './types';
@@ -527,15 +527,14 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
       }
     }
     // Where the task has a Design agent, a change to what was read is its work, not the reader's.
-    const sendsChanges = context.designRole === 'orchestrator';
-    lines.push(sendsChanges
-      ? READ_ROUTING_LINE
-      : 'Copy the folder somewhere of your own to change it, then save the result with kangentic_artifact_save and this artifactId. A saved version never changes.');
+    const readRouting = readRoutingLine(context.designRole);
+    lines.push(readRouting
+      ?? 'Copy the folder somewhere of your own to change it, then save the result with kangentic_artifact_save and this artifactId. A saved version never changes.');
     return {
       success: true,
       message: lines.join('\n'),
       data: { artifactId: artifact.id, version, folder, location: agentPathsOf(context).location },
-      routing: sendsChanges ? 'own' : undefined,
+      routing: readRouting !== null ? 'own' : undefined,
     };
   });
 }
@@ -674,7 +673,7 @@ async function pictured(context: CommandContext, subject: PictureSubject, target
   const png = image.toPNG();
   const delivered = await savePicture(png);
   const size = image.getSize();
-  const shown = context.designRole === 'orchestrator' ? null : shownPicture(image, png, agentPathsOf(context).hostId !== null);
+  const shown = routesDesigns(context.designRole) ? null : shownPicture(image, png, agentPathsOf(context).hostId !== null);
   const look = !shown
     ? 'Read it with your own Read tool, or copy it where you need it.'
     : shown.width === size.width

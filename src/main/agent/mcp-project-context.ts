@@ -26,6 +26,7 @@ import { readTaskChanges } from '../ipc/handlers/git-diff';
 import { waitForChurnRead } from '../ipc/handlers/git-stats-capture';
 import { applyTaskSettingsToLiveSession } from '../ipc/handlers/task-runtime-override';
 import { withTaskLock } from '../ipc/task-lifecycle-lock';
+import { deliverTaskEditNote, taskAgentState } from '../held-messages/task-edit-note-delivery';
 import { WorktreeManager, prepareWorktreeForRemoval } from '../git/worktree-manager';
 import { sendToRenderer } from '../ipc/send-to-renderer';
 import { applyProjectBoardPromptChange, readProjectPromptFiles } from '../board-prompts/prompt-store';
@@ -236,6 +237,13 @@ export function buildCommandContextForProject(
         });
       });
     },
+
+    // Whether the task has an agent, beside its column in the task reads (#1501).
+    readTaskAgentState: (task) => taskAgentState(ipcContext, projectId, task),
+
+    // Another agent changed this task's description or attachments (#1501): its
+    // own agent hears about it after its turn, or at its next start.
+    notifyTaskAgentOfEdit: (task, note) => deliverTaskEditNote(ipcContext, projectId, task, note),
 
     onTaskDeleted: (task, sessionIds) => {
       // Kill any live PTY for the task. The exit promise is captured BETWEEN the

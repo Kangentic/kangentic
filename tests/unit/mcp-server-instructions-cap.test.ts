@@ -129,13 +129,14 @@ describe('MCP instructions character cap', () => {
 
   // The line that sends a design to the task's Design agent (#1449) is several times the length of
   // the one it replaces, and it sits ahead of the browser section and the project list.
-  it('still lists a typical setup for a task\'s own agent, whose design line is the long one', () => {
+  // A Command Terminal's line (#1501) is the other long one: it names the task's agent as the way in.
+  it.each(['task_agent', 'outside'] as const)('still lists a typical setup for a %s caller, whose design line is a long one', (designRole) => {
     openPanes(1, 'http://localhost:5173/');
 
-    const instructions = buildServerInstructions(resolverWith(TYPICAL_PROJECT_NAMES), true, 'orchestrator');
+    const instructions = buildServerInstructions(resolverWith(TYPICAL_PROJECT_NAMES), true, designRole);
 
     expect(instructions.length).toBeLessThanOrEqual(MCP_INSTRUCTIONS_CHARACTER_CAP);
-    expect(instructions).toContain(designInstructionsLine('orchestrator'));
+    expect(instructions).toContain(designInstructionsLine(designRole));
     for (const name of TYPICAL_PROJECT_NAMES) expect(instructions).toContain(`- ${name}`);
     expect(instructions).not.toContain('more. Call kangentic_list_projects');
   });
