@@ -123,8 +123,8 @@ A held message goes into the opening message of the next agent that starts or re
 - **A running one gets it now**, through the same paste, guards and `deliverWhen` as any send. The answer says what happens next: the Design agent draws, the owner reviews in the task's Artifacts view, and the caller does not wait for it or check on it.
 - **The one message that is not delivered exactly as written.** Kangentic puts one line about the Design agent's job ahead of each message, and its [design guide](../../user-guide/artifacts.md#how-it-lays-out-a-canvas) ahead of the first message a conversation gets, as a note from the Artifacts view carries them. The stored `message` is still the sender's own words.
 - **In order.** A brief and a note from the Artifacts view go through one queue per task, so two never mix in the agent's prompt. Every open build of the task is closed first, so a save that answers the brief makes a new version.
-- **Refused, with what to do,** when no Design agent is set, and when the task is in To Do or Done, where no Design agent starts.
-- **One way.** A Design agent's own send is refused, to its task's agent, to any other agent and to a Design agent. It only draws, and the owner reads its canvas in the Artifacts view.
+- **Refused, with what to do,** in this order: when no Design agent is set, when the caller is not the task's own agent (the first bullet above, which `forEvaluation` lifts), and when the task is in To Do or Done, where no Design agent starts.
+- **One way.** A Design agent's own send is refused, whoever it is addressed to. It only draws, and the owner reads its canvas in the Artifacts view.
 - **The record.** A Design agent's session has no `sessions` row, so the attempt is recorded against the task with `agent: "design"` and no `session_id`. Read it with `kangentic_get_session_messages_sent` by `taskId`.
 
 A send that starts a Design agent takes a slot of a 30 per rolling 5 minutes window for that task's Design agent, so a loop cannot start one over and over.
@@ -172,7 +172,7 @@ Every refusal comes back as a normal tool result with `isError: true` and text e
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `taskId` | string | No | Task ID (numeric display ID like `"42"` or full UUID). The message goes to that task's running agent, or is held for its next one. With `agent: "design"` it may be left out to mean the caller's own task. |
+| `taskId` | string | No | Task ID (numeric display ID like `"42"` or full UUID). The message goes to that task's running agent, or is held for its next one. A task's own agent may leave it out with `agent: "design"`, which means its own task. |
 | `agent` | string | No | Which of the task's agents gets the message. `"task"` (default) is its own agent, the one that writes its code. `"design"` is its Design agent, which draws its designs: it is started if it is not running, and the message is never held. Only the task's own agent may send to it. |
 | `forEvaluation` | boolean | No | Test and evaluation runs only. With `agent: "design"`, lets a session outside the task send straight to its Design agent. Each use is logged. |
 | `sessionId` | string | No | Kangentic session UUID (the `sessions.id` column). With `taskId` it must be that task's session; alone, it names the task through its session. Refused with `agent: "design"`. |
