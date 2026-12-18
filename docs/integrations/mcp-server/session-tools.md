@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Session tools
-description: "MCP tools for inspecting and steering agent sessions: list_sessions, get_transcript formats and views, session files, events and activity intervals, send_session_message delivery modes, wait_for_turn, held messages and loop guards, mark_background_service, get_shell_output, switch_account, and reserve_dev_ports and check_dev_ports."
+description: "MCP tools for inspecting and steering agent sessions: list_sessions, get_transcript formats and views, session files, events and activity intervals, send_session_message delivery modes, resume_task, wait_for_turn, held messages and loop guards, mark_background_service, get_shell_output, switch_account, and reserve_dev_ports and check_dev_ports."
 tags: [mcp, sessions, transcript, steering]
 sources:
   - resource: src/main/agent/mcp-http/session-tools.ts
@@ -10,6 +10,8 @@ sources:
   - resource: src/main/agent/mcp-http/background-shell-tools.ts
   - resource: src/main/agent/mcp-http/shell-pane-tools.ts
   - resource: src/main/agent/mcp-http/session-send.ts
+  - resource: src/main/ipc/handlers/session-resume-for-agent.ts
+  - resource: src/main/automations/turn-end/owners-call.ts
   - resource: src/main/agent/mcp-http/turn-wait-tools.ts
   - resource: src/main/agent/mcp-http/turn-wait.ts
   - resource: src/main/agent/commands/analytics-commands.ts
@@ -111,7 +113,9 @@ Identify the task with `taskId`; `sessionId` is optional. Given together, the se
 
 **Held for the task's next agent.** When the task has no running agent (paused, exited, still queued for a concurrency slot, or never started), the message is held instead of refused, and the tool replies:
 
-> Held for task #412: no agent is running on it. It goes out when an agent starts or resumes there, and is cleared if the task moves to Done, To Do or Backlog, or is archived or deleted.
+> Held for task #412: no agent is running on it. It goes out when an agent starts or resumes there, and is cleared if the task moves to Done, To Do or Backlog, or is archived or deleted. Opening the task resumes a paused agent without sending it. If the owner wants it delivered now, call kangentic_resume_task for task #412: it resumes the paused agent with this message in its opening message.
+
+The answer names the resume because opening a task does not deliver: an open resumes an idle-paused agent with nothing sent, and held messages then wait for its next turn end, so looking at a task never spends a paid turn. A sender that goes on to send the same text to the now-running agent leaves the held copy to go out as a duplicate. `kangentic_resume_task` delivers the held copy instead.
 
 A held message goes into the opening message of the next agent that starts or resumes on the task, after the column's own message, whatever its `deliverWhen`. A task in Done holds nothing and the send is refused, since the move out of Done sends the agent no messages. A held message to the caller's own task is refused as a self-send, a held message is at most 20,000 characters (the cap a `kangentic_move_task` message has), and each task takes at most 30 held messages per rolling 5 minutes. A send the task refuses takes no slot of that window. How and when a held message is delivered: [Held messages](../../architecture/sessions/held-messages.md).
 
@@ -181,6 +185,40 @@ Every refusal comes back as a normal tool result with `isError: true` and text e
 | `project` | string | No | Project selector (name or UUID). Defaults to the URL-path project. |
 
 At least one of `taskId` and `sessionId` is required, except with `agent: "design"` from a task's own agent. Returns `status` (`"delivered"` or `"queued"`), the resolved `sessionId`, the target's `targetActivity` at send time, and the `hopDepth` of this steer chain. `"queued"` is returned only for `deliverWhen: "idle"` against a busy target; if the target is already idle, `"idle"` delivers immediately rather than waiting for a transition that would never come. A held message returns the "Held for task #N" text above instead.
+
+## kangentic_resume_task
+
+Resume a task's paused agent now, the way the owner's Resume button does, with a message in its opening message. It goes through `resumeTaskSession` (`src/main/ipc/handlers/session-resume.ts`), the path the desktop's Resume and a phone's start of a paused task take, from `resumeTaskForAgent` (`src/main/ipc/handlers/session-resume-for-agent.ts`). A remote project's agent resumes on its host.
+
+**The message is held first, then the resume claims it.** The resume folds every message held for the task, this one included, into its opening message, so each is delivered once and `kangentic_get_session_messages_sent` shows it as `delivered_from_hold`. A message held earlier by `kangentic_send_session_message` rides the same opening. The hold is the send's own: the 20,000-character cap and the 30 per rolling 5 minutes window apply. Without `message`, the resume opens on what is already held.
+
+**Only on the owner's request.** A Command Terminal's call, a client's outside Kangentic (no caller session), or one made in a turn the owner started, read from the caller's transcript. The test is the one `kangentic_move_task` uses for a move the owner asked for (`isOwnersCall`, `src/main/automations/turn-end/owners-call.ts`). Another task's agent acting on its own is refused, so no agent wakes a task the owner paused. A Design agent and a session resuming its own task are refused.
+
+**Refused before anything is held**, each with the call to make:
+
+- The task is in To Do or Done, or archived: a move (`kangentic_move_task`).
+- The task has no paused agent, because its agent never started or ended. Starting one is a move into a column that starts an agent.
+- The task is in a paused workflow: `kangentic_resume_workflow` first. The desktop's Resume lets a person bring one task of a paused workflow back by hand; an agent may not.
+- A workflow recovery is about to start the task's agent, and owns that start.
+
+**What the answer says:**
+
+| Outcome | Answer |
+|---------|--------|
+| Resumed | The agent is back, with the held messages in its opening message. |
+| Queued | The column is at its agent limit, so the start waits for a slot. The message rides it. |
+| Already starting | A resume or start is under way (a Resume click, a phone, a workflow). It is not cancelled: the message rides its opening, or, if that opening was already sent, goes to the agent once it is up and idle, as a send to it would. That holds for an open's resume too, which otherwise keeps held messages back until a turn ends. |
+| Cancelled | A Pause, a move or another resume took the task over. The message stays held. |
+| Failed | The resume's own error. The message stays held, and the board shows the failed start. |
+| Already running | The message is delivered to the running agent as `kangentic_send_session_message` would, with that tool's answer. |
+
+A refusal and a failure come back with `isError: true`. The answers are `resumeTaskReply` in `steering-tools.ts`.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `taskId` | string | Yes | Task ID (numeric display ID or full UUID) of the task whose paused agent to resume. |
+| `message` | string | No | A message for the resumed agent, delivered verbatim in its opening message after any message already held for the task. |
+| `project` | string | No | Project selector (name or UUID). Defaults to the URL-path project. |
 
 ## kangentic_get_session_messages_sent
 

@@ -417,7 +417,8 @@ export function createSessionSendCoordinator(
         return refuse(
           'not-writable',
           `Session ${targetSessionId} is not accepting input (no live PTY - it has exited, been suspended, or is still queued). ` +
-            'Use kangentic_list_sessions to check its status, or move the task back onto the board to resume it.',
+            'Use kangentic_list_sessions to check its status. For a paused agent, kangentic_resume_task resumes it with your message in its opening message; '
+            + 'opening the task resumes it without sending anything.',
         );
       }
 

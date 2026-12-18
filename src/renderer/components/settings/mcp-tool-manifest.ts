@@ -147,6 +147,7 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   { name: 'kangentic_get_handoff_context', label: 'Handoff Context', blurb: 'the most recent cross-agent handoff record for a task', category: 'sessions' },
   { name: 'kangentic_get_transcript', label: 'Get Transcript', blurb: 'read what the agent on another task or project said', category: 'sessions' },
   { name: 'kangentic_send_session_message', label: 'Send Session Message', blurb: 'send a message to another task\'s agent to steer it, held for its next agent when none is running', category: 'sessions' },
+  { name: 'kangentic_resume_task', label: 'Resume Task', blurb: 'at the owner\'s request, resume a paused task\'s agent with a message in its opening', category: 'sessions' },
   { name: 'kangentic_wait_for_turn', label: 'Wait For Turn', blurb: 'wait until another task\'s agent or Design agent finishes its turn, and say how it ended', category: 'sessions' },
   { name: 'kangentic_get_session_messages_sent', label: 'Sent Session Messages', blurb: 'log of messages sent into a session, and whether each landed', category: 'sessions' },
   { name: 'kangentic_mark_background_service', label: 'Mark Background Service', blurb: 'let a dev server or watcher the agent left running stop keeping its task busy', category: 'sessions' },

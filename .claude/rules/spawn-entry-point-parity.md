@@ -52,8 +52,9 @@ contract was kept in sync across three files by prose comments alone.
   lane). When that lane is unknowable (create, promote, MCP create, unarchive), the destination
   the user chose is the fallback - never a lane no dialog ever showed.
 - In-place restarts of an EXISTING session (`resumeTaskSession` in `handlers/session-resume.ts`,
-  which the `SESSION_RESUME` handler, a phone resume of a paused task and `resumeTaskOnOpen` all
-  call, and `restartSessionForSettingsChange` in `handlers/session-reconcile.ts`) are allowlisted
+  which the `SESSION_RESUME` handler, a phone resume of a paused task, `resumeTaskOnOpen` and an
+  agent's `kangentic_resume_task` (`resumeTaskForAgent`, `handlers/session-resume-for-agent.ts`)
+  all call, and `restartSessionForSettingsChange` in `handlers/session-reconcile.ts`) are allowlisted
   direct engine calls; they are not first-spawn entry points.
 - **Opening a task resumes it only with `plainResume`.** `resumeTaskOnOpen`
   (`handlers/session-resume-on-open.ts`) lifts an idle pause when a person opens the task, on the

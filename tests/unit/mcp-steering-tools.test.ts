@@ -356,7 +356,8 @@ describe('kangentic_send_session_message registration', () => {
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toBe(heldMessageReply(42));
     expect(result.content[0].text).toBe(
-      'Held for task #42: no agent is running on it. It goes out when an agent starts or resumes there, and is cleared if the task moves to Done, To Do or Backlog, or is archived or deleted.',
+      'Held for task #42: no agent is running on it. It goes out when an agent starts or resumes there, and is cleared if the task moves to Done, To Do or Backlog, or is archived or deleted. '
+        + 'Opening the task resumes a paused agent without sending it. If the owner wants it delivered now, call kangentic_resume_task for task #42: it resumes the paused agent with this message in its opening message.',
     );
     expect(holdTaskMessage).toHaveBeenCalledWith({
       projectId: 'target-project',
@@ -725,6 +726,99 @@ describe('kangentic_send_session_message registration', () => {
 
     expect(result.isError).toBeUndefined();
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ targetSessionId: 'previous-session' }));
+  });
+
+  describe('kangentic_resume_task', () => {
+    function captureResumeTool(overrides: {
+      resumeTask?: ReturnType<typeof vi.fn>;
+      send?: ReturnType<typeof vi.fn>;
+      callerSessionId?: string;
+      callerTaskId?: string;
+    } = {}) {
+      const { resolver } = makeResolver();
+      const holdTaskMessage = makeHolder();
+      const resumeTask = overrides.resumeTask ?? vi.fn(async (input: { holdMessage?: () => unknown }) => {
+        input.holdMessage?.();
+        return { kind: 'resumed', displayId: 42, held: input.holdMessage !== undefined };
+      });
+      const { handlers, annotationsByName } = captureTool(
+        {
+          coordinator: makeCoordinator(overrides.send),
+          sessions: makeSessions({ live: undefined, taskId: overrides.callerTaskId ?? 'task-uuid-caller' }),
+          holdTaskMessage,
+          resumeTask,
+          callerSessionId: overrides.callerSessionId ?? 'caller-session',
+        } as Parameters<typeof registerSteeringTools>[2],
+        resolver,
+      );
+      const resumeHandler = handlers.get('kangentic_resume_task');
+      if (!resumeHandler) throw new Error('registerSteeringTools did not register kangentic_resume_task');
+      return { resumeHandler, resumeTask, holdTaskMessage, annotations: annotationsByName.get('kangentic_resume_task') };
+    }
+
+    it('is annotated mutating: it starts a paid agent', () => {
+      expect(captureResumeTool().annotations).toMatchObject({ readOnlyHint: false });
+    });
+
+    it('holds the message with the caller\'s provenance and the hold rate limit, then reports the resume', async () => {
+      const { resumeHandler, resumeTask, holdTaskMessage } = captureResumeTool();
+
+      const result = await resumeHandler({ taskId: '42', message: 'Pick the cheaper cache and finish the plan.' });
+
+      expect(result.isError).toBeUndefined();
+      expect(resumeTask).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'target-project', taskId: 'task-uuid-target', callerSessionId: 'caller-session' }));
+      expect(holdTaskMessage).toHaveBeenCalledWith({
+        projectId: 'target-project',
+        taskId: 'task-uuid-target',
+        message: 'Pick the cheaper cache and finish the plan.',
+        callerSessionId: 'caller-session',
+        callerTaskId: 'task-uuid-caller',
+        callerProjectId: 'caller-project',
+        admit: expect.any(Function),
+      });
+      expect(result.content[0].text).toContain('Resumed task #42\'s agent. Your message, and any other held for the task, is in its opening message.');
+    });
+
+    it('holds nothing when the call carries no message', async () => {
+      const { resumeHandler, resumeTask, holdTaskMessage } = captureResumeTool();
+
+      await resumeHandler({ taskId: '42' });
+
+      expect((resumeTask.mock.calls[0][0] as Record<string, unknown>).holdMessage).toBeUndefined();
+      expect(holdTaskMessage).not.toHaveBeenCalled();
+    });
+
+    it('delivers to an agent that is already running, as the send does', async () => {
+      const send = vi.fn(() => Promise.resolve({ status: 'delivered', sessionId: 'target-session', targetActivity: 'idle', hopDepth: 1 }));
+      const resumeTask = vi.fn(async () => ({ kind: 'live', displayId: 42, sessionId: 'target-session' }));
+      const { resumeHandler, holdTaskMessage } = captureResumeTool({ resumeTask, send });
+
+      const result = await resumeHandler({ taskId: '42', message: 'Rebase onto main.' });
+
+      expect(result.isError).toBeUndefined();
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ targetSessionId: 'target-session', message: 'Rebase onto main.', deliverWhen: 'now' }));
+      expect(holdTaskMessage).not.toHaveBeenCalled();
+    });
+
+    it('answers a refusal as an error that says nothing was held', async () => {
+      const resumeTask = vi.fn(async () => ({ kind: 'refused', displayId: 42, refusal: { reason: 'not_owner' } }));
+      const { resumeHandler } = captureResumeTool({ resumeTask });
+
+      const result = await resumeHandler({ taskId: '42', message: 'Wake up.' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('only the owner resumes a paused task');
+      expect(result.content[0].text).toContain('Nothing was held');
+    });
+
+    it('refuses a session resuming its own task before asking main', async () => {
+      const { resumeHandler, resumeTask } = captureResumeTool({ callerTaskId: 'task-uuid-target' });
+
+      const result = await resumeHandler({ taskId: '42', message: 'hello' });
+
+      expect(result.isError).toBe(true);
+      expect(resumeTask).not.toHaveBeenCalled();
+    });
   });
 
   describe('kangentic_get_session_messages_sent', () => {

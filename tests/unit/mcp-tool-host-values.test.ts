@@ -99,7 +99,7 @@ const NO_PATH: Record<string, readonly string[]> = {
   ],
   'counts and spans of time': ['kangentic_get_task_stats', 'kangentic_get_usage_stats', 'kangentic_get_activity_intervals', 'kangentic_wait_for_turn'],
   'commits and files by their repository paths, which name the same thing on both machines': ['kangentic_get_task_report'],
-  'text sent to and read from an agent': ['kangentic_send_session_message', 'kangentic_get_session_messages_sent'],
+  'text sent to and read from an agent': ['kangentic_send_session_message', 'kangentic_get_session_messages_sent', 'kangentic_resume_task'],
   'the agent\'s own shell ids': ['kangentic_mark_background_service'],
   'the text the caller\'s own shell pane printed, which runs where the agent does': ['kangentic_get_shell_output'],
   'an account named by its email, acting on the caller\'s own session': ['kangentic_switch_account'],

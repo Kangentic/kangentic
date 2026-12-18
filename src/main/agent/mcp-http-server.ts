@@ -69,6 +69,7 @@ import {
 import {
   registerSteeringTools,
   type HeldMessageHolder,
+  type TaskResumer,
   type SteeringToolDependencies,
   type SteeringSessionLookup,
 } from './mcp-http/steering-tools';
@@ -157,6 +158,8 @@ export interface McpSteeringContext {
   terminalSubmit: SessionSendTerminalSubmit;
   /** Hold a message for a task with no running agent (src/main/held-messages). */
   holdTaskMessage: HeldMessageHolder;
+  /** Resume a paused task at the owner's request (src/main/ipc/handlers/session-resume-for-agent.ts). */
+  resumeTask: TaskResumer;
   /** Reach a task's Design agent, and say whether a project has one set (src/main/artifacts/design-agent-send.ts). */
   designAgent: DesignAgentGateway;
 }
@@ -203,6 +206,7 @@ export async function startMcpHttpServer(
       coordinator: sessionSendCoordinator,
       sessions: steeringContext.sessionManager,
       holdTaskMessage: steeringContext.holdTaskMessage,
+      resumeTask: steeringContext.resumeTask,
       designAgent: steeringContext.designAgent,
       designRole,
       callerSessionId,

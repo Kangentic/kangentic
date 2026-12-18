@@ -30,6 +30,11 @@
  * `resumeTaskOnOpen` (`session-resume-on-open.ts`) comes through here too, with
  * `plainResume`, when the user opens a task the idle timeout paused. That one
  * sends nothing: it starts only by resuming the conversation as it stands.
+ *
+ * An agent's `kangentic_resume_task`, made at the owner's request, comes
+ * through here as well (`resumeTaskForAgent`, `session-resume-for-agent.ts`).
+ * It holds its message first, so the message rides this opening with any other
+ * held message, once.
  */
 import type Database from 'better-sqlite3';
 import { withTaskLock } from '../task-lifecycle-lock';

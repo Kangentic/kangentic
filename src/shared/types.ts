@@ -9969,6 +9969,7 @@ export interface SpawnRemote {
  * launch that never started gets (`src/main/pty/agent-launch-report.ts`).
  * `open` is a resume because a person opened the task on the desktop, and
  * `phone_open` the same resume because they opened it on a paired phone.
+ * `agent` is a resume an agent made at the owner's request (`kangentic_resume_task`).
  */
 export type LaunchStartPath =
   | 'board'
@@ -9980,6 +9981,7 @@ export type LaunchStartPath =
   | 'retry'
   | 'open'
   | 'phone_open'
+  | 'agent'
   // The Artifacts view's Design agent (#1370), a hidden transient session in a task's worktree.
   | 'design_agent'
   // A shell pane (#1302). It runs no agent, so no launch report ever carries it.

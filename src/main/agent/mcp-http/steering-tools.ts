@@ -10,6 +10,9 @@ import { SentSessionMessageRepository } from '../../db/repositories/sent-session
 import type { RequestResolver } from './project-resolver';
 import type { SessionSendCoordinator, SessionSendDeliverWhen, SessionSendOutcome, SentMessageRecord, SentMessageStatus } from './session-send';
 import type { HoldOutcome, HoldTaskMessageInput } from '../../held-messages/held-messages';
+import type {
+  ResumeForAgentRefusal, ResumeTaskForAgentInput, ResumeTaskForAgentOutcome,
+} from '../../ipc/handlers/session-resume-for-agent';
 import type { Task } from '../../../shared/types';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import type { DesignAgentGateway } from '../../artifacts/design-agent-send';
@@ -51,11 +54,16 @@ export interface SteeringSessionLookup {
 /** `holdTaskMessage` (src/main/held-messages), bound to main's IPC context. */
 export type HeldMessageHolder = (input: HoldTaskMessageInput) => HoldOutcome;
 
+/** `resumeTaskForAgent` (src/main/ipc/handlers/session-resume-for-agent.ts), bound to main's IPC context. */
+export type TaskResumer = (input: ResumeTaskForAgentInput) => Promise<ResumeTaskForAgentOutcome>;
+
 export interface SteeringToolDependencies {
   coordinator: SessionSendCoordinator;
   sessions: SteeringSessionLookup;
   /** Holds a message for a task whose agent is not running. */
   holdTaskMessage: HeldMessageHolder;
+  /** Resumes a paused task at the owner's request, for `kangentic_resume_task`. Absent only in tests. */
+  resumeTask?: TaskResumer;
   /** Reaches a task's Design agent, for a send with `agent: "design"` (#1449). Absent only in tests. */
   designAgent?: DesignAgentGateway;
   /** Who is calling, which decides how the send describes itself (`design-roles.ts`). Unset reads as no Design agent set. */
@@ -80,7 +88,65 @@ function errorResult(text: string): McpToolResult {
  */
 export function heldMessageReply(displayId: number): string {
   return `Held for task #${displayId}: no agent is running on it. It goes out when an agent starts or resumes there, `
-    + 'and is cleared if the task moves to Done, To Do or Backlog, or is archived or deleted.';
+    + 'and is cleared if the task moves to Done, To Do or Backlog, or is archived or deleted. '
+    + 'Opening the task resumes a paused agent without sending it. '
+    + `If the owner wants it delivered now, call kangentic_resume_task for task #${displayId}: it resumes the paused agent with this message in its opening message.`;
+}
+
+/**
+ * What the caller of `kangentic_resume_task` is told, for every outcome but a
+ * live agent's, which is the send's own answer.
+ * docs/integrations/mcp-server/session-tools.md quotes these, so change both together.
+ */
+export function resumeTaskReply(outcome: Exclude<ResumeTaskForAgentOutcome, { kind: 'live' }>): string {
+  const task = `task #${outcome.displayId}`;
+  const yourMessage = (where: string): string => ('held' in outcome && outcome.held ? ` Your message ${where}.` : '');
+  switch (outcome.kind) {
+    case 'resumed':
+      return `Resumed ${task}'s agent. `
+        + (outcome.held ? 'Your message, and any other held for the task, is in its opening message. ' : 'Any message held for the task is in its opening message. ')
+        + 'kangentic_get_session_messages_sent shows each one as delivered_from_hold once it lands.';
+    case 'queued':
+      return `The column of ${task} is at its agent limit, so its agent's start is queued and runs when a slot frees.`
+        + yourMessage('is held and goes in that start\'s opening message');
+    case 'in_flight':
+      return `${task[0].toUpperCase()}${task.slice(1)}'s agent is already starting or resuming.`
+        + yourMessage('is held and goes in its opening message, or to the agent once it is up and idle if that opening was already sent');
+    case 'superseded':
+      return `The resume of ${task} was cancelled: a Pause, a move or another resume took over.`
+        + yourMessage('is still held for its next agent');
+    case 'failed':
+      return `The agent of ${task} did not resume: ${outcome.error}`
+        + yourMessage('is still held for its next agent');
+    case 'refused':
+      return resumeRefusalReply(outcome.displayId, outcome.refusal);
+  }
+}
+
+function resumeRefusalReply(displayId: number, refusal: ResumeForAgentRefusal): string {
+  switch (refusal.reason) {
+    case 'not_owner':
+      return `Refused: only the owner resumes a paused task. Make this call from a Command Terminal, or in a turn the owner started by asking for it. Nothing was held. To leave a message for task #${displayId}'s next agent, use kangentic_send_session_message.`;
+    case 'column':
+      switch (refusal.column) {
+        case 'todo':
+          return `Refused: task #${displayId} is in To Do, where no agent runs. Move it to a column that starts an agent with kangentic_move_task. Nothing was held.`;
+        case 'done':
+          return `Refused: task #${displayId} is in Done. Move it out of Done with kangentic_move_task to work on it again. Nothing was held.`;
+        case 'archived':
+          return `Refused: task #${displayId} is archived. Restore it to the board to work on it again. Nothing was held.`;
+      }
+      break;
+    case 'not_paused':
+      return `Refused: task #${displayId} has no paused agent to resume. Its agent never started, or it ended. Starting one is a move: kangentic_move_task into a column that starts an agent. Nothing was held; kangentic_send_session_message holds a message for that agent.`;
+    case 'workflow_paused':
+      return `Refused: task #${displayId} is in a paused workflow, which holds its agent. Resume the workflow with kangentic_resume_workflow first. Nothing was held.`;
+    case 'workflow_recovery':
+      return `Refused: a workflow recovery is about to start task #${displayId}'s agent, and it owns that start. Nothing was held; kangentic_send_session_message holds a message that rides it.`;
+    case 'hold_refused':
+      return refusal.error;
+  }
+  return `Refused: task #${displayId} cannot be resumed.`;
 }
 
 export function registerSteeringTools(
@@ -88,7 +154,7 @@ export function registerSteeringTools(
   resolver: RequestResolver,
   dependencies: SteeringToolDependencies,
 ): void {
-  const { coordinator, sessions, holdTaskMessage, callerSessionId, designAgent } = dependencies;
+  const { coordinator, sessions, holdTaskMessage, resumeTask, callerSessionId, designAgent } = dependencies;
   const designRole: DesignRole = dependencies.designRole ?? 'unset';
 
   /**
@@ -245,6 +311,47 @@ export function registerSteeringTools(
     return { content: [{ type: 'text' as const, text: designSendReply(task.display_id, 'starting') }] };
   }
 
+  /**
+   * Deliver to a task's running agent. An explicit sessionId is not proof of
+   * ownership: the coordinator's liveness check reads the GLOBAL PTY registry,
+   * so a session belonging to another project would deliver successfully while
+   * its provenance row silently vanished (the recorder writes into THIS
+   * project's database, where no matching sessions row exists, and the
+   * repository skips the insert). An unrecorded send is indistinguishable from
+   * a human-typed turn, so fail closed instead.
+   */
+  async function deliverToLiveSession(
+    context: { getProjectDb: () => Database.Database },
+    resolved: { projectId: string; projectName: string },
+    targetSessionId: string,
+    message: string,
+    deliverWhen: SessionSendDeliverWhen,
+  ): Promise<McpToolResult> {
+    const targetProjectId = sessions.getSessionProjectId(targetSessionId);
+    if (targetProjectId && targetProjectId !== resolved.projectId) {
+      return errorResult(
+        `Session ${targetSessionId} belongs to a different project than "${resolved.projectName}". ` +
+          'Pass `project` naming the session\'s own project so the send is recorded against it.',
+      );
+    }
+
+    const outcome = await coordinator.send({
+      targetSessionId,
+      message,
+      callerSessionId,
+      deliverWhen,
+      recordSentMessage: makeSentMessageRecorder(context),
+    });
+
+    if ('error' in outcome) {
+      return errorResult(outcome.error);
+    }
+
+    return {
+      content: [{ type: 'text' as const, text: JSON.stringify(outcome, null, 2) }],
+    };
+  }
+
   const sendLead = sendDescriptionLead(designRole);
 
   // --- kangentic_send_session_message ---
@@ -253,7 +360,7 @@ export function registerSteeringTools(
     {
       description:
         (sendLead === '' ? '' : `${sendLead} `)
-        + 'Send a message to another task\'s agent, exactly as if it had been typed into that session\'s input box. This is how one agent steers another: hand off a decision, unblock a stalled agent, answer a question a session is waiting on, or redirect work a newer decision superseded. Pair it with kangentic_get_session_events (watch for `idle` / `idle_hint`) and kangentic_get_transcript to see what the other agent is doing before and after you send. Identify the task with taskId; sessionId is optional. When the task has no running agent (paused, exited, still queued, or never started), the message is HELD for the task instead: it goes out in the opening message of the next agent that starts or resumes there, and is cleared if the task moves to Done, To Do or Backlog, or is archived or deleted. A task in Done holds nothing. The message is delivered VERBATIM - nothing is prepended, so the receiving agent sees exactly what you wrote and cannot tell it came from another agent. The one change: a held message that rides a resume command line under PowerShell or cmd.exe has each double quote turned into a single quote. Say who you are and why you are writing if that matters; provenance is recorded out-of-band in session_messages_sent, readable via kangentic_get_session_messages_sent. Delivery is not instant: it goes through the same bracketed-paste submit path a human paste uses, and takes longer when nobody has that session\'s terminal open. Pass `project` to steer a session in a different project.',
+        + 'Send a message to another task\'s agent, exactly as if it had been typed into that session\'s input box. This is how one agent steers another: hand off a decision, unblock a stalled agent, answer a question a session is waiting on, or redirect work a newer decision superseded. Pair it with kangentic_get_session_events (watch for `idle` / `idle_hint`) and kangentic_get_transcript to see what the other agent is doing before and after you send. Identify the task with taskId; sessionId is optional. When the task has no running agent (paused, exited, still queued, or never started), the message is HELD for the task instead: it goes out in the opening message of the next agent that starts or resumes there, and is cleared if the task moves to Done, To Do or Backlog, or is archived or deleted. A task in Done holds nothing. Opening a task resumes a paused agent without sending what is held; when the owner wants a message at a paused agent now, kangentic_resume_task resumes it with the message in its opening message. The message is delivered VERBATIM - nothing is prepended, so the receiving agent sees exactly what you wrote and cannot tell it came from another agent. The one change: a held message that rides a resume command line under PowerShell or cmd.exe has each double quote turned into a single quote. Say who you are and why you are writing if that matters; provenance is recorded out-of-band in session_messages_sent, readable via kangentic_get_session_messages_sent. Delivery is not instant: it goes through the same bracketed-paste submit path a human paste uses, and takes longer when nobody has that session\'s terminal open. Pass `project` to steer a session in a different project.',
       inputSchema: z.object({
         taskId: z
           .string()
@@ -391,36 +498,72 @@ export function registerSteeringTools(
           return { content: [{ type: 'text' as const, text: heldMessageReply(held.displayId) }] };
         }
 
-        // An explicit sessionId is not proof of ownership: the coordinator's
-        // liveness check reads the GLOBAL PTY registry, so a session belonging
-        // to another project would deliver successfully while its provenance
-        // row silently vanished (the recorder writes into THIS project's
-        // database, where no matching sessions row exists, and the repository
-        // skips the insert). An unrecorded send is indistinguishable from a
-        // human-typed turn, so fail closed instead.
-        const targetProjectId = sessions.getSessionProjectId(targetSessionId);
-        if (targetProjectId && targetProjectId !== resolved.projectId) {
-          return errorResult(
-            `Session ${targetSessionId} belongs to a different project than "${resolved.projectName}". ` +
-              'Pass `project` naming the session\'s own project so the send is recorded against it.',
-          );
-        }
+        return deliverToLiveSession(context, resolved, targetSessionId, message, deliverWhen ?? 'now');
+      });
+    },
+  );
 
-        const outcome = await coordinator.send({
-          targetSessionId,
-          message,
+  // --- kangentic_resume_task ---
+  server.registerTool(
+    'kangentic_resume_task',
+    {
+      description:
+        'Resume a task\'s PAUSED agent now, the way the owner\'s Resume button does, with your message in its opening message. Use it when the owner asks you to wake a paused task or to get a message to a paused agent now: kangentic_send_session_message only holds a message for a paused agent, and opening the task resumes the agent without sending what is held. Every message already held for the task rides the same opening message, once, and kangentic_get_session_messages_sent then shows each as delivered_from_hold. The owner\'s call only: from a Command Terminal, a client outside Kangentic, or a turn the owner started. Another task\'s agent acting on its own is refused. Refused for a task in To Do or Done, archived, in a paused workflow, or with no paused agent (one that never started or ended: starting one is a kangentic_move_task). A column at its agent limit queues the start and the answer says so. When the task\'s agent is already running, the message is delivered to it as kangentic_send_session_message would. A remote project\'s agent resumes on its host. Nothing is held when the call is refused.',
+      inputSchema: z.object({
+        taskId: z
+          .string()
+          .describe('Task ID (numeric display ID like "42" or full UUID) of the task whose paused agent to resume.'),
+        message: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Optional message for the resumed agent, delivered VERBATIM in its opening message, after any message already held for the task. Write it as a prompt addressed to that agent, with enough context to act on alone.'),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ taskId, message, project }) => {
+      if (callerSessionId && sessions.getDesignAgentFor?.(callerSessionId)) {
+        return errorResult('Refused: a Design agent only draws. It resumes no task.');
+      }
+      if (!resumeTask) return errorResult('Resuming a task is not available yet: Kangentic is still starting. Try again in a moment.');
+      return withProject(resolver, project, async (context, resolved) => {
+        const task = resolveTask(new TaskRepository(context.getProjectDb()), taskId);
+        if (!task) {
+          return errorResult(`No task found for "${taskId}". Use kangentic_list_tasks or kangentic_find_task to get a valid task ID.`);
+        }
+        const callerTaskId = resolveCallerTaskId({ callerSessionId, sessions });
+        if (callerTaskId === task.id) {
+          return errorResult('Refused: a session cannot resume its own task. Your agent is the one running there; just keep going.');
+        }
+        const outcome = await resumeTask({
+          projectId: resolved.projectId,
+          taskId: task.id,
           callerSessionId,
-          deliverWhen: deliverWhen ?? 'now',
-          recordSentMessage: makeSentMessageRecorder(context),
+          ...(message ? {
+            holdMessage: () => holdTaskMessage({
+              projectId: resolved.projectId,
+              taskId: task.id,
+              message,
+              callerSessionId: callerSessionId ?? null,
+              callerTaskId: callerTaskId ?? null,
+              callerProjectId: callerSessionId ? sessions.getSessionProjectId(callerSessionId) ?? null : null,
+              admit: () => (coordinator.reserveHoldSlot(task.id)
+                ? null
+                : `Rate limit: task #${task.display_id} has already had a burst of messages held for it in the last few minutes. This ceiling exists to stop runaway send loops; wait for the window to roll off before sending again.`),
+            }),
+          } : {}),
         });
-
-        if ('error' in outcome) {
-          return errorResult(outcome.error);
+        if (outcome.kind === 'live') {
+          if (!message) {
+            return { content: [{ type: 'text' as const, text: `Task #${task.display_id}'s agent is already running. Nothing to resume.` }] };
+          }
+          return deliverToLiveSession(context, resolved, outcome.sessionId, message, 'now');
         }
-
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify(outcome, null, 2) }],
-        };
+        const text = resumeTaskReply(outcome);
+        return outcome.kind === 'refused' || outcome.kind === 'failed'
+          ? errorResult(text)
+          : { content: [{ type: 'text' as const, text }] };
       });
     },
   );
