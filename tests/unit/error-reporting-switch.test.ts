@@ -425,15 +425,45 @@ describe('error reporting runtime behavior (module-state gated)', () => {
         vi.useFakeTimers();
         const errorReporting = await importFreshErrorReporting();
         const holders = await import('../../src/main/diagnostics/sqlite-busy-holders');
-        const { runStateTags } = await import('../../src/main/analytics/run-state-tags');
+        const runState = await import('../../src/main/analytics/run-state-tags');
         errorReporting.initErrorReporting();
-        const atReport = runStateTags();
+        // The window is visible and focused at the report, then minimized and unfocused at the send.
+        let windowMinimized = false;
+        let appFocused = true;
+        runState.setRunStateSource({
+          mainWindow: () => ({ isDestroyed: () => false, isMinimized: () => windowMinimized, isVisible: () => true }),
+          appFocused: () => appFocused,
+        });
+        try {
+          const atReport = runState.runStateTags();
+          expect(atReport).toMatchObject({ main_window: 'visible', app_focused: 'yes' });
 
-        errorReporting.reportHandledError(new Error('database is locked'), { source: 'metrics_snapshot', errno: 'SQLITE_BUSY' });
+          errorReporting.reportHandledError(new Error('database is locked'), { source: 'metrics_snapshot', errno: 'SQLITE_BUSY' });
+          windowMinimized = true;
+          appFocused = false;
+          expect(runState.runStateTags()).toMatchObject({ main_window: 'minimized', app_focused: 'no' });
+          vi.advanceTimersByTime(holders.SQLITE_BUSY_REPORT_DELAY_MS);
+
+          const sentTags = Object.fromEntries(mocks.setTagSpy.mock.calls as Array<[string, string]>);
+          expect(sentTags).toMatchObject({ ...atReport, source: 'metrics_snapshot', errno: 'SQLITE_BUSY' });
+          expect(sentTags.main_window).toBe('visible');
+          expect(sentTags.app_focused).toBe('yes');
+        } finally {
+          runState.setRunStateSource(null);
+        }
+      });
+
+      it('lets a caller tag win over a run-state tag of the same key', async () => {
+        vi.useFakeTimers();
+        const errorReporting = await importFreshErrorReporting();
+        const holders = await import('../../src/main/diagnostics/sqlite-busy-holders');
+        errorReporting.initErrorReporting();
+
+        errorReporting.reportHandledError(new Error('database is locked'), { source: 'metrics_snapshot', errno: 'SQLITE_BUSY', main_window: 'caller_value' });
         vi.advanceTimersByTime(holders.SQLITE_BUSY_REPORT_DELAY_MS);
 
         const sentTags = Object.fromEntries(mocks.setTagSpy.mock.calls as Array<[string, string]>);
-        expect(sentTags).toMatchObject({ ...atReport, source: 'metrics_snapshot', errno: 'SQLITE_BUSY' });
+        expect(sentTags.main_window).toBe('caller_value');
       });
 
       it('sends without the context when the holder source throws or is unset', async () => {

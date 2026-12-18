@@ -86,6 +86,19 @@ describe('the DB open notifier is registered at startup', () => {
   });
 });
 
+describe('the global database read failure report goes out at once', () => {
+  // Also in index.ts. A busy report waits SQLITE_BUSY_REPORT_DELAY_MS unless it carries
+  // `database: 'global'`, and a Quit in the startup Retry/Quit dialog would drop it.
+  // What the tag does runs in error-reporting-switch.test.ts.
+  it('tags the global_db_read report with database: global', () => {
+    const reportCall = source('src/main/index.ts')
+      .split('\n')
+      .find((line) => line.includes('reportHandledError(') && line.includes("source: 'global_db_read'"));
+    expect(reportCall).toBeDefined();
+    expect(reportCall).toMatch(/database:\s*'global'/);
+  });
+});
+
 describe('an Artifacts viewer is named before it can crash', () => {
   // Also in index.ts. What the name does to a crash runs in native-crash-event.test.ts.
   it('marks the guest of the viewer partition as its webContents is created', () => {
