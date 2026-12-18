@@ -30,8 +30,11 @@ import type { SessionRecord, Task } from '../../../shared/types';
  */
 export const idlePauseLiftReporter = createChokepointReporter('idle_pause_lift');
 
-/** Whether a workflow's Pause holds this task. Unreadable reads as held. */
-function isHeldByWorkflow(task: Task, projectId: string): boolean {
+/**
+ * Whether a workflow's Pause holds this task. Unreadable reads as held. Also
+ * asked by an agent's resume (`session-resume-for-agent.ts`).
+ */
+export function isHeldByWorkflow(task: Task, projectId: string): boolean {
   try {
     return workflowOfTask(task, projectId)?.state === 'paused';
   } catch (error) {

@@ -887,7 +887,8 @@ Every caller types what comes back once the agent is ready:
 - `spawnAgent` (`helpers/agent-spawn.ts`): the column's message or the task's own command, a plan
   continuation, and a handoff pointer, with any held messages in the same delivery.
 - `resumeTaskSession` (`handlers/session-resume.ts`): the Resume button, the Commands menu's
-  command, and the phone's resume of a paused task.
+  command, the phone's resume of a paused task, and an agent's `kangentic_resume_task` at the
+  owner's request (`handlers/session-resume-for-agent.ts`).
 - `restartSessionForSettingsChange` (`handlers/session-reconcile.ts`): an escalation command that
   could not ride.
 

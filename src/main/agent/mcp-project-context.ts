@@ -5,7 +5,6 @@
  * agent tool call mutates the board.
  */
 import { IPC } from '../../shared/ipc-channels';
-import { isCommandTerminalSession } from '../../shared/sessions/session-owner';
 import { agentSessionCap } from '../../shared/agent/agent-session-cap';
 import { getProjectDb } from '../db/database';
 import { autoSpawnForTask, reapTaskLeftovers } from '../ipc/helpers';
@@ -19,7 +18,7 @@ import { resolveOwnerApproval } from '../running-work-approval/owner-approval';
 import { readRunGroups } from '../ipc/helpers/column-run-groups';
 import { resolveEffectiveBaseBranch } from '../ipc/helpers/task-git';
 import { deliverMessageAfterMove } from '../automations/turn-end/deliver-message';
-import { turnStartedByOwner } from '../automations/turn-end/owner-turn';
+import { isOwnersCall } from '../automations/turn-end/owners-call';
 import { runAutomationAgain } from '../ipc/helpers/automation-run-again';
 import { readTaskReport } from '../ipc/helpers/task-report';
 import { readTaskChanges } from '../ipc/handlers/git-diff';
@@ -326,27 +325,11 @@ export function buildCommandContextForProject(
     // purely to recover a title for the toast.
     onTaskMove: async (input, options) => {
       const message = options?.message?.trim();
-      // Whether the owner asked for this move, decided from the session the
-      // call came from, never from anything the agent passed. A Command
-      // Terminal's move is the owner's, as a drag is (#1150): asking one is the
-      // usual way the owner moves a task from a terminal. So is a call with no
-      // caller session: every agent Kangentic starts names its session in its
-      // MCP URL (`appendCallerSession`), so an unnamed caller is a client the
-      // owner runs outside Kangentic. Any other session's move is the owner's
-      // when the owner started its turn, read from its transcript. That read
-      // starts now and the move awaits it once it has registered
+      // Whether the owner asked for this move (`isOwnersCall`). A transcript
+      // read starts now and the move awaits it once it has registered
       // (`handleTaskMove`), so a newer move of the task still supersedes this
       // one during the read.
-      const callerSessionId = options?.callerSessionId;
-      let ownerRequested: Promise<boolean>;
-      if (!callerSessionId) {
-        ownerRequested = Promise.resolve(true);
-      } else {
-        const callerSession = ipcContext.sessionManager.getSession(callerSessionId);
-        ownerRequested = callerSession !== undefined && isCommandTerminalSession(callerSession)
-          ? Promise.resolve(true)
-          : turnStartedByOwner(ipcContext.sessionManager, callerSessionId);
-      }
+      const ownerRequested = isOwnersCall(ipcContext.sessionManager, options?.callerSessionId);
       const moveOptions = {
         ...(options?.moverIsTaskAgent ? { moverIsTaskAgent: true } : {}),
         ...(options?.moverSessionId ? { moverSessionId: options.moverSessionId } : {}),

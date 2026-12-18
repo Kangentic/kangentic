@@ -2167,7 +2167,7 @@ in one Sentry org, one triage surface.
   An event carries `stage`, `cause`, `platform`, `agent`, `agent_cli_version`, `place` (`local`,
   `wsl`, `ssh`: where the agent ran, which a host session's report once showed only by what it
   lacked), `start_path` (`board`,
-  `resume`, `command_terminal`, `workflow`, `phone`, `startup_recovery`, `retry`, `open`, `phone_open`, `design_agent`; never `shell_pane`, since a shell pane runs no agent and makes no launch report), `shell`, `attempt`,
+  `resume`, `command_terminal`, `workflow`, `phone`, `startup_recovery`, `retry`, `open`, `phone_open`, `agent`, `design_agent`; never `shell_pane`, since a shell pane runs no agent and makes no launch report), `shell`, `attempt`,
   `launcher` (`none`, `present`, `missing`; for an `abandoned` report, read where Kangentic decided to
   end the launch, since the session's folder that holds the file can be gone by the exit, as it was
   for DESKTOP-2J), `typed_route` (`typed`, `launcher`, `shim_direct`,
