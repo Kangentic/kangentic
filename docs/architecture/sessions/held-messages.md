@@ -111,7 +111,8 @@ call it.
   resume never sends the description again. A running agent gets it pasted after its turn, and a
   paste that never reached the agent is held. A paused, starting or queued agent gets it held for
   its next start, with no `sentToSession`. A task whose agent never started holds nothing: its first
-  agent reads the description itself
+  agent reads the description itself. A task in To Do, Done or archived gets no note at all, so the
+  rule below that lets a To Do task hold does not apply to this producer
   ([Task tools](../../integrations/mcp-server/task-tools.md#kangentic_update_task)).
 
 A task in Done (or archived) holds nothing and the hold is refused: the move into Done clears what

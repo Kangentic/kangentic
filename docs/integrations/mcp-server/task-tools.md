@@ -123,8 +123,9 @@ description it read when it started, and a resume never sends the description ag
 (`resolveSpawnIntent` passes a resume only its resume prompt). So when an agent's call changes
 another task's description (`description`, `descriptionEdits` or `appendDescription`) or adds
 attachments to it, Kangentic sends that task's agent a note: who made the change, the text it wrote
-(cut to fit the 20,000-character hold cap), and to re-read the task with
-`kangentic_get_current_task`. The note has no sender line. How it goes depends on the agent
+(cut to fit the 20,000-character hold cap, and with any `<appended>` or `<edited_to>` tag inside it
+escaped, so the quoted text cannot close its own quote and pass for Kangentic's words), and to
+re-read the task with `kangentic_get_current_task`. The note has no sender line. How it goes depends on the agent
 (`src/main/held-messages/task-edit-note-delivery.ts`):
 
 - **Running:** pasted once its turn ends, in order with the column's own messages. A paste that
@@ -135,7 +136,9 @@ attachments to it, Kangentic sends that task's agent a note: who made the change
 
 The update's answer ends on one line that names the column and the agent's state and tells the
 caller not to send a note of its own, for example "The task is in Design with its agent running, so
-that agent gets a note about this change when its turn ends. Do not send it one yourself." The task's
+that agent gets a note about this change when its turn ends. Do not send it one yourself." When the
+note could not be sent, the answer ends on a line that says so and tells the caller to send one
+itself, and the update still succeeds, since the edit is already written. The task's
 own agent editing its own task sends nothing, and neither does a title, label or setting change. Only
 an agent's MCP call sends a note: an edit from the phone or the desktop edit dialog is the owner's
 own, and the owner can tell the agent. Removing an attachment (`kangentic_remove_task_attachment`)
