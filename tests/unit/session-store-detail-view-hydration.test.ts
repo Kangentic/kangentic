@@ -728,7 +728,7 @@ describe('setChangesHistoryHeight - null clears the stored height', () => {
 // Behavior 4: a Command Terminal window's per-slot entity id is excluded from
 // detail_view_state persistence, the same as the old shared 'command-terminal'
 // sentinel was. Each window now gets its own id via commandTerminalChangesEntityId
-// (e.g. 'command-terminal::slot-1'), so the exclusion check must recognize the
+// (e.g. 'command-terminal::proj-a::slot-1'), so the exclusion check must recognize the
 // whole family, not just the single old literal.
 // Red condition: revert isNonTaskDetailViewId to a bare
 // `NON_TASK_DETAIL_VIEW_IDS.has(taskId)` (no prefix check) and this test fails -
@@ -751,8 +751,8 @@ describe('commandTerminalChangesEntityId - excluded from detail_view_state persi
   });
 
   it('does not schedule a setDetailViewState save for a per-slot command-terminal id, but does for a real task id', () => {
-    const slotOneEntityId = commandTerminalChangesEntityId('slot-1');
-    const slotTwoEntityId = commandTerminalChangesEntityId('slot-2');
+    const slotOneEntityId = commandTerminalChangesEntityId('proj-a', 'slot-1');
+    const slotTwoEntityId = commandTerminalChangesEntityId('proj-a', 'slot-2');
 
     useSessionStore.getState().toggleChangesOpen(slotOneEntityId);
     useSessionStore.getState().toggleChangesOpen(slotTwoEntityId);

@@ -331,11 +331,11 @@ describe('toggleBrowserOpen', () => {
     // Guards against the bug where every Command Terminal window shared one
     // 'command-terminal' entity id: toggling one window's Changes pill opened
     // every window's panel. Each window now derives its own id via
-    // commandTerminalChangesEntityId(slot), so they must toggle independently,
-    // like any other pair of entity ids.
+    // commandTerminalChangesEntityId(projectId, slot), so they must toggle
+    // independently, like any other pair of entity ids.
     const { actions, getState } = createTestStore();
-    const slotOneEntityId = commandTerminalChangesEntityId('slot-1');
-    const slotTwoEntityId = commandTerminalChangesEntityId('slot-2');
+    const slotOneEntityId = commandTerminalChangesEntityId('proj-a', 'slot-1');
+    const slotTwoEntityId = commandTerminalChangesEntityId('proj-a', 'slot-2');
 
     actions.toggleChangesOpen(slotOneEntityId);
     expect(getState().changesOpenTasks.has(slotOneEntityId)).toBe(true);
@@ -348,6 +348,28 @@ describe('toggleBrowserOpen', () => {
     actions.toggleChangesOpen(slotOneEntityId);
     expect(getState().changesOpenTasks.has(slotOneEntityId)).toBe(false);
     expect(getState().changesOpenTasks.has(slotTwoEntityId)).toBe(true);
+  });
+
+  it('keeps the same slot of two projects apart: open flag, selected file and scope', () => {
+    // Slot ids repeat in every project (`slot-1` exists in each), and these maps
+    // survive a project switch, so the id must name the project or project A's
+    // Changes panel opens in project B's terminal on A's file and scope.
+    const { actions, getState } = createTestStore();
+    const projectAEntityId = commandTerminalChangesEntityId('proj-a', 'slot-1');
+    const projectBEntityId = commandTerminalChangesEntityId('proj-b', 'slot-1');
+    expect(projectAEntityId).not.toBe(projectBEntityId);
+
+    actions.toggleChangesOpen(projectAEntityId);
+    actions.setChangesSelectedFile(projectAEntityId, 'src/index.ts', 'changes');
+    actions.setChangesScope(projectAEntityId, 'branch');
+
+    const state = getState();
+    expect(state.changesOpenTasks.has(projectAEntityId)).toBe(true);
+    expect(state.changesOpenTasks.has(projectBEntityId)).toBe(false);
+    expect(state.changesSelectedFile[projectAEntityId]).toBe('src/index.ts');
+    expect(state.changesSelectedFile[projectBEntityId]).toBeUndefined();
+    expect(state.changesScope[projectAEntityId]).toBe('branch');
+    expect(state.changesScope[projectBEntityId]).toBeUndefined();
   });
 });
 

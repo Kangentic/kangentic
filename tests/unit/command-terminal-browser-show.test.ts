@@ -9,13 +9,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useSessionStore } from '../../src/renderer/stores/session-store';
 import { commandTerminalChangesEntityId } from '../../src/renderer/stores/session-store/task-changes-panel-slice';
-import { showCommandTerminalBrowser } from '../../src/renderer/components/command-bar/command-terminal-browser';
+import { showCommandTerminalBrowser, toggleCommandTerminalChanges } from '../../src/renderer/components/command-bar/command-terminal-browser';
 import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 
 const PROJECT = 'project-a';
+const OTHER_PROJECT = 'project-b';
 const SLOT = 'slot-1';
 const OWNER_KEY = commandTerminalBrowserOwner(PROJECT, SLOT);
-const CHANGES_ID = commandTerminalChangesEntityId(SLOT);
+const CHANGES_ID = commandTerminalChangesEntityId(PROJECT, SLOT);
 
 beforeEach(() => {
   useSessionStore.setState({
@@ -58,5 +59,23 @@ describe('showCommandTerminalBrowser', () => {
     expect(after.changesOpenTasks.has(CHANGES_ID)).toBe(true);
     expect(after.browserOpenTasks).toBe(before.browserOpenTasks);
     expect(after.changesOpenTasks).toBe(before.changesOpenTasks);
+  });
+});
+
+// Slot ids repeat in every project, and the session store's sets survive a project switch, so a
+// slot-only key let project A's Changes panel open in project B's terminal in the same slot.
+describe('toggleCommandTerminalChanges across projects', () => {
+  it('keys the panel by project and slot, so the same slot in two projects toggles apart', () => {
+    toggleCommandTerminalChanges(PROJECT, SLOT);
+    toggleCommandTerminalChanges(OTHER_PROJECT, SLOT);
+
+    const state = useSessionStore.getState();
+    expect([...state.changesOpenTasks].sort()).toEqual([
+      'command-terminal::project-a::slot-1',
+      'command-terminal::project-b::slot-1',
+    ]);
+
+    toggleCommandTerminalChanges(PROJECT, SLOT);
+    expect([...useSessionStore.getState().changesOpenTasks]).toEqual(['command-terminal::project-b::slot-1']);
   });
 });

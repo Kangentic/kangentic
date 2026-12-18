@@ -16,8 +16,9 @@
  * slot-only key would let slot-1 of two projects share an open flag, a guest
  * id and a hold.
  *
- * It starts with `command-terminal::`, the prefix the Changes panel's per-window
- * ids use, so the session store's detail-view save skips it the same way: a
+ * A Command Terminal's Changes panel uses this same key
+ * (`commandTerminalChangesEntityId`), as a task uses its id for both. It starts
+ * with `command-terminal::`, which the session store's detail-view save skips: a
  * Command Terminal has no `tasks` row to write a layout into.
  */
 
