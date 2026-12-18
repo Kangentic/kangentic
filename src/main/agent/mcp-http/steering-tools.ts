@@ -14,7 +14,7 @@ import type { Task } from '../../../shared/types';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import type { DesignAgentGateway } from '../../artifacts/design-agent-send';
 import {
-  DESIGN_SEND_REFUSALS, SEND_TASK_ID_PARAMETER, designSendReply, sendAgentParameter, sendDescriptionLead, type DesignRole,
+  DESIGN_SEND_REFUSALS, SEND_FOR_EVALUATION_PARAMETER, designSendReply, sendAgentParameter, sendDescriptionLead, sendTaskIdParameter, type DesignRole,
 } from '../../artifacts/design-roles';
 import { resolveCallerTaskId } from './caller-task';
 import { mcpToolReporter } from './tool-reporting';
@@ -134,11 +134,17 @@ export function registerSteeringTools(
    * the Design agent draws it. It goes one way. A running agent gets it now and the answer says
    * so; one that is not running is started, and the answer comes back at once while the message
    * waits for its input box. It is never held for a later agent.
+   *
+   * Only the task's own agent may send it (#1501): messages flow down, so a Command Terminal or
+   * another task's agent asks the task's agent, which plans the task and briefs its Design agent.
+   * `forEvaluation` lets an outside session through for a test or an evaluation run, and each such
+   * send is logged so a misuse can be counted. It lifts that one refusal and no other. Owner notes
+   * from the Artifacts view never come through here (`artifact-delivery.ts`).
    */
   async function sendToDesignAgent(
     context: { getProjectDb: () => Database.Database },
     project: { projectId: string },
-    input: { taskId: string | undefined; message: string; deliverWhen: SessionSendDeliverWhen },
+    input: { taskId: string | undefined; message: string; deliverWhen: SessionSendDeliverWhen; forEvaluation: boolean },
   ): Promise<McpToolResult> {
     const callerTaskId = resolveCallerTaskId({ callerSessionId, sessions }) ?? null;
     const ownTask = namesNoTask(input.taskId);
@@ -155,9 +161,16 @@ export function registerSteeringTools(
         + `${callerTaskId ? ', or leave taskId out to mean your own task' : ''}.`,
       );
     }
-    if (!designAgent) return errorResult(DESIGN_SEND_REFUSALS.noneSet);
+    if (!designAgent || !designAgent.isSet(project.projectId)) return errorResult(DESIGN_SEND_REFUSALS.noneSet);
+    // Ahead of To Do and Done: a sender outside the task never sends here, wherever the task is.
+    const outsideTask = task.id !== callerTaskId;
+    if (outsideTask && !input.forEvaluation) return errorResult(DESIGN_SEND_REFUSALS.notYourTask(task.display_id));
     const refusal = designAgent.refusal(project.projectId, task.id);
     if (refusal) return errorResult(refusal);
+    // Counted when a design run is measured: a session outside the task briefed its Design agent.
+    if (outsideTask) {
+      console.log(`[DESIGN-AGENT] outside send for evaluation (task #${task.display_id}, session ${(callerSessionId ?? 'none').slice(0, 8)})`);
+    }
 
     // The row keeps the sender's own words. A Design agent's session has no `sessions` row,
     // so the row is keyed on the task (`insertForDesignAgent`).
@@ -244,7 +257,7 @@ export function registerSteeringTools(
         taskId: z
           .string()
           .optional()
-          .describe(SEND_TASK_ID_PARAMETER),
+          .describe(sendTaskIdParameter(designRole)),
         agent: z
           .enum(['task', 'design'])
           .optional()
@@ -261,11 +274,15 @@ export function registerSteeringTools(
           .enum(['now', 'idle'])
           .optional()
           .describe('For a running agent only. "now" (default) delivers immediately, like a human typing mid-turn: a busy agent picks it up when its current turn ends. "idle" holds the message until the target finishes its turn, then delivers - use it when the message would be misread mid-task. Returns "queued" instead of "delivered" when it holds. A message held for a task with no running agent goes into the next agent\'s opening message either way.'),
+        forEvaluation: z
+          .boolean()
+          .optional()
+          .describe(SEND_FOR_EVALUATION_PARAMETER),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ taskId, agent, sessionId, message, deliverWhen, project }) => {
+    async ({ taskId, agent, sessionId, message, deliverWhen, forEvaluation, project }) => {
       // A Design agent only draws. It steers nobody, its own task's agent included, so the two
       // roles talk one way: the task's agent to the Design agent.
       if (callerSessionId && sessions.getDesignAgentFor?.(callerSessionId)) {
@@ -277,6 +294,7 @@ export function registerSteeringTools(
           taskId,
           message,
           deliverWhen: deliverWhen ?? 'now',
+          forEvaluation: forEvaluation === true,
         }));
       }
 

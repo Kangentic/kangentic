@@ -9,6 +9,8 @@ sources:
   - resource: src/main/agent/mcp-http/project-mention.ts
   - resource: src/main/agent/mcp-http/handler-helpers.ts
   - resource: src/main/agent/commands/task-commands.ts
+  - resource: src/main/agent/commands/task-edit-note.ts
+  - resource: src/main/held-messages/task-edit-note-delivery.ts
   - resource: src/main/agent/commands/running-work-guard.ts
   - resource: src/main/running-work-approval/
   - resource: src/main/ipc/helpers/task-running-work.ts
@@ -115,6 +117,28 @@ Update a task's title, description (full replace, in-place find/replace edits, o
 | `planApproval` | string \| null | No | A workflow task's own plan approval: `"automatic"` or `"manual"` overrides its plan column for that task, and `null` follows the plan columns on its route again. The column's own value is stored as nothing. On a route with no plan column the value is kept as given and decides nothing until the route gains one. It goes through the same setter as the Workflows inspector's plan step Wait checkbox, so the same refusals hold, each ending "The task was not updated.": a task in no workflow ("#88 is not in a workflow. Its column's Plan approval decides; change that with kangentic_update_column."), one that has passed its plan column ("#912 has passed Planning. Its plan approval can no longer change."), one in Done, and a workflow not started (set it on the planned task with [`kangentic_save_workflow`](workflow-tools.md#kangentic_save_workflow)). Written before any other field, so a refusal leaves the task as it was. A value that is none of the three is refused too. |
 
 At least one updatable field is required.
+
+**An edit by another agent reaches the task's agent (#1501).** A task's agent planned from the
+description it read when it started, and a resume never sends the description again
+(`resolveSpawnIntent` passes a resume only its resume prompt). So when an agent's call changes
+another task's description (`description`, `descriptionEdits` or `appendDescription`) or adds
+attachments to it, Kangentic sends that task's agent a note: who made the change, the text it wrote
+(cut to fit the 20,000-character hold cap), and to re-read the task with
+`kangentic_get_current_task`. The note has no sender line. How it goes depends on the agent
+(`src/main/held-messages/task-edit-note-delivery.ts`):
+
+- **Running:** pasted once its turn ends, in order with the column's own messages. A paste that
+  never reached the agent is held instead.
+- **Paused, starting or queued:** held for its next start, like any held message.
+- **No agent yet, or a task in To Do, Done or archived:** nothing, since a first agent reads the
+  description anyway.
+
+The update's answer ends on one line that names the column and the agent's state and tells the
+caller not to send a note of its own, for example "The task is in Design with its agent running, so
+that agent gets a note about this change when its turn ends. Do not send it one yourself." The task's
+own agent editing its own task sends nothing, and neither does a title, label or setting change. Only
+an agent's MCP call sends a note: an edit from the phone or the desktop edit dialog is the owner's
+own, and the owner can tell the agent.
 
 `agent`, `model`, and `effort` get the same call-time validation as their `create_task`
 counterparts (see [Call-time override validation](#kangentic_create_task)). Only the fields present

@@ -7,6 +7,8 @@ import type { BoardHit, BacklogHit, SearchScope } from '../commands/search-comma
 import { TASK_DESCRIPTION_MAX_LENGTH, handleMoveTaskToProject } from '../commands/task-commands';
 import { localArtifactsMoveRefusal } from '../commands/artifact-commands';
 import { MOVE_MESSAGE_MAX_CHARS } from '../commands/move-message-limit';
+import type { ListedTask } from '../commands/inventory-commands';
+import { agentStateLabel } from '../commands/task-edit-note';
 import { resolveSpacedModelName, resolveEffortSelector } from '../../../shared/agent/model-id';
 import { taskDescriptionTooLong } from '../../../shared/board/task-description-limit';
 import { MAX_TASK_ARTIFACTS } from '../../../shared/artifacts/task-artifacts';
@@ -582,7 +584,7 @@ export function registerTaskTools(
       if (!response.success) {
         return { content: [{ type: 'text' as const, text: `Failed to list tasks: ${response.error}` }], isError: true };
       }
-      const tasks = response.data as Array<{ id: string; displayId: number; title: string; description: string; column: string; position: number; labels: string[] }>;
+      const tasks = response.data as ListedTask[];
       if (tasks.length === 0) {
         const filterNote = column ? ` in "${column}"` : '';
         return { content: [{ type: 'text' as const, text: `No tasks found${filterNote}.` }] };
@@ -592,7 +594,8 @@ export function registerTaskTools(
           ? ` - ${task.description.slice(0, 100)}${task.description.length > 100 ? '...' : ''}`
           : '';
         const labelString = formatLabelSuffix(task.labels);
-        return `- [${task.column}] ${task.title}${labelString}${descriptionPreview} (#${task.displayId}, id: ${task.id}, position: ${task.position})`;
+        const agent = agentStateLabel(task.agentState);
+        return `- [${agent ? `${task.column}, ${agent}` : task.column}] ${task.title}${labelString}${descriptionPreview} (#${task.displayId}, id: ${task.id}, position: ${task.position})`;
       });
       return { content: [{ type: 'text' as const, text: lines.join('\n') }] };
     }),
@@ -917,7 +920,8 @@ export function registerTaskTools(
           automationsDisabled: automationsDisabled ?? null,
           // Tri-state, as the handler reads it: absent leaves it, null follows the columns.
           planApproval,
-        }, ctx, 'Failed to update task');
+          // Who is calling, so an edit by another agent reaches the task's own (#1501).
+        }, { ...ctx, callerKind: 'agent', callerTaskId, callerSessionId }, 'Failed to update task');
         return withLabelsAbsentNotice(
           result,
           'kangentic_update_task',

@@ -346,8 +346,9 @@ can still both write. A `path` is refused: a screenshot is a file the agent can 
 Capture the page in the caller's Browser pane into the project's design kit (#1488): the app's own
 stylesheet and markup, as files an agent searches, so a real drawing is built from the app's styles
 and never from styles typed by hand. A task's own agent, where the task has a Design agent, reads a
-lead that sends the drawing to it instead (`ORCHESTRATOR_KIT_LEAD`). A Design agent has the tool
-loaded from the start.
+lead that sends the drawing to it instead (`TASK_AGENT_KIT_LEAD`), and a session with no task of its
+own reads one that sends it to the task's own agent (`OUTSIDE_KIT_LEAD`). A Design agent has the
+tool loaded from the start.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|

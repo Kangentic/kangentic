@@ -51,13 +51,14 @@ vi.mock('../../src/devtools/mcp/register', () => ({ registerDevtoolsMcpTools: vi
 
 import { startMcpHttpServer, type McpHttpServerHandle, type McpSteeringContext } from '../../src/main/agent/mcp-http-server';
 import { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
-import { ORCHESTRATOR_SAVE_DESCRIPTION, sendAgentParameter, sendDescriptionLead } from '../../src/main/artifacts/design-roles';
+import { OUTSIDE_SAVE_DESCRIPTION, TASK_AGENT_SAVE_DESCRIPTION, sendAgentParameter, sendDescriptionLead } from '../../src/main/artifacts/design-roles';
 import type { DesignAgentGateway } from '../../src/main/artifacts/design-agent-send';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 
 const DESIGN_AGENT_SESSION = 'design-agent-session';
 const TASK_AGENT_SESSION = 'task-agent-session';
+const COMMAND_TERMINAL_SESSION = 'command-terminal-session';
 
 interface ListedTool {
   name: string;
@@ -82,7 +83,9 @@ function makeSteeringContext(designAgent: DesignAgentGateway): McpSteeringContex
       isWritable: () => false,
       getActivityCache: () => ({}),
       findLiveSessionByTaskId: () => undefined,
-      getSessionTaskId: () => undefined,
+      // A task's agent runs on task-1; a Command Terminal carries a synthetic task id and a slot.
+      getSessionTaskId: (sessionId: string) => (sessionId === TASK_AGENT_SESSION ? 'task-1' : sessionId === COMMAND_TERMINAL_SESSION ? 'synthetic-terminal-task' : undefined),
+      getCommandTerminalSlot: (sessionId: string) => (sessionId === COMMAND_TERMINAL_SESSION ? 'slot-1' : undefined),
       getSessionProjectId: () => undefined,
       // Only the Design agent's own session names a task it draws for.
       getDesignAgentFor: (sessionId: string) => (sessionId === DESIGN_AGENT_SESSION ? 'task-1' : undefined),
@@ -157,25 +160,38 @@ describe('startMcpHttpServer - design role wiring (#1449)', () => {
 
     // Red: passing a constant 'unset' or 'drawer' to the registrations, or reading
     // isSet from the wrong project, leaves the plain save text.
-    expect(seen.saveDescription).toBe(ORCHESTRATOR_SAVE_DESCRIPTION);
-    expect(seen.sendDescription).toContain(sendDescriptionLead('orchestrator'));
-    expect(seen.agentParameter).toBe(sendAgentParameter('orchestrator'));
+    expect(seen.saveDescription).toBe(TASK_AGENT_SAVE_DESCRIPTION);
+    expect(seen.sendDescription).toContain(sendDescriptionLead('task_agent'));
+    expect(seen.agentParameter).toBe(sendAgentParameter('task_agent'));
   });
 
   it('tells a Design agent its own session draws, and that sending is not for it', async () => {
     const seen = await readTools(fakeDesignAgent().gateway, DESIGN_AGENT_SESSION);
 
-    // Red: ignoring getDesignAgentFor in resolveSteering reads this caller as an orchestrator.
-    expect(seen.saveDescription).not.toBe(ORCHESTRATOR_SAVE_DESCRIPTION);
+    // Red: ignoring getDesignAgentFor in resolveSteering reads this caller as a task's agent.
+    expect(seen.saveDescription).not.toBe(TASK_AGENT_SAVE_DESCRIPTION);
     expect(seen.saveDescription).toContain('Save an HTML page or a design canvas');
     expect(seen.sendDescription).toContain(sendDescriptionLead('drawer'));
     expect(seen.agentParameter).toBe(sendAgentParameter('drawer'));
   });
 
+  // #1501: a session with no task of its own asks the task's agent, which plans the task.
+  it.each([
+    ['a Command Terminal', COMMAND_TERMINAL_SESSION],
+    ['a session the registry does not know', 'unknown-session'],
+  ])('tells %s to send a design request to the task\'s own agent', async (_caller, sessionId) => {
+    const seen = await readTools(fakeDesignAgent().gateway, sessionId);
+
+    // Red: reading a Command Terminal's synthetic task id as its own task makes it a task's agent.
+    expect(seen.saveDescription).toBe(OUTSIDE_SAVE_DESCRIPTION);
+    expect(seen.sendDescription).toContain(sendDescriptionLead('outside'));
+    expect(seen.agentParameter).toBe(sendAgentParameter('outside'));
+  });
+
   it('leaves every agent to draw its own designs when no Design agent is set', async () => {
     const seen = await readTools(noDesignAgent, TASK_AGENT_SESSION);
 
-    expect(seen.saveDescription).not.toBe(ORCHESTRATOR_SAVE_DESCRIPTION);
+    expect(seen.saveDescription).not.toBe(TASK_AGENT_SAVE_DESCRIPTION);
     expect(seen.saveDescription).toContain('Save an HTML page or a design canvas');
     expect(seen.sendDescription).not.toContain('Design agent');
     expect(seen.agentParameter).toBe(sendAgentParameter('unset'));

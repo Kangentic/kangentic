@@ -59,7 +59,7 @@ import { mcpRequestReporter, mcpToolCallerOf, withToolReporting } from './mcp-ht
 import { registerDiagnosticsTools } from './mcp-http/diagnostics-tools';
 import { registerArtifactTools } from './mcp-http/artifact-tools';
 import { registerUsageTools } from './mcp-http/usage-tools';
-import { resolveMcpCaller, callerBrowserOwner } from './mcp-http/caller-task';
+import { resolveMcpCaller, resolveCallerTaskId, callerBrowserOwner } from './mcp-http/caller-task';
 import { browserCaptureDirectory, captureCopiesFolder, copiesInlineCaptures, deliverCapture, fetchFilesFromHost } from './mcp-http/browser-capture-file';
 import {
   registerBrowserTools,
@@ -186,10 +186,12 @@ export async function startMcpHttpServer(
     if (!steeringContext) return null;
     // Who draws a design here (#1449): read from the calling session and the project's setting,
     // once per request, never from an agent's name. It words the send, the artifact tools and
-    // the instructions alike.
+    // the instructions alike. A session with no task of its own (a Command Terminal, a workflow
+    // agent, a client with no session) asks a task's own agent for its designs (#1501).
     const designRole = designRoleOf({
       isDesignAgent: Boolean(callerSessionId && steeringContext.sessionManager.getDesignAgentFor?.(callerSessionId)),
       designAgentSet: steeringContext.designAgent.isSet(projectId),
+      hasOwnTask: resolveCallerTaskId({ callerSessionId, sessions: steeringContext.sessionManager }) !== undefined,
     });
     if (!sessionSendCoordinator) {
       sessionSendCoordinator = createSessionSendCoordinator({

@@ -32,9 +32,11 @@ import { isExpiredRecapSession } from '../automations/turn-end/recap-turns';
  * not shown it started (as do a saved prompt, a Changes comment and a pull
  * request's problems, through `taskSendTarget`), a setup script that failed in
  * the background, a project's Stop script saying what it stopped
- * (`src/main/stop-script/parked-stop.ts`), and an exit row's message on a move
+ * (`src/main/stop-script/parked-stop.ts`), an exit row's message on a move
  * that restarts the agent, held once its session is suspended so the resume
- * carries it (`src/main/ipc/helpers/exit-message-carry.ts`).
+ * carries it (`src/main/ipc/helpers/exit-message-carry.ts`), and the note
+ * about another agent's edit to the task's description or attachments, for an
+ * agent that is not running (`task-edit-note-delivery.ts`).
  *
  * Storage: the sent-messages log (`session_messages_sent`). The `held` row is
  * the hold itself, keyed on the task with no session yet, and its status moves

@@ -20,7 +20,7 @@ sources:
 
 ## kangentic_list_tasks
 
-List tasks, optionally filtered by column. Tasks come back in board order (top to bottom within each column).
+List tasks, optionally filtered by column. Tasks come back in board order (top to bottom within each column). A task with an agent prints its state beside the column, as `[Design, agent running]` (#1501): `agent running`, `agent starting`, `agent queued`, `agent paused` or `no agent`. A task in To Do or Done, where no agent runs, prints the column alone. The state is read from the live sessions, never from `task.session_id`, and comes back in `data` as `agentState` (`running`, `starting`, `queued`, `suspended` or `none`), which a To Do or Done task leaves out.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -46,7 +46,7 @@ filtered and count-free and cannot answer that.
 
 ## kangentic_find_task
 
-Find a task or backlog item by display ID, UUID, branch name, title keyword, or PR number. Returns matching board tasks (with full `branch_name`, `worktree_path`, PR info) and any matching backlog items. A task with [artifacts](../artifacts.md) prints an Artifacts block under its description: each link with its name, its platform, and who added it (the user, an agent, a publish, or detection).
+Find a task or backlog item by display ID, UUID, branch name, title keyword, or PR number. Returns matching board tasks (with full `branch_name`, `worktree_path`, PR info) and any matching backlog items. Each task's line prints its agent's state beside the column, as `kangentic_list_tasks` does, so a caller about to change a task sees whose plan it changes. `kangentic_get_current_task`, read by the task's own agent, does not. A task with [artifacts](../artifacts.md) prints an Artifacts block under its description: each link with its name, its platform, and who added it (the user, an agent, a publish, or detection).
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|

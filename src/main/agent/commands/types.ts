@@ -13,6 +13,7 @@ import type { PageKit } from '../../artifacts/local/page-serializer';
 import type { DesignRole } from '../../artifacts/design-roles';
 import type { DeliveredCapture } from '../mcp-http/browser-capture-file';
 import type { PreparedAttachments } from './attachment-input';
+import type { TaskAgentState } from './task-edit-note';
 
 /** What `CommandContext.readAgentSlots` reports: this computer's agent slots, all projects. */
 export interface AgentSlotsReading {
@@ -138,6 +139,21 @@ export interface CommandContext {
    */
   onTaskSettingsChanged?: (task: Task, changed: { model: boolean; effort: boolean }) => void;
   /**
+   * Whether the task has an agent, read from the live registry first and its
+   * session records after (`task-edit-note-delivery.ts`). The task reads print
+   * it beside the column. Optional because test suites hand-build a context;
+   * absent prints nothing.
+   */
+  readTaskAgentState?: (task: Task) => TaskAgentState;
+  /**
+   * Another session changed this task's description or attachments (#1501):
+   * tell the task's agent. A running agent gets `note` once its turn ends, one
+   * that ran before gets it held for its next start, and a task whose agent
+   * never started gets nothing. Returns the state it routed by, for the
+   * update's answer. Optional for the same reason as `onTaskSettingsChanged`.
+   */
+  notifyTaskAgentOfEdit?: (task: Task, note: string) => TaskAgentState;
+  /**
    * Tear down a task whose rows are gone or going. `sessionIds` are its session
    * records', read before they were deleted: nothing else names its session
    * folders once they are (`removeSessionFolders`).
@@ -184,8 +200,9 @@ export interface CommandContext {
   callerKind?: 'agent';
   /**
    * Who draws a design for this caller (`artifacts/design-roles.ts`), set by the
-   * artifact tools' registration from the calling session. An `orchestrator`'s
-   * answers end on the line that sends a design to the task's Design agent.
+   * artifact tools' registration from the calling session. A `task_agent`'s
+   * answers end on the line that sends a design to the task's Design agent, and
+   * an `outside` caller's on the line that sends it to the task's own agent.
    * Unset for the phone, which gets no such line.
    */
   designRole?: DesignRole;

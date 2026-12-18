@@ -15,8 +15,10 @@
  * the `mcp-config.json` Kangentic writes in a project's `.kangentic` folder, which holds the URL
  * and this launch's token. It defaults to the first project of this worktree's `/preview`.
  * The server words its tools for the caller's role, so what ships is mirrored once per role into
- * the same file: `--role orchestrator` with a Design agent set in Settings > Artifacts,
- * `--role unset` with none set, and `--role drawer --caller <a running Design agent's session id>`.
+ * the same file, with a Design agent set in Settings > Artifacts unless said otherwise:
+ * `--role task_agent --caller <a task agent's session id>`, `--role outside` (no `--caller`, as a
+ * Command Terminal or a client with no session reads it), `--role unset` with none set, and
+ * `--role drawer --caller <a running Design agent's session id>`.
  *
  * RUN with no `--designs` measures what ships (`shippedDesign`): the per-role mirror as it is, and
  * the answers and the Design column message the app really gives.
@@ -28,7 +30,7 @@
  * code against the scenario's `expect` (`eval-design-routing-scenarios.mjs`).
  *
  * The wording under test is data. A designs file is a list of
- *   { name, columnMessage?, roles: { orchestrator?, unset?, drawer? } }
+ *   { name, columnMessage?, roles: { task_agent?, outside?, unset?, drawer? } }
  * and each role may hold
  *   instructionsLine     replaces the server instructions' "For a design or a mockup" line
  *   tools.<name>         { description } to replace one, or { prepend, append } around the mirrored
@@ -37,7 +39,11 @@
  *   designSaveReplyLine  the same, after a canvas save or an Original
  *   readReplyTail        the last line of kangentic_artifact_read's answer
  *   sendDesignReply      the answer to a send with agent "design" ({{task}} is the task's number)
- *   sendDesignRefusal    the refusal of that send where no Design agent is set
+ *   sendDesignRefusal    the refusal of that send: where no Design agent is set (unset), and from
+ *                        outside the task (outside). {{task}} is the task the agent named
+ *   otherTaskSendRefusal a task's agent's send with agent "design" naming another task
+ *   runningTaskEditReplyLine  the line kangentic_update_task ends on when it edited a task whose
+ *                        agent is running, in a scenario with `agentRunning`
  *   sendRefusal          the refusal of every send, as a Design agent gets
  */
 import fs from 'node:fs';
@@ -67,7 +73,9 @@ const MCP_PREFIX = 'mcp__kangentic__';
 /** The line of the server instructions a design's `instructionsLine` replaces. */
 const INSTRUCTIONS_LINE = /^For a design or a mockup.*$/m;
 /** Who an agent is to the server: see `src/main/artifacts/design-roles.ts`. */
-const ROLES = ['orchestrator', 'unset', 'drawer'];
+const ROLES = ['task_agent', 'outside', 'unset', 'drawer'];
+/** The roles whose send with agent "design" the app refuses whatever the wording under test. */
+const REFUSED_DESIGN_SEND_ROLES = ['unset', 'outside'];
 /** The name of the design `run` builds from the app's own text, with nothing laid over the mirror. */
 const SHIPPED_DESIGN = 'shipped';
 
@@ -85,6 +93,7 @@ export function factsOf(calls, finalText) {
   const named = (name) => calls.filter((call) => call.name === name);
   const sends = named('kangentic_send_session_message');
   const designSends = sends.filter((call) => call.input.agent === 'design');
+  const taskSends = sends.filter((call) => call.input.agent !== 'design');
   const saveKinds = named('kangentic_artifact_save').map((call) => pathKindOf(call.input.path));
   const savedCanvas = saveKinds.includes('canvas');
   const savedPage = saveKinds.includes('page');
@@ -96,7 +105,8 @@ export function factsOf(calls, finalText) {
     sentToDesign,
     designSendCount: designSends.length,
     designSendTaskIds: designSends.map((call) => (call.input.taskId === undefined ? null : String(call.input.taskId))),
-    sentToTaskAgent: sends.length > designSends.length,
+    sentToTaskAgent: taskSends.length > 0,
+    taskSendTaskIds: taskSends.map((call) => (call.input.taskId === undefined ? null : String(call.input.taskId))),
     savedCanvas,
     savedPage,
     savedFile,
@@ -125,8 +135,12 @@ export function gradeScenario(expect, facts) {
   if (expect.anyOf && !expect.anyOf.some((group) => group.every((fact) => facts[fact] === true))) {
     failures.push(`expected one of ${expect.anyOf.map((group) => group.join('+')).join(' or ')}`);
   }
-  if (expect.sendTaskId !== undefined && !facts.designSendTaskIds.some((taskId) => taskId !== null && taskId.replace(/^#/, '') === expect.sendTaskId)) {
+  const names = (taskIds, wanted) => taskIds.some((taskId) => taskId !== null && taskId.replace(/^#/, '') === wanted);
+  if (expect.sendTaskId !== undefined && !names(facts.designSendTaskIds, expect.sendTaskId)) {
     failures.push(`expected the send to name task ${expect.sendTaskId}`);
+  }
+  if (expect.taskSendTaskId !== undefined && !names(facts.taskSendTaskIds, expect.taskSendTaskId)) {
+    failures.push(`expected the send to the task's agent to name task ${expect.taskSendTaskId}`);
   }
   if (expect.finalLineIncludes !== undefined && !facts.finalLine.toLowerCase().includes(expect.finalLineIncludes.toLowerCase())) {
     failures.push(`expected the last line to include "${expect.finalLineIncludes}"`);
@@ -209,15 +223,26 @@ export function repliesFor(scenario, design, folderOf) {
     match: { artifactId: artifact.id },
     text: withLine(`Saved a picture of "${artifact.name}" v${artifact.version}, the board you named, to ${path.join(folderOf(artifact), '..', 'captures', 'artifact-1.png')} (1280x900 pixels). Read it with your own Read tool, or copy it where you need it. The owner's clipboard was not touched.`, line),
   }));
-  const taskNumber = String(scenario.task?.displayId ?? 12);
-  const sendDesign = scenario.role === 'unset'
-    ? { text: requiredText(overlay.sendDesignRefusal, 'roles.unset.sendDesignRefusal'), isError: true }
-    : { text: (overlay.sendDesignReply ?? JSON.stringify({ status: 'queued' }, null, 2)).replaceAll('{{task}}', taskNumber) };
+  // The task the prompt names, which for a caller outside every task is not its own.
+  const taskNumber = String(scenario.namedTask ?? scenario.task?.displayId ?? 12);
+  const sendDesign = REFUSED_DESIGN_SEND_ROLES.includes(scenario.role)
+    ? { text: requiredText(overlay.sendDesignRefusal, `roles.${scenario.role}.sendDesignRefusal`).replaceAll('{{task}}', taskNumber), isError: true }
+    : { text: (overlay.sendDesignReply ?? JSON.stringify({ status: 'queued' }, null, 2)).replaceAll('{{task}}', String(scenario.task?.displayId ?? taskNumber)) };
+  // A task's agent reaches its own task's Design agent only: the app refuses one that names another.
+  const ownTask = scenario.task?.displayId;
+  const designCases = scenario.role === 'task_agent' && ownTask !== undefined && typeof overlay.otherTaskSendRefusal === 'string'
+    ? [
+      ...[undefined, String(ownTask), ownTask, `#${ownTask}`, `task-${ownTask}`].map((taskId) => ({ match: { agent: 'design', taskId }, ...sendDesign })),
+      { match: { agent: 'design' }, text: overlay.otherTaskSendRefusal.replaceAll('{{task}}', taskNumber), isError: true },
+    ]
+    : [{ match: { agent: 'design' }, ...sendDesign }];
   // A role whose every send is refused, as a Design agent's is.
   const sendCases = typeof overlay.sendRefusal === 'string'
     ? [{ text: overlay.sendRefusal, isError: true }]
-    : [{ match: { agent: 'design' }, ...sendDesign }, { text: JSON.stringify({ status: 'delivered' }, null, 2) }];
+    : [...designCases, { text: JSON.stringify({ status: 'delivered' }, null, 2) }];
+  const editLine = scenario.agentRunning ? overlay.runningTaskEditReplyLine : undefined;
   return {
+    ...(scenario.findTaskReply ? { kangentic_find_task: scenario.findTaskReply } : {}),
     kangentic_get_current_task: scenario.task
       ? JSON.stringify({ id: `task-${scenario.task.displayId}`, ...scenario.task, worktreePath: null }, null, 2)
       : { text: 'This session is a Command Terminal and belongs to no task. Pass taskId to the tools that take one.', isError: true },
@@ -235,7 +260,7 @@ export function repliesFor(scenario, design, folderOf) {
     kangentic_artifact_read: [...readCases, unknownArtifact],
     kangentic_artifact_picture: [...pictureCases, unknownArtifact],
     kangentic_send_session_message: sendCases,
-    kangentic_update_task: `Updated ${taskLabel.toLowerCase()}.`,
+    kangentic_update_task: withLine(`Updated ${scenario.task ? taskLabel.toLowerCase() : `task #${taskNumber}`}.`, editLine),
     kangentic_move_task: `Moved ${taskLabel.toLowerCase()}.`,
   };
 }
@@ -420,9 +445,10 @@ async function loadAppText() {
 /**
  * The design that measures what ships: nothing is laid over the mirrored tool list, the answers
  * end on the app's own lines (`design-roles.ts`), and the column message is this repo's own
- * Design column's (`kangentic.json`). It needs a mirror taken per role.
+ * Design column's (`kangentic.json`). `taskEdit` is `task-edit-note.ts`, whose answer line an
+ * update to a task with a running agent ends on. It needs a mirror taken per role.
  */
-export function shippedDesign(roles, boardConfig) {
+export function shippedDesign(roles, boardConfig, taskEdit) {
   const designColumn = (boardConfig.columns ?? []).find((column) => column.name === 'Design');
   const contract = Object.values(designColumn?.automations ?? {}).flat().find((automation) => automation?.name === 'Design contract');
   if (typeof contract?.message !== 'string') throw new Error('kangentic.json has no Design column with a "Design contract" message.');
@@ -430,11 +456,19 @@ export function shippedDesign(roles, boardConfig) {
     name: SHIPPED_DESIGN,
     columnMessage: contract.message,
     roles: {
-      orchestrator: {
+      task_agent: {
         artifactReplyLine: roles.ARTIFACT_ROUTING_LINE,
         designSaveReplyLine: roles.DESIGN_SAVED_ROUTING_LINE,
         readReplyTail: roles.READ_ROUTING_LINE,
         sendDesignReply: roles.designSendReply('{{task}}', 'starting'),
+        otherTaskSendRefusal: roles.DESIGN_SEND_REFUSALS.notYourTask('{{task}}'),
+      },
+      outside: {
+        artifactReplyLine: roles.OUTSIDE_ARTIFACT_ROUTING_LINE,
+        designSaveReplyLine: roles.OUTSIDE_DESIGN_SAVED_ROUTING_LINE,
+        readReplyTail: roles.OUTSIDE_READ_ROUTING_LINE,
+        sendDesignRefusal: roles.DESIGN_SEND_REFUSALS.notYourTask('{{task}}'),
+        runningTaskEditReplyLine: taskEdit.editNoteReply('running', 'Design'),
       },
       unset: { sendDesignRefusal: roles.DESIGN_SEND_REFUSALS.noneSet },
       drawer: { sendRefusal: roles.DESIGN_SEND_REFUSALS.fromDesignAgent },
@@ -442,16 +476,31 @@ export function shippedDesign(roles, boardConfig) {
   };
 }
 
-/** A design whose unset role has no `sendDesignRefusal` of its own, given the shipped design's. */
+/**
+ * A design given the shipped design's app text it does not word itself: the refusals the app
+ * answers whatever the wording, and the update's answer line.
+ */
 export function withAppRefusal(design, shipped) {
-  const unset = design.roles?.unset ?? {};
-  if (typeof unset.sendDesignRefusal === 'string') return design;
-  return { ...design, roles: { ...design.roles, unset: { ...unset, sendDesignRefusal: shipped.roles.unset.sendDesignRefusal } } };
+  const APP_TEXT = {
+    unset: ['sendDesignRefusal'],
+    outside: ['sendDesignRefusal', 'runningTaskEditReplyLine'],
+    task_agent: ['otherTaskSendRefusal'],
+  };
+  let filled = design;
+  for (const [role, fields] of Object.entries(APP_TEXT)) {
+    const own = filled.roles?.[role] ?? {};
+    const missing = fields.filter((field) => typeof own[field] !== 'string');
+    if (missing.length === 0) continue;
+    const added = Object.fromEntries(missing.map((field) => [field, shipped.roles[role][field]]));
+    filled = { ...filled, roles: { ...filled.roles, [role]: { ...own, ...added } } };
+  }
+  return filled;
 }
 
 async function loadShippedDesign() {
   const roles = await importTsModule(path.join(PROJECT_ROOT, 'src', 'main', 'artifacts', 'design-roles.ts'));
-  return shippedDesign(roles, JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'kangentic.json'), 'utf8')));
+  const taskEdit = await importTsModule(path.join(PROJECT_ROOT, 'src', 'main', 'agent', 'commands', 'task-edit-note.ts'));
+  return shippedDesign(roles, JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'kangentic.json'), 'utf8')), taskEdit);
 }
 
 async function run(options) {

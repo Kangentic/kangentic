@@ -27,6 +27,8 @@ export interface FakeDesignAgent {
  */
 export function fakeDesignAgent(options: {
   up?: boolean;
+  /** Whether Settings names a Design agent. Set unless a test says otherwise. */
+  set?: boolean;
   refusal?: string | null;
   startFails?: Error;
   sessionId?: string;
@@ -35,8 +37,8 @@ export function fakeDesignAgent(options: {
     delivered: [],
     landed: 0,
     gateway: {
-      isSet: () => true,
-      refusal: () => options.refusal ?? null,
+      isSet: () => options.set ?? true,
+      refusal: () => (options.set === false ? 'No Design agent is set.' : options.refusal ?? null),
       isUp: () => options.up ?? false,
       deliver: async (target, paste) => {
         fake.delivered.push(target);

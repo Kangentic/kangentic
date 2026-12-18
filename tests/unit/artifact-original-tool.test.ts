@@ -153,7 +153,7 @@ describe('the tools a Design agent has from the start', () => {
 
   it('are the ones it draws with, and no other agent pays their context', () => {
     expect(loadedFor('drawer')).toEqual(['kangentic_artifact_save', 'kangentic_artifact_kit', 'kangentic_artifact_read', 'kangentic_artifact_picture']);
-    expect(loadedFor('orchestrator')).toEqual([]);
+    expect(loadedFor('task_agent')).toEqual([]);
     expect(loadedFor()).toEqual([]);
   });
 
@@ -168,13 +168,24 @@ describe('the artifact tools, worded for who draws a design', () => {
   const DRAWING_TOOLS = ['kangentic_artifact_save', 'kangentic_artifact_original', 'kangentic_artifact_list', 'kangentic_artifact_read'];
 
   it('send a task\'s own agent to its Design agent, on each tool a design is made or changed with', () => {
-    const tools = registeredFor('orchestrator');
+    const tools = registeredFor('task_agent');
     for (const name of DRAWING_TOOLS) expect(toolOf(tools, name).description, name).toContain(DESIGN_SEND);
     // It is told what the save is for in its hands before what it is not for.
     const save = toolOf(tools, 'kangentic_artifact_save').description;
     expect(save.indexOf('Save your own work')).toBe(0);
     expect(save).not.toContain('canvas.json');
     // A read never tells it to copy a canvas and save the copy.
+    expect(toolOf(tools, 'kangentic_artifact_read').description).not.toContain('copy them to change them');
+  });
+
+  // #1501: a Command Terminal reads the task's own agent as the way to a design, never the Design agent.
+  it('send a session outside the task to the task\'s own agent, on each tool a design is made or changed with', () => {
+    const tools = registeredFor('outside');
+    for (const name of DRAWING_TOOLS) {
+      expect(toolOf(tools, name).description, name).toContain('agent: "task"');
+      expect(toolOf(tools, name).description, name).not.toContain(DESIGN_SEND);
+    }
+    expect(toolOf(tools, 'kangentic_artifact_save').description.indexOf('Save your own work')).toBe(0);
     expect(toolOf(tools, 'kangentic_artifact_read').description).not.toContain('copy them to change them');
   });
 
@@ -190,13 +201,13 @@ describe('the artifact tools, worded for who draws a design', () => {
   });
 
   it('register the same tools for every role, since none is refused to a task\'s own agent', () => {
-    expect([...registeredFor('orchestrator').keys()]).toEqual([...registeredFor('drawer').keys()]);
+    expect([...registeredFor('task_agent').keys()]).toEqual([...registeredFor('drawer').keys()]);
   });
 
   it('hand the role to the command, which words the answer', async () => {
-    const save = toolOf(registeredFor('orchestrator'), 'kangentic_artifact_save');
+    const save = toolOf(registeredFor('task_agent'), 'kangentic_artifact_save');
     await save.callback(save.inputSchema.parse({ path: '/mock/report.html', name: 'Test run' }));
-    expect(artifactSave.mock.calls[0][1]).toMatchObject({ designRole: 'orchestrator', callerTaskId: 'task-1' });
+    expect(artifactSave.mock.calls[0][1]).toMatchObject({ designRole: 'task_agent', callerTaskId: 'task-1' });
 
     const original = toolOf(registeredFor('drawer'), 'kangentic_artifact_original');
     await original.callback(original.inputSchema.parse({ name: 'Checkout page' }));

@@ -124,6 +124,40 @@ describe('handleListTasks position reporting', () => {
 });
 
 /**
+ * #1501: a caller about to change a task sees whose plan it changes. The tool prints the state
+ * beside the column from this field (`task-tools.ts`), so a listing without it says nothing.
+ */
+describe('handleListTasks agent state', () => {
+  it('reports each task\'s agent state when the context can read it, and leaves it out when it cannot', () => {
+    mockSwimlaneRepoList.mockReturnValue([REVIEW_LANE]);
+    mockTaskRepoList.mockReturnValue(GAPPED_REVIEW_TASKS);
+    const context = {
+      ...makeContext(),
+      readTaskAgentState: (task: { id: string }) => (task.id === 'uuid-r1' ? 'running' : 'suspended'),
+    } as unknown as CommandContext;
+
+    const withState = handleListTasks({ column: 'Review' }, context).data as Array<{ agentState?: string }>;
+    expect(withState.map((task) => task.agentState)).toEqual(['running', 'suspended']);
+
+    const without = handleListTasks({ column: 'Review' }, makeContext()).data as Array<Record<string, unknown>>;
+    for (const task of without) expect(task).not.toHaveProperty('agentState');
+  });
+
+  it('leaves it out for a task in To Do, where no agent runs', () => {
+    mockSwimlaneRepoList.mockReturnValue([TODO_LANE]);
+    mockTaskRepoList.mockReturnValue(GAPPED_REVIEW_TASKS.map((task) => ({ ...task, swimlane_id: TODO_LANE.id })));
+    const readTaskAgentState = vi.fn(() => 'none');
+    const context = { ...makeContext(), readTaskAgentState } as unknown as CommandContext;
+
+    const listed = handleListTasks({ column: 'To Do' }, context).data as Array<Record<string, unknown>>;
+
+    expect(listed.length).toBeGreaterThan(0);
+    for (const task of listed) expect(task).not.toHaveProperty('agentState');
+    expect(readTaskAgentState).not.toHaveBeenCalled();
+  });
+});
+
+/**
  * Labels were write-only on the board surface: settable via create/update,
  * stored, and returned by no read tool at all. A listing that shows them lets a
  * caller see how the board is labelled without a second call per task.
