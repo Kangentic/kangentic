@@ -121,7 +121,7 @@ function sandbox(cellName, cell) {
   const flagSettings = path.join(root, 'flag-settings.json');
   fs.writeFileSync(flagSettings, JSON.stringify({
     ...(cell.flagSettings ?? {}),
-    hooks:{ SessionStart: [{ hooks: [{ type: 'command', command: mark('session_start') }] }] },
+    hooks: { SessionStart: [{ hooks: [{ type: 'command', command: mark('session_start') }] }] },
     statusLine: { type: 'command', command: mark('status') },
   }, null, 2));
   return { root, home, account, project, markers, flagSettings };

@@ -728,6 +728,9 @@ async function launchDesignAgent(
         if (resumed) throw new ResumeFailedError(adapter.name, 'exited', cliTarget?.kind ?? 'local');
         throw exitedAsItStarted();
       }
+      // A shell that ended while that looked answers false there, and is no stall waiting on the person.
+      const afterLook = context.sessionManager.getSession(session.id);
+      if (!afterLook || afterLook.status === 'exited') throw exitedAsItStarted();
       if (!atInput) {
         // A sign-in or a trust prompt, most often. It stays up, and its bar shows, for the person to answer.
         stalled = true;

@@ -240,6 +240,15 @@ describe('OpenCode Adapter', () => {
       expect(adapter.takeSpawnPluginMajor('remote')).toBe('none');
     });
 
+    it('records nothing when the builder itself refuses after the version was readable', () => {
+      vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.1.0');
+      const executionTarget = { url: 'http://10.0.0.5:4096', auth: { kind: 'none' as const }, workingDirectory: '/srv' };
+      expect(() => adapter.buildCommand(makeOptions({ ...withEvents(), ptySessionId: 'refused-build', executionTarget }))).toThrow(
+        'OpenCode remote mode needs OpenCode 1, or OpenCode 2.2.5 or later.',
+      );
+      expect(adapter.takeSpawnPluginMajor('refused-build')).toBeNull();
+    });
+
     it('forgets a command that never spawned when its hooks are removed', () => {
       adapter.buildCommand(makeOptions({ ...withEvents(), ptySessionId: 'never-spawned' }));
       adapter.removeHooks(projectDir, 'never-spawned');
@@ -1492,7 +1501,7 @@ describe('OpenCodeAdapter - the OpenCode 1 activity plugin', () => {
     expectNamesPackagedScript(adapter.buildEnv(worktreeOptions({ ...MCP, resume: true, sessionId: 'ses_abc123def456' })));
   });
 
-  it('names it when the version cannot be read, which is treated as OpenCode 1', () => {
+  it('names it when the version cannot be read (buildCommand refuses that spawn)', () => {
     vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue(null);
     expectNamesPackagedScript(adapter.buildEnv(worktreeOptions()));
   });

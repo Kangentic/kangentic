@@ -884,6 +884,21 @@ describe('performSpawn - a command too long to type', () => {
     expect(context.registry.get('silent-agent')?.folderTrust).toBeNull();
   });
 
+  // The plugin major the adapter recorded under this session's id rides the row, for the launch reports.
+  it('takes the adapter\'s plugin major for this session\'s id onto the row', async () => {
+    const takeSpawnPluginMajor = vi.fn((sessionId: string) => (sessionId === 'plugin-session' ? '2' : null));
+    const context = makeContext();
+    await performSpawn(makeInput({ id: 'plugin-session', agentParser: { ...makeAdapter({}), takeSpawnPluginMajor } as AgentParser }), context);
+    expect(takeSpawnPluginMajor).toHaveBeenCalledWith('plugin-session');
+    expect(context.registry.get('plugin-session')?.pluginMajor).toBe('2');
+
+    await performSpawn(makeInput({ id: 'other-session', agentParser: { ...makeAdapter({}), takeSpawnPluginMajor } as AgentParser }), context);
+    expect(context.registry.get('other-session')?.pluginMajor).toBeNull();
+
+    await performSpawn(makeInput({ id: 'silent-agent', agentParser: makeAdapter({}) }), context);
+    expect(context.registry.get('silent-agent')?.pluginMajor).toBeNull();
+  });
+
   it('neither waits nor stamps an answer for an agent whose hooks need no node', async () => {
     hookNode.awaitHookNode.mockClear();
     const context = makeContext();
