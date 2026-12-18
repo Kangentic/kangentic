@@ -684,6 +684,27 @@ describe('designAgentSessionFor', () => {
     expect(heldWhenTold).toEqual([true]);
   });
 
+  // hasAgentLeft answers false for a shell that ended while it looked, so the row is read again after it.
+  it('refuses as exited, not as waiting on the person, when the shell ended while hasAgentLeft looked', async () => {
+    addTask('task-ended-while-looking');
+    awaitInputReady.mockResolvedValue(false);
+    hasAgentLeft.mockImplementation(async (sessionId: string) => {
+      const session = sessions.get(sessionId);
+      if (session) session.status = 'exited';
+      return false;
+    });
+    const { designAgentSessionFor } = await freshModule();
+
+    await expect(designAgentSessionFor(makeContext(), PROJECT_ID, 'task-ended-while-looking')).rejects.toMatchObject({
+      name: 'RefusalError',
+      message: 'The Design agent exited as it started.',
+    });
+
+    expect(noteDesignAgentExitedAtStart).toHaveBeenCalledExactlyOnceWith(spawnInputs[0].id, false);
+    expect(noteDesignAgentStalledAtStart).not.toHaveBeenCalled();
+    expect(setStartStalled).not.toHaveBeenCalled();
+  });
+
   it('tells the launch report nothing of a start that ended because its task did', async () => {
     addTask('task-ended-early');
     let answerInput = (_atInput: boolean): void => undefined;

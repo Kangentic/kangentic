@@ -48,6 +48,7 @@ import {
   reportPtyPortFailure,
   reportSessionIdCaptureOutcome,
   reportSessionLaunchFailure,
+  reportStalledStart,
   resetLaunchReports,
   stoppedBeforeShellsUsualLine,
 } from '../../src/main/pty/agent-launch-report';
@@ -1110,6 +1111,14 @@ describe('reportSessionLaunchFailure', () => {
     it('reads the head shim for an abandoned launch too', async () => {
       const tags = await sentShimTags({ agentCliPath: wrapper.shimPath() }, 'abandoned');
       expect(tags).toMatchObject({ output_class: 'no_such_file', batch_shim: 'target_missing', shim_target: 'missing' });
+    });
+
+    // A Design agent's start that stalled behind a .cmd head whose target is gone reads the shim as an abandoned launch does.
+    it('reads the head shim for a stalled start too', async () => {
+      const target = session({ shell: 'pwsh', agentCliPath: wrapper.shimPath() });
+      reportStalledStart(target, async () => CMD_PATH_NOT_FOUND, false);
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'no_such_file', batch_shim: 'target_missing', shim_target: 'missing' });
     });
   });
 

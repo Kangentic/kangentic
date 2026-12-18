@@ -1,5 +1,5 @@
 /**
- * The eight run-state tags every Sentry event carries (`run-state-tags.ts`): how
+ * The eight run-state tags every Sentry event carries, nine on macOS (`run-state-tags.ts`): how
  * long ago the machine woke, the CPU speed limit, this run's uptime, the main
  * window's state, whether the app is focused, for how long it has not been and
  * for how long it has been,

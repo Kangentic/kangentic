@@ -1160,7 +1160,8 @@ export interface SessionLaunchFailure {
  * so its `readOutput` hands back the read posted at the decision to end. The
  * event goes when the read answers, and `launchOutputRead` holds what it found
  * for the retry to wait on. A read still out when the quit starts is dropped,
- * since nothing sent then would land.
+ * since nothing sent then would land. `reportStalledStart` reads and judges the same
+ * way: a change to the output read or the judge tags here belongs there too.
  */
 export function reportSessionLaunchFailure(failure: SessionLaunchFailure): void {
   const { session, stage, readOutput, extraTags, onlyWhenIdentified, agentProcess, unwatched } = failure;
@@ -1235,7 +1236,8 @@ function countStallOnUserScreen(agent: string, sessionId: string, screen: AgentS
  * (`countStallOnUserScreen`). Anything else goes as `start_stalled`, at `error`, since the
  * user was told the start is waiting on them, with `resumed` and what the output read.
  * The latch silences the `abandoned` and `agent_exited` reports the same session could
- * make later.
+ * make later. The read and its judgment follow `reportSessionLaunchFailure`: a change to
+ * one's output read or judge tags belongs in the other too.
  */
 export function reportStalledStart(session: ManagedSession, readOutput: LaunchOutputReader, unwatched: boolean): void {
   if (session.launchFailureNoted === true) return;

@@ -150,6 +150,16 @@ describe('an OpenCode 1 session on a remote host', () => {
     await expect(spawn).rejects.toMatchObject({ message: expect.stringContaining('opencode: command not found') });
     expect(workspace.host.files.has(v1PluginPath(workspace))).toBe(false);
   });
+
+  it('refuses, saying the host printed no version, when its output has no version-like line', async () => {
+    const workspace = await newWorkspace('welcome to opencode\nno numbers here\n');
+    const spawn = spawnOnOpenCodeHost(new OpenCodeAdapter(), workspace);
+    await expect(spawn).rejects.toMatchObject({
+      name: 'RefusalError',
+      message: expect.stringMatching(/opencode --version on the host printed no version\.$/),
+    });
+    expect(workspace.host.files.has(v1PluginPath(workspace))).toBe(false);
+  });
 });
 
 describe('an OpenCode 2 session on a remote host', () => {
