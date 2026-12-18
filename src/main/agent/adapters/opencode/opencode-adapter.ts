@@ -609,9 +609,6 @@ export class OpenCodeAdapter implements AgentAdapter {
     // OpenCode 1 and 2 take different command lines and plugins, so a major that cannot be read starts nothing.
     const major = openCodeMajorVersion(cliVersion);
     if (major === null) throw this.unreadableVersionRefusal(cliVersion, options.cliTarget);
-    if (options.ptySessionId !== undefined) {
-      this.spawnPluginMajor.set(options.ptySessionId, runsActivityPlugin(options) ? (major >= 2 ? '2' : '1') : 'none');
-    }
     const command = this.commandBuilder.buildOpenCodeCommand({
       opencodePath: agentPath,
       model,
@@ -619,6 +616,10 @@ export class OpenCodeAdapter implements AgentAdapter {
       cliVersion,
       ...rest,
     });
+    // Recorded once the build stands, so a refused build leaves no answer behind.
+    if (options.ptySessionId !== undefined) {
+      this.spawnPluginMajor.set(options.ptySessionId, runsActivityPlugin(options) ? (major >= 2 ? '2' : '1') : 'none');
+    }
 
     if (options.executionTarget) {
       // Remember the resolved server for this cwd so parseTranscript /
