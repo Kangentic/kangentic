@@ -10,7 +10,6 @@ import {
   OPENCODE_REMOTE_NEEDS_SERVER_FLAG,
   OPENCODE_REMOTE_SESSION_NOT_CREATED,
   openCodeHasServerFlag,
-  openCodeMajorVersion,
   openCodeSpawnWiresV2,
   openCodeSupportsAutoApprove,
 } from './version';
@@ -489,7 +488,7 @@ export function openCodeModelFromCommand(command: string): string | null {
  */
 function passesAutoApprove(options: OpenCodeCommandOptions): boolean {
   if (options.permissionMode !== 'bypassPermissions') return false;
-  return openCodeMajorVersion(options.cliVersion) === null || openCodeSupportsAutoApprove(options.cliVersion);
+  return openCodeSpawnWiresV2(options.cliVersion) || openCodeSupportsAutoApprove(options.cliVersion);
 }
 
 /**

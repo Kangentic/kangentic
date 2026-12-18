@@ -44,6 +44,18 @@ describe('OpenCode describeStartupFailure', () => {
     expect(adapter.describeStartupFailure(ringOf('opencode --standalone', colored), 1)).toBe(OPENCODE_1_STARTED_AS_2);
   });
 
+  it('still says it when a terminal line break splits --standalone in the echoed launch line', () => {
+    // An 80-column terminal breaks the echo wherever the row fills, which can be inside the flag.
+    const ring = ringOf('opencode --stand\r\nalone --prompt "fix the bug"', openCode1Help);
+    expect(adapter.describeStartupFailure(ring, 1)).toBe(OPENCODE_1_STARTED_AS_2);
+  });
+
+  it('still says it when a color sequence sits inside --standalone in the echoed launch line', () => {
+    // ConPTY can repaint a row with a color change in the middle of a token.
+    const ring = ringOf('opencode --stand\x1b[90malone\x1b[0m --prompt "fix the bug"', openCode1Help);
+    expect(adapter.describeStartupFailure(ring, 1)).toBe(OPENCODE_1_STARTED_AS_2);
+  });
+
   it('names nothing when OpenCode 1 printed its help for a launch that passed no --standalone', () => {
     // OpenCode 1 prints the same help for any option it does not know, so the help alone is not the reason.
     const ring = ringOf('opencode --agent build --no-such-option', openCode1Help);

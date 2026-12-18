@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
+import { OPENCODE_VERSION_UNREADABLE } from '../../src/main/agent/adapters/opencode/version';
 import { resolvePluginScript } from '../../src/main/agent/shared/bridge-utils';
 import { pullHostFilesFor, rememberHostFileSync, settleHostFiles } from '../../src/main/remote/host-file-sync';
 import { prepareWslHookTransport, wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
@@ -171,6 +172,46 @@ describe('an OpenCode on a remote host whose version cannot be read', () => {
     adapter.removeHooks(workspace.projectFolder, SESSION_ID);
     await settleHostFiles(SESSION_ID);
     expect(workspace.host.files.has(v2PluginPath(workspace))).toBe(false);
+  });
+});
+
+// Remote mode alone still refuses an unreadable version: OpenCode 1 attaches and OpenCode 2 drives a
+// server session, so neither is a safe guess. On a host the refusal names what the host's probe saw.
+describe('a remote-mode OpenCode spawn on a host whose version cannot be read', () => {
+  const executionTarget = { url: 'http://10.0.0.5:4096', auth: { kind: 'none' as const }, workingDirectory: '/srv/project' };
+
+  async function spawnRemoteModeOnHost(adapter: OpenCodeAdapter, workspace: FakeSshWorkspace): Promise<unknown> {
+    return spawnOnHost(adapter, workspace, 'opencode', { ...OPENCODE_OVERRIDES, executionTarget }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+  }
+
+  it('refuses with the host reason when the probe fails', async () => {
+    const workspace = await newWorkspace(null);
+    workspace.host.commandResults.set('opencode', () => ({ code: 127, stdout: '', stderr: 'opencode: command not found', timedOut: false }));
+    const adapter = new OpenCodeAdapter();
+
+    const refusal = await spawnRemoteModeOnHost(adapter, workspace);
+
+    expect(refusal).toMatchObject({
+      name: 'RefusalError',
+      message: `${OPENCODE_VERSION_UNREADABLE} opencode --version on the host failed: opencode exited with code 127 on the host.`,
+    });
+    expect(adapter.takeSpawnPluginMajor(SESSION_ID)).toBeNull();
+  });
+
+  it('refuses with the host reason when the host printed no version line', async () => {
+    const workspace = await newWorkspace('welcome to opencode\nno numbers here\n');
+    const adapter = new OpenCodeAdapter();
+
+    const refusal = await spawnRemoteModeOnHost(adapter, workspace);
+
+    expect(refusal).toMatchObject({
+      name: 'RefusalError',
+      message: `${OPENCODE_VERSION_UNREADABLE} opencode --version on the host printed no version.`,
+    });
+    expect(adapter.takeSpawnPluginMajor(SESSION_ID)).toBeNull();
   });
 });
 
