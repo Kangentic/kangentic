@@ -769,6 +769,14 @@ export class CommandBuilder {
     });
     if (memoryFolder) merged.autoMemoryDirectory = memoryFolder;
 
+    // A Design agent Kangentic started in bypass would otherwise stop at Claude's bypass
+    // warning, whose default answer exits, unless the user's own settings accepted it once.
+    // Measured on 2.1.352: the key in this `--settings` file starts Claude straight to its
+    // input box (`scripts/probe-claude-startup-screens.js`, cell `bypass-flag-skip`).
+    if (options.skipBypassWarning === true && options.permissionMode === 'bypassPermissions') {
+      merged.skipDangerousModePermissionPrompt = true;
+    }
+
     // The fullscreen renderer is turned on through the spawn environment, not
     // `tui` here (see fullscreenByDefault): a `tui` key in `--settings` arms
     // Claude's boot health check, which counts every Kangentic session that dies

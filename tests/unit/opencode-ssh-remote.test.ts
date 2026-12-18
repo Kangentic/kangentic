@@ -141,11 +141,14 @@ describe('an OpenCode 1 session on a remote host', () => {
     expect(workspace.host.files.has(v1PluginPath(workspace))).toBe(true);
   });
 
-  it('starts with OpenCode 1 flags when the host\'s version cannot be read', async () => {
+  // Sentry DESKTOP-3A on 0.73.1: an unreadable version was taken as OpenCode 1, so an
+  // OpenCode 2 ran with V1's flags and no activity plugin. The spawn now refuses and says why.
+  it('refuses, naming the probe\'s failure, when the host\'s version cannot be read', async () => {
     const workspace = await newWorkspace(null);
-    const { command } = await spawnOnOpenCodeHost(new OpenCodeAdapter(), workspace);
-    expect(command).toContain('--agent build');
-    expect(workspace.host.files.has(v1PluginPath(workspace))).toBe(true);
+    const spawn = spawnOnOpenCodeHost(new OpenCodeAdapter(), workspace);
+    await expect(spawn).rejects.toMatchObject({ name: 'RefusalError', message: expect.stringContaining('Kangentic could not read the OpenCode version') });
+    await expect(spawn).rejects.toMatchObject({ message: expect.stringContaining('opencode: command not found') });
+    expect(workspace.host.files.has(v1PluginPath(workspace))).toBe(false);
   });
 });
 

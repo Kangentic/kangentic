@@ -178,11 +178,21 @@ describe('Codex namesStartupScreen', () => {
   });
 
   // Only a screen Kangentic does not try to stop explains a late id: a folder trust
-  // or hooks review screen means Kangentic's own trust write did not take.
-  it('says only the model migration notice waits on the user', () => {
-    expect(adapter.startupScreenWaitsOnUser('model_migration')).toBe(true);
-    expect(adapter.startupScreenWaitsOnUser('trust_prompt')).toBe(false);
-    expect(adapter.startupScreenWaitsOnUser('hooks_review')).toBe(false);
+  // screen, or a hooks review while Kangentic's own hook trust did not take, means a
+  // trust write of ours failed.
+  it('says the model migration notice waits on the user whatever the hook trust', () => {
+    expect(adapter.startupScreenWaitsOnUser('model_migration', { hookTrust: null })).toBe(true);
+    expect(adapter.startupScreenWaitsOnUser('model_migration', { hookTrust: 'not_confirmed' })).toBe(true);
+    expect(adapter.startupScreenWaitsOnUser('trust_prompt', { hookTrust: 'confirmed' })).toBe(false);
+  });
+
+  // Sentry DESKTOP-4C on 0.73.1: Codex confirmed it trusts Kangentic's hooks, so the
+  // review listed only the user's own hooks, which the user answered.
+  it('says hooks review waits on the user only once Codex confirmed it trusts Kangentic hooks', () => {
+    expect(adapter.startupScreenWaitsOnUser('hooks_review', { hookTrust: 'confirmed' })).toBe(true);
+    for (const hookTrust of ['not_confirmed', 'read_failed', 'unread', 'stale', 'setup_failed', 'no_hooks', null] as const) {
+      expect(adapter.startupScreenWaitsOnUser('hooks_review', { hookTrust })).toBe(false);
+    }
   });
 });
 

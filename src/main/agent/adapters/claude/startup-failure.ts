@@ -109,7 +109,9 @@ export function identifyClaudeUserSetupFailure(finalOutput: string): UserSetupMa
  * The two screens Claude Code draws before it starts and then waits on, each as its
  * title, its two choices and its footer. Measured on 2.1.332 (Windows) and 2.1.328
  * (Linux, bash) with `scripts/probe-claude-startup-screens.js` and a sandboxed
- * config folder. Each draws on the normal screen before SessionStart, the status
+ * config folder, and again on 2.1.352 (Windows), where the footer reads "enter to
+ * confirm · esc to cancel" in lower case, which `namedStartupScreen` reads in any
+ * case. Each draws on the normal screen before SessionStart, the status
  * line and the alt screen, so a launch that stops at one shows no sign Claude ran.
  * Its focus starts on "No, exit", so a bare Enter ends Claude with exit code 1.
  *
@@ -120,7 +122,9 @@ export function identifyClaudeUserSetupFailure(finalOutput: string): UserSetupMa
  *   `.claude.json` `bypassPermissionsModeAccepted` into the user settings file at
  *   start. An account folder whose `settings.json` an earlier refresh copied over
  *   lost it there, and stops here until the user accepts again (the launches of
- *   Sentry DESKTOP-2J fit that).
+ *   Sentry DESKTOP-2J fit that). On 2.1.352 the key in the `--settings` file a
+ *   launch passes starts Claude straight to its input box (`bypass-flag-skip`), so a
+ *   Design agent that runs bypass passes it (`skipBypassWarning`).
  * - The trust prompt shows for a folder whose trust entry is missing from the
  *   `.claude.json` Claude reads (`trust-missing`).
  */

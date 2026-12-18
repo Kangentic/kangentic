@@ -159,6 +159,12 @@ describe('OpenCode Adapter', () => {
 
   beforeEach(() => {
     adapter = new OpenCodeAdapter();
+    // A spawn refuses an OpenCode whose version cannot be read, so every build here has a detected one.
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   describe('adapter identity', () => {
@@ -186,6 +192,58 @@ describe('OpenCode Adapter', () => {
 
     it('uses acceptEdits (Build) as default permission', () => {
       expect(adapter.defaultPermission).toBe('acceptEdits');
+    });
+  });
+
+  // Sentry DESKTOP-3A on 0.73.1: taken as OpenCode 1, an OpenCode 2 ran with V1's flags and no plugin.
+  describe('buildCommand - a version that cannot be read', () => {
+    it.each([
+      { label: 'no detected version', version: null, seen: 'Run opencode --version to check the install.' },
+      { label: 'a version in a format it cannot read', version: 'update available\nopencode v9', seen: 'opencode --version printed: update available' },
+    ])('refuses with $label, and names what the probe saw', ({ version, seen }) => {
+      vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue(version);
+      expect(() => adapter.buildCommand(makeOptions({ prompt: 'fix the bug' }))).toThrow(expect.objectContaining({
+        name: 'RefusalError',
+        message: `Kangentic could not read the OpenCode version, so it cannot tell OpenCode 1 from OpenCode 2. ${seen}`,
+      }));
+    });
+  });
+
+  // Sentry DESKTOP-3A: the launch report's `plugin_major`, so a missing id can say which plugin ran.
+  describe('takeSpawnPluginMajor', () => {
+    let projectDir: string;
+
+    beforeEach(() => {
+      projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-opencode-plugin-major-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(projectDir, { recursive: true, force: true });
+    });
+
+    const withEvents = () => ({ cwd: projectDir, eventsOutputPath: path.join(projectDir, 'events.jsonl') });
+
+    it.each([
+      { version: '1.18.31', expected: '1' },
+      { version: 'opencode v2.2.5\n', expected: '2' },
+    ])('answers $expected once for a command OpenCode $version built with the plugin', ({ version, expected }) => {
+      vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue(version);
+      adapter.buildCommand(makeOptions({ ...withEvents(), ptySessionId: 'pty-1' }));
+      expect(adapter.takeSpawnPluginMajor('pty-1')).toBe(expected);
+      expect(adapter.takeSpawnPluginMajor('pty-1')).toBeNull();
+    });
+
+    it('answers none for a spawn with no events pipeline, and for a remote server', () => {
+      adapter.buildCommand(makeOptions({ cwd: projectDir, ptySessionId: 'no-events' }));
+      adapter.buildCommand(makeOptions({ ...withEvents(), ptySessionId: 'remote', executionTarget: { url: 'http://10.0.0.5:4096', auth: { kind: 'none' }, workingDirectory: '/srv' } }));
+      expect(adapter.takeSpawnPluginMajor('no-events')).toBe('none');
+      expect(adapter.takeSpawnPluginMajor('remote')).toBe('none');
+    });
+
+    it('forgets a command that never spawned when its hooks are removed', () => {
+      adapter.buildCommand(makeOptions({ ...withEvents(), ptySessionId: 'never-spawned' }));
+      adapter.removeHooks(projectDir, 'never-spawned');
+      expect(adapter.takeSpawnPluginMajor('never-spawned')).toBeNull();
     });
   });
 

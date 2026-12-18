@@ -618,6 +618,8 @@ async function launchDesignAgent(
       effort: startedEffort ?? undefined,
       ...(adapter.takesSystemPrompt ? { systemPrompt: DESIGN_AGENT_PROMPT } : {}),
       editFolders: [drawingFolderFor(task, project.path)],
+      // Kangentic picks this agent's mode, so its bypass warning is not the user's to answer (DESKTOP-2J).
+      skipBypassWarning: permissionMode === 'bypassPermissions',
       cliTarget,
       account: cliTarget ? null : await resolveSpawnAccount(adapter.name, undefined, resumed?.accountId, resumed ? { agentSessionId: resumed.agentSessionId, cwd } : undefined),
     };
@@ -730,6 +732,8 @@ async function launchDesignAgent(
         // A sign-in or a trust prompt, most often. It stays up, and its bar shows, for the person to answer.
         stalled = true;
         context.sessionManager.setStartStalled(session.id, true);
+        // A refusal reaches no report, so the stall is judged now, on the screen it stopped at (DESKTOP-2J).
+        context.sessionManager.noteDesignAgentStalledAtStart(session.id, warmed.has(taskId));
         throw new RefusalError(START_WAITS_ON_YOU);
       }
       return session.id;

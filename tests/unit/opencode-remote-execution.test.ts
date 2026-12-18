@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   OpenCodeAdapter,
   OpenCodeCommandBuilder,
@@ -241,6 +241,15 @@ describe('OpenCodeCommandBuilder.buildOpenCodeEnv - remote mode', () => {
 });
 
 describe('OpenCodeAdapter - remote target tracking by cwd', () => {
+  // A spawn refuses an OpenCode whose version cannot be read, so every build here has a detected one.
+  beforeEach(() => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('parseTranscript fetches from the remote server for a remote-mode cwd', async () => {
     const adapter = new OpenCodeAdapter();
     const cwd = '/home/dev/kangentic-worktree';

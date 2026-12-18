@@ -7,8 +7,10 @@
  *
  * `opencode --version` prints `opencode v2.2.5` on V2 and the bare version on
  * V1 (`1.18.31`); the detector strips the `opencode ` prefix, which leaves a
- * `v` on V2. A version this cannot read (none yet, or a new format) is treated
- * as OpenCode 1, whose command line every earlier Kangentic release used.
+ * `v` on V2. A version this cannot read (none, or a new format) answers null.
+ * A session spawn then refuses (`OPENCODE_VERSION_UNREADABLE`): treated as
+ * OpenCode 1, an OpenCode 2 ran with V1's flags and no activity plugin (Sentry
+ * DESKTOP-3A on 0.73.1). Wiring OpenCode 2 in that case instead is a separate follow-up.
  */
 export function openCodeMajorVersion(version: string | null | undefined): number | null {
   return openCodeVersionParts(version)?.[0] ?? null;
@@ -80,6 +82,12 @@ export function openCodeHasServerFlag(version: string | null | undefined): boole
 export function openCodeHasArchivedRun(version: string | null | undefined): boolean {
   return openCodeV2AtLeast(version, 2, 6);
 }
+
+/**
+ * The first sentence of the refusal a session spawn gives when the detected OpenCode version
+ * cannot be read, so its major is unknown. What the probe saw follows it.
+ */
+export const OPENCODE_VERSION_UNREADABLE = 'Kangentic could not read the OpenCode version, so it cannot tell OpenCode 1 from OpenCode 2.';
 
 /** The message a remote-mode spawn or connection test gives on an OpenCode 2 older than 2.2.5. */
 export const OPENCODE_REMOTE_NEEDS_SERVER_FLAG =

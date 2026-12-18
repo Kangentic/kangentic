@@ -8863,6 +8863,12 @@ export interface AgentParser {
    */
   takeSpawnFolderTrust?(sessionId: string): SpawnFolderTrust | null;
   /**
+   * Optional: which major's activity plugin the command built for this session wired. Taken
+   * once at spawn onto the session row; the adapter forgets it there, or at `removeHooks` for a
+   * command never spawned. See `AgentAdapter.takeSpawnPluginMajor`.
+   */
+  takeSpawnPluginMajor?(sessionId: string): SpawnPluginMajor | null;
+  /**
    * Optional: whether closing the agent's console on this platform is itself a
    * graceful exit for it (it runs its own shutdown: hooks, transcript, state),
    * measured, not assumed. When true, ending the session closes the console
@@ -8956,7 +8962,7 @@ export interface AgentParser {
    * Optional: the startup screen waits on the user and Kangentic does not try to
    * stop it. See `AgentAdapter.startupScreenWaitsOnUser`.
    */
-  startupScreenWaitsOnUser?(screen: AgentStartupScreen): boolean;
+  startupScreenWaitsOnUser?(screen: AgentStartupScreen, facts: StartupScreenFacts): boolean;
   /**
    * Optional: why Kangentic's own keys must wait, read from the screen the
    * terminal shows now, or null. See `AgentAdapter.promptHoldingKeys`.
@@ -10043,6 +10049,23 @@ export type SessionIdHookLoadEvidence = 'events' | 'setup' | 'none' | 'replaced'
  * Every word but `confirmed` means the session ran without the hooks.
  */
 export type SpawnHookTrust = 'confirmed' | 'not_confirmed' | 'read_failed' | 'unread' | 'stale' | 'setup_failed' | 'no_hooks';
+
+/**
+ * Which major's activity plugin a spawn's command wired (`AgentParser.takeSpawnPluginMajor`), for an
+ * agent whose majors take different plugins: `1` or `2`, or `none` when it wired none (a remote server,
+ * no events pipeline). A late or missing id then says whether a CLI of one major ran another's plugin
+ * (Sentry DESKTOP-3A).
+ */
+export type SpawnPluginMajor = '1' | '2' | 'none';
+
+/**
+ * What the session layer knew about a spawn when it asks whether a startup screen waits on the
+ * user (`AgentAdapter.startupScreenWaitsOnUser`). `hookTrust` is the session's own
+ * `SpawnHookTrust`, null for an agent that reads none.
+ */
+export interface StartupScreenFacts {
+  hookTrust: SpawnHookTrust | null;
+}
 
 /**
  * What came of recording folder trust ahead of a spawn (`AgentParser.takeSpawnFolderTrust`), for an agent

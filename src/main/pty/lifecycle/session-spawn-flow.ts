@@ -891,6 +891,7 @@ export async function performSpawn(
     // The command was built under this session's id (`ptySessionId`), so the adapter's answers for it are keyed by `id`.
     hookTrust: input.agentParser?.takeSpawnHookTrust?.(id) ?? null,
     folderTrust: input.agentParser?.takeSpawnFolderTrust?.(id) ?? null,
+    pluginMajor: input.agentParser?.takeSpawnPluginMajor?.(id) ?? null,
     nodeOnPathAtSpawn,
     agentParser: input.agentParser,
     agentName: input.agentName ?? 'agent',

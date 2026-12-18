@@ -4514,8 +4514,8 @@ msgstr "Vymaže soubory cookie, localStorage, IndexedDB, service workery a mezip
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "With an error on a Mac, whether App Nap was held off"
-msgstr "U chyby na Macu, zda byl potlačen režim App Nap"
+msgid "With an error on a Mac, whether App Nap was held off and how hot the computer ran"
+msgstr "U chyby na Macu, zda byl potlačen režim App Nap a jak moc se počítač zahříval"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

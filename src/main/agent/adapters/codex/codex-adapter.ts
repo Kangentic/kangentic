@@ -44,7 +44,7 @@ import type {
   TranscriptPageReadRequest,
   TranscriptPageReadResult,
 } from '../../agent-adapter';
-import type { AgentPermissionEntry, AgentStartupScreen, PermissionMode, AdapterRuntimeStrategy, SubmissionContextType, SubmissionVerifier, AgentCapabilities, AgentLaunchOptionInfo, ExitSequenceStep, RemoteTranscriptSearch, SpawnFolderTrust, SpawnHookTrust, StoredCliTarget, TranscriptUsage, TranscriptToolCounts } from '../../../../shared/types';
+import type { AgentPermissionEntry, AgentStartupScreen, PermissionMode, AdapterRuntimeStrategy, SubmissionContextType, SubmissionVerifier, AgentCapabilities, AgentLaunchOptionInfo, ExitSequenceStep, RemoteTranscriptSearch, SpawnFolderTrust, SpawnHookTrust, StartupScreenFacts, StoredCliTarget, TranscriptUsage, TranscriptToolCounts } from '../../../../shared/types';
 import type { AnswerFromContextOptions } from '../../agent-adapter';
 import { ActivityDetection } from '../../../../shared/types';
 
@@ -221,8 +221,8 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   /** See `startup-failure.ts`. */
-  startupScreenWaitsOnUser(screen: AgentStartupScreen): boolean {
-    return codexStartupScreenWaitsOnUser(screen);
+  startupScreenWaitsOnUser(screen: AgentStartupScreen, facts: StartupScreenFacts): boolean {
+    return codexStartupScreenWaitsOnUser(screen, facts);
   }
 
   async detect(overridePath?: string | null, options?: DetectOptions): Promise<AgentInfo> {

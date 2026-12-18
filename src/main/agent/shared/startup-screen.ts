@@ -33,12 +33,18 @@ function containsInOrder(text: string, words: readonly string[], startIndex: num
  * column, so a row and the words on it run together either way, and so do the
  * rows a long sentence wraps onto. The order of the parts is what keeps a typed
  * prompt that quotes a title from matching.
+ *
+ * Read in any case, as `screenEndsWithPrompt` is. Claude Code 2.1.352 draws both
+ * its startup screens' footer as "enter to confirm · esc to cancel" where earlier
+ * versions drew "Enter to confirm · Esc to cancel", and a case-exact read named
+ * neither, so a Design agent stalled at the bypass warning reported `other`
+ * (Sentry DESKTOP-2J on 0.73.1).
  */
 export function namedStartupScreen(finalOutput: string, screens: readonly StartupScreenWords[]): AgentStartupScreen | null {
-  const text = withoutSpaces(readableTerminalText(finalOutput.slice(-FINAL_OUTPUT_TAIL_CHARACTERS)));
+  const text = withoutSpaces(readableTerminalText(finalOutput.slice(-FINAL_OUTPUT_TAIL_CHARACTERS))).toLowerCase();
   let newest: { screen: AgentStartupScreen; titleIndex: number } | null = null;
   for (const { screen, words } of screens) {
-    const [title, ...rest] = words.map(withoutSpaces);
+    const [title, ...rest] = words.map((word) => withoutSpaces(word).toLowerCase());
     const titleIndex = text.lastIndexOf(title);
     if (titleIndex === -1 || !containsInOrder(text, rest, titleIndex + title.length)) continue;
     if (newest === null || titleIndex > newest.titleIndex) newest = { screen, titleIndex };

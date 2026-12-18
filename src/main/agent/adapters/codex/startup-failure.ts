@@ -1,7 +1,7 @@
 import { finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-failure';
 import { namedStartupScreen, type StartupScreenWords } from '../../shared/startup-screen';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
-import type { AgentStartupScreen } from '../../../../shared/types';
+import type { AgentStartupScreen, StartupScreenFacts } from '../../../../shared/types';
 import { codexOpenStartupDialog } from './program-status-parser';
 
 /**
@@ -41,18 +41,24 @@ export function codexNamesStartupScreen(finalOutput: string): AgentStartupScreen
 }
 
 /**
- * See `AgentAdapter.startupScreenWaitsOnUser`. Only the model migration notice:
+ * See `AgentAdapter.startupScreenWaitsOnUser`. The model migration notice always:
  * OpenAI's model list raises it on any version and nothing Kangentic passes stops
  * it, so a session held there waits on its user, which is no missed capture.
  *
+ * Hooks review only with `hookTrust` `confirmed`. Codex shows it when any hook for
+ * the folder is untrusted or modified, counted through its app server with the
+ * spawn's `-c` overrides applied (`rust-v0.177.0`: `startup_hooks_review.rs`,
+ * `hooks_rpc.rs`, `lib.rs`), and `confirmed` means Codex trusted the hook set
+ * Kangentic passed. So the review that still shows lists the user's or the
+ * project's own hooks, which the user answers (Sentry DESKTOP-4C, 0.73.1). Any
+ * other word means Kangentic's own trust did not take, which is ours to see.
+ *
  * Folder trust is never one: `trust-manager.ts` writes the trust entry ahead of
- * every launch, so the screen showing means that write failed, which is ours. Nor
- * is hooks review: it also shows when Kangentic's own hook trust (`hook-trust.ts`)
- * did not take, and the screen gives only a count, which cannot tell those hooks
- * from the user's own.
+ * every launch, so the screen showing means that write failed, which is ours.
  */
-export function codexStartupScreenWaitsOnUser(screen: AgentStartupScreen): boolean {
-  return screen === 'model_migration';
+export function codexStartupScreenWaitsOnUser(screen: AgentStartupScreen, facts: StartupScreenFacts): boolean {
+  if (screen === 'model_migration') return true;
+  return screen === 'hooks_review' && facts.hookTrust === 'confirmed';
 }
 
 /**

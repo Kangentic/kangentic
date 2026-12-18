@@ -45,6 +45,7 @@ import type {
   SessionIdStoreEvidence,
   SpawnFolderTrust,
   SpawnHookTrust,
+  SpawnPluginMajor,
 } from '../../shared/types';
 import {
   SESSION_ID_CAPTURE_SOURCES,
@@ -64,7 +65,7 @@ import { networkStateIfKnown, networkStateNow, type NetworkState } from './launc
 import { AGENT_READY_CEILING_MS, AGENT_START_CEILING_MS } from './lifecycle/agent-output-tracker';
 import { parseWslShellSpec } from './process-tag/task-process-tag';
 import { AgentBatchShimUnresolvedError, AgentCommandTooLongError, AgentStartRefusedError } from './spawn/agent-start-refused';
-import type { ManagedSession } from './session-registry';
+import type { LauncherPresence, ManagedSession } from './session-registry';
 import { HOST_UNREACHABLE_ERROR_NAME } from '../remote/link/host-unreachable-error';
 import { hostRequestWaitOf, isHostLinkDownError, isHostLinkStoppedError } from '../remote/link/host-request-unanswered-error';
 import { HOST_STDERR_SETTLE_MS, hostRequestCauseOf, ptyHostTimeoutFactsOf } from './host/pty-host-request-errors';
@@ -93,6 +94,11 @@ export type LaunchStage =
   | 'agent_exited'
   /** A person stopped a launch that had shown nothing for `LAUNCH_ABANDON_MS`. */
   | 'abandoned'
+  /**
+   * A Design agent did not reach its input box in its start's wait, and its output named
+   * no screen the user answers (`reportStalledStart`). Sent at the stall, not at a later kill.
+   */
+  | 'start_stalled'
   /** A renderer's terminal port was not delivered. */
   | 'pty_port';
 
@@ -103,6 +109,7 @@ const LAUNCH_ERROR_NAMES: Readonly<Record<Exclude<LaunchStage, 'pty_spawn'>, str
   never_started: 'AgentLaunchNeverStartedError',
   agent_exited: 'AgentLaunchAgentExitedError',
   abandoned: 'AgentLaunchAbandonedError',
+  start_stalled: 'AgentLaunchStartStalledError',
   pty_port: 'PtyPortDeliveryError',
 };
 
@@ -146,7 +153,13 @@ function secondsBucket(milliseconds: number): string {
   return SECONDS_BUCKETS.find((bucket) => seconds < bucket.below)?.label ?? '>300';
 }
 
-function launcherTag(session: ManagedSession): string {
+/**
+ * Whether the launch's launcher file is there now. A report sent after the kill reads the
+ * value `SessionManager` stamped where it decided to end the launch (`launcherAtEnd`),
+ * since the session's folder, which holds the file, may be gone by then (DESKTOP-2J read
+ * `missing` that way).
+ */
+export function launcherTag(session: Pick<ManagedSession, 'launcherPath'>): LauncherPresence {
   if (!session.launcherPath) return 'none';
   try {
     return fs.existsSync(session.launcherPath) ? 'present' : 'missing';
@@ -286,7 +299,7 @@ export function launchTagsOf(session: ManagedSession, now: number = Date.now()):
     start_path: session.startPath ?? 'board',
     shell: shellLabelOf(session.shell),
     attempt: attemptOf(session.startPath),
-    launcher: launcherTag(session),
+    launcher: session.launcherAtEnd ?? launcherTag(session),
     // `shim_direct`: a `.cmd` head the line stepped around, so cmd never read it (DESKTOP-4Z).
     typed_route: session.typedRoute ?? 'none',
     command_head: commandHeadTag(session),
@@ -343,6 +356,22 @@ export function folderTrustTagsOf(session: Pick<ManagedSession, 'folderTrust'>):
   const folderTrust = session.folderTrust;
   if (folderTrust === null || folderTrust === undefined) return {};
   return { folder_trust: SPAWN_FOLDER_TRUST_WORDS.has(folderTrust) ? folderTrust : 'other' };
+}
+
+// A Record over the union, as above, so a new word fails typecheck until it is listed here.
+const SPAWN_PLUGIN_MAJOR_WORDS: ReadonlySet<string> = new Set(Object.keys({
+  1: true, 2: true, none: true,
+} satisfies Record<SpawnPluginMajor, true>));
+
+/**
+ * Which major's activity plugin the session's command wired (`AgentParser.takeSpawnPluginMajor`), for an
+ * agent that says, so a missing id under `agent_cli_version` of one major and `plugin_major` of the other
+ * reads as the wiring, not the CLI (DESKTOP-3A). No tag for an agent that does not say.
+ */
+export function pluginMajorTagsOf(session: Pick<ManagedSession, 'pluginMajor'>): Record<string, string> {
+  const pluginMajor = session.pluginMajor;
+  if (pluginMajor === null || pluginMajor === undefined) return {};
+  return { plugin_major: SPAWN_PLUGIN_MAJOR_WORDS.has(pluginMajor) ? pluginMajor : 'other' };
 }
 
 const HOOK_NODE_STATES: ReadonlySet<string> = new Set<HookNodeState>(['yes', 'login_shell', 'no', 'unknown']);
@@ -1017,7 +1046,7 @@ export function reportRecordedAbandonedLaunch(tags: LaunchTags): void {
  * The stages that read the head's shim: a launch that never ran, whose agent died
  * at start, or that a person gave up on.
  */
-const SHIM_READ_STAGES: ReadonlySet<LaunchStage> = new Set<LaunchStage>(['agent_exited', 'never_started', 'abandoned']);
+const SHIM_READ_STAGES: ReadonlySet<LaunchStage> = new Set<LaunchStage>(['agent_exited', 'never_started', 'abandoned', 'start_stalled']);
 
 /**
  * Whether what a launch printed can be about a program the head's shim starts: cmd's
@@ -1172,6 +1201,73 @@ export function reportSessionLaunchFailure(failure: SessionLaunchFailure): void 
   );
 }
 
+/** Agent and screen pairs whose stalled start was counted this run (`countStallOnUserScreen`). */
+const stallOnUserScreenCounted = new Set<string>();
+
+/**
+ * Count a stalled start whose output named a screen its user answers (a trust prompt, a
+ * bypass warning), in place of a report. Logged each time, sent to usage analytics once
+ * per agent and screen per run.
+ */
+function countStallOnUserScreen(agent: string, sessionId: string, screen: AgentStartupScreen): void {
+  console.warn(`[AGENT-LAUNCH] ${agent} stopped at its ${screen} screen as session ${sessionId.slice(0, 8)} started, so nothing is reported.`);
+  const key = `${agent}:${screen}`;
+  if (stallOnUserScreenCounted.has(key)) return;
+  stallOnUserScreenCounted.add(key);
+  trackEvent('app_error', {
+    source: 'agent_launch',
+    message: 'An agent start stopped at a startup screen its user answers',
+    reason: 'start_stalled_on_user_screen',
+    agent,
+    startup_screen: screen,
+    platform: process.platform,
+  });
+}
+
+/**
+ * A start that did not reach the agent's input box in its wait, and stays up for the person
+ * to answer whatever holds it (a Design agent's, `launchDesignAgent`). Judged here, at the
+ * stall, once per session (`launchFailureNoted`): before this, nothing reported until a kill
+ * minutes later, which sent `abandoned`, read the launcher after the session's folder was
+ * gone and named no screen (Sentry DESKTOP-2J on 0.73.1).
+ *
+ * Output that names a screen its user answers is counted, not sent
+ * (`countStallOnUserScreen`). Anything else goes as `start_stalled`, at `error`, since the
+ * user was told the start is waiting on them, with `resumed` and what the output read.
+ * The latch silences the `abandoned` and `agent_exited` reports the same session could
+ * make later.
+ */
+export function reportStalledStart(session: ManagedSession, readOutput: LaunchOutputReader, unwatched: boolean): void {
+  if (session.launchFailureNoted === true) return;
+  session.launchFailureNoted = true;
+  const tags: LaunchTags = { ...launchTagsOf(session), resumed: session.resuming === true ? 'yes' : 'no' };
+  const networkAtJudge = readOutput ? networkAtJudgeTags() : null;
+  const judge = (outputClass: LaunchOutputClass, readTags: LaunchTags = {}): LaunchOutputClass => {
+    if (isShuttingDown()) return outputClass;
+    const screen = outputClass === 'startup_screen' ? readTags.startup_screen : undefined;
+    if (isAgentStartupScreen(screen)) {
+      countStallOnUserScreen(tags.agent, session.id, screen);
+      return outputClass;
+    }
+    const judgeTag = networkAtJudge ? {} : networkAtJudgeKnownTag();
+    sendClassifiedFailure(session, 'start_stalled', causeOf(outputClass), { ...tags, ...readTags, ...networkTagOf(session), ...judgeTag }, outputClass, { outcomeTags: networkAtJudge, unwatched });
+    return outputClass;
+  };
+  if (!readOutput) {
+    session.launchOutputRead = Promise.resolve(judge('not_read'));
+    return;
+  }
+  session.launchOutputRead = readOutput().then(
+    (rawScrollback) => {
+      const { outputClass, readTags } = classifiedOutputOf(session, rawScrollback);
+      return judge(outputClass, readTags);
+    },
+    // report-ok: the host could not hand over the session's output (down or restarting).
+    // The stall is still reported, with its output class as `unreadable`.
+    () => judge('unreadable'),
+  );
+}
+
 /** A retry worked. Sent once, so a recovered failure still shows in Sentry. */
 export function reportLaunchRecovered(session: ManagedSession): void {
   if (session.retryRecoveryNoted === true) return;
@@ -1248,6 +1344,31 @@ function countLateIdHostNotScheduled(agent: string, sessionId: string): void {
     message: 'An agent session id came late while the OS did not run the pty host',
     reason: 'late_id_host_not_scheduled',
     agent,
+    platform: process.platform,
+  });
+}
+
+/** Agent and screen pairs whose session id waited behind a screen the user answers, counted this run (`countIdBehindUserScreen`). */
+const idBehindUserScreenCounted = new Set<string>();
+
+/**
+ * Count a late or missing id that waited behind a startup screen the user answers
+ * (`screenWaitingOnUser`), in place of its report. Logged each time, sent to usage
+ * analytics once per agent and screen per run, so a screen that keeps holding starts
+ * still shows up as a number with nothing filed as a defect (Sentry DESKTOP-4C on 0.73.1).
+ */
+function countIdBehindUserScreen(agent: string, sessionId: string, screen: AgentStartupScreen, outcomeKind: SessionIdCaptureOutcome['kind']): void {
+  const gave = outcomeKind === 'late' ? 'gave its session ID late' : 'gave no session ID';
+  console.warn(`[session-manager] ${agent} ${gave} for session ${sessionId.slice(0, 8)}: it waited on a ${screen} screen before its first turn, so nothing is reported.`);
+  const key = `${agent}:${screen}`;
+  if (idBehindUserScreenCounted.has(key)) return;
+  idBehindUserScreenCounted.add(key);
+  trackEvent('app_error', {
+    source: 'agent_session_id',
+    message: 'An agent session id waited behind a startup screen its user answers',
+    reason: 'id_behind_user_screen',
+    agent,
+    startup_screen: screen,
     platform: process.platform,
   });
 }
@@ -1586,6 +1707,7 @@ export function noteSessionIdCaptureWindowPassed(
       first_output: observedTag(session.firstOutputAt),
       ...hookTrustTagsOf(session),
       ...folderTrustTagsOf(session),
+      ...pluginMajorTagsOf(session),
     },
     storeEvidence: boundedEvidence(storeCheck, STORE_EVIDENCE_ANSWERS, STORE_EVIDENCE_WAIT_MS),
     storeCheck,
@@ -1639,15 +1761,17 @@ function isAgentStartupScreen(value: string | undefined): value is AgentStartupS
  * output the report carries names a startup screen, no prompt had reached the
  * agent by that read (`promptAtRead`),
  * and the adapter says the screen waits on the user and is none Kangentic tries to
- * stop (`startupScreenWaitsOnUser`). Codex's model migration notice is the one
- * there is (Sentry DESKTOP-4C late, DESKTOP-36 never on 0.66.0). Null for anything
- * else, which still reports.
+ * stop (`startupScreenWaitsOnUser`), given the spawn's own hook trust. Codex's model
+ * migration notice is one (Sentry DESKTOP-4C late, DESKTOP-36 never on 0.66.0), and
+ * its hooks review once Codex confirmed it trusts Kangentic's hooks (DESKTOP-4C on
+ * 0.73.1). Null for anything else, which still reports.
  */
 function screenWaitingOnUser(session: ManagedSession, print: ClassifiedPrint, promptAtRead: boolean): AgentStartupScreen | null {
   if (promptAtRead || print.outputClass !== 'startup_screen') return null;
   const screen = print.readTags.startup_screen;
   if (!isAgentStartupScreen(screen)) return null;
-  return session.agentParser?.startupScreenWaitsOnUser?.(screen) === true ? screen : null;
+  const waits = session.agentParser?.startupScreenWaitsOnUser?.(screen, { hookTrust: session.hookTrust ?? null });
+  return waits === true ? screen : null;
 }
 
 /**
@@ -2256,9 +2380,8 @@ export function reportSessionIdCaptureOutcome(
         const typedPastScreen = outcome.kind === 'never' && (captureTags.user_input === 'yes' || captureTags.system_submit === 'yes');
         const waitingScreen = typedPastScreen ? null : screenWaitingOnUser(session, print, print.promptAtRead);
         if (waitingScreen) {
-          // The local log still says so: the agent waited on its user at a screen, and no event will.
-          const gave = outcome.kind === 'late' ? 'gave its session ID late' : 'gave no session ID';
-          console.warn(`[session-manager] ${pending.agent} ${gave} for session ${sessionId.slice(0, 8)}: it waited on a ${waitingScreen} screen before its first turn, so nothing is reported.`);
+          // The agent waited on its user at a screen: counted, not reported.
+          countIdBehindUserScreen(pending.agent, sessionId, waitingScreen, outcome.kind);
           return;
         }
         sendCaptureReport({ ...captureTags, output_class: print.outputClass, output_read: print.outputRead, ...print.readTags, ...windowOutputClassTag(print) }, idStore, hostGap);
@@ -2406,5 +2529,7 @@ export function resetLaunchReports(): void {
   neverCapturedSessionIdAgents.clear();
   lateSessionIdAgents.clear();
   lateIdHostNotScheduledAgents.clear();
+  idBehindUserScreenCounted.clear();
+  stallOnUserScreenCounted.clear();
   pendingSessionIdReports.clear();
 }

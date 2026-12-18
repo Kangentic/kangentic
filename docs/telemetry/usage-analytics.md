@@ -223,7 +223,10 @@ could see, which is counted here and never sent to Sentry; extras: `reason` (`re
 `agent_launch` (a pause or kill before the typed line ran, sooner than an earlier launch of the
 same shell took to run its line, counted in place of an `abandoned` report; extras: `reason`
 (`stopped_before_shells_usual_line`), `agent`, `shell` (a name from a fixed list), `ended_by`
-(`pause`, `kill`), `platform`),
+(`pause`, `kill`), `platform`; and a Design agent start that stopped at a startup screen its user
+answers, counted once per agent and screen per run in place of a `start_stalled` report; extras:
+`reason` (`start_stalled_on_user_screen`), `agent`, `startup_screen` (an `AgentStartupScreen`
+word), `platform`),
 `agent_accounts` (an account problem counted in place of a report: a usage or sign-in read whose
 every failed CLI run in a row timed out while the pty host's watchdog said the OS did not run it,
 once per streak; a stale usage read streak whose plan check marked the account refused, once per
@@ -236,7 +239,10 @@ extras: `reason`
 `agent_session_id` (an agent's session id that came after the capture window while the pty host's
 watchdog said the OS did not run it between the spawn and the capture, counted once per agent per
 run in place of an `AgentSessionIdCapturedLateError` report; extras: `reason`
-(`late_id_host_not_scheduled`), `agent`, `platform`),
+(`late_id_host_not_scheduled`), `agent`, `platform`; and a late or missing id that waited behind a
+startup screen its user answers, counted once per agent and screen per run in place of its report;
+extras: `reason` (`id_behind_user_screen`), `agent`, `startup_screen` (an `AgentStartupScreen`
+word), `platform`),
 `task_reap` (a task leftover reap or a leftover-list Stop that ran out of time while the pty host's
 watchdog said the OS did not run it, counted once per stage and code per run in place of a
 `task_reap` report; a reap that failed in pass `first` is run once more first, and counted only when

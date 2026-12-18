@@ -4514,8 +4514,8 @@ msgstr "A Kangentic böngésző sütijeinek, localStorage-ának, IndexedDB-jéne
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "With an error on a Mac, whether App Nap was held off"
-msgstr "Mac gépen fellépő hibánál az, hogy meg volt-e akadályozva az App Nap"
+msgid "With an error on a Mac, whether App Nap was held off and how hot the computer ran"
+msgstr "Mac gépen fellépő hibánál az, hogy meg volt-e akadályozva az App Nap, és mennyire melegedett a számítógép"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

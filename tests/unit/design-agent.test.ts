@@ -144,6 +144,7 @@ const getPendingDraft = vi.fn();
 const getOpenWork = vi.fn();
 const hasAgentLeft = vi.fn();
 const noteDesignAgentExitedAtStart = vi.fn();
+const noteDesignAgentStalledAtStart = vi.fn();
 /** The agent queue: slots left, and sessions waiting for one. */
 let freeSlots: number;
 let waitingForSlot: number;
@@ -183,6 +184,7 @@ function makeContext(): Context {
     awaitStartupDrawn,
     hasAgentLeft,
     noteDesignAgentExitedAtStart,
+    noteDesignAgentStalledAtStart,
     setStartStalled,
     getRawScrollback,
     markIdleAuthoritative,
@@ -269,7 +271,7 @@ beforeEach(() => {
   usageWrites = [];
   usageCache = {};
 
-  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, awaitStartupDrawn, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft, noteDesignAgentExitedAtStart, getSessionAgentName, getSessionCliTarget, getReportedTranscriptPath]) mock.mockReset();
+  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, awaitStartupDrawn, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft, noteDesignAgentExitedAtStart, noteDesignAgentStalledAtStart, getSessionAgentName, getSessionCliTarget, getReportedTranscriptPath]) mock.mockReset();
   for (const mock of Object.values(mocks)) mock.mockReset();
 
   getSessionAgentName.mockReturnValue('claude');
@@ -396,6 +398,22 @@ describe('designAgentSessionFor', () => {
 
     expect(buildCommand.mock.calls[0][0]).toMatchObject({ systemPrompt: DESIGN_AGENT_PROMPT });
     expect(designAgentBrief(sessionId ?? '')).toBe(DESIGN_AGENT_REMINDER);
+  });
+
+  // Sentry DESKTOP-2J on 0.73.1: Kangentic picks this agent's mode, so a bypass start must not
+  // stop at Claude's bypass warning, which no one is watching for.
+  it('asks to skip the bypass warning only when it runs in bypass', async () => {
+    addTask('task-bypass');
+    addTask('task-accept');
+    const { designAgentSessionFor } = await freshModule();
+
+    designAgentConfig = { agent: 'claude' };
+    await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-bypass');
+    designAgentConfig = { agent: 'claude', permissionMode: 'acceptEdits' };
+    await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-accept');
+
+    expect(buildCommand.mock.calls[0][0]).toMatchObject({ permissionMode: 'bypassPermissions', skipBypassWarning: true });
+    expect(buildCommand.mock.calls[1][0]).toMatchObject({ permissionMode: 'acceptEdits', skipBypassWarning: false });
   });
 
   it('runs the adapter\'s drawing model when Settings names none, and the chosen one when it does', async () => {
@@ -589,7 +607,10 @@ describe('designAgentSessionFor', () => {
     const startedId = spawnInputs[0].id as string;
     expect(sessions.get(startedId)?.startStalled).toBe(true);
     expect(kill).not.toHaveBeenCalled();
+    // Judged at the stall, once (DESKTOP-2J), not at a kill minutes later.
+    expect(noteDesignAgentStalledAtStart).toHaveBeenCalledExactlyOnceWith(startedId, false);
     await expect(designAgentSessionFor(context, PROJECT_ID, 'task-stuck')).rejects.toMatchObject(waiting);
+    expect(noteDesignAgentStalledAtStart).toHaveBeenCalledTimes(1);
 
     awaitInputReady.mockResolvedValue(true);
     expect(await designAgentSessionFor(context, PROJECT_ID, 'task-stuck')).toBe(startedId);

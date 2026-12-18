@@ -13,13 +13,16 @@ import type {
 } from '../../shared/types';
 import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { EventType, IdleReason, PromptReason } from '../../shared/types';
-import type { LaunchStartPath, OpeningPromptDelivery, ResumeEvidenceSummary, SessionEvent, SessionIdCreationOutcome, ShellPaneOwner, SpawnFolderTrust, SpawnHookTrust, StartBlockedReason, SuspendedBy } from '../../shared/types';
+import type { LaunchStartPath, OpeningPromptDelivery, ResumeEvidenceSummary, SessionEvent, SessionIdCreationOutcome, ShellPaneOwner, SpawnFolderTrust, SpawnHookTrust, SpawnPluginMajor, StartBlockedReason, SuspendedBy } from '../../shared/types';
 import type { LaunchOutputClass } from './launch-output-class';
 import type { HookNodeState } from '../agent/shared/hook-node';
 import type { AgentAccountKind } from '../../shared/agent/agent-accounts';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import type { TypedLaunchRoute } from './spawn/typed-launch';
 import { takesNoAgentSlot } from '../../shared/sessions/session-owner';
+
+/** Whether a launch's launcher file exists: `none` when the launch typed its command with no file. */
+export type LauncherPresence = 'present' | 'missing' | 'none';
 
 /** The first sign that an agent ran (`ManagedSession.agentRanBy`). */
 export type AgentRanSignal = 'alt_screen' | 'hook' | 'synthetic_event' | 'session_id';
@@ -195,6 +198,11 @@ export interface ManagedSession {
    */
   folderTrust?: SpawnFolderTrust | null;
   /**
+   * Which major's activity plugin this session's command wired (`AgentParser.takeSpawnPluginMajor`,
+   * taken at spawn). Null for an agent that does not say.
+   */
+  pluginMajor?: SpawnPluginMajor | null;
+  /**
    * Where a bare `node` came from for this session's hooks, stamped at spawn from the
    * hook-node lookup (`hookNodeStateNow`) so the quit's synchronous record has it.
    * `unknown` for a session whose hooks run in a WSL distro or on a host.
@@ -259,6 +267,13 @@ export interface ManagedSession {
    * whether it still exists, never the path, and the file holds the task's prompt.
    */
   launcherPath?: string | null;
+  /**
+   * Whether `launcherPath` was there when Kangentic decided to end the launch
+   * (`noteAgentProcessBeforeEnd`), read for the `abandoned` report the exit makes. By
+   * then the session's folder may be gone, and every such report read `missing`
+   * (Sentry DESKTOP-2J). Unset when no end was decided.
+   */
+  launcherAtEnd?: LauncherPresence;
   /** What started this session (`SpawnSessionInput.startPath`). */
   startPath?: LaunchStartPath;
   /** How the opening prompt reached the agent (`SpawnSessionInput.openingPrompt`), where the spawn knew. */
