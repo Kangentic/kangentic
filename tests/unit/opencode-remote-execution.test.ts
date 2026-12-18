@@ -241,7 +241,7 @@ describe('OpenCodeCommandBuilder.buildOpenCodeEnv - remote mode', () => {
 });
 
 describe('OpenCodeAdapter - remote target tracking by cwd', () => {
-  // A spawn refuses an OpenCode whose version cannot be read, so every build here has a detected one.
+  // A remote-mode spawn refuses an OpenCode whose version cannot be read, so every build here has a detected one.
   beforeEach(() => {
     vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
   });

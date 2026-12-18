@@ -83,7 +83,7 @@ beforeEach(() => {
   answers.versionFails = false;
   forgetDistroOpenCodeVersions();
   distroHome.path = makeDirectory('kangentic-opencode-wsl-home-');
-  // A spawn refuses an OpenCode whose version cannot be read, so every build here has a detected one.
+  // A version that cannot be read is wired as OpenCode 2, so every OpenCode 1 build here has a detected one.
   vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.14.25');
 });
 

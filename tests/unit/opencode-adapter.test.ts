@@ -125,12 +125,13 @@ import {
   OpenCodeCommandBuilder,
 } from '../../src/main/agent/adapters/opencode';
 import { openCodeTranscriptSourcePath } from '../../src/main/agent/adapters/opencode/transcript-parser';
-import { openCodeV2ModelSelection } from '../../src/main/agent/adapters/opencode/command-builder';
+import { installsActivityPlugin, namesActivityPlugin, openCodeV2ModelSelection } from '../../src/main/agent/adapters/opencode/command-builder';
 import {
   isOpenCodeV2,
   openCodeHasArchivedRun,
   openCodeHasServerFlag,
   openCodeMajorVersion,
+  openCodeSpawnWiresV2,
   openCodeTakesNewSessionId,
 } from '../../src/main/agent/adapters/opencode/version';
 import { mintOpenCodeSessionId } from '../../src/main/agent/adapters/opencode/session-id';
@@ -159,7 +160,7 @@ describe('OpenCode Adapter', () => {
 
   beforeEach(() => {
     adapter = new OpenCodeAdapter();
-    // A spawn refuses an OpenCode whose version cannot be read, so every build here has a detected one.
+    // A version that cannot be read is wired as OpenCode 2, so every OpenCode 1 build here has a detected one.
     vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
   });
 
@@ -196,16 +197,58 @@ describe('OpenCode Adapter', () => {
   });
 
   // Sentry DESKTOP-3A on 0.73.1: taken as OpenCode 1, an OpenCode 2 ran with V1's flags and no plugin.
+  // The spawn was then refused. It is wired as OpenCode 2 now, and only remote mode still refuses.
   describe('buildCommand - a version that cannot be read', () => {
-    it.each([
+    const UNREADABLE = [
       { label: 'no detected version', version: null, seen: 'Run opencode --version to check the install.' },
       { label: 'a version in a format it cannot read', version: 'update available\nopencode v9', seen: 'opencode --version printed: update available' },
-    ])('refuses with $label, and names what the probe saw', ({ version, seen }) => {
+    ];
+    let projectDir: string;
+
+    beforeEach(() => {
+      projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-opencode-unreadable-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(projectDir, { recursive: true, force: true });
+    });
+
+    it.each(UNREADABLE)('starts OpenCode 2\'s command, config and plugin with $label', ({ version }) => {
       vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue(version);
-      expect(() => adapter.buildCommand(makeOptions({ prompt: 'fix the bug' }))).toThrow(expect.objectContaining({
+      const options = makeOptions({
+        cwd: projectDir,
+        projectRoot: projectDir,
+        permissionMode: 'plan',
+        prompt: 'fix the bug',
+        eventsOutputPath: path.join(projectDir, 'events.jsonl'),
+        ptySessionId: 'pty-unreadable',
+      });
+
+      expect(adapter.buildCommand(options)).toBe(`/usr/bin/opencode --standalone --prompt ${q('fix the bug')}`);
+
+      const config = JSON.parse(adapter.buildEnv(options)?.OPENCODE_CONFIG_CONTENT ?? 'null') as Record<string, unknown>;
+      expect(config).toEqual({ default_agent: 'plan' });
+      const pluginsFolder = path.join(projectDir, '.opencode', 'plugins');
+      expect(fs.existsSync(path.join(pluginsFolder, 'kangentic-activity', 'index.js'))).toBe(true);
+      expect(fs.existsSync(path.join(pluginsFolder, 'kangentic-activity.js'))).toBe(false);
+      // The launch report then says which plugin ran, so a missing id is read against the right major.
+      expect(adapter.takeSpawnPluginMajor('pty-unreadable')).toBe('2');
+    });
+
+    it('mints no session id, since only OpenCode 2.2.5 and later opens a session under one', async () => {
+      vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('update available\nopencode v9');
+      expect(await adapter.createSessionId('/usr/bin/opencode', projectDir)).toEqual({ agentSessionId: null, outcome: 'not_asked' });
+    });
+
+    // OpenCode 1 attaches to a server and OpenCode 2 drives one with `--server`: neither is a safe guess.
+    it.each(UNREADABLE)('still refuses a remote-mode spawn with $label, and names what the probe saw', ({ version, seen }) => {
+      vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue(version);
+      const executionTarget = { url: 'http://10.0.0.5:4096', auth: { kind: 'none' as const }, workingDirectory: '/srv' };
+      expect(() => adapter.buildCommand(makeOptions({ prompt: 'fix the bug', executionTarget, ptySessionId: 'pty-remote' }))).toThrow(expect.objectContaining({
         name: 'RefusalError',
         message: `Kangentic could not read the OpenCode version, so it cannot tell OpenCode 1 from OpenCode 2. ${seen}`,
       }));
+      expect(adapter.takeSpawnPluginMajor('pty-remote')).toBeNull();
     });
   });
 
@@ -364,8 +407,8 @@ describe('OpenCode Adapter', () => {
         }
       });
 
-      it('passes --agent build alone on an older or unread version, which would reject the flag', () => {
-        for (const cliVersion of ['1.17.11', '1.14.25', null, 'dev build']) {
+      it('passes --agent build alone on an older OpenCode 1, which would reject the flag', () => {
+        for (const cliVersion of ['1.17.11', '1.14.25']) {
           const command = builder.buildOpenCodeCommand({ ...base, permissionMode: 'bypassPermissions', prompt: 'fix the bug', cliVersion });
           expect(command).toBe(`/usr/bin/opencode --agent build --prompt ${q('fix the bug')}`);
         }
@@ -1501,9 +1544,15 @@ describe('OpenCodeAdapter - the OpenCode 1 activity plugin', () => {
     expectNamesPackagedScript(adapter.buildEnv(worktreeOptions({ ...MCP, resume: true, sessionId: 'ses_abc123def456' })));
   });
 
-  it('names it when the version cannot be read (buildCommand refuses that spawn)', () => {
+  // Such a spawn is wired as OpenCode 2, which finds its copy in the project root and reads no URL.
+  it('names nothing when the version cannot be read, and installs the OpenCode 2 copy in the project root', () => {
     vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue(null);
-    expectNamesPackagedScript(adapter.buildEnv(worktreeOptions()));
+    const options = worktreeOptions(MCP);
+    adapter.buildCommand(options);
+
+    expect(configOf(adapter.buildEnv(options))).not.toHaveProperty('plugin');
+    expect(fs.existsSync(path.join(projectDir, '.opencode', 'plugins', 'kangentic-activity', 'index.js'))).toBe(true);
+    expect(fs.existsSync(path.join(worktree, '.opencode'))).toBe(false);
   });
 
   it('names nothing for a spawn with no events pipeline, for OpenCode 2, and for a remote server', () => {
@@ -1608,7 +1657,7 @@ describe('OpenCode 2 spawns', () => {
       expect(isOpenCodeV2('2beta')).toBe(false);
     });
 
-    it('reads nothing from no version or one it does not know, which means OpenCode 1', () => {
+    it('reads no major from no version or one it does not know, and never calls it OpenCode 2', () => {
       expect(openCodeMajorVersion(null)).toBeNull();
       expect(openCodeMajorVersion('')).toBeNull();
       expect(openCodeMajorVersion('dev build')).toBeNull();
@@ -1663,8 +1712,8 @@ describe('OpenCode 2 spawns', () => {
       expect(openCodeV2ModelSelection('stub/', 'high')).toBe('stub/');
     });
 
-    it('keeps the OpenCode 1 command for a V1 or unknown version', () => {
-      for (const cliVersion of ['1.18.31', null]) {
+    it('keeps the OpenCode 1 command for a version read as below 2', () => {
+      for (const cliVersion of ['1.18.31', '0.9.0']) {
         const command = builder.buildOpenCodeCommand({ ...base, permissionMode: 'plan', model: 'anthropic/claude-sonnet', prompt: 'fix the bug', cliVersion });
         expect(command).toBe(`/usr/bin/opencode --agent plan --model anthropic/claude-sonnet --prompt ${q('fix the bug')}`);
       }
@@ -1704,6 +1753,62 @@ describe('OpenCode 2 spawns', () => {
       const config = configOf(builder.buildOpenCodeEnv({ ...base, ...mcp, permissionMode: 'plan', model: 'anthropic/claude-sonnet', cliVersion: '1.18.31' }));
       expect(Object.keys(config)).toEqual(['mcp']);
       expect(builder.buildOpenCodeEnv({ ...base, permissionMode: 'plan', cliVersion: '1.18.31' })).toBeNull();
+    });
+  });
+
+  // Taken as OpenCode 1, an OpenCode 2 whose version could not be read ran with V1's flags and
+  // no activity plugin (Sentry DESKTOP-3A on 0.73.1). OpenCode 1 prints a bare `1.18.31`, so a
+  // version in another shape is far more likely a newer OpenCode, and it gets OpenCode 2's wiring.
+  describe('a version that cannot be read', () => {
+    const UNREADABLE = [undefined, null, '', 'dev build', 'update available\nopencode v9'];
+    let projectDir: string;
+
+    beforeEach(() => {
+      projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kangtest-opencode-unreadable-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(projectDir, { recursive: true, force: true });
+    });
+
+    it('is the only kind, with OpenCode 2 and later, that is wired as OpenCode 2', () => {
+      for (const version of [...UNREADABLE, '2beta', 'v2.2.5', '3.0.0']) expect(openCodeSpawnWiresV2(version)).toBe(true);
+      for (const version of ['1.19.5', '1', '0.9.0']) expect(openCodeSpawnWiresV2(version)).toBe(false);
+    });
+
+    it.each(UNREADABLE)('builds the OpenCode 2 command line for %j, never --agent or --model', (cliVersion) => {
+      const command = builder.buildOpenCodeCommand({ ...base, permissionMode: 'plan', model: 'anthropic/claude-sonnet', prompt: 'fix the bug', cliVersion });
+      expect(command).toBe(`/usr/bin/opencode --standalone --prompt ${q('fix the bug')}`);
+    });
+
+    it.each(UNREADABLE)('names the agent and the model in config for %j, as an OpenCode 2 spawn does', (cliVersion) => {
+      const config = configOf(builder.buildOpenCodeEnv({ ...base, ...mcp, permissionMode: 'plan', model: 'anthropic/claude-sonnet', cliVersion }));
+      expect(config).toMatchObject({ default_agent: 'plan', model: 'anthropic/claude-sonnet' });
+      expect(config.mcp).toHaveProperty('kangentic');
+    });
+
+    it('passes --auto for a Build (Auto-approve) column, which every OpenCode 2 takes', () => {
+      const command = builder.buildOpenCodeCommand({ ...base, permissionMode: 'bypassPermissions', prompt: 'fix the bug', cliVersion: null });
+      expect(command).toBe(`/usr/bin/opencode --standalone --auto --prompt ${q('fix the bug')}`);
+    });
+
+    it('installs the OpenCode 2 plugin, and neither installs nor names the OpenCode 1 one', () => {
+      const options = { ...base, cwd: projectDir, projectRoot: projectDir, permissionMode: 'plan' as const, eventsOutputPath: path.join(projectDir, 'events.jsonl'), cliVersion: null };
+      expect(installsActivityPlugin(options)).toBe(true);
+      expect(namesActivityPlugin(options)).toBe(false);
+
+      builder.buildOpenCodeCommand(options);
+
+      const pluginsFolder = path.join(projectDir, '.opencode', 'plugins');
+      expect(fs.readFileSync(path.join(pluginsFolder, 'kangentic-activity', 'index.js'), 'utf8'))
+        .toBe(fs.readFileSync(resolvePluginScript('opencode', 'kangentic-activity-v2'), 'utf8'));
+      expect(fs.existsSync(path.join(pluginsFolder, 'kangentic-activity.js'))).toBe(false);
+      expect(configOf(builder.buildOpenCodeEnv(options))).not.toHaveProperty('plugin');
+    });
+
+    it('resumes with --standalone --session and no prompt', () => {
+      const command = builder.buildOpenCodeCommand({ ...base, permissionMode: 'plan', resume: true, sessionId: 'ses_abc123def456', prompt: 'dropped', cliVersion: null });
+      expect(command).toBe('/usr/bin/opencode --standalone --session ses_abc123def456');
     });
   });
 

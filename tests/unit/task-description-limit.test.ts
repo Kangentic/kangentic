@@ -74,7 +74,7 @@ const hostPlatform = process.platform;
 // Windows command the limits are about. The folders are as long as a real
 // Windows worktree's and session's, which a temp folder on Linux is not.
 beforeEach(() => {
-  // A spawn refuses an OpenCode whose version cannot be read, and CI has none installed.
+  // An OpenCode whose version cannot be read is wired as OpenCode 2, and CI has none installed, so the build is given OpenCode 1's.
   vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
   Object.defineProperty(process, 'platform', { value: 'win32' });
   workingFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-description-limit-cwd-at-the-length-of-a-windows-worktree-path-'));
