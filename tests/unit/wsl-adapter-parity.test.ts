@@ -22,11 +22,12 @@
  * CLI's home is read too. Paths are built from the OS temp folder, so the
  * checks hold on Linux CI too.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
+import { OpenCodeDetector } from '../../src/main/agent/adapters/opencode';
 import { wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
 import type { CliTarget } from '../../src/main/agent/shared/cli-target';
 
@@ -44,6 +45,11 @@ function writtenFiles(directory: string): Array<{ path: string; text: string }> 
   }
   return files;
 }
+
+beforeEach(() => {
+  // A spawn refuses an OpenCode whose version cannot be read, and CI has none installed.
+  vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.14.25');
+});
 
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) fs.rmSync(directory, { recursive: true, force: true });
