@@ -1190,7 +1190,7 @@ in one Sentry org, one triage surface.
     `attachment_heal`), `db_open` and
     `db_migration` (tags `database`, `stage`: `open`, `pragma`, `migrate`, `initialize`), `held_messages`, `session_handlers` (tag `stage`),
     `session_transcript_path` (a write of the agent's reported transcript path to its session row
-    that threw; tag `stage`: `status_line`, `session_start_hook`), `accounts`, `agent_list` (a defect in the agent inventory's deferred read of the agents in use; tag `stage`: `in_use_read`), `artifact_detection`, `artifact_link` (a link an agent, a publish or a person added that was lost because the project's database threw; tag `link_source`; a deleted project sends nothing), `artifact_server` (the loopback server that serves local artifacts; tag `stage`: `viewer_file` for one of the viewer's own files missing from the build, with `viewer_file`: `page`, `style`, `script`, and `server_error` for an error on the server once it was up), `artifact_picture` (a picture of an artifact that did not draw, `src/main/artifacts/local/artifact-picture-report.ts`; tags `picture_for`: `card`, `board`, `copy`, `agent`, `picture_outcome`: `failed`, `timed_out`, `empty`, and for `failed` a `picture_reason`: `no_token`, `bad_manifest`, `load_failed`, `no_board`, `unknown`; `error` for Copy image, whose user sees it fail, and `warning` for the rest, so it is fingerprinted by purpose and outcome; a file the viewer has no picture for, a crop outside its board and a version that is gone send nothing), `local_artifacts` (the store and index behind them; tag `stage`: `prompt` for a send whose notes could not be kept as the next version's prompt), `artifact_file_conversion` (a defect in the reader that draws a Word, Excel or PowerPoint file, or in the thread that turns an HEIC into a PNG, which then shows as its card; tag `file_kind`: `docx`, `xlsx`, `pptx`, `heic`; for the picture thread also `thread_outcome`: `timeout`, `crash`, `failed`, and `thread_error`, the class name of the error the thread hit; nothing of the file is sent), `metrics_snapshot`, `diff_watch_lost` (a Changes panel file watch that
+    that threw; tag `stage`: `status_line`, `session_start_hook`), `accounts`, `agent_list` (a defect in the agent inventory's deferred read of the agents in use; tag `stage`: `in_use_read`), `artifact_detection`, `artifact_link` (a link an agent, a publish or a person added that was lost because the project's database threw; tag `link_source`; a deleted project sends nothing), `artifact_server` (the loopback server that serves local artifacts; tag `stage`: `viewer_file` for one of the viewer's own files missing from the build, with `viewer_file`: `page`, `style`, `script`, and `server_error` for an error on the server once it was up), `artifact_picture` (a picture of an artifact that did not draw, `src/main/artifacts/local/artifact-picture-report.ts`; tags `picture_for`: `card`, `board`, `copy`, `agent`, `picture_outcome`: `failed`, `timed_out`, `empty`, and for `failed` a `picture_reason`: `no_token`, `bad_manifest`, `load_failed`, `no_board`, `unknown`; `error` for Copy image, whose user sees it fail, and `warning` for the rest, so it is fingerprinted by purpose and outcome; a file the viewer has no picture for, a crop outside its board and a version that is gone send nothing), `local_artifacts` (the store and index behind them; tag `stage`: `prompt` for a send whose notes could not be kept as the next version's prompt), `artifact_file_conversion` (a defect in the reader that draws a Word, Excel or PowerPoint file, or in the thread that turns an HEIC into a PNG, which then shows as its card; tag `file_kind`: `docx`, `xlsx`, `pptx`, `heic`; for the picture thread also `thread_outcome`: `timeout`, `crash`, `failed`, and `thread_error`, the class name of the error the thread hit; nothing of the file is sent), `metrics_snapshot` (the 45 s crash-resilience snapshot; tag `stage`: `batch` for a project's write, at `warning` when the database was locked or unavailable and `error` for a defect, and `session` for one session's capture, at `error`), `diff_watch_lost` (a Changes panel file watch that
     failed after it was armed, which Node emits as an `'error'` on the watcher, DESKTOP-58, as
     against the `diff_watch` stage of `git_worktree` below, a watch that could not be opened; tag
     `watch`: `tree`, `git_meta`, `git_logs`, and `rearm`: `held` when the watch armed again,
@@ -1920,7 +1920,7 @@ in one Sentry org, one triage surface.
   spawn failures (`source: pty_spawn`), an agent history view Kangentic did not recognize
   (`source: history_view`, tags `agent`, `agent_cli_version` (the vetted `cliVersionTag`) and
   `place` (`local`, `wsl`, `ssh`), fingerprinted `['history-view', agent]`, a `warning`), a failed read of
-  the global database (`source: global_db_read`, tag `operation`), a Kangentic utility worker that has crashed past its restart cap
+  the global database (`source: global_db_read`, tags `operation` and `database: global`), a Kangentic utility worker that has crashed past its restart cap
   (`source: utility_process`, with `service`, `exitCode`, `crashCount`, and `cause`, for a
   retrieval ready timeout `spawned` and `ready_timer_late`, and for a retrieval request timeout
   `request_timer_late`, fingerprinted
@@ -3179,7 +3179,17 @@ in one Sentry org, one triage surface.
   - `retrieval_longest_hold` is the longest write hold the retrieval worker reported in the last
     30 s, as `none`, `<1s`, `1-5s`, `5-10s`, `10-30s` or `30s+`. The worker posts a `write-hold`
     message for each commit that held the lock 1 s or more (`LONG_WRITE_HOLD_MS`), in production
-    too. It posts at the commit, so a hold still under way is missing from it.
+    too. It posts at the commit, and its write is one synchronous call, so it cannot post a hold
+    that is still open.
+  - So a `SQLITE_BUSY` report is sent 10 s after the failure (`SQLITE_BUSY_REPORT_DELAY_MS`),
+    with the context built then. A hold still open when main's wait ended that commits within
+    those 10 s is named. The run-state tags are read at the failure and sent on the event, so they
+    describe it rather than the send. The event's timestamp and breadcrumbs are the send's.
+    `reportHandledError` returns true at once. A report still waiting when the app quits is
+    dropped, since the quit path sends nothing.
+  - A busy report tagged `database: global` goes at once: no other process writes the global
+    database, and its Retry or Quit dialog can end the app inside the delay. Both reports about
+    it carry the tag (`db_open` and `global_db_read`).
   - `pty_host_held` is `yes` when the pty host's own event-loop watchdog wrote a line in the last
     30 s, `no` when it did not, and `unknown` with no host stderr to read. It reads the host's
     evidence, not the heartbeat: main is the thread stuck in the busy wait, so its pings read late
@@ -3187,10 +3197,13 @@ in one Sentry org, one triage surface.
   - A busy plan-exit move is retried once, 750 ms later and off the first attempt's stack
     (`PLAN_EXIT_BUSY_RETRY_MS` in `ipc/handlers/sessions.ts`), and reports only when the retry
     fails (`plan_exit_retry: failed`) or finds the first attempt's write had landed before a later
-    step failed (`landed`). The retry waits one macrotask before it reports, which usually lets a
-    `write-hold` message queued behind main's busy wait land first, though nothing orders the two.
-    The report goes out about 11 s after the first wait began, by when a hold of DESKTOP-5V's
-    length has usually committed.
+    step failed (`landed`). It reports about 11 s after the first wait began, so with the delay
+    its context is built about 21 s after it, still inside the 30 s lookback.
+  - The crash-resilience metrics snapshot (`metrics_snapshot`, every 45 s) reports a batch that
+    found the database busy at `warning`: nobody sees it, and the next tick writes the same
+    figures. A defect in that batch, which fails every tick, stays an `error`. The warning's
+    fingerprint gains its `warning` word, so it does not join the shared `SQLITE_BUSY` error issue
+    (Sentry DESKTOP-5V on 0.73.1).
   - No count, path or message is sent. Settings > Privacy lists it under what is collected.
 - **A worker crash is logged after its stderr pipe ends.** Electron 44.5.0 drains a utility
   process's stderr after `exit`, so `UtilityRestartPolicy.recordCrash` holds the crash's log line

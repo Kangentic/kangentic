@@ -2133,7 +2133,9 @@ app.whenReady().then(async () => {
     // notifier above.
     if (!globalDbFailureReported && !isReported(error)) {
       globalDbFailureReported = true;
-      reportHandledError(error, { source: 'global_db_read', operation });
+      // `database` sends a busy report at once: a Quit in the dialog below
+      // would drop one held for the holder context (SQLITE_BUSY_REPORT_DELAY_MS).
+      reportHandledError(error, { source: 'global_db_read', operation, database: 'global' });
     }
     // mainWindow is read at CALL time, not registration time: this runs before
     // createWindow, so it is still null here and holds the real window by the

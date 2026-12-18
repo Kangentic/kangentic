@@ -190,6 +190,31 @@ describe('metrics snapshot timer', () => {
     stopMetricsSnapshotTimer();
 
     expect(onlyReportTags()).toMatchObject({ source: 'metrics_snapshot', stage: 'batch', error_name: 'TypeError' });
+    // A defect fails every tick, so it is no background blip: it stays an error.
+    expect(reportHandledError.mock.calls[0][4]).toBe('error');
+  });
+
+  // Sentry DESKTOP-5V on 0.73.1: the snapshot's BEGIN IMMEDIATE waited out main's busy
+  // timeout. Nobody saw it and the next tick writes the same figures, so it is a warning,
+  // and its own issue rather than the shared SQLITE_BUSY error one.
+  it('reports a batch that found the database busy at warning, in its own issue', async () => {
+    vi.useFakeTimers();
+    const busyError = new Database.SqliteError('database is locked', 'SQLITE_BUSY');
+    const lockedImmediate = () => { throw busyError; };
+    databaseControl.database = { transaction: () => Object.assign(lockedImmediate, { immediate: lockedImmediate }) };
+    const { startMetricsSnapshotTimer, stopMetricsSnapshotTimer } = await import('../../src/main/ipc/handlers/metrics-snapshot-timer');
+    const sessionManager = {
+      listSessions: vi.fn(() => [{ id: 'session-1', taskId: 'task-1', projectId: 'project-1', status: 'running' }]),
+    };
+
+    startMetricsSnapshotTimer(sessionManager as never);
+    vi.advanceTimersByTime(45_000);
+    stopMetricsSnapshotTimer();
+
+    expect(onlyReportTags()).toMatchObject({ source: 'metrics_snapshot', stage: 'batch', error_name: 'SqliteError', errno: 'SQLITE_BUSY' });
+    const [, , , fingerprint, level] = reportHandledError.mock.calls[0];
+    expect(fingerprint).toEqual(['handled-env', 'SqliteError', 'SQLITE_BUSY', 'warning']);
+    expect(level).toBe('warning');
   });
 });
 

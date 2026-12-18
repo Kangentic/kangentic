@@ -12,17 +12,26 @@
  *
  * - `retrieval_longest_hold`: the longest write hold the retrieval worker
  *   reported in the last `SQLITE_BUSY_LOOKBACK_MS`. The worker posts a hold
- *   when it commits, so a hold still under way is not in it. A plan-exit move
- *   reports only after its retry, about 11 s after the first busy wait began,
- *   so a hold of that length has usually ended by then.
+ *   when it commits, and its write is one synchronous call, so it cannot post a
+ *   hold while it is open. The report is therefore sent, and this context
+ *   built, `SQLITE_BUSY_REPORT_DELAY_MS` after the failure: a hold that was still
+ *   open when main's wait ended and committed within that time is named.
  * - `pty_host_held`: whether the pty host's own event-loop watchdog wrote a
  *   line in that window. It is the host's evidence, not main's ping timing:
  *   main is the thread blocked in the busy wait, so a ping would read late on
  *   every report.
  */
 
-/** How far back a busy report looks for a holder. */
+/** How far back a busy report looks for a holder, from when it is sent. */
 export const SQLITE_BUSY_LOOKBACK_MS = 30_000;
+
+/**
+ * How long after a `SQLITE_BUSY` failure its report is sent, so a hold still
+ * open at the failure has committed and posted. The lookback must still reach
+ * back over the wait: the latest caller, a plan-exit move, reports about 11 s
+ * after its first wait began, so the context is built about 21 s after it.
+ */
+export const SQLITE_BUSY_REPORT_DELAY_MS = 10_000;
 
 /** How many posted holds main keeps. One a second for the whole window is far more than a healthy worker sends. */
 const MAX_KEPT_HOLDS = 64;

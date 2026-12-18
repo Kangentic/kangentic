@@ -28,6 +28,7 @@ import type { PreviousRun } from './run-uptime';
 import { runStateTags } from './run-state-tags';
 import { isShuttingDown } from '../shutdown-state';
 import { getDescriptorKindsContext, getDescriptorTableContext, type DescriptorTableTags } from '../diagnostics/descriptor-table';
+import { SQLITE_BUSY_REPORT_DELAY_MS } from '../diagnostics/sqlite-busy-holders';
 
 /**
  * Sentry DSN for the Kangentic desktop project (kangentic.sentry.io, project
@@ -149,11 +150,25 @@ function withEnvironmentContexts(tags: Record<string, string>, contexts: ErrorRe
       ...(kinds ? { descriptor_kinds: kinds } : {}),
     };
   }
-  if (tags.errno === 'SQLITE_BUSY') {
+  if (isSqliteBusyReport(tags)) {
     const holders = readSqliteBusyContext();
     return holders ? { ...contexts, sqlite_busy: holders } : contexts;
   }
   return contexts;
+}
+
+function isSqliteBusyReport(tags: Record<string, string>): boolean {
+  return tags.errno === 'SQLITE_BUSY';
+}
+
+/**
+ * A busy report sent late, so its holder context can name a hold that was
+ * still open (`SQLITE_BUSY_REPORT_DELAY_MS`). Not one about the global
+ * database: no other process writes it, so the context has nothing to wait
+ * for, and its Retry or Quit dialog can end the app before the timer fires.
+ */
+function isDelayedSqliteBusyReport(tags: Record<string, string>): boolean {
+  return isSqliteBusyReport(tags) && tags.database !== 'global';
 }
 
 /**
@@ -177,11 +192,41 @@ function readSqliteBusyContext(): Record<string, string> | null {
   }
 }
 
+function captureHandledError(
+  error: unknown,
+  tags: Record<string, string>,
+  contexts: ErrorReportContexts,
+  fingerprint: string[] | undefined,
+  level: HandledReportLevel,
+): void {
+  const allContexts = withEnvironmentContexts(tags, contexts);
+  Sentry.withScope((scope) => {
+    scope.setLevel(level);
+    for (const [tagKey, tagValue] of Object.entries(tags)) scope.setTag(tagKey, tagValue);
+    for (const [contextName, contextValue] of Object.entries(allContexts)) {
+      scope.setContext(contextName, contextValue);
+    }
+    // Sentry groups by type and in-app frames, so one cause reported from two
+    // call paths would open two issues. A fingerprint names the issue instead.
+    if (fingerprint) scope.setFingerprint(fingerprint);
+    Sentry.captureException(error instanceof Error ? error : new Error(String(error)));
+  });
+}
+
 /**
  * Returns true when the report was handed to Sentry, false when it was skipped
  * (error reporting off, a user-configuration error, or a throw inside the SDK
  * call). A failure toast says it was reported only on true
  * (`wasSentToErrorReporting` in `handled-report.ts`).
+ *
+ * A `SQLITE_BUSY` report is sent `SQLITE_BUSY_REPORT_DELAY_MS` later, so its
+ * `sqlite_busy` context can name a retrieval hold that was still open when the
+ * wait ended (Sentry DESKTOP-5V). It returns true at once, and an SDK throw at
+ * the send can no longer turn that to false. The run-state tags are read now
+ * and put on the event, which `tagRunState` keeps over its own later read; the
+ * event's timestamp and breadcrumbs are the send's. One still waiting when the
+ * app quits is dropped: the quit path sends nothing (`synchronous-shutdown.md`).
+ * A report tagged `database: global` goes at once (`isDelayedSqliteBusyReport`).
  */
 export function reportHandledError(
   error: unknown,
@@ -193,18 +238,19 @@ export function reportHandledError(
   if (!active) return false;
   if (isUserConfigurationError(error)) return false;
   try {
-    const allContexts = withEnvironmentContexts(tags, contexts);
-    Sentry.withScope((scope) => {
-      scope.setLevel(level);
-      for (const [tagKey, tagValue] of Object.entries(tags)) scope.setTag(tagKey, tagValue);
-      for (const [contextName, contextValue] of Object.entries(allContexts)) {
-        scope.setContext(contextName, contextValue);
-      }
-      // Sentry groups by type and in-app frames, so one cause reported from two
-      // call paths would open two issues. A fingerprint names the issue instead.
-      if (fingerprint) scope.setFingerprint(fingerprint);
-      Sentry.captureException(error instanceof Error ? error : new Error(String(error)));
-    });
+    if (isDelayedSqliteBusyReport(tags)) {
+      const tagsAtFailure = { ...runStateTags(), ...tags };
+      const timer = setTimeout(() => {
+        try {
+          captureHandledError(error, tagsAtFailure, contexts, fingerprint, level);
+        } catch {
+          // report-ok: error reporting must never throw out of its own timer; the report is lost and nothing else is
+        }
+      }, SQLITE_BUSY_REPORT_DELAY_MS);
+      timer.unref?.();
+      return true;
+    }
+    captureHandledError(error, tags, contexts, fingerprint, level);
     return true;
   } catch {
     // report-ok: error reporting must never cascade into the failing path itself; false says nothing was sent
