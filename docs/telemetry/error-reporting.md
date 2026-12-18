@@ -3200,8 +3200,9 @@ in one Sentry org, one triage surface.
     step failed (`landed`). It reports about 11 s after the first wait began, so with the delay
     its context is built about 21 s after it, still inside the 30 s lookback.
   - The crash-resilience metrics snapshot (`metrics_snapshot`, every 45 s) reports a batch that
-    found the database busy at `warning`: nobody sees it, and the next tick writes the same
-    figures. A defect in that batch, which fails every tick, stays an `error`. The warning's
+    failed on the environment (a locked or unreadable database, or a file-system errno) at
+    `warning`: nobody sees it, and the next tick writes the same figures. A defect in that
+    batch, which fails every tick, stays an `error`. The warning's
     fingerprint gains its `warning` word, so it does not join the shared `SQLITE_BUSY` error issue
     (Sentry DESKTOP-5V on 0.73.1).
   - No count, path or message is sent. Settings > Privacy lists it under what is collected.
