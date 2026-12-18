@@ -1054,7 +1054,9 @@ is for its task (`PopOutSurfaceRoot.tsx`). It is keyed by the slot's owner key,
 `command-terminal::<projectId>::<slot>` (`src/shared/browser/browser-owner.ts`), in the same session-store
 sets a task uses. The key carries the project because the sets are flat and the pane outlives a
 project switch, and the slot rather than the session because a branch switch or a resume in place
-respawns the slot under a new id.
+respawns the slot under a new id. The slot's Changes panel keys its state on the same string
+(`commandTerminalChangesEntityId`), as a task uses its id for both. It once keyed on the slot alone,
+and Changes shown in one project's `slot-1` opened in every other project's `slot-1`.
 
 **The pane never lives in the panel.** Before this, a Command Terminal agent that asked for a
 browser got `no-caller-task` and, in one reported session, went looking for the user's Chrome

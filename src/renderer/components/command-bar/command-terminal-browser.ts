@@ -61,7 +61,7 @@ export function isCommandTerminalPanelDetached(projectId: string): boolean {
  */
 function toggleCommandTerminalSide(projectId: string, slot: string, side: 'browser' | 'changes' | 'shell'): void {
   const ownerKey = commandTerminalBrowserOwner(projectId, slot);
-  const changesId = commandTerminalChangesEntityId(slot);
+  const changesId = commandTerminalChangesEntityId(projectId, slot);
   const shellOwner = { kind: 'command-terminal' as const, slot };
   const shellId = shellPaneEntityId(projectId, shellOwner);
   const state = useSessionStore.getState();
@@ -91,7 +91,7 @@ export function toggleCommandTerminalBrowser(projectId: string, slot: string): v
  */
 export function showCommandTerminalBrowser(projectId: string, slot: string): void {
   const ownerKey = commandTerminalBrowserOwner(projectId, slot);
-  const changesId = commandTerminalChangesEntityId(slot);
+  const changesId = commandTerminalChangesEntityId(projectId, slot);
   const state = useSessionStore.getState();
   if (state.browserOpenTasks.has(ownerKey)) return;
   if (state.changesOpenTasks.has(changesId)) state.toggleChangesOpen(changesId);

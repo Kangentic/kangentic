@@ -1936,6 +1936,54 @@ test.describe('Command Terminal', () => {
         .toBe(originalASessionIds.join(','));
       expect(await spawnCountFor(page, PROJECT_A_ID)).toBe(2);
     });
+
+    test('Changes shown in one project\'s slot-1 stays closed in another project\'s slot-1', async () => {
+      // Slot ids repeat in every project and the session store's Changes sets
+      // survive a project switch, so a slot-only key opened project A's Changes
+      // panel in project B's terminal in the same slot. The window for a slot live
+      // in both projects is kept across the switch, which is the path that leaked.
+      test.setTimeout(45000);
+      const page = reconcilePage;
+      const showChangesItem = page.getByText('Show changes', { exact: true });
+      const openSlotOneMenu = async () => {
+        const idsBySlot = await commandWindowIdBySlot(page);
+        expect(Object.keys(idsBySlot)).toEqual(['slot-1']);
+        await page.getByTestId(`window-frame-${idsBySlot['slot-1']}`).getByRole('button', { name: 'Actions', exact: true }).click();
+      };
+
+      // Project B gets a running terminal in slot-1 first.
+      await page.locator('[role="button"]:has-text("Project Beta")').click();
+      await expect.poll(() => activeProjectId(page), { timeout: 5000, intervals: [100, 200, 500] }).toBe(PROJECT_B_ID);
+      await openCommandTerminal(page);
+      await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
+      await expect.poll(async () => (await transientEntriesFor(page, PROJECT_B_ID)).map((entry) => entry.slot), { timeout: 5000 }).toEqual(['slot-1']);
+      await page.keyboard.press('Control+Shift+P');
+      await expect(page.getByTestId('command-terminal-window')).toHaveCount(0, { timeout: 5000 });
+
+      // Project A: its own slot-1 terminal, with Changes shown.
+      await page.locator('[role="button"]:has-text("Project Alpha")').click();
+      await expect.poll(() => activeProjectId(page), { timeout: 5000, intervals: [100, 200, 500] }).toBe(PROJECT_A_ID);
+      await openCommandTerminal(page);
+      await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
+      await expect.poll(async () => (await transientEntriesFor(page, PROJECT_A_ID)).map((entry) => entry.slot), { timeout: 5000 }).toEqual(['slot-1']);
+      await openSlotOneMenu();
+      await showChangesItem.click();
+      await expect.poll(async () => (await changesOpenEntityIds(page)).length, { timeout: 3000 }).toBe(1);
+      const projectAChangesIds = await changesOpenEntityIds(page);
+      await page.keyboard.press('Control+Shift+P');
+      await expect(page.getByTestId('command-terminal-window')).toHaveCount(0, { timeout: 5000 });
+
+      // Back in project B, its slot-1 terminal reattaches with Changes still closed.
+      await page.locator('[role="button"]:has-text("Project Beta")').click();
+      await expect.poll(() => activeProjectId(page), { timeout: 5000, intervals: [100, 200, 500] }).toBe(PROJECT_B_ID);
+      await openCommandTerminal(page);
+      await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
+      await openSlotOneMenu();
+      await expect(showChangesItem).toBeVisible();
+      // Only A's panel is open, and B's terminal was reattached, not started again.
+      expect(await changesOpenEntityIds(page)).toEqual(projectAChangesIds);
+      expect(await spawnCountFor(page, PROJECT_B_ID)).toBe(1);
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -5987,8 +6035,9 @@ test.describe('Command Terminal', () => {
 
   // ---------------------------------------------------------------------------
   // Per-window Changes panel isolation - each Command Terminal window derives its
-  // own Changes-panel entity id from its durable slot
-  // (`commandTerminalChangesEntityId(slot)` => 'command-terminal::slot-N'), so
+  // own Changes-panel entity id from its project and durable slot
+  // (`commandTerminalChangesEntityId(projectId, slot)` =>
+  // 'command-terminal::<projectId>::slot-N'), so
   // toggling Changes on one window must not affect another window's panel. Uses
   // the kebab "Show changes" / "Hide changes" menu item rather than the header
   // pill: the pill can fold into the kebab once two windows are docked
@@ -6021,9 +6070,9 @@ test.describe('Command Terminal', () => {
         await page.getByText('Show changes', { exact: true }).click();
 
         // Store-level assertion: only window 1's per-slot entity id is open -
-        // proves the toggle scheduled against 'command-terminal::slot-1', not a
+        // proves the toggle scheduled against window 1's own slot-1 id, not a
         // shared 'command-terminal' id that would also cover window 2.
-        await expect.poll(() => changesOpenEntityIds(page), { timeout: 3000 }).toEqual(['command-terminal::slot-1']);
+        await expect.poll(() => changesOpenEntityIds(page), { timeout: 3000 }).toEqual([`command-terminal::${MULTI_PROJECT_ID}::slot-1`]);
 
         // UI-level assertion: window 2's own kebab still reads "Show changes"
         // (unaffected). This exercises the real render path (the changesOpen

@@ -157,10 +157,6 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
   // `slot-2`, ...). It pairs the persistent window to its ephemeral PTY across
   // hide/reopen and project switches; the transient session is keyed by it.
   const slot = managedWindow.anchor;
-  // This window's own Changes-panel entity id (namespaced by slot), so the
-  // open flag and per-entity panel state (selected file, scroll, scope, ...)
-  // never leak across Command Terminal windows.
-  const commandTerminalEntityId = commandTerminalChangesEntityId(slot);
   const layerStore = useLayerStore();
   const closeWindow = layerStore((state) => state.closeWindow);
   const setExpandedWindow = layerStore((state) => state.setExpandedWindow);
@@ -233,11 +229,15 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
   // Resolve to the main repo root if the current project is a worktree.
   const projectPath = useMemo(() => (rawProjectPath ? resolveProjectRoot(rawProjectPath) : null), [rawProjectPath]);
   const shortcuts = useBoardStore((s) => s.shortcuts);
-  const changesOpen = useSessionStore((s) => s.changesOpenTasks.has(commandTerminalEntityId));
   // The project this window's slot belongs to. The panel shows the current
   // project's terminals only, and the detached window seeds its own store with
   // its project, so this is the slot's project in both hosts.
   const browserProjectId = useProjectStore((s) => s.currentProject?.id ?? null);
+  // This window's own Changes-panel entity id, by project and slot, so the open
+  // flag and per-entity panel state (selected file, scope, viewed marks, ...)
+  // never leak to another window, or to the same slot of another project.
+  const commandTerminalEntityId = browserProjectId ? commandTerminalChangesEntityId(browserProjectId, slot) : null;
+  const changesOpen = useSessionStore((s) => commandTerminalEntityId !== null && s.changesOpenTasks.has(commandTerminalEntityId));
   // This terminal's Browser pane: the task window's pane, keyed by the slot's
   // owner key in the same store sets. It renders in `CommandTerminalBrowserHost`,
   // over the slot this window draws below, so a hide or a project switch never
@@ -317,10 +317,11 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
   }, [browserProjectId, slot]);
   // The terminal / side-panel split, one ratio per slot, dragged on the seam as
   // in a task window: 50/50 until moved, held between a quarter and three
-  // quarters (`useTaskSplitResize`).
+  // quarters (`useTaskSplitResize`). The Changes panel's id is the same key. With
+  // no current project no side panel can show, so the empty key is never dragged.
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const { ratio: splitRatio, isResizing: isSplitResizing, onResizeStart: onSplitResizeStart } =
-    useTaskSplitResize(browserOwnerKey ?? commandTerminalEntityId, splitContainerRef);
+    useTaskSplitResize(browserOwnerKey ?? '', splitContainerRef);
   const sidePanelPresent = showBrowser || (showChanges && projectPath !== null) || showShell;
   // The slot tells the host when it comes and goes, so the pane lands on it or
   // hides at once, minimized window or not (CommandTerminalBrowserHost).
@@ -1164,7 +1165,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
         )}
 
         {/* Changes panel */}
-        {showChanges && projectPath && (
+        {showChanges && projectPath && commandTerminalEntityId && (
           <div className="flex-1 min-h-0 min-w-0 overflow-hidden border-l border-edge">
             <PanelErrorBoundary panel="Changes panel" message={t`Failed to load the Changes panel`}>
               <Suspense

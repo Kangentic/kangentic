@@ -47,7 +47,8 @@ export function useRailTerminalMenuActions(
   const projectPath = useMemo(() => (rawProjectPath ? resolveProjectRoot(rawProjectPath) : null), [rawProjectPath]);
   const shortcuts = useBoardStore((state) => state.shortcuts);
   const menuShortcuts = useMemo(() => runnableShortcuts(shortcuts), [shortcuts]);
-  const changesOpen = useSessionStore((state) => state.changesOpenTasks.has(commandTerminalChangesEntityId(terminal.slot)));
+  const changesOpen = useSessionStore((state) =>
+    projectId !== null && state.changesOpenTasks.has(commandTerminalChangesEntityId(projectId, terminal.slot)));
   const browserOpen = useSessionStore((state) =>
     projectId !== null && state.browserOpenTasks.has(commandTerminalBrowserOwner(projectId, terminal.slot)));
   const browserAlive = useCommandTerminalBrowserAlive(projectId, terminal.slot);
