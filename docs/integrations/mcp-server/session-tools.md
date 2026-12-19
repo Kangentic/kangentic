@@ -147,7 +147,7 @@ A deferred (`"idle"`) delivery that later fails is not reported back - the tool 
 |----------|---------|------------------|
 | `delivered` | Handed to the session's input | Yes |
 | `queued` | Held for the next idle transition, then delivered | Yes |
-| `refused` | A guard rejected it (self-send, target at a permission prompt, cross-project session id, hop-depth backstop, rate limit); `error` carries which | No |
+| `refused` | A guard rejected it (self-send, target at a permission prompt, target not accepting input because it has no live PTY, cross-project session id, hop-depth backstop, rate limit); `error` carries which | No |
 | `failed` | Delivery was attempted and threw (e.g. `no-submission-evidence`), or a `queued` message's target exited before it could flush, or a held message's delivery began and did not finish; `error` carries the detail | **Unknown** - the paste engine can fail with the text half-committed; an exited target produced no turn |
 | `held` | The task had no running agent; the message waits for its next one, with no `session_id` yet | Not yet |
 | `delivered_from_hold` | A held message the task's next agent got, in its opening message; `session_id` is that agent's | Yes |
