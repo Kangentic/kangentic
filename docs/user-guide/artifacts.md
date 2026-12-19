@@ -214,8 +214,8 @@ overview and a card in the Timeline have Copy image on a right-click too.
 
 ## Publish
 
-**Publish** puts the version on screen on the web, through the Design agent. It shows only when the
-Design agent is one that can publish, which today is Claude. A PDF version has no Publish, because a
+**Publish** puts the version on screen on the web, through the Designer. It shows only when the
+Designer is one that can publish, which today is Claude. A PDF version has no Publish, because a
 published page cannot show a PDF.
 
 It reads **Publishing v4** while the agent works, which can take half a minute, and you can leave
@@ -245,12 +245,12 @@ and the agent. Closing that window closes the task.
 | A send fails | Your notes come back to the list. Read the reason in the toast, then send again |
 | A picture stays in the message box | It could not reach the host, or the agent has not started. Send again once it runs |
 | "Publish" fails | The toast gives the reason and has **Retry**. The bar at the bottom opens the agent's terminal, where it may have said more |
-| No Publish button | Set the Design agent to Claude in Settings > Artifacts |
+| No Publish button | Set the Designer to Claude in Settings > Artifacts |
 | A link opens the real page instead of a copy | You can't open it as you are signed in. Sign in or switch accounts there, then press Escape |
 | A copied page shows a sign-in page | Press Play, sign in, and press Escape |
 | claude.ai did not show its boards in time | The earlier copy stays. Open the overview to copy it again |
 | A Markdown artifact from claude.ai opens the real page and saves no copy | That kind cannot be copied. Save its text as a `.md` file and drop the file in |
-| The Design agent has stopped to ask something | Click the bar under the message field and answer in its terminal |
+| The Designer has stopped to ask something | Click the bar under the message field and answer in its terminal |
 
 ## More
 
