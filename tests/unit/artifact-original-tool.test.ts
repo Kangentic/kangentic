@@ -162,6 +162,18 @@ describe('the kangentic_artifact_picture tool', () => {
   it('answers in words alone when there is none to show', async () => {
     expect(await picture()).toEqual({ content: [{ type: 'text', text: 'Saved the picture.' }] });
   });
+
+  // #1508: drop `steps` on the way in and a motion check silently answers with one plain picture.
+  it('passes steps to the command, a malformed one too, so the command names it by its number', async () => {
+    artifactPicture.mockClear();
+    const tool = toolOf(registeredFor('drawer'), 'kangentic_artifact_picture');
+    const steps = [{ picture: 'rest' }, 'click'];
+
+    await tool.callback(tool.inputSchema.parse({ artifactId: 'abcdefghijkl', steps }));
+
+    expect(artifactPicture).toHaveBeenCalledTimes(1);
+    expect(artifactPicture.mock.calls[0][0]).toMatchObject({ artifactId: 'abcdefghijkl', steps });
+  });
 });
 
 describe('the tools a Design agent has from the start', () => {
