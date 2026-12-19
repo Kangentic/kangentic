@@ -907,9 +907,9 @@ async function pictured(context: CommandContext, subject: PictureSubject, target
 }
 
 /**
- * A motion check's answer (#1508): every picture written through the capture folder, named in step
- * order with its label, and one strip of them all in the answer, so the agent sees every moment
- * in one image.
+ * A motion check's answer (#1508): every picture written through the capture folder in step order,
+ * each listed with its label in the answer (the file name carries no label), and one strip of them
+ * all, so the agent sees every moment in one image.
  */
 async function picturedMotion(
   context: CommandContext,

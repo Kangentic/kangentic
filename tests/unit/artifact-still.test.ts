@@ -6,6 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalArtifact } from '../../src/shared/types';
 import { END_ENTRANCES_SCRIPT, HOLD_LOOPS_SCRIPT } from '../../src/main/artifacts/local/board-frames';
 import { cropOnPage } from '../../src/main/artifacts/local/picture-size';
+import { clickScript, MotionStepMiss } from '../../src/main/artifacts/local/motion-steps';
+
+// motionStrip joins Electron images through nativeImage; here it hands back the pixels it was given.
+const electronStub = vi.hoisted(() => ({
+  createFromBitmap: vi.fn((bitmap: Buffer, size: { width: number; height: number }) => ({ bitmap, ...size })),
+}));
+vi.mock('electron', () => ({ nativeImage: { createFromBitmap: electronStub.createFromBitmap } }));
 
 const reports = vi.hoisted(() => ({ reportHandledError: vi.fn((..._args: unknown[]) => true) }));
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError: reports.reportHandledError }));
@@ -54,6 +61,12 @@ const page = vi.hoisted(() => ({
   brokenUrl: null as string | null,
   /** The addresses of the frames on the page that did not load. */
   failedFrames: [] as string[],
+  /** What the board frame answers a given step script with ('ok' for any script not listed). */
+  stepAnswers: new Map<string, unknown>(),
+  /** True once the board's iframe is gone from the still page, as after a click that followed a link. */
+  boardFrameGone: false,
+  /** Every picture a capture handed back, in order. */
+  takenImages: [] as unknown[],
 }));
 
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({
@@ -92,6 +105,7 @@ const drawOn = vi.hoisted(() => async (
           return page.drawn();
         }
         if (script.includes("querySelectorAll('video')")) return page.videosLoaded(script);
+        if (page.stepAnswers.has(script)) return page.stepAnswers.get(script);
         page.selectorScripts.push(script);
         return page.selectorAnswer;
       },
@@ -101,7 +115,7 @@ const drawOn = vi.hoisted(() => async (
     const guest = {
       mainFrame,
       executeJavaScript: async (script: string) => {
-        if (script.includes('[data-still-board] iframe')) return page.boardFrameUrl;
+        if (script.includes('[data-still-board] iframe')) return page.boardFrameGone ? null : page.boardFrameUrl;
         if (script.includes('dataset.stillHeight')) return Number(page.stillHeight);
         if (script.includes('dataset.stillWidth')) return Number(page.stillWidth);
         if (script.includes('dataset.stillReason')) return page.stillReason;
@@ -122,7 +136,10 @@ const drawOn = vi.hoisted(() => async (
         }
         page.capturedAt.push(page.height);
         page.capturedRects.push(rect);
-        return image;
+        // A picture of its own each time, so a test can tell which capture a frame holds.
+        const taken = { ...image };
+        page.takenImages.push(taken);
+        return taken;
       },
     };
     return work(guest, (width, height) => {
@@ -132,7 +149,7 @@ const drawOn = vi.hoisted(() => async (
     }, () => page.failedFrames);
   });
 
-const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, draftPicture, keptStillCache, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
+const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, draftPicture, keptStillCache, motionStrip, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
 
 const { resetPictureReports } = await import('../../src/main/artifacts/local/artifact-picture-report');
 
@@ -356,6 +373,115 @@ describe('artifactPicture', () => {
     page.selectorAnswer = [0, 0, 10, 10];
     await expect(artifactPicture(artifact, viewerUrl, 1, 0, 'copy', { selector: '.x' })).rejects.toMatchObject({ reason: 'missing' });
     expect(page.capturedRects).toEqual([]);
+  });
+});
+
+// A motion check (#1508): steps run on the drawn board and each picture step takes a frame.
+describe('a motion check', () => {
+  const viewerUrl = async () => () => 'http://127.0.0.1/viewer';
+
+  beforeEach(() => {
+    page.settling = [];
+    page.takenImages = [];
+    page.selectorScripts = [];
+    page.capturedRects = [];
+    page.stepAnswers = new Map();
+    page.boardFrameGone = false;
+    page.stillHeight = '900';
+    page.stillWidth = undefined;
+    page.framesJson = '[]';
+    page.selectorAnswer = null;
+  });
+
+  afterEach(() => {
+    page.stepAnswers = new Map();
+    page.boardFrameGone = false;
+    page.selectorAnswer = null;
+    page.framesJson = '[]';
+  });
+
+  it('keeps the board\'s loops running, since the loop is what it came to see, and holds them for a plain picture', async () => {
+    await artifactPicture(artifact, viewerUrl, 1, 0, 'agent', undefined, [{ picture: 'rest' }]);
+    expect(page.settling).toEqual(['ended', 'drawn']);
+    page.settling = [];
+    await artifactPicture(artifact, viewerUrl, 1, 0, 'agent');
+    expect(page.settling).toEqual(['ended', 'held', 'drawn']);
+  });
+
+  it.each(['missing', 'invalid'] as const)('rejects a click the board answers %s, naming that step', async (answer) => {
+    page.stepAnswers.set(clickScript('#go'), answer);
+    const failure: unknown = await draftPicture(() => 'http://127.0.0.1/draft', 0, undefined, [{ picture: 'rest' }, { wait: 0 }, { click: '#go' }, { picture: 'after' }]).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(MotionStepMiss);
+    expect(failure).toMatchObject({ stepIndex: 2, reason: answer });
+    // Nothing after the failed step was pictured.
+    expect(page.takenImages).toHaveLength(1);
+  });
+
+  it('rejects a picture step whose selector finds nothing, naming the picture step and not the selector alone', async () => {
+    page.framesJson = JSON.stringify([{ src: 'http://127.0.0.1/board', x: 0, y: 0, zoom: 1, shown: 5000 }]);
+    page.selectorAnswer = null;
+    const failure: unknown = await draftPicture(() => 'http://127.0.0.1/draft', 0, { selector: '.none' }, [{ wait: 0 }, { picture: 'after' }]).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(MotionStepMiss);
+    expect(failure).not.toBeInstanceOf(PictureSelectorMiss);
+    expect(failure).toMatchObject({ stepIndex: 1, reason: 'missing' });
+  });
+
+  it('rejects a click or a wheel as left_board when the board\'s frame is gone', async () => {
+    page.boardFrameGone = true;
+    const clicked: unknown = await draftPicture(() => 'http://127.0.0.1/draft', 0, undefined, [{ click: '#go' }, { picture: 'x' }]).catch((error: unknown) => error);
+    expect(clicked).toMatchObject({ name: 'MotionStepMiss', stepIndex: 0, reason: 'left_board' });
+    const wheeled: unknown = await draftPicture(() => 'http://127.0.0.1/draft', 0, undefined, [{ picture: 'a' }, { wheel: { deltaX: 0, deltaY: 100, shiftKey: false } }, { picture: 'b' }]).catch((error: unknown) => error);
+    expect(wheeled).toMatchObject({ name: 'MotionStepMiss', stepIndex: 1, reason: 'left_board' });
+  });
+
+  it('returns the pictures in step order under their labels, and the first one as the image', async () => {
+    const drawn = await draftPicture(() => 'http://127.0.0.1/draft', 0, undefined, [{ picture: 'rest' }, { click: '#go' }, { wait: 0 }, { picture: 'opened' }, { picture: 'closed' }]);
+    expect(drawn?.frames?.map((frame) => frame.label)).toEqual(['rest', 'opened', 'closed']);
+    expect(page.takenImages).toHaveLength(3);
+    expect(drawn?.frames?.map((frame) => frame.image)).toEqual(page.takenImages);
+    expect(drawn?.image).toBe(page.takenImages[0]);
+  });
+});
+
+describe('motionStrip', () => {
+  /** A frame of the given size whose resize hands back one scaled to the width asked for. */
+  function frameOf(width: number, height: number, resizedTo: number[]): { label: string; image: never } {
+    const imageOf = (imageWidth: number, imageHeight: number): unknown => ({
+      getSize: () => ({ width: imageWidth, height: imageHeight }),
+      toBitmap: () => Buffer.alloc(imageWidth * imageHeight * 4),
+      resize: ({ width: asked }: { width: number }) => {
+        resizedTo.push(asked);
+        return imageOf(asked, Math.round(imageHeight * (asked / imageWidth)));
+      },
+    });
+    return { label: 'frame', image: imageOf(width, height) as never };
+  }
+
+  it('scales by the long side including the height, so one tall frame is fit by its height', () => {
+    const resizedTo: number[] = [];
+    const strip = motionStrip([frameOf(1312, 4000, resizedTo)]);
+    // 2000 / 4000 of 1312 wide.
+    expect(resizedTo).toEqual([656]);
+    expect(strip).not.toBeNull();
+  });
+
+  it('leaves a frame that already fits at its own size', () => {
+    const resizedTo: number[] = [];
+    expect(motionStrip([frameOf(800, 600, resizedTo)])).not.toBeNull();
+    expect(resizedTo).toEqual([]);
+  });
+
+  it('scales frames by the width they add up to when that is the long side', () => {
+    const resizedTo: number[] = [];
+    motionStrip([frameOf(1000, 500, resizedTo), frameOf(1000, 500, resizedTo), frameOf(1000, 500, resizedTo)]);
+    // 2000 / 3000 of 1000 wide each.
+    expect(resizedTo).toEqual([667, 667, 667]);
+  });
+
+  it('answers null for no frames, and for a frame whose pixels do not match its size', () => {
+    expect(motionStrip([])).toBeNull();
+    const broken = { label: 'broken', image: { getSize: () => ({ width: 10, height: 10 }), toBitmap: () => Buffer.alloc(3) } as never };
+    expect(motionStrip([broken])).toBeNull();
   });
 });
 

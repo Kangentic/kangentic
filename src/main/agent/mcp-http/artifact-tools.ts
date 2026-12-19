@@ -208,8 +208,9 @@ export function registerArtifactTools(
         width: z.number().int().optional().describe('With file: the width to draw it at, in pixels. Omit for the width canvas.json gives the file, or 1280 when it lists none.'),
         selector: z.string().max(500).optional().describe('A CSS selector on the board, like "#pricing .plan-card". The picture is cut to the first element it finds.'),
         crop: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional().describe('A box in the board\'s own pixels, its top left at 0, 0.'),
-        steps: z.array(z.record(z.string(), z.unknown())).max(MAX_STEPS).optional().describe(
-          `Run in order on the board: { "click": "<selector>" }, { "wheel": { "deltaY": 400, "selector"?: "<selector>", "deltaX"?: 0, "shiftKey"?: false } }, { "wait": ms } (up to ${MAX_STEP_WAIT_MS} each, ${MAX_TOTAL_WAIT_MS} in all) and { "picture": "<label>" } (up to ${MAX_STEP_PICTURES}). selector or crop cuts every picture. The answer shows every picture side by side.`,
+        // Each step is checked by motionStepsOf, so a wrong one is refused by its number, not by the schema.
+        steps: z.array(z.unknown()).optional().describe(
+          `Up to ${MAX_STEPS} steps run in order on the board: { "click": "<selector>" }, { "wheel": { "deltaY": 400, "selector"?: "<selector>", "deltaX"?: 0, "shiftKey"?: false } }, { "wait": ms } (up to ${MAX_STEP_WAIT_MS} each, ${MAX_TOTAL_WAIT_MS} in all) and { "picture": "<label>" } (up to ${MAX_STEP_PICTURES}). selector or crop cuts every picture. The answer shows every picture side by side.`,
         ),
         taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),

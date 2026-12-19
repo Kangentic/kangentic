@@ -282,23 +282,36 @@ async function capture(url: string, pictureFor: PictureFor, target?: PictureTarg
   return null;
 }
 
-/** The page box a picture is cut to, undefined for the whole page, or null when the cut is off the board. */
-async function pictureRect(guest: WebContents, target: PictureTarget | undefined): Promise<PictureCrop | undefined | null> {
+/** The still page's own size in CSS pixels. Nothing a step does resizes it. */
+async function pageSizeOf(guest: WebContents): Promise<{ width: number; height: number }> {
+  const pageSize: unknown = await guest.executeJavaScript('[window.innerWidth, window.innerHeight]');
+  const [width, height] = Array.isArray(pageSize) ? pageSize.map(Number) : [0, 0];
+  return { width, height };
+}
+
+/**
+ * The page box a picture is cut to, undefined for the whole page, or null when the cut is off the
+ * board. `pageSize` is read when not passed.
+ */
+async function pictureRect(guest: WebContents, target: PictureTarget | undefined, pageSize?: { width: number; height: number }): Promise<PictureCrop | undefined | null> {
   if (!target) return undefined;
   const crop = 'selector' in target ? await selectorBox(guest, target.selector) : target;
-  const pageSize: unknown = await guest.executeJavaScript('[window.innerWidth, window.innerHeight]');
-  const [pageWidth, pageHeight] = Array.isArray(pageSize) ? pageSize.map(Number) : [0, 0];
-  return cropOnPage(crop, { width: pageWidth, height: pageHeight });
+  return cropOnPage(crop, pageSize ?? await pageSizeOf(guest));
 }
+
+/** The most a picture step waits for the page to draw a frame after the step before it. */
+const FRAME_SETTLE_MAX_MS = 100;
+const FRAME_SETTLED_SCRIPT = `new Promise((drawn) => { setTimeout(() => drawn(true), ${FRAME_SETTLE_MAX_MS}); requestAnimationFrame(() => requestAnimationFrame(() => drawn(true))); })`;
 
 /**
  * Run a motion check's steps on the drawn board, in order, and picture it at each `picture` step
  * (#1508). Input goes to the board's own frame as a script's events, and a wait is real time at
  * the page's frame rate (`motion-steps.ts` says why). A selector is found again for every picture,
- * since a step may have moved what it names.
+ * since a step may have moved what it names, and one that finds nothing names its step.
  */
 async function runSteps(guest: WebContents, steps: readonly MotionStep[], target: PictureTarget | undefined): Promise<LabeledFrame[] | NotDrawn> {
   const frames: LabeledFrame[] = [];
+  const pageSize = target ? await pageSizeOf(guest) : undefined;
   for (const [index, step] of steps.entries()) {
     if ('wait' in step) {
       await new Promise((resolve) => setTimeout(resolve, step.wait));
@@ -306,8 +319,14 @@ async function runSteps(guest: WebContents, steps: readonly MotionStep[], target
     }
     if ('picture' in step) {
       // One frame drawn after the last step, so what it changed is on the page.
-      await guest.executeJavaScript('new Promise((drawn) => { setTimeout(() => drawn(true), 100); requestAnimationFrame(() => requestAnimationFrame(() => drawn(true))); })');
-      const rect = await pictureRect(guest, target);
+      await guest.executeJavaScript(FRAME_SETTLED_SCRIPT);
+      let rect: PictureCrop | undefined | null;
+      try {
+        rect = await pictureRect(guest, target, pageSize);
+      } catch (error) {
+        if (error instanceof PictureSelectorMiss) throw new MotionStepMiss(index, error.reason);
+        throw error;
+      }
       if (rect === null) return { notDrawn: 'off_board' };
       const image = await capturedPage(guest, rect);
       if (image.isEmpty()) return { notDrawn: 'empty' };
@@ -315,7 +334,7 @@ async function runSteps(guest: WebContents, steps: readonly MotionStep[], target
       continue;
     }
     const frame = await boardFrame(guest);
-    if (!frame) throw new MotionStepMiss(index, 'missing');
+    if (!frame) throw new MotionStepMiss(index, 'left_board');
     const answer: unknown = await frame.executeJavaScript('click' in step ? clickScript(step.click) : wheelScript(step.wheel));
     if (answer === 'invalid' || answer === 'missing') throw new MotionStepMiss(index, answer);
   }
@@ -339,8 +358,12 @@ function frameBitmap(image: NativeImage): FrameBitmap | null {
  */
 export function motionStrip(frames: readonly LabeledFrame[]): NativeImage | null {
   if (frames.length === 0) return null;
-  const widest = Math.max(...frames.map((frame) => frame.image.getSize().width));
-  const scale = Math.min(1, MOTION_STRIP_SIDE / (widest * frames.length));
+  const sizes = frames.map((frame) => frame.image.getSize());
+  const widest = Math.max(...sizes.map((size) => size.width));
+  const tallest = Math.max(...sizes.map((size) => size.height));
+  // The long side is the frames' widths side by side, or the tallest frame: a tall board's one
+  // frame is fit by its height.
+  const scale = Math.min(1, MOTION_STRIP_SIDE / Math.max(widest * frames.length, tallest));
   const bitmaps: FrameBitmap[] = [];
   for (const frame of frames) {
     const size = frame.image.getSize();

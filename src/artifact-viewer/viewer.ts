@@ -625,13 +625,16 @@ function reclampView(): void {
  */
 function holdHeaderInView(): void {
   // A board whose shape changed takes its tab across first, so the sizes read below are the
-  // tab's own where it now sits.
+  // tab's own where it now sits. Moving a node drops its focus, so a keyboard user's Copy or Play
+  // is focused again once the tab's visibility below is settled.
+  let movedFocus: HTMLElement | null = null;
   for (const entry of mounted) {
-    const side = boardTabSide(entry.board.width, entry.sizing.height);
-    if (side === entry.tabSide) continue;
-    entry.tabSide = side;
-    (side === 'side' ? entry.sideTab : entry.header).append(entry.actions);
-    entry.element.dataset.tab = side;
+    const tabSide = boardTabSide(entry.board.width, entry.sizing.height);
+    if (tabSide === entry.tabSide) continue;
+    entry.tabSide = tabSide;
+    if (document.activeElement instanceof HTMLElement && entry.actions.contains(document.activeElement)) movedFocus = document.activeElement;
+    (tabSide === 'side' ? entry.sideTab : entry.header).append(entry.actions);
+    entry.element.dataset.tab = tabSide;
   }
   // Every read comes before any write, so one header's new width never makes the next board's
   // tab measure lay the page out again.
@@ -660,7 +663,7 @@ function holdHeaderInView(): void {
       header.style.width = width;
       headerStyle.width = width;
     }
-    const side = onSide
+    const heldSide = onSide
       ? heldSideTab({
         view,
         viewportWidth,
@@ -672,8 +675,8 @@ function holdHeaderInView(): void {
         tabHeight: tabSizes[index].height,
       })
       : null;
-    const sideTranslate = side && side.shiftY > 0 ? `0px ${side.shiftY}px` : '';
-    const sideHidden = side === null || !side.shown;
+    const sideTranslate = heldSide && heldSide.shiftY > 0 ? `0px ${heldSide.shiftY}px` : '';
+    const sideHidden = heldSide === null || !heldSide.shown;
     const { sideTab, sideTabStyle } = entry;
     if (sideTabStyle.translate !== sideTranslate) {
       sideTab.style.translate = sideTranslate;
@@ -683,9 +686,14 @@ function holdHeaderInView(): void {
       // Hidden by visibility, not display, so the tab keeps the size the next pan measures.
       sideTab.dataset.hidden = String(sideHidden);
       sideTabStyle.hidden = sideHidden;
-      if (sideHidden && entry.actions.contains(document.activeElement)) canvas.focus({ preventScroll: true });
+      if (sideHidden && sideTab.contains(document.activeElement)) canvas.focus({ preventScroll: true });
     }
   });
+  if (movedFocus) {
+    // A tab that moved to the side but is hidden takes no focus, so the canvas does, as on a hide.
+    movedFocus.focus({ preventScroll: true });
+    if (document.activeElement !== movedFocus) canvas.focus({ preventScroll: true });
+  }
 }
 
 function homeView(): ViewState {

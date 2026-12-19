@@ -32,14 +32,21 @@ export const MAX_PICTURE_LABEL_LENGTH = 60;
 export const MAX_WHEEL_DELTA = 5_000;
 const MAX_STEP_SELECTOR_LENGTH = 500;
 
-/** Why a step could not run: its selector is not one, or finds nothing on the board. */
+/**
+ * Why a step could not run: its selector is not one, it finds nothing on the board, or the board's
+ * page was gone by then, as when an earlier click followed a link.
+ */
 export class MotionStepMiss extends Error {
-  constructor(readonly stepIndex: number, readonly reason: 'invalid' | 'missing') {
-    super(reason === 'invalid'
-      ? `Step ${stepIndex} names something that is not a CSS selector.`
-      : `Nothing on the board matches the selector in step ${stepIndex}.`);
+  constructor(readonly stepIndex: number, readonly reason: 'invalid' | 'missing' | 'left_board') {
+    super(motionStepMissMessage(stepIndex, reason));
     this.name = 'MotionStepMiss';
   }
+}
+
+function motionStepMissMessage(stepIndex: number, reason: MotionStepMiss['reason']): string {
+  if (reason === 'invalid') return `Step ${stepIndex} names something that is not a CSS selector.`;
+  if (reason === 'missing') return `Nothing on the board matches the selector in step ${stepIndex}.`;
+  return `The board's page was gone by step ${stepIndex}. A step before it may have followed a link.`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -176,7 +183,7 @@ export interface FrameBitmap {
 /** The room between two frames in a strip, and around them. */
 const STRIP_GAP = 16;
 /** The strip's background between frames: a mid gray, so a light and a dark frame both stand off it. */
-const STRIP_BACKGROUND = [0x80, 0x80, 0x80, 0xff];
+const STRIP_BACKGROUND = Buffer.from([0x80, 0x80, 0x80, 0xff]);
 
 /**
  * Every frame side by side, top-aligned, in order, on a gray ground: the one picture of a motion
@@ -186,13 +193,8 @@ const STRIP_BACKGROUND = [0x80, 0x80, 0x80, 0xff];
 export function stripBitmap(frames: readonly FrameBitmap[]): FrameBitmap {
   const width = frames.reduce((sum, frame) => sum + frame.width, 0) + STRIP_GAP * (frames.length + 1);
   const height = Math.max(0, ...frames.map((frame) => frame.height)) + STRIP_GAP * 2;
-  const bitmap = Buffer.alloc(width * height * 4);
-  for (let offset = 0; offset < bitmap.length; offset += 4) {
-    bitmap[offset] = STRIP_BACKGROUND[0];
-    bitmap[offset + 1] = STRIP_BACKGROUND[1];
-    bitmap[offset + 2] = STRIP_BACKGROUND[2];
-    bitmap[offset + 3] = STRIP_BACKGROUND[3];
-  }
+  // One native fill of the four-byte pixel, which tiles exactly: a strip is whole pixels.
+  const bitmap = Buffer.alloc(width * height * 4, STRIP_BACKGROUND);
   let left = STRIP_GAP;
   for (const frame of frames) {
     const rowBytes = frame.width * 4;

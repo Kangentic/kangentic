@@ -94,11 +94,6 @@ export function headerScale(zoom: number): number {
 const HEADER_ROW_HEIGHT = 28;
 const HEADER_MARGIN = BOARD_HEADER_HEIGHT - HEADER_ROW_HEIGHT;
 
-/** How far a board header at rest reaches above its frame's top, in board pixels: its margin and its row drawn up by the scale. */
-export function headerRestReach(zoom: number): number {
-  return HEADER_MARGIN + HEADER_ROW_HEIGHT * headerScale(zoom);
-}
-
 /**
  * The least screen room between the insets and the first board's header. The insets plus this are
  * the top of the keep-out band (#1489 C1), under which a tall board's side tab is held (#1508 B7).
