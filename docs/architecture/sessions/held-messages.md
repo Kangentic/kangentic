@@ -58,6 +58,9 @@ call it.
   coordinator's own check, so the two cannot disagree. A send with `agent: "design"` never holds:
   the task's Design agent is started for it, and a brief held for the task's next agent would reach
   the agent that must not draw.
+- **`kangentic_resume_task`** with a `message`: it holds the message through the same path first,
+  then the resume claims it with every other message held for the task
+  ([Session tools](../../integrations/mcp-server/session-tools.md#kangentic_resume_task)).
 - **A Move to column message** (`deliverMessageAfterMove`), or `kangentic_move_task`'s `message`,
   for a column where no agent runs, whose agent exits before its turn ends, whose turn has not
   ended within the hour the delivery waits, or whose session ended under a delivery that failed.
