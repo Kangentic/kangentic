@@ -173,6 +173,19 @@ describe('DiffService', () => {
       ]);
     });
 
+    it('reads a copy whose new path git quoted because it holds a tab', async () => {
+      const copiedPath = 'docs/c\td.txt';
+      // Insertions only would read as A, so only a join by the decoded path gets C.
+      mockGit.diffSummary.mockResolvedValue(makeDiffSummary([{ file: copiedPath, insertions: 2, deletions: 0 }]));
+      mockGit.diff.mockResolvedValue('C100\tdocs/a.txt\t"docs/c\\td.txt"\n');
+
+      const result = await service.getDiffFiles({ projectPath: '/project', baseBranch: 'main' });
+
+      expect(result.files).toEqual([
+        expect.objectContaining({ path: copiedPath, status: 'C' }),
+      ]);
+    });
+
     it('parses modified files with correct status and stats', async () => {
       mockGit.diffSummary.mockResolvedValue(makeDiffSummary([
         { file: 'src/index.ts', insertions: 10, deletions: 3 },

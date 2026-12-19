@@ -11,13 +11,15 @@
  * arrives in quotes is decoded here before it is stored or opened.
  */
 
-/** One whole C-quoted path: a quote, then escapes or any other character, then a quote. */
-const WHOLE_QUOTED_PATH = /^"(?:[^"\\]|\\.)*"$/;
+/** One C-quoted field: a quote, then escapes or any other character, then a quote. */
+const QUOTED_FIELD = String.raw`"(?:[^"\\]|\\.)*"`;
+/** One whole C-quoted path. */
+const WHOLE_QUOTED_PATH = new RegExp(`^${QUOTED_FIELD}$`);
 /**
  * A `--stat` rename whose names git quoted: `"old" => "new"`, or one side
  * quoted. Git drops the `{old => new}` form when either name needs quoting.
  */
-const QUOTED_STAT_RENAME = /^("(?:[^"\\]|\\.)*"|.+?) => ("(?:[^"\\]|\\.)*"|.+)$/;
+const QUOTED_STAT_RENAME = new RegExp(`^(${QUOTED_FIELD}|.+?) => (${QUOTED_FIELD}|.+)$`);
 
 const SIMPLE_ESCAPE_BYTES: Record<string, number> = {
   a: 0x07,

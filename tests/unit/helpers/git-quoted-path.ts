@@ -1,4 +1,9 @@
-/** The C quoting git uses when `core.quotePath` is on: high bytes as three octal digits. */
+/**
+ * Close to the C quoting git uses when `core.quotePath` is on: a quote and a
+ * backslash escaped, and every byte above 0x7f as three octal digits. Control
+ * characters also come out as octal here, where git writes `\t`, `\n` and the
+ * other single-letter escapes, so a test of those escapes writes git's form by hand.
+ */
 export function gitQuotedPath(filePath: string): string {
   const bytes = Buffer.from(filePath, 'utf8');
   let encoded = '';
