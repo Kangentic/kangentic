@@ -1389,6 +1389,36 @@ test.describe('Artifacts view', () => {
       await expect(notes).toHaveCount(1);
     });
 
+    await test.step('a tool hotkey, and Play, drop a waiting mark with nothing typed, as the toolbar buttons do (#1508)', async () => {
+      const draw = page.getByTestId('artifact-tool-draw');
+      const select = page.getByTestId('artifact-tool-select');
+      const pendingMarks = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.marks.filter((mark) => mark.pending).length);
+      const stroke = () => push({ type: 'stroke', board: 0, boardTitle: 'Pricing', points: [{ x: 10, y: 300 }, { x: 110, y: 340 }], boardWidth: 1280, boardHeight: 800 });
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+
+      // The hotkey for the other tool, pressed with the keyboard out of the field.
+      await stroke();
+      await expect(markField).toBeFocused();
+      await markField.blur();
+      await page.getByTestId('artifacts-view').press('2');
+      await expect(select).toHaveAttribute('aria-pressed', 'true');
+      await expect(markField).toHaveCount(0);
+      await expect.poll(pendingMarks).toBe(0);
+      await page.getByTestId('artifacts-view').press('1');
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+
+      // Play hands the page its input, so the lit tool goes off and the empty field goes with it.
+      await stroke();
+      await expect(markField).toBeFocused();
+      await push({ type: 'live', board: 0 });
+      await expect(draw).toHaveAttribute('aria-pressed', 'false');
+      await expect(markField).toHaveCount(0);
+      await expect.poll(pendingMarks).toBe(0);
+      await push({ type: 'live', board: null });
+      await draw.click();
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+    });
+
     await test.step('the zoom control: the percentage goes to 100%, and one fit at a time stays lit until a drag or a second click', async () => {
       const percent = page.getByTestId('artifact-zoom-value');
       const fitView = page.getByTestId('artifact-fit-view');

@@ -13,7 +13,8 @@ import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repo
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { handleArtifactDelete, handleArtifactKit, handleArtifactList, handleArtifactNotes, handleArtifactOpen, handleArtifactOriginal, handleArtifactPicture, handleArtifactRead, handleArtifactRename, handleArtifactSave, localArtifactsMoveRefusal, MAX_CARD_NAME_LENGTH } from '../../src/main/agent/commands/artifact-commands';
 import { closeArtifactsView } from '../../src/main/artifacts/artifacts-view-state';
-import { artifactPicture, draftPicture, PictureCaptureFailed, PictureSelectorMiss } from '../../src/main/artifacts/local/artifact-still';
+import { artifactPicture, draftPicture, motionStrip, PictureCaptureFailed, PictureSelectorMiss } from '../../src/main/artifacts/local/artifact-still';
+import { MotionStepMiss } from '../../src/main/artifacts/local/motion-steps';
 import { closeArtifactServer } from '../../src/main/artifacts/local/artifact-server';
 import { LocalArtifactRefusal, LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
 import { drawingsFsFor, hostUnavailableRefusal, localArtifactEvents } from '../../src/main/artifacts/local/local-artifact-service';
@@ -1319,6 +1320,29 @@ describe('local artifact MCP handlers', () => {
       expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2)).toEqual([1, 0, 'agent', { selector: '#plans' }, undefined]);
     });
 
+    it('hands the validated steps of a saved version to its drawing as the seventh argument', async () => {
+      vi.mocked(artifactPicture).mockClear();
+      const picture = { image: { toPNG: () => Buffer.from('png'), getSize: () => ({ width: 1280, height: 640 }) }, failedFrames: [] } as unknown as Awaited<ReturnType<typeof artifactPicture>>;
+      vi.mocked(artifactPicture).mockResolvedValueOnce(picture);
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(async (bytes: Buffer) => ({ filePath: '/work/a.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const })) };
+      const artifactId = await savedCanvas(context);
+      const steps = [{ wait: 200 }, { picture: ' rest ' }];
+      const answer = await handleArtifactPicture({ artifactId, steps }, context);
+      expect(answer.error).toBeUndefined();
+      // Validated: the label comes back trimmed.
+      expect(vi.mocked(artifactPicture).mock.calls[0]?.[6]).toEqual([{ wait: 200 }, { picture: 'rest' }]);
+    });
+
+    it('answers a motion step that missed on a saved version as a failure that names the step', async () => {
+      vi.mocked(artifactPicture).mockRejectedValueOnce(new MotionStepMiss(2, 'missing'));
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(async (bytes: Buffer) => ({ filePath: '/work/a.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const })) };
+      const artifactId = await savedCanvas(context);
+      const answer = await handleArtifactPicture({ artifactId, steps: [{ picture: 'a' }, { click: '#x' }, { picture: 'b' }] }, context);
+      expect(answer.success).toBe(false);
+      expect(answer.error).toContain('step 2');
+      expect(answer.error).toContain('kangentic_artifact_read');
+    });
+
     it('shows the picture in the answer to an agent that draws, and only names the file to the task\'s own agent', async () => {
       const base: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(async (bytes: Buffer) => ({ filePath: '/work/a.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const })) };
       const saved = await handleArtifactSave({ path: writeCanvas('shown', 'Pricing'), name: 'Shown page' }, base);
@@ -1502,6 +1526,78 @@ describe('local artifact MCP handlers', () => {
         expect(answer.success).toBe(false);
         expect(answer.error).toContain('at least one');
         expect(vi.mocked(draftPicture)).not.toHaveBeenCalled();
+      });
+
+      it('refuses a step that is not an object with exactly one key, naming the step', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+        const folder = writeCanvas('unsaved', 'Pricing');
+        const answer = await handleArtifactPicture({ path: folder, steps: ['click'] }, context);
+        expect(answer.success).toBe(false);
+        expect(answer.error).toContain('Step 0 needs exactly one of');
+        expect(vi.mocked(draftPicture)).not.toHaveBeenCalled();
+      });
+
+      it('answers a step whose selector missed with the step number and the selector hint, never a throw', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+        const folder = writeCanvas('unsaved', 'Pricing');
+        vi.mocked(draftPicture).mockRejectedValueOnce(new MotionStepMiss(2, 'missing'));
+        const answer = await handleArtifactPicture({ path: folder, steps: [{ picture: 'rest' }, { click: '#gone' }, { picture: 'after' }] }, context);
+        expect(answer.success).toBe(false);
+        expect(answer.error).toContain('step 2');
+        expect(answer.error).toContain('Read the board\'s HTML file for a selector.');
+        expect(context.savePicture).not.toHaveBeenCalled();
+      });
+
+      describe('the strip of a motion check', () => {
+        const frameImage = { toPNG: () => Buffer.from('frame'), getSize: () => ({ width: 800, height: 600 }) };
+        const drawnFrames = (): Awaited<ReturnType<typeof draftPicture>> => picture && { ...picture, frames: [{ label: 'rest', image: frameImage }, { label: 'after', image: frameImage }] } as unknown as Awaited<ReturnType<typeof draftPicture>>;
+        const stripImage = { toPNG: () => Buffer.from('strip-png'), getSize: () => ({ width: 1600, height: 600 }) } as unknown as NonNullable<ReturnType<typeof motionStrip>>;
+        const steps = [{ picture: 'rest' }, { click: '#b7' }, { picture: 'after' }];
+
+        beforeEach(() => {
+          vi.mocked(motionStrip).mockClear();
+        });
+
+        it('shows one strip of every picture to an agent that draws', async () => {
+          const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+          const folder = writeCanvas('unsaved', 'Pricing');
+          drawFrom([], drawnFrames);
+          vi.mocked(motionStrip).mockReturnValueOnce(stripImage);
+          const answer = await handleArtifactPicture({ path: folder, steps }, context);
+          expect(answer.success).toBe(true);
+          expect(answer.picture).toEqual({ base64: Buffer.from('strip-png').toString('base64'), mimeType: 'image/png' });
+          expect(answer.message).toContain('shown below side by side');
+          expect(answer.message).not.toContain('Read each with your own Read tool');
+        });
+
+        it('builds no strip for a role that gets the files alone, and says to read them', async () => {
+          const folder = writeCanvas('unsaved', 'Pricing');
+          for (const designRole of ['task_agent' as const, 'outside' as const]) {
+            const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered), designRole };
+            drawFrom([], drawnFrames);
+            vi.mocked(motionStrip).mockReturnValue(stripImage);
+            const answer = await handleArtifactPicture({ path: folder, steps }, context);
+            expect(answer.success).toBe(true);
+            expect(answer.picture).toBeUndefined();
+            expect(answer.message).toContain('Read each with your own Read tool');
+          }
+          expect(vi.mocked(motionStrip)).not.toHaveBeenCalled();
+          vi.mocked(motionStrip).mockReset();
+          vi.mocked(motionStrip).mockImplementation(() => null);
+        });
+      });
+
+      it('hands the steps to the drawing of one file of a saved version', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+        const folder = writeCanvas('draft-1', 'Pricing');
+        fs.writeFileSync(path.join(folder, 'notes.html'), '<p>notes</p>');
+        const saved = await handleArtifactSave({ path: folder, name: 'Pricing page' }, context);
+        const { artifactId } = saved.data as { artifactId: string };
+        const steps = [{ click: '#open' }, { picture: 'opened' }];
+        drawFrom([]);
+        const answer = await handleArtifactPicture({ artifactId, file: 'notes.html', steps }, context);
+        expect(answer.error).toBeUndefined();
+        expect(vi.mocked(draftPicture).mock.calls[0]?.[3]).toEqual(steps);
       });
 
       // Five boards of #1447 went to the owner with a blank where each framed a sibling file.

@@ -20,13 +20,13 @@
  * The built viewer comes from scripts/build-artifact-viewer.js into a temp
  * folder, so no `npm run build` is needed and no source path is loaded in the page.
  */
-import { test, expect, type Frame, type Page, type Route } from '@playwright/test';
+import { test, expect, type Frame, type Locator, type Page, type Route } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { MOUSE_BACK_BUTTON, type ViewerEvent, type ViewerShowResult, type ViewerViewState } from '../../src/shared/artifacts/artifact-viewer-protocol';
-import { BOARD_HEADER_HEIGHT, MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-viewer/view-math';
+import { MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-viewer/view-math';
 import { boardHeightReporter } from '../../src/artifact-viewer/board-height-reporter';
 import { convertFile } from '../../src/main/artifacts/local/file-originals';
 import { HOLD_LOOPS_SCRIPT } from '../../src/main/artifacts/local/board-frames';
@@ -741,8 +741,8 @@ test.describe('Canvas viewer page', () => {
     await expect.poll(async () => Math.abs(((await title.boundingBox())?.x ?? -1) - 24)).toBeLessThanOrEqual(2);
     await callViewer(page, 'setView', [{ x: 0, y: 0, zoom: 1 }]);
 
-    // Zoomed out, the board shrinks and Play does not, at the board's right edge. The view sits low
-    // enough that the header, drawn up by the zoom, stays clear of the keep-out band and does not stick.
+    // Zoomed out, the board shrinks and Play does not, at the board's right edge, and the header,
+    // drawn up by the zoom, still ends at the frame's top at the frame's width.
     const atFull = await play.boundingBox();
     await callViewer(page, 'setView', [{ x: 0, y: 40, zoom: 0.5 }]);
     await expect.poll(async () => Math.abs(((await play.boundingBox())?.height ?? 0) - (atFull?.height ?? 0))).toBeLessThan(2);
@@ -863,6 +863,100 @@ test.describe('Canvas viewer page', () => {
       expect(await page.evaluate(clickScript('[['))).toBe('invalid');
       expect(await page.evaluate(wheelScript({ selector: '#nothing', deltaX: 0, deltaY: 10, shiftKey: false }))).toBe('missing');
     });
+  });
+
+  test('a motion check\'s wheel turns sideways with shift or deltaX, scrolls the box under the center with no selector, and names a bad selector (#1508)', async ({ page }) => {
+    await page.setContent(`<!doctype html><html><body style="margin:0;overflow:hidden">
+      <div id="center" style="position:fixed;inset:0;overflow:auto"><div style="width:4000px;height:4000px">page</div></div>
+    </body></html>`);
+    const scrollOf = () => page.locator('#center').evaluate((box) => ({ left: box.scrollLeft, top: box.scrollTop }));
+
+    await test.step('shift with only deltaY scrolls a horizontal box sideways', async () => {
+      expect(await page.evaluate(wheelScript({ selector: '#center > div', deltaX: 0, deltaY: 250, shiftKey: true }))).toBe('ok');
+      await expect.poll(scrollOf).toEqual({ left: 250, top: 0 });
+    });
+
+    await test.step('an explicit deltaX scrolls a horizontal box', async () => {
+      expect(await page.evaluate(wheelScript({ selector: '#center > div', deltaX: 100, deltaY: 0, shiftKey: false }))).toBe('ok');
+      await expect.poll(scrollOf).toEqual({ left: 350, top: 0 });
+    });
+
+    await test.step('with no selector, the box under the page\'s center scrolls', async () => {
+      expect(await page.evaluate(wheelScript({ deltaX: 0, deltaY: 200, shiftKey: false }))).toBe('ok');
+      await expect.poll(scrollOf).toEqual({ left: 350, top: 200 });
+    });
+
+    await test.step('a selector that is not one says invalid', async () => {
+      expect(await page.evaluate(wheelScript({ selector: '[[', deltaX: 0, deltaY: 10, shiftKey: false }))).toBe('invalid');
+    });
+  });
+
+  test('a board that grows tall and shrinks again moves its tab to the side and back, and rescues focus when the side tab hides (#1508 B7)', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await serveViewer(page);
+    await gotoViewer(page, `?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 1, kind: 'canvas', insets: { top: 38, bottom: 52 } })).ok).toBe(true);
+    const board = page.locator('section.board').first();
+    const header = board.locator('.board-header');
+    const sideTab = board.locator('.board-side-tab');
+    const playInTab = (tab: Locator) => tab.locator('.board-action:not(.board-copy)');
+    const focusedInside = (selector: string) => page.evaluate((scope) => document.activeElement?.closest(scope) !== null && document.activeElement?.closest(scope) !== undefined, selector);
+
+    await expect(board).toHaveAttribute('data-tab', 'top');
+    // A view that reaches right of the board, so the side tab shows once the tab moves there.
+    await callViewer(page, 'setView', [{ x: 40, y: 38, zoom: 1 }]);
+
+    await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 4000 });
+
+    await test.step('tall: the tab is on the side, shown', async () => {
+      await expect(board).toHaveAttribute('data-tab', 'side');
+      await expect(sideTab).toHaveAttribute('data-hidden', 'false');
+      await expect(sideTab.locator('.board-actions')).toHaveCount(1);
+      await expect(header.locator('.board-actions')).toHaveCount(0);
+    });
+
+    await test.step('hidden by zooming in, focus leaves the side tab for the canvas', async () => {
+      await playInTab(sideTab).focus();
+      await expect.poll(() => focusedInside('.board-side-tab')).toBe(true);
+      await callViewer(page, 'setView', [{ x: -100, y: 0, zoom: 2.5 }]);
+      await expect(sideTab).toHaveAttribute('data-hidden', 'true');
+      await expect.poll(() => focusedInside('.board-side-tab')).toBe(false);
+      await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? '')).toBe('canvas');
+    });
+
+    await test.step('shrunk wider than tall again, the tab is back in the header', async () => {
+      await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 300, kngOwnChange: true });
+      await expect(board).toHaveAttribute('data-tab', 'top');
+      await expect(header.locator('.board-actions')).toHaveCount(1);
+      await expect(sideTab.locator('.board-actions')).toHaveCount(0);
+    });
+  });
+
+  // Moving a node drops its focus. holdHeaderInView focuses the moved button again only after the
+  // side tab's visibility is settled, and its hide rescue looks only inside the side tab, so a
+  // tab that just moved back to the header keeps its focus.
+  test('a focused Copy or Play keeps its focus when the tab moves between the header and the side (#1508 B7)', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await serveViewer(page);
+    await gotoViewer(page, `?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 1, kind: 'canvas', insets: { top: 38, bottom: 52 } })).ok).toBe(true);
+    const board = page.locator('section.board').first();
+    const activeIsPlayWithin = (scope: string) => page.evaluate((selector) => {
+      const active = document.activeElement;
+      return active !== null && active.classList.contains('board-action') && active.closest(selector) !== null;
+    }, scope);
+
+    await callViewer(page, 'setView', [{ x: 40, y: 38, zoom: 1 }]);
+    await board.locator('.board-header .board-action:not(.board-copy)').focus();
+    await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 4000 });
+    await expect(board).toHaveAttribute('data-tab', 'side');
+    await expect.poll(() => activeIsPlayWithin('.board-side-tab')).toBe(true);
+
+    await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 300, kngOwnChange: true });
+    await expect(board).toHaveAttribute('data-tab', 'top');
+    await expect.poll(() => activeIsPlayWithin('.board-header')).toBe(true);
   });
 
   test('a board wider than it is tall but taller than the view keeps its top tab, and lets it scroll away (#1508 B7)', async ({ page }) => {

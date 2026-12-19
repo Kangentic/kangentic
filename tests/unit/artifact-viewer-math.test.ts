@@ -25,7 +25,6 @@ import {
   clampPan,
   fitView,
   fitWidth,
-  headerRestReach,
   headerScale,
   heldHeader,
   heldSideTab,
@@ -352,16 +351,6 @@ describe('holding a board header in view', () => {
   const tabWidth = 120;
   const origin = { left: 48, top: 98 };
 
-  it('reaches 36 above the frame at 100% and does not shrink when zoomed in', () => {
-    expect(headerRestReach(1)).toBe(36);
-    expect(headerRestReach(2)).toBe(36);
-  });
-
-  it('draws the header up with the zoom, and stops at three times', () => {
-    expect(headerRestReach(0.5)).toBe(8 + 28 * 2);
-    expect(headerRestReach(0.25)).toBe(8 + 28 * 3);
-  });
-
   it('never shifts left of the board, and ends 12px in from the right of the view', () => {
     const held = heldHeader({
       view: { x: 0, y: 0, zoom: 1 }, viewportWidth: 800,
@@ -452,6 +441,11 @@ describe('holding a side tab in view (#1508 B7)', () => {
     expect(fitted.shown).toBe(true);
     const exact = heldSideTab({ ...base, viewportWidth: 48 + 600 + 58, view: { x: 0, y: 0, zoom: 1 } });
     expect(exact.shown).toBe(true);
+    // The tab's right edge is at 706. Half a screen pixel of slop forgives a rounding, no more.
+    const fortyHundredthsOver = heldSideTab({ ...base, viewportWidth: 706 - 0.4, view: { x: 0, y: 0, zoom: 1 } });
+    expect(fortyHundredthsOver.shown).toBe(true);
+    const sixtyHundredthsOver = heldSideTab({ ...base, viewportWidth: 706 - 0.6, view: { x: 0, y: 0, zoom: 1 } });
+    expect(sixtyHundredthsOver.shown).toBe(false);
     // Zoomed in, the board's right edge reaches past where the tab would end.
     const zoomedIn = heldSideTab({ ...base, viewportWidth: 48 + 600 + 64, view: { x: 0, y: 0, zoom: 1.15 } });
     expect(zoomedIn.shown).toBe(false);

@@ -516,8 +516,9 @@ its file, and shows one strip of all the pictures side by side, built from frame
 by its number before anything is drawn, and a selector that finds nothing names its step.
 
 The limits keep one call to a few seconds of the queue a card's picture waits in: 24 steps, a wait
-of up to 3000 ms, 8000 ms of waits in all, and 6 pictures. Time is real time at the still page's 60
-fps. CDP's virtual time (`Emulation.setVirtualTimePolicy`) was the alternative: it would make the
+of up to 3000 ms, 8000 ms of waits in all, and 6 pictures. A picture's label is up to 60
+characters, and a wheel turn up to 5000 px either way. Time is real time at the still page's own
+frame rate. CDP's virtual time (`Emulation.setVirtualTimePolicy`) was the alternative: it would make the
 same frame repeat exactly, but CDP marks it experimental, it needs a debugger attached to every
 hidden page, and a prototype the owner plays runs in real time anyway, so a picture of it at real
 time is what the owner sees. Input dispatched by a script was chosen over CDP's

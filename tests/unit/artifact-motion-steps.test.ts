@@ -5,6 +5,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_PICTURE_LABEL_LENGTH,
+  MAX_STEPS,
+  MAX_WHEEL_DELTA,
+  MotionStepMiss,
   MAX_STEP_PICTURES,
   MAX_STEP_WAIT_MS,
   MAX_TOTAL_WAIT_MS,
@@ -68,6 +72,113 @@ describe('motionStepsOf', () => {
     expect(errorOf([])).toContain('list of steps');
     expect(errorOf({ picture: 'a' })).toContain('list of steps');
   });
+
+  it('holds the step count at MAX_STEPS: 24 pass, 25 are refused', () => {
+    const waits = (count: number) => Array.from({ length: count }, () => ({ wait: 1 }));
+    expect(motionStepsOf([...waits(MAX_STEPS - 1), { picture: 'a' }])).toHaveProperty('steps');
+    expect(errorOf([...waits(MAX_STEPS), { picture: 'a' }])).toContain(`at most ${MAX_STEPS} steps`);
+  });
+
+  it.each([
+    ['a string', 'click'],
+    ['a number', 7],
+    ['an array', [{ wait: 1 }]],
+    ['null', null],
+  ])('refuses a step that is %s', (_label, entry) => {
+    expect(errorOf([{ picture: 'a' }, entry])).toContain('Step 1 needs exactly one of');
+  });
+
+  it.each([
+    ['empty', ''],
+    ['blank', '   '],
+    ['over the limit', 'x'.repeat(MAX_PICTURE_LABEL_LENGTH + 1)],
+    ['a number', 5],
+    ['null', null],
+  ])('refuses a picture label that is %s', (_label, label) => {
+    expect(errorOf([{ picture: label }])).toContain('Step 0: picture');
+  });
+
+  it('accepts a picture label of exactly the limit, and trims it', () => {
+    const label = 'x'.repeat(MAX_PICTURE_LABEL_LENGTH);
+    expect(motionStepsOf([{ picture: label }])).toEqual({ steps: [{ picture: label }] });
+    // The limit counts the raw text, before trimming.
+    expect(motionStepsOf([{ picture: `  ${'x'.repeat(10)}  ` }])).toEqual({ steps: [{ picture: 'x'.repeat(10) }] });
+  });
+
+  it.each([
+    ['negative', -1],
+    ['fractional', 0.5],
+    ['a string', '100'],
+  ])('refuses a wait that is %s', (_label, wait) => {
+    expect(errorOf([{ wait }, { picture: 'a' }])).toContain('Step 0: wait');
+  });
+
+  it('holds the total wait at MAX_TOTAL_WAIT_MS exactly', () => {
+    expect(MAX_TOTAL_WAIT_MS).toBe(8_000);
+    expect(motionStepsOf([{ wait: 3000 }, { wait: 3000 }, { wait: 2000 }, { picture: 'a' }])).toHaveProperty('steps');
+    expect(errorOf([{ wait: 3000 }, { wait: 3000 }, { wait: 2001 }, { picture: 'a' }])).toContain(`more than ${MAX_TOTAL_WAIT_MS} ms`);
+  });
+
+  it('holds a wheel to MAX_WHEEL_DELTA either way', () => {
+    expect(motionStepsOf([{ wheel: { deltaY: MAX_WHEEL_DELTA } }, { picture: 'a' }])).toHaveProperty('steps');
+    expect(motionStepsOf([{ wheel: { deltaY: -MAX_WHEEL_DELTA } }, { picture: 'a' }])).toHaveProperty('steps');
+    expect(errorOf([{ wheel: { deltaY: MAX_WHEEL_DELTA + 1 } }, { picture: 'a' }])).toContain('Step 0: wheel');
+    expect(errorOf([{ wheel: { deltaX: -MAX_WHEEL_DELTA - 1 } }, { picture: 'a' }])).toContain('Step 0: wheel');
+  });
+
+  it('takes a wheel with deltaX alone, and counts a null delta as 0', () => {
+    expect(motionStepsOf([{ wheel: { deltaX: 40 } }, { picture: 'a' }])).toEqual({
+      steps: [{ wheel: { deltaX: 40, deltaY: 0, shiftKey: false } }, { picture: 'a' }],
+    });
+    expect(motionStepsOf([{ wheel: { deltaX: null, deltaY: 100 } }, { picture: 'a' }])).toEqual({
+      steps: [{ wheel: { deltaX: 0, deltaY: 100, shiftKey: false } }, { picture: 'a' }],
+    });
+    expect(errorOf([{ wheel: { deltaX: null, deltaY: null } }, { picture: 'a' }])).toContain('Step 0: wheel');
+  });
+
+  it('carries shiftKey only when it is exactly true', () => {
+    const shiftOf = (shiftKey: unknown) => {
+      const result = motionStepsOf([{ wheel: { deltaY: 10, shiftKey } }, { picture: 'a' }]);
+      if (!('steps' in result) || !result.steps) throw new Error('expected steps');
+      const [first] = result.steps;
+      return 'wheel' in first ? first.wheel.shiftKey : null;
+    };
+    expect(shiftOf(true)).toBe(true);
+    expect(shiftOf(false)).toBe(false);
+    expect(shiftOf('true')).toBe(false);
+    expect(shiftOf(1)).toBe(false);
+  });
+
+  it('refuses a wheel selector that is present but not a selector, and drops a null one', () => {
+    expect(errorOf([{ wheel: { selector: '', deltaY: 10 } }, { picture: 'a' }])).toContain("wheel's selector");
+    expect(errorOf([{ wheel: { selector: 5, deltaY: 10 } }, { picture: 'a' }])).toContain("wheel's selector");
+    const result = motionStepsOf([{ wheel: { selector: null, deltaY: 10 } }, { picture: 'a' }]);
+    if (!('steps' in result) || !result.steps) throw new Error('expected steps');
+    const [first] = result.steps;
+    expect(first).toEqual({ wheel: { deltaX: 0, deltaY: 10, shiftKey: false } });
+    expect(first).not.toHaveProperty('wheel.selector');
+  });
+
+  it('refuses a click selector over 500 characters, and trims one at the limit', () => {
+    expect(errorOf([{ click: 'a'.repeat(501) }, { picture: 'a' }])).toContain('Step 0: click');
+    const atLimit = 'a'.repeat(500);
+    expect(motionStepsOf([{ click: atLimit }, { picture: 'a' }])).toEqual({ steps: [{ click: atLimit }, { picture: 'a' }] });
+    expect(motionStepsOf([{ click: '  .b  ' }, { picture: 'a' }])).toEqual({ steps: [{ click: '.b' }, { picture: 'a' }] });
+  });
+});
+
+describe('MotionStepMiss', () => {
+  it.each([
+    ['invalid', 'Step 3 names something that is not a CSS selector.'],
+    ['missing', 'Nothing on the board matches the selector in step 3.'],
+    ['left_board', "The board's page was gone by step 3. A step before it may have followed a link."],
+  ] as const)('says %s and names the step', (reason, message) => {
+    const miss = new MotionStepMiss(3, reason);
+    expect(miss.message).toBe(message);
+    expect(miss.stepIndex).toBe(3);
+    expect(miss.reason).toBe(reason);
+    expect(miss).toBeInstanceOf(Error);
+  });
 });
 
 /** A frame of one color, BGRA. */
@@ -97,5 +208,9 @@ describe('stripBitmap', () => {
     // Under the shorter frame, and between the two, is the ground.
     expect(pixel(strip, 16 + 10 + 16, 16 + 5)).toEqual([0x80, 0x80, 0x80, 0xff]);
     expect(pixel(strip, 16 + 10 + 4, 16)).toEqual([0x80, 0x80, 0x80, 0xff]);
+    // The first and last pixels of the strip are ground too: the fill covers every byte.
+    expect(pixel(strip, 0, 0)).toEqual([0x80, 0x80, 0x80, 0xff]);
+    expect(pixel(strip, strip.width - 1, strip.height - 1)).toEqual([0x80, 0x80, 0x80, 0xff]);
+    expect(strip.bitmap.length).toBe(strip.width * strip.height * 4);
   });
 });
