@@ -3797,7 +3797,8 @@ test('view=browser sends its recorded note: the payload reaches the agent, it go
     (window as { __demoChoreographyRate?: number }).__demoChoreographyRate = rate;
     const phase = (): string => document.documentElement.getAttribute('data-demo-cut') ?? 'none';
     const bytes: Array<{ phase: string; bytes: string }> = [];
-    const marks: Array<{ phase: string; mark: string }> = [];
+    // Each flip keeps how many chunks the terminal had been given when it landed.
+    const marks: Array<{ phase: string; mark: string; received: number }> = [];
     Object.assign(window, { __sendBytes: bytes, __sendMarks: marks });
     // The mock adds its listeners to this list rather than replacing it (mock-electron-api.js).
     (window as unknown as { __mockDataListeners: Array<(id: string, data: string) => void> }).__mockDataListeners = [
@@ -3806,7 +3807,7 @@ test('view=browser sends its recorded note: the payload reaches the agent, it go
     new MutationObserver((records) => {
       for (const record of records) {
         const target = record.target as Element;
-        if (target.closest('button[aria-label="Pause session"]')) marks.push({ phase: phase(), mark: target.getAttribute('data-mark') ?? '' });
+        if (target.closest('button[aria-label="Pause session"]')) marks.push({ phase: phase(), mark: target.getAttribute('data-mark') ?? '', received: bytes.length });
       }
     }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-mark'] });
   }, { rate: CHOREOGRAPHY_TEST_RATE, sessionId: SESSION_MIDDLEWARE });
@@ -3814,11 +3815,15 @@ test('view=browser sends its recorded note: the payload reaches the agent, it go
   await expect(page.locator('html')).toHaveAttribute('data-demo-cycles', '1', { timeout: 60_000 });
   const { bytes, marks } = await page.evaluate(() => ({
     bytes: (window as unknown as { __sendBytes: Array<{ phase: string; bytes: string }> }).__sendBytes,
-    marks: (window as unknown as { __sendMarks: Array<{ phase: string; mark: string }> }).__sendMarks,
+    marks: (window as unknown as { __sendMarks: Array<{ phase: string; mark: string; received: number }> }).__sendMarks,
   }));
   const sent = withoutEscapes(bytes.filter((entry) => entry.phase === 'none').map((entry) => entry.bytes).join(''));
   expect(sent, 'the payload the pane sent, echoed in the agent\'s terminal').toContain('<browser_context>');
   expect(sent, 'the screenshot the payload names').toMatch(/captures[\\/]capture-\d+\.png/);
+  // The cut waits on the card turning to working, so the echo has to be in the terminal by then.
+  // Turned on a clock of its own, the card led the echo, and a loaded runner cut it off unpainted.
+  const atWorking = bytes.slice(0, marks[0]?.received ?? 0).map((entry) => entry.bytes).join('');
+  expect(withoutEscapes(atWorking), 'the payload is in the terminal before the card says the agent took it').toContain('<browser_context>');
   // The first cycle's two flips; the next cycle may already be typing.
   expect(marks.slice(0, 2).map((entry) => `${entry.mark} during ${entry.phase}`), 'working once the agent takes the Enter, needs-you again only under the veil').toEqual([
     'control-pause-working during none',
