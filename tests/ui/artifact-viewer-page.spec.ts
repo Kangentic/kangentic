@@ -2045,7 +2045,7 @@ test.describe('Canvas viewer page', () => {
 
     await test.step('the view\'s own toggle is passed on once per press, view only or not (#1489)', async () => {
       await callViewer(page, 'setToolKeys', [{ combos: {}, toggleView: 'Mod+Shift+O', isMac: false }]);
-      await takeEvents(page);
+      // No drain here: `next` waits when nothing is queued, and the poll above already took everything.
       await page.keyboard.down('Control');
       await page.keyboard.down('Shift');
       await page.keyboard.down('o');
@@ -2054,7 +2054,12 @@ test.describe('Canvas viewer page', () => {
       await page.keyboard.up('Shift');
       await page.keyboard.up('Control');
       await page.keyboard.press('ArrowLeft');
-      await expect.poll(async () => (await takeEvents(page)).map((event) => event.type).filter((type) => type === 'toggleView' || type === 'viewKey')).toEqual(['toggleView', 'viewKey']);
+      // The arrow key's event arrives after the toggle's, so reading it proves the held key sent one toggle.
+      const seen: string[] = [];
+      await expect.poll(async () => {
+        seen.push(...(await takeEvents(page)).map((event) => event.type).filter((type) => type === 'toggleView' || type === 'viewKey'));
+        return seen;
+      }).toEqual(['toggleView', 'viewKey']);
     });
   });
 
