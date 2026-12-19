@@ -97,12 +97,14 @@ body {
 }
 
 .board-header {
-  /* Over the frame's edge (z-index 3), since the Copy and Play tab slides down over the page on a
-     board panned past its top. Nothing else in the header reaches the frame. */
+  /* Over the frame's edge (z-index 3): the title, its chips and the Copy and Play tab sit on that
+     edge, and on a board panned past its top the whole header sticks over the page (#1505 B7).
+     viewer.ts holds it in view (`holdHeaderInView`). */
   position: relative;
   z-index: 4;
+  box-sizing: border-box;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
   height: 28px;
   margin-bottom: 8px;
@@ -121,6 +123,9 @@ body {
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
+  /* On the frame's edge, level with the tab, whose bottom meets the frame across the margin. */
+  margin-bottom: calc(-8px / var(--header-scale, 1));
+  line-height: 20px;
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
@@ -132,6 +137,7 @@ body {
    small and dashed, so it reads as a label of the title and not as a button like Copy and Play. */
 .board-fidelity {
   flex: none;
+  margin-bottom: calc(-6px / var(--header-scale, 1));
   padding: 1px 6px;
   border: 1px dashed var(--viewer-border);
   border-radius: 4px;
@@ -145,6 +151,7 @@ body {
    like the Wireframe chip, never a button. */
 .board-status {
   flex: none;
+  margin-bottom: calc(-6px / var(--header-scale, 1));
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -188,7 +195,7 @@ body {
 /* Copy and Play as one tab on the frame's top right edge (#1489 B1): the canvas's own color and
    muted words, so it reads as part of the board and not as a control floating over the drawing.
    Its bottom meets the frame's top across the header's margin, which is in board pixels, so the
-   offset is divided by the header's scale. viewer.ts keeps it on screen (`pinActionsInView`). */
+   offset is divided by the header's scale. It moves only with its header (#1505 B7). */
 .board-actions {
   position: absolute;
   right: 0;
@@ -202,8 +209,27 @@ body {
   overflow: hidden;
 }
 
-/* Pinned below the band it sits over the page, so it takes a bottom edge of its own there. */
-.board-actions[data-pinned='true'] {
+/* Stuck under the band over a tall board's page, the header is one strip of the canvas's color with
+   a line under it, its words centered, and the tab inside it with an edge all round (#1505 B7). Its
+   height plus no margin is the header's 36px, so sticking moves nothing below it. */
+.board-header[data-stuck='true'] {
+  height: 36px;
+  margin-bottom: 0;
+  padding-left: 12px;
+  align-items: center;
+  background: var(--viewer-background);
+  box-shadow: 0 1px 0 var(--viewer-border);
+}
+
+.board-header[data-stuck='true'] > .board-title,
+.board-header[data-stuck='true'] > .board-status,
+.board-header[data-stuck='true'] > .board-fidelity {
+  margin-bottom: 0;
+}
+
+.board-header[data-stuck='true'] > .board-actions {
+  right: 8px;
+  bottom: 8px;
   border-bottom: 1px solid var(--viewer-border);
   border-radius: 5px;
 }

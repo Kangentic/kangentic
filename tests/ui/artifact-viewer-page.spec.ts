@@ -690,7 +690,7 @@ test.describe('Canvas viewer page', () => {
     }
   });
 
-  test('a board wider than the view keeps its Play on screen, and Play makes it live', async ({ page }) => {
+  test('a board wider than the view holds its header in view, title at the left and Play at the right, and Play makes it live (#1505)', async ({ page }) => {
     test.setTimeout(30_000);
     await page.setViewportSize({ width: 800, height: 600 });
     // A link's Original: one board as wide as the page it copied.
@@ -709,15 +709,32 @@ test.describe('Canvas viewer page', () => {
       return box.x >= 0 && box.x + box.width <= 800;
     };
     await expect.poll(inView).toBe(true);
+    const title = page.locator('.board-title');
+    const headerBox = async () => {
+      const box = await page.locator('.board-header').boundingBox();
+      if (!box) throw new Error('the header has no box');
+      return box;
+    };
 
-    // Panned left by most of the board, Play stays on the board, inside the view.
+    // At rest the board's right edge is past the view, so the header ends 12px inside it, Play last.
+    await callViewer(page, 'setView', [{ x: 0, y: 0, zoom: 1 }]);
+    await expect.poll(async () => {
+      const box = await headerBox();
+      return Math.abs(box.x + box.width - (800 - 12));
+    }).toBeLessThanOrEqual(2);
+
+    // Panned left by most of the board, the strip moves as one: the title 24px in from the view's
+    // left, and Play still on the board, inside the view.
     await callViewer(page, 'setView', [{ x: -900, y: 0, zoom: 1 }]);
+    await expect.poll(async () => Math.abs(((await title.boundingBox())?.x ?? -1) - 24)).toBeLessThanOrEqual(2);
     await expect.poll(inView).toBe(true);
     await callViewer(page, 'setView', [{ x: 0, y: 0, zoom: 1 }]);
 
-    // Zoomed out, the board shrinks and Play does not, at the board's right edge.
+    // Zoomed out, the board shrinks and Play does not, at the board's right edge. The view sits low
+    // enough that the header, drawn up by the zoom, stays clear of the keep-out band and does not stick.
     const atFull = await play.boundingBox();
-    await callViewer(page, 'setView', [{ x: 0, y: 0, zoom: 0.5 }]);
+    await callViewer(page, 'setView', [{ x: 0, y: 40, zoom: 0.5 }]);
+    await expect(page.locator('.board-header')).toHaveAttribute('data-stuck', 'false');
     await expect.poll(async () => Math.abs(((await play.boundingBox())?.height ?? 0) - (atFull?.height ?? 0))).toBeLessThan(2);
     await expect.poll(inView).toBe(true);
     const header = await page.locator('.board-header').boundingBox();
@@ -730,7 +747,7 @@ test.describe('Canvas viewer page', () => {
     await expect.poll(() => takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
   });
 
-  test('Copy and Play are a tab on the frame\'s top right edge that stays under the keep-out band on a tall board (#1489)', async ({ page }) => {
+  test('a tall board\'s header sits on the frame\'s edge, and sticks under the keep-out band as one strip when panned down (#1505)', async ({ page }) => {
     test.setTimeout(30_000);
     await page.setViewportSize({ width: 1000, height: 700 });
     await serveViewer(page);
@@ -739,29 +756,38 @@ test.describe('Canvas viewer page', () => {
     expect((await showVersion(page, { version: 1, kind: 'canvas', insets })).ok).toBe(true);
     await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 4000 });
     const board = page.locator('section.board').first();
-    const tab = board.locator('.board-actions');
+    const header = board.locator('.board-header');
+    const tab = header.locator('.board-actions');
     const boxes = async () => {
+      const headerBox = await header.boundingBox();
       const tabBox = await tab.boundingBox();
+      const titleBox = await header.locator('.board-title').boundingBox();
       const frameBox = await board.locator('.board-frame').boundingBox();
-      if (!tabBox || !frameBox) throw new Error('the board has no box');
-      return { tab: tabBox, frame: frameBox };
+      if (!headerBox || !tabBox || !titleBox || !frameBox) throw new Error('the board has no box');
+      return { header: headerBox, tab: tabBox, title: titleBox, frame: frameBox };
     };
 
-    await test.step('at rest it sits on the frame: its bottom on the frame\'s top, its right on the frame\'s right', async () => {
+    await test.step('at rest the title and the tab sit level on the frame\'s top edge, the tab at its right', async () => {
       await callViewer(page, 'setView', [{ x: 40, y: 38, zoom: 1 }]);
       await expect.poll(async () => {
-        const { tab: tabBox, frame } = await boxes();
-        return Math.abs(tabBox.y + tabBox.height - frame.y) <= 2 && Math.abs(tabBox.x + tabBox.width - (frame.x + frame.width)) <= 2;
+        const { tab: tabBox, title, frame } = await boxes();
+        return Math.abs(tabBox.y + tabBox.height - frame.y) <= 2
+          && Math.abs(title.y + title.height - frame.y) <= 2
+          && Math.abs(tabBox.x + tabBox.width - (frame.x + frame.width)) <= 2;
       }).toBe(true);
-      await expect(tab).toHaveAttribute('data-pinned', 'false');
+      await expect(header).toHaveAttribute('data-stuck', 'false');
     });
 
-    await test.step('panned down the board, it stays at the band, 62px down, inside the frame', async () => {
+    await test.step('panned down the board, the header sticks at the band, 62px down, with the tab inside the strip', async () => {
       await callViewer(page, 'setView', [{ x: 40, y: -1500, zoom: 1 }]);
-      await expect(tab).toHaveAttribute('data-pinned', 'true');
-      const { tab: tabBox, frame } = await boxes();
-      expect(Math.abs(tabBox.y - (insets.top + 24))).toBeLessThanOrEqual(2);
-      expect(tabBox.y).toBeGreaterThan(frame.y);
+      await expect(header).toHaveAttribute('data-stuck', 'true');
+      const { header: headerBox, tab: tabBox, title, frame } = await boxes();
+      expect(Math.abs(headerBox.y - (insets.top + 24))).toBeLessThanOrEqual(2);
+      expect(headerBox.y).toBeGreaterThan(frame.y);
+      for (const inner of [tabBox, title]) {
+        expect(inner.y).toBeGreaterThanOrEqual(headerBox.y - 1);
+        expect(inner.y + inner.height).toBeLessThanOrEqual(headerBox.y + headerBox.height + 1);
+      }
       // Still pressable where it sits.
       await tab.locator('.board-action:not(.board-copy)').click();
       await expect.poll(() => takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
@@ -769,8 +795,8 @@ test.describe('Canvas viewer page', () => {
 
     await test.step('past the frame\'s bottom it stops with the frame', async () => {
       await callViewer(page, 'setView', [{ x: 40, y: -3990, zoom: 1 }]);
-      const { tab: tabBox, frame } = await boxes();
-      expect(tabBox.y + tabBox.height).toBeLessThanOrEqual(frame.y + frame.height + 2);
+      const { header: headerBox, frame } = await boxes();
+      expect(headerBox.y + headerBox.height).toBeLessThanOrEqual(frame.y + frame.height + 2);
     });
   });
 

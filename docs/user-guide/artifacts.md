@@ -109,7 +109,8 @@ A canvas is a column of boards that share one left edge.
 
 On a Mac, use Cmd for Ctrl. Fit width and Fit view stay on as the window changes size, until you pan or zoom. The overview
 pans and zooms the same way. A fitted canvas keeps clear of the controls at the top and bottom, and on
-a board taller than the view, the Copy and Play tab stays at the top of the part you can see.
+a board taller than the view, its title, Copy and Play stay at the top of the part you can see. On a board
+wider than the view, they stay inside it.
 Hovering Play, or tabbing to it, shows what it does: Click and type in this board. A board keeps its
 own motion, a spinner or a pulse, before and after Play.
 

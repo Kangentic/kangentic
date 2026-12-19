@@ -65,6 +65,7 @@ import {
   columnWidth,
   fitView,
   fitWidth,
+  headerRestReach,
   headerScale,
   insetsAtZoom,
   initialView,
@@ -91,7 +92,9 @@ interface MountedBoard {
   /** The board's marks: over every board, never cut at their own board's edge, taking no pointer. */
   marks: HTMLElement;
   action: HTMLButtonElement;
-  /** Copy and Play, kept on screen together. */
+  /** The board's title row, held in view as one strip with Copy and Play at its right (#1505 B7). */
+  header: HTMLElement;
+  /** Copy and Play, the tab at the header's right. */
   actions: HTMLElement;
   sizing: BoardSizing;
 }
@@ -104,7 +107,7 @@ const canvas = document.getElementById('canvas') as HTMLDivElement;
 const layer = document.getElementById('layer') as HTMLDivElement;
 const documentFrame = document.getElementById('document') as HTMLIFrameElement;
 
-// A narrower view (Split, a smaller window) moves the right edge Play is pinned to.
+// A narrower view (Split, a smaller window) moves the right edge a held header ends at.
 new ResizeObserver(() => {
   // A picture's page is widened to its board's own width for a copy.
   if (stillMode) {
@@ -112,7 +115,7 @@ new ResizeObserver(() => {
     return;
   }
   reclampView();
-  pinActionsInView();
+  holdHeaderInView();
   announceView();
 }).observe(canvas);
 
@@ -392,7 +395,7 @@ function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'placed' = 
   canvas.style.backgroundPosition = `${view.x - dotsFrom.x}px ${view.y - dotsFrom.y}px`;
   layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
   layer.style.setProperty('--header-scale', String(headerScale(view.zoom)));
-  pinActionsInView();
+  holdHeaderInView();
   emitView();
 }
 
@@ -595,36 +598,54 @@ function reclampView(): void {
   if (!sameView(clamped, view)) applyView(clamped, 'placed');
 }
 
-/** Room kept between a pinned Play and the canvas's right edge, in screen pixels. */
-const ACTION_EDGE_MARGIN = 12;
+/** Screen room between a held header's left end and the canvas's left edge (#1505 B7). */
+const HEADER_LEFT_ROOM = 24;
+/** Screen room between a held header's right end, where Play sits, and the canvas's right edge. */
+const HEADER_RIGHT_ROOM = 12;
+/** The least of a cut-short title a held header keeps beside the tab, in header pixels. */
+const HEADER_TITLE_ROOM = 96;
+
+function clamp(value: number, least: number, most: number): number {
+  return Math.min(Math.max(value, least), Math.max(least, most));
+}
 
 /**
- * Keep each board's Copy and Play tab on screen. It sits at the board's top right
- * edge, and a board wider than the view opens at 100% with that edge past the
- * canvas (a link's page is 1280 wide), so the tab slides left to the view's right
- * edge, never past the board's own left. On a board taller than the view, panned
- * down, it slides down with the view and stops under the keep-out band (#1489 C1),
- * so Play is never a pan back to the top away. It stops at the frame's bottom.
+ * Hold each board's header in view as one strip, Copy and Play at its right (#1505 B7). A board
+ * wider than the view opens at 100% with its right edge past the canvas (a link's page is 1280
+ * wide), so the header spans only the part on screen: the title at the view's left, the tab at
+ * its right. On a board taller than the view, panned down, the header sticks under the keep-out
+ * band (#1489 C1) as a strip over the page, so Play is never a pan back to the top away, and it
+ * stops at the frame's bottom. The strip moves as one, so no single control slides on its own.
  */
-function pinActionsInView(): void {
+function holdHeaderInView(): void {
   const scale = headerScale(view.zoom);
-  const visibleRight = (canvas.clientWidth - view.x) / view.zoom - ACTION_EDGE_MARGIN / view.zoom;
+  const visibleLeft = (HEADER_LEFT_ROOM - view.x) / view.zoom;
+  const visibleRight = (canvas.clientWidth - HEADER_RIGHT_ROOM - view.x) / view.zoom;
   const bandTop = (insets.top + HEADER_TOP_ROOM - view.y) / view.zoom;
+  const headerHeight = BOARD_HEADER_HEIGHT * scale;
+  const restReach = headerRestReach(view.zoom);
+  // Half a screen pixel, so a header resting right at the band does not stick on a rounding.
+  const stickSlop = 0.5 / view.zoom;
   for (const entry of mounted) {
     const origin = pageOrigin(entry);
-    const overflow = origin.left + entry.board.width - visibleRight;
-    const room = Math.max(0, entry.board.width - entry.actions.offsetWidth * scale);
-    const shiftX = Math.min(Math.max(0, overflow), room);
-    // The tab's bottom rests on the frame's top (`origin.top`); its top is a tab's height over it.
-    // Its client height leaves out the borders, and the bottom edge a pinned tab gains with them,
-    // so pinning never changes what it measures. The transform it carries is left out too.
-    const above = bandTop - (origin.top - entry.actions.clientHeight * scale);
-    const shiftY = Math.min(Math.max(0, above), entry.sizing.height);
-    const transform = shiftX > 0 || shiftY > 0 ? `translate(${-shiftX / scale}px, ${shiftY / scale}px)` : '';
-    const pinned = shiftY > 0 ? 'true' : 'false';
-    // A pan runs this every frame, so a tab already where it belongs is left alone.
-    if (entry.actions.style.transform !== transform) entry.actions.style.transform = transform;
-    if (entry.actions.dataset.pinned !== pinned) entry.actions.dataset.pinned = pinned;
+    const boardWidth = entry.board.width;
+    // In board pixels. The tab's own width is in the header's, which the scale draws up.
+    const leastWidth = Math.min(boardWidth, (entry.actions.offsetWidth + HEADER_TITLE_ROOM) * scale);
+    const shiftX = clamp(visibleLeft - origin.left, 0, boardWidth - leastWidth);
+    const width = clamp(visibleRight - (origin.left + shiftX), leastWidth, boardWidth - shiftX);
+    const clipped = shiftX > 0 || width < boardWidth - 0.5;
+    // It sticks once the header at rest reaches above the band. Stuck, the strip is a header's
+    // height tall, its bottom on the frame's top before the shift, so its top meets the band.
+    const sticks = bandTop - (origin.top - restReach) > stickSlop;
+    const shiftY = sticks ? clamp(bandTop - (origin.top - headerHeight), 0, entry.sizing.height - headerHeight) : 0;
+    const translate = shiftX > 0 || shiftY > 0 ? `${shiftX}px ${shiftY}px` : '';
+    const headerWidth = clipped ? `${width / scale}px` : '';
+    const stuck = shiftY > 0 ? 'true' : 'false';
+    // A pan runs this every frame, so a header already where it belongs is left alone.
+    const { header } = entry;
+    if (header.style.translate !== translate) header.style.translate = translate;
+    if (header.style.width !== headerWidth) header.style.width = headerWidth;
+    if (header.dataset.stuck !== stuck) header.dataset.stuck = stuck;
   }
 }
 
@@ -668,7 +689,7 @@ function layoutBoards(): void {
   layer.style.height = `${contentSize.height}px`;
   // The version before is what shows, so the view moves for the new boards once, when they do.
   if (leaving.length === 0) reclampView();
-  pinActionsInView();
+  holdHeaderInView();
   // A board that grew moves the boards below it, and shows more of an element it cut.
   renderAllMarks();
 }
@@ -682,8 +703,8 @@ function setLive(index: number | null): void {
     entry.element.dataset.live = String(live);
     renderAction(entry, live);
   });
-  // Live and Play are not the same width.
-  pinActionsInView();
+  // Live and Play are not the same width, and the least a held header keeps counts the tab.
+  holdHeaderInView();
   if (target === null) canvas.focus({ preventScroll: true });
   emit({ type: 'live', board: target });
 }
@@ -878,6 +899,7 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
 
   const header = document.createElement('div');
   header.className = 'board-header';
+  header.dataset.stuck = 'false';
   // Every canvas board, one board too, is named over it by its title, which says
   // what the decision is. Its letter is not drawn: the board's own column headings
   // carry it, in each option's code (A1, A2). A page is no decision, so it has no title.
@@ -942,6 +964,7 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
     frameBox,
     marks: marksLayer,
     action,
+    header,
     actions,
     sizing: { height: startingBoardHeight(board.width), changes: 0, lastChange: 0 },
   };
