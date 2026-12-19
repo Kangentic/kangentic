@@ -7,6 +7,7 @@ import { gitBinaryOnPath } from './git-detector';
 import { UserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
 import { isKangenticWorktree } from './kangentic-worktree-path';
 import { remoteGitRunnerFor, type RemoteGitRunner } from './remote-git';
+import { unquoteGitStatPath } from './git-quoted-path';
 
 /**
  * `gitAt(directory)`: the git client for the task lifecycle's git calls, with
@@ -234,6 +235,12 @@ function missingDirectoryError(directory: string): GitDirectoryMissingError | nu
 /** simple-git's `logFormatRegex`: a flag that picks a diff output format. */
 const DIFF_FORMAT_FLAG = /^--(stat|numstat|name-only|name-status)(=|$)/;
 
+/**
+ * Non-ASCII bytes in a path stay as themselves. Git's default quotes them as
+ * octal escapes, and both diff readers below treat that text as the path.
+ */
+const DIFF_QUOTEPATH_ARGS = ['-c', 'core.quotepath=false'] as const;
+
 function asNumber(source: string | undefined): number {
   if (source == null) return 0;
   const parsed = Number.parseInt(source, 10);
@@ -260,7 +267,7 @@ export function parseDiffStatSummary(output: string): GitDiffSummary {
     if (textMatch) {
       const alterations = textMatch[3] ?? '';
       summary.files.push({
-        file: textMatch[1].trim(),
+        file: unquoteGitStatPath(textMatch[1].trim()),
         changes: asNumber(textMatch[2]),
         insertions: alterations.replace(/[^+]/g, '').length,
         deletions: alterations.replace(/[^-]/g, '').length,
@@ -271,7 +278,7 @@ export function parseDiffStatSummary(output: string): GitDiffSummary {
     const binaryMatch = STAT_BINARY_LINE.exec(line);
     if (binaryMatch) {
       summary.files.push({
-        file: binaryMatch[1].trim(),
+        file: unquoteGitStatPath(binaryMatch[1].trim()),
         before: asNumber(binaryMatch[2]),
         after: asNumber(binaryMatch[3]),
         binary: true,
@@ -351,14 +358,14 @@ class OffMainGitClient implements GitClient {
   }
 
   diff(options: string[]): Promise<string> {
-    return this.raw(['diff', ...options]);
+    return this.raw([...DIFF_QUOTEPATH_ARGS, 'diff', ...options]);
   }
 
   async diffSummary(options: string[]): Promise<GitDiffSummary> {
     if (options.some((option) => DIFF_FORMAT_FLAG.test(option))) {
       throw new Error('diffSummary parses the default --stat format only');
     }
-    return parseDiffStatSummary(await this.raw(['diff', '--stat=4096', ...options]));
+    return parseDiffStatSummary(await this.raw([...DIFF_QUOTEPATH_ARGS, 'diff', '--stat=4096', ...options]));
   }
 
   show(options: string[]): Promise<string> {

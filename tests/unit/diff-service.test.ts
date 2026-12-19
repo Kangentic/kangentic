@@ -59,6 +59,7 @@ import { LINE_COUNT_CONCURRENCY } from '../../src/main/git/line-count/count-line
 import type { GitObjectRead, GitObjectReadOptions } from '../../src/main/git/git-object-reader';
 import { IMAGE_PREVIEW_MAX_BYTES } from '../../src/shared/git/image-preview';
 import { nextEventLoopTurn, trackCallsInFlight, trackOpenFileHandles } from './helpers/file-call-trackers';
+import { gitQuotedPath } from './helpers/git-quoted-path';
 
 /** Backs the countFileLines bounded stat+open read path (see
  *  src/main/git/line-count/count-lines.ts) with a single in-memory buffer, so
@@ -126,6 +127,65 @@ describe('DiffService', () => {
   });
 
   describe('getDiffFiles', () => {
+    it('reads a rename whose paths git quoted because a directory is not ASCII', async () => {
+      const newPath = 'docs/中文目录/readme.md';
+      const oldPath = 'docs/旧目录/readme.md';
+      mockGit.diffSummary.mockResolvedValue(makeDiffSummary([{ file: newPath, insertions: 1, deletions: 0 }]));
+      mockGit.diff.mockResolvedValue(`R100\t${gitQuotedPath(oldPath)}\t${gitQuotedPath(newPath)}\n`);
+
+      const result = await service.getDiffFiles({ projectPath: '/project', baseBranch: 'main' });
+
+      expect(result.files).toEqual([
+        expect.objectContaining({ path: newPath, oldPath, status: 'R', insertions: 1, deletions: 0 }),
+      ]);
+    });
+
+    it('joins a modified and an added file whose --name-status paths git quoted to their stat entries', async () => {
+      const tabbedPath = 'dir/a\tb.txt';
+      const nonAsciiPath = 'assets/中文.png';
+      // The counts point the other way from the real status (insertions only
+      // reads as A, deletions only as D), so only a join by path gets M and A.
+      mockGit.diffSummary.mockResolvedValue(makeDiffSummary([
+        { file: tabbedPath, insertions: 3, deletions: 0 },
+        { file: nonAsciiPath, insertions: 0, deletions: 4 },
+      ]));
+      mockGit.diff.mockResolvedValue(`M\t"dir/a\\tb.txt"\nA\t${gitQuotedPath(nonAsciiPath)}\n`);
+
+      const result = await service.getDiffFiles({ projectPath: '/project', baseBranch: 'main' });
+
+      expect(result.files).toEqual([
+        expect.objectContaining({ path: tabbedPath, status: 'M', insertions: 3, deletions: 0 }),
+        expect.objectContaining({ path: nonAsciiPath, status: 'A', insertions: 0, deletions: 4 }),
+      ]);
+    });
+
+    it('names a rename whose stat line quoted both sides by its decoded new path and old path', async () => {
+      const oldPath = 'docs/a"b.txt';
+      const newPath = 'docs/c\td.txt';
+      // The stat parser has already decoded each side; the shape stays old => new.
+      mockGit.diffSummary.mockResolvedValue(makeDiffSummary([{ file: `${oldPath} => ${newPath}`, insertions: 0, deletions: 0 }]));
+      mockGit.diff.mockResolvedValue('R100\t"docs/a\\"b.txt"\t"docs/c\\td.txt"\n');
+
+      const result = await service.getDiffFiles({ projectPath: '/project', baseBranch: 'main' });
+
+      expect(result.files).toEqual([
+        expect.objectContaining({ path: newPath, oldPath, status: 'R' }),
+      ]);
+    });
+
+    it('reads a copy whose new path git quoted because it holds a tab', async () => {
+      const copiedPath = 'docs/c\td.txt';
+      // Insertions only would read as A, so only a join by the decoded path gets C.
+      mockGit.diffSummary.mockResolvedValue(makeDiffSummary([{ file: copiedPath, insertions: 2, deletions: 0 }]));
+      mockGit.diff.mockResolvedValue('C100\tdocs/a.txt\t"docs/c\\td.txt"\n');
+
+      const result = await service.getDiffFiles({ projectPath: '/project', baseBranch: 'main' });
+
+      expect(result.files).toEqual([
+        expect.objectContaining({ path: copiedPath, status: 'C' }),
+      ]);
+    });
+
     it('parses modified files with correct status and stats', async () => {
       mockGit.diffSummary.mockResolvedValue(makeDiffSummary([
         { file: 'src/index.ts', insertions: 10, deletions: 3 },

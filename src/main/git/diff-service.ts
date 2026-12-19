@@ -1,4 +1,5 @@
 import { gitAt, type GitClient } from './git-client';
+import { unquoteGitPath } from './git-quoted-path';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { GitDiffFilesInput, GitDiffFilesResult, GitDiffFileEntry, GitDiffRange, GitDiffScope, GitDiffStatus, GitFileContentInput, GitFileContentResult, GitFileImageInput, GitImageContentResult, GitImageSide } from '../../shared/types';
@@ -74,7 +75,9 @@ function parseNameStatus(output: string): Map<string, { status: GitDiffStatus; o
   // on the parsed path (mirrors commit-graph.ts / blame.ts / file-history.ts).
   for (const line of output.split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const parts = line.split('\t');
+    // Each path field may still be C-quoted (a quote, a backslash or a control
+    // character in the name), so every field is decoded once here.
+    const parts = line.split('\t').map((field) => unquoteGitPath(field));
     if (parts.length < 2) continue;
 
     const statusCode = parts[0];
@@ -108,7 +111,9 @@ function parseNameStatus(output: string): Map<string, { status: GitDiffStatus; o
  * the combined name, so its status, old path and contents were never found.
  * Only applied to a path `--name-status` did not list, so a name that merely
  * contains ` => ` is left alone. The new name ends at the first `}` after the
- * arrow, so a `}` later in the path stays in the path.
+ * arrow, so a `}` later in the path stays in the path. A rename whose names
+ * git quoted arrives already decoded as the bare `old => new` form
+ * (`unquoteGitStatPath`), since git drops the braces when it quotes.
  */
 function renamedSummaryPath(summaryPath: string): string {
   const braced = /^(.*)\{(.*) => (.*?)\}(.*)$/.exec(summaryPath);

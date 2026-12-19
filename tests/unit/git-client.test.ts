@@ -22,6 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { simpleGit } from 'simple-git';
 import { gitAt, GitDirectoryMissingError, GIT_OUTPUT_MAX_BUFFER, parseDiffStatSummary, parseStatusSummary } from '../../src/main/git/git-client';
 import { setOffMainExecutor, type OffMainExecutor } from '../../src/main/utility-process/off-main-exec';
+import { gitQuotedPath } from './helpers/git-quoted-path';
 
 let workspace: string;
 
@@ -61,8 +62,8 @@ describe('gitAt routing', () => {
       ['git', 'worktree', 'add', '-b', 'feature', path.join(workspace, 'wt'), 'origin/main'],
       ['git', 'rev-parse', '--abbrev-ref', 'HEAD'],
       ['git', 'status', '--porcelain', '-b', '-u', '--null'],
-      ['git', 'diff', '--stat=4096', 'abc123'],
-      ['git', 'diff', '--name-status', 'abc123'],
+      ['git', '-c', 'core.quotepath=false', 'diff', '--stat=4096', 'abc123'],
+      ['git', '-c', 'core.quotepath=false', 'diff', '--name-status', 'abc123'],
       ['git', 'show', 'HEAD:README.md'],
       ['git', 'checkout', 'feature'],
       ['git', 'merge', 'origin/main', '--ff-only'],
@@ -239,6 +240,31 @@ describe('the parsers on fixed output', () => {
         { file: 'assets/logo.png', before: 10, after: 12, binary: true },
       ],
     });
+  });
+
+  it('decodes a stat path git quoted because a directory is not ASCII', () => {
+    const directoryPath = 'docs/中文目录/readme.md';
+    const summary = parseDiffStatSummary(` ${gitQuotedPath(directoryPath)} | 4 +-\n`);
+
+    expect(summary.files).toEqual([
+      { file: directoryPath, changes: 4, insertions: 1, deletions: 1, binary: false },
+    ]);
+  });
+
+  it('decodes a binary stat line whose name git quoted', () => {
+    const summary = parseDiffStatSummary(' "assets/\\344\\270\\255.png" | Bin 10 -> 12 bytes\n');
+
+    expect(summary.files).toEqual([
+      { file: 'assets/中.png', before: 10, after: 12, binary: true },
+    ]);
+  });
+
+  it('decodes each side of a stat rename whose names git quoted, keeping the old => new shape', () => {
+    const summary = parseDiffStatSummary(' "docs/a\\"b.txt" => "docs/c\\td.txt" | 0\n');
+
+    expect(summary.files).toEqual([
+      { file: 'docs/a"b.txt => docs/c\td.txt', changes: 0, insertions: 0, deletions: 0, binary: false },
+    ]);
   });
 
   it('reads a status record list, joining a rename to its source and skipping the branch line', () => {
