@@ -2057,12 +2057,21 @@ test.describe('Canvas viewer page', () => {
     test.setTimeout(30_000);
     await page.setViewportSize({ width: 1000, height: 900 });
     await serveViewer(page);
-    /** Held until the test lets the boards load. `withReporter` serves them as the artifact server does. */
+    /** Held until the test lets the boards load. `mode` picks the page each board is served. */
     const waiting: Array<() => void> = [];
-    let withReporter = false;
+    /**
+     * `plain` never says it drew. `reporter` is the page the artifact server serves. `delayed` says it
+     * drew a known 40 ms after its load. `first-only` is `delayed` for board one and `plain` for board two.
+     */
+    let mode: 'plain' | 'reporter' | 'delayed' | 'first-only' = 'plain';
+    const PAINT_DELAY_MS = 40;
+    const delayedPainter = `<script>window.addEventListener('load', () => setTimeout(() => window.parent.postMessage({ kngBoardPainted: true }, '*'), ${PAINT_DELAY_MS}))</script>`;
     await page.route(/\/v\d+\/board-.*\.html$/, async (route) => {
       await new Promise<void>((resolve) => { waiting.push(resolve); });
-      const body = withReporter ? `<!doctype html><html><body><p>A board</p>${boardHeightReporter('*')}</body></html>` : BOARD_HTML;
+      const isFirstBoard = route.request().url().includes('board-one');
+      let body = BOARD_HTML;
+      if (mode === 'reporter') body = `<!doctype html><html><body><p>A board</p>${boardHeightReporter('*')}</body></html>`;
+      if (mode === 'delayed' || (mode === 'first-only' && isFirstBoard)) body = `<!doctype html><html><body><p>A board</p>${delayedPainter}</body></html>`;
       await route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body });
     });
     /** When each board loaded, each said it drew, and the boards were seen, on the page's clock. */
@@ -2084,6 +2093,11 @@ test.describe('Canvas viewer page', () => {
     });
     const times = () => page.evaluate(() => (window as unknown as { __times: { loads: number[]; painted: number[]; seen: number | null } }).__times);
     const heldOpacity = () => page.locator('#layer').evaluate((element) => Number(getComputedStyle(element).opacity));
+    /** Whether each board's frame touches the window, which is what the viewer decides on. */
+    const framesInView = () => page.locator('#layer iframe').evaluateAll((frames) => frames.map((frame) => {
+      const box = frame.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 && box.right > 0 && box.bottom > 0 && box.left < window.innerWidth && box.top < window.innerHeight;
+    }));
     const loadBoards = async () => {
       await expect.poll(() => waiting.length).toBe(2);
       for (const release of waiting.splice(0)) release();
@@ -2098,25 +2112,70 @@ test.describe('Canvas viewer page', () => {
       const held = await heldOpacity();
       expect(held).toBeGreaterThan(0);
       expect(held).toBeLessThan(0.01);
+      // Both boards are in the window, so each one's word is waited on in the steps below.
+      expect(await framesInView()).toEqual([true, true]);
       await loadBoards();
-      // A page with no reporter never says it drew: it is seen anyway, once the wait for it runs out.
+      // A message that says a board drew, from a window that is not a board's frame, is ignored.
+      await page.evaluate(() => { window.postMessage({ kngBoardPainted: true }, '*'); });
+      // A page with no reporter never says it drew: it is seen anyway, once the wait for it runs out
+      // (`LEAVING_PAINT_MAX_MS`, 300 ms after the last load; 250 leaves room for timer rounding).
       await expect.poll(async () => (await times()).seen).not.toBeNull();
       const { loads, seen } = await times();
       expect(seen as number).toBeGreaterThanOrEqual(Math.max(...loads) + 250);
       expect(await heldOpacity()).toBe(1);
     });
 
-    await test.step('boards that say they drew are seen only after the last one in view does, and a moment after', async () => {
-      withReporter = true;
+    await test.step('boards that say they drew are seen a settle after the last one does, not at a fixed time after load', async () => {
+      mode = 'delayed';
+      await gotoViewer(page, `?a=${TOKEN}`);
+      await watch();
+      expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+      await expect.poll(() => page.locator('#layer section.board').count()).toBe(2);
+      expect(await framesInView()).toEqual([true, true]);
+      await loadBoards();
+      await expect.poll(async () => (await times()).seen).not.toBeNull();
+      const { loads, painted, seen } = await times();
+      expect(painted).toHaveLength(2);
+      // Each page says it drew `PAINT_DELAY_MS` (40) after its load, so the reveal is about 160 ms after
+      // the last load: past a fixed 120 ms (`BOARDS_SETTLE_MS`) from load, and short of the 300 ms
+      // fallback (`LEAVING_PAINT_MAX_MS`). Lower bound: the 120 ms settle less 20 ms of rounding, from
+      // the last word, which only holds if the reveal waited for it. Upper bound: 50 ms under the
+      // fallback, so a slow runner that delays the reveal 90 ms still passes while the fallback fails.
+      expect(seen as number).toBeGreaterThanOrEqual(Math.max(...painted) + 100);
+      expect(seen as number).toBeLessThan(Math.max(...loads) + 250);
+    });
+
+    await test.step('a page with the real reporter says it drew too, and is seen a settle after', async () => {
+      mode = 'reporter';
       await gotoViewer(page, `?a=${TOKEN}`);
       await watch();
       expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
       await loadBoards();
       await expect.poll(async () => (await times()).seen).not.toBeNull();
       const { painted, seen } = await times();
-      expect(painted.length).toBeGreaterThan(0);
+      expect(painted).toHaveLength(2);
       // A board's word comes before its frame is on screen, so the boards wait a moment past it.
-      expect(seen as number).toBeGreaterThanOrEqual(Math.max(...painted) + 50);
+      expect(seen as number).toBeGreaterThanOrEqual(Math.max(...painted) + 100);
+    });
+
+    await test.step('a board out of view is not waited on', async () => {
+      mode = 'first-only';
+      // Board two stacks under board one, so a window as tall as board one alone puts it below the fold.
+      await page.setViewportSize({ width: 1000, height: 200 });
+      await gotoViewer(page, `?a=${TOKEN}`);
+      await watch();
+      expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+      await expect.poll(() => page.locator('#layer section.board').count()).toBe(2);
+      expect(await framesInView()).toEqual([true, false]);
+      await loadBoards();
+      await expect.poll(async () => (await times()).seen).not.toBeNull();
+      const { loads, painted, seen } = await times();
+      // Only board one says it drew. Waiting on board two would run to the 300 ms fallback
+      // (`LEAVING_PAINT_MAX_MS`), so the reveal must come under 250 ms after the last load, where
+      // the in-view word plus the 120 ms settle (`BOARDS_SETTLE_MS`) puts it near 160.
+      expect(painted).toHaveLength(1);
+      expect(seen as number).toBeGreaterThanOrEqual(painted[0] + 100);
+      expect(seen as number).toBeLessThan(Math.max(...loads) + 250);
     });
   });
 

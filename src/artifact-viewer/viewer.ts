@@ -969,9 +969,19 @@ const LEAVING_PAINT_MAX_MS = 300;
  * 16 did, those whose board said so within a few milliseconds of loading among them.
  */
 const BOARDS_SETTLE_MS = 120;
+/**
+ * The boards' opacity while they wait to be seen: too faint to see, and not 0. A board's frame
+ * under an ancestor at opacity 0 is not drawn while it waits, so the first frame after the reveal
+ * showed it pale or white however long it had waited (#1507, recorded frame by frame: 4 of 4
+ * opens revealed 300 ms after load). At this opacity, none of 24 opens did.
+ */
+const HIDDEN_BOARDS_OPACITY = '0.004';
 /** The frames whose page has said it drew what it loaded (`kngBoardPainted`, board-height-reporter.ts). */
 const paintedFrames = new WeakSet<HTMLIFrameElement>();
-/** Looks again once a frame says it has drawn, while a mount waits on its frames. */
+/**
+ * Looks again once a frame says it has drawn, while a mount waits on its frames. One left from a
+ * mount a later show replaced does nothing, since it checks its own mount's generation first.
+ */
 let onFramePainted: (() => void) | null = null;
 
 function dropLeaving(): void {
@@ -1033,7 +1043,10 @@ function dropLeavingOnceDrawn(): void {
   // time to reach the screen. A time after `load` was a guess, and a board seen before its loaded
   // frame showed the one before, pale or white (#1507). A board out of view draws nothing until it
   // comes into view, so it is never waited on.
-  const drawnIfPainted = (): void => {
+  // `leavingTimer` holds one wait at a time, each replacing the one before: the 1500 ms cap set
+  // last below, then the wait once every page has loaded, then the settle once the boards in view
+  // said they drew.
+  const settleOncePainted = (): void => {
     if (loading > 0 || generation !== mountGeneration) return;
     if (!frames.every((frame) => paintedFrames.has(frame) || !frameInView(frame))) return;
     if (leavingTimer !== null) window.clearTimeout(leavingTimer);
@@ -1046,27 +1059,19 @@ function dropLeavingOnceDrawn(): void {
       if (loading > 0 || generation !== mountGeneration) return;
       if (leavingTimer !== null) window.clearTimeout(leavingTimer);
       leavingTimer = window.setTimeout(drawn, LEAVING_PAINT_MAX_MS);
-      onFramePainted = drawnIfPainted;
-      drawnIfPainted();
+      onFramePainted = settleOncePainted;
+      settleOncePainted();
     }, { once: true });
   }
   leavingTimer = window.setTimeout(drawn, LEAVING_MAX_MS);
 }
 
-/** Whether any of a board's frame is inside the page's view, where the canvas has put it. */
+/** Whether any part of a board's frame is inside the page's view, where the canvas has put it. */
 function frameInView(frame: HTMLIFrameElement): boolean {
   const box = frame.getBoundingClientRect();
   return box.width > 0 && box.height > 0 && box.right > 0 && box.bottom > 0
     && box.left < window.innerWidth && box.top < window.innerHeight;
 }
-
-/**
- * The boards' opacity while they wait to be seen: too faint to see, and not 0. A board's frame
- * under an ancestor at opacity 0 is not drawn while it waits, so the first frame after the reveal
- * showed it pale or white however long it had waited (#1507, recorded frame by frame: 4 of 4
- * opens revealed 300 ms after load). At this opacity, none of 24 opens did.
- */
-const HIDDEN_BOARDS_OPACITY = '0.004';
 
 /** Keep a canvas's first boards out of sight until they are drawn, so it is seen once, where it opens, and never blank or in another place first. */
 function hideBoardsUntilDrawn(): void {
@@ -1230,10 +1235,15 @@ function colorFrameBox(frameBox: HTMLElement, color: unknown): void {
   frameBox.style.backgroundColor = color ?? '';
 }
 
+/** The board, the Original beside it included, whose own frame sent a message, if any did. */
+function boardForSource(source: MessageEventSource | null): MountedBoard | BesideBoard | undefined {
+  return [...mounted, ...(beside ? [beside] : [])].find((candidate) => candidate.frame.contentWindow === source);
+}
+
 window.addEventListener('message', (event) => {
   // A page saying it drew is a message of its own, taken only from a board's own frame.
   if (isRecord(event.data) && event.data.kngBoardPainted === true) {
-    const painter = [...mounted, ...(beside ? [beside] : [])].find((candidate) => candidate.frame.contentWindow === event.source);
+    const painter = boardForSource(event.source);
     if (painter) {
       paintedFrames.add(painter.frame);
       onFramePainted?.();
@@ -1241,12 +1251,12 @@ window.addEventListener('message', (event) => {
     return;
   }
   // A color is a message of its own, and says nothing about the layout.
-  const colored = isRecord(event.data) && 'kngBoardColor' in event.data
-    ? [...mounted, ...(beside ? [beside] : [])].find((candidate) => candidate.frame.contentWindow === event.source)
-    : undefined;
-  if (colored) {
-    colorFrameBox(colored.frameBox, event.data.kngBoardColor);
-    return;
+  if (isRecord(event.data) && 'kngBoardColor' in event.data) {
+    const colored = boardForSource(event.source);
+    if (colored) {
+      colorFrameBox(colored.frameBox, event.data.kngBoardColor);
+      return;
+    }
   }
   if (beside && beside.frame.contentWindow === event.source) {
     if (isRecord(event.data) && typeof event.data.kngBoardHeight === 'number') heardFrames.add(beside.frame);
