@@ -14,6 +14,7 @@ import type {
   ResumeForAgentRefusal, ResumeTaskForAgentInput, ResumeTaskForAgentOutcome,
 } from '../../ipc/handlers/session-resume-for-agent';
 import type { Task } from '../../../shared/types';
+import type { ResumeBlockReason } from '../../../shared/sessions/session-resume-eligibility';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import type { DesignAgentGateway } from '../../artifacts/design-agent-send';
 import {
@@ -110,7 +111,7 @@ export function resumeTaskReply(outcome: Exclude<ResumeTaskForAgentOutcome, { ki
       return `The column of ${task} is at its agent limit, so its agent's start is queued and runs when a slot frees.`
         + yourMessage('is held and goes in that start\'s opening message');
     case 'in_flight':
-      return `${task[0].toUpperCase()}${task.slice(1)}'s agent is already starting or resuming.`
+      return `Task #${outcome.displayId}'s agent is already starting or resuming.`
         + yourMessage('is held and goes in its opening message, or to the agent once it is up and idle if that opening was already sent');
     case 'superseded':
       return `The resume of ${task} was cancelled: a Pause, a move or another resume took over.`
@@ -123,20 +124,19 @@ export function resumeTaskReply(outcome: Exclude<ResumeTaskForAgentOutcome, { ki
   }
 }
 
+/** The refusal for a task whose column runs no resume, by where it is. */
+const COLUMN_REFUSAL_REPLIES: Readonly<Record<ResumeBlockReason, (displayId: number) => string>> = {
+  todo: (displayId) => `Refused: task #${displayId} is in To Do, where no agent runs. Move it to a column that starts an agent with kangentic_move_task. Nothing was held.`,
+  done: (displayId) => `Refused: task #${displayId} is in Done. Move it out of Done with kangentic_move_task to work on it again. Nothing was held.`,
+  archived: (displayId) => `Refused: task #${displayId} is archived. Restore it to the board to work on it again. Nothing was held.`,
+};
+
 function resumeRefusalReply(displayId: number, refusal: ResumeForAgentRefusal): string {
   switch (refusal.reason) {
     case 'not_owner':
       return `Refused: only the owner resumes a paused task. Make this call from a Command Terminal, or in a turn the owner started by asking for it. Nothing was held. To leave a message for task #${displayId}'s next agent, use kangentic_send_session_message.`;
     case 'column':
-      switch (refusal.column) {
-        case 'todo':
-          return `Refused: task #${displayId} is in To Do, where no agent runs. Move it to a column that starts an agent with kangentic_move_task. Nothing was held.`;
-        case 'done':
-          return `Refused: task #${displayId} is in Done. Move it out of Done with kangentic_move_task to work on it again. Nothing was held.`;
-        case 'archived':
-          return `Refused: task #${displayId} is archived. Restore it to the board to work on it again. Nothing was held.`;
-      }
-      break;
+      return COLUMN_REFUSAL_REPLIES[refusal.column](displayId);
     case 'not_paused':
       return `Refused: task #${displayId} has no paused agent to resume. Its agent never started, or it ended. Starting one is a move: kangentic_move_task into a column that starts an agent. Nothing was held; kangentic_send_session_message holds a message for that agent.`;
     case 'workflow_paused':
@@ -146,7 +146,6 @@ function resumeRefusalReply(displayId: number, refusal: ResumeForAgentRefusal): 
     case 'hold_refused':
       return refusal.error;
   }
-  return `Refused: task #${displayId} cannot be resumed.`;
 }
 
 export function registerSteeringTools(
@@ -309,6 +308,26 @@ export function registerSteeringTools(
       },
     );
     return { content: [{ type: 'text' as const, text: designSendReply(task.display_id, 'starting') }] };
+  }
+
+  /**
+   * Hold the caller's message for a task with no running agent: the send's
+   * hold and the resume's, so both carry the same provenance and rate limit.
+   */
+  function holdForCaller(projectId: string, task: Task, message: string, callerTaskId: string | undefined): HoldOutcome {
+    return holdTaskMessage({
+      projectId,
+      taskId: task.id,
+      message,
+      callerSessionId: callerSessionId ?? null,
+      callerTaskId: callerTaskId ?? null,
+      callerProjectId: callerSessionId ? sessions.getSessionProjectId(callerSessionId) ?? null : null,
+      // Taken only once the task can hold it, so sends a task refuses
+      // (one in Done) never use up its window.
+      admit: () => (coordinator.reserveHoldSlot(task.id)
+        ? null
+        : `Rate limit: task #${task.display_id} has already had a burst of messages held for it in the last few minutes. This ceiling exists to stop runaway send loops; wait for the window to roll off before sending again.`),
+    });
   }
 
   /**
@@ -480,20 +499,7 @@ export function registerSteeringTools(
               'Refused: a session cannot send a message to its own task. To continue your own work, just keep going - this tool is for steering a DIFFERENT task.',
             );
           }
-          const heldTask = task;
-          const held = holdTaskMessage({
-            projectId: resolved.projectId,
-            taskId: heldTask.id,
-            message,
-            callerSessionId: callerSessionId ?? null,
-            callerTaskId: callerTaskId ?? null,
-            callerProjectId: callerSessionId ? sessions.getSessionProjectId(callerSessionId) ?? null : null,
-            // Taken only once the task can hold it, so sends a task refuses
-            // (one in Done) never use up its window.
-            admit: () => (coordinator.reserveHoldSlot(heldTask.id)
-              ? null
-              : `Rate limit: task #${heldTask.display_id} has already had a burst of messages held for it in the last few minutes. This ceiling exists to stop runaway send loops; wait for the window to roll off before sending again.`),
-          });
+          const held = holdForCaller(resolved.projectId, task, message, callerTaskId);
           if (held.status === 'refused') return errorResult(held.error);
           return { content: [{ type: 'text' as const, text: heldMessageReply(held.displayId) }] };
         }
@@ -540,19 +546,7 @@ export function registerSteeringTools(
           projectId: resolved.projectId,
           taskId: task.id,
           callerSessionId,
-          ...(message ? {
-            holdMessage: () => holdTaskMessage({
-              projectId: resolved.projectId,
-              taskId: task.id,
-              message,
-              callerSessionId: callerSessionId ?? null,
-              callerTaskId: callerTaskId ?? null,
-              callerProjectId: callerSessionId ? sessions.getSessionProjectId(callerSessionId) ?? null : null,
-              admit: () => (coordinator.reserveHoldSlot(task.id)
-                ? null
-                : `Rate limit: task #${task.display_id} has already had a burst of messages held for it in the last few minutes. This ceiling exists to stop runaway send loops; wait for the window to roll off before sending again.`),
-            }),
-          } : {}),
+          ...(message ? { holdMessage: () => holdForCaller(resolved.projectId, task, message, callerTaskId) } : {}),
         });
         if (outcome.kind === 'live') {
           if (!message) {

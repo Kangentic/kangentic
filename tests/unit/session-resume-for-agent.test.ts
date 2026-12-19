@@ -31,6 +31,8 @@ let ownerTurn: boolean;
 let workflowHeld: boolean;
 let underRecovery: boolean;
 let resumeInFlight: boolean;
+/** Runs inside the owner's-turn read, to change the world while it is awaited. */
+let onOwnerRead: (() => void) | undefined;
 
 const mockResumeTaskSession = vi.hoisted(() => vi.fn());
 const mockNotifySpawnBlocked = vi.hoisted(() => vi.fn());
@@ -47,7 +49,10 @@ vi.mock('../../src/main/workflows/workflow-recovery-state', () => ({ isUnderWork
 vi.mock('../../src/main/ipc/handlers/session-resume-controllers', () => ({ isResumeInFlight: () => resumeInFlight }));
 vi.mock('../../src/main/ipc/handlers/session-resume', () => ({ resumeTaskSession: mockResumeTaskSession }));
 vi.mock('../../src/main/automations/turn-end/owner-turn', () => ({
-  turnStartedByOwner: vi.fn(async () => ownerTurn),
+  turnStartedByOwner: vi.fn(async () => {
+    onOwnerRead?.();
+    return ownerTurn;
+  }),
 }));
 const mockHandOver = vi.hoisted(() => vi.fn());
 vi.mock('../../src/main/held-messages/held-messages', () => ({ handOverHeldMessages: mockHandOver }));
@@ -88,6 +93,7 @@ beforeEach(() => {
   workflowHeld = false;
   underRecovery = false;
   resumeInFlight = false;
+  onOwnerRead = undefined;
   callerSession = { projectId: PROJECT_ID, transient: true };
   mockResumeTaskSession.mockReset();
   mockResumeTaskSession.mockResolvedValue({ id: 'sess-new', taskId: TASK_ID, status: 'running' });
@@ -190,19 +196,25 @@ describe('what the resume answers', () => {
     expect(mockResumeTaskSession).not.toHaveBeenCalled();
   });
 
-  it('a resume already under way is never aborted by a second one', async () => {
-    resumeInFlight = true;
-    const holdMessage = holdSpy();
-    const outcome = await run({ holdMessage });
-
-    expect(outcome).toEqual({ kind: 'in_flight', displayId: 7, held: true });
-    expect(holdMessage).toHaveBeenCalledTimes(1);
-    expect(mockResumeTaskSession).not.toHaveBeenCalled();
-  });
-
   describe('a message held while a start is under way', () => {
+    // Fake timers fake Date too, which the hand-over's deadline reads. Each
+    // test lets its hand-over wait end, since one wait per task runs at a time.
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
+
+    it('a resume already under way is never aborted by a second one', async () => {
+      resumeInFlight = true;
+      const holdMessage = holdSpy();
+      const outcome = await run({ holdMessage });
+
+      expect(outcome).toEqual({ kind: 'in_flight', displayId: 7, held: true });
+      expect(holdMessage).toHaveBeenCalledTimes(1);
+      expect(mockResumeTaskSession).not.toHaveBeenCalled();
+
+      resumeInFlight = false;
+      await vi.advanceTimersByTimeAsync(START_SETTLE_POLL_MS);
+      expect(vi.getTimerCount()).toBe(0);
+    });
 
     // Red-green: without the hand-over, a message held during an open's resume
     // waits for a turn end that an agent resumed with nothing to do never has.
@@ -247,6 +259,83 @@ describe('what the resume answers', () => {
       await run();
       expect(vi.getTimerCount()).toBe(0);
     });
+
+    // Red-green: without the "live row that takes no input" half of the
+    // in-flight check, this task is refused as not paused.
+    it('a running agent that takes no input yet is a start coming up: held, then handed over', async () => {
+      registryRows = [{ id: 'sess-starting', taskId: TASK_ID, status: 'running', transient: false }];
+      const holdMessage = holdSpy();
+      const outcome = await run({ holdMessage });
+
+      expect(outcome).toEqual({ kind: 'in_flight', displayId: 7, held: true });
+      expect(holdMessage).toHaveBeenCalledTimes(1);
+      expect(mockResumeTaskSession).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(START_SETTLE_POLL_MS);
+      expect(mockHandOver).not.toHaveBeenCalled();
+
+      writableIds.add('sess-starting');
+      await vi.advanceTimersByTimeAsync(START_SETTLE_POLL_MS);
+
+      expect(mockHandOver).toHaveBeenCalledTimes(1);
+      expect(mockHandOver).toHaveBeenCalledWith(expect.anything(), { projectId: PROJECT_ID, taskId: TASK_ID, sentToSession: 'sess-starting' });
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    // Red-green: without the one-wait-per-task guard, two holds start two polls.
+    it('two holds during the same start share one wait and one hand-over', async () => {
+      resumeInFlight = true;
+      await run({ holdMessage: holdSpy() });
+      await run({ holdMessage: holdSpy() });
+      expect(vi.getTimerCount()).toBe(1);
+
+      resumeInFlight = false;
+      registryRows = [{ id: 'sess-up', taskId: TASK_ID, status: 'running', transient: false }];
+      writableIds.add('sess-up');
+      await vi.advanceTimersByTimeAsync(START_SETTLE_POLL_MS);
+
+      expect(mockHandOver).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('a running agent that never takes input is given up on at the bound, with nothing handed over', async () => {
+      registryRows = [{ id: 'sess-stuck', taskId: TASK_ID, status: 'running', transient: false }];
+      await run({ holdMessage: holdSpy() });
+
+      await vi.advanceTimersByTimeAsync(START_SETTLE_WAIT_MS + START_SETTLE_POLL_MS * 2);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(mockHandOver).not.toHaveBeenCalled();
+    });
+
+    it('at the bound, a resume still in flight but an agent that takes input is handed the messages once', async () => {
+      registryRows = [{ id: 'sess-late', taskId: TASK_ID, status: 'running', transient: false }];
+      resumeInFlight = true;
+      await run({ holdMessage: holdSpy() });
+
+      writableIds.add('sess-late');
+      await vi.advanceTimersByTimeAsync(START_SETTLE_POLL_MS * 3);
+      // The resume is still in flight, so the wait keeps going.
+      expect(mockHandOver).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(START_SETTLE_WAIT_MS + START_SETTLE_POLL_MS * 2);
+      expect(mockHandOver).toHaveBeenCalledTimes(1);
+      expect(mockHandOver).toHaveBeenCalledWith(expect.anything(), { projectId: PROJECT_ID, taskId: TASK_ID, sentToSession: 'sess-late' });
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
+  // Red-green: reading the task once, before the owner read, would resume a
+  // task that moved to Done while the read was awaited.
+  it('a task moved to Done during the owner read is refused on the fresh row', async () => {
+    callerSession = { projectId: PROJECT_ID, transient: false };
+    ownerTurn = true;
+    onOwnerRead = () => { storedTask = { ...storedTask, swimlane_id: DONE.id }; };
+    const holdMessage = holdSpy();
+    const outcome = await run({ holdMessage });
+
+    expect(outcome).toEqual({ kind: 'refused', displayId: 7, refusal: { reason: 'column', column: 'done' } });
+    expect(holdMessage).not.toHaveBeenCalled();
+    expect(mockResumeTaskSession).not.toHaveBeenCalled();
   });
 
   it('a resume a Pause or a move took over answers superseded, with the message still held', async () => {

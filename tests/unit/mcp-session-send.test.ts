@@ -370,6 +370,17 @@ describe('session-send coordinator', () => {
     coordinator.dispose();
   });
 
+  it('points a send to a non-writable session at kangentic_resume_task', async () => {
+    const sessionManager = createFakeSessionManager({ writable: [] });
+    const coordinator = createSessionSendCoordinator({ sessionManager, terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) } });
+
+    const outcome = await coordinator.send({ targetSessionId: 'suspended', message: 'hello', deliverWhen: 'now' });
+
+    expect(isFailure(outcome) && outcome.error).toContain('kangentic_resume_task');
+    expect(isFailure(outcome) && outcome.error).toContain('opening the task resumes it without sending anything');
+    coordinator.dispose();
+  });
+
   it('refuses an immediate send into an open permission prompt', async () => {
     // The submit path ends in \r (and retries it), which a modal prompt reads
     // as confirming its highlighted option - so an ordinary steer could approve
