@@ -58,6 +58,7 @@ import {
   NO_INSETS,
   acceptBoardHeight,
   boardAtViewTop,
+  boardTabSide,
   boardTops,
   centeredTop,
   clampPan,
@@ -67,6 +68,7 @@ import {
   fitWidth,
   headerScale,
   heldHeader,
+  heldSideTab,
   insetsAtZoom,
   initialView,
   openFit,
@@ -79,6 +81,7 @@ import {
   zoomAt,
   zoomFloor,
   type BoardSizing,
+  type BoardTabSide,
   type ViewState,
 } from './view-math';
 import { GLIDE_MS } from '../shared/artifacts/view-zoom';
@@ -92,15 +95,21 @@ interface MountedBoard {
   /** The board's marks: over every board, never cut at their own board's edge, taking no pointer. */
   marks: HTMLElement;
   action: HTMLButtonElement;
-  /** The board's title row, held in view as one strip with Copy and Play at its right (#1505 B7). */
+  /** The board's title row, held across a board wider than the view (#1505 B7). */
   header: HTMLElement;
   /**
    * The `translate` and `width` last written on the header. A pan compares with these, not with
    * what the style reads back, since the browser rounds a written width when it reads it back.
    */
   headerStyle: { translate: string; width: string };
-  /** Copy and Play, the tab at the header's right. */
+  /** Copy and Play: the tab at the header's right, or turned on its side in `sideTab` (#1508 B7). */
   actions: HTMLElement;
+  /** Where a board taller than it is wide holds Copy and Play: right of its frame, following the view down. */
+  sideTab: HTMLElement;
+  /** Which of the two holds `actions` now. */
+  tabSide: BoardTabSide;
+  /** The `translate` and visibility last written on the side tab, compared on each pan as `headerStyle` is. */
+  sideTabStyle: { translate: string; hidden: boolean };
   sizing: BoardSizing;
 }
 
@@ -604,33 +613,43 @@ function reclampView(): void {
 }
 
 /**
- * Hold each board's header in view as one strip, Copy and Play at its right (#1505 B7). A board
- * wider than the view opens at 100% with its right edge past the canvas (a link's page is 1280
- * wide), so the header spans only the part on screen: the title at the view's left, the tab at
- * its right. On a board taller than the view, panned down, the header sticks under the keep-out
- * band (#1489 C1) as a strip over the page, so Play is never a pan back to the top away, and it
- * stops at the frame's bottom. The strip moves as one, so no single control slides on its own.
- * The geometry is `heldHeader` in view-math.ts.
+ * Put each board's Copy and Play where its shape calls for, and hold it in view (#1508 B7). A
+ * board taller than it is wide carries them in a tab turned on its side at its frame's right,
+ * held under the keep-out band (#1489 C1) as the view pans down the page, so Play is never a pan
+ * back to the top away, and hidden when the view does not reach the canvas beside the board. Any
+ * other board keeps the tab on its header's right. A board wider than the view opens at 100% with
+ * its right edge past the canvas (a link's page is 1280 wide), so its header spans only the part
+ * on screen: the title at the view's left, the tab at its right (#1505 B7). A header never moves
+ * down: on a board taller than the view it scrolls away with the board's top, and nothing hangs
+ * over the page. The geometry is `heldHeader` and `heldSideTab` in view-math.ts.
  */
 function holdHeaderInView(): void {
+  // A board whose shape changed takes its tab across first, so the sizes read below are the
+  // tab's own where it now sits.
+  for (const entry of mounted) {
+    const side = boardTabSide(entry.board.width, entry.sizing.height);
+    if (side === entry.tabSide) continue;
+    entry.tabSide = side;
+    (side === 'side' ? entry.sideTab : entry.header).append(entry.actions);
+    entry.element.dataset.tab = side;
+  }
   // Every read comes before any write, so one header's new width never makes the next board's
   // tab measure lay the page out again.
   const viewportWidth = canvas.clientWidth;
-  const tabWidths = mounted.map((entry) => entry.actions.offsetWidth);
+  const tabSizes = mounted.map((entry) => ({ width: entry.actions.offsetWidth, height: entry.actions.offsetHeight }));
   const bandTop = insets.top + HEADER_TOP_ROOM;
   mounted.forEach((entry, index) => {
+    const onSide = entry.tabSide === 'side';
+    const origin = pageOrigin(entry);
     const held = heldHeader({
       view,
       viewportWidth,
-      bandTop,
-      origin: pageOrigin(entry),
+      origin,
       boardWidth: entry.board.width,
-      boardHeight: entry.sizing.height,
-      tabWidth: tabWidths[index],
+      tabWidth: onSide ? 0 : tabSizes[index].width,
     });
-    const translate = held.shiftX > 0 || held.shiftY > 0 ? `${held.shiftX}px ${held.shiftY}px` : '';
+    const translate = held.shiftX > 0 ? `${held.shiftX}px 0px` : '';
     const width = held.headerWidth === null ? '' : `${held.headerWidth}px`;
-    const stuck = held.stuck ? 'true' : 'false';
     // A pan runs this every frame, so a header already where it belongs is left alone.
     const { header, headerStyle } = entry;
     if (headerStyle.translate !== translate) {
@@ -641,7 +660,31 @@ function holdHeaderInView(): void {
       header.style.width = width;
       headerStyle.width = width;
     }
-    if (header.dataset.stuck !== stuck) header.dataset.stuck = stuck;
+    const side = onSide
+      ? heldSideTab({
+        view,
+        viewportWidth,
+        bandTop,
+        origin,
+        boardWidth: entry.board.width,
+        boardHeight: entry.sizing.height,
+        tabWidth: tabSizes[index].width,
+        tabHeight: tabSizes[index].height,
+      })
+      : null;
+    const sideTranslate = side && side.shiftY > 0 ? `0px ${side.shiftY}px` : '';
+    const sideHidden = side === null || !side.shown;
+    const { sideTab, sideTabStyle } = entry;
+    if (sideTabStyle.translate !== sideTranslate) {
+      sideTab.style.translate = sideTranslate;
+      sideTabStyle.translate = sideTranslate;
+    }
+    if (sideTabStyle.hidden !== sideHidden) {
+      // Hidden by visibility, not display, so the tab keeps the size the next pan measures.
+      sideTab.dataset.hidden = String(sideHidden);
+      sideTabStyle.hidden = sideHidden;
+      if (sideHidden && entry.actions.contains(document.activeElement)) canvas.focus({ preventScroll: true });
+    }
   });
 }
 
@@ -865,7 +908,7 @@ function boardFrame(width: number, title: string, url: string): HTMLIFrameElemen
 
 /**
  * The Original beside the version being drawn: a still to compare with, never marked or made live.
- * Its header is not held in view (`holdHeaderInView` runs over `mounted` only): it has no Play to
+ * Its header is not held in view and has no side tab (`holdHeaderInView` runs over `mounted` only): it has no Play to
  * keep in reach, and it shows only while the version beside it is drawn.
  */
 function mountBeside(folderUrl: string): BesideBoard {
@@ -899,7 +942,6 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
 
   const header = document.createElement('div');
   header.className = 'board-header';
-  header.dataset.stuck = 'false';
   // Every canvas board, one board too, is named over it by its title, which says
   // what the decision is. Its letter is not drawn: the board's own column headings
   // carry it, in each option's code (A1, A2). A page is no decision, so it has no title.
@@ -955,7 +997,14 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
   marksLayer.className = 'board-marks';
   frameBox.append(frame, shield);
 
-  element.append(header, frameBox, marksLayer);
+  // Copy and Play's other place, for a board taller than it is wide (#1508 B7). Empty and hidden
+  // until `holdHeaderInView` moves the tab in.
+  const sideTab = document.createElement('div');
+  sideTab.className = 'board-side-tab';
+  sideTab.dataset.hidden = 'true';
+  element.dataset.tab = 'top';
+
+  element.append(header, frameBox, sideTab, marksLayer);
   layer.append(element);
   const entry: MountedBoard = {
     board,
@@ -967,6 +1016,9 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
     header,
     headerStyle: { translate: '', width: '' },
     actions,
+    sideTab,
+    tabSide: 'top',
+    sideTabStyle: { translate: '', hidden: true },
     sizing: { height: startingBoardHeight(board.width), changes: 0, lastChange: 0 },
   };
   renderAction(entry, false);

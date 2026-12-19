@@ -484,6 +484,15 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     setDraft(clearPending(currentDraft()));
     viewerRef.current?.focus();
   };
+  // Turning a tool off, or swapping it for the other, drops a waiting mark with nothing typed at
+  // it, as a missed click does, so its empty field never stays asking for a note (#1508).
+  const switchTool = (next: ViewerTool) => {
+    if (next !== tool && currentDraft().pending && !editing && markText.trim() === '') {
+      setMarkText('');
+      setDraft(clearPending(currentDraft()));
+    }
+    chooseTool(next);
+  };
   const onMark = (number: number) => {
     const next = clearPending(keepTyped());
     setMarkText('');
@@ -692,7 +701,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // 1, 2 and 3 work the toolbar while the canvas is up and nothing takes text (#1370 [82]). The
   // canvas is a page of its own, so it passes on the combos it is sent, which follow a rebind.
   const toolsUp = showing && ownsKeys && takesNotes && !pdfShowing;
-  const pressTool = (pressed: ViewerPressedTool) => chooseTool(nextArtifactTool(tool, pressed));
+  const pressTool = (pressed: ViewerPressedTool) => switchTool(nextArtifactTool(tool, pressed));
   const toolKeyOptions = {
     enabled: toolsUp,
     when: (event: KeyboardEvent | PointerEvent) => event instanceof KeyboardEvent && !event.repeat && !escapeOwnedElsewhere(event) && !isAnyOverlayOpen(),
@@ -713,7 +722,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // Play hands the page its input, so a lit tool goes off with it (#1489); lighting one again
   // marks the playing page where it is.
   const onLiveChange = (board: number | null) => {
-    if (board !== null && tool !== 'none') chooseTool('none');
+    if (board !== null && tool !== 'none') switchTool('none');
   };
   const insets = useMemo(() => {
     const closed = pdfShowing ? PDF_INSETS : VIEWER_INSETS;
@@ -903,7 +912,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
             timelineOpen ? '@[900px]:grid-cols-[1fr_minmax(0,632px)_1fr]' : '@[820px]:grid-cols-[1fr_minmax(0,560px)_1fr]'
           }`}
         >
-          {takesNotes && !pdfShowing ? <ArtifactToolbar tool={tool} onTool={chooseTool} /> : <span />}
+          {takesNotes && !pdfShowing ? <ArtifactToolbar tool={tool} onTool={switchTool} /> : <span />}
           {timelineOpen && <ArtifactTimeline projectId={projectId} artifact={artifact} timeline={timeline} ownsKeys={showing && ownsKeys} short={short} />}
           {/* Kept while the Timeline stands in its place, with what is typed in it. */}
           <div className={timelineOpen ? 'hidden' : 'contents'}>

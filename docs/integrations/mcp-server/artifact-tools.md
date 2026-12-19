@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Artifact tools
-description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's Browser pane as the Original a design starts from, kangentic_artifact_kit keeps that page's stylesheet and markup in the project's design kit for the agent to draw from, kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in, kangentic_artifact_picture writes a PNG of a board or a part of one, kangentic_artifact_rename and kangentic_artifact_delete change or remove one, kangentic_artifact_open switches the task window's Artifacts view to it, and kangentic_artifact_notes relays the owner's pick or notes on a version to the task's Design agent."
+description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's Browser pane as the Original a design starts from, kangentic_artifact_kit keeps that page's stylesheet and markup in the project's design kit for the agent to draw from, kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in, kangentic_artifact_picture writes a PNG of a board or a part of one, or runs steps to check a prototype's motion, kangentic_artifact_rename and kangentic_artifact_delete change or remove one, kangentic_artifact_open switches the task window's Artifacts view to it, and kangentic_artifact_notes relays the owner's pick or notes on a version to the task's Design agent."
 tags: [mcp, artifacts, canvas]
 sources:
   - resource: src/main/agent/mcp-http/artifact-tools.ts
@@ -14,6 +14,7 @@ sources:
   - resource: src/main/artifacts/local/drawn-boards.ts
   - resource: src/main/artifacts/local/board-frames.ts
   - resource: src/main/artifacts/local/shown-picture.ts
+  - resource: src/main/artifacts/local/motion-steps.ts
   - resource: src/main/artifacts/local/flat-board.ts
   - resource: src/main/artifacts/local/stacked-page.ts
   - resource: src/main/agent/shared/artifact-publishing.ts
@@ -498,7 +499,30 @@ design.
 | `width` | number | No | With `file`: the width it is drawn at, 240 to 3840. Defaults to the width `canvas.json` gives the file, else 1280 |
 | `selector` | string | No | Cuts the picture to the first element this CSS selector finds on the board |
 | `crop` | object | No | `x`, `y`, `width` and `height` in the board's own pixels. Not with `selector` |
+| `steps` | array | No | A motion check: steps run in order on the board, each one of `{ "click": selector }`, `{ "wheel": { "deltaY", "deltaX"?, "selector"?, "shiftKey"? } }`, `{ "wait": ms }` and `{ "picture": label }`. `selector` or `crop` cuts every picture |
 | `taskId` | string | No | With `artifactId`. Defaults to the caller's own task |
+
+**A motion check (#1508).** A still cannot show a transition, so the design guide has the Design
+agent draw a motion decision as a live prototype, and `steps` is how it checks one without a
+Browser pane or a server of its own. The steps run in the same hidden still page a picture uses,
+one page per call, in the same one-at-a-time queue, and the page is destroyed after
+(`runSteps`, `artifact-still.ts`). The board's loops keep playing: `HOLD_LOOPS_SCRIPT` is skipped.
+A click is a pointer, mouse and click event at the element's center, and a wheel is a wheel event
+that scrolls the nearest box that scrolls unless a listener took it, both dispatched by a script in
+the board's own frame (`motion-steps.ts`). Each `picture` step waits for one drawn frame, finds the
+selector again and writes one PNG through the captures folder. The answer lists every label with
+its file, and shows one strip of all the pictures side by side, built from frames scaled to fit
+2000px (`motionStrip`), so six moments cost the agent one image. A step that cannot run is refused
+by its number before anything is drawn, and a selector that finds nothing names its step.
+
+The limits keep one call to a few seconds of the queue a card's picture waits in: 24 steps, a wait
+of up to 3000 ms, 8000 ms of waits in all, and 6 pictures. Time is real time at the still page's 60
+fps. CDP's virtual time (`Emulation.setVirtualTimePolicy`) was the alternative: it would make the
+same frame repeat exactly, but CDP marks it experimental, it needs a debugger attached to every
+hidden page, and a prototype the owner plays runs in real time anyway, so a picture of it at real
+time is what the owner sees. Input dispatched by a script was chosen over CDP's
+`Input.dispatchMouseEvent` for the same reason: no debugger. A prototype that checks
+`event.isTrusted` will not answer it.
 
 **A picture of what is not saved.** With `path`, main reads the files where the agent runs, as a
 save does (the host for an SSH project), and runs a save's checks on them. It serves them from
@@ -681,9 +705,18 @@ and stand-in icons cost about what a real one did and was worth less.
 It asks for a canvas built in passes. The first save is a sketch made after one look at the
 screen: every board's headings, wells and options as plain boxes. The long reading comes after it,
 then a save after each pass that changes what the owner sees. Each pass builds on the files the last one saved. Saves in one turn replace that turn's
-version, so the owner watches one version improve. It asks for one check of the render with
-`kangentic_artifact_picture`, on the last pass, with one picture per board. The first local canvas
-run (#1447) saved first after 19 minutes and took 26 pictures, which is what the paragraph answers.
+version, so the owner watches one version improve. The first local canvas run (#1447) saved first
+after 19 minutes and took 26 pictures, which is what the paragraph answers.
+
+Its review paragraph (#1508) asks for a check with `kangentic_artifact_picture` at the end of every
+version, v1 and each revision, where it used to ask for one on the last pass: each option's changed
+area at full size beside Current and its other states, one line naming the difference from Current,
+and on a revision, the asked-for change on every board it touches. A version that went to the owner
+with a change too small to see is what moved it from once to every version, and why the close-up
+row became required for such a change. Two motion paragraphs follow: a decision about motion or a
+change between states is drawn as a live prototype, and a prototype's options are a toggle group
+whose every button looks like one, picked or not, with `aria-pressed`. The agent checks one with
+`steps`, never in a Browser pane.
 
 The same brief, measured again on 2026-12-14 with the paragraph in place and the task's Design agent
 drawing (Opus 5.5, one run at each effort, times counted from the card entering the Design column):

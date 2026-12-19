@@ -42,6 +42,8 @@ vi.mock('../../src/main/artifacts/local/artifact-still', async (importOriginal) 
   ...await importOriginal<typeof import('../../src/main/artifacts/local/artifact-still')>(),
   artifactPicture: vi.fn(),
   draftPicture: vi.fn(),
+  // The strip joins Electron images; here none is drawn, so the answer names the files.
+  motionStrip: vi.fn(() => null),
 }));
 vi.mock('../../src/main/artifacts/local/artifact-actions', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/main/artifacts/local/artifact-actions')>(),
@@ -1314,7 +1316,7 @@ describe('local artifact MCP handlers', () => {
       expect(answer.message).toContain('board 0 "Pricing"');
       expect(answer.data).toMatchObject({ filePath: '/work/.kangentic/captures/s/artifact-1.png', location: 'local', width: 1280, height: 640 });
       expect(savePicture).toHaveBeenCalledWith(png);
-      expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2)).toEqual([1, 0, 'agent', { selector: '#plans' }]);
+      expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2)).toEqual([1, 0, 'agent', { selector: '#plans' }, undefined]);
     });
 
     it('shows the picture in the answer to an agent that draws, and only names the file to the task\'s own agent', async () => {
@@ -1463,13 +1465,43 @@ describe('local artifact MCP handlers', () => {
         expect(answer.error).toBeUndefined();
         expect(answer.message).toContain(`Saved a picture of ${folder}, board 0 "Pricing", the element #plans finds, to /work/.kangentic/captures/s/artifact-1.png`);
         expect(answer.message).toContain('Nothing was saved');
-        expect(vi.mocked(draftPicture).mock.calls[0]?.slice(1)).toEqual([0, { selector: '#plans' }]);
+        expect(vi.mocked(draftPicture).mock.calls[0]?.slice(1)).toEqual([0, { selector: '#plans' }, undefined]);
         expect(served?.manifest).toMatchObject({ boards: [{ file: 'boards/pricing.html', title: 'Pricing' }] });
         // The reporter the server adds rides after the agent's own HTML.
         expect(served?.files['boards/pricing.html']).toContain('<h1>Pricing</h1>');
         expect(new TaskRepository(db).getById(task.id)?.local_artifacts ?? []).toEqual([]);
         expect(fs.existsSync(path.join(projectPath, '.kangentic', 'artifacts'))).toBe(false);
         expect((await fetch(served?.fileUrl('boards/pricing.html') ?? '')).status).toBe(404);
+      });
+
+      // #1508: a prototype is checked in the hidden page, never a Browser pane, with one file per moment.
+      it('runs steps on a folder that is not saved, and saves one picture per picture step in order', async () => {
+        let saved = 0;
+        const context: CommandContext = {
+          ...makeContext(db, projectPath, task.id),
+          savePicture: vi.fn(async (bytes: Buffer) => ({ filePath: `/work/.kangentic/captures/s/artifact-${++saved}.png`, fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const })),
+        };
+        const folder = writeCanvas('unsaved', 'Pricing');
+        const frame = picture && picture.image;
+        drawFrom([], () => picture && { ...picture, frames: [{ label: 'rest', image: frame }, { label: 'B7 panned', image: frame }] });
+        const steps = [{ picture: 'rest' }, { click: '#b7' }, { wait: 300 }, { picture: 'B7 panned' }];
+
+        const answer = await handleArtifactPicture({ path: folder, selector: '#view', steps }, context);
+
+        expect(answer.error).toBeUndefined();
+        expect(vi.mocked(draftPicture).mock.calls[0]?.slice(1)).toEqual([0, { selector: '#view' }, steps]);
+        expect(context.savePicture).toHaveBeenCalledTimes(2);
+        expect(answer.message).toContain('saved 2 pictures of the element #view finds: "rest" /work/.kangentic/captures/s/artifact-1.png (1280x640); "B7 panned" /work/.kangentic/captures/s/artifact-2.png (1280x640).');
+        expect(answer.data).toMatchObject({ frames: [{ label: 'rest' }, { label: 'B7 panned' }] });
+      });
+
+      it('refuses steps it cannot run before it draws anything', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+        const folder = writeCanvas('unsaved', 'Pricing');
+        const answer = await handleArtifactPicture({ path: folder, steps: [{ click: '#b7' }] }, context);
+        expect(answer.success).toBe(false);
+        expect(answer.error).toContain('at least one');
+        expect(vi.mocked(draftPicture)).not.toHaveBeenCalled();
       });
 
       // Five boards of #1447 went to the owner with a blank where each framed a sibling file.

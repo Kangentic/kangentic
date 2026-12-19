@@ -3,7 +3,7 @@
  * drawn once per save in a page nobody sees and kept in memory. Nothing is
  * written to disk, so a remote project's pictures need nothing on its host.
  */
-import type { NativeImage, WebContents } from 'electron';
+import { nativeImage, type NativeImage, type WebContents } from 'electron';
 import { withArtifactStillPage } from '../../browser/browser-lane-manager';
 import { VIEWER_SHOW_FAILURES } from '../../../shared/artifacts/artifact-viewer-protocol';
 import { latestVersion, shownPdf, versionRevision } from '../../../shared/artifacts/local-artifacts';
@@ -11,6 +11,7 @@ import type { LocalArtifact } from '../../../shared/types';
 import { END_ENTRANCES_SCRIPT, HOLD_LOOPS_SCRIPT, frameAt, within } from './board-frames';
 import { PAGE_HEIGHT, PAGE_WIDTH, cropOnPage, pictureSize, type PictureCrop, type StillPurpose } from './picture-size';
 import { reportPictureNotDrawn, type PictureFailureReason, type PictureFor, type PictureOutcome } from './artifact-picture-report';
+import { MotionStepMiss, clickScript, stripBitmap, wheelScript, type FrameBitmap, type MotionStep } from './motion-steps';
 
 /** How long the page may take to lay out again at its board's height. */
 const RESIZE_TIMEOUT_MS = 1_000;
@@ -107,13 +108,16 @@ async function boardFrame(guest: WebContents): Promise<Electron.WebFrameMain | u
   return frameAt(guest, source);
 }
 
-/** Wait until the board is drawn, or as long as one may take. Nothing it does can fail a picture. */
-async function boardDrawn(guest: WebContents): Promise<void> {
+/**
+ * Wait until the board is drawn, or as long as one may take. Nothing it does can fail a picture.
+ * A motion check (`playing`) keeps its loops running: the loop is what it came to see.
+ */
+async function boardDrawn(guest: WebContents, playing = false): Promise<void> {
   const frame = await within(BOARD_DRAWN_MAX_MS, () => boardFrame(guest)) as Electron.WebFrameMain | undefined | null;
   if (frame) await within(VIDEOS_LOADED_MAX_MS, () => frame.executeJavaScript(VIDEOS_LOADED_SCRIPT));
   if (frame) await within(BOARD_DRAWN_MAX_MS, () => frame.executeJavaScript(END_ENTRANCES_SCRIPT));
   // A loop is pictured at its start, so the same board draws the same picture each time.
-  if (frame) await within(BOARD_DRAWN_MAX_MS, () => frame.executeJavaScript(HOLD_LOOPS_SCRIPT));
+  if (frame && !playing) await within(BOARD_DRAWN_MAX_MS, () => frame.executeJavaScript(HOLD_LOOPS_SCRIPT));
   const longest = new Promise<void>((resolve) => setTimeout(resolve, BOARD_DRAWN_MAX_MS));
   const drawn = frame ? within(BOARD_DRAWN_MAX_MS, () => frame.executeJavaScript(BOARD_DRAWN_SCRIPT)) : Promise.resolve(null);
   await Promise.race([longest, drawn.then((answer) => (answer === true ? undefined : longest))]);
@@ -186,6 +190,14 @@ async function selectorBox(guest: WebContents, selector: string): Promise<Pictur
 export interface DrawnPicture {
   image: NativeImage;
   failedFrames: string[];
+  /** A motion check's pictures, in the order its steps took them. `image` is the first. */
+  frames?: LabeledFrame[];
+}
+
+/** One picture a motion check took, by the label its step gave it. */
+export interface LabeledFrame {
+  label: string;
+  image: NativeImage;
 }
 
 /** A failed frame as the agent knows it: a file of its own by its path, anything else by its address. */
@@ -262,15 +274,86 @@ function isPictureFailureReason(value: unknown): value is PictureFailureReason {
   return PICTURE_FAILURE_REASONS.has(value);
 }
 
-async function capture(url: string, pictureFor: PictureFor, target?: PictureTarget): Promise<DrawnPicture | null> {
-  const captured = await inCaptureOrder(() => captureNow(url, pictureFor === 'agent' ? 'copy' : pictureFor, target));
+async function capture(url: string, pictureFor: PictureFor, target?: PictureTarget, steps?: readonly MotionStep[]): Promise<DrawnPicture | null> {
+  const captured = await inCaptureOrder(() => captureNow(url, pictureFor === 'agent' ? 'copy' : pictureFor, target, steps));
   if (!('notDrawn' in captured)) return captured;
   // A selection off the board has nothing to draw. `not_found` is a version deleted under the capture, or a board it does not have.
   if (captured.notDrawn !== 'off_board' && captured.reason !== 'not_found') reportPictureNotDrawn(pictureFor, captured.notDrawn, captured.reason);
   return null;
 }
 
-async function captureNow(url: string, purpose: StillPurpose, target?: PictureTarget): Promise<DrawnPicture | NotDrawn> {
+/** The page box a picture is cut to, undefined for the whole page, or null when the cut is off the board. */
+async function pictureRect(guest: WebContents, target: PictureTarget | undefined): Promise<PictureCrop | undefined | null> {
+  if (!target) return undefined;
+  const crop = 'selector' in target ? await selectorBox(guest, target.selector) : target;
+  const pageSize: unknown = await guest.executeJavaScript('[window.innerWidth, window.innerHeight]');
+  const [pageWidth, pageHeight] = Array.isArray(pageSize) ? pageSize.map(Number) : [0, 0];
+  return cropOnPage(crop, { width: pageWidth, height: pageHeight });
+}
+
+/**
+ * Run a motion check's steps on the drawn board, in order, and picture it at each `picture` step
+ * (#1508). Input goes to the board's own frame as a script's events, and a wait is real time at
+ * the page's frame rate (`motion-steps.ts` says why). A selector is found again for every picture,
+ * since a step may have moved what it names.
+ */
+async function runSteps(guest: WebContents, steps: readonly MotionStep[], target: PictureTarget | undefined): Promise<LabeledFrame[] | NotDrawn> {
+  const frames: LabeledFrame[] = [];
+  for (const [index, step] of steps.entries()) {
+    if ('wait' in step) {
+      await new Promise((resolve) => setTimeout(resolve, step.wait));
+      continue;
+    }
+    if ('picture' in step) {
+      // One frame drawn after the last step, so what it changed is on the page.
+      await guest.executeJavaScript('new Promise((drawn) => { setTimeout(() => drawn(true), 100); requestAnimationFrame(() => requestAnimationFrame(() => drawn(true))); })');
+      const rect = await pictureRect(guest, target);
+      if (rect === null) return { notDrawn: 'off_board' };
+      const image = await capturedPage(guest, rect);
+      if (image.isEmpty()) return { notDrawn: 'empty' };
+      frames.push({ label: step.picture, image });
+      continue;
+    }
+    const frame = await boardFrame(guest);
+    if (!frame) throw new MotionStepMiss(index, 'missing');
+    const answer: unknown = await frame.executeJavaScript('click' in step ? clickScript(step.click) : wheelScript(step.wheel));
+    if (answer === 'invalid' || answer === 'missing') throw new MotionStepMiss(index, answer);
+  }
+  return frames;
+}
+
+/** The longest side a motion strip is built at, the side the answer shows (`shown-picture.ts`). */
+const MOTION_STRIP_SIDE = 2000;
+
+/** A frame as raw pixels at the size it was drawn, or null when its pixels do not match its size. */
+function frameBitmap(image: NativeImage): FrameBitmap | null {
+  const { width, height } = image.getSize();
+  const bitmap = image.toBitmap();
+  return bitmap.length === width * height * 4 ? { width, height, bitmap } : null;
+}
+
+/**
+ * Every frame of a motion check side by side, the one picture its answer shows (#1508). Each frame
+ * is scaled down first so the strip's long side fits what an answer shows, so six frames are joined
+ * small and never as one wide image in memory. Null when a frame's pixels cannot be read.
+ */
+export function motionStrip(frames: readonly LabeledFrame[]): NativeImage | null {
+  if (frames.length === 0) return null;
+  const widest = Math.max(...frames.map((frame) => frame.image.getSize().width));
+  const scale = Math.min(1, MOTION_STRIP_SIDE / (widest * frames.length));
+  const bitmaps: FrameBitmap[] = [];
+  for (const frame of frames) {
+    const size = frame.image.getSize();
+    const sized = scale < 1 ? frame.image.resize({ width: Math.max(1, Math.round(size.width * scale)), quality: 'good' }) : frame.image;
+    const bitmap = frameBitmap(sized);
+    if (!bitmap) return null;
+    bitmaps.push(bitmap);
+  }
+  const strip = stripBitmap(bitmaps);
+  return nativeImage.createFromBitmap(strip.bitmap, { width: strip.width, height: strip.height });
+}
+
+async function captureNow(url: string, purpose: StillPurpose, target?: PictureTarget, steps?: readonly MotionStep[]): Promise<DrawnPicture | NotDrawn> {
   return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest, resize, failedFrames): Promise<DrawnPicture | NotDrawn> => {
     const deadline = Date.now() + READY_TIMEOUT_MS;
     for (;;) {
@@ -283,16 +366,15 @@ async function captureNow(url: string, purpose: StillPurpose, target?: PictureTa
       if (Date.now() > deadline) return { notDrawn: 'timed_out' };
       await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
     }
-    await boardDrawn(guest);
+    await boardDrawn(guest, steps !== undefined);
     await showWholeBoard(guest, resize, purpose);
-    let rect: PictureCrop | undefined;
-    if (target) {
-      const crop = 'selector' in target ? await selectorBox(guest, target.selector) : target;
-      const pageSize: unknown = await guest.executeJavaScript('[window.innerWidth, window.innerHeight]');
-      const [pageWidth, pageHeight] = Array.isArray(pageSize) ? pageSize.map(Number) : [0, 0];
-      rect = cropOnPage(crop, { width: pageWidth, height: pageHeight }) ?? undefined;
-      if (!rect) return { notDrawn: 'off_board' };
+    if (steps) {
+      const frames = await runSteps(guest, steps, target);
+      if (!Array.isArray(frames)) return frames;
+      return { image: frames[0].image, frames, failedFrames: failedFrames().map(frameName) };
     }
+    const rect = await pictureRect(guest, target);
+    if (rect === null) return { notDrawn: 'off_board' };
     const image = await capturedPage(guest, rect);
     return image.isEmpty() ? { notDrawn: 'empty' } : { image, failedFrames: failedFrames().map(frameName) };
   });
@@ -323,11 +405,12 @@ export async function artifactPicture(
   board: number,
   pictureFor: Extract<PictureFor, 'copy' | 'agent'>,
   target?: PictureTarget,
+  steps?: readonly MotionStep[],
 ): Promise<DrawnPicture | null> {
   const drawn = drawnVersion(artifact, version);
   if (!drawn) return null;
   const urlFor = await viewerUrl();
-  return capture(urlFor({ ...drawn.query, still: '1', b: String(board) }), pictureFor, target);
+  return capture(urlFor({ ...drawn.query, still: '1', b: String(board) }), pictureFor, target, steps);
 }
 
 /** The version a draft's files are asked for under. No version holds them, so the number names nothing. */
@@ -342,8 +425,9 @@ export async function draftPicture(
   urlFor: (query: Record<string, string>) => string,
   board: number,
   target?: PictureTarget,
+  steps?: readonly MotionStep[],
 ): Promise<DrawnPicture | null> {
-  return capture(urlFor({ v: String(DRAFT_PICTURE_VERSION), still: '1', b: String(board) }), 'agent', target);
+  return capture(urlFor({ v: String(DRAFT_PICTURE_VERSION), still: '1', b: String(board) }), 'agent', target, steps);
 }
 
 /**

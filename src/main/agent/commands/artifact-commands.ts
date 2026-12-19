@@ -41,7 +41,8 @@ import { artifactStoreFor, designKitFsFor, hostUnavailableRefusal, localArtifact
 import { buildTurnOf, buildVersionFor, noteBuildSave } from '../../artifacts/local/artifact-builds';
 import { artifactServerKey, runningArtifactServer } from '../../artifacts/local/artifact-server';
 import { removeArtifactParts, servedViewerUrl, withOneOffViewerUrl, type ArtifactRemoval } from '../../artifacts/local/artifact-actions';
-import { artifactPicture, draftPicture, type DrawnPicture, PictureCaptureFailed, PictureSelectorMiss, type PictureTarget } from '../../artifacts/local/artifact-still';
+import { artifactPicture, draftPicture, motionStrip, type DrawnPicture, type LabeledFrame, PictureCaptureFailed, PictureSelectorMiss, type PictureTarget } from '../../artifacts/local/artifact-still';
+import { MotionStepMiss, motionStepsOf, type MotionStep } from '../../artifacts/local/motion-steps';
 import { shownPicture } from '../../artifacts/local/shown-picture';
 import { withCanvasSheet, writeTaskCanvasSheet } from '../../artifacts/local/canvas-sheet';
 import { DESIGN_SEND_REFUSALS, artifactRoutingLine, notesRelayReply, readRoutingLine, routesDesigns } from '../../artifacts/design-roles';
@@ -866,7 +867,7 @@ async function pictured(context: CommandContext, subject: PictureSubject, target
   try {
     drawn = await subject.draw();
   } catch (error) {
-    if (error instanceof PictureSelectorMiss) return { success: false, error: `${error.message} ${subject.selectorHint}` };
+    if (error instanceof PictureSelectorMiss || error instanceof MotionStepMiss) return { success: false, error: `${error.message} ${subject.selectorHint}` };
     if (error instanceof PictureCaptureFailed) {
       // The agent gets a sentence it can act on, so the failure is reported here or nowhere.
       artifactToolsReporter.report(error, { tags: { stage: 'picture_capture' } });
@@ -877,6 +878,7 @@ async function pictured(context: CommandContext, subject: PictureSubject, target
   if (!drawn) {
     return { success: false, error: `${subject.label} has no picture: it is a PDF, audio or a plain file, its page did not draw, or the crop is off the board.` };
   }
+  if (drawn.frames) return picturedMotion(context, subject, target, drawn.frames, drawn.failedFrames, savePicture);
   const { image, failedFrames } = drawn;
   const png = image.toPNG();
   const delivered = await savePicture(png);
@@ -900,6 +902,40 @@ async function pictured(context: CommandContext, subject: PictureSubject, target
       bytes: delivered.bytes,
       ...(failedFrames.length > 0 ? { failedFrames } : {}),
     },
+    ...(shown ? { picture: { base64: shown.base64, mimeType: shown.mimeType } } : {}),
+  };
+}
+
+/**
+ * A motion check's answer (#1508): every picture written through the capture folder, named in step
+ * order with its label, and one strip of them all in the answer, so the agent sees every moment
+ * in one image.
+ */
+async function picturedMotion(
+  context: CommandContext,
+  subject: PictureSubject,
+  target: PictureTarget | undefined,
+  frames: readonly LabeledFrame[],
+  failedFrames: readonly string[],
+  savePicture: NonNullable<CommandContext['savePicture']>,
+): Promise<CommandResponse> {
+  const saved: Array<{ label: string; filePath: string; location: string; localFilePath?: string; width: number; height: number }> = [];
+  for (const frame of frames) {
+    const delivered = await savePicture(frame.image.toPNG());
+    const size = frame.image.getSize();
+    saved.push({ label: frame.label, filePath: delivered.filePath, location: delivered.location, ...(delivered.localFilePath ? { localFilePath: delivered.localFilePath } : {}), width: size.width, height: size.height });
+  }
+  const strip = routesDesigns(context.designRole) ? null : motionStrip(frames);
+  const shown = strip ? shownPicture(strip, strip.toPNG(), agentPathsOf(context).hostId !== null) : null;
+  const look = shown
+    ? 'They are shown below side by side, in step order.'
+    : 'Read each with your own Read tool.';
+  const part = target === undefined ? 'the whole board' : 'selector' in target ? `the element ${target.selector} finds` : 'the crop you named';
+  const listed = saved.map((frame) => `"${frame.label}" ${frame.filePath} (${frame.width}x${frame.height})`).join('; ');
+  return {
+    success: true,
+    message: `Ran the steps on ${subject.label},${subject.where} and saved ${saved.length} ${saved.length === 1 ? 'picture' : 'pictures'} of ${part}: ${listed}. ${look} ${subject.note}${failedFramesNote(failedFrames)}`,
+    data: { frames: saved, ...(failedFrames.length > 0 ? { failedFrames } : {}) },
     ...(shown ? { picture: { base64: shown.base64, mimeType: shown.mimeType } } : {}),
   };
 }
@@ -930,6 +966,7 @@ async function draftPictureOf(
   sourcePath: string,
   pick: BoardPick,
   target: PictureTarget | undefined,
+  steps: MotionStep[] | undefined,
   savePicture: NonNullable<CommandContext['savePicture']>,
 ): Promise<CommandResponse> {
   // Pictured as a save would keep it, the canvas sheet included where a board links it.
@@ -966,7 +1003,7 @@ async function draftPictureOf(
   return pictured(context, {
     label: sourcePath,
     where,
-    draw: () => withOneOffViewerUrl(read, (urlFor) => draftPicture(urlFor, board, target)),
+    draw: () => withOneOffViewerUrl(read, (urlFor) => draftPicture(urlFor, board, target, steps)),
     selectorHint: 'Read the board\'s HTML file for a selector.',
     note: 'Nothing was saved: this is a picture of your own files.',
   }, target, savePicture);
@@ -981,12 +1018,15 @@ export async function handleArtifactPicture(params: Record<string, unknown>, con
   const pickOf = boardPickOf(params);
   if ('error' in pickOf) return { success: false, error: pickOf.error };
   const { pick } = pickOf;
+  const stepsOf = motionStepsOf(params.steps);
+  if ('error' in stepsOf) return { success: false, error: stepsOf.error };
+  const { steps } = stepsOf;
   const sourcePath = typeof params.path === 'string' ? params.path.trim() : '';
   const namesArtifact = params.artifactId !== undefined && params.artifactId !== null && params.artifactId !== '';
   if (sourcePath !== '') {
     if (namesArtifact) return { success: false, error: 'Pass artifactId for a saved version, or path for files you have not saved, not both.' };
     if (params.version !== undefined && params.version !== null) return { success: false, error: 'version goes with artifactId. A path has no versions.' };
-    return answering(context, () => draftPictureOf(context, sourcePath, pick, target, savePicture));
+    return answering(context, () => draftPictureOf(context, sourcePath, pick, target, steps, savePicture));
   }
   if (!namesArtifact) {
     return { success: false, error: 'Pass artifactId for a saved version (kangentic_artifact_list names each artifact\'s id), or path for a file or folder you have not saved.' };
@@ -1018,7 +1058,7 @@ export async function handleArtifactPicture(params: Record<string, unknown>, con
       return pictured(context, {
         label,
         where: ` ${boardFile},`,
-        draw: () => withOneOffViewerUrl(read, (urlFor) => draftPicture(urlFor, 0, target)),
+        draw: () => withOneOffViewerUrl(read, (urlFor) => draftPicture(urlFor, 0, target, steps)),
         selectorHint,
         note,
       }, target, savePicture);
@@ -1031,7 +1071,7 @@ export async function handleArtifactPicture(params: Record<string, unknown>, con
     return pictured(context, {
       label,
       where: whereOf(pick.board, boards[pick.board]?.title ?? ''),
-      draw: () => artifactPicture(artifact, () => servedViewerUrl(scope, artifact.id), version, pick.board, 'agent', target),
+      draw: () => artifactPicture(artifact, () => servedViewerUrl(scope, artifact.id), version, pick.board, 'agent', target, steps),
       selectorHint,
       note,
     }, target, savePicture);
