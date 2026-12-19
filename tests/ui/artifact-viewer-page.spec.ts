@@ -411,6 +411,9 @@ test.describe('Canvas viewer page', () => {
       await expect(boards.nth(0)).toHaveAttribute('data-live', 'true');
       // Live, Play shows how to leave, so it has no tip.
       await expect(play).not.toHaveAttribute('aria-description', /./);
+      // With Draw lit, the shield is back over a playing page, so the pointer goes to the canvas. A hover needs the tool off.
+      await callViewer(page, 'setTool', ['none']);
+      await expect(boards.nth(0).locator('.board-shield')).toBeHidden();
       await page.frameLocator('section.board iframe[title="Motion"]').locator('#hover').hover();
       await advances([...moving, 'hover']);
     });

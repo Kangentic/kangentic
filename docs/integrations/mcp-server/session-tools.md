@@ -370,8 +370,12 @@ port has been probed as genuinely free, not merely unclaimed. Fewer ports than r
 range ran out - fall back to the project's own configured ports for the rest.
 
 Reservations persist for the life of the task, so a restart reuses the same ports. They are released
-when the task (or its project) is deleted, and those are the only two release paths - nothing
-reclaims in the background, so a range that fills up stays full.
+when the task (or its project) is deleted, and those are the only two release paths for a port an
+agent reserves - nothing reclaims in the background, so a range that fills up stays full. The one
+other lease is the Design agent's served build (the `serve` command in `kangentic.json`, #1495). It
+is held under its own key, `design-serve:<task id>`, so it never shows as one of the task's ports or
+fills its `{{port}}`, and it is released when the server's session ends: the card leaves the column
+the server started in, or the Design agent ends.
 
 The ledger spans every project in ONE Kangentic instance, not the machine: it lives in the global
 database, whose path honours `KANGENTIC_DATA_DIR`, so a `/preview` keeps its own. The bind probe is
