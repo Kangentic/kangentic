@@ -74,7 +74,7 @@ vi.mock('../../src/main/db/repositories/session-repository', () => ({
   },
 }));
 
-const { registerSteeringTools, heldMessageReply } = await import('../../src/main/agent/mcp-http/steering-tools');
+const { registerSteeringTools, heldMessageReply, resumeTaskReply } = await import('../../src/main/agent/mcp-http/steering-tools');
 type ToolHandler = (args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
 interface ToolConfig {
   description?: string;
@@ -734,26 +734,33 @@ describe('kangentic_send_session_message registration', () => {
       send?: ReturnType<typeof vi.fn>;
       callerSessionId?: string;
       callerTaskId?: string;
+      holdSlotFree?: boolean;
+      designCaller?: boolean;
+      withoutResumeTask?: boolean;
     } = {}) {
       const { resolver } = makeResolver();
       const holdTaskMessage = makeHolder();
+      const coordinator = makeCoordinator(overrides.send, overrides.holdSlotFree ?? true);
+      const baseSessions = makeSessions({ live: undefined, taskId: overrides.callerTaskId ?? 'task-uuid-caller' });
       const resumeTask = overrides.resumeTask ?? vi.fn(async (input: { holdMessage?: () => unknown }) => {
         input.holdMessage?.();
         return { kind: 'resumed', displayId: 42, held: input.holdMessage !== undefined };
       });
       const { handlers, annotationsByName } = captureTool(
         {
-          coordinator: makeCoordinator(overrides.send),
-          sessions: makeSessions({ live: undefined, taskId: overrides.callerTaskId ?? 'task-uuid-caller' }),
+          coordinator,
+          sessions: overrides.designCaller
+            ? { ...baseSessions, getDesignAgentFor: vi.fn(() => 'task-uuid-target') }
+            : baseSessions,
           holdTaskMessage,
-          resumeTask,
+          resumeTask: overrides.withoutResumeTask ? undefined : resumeTask,
           callerSessionId: overrides.callerSessionId ?? 'caller-session',
         } as Parameters<typeof registerSteeringTools>[2],
         resolver,
       );
       const resumeHandler = handlers.get('kangentic_resume_task');
       if (!resumeHandler) throw new Error('registerSteeringTools did not register kangentic_resume_task');
-      return { resumeHandler, resumeTask, holdTaskMessage, annotations: annotationsByName.get('kangentic_resume_task') };
+      return { resumeHandler, resumeTask, holdTaskMessage, coordinator, annotations: annotationsByName.get('kangentic_resume_task') };
     }
 
     it('is annotated mutating: it starts a paid agent', () => {
@@ -818,6 +825,150 @@ describe('kangentic_send_session_message registration', () => {
 
       expect(result.isError).toBe(true);
       expect(resumeTask).not.toHaveBeenCalled();
+    });
+
+    type ResumeOutcome = Parameters<typeof resumeTaskReply>[0];
+    const COLUMN_REASONS = ['todo', 'done', 'archived'] as const;
+
+    describe('resumeTaskReply', () => {
+      const heldKinds = ['queued', 'in_flight', 'superseded', 'failed'] as const;
+      const heldOutcome = (kind: typeof heldKinds[number], held: boolean): ResumeOutcome => (
+        kind === 'failed'
+          ? { kind, displayId: 7, held, error: 'spawn exploded' }
+          : { kind, displayId: 7, held }
+      );
+
+      it.each(heldKinds.flatMap((kind) => [[kind, true], [kind, false]] as const))(
+        'names the task, and says the message is held only when it was: %s held=%s',
+        (kind, held) => {
+          const text = resumeTaskReply(heldOutcome(kind, held));
+
+          expect(text).toContain('#7');
+          expect(text.includes('Your message')).toBe(held);
+          if (kind === 'failed') expect(text).toContain('spawn exploded');
+        },
+      );
+
+      it.each([true, false])('names the task for a resumed agent, held=%s', (held) => {
+        const text = resumeTaskReply({ kind: 'resumed', displayId: 7, held });
+
+        expect(text).toContain('#7');
+        expect(text.includes('Your message')).toBe(held);
+      });
+
+      const refusals: Array<[string, ResumeOutcome]> = [
+        ['not_owner', { kind: 'refused', displayId: 7, refusal: { reason: 'not_owner' } }],
+        ...COLUMN_REASONS.map((column): [string, ResumeOutcome] => [`column ${column}`, { kind: 'refused', displayId: 7, refusal: { reason: 'column', column } }]),
+        ['not_paused', { kind: 'refused', displayId: 7, refusal: { reason: 'not_paused' } }],
+        ['workflow_paused', { kind: 'refused', displayId: 7, refusal: { reason: 'workflow_paused' } }],
+        ['workflow_recovery', { kind: 'refused', displayId: 7, refusal: { reason: 'workflow_recovery' } }],
+      ];
+
+      it.each(refusals)('a %s refusal names the task and says nothing was held', (_label, outcome) => {
+        const text = resumeTaskReply(outcome);
+
+        expect(text).toContain('#7');
+        expect(text).toContain('Nothing was held');
+      });
+
+      it('returns a hold refusal\'s own error verbatim', () => {
+        const text = resumeTaskReply({ kind: 'refused', displayId: 7, refusal: { reason: 'hold_refused', error: 'Rate limit: slow down.' } });
+
+        expect(text).toBe('Rate limit: slow down.');
+      });
+    });
+
+    it.each([
+      ['refused', { kind: 'refused', displayId: 42, refusal: { reason: 'not_paused' } }, true],
+      ['failed', { kind: 'failed', displayId: 42, held: false, error: 'boom' }, true],
+      ['resumed', { kind: 'resumed', displayId: 42, held: false }, false],
+      ['queued', { kind: 'queued', displayId: 42, held: false }, false],
+      ['in_flight', { kind: 'in_flight', displayId: 42, held: false }, false],
+      ['superseded', { kind: 'superseded', displayId: 42, held: false }, false],
+    ])('a %s outcome is an error result: %s', async (_kind, outcome, isError) => {
+      const { resumeHandler } = captureResumeTool({ resumeTask: vi.fn(async () => outcome) });
+
+      const result = await resumeHandler({ taskId: '42' });
+
+      expect(result.isError === true).toBe(isError);
+    });
+
+    it('refuses a Design agent caller without asking main', async () => {
+      const { resumeHandler, resumeTask } = captureResumeTool({ designCaller: true });
+
+      const result = await resumeHandler({ taskId: '42', message: 'hello' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('Design agent');
+      expect(resumeTask).not.toHaveBeenCalled();
+    });
+
+    it('answers an error while Kangentic is still starting and resumeTask is absent', async () => {
+      const { resumeHandler } = captureResumeTool({ withoutResumeTask: true });
+
+      const result = await resumeHandler({ taskId: '42' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('still starting');
+    });
+
+    it('answers an error for an unknown task without asking main', async () => {
+      const { resumeHandler, resumeTask } = captureResumeTool();
+
+      const result = await resumeHandler({ taskId: '999', message: 'hello' });
+
+      expect(result.isError).toBe(true);
+      expect(resumeTask).not.toHaveBeenCalled();
+    });
+
+    it('says there is nothing to resume for a live agent when the call carries no message', async () => {
+      const send = vi.fn();
+      const resumeTask = vi.fn(async () => ({ kind: 'live', displayId: 42, sessionId: 'target-session' }));
+      const { resumeHandler } = captureResumeTool({ resumeTask, send });
+
+      const result = await resumeHandler({ taskId: '42' });
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content[0].text).toContain('Nothing to resume');
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('refuses to deliver to a live session of a different project', async () => {
+      const send = vi.fn();
+      const resumeTask = vi.fn(async () => ({ kind: 'live', displayId: 42, sessionId: 'foreign-session' }));
+      const { resumeHandler } = captureResumeTool({ resumeTask, send });
+
+      const result = await resumeHandler({ taskId: '42', message: 'hello' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('belongs to a different project');
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    describe('the hold rate limit', () => {
+      async function admitFor(holdSlotFree: boolean): Promise<string | null> {
+        let holdMessage: (() => unknown) | undefined;
+        const resumeTask = vi.fn(async (input: { holdMessage?: () => unknown }) => {
+          holdMessage = input.holdMessage;
+          return { kind: 'resumed', displayId: 42, held: true };
+        });
+        const { resumeHandler, holdTaskMessage, coordinator } = captureResumeTool({ resumeTask, holdSlotFree });
+        await resumeHandler({ taskId: '42', message: 'hello' });
+
+        holdMessage?.();
+
+        expect(coordinator.reserveHoldSlot).toHaveBeenCalledWith('task-uuid-target');
+        const holdInput = holdTaskMessage.mock.calls.at(-1)?.[0] as { admit: () => string | null };
+        return holdInput.admit();
+      }
+
+      it('refuses the hold with the task number when the window is full', async () => {
+        expect(await admitFor(false)).toMatch(/^Rate limit: task #42 /);
+      });
+
+      it('admits the hold when a slot is free', async () => {
+        expect(await admitFor(true)).toBeNull();
+      });
     });
   });
 

@@ -29,6 +29,7 @@ import { isResumeInFlight } from './session-resume-controllers';
 import { resumeTaskSession } from './session-resume';
 import { isTaskPaused, resumeBlockReasonForTask, type ResumeBlockReason } from '../../../shared/sessions/session-resume-eligibility';
 import { handOverHeldMessages, type HoldOutcome } from '../../held-messages/held-messages';
+import { isShuttingDown } from '../../shutdown-state';
 import type { IpcContext } from '../ipc-context';
 
 export interface ResumeTaskForAgentInput {
@@ -98,7 +99,7 @@ export async function resumeTaskForAgent(
   // A live row that takes no input yet is a start waiting for a slot (queued)
   // or one still coming up: the message rides it, as it does an in-flight resume.
   const waiting = liveSession?.status === 'queued';
-  const inFlight = isResumeInFlight(task.id) || (liveSession !== undefined && !waiting);
+  const inFlight = isStartComingUp(task.id, liveSession, false);
   if (!waiting && !inFlight && !isTaskPaused(sessionManager.listSessions(), task.id)) return refused({ reason: 'not_paused' });
 
   let held = false;
@@ -138,9 +139,24 @@ export async function resumeTaskForAgent(
   }
 }
 
+/**
+ * Whether the task's agent is still coming up: a resume in flight, or a live
+ * row that is neither waiting for a slot nor taking input yet.
+ */
+function isStartComingUp(taskId: string, liveSession: { status: string } | undefined, writable: boolean): boolean {
+  return isResumeInFlight(taskId) || (liveSession !== undefined && liveSession.status !== 'queued' && !writable);
+}
+
 /** How often, and for how long, a hold made during a start waits for it to settle. */
 export const START_SETTLE_POLL_MS = 500;
 export const START_SETTLE_WAIT_MS = 10 * 60 * 1000;
+
+/**
+ * Tasks with a hand-over waiting on their start. One wait per task: the
+ * hand-over passes every message held for the task, so a later hold made
+ * during the same start rides the wait already running.
+ */
+const tasksAwaitingStart = new Set<string>();
 
 /**
  * Wait for the task's start in flight to settle, then hand its held messages
@@ -149,27 +165,32 @@ export const START_SETTLE_WAIT_MS = 10 * 60 * 1000;
  * paste waits for the agent's turn to settle, as every held hand-over does.
  *
  * Gives up quietly when the start ends with no agent that takes input (paused,
- * removed, still queued): the message stays held for the next start, which
- * claims it. Bounded, since a worktree setup can run for minutes but not forever.
+ * removed, still queued), or when the app is quitting: the message stays held
+ * for the next start, which claims it. Bounded, since a worktree setup can run
+ * for minutes but not forever.
  */
 function handOverWhenStartSettles(context: IpcContext, projectId: string, taskId: string): void {
+  if (tasksAwaitingStart.has(taskId)) return;
+  tasksAwaitingStart.add(taskId);
   const deadline = Date.now() + START_SETTLE_WAIT_MS;
   const check = (): void => {
     try {
-      const session = context.sessionManager.findLiveSessionByTaskId(taskId);
-      const writable = session !== undefined && context.sessionManager.isWritable(session.id);
-      const settling = isResumeInFlight(taskId) || (session !== undefined && session.status !== 'queued' && !writable);
-      if (settling && Date.now() < deadline) {
-        setTimeout(check, START_SETTLE_POLL_MS);
-        return;
+      if (!isShuttingDown()) {
+        const session = context.sessionManager.findLiveSessionByTaskId(taskId);
+        const writable = session !== undefined && context.sessionManager.isWritable(session.id);
+        if (isStartComingUp(taskId, session, writable) && Date.now() < deadline) {
+          setTimeout(check, START_SETTLE_POLL_MS);
+          return;
+        }
+        if (session && writable) handOverHeldMessages(context, { projectId, taskId, sentToSession: session.id });
       }
-      if (session && writable) handOverHeldMessages(context, { projectId, taskId, sentToSession: session.id });
     } catch (error) {
       // report-ok: the hand-over never throws (flushHeldIfLive logs its own
       // failure), so this is a closed project database; the message stays held
       // for the task's next start, which claims it.
       console.warn(`[resume-for-agent] Could not hand over held messages for task ${taskId.slice(0, 8)}:`, error);
     }
+    tasksAwaitingStart.delete(taskId);
   };
   setTimeout(check, START_SETTLE_POLL_MS);
 }

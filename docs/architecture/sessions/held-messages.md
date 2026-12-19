@@ -179,7 +179,8 @@ below for a replayed queued resume (pinned by `tests/unit/spawn-entry-point-pari
   message: behind an `immediate` one that is not a slash command they ride the new agent's opening
   and commit once its session runs, or settle from the one delivery that types what the command
   line could not carry.
-- **`resumeTaskSession`** (the Resume button, the phone's resume of a paused task) claims them and
+- **`resumeTaskSession`** (the Resume button, the phone's resume of a paused task, and an agent's
+  `kangentic_resume_task` at the owner's request) claims them and
   composes them with the prompt the Resume carries, or makes them a plain Resume's whole opening
   message.
 - **A plain idle resume** (opening a task the idle timeout paused, see
