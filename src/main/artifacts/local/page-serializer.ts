@@ -15,6 +15,7 @@ import { KIT_ASSETS_FOLDER, KIT_FOLDER_FROM_BOARD, KIT_STYLES_FILE } from './kit
 import { markupLines } from './markup-lines';
 import { translateText } from '../../i18n/main-i18n';
 import { escapeHtml } from '../../shared/escape-html';
+import { HARNESS_STYLE_ATTRIBUTE } from '../../../shared/artifacts/harness-marker';
 
 const MAX_SNAPSHOT_IMAGES = 80;
 /** Of the pictures and fonts its stylesheets load, beside the page's own images. */
@@ -27,6 +28,12 @@ const SNAPSHOT_FILE_TIMEOUT_MS = 10_000;
 const SNAPSHOT_FILE_FETCHES = 6;
 /** Sheets of another site that import each other are followed this far. */
 const MAX_IMPORT_DEPTH = 4;
+/**
+ * The longest a capture waits for the pictures and fonts a page has started loading. An agent
+ * that captures right after opening a page lost icons to a blank, and the blank changed the
+ * kit's stylesheet (#1495). Well under `boundedEvaluate`'s 20 seconds.
+ */
+export const LOAD_WAIT_MS = 3_000;
 /** A media type with no character that would end the quoted attribute it is written into. */
 const PLAIN_MEDIA_TYPE = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i;
 
@@ -51,10 +58,19 @@ const PLAIN_MEDIA_TYPE = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i;
  * element is paired with the live one in its place, since taking one out sooner would shift the rest.
  */
 const serializePageScript = (cleanCopy: string, kit: KitScriptParts = NO_KIT): string => `(async () => {
+  // A picture or font still loading is read as missing and written blank, so wait for what has
+  // started, never longer than a bound. A lazy picture off screen starts nothing and is not waited for.
+  const settling = [document.fonts.ready, ...Array.from(document.images)
+    .filter((image) => !image.complete && image.loading !== 'lazy')
+    .map((image) => new Promise((resolve) => { image.addEventListener('load', resolve, { once: true }); image.addEventListener('error', resolve, { once: true }); }))];
+  await Promise.race([Promise.all(settling), new Promise((resolve) => setTimeout(resolve, ${LOAD_WAIT_MS}))]);
   const absolute = (value) => { try { return new URL(value, document.baseURI).href; } catch { return null; } };
   const styles = [];
+  const harnessMark = ${JSON.stringify(HARNESS_STYLE_ATTRIBUTE)};
   const readSheet = (sheet, conditions, root) => {
     if (!sheet || sheet.disabled) return;
+    // A sheet the page's harness added dresses the page for its host and is not the app's.
+    if (sheet.ownerNode && sheet.ownerNode.nodeType === 1 && sheet.ownerNode.hasAttribute(harnessMark)) return;
     const within = sheet.media && sheet.media.mediaText ? conditions.concat('@media ' + sheet.media.mediaText) : conditions;
     const base = sheet.href || document.baseURI;
     let rules;
@@ -86,7 +102,7 @@ const serializePageScript = (cleanCopy: string, kit: KitScriptParts = NO_KIT): s
   // Copied into a document that runs nothing, so no web component starts again in the copy.
   const still = document.implementation.createHTMLDocument('');
   const clone = still.importNode(document.documentElement, true);
-  const ownMarks = '[data-kangentic-annotations], [data-kangentic-inspector]';
+  const ownMarks = '[data-kangentic-annotations], [data-kangentic-inspector], [' + harnessMark + ']';
   // The page and each shadow root in it, beside its copy: a search of the page does not enter a root.
   const liveRoots = [];
   const roots = [];
@@ -594,8 +610,12 @@ export function oneRulePerLine(css: string): string {
 
 /** A page read into a design kit (#1488): its stylesheet, its markup, the elements picked from it, and the files they load. */
 export interface PageKit {
-  /** The page's own sheets as one file, one rule per line, each file it loads at `assets/<name>`. */
-  styles: string;
+  /**
+   * The page's own sheets in the order it loads them, each one rule per line, each file it loads
+   * at `assets/<name>`. Kept apart so a kit can merge the sheets of several screens of one build:
+   * a sheet two screens share is the same text, and is kept once (`writeDesignKit`).
+   */
+  sheets: string[];
   /** The page's markup, its stylesheet linked as `kit/styles.css` and its files at `kit/assets/<name>`, as a board beside the kit's folder reads them. */
   page: string;
   /** Each picked element's markup, in the order asked; null where the selector matched nothing. */
@@ -617,10 +637,12 @@ export async function kitFromPage(session: Session, page: SerializedPage): Promi
   const filler = tokenFiller(page, fetched, addressOf, () => `<link rel="stylesheet" href="${KIT_FOLDER_FROM_BOARD}/${KIT_STYLES_FILE}">`);
   // The page's own sheets only: a shadow root's styles stay in its markup, where they apply. A
   // page sheet's files are written as the sheet file names them (`addressOf`'s `inSheetFile`).
-  const styles = oneRulePerLine(fetched.styles.slice(0, fetched.sheetCount).flatMap((style, index) => (style.root === 0 ? [filler.written[index]] : [])).join('\n'));
+  const sheets = fetched.styles.slice(0, fetched.sheetCount)
+    .flatMap((style, index) => (style.root === 0 ? [oneRulePerLine(filler.written[index]).trim()] : []))
+    .filter((sheet) => sheet !== '');
   const markup = (html: string): string => markupLines(filler.fill(html));
   return {
-    styles,
+    sheets,
     page: markup(page.html),
     fragments: (page.fragments ?? []).map((fragment) => (fragment === null ? null : markup(fragment))),
     assets: new Map(named.map(({ name, bytes }) => [name, bytes])),

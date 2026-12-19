@@ -11,6 +11,12 @@
 /** The project's kit, a folder of `.kangentic`. */
 export const DESIGN_KIT_FOLDER = 'design-kit';
 
+/**
+ * In the project's kit folder: one folder per build of the app (#1495), `builds/<key>/`. A folder of
+ * its own, so listing the builds never lists the kit folder's root, which every artifact fs refuses.
+ */
+export const KIT_BUILDS_FOLDER = 'builds';
+
 /** In the drawing folder: what a board links, saved with each version. */
 export const KIT_FOLDER_FROM_BOARD = 'kit';
 

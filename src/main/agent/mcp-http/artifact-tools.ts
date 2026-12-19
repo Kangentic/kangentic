@@ -10,7 +10,7 @@ import { MAX_KIT_FRAGMENTS } from '../../artifacts/local/page-serializer';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import { writeBrowserCaptureFile, type CaptureDelivery } from './browser-capture-file';
 import {
-  artifactToolTexts, type DesignRole,
+  NOTES_FOR_EVALUATION_PARAMETER, artifactToolTexts, notesDescription, type DesignRole,
 } from '../../artifacts/design-roles';
 
 const TASK_ID_DESCRIPTION = 'Task id or #number. Omit to use the task this session belongs to.';
@@ -117,7 +117,8 @@ export function registerArtifactTools(
     'kangentic_artifact_kit',
     {
       description: (routing ? `${routing.kitLead} ` : '') + 'Capture the page open in your Browser pane into the project\'s design kit, the app\'s own stylesheet and markup that a real drawing is built from. Open the app there first, served from the current code and never an old build. '
-        + 'The kit is kept for the project, so a later canvas starts from it: each capture adds the page and the fragments you name, and clears the old ones when the app\'s styles changed. '
+        + 'The kit is kept per build of the app, so a later canvas starts from it: each capture adds the page, its stylesheets and the fragments you name to that build\'s kit, and never touches another build\'s. '
+        + 'With no page open it copies the project\'s saved kit as it is and says how old it is and whether it is from this task\'s branch. '
         + 'It is copied into your drawing folder: kit/styles.css and kit/assets/ for boards to link, and kit-markup/ with the page and each fragment, one tag per line. The answer lists the files and their sizes, never their contents: read them by search, never whole.',
       inputSchema: z.object({
         fragments: z.record(z.string(), z.string().min(1).max(400)).optional()
@@ -293,5 +294,29 @@ export function registerArtifactTools(
       version,
       taskId,
     }, { ...ctx, designRole, callerTaskId }, 'Failed to show the artifact')),
+  );
+
+  // --- kangentic_artifact_notes ---
+  server.registerTool(
+    'kangentic_artifact_notes',
+    {
+      description: notesDescription(designRole),
+      inputSchema: z.object({
+        artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
+        version: z.number().int().min(1).optional().describe('The version the owner spoke about. Omit for the newest version.'),
+        notes: z.string().max(4000).describe('The owner\'s words, as they wrote them: the option they picked, or their notes on the version.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        forEvaluation: z.boolean().optional().describe(NOTES_FOR_EVALUATION_PARAMETER),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ artifactId, version, notes, taskId, forEvaluation, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_notes', {
+      artifactId,
+      version,
+      notes,
+      taskId,
+      forEvaluation,
+    }, { ...ctx, designRole, callerTaskId, callerSessionId }, 'Failed to relay the notes')),
   );
 }

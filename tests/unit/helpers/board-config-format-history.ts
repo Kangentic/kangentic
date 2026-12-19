@@ -161,10 +161,22 @@ const VERSION_5_SIGNATURE: readonly string[] = [
   'prompts[].starter:string',
 ].sort();
 
+/**
+ * Version 6 was recorded on 2026-12-18 for #1495: the top-level `serve`, the
+ * command Kangentic runs in a task's worktree and the URL it serves, for the
+ * task's Design agent to capture.
+ */
+const VERSION_6_SIGNATURE: readonly string[] = [
+  ...VERSION_5_SIGNATURE,
+  'serve.command:string',
+  'serve.url:string',
+].sort();
+
 export const FORMAT_SIGNATURE_BY_VERSION: Record<number, readonly string[]> = {
   1: VERSION_1_SIGNATURE,
   2: VERSION_2_SIGNATURE,
   3: VERSION_3_SIGNATURE,
   4: VERSION_4_SIGNATURE,
   5: VERSION_5_SIGNATURE,
+  6: VERSION_6_SIGNATURE,
 };

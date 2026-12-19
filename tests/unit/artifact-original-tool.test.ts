@@ -20,7 +20,7 @@ const artifactPicture = vi.hoisted(() => vi.fn(async (_params: unknown, _context
 )));
 const artifactKit = vi.hoisted(() => vi.fn(async (_params: unknown, _context: unknown) => ({ success: true, message: 'captured' })));
 const kitFromPane = vi.hoisted(() => vi.fn(async (_request: unknown, _selectors: readonly string[]) => (
-  { ok: true, data: { url: 'http://localhost:3000/', kit: { styles: '', page: '', fragments: [], assets: new Map() } } }
+  { ok: true, data: { url: 'http://localhost:3000/', kit: { sheets: [], page: '', fragments: [], assets: new Map() } } }
 )));
 vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal, artifact_save: artifactSave, artifact_picture: artifactPicture, artifact_kit: artifactKit } }));
 vi.mock('../../src/main/artifacts/local/pane-original', () => ({ originalFromPane: vi.fn(async () => ({ ok: true, data: captured })), kitFromPane }));

@@ -376,7 +376,16 @@ export function ArtifactViewerFrame({
     const request: ViewerShowRequest = {
       version,
       ...(revision ? { revision } : {}),
-      labels: { play: t`Play`, live: t`Live`, original: t`Original`, copy: t`Copy`, wireframe: t`Wireframe` },
+      labels: {
+        play: t`Play`,
+        live: t`Live`,
+        original: t`Original`,
+        copy: t`Copy`,
+        wireframe: t`Wireframe`,
+        open: t({ message: 'Open', context: 'design decision not yet settled' }),
+        resolved: t({ message: 'Resolved', context: 'design decision settled' }),
+        playTip: t`Click and type in this board`,
+      },
       insets: insetsRef.current,
       reduceMotion: motionReduced(),
       ...(besideOriginal ? { beside: 'original' as const } : {}),

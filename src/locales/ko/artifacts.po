@@ -163,6 +163,10 @@ msgstr "캔버스 도구"
 msgid "Choose agent"
 msgstr "에이전트 선택"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Click and type in this board"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "Click or circle it, then type or speak."
@@ -449,6 +453,11 @@ msgstr "메모 {number}"
 msgid "Notes"
 msgstr "메모"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision not yet settled"
+msgid "Open"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Open here"
@@ -602,6 +611,11 @@ msgstr "확대/축소를 100%로 재설정"
 msgid "Resize the agent drawer"
 msgstr "에이전트 서랍 크기 조정"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision settled"
+msgid "Resolved"
+msgstr ""
+
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "Retry"
@@ -637,6 +651,10 @@ msgstr "에이전트에게 메모 보내기"
 #, fuzzy
 msgid "Sending"
 msgstr "보내는 중"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Sent by the task's agent"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy

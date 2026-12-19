@@ -6,6 +6,7 @@
   --viewer-border: #3f3f46;
   --viewer-chip: #27272a;
   --viewer-accent: #60a5fa;
+  --viewer-resolved: #4ade80;
   color-scheme: dark;
 }
 
@@ -17,6 +18,7 @@
   --viewer-border: #d4d4d8;
   --viewer-chip: #ffffff;
   --viewer-accent: #2563eb;
+  --viewer-resolved: #15803d;
   color-scheme: light;
 }
 
@@ -136,6 +138,51 @@ body {
   color: var(--viewer-muted);
   font-size: 11px;
   white-space: nowrap;
+}
+
+/* Whether a decision board is open or settled (#1495), right after its title. The accent while
+   open, green once picked, and a mark that differs too: a hollow dot, or a check. A plain label
+   like the Wireframe chip, never a button. */
+.board-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.board-status[data-state='open'] {
+  color: var(--viewer-accent);
+}
+
+.board-status[data-state='open']::before {
+  content: '';
+  flex: none;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.board-status[data-state='resolved'] {
+  color: var(--viewer-resolved);
+}
+
+.board-status svg {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Copy and Play as one tab on the frame's top right edge (#1489 B1): the canvas's own color and
@@ -408,6 +455,25 @@ body {
 @keyframes mark-ring {
   0% { transform: scale(1); opacity: 0.9; }
   100% { transform: scale(2.4); opacity: 0; }
+}
+
+/* Play's tip, drawn like the app's Tooltip: the theme inverted, over everything, taking no pointer.
+   On the page and not on the board, so a zoom never scales it. viewer.ts places it. */
+.viewer-tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 10;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--viewer-foreground);
+  color: var(--viewer-chip);
+  font-size: 12px;
+  line-height: 16px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.35);
+  pointer-events: none;
 }
 
 .page {

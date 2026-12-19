@@ -362,6 +362,7 @@ Ghost columns are invisible on the board but still exist in the database. Once a
   ],
   "defaultBaseBranch": "main",
   "stopScript": "npm run stop",
+  "serve": { "command": "npm run dev -- --port {{port}}", "url": "http://127.0.0.1:{{port}}/" },
   "shortcuts": [
     { "id": "uuid", "label": "Open editor", "icon": "code", "command": "code \"{{cwd}}\"" }
   ],
@@ -516,7 +517,9 @@ some row's `filter` uses the object form. A version 3 build would send that firs
 task, and reads an object-form kind as a guard it does not know. Version 5 (#1403) added the
 top-level `prompts` list and stopped writing a shortcut's `display`. The export stamps it only when
 the file holds a prompt. A version 4 build reads a shortcut with no `display` as shown in both
-places, which is what every shortcut now does.
+places, which is what every shortcut now does. Version 6 (#1495) added the top-level `serve`
+command. The export stamps it only when the file names one, and a version 5 build carries no serve
+command, so its Design agent captures no served page.
 
 A build that opens a file of a newer version than it reads:
 
@@ -652,6 +655,34 @@ The `stopScript` field names a project's Stop script: a shell command Kangentic 
 ```
 
 It lives here, and only here, because how to stop a stack is a fact about the repository, and teammates want it without setting it on each machine. Settings > Git > Leftover processes writes it for the project the panel is editing, and an empty field removes the key. `CONFIG_GET` lays it on `AppConfig.git.stopScript` for that row, and nothing else reads that copy. It has no database representation, so `buildBoardConfigFromDb` carries it across a write-back. An individual can replace it in `kangentic.local.json`, or turn it off on one machine with `"stopScript": ""`. While that file holds the key, the row edits it there, since a change to the team's value would not reach this machine, and an empty field leaves `""`. A project with no `kangentic.json` still reads the script from `kangentic.local.json` alone. A script committed here runs on every teammate's machine with no prompt, as a committed Run script automation does when a project opens. There is no per-script trust record for either. The one difference is an edit that lands while the project is open: a Run script automation waits for the reconciliation banner when `skipBoardConfigConfirm` is off, and `stopScript` is read straight from the file, so it takes effect at once.
+
+## serve
+
+The `serve` field names the command that serves the project's app for a task's Design agent
+(#1495). When a task's Design agent starts, Kangentic reserves a port in the dev-port ledger under a
+key of its own (`design-serve:<task id>`), so the task's own `{{port}}` never resolves to it, runs `command` in the task's worktree, waits for the port to listen, and opens the task's
+Browser pane on `url` behind the terminal, so `kangentic_artifact_kit` captures the real page.
+`{{port}}` in either value is that port. Any other `{{...}}` stays as written.
+
+```json
+{
+  "serve": {
+    "command": "npm run dev -- --port {{port}}",
+    "url": "http://127.0.0.1:{{port}}/"
+  }
+}
+```
+
+The command is typed into a hidden session of the shell set for terminals, so write it for that
+shell: `&&` chains a command in pwsh 7, bash and cmd, and fails to parse in Windows PowerShell 5.1.
+A chain is safest in a package script, which npm runs in its own shell: this repo's entry is
+`npm run demo:serve:fresh -- --port {{port}}`, a build of the web demo and then its server. The
+port is freed once the server's session has ended.
+Both keys must be non-empty strings, or the project reads as naming no command. There is no
+settings UI. `kangentic.local.json` replaces the whole object, and it has no database
+representation, so `buildBoardConfigFromDb` carries it across a write-back. The lifecycle (when it
+starts and stops, what a failed start tells the Design agent) is in
+[Artifacts](../user-guide/artifacts.md#a-served-build-for-the-design-agent).
 
 The `_modifiedBy` field is auto-set by Kangentic to record which device last wrote the file (last-writer provenance) and should not be edited manually.
 

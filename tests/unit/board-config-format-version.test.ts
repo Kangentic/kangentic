@@ -211,6 +211,8 @@ describe('kangentic.json file format version', () => {
       }],
       defaultBaseBranch: 'main',
       stopScript: 'npm run stop',
+      // Format 6 (#1495): the command a task's Design agent captures the app from.
+      serve: { command: 'npm run dev -- --port {{port}}', url: 'http://127.0.0.1:{{port}}/' },
     };
     return buildBoardConfigFromDb({ projectId: 'p1', existingTeamConfig, fingerprint: 'test' });
   }
@@ -310,8 +312,9 @@ describe('kangentic.json file format version', () => {
 
     // The file says 2 or 3 only when a column needs it, so a build that predates
     // the new keys keeps reading and writing every board that does not use them.
-    it('stamps the format a board needs: 5 for a prompt, 4 for a Without list or a first message Condition, 3 for a first message, 2 for a Task filter or both kinds, otherwise 1', () => {
-      expect(buildMaximalBoard().version).toBe(5);
+    it('stamps the format a board needs: 6 for a serve command, 5 for a prompt, 4 for a Without list or a first message Condition, 3 for a first message, 2 for a Task filter or both kinds, otherwise 1', () => {
+      expect(buildMaximalBoard().version).toBe(6);
+      expect(fileFormatVersionFor([], [], { command: 'npm run dev', url: 'http://127.0.0.1:{{port}}/' })).toBe(6);
       expect(fileFormatVersionFor([], [{ starter: 'review-board' }])).toBe(5);
       expect(fileFormatVersionFor([], [])).toBe(1);
       expect(fileFormatVersionFor([{ id: 'a', name: 'A', automations: { firstMessage: { condition: 'Is it a bug?' } } }])).toBe(4);

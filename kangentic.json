@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 6,
   "columns": [
     {
       "id": "e6350e8a-77fa-43a2-815b-6447820adf40",
@@ -75,7 +75,7 @@
           {
             "name": "Signed off",
             "type": "send_message",
-            "message": "The design is signed off, and this card moved to {{toColumn}}. In Planning, call EnterPlanMode and write the implementation plan against the signed-off canvas. In Executing, build it against the signed-off canvas.",
+            "message": "The design is signed off, and this card moved to {{toColumn}}. In Planning, call EnterPlanMode and write the implementation plan against the signed-off canvas. In Executing, build it against the signed-off canvas. Take each board's pick from the list kangentic_artifact_read prints, not from reading the drawing.",
             "mode": "immediate"
           }
         ]
@@ -284,5 +284,9 @@
       }
     }
   ],
+  "serve": {
+    "command": "npm run demo:serve:fresh -- --port {{port}}",
+    "url": "http://127.0.0.1:{{port}}/demo/?view=board&embed=1&still=1"
+  },
   "_modifiedBy": "7ef4fd0cb484"
 }

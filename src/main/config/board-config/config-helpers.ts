@@ -58,8 +58,12 @@ export function collectBoardWarnings(translate: TextTranslator): BoardWarnings {
  * `display`. Stamped only on a file that holds a prompt: a format 4 build
  * rebuilds the file without a key it does not know, so it would delete every
  * Team prompt on its first column edit.
+ *
+ * Format 6 (#1495) added the top-level `serve` (the command a task's Design
+ * agent captures the app from). Stamped only on a file that names one, for
+ * format 5's reason: an older build rebuilds the file without it.
  */
-export const CURRENT_VERSION = 5;
+export const CURRENT_VERSION = 6;
 
 /** The last format that wrote none of format 2's keys. */
 const FORMAT_WITHOUT_CONDITION_LINES = 1;
@@ -76,18 +80,23 @@ const FORMAT_WITH_WITHOUT_LISTS = 4;
 /** The format that added the top-level `prompts` list. */
 export const FORMAT_WITH_PROMPTS = 5;
 
+/** The format that added the top-level `serve`. */
+export const FORMAT_WITH_SERVE = 6;
+
 /** A column's first message, under its `automations` (see `BoardFirstMessageConfig`). */
 export const FIRST_MESSAGE_FILE_KEY = 'firstMessage';
 
 /**
  * The format a file of these columns needs: the oldest one that can hold
- * everything in them. Format 5 when the file holds a prompt. Format 4 when some
+ * everything in them. Format 6 when the file names a serve command. Format 5
+ * when the file holds a prompt. Format 4 when some
  * column's first message has a Condition, or some filter kind is written in its
  * two-list form. Format 3 when some column carries a first message. Format 2
  * when some row has a `filter`, or a `condition` with both kinds, since an older
  * build reads either one as a guard it does not know and keeps its column instead.
  */
-export function fileFormatVersionFor(columns: readonly BoardColumnConfig[], prompts?: unknown): number {
+export function fileFormatVersionFor(columns: readonly BoardColumnConfig[], prompts?: unknown, serve?: unknown): number {
+  if (serve !== undefined && serve !== null) return FORMAT_WITH_SERVE;
   if (Array.isArray(prompts) && prompts.length > 0) return FORMAT_WITH_PROMPTS;
   let version = FORMAT_WITHOUT_CONDITION_LINES;
   for (const column of columns) {
@@ -457,6 +466,7 @@ function renameTeamPointers(
  *   - defaultBaseBranch: scalar - local wins when defined.
  *   - stopScript: scalar - local wins when defined, so an empty local value
  *     turns a team's script off on one machine.
+ *   - serve: replaced whole - local wins when defined.
  *   - shortcuts: matched by id, same rules as actions.
  *
  * Both files came from JSON.parse, and this runs before the validator for
@@ -551,6 +561,10 @@ export function mergeBoardConfigs(team: BoardConfig, local: Partial<BoardConfig>
 
   if (local.stopScript !== undefined) {
     result.stopScript = local.stopScript;
+  }
+
+  if (local.serve !== undefined) {
+    result.serve = local.serve;
   }
 
   if (Array.isArray(local.shortcuts) && isMergeableTeamList(team.shortcuts)) {

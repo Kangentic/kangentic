@@ -89,6 +89,7 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   { name: 'kangentic_artifact_rename', label: 'Rename Artifact', blurb: 'change the title an artifact\'s card shows', category: 'artifacts' },
   { name: 'kangentic_artifact_delete', label: 'Delete Artifact', blurb: 'delete an artifact, one version, or every version before one', category: 'artifacts' },
   { name: 'kangentic_artifact_open', label: 'Show Artifact', blurb: 'switch the task\'s Artifacts view to an artifact and version, without opening a window', category: 'artifacts' },
+  { name: 'kangentic_artifact_notes', label: 'Relay Notes', blurb: 'send the owner\'s pick or notes on a saved design version to the task\'s Design agent', category: 'artifacts' },
 
   // ── Board (columns from task-tools.ts, backlog from session-tools.ts, projects/search from project-tools.ts + search-tools.ts) ──
   { name: 'kangentic_list_columns', label: 'List Columns', blurb: 'see every board column with its task counts', category: 'board' },

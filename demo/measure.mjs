@@ -15,7 +15,8 @@
  *   --dist=path[,label=path]         measure another build, or several (--heap and
  *                                    --heap-snapshot interleave them, so they run back to back);
  *                                    a build is labelled by its app version unless one is given
- *   node demo/measure.mjs --serve    only serve dist/demo and stay up for a manual look
+ *   node demo/measure.mjs --serve    only serve dist/demo and stay up for a manual look;
+ *                                    --port <n> (or --port=<n>) serves on that port, not a free one
  *   node demo/measure.mjs --geometry the grid each terminal surface fits at the 1600 by 1000
  *                                    frame, at device scale 1 and 2, against the capture
  *                                    matrix's manifest geometry; --check exits non-zero when
@@ -46,6 +47,18 @@ const demoDir = path.dirname(fileURLToPath(import.meta.url));
 
 function argValue(name) {
   return readArgValue(process.argv, name);
+}
+
+/**
+ * `--port <n>` or `--port=<n>` for --serve, or 0 for any free port. The spaced form is what a
+ * serve command in kangentic.json writes, since `{{port}}` stands alone there.
+ */
+function servePort() {
+  const spaced = process.argv.indexOf('--port');
+  const argv = spaced !== -1 && spaced + 1 < process.argv.length
+    ? [`--port=${process.argv[spaced + 1]}`]
+    : process.argv;
+  return numberArg(argv, 'port', { fallback: 0, min: 1, integer: true });
 }
 
 /** The app version a build stamps into its scenes.json, which names it in a report. */
@@ -666,8 +679,11 @@ async function main() {
     await heapSnapshots(BUILDS);
     return;
   }
-  const server = await startDemoServer({ distDir, port: 0 });
-  if (process.argv.includes('--serve')) {
+  const serving = process.argv.includes('--serve');
+  // Only --serve takes a fixed port: a project's serve command in kangentic.json names the one
+  // Kangentic reserved (`--port {{port}}`). Every measurement keeps a free one.
+  const server = await startDemoServer({ distDir, port: serving ? servePort() : 0 });
+  if (serving) {
     console.log(`Serving ${server.url}?view=board&embed=1&still=1 (Ctrl+C to stop)`);
     await new Promise(() => {});
   }

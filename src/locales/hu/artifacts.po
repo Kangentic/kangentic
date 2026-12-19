@@ -163,6 +163,10 @@ msgstr "Vászoneszközök"
 msgid "Choose agent"
 msgstr "Ügynök kiválasztása"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Click and type in this board"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "Click or circle it, then type or speak."
@@ -449,6 +453,11 @@ msgstr "{number}. jegyzet"
 msgid "Notes"
 msgstr "Jegyzetek"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision not yet settled"
+msgid "Open"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Open here"
@@ -602,6 +611,11 @@ msgstr "Nagyítás visszaállítása 100%-ra"
 msgid "Resize the agent drawer"
 msgstr "Az ügynök paneljének átméretezése"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision settled"
+msgid "Resolved"
+msgstr ""
+
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "Retry"
@@ -637,6 +651,10 @@ msgstr "Jegyzetek küldése az ügynöknek"
 #, fuzzy
 msgid "Sending"
 msgstr "Küldés folyamatban"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Sent by the task's agent"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy

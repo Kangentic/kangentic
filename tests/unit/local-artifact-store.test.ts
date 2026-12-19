@@ -18,6 +18,7 @@ import { runHostCommand } from '../../src/main/remote/helper/host-command';
 import type { HostCommandAccess } from '../../src/main/remote/host-transfer';
 import { LocalArtifactRefusal, LocalArtifactStore, checkVersionFiles } from '../../src/main/artifacts/local/local-artifact-store';
 import { parseCanvasManifest } from '../../src/shared/artifacts/canvas-manifest';
+import { newestCanvasBoards, wireframeBoardsOf } from '../../src/main/artifacts/local/canvas-manifest-file';
 import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_VERSION_BYTES, neverCopied, shownPdf, summarizeLocalArtifact, versionsBefore } from '../../src/shared/artifacts/local-artifacts';
 import { readHostSource, readLocalSource } from '../../src/main/artifacts/local/artifact-source-files';
 
@@ -231,6 +232,78 @@ describe('LocalArtifactStore', () => {
     const summary = summarizeLocalArtifact(read!);
     expect(summary.published).toEqual(listed);
     expect(summary.published).not.toHaveProperty('files');
+  });
+
+  it('keeps who sent each note beside it, through the version that takes them and a failed send', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Bluer']);
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Option A2'], 'task_agent');
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Option A2'], 'task_agent');
+    // A failed relay takes back the relayed copy, never an owner's note with the same words.
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Option A2']);
+    await store.dropPendingPrompt(TASK_ID, artifact.id, ['Option A2'], 'task_agent');
+    const pending = await store.get(TASK_ID, artifact.id);
+    expect(pending?.pendingPrompt).toEqual(['Bluer', 'Option A2', 'Option A2']);
+    expect(pending?.pendingPromptFrom).toEqual(['owner', 'task_agent', 'owner']);
+
+    const restarted = new LocalArtifactStore(localArtifactFs(projectPath));
+    const { artifact: saved } = await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>two</p>') });
+    expect(saved.versions[1].prompt).toEqual(['Bluer', 'Option A2', 'Option A2']);
+    expect(saved.versions[1].promptFrom).toEqual(['owner', 'task_agent', 'owner']);
+    expect(saved.pendingPromptFrom).toBeUndefined();
+
+    // Notes the owner sent alone keep no sender list.
+    await restarted.addPendingPrompt(TASK_ID, artifact.id, ['Tighter']);
+    const { artifact: third } = await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>three</p>') });
+    expect(third.versions[2].prompt).toEqual(['Tighter']);
+    expect(third.versions[2]).not.toHaveProperty('promptFrom');
+  });
+
+  it('reads a sender list that does not fit its notes as the owner\'s, and records the lane a version was saved in', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page(), savedInLane: 'lane-design' });
+    await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>two</p>'), savedInLane: 'lane-planning' });
+    const recordPath = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID, artifact.id, 'artifact.json');
+    const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+    expect(record.versions.map((version: { savedInLane?: string }) => version.savedInLane)).toEqual(['lane-design', 'lane-planning']);
+
+    record.versions[1].prompt = ['One', 'Two'];
+    record.versions[1].promptFrom = ['task_agent'];
+    record.pendingPrompt = ['Three'];
+    record.pendingPromptFrom = ['someone'];
+    fs.writeFileSync(recordPath, JSON.stringify(record));
+    const read = await new LocalArtifactStore(localArtifactFs(projectPath)).get(TASK_ID, artifact.id);
+    expect(read?.versions[1].prompt).toEqual(['One', 'Two']);
+    expect(read?.versions[1]).not.toHaveProperty('promptFrom');
+    expect(read?.pendingPrompt).toEqual(['Three']);
+    expect(read).not.toHaveProperty('pendingPromptFrom');
+  });
+
+  // A brief the task's agent sends names the wireframe boards of the canvas the Design agent last saved.
+  it('reads the wireframe boards of the task\'s newest canvas, and none when it has no canvas', async () => {
+    expect(await newestCanvasBoards(store, TASK_ID)).toEqual([]);
+    await store.saveVersion({ taskId: TASK_ID, name: 'Report', files: page() });
+    expect(await newestCanvasBoards(store, TASK_ID)).toEqual([]);
+
+    const older = await store.saveVersion({ taskId: TASK_ID, name: 'Old canvas', files: canvas() });
+    const wireframed = {
+      boards: [
+        { file: 'boards/a.html', title: 'Real screen', width: 960 },
+        { file: 'boards/b.html', title: 'Sketch', width: 960, fidelity: 'wireframe' },
+      ],
+    };
+    await store.saveVersion({
+      taskId: TASK_ID, name: 'New canvas', files: [
+        { path: 'canvas.json', bytes: Buffer.from(JSON.stringify(wireframed)) },
+        { path: 'boards/a.html', bytes: Buffer.from('<p>a</p>') },
+        { path: 'boards/b.html', bytes: Buffer.from('<p>b</p>') },
+      ],
+    });
+    expect(wireframeBoardsOf(await newestCanvasBoards(store, TASK_ID))).toEqual([{ index: 1, title: 'Sketch' }]);
+
+    // A later save of the older canvas makes it the newest.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await store.saveVersion({ taskId: TASK_ID, artifactId: older.artifact.id, files: canvas() });
+    expect(wireframeBoardsOf(await newestCanvasBoards(store, TASK_ID))).toEqual([]);
   });
 
   it('takes back the notes of a send that failed, and only those', async () => {
@@ -537,12 +610,12 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
 
   it('writes a design kit on the host and copies it into a task\'s drawing folder there (#1488)', async () => {
     const kitFs = hostArtifactFs(host, hostProject, DESIGN_KIT_FOLDER);
-    const kit = { styles: '.a{color:red}', page: '<main\n>Board</main\n>', fragments: ['<div\n>Card</div\n>'], assets: new Map([['00aa.woff2', Buffer.from('font')]]) };
-    await writeDesignKit(kitFs, { url: 'http://localhost:5173/board', kit, picks: [{ name: 'card', selector: '.card' }] });
-    expect(fs.readFileSync(path.join(hostProject, '.kangentic', DESIGN_KIT_FOLDER, 'styles.css'), 'utf8')).toBe('.a{color:red}');
+    const kit = { sheets: ['.a{color:red}'], page: '<main\n>Board</main\n>', fragments: ['<div\n>Card</div\n>'], assets: new Map([['00aa.woff2', Buffer.from('font')]]) };
+    await writeDesignKit(kitFs, { url: 'http://localhost:5173/board', kit, picks: [{ name: 'card', selector: '.card' }] }, { key: 'origin-localhost-5173', build: null });
+    expect(fs.readFileSync(path.join(hostProject, '.kangentic', DESIGN_KIT_FOLDER, 'origin-localhost-5173', 'styles.css'), 'utf8')).toBe('.a{color:red}');
     const drawings = hostArtifactFs(host, hostProject, 'drawings');
     const taskFolder = drawings.join(drawings.root, TASK_ID);
-    await copyKitInto(kitFs, drawings, taskFolder);
+    await copyKitInto(kitFs, 'origin-localhost-5173', drawings, taskFolder);
     expect(fs.readFileSync(path.join(taskFolder, 'kit', 'assets', '00aa.woff2'), 'utf8')).toBe('font');
     expect(fs.readFileSync(path.join(taskFolder, 'kit-markup', 'fragments', 'card.html'), 'utf8')).toContain('<div');
   });

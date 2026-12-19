@@ -564,9 +564,15 @@
   if (theme !== 'dark') document.documentElement.classList.add('theme-' + theme);
   if (fontSize !== null) document.documentElement.style.fontSize = fontSize + 'px';
 
+  // Every sheet the demo adds carries it, so a design kit captured from the demo keeps only the
+  // app's own styles. HARNESS_STYLE_ATTRIBUTE in src/shared/artifacts/harness-marker.ts; a unit
+  // test holds the two in step, since this script imports nothing.
+  var HARNESS_STYLE_ATTRIBUTE = 'data-kangentic-harness';
+
   function injectStyle(css) {
     var style = document.createElement('style');
     style.setAttribute('data-demo-style', '');
+    style.setAttribute(HARNESS_STYLE_ATTRIBUTE, '');
     style.textContent = css;
     document.head.appendChild(style);
   }
@@ -705,6 +711,7 @@
     // The guest's prototypes are another realm's, so its elements never pass through the wrapper.
     pageCreated.add(style);
     style.setAttribute('data-demo-style', '');
+    style.setAttribute(HARNESS_STYLE_ATTRIBUTE, '');
     style.textContent = '[' + FOREIGN_ATTRIBUTE + '] { display: none !important; }';
     (shieldedDocument.head || shieldedDocument.documentElement).appendChild(style);
 
@@ -849,6 +856,7 @@
     if (css) {
       var style = guestDocument.createElement('style');
       style.setAttribute('data-demo-style', '');
+      style.setAttribute(HARNESS_STYLE_ATTRIBUTE, '');
       style.textContent = css;
       guestDocument.head.appendChild(style);
     }

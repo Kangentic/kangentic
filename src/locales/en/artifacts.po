@@ -133,6 +133,10 @@ msgstr "Canvas tools"
 msgid "Choose agent"
 msgstr "Choose agent"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Click and type in this board"
+msgstr "Click and type in this board"
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Click or circle it, then type or speak."
 msgstr "Click or circle it, then type or speak."
@@ -364,6 +368,11 @@ msgstr "Note {number}"
 msgid "Notes"
 msgstr "Notes"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision not yet settled"
+msgid "Open"
+msgstr "Open"
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Open here"
 msgstr "Open here"
@@ -488,6 +497,11 @@ msgstr "Reset zoom to 100%"
 msgid "Resize the agent drawer"
 msgstr "Resize the agent drawer"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision settled"
+msgid "Resolved"
+msgstr "Resolved"
+
 #: src/renderer/components/artifacts/publish-toasts.ts
 msgid "Retry"
 msgstr "Retry"
@@ -516,6 +530,10 @@ msgstr "Send notes to the agent"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Sending"
 msgstr "Sending"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Sent by the task's agent"
+msgstr "Sent by the task's agent"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Sent to the host"

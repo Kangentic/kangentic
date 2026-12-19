@@ -156,6 +156,10 @@ msgstr "畫布工具"
 msgid "Choose agent"
 msgstr "選擇代理"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Click and type in this board"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "Click or circle it, then type or speak."
@@ -440,6 +444,11 @@ msgstr "備註 {number}"
 msgid "Notes"
 msgstr "備註"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision not yet settled"
+msgid "Open"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Open here"
@@ -588,6 +597,11 @@ msgstr "將縮放重設為 100%"
 msgid "Resize the agent drawer"
 msgstr "調整代理抽屜大小"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision settled"
+msgid "Resolved"
+msgstr ""
+
 #: src/renderer/components/artifacts/publish-toasts.ts
 msgid "Retry"
 msgstr "重試"
@@ -622,6 +636,10 @@ msgstr "將備註傳送給代理"
 #, fuzzy
 msgid "Sending"
 msgstr "傳送中"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Sent by the task's agent"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy

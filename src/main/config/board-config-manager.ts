@@ -9,6 +9,7 @@ import type {
   BoardColumnConfig,
   BoardConfig,
   BoardProfile,
+  BoardServeConfig,
   ShortcutConfig,
 } from '../../shared/types';
 import type { BoardPromptEntry } from '../../shared/board/board-prompts';
@@ -1179,6 +1180,28 @@ export class BoardConfigManager {
     if (typeof script !== 'string') return null;
     const trimmed = script.trim();
     return trimmed === '' ? null : trimmed;
+  }
+
+  // --- Serve command ---
+
+  /**
+   * The project's serve command (`serve` in kangentic.json, which
+   * `kangentic.local.json` replaces whole), or null when there is none. Read like
+   * the Stop script, by path, since a Design agent can start in a project that is
+   * not the active one. Anything but an object with a non-empty `command` and
+   * `url` reads as none.
+   */
+  getServeForPath(projectPath: string): BoardServeConfig | null {
+    const config = this.getEffectiveConfigForPath(projectPath) ?? this.loadLocalOverridesForPath(projectPath);
+    const serve: unknown = config?.serve;
+    if (typeof serve !== 'object' || serve === null) return null;
+    const command: unknown = (serve as Record<string, unknown>).command;
+    const url: unknown = (serve as Record<string, unknown>).url;
+    if (typeof command !== 'string' || typeof url !== 'string') return null;
+    const trimmedCommand = command.trim();
+    const trimmedUrl = url.trim();
+    if (trimmedCommand === '' || trimmedUrl === '') return null;
+    return { command: trimmedCommand, url: trimmedUrl };
   }
 
   /**

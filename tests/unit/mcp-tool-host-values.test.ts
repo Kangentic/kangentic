@@ -64,6 +64,7 @@ const TOOLS: Record<string, ToolClass> = {
   kangentic_artifact_rename: 'no-path',
   kangentic_artifact_delete: 'no-path',
   kangentic_artifact_open: 'no-path',
+  kangentic_artifact_notes: 'no-path',
 
   // The app's own logs and processes, and the pane's URLs, which are the user's computer wherever the agent runs.
   kangentic_tail_logs: 'local',

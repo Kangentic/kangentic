@@ -28,6 +28,7 @@ import { closeTaskWindows } from '../helpers/task-windows';
 import { endTaskShellPanes } from '../../shell-pane/shell-pane-service';
 import { closeArtifactsView } from '../../artifacts/artifacts-view-state';
 import { endDesignAgentFor } from '../../artifacts/design-agent';
+import { designServeReporter, stopDesignServeIfLeftColumn } from '../../design-serve/design-serve';
 import { removeTaskArtifactsOnDone } from '../../artifacts/local/local-artifact-service';
 import { showAutomationNotification } from '../../automations/shared/show-automation-notification';
 import { autoLinkPRForTask } from '../../pr/pr-linking';
@@ -648,6 +649,14 @@ export async function handleTaskMove(
       // A stop belongs to the visit that just ended, and a session the move
       // keeps gets no turn end to say so.
       if (fromSwimlaneId !== input.targetSwimlaneId) refreshStoppedMark(context, resolvedProjectId, input.taskId);
+
+      // A served build serves the column it started in (#1495). Not awaited: ending its shell holds no
+      // per-task state, and a Done move ends it anyway, through endDesignAgentFor, before the reap.
+      if (fromSwimlaneId !== input.targetSwimlaneId) {
+        stopDesignServeIfLeftColumn(input.taskId, input.targetSwimlaneId).catch((error: unknown) => {
+          designServeReporter.report(error, { tags: { stage: 'column_exit' } });
+        });
+      }
 
       // Atomic archive for Done-role target: run synchronously in the same tick
       // as tasks.move so no reader can observe the intermediate state

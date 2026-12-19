@@ -1,4 +1,4 @@
-import type { LocalArtifact } from '../../../../shared/types';
+import type { ArtifactNoteSender, LocalArtifact } from '../../../../shared/types';
 import type { ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
 
 /**
@@ -12,6 +12,8 @@ export interface TimelineStop {
   savedAt: string;
   /** The notes that asked for the version. Empty when none were recorded. */
   prompt: readonly string[];
+  /** Who sent each note, beside `prompt`. Empty when the owner sent them all. */
+  promptFrom: readonly ArtifactNoteSender[];
 }
 
 export interface TimelineLayout {
@@ -34,8 +36,13 @@ const CARDS_AHEAD = 2;
 export function timelineStops(artifact: LocalArtifact): TimelineStop[] {
   const versions = [...artifact.versions]
     .sort((left, right) => left.number - right.number)
-    .map((version): TimelineStop => ({ version: version.number, savedAt: version.savedAt, prompt: version.prompt ?? [] }));
-  return artifact.original ? [{ version: 'original', savedAt: artifact.original.savedAt, prompt: [] }, ...versions] : versions;
+    .map((version): TimelineStop => ({
+      version: version.number,
+      savedAt: version.savedAt,
+      prompt: version.prompt ?? [],
+      promptFrom: version.promptFrom ?? [],
+    }));
+  return artifact.original ? [{ version: 'original', savedAt: artifact.original.savedAt, prompt: [], promptFrom: [] }, ...versions] : versions;
 }
 
 /** Five cards across, fewer in a narrow window, and as wide as fills the row. */

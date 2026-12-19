@@ -96,6 +96,13 @@ All of the text lives in `design-roles.ts`, and the three places read it from th
   "design"`. A task's agent is also told that a design for another task goes to that task's agent.
   The answer says what happens next: the Design agent draws, the owner reviews, and the caller does
   not wait or check.
+- **The owner's notes on a saved version (#1495).** A task's agent's server instructions and the end
+  of its `kangentic_artifact_read` answer add "Relay the owner's pick or notes on a saved version with
+  kangentic_artifact_notes." A new brief still goes through the send. The notes tool's own
+  description names the Design agent only to the two routing roles (`notesDescription(role)`), so a
+  drawer's and an unset caller's tools read unchanged. The read line is what the routing eval checks
+  a read against, so the eval's read prompt now carries this sentence too; its measured results
+  predate it.
 
 ## How it was measured
 

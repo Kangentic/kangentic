@@ -87,6 +87,8 @@ export interface ArtifactMessageBrief {
   wireframeBoards?: readonly WireframeBoard[];
   /** The line naming the project's design kit (`design-kit.ts`), when it has one. */
   designKit?: string | null;
+  /** For notes: the task's agent relayed the owner's words (`kangentic_artifact_notes`), and the message says so. */
+  relayedByTaskAgent?: boolean;
 }
 
 /** A board of the noted version drawn as a wireframe. */
@@ -205,6 +207,9 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
       : marked.length === 0
       ? `The owner wrote the text ${place} about ${where}.`
       : `The owner left ${marked.length === 1 ? 'a note' : `${marked.length} notes`} on ${where}${unmarked.length > 0 ? `, and wrote the text ${place}` : ''}.`,
+    ...(about.relayedByTaskAgent && notes.length > 0
+      ? [`The owner's words ${marked.length > 0 && unmarked.length === 0 ? 'below' : place} came from the task's agent, which relayed them about ${versionLabel(version)} of "${artifact.name}".`]
+      : []),
     changeLine(artifact, marked.length > 0, saves, about),
     ...(about.callsRunInOrder ? [IN_ONE_RESPONSE] : []),
     ...aboutLines(about),

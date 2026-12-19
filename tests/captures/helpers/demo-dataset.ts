@@ -2340,6 +2340,7 @@ export function buildDemoPreConfig(options: {
         if (!cellScaleStyle) {
           cellScaleStyle = document.createElement('style');
           cellScaleStyle.setAttribute('data-demo-style', '');
+          cellScaleStyle.setAttribute('data-kangentic-harness', '');
           cellScaleStyle.setAttribute('data-demo-cell-scale', '');
           document.head.appendChild(cellScaleStyle);
         }

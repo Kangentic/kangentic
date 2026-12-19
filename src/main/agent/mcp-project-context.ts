@@ -26,6 +26,7 @@ import { waitForChurnRead } from '../ipc/handlers/git-stats-capture';
 import { applyTaskSettingsToLiveSession } from '../ipc/handlers/task-runtime-override';
 import { withTaskLock } from '../ipc/task-lifecycle-lock';
 import { deliverTaskEditNote, taskAgentState } from '../held-messages/task-edit-note-delivery';
+import { relayArtifactNotes } from '../artifacts/local/artifact-notes-relay';
 import { WorktreeManager, prepareWorktreeForRemoval } from '../git/worktree-manager';
 import { sendToRenderer } from '../ipc/send-to-renderer';
 import { applyProjectBoardPromptChange, readProjectPromptFiles } from '../board-prompts/prompt-store';
@@ -243,6 +244,10 @@ export function buildCommandContextForProject(
     // Another agent changed this task's description or attachments (#1501): its
     // own agent hears about it after its turn, or at its next start.
     notifyTaskAgentOfEdit: (task, note) => deliverTaskEditNote(ipcContext, projectId, task, note),
+
+    // The owner's words on a saved version, relayed by the task's agent (#1495): the Artifacts
+    // view's own Send, so the Design agent gets the version's files and the note shows on it.
+    relayArtifactNotes: (task, relay) => relayArtifactNotes(ipcContext, projectId, task, relay),
 
     onTaskDeleted: (task, sessionIds) => {
       // Kill any live PTY for the task. The exit promise is captured BETWEEN the

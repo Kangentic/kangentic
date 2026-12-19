@@ -116,6 +116,10 @@ const PTY_SINK_FILES: Record<string, string> = {
     'a task\'s Design agent (#1370): a hidden transient session on the Design agent setting\'s agent, '
     + 'model, effort and permission, never the task\'s, so no override lock or column resolution; it runs '
     + 'ensureTrust and resolveShimLaunch before buildCommand (scanned below)',
+  'src/main/design-serve/design-serve.ts':
+    'the serve command a Design agent captures from (#1495): a hidden shell-pane-shaped session that '
+    + 'types the project\'s serve command from kangentic.json, with no agent, so it builds no command '
+    + 'and resolves no agent, permission or override',
 };
 
 function collectSourceFiles(directory: string): string[] {

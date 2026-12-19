@@ -8,6 +8,7 @@ sources:
   - resource: src/renderer/components/artifacts/publish-toasts.ts
   - resource: src/renderer/stores/local-artifacts-store.ts
   - resource: src/main/artifacts/design-agent.ts
+  - resource: src/main/design-serve/design-serve.ts
   - resource: src/main/artifacts/first-design-agent.ts
   - resource: src/shared/artifacts/design-guide.ts
 ---
@@ -109,6 +110,13 @@ A canvas is a column of boards that share one left edge.
 On a Mac, use Cmd for Ctrl. Fit width and Fit view stay on as the window changes size, until you pan or zoom. The overview
 pans and zooms the same way. A fitted canvas keeps clear of the controls at the top and bottom, and on
 a board taller than the view, the Copy and Play tab stays at the top of the part you can see.
+Hovering Play, or tabbing to it, shows what it does: Click and type in this board. A board keeps its
+own motion, a spinner or a pulse, before and after Play.
+
+Every board with options says **Open** or **Resolved** beside its title, at the same size at any
+zoom. Resolved, with a check, means you picked one of its options and the agent marked the pick; Open
+means the decision is still yours to make. A settled board sits at the end of the canvas, Current
+beside your pick, so what is left to decide is at the top.
 
 Click the artifact's name for **Open in default browser** and **Delete**. Delete removes the Original
 and every version.
@@ -175,6 +183,27 @@ installed on that host. Pick **Task's agent** there to have the task's own agent
 
 While it works, the task's card shows it working.
 
+### A served build for the Design agent
+
+A project can name a serve command in `kangentic.json` (`serve`, in
+[board config](../settings/board-config.md#serve)). When a task's Design agent starts, Kangentic runs
+that command in the task's worktree on a port it reserves for the task, waits up to 5 minutes for the
+port to listen, and opens the task's Browser pane on the page behind the terminal. No window comes to
+the front. The Design agent then captures the real page with `kangentic_artifact_kit`, and the build
+the capture comes from is keyed by the worktree's commit, plus a hash of its uncommitted changes when
+it has any.
+
+- The command runs in a hidden shell. It takes no agent slot, and it never makes the task read as
+  working or holds an On agent turn end automation. Its processes carry the task's tag, so moving the
+  task to Done stops what it left running.
+- It stops when the task leaves the column it started in, when the Design agent ends, and when
+  Kangentic quits. The next message to the Design agent starts it again.
+- When the command exits before the port listens, the next brief tells the Design agent its exit code
+  and last 20 lines of output at once, without waiting out the 5 minutes, and asks it to draw Current
+  from a screenshot. The next message to the Design agent runs the command again, so a fix to
+  `kangentic.json` takes effect without a restart. A project with no serve command gets that
+  screenshot line in every brief.
+
 ### How it lays out a canvas
 
 **Settings > Artifacts > Design guide** holds the text every drawing agent gets. The default asks for:
@@ -205,6 +234,10 @@ started from.
 
 A note sent from an older version starts from that version's files. The result is still saved as the
 newest.
+
+You can also give your pick or notes to the task's own agent in its terminal. It passes your words to
+the Design agent as a note on the version you mean, and **Prompt** shows "Sent by the task's agent"
+under each note it passed on.
 
 ## Copy a picture
 

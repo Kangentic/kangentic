@@ -2801,7 +2801,8 @@ test.describe('Artifacts view', () => {
         versions: pricing.versions.map((version) => ({
           ...version,
           ...(version.number === 2 ? { prompt: ['Make the header blue'] } : {}),
-          ...(version.number === 3 ? { prompt: ['Larger type', 'Drop the third plan'] } : {}),
+          // The second note was relayed by the task's agent (kangentic_artifact_notes, #1495).
+          ...(version.number === 3 ? { prompt: ['Larger type', 'Drop the third plan'], promptFrom: ['owner' as const, 'task_agent' as const] } : {}),
         })),
       }],
     });
@@ -2863,6 +2864,9 @@ test.describe('Artifacts view', () => {
       await page.getByTestId('artifact-timeline-prompt-toggle').click();
       for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowRight');
       await expect(prompt.getByRole('listitem')).toHaveCount(2);
+      // Only the relayed note says who sent it.
+      await expect(prompt.getByTestId('artifact-timeline-prompt-relayed')).toHaveCount(1);
+      await expect(prompt.getByRole('listitem').nth(1).getByTestId('artifact-timeline-prompt-relayed')).toHaveText('Sent by the task\'s agent');
       await cards.filter({ hasText: 'v1' }).click();
       await expect(chip).toHaveText('v1');
       await page.keyboard.press('Escape');

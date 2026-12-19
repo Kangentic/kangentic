@@ -23,6 +23,18 @@ export const MAX_BOARD_OPTIONS = 12;
 export interface CanvasBoardOption {
   label: string;
   recommended?: boolean;
+  /**
+   * The owner's pick (#1495). A board with a picked option is settled: the guide collapses it to
+   * Current beside the pick and moves it to the end of the canvas, the viewer marks it Resolved,
+   * and `kangentic_artifact_read` lists it with its pick.
+   */
+  picked?: boolean;
+}
+
+/** The option the owner picked on a board, with its place, or null while the board is open. */
+export function pickedOption(board: CanvasBoard): { option: CanvasBoardOption; index: number } | null {
+  const index = (board.options ?? []).findIndex((option) => option.picked === true);
+  return index === -1 || !board.options ? null : { option: board.options[index], index };
 }
 
 export interface CanvasBoard {
@@ -136,10 +148,20 @@ export function validateCanvasManifest(value: unknown): CanvasManifestResult {
         if (option.recommended !== undefined && typeof option.recommended !== 'boolean') {
           return { error: `${where}.options[${optionIndex}].recommended must be true or false.` };
         }
-        parsed.push(option.recommended ? { label: option.label.trim(), recommended: true } : { label: option.label.trim() });
+        if (option.picked !== undefined && typeof option.picked !== 'boolean') {
+          return { error: `${where}.options[${optionIndex}].picked must be true or false.` };
+        }
+        parsed.push({
+          label: option.label.trim(),
+          ...(option.recommended ? { recommended: true } : {}),
+          ...(option.picked ? { picked: true } : {}),
+        });
       }
       if (parsed.filter((option) => option.recommended).length > 1) {
         return { error: `${where}.options marks more than one option recommended. Mark one.` };
+      }
+      if (parsed.filter((option) => option.picked).length > 1) {
+        return { error: `${where}.options marks more than one option picked. A settled board marks only the owner's pick.` };
       }
       board.options = parsed;
     }
