@@ -4357,7 +4357,7 @@ msgstr "Ha egy adatbázis-írásnak várnia kellett, egy tartomány arról, menn
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Ha egy Designer-közzététel nem kap hivatkozást, vagy egy folytatást elutasítanak, az ágens és egy rögzített ok (soha nem a hivatkozás vagy a beszélgetés)"
+msgstr "Ha egy tervezői közzététel nem kap hivatkozást, vagy egy folytatást elutasítanak, az ágens és egy rögzített ok (soha nem a hivatkozás vagy a beszélgetés)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

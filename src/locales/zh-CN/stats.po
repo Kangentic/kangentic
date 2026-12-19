@@ -173,7 +173,7 @@ msgstr "关于后台调用"
 #: src/renderer/components/stats/DesignAgentsCard.tsx
 #, fuzzy
 msgid "About Designers"
-msgstr "关于设计器"
+msgstr "关于设计师"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 msgid "About these numbers"
@@ -417,12 +417,12 @@ msgstr "默认"
 #: src/renderer/components/stats/DesignAgentsCard.tsx
 #, fuzzy
 msgid "Designers"
-msgstr "设计器"
+msgstr "设计师"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
 msgid "Designers draw each task's designs. They are sessions, so their spend is in every figure above, outside Live."
-msgstr "设计器负责绘制每个任务的设计。它们属于会话，因此其开销计入上方除“实时”以外的所有数据。"
+msgstr "设计师负责绘制每个任务的设计。它们属于会话，因此其开销计入上方除“实时”以外的所有数据。"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 msgid "Failed"

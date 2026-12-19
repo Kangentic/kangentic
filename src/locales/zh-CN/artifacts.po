@@ -601,7 +601,7 @@ msgstr "选择"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Send a message to the Designer"
-msgstr "向 Designer 发送消息"
+msgstr "向设计师发送消息"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -685,12 +685,12 @@ msgstr "产物视图"
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Designer finished without a link."
-msgstr "Designer 已完成，但未提供链接。"
+msgstr "设计师已完成，但未提供链接。"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Designer stopped before it published."
-msgstr "Designer 在发布前已停止。"
+msgstr "设计师在发布前已停止。"
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy

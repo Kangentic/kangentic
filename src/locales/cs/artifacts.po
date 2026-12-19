@@ -616,7 +616,7 @@ msgstr "Vybrat"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Send a message to the Designer"
-msgstr "Odeslat zprávu Designerovi"
+msgstr "Odeslat zprávu návrháři"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -701,12 +701,12 @@ msgstr "Zobrazení Artefakty"
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Designer finished without a link."
-msgstr "Agent Designer skončil bez odkazu."
+msgstr "Návrhář skončil bez odkazu."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Designer stopped before it published."
-msgstr "Agent Designer se zastavil dříve, než publikoval."
+msgstr "Návrhář se zastavil dříve, než publikoval."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy

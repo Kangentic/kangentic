@@ -1469,7 +1469,7 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
   // When moved to Done set to Delete, then the cut, and back to Keep behind it.
   artifacts: {
     ready: '[data-testid="setting-row-artifacts.onDone"]',
-    alt: 'Settings on the Artifacts tab: a Design agent card left on Task\'s agent, a Design guide card holding the text every drawing agent gets, and an Artifact versions card whose one row chooses whether a task\'s artifacts are kept or deleted when it is moved to Done.',
+    alt: 'Settings on the Artifacts tab: a Designer card left on Task\'s agent, a Design guide card holding the text every drawing agent gets, and an Artifact versions card whose one row chooses whether a task\'s artifacts are kept or deleted when it is moved to Done.',
     choreography: [
       pickSetting(settingRadio('artifacts.onDone', 'Delete'), 2000),
       { cut: true },

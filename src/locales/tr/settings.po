@@ -4357,7 +4357,7 @@ msgstr "Bir veritabanı yazması beklemek zorunda kaldığında, bir arka plan y
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Bir Designer yayını bağlantı almadığında veya bir sürdürme isteği reddedildiğinde, ajan ve sabit bir neden (bağlantı veya konuşma asla)"
+msgstr "Bir tasarımcı yayını bağlantı almadığında veya bir sürdürme isteği reddedildiğinde, ajan ve sabit bir neden (bağlantı veya konuşma asla)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

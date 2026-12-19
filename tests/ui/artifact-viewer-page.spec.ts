@@ -594,6 +594,58 @@ test.describe('Canvas viewer page', () => {
     });
   });
 
+  test('with Draw lit a playing board wears its shield, a press draws on the canvas, and a click on the shield leaves it playing (#1489)', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 600, height: 400 });
+    await openViewer(page);
+    await callViewer(page, 'reset', [true]);
+    const board = page.locator('section.board').first();
+    const shield = board.locator('.board-shield');
+    const frame = await board.locator('.board-frame').boundingBox();
+    if (!frame) throw new Error('no board');
+    const spot = { x: frame.x + frame.width / 2, y: frame.y + 60 };
+
+    await callViewer(page, 'setTool', ['none']);
+    await callViewer(page, 'setLive', [0]);
+    await expect(board).toHaveAttribute('data-live', 'true');
+    await expect(shield).toBeHidden();
+
+    await test.step('no tool lit: a click on the playing board leaves it playing', async () => {
+      await page.mouse.click(spot.x, spot.y);
+      // The canvas's pointerdown runs inside the click, so a leave would already show.
+      await expect(board).toHaveAttribute('data-live', 'true');
+    });
+
+    await test.step('Draw lit: the shield is back, and a drag across it is a stroke, not a press on the page', async () => {
+      await callViewer(page, 'setTool', ['draw']);
+      await expect(shield).toBeVisible();
+      await takeEvents(page);
+      await page.mouse.move(spot.x, spot.y);
+      await page.mouse.down();
+      await page.mouse.move(spot.x + 60, spot.y + 40, { steps: 6 });
+      await page.mouse.up();
+      await expect.poll(async () => (await takeEvents(page)).map((event) => event.type)).toContain('stroke');
+      await expect(board).toHaveAttribute('data-live', 'true');
+    });
+
+    await test.step('a single click on the shield leaves the board playing', async () => {
+      await page.mouse.click(spot.x, spot.y);
+      await expect(board).toHaveAttribute('data-live', 'true');
+    });
+  });
+
+  test('the app\'s muted and border colors reach the viewer document, and a value that is not a color does not (#1489)', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    const rootValue = (property: string) => page.evaluate((name) => document.documentElement.style.getPropertyValue(name), property);
+    await callViewer(page, 'setTheme', ['dark', { background: 'rgb(10, 11, 12)', dot: 'rgb(20, 21, 22)', muted: 'rgb(110, 120, 130)', border: 'rgb(40, 50, 60)' }]);
+    await expect.poll(() => rootValue('--viewer-muted')).toBe('rgb(110, 120, 130)');
+    expect(await rootValue('--viewer-border')).toBe('rgb(40, 50, 60)');
+    await callViewer(page, 'setTheme', ['dark', { muted: 'not a color', border: 'rgb(1, 2, 3)' }]);
+    await expect.poll(() => rootValue('--viewer-border')).toBe('rgb(1, 2, 3)');
+    expect(await rootValue('--viewer-muted')).toBe('rgb(110, 120, 130)');
+  });
+
   test('an Escape sent by the live board leaves live, and one from a still board does nothing', async ({ page }) => {
     test.setTimeout(30_000);
     await openViewer(page);

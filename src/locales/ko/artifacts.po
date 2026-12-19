@@ -616,7 +616,7 @@ msgstr "선택"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Send a message to the Designer"
-msgstr "Designer에게 메시지 보내기"
+msgstr "디자이너에게 메시지 보내기"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -701,12 +701,12 @@ msgstr "아티팩트 보기"
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Designer finished without a link."
-msgstr "Designer가 링크 없이 완료되었습니다."
+msgstr "디자이너가 링크 없이 완료되었습니다."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Designer stopped before it published."
-msgstr "Designer가 게시하기 전에 중지되었습니다."
+msgstr "디자이너가 게시하기 전에 중지되었습니다."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy

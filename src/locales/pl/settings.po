@@ -4357,7 +4357,7 @@ msgstr "Gdy zapis do bazy danych musiał czekać, przedział tego, jak długo ba
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Gdy publikacja w Designer nie otrzyma linku lub wznowienie zostanie odrzucone: agent i stały powód (nigdy link ani rozmowa)"
+msgstr "Gdy publikacja projektanta nie otrzyma linku lub wznowienie zostanie odrzucone: agent i stały powód (nigdy link ani rozmowa)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

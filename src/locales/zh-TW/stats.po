@@ -173,7 +173,7 @@ msgstr "關於背景呼叫"
 #: src/renderer/components/stats/DesignAgentsCard.tsx
 #, fuzzy
 msgid "About Designers"
-msgstr "關於設計代理"
+msgstr "關於設計師"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 msgid "About these numbers"
@@ -417,7 +417,7 @@ msgstr "預設"
 #: src/renderer/components/stats/DesignAgentsCard.tsx
 #, fuzzy
 msgid "Designers"
-msgstr "設計代理"
+msgstr "設計師"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy

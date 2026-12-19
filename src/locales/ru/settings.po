@@ -4357,7 +4357,7 @@ msgstr "Когда запись в базу данных была вынужде
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Если публикация Designer не вернула ссылку или возобновление отклонено: агент и типовая причина (без ссылки и содержимого беседы)"
+msgstr "Если публикация дизайнера не вернула ссылку или возобновление отклонено: агент и типовая причина (без ссылки и содержимого беседы)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

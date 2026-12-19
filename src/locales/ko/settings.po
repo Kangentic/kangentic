@@ -4357,7 +4357,7 @@ msgstr "데이터베이스 쓰기가 기다려야 했을 때, 백그라운드 �
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Designer 게시에서 링크를 받지 못하거나 재개가 거부된 경우, 해당 에이전트와 미리 정해진 사유(링크나 대화 내용은 포함하지 않음)"
+msgstr "디자이너 게시에서 링크를 받지 못하거나 재개가 거부된 경우, 해당 에이전트와 미리 정해진 사유(링크나 대화 내용은 포함하지 않음)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

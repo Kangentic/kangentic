@@ -4357,7 +4357,7 @@ msgstr "Když zápis do databáze musel čekat, rozsah toho, jak dlouho databáz
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Když publikování v Designeru nezíská odkaz nebo je obnovení odmítnuto, agent a pevně daný důvod (nikdy odkaz ani konverzace)"
+msgstr "Když publikování návrháře nezíská odkaz nebo je obnovení odmítnuto, agent a pevně daný důvod (nikdy odkaz ani konverzace)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

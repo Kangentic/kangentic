@@ -15,23 +15,30 @@ import { ActivityMark } from '../../ActivityMark';
 import { Tooltip } from '../../Tooltip';
 import { agentActivityMark } from '../../board/agent-wait';
 
+/** What the task's agent is doing, as the button's `data-agent-state` names it. */
+type AgentState = 'stopped' | 'working' | 'needs-you' | 'idle';
+
 export function AgentBackButton({ taskId, onShowAgent }: { taskId: string; onShowAgent: () => void }) {
   const { t } = useLingui();
   const session = useSessionStore((state) => findSessionForTask(state.sessions, taskId) ?? null);
   const running = session?.status === 'running';
   const activity = useSessionStore((state) => (running && session ? state.sessionActivity[session.id] : undefined));
   const activityReason = useSessionStore((state) => (running && session ? state.sessionActivityReason[session.id] : undefined));
-  const working = isActive(activity);
-  const needsYou = requiresUserInteraction(activity);
-  const state = !running ? t`Not running` : working ? t`Working` : needsYou ? t`Needs you` : t`Idle`;
+  const agentState: AgentState = !running ? 'stopped' : isActive(activity) ? 'working' : requiresUserInteraction(activity) ? 'needs-you' : 'idle';
+  const stateLabels: Record<AgentState, string> = {
+    stopped: t`Not running`,
+    working: t`Working`,
+    'needs-you': t`Needs you`,
+    idle: t`Idle`,
+  };
   return (
-    <Tooltip label={state} keys="taskDetail.toggleArtifacts">
+    <Tooltip label={stateLabels[agentState]} keys="taskDetail.toggleArtifacts">
       <button
         type="button"
         onClick={onShowAgent}
         className="flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs text-fg-tertiary transition-colors hover:bg-surface-hover/50 hover:text-fg"
         data-testid="artifacts-view-agent"
-        data-agent-state={!running ? 'stopped' : working ? 'working' : needsYou ? 'needs-you' : 'idle'}
+        data-agent-state={agentState}
       >
         <ActivityMark
           mark={agentActivityMark(activity, activityReason)}

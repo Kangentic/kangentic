@@ -70,9 +70,9 @@ export type ArtifactsViewMotion = 'enter' | 'exit';
 const MOTION_CLASS: Record<ArtifactsViewMotion, string> = { enter: 'artifacts-view-in', exit: 'artifacts-view-out' };
 
 /**
- * The keep-out band (#1489 C1): 62px at the top and 60px at the bottom, the controls' height plus
- * their 12px inset. Fit adds the first board's header room (24) above the top inset and 8px
- * below the bottom one (`fitRows`), so a fitted board, its title and its tab clear the band.
+ * The keep-out band (#1489 C1): 62px at the top and 60px at the bottom. The insets are 38 and 52,
+ * and fit adds the first board's header room (24) above the top one and 8px below the bottom one
+ * (`fitRows`), so a fitted board, its title and its tab clear the floating controls.
  */
 const VIEWER_INSETS: ViewerInsets = { top: 38, bottom: 52 };
 /** A PDF is Chromium's own viewer, with its toolbar at the top: it fills the room between the floating controls. */

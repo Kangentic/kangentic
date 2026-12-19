@@ -4357,7 +4357,7 @@ msgstr "データベースへの書き込みが待たされたとき、バック
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Designer publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Designer の公開でリンクを取得できなかった場合、または再開が拒否された場合の、エージェントと定型の理由 (リンクや会話の内容は含みません)"
+msgstr "デザイナーの公開でリンクを取得できなかった場合、または再開が拒否された場合の、エージェントと定型の理由 (リンクや会話の内容は含みません)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

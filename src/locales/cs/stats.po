@@ -571,7 +571,7 @@ msgstr "Volání agentů bez rozhraní, která za vás provádí Kangentic, neza
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "incl. {designAgentCostText} Designers"
-msgstr "vč. {designAgentCostText} za designéry"
+msgstr "vč. {designAgentCostText} za návrháře"
 
 #: src/renderer/components/stats/useStatsData.ts
 #, fuzzy
