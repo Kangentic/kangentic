@@ -211,7 +211,8 @@ body {
 
 /* Stuck under the band over a tall board's page, the header is one strip of the canvas's color with
    a line under it, its words centered, and the tab inside it with an edge all round (#1505 B7). Its
-   height plus no margin is the header's 36px, so sticking moves nothing below it. */
+   height plus no margin is the header's 36px (BOARD_HEADER_HEIGHT in view-math.ts, which
+   `heldHeader` places it by), so sticking moves nothing below it. */
 .board-header[data-stuck='true'] {
   height: 36px;
   margin-bottom: 0;
