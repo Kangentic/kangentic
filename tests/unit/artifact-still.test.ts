@@ -105,7 +105,11 @@ const drawOn = vi.hoisted(() => async (
           return page.drawn();
         }
         if (script.includes("querySelectorAll('video')")) return page.videosLoaded(script);
-        if (page.stepAnswers.has(script)) return page.stepAnswers.get(script);
+        if (page.stepAnswers.has(script)) {
+          // A function stands for a step that changes the board as it answers.
+          const answer = page.stepAnswers.get(script);
+          return typeof answer === 'function' ? answer() : answer;
+        }
         page.selectorScripts.push(script);
         return page.selectorAnswer;
       },
@@ -432,6 +436,46 @@ describe('a motion check', () => {
     expect(clicked).toMatchObject({ name: 'MotionStepMiss', stepIndex: 0, reason: 'left_board' });
     const wheeled: unknown = await draftPicture(() => 'http://127.0.0.1/draft', 0, undefined, [{ picture: 'a' }, { wheel: { deltaX: 0, deltaY: 100, shiftKey: false } }, { picture: 'b' }]).catch((error: unknown) => error);
     expect(wheeled).toMatchObject({ name: 'MotionStepMiss', stepIndex: 1, reason: 'left_board' });
+  });
+
+  it('holds the next picture for as long as a wait step says', async () => {
+    vi.useFakeTimers();
+    try {
+      page.drawn = async () => true;
+      const drawing = draftPicture(() => 'http://127.0.0.1/draft', 0, undefined, [{ wait: 2_000 }, { picture: 'after' }]);
+      await vi.advanceTimersByTimeAsync(1_900);
+      expect(page.takenImages).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(page.takenImages).toHaveLength(1);
+      await drawing;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('finds the selector again for each picture, so a cut follows an element a step moved', async () => {
+    page.framesJson = JSON.stringify([{ src: 'http://127.0.0.1/board', x: 0, y: 0, zoom: 1, shown: 5000 }]);
+    page.selectorAnswer = [100, 100, 200, 100];
+    page.stepAnswers.set(clickScript('#go'), () => {
+      page.selectorAnswer = [100, 400, 200, 100];
+      return 'ok';
+    });
+    await draftPicture(() => 'http://127.0.0.1/draft', 0, { selector: '#card' }, [{ picture: 'rest' }, { click: '#go' }, { picture: 'moved' }]);
+    const pageSize = { width: 1280, height: 900 };
+    expect(page.capturedRects).toEqual([
+      cropOnPage({ x: 100, y: 100, width: 200, height: 100 }, pageSize),
+      cropOnPage({ x: 100, y: 400, width: 200, height: 100 }, pageSize),
+    ]);
+  });
+
+  it('names the frames that did not load beside a motion check\'s pictures', async () => {
+    page.failedFrames = ['http://127.0.0.1/a/token/v1/frames/one.html'];
+    try {
+      const drawn = await draftPicture(() => 'http://127.0.0.1/draft', 0, undefined, [{ picture: 'rest' }]);
+      expect(drawn?.failedFrames).toEqual(['frames/one.html']);
+    } finally {
+      page.failedFrames = [];
+    }
   });
 
   it('returns the pictures in step order under their labels, and the first one as the image', async () => {

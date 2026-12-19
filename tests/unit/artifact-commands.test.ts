@@ -1519,6 +1519,18 @@ describe('local artifact MCP handlers', () => {
         expect(answer.data).toMatchObject({ frames: [{ label: 'rest' }, { label: 'B7 panned' }] });
       });
 
+      // A motion check words its own answer, so a blank frame in its pictures is named there too.
+      it('names the frames that did not load in a motion check\'s answer', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+        const folder = writeCanvas('unsaved', 'Pricing');
+        const frame = picture && picture.image;
+        drawFrom([], () => picture && { ...picture, frames: [{ label: 'rest', image: frame }], failedFrames: ['frames/one.html'] });
+        const answer = await handleArtifactPicture({ path: folder, steps: [{ picture: 'rest' }] }, context);
+        expect(answer.success).toBe(true);
+        expect(answer.message).toContain('1 frame on this board did not load: frames/one.html.');
+        expect(answer.data).toMatchObject({ failedFrames: ['frames/one.html'] });
+      });
+
       it('refuses steps it cannot run before it draws anything', async () => {
         const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
         const folder = writeCanvas('unsaved', 'Pricing');
@@ -1572,18 +1584,21 @@ describe('local artifact MCP handlers', () => {
 
         it('builds no strip for a role that gets the files alone, and says to read them', async () => {
           const folder = writeCanvas('unsaved', 'Pricing');
-          for (const designRole of ['task_agent' as const, 'outside' as const]) {
-            const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered), designRole };
-            drawFrom([], drawnFrames);
-            vi.mocked(motionStrip).mockReturnValue(stripImage);
-            const answer = await handleArtifactPicture({ path: folder, steps }, context);
-            expect(answer.success).toBe(true);
-            expect(answer.picture).toBeUndefined();
-            expect(answer.message).toContain('Read each with your own Read tool');
+          try {
+            for (const designRole of ['task_agent' as const, 'outside' as const]) {
+              const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered), designRole };
+              drawFrom([], drawnFrames);
+              vi.mocked(motionStrip).mockReturnValue(stripImage);
+              const answer = await handleArtifactPicture({ path: folder, steps }, context);
+              expect(answer.success).toBe(true);
+              expect(answer.picture).toBeUndefined();
+              expect(answer.message).toContain('Read each with your own Read tool');
+            }
+            expect(vi.mocked(motionStrip)).not.toHaveBeenCalled();
+          } finally {
+            vi.mocked(motionStrip).mockReset();
+            vi.mocked(motionStrip).mockImplementation(() => null);
           }
-          expect(vi.mocked(motionStrip)).not.toHaveBeenCalled();
-          vi.mocked(motionStrip).mockReset();
-          vi.mocked(motionStrip).mockImplementation(() => null);
         });
       });
 

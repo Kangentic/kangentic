@@ -104,7 +104,7 @@ A canvas is a column of boards that share one left edge.
 | Go to 100% | Ctrl+0, or click the percentage |
 | Fill the view with the widest board | **Fit width** |
 | See every board at once | **Fit view** |
-| Use a board: click its buttons, play its video | **Play** on the tab at the board's top right, or double-click it |
+| Use a board: click its buttons, play its video | **Play** on the board's tab, or double-click it |
 | Go back to the overview | The button at the left of the artifact's name, or the mouse's back button |
 
 On a Mac, use Cmd for Ctrl. Fit width and Fit view stay on as the window changes size, until you pan or zoom. The overview
@@ -141,7 +141,8 @@ starts a new line, and Escape drops the mark. Click a number to open its note ag
 tool to turn it off, and dragging moves the canvas. Turning a tool off, or switching to the other one,
 drops a mark you have not typed a note for. A mark with a note typed stays.
 
-Play turns the lit tool off, so the board takes your clicks. Turn Draw or Select back on to mark the
+Play turns the lit tool off, so the board takes your clicks, and drops a mark you have not typed a
+note for. Turn Draw or Select back on to mark the
 playing board where it is, without leaving it, and turn the tool off again to go on using it. Escape
 stops the board.
 
