@@ -957,8 +957,22 @@ let leavingTimer: number | null = null;
 let mountGeneration = 0;
 /** A page that never says it loaded holds the last version no longer than this. */
 const LEAVING_MAX_MS = 1500;
-/** A page has loaded a moment before it has painted. */
-const LEAVING_PAINT_MS = 60;
+/**
+ * A page with no reporter never says it has drawn (a PDF, or a page past the size the server adds
+ * the reporter to). Once every page has loaded, the boards in view wait no longer than this.
+ */
+const LEAVING_PAINT_MAX_MS = 300;
+/**
+ * From a board saying it drew to its frame being on screen. The board says so two frames after its
+ * load, once it has committed a frame, which is before that frame is drawn: a reveal right then
+ * still showed the frame before it on 4 of 8 opens, and 60 ms later on 2 of 12. With this, none of
+ * 16 did, those whose board said so within a few milliseconds of loading among them.
+ */
+const BOARDS_SETTLE_MS = 120;
+/** The frames whose page has said it drew what it loaded (`kngBoardPainted`, board-height-reporter.ts). */
+const paintedFrames = new WeakSet<HTMLIFrameElement>();
+/** Looks again once a frame says it has drawn, while a mount waits on its frames. */
+let onFramePainted: (() => void) | null = null;
 
 function dropLeaving(): void {
   for (const element of leaving) element.remove();
@@ -996,6 +1010,7 @@ function dropLeavingOnceDrawn(): void {
   const generation = mountGeneration;
   const drawn = (): void => {
     if (generation !== mountGeneration) return;
+    onFramePainted = null;
     if (pictureGeneration < generation) showPicture(null);
     if (leaving.length > 0) {
       dropLeaving();
@@ -1014,21 +1029,49 @@ function dropLeavingOnceDrawn(): void {
   };
   const frames = [...mounted.map((entry) => entry.frame), ...(beside ? [beside.frame] : [])];
   let loading = frames.length;
+  // Drawn once every page has loaded and each one in view has said it drew, and its frame has had
+  // time to reach the screen. A time after `load` was a guess, and a board seen before its loaded
+  // frame showed the one before, pale or white (#1507). A board out of view draws nothing until it
+  // comes into view, so it is never waited on.
+  const drawnIfPainted = (): void => {
+    if (loading > 0 || generation !== mountGeneration) return;
+    if (!frames.every((frame) => paintedFrames.has(frame) || !frameInView(frame))) return;
+    if (leavingTimer !== null) window.clearTimeout(leavingTimer);
+    onFramePainted = null;
+    leavingTimer = window.setTimeout(drawn, BOARDS_SETTLE_MS);
+  };
   for (const frame of frames) {
     frame.addEventListener('load', () => {
       loading -= 1;
       if (loading > 0 || generation !== mountGeneration) return;
       if (leavingTimer !== null) window.clearTimeout(leavingTimer);
-      leavingTimer = window.setTimeout(drawn, LEAVING_PAINT_MS);
+      leavingTimer = window.setTimeout(drawn, LEAVING_PAINT_MAX_MS);
+      onFramePainted = drawnIfPainted;
+      drawnIfPainted();
     }, { once: true });
   }
   leavingTimer = window.setTimeout(drawn, LEAVING_MAX_MS);
 }
 
+/** Whether any of a board's frame is inside the page's view, where the canvas has put it. */
+function frameInView(frame: HTMLIFrameElement): boolean {
+  const box = frame.getBoundingClientRect();
+  return box.width > 0 && box.height > 0 && box.right > 0 && box.bottom > 0
+    && box.left < window.innerWidth && box.top < window.innerHeight;
+}
+
+/**
+ * The boards' opacity while they wait to be seen: too faint to see, and not 0. A board's frame
+ * under an ancestor at opacity 0 is not drawn while it waits, so the first frame after the reveal
+ * showed it pale or white however long it had waited (#1507, recorded frame by frame: 4 of 4
+ * opens revealed 300 ms after load). At this opacity, none of 24 opens did.
+ */
+const HIDDEN_BOARDS_OPACITY = '0.004';
+
 /** Keep a canvas's first boards out of sight until they are drawn, so it is seen once, where it opens, and never blank or in another place first. */
 function hideBoardsUntilDrawn(): void {
   waiting = true;
-  layer.style.opacity = '0';
+  layer.style.opacity = HIDDEN_BOARDS_OPACITY;
 }
 
 function revealBoards(): void {
@@ -1188,6 +1231,15 @@ function colorFrameBox(frameBox: HTMLElement, color: unknown): void {
 }
 
 window.addEventListener('message', (event) => {
+  // A page saying it drew is a message of its own, taken only from a board's own frame.
+  if (isRecord(event.data) && event.data.kngBoardPainted === true) {
+    const painter = [...mounted, ...(beside ? [beside] : [])].find((candidate) => candidate.frame.contentWindow === event.source);
+    if (painter) {
+      paintedFrames.add(painter.frame);
+      onFramePainted?.();
+    }
+    return;
+  }
   // A color is a message of its own, and says nothing about the layout.
   const colored = isRecord(event.data) && 'kngBoardColor' in event.data
     ? [...mounted, ...(beside ? [beside] : [])].find((candidate) => candidate.frame.contentWindow === event.source)

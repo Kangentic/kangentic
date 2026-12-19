@@ -121,7 +121,12 @@ export function boardHeightReporter(origin: string, options: { gestures: boolean
   const settled = 'const arriving=(animation)=>!(animation instanceof CSSTransition)&&animation.playState===\'running\'&&animation.playbackRate!==0&&animation.timeline===document.timeline&&animation.effect?.getComputedTiming().endTime!==Infinity;'
     + `let resting=false;const atRest=async()=>{if(resting)return;resting=true;for(let moving;(moving=document.getAnimations().filter(arriving)).length>0;)await Promise.race([Promise.allSettled(moving.map((animation)=>animation.finished)),new Promise((resolve)=>setTimeout(resolve,${ARRIVAL_CHECK_MS}))]);resting=false;post();};`
     + 'addEventListener(\'load\',atRest);addEventListener(\'animationstart\',atRest);';
-  return `<script>(()=>{if(window.parent===window)return;${measure}${fillColor}${post}const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);addEventListener('resize',post);post();document.fonts?.ready.then(post);${settled}${options.gestures ? gestures : ''}})();</script>`;
+  // The board says once when it has drawn what it loaded: two frames after `load`, the first one
+  // after it has run. The viewer keeps its boards out of sight until each one says so. A page whose
+  // script sets its colors at load (a dark theme a kit applies on `DOMContentLoaded`) paints its
+  // first frame without them, and a reveal at a guessed time after `load` showed that frame white.
+  const painted = `addEventListener('load',()=>requestAnimationFrame(()=>requestAnimationFrame(()=>window.parent.postMessage({kngBoardPainted:true},${target}))));`;
+  return `<script>(()=>{if(window.parent===window)return;${measure}${fillColor}${post}const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);addEventListener('resize',post);post();document.fonts?.ready.then(post);${painted}${settled}${options.gestures ? gestures : ''}})();</script>`;
 }
 
 /** `html` with `addition` before its last `</body>`, or at its end when it has none. */

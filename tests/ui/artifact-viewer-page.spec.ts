@@ -2006,7 +2006,8 @@ test.describe('Canvas viewer page', () => {
       const step = () => {
         const style = getComputedStyle(layer);
         seen.dots.push(getComputedStyle(canvas).backgroundPosition.split(' ').map(Number.parseFloat).join(' '));
-        if (layer.childElementCount > 0 && style.opacity !== '0') seen.zooms.push(new DOMMatrix(style.transform).a);
+        // The boards wait at a faint opacity, not 0, so they are seen only at full opacity.
+        if (layer.childElementCount > 0 && style.opacity === '1') seen.zooms.push(new DOMMatrix(style.transform).a);
         requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
@@ -2049,6 +2050,73 @@ test.describe('Canvas viewer page', () => {
       await expect.poll(async () => (await seen()).told).toEqual([1.5]);
       await expect.poll(async () => (await seen()).zooms.length).toBeGreaterThan(0);
       expect([...new Set((await seen()).zooms)]).toEqual([1.5]);
+    });
+  });
+
+  test('boards wait at a faint opacity, never 0, and are seen once the boards in view say they drew (#1507)', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await serveViewer(page);
+    /** Held until the test lets the boards load. `withReporter` serves them as the artifact server does. */
+    const waiting: Array<() => void> = [];
+    let withReporter = false;
+    await page.route(/\/v\d+\/board-.*\.html$/, async (route) => {
+      await new Promise<void>((resolve) => { waiting.push(resolve); });
+      const body = withReporter ? `<!doctype html><html><body><p>A board</p>${boardHeightReporter('*')}</body></html>` : BOARD_HTML;
+      await route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body });
+    });
+    /** When each board loaded, each said it drew, and the boards were seen, on the page's clock. */
+    const watch = () => page.evaluate(() => {
+      const times = { loads: [] as number[], painted: [] as number[], seen: null as number | null };
+      (window as unknown as { __times: typeof times }).__times = times;
+      const layer = document.getElementById('layer') as HTMLElement;
+      new MutationObserver(() => {
+        for (const frame of layer.querySelectorAll('iframe')) {
+          if (frame.dataset.watched !== undefined) continue;
+          frame.dataset.watched = '';
+          frame.addEventListener('load', () => times.loads.push(performance.now()));
+        }
+        if (times.seen === null && layer.childElementCount > 0 && layer.style.opacity === '') times.seen = performance.now();
+      }).observe(layer, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+      window.addEventListener('message', (event) => {
+        if ((event.data as { kngBoardPainted?: unknown } | null)?.kngBoardPainted === true) times.painted.push(performance.now());
+      });
+    });
+    const times = () => page.evaluate(() => (window as unknown as { __times: { loads: number[]; painted: number[]; seen: number | null } }).__times);
+    const heldOpacity = () => page.locator('#layer').evaluate((element) => Number(getComputedStyle(element).opacity));
+    const loadBoards = async () => {
+      await expect.poll(() => waiting.length).toBe(2);
+      for (const release of waiting.splice(0)) release();
+      await expect.poll(async () => (await times()).loads.length).toBe(2);
+    };
+
+    await test.step('while they load, the boards are held faint but not at 0, where their frames were not drawn', async () => {
+      await gotoViewer(page, `?a=${TOKEN}`);
+      await watch();
+      expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+      await expect.poll(() => page.locator('#layer section.board').count()).toBe(2);
+      const held = await heldOpacity();
+      expect(held).toBeGreaterThan(0);
+      expect(held).toBeLessThan(0.01);
+      await loadBoards();
+      // A page with no reporter never says it drew: it is seen anyway, once the wait for it runs out.
+      await expect.poll(async () => (await times()).seen).not.toBeNull();
+      const { loads, seen } = await times();
+      expect(seen as number).toBeGreaterThanOrEqual(Math.max(...loads) + 250);
+      expect(await heldOpacity()).toBe(1);
+    });
+
+    await test.step('boards that say they drew are seen only after the last one in view does, and a moment after', async () => {
+      withReporter = true;
+      await gotoViewer(page, `?a=${TOKEN}`);
+      await watch();
+      expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+      await loadBoards();
+      await expect.poll(async () => (await times()).seen).not.toBeNull();
+      const { painted, seen } = await times();
+      expect(painted.length).toBeGreaterThan(0);
+      // A board's word comes before its frame is on screen, so the boards wait a moment past it.
+      expect(seen as number).toBeGreaterThanOrEqual(Math.max(...painted) + 50);
     });
   });
 
