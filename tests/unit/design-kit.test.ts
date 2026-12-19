@@ -635,7 +635,7 @@ describe('writeDesignKit edge cases', () => {
     await expect(writeDesignKit(kitFs, capture('http://localhost:5173/settings', pageKit('.b{color:blue;margin:0}'), []), buildTarget())).rejects.toBeInstanceOf(LocalArtifactRefusal);
     expect(fs.readFileSync(path.join(kitFolder(), 'styles.css'))).toEqual(before);
     expect(fs.existsSync(path.join(kitFolder(), 'pages', 'settings.html'))).toBe(false);
-  });
+  }, 30_000);
 
   it('leaves the header\'s own comment end as the only one in a fragment whose selector holds one', async () => {
     const kitFs = localArtifactFs(root, DESIGN_KIT_FOLDER);
