@@ -680,7 +680,11 @@ A chain is safest in a package script, which npm runs in its own shell: this rep
 port is freed once the server's session has ended.
 Both keys must be non-empty strings, or the project reads as naming no command. There is no
 settings UI. `kangentic.local.json` replaces the whole object, and it has no database
-representation, so `buildBoardConfigFromDb` carries it across a write-back. The lifecycle (when it
+representation, so `buildBoardConfigFromDb` carries it across a write-back, as written. Only a
+`serve` that reads as a command moves the file to format 6. A command committed here runs on every
+teammate's machine whenever a task's Design agent starts, with no prompt, as `stopScript`
+does. It is read straight from the file, so an edit pulled while the project is open applies at the
+next start and never waits for the reconciliation banner. The lifecycle (when it
 starts and stops, what a failed start tells the Design agent) is in
 [Artifacts](../user-guide/artifacts.md#a-served-build-for-the-design-agent).
 

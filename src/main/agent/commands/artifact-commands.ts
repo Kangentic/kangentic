@@ -34,7 +34,8 @@ import {
   FRAGMENT_NAME, chooseKitToCopy, copiedKitAnswer, copyKitInto, isAncestorOfHead, kitAnswer, kitStylesBytes, listKitRecords, originKitKey,
   withKitLock, withoutUnusedKit, writeDesignKit, type KitKey, type KitPick, type KitSource,
 } from '../../artifacts/local/design-kit';
-import { hasServeCommand, servedBuildFor, servedBuilds, type ServedBuild } from '../../design-serve/design-serve';
+import { NO_SERVE_LINE, hasServeCommand, servedBuildFor, servedBuilds, type ServedBuild } from '../../design-serve/design-serve';
+import type { ArtifactNotesRelayOutcome } from '../../artifacts/local/artifact-notes-relay';
 import { MAX_KIT_FRAGMENTS } from '../../artifacts/local/page-serializer';
 import { artifactStoreFor, designKitFsFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex, taskDrawingsFor, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
 import { buildTurnOf, buildVersionFor, noteBuildSave } from '../../artifacts/local/artifact-builds';
@@ -264,7 +265,7 @@ function noteSaveAfterLaneMoved(
   context: CommandContext,
   tasks: TaskRepository,
   taskId: string,
-  saved: { artifact: LocalArtifact; version: number; created: boolean; replaced: boolean },
+  saved: Awaited<ReturnType<LocalArtifactStore['saveVersion']>>,
 ): void {
   if (context.designRole !== 'drawer' || saved.created || saved.replaced) return;
   try {
@@ -484,9 +485,10 @@ export async function handleArtifactKit(params: Record<string, unknown>, context
     const place = placeOf(context);
     const kitFs = designKitFsFor(place);
     const paths = agentPathsOf(context);
-    // A build that failed to start may never have read its worktree, so it keys nothing.
+    // A build that failed to start may never have read its worktree, so it keys nothing. Every
+    // other build has read it: only a failed one carries an empty key.
     const servedNow = servedBuildFor(task.id);
-    const served = servedNow && servedNow.state !== 'failed' && servedNow.buildKey !== '' ? servedNow : null;
+    const served = servedNow && servedNow.state !== 'failed' ? servedNow : null;
     // A host fs already names host paths; a local one is this computer's, the agent's own.
     const agentFolder = (drawings: { location: string }, folder: string): string => (drawings.location === 'host' ? folder : paths.toAgent(folder));
     if (!captured || !captured.ok) {
@@ -505,8 +507,9 @@ export async function handleArtifactKit(params: Record<string, unknown>, context
       if (!copied) {
         // host-value-ok: only asks whether the project's board config names a serve command.
         const noServe = !hasServeCommand(context.getProjectPath());
+        // The same words the brief carries, and why no page was read when the pane said so.
         const error = noServe
-          ? 'This project names no serve command in kangentic.json, so Kangentic serves no page and nothing was captured. Draw Current from a screenshot of the app: add it with kangentic_artifact_original and path, and draw the options as wireframes beside it.'
+          ? `${NO_SERVE_LINE}${captured?.detail ? ` ${captured.detail}` : ''}`
           : (captured?.detail ?? 'Open the app\'s page in your Browser pane first.');
         return { success: false, error };
       }
@@ -540,7 +543,7 @@ export async function handleArtifactKit(params: Record<string, unknown>, context
 const originOf = (url: string): string | null => (URL.canParse(url) ? new URL(url).origin : null);
 
 /**
- * Where a capture is filed (C2): under the build Kangentic serves for this task when the page is
+ * Where a capture is filed: under the build Kangentic serves for this task when the page is
  * that server's, under another task's served build when it is that one's, else under its origin.
  */
 function kitKeyFor(url: string, taskId: string, served: ServedBuild | null): { key: KitKey; source: KitSource } {
@@ -549,7 +552,7 @@ function kitKeyFor(url: string, taskId: string, served: ServedBuild | null): { k
   if (served && origin !== null && originOf(served.url) === origin) {
     return { key: buildKey(served), source: { kind: 'served', startedAt: served.startedAt } };
   }
-  const other = origin === null ? undefined : servedBuilds().find((build) => build.taskId !== taskId && build.buildKey !== '' && originOf(build.url) === origin);
+  const other = origin === null ? undefined : servedBuilds().find((build) => build.taskId !== taskId && originOf(build.url) === origin);
   if (other) return { key: buildKey(other), source: { kind: 'other-task' } };
   return { key: { key: originKitKey(url), build: null }, source: { kind: 'origin' } };
 }
@@ -705,7 +708,7 @@ export async function handleArtifactNotes(params: Record<string, unknown>, conte
       return { success: false, error: `"${artifact.name}" has no v${asked}. It has ${versionLine(artifact)}.` };
     }
     if (!context.relayArtifactNotes) return { success: false, error: 'This connection cannot reach a Design agent.' };
-    let outcome: 'sent' | 'starting';
+    let outcome: ArtifactNotesRelayOutcome;
     try {
       outcome = await context.relayArtifactNotes(task, { artifactId: artifact.id, version: asked, notes });
     } catch (error) {

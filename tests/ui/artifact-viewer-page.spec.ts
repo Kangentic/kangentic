@@ -325,6 +325,19 @@ test.describe('Canvas viewer page', () => {
       await expect(tip).toHaveCount(0);
     });
 
+    await test.step('Play hovered shows its tip only after the dwell, and leaving hides it', async () => {
+      const tip = page.locator('.viewer-tip');
+      // Dispatched in the page and read in the same task, so the dwell cannot elapse between the two.
+      const shownAtOnce = await play.evaluate((element) => {
+        element.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false }));
+        return document.querySelectorAll('.viewer-tip').length;
+      });
+      expect(shownAtOnce).toBe(0);
+      await expect(tip).toHaveText('Click and type in this board', { timeout: 5_000 });
+      await play.evaluate((element) => element.dispatchEvent(new PointerEvent('pointerleave', { bubbles: false })));
+      await expect(tip).toHaveCount(0);
+    });
+
     // Every kind is read twice from the board's own frame: a loop that runs moves between two reads.
     const read = () => motion.evaluate(() => {
       const transformOf = (id: string) => getComputedStyle(document.getElementById(id) as HTMLElement).transform;
@@ -381,7 +394,8 @@ test.describe('Canvas viewer page', () => {
     await test.step('a loop that turns the board\'s lowest element does not change the board\'s height', async () => {
       const motionFrame = boards.nth(0).locator('iframe');
       const height = await motionFrame.evaluate((frame) => frame.style.height);
-      const said = await page.evaluate(() => (window as unknown as { motionHeights: number[] }).motionHeights.length);      const spinnerTime = () => motion.evaluate(() => {
+      const said = await page.evaluate(() => (window as unknown as { motionHeights: number[] }).motionHeights.length);
+      const spinnerTime = () => motion.evaluate(() => {
         const spin = document.getAnimations().find((animation) => ((animation.effect as KeyframeEffect | null)?.target as Element | null)?.id === 'spinner');
         return Number(spin?.currentTime ?? 0);
       });

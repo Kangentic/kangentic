@@ -24,7 +24,8 @@ vi.mock('../../src/main/db/repositories/automation-repository', () => ({
 
 import { BoardConfigManager } from '../../src/main/config/board-config-manager';
 import { buildBoardConfigFromDb } from '../../src/main/config/board-config/build-config';
-import { FORMAT_WITH_SERVE, LOCAL_FILE, TEAM_FILE, mergeBoardConfigs } from '../../src/main/config/board-config/config-helpers';
+import { FORMAT_WITH_SERVE, LOCAL_FILE, TEAM_FILE, fileFormatVersionFor, mergeBoardConfigs, readServeConfig } from '../../src/main/config/board-config/config-helpers';
+import type { BoardConfig } from '../../src/shared/types';
 
 interface ManagerInternals {
   activeProjectPath: string | null;
@@ -125,5 +126,37 @@ describe('the serve command in kangentic.json', () => {
 
     expect(rebuilt).not.toHaveProperty('serve');
     expect(rebuilt.version).toBe(1);
+  });
+
+  it('stamps format 6 for a serve that names a command and a URL', () => {
+    expect(fileFormatVersionFor([], undefined, { command: 'x', url: 'y' })).toBe(6);
+  });
+
+  it('keeps a serve that starts nothing below format 6, so a typo moves no file to it', () => {
+    for (const serve of ['npm run dev', { command: '', url: 'y' }, { command: 'x' }]) {
+      expect(fileFormatVersionFor([], undefined, serve), JSON.stringify(serve)).toBeLessThan(FORMAT_WITH_SERVE);
+      expect(fileFormatVersionFor([], undefined, serve), JSON.stringify(serve)).toBe(1);
+    }
+  });
+
+  it('carries a malformed serve across a rebuild as written, at the lower format', () => {
+    for (const serve of ['npm run dev', { command: '', url: 'y' }, { command: 'x' }]) {
+      const rebuilt = buildBoardConfigFromDb({
+        projectId: 'proj-1',
+        existingTeamConfig: { version: 1, columns: [], serve } as unknown as BoardConfig,
+        fingerprint: 'fingerprint',
+      });
+
+      expect(rebuilt.serve, JSON.stringify(serve)).toEqual(serve);
+      expect(rebuilt.version, JSON.stringify(serve)).toBe(1);
+    }
+  });
+
+  it('reads a serve trimmed on both values, and none for anything that starts nothing', () => {
+    expect(readServeConfig({ command: '  npm run dev  ', url: '\thttp://127.0.0.1:{{port}}/\n' }))
+      .toEqual({ command: 'npm run dev', url: 'http://127.0.0.1:{{port}}/' });
+    expect(readServeConfig({ command: 'x', url: '   ' })).toBeNull();
+    expect(readServeConfig(undefined)).toBeNull();
+    expect(readServeConfig(['x', 'y'])).toBeNull();
   });
 });

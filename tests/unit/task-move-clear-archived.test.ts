@@ -127,6 +127,14 @@ vi.mock('../../src/main/automations/stopped-mark', () => ({
   refreshStoppedMark: (...args: unknown[]) => mockRefreshStoppedMark(...args),
 }));
 
+const mockStopDesignServe = vi.hoisted(() => vi.fn(async (_taskId: string, _swimlaneId: string): Promise<void> => {}));
+const mockDesignServeReport = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/design-serve/design-serve', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/design-serve/design-serve')>()),
+  stopDesignServeIfLeftColumn: (taskId: string, swimlaneId: string) => mockStopDesignServe(taskId, swimlaneId),
+  designServeReporter: { report: (...args: unknown[]) => mockDesignServeReport(...args) },
+}));
+
 import { handleTaskMove } from '../../src/main/ipc/handlers/task-move';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -344,6 +352,49 @@ describe('handleTaskMove refreshes the stopped mark when the task changes column
     await move(task, CUSTOM_LANE_ID, [lane]);
 
     expect(mockRefreshStoppedMark).not.toHaveBeenCalled();
+  });
+});
+
+// A served build serves the column it started in (#1495). What an owner loses if this goes: a dev
+// server that keeps running under a task that moved on, or a card that cannot move because a shell
+// would not stop.
+describe('handleTaskMove ends a Design agent\'s served build on leaving its column', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockStopDesignServe.mockImplementation(async () => {});
+  });
+
+  it('asks once, with the column the task moved to, on a move to another column', async () => {
+    const fromLane = makeSwimlane(CUSTOM_LANE_ID, { role: null, auto_spawn: false });
+    const toLane = makeSwimlane(AUTO_SPAWN_OFF_LANE_ID, { role: null, auto_spawn: false });
+    const task = makeTask({ swimlane_id: CUSTOM_LANE_ID });
+
+    await move(task, AUTO_SPAWN_OFF_LANE_ID, [fromLane, toLane]);
+
+    expect(mockStopDesignServe).toHaveBeenCalledTimes(1);
+    expect(mockStopDesignServe).toHaveBeenCalledWith(task.id, AUTO_SPAWN_OFF_LANE_ID);
+  });
+
+  it('never asks on a reorder within the same column', async () => {
+    const lane = makeSwimlane(CUSTOM_LANE_ID, { role: null, auto_spawn: false });
+    const task = makeTask({ swimlane_id: CUSTOM_LANE_ID });
+
+    await move(task, CUSTOM_LANE_ID, [lane]);
+
+    expect(mockStopDesignServe).not.toHaveBeenCalled();
+  });
+
+  it('reports a rejection and still completes the move', async () => {
+    const failure = new Error('the shell would not end');
+    mockStopDesignServe.mockRejectedValue(failure);
+    const fromLane = makeSwimlane(CUSTOM_LANE_ID, { role: null, auto_spawn: false });
+    const toLane = makeSwimlane(AUTO_SPAWN_OFF_LANE_ID, { role: null, auto_spawn: false });
+    const task = makeTask({ swimlane_id: CUSTOM_LANE_ID });
+
+    const { taskRepo } = await move(task, AUTO_SPAWN_OFF_LANE_ID, [fromLane, toLane]);
+
+    expect(taskRepo.move).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(mockDesignServeReport).toHaveBeenCalledWith(failure, { tags: { stage: 'column_exit' } }));
   });
 });
 

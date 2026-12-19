@@ -263,8 +263,8 @@ describe('LocalArtifactStore', () => {
     const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page(), savedInLane: 'lane-design' });
     await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>two</p>'), savedInLane: 'lane-planning' });
     const recordPath = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID, artifact.id, 'artifact.json');
-    const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
-    expect(record.versions.map((version: { savedInLane?: string }) => version.savedInLane)).toEqual(['lane-design', 'lane-planning']);
+    const record: { versions: { savedInLane?: string; prompt?: string[]; promptFrom?: string[] }[]; pendingPrompt?: string[] } = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+    expect(record.versions.map((version) => version.savedInLane)).toEqual(['lane-design', 'lane-planning']);
 
     record.versions[1].prompt = ['One', 'Two'];
     record.versions[1].promptFrom = ['task_agent'];
@@ -612,7 +612,7 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
     const kitFs = hostArtifactFs(host, hostProject, DESIGN_KIT_FOLDER);
     const kit = { sheets: ['.a{color:red}'], page: '<main\n>Board</main\n>', fragments: ['<div\n>Card</div\n>'], assets: new Map([['00aa.woff2', Buffer.from('font')]]) };
     await writeDesignKit(kitFs, { url: 'http://localhost:5173/board', kit, picks: [{ name: 'card', selector: '.card' }] }, { key: 'origin-localhost-5173', build: null });
-    expect(fs.readFileSync(path.join(hostProject, '.kangentic', DESIGN_KIT_FOLDER, 'origin-localhost-5173', 'styles.css'), 'utf8')).toBe('.a{color:red}');
+    expect(fs.readFileSync(path.join(hostProject, '.kangentic', DESIGN_KIT_FOLDER, 'builds', 'origin-localhost-5173', 'styles.css'), 'utf8')).toBe('.a{color:red}');
     const drawings = hostArtifactFs(host, hostProject, 'drawings');
     const taskFolder = drawings.join(drawings.root, TASK_ID);
     await copyKitInto(kitFs, 'origin-localhost-5173', drawings, taskFolder);

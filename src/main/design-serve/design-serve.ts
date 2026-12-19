@@ -31,7 +31,7 @@ import type { BoardServeConfig, SpawnRemote, SpawnSessionInput } from '../../sha
 import { createChokepointReporter } from '../analytics/handled-report';
 import { getProjectRepos, resolveProjectContext } from '../ipc/helpers/project-repos';
 import { interpolateTemplate } from '../agent/shared/template-utils';
-import { getDevPortsForTask, isPortFree, releaseDevPortForTask, reserveDevPorts } from '../dev-ports/dev-port-allocator';
+import { getDevPortsForTask, releaseDevPortForTask, reserveDevPorts } from '../dev-ports/dev-port-allocator';
 import { getPortForwardPlan } from '../remote/port-forward-plan';
 import { hostAccessFor } from '../remote/host-transfer';
 import { resolveShellRemote } from '../remote/remote-launch';
@@ -108,8 +108,8 @@ export interface DesignServeDeps {
   serveFor(projectPath: string): BoardServeConfig | null;
   /** The task's place, or null when the task is gone, its project is not open, or it sits in To Do or Done. */
   target(projectId: string, taskId: string): ServeTarget | null;
-  /** A port for the task's server, or null when the range has none free. `previous` is this run's last one. */
-  reservePort(projectId: string, taskId: string, previous: number | null): Promise<number | null>;
+  /** A port for the task's server, or null when the range has none free. */
+  reservePort(projectId: string, taskId: string): Promise<number | null>;
   /** Give back the port a stopped server held. */
   releasePort(taskId: string): void;
   /** The worktree's commit and whether it differs from it. Throws when git cannot say. */
@@ -145,14 +145,18 @@ interface ServeRecord {
 const records = new Map<string, ServeRecord>();
 /** The serve session's id back to its task, for the exit and output listeners. */
 const taskOfSession = new Map<string, string>();
-/** Starts that have not published a record yet (port and build being read). */
+/** Starts still running: reading the port and build, spawning, or waiting for the port to listen. */
 const startsInFlight = new Map<string, Promise<void>>();
+/** Each start's signal that it published its record, or ended without one. */
+const publishSignals = new Map<string, { published: Promise<void>; markPublished: () => void }>();
+/** The column a start in flight read for its task, which a move compares before the record exists. */
+const startLaneOf = new Map<string, string>();
 /** Stops still ending a session, so a second stop of the task waits for the same end. */
 const stopsInFlight = new Map<string, Promise<void>>();
 /** Starts a stop arrived for before they published a record: they start nothing. */
 const cancelledStarts = new Set<string>();
-/** The port each task's server last had in this run, reused while the task still holds it. */
-const lastPortOf = new Map<string, number>();
+/** The most a line with no newline yet keeps: a server streaming one long line holds no more. */
+const MAX_PARTIAL_LINE_CHARS = 4096;
 
 let deps: DesignServeDeps | null = null;
 
@@ -190,7 +194,8 @@ export function fillServeTemplate(text: string, port: number): string {
 export function wrapServeCommand(command: string, shellName: string): string {
   if (isNushellShell(shellName)) return `${command}; exit $env.LAST_EXIT_CODE`;
   if (isFishShell(shellName)) return `${command}; exit $status`;
-  if (isPowerShellShell(shellName)) return `${command}; if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }`;
+  // Cleared first, so a code a profile's native command left behind never reads as the serve command's.
+  if (isPowerShellShell(shellName)) return `$global:LASTEXITCODE = $null; ${command}; if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }`;
   if (isCmdShell(shellName)) return `${command} & exit`;
   return `${command}; exit $?`;
 }
@@ -249,6 +254,9 @@ export function ensureDesignServe(projectId: string, taskId: string): Promise<vo
   const existing = records.get(taskId);
   if (existing && existing.build.state !== 'failed') return Promise.resolve();
   const serveDeps = deps;
+  let markPublished: () => void = () => undefined;
+  const published = new Promise<void>((resolve) => { markPublished = resolve; });
+  publishSignals.set(taskId, { published, markPublished });
   const start = (async () => {
     if (existing) await stopDesignServe(taskId);
     // A stop that arrived while the failed build was being cleared cancels this start too.
@@ -257,27 +265,39 @@ export function ensureDesignServe(projectId: string, taskId: string): Promise<vo
   })().catch((error: unknown) => {
     designServeReporter.report(error, { tags: { stage: 'start' } });
   }).finally(() => {
+    markPublished();
+    if (publishSignals.get(taskId)?.published === published) publishSignals.delete(taskId);
     if (startsInFlight.get(taskId) === start) {
       startsInFlight.delete(taskId);
       cancelledStarts.delete(taskId);
+      startLaneOf.delete(taskId);
     }
   });
   startsInFlight.set(taskId, start);
   return start;
 }
 
+function publishRecord(taskId: string, record: ServeRecord): void {
+  records.set(taskId, record);
+  publishSignals.get(taskId)?.markPublished();
+}
+
 async function startServe(serveDeps: DesignServeDeps, projectId: string, taskId: string): Promise<void> {
   const target = serveDeps.target(projectId, taskId);
   if (!target) return;
-  const port = await serveDeps.reservePort(projectId, taskId, lastPortOf.get(taskId) ?? null);
-  if (cancelledStarts.has(taskId)) return;
+  startLaneOf.set(taskId, target.swimlaneId);
+  const port = await serveDeps.reservePort(projectId, taskId);
+  if (cancelledStarts.has(taskId)) {
+    // No record holds the port yet, so the stop that cancelled this start cannot give it back.
+    if (port !== null) serveDeps.releasePort(taskId);
+    return;
+  }
   const url = port === null ? target.serve.url : fillServeTemplate(target.serve.url, port);
   const startedAt = new Date(serveDeps.now()).toISOString();
   if (port === null) {
     publishFailed(target, { taskId, url, port: 0, buildKey: '', commit: '', dirty: false, startedAt }, 'No port in the dev-port range was free for the serve command.');
     return;
   }
-  lastPortOf.set(taskId, port);
 
   let build: WorktreeBuild;
   try {
@@ -287,7 +307,10 @@ async function startServe(serveDeps: DesignServeDeps, projectId: string, taskId:
     publishFailed(target, { taskId, url, port, buildKey: '', commit: '', dirty: false, startedAt }, `git could not read the worktree's commit: ${error instanceof Error ? error.message : String(error)}`);
     return;
   }
-  if (cancelledStarts.has(taskId)) return;
+  if (cancelledStarts.has(taskId)) {
+    serveDeps.releasePort(taskId);
+    return;
+  }
   const sessionId = uuidv4();
   const record: ServeRecord = {
     build: { taskId, url, port, buildKey: buildKeyOf(build), commit: build.commit, dirty: build.dirty, startedAt, state: 'starting' },
@@ -300,8 +323,8 @@ async function startServe(serveDeps: DesignServeDeps, projectId: string, taskId:
     partialLine: '',
     stopped: false,
   };
-  records.set(taskId, record);
   taskOfSession.set(sessionId, taskId);
+  publishRecord(taskId, record);
   // Before the spawn, so the first line of a command that fails at once is kept.
   record.releaseOutput = serveDeps.subscribeOutput(sessionId);
 
@@ -313,6 +336,9 @@ async function startServe(serveDeps: DesignServeDeps, projectId: string, taskId:
   } catch (error) {
     designServeReporter.report(error, { tags: { stage: 'spawn' } });
     markFailed(record, null, 'The serve command could not be started.');
+    // A spawn that failed after its PTY started leaves a shell nothing else ends.
+    forgetSession(record);
+    await endServeSession(serveDeps, sessionId);
     return;
   }
   if (record.stopped) {
@@ -347,7 +373,7 @@ async function waitForListen(serveDeps: DesignServeDeps, record: ServeRecord): P
 }
 
 function publishFailed(target: ServeTarget, build: Omit<ServedBuild, 'state'>, reason: string): void {
-  records.set(target.taskId, {
+  publishRecord(target.taskId, {
     build: { ...build, state: 'failed', failure: { exitCode: null, outputTail: reason, afterReady: false } },
     projectId: target.projectId,
     projectPath: target.projectPath,
@@ -393,7 +419,7 @@ export function noteServeOutput(sessionId: string, data: string): void {
   if (!record) return;
   const text = record.partialLine + stripAnsiEscapes(data).replace(/\r\n?/g, '\n');
   const parts = text.split('\n');
-  record.partialLine = parts.pop() ?? '';
+  record.partialLine = (parts.pop() ?? '').slice(-MAX_PARTIAL_LINE_CHARS);
   for (const line of parts) {
     if (line.trim() === '') continue;
     record.outputLines.push(line.trimEnd());
@@ -421,6 +447,8 @@ export function noteServeExit(sessionId: string, exitCode: number | null): void 
  * same end, so nothing reaps or removes the worktree under a shell still exiting.
  */
 export function stopDesignServe(taskId: string): Promise<void> {
+  // A start that began while an earlier stop was still ending its session is cancelled by this stop too.
+  if (startsInFlight.has(taskId)) cancelledStarts.add(taskId);
   const running = stopsInFlight.get(taskId);
   if (running) return running;
   const stop = stopServeNow(taskId).finally(() => {
@@ -441,20 +469,20 @@ async function stopServeNow(taskId: string): Promise<void> {
     const sessionId = record.sessionId;
     forgetSession(record);
     if (sessionId && deps) await endServeSession(deps, sessionId);
-    // Only once the session ended, so no other task is handed a port the server still binds.
-    deps?.releasePort(taskId);
-    lastPortOf.delete(taskId);
   }
+  // A start still spawning ends the session it made once it sees the stop, so wait for it first.
   if (inFlight) {
     await inFlight;
     if (records.has(taskId)) await stopServeNow(taskId);
   }
+  // Only once the session ended, so no other task is handed a port the server still binds.
+  if (record) deps?.releasePort(taskId);
 }
 
-/** The task moved: stop its server when it left the column the server started in. */
+/** The task moved: stop its server when it left the column the server started in, or a start is starting in. */
 export async function stopDesignServeIfLeftColumn(taskId: string, swimlaneId: string): Promise<void> {
-  const record = records.get(taskId);
-  if (record && record.swimlaneId !== swimlaneId) await stopDesignServe(taskId);
+  const startedIn = records.get(taskId)?.swimlaneId ?? startLaneOf.get(taskId);
+  if (startedIn !== undefined && startedIn !== swimlaneId) await stopDesignServe(taskId);
 }
 
 /** Every served build of a project, stopped (a project hidden, deleted or moved). */
@@ -471,9 +499,10 @@ export async function stopDesignServesOfProject(projectId: string): Promise<void
 export async function designServeLineFor(projectPath: string | null | undefined, taskId: string): Promise<string | null> {
   // Not wired (a process with no IPC context) says nothing, rather than that the project names no command.
   if (!projectPath || !deps) return null;
-  // A start reads a port and the worktree's commit before it has a build; that is quick, and the line needs it.
-  const inFlight = startsInFlight.get(taskId);
-  if (inFlight && !records.has(taskId)) await inFlight;
+  // A start reads a port and the worktree's commit before it has a build; that is quick, and the
+  // line needs it. Only that part is waited for, never the listen after it.
+  const signal = publishSignals.get(taskId);
+  if (signal && !records.has(taskId)) await signal.published;
   const build = servedBuildFor(taskId);
   if (build) return serveLineOf(build);
   if (!hasServeCommand(projectPath)) return NO_SERVE_LINE;
@@ -492,7 +521,7 @@ export const NO_SERVE_LINE = 'This project names no serve command, so Kangentic 
 const FAILED_ADVICE = 'Fix the command in kangentic.json, or draw Current from a screenshot of the app, added with kangentic_artifact_original and path.';
 
 /** The brief's line for one served build. */
-export function serveLineOf(build: ServedBuild): string {
+function serveLineOf(build: ServedBuild): string {
   if (build.state === 'failed') {
     const tail = build.failure?.outputTail ?? '';
     const exitCode = build.failure?.exitCode ?? null;
@@ -518,17 +547,19 @@ export function setDesignServeDeps(next: DesignServeDeps | null): void {
 }
 
 /** Forget every build without ending a session: the quit's `killAll` ends them. */
-export function forgetDesignServes(): void {
+function forgetDesignServes(): void {
   for (const record of records.values()) {
     record.stopped = true;
     forgetSession(record);
   }
+  for (const signal of publishSignals.values()) signal.markPublished();
   records.clear();
   taskOfSession.clear();
   startsInFlight.clear();
+  publishSignals.clear();
+  startLaneOf.clear();
   stopsInFlight.clear();
   cancelledStarts.clear();
-  lastPortOf.clear();
 }
 
 /** Whether something accepts a connection on this computer's loopback at the port. */
@@ -569,13 +600,12 @@ export function designServeDepsFrom(context: IpcContext): DesignServeDeps {
       const cwd = worktreePath && (remote || fs.existsSync(worktreePath)) ? worktreePath : projectPath;
       return { projectId, projectPath, taskId, swimlaneId: task.swimlane_id, cwd, serve };
     },
-    async reservePort(projectId, taskId, previous) {
+    async reservePort(projectId, taskId) {
       // Leased under a key of its own, never the task's id, so the task's own `{{port}}` never
       // resolves to the port its Design agent's server holds, and a stop frees exactly this one.
       const ledgerKey = serveLedgerKey(taskId);
       const held = getDevPortsForTask(ledgerKey);
       const hostId = hostOf(projectId);
-      if (previous !== null && held.includes(previous) && hostId === null && await isPortFree(previous)) return previous;
       const devServer = context.configManager.getEffectiveConfig(resolveProjectContext(context, projectId).projectPath ?? undefined).devServer;
       const range = { rangeStart: devServer?.portRangeStart, rangeEnd: devServer?.portRangeEnd };
       let takenOnHost: Set<number> | undefined;
@@ -584,7 +614,6 @@ export function designServeDepsFrom(context: IpcContext): DesignServeDeps {
         // An unknown is not a free port: a host that cannot list its ports reserves nothing.
         if (!access) return null;
         takenOnHost = new Set(await access.listeningPorts());
-        if (previous !== null && held.includes(previous) && !takenOnHost.has(previous)) return previous;
       }
       const ports = await reserveDevPorts(projectId, ledgerKey, held.length + 1, takenOnHost ? { ...range, takenOnHost } : range);
       const fresh = ports.find((port) => !held.includes(port)) ?? null;

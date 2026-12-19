@@ -53,6 +53,8 @@ const designServe = vi.hoisted(() => ({
   servedBuildFor: vi.fn(),
   servedBuilds: vi.fn(),
   hasServeCommand: vi.fn(),
+  NO_SERVE_LINE: 'This project names no serve command, so Kangentic serves no page to capture. '
+    + 'Draw Current from a screenshot of the app, added with kangentic_artifact_original and path, and the options as wireframes beside it.',
 }));
 vi.mock('../../src/main/design-serve/design-serve', () => designServe);
 
@@ -64,7 +66,7 @@ interface ServedBuildStub {
   commit: string;
   dirty: boolean;
   startedAt: string;
-  state: 'starting' | 'ready';
+  state: 'starting' | 'ready' | 'failed';
 }
 
 function makeContext(db: Database.Database, projectPath: string, callerTaskId: string | undefined): CommandContext & { onTaskPrLinkChanged: ReturnType<typeof vi.fn> } {
@@ -737,6 +739,44 @@ describe('local artifact MCP handlers', () => {
       expect(answer.success).toBe(false);
       expect(answer.error).toContain('names no serve command');
       expect(answer.error).toContain('kangentic_artifact_original');
+    });
+
+    it('appends the pane\'s detail to the no-serve-command line when the capture failed and no kit exists', async () => {
+      designServe.hasServeCommand.mockReturnValue(false);
+      const withDetail = await handleArtifactKit({ picks: [] }, kitContext({ ok: false, detail: 'The Browser pane shows no web page.' }));
+      expect(withDetail.success).toBe(false);
+      expect(withDetail.error).toBe(`${designServe.NO_SERVE_LINE} The Browser pane shows no web page.`);
+
+      const withoutDetail = await handleArtifactKit({ picks: [] }, kitContext({ ok: false }));
+      expect(withoutDetail.error).toBe(designServe.NO_SERVE_LINE);
+    });
+
+    it('treats a served build that failed as no served build, so a capture of its page is filed under the origin', async () => {
+      designServe.servedBuildFor.mockReturnValue(servedBuild({ state: 'failed', buildKey: '' }));
+      const answer = await handleArtifactKit({ picks: [] }, kitContext({ ok: true, url: KIT_URL, kit: kitOf() }));
+
+      expect(answer.success, answer.error).toBe(true);
+      expect(answer.data).toMatchObject({ captured: true, kit: ORIGIN_KEY });
+      expect(fs.existsSync(designKitFolder())).toBe(true);
+      expect(answer.message).toContain('Kangentic did not serve this page');
+    });
+
+    it('looks for no served kit when the served build failed and nothing was captured', async () => {
+      // The served build's kit, saved first, then a newer kit of another task's build.
+      designServe.servedBuildFor.mockReturnValue(servedBuild());
+      await handleArtifactKit({ picks: [] }, kitContext({ ok: true, url: KIT_URL, kit: kitOf() }));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      designServe.servedBuildFor.mockReturnValue(null);
+      designServe.servedBuilds.mockReturnValue([servedBuild({ taskId: 'another-task', url: 'http://localhost:4000/', buildKey: '1234abc' })]);
+      await handleArtifactKit({ picks: [] }, kitContext({ ok: true, url: 'http://localhost:4000/', kit: kitOf({ sheets: ['.other{}'] }) }));
+      fs.rmSync(drawingFolderOf(), { recursive: true, force: true });
+
+      // The served build failed: its key names no kit, so the newest build's kit is copied, not the served one.
+      designServe.servedBuildFor.mockReturnValue(servedBuild({ state: 'failed', buildKey: '7d41e09' }));
+      const answer = await handleArtifactKit({ picks: [] }, kitContext(undefined));
+
+      expect(answer.success, answer.error).toBe(true);
+      expect(answer.data).toMatchObject({ captured: false, kit: '1234abc', onBranch: false });
     });
 
     it('asks the agent to call again while Kangentic still starts the task\'s serve command', async () => {

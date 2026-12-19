@@ -17,6 +17,8 @@ import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { SpawnSessionInput } from '../../src/shared/types';
 import { isShellPaneSession, takesNoAgentSlot, isCommandTerminalSession } from '../../src/shared/sessions/session-owner';
 import {
+  serveLedgerKey,
+  stopDesignServesOfProject,
   NO_SERVE_LINE,
   SERVE_LISTEN_TIMEOUT_MS,
   buildKeyOf,
@@ -39,6 +41,36 @@ import {
   type WorktreeBuild,
 } from '../../src/main/design-serve/design-serve';
 
+const wiring = vi.hoisted(() => ({
+  resolveProjectContext: vi.fn(),
+  getProjectRepos: vi.fn(),
+  getDevPortsForTask: vi.fn(),
+  reserveDevPorts: vi.fn(),
+  releaseDevPortForTask: vi.fn(),
+  getPortForwardPlan: vi.fn(),
+  openPaneForCallerTask: vi.fn(),
+}));
+
+vi.mock('../../src/main/ipc/helpers/project-repos', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/ipc/helpers/project-repos')>()),
+  resolveProjectContext: wiring.resolveProjectContext,
+  getProjectRepos: wiring.getProjectRepos,
+}));
+vi.mock('../../src/main/dev-ports/dev-port-allocator', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/dev-ports/dev-port-allocator')>()),
+  getDevPortsForTask: wiring.getDevPortsForTask,
+  reserveDevPorts: wiring.reserveDevPorts,
+  releaseDevPortForTask: wiring.releaseDevPortForTask,
+}));
+vi.mock('../../src/main/remote/port-forward-plan', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/remote/port-forward-plan')>()),
+  getPortForwardPlan: wiring.getPortForwardPlan,
+}));
+vi.mock('../../src/main/browser/browser-pane-opener', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/browser/browser-pane-opener')>()),
+  openPaneForCallerTask: wiring.openPaneForCallerTask,
+}));
+
 const PROJECT_ID = 'project-1';
 const PROJECT_PATH = '/projects/app';
 const TASK_ID = 'task-1';
@@ -49,6 +81,8 @@ interface Harness {
   deps: DesignServeDeps;
   spawned: SpawnSessionInput[];
   ended: string[];
+  /** The task ids `releasePort` was called with, in order. */
+  released: string[];
   opened: Array<{ projectId: string; taskId: string; url: string }>;
   /** Resolve every pending poll wait. */
   tick(): void;
@@ -62,6 +96,7 @@ interface Harness {
 function makeHarness(overrides: Partial<ServeTarget> = {}): Harness {
   const spawned: SpawnSessionInput[] = [];
   const ended: string[] = [];
+  const released: string[] = [];
   const opened: Array<{ projectId: string; taskId: string; url: string }> = [];
   let sleeps: Array<() => void> = [];
   let listening = false;
@@ -72,7 +107,7 @@ function makeHarness(overrides: Partial<ServeTarget> = {}): Harness {
     serveFor: (projectPath) => (projectPath === PROJECT_PATH ? serve : null),
     target: (projectId, taskId) => ({ projectId, projectPath: PROJECT_PATH, taskId, swimlaneId: LANE_ID, cwd: '/projects/app/.kangentic/worktrees/1', serve, ...overrides }),
     reservePort: async () => 7123,
-    releasePort: () => undefined,
+    releasePort: (taskId) => { released.push(taskId); },
     readBuild: async () => build,
     shellFor: async () => ({ shellName: 'bash', remote: null }),
     spawn: async (input) => { spawned.push(input); },
@@ -87,6 +122,7 @@ function makeHarness(overrides: Partial<ServeTarget> = {}): Harness {
     deps,
     spawned,
     ended,
+    released,
     opened,
     tick: () => {
       const waiting = sleeps;
@@ -194,8 +230,9 @@ describe('a failed start', () => {
     expect(build?.state).toBe('failed');
     expect(build?.failure?.exitCode).toBe(3);
     expect(build?.failure?.outputTail).toBe('> serve\nError: Cannot find module \'demo\'\nnpm ERR! code 3');
-    // Known at the exit, not when the listen bound ran out.
-    expect(harness.clockNow()).toBe(Date.parse('2026-12-18T10:00:00.000Z'));
+    // Known at the exit, not when the listen bound ran out: that path ends the session itself.
+    expect(harness.ended).toEqual([]);
+    expect(harness.pendingSleeps()).toBe(0);
     expect(harness.opened).toHaveLength(0);
     const line = await designServeLineFor(PROJECT_PATH, TASK_ID);
     expect(line).toBe('Kangentic ran the project\'s serve command for this task\'s worktree, and it exited with code 3 before it served http://127.0.0.1:7123/demo/?view=board. '
@@ -301,6 +338,234 @@ describe('the stops', () => {
     expect(servedBuilds()).toEqual([]);
   });
 
+  it('shows no failed build at any step when the exit its own end causes arrives before the end resolves', async () => {
+    const harness = makeHarness();
+    let resolveEnd: () => void = () => undefined;
+    const endedSessions: string[] = [];
+    harness.setListening(true);
+    setDesignServeDeps({
+      ...harness.deps,
+      endSession: (sessionId) => new Promise<void>((resolve) => {
+        endedSessions.push(sessionId);
+        resolveEnd = resolve;
+      }),
+    });
+    await ensureDesignServe(PROJECT_ID, TASK_ID);
+    const sessionId = harness.spawned[0].id as string;
+
+    const stopping = stopDesignServe(TASK_ID);
+    expect(servedBuildFor(TASK_ID)).toBeNull();
+    expect(servedBuilds()).toEqual([]);
+    noteServeExit(sessionId, 1);
+    expect(servedBuildFor(TASK_ID)).toBeNull();
+    expect(servedBuilds()).toEqual([]);
+    expect(endedSessions).toEqual([sessionId]);
+
+    resolveEnd();
+    await stopping;
+    expect(servedBuildFor(TASK_ID)).toBeNull();
+    expect(servedBuilds()).toEqual([]);
+  });
+
+  it('stops every build of the project and none of another project', async () => {
+    const harness = makeHarness();
+    harness.setListening(true);
+    setDesignServeDeps(harness.deps);
+    await ensureDesignServe(PROJECT_ID, 'task-a');
+    await ensureDesignServe('project-2', 'task-b');
+    await ensureDesignServe(PROJECT_ID, 'task-c');
+    const sessionOf = (index: number): string => harness.spawned[index].id as string;
+
+    await stopDesignServesOfProject(PROJECT_ID);
+
+    expect(servedBuildFor('task-a')).toBeNull();
+    expect(servedBuildFor('task-c')).toBeNull();
+    expect(servedBuildFor('task-b')).not.toBeNull();
+    expect(harness.ended.sort()).toEqual([sessionOf(0), sessionOf(2)].sort());
+    expect(harness.released.sort()).toEqual(['task-a', 'task-c']);
+  });
+
+  it('cancels a start that is still reading its build when the task leaves its column, and keeps it for the same column', async () => {
+    const harness = makeHarness();
+    let releaseBuild: (() => void) | null = null;
+    harness.setListening(true);
+    setDesignServeDeps({
+      ...harness.deps,
+      readBuild: () => new Promise<WorktreeBuild>((resolve) => {
+        releaseBuild = () => resolve({ commit: COMMIT, dirty: false, diffHash: null });
+      }),
+    });
+
+    // Same column: nothing is cancelled, so the start goes on to spawn.
+    const kept = ensureDesignServe(PROJECT_ID, TASK_ID);
+    await vi.waitFor(() => expect(releaseBuild).not.toBeNull());
+    await stopDesignServeIfLeftColumn(TASK_ID, LANE_ID);
+    releaseBuild?.();
+    await kept;
+    expect(harness.spawned).toHaveLength(1);
+    expect(servedBuildFor(TASK_ID)?.state).toBe('ready');
+
+    await stopDesignServe(TASK_ID);
+    harness.spawned.length = 0;
+    releaseBuild = null;
+
+    // Another column: no record exists yet, and the move still cancels the start.
+    const cancelled = ensureDesignServe(PROJECT_ID, TASK_ID);
+    await vi.waitFor(() => expect(releaseBuild).not.toBeNull());
+    const moved = stopDesignServeIfLeftColumn(TASK_ID, 'lane-review');
+    releaseBuild?.();
+    await Promise.all([cancelled, moved]);
+    expect(harness.spawned).toEqual([]);
+    expect(servedBuildFor(TASK_ID)).toBeNull();
+  });
+
+  it('releases the port of a start a stop cancelled while the port was being reserved', async () => {
+    const harness = makeHarness();
+    let resolvePort: (port: number | null) => void = () => undefined;
+    let reserving = false;
+    setDesignServeDeps({
+      ...harness.deps,
+      reservePort: () => new Promise<number | null>((resolve) => {
+        reserving = true;
+        resolvePort = resolve;
+      }),
+    });
+
+    const start = ensureDesignServe(PROJECT_ID, TASK_ID);
+    await vi.waitFor(() => expect(reserving).toBe(true));
+    const stopped = stopDesignServe(TASK_ID);
+    resolvePort(7123);
+    await Promise.all([start, stopped]);
+
+    expect(harness.released).toEqual([TASK_ID]);
+    expect(harness.spawned).toEqual([]);
+    expect(servedBuildFor(TASK_ID)).toBeNull();
+  });
+
+  it('releases no port for a cancelled start that was given none', async () => {
+    const harness = makeHarness();
+    let resolvePort: (port: number | null) => void = () => undefined;
+    let reserving = false;
+    setDesignServeDeps({
+      ...harness.deps,
+      reservePort: () => new Promise<number | null>((resolve) => {
+        reserving = true;
+        resolvePort = resolve;
+      }),
+    });
+
+    const start = ensureDesignServe(PROJECT_ID, TASK_ID);
+    await vi.waitFor(() => expect(reserving).toBe(true));
+    const stopped = stopDesignServe(TASK_ID);
+    resolvePort(null);
+    await Promise.all([start, stopped]);
+
+    expect(harness.released).toEqual([]);
+  });
+
+  it('releases the port of a start a stop cancelled while the build was being read', async () => {
+    const harness = makeHarness();
+    let releaseBuild: (() => void) | null = null;
+    setDesignServeDeps({
+      ...harness.deps,
+      readBuild: () => new Promise<WorktreeBuild>((resolve) => {
+        releaseBuild = () => resolve({ commit: COMMIT, dirty: false, diffHash: null });
+      }),
+    });
+
+    const start = ensureDesignServe(PROJECT_ID, TASK_ID);
+    await vi.waitFor(() => expect(releaseBuild).not.toBeNull());
+    const stopped = stopDesignServe(TASK_ID);
+    releaseBuild?.();
+    await Promise.all([start, stopped]);
+
+    expect(harness.released).toEqual([TASK_ID]);
+    expect(harness.spawned).toEqual([]);
+  });
+
+  it('releases the port of a published build exactly once, and only after its session ended', async () => {
+    const harness = makeHarness();
+    let resolveEnd: () => void = () => undefined;
+    harness.setListening(true);
+    setDesignServeDeps({
+      ...harness.deps,
+      endSession: () => new Promise<void>((resolve) => { resolveEnd = resolve; }),
+    });
+    await ensureDesignServe(PROJECT_ID, TASK_ID);
+
+    const first = stopDesignServe(TASK_ID);
+    const second = stopDesignServe(TASK_ID);
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+    expect(harness.released).toEqual([]);
+
+    resolveEnd();
+    await Promise.all([first, second]);
+    expect(harness.released).toEqual([TASK_ID]);
+  });
+
+  it('cancels a start that began while an earlier stop was still ending its session, once a second stop arrives', async () => {
+    const harness = makeHarness();
+    let resolveEnd: () => void = () => undefined;
+    harness.setListening(true);
+    setDesignServeDeps({
+      ...harness.deps,
+      endSession: () => new Promise<void>((resolve) => { resolveEnd = resolve; }),
+    });
+    await ensureDesignServe(PROJECT_ID, TASK_ID);
+    expect(harness.spawned).toHaveLength(1);
+
+    const firstStop = stopDesignServe(TASK_ID);
+    const secondStart = ensureDesignServe(PROJECT_ID, TASK_ID);
+    const secondStop = stopDesignServe(TASK_ID);
+    resolveEnd();
+    await Promise.all([firstStop, secondStart, secondStop]);
+
+    expect(harness.spawned).toHaveLength(1);
+    expect(servedBuildFor(TASK_ID)).toBeNull();
+  });
+
+  it('ends the session and fails the build when the spawn rejects after the session was made, and ignores its later exit', async () => {
+    const harness = makeHarness();
+    let spawnedSessionId = '';
+    const releaseOutput = vi.fn();
+    setDesignServeDeps({
+      ...harness.deps,
+      subscribeOutput: () => releaseOutput,
+      spawn: async (input) => {
+        spawnedSessionId = input.id as string;
+        throw new Error('pty host went away');
+      },
+    });
+
+    await ensureDesignServe(PROJECT_ID, TASK_ID);
+
+    expect(harness.ended).toEqual([spawnedSessionId]);
+    expect(releaseOutput).toHaveBeenCalledTimes(1);
+    const failed = servedBuildFor(TASK_ID);
+    expect(failed).toMatchObject({ state: 'failed', failure: { exitCode: null, outputTail: 'The serve command could not be started.', afterReady: false } });
+
+    noteServeExit(spawnedSessionId, 9);
+    expect(servedBuildFor(TASK_ID)?.failure).toEqual(failed?.failure);
+  });
+
+  it('keeps at most 4096 characters of a line that has no newline', async () => {
+    const harness = makeHarness();
+    setDesignServeDeps(harness.deps);
+    const start = ensureDesignServe(PROJECT_ID, TASK_ID);
+    await untilPolling(harness);
+    const sessionId = harness.spawned[0].id as string;
+
+    noteServeOutput(sessionId, `${'x'.repeat(9990)}0123456789`);
+    noteServeExit(sessionId, 1);
+    harness.tick();
+    await start;
+
+    const tail = servedBuildFor(TASK_ID)?.failure?.outputTail ?? '';
+    expect(tail.length).toBeGreaterThan(0);
+    expect(tail.length).toBeLessThanOrEqual(4096);
+    expect(tail.endsWith('xxxx0123456789')).toBe(true);
+  });
+
   it('holds a second stop until the first one\'s session has ended (a Done move, then its Design agent\'s end)', async () => {
     const harness = makeHarness();
     let endSession: () => void = () => undefined;
@@ -372,7 +637,7 @@ describe('the session shape', () => {
     expect(wrapServeCommand('npm run serve', '/usr/bin/zsh')).toBe('npm run serve; exit $?');
     expect(wrapServeCommand('npm run serve', 'fish')).toBe('npm run serve; exit $status');
     expect(wrapServeCommand('npm run serve', 'nu')).toBe('npm run serve; exit $env.LAST_EXIT_CODE');
-    expect(wrapServeCommand('npm run serve', 'pwsh')).toBe('npm run serve; if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }');
+    expect(wrapServeCommand('npm run serve', 'pwsh')).toBe('$global:LASTEXITCODE = $null; npm run serve; if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }');
     expect(wrapServeCommand('npm run serve', 'cmd.exe')).toBe('npm run serve & exit');
   });
 });
@@ -394,6 +659,25 @@ describe('the brief line', () => {
     expect(await designServeLineFor(PROJECT_PATH, TASK_ID)).toBe(serving);
   });
 
+  it('answers once the build is published, without waiting for the server to listen', async () => {
+    const harness = makeHarness();
+    setDesignServeDeps(harness.deps);
+
+    // Not awaiting untilPolling: the line itself waits for the record.
+    const start = ensureDesignServe(PROJECT_ID, TASK_ID);
+    const line = await designServeLineFor(PROJECT_PATH, TASK_ID);
+
+    expect(line).toContain('It is still starting');
+    const startState = await Promise.race([start.then(() => 'finished'), Promise.resolve('pending')]);
+    expect(startState).toBe('pending');
+
+    // The stop waits for the start, which is waiting on a poll.
+    const stopped = stopDesignServe(TASK_ID);
+    await untilPolling(harness);
+    harness.tick();
+    await Promise.all([start, stopped]);
+  });
+
   it('says the project names no serve command, and nothing when the module is not wired', async () => {
     expect(await designServeLineFor('/projects/other', TASK_ID)).toBeNull();
     const harness = makeHarness();
@@ -403,6 +687,76 @@ describe('the brief line', () => {
     expect(hasServeCommand(PROJECT_PATH)).toBe(true);
     expect(await designServeLineFor('/projects/other', TASK_ID)).toBe(NO_SERVE_LINE);
     expect(NO_SERVE_LINE).toBe('This project names no serve command, so Kangentic serves no page to capture. Draw Current from a screenshot of the app, added with kangentic_artifact_original and path, and the options as wireframes beside it.');
+  });
+});
+
+describe('the app seams (designServeDepsFrom)', () => {
+  const SERVE = { command: 'npm run serve', url: 'http://127.0.0.1:{{port}}/' };
+  let taskLane = 'lane-design';
+  let laneRole: string | undefined;
+  let worktreePath: string | null = null;
+
+  function makeContext(): IpcContext {
+    return {
+      boardConfigManager: { getServeForPath: () => SERVE },
+      configManager: { getEffectiveConfig: () => ({ devServer: undefined, browserAutomation: undefined }) },
+      projectRepo: { getById: () => ({ remote: null }) },
+    } as unknown as IpcContext;
+  }
+
+  beforeEach(() => {
+    taskLane = 'lane-design';
+    laneRole = undefined;
+    worktreePath = null;
+    for (const mock of Object.values(wiring)) mock.mockReset();
+    wiring.resolveProjectContext.mockReturnValue({ projectPath: PROJECT_PATH });
+    wiring.getProjectRepos.mockImplementation(() => ({
+      tasks: { getById: () => ({ id: TASK_ID, swimlane_id: taskLane, worktree_path: worktreePath }) },
+      swimlanes: { getById: () => ({ role: laneRole }) },
+    }));
+    wiring.getDevPortsForTask.mockReturnValue([]);
+    wiring.reserveDevPorts.mockResolvedValue([7001]);
+    wiring.getPortForwardPlan.mockReturnValue(null);
+    wiring.openPaneForCallerTask.mockResolvedValue({ ok: true });
+  });
+
+  it('gives a target for a task in a working column, and none in To Do or Done', () => {
+    const seams = designServeDepsFrom(makeContext());
+
+    expect(seams.target(PROJECT_ID, TASK_ID)).toMatchObject({ projectId: PROJECT_ID, taskId: TASK_ID, swimlaneId: 'lane-design', cwd: PROJECT_PATH, serve: SERVE });
+    laneRole = 'todo';
+    expect(seams.target(PROJECT_ID, TASK_ID)).toBeNull();
+    laneRole = 'done';
+    expect(seams.target(PROJECT_ID, TASK_ID)).toBeNull();
+  });
+
+  it('reserves the port under the serve ledger key, never the task id, and releases that same key', async () => {
+    const seams = designServeDepsFrom(makeContext());
+
+    expect(await seams.reservePort(PROJECT_ID, TASK_ID)).toBe(7001);
+    expect(wiring.getDevPortsForTask).toHaveBeenCalledWith(`design-serve:${TASK_ID}`);
+    expect(wiring.reserveDevPorts).toHaveBeenCalledTimes(1);
+    expect(wiring.reserveDevPorts.mock.calls[0][0]).toBe(PROJECT_ID);
+    expect(wiring.reserveDevPorts.mock.calls[0][1]).toBe(serveLedgerKey(TASK_ID));
+    expect(wiring.reserveDevPorts.mock.calls[0][1]).toBe(`design-serve:${TASK_ID}`);
+
+    seams.releasePort(TASK_ID);
+    expect(wiring.releaseDevPortForTask).toHaveBeenCalledWith(`design-serve:${TASK_ID}`);
+    expect(wiring.releaseDevPortForTask).not.toHaveBeenCalledWith(TASK_ID);
+  });
+
+  it('opens the pane as the task\'s own work, so no window is shown or focused', async () => {
+    const seams = designServeDepsFrom(makeContext());
+
+    await seams.openPane(PROJECT_ID, TASK_ID, 'http://127.0.0.1:7001/');
+
+    expect(wiring.openPaneForCallerTask).toHaveBeenCalledTimes(1);
+    expect(wiring.openPaneForCallerTask).toHaveBeenCalledWith(expect.objectContaining({
+      projectId: PROJECT_ID,
+      callerTaskId: TASK_ID,
+      url: 'http://127.0.0.1:7001/',
+      purpose: 'own-work',
+    }));
   });
 });
 

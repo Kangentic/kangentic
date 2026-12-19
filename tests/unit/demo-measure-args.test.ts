@@ -14,7 +14,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import path from 'node:path';
-import { argValue, numberArg, parseBuildEntries } from '../../demo/measure-args.mjs';
+import { argValue, numberArg, parseBuildEntries, servePortArg } from '../../demo/measure-args.mjs';
 
 describe('argValue', () => {
   it('returns the text after --name=', () => {
@@ -74,6 +74,23 @@ describe('numberArg', () => {
   it('throws for an empty or blank value, which Number() would otherwise read as 0', () => {
     expect(() => numberArg(['--dwell='], 'dwell', { fallback: 15000, min: 0 })).toThrow(/--dwell\b/);
     expect(() => numberArg(['--dwell=   '], 'dwell', { fallback: 15000, min: 0 })).toThrow(/--dwell\b/);
+  });
+});
+
+describe('servePortArg', () => {
+  it('reads the spaced --port <n> a kangentic.json serve command writes, and the --port=<n> form', () => {
+    expect(servePortArg(['node', 'measure.mjs', '--serve', '--port', '7123'])).toBe(7123);
+    expect(servePortArg(['node', 'measure.mjs', '--serve', '--port=7124'])).toBe(7124);
+  });
+
+  it('returns 0, any free port, when no port is given or --port is the last argument', () => {
+    expect(servePortArg(['node', 'measure.mjs', '--serve'])).toBe(0);
+    expect(servePortArg(['node', 'measure.mjs', '--serve', '--port'])).toBe(0);
+  });
+
+  it('throws, naming the flag, for a spaced port that is not a whole number of at least 1', () => {
+    expect(() => servePortArg(['--port', 'abc'])).toThrow(/--port\b.*"abc"/);
+    expect(() => servePortArg(['--port', '0'])).toThrow(/--port\b.*"0"/);
   });
 });
 

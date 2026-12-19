@@ -274,6 +274,8 @@ export function assembleBoardConfig(
   if (existingTeamConfig?.stopScript) {
     boardConfig.stopScript = existingTeamConfig.stopScript;
   }
+  // Kept as written, even one that reads as no command: a teammate's typo is theirs to fix, and
+  // the version above counts only a serve that starts something.
   if (existingTeamConfig?.serve !== undefined && existingTeamConfig.serve !== null) {
     boardConfig.serve = existingTeamConfig.serve;
   }

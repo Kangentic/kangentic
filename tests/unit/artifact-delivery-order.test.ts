@@ -63,6 +63,23 @@ vi.mock('../../src/main/remote/host-attachments', () => ({
   },
 }));
 beforeEach(() => { remote.isRemote = false; remote.copied.length = 0; remote.failure = null; });
+// The served-build line (#1495): undefined keeps the real answer, a string or null stands in for it,
+// and the calls say what the senders asked it about.
+const serveLine = vi.hoisted(() => ({
+  answer: undefined as string | null | undefined,
+  asked: [] as Array<{ projectPath: string | null | undefined; taskId: string }>,
+}));
+vi.mock('../../src/main/design-serve/design-serve', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/main/design-serve/design-serve')>();
+  return {
+    ...original,
+    designServeLineFor: (projectPath: string | null | undefined, taskId: string) => {
+      serveLine.asked.push({ projectPath, taskId });
+      return serveLine.answer === undefined ? original.designServeLineFor(projectPath, taskId) : Promise.resolve(serveLine.answer);
+    },
+  };
+});
+beforeEach(() => { serveLine.answer = undefined; serveLine.asked.length = 0; });
 // The task's Design agent, as the send from its own agent finds it (#1449): whether Settings names
 // one, the session a start answers with, and the column its task sits in.
 const designAgent = vi.hoisted(() => ({
@@ -851,6 +868,66 @@ describe('a project with a design kit', () => {
     });
 
     expect(briefs[0]).toContain(KIT_LINE);
+    expect(briefs[0].endsWith('\n\nDraw the settings page.')).toBe(true);
+  });
+});
+
+/**
+ * Where a Design agent's page to capture is served (#1495) rides the messages it is sent. What an owner
+ * loses if it goes: a Design agent that captures the app from a guessed address, or a served build the
+ * agent is never told about. A task's own agent is told nothing of it.
+ */
+describe('the served-build line in a message', () => {
+  const SERVE_LINE = 'SERVED-BUILD-SENTINEL http://127.0.0.1:7123/';
+
+  it('is in the notes pasted for a Design agent when there is one, asked for that task', async () => {
+    serveLine.answer = SERVE_LINE;
+    const { pasted, context } = rig(() => Promise.resolve());
+    await sendArtifactMessage(context, scopeFor('task-serve-notes', () => Promise.resolve('design-serve-notes')), notes('bluer'));
+    expect(pasted[0]).toContain(SERVE_LINE);
+    expect(serveLine.asked.map((ask) => ask.taskId)).toEqual(['task-serve-notes']);
+  });
+
+  it('is left out of the notes for a Design agent when there is none', async () => {
+    serveLine.answer = null;
+    const { pasted, context } = rig(() => Promise.resolve());
+    await sendArtifactMessage(context, scopeFor('task-serve-none', () => Promise.resolve('design-serve-none')), notes('bluer'));
+    expect(pasted).toHaveLength(1);
+    expect(pasted[0]).not.toContain('SERVED-BUILD-SENTINEL');
+  });
+
+  it('is never asked for, nor said, to the task\'s own agent', async () => {
+    serveLine.answer = SERVE_LINE;
+    const { pasted, context } = taskAgentRig(false);
+    await sendArtifactMessage(context, scopeFor('task-serve-own', () => Promise.resolve(null)), notes('bluer'));
+    expect(pasted[0]).not.toContain(SERVE_LINE);
+    expect(serveLine.asked).toEqual([]);
+  });
+
+  it('is in the brief a Design agent is sent when there is one, ahead of the sender\'s words', async () => {
+    serveLine.answer = SERVE_LINE;
+    const { context } = rig(() => Promise.resolve());
+    Object.assign(context.projectRepo, { getById: () => ({ id: 'project-1', path: 'project-root' }) });
+    const briefs: string[] = [];
+    await designAgentGateway(context).deliver({ projectId: 'project-1', taskId: 'task-serve-brief', message: 'Draw the settings page.' }, async (delivery) => {
+      briefs.push(delivery.text);
+      return delivery.sessionId;
+    });
+    expect(briefs[0]).toContain(SERVE_LINE);
+    expect(briefs[0].indexOf(SERVE_LINE)).toBeLessThan(briefs[0].indexOf('Draw the settings page.'));
+    expect(serveLine.asked).toEqual([{ projectPath: 'project-root', taskId: 'task-serve-brief' }]);
+  });
+
+  it('is left out of the brief when there is none', async () => {
+    serveLine.answer = null;
+    const { context } = rig(() => Promise.resolve());
+    const briefs: string[] = [];
+    await designAgentGateway(context).deliver({ projectId: 'project-1', taskId: 'task-serve-brief-none', message: 'Draw the settings page.' }, async (delivery) => {
+      briefs.push(delivery.text);
+      return delivery.sessionId;
+    });
+    expect(briefs).toHaveLength(1);
+    expect(briefs[0]).not.toContain('SERVED-BUILD-SENTINEL');
     expect(briefs[0].endsWith('\n\nDraw the settings page.')).toBe(true);
   });
 });

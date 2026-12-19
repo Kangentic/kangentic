@@ -874,6 +874,100 @@ describe('isSerializedPage fragments', () => {
   });
 });
 
+describe('review fixes', () => {
+  const board = 'http://localhost:5173/board';
+  const settings = 'http://localhost:5173/settings';
+  const writeLegacyRootKit = () => {
+    fs.mkdirSync(path.join(kitsRoot(), 'pages'), { recursive: true });
+    fs.writeFileSync(path.join(kitsRoot(), 'styles.css'), '.old{}');
+    fs.writeFileSync(path.join(kitsRoot(), 'kit.json'), '{"url":"http://old/"}');
+    fs.writeFileSync(path.join(kitsRoot(), 'pages', 'old.html'), 'old');
+  };
+
+  it('appends a new sheet whose text sits inside a sheet the build already holds, and does not take it for already there', async () => {
+    const kitFs = newKitFs();
+    await writeDesignKit(kitFs, capture(board, pageKit(['.a{color:red}.b{color:blue}']), []), buildTarget());
+    const second = await writeDesignKit(kitFs, capture(settings, pageKit(['.a{color:red}']), []), buildTarget());
+    expect(second.addedSheets).toBe(1);
+    expect(second.record.sheets).toHaveLength(2);
+    expect(read(kitFolder(), 'styles.css').split('\n')).toEqual(['.a{color:red}.b{color:blue}', '.a{color:red}']);
+  });
+
+  it('leaves a legacy root kit in place when a capture is refused for size', async () => {
+    writeLegacyRootKit();
+    const oversizedPage: PageKit = { ...pageKit('.a{}'), page: 'a'.repeat(MAX_ARTIFACT_FILE_BYTES + 1) };
+    await expect(writeDesignKit(newKitFs(), capture(board, oversizedPage, []), buildTarget())).rejects.toBeInstanceOf(LocalArtifactRefusal);
+    expect(fs.existsSync(path.join(kitsRoot(), 'kit.json'))).toBe(true);
+    expect(fs.existsSync(path.join(kitsRoot(), 'styles.css'))).toBe(true);
+    expect(fs.existsSync(path.join(kitsRoot(), 'pages', 'old.html'))).toBe(true);
+  });
+
+  it('does not look for the legacy root kit again in a build that already has a kit, and still clears it for a build with none', async () => {
+    const kitFs = newKitFs();
+    await writeDesignKit(kitFs, capture(board, pageKit('.a{}'), []), buildTarget());
+    fs.writeFileSync(path.join(kitsRoot(), 'kit.json'), '{"url":"http://old/"}');
+    const again = await writeDesignKit(kitFs, capture(settings, pageKit('.a{}'), []), buildTarget());
+    expect(again.legacyCleared).toBe(false);
+    expect(fs.existsSync(path.join(kitsRoot(), 'kit.json'))).toBe(true);
+
+    const other = await writeDesignKit(kitFs, capture(board, pageKit('.b{}'), []), buildTarget('1234abc'));
+    expect(other.legacyCleared).toBe(true);
+    expect(fs.existsSync(path.join(kitsRoot(), 'kit.json'))).toBe(false);
+  });
+
+  it('prunes a build folder with a valid key and no readable kit.json, and never the folder being written', async () => {
+    const kitFs = newKitFs();
+    fs.mkdirSync(path.join(kitFolder('interrupted'), 'pages'), { recursive: true });
+    fs.writeFileSync(path.join(kitFolder('interrupted'), 'pages', 'half.html'), 'half');
+    fs.mkdirSync(kitFolder('garbled'), { recursive: true });
+    fs.writeFileSync(path.join(kitFolder('garbled'), 'kit.json'), 'garbage {');
+    const result = await writeDesignKit(kitFs, capture(board, pageKit('.a{}'), []), buildTarget());
+    expect([...result.pruned].sort()).toEqual(['garbled', 'interrupted']);
+    expect(fs.existsSync(kitFolder('interrupted'))).toBe(false);
+    expect(fs.existsSync(kitFolder('garbled'))).toBe(false);
+    expect(fs.existsSync(path.join(kitFolder(), 'kit.json'))).toBe(true);
+    expect(result.pruned).not.toContain(KEY);
+  });
+
+  it('refuses a Windows device name as a build key, and still accepts a longer name that starts with one', async () => {
+    for (const key of ['con', 'nul', 'com1', 'lpt9']) {
+      await expect(writeDesignKit(newKitFs(), capture(board, pageKit('.a{}'), []), { key, build: null }), key).rejects.toThrow('plain folder name');
+    }
+    expect(fs.existsSync(kitsRoot())).toBe(false);
+    const record = kitRecord('aux', '2026-12-17T10:00:00.000Z', null);
+    expect(parseKitRecord(Buffer.from(JSON.stringify(record)))).toBeNull();
+    const longer = kitRecord('console-1', '2026-12-17T10:00:00.000Z', null);
+    expect(parseKitRecord(Buffer.from(JSON.stringify(longer)))?.key).toBe('console-1');
+    await writeDesignKit(newKitFs(), capture(board, pageKit('.a{}'), []), { key: 'console-1', build: null });
+    expect((await readKitRecord(newKitFs(), 'console-1'))?.key).toBe('console-1');
+  });
+
+  it('refuses a record whose capture time is no date, and never prints NaN for an age', () => {
+    const record = kitRecord('7d41e09', 'yesterday', null);
+    expect(parseKitRecord(Buffer.from(JSON.stringify(record)))).toBeNull();
+    expect(ageText('not a date', new Date('2026-12-17T13:00:00.000Z'))).not.toContain('NaN');
+  });
+
+  it('asks every branch check before any answers, and still picks the newest on-branch kit by record order', async () => {
+    const newer = kitRecord('newer01', '2026-12-17T10:00:00.000Z', `2222222${'a'.repeat(33)}`);
+    const older = kitRecord('older01', '2026-12-16T10:00:00.000Z', `3333333${'a'.repeat(33)}`);
+    const resolvers = new Map<string, () => void>();
+    const asked: string[] = [];
+    const onBranch = (commit: string): Promise<boolean> => {
+      asked.push(commit);
+      return new Promise<boolean>((resolve) => { resolvers.set(commit, () => resolve(true)); });
+    };
+    const pending = chooseKitToCopy([newer, older], null, onBranch);
+    // Both checks are started in the same tick, before either one has answered.
+    expect(asked).toEqual([newer.build?.commit, older.build?.commit]);
+    // The older record answers first, the newer one last.
+    resolvers.get(older.build?.commit ?? '')?.();
+    await flush();
+    resolvers.get(newer.build?.commit ?? '')?.();
+    expect(await pending).toEqual({ record: newer, onBranch: true });
+  });
+});
+
 describe('kitFromPage assets and sheets', () => {
   const jar = (files: Record<string, { type: string; body: string }>) => ({
     fetch: async (address: string) => {
