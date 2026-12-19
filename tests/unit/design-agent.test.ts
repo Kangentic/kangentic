@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => ({
   collectRemoteTargets: vi.fn(),
   ensureDesignServe: vi.fn(),
   stopDesignServe: vi.fn(),
+  stopDesignServesOfProject: vi.fn(),
   registerDesignServe: vi.fn(),
 }));
 
@@ -97,6 +98,7 @@ vi.mock('../../src/main/ipc/helpers/project-repos', () => ({ getProjectRepos: mo
 vi.mock('../../src/main/design-serve/design-serve', () => ({
   ensureDesignServe: mocks.ensureDesignServe,
   stopDesignServe: mocks.stopDesignServe,
+  stopDesignServesOfProject: mocks.stopDesignServesOfProject,
   registerDesignServe: mocks.registerDesignServe,
 }));
 
@@ -1338,6 +1340,16 @@ describe('endDesignAgentsOfProject', () => {
     expect(kill).toHaveBeenCalledWith(firstProjectSession);
     expect(sessions.has(firstProjectSession as string)).toBe(false);
     expect(sessions.has(secondProjectSession as string)).toBe(true);
+  });
+
+  it('stops the project\'s served builds even when no Design agent is recorded for it', async () => {
+    const { endDesignAgentsOfProject } = await freshModule();
+    mocks.stopDesignServesOfProject.mockClear();
+
+    await endDesignAgentsOfProject(makeContext(), 'project-without-agents');
+
+    expect(mocks.stopDesignServesOfProject).toHaveBeenCalledTimes(1);
+    expect(mocks.stopDesignServesOfProject).toHaveBeenCalledWith('project-without-agents');
   });
 });
 

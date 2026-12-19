@@ -19,10 +19,11 @@ const artifactPicture = vi.hoisted(() => vi.fn(async (_params: unknown, _context
   { success: true, message: 'Saved the picture.' }
 )));
 const artifactKit = vi.hoisted(() => vi.fn(async (_params: unknown, _context: unknown) => ({ success: true, message: 'captured' })));
+const artifactNotes = vi.hoisted(() => vi.fn(async (_params: unknown, _context: unknown) => ({ success: true, message: 'relayed' })));
 const kitFromPane = vi.hoisted(() => vi.fn(async (_request: unknown, _selectors: readonly string[]) => (
   { ok: true, data: { url: 'http://localhost:3000/', kit: { sheets: [], page: '', fragments: [], assets: new Map() } } }
 )));
-vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal, artifact_save: artifactSave, artifact_picture: artifactPicture, artifact_kit: artifactKit } }));
+vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal, artifact_save: artifactSave, artifact_picture: artifactPicture, artifact_kit: artifactKit, artifact_notes: artifactNotes } }));
 vi.mock('../../src/main/artifacts/local/pane-original', () => ({ originalFromPane: vi.fn(async () => ({ ok: true, data: captured })), kitFromPane }));
 
 import { registerArtifactTools } from '../../src/main/agent/mcp-http/artifact-tools';
@@ -123,6 +124,21 @@ describe('the kangentic_artifact_original tool', () => {
     const [params, context] = artifactOriginal.mock.calls[0];
     expect(params).toMatchObject({ artifactId: 'abcdefghijkl', name: 'Checkout page' });
     expect(context).toMatchObject({ callerTaskId: 'task-1', capturedOriginal: captured });
+  });
+});
+
+// #1495: the task's agent relays the owner's notes on a version; lose an argument and the Design agent hears the wrong version or nothing.
+describe('the kangentic_artifact_notes tool', () => {
+  it('hands the artifact, version, notes and task to the command, with the caller and its role', async () => {
+    artifactNotes.mockClear();
+    const tool = toolOf(registeredFor('task_agent'), 'kangentic_artifact_notes');
+
+    await tool.callback(tool.inputSchema.parse({ artifactId: 'abcdefghijkl', version: 2, notes: 'Option B, with larger type', taskId: 'task-9' }));
+
+    expect(artifactNotes).toHaveBeenCalledTimes(1);
+    const [params, context] = artifactNotes.mock.calls[0];
+    expect(params).toMatchObject({ artifactId: 'abcdefghijkl', version: 2, notes: 'Option B, with larger type', taskId: 'task-9' });
+    expect(context).toMatchObject({ designRole: 'task_agent', callerTaskId: 'task-1', callerSessionId: 'session-1' });
   });
 });
 

@@ -68,7 +68,7 @@ import { releaseCommandHold } from '../pty/lifecycle/adapter-lifecycle';
 import { reportPreflightFailure } from '../pty/agent-launch-report';
 import { AGENT_READY_CEILING_MS } from '../pty/lifecycle/agent-output-tracker';
 import { OPENING_INPUT_WAIT_MS } from '../automations/turn-end/agent-message-delivery';
-import { ensureDesignServe, registerDesignServe, stopDesignServe } from '../design-serve/design-serve';
+import { ensureDesignServe, registerDesignServe, stopDesignServe, stopDesignServesOfProject } from '../design-serve/design-serve';
 import { worktreeSkipBeforeBase } from '../git/worktree-manager';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { sessionOutputPaths } from '../transition-engine/session-paths';
@@ -843,5 +843,6 @@ async function stopDesignAgentsOf(context: IpcContext, taskId: string): Promise<
 /** Every Design agent of a project, for its delete, hide or relocate. Each task keeps its conversation. */
 export async function endDesignAgentsOfProject(context: IpcContext, projectId: string): Promise<void> {
   const taskIds = [...designedTasks].filter(([, designedProjectId]) => designedProjectId === projectId).map(([taskId]) => taskId);
-  await Promise.all(taskIds.map((taskId) => stopDesignAgentsOf(context, taskId)));
+  // Every served build of the project too, whether or not its task is still in `designedTasks`.
+  await Promise.all([...taskIds.map((taskId) => stopDesignAgentsOf(context, taskId)), stopDesignServesOfProject(projectId)]);
 }

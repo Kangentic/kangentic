@@ -40,6 +40,19 @@ export function numberArg(argv, name, { fallback, min, integer = false }) {
 }
 
 /**
+ * `--port <n>` or `--port=<n>` for --serve, or 0 for any free port. The spaced form is what a
+ * serve command in kangentic.json writes, since `{{port}}` stands alone there.
+ *
+ * @param {readonly string[]} argv
+ * @returns {number}
+ */
+export function servePortArg(argv) {
+  const spaced = argv.indexOf('--port');
+  const flags = spaced !== -1 && spaced + 1 < argv.length ? [`--port=${argv[spaced + 1]}`] : argv;
+  return numberArg(flags, 'port', { fallback: 0, min: 1, integer: true });
+}
+
+/**
  * `--dist=entry[,entry...]`: the builds to measure. An entry is a build directory, or
  * `label=directory`. An absolute directory never carries a label, so a Windows path with a drive
  * colon, or a path holding `=`, is read whole; a relative directory holding `=` needs a label in

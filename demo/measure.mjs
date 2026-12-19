@@ -38,7 +38,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { startDemoServer } from './static-server.mjs';
 import { HEAP_LAUNCH_ARGS, HOST_VIEWPORT, LOOP_DWELL_MS, SITE_FRAME, STILL_DWELL_MS, bootFrames, measureFramesHeap, readGcHeap } from './heap.mjs';
-import { argValue as readArgValue, numberArg, parseBuildEntries } from './measure-args.mjs';
+import { argValue as readArgValue, numberArg, parseBuildEntries, servePortArg } from './measure-args.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -49,17 +49,6 @@ function argValue(name) {
   return readArgValue(process.argv, name);
 }
 
-/**
- * `--port <n>` or `--port=<n>` for --serve, or 0 for any free port. The spaced form is what a
- * serve command in kangentic.json writes, since `{{port}}` stands alone there.
- */
-function servePort() {
-  const spaced = process.argv.indexOf('--port');
-  const argv = spaced !== -1 && spaced + 1 < process.argv.length
-    ? [`--port=${process.argv[spaced + 1]}`]
-    : process.argv;
-  return numberArg(argv, 'port', { fallback: 0, min: 1, integer: true });
-}
 
 /** The app version a build stamps into its scenes.json, which names it in a report. */
 function readBuildVersion(dir) {
@@ -682,7 +671,7 @@ async function main() {
   const serving = process.argv.includes('--serve');
   // Only --serve takes a fixed port: a project's serve command in kangentic.json names the one
   // Kangentic reserved (`--port {{port}}`). Every measurement keeps a free one.
-  const server = await startDemoServer({ distDir, port: serving ? servePort() : 0 });
+  const server = await startDemoServer({ distDir, port: serving ? servePortArg(process.argv) : 0 });
   if (serving) {
     console.log(`Serving ${server.url}?view=board&embed=1&still=1 (Ctrl+C to stop)`);
     await new Promise(() => {});

@@ -30,6 +30,7 @@ import {
   BoardConfigUnreadableError,
   isNewerFileFormat,
   newerFormatReason,
+  readServeConfig,
 } from './board-config/config-helpers';
 import { fileHoldsUnreadableAutomations } from './board-config/apply-automations';
 import {
@@ -1193,15 +1194,7 @@ export class BoardConfigManager {
    */
   getServeForPath(projectPath: string): BoardServeConfig | null {
     const config = this.getEffectiveConfigForPath(projectPath) ?? this.loadLocalOverridesForPath(projectPath);
-    const serve: unknown = config?.serve;
-    if (typeof serve !== 'object' || serve === null) return null;
-    const command: unknown = (serve as Record<string, unknown>).command;
-    const url: unknown = (serve as Record<string, unknown>).url;
-    if (typeof command !== 'string' || typeof url !== 'string') return null;
-    const trimmedCommand = command.trim();
-    const trimmedUrl = url.trim();
-    if (trimmedCommand === '' || trimmedUrl === '') return null;
-    return { command: trimmedCommand, url: trimmedUrl };
+    return readServeConfig(config?.serve);
   }
 
   /**

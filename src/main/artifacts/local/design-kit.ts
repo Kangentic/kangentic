@@ -43,8 +43,8 @@ export const FRAGMENT_NAME = /^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9
 /** A page slug or fragment name as `kit.json` may hold it: a file name in the kit and nothing more. */
 const KIT_FILE_STEM = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-/** A build's folder name: a commit's short sha with an optional changes hash, or an origin. */
-const KIT_KEY = /^[a-z0-9][a-z0-9-]{0,79}$/;
+/** A build's folder name: a commit's short sha with an optional changes hash, or an origin. Never a Windows device name. */
+const KIT_KEY = /^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9-]{0,79}$/;
 
 /** The longest page slug, before `.html`. */
 const MAX_PAGE_SLUG = 60;
@@ -142,7 +142,8 @@ export function parseKitRecord(bytes: Buffer | null): KitRecord | null {
   if (typeof parsed !== 'object' || parsed === null) return null;
   const candidate = parsed as Record<string, unknown>;
   if (typeof candidate.key !== 'string' || !KIT_KEY.test(candidate.key)) return null;
-  if (typeof candidate.url !== 'string' || typeof candidate.capturedAt !== 'string') return null;
+  // A capture time that is no time is not Kangentic's, and would read as "NaN days ago".
+  if (typeof candidate.url !== 'string' || typeof candidate.capturedAt !== 'string' || Number.isNaN(Date.parse(candidate.capturedAt))) return null;
   const build = parseBuild(candidate.build);
   if (build === undefined || !isSheetRecords(candidate.sheets)) return null;
   if (!isStringRecord(candidate.pages) || !isFragmentRecords(candidate.fragments)) return null;
@@ -280,12 +281,63 @@ async function clearLegacyKit(kitFs: ArtifactFs): Promise<boolean> {
   return true;
 }
 
-/** Remove all but the newest `MAX_BUILD_KITS` build kits, never `keep`. */
+/**
+ * Remove all but the newest `MAX_BUILD_KITS` build kits, never `keep`, and every build folder with no
+ * readable record: a capture that stopped before its record left it, and no kit names its files.
+ * Runs under `withKitLock`, so no other capture is between its files and its record.
+ */
 async function pruneBuildKits(kitFs: ArtifactFs, keep: string): Promise<string[]> {
-  const records = await listKitRecords(kitFs);
-  const stale = records.filter((record) => record.key !== keep).slice(MAX_BUILD_KITS - 1).map((record) => record.key);
+  const folders = ((await kitFs.listDir(kitFs.join(kitFs.root, KIT_BUILDS_FOLDER))) ?? []).filter((entry) => entry.isDirectory && KIT_KEY.test(entry.name));
+  const read = await mapInBatches(folders, COPY_CONCURRENCY, (entry) => readKitRecord(kitFs, entry.name));
+  const records = read.filter((record): record is KitRecord => record !== null)
+    .sort((first, second) => second.capturedAt.localeCompare(first.capturedAt));
+  const unrecorded = folders.filter((entry, index) => read[index] === null && entry.name !== keep).map((entry) => entry.name);
+  const stale = [...records.filter((record) => record.key !== keep).slice(MAX_BUILD_KITS - 1).map((record) => record.key), ...unrecorded];
   await Promise.all(stale.map((key) => kitFs.removeTree(kitFile(kitFs, key))));
   return stale;
+}
+
+/** Whether `text`, sheets joined by newlines, holds `sheet` as a whole sheet and not inside another one. */
+function holdsWholeSheet(text: string, sheet: string): boolean {
+  for (let index = text.indexOf(sheet); index !== -1; index = text.indexOf(sheet, index + 1)) {
+    const end = index + sheet.length;
+    if ((index === 0 || text[index - 1] === '\n') && (end === text.length || text[end] === '\n')) return true;
+  }
+  return false;
+}
+
+interface SheetMerge {
+  /** What `kit.json` lists, in the order `styles.css` holds the sheets. */
+  sheets: KitSheetRecord[];
+  /** Sheets this capture appended. */
+  appended: number;
+  styles: Buffer;
+}
+
+/**
+ * The build's stylesheet with this capture's new sheets appended, each once. A record whose
+ * stylesheet is gone starts it again from this capture's sheets. A capture that stopped after
+ * appending and before its record names a sheet the file already holds whole: the retry records it
+ * without writing it twice.
+ */
+function mergeSheets(previous: KitRecord | null, existingStyles: Buffer | null, captured: readonly string[], source: string): SheetMerge {
+  const kept = existingStyles ? [...(previous?.sheets ?? [])] : [];
+  const known = new Set(kept.map((sheet) => sheet.hash));
+  const existingText = existingStyles?.toString('utf8') ?? '';
+  const toWrite: { text: string; record: KitSheetRecord }[] = [];
+  for (const sheet of captured) {
+    const hash = sheetHash(sheet);
+    if (known.has(hash)) continue;
+    known.add(hash);
+    const record = { hash, source };
+    if (existingStyles && holdsWholeSheet(existingText, sheet)) kept.push(record);
+    else toWrite.push({ text: sheet, record });
+  }
+  const appended = toWrite.map((entry) => entry.text).join('\n');
+  const styles = existingStyles
+    ? (appended === '' ? existingStyles : Buffer.concat([existingStyles, Buffer.from(`${existingStyles.length > 0 ? '\n' : ''}${appended}`, 'utf8')]))
+    : Buffer.from(appended, 'utf8');
+  return { sheets: [...kept, ...toWrite.map((entry) => entry.record)], appended: toWrite.length, styles };
 }
 
 /**
@@ -295,35 +347,12 @@ async function pruneBuildKits(kitFs: ArtifactFs, keep: string): Promise<string[]
  */
 export async function writeDesignKit(kitFs: ArtifactFs, capture: KitCapture, target: KitKey, now: Date = new Date()): Promise<KitWriteResult> {
   if (!KIT_KEY.test(target.key)) throw new Error('A design kit key must be a plain folder name');
-  const legacyCleared = await clearLegacyKit(kitFs);
   const previous = await readKitRecord(kitFs, target.key);
   const slug = pageSlug(capture.url);
   const page = Buffer.from(capture.kit.page, 'utf8');
 
-  const known = new Set(previous?.sheets.map((sheet) => sheet.hash) ?? []);
-  const added: { text: string; record: KitSheetRecord }[] = [];
-  for (const sheet of capture.kit.sheets) {
-    const hash = sheetHash(sheet);
-    if (known.has(hash)) continue;
-    known.add(hash);
-    added.push({ text: sheet, record: { hash, source: capture.url } });
-  }
   const existingStyles = previous ? (await kitFs.readFile(kitFile(kitFs, target.key, KIT_STYLES_FILE), MAX_ARTIFACT_FILE_BYTES)) : null;
-  // A record whose stylesheet is gone starts the stylesheet again from this page's sheets.
-  const keptSheets = existingStyles ? [...(previous?.sheets ?? [])] : [];
-  // A capture that stopped after appending and before its record names a sheet the file already
-  // holds: the retry finds the text there and records it without writing it twice.
-  const existingText = existingStyles?.toString('utf8') ?? '';
-  const sheetsToWrite = existingStyles ? added.filter((entry) => {
-    if (!existingText.includes(entry.text)) return true;
-    keptSheets.push(entry.record);
-    return false;
-  }) : capture.kit.sheets.map((sheet) => ({ text: sheet, record: { hash: sheetHash(sheet), source: capture.url } }))
-    .filter((entry, index, all) => all.findIndex((other) => other.record.hash === entry.record.hash) === index);
-  const appended = sheetsToWrite.map((entry) => entry.text).join('\n');
-  const styles = existingStyles
-    ? (appended === '' ? existingStyles : Buffer.concat([existingStyles, Buffer.from(`${existingStyles.length > 0 ? '\n' : ''}${appended}`, 'utf8')]))
-    : Buffer.from(appended, 'utf8');
+  const { sheets, appended: addedSheets, styles } = mergeSheets(previous, existingStyles, capture.kit.sheets, capture.url);
 
   const missed: KitPick[] = [];
   const taken: { pick: KitPick; bytes: Buffer }[] = [];
@@ -344,6 +373,9 @@ export async function writeDesignKit(kitFs: ArtifactFs, capture: KitCapture, tar
   if (oversized) {
     throw new LocalArtifactRefusal(`The captured ${oversized.what} is larger than ${Math.round(MAX_ARTIFACT_FILE_BYTES / (1024 * 1024))} MB, so the design kit was not changed. Name a smaller part of the page.`);
   }
+  // After the size check, so a refused capture changes nothing. A build that already has a kit
+  // came after the first capture, which cleared the old root kit, so it is not looked for again.
+  const legacyCleared = previous ? false : await clearLegacyKit(kitFs);
 
   const kept = previous ? { pages: previous.pages, fragments: previous.fragments } : { pages: {}, fragments: {} };
   const written: KitFileLine[] = [];
@@ -368,7 +400,7 @@ export async function writeDesignKit(kitFs: ArtifactFs, capture: KitCapture, tar
     url: capture.url,
     capturedAt: now.toISOString(),
     build: target.build,
-    sheets: [...keptSheets, ...sheetsToWrite.map((entry) => entry.record)],
+    sheets,
     pages: { ...kept.pages, [slug]: capture.url },
     fragments,
   };
@@ -377,7 +409,7 @@ export async function writeDesignKit(kitFs: ArtifactFs, capture: KitCapture, tar
   return {
     record,
     previous,
-    addedSheets: sheetsToWrite.length,
+    addedSheets,
     missed,
     written,
     keptPages: Object.keys(kept.pages).filter((keptSlug) => keptSlug !== slug),
@@ -442,9 +474,10 @@ export interface KitChoice {
 }
 
 /**
- * The saved kit that fits a task best (B1): the build Kangentic serves for it now, else the newest
+ * The saved kit that fits a task best: the build Kangentic serves for it now, else the newest
  * kit of a commit on its branch, else the newest of any build, then of any origin, said to be off
- * its branch. Null when the project has no kit.
+ * its branch. Null when the project has no kit. The branch checks run together, since a project
+ * holds at most `MAX_BUILD_KITS` builds.
  */
 export async function chooseKitToCopy(
   records: readonly KitRecord[],
@@ -453,9 +486,9 @@ export async function chooseKitToCopy(
 ): Promise<KitChoice | null> {
   const served = servedKey === null ? undefined : records.find((record) => record.key === servedKey);
   if (served) return { record: served, onBranch: true };
-  for (const record of records) {
-    if (record.build && await onBranch(record.build.commit)) return { record, onBranch: true };
-  }
+  const branchAnswers = await Promise.all(records.map((record) => (record.build ? onBranch(record.build.commit) : Promise.resolve(false))));
+  const newestOnBranch = records.find((_record, index) => branchAnswers[index]);
+  if (newestOnBranch) return { record: newestOnBranch, onBranch: true };
   const anyBuild = records.find((record) => record.build !== null) ?? records[0];
   return anyBuild ? { record: anyBuild, onBranch: false } : null;
 }
@@ -505,7 +538,9 @@ function clockText(iso: string): string {
 
 /** How long ago, in the largest whole unit: "4 minutes ago", "2 hours ago", "3 days ago". */
 export function ageText(iso: string, now: Date): string {
-  const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / 60_000));
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return 'at a time Kangentic cannot read';
+  const minutes = Math.max(0, Math.floor((now.getTime() - at) / 60_000));
   const count = (value: number, unit: string): string => `${value} ${unit}${value === 1 ? '' : 's'} ago`;
   if (minutes < 1) return 'just now';
   if (minutes < 60) return count(minutes, 'minute');
@@ -559,7 +594,7 @@ function drawingLines(): string[] {
 }
 
 /**
- * The answer to a capture (C2): an index of what is in the drawing folder, never the files
+ * The answer to a capture: an index of what is in the drawing folder, never the files
  * themselves. `drawingFolder` is the folder as the agent names it.
  */
 export function kitAnswer(result: KitWriteResult, drawingFolder: string, source: KitSource, now: Date = new Date()): string {
@@ -600,7 +635,7 @@ function copiedLines(record: KitRecord, stylesBytes: number | null): string[] {
   return lines;
 }
 
-/** The answer to a call with no page open (B1): the saved kit copied as it is, and how old it is. */
+/** The answer to a call with no page open: the saved kit copied as it is, and how old it is. */
 export function copiedKitAnswer(choice: KitChoice, drawingFolder: string, stylesBytes: number | null, now: Date = new Date()): string {
   const { record, onBranch } = choice;
   const build = buildText(record.build);

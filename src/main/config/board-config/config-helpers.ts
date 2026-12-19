@@ -5,6 +5,7 @@ import type {
   BoardAutomationFilter,
   BoardConfig,
   BoardColumnConfig,
+  BoardServeConfig,
   BoardTransitionConfig,
   PermissionMode,
   ShortcutConfig,
@@ -83,6 +84,20 @@ export const FORMAT_WITH_PROMPTS = 5;
 /** The format that added the top-level `serve`. */
 export const FORMAT_WITH_SERVE = 6;
 
+/**
+ * A file's `serve`, trimmed, or null when it is none: anything but an object with a non-empty
+ * `command` and `url` starts nothing, so it also moves no file to format 6.
+ */
+export function readServeConfig(serve: unknown): BoardServeConfig | null {
+  if (!isJsonObject(serve)) return null;
+  const { command, url } = serve;
+  if (typeof command !== 'string' || typeof url !== 'string') return null;
+  const trimmedCommand = command.trim();
+  const trimmedUrl = url.trim();
+  if (trimmedCommand === '' || trimmedUrl === '') return null;
+  return { command: trimmedCommand, url: trimmedUrl };
+}
+
 /** A column's first message, under its `automations` (see `BoardFirstMessageConfig`). */
 export const FIRST_MESSAGE_FILE_KEY = 'firstMessage';
 
@@ -96,7 +111,7 @@ export const FIRST_MESSAGE_FILE_KEY = 'firstMessage';
  * build reads either one as a guard it does not know and keeps its column instead.
  */
 export function fileFormatVersionFor(columns: readonly BoardColumnConfig[], prompts?: unknown, serve?: unknown): number {
-  if (serve !== undefined && serve !== null) return FORMAT_WITH_SERVE;
+  if (readServeConfig(serve) !== null) return FORMAT_WITH_SERVE;
   if (Array.isArray(prompts) && prompts.length > 0) return FORMAT_WITH_PROMPTS;
   let version = FORMAT_WITHOUT_CONDITION_LINES;
   for (const column of columns) {
