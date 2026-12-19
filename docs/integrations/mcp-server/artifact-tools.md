@@ -636,5 +636,5 @@ any other level, and a user who set one keeps it.
 Each Design agent session's cost is now kept in the
 [`design_agent_usage` table](../../database/session-tables.md#design_agent_usage-table) and in
 `usage_history`. The task's cost includes it, split out on the Usage tab's Agents card, the header
-strip's Cost tip and `kangentic_get_task_stats`, and the Usage page counts it with a Design agents
+strip's Cost tip and `kangentic_get_task_stats`, and the Usage page counts it with a Designers
 card of its own (#1453).
