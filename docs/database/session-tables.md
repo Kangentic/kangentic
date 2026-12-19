@@ -320,7 +320,7 @@ Repository: `DesignGuideDeliveryRepository` in `src/main/db/repositories/design-
 
 ## design_agent_usage table
 
-What each Design agent session spent (#1449), one row per session. A task's Design agent is a session with no `sessions` row, so the task's own session readers never see its cost. One measured canvas run spent $10.04 of its $11.16 there. Since #1453 the same capture also writes a `usage_history` row for the session (keyed on the PTY session id, with the conversation as its lineage, as the workflow agent's are), so the Usage page counts it like any session. This table is what tells a Design agent's spend apart: the task summary's `totalCostUsd` includes its per-conversation cost, carried apart as `designAgentCostUsd`, the task report's Agents rows read it through `listForTask`, and the Usage page's Design agents card joins it to `usage_history` (`listDesignAgentGroups`).
+What each Design agent session spent (#1449), one row per session. A task's Design agent is a session with no `sessions` row, so the task's own session readers never see its cost. One measured canvas run spent $10.04 of its $11.16 there. Since #1453 the same capture also writes a `usage_history` row for the session (keyed on the PTY session id, with the conversation as its lineage, as the workflow agent's are), so the Usage page counts it like any session. This table is what tells a Design agent's spend apart: the task summary's `totalCostUsd` includes its per-conversation cost, carried apart as `designAgentCostUsd`, the task report's Agents rows read it through `listForTask`, and the Usage page's Designers card joins it to `usage_history` (`listDesignAgentGroups`).
 
 | Column | Type | Constraints | Default |
 |--------|------|-------------|---------|

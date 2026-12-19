@@ -616,7 +616,7 @@ msgstr "Zaznacz"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Send a message to the Designer"
-msgstr "Wyślij wiadomość do Designera"
+msgstr "Wyślij wiadomość do projektanta"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -701,12 +701,12 @@ msgstr "Widok artefaktów"
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Designer finished without a link."
-msgstr "Designer zakończył pracę bez podania linku."
+msgstr "Projektant zakończył pracę bez podania linku."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Designer stopped before it published."
-msgstr "Designer zatrzymał się przed publikacją."
+msgstr "Projektant zatrzymał się przed publikacją."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy

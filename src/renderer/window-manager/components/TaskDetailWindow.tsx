@@ -28,9 +28,6 @@ import { Tooltip } from '../../components/Tooltip';
 import { TaskWorkflowPanel } from '../../components/workflows/TaskWorkflowPanel';
 import { ArtifactsView, type ArtifactsViewMotion } from '../../components/artifacts/view/ArtifactsView';
 import { useDrawerMayHoldTaskSession } from '../../components/artifacts/view/ArtifactAgentDrawer';
-
-/** Ends a slide of the Artifacts view whose `animationend` never fired: well past its 180ms. */
-const ARTIFACTS_MOTION_FALLBACK_MS = 400;
 import { ArtifactsHeaderButton } from '../../components/dialogs/task-detail/ArtifactsHeaderButton';
 import { openTaskPopOut } from '../../components/dialogs/task-detail/open-task-pop-out';
 import { PopOutButton } from '../../pop-out/PopOutButton';
@@ -80,6 +77,13 @@ import type { SnapDirection } from '../dnd/snap-zones';
 import type { Task, ShortcutConfig, TaskArtifactChanges, TaskIssueLinkChanges, TaskRunMode, SessionDisplayState } from '../../../shared/types';
 import { hasArtifactChanges } from '../../../shared/artifacts/task-artifacts';
 import { hasIssueLinkChanges } from '../../components/issue-links/issue-link-draft';
+import { focusIsInTypingSurface } from '../../utils/terminal-arrival-focus';
+
+/** Ends a slide of the Artifacts view whose `animationend` never fired: well past its 180ms. */
+const ARTIFACTS_MOTION_FALLBACK_MS = 400;
+
+/** The task agent's own terminal in the body, never the shell's or a drawer's. */
+const AGENT_TERMINAL_INPUT_SELECTOR = '[data-testid="task-detail-terminal-dim"] .xterm-helper-textarea';
 
 /** No unsaved artifact edits. One object, so resetting to it never reads as a change. */
 const NO_ARTIFACT_CHANGES: TaskArtifactChanges = {};
@@ -345,8 +349,9 @@ export function TaskDetailWindow({
   // The terminal stays mounted under the view, so it is ready the moment the view slides away:
   // a remount waits on main's 150-400ms scrollback replay, and a terminal mount measured
   // 238-267ms (terminal-arrival-focus.md), both longer than the 180ms slide. It comes down only
-  // when the view's own drawer can hold the same session, since one session has one xterm.
-  const drawerMayHoldTaskSession = useDrawerMayHoldTaskSession(artifactsProjectId, task.id);
+  // when the view's own drawer can hold the same session, since one session has one xterm. With
+  // the view away it asks nothing, so a window without it scans no sessions on a store write.
+  const drawerMayHoldTaskSession = useDrawerMayHoldTaskSession(artifactsShown ? artifactsProjectId : null, task.id);
   const terminalDownUnderView = artifactsShown && drawerMayHoldTaskSession;
   const focusTerminalAfterViewRef = useRef(false);
   const bodySlotRef = useRef<HTMLDivElement>(null);
@@ -755,7 +760,8 @@ export function TaskDetailWindow({
   // agent, and up again on the way in. Only this handler sets the motion, so a
   // restore, a project switch and an agent's first save show the view flat.
   const handleToggleArtifacts = useCallback(() => {
-    // A press while the view slides away keeps it.
+    // A press while the view slides away keeps it: the view snaps back in place, rather than
+    // sliding back up from where the slide had reached.
     if (artifactsMotion === 'exit') {
       setArtifactsMotion(null);
       return;
@@ -789,12 +795,14 @@ export function TaskDetailWindow({
   // closes the view only then, so the terminal under it is uncovered as the view leaves.
   const finishArtifactsMotion = useCallback(() => {
     if (artifactsMotion === 'exit' && artifactsOpen) {
-      // The terminal stayed mounted under the view, so it takes the keyboard back at once.
-      if (!drawerMayHoldTaskSession) focusTerminalAfterViewRef.current = true;
+      // The terminal stayed mounted under the view, so it takes the keyboard back at once. Only
+      // while the view still shows and this window is focused: then the close below is the edge
+      // the focus waits on, and a view a form already covered never leaves the ask behind.
+      focusTerminalAfterViewRef.current = artifactsShown && isFocused && !drawerMayHoldTaskSession;
       changeLayout(() => toggleArtifactsOpen(task.id));
     }
     setArtifactsMotion(null);
-  }, [artifactsMotion, artifactsOpen, drawerMayHoldTaskSession, changeLayout, toggleArtifactsOpen, task.id]);
+  }, [artifactsMotion, artifactsOpen, artifactsShown, isFocused, drawerMayHoldTaskSession, changeLayout, toggleArtifactsOpen, task.id]);
   useEffect(() => {
     if (artifactsMotion === null) return;
     const timer = window.setTimeout(finishArtifactsMotion, ARTIFACTS_MOTION_FALLBACK_MS);
@@ -804,8 +812,11 @@ export function TaskDetailWindow({
   useEffect(() => {
     if (artifactsShown || !focusTerminalAfterViewRef.current) return;
     focusTerminalAfterViewRef.current = false;
+    // The view is gone, so a text field or a terminal with focus now is one the person moved to
+    // during the slide, as is an overlay they opened. Either keeps the keys.
+    if (focusIsInTypingSurface() || isAnyOverlayOpen()) return;
     // arrival-focus-ok: the person's own close of the view, which covered this mounted terminal
-    bodySlotRef.current?.querySelector<HTMLTextAreaElement>('.xterm-helper-textarea')?.focus({ preventScroll: true });
+    bodySlotRef.current?.querySelector<HTMLTextAreaElement>(AGENT_TERMINAL_INPUT_SELECTOR)?.focus({ preventScroll: true });
   }, [artifactsShown]);
 
   // It also opens by itself, on an agent's first save outside To Do, so the views this window alone holds go here.

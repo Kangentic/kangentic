@@ -586,9 +586,6 @@ function reclampView(): void {
 /** Room kept between a pinned Play and the canvas's right edge, in screen pixels. */
 const ACTION_EDGE_MARGIN = 12;
 
-/** A board's Copy and Play tab, in header pixels: `.board-actions` in viewer.css. */
-const ACTION_TAB_HEIGHT = 20;
-
 /**
  * Keep each board's Copy and Play tab on screen. It sits at the board's top right
  * edge, and a board wider than the view opens at 100% with that edge past the
@@ -601,17 +598,21 @@ function pinActionsInView(): void {
   const scale = headerScale(view.zoom);
   const visibleRight = (canvas.clientWidth - view.x) / view.zoom - ACTION_EDGE_MARGIN / view.zoom;
   const bandTop = (insets.top + HEADER_TOP_ROOM - view.y) / view.zoom;
-  const tabHeight = ACTION_TAB_HEIGHT * scale;
   for (const entry of mounted) {
     const origin = pageOrigin(entry);
     const overflow = origin.left + entry.board.width - visibleRight;
     const room = Math.max(0, entry.board.width - entry.actions.offsetWidth * scale);
     const shiftX = Math.min(Math.max(0, overflow), room);
     // The tab's bottom rests on the frame's top (`origin.top`); its top is a tab's height over it.
-    const above = bandTop - (origin.top - tabHeight);
+    // Its client height leaves out the borders, and the bottom edge a pinned tab gains with them,
+    // so pinning never changes what it measures. The transform it carries is left out too.
+    const above = bandTop - (origin.top - entry.actions.clientHeight * scale);
     const shiftY = Math.min(Math.max(0, above), entry.sizing.height);
-    entry.actions.style.transform = shiftX > 0 || shiftY > 0 ? `translate(${-shiftX / scale}px, ${shiftY / scale}px)` : '';
-    entry.actions.dataset.pinned = shiftY > 0 ? 'true' : 'false';
+    const transform = shiftX > 0 || shiftY > 0 ? `translate(${-shiftX / scale}px, ${shiftY / scale}px)` : '';
+    const pinned = shiftY > 0 ? 'true' : 'false';
+    // A pan runs this every frame, so a tab already where it belongs is left alone.
+    if (entry.actions.style.transform !== transform) entry.actions.style.transform = transform;
+    if (entry.actions.dataset.pinned !== pinned) entry.actions.dataset.pinned = pinned;
   }
 }
 

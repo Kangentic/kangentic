@@ -571,7 +571,7 @@ msgstr "Kangentic が自動で行うヘッドレスのエージェント呼び�
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "incl. {designAgentCostText} Designers"
-msgstr "Designer {designAgentCostText} を含む"
+msgstr "デザイナー {designAgentCostText} を含む"
 
 #: src/renderer/components/stats/useStatsData.ts
 #, fuzzy
