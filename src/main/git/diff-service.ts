@@ -75,27 +75,29 @@ function parseNameStatus(output: string): Map<string, { status: GitDiffStatus; o
   // on the parsed path (mirrors commit-graph.ts / blame.ts / file-history.ts).
   for (const line of output.split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const parts = line.split('\t');
+    // Each path field may still be C-quoted (a quote, a backslash or a control
+    // character in the name), so every field is decoded once here.
+    const parts = line.split('\t').map((field) => unquoteGitPath(field));
     if (parts.length < 2) continue;
 
     const statusCode = parts[0];
     if (statusCode.startsWith('R')) {
-      // Rename: R100\told-path\tnew-path. Either path may still be C-quoted.
-      const oldPath = unquoteGitPath(parts[1]);
-      const newPath = parts[2] === undefined ? undefined : unquoteGitPath(parts[2]);
+      // Rename: R100\told-path\tnew-path
+      const oldPath = parts[1];
+      const newPath = parts[2];
       if (newPath) {
         result.set(newPath, { status: 'R', oldPath });
       }
     } else if (statusCode.startsWith('C')) {
       // Copy: C100\told-path\tnew-path
-      const newPath = parts[2] === undefined ? undefined : unquoteGitPath(parts[2]);
+      const newPath = parts[2];
       if (newPath) {
         result.set(newPath, { status: 'C' });
       }
     } else {
       const status = statusCode.charAt(0) as GitDiffStatus;
       if (['A', 'M', 'D'].includes(status)) {
-        result.set(unquoteGitPath(parts[1]), { status });
+        result.set(parts[1], { status });
       }
     }
   }

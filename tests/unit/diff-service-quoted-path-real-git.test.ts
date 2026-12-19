@@ -4,9 +4,10 @@
  *
  * Git's default `core.quotePath` writes those bytes as octal escapes inside
  * quotes. The panel used that text as the path, so a Chinese directory showed
- * as digits and the file read missed, leaving an empty diff. The repository
- * here turns quoting on explicitly, so a machine whose global config already
- * turns it off still fails if the decode is dropped.
+ * as digits and the file read missed, leaving an empty diff. The diff reads
+ * pass `-c core.quotepath=false`, which overrides any repository or global
+ * setting, so this case checks the panel end to end. The decoder alone is
+ * pinned by the names git quotes even with that flag (see the second case).
  *
  * Tier: Unit.
  */
@@ -35,7 +36,6 @@ beforeEach(() => {
   run(['config', 'user.name', 'Dev']);
   run(['config', 'core.autocrlf', 'false']);
   run(['config', 'commit.gpgsign', 'false']);
-  run(['config', 'core.quotepath', 'true']);
   fs.mkdirSync(path.join(repository, 'docs', '中文目录'), { recursive: true });
   fs.writeFileSync(path.join(repository, DIRECTORY_PATH), 'one\n');
   fs.writeFileSync(path.join(repository, FILE_NAME_PATH), 'alpha\n');
@@ -77,5 +77,53 @@ describe('a diff path git would quote', () => {
     });
     expect(fileNameContent.original).toBe('alpha\n');
     expect(fileNameContent.modified).toBe('alpha\nbeta\n');
+  });
+
+  // git still quotes a quote, a backslash or a control character with
+  // core.quotepath=false, and a rename quotes whichever side needs it in both
+  // `--name-status` and `--stat`. Such names cannot exist on a Windows disk, so
+  // the commits are built through the index, and a diff between two commits
+  // never touches the working tree. This runs the same way on every platform.
+  it('names a rename by its decoded new and old path when git quoted one or both sides', async () => {
+    const quoteOldPath = 'docs/a"b.txt';
+    const quoteNewPath = 'docs/c\td.txt';
+    const plainOldPath = 'docs/plain.txt';
+    const quoteOnlyNewPath = 'docs/x"y.txt';
+
+    function writeBlob(content: string): string {
+      return execFileSync('git', ['hash-object', '-w', '--stdin'], {
+        cwd: repository,
+        windowsHide: true,
+        input: content,
+      }).toString().trim();
+    }
+    function addToIndex(blob: string, indexPath: string): void {
+      run(['update-index', '--add', '--cacheinfo', `100644,${blob},${indexPath}`]);
+    }
+
+    run(['config', 'core.protectNTFS', 'false']);
+    const quoteBlob = writeBlob('first file\nwith several lines\nso rename detection pairs it\n');
+    const plainBlob = writeBlob('second file\nwith other lines\nso it pairs with its own rename\n');
+
+    addToIndex(quoteBlob, quoteOldPath);
+    addToIndex(plainBlob, plainOldPath);
+    run(['commit', '-m', 'add the files to rename']);
+
+    run(['update-index', '--force-remove', quoteOldPath]);
+    run(['update-index', '--force-remove', plainOldPath]);
+    addToIndex(quoteBlob, quoteNewPath);
+    addToIndex(plainBlob, quoteOnlyNewPath);
+    run(['commit', '-m', 'rename both']);
+    const renameCommit = run(['rev-parse', 'HEAD']);
+
+    const listed = await new DiffService(repository).getDiffFiles({
+      projectPath: repository,
+      baseBranch: 'main',
+      commitOid: renameCommit,
+    });
+
+    expect(listed.files).toHaveLength(2);
+    expect(listed.files.find((file) => file.path === quoteNewPath)).toMatchObject({ status: 'R', oldPath: quoteOldPath });
+    expect(listed.files.find((file) => file.path === quoteOnlyNewPath)).toMatchObject({ status: 'R', oldPath: plainOldPath });
   });
 });

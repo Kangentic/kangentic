@@ -7,7 +7,7 @@ import { gitBinaryOnPath } from './git-detector';
 import { UserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
 import { isKangenticWorktree } from './kangentic-worktree-path';
 import { remoteGitRunnerFor, type RemoteGitRunner } from './remote-git';
-import { unquoteGitPath } from './git-quoted-path';
+import { unquoteGitStatPath } from './git-quoted-path';
 
 /**
  * `gitAt(directory)`: the git client for the task lifecycle's git calls, with
@@ -267,7 +267,7 @@ export function parseDiffStatSummary(output: string): GitDiffSummary {
     if (textMatch) {
       const alterations = textMatch[3] ?? '';
       summary.files.push({
-        file: unquoteGitPath(textMatch[1].trim()),
+        file: unquoteGitStatPath(textMatch[1].trim()),
         changes: asNumber(textMatch[2]),
         insertions: alterations.replace(/[^+]/g, '').length,
         deletions: alterations.replace(/[^-]/g, '').length,
@@ -278,7 +278,7 @@ export function parseDiffStatSummary(output: string): GitDiffSummary {
     const binaryMatch = STAT_BINARY_LINE.exec(line);
     if (binaryMatch) {
       summary.files.push({
-        file: unquoteGitPath(binaryMatch[1].trim()),
+        file: unquoteGitStatPath(binaryMatch[1].trim()),
         before: asNumber(binaryMatch[2]),
         after: asNumber(binaryMatch[3]),
         binary: true,

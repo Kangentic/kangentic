@@ -22,6 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { simpleGit } from 'simple-git';
 import { gitAt, GitDirectoryMissingError, GIT_OUTPUT_MAX_BUFFER, parseDiffStatSummary, parseStatusSummary } from '../../src/main/git/git-client';
 import { setOffMainExecutor, type OffMainExecutor } from '../../src/main/utility-process/off-main-exec';
+import { gitQuotedPath } from './helpers/git-quoted-path';
 
 let workspace: string;
 
@@ -219,19 +220,6 @@ describe('gitAt parity with simple-git on a real repository', () => {
   });
 });
 
-/** The C quoting git uses when `core.quotePath` is on: high bytes as three octal digits. */
-function gitQuotedPath(filePath: string): string {
-  const bytes = Buffer.from(filePath, 'utf8');
-  let encoded = '';
-  for (let index = 0; index < bytes.length; index += 1) {
-    const byte = bytes[index];
-    if (byte === 0x5c || byte === 0x22) encoded += `\\${String.fromCharCode(byte)}`;
-    else if (byte >= 0x20 && byte < 0x7f) encoded += String.fromCharCode(byte);
-    else encoded += `\\${byte.toString(8).padStart(3, '0')}`;
-  }
-  return `"${encoded}"`;
-}
-
 describe('the parsers on fixed output', () => {
   it('reads a stat graph and the totals line the way simple-git does', () => {
     const summary = parseDiffStatSummary([
@@ -260,6 +248,22 @@ describe('the parsers on fixed output', () => {
 
     expect(summary.files).toEqual([
       { file: directoryPath, changes: 4, insertions: 1, deletions: 1, binary: false },
+    ]);
+  });
+
+  it('decodes a binary stat line whose name git quoted', () => {
+    const summary = parseDiffStatSummary(' "assets/\\344\\270\\255.png" | Bin 10 -> 12 bytes\n');
+
+    expect(summary.files).toEqual([
+      { file: 'assets/中.png', before: 10, after: 12, binary: true },
+    ]);
+  });
+
+  it('decodes each side of a stat rename whose names git quoted, keeping the old => new shape', () => {
+    const summary = parseDiffStatSummary(' "docs/a\\"b.txt" => "docs/c\\td.txt" | 0\n');
+
+    expect(summary.files).toEqual([
+      { file: 'docs/a"b.txt => docs/c\td.txt', changes: 0, insertions: 0, deletions: 0, binary: false },
     ]);
   });
 

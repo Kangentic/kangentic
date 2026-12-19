@@ -8,10 +8,16 @@
  *
  * `git -c core.quotepath=false` stops the octal form for non-ASCII bytes.
  * A quote, a backslash or a control character is still quoted, so a path that
- * arrives in quotes is decoded here before it is stored or opened. Call this
- * once: a real name that itself starts and ends with a quote is what one pass
- * returns, and a second pass would strip those quotes.
+ * arrives in quotes is decoded here before it is stored or opened.
  */
+
+/** One whole C-quoted path: a quote, then escapes or any other character, then a quote. */
+const WHOLE_QUOTED_PATH = /^"(?:[^"\\]|\\.)*"$/;
+/**
+ * A `--stat` rename whose names git quoted: `"old" => "new"`, or one side
+ * quoted. Git drops the `{old => new}` form when either name needs quoting.
+ */
+const QUOTED_STAT_RENAME = /^("(?:[^"\\]|\\.)*"|.+?) => ("(?:[^"\\]|\\.)*"|.+)$/;
 
 const SIMPLE_ESCAPE_BYTES: Record<string, number> = {
   a: 0x07,
@@ -25,6 +31,12 @@ const SIMPLE_ESCAPE_BYTES: Record<string, number> = {
   '"': 0x22,
 };
 
+/**
+ * The path git meant by one quoted path field, decoded as UTF-8. Text that does
+ * not start and end with a quote comes back unchanged. Call it once per field:
+ * a real name that itself starts and ends with a quote is what one pass
+ * returns, and a second pass would strip those quotes.
+ */
 export function unquoteGitPath(quotedPath: string): string {
   if (quotedPath.length < 2 || !quotedPath.startsWith('"') || !quotedPath.endsWith('"')) {
     return quotedPath;
@@ -58,6 +70,21 @@ export function unquoteGitPath(quotedPath: string): string {
     index += 1;
   }
   return Buffer.from(bytes).toString('utf8');
+}
+
+/**
+ * The name of one `git diff --stat` line, decoded. A rename whose names git
+ * quoted reads `"docs/a\"b.txt" => "docs/c\td.txt"`, which starts and ends
+ * with a quote but is two fields, so each side is decoded on its own and the
+ * result keeps the `old => new` shape the rename lookup reads.
+ */
+export function unquoteGitStatPath(statPath: string): string {
+  if (WHOLE_QUOTED_PATH.test(statPath)) return unquoteGitPath(statPath);
+  const rename = QUOTED_STAT_RENAME.exec(statPath);
+  if (rename && (rename[1].startsWith('"') || rename[2].startsWith('"'))) {
+    return `${unquoteGitPath(rename[1])} => ${unquoteGitPath(rename[2])}`;
+  }
+  return statPath;
 }
 
 function appendCharacter(bytes: number[], character: string): void {
