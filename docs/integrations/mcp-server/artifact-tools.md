@@ -512,8 +512,9 @@ that scrolls the nearest box that scrolls unless a listener took it, both dispat
 the board's own frame (`motion-steps.ts`). Each `picture` step waits for one drawn frame, finds the
 selector again and writes one PNG through the captures folder. The answer lists every label with
 its file, and shows one strip of all the pictures side by side, built from frames scaled to fit
-2000px (`motionStrip`), so six moments cost the agent one image. A step that cannot run is refused
-by its number before anything is drawn, and a selector that finds nothing names its step.
+2000px (`motionStrip`), so six moments cost the agent one image. A step of the wrong shape is
+refused by its number before anything is drawn. A selector that is not CSS or finds nothing, or a
+board gone after an earlier click, stops the run at that step and names it.
 
 The limits keep one call to a few seconds of the queue a card's picture waits in: 24 steps, a wait
 of up to 3000 ms, 8000 ms of waits in all, and 6 pictures. A picture's label is up to 60
