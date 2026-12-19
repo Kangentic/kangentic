@@ -42,6 +42,7 @@
     "test:demo": "playwright test --project=demo",
     "demo:measure": "node demo/measure.mjs",
     "demo:serve": "node demo/measure.mjs --serve",
+    "demo:serve:fresh": "npm run build:demo && node demo/measure.mjs --serve",
     "demo:posters": "node demo/posters.mjs",
     "demo:poster-gate": "node demo/poster-gate.mjs",
     "cursor:rules": "node scripts/cursor-rules.js",

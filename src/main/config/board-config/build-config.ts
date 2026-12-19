@@ -40,7 +40,7 @@ import { understoodRowKeys } from './apply-automations';
  *
  * `existingTeamConfig` lets the caller pass in the currently-on-disk
  * kangentic.json so fields that are NOT stored in the DB (shortcuts,
- * defaultBaseBranch, stopScript) are preserved across writes. Passing `null`
+ * defaultBaseBranch, stopScript, serve) are preserved across writes. Passing `null`
  * drops them.
  *
  * Excludes ghost lanes (they represent columns with orphaned tasks
@@ -239,7 +239,7 @@ export function assembleBoardConfig(
   const boardConfig: BoardConfig = {
     // The oldest format that holds these columns and prompts, so a board that
     // uses no newer key stays readable by a teammate's older build (#872).
-    version: fileFormatVersionFor(columns, existingTeamConfig?.prompts),
+    version: fileFormatVersionFor(columns, existingTeamConfig?.prompts, existingTeamConfig?.serve),
     columns,
   };
 
@@ -273,6 +273,9 @@ export function assembleBoardConfig(
   }
   if (existingTeamConfig?.stopScript) {
     boardConfig.stopScript = existingTeamConfig.stopScript;
+  }
+  if (existingTeamConfig?.serve !== undefined && existingTeamConfig.serve !== null) {
+    boardConfig.serve = existingTeamConfig.serve;
   }
 
   boardConfig._modifiedBy = fingerprint;

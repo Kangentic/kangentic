@@ -59,6 +59,20 @@ export const CANVAS_SHEET = `/*
  *   kng-well     the lightly tinted note under a heading.
  *   kng-drawing  the drawing itself, at the real width of the surface it shows.
  *
+ * Close-ups, for a change too small to see at fit size: one row at the top of the board, above
+ * kng-row, with the changed part cut from each drawing at 2x, in column order:
+ *   <div class="kng-closeups">
+ *     <figure class="kng-closeup">
+ *       <figcaption class="kng-heading">A1</figcaption>
+ *       <div class="kng-closeup-cut">...the changed part, drawn at 1x...</div>
+ *       <p class="kng-closeup-state">Hover</p>
+ *     </figure>
+ *   </div>
+ *   kng-closeups       the close-up row: one figure per column, side by side, aligned at the top.
+ *   kng-closeup        one column's close-up: its code, the cut, then one line per state.
+ *   kng-closeup-cut    the cut, scaled to 2x. Draw it at 1x; the class doubles it.
+ *   kng-closeup-state  the state the cut shows (Hover, Selected, Error), in the muted color.
+ *
  * Wireframe parts, for a board drawn as a wireframe (put kng-wf on its kng-row):
  *   kng-wf         gray, plain text, no app colors, icons or fonts.
  *   kng-wf-box     a gray box: a panel, a card, a region.
@@ -165,6 +179,32 @@ export const CANVAS_SHEET = `/*
 
 .kng-drawing {
   min-width: 0;
+}
+
+.kng-closeups {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  margin: 0 0 24px;
+  padding: 0 0 24px;
+  border-bottom: 1px solid var(--kng-rule);
+}
+
+.kng-closeup {
+  display: grid;
+  row-gap: 8px;
+  margin: 0;
+}
+
+.kng-closeup-cut {
+  width: max-content;
+  zoom: 2;
+}
+
+.kng-closeup-state {
+  margin: 0;
+  color: var(--kng-muted);
+  font: 400 13px/1.4 var(--kng-font);
 }
 
 .kng-wf {

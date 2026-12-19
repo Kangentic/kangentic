@@ -208,4 +208,14 @@ describe('flatBoard', () => {
     expect(flat.html).not.toContain('kng');
     expect(flat.bodyBackground).toBe(`url("./${nameOf('background')}") no-repeat`);
   });
+
+  // A picture holds a loop at its start (#1495), and a Publish must not: its board is the one that moves.
+  it('keeps a loop a sheet draws, its keyframes and the rule that plays them', async () => {
+    const loop = '@keyframes spin{to{transform:rotate(360deg)}} .spinner{animation:spin 1s linear infinite}';
+    const { board } = await flatten({ ...sheet(loop), html: '<div class="spinner"></div>' });
+    expect(board).not.toBeNull();
+    expect(board?.css).toContain('@keyframes spin{to{transform:rotate(360deg)}}');
+    expect(board?.css).toContain('.spinner{animation:spin 1s linear infinite}');
+    expect(board?.html).toBe('<div class="spinner"></div>');
+  });
 });

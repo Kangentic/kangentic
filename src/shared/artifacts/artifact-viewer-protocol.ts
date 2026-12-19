@@ -40,6 +40,12 @@ export interface ViewerLabels {
   copy: string;
   /** The chip beside a board's title when the board is drawn as a wireframe (#1488). */
   wireframe: string;
+  /** The chip beside a board's title while its decision has no pick (#1495). */
+  open: string;
+  /** The chip beside a board's title once one of its options is picked (#1495). */
+  resolved: string;
+  /** Play's tip, which says what Play does: the board takes clicks and keys. */
+  playTip: string;
 }
 
 /** Room the view's own floating controls take, so a board opens and stops clear of them. */

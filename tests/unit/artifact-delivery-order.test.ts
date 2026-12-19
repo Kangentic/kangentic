@@ -573,6 +573,29 @@ describe('artifact delivery order', () => {
     expect(steps).toEqual(['keep bluer', 'paste', 'keep lost', 'paste', 'drop lost']);
   });
 
+  // #1495: the task's agent relays the owner's words. They are kept as the task's agent's, and never
+  // pasted as the owner's own typing.
+  it('keeps a relay\'s notes as the task\'s agent\'s, pastes them as no one\'s typing, and takes back only its own copy', async () => {
+    const steps: string[] = [];
+    const origins: Array<string | undefined> = [];
+    const { context } = rig(() => Promise.resolve());
+    Object.assign(context.terminalSubmit, {
+      submitContent: async (_sessionId: string, payload: string, submitOptions: { origin?: string }) => {
+        origins.push(submitOptions.origin);
+        if (payload.includes('lost')) throw new Error('the terminal closed');
+      },
+    });
+    const scope = scopeFor('task-1', () => Promise.resolve('session-1'));
+    scope.store.addPendingPrompt = async (_taskId, _artifactId, kept, from) => { steps.push(`keep ${kept.join()} from ${from}`); };
+    scope.store.dropPendingPrompt = async (_taskId, _artifactId, dropped, from) => { steps.push(`drop ${dropped.join()} from ${from}`); };
+
+    await sendArtifactMessage(context, scope, notes('bluer'));
+    await sendArtifactMessage(context, scope, notes('Option 2'), { from: 'task_agent' });
+    await expect(sendArtifactMessage(context, scope, notes('lost'), { from: 'task_agent' })).rejects.toThrow();
+    expect(steps).toEqual(['keep bluer from owner', 'keep Option 2 from task_agent', 'keep lost from task_agent', 'drop lost from task_agent']);
+    expect(origins).toEqual(['person', undefined, undefined]);
+  });
+
   it('fixes the version the notes are on before they are pasted, so a fast answer never overwrites it', async () => {
     const turn = { sessionId: 'session-1', turnStartedAt: 1000 };
     noteBuildSave('project-1', 'task-1', 'artifact-1', turn, 1);
@@ -802,8 +825,8 @@ describe('a project with a design kit', () => {
   beforeEach(async () => {
     projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'artifact-delivery-kit-'));
     await writeDesignKit(localArtifactFs(projectRoot, DESIGN_KIT_FOLDER), {
-      url: 'http://localhost:5173/board', kit: { styles: '.a{}', page: '<main></main>', fragments: [], assets: new Map() }, picks: [],
-    });
+      url: 'http://localhost:5173/board', kit: { sheets: ['.a{}'], page: '<main></main>', fragments: [], assets: new Map() }, picks: [],
+    }, { key: 'origin-localhost-5173', build: null });
   });
 
   afterEach(() => { fs.rmSync(projectRoot, { recursive: true, force: true }); });

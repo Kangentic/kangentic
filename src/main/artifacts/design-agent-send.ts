@@ -20,8 +20,13 @@ import { guideDelivery } from './design-guide-delivery';
 import { DESIGN_SEND_REFUSALS } from './design-roles';
 import { closeTaskBuilds } from './local/artifact-builds';
 import { deliveryInFlight, guideConversationOf, inDeliveryOrder } from './local/artifact-delivery';
-import { buildBriefMessage } from './local/artifact-messages';
+import { buildBriefMessage, type WireframeBoard } from './local/artifact-messages';
 import { designKitLineFor } from './local/design-kit';
+import { designServeLineFor, joinDesignLines } from '../design-serve/design-serve';
+import { newestCanvasBoards, wireframeBoardsOf } from './local/canvas-manifest-file';
+import { artifactPlaceFor, artifactStoreFor } from './local/local-artifact-service';
+import { agentPathsForProject } from '../remote/host-paths';
+import type { Project } from '../../shared/types';
 
 /** One message, ready to paste into a Design agent's session. */
 export interface DesignAgentDelivery {
@@ -68,6 +73,21 @@ function sendRefusal(context: IpcContext, projectId: string, taskId: string): st
   return null;
 }
 
+/**
+ * The wireframe boards of the task's newest canvas (#1488), so a brief that picks an option on one
+ * carries the line that draws the pick real, as a note from the Artifacts view does.
+ */
+async function newestWireframeBoards(project: Project | undefined, taskId: string): Promise<WireframeBoard[]> {
+  if (!project) return [];
+  try {
+    const store = artifactStoreFor(artifactPlaceFor(project.path, agentPathsForProject(project)));
+    return wireframeBoardsOf(await newestCanvasBoards(store, taskId));
+  } catch {
+    // report-ok: the line only reminds the Design agent of the guide's wireframe rule. Without it the brief still sends, and the guide says the same
+    return [];
+  }
+}
+
 export function designAgentGateway(context: IpcContext): DesignAgentGateway {
   return {
     isSet: (projectId) => designAgentIsSet(context, projectId),
@@ -80,8 +100,16 @@ export function designAgentGateway(context: IpcContext): DesignAgentGateway {
       if (!sessionId) throw new RefusalError(DESIGN_SEND_REFUSALS.noneSet);
       const guide = designGuideText(context.configManager.load().artifacts?.designGuide);
       const guideNow = guideDelivery(target.projectId, sessionId, guide, guideConversationOf(context, sessionId));
-      const designKit = await designKitLineFor(context.projectRepo.getById(target.projectId)?.path);
-      const text = buildBriefMessage(target.message, { brief: designAgentBrief(sessionId), guide: guideNow.guide, designKit });
+      const project = context.projectRepo.getById(target.projectId);
+      // Both read the project's files, on its host for a remote one, so they go together.
+      const [kitLine, serveLine, wireframeBoards] = await Promise.all([
+        designKitLineFor(project?.path),
+        designServeLineFor(project?.path, target.taskId),
+        newestWireframeBoards(project, target.taskId),
+      ]);
+      // Where the page to capture is served (#1495), beside what the kit already holds.
+      const designKit = joinDesignLines(kitLine, serveLine);
+      const text = buildBriefMessage(target.message, { brief: designAgentBrief(sessionId), guide: guideNow.guide, designKit, wireframeBoards });
       // Before the paste, whose confirmation can come after the agent's answering save.
       closeTaskBuilds(target.projectId, target.taskId);
       return paste({

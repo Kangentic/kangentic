@@ -163,6 +163,10 @@ msgstr "Outils de canevas"
 msgid "Choose agent"
 msgstr "Choisir un agent"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Click and type in this board"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "Click or circle it, then type or speak."
@@ -449,6 +453,11 @@ msgstr "Note {number}"
 msgid "Notes"
 msgstr "Notes"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision not yet settled"
+msgid "Open"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Open here"
@@ -602,6 +611,11 @@ msgstr "Réinitialiser le zoom à 100 %"
 msgid "Resize the agent drawer"
 msgstr "Redimensionner le panneau de l’agent"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision settled"
+msgid "Resolved"
+msgstr ""
+
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "Retry"
@@ -637,6 +651,10 @@ msgstr "Envoyer les notes à l’agent"
 #, fuzzy
 msgid "Sending"
 msgstr "Envoi en cours"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Sent by the task's agent"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy

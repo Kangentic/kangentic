@@ -997,7 +997,17 @@ export interface LocalArtifactVersion {
   pdf?: string;
   /** What the owner asked for, one entry per note. Absent when nothing was recorded. */
   prompt?: string[];
+  /**
+   * Who sent each `prompt` entry, in the same order. Absent when the owner sent every one, so a
+   * version saved before #1495 reads as the owner's.
+   */
+  promptFrom?: ArtifactNoteSender[];
+  /** The id of the column the task was in when this version was saved. Absent before #1495. */
+  savedInLane?: string;
 }
+
+/** Who sent a note on an artifact: the owner in the Artifacts view, or the task's agent relaying the owner's words. */
+export type ArtifactNoteSender = 'owner' | 'task_agent';
 
 /**
  * A local artifact (#1370), as its `artifact.json` holds it under
@@ -1021,6 +1031,8 @@ export interface LocalArtifact {
   nextVersion: number;
   /** Notes sent since the last new version, which takes them as its `prompt`. */
   pendingPrompt?: string[];
+  /** Who sent each `pendingPrompt` entry, in the same order. Absent when the owner sent every one. */
+  pendingPromptFrom?: ArtifactNoteSender[];
   /** Where the Design agent last published it, and which version that was. Absent until a publish. */
   published?: LocalArtifactPublished;
   createdAt: string;
@@ -10733,7 +10745,24 @@ export interface BoardConfig {
    * representation, so `buildBoardConfigFromDb` must carry it across.
    */
   stopScript?: string;
+  /**
+   * How to serve the app from a task's worktree, for its Design agent to capture
+   * (`src/main/design-serve/`). Kangentic runs `command` in the worktree when the
+   * task's Design agent starts, with `{{port}}` in `command` and `url` filled with a
+   * port it reserved, waits for the port to listen, and opens the task's Browser
+   * pane on `url`. Team-shared, and `kangentic.local.json` replaces it whole. No DB
+   * representation, so `buildBoardConfigFromDb` carries it across. Format 6.
+   */
+  serve?: BoardServeConfig;
   _modifiedBy?: string;
+}
+
+/** A project's serve command (`BoardConfig.serve`). Both are required and non-empty. */
+export interface BoardServeConfig {
+  /** A shell command run in the task's worktree; `{{port}}` is the reserved port. */
+  command: string;
+  /** The page the Browser pane opens once the port listens; `{{port}}` is the same port. */
+  url: string;
 }
 
 /**

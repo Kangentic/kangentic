@@ -20,6 +20,23 @@ export const END_ENTRANCES_SCRIPT = `(() => {
   dispatchEvent(new Event('resize'));
 })()`;
 
+/**
+ * Run in a pictured board's own frame, after `END_ENTRANCES_SCRIPT`: every animation that loops for
+ * good is held at its start, so a picture of a board with a spinner or a pulse comes out the same
+ * each time it is taken, not wherever the loop happened to be (#1495). Only for a picture: a Publish
+ * keeps its loops playing. CSS and Web Animations loops are held through `getAnimations()`, and
+ * each outermost SVG's SMIL clock is paused at 0. Motion a script draws each frame, a GIF and a
+ * video go on as they were: no script can hold those from outside.
+ */
+export const HOLD_LOOPS_SCRIPT = `(() => {
+  for (const animation of document.getAnimations()) {
+    if (animation.playState === 'running' && animation.timeline === document.timeline && animation.effect?.getComputedTiming().endTime === Infinity) try { animation.pause(); animation.currentTime = 0; } catch {}
+  }
+  for (const svg of document.querySelectorAll('svg')) {
+    if (svg.ownerSVGElement === null && svg.querySelector('animate, animateTransform, animateMotion, set')) try { svg.pauseAnimations(); svg.setCurrentTime(0); } catch {}
+  }
+})()`;
+
 /** The frame loaded from `address`, or undefined when the page has none. */
 export function frameAt(guest: WebContents, address: unknown): WebFrameMain | undefined {
   return guest.mainFrame.framesInSubtree.find((candidate) => candidate !== guest.mainFrame && candidate.url === address);

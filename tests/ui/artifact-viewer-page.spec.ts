@@ -29,6 +29,7 @@ import { MOUSE_BACK_BUTTON, type ViewerEvent, type ViewerShowResult, type Viewer
 import { MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-viewer/view-math';
 import { boardHeightReporter } from '../../src/artifact-viewer/board-height-reporter';
 import { convertFile } from '../../src/main/artifacts/local/file-originals';
+import { HOLD_LOOPS_SCRIPT } from '../../src/main/artifacts/local/board-frames';
 import { PAGE_HEIGHT, PAGE_WIDTH, pictureSize } from '../../src/main/artifacts/local/picture-size';
 
 const { buildArtifactViewer } = require('../../scripts/build-artifact-viewer.js') as {
@@ -52,6 +53,50 @@ const ONE_BOARD_MANIFEST = JSON.stringify({
   boards: [{ file: 'board-one.html', title: 'Only board', width: BOARD_WIDTH }],
 });
 const BOARD_HTML = '<!doctype html><html><body><p>A board</p></body></html>';
+
+/** Two frames, red then blue, 1 pixel, looping. */
+const ANIMATED_GIF = 'R0lGODlhAQABAIAAAP8AAAAA/yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAQABAAACAkQBACH5BAAKAAAALAAAAAABAAEAAAICTAEAOw==';
+/** Two seconds of a 16 by 16 VP8 clip, made with ffmpeg's color source (746 bytes). */
+const WEBM_CLIP = 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAK6EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEyTbuMU6uEHFO7a1OsggKk7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjMuMS4xMDBXQYxMYXZmNjMuMS4xMDBEiYhAn0AAAAAAABZUrmvXrgEAAAAAAABO14EBc8WIk5bzyPN8ocCcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QO5rKA4JCwgRC6gRCagQJVsIRVuYEBVe6BAOwBAAAAAAAAAgAAElTDZ/pzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYzLjEuMTAwc3PVY8CLY8WIk5bzyPN8ocBnyKBFo4dFTkNPREVSRIeTTGF2YzYzLjEuMTAwIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDIuMDAwMDAwMDAwAB9DtnVA7eeBAKPFgQAAgFADAJ0BKhAAEAAARwiFhYiFhIgCAgJ1qgP4A/oCDUx6KKFXgP7//qQCiQN9Zv/8WDU1KW/45t/5+YoyDbj/8VEAo5WBAPoAsQEAARAQABgAGFgv9AAIAACjloEB9ADRAQABEBAAGAAYWC/0ARjwAACjlYEC7gCxAQABEBAAGAAYWC/0AAgAAKOVgQPoALEBAAEQEAAYABhYGC/oDAAAo5WBBOIAsQEAARAQABgAGFgYL+gMAACjloEF3ADRAQABEBAAGAAYWC/0ARjwAACjlYEG1gCxAQABEBAUYABhYL/QACAAABxTu2uRu4+zgQC3iveBAfGCAbHwgQM=';
+
+/**
+ * A board that moves in every way a page can: CSS keyframes in a style attribute and in a sheet,
+ * looping and once, a transition a class starts and one a hover starts, the Web Animations API,
+ * requestAnimationFrame, setInterval, SVG SMIL, an animated GIF and a muted autoplay video. Its
+ * lowest element is a spinner, whose turning box reaches lower at some angles than at others.
+ */
+const MOTION_BOARD = `<head><style>
+  body { margin: 0; }
+  @keyframes slide { from { transform: translateX(0); } to { transform: translateX(200px); } }
+  @keyframes drift { from { transform: translateX(0); } to { transform: translateX(6000px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .box { width: 20px; height: 20px; margin-bottom: 4px; background: #888; }
+  #sheet-loop { animation: slide 1s linear infinite alternate; }
+  #one-shot { animation: drift 600s linear forwards; }
+  #lift { transition: transform 30s linear; }
+  #lift.lifted { transform: translateX(3000px); }
+  #hover { width: 160px; height: 60px; transition: opacity 30s linear; }
+  #hover:hover { opacity: 0; }
+  #spinner { position: absolute; left: 20px; top: 320px; width: 60px; height: 60px; animation: spin 1s linear infinite; }
+</style></head><body>
+<div class="box" id="inline-loop" style="animation: slide 1s linear infinite alternate"></div>
+<div class="box" id="sheet-loop"></div>
+<div class="box" id="one-shot"></div>
+<div class="box" id="lift"></div>
+<div class="box" id="hover"></div>
+<div class="box" id="scripted"></div>
+<svg width="200" height="20"><rect id="smil" x="0" y="0" width="10" height="10"><animate attributeName="x" from="0" to="190" dur="2s" repeatCount="indefinite"/></rect></svg>
+<img id="gif" width="20" height="20" alt="" src="data:image/gif;base64,${ANIMATED_GIF}">
+<video id="video" width="16" height="16" muted autoplay loop playsinline src="data:video/webm;base64,${WEBM_CLIP}"></video>
+<div class="box" id="spinner"></div>
+<script>
+  window.rafTicks = 0;
+  const tick = () => { window.rafTicks += 1; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  window.intervalTicks = 0;
+  setInterval(() => { window.intervalTicks += 1; }, 50);
+  document.getElementById('scripted').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(200px)' }], { duration: 1000, iterations: Infinity, direction: 'alternate' });
+</script>`;
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -218,6 +263,165 @@ test.describe('Canvas viewer page', () => {
     await gotoViewer(page, `?a=${TOKEN}`);
     expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
     await expect(page.locator('section.board .board-header .board-fidelity')).toHaveText('Wireframe');
+  });
+
+  // What a user loses if this goes: a board that stands still in the view when its drawing moves (a
+  // spinner, a pulse, a video), Play read as the switch that starts it, a board whose height jumps
+  // with every turn of a loop, a card picture that differs each time it is drawn, or a canvas that
+  // does not say which decisions are still open.
+  test('a board moves in every way a page can, before Play and after it, and says whether its decision is open (#1495)', async ({ page }) => {
+    test.setTimeout(60_000);
+    const manifest = JSON.stringify({
+      boards: [
+        { file: 'motion.html', title: 'Motion', width: BOARD_WIDTH },
+        { file: 'settled.html', title: 'Settled', width: BOARD_WIDTH, options: [{ label: 'Compact' }, { label: 'Roomy', recommended: true, picked: true }] },
+        { file: 'unsettled.html', title: 'Unsettled', width: BOARD_WIDTH, options: [{ label: 'Compact' }, { label: 'Roomy', recommended: true }] },
+      ],
+    });
+    await serveViewer(page, (_version, route) => route.fulfill({ status: 200, contentType: 'application/json', body: manifest }));
+    await page.route((url) => isArtifactHost(url) && url.pathname.startsWith(`/a/${TOKEN}/v1/`) && url.pathname.endsWith('.html'), (route) => {
+      const name = path.basename(new URL(route.request().url()).pathname);
+      const body = name === 'motion.html' ? MOTION_BOARD : '<body style="margin:0"><p>A board</p>';
+      return route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: `<!doctype html><html>${body}${boardHeightReporter('*')}</body></html>` });
+    });
+    await gotoViewer(page, `?a=${TOKEN}`);
+    // Every height the motion board says, from its first.
+    await page.evaluate(() => {
+      const heights: number[] = [];
+      Object.assign(window, { motionHeights: heights });
+      addEventListener('message', (event) => {
+        const height = (event.data as { kngBoardHeight?: unknown } | null)?.kngBoardHeight;
+        const motionFrame = document.querySelector<HTMLIFrameElement>('section.board iframe[title="Motion"]');
+        if (typeof height === 'number' && event.source === motionFrame?.contentWindow) heights.push(height);
+      });
+    });
+    expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+    await expect(page.locator('html')).toHaveAttribute('data-viewer-state', 'laid-out', { timeout: 15_000 });
+    const boards = page.locator('section.board');
+    const motion = page.frames().find((frame) => frame.url().endsWith('/motion.html'));
+    if (!motion) throw new Error('no motion board');
+    const play = boards.nth(0).locator('.board-action:not(.board-copy)');
+
+    await test.step('a decision with a pick reads Resolved, one without reads Open, and a board with no options reads neither', async () => {
+      await expect(boards.nth(0).locator('.board-status')).toHaveCount(0);
+      await expect(boards.nth(1).locator('.board-header .board-status')).toHaveText('Resolved');
+      await expect(boards.nth(1).locator('.board-status')).toHaveAttribute('data-state', 'resolved');
+      // Told apart by a mark as well as a color: a check, or a hollow dot.
+      await expect(boards.nth(1).locator('.board-status svg')).toHaveCount(1);
+      await expect(boards.nth(2).locator('.board-header .board-status')).toHaveText('Open');
+      await expect(boards.nth(2).locator('.board-status')).toHaveAttribute('data-state', 'open');
+      await expect(boards.nth(2).locator('.board-status svg')).toHaveCount(0);
+    });
+
+    await test.step('Play reached by the keyboard shows its tip, and Escape closes it', async () => {
+      await boards.nth(0).locator('.board-copy').focus();
+      await page.keyboard.press('Tab');
+      await expect(play).toBeFocused();
+      const tip = page.locator('.viewer-tip');
+      await expect(tip).toHaveText('Click and type in this board');
+      await expect(tip).toBeInViewport({ ratio: 1 });
+      await expect(play).toHaveAccessibleDescription('Click and type in this board');
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+    });
+
+    // Every kind is read twice from the board's own frame: a loop that runs moves between two reads.
+    const read = () => motion.evaluate(() => {
+      const transformOf = (id: string) => getComputedStyle(document.getElementById(id) as HTMLElement).transform;
+      const video = document.getElementById('video') as HTMLVideoElement;
+      const smil = document.getElementById('smil') as unknown as SVGRectElement;
+      const counters = window as unknown as { rafTicks: number; intervalTicks: number };
+      return {
+        inlineLoop: transformOf('inline-loop'),
+        sheetLoop: transformOf('sheet-loop'),
+        oneShot: transformOf('one-shot'),
+        transition: transformOf('lift'),
+        hover: getComputedStyle(document.getElementById('hover') as HTMLElement).opacity,
+        script: transformOf('scripted'),
+        smil: smil.x.animVal.value,
+        raf: counters.rafTicks,
+        interval: counters.intervalTicks,
+        video: video.currentTime,
+      };
+    });
+    type Kind = keyof Awaited<ReturnType<typeof read>>;
+    const KIND_NAMES: Partial<Record<Kind, string>> = {
+      inlineLoop: 'CSS keyframes in a style attribute, looping',
+      sheetLoop: 'CSS keyframes in a style sheet, looping',
+      oneShot: 'CSS keyframes in a style sheet, once',
+      script: 'the Web Animations API',
+      smil: 'SVG SMIL',
+      raf: 'requestAnimationFrame',
+      interval: 'setInterval',
+      video: 'a muted autoplay video',
+    };
+    const advances = async (kinds: Kind[]) => {
+      for (const kind of kinds) {
+        await test.step(`${KIND_NAMES[kind] ?? kind} moves`, async () => {
+          const first = (await read())[kind];
+          await expect.poll(async () => (await read())[kind], { timeout: 5000 }).not.toBe(first);
+        });
+      }
+    };
+    const moving = Object.keys(KIND_NAMES) as Kind[];
+
+    await test.step('before Play, everything the page runs moves', async () => {
+      await expect(boards.nth(0)).toHaveAttribute('data-live', 'false');
+      // A hover cannot reach a still board, which the pointer pans. A transition a class starts runs, as a hover's would.
+      await motion.evaluate(() => document.getElementById('lift')?.classList.add('lifted'));
+      await advances([...moving, 'transition']);
+      // A GIF's frames are drawn by the browser, and no script can read which one shows, so only that it decoded is checked.
+      expect(await motion.evaluate(async () => {
+        const gif = document.getElementById('gif') as HTMLImageElement;
+        await gif.decode();
+        return gif.naturalWidth;
+      })).toBe(1);
+    });
+
+    await test.step('a loop that turns the board\'s lowest element does not change the board\'s height', async () => {
+      const motionFrame = boards.nth(0).locator('iframe');
+      const height = await motionFrame.evaluate((frame) => frame.style.height);
+      const said = await page.evaluate(() => (window as unknown as { motionHeights: number[] }).motionHeights.length);      const spinnerTime = () => motion.evaluate(() => {
+        const spin = document.getAnimations().find((animation) => ((animation.effect as KeyframeEffect | null)?.target as Element | null)?.id === 'spinner');
+        return Number(spin?.currentTime ?? 0);
+      });
+      // Three turns of the spinner.
+      const start = await spinnerTime();
+      await expect.poll(spinnerTime, { timeout: 10_000 }).toBeGreaterThan(start + 3000);
+      expect(await page.evaluate(() => (window as unknown as { motionHeights: number[] }).motionHeights.length)).toBe(said);
+      expect(await motionFrame.evaluate((frame) => frame.style.height)).toBe(height);
+    });
+
+    await test.step('after Play, everything still moves, and a hover reaches the board', async () => {
+      await play.click();
+      await expect(boards.nth(0)).toHaveAttribute('data-live', 'true');
+      // Live, Play shows how to leave, so it has no tip.
+      await expect(play).not.toHaveAttribute('aria-description', /./);
+      await page.frameLocator('section.board iframe[title="Motion"]').locator('#hover').hover();
+      await advances([...moving, 'hover']);
+    });
+
+    await test.step('a picture holds every loop at its start and leaves a one-shot to run', async () => {
+      const held = await motion.evaluate((script) => {
+        new Function(script)();
+        return document.getAnimations().map((animation) => ({
+          id: ((animation.effect as KeyframeEffect | null)?.target as Element | null)?.id ?? '',
+          loops: animation.effect?.getComputedTiming().endTime === Infinity,
+          playState: animation.playState,
+          currentTime: Number(animation.currentTime),
+        }));
+      }, HOLD_LOOPS_SCRIPT);
+      const loops = held.filter((animation) => animation.loops);
+      expect(loops.map((animation) => animation.id).sort()).toEqual(['inline-loop', 'scripted', 'sheet-loop', 'spinner']);
+      for (const loop of loops) expect(loop, loop.id).toMatchObject({ playState: 'paused', currentTime: 0 });
+      expect(held.find((animation) => animation.id === 'one-shot')).toMatchObject({ playState: 'running' });
+      expect(await motion.evaluate(() => getComputedStyle(document.getElementById('spinner') as HTMLElement).transform)).toBe('matrix(1, 0, 0, 1, 0, 0)');
+      // SMIL runs on its SVG's own clock, which getAnimations() never lists.
+      expect(await motion.evaluate(() => {
+        const svg = document.querySelector('svg') as SVGSVGElement;
+        return { paused: svg.animationsPaused(), time: svg.getCurrentTime() };
+      })).toEqual({ paused: true, time: 0 });
+    });
   });
 
   test('a PDF fills the room the floating controls leave, so they never cover its toolbar', async ({ page }) => {

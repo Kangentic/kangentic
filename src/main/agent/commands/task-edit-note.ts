@@ -61,7 +61,7 @@ const MIN_QUOTE_CHARS = 80;
 const CUT_MARK = '[cut]';
 /** The blank line that joins the note's parts. */
 const PART_SEPARATOR = '\n\n';
-type QuoteTag = 'edited_to' | 'appended';
+type QuoteTag = 'edited_to' | 'appended' | 'owner_note';
 
 function block(tag: QuoteTag, text: string): string {
   return `<${tag}>\n${text}\n</${tag}>`;
@@ -78,7 +78,36 @@ function blockOverhead(tag: QuoteTag): number {
  * the note's own words.
  */
 function defuseQuoteTags(text: string): string {
-  return text.replace(/<(\/?)(edited_to|appended)\b/gi, '&lt;$1$2');
+  return text.replace(/<(\/?)(edited_to|appended|owner_note)\b/gi, '&lt;$1$2');
+}
+
+export interface DesignSaveNoteInput {
+  version: number;
+  artifactName: string;
+  /** The column the task is in now. */
+  column: string;
+  /** The owner's notes the new version took, in order. Empty when it took none. */
+  ownerNotes: readonly string[];
+}
+
+/**
+ * The note a task's agent gets when its Design agent saves a new version after the task left the
+ * column it drew in (#1495), as a sign-off moves it on: the agent already planned from the design
+ * it read, so a late change reaches it. Quotes the notes behind the version while they fit under
+ * the hold cap.
+ */
+export function buildDesignSaveNote(input: DesignSaveNoteInput): string {
+  const head = `The Design agent saved v${input.version} of "${input.artifactName}" while this task is in ${input.column}.`;
+  const closing = 'Read it with kangentic_artifact_read before you go on.';
+  const notes = input.ownerNotes.map((text) => text.trim()).filter((text) => text !== '');
+  const note = notes.join('\n\n');
+  if (note === '') return [head, closing].join(PART_SEPARATOR);
+  const lead = notes.length === 1 ? 'The owner\'s note behind it:' : 'The owner\'s notes behind it:';
+  const room = MOVE_MESSAGE_MAX_CHARS - NOTE_SLACK_CHARS - head.length - closing.length - lead.length - blockOverhead('owner_note') - PART_SEPARATOR.length * 2 - 1;
+  const defused = defuseQuoteTags(note);
+  if (room < MIN_QUOTE_CHARS) return [head, closing].join(PART_SEPARATOR);
+  const shown = defused.length <= room ? defused : `${sliceKeepingPairs(defused, room - CUT_MARK.length - 1).trimEnd()}\n${CUT_MARK}`;
+  return [head, `${lead}\n${block('owner_note', shown)}`, closing].join(PART_SEPARATOR);
 }
 
 /** The sentence ahead of the quotes, or null when the edit wrote nothing. */

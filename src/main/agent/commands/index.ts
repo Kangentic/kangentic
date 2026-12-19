@@ -45,7 +45,7 @@ import {
   handleRequestProjectAccess,
   handleDeleteWorkflow,
 } from './workflow-commands';
-import { handleArtifactSave, handleArtifactOriginal, handleArtifactKit, handleArtifactList, handleArtifactRead, handleArtifactPicture, handleArtifactRename, handleArtifactDelete, handleArtifactOpen } from './artifact-commands';
+import { handleArtifactSave, handleArtifactOriginal, handleArtifactKit, handleArtifactList, handleArtifactRead, handleArtifactPicture, handleArtifactRename, handleArtifactDelete, handleArtifactOpen, handleArtifactNotes } from './artifact-commands';
 import type { CommandHandler } from './types';
 
 /**
@@ -127,4 +127,5 @@ export const commandHandlers: Record<string, CommandHandler> = {
   artifact_rename: handleArtifactRename,
   artifact_delete: handleArtifactDelete,
   artifact_open: handleArtifactOpen,
+  artifact_notes: handleArtifactNotes,
 };

@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalArtifact } from '../../src/shared/types';
-import { END_ENTRANCES_SCRIPT } from '../../src/main/artifacts/local/board-frames';
+import { END_ENTRANCES_SCRIPT, HOLD_LOOPS_SCRIPT } from '../../src/main/artifacts/local/board-frames';
 import { cropOnPage } from '../../src/main/artifacts/local/picture-size';
 
 const reports = vi.hoisted(() => ({ reportHandledError: vi.fn((..._args: unknown[]) => true) }));
@@ -86,6 +86,7 @@ const drawOn = vi.hoisted(() => async (
       url: page.boardFrameUrl,
       executeJavaScript: async (script: string) => {
         if (script === END_ENTRANCES_SCRIPT) return void page.settling.push('ended');
+        if (script === HOLD_LOOPS_SCRIPT) return void page.settling.push('held');
         if (script.includes('document.fonts.ready')) {
           page.settling.push('drawn');
           return page.drawn();
@@ -216,11 +217,13 @@ describe('artifactStill', () => {
     }
   });
 
-  // A board that slid in for longer than a picture waits was pictured on its way, and cut short.
-  it('ends a board\'s entrance animations before it asks whether the board is drawn', async () => {
+  // A board that slid in for longer than a picture waits was pictured on its way, and cut short. A
+  // board with a loop was pictured wherever the loop was, so the same board drew a different picture.
+  // What the hold does in a page is pinned in tests/ui/artifact-viewer-page.spec.ts.
+  it('ends a board\'s entrance animations and holds its loops before it asks whether the board is drawn', async () => {
     page.settling = [];
     await takePicture('800');
-    expect(page.settling).toEqual(['ended', 'drawn']);
+    expect(page.settling).toEqual(['ended', 'held', 'drawn']);
   });
 
   // The loading circle belongs to a video's controls and turns on after the video has loaded, so it was in every picture of one.

@@ -53,6 +53,12 @@ const TASK_AGENT_SEND_CALL = 'kangentic_send_session_message with agent: "task"'
 /** The call that reaches a task's own agent from outside the task, spelled once. */
 export const TASK_AGENT_SEND = `${TASK_AGENT_SEND_CALL} and that task's taskId`;
 
+/** The tool that relays the owner's words on a saved version to the task's Design agent (#1495), spelled once. */
+export const NOTES_TOOL = 'kangentic_artifact_notes';
+
+/** How a task's agent passes on what the owner said about a version, apart from a new brief. */
+const RELAY_OWNER_NOTES = `Relay the owner's pick or notes on a saved version with ${NOTES_TOOL}.`;
+
 /** A rough sketch the owner picks from is a design too: the one case a small model drew in chat. */
 const SKETCH_IS_A_DESIGN = 'A sketch, wireframe or side-by-side of options the owner will pick from is a design too, even a rough one: send it, never draw it in your reply.';
 
@@ -61,7 +67,7 @@ const DRAW_IT_YOURSELF = 'For a design or a mockup, only draw. Save the app\'s p
 /** The server instructions' line about designs, for one role. */
 export function designInstructionsLine(role: DesignRole): string {
   if (role === 'task_agent') {
-    return `DESIGNS: this task has a Design agent, and it draws every design: a mockup, a design canvas, and any change or fix to one. You never draw a design or edit a canvas yourself. Send the request with ${DESIGN_SEND}, and the owner reviews the result in the task's Artifacts view. Save an artifact yourself only to file your own work, such as a report, a PDF or a screenshot. Never edit code for a design. ${SKETCH_IS_A_DESIGN}`;
+    return `DESIGNS: this task has a Design agent, and it draws every design: a mockup, a design canvas, and any change or fix to one. You never draw a design or edit a canvas yourself. Send the request with ${DESIGN_SEND}, and the owner reviews the result in the task's Artifacts view. ${RELAY_OWNER_NOTES} Save an artifact yourself only to file your own work, such as a report, a PDF or a screenshot. Never edit code for a design. ${SKETCH_IS_A_DESIGN}`;
   }
   if (role === 'outside') {
     return `DESIGNS: each task here has a Design agent that draws its designs, and only the task's own agent briefs it. For a task's design (a mockup, a design canvas, a change or fix to one), send the request to that task's own agent with ${TASK_AGENT_SEND}, and it briefs its Design agent. You never draw a design or edit a canvas yourself. Save an artifact yourself only to file your own work, such as a report, a PDF or a screenshot. Never edit code for a design. ${SKETCH_IS_A_DESIGN}`;
@@ -76,7 +82,7 @@ export const ARTIFACT_ROUTING_LINE = `A design (a mockup, a canvas, a change to 
 export const DESIGN_SAVED_ROUTING_LINE = `You saved a design yourself. From here, send every change to it to the task's Design agent: ${DESIGN_SEND}.`;
 
 /** The last line of kangentic_artifact_read's answer to a task's agent, in place of "copy the folder and change it". */
-export const READ_ROUTING_LINE = `A saved version never changes. To change this design, send the change to the task's Design agent: ${DESIGN_SEND}.`;
+export const READ_ROUTING_LINE = `A saved version never changes. To change this design, send the change to the task's Design agent: ${DESIGN_SEND}. ${RELAY_OWNER_NOTES}`;
 
 /** The line every artifact tool's answer to a session outside the task ends on. */
 export const OUTSIDE_ARTIFACT_ROUTING_LINE = `A design (a mockup, a canvas, a change to one) is drawn by the task's Design agent, briefed by the task's own agent: ask that agent with ${TASK_AGENT_SEND}.`;
@@ -249,6 +255,39 @@ export function sendAgentParameter(role: DesignRole): string {
 export function sendTaskIdParameter(role: DesignRole): string {
   const base = 'Task ID (numeric display ID like "42" or full UUID). The message goes to that task\'s running agent, or is held for its next one.';
   return role === 'task_agent' ? `${base} With agent: "design" you may omit it to mean your own task.` : base;
+}
+
+/** kangentic_artifact_notes, as a caller that routes its designs reads it. Only a task's own agent may use it. */
+export const NOTES_DESCRIPTION = [
+  'Relay what the owner said about one saved version of a design to the task\'s Design agent: the option they picked, or their notes on it.',
+  'The words go as a note on that version, the same as one the owner sends in the Artifacts view: the Design agent gets the version\'s files and draws the next version, and the owner sees the note on it marked as sent by you.',
+  `Pass the owner's words as they wrote them. For a new design or a new brief, use ${DESIGN_SEND} instead. Only the task's own agent may relay.`,
+].join(' ');
+
+/**
+ * kangentic_artifact_notes, per role. A caller that draws its own designs (a Design agent, or any
+ * agent where none is set) reads the artifact tools as they always read, so it is told only that
+ * the tool is not its own.
+ */
+export function notesDescription(role: DesignRole | undefined): string {
+  if (role === 'task_agent') return NOTES_DESCRIPTION;
+  // #1501: a session outside the task is never pointed at a Design agent, only at the task's own agent.
+  if (role === 'outside') {
+    return `Only a task's own agent relays the owner's pick or notes on a saved design version, and a call from you is refused. To pass the owner's words on, or to have a design drawn or changed, ask the task's own agent with ${TASK_AGENT_SEND}.`;
+  }
+  return 'Only a task\'s own agent uses this, to pass the owner\'s pick or notes on a saved design version to the agent that draws it. A call from you is refused.';
+}
+
+/** The notes tool's evaluation switch. It is never named in the routing text above. */
+export const NOTES_FOR_EVALUATION_PARAMETER = 'For testing and evaluation runs only, never for real work. Lets a session outside the task relay straight to that task\'s Design agent. Each use is logged.';
+
+/** What the relaying agent is told once the owner's words are on their way. */
+export function notesRelayReply(displayId: number, version: number, artifactName: string, starting: boolean): string {
+  const agent = `Task #${displayId}'s Design agent`;
+  const when = starting
+    ? `${agent} is starting, and gets the owner's words as notes on v${version} of "${artifactName}" when it is at its input box.`
+    : `${agent} has the owner's words as notes on v${version} of "${artifactName}".`;
+  return `${when} It draws the next version, and the owner sees it in the Artifacts view. Do not wait for it, check on it, or draw anything.`;
 }
 
 /** The send's evaluation switch. It is never named in the routing text above. */

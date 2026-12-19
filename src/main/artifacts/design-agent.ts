@@ -68,6 +68,7 @@ import { releaseCommandHold } from '../pty/lifecycle/adapter-lifecycle';
 import { reportPreflightFailure } from '../pty/agent-launch-report';
 import { AGENT_READY_CEILING_MS } from '../pty/lifecycle/agent-output-tracker';
 import { OPENING_INPUT_WAIT_MS } from '../automations/turn-end/agent-message-delivery';
+import { ensureDesignServe, registerDesignServe, stopDesignServe } from '../design-serve/design-serve';
 import { worktreeSkipBeforeBase } from '../git/worktree-manager';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { sessionOutputPaths } from '../transition-engine/session-paths';
@@ -236,6 +237,8 @@ export async function designAgentSessionFor(context: IpcContext, projectId: stri
     }
     // An end for good may have begun during the reads above: its session is going, and nothing starts.
     if (stopping.has(taskId)) throw new RefusalError(ENDED_WHILE_STARTING);
+    // A task that left the column its served build started in comes back to one here (#1495).
+    void ensureDesignServe(projectId, taskId);
     return handOver(context, live.id);
   }
   if (stopping.has(taskId)) throw new RefusalError(ENDED_WHILE_STARTING);
@@ -251,6 +254,9 @@ function beginStart(context: IpcContext, projectId: string, taskId: string, star
     .then((sessionId) => {
       // From the ask to its input box: what a pre-warm would save a first brief (#1449).
       console.log(`[DESIGN-AGENT] started by ${startedBy} in ${Date.now() - beganAt} ms (task ${taskId.slice(0, 8)}, session ${sessionId.slice(0, 8)})`);
+      // The project's serve command, in the folder the agent started in, so it draws from the real page (#1495).
+      // Not awaited: the server may take minutes, and its line in each brief says where it stands.
+      if (!stopping.has(taskId)) void ensureDesignServe(projectId, taskId);
       return handOver(context, sessionId);
     })
     .catch((error: unknown) => {
@@ -387,6 +393,8 @@ function mayEndClosed(context: IpcContext, sessionId: string): boolean {
 
 /** Keep a task's Design agent conversation up to date, and end the ones nobody uses. Registered once per run. */
 export function registerDesignAgentLifecycle(context: IpcContext): void {
+  // The served build a Design agent captures from (#1495): its seams, and its session's exit and output.
+  registerDesignServe(context);
   const record = (sessionId: string): void => recordConversation(context, sessionId);
   // Its first message, and an id it reports later or moves to (a `/clear`).
   context.sessionManager.on('session-changed', record);
@@ -789,6 +797,8 @@ export async function endDesignAgentSession(context: IpcContext, sessionId: stri
   } finally {
     if (ending.get(taskId) === exited) ending.delete(taskId);
   }
+  // The served build goes with the last Design agent of its task, never with one a new start replaces.
+  if (!starting.has(taskId) && !liveDesignAgentOf(context, taskId)) await stopDesignServe(taskId);
   const project = context.projectRepo.getById(session.projectId);
   if (!project) return;
   removeSessionFolder(path.join(resolveProjectRoot(project.path), '.kangentic', 'sessions', sessionId));
@@ -809,7 +819,10 @@ export async function endDesignAgentFor(context: IpcContext, projectId: string |
 async function stopDesignAgentsOf(context: IpcContext, taskId: string): Promise<void> {
   stopping.set(taskId, (stopping.get(taskId) ?? 0) + 1);
   try {
-    if (!designedTasks.has(taskId)) return;
+    if (!designedTasks.has(taskId)) {
+      await stopDesignServe(taskId);
+      return;
+    }
     const inFlight = starting.get(taskId);
     if (inFlight) {
       startAborts.get(taskId)?.abort();
@@ -817,6 +830,8 @@ async function stopDesignAgentsOf(context: IpcContext, taskId: string): Promise<
       await inFlight.catch(() => undefined);
     }
     await Promise.all(designAgentSessionsOf(context, taskId).map((session) => endDesignAgentSession(context, session.id)));
+    // After the agents, since a start that settled during the wait may have begun one (#1495).
+    await stopDesignServe(taskId);
     if (!starting.has(taskId)) designedTasks.delete(taskId);
   } finally {
     const remaining = (stopping.get(taskId) ?? 1) - 1;

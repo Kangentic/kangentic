@@ -15,7 +15,7 @@ import type { ArtifactNoteInput, LocalArtifact } from '../../src/shared/types';
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
 const { boardLetter, optionCode, parseCanvasManifest } = await import('../../src/shared/artifacts/canvas-manifest');
 
-const { buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
+const { buildBriefMessage, buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
 const { GUIDE_REPLACES, designGuideBlock, guideInText } = await import('../../src/main/artifacts/design-guide-block');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-note-input');
 const { FIGMA_PICTURE_FILE, figmaOriginal, findClaudeContentFrame, isClaudeContentHost, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
@@ -141,6 +141,25 @@ describe('buildNotesMessage', () => {
   it('escapes a name that would break the tag', () => {
     expect(buildNotesMessage(artifact({ name: 'A "quoted" <b>' }), 'original', [note()], null))
       .toContain('name="A &quot;quoted&quot; &lt;b&gt;"');
+  });
+});
+
+// #1495: the task's agent may pass the owner's words on, and the Design agent is told whose they are.
+describe('notes the task\'s agent relayed', () => {
+  it('say they came from the task\'s agent, and notes the owner sent do not', () => {
+    const relayed = buildNotesMessage(artifact(), 1, [note({ text: 'Option 2' })], null, { relayedByTaskAgent: true });
+    expect(relayed.startsWith('Option 2\n\n')).toBe(true);
+    expect(relayed).toContain('The owner\'s words above came from the task\'s agent, which relayed them about v1 of "Pricing page".');
+    expect(buildNotesMessage(artifact(), 1, [note({ text: 'Option 2' })], null)).not.toContain('task\'s agent');
+  });
+});
+
+describe('a brief from the task\'s own agent', () => {
+  it('names the wireframe boards of the newest canvas, and is the message alone without them', () => {
+    const brief = buildBriefMessage('Draw the settings page.', { wireframeBoards: [{ index: 1, title: 'Layout' }] });
+    expect(brief).toContain('Board B "Layout" is a wireframe.');
+    expect(brief.endsWith('\n\nDraw the settings page.')).toBe(true);
+    expect(buildBriefMessage('Draw the settings page.', { wireframeBoards: [] })).toBe('Draw the settings page.');
   });
 });
 

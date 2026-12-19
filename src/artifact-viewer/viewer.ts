@@ -18,7 +18,7 @@
  * Text the page draws is handed in by the renderer (`labels`), translated there.
  */
 
-import { CANVAS_MANIFEST_FILE, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, type CanvasBoard } from '../shared/artifacts/canvas-manifest';
+import { CANVAS_MANIFEST_FILE, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, pickedOption, type CanvasBoard } from '../shared/artifacts/canvas-manifest';
 import { ORIGINAL_FOLDER, versionUrlSegment } from '../shared/artifacts/local-artifacts';
 import {
   MOUSE_BACK_BUTTON,
@@ -143,7 +143,16 @@ const token = initialQuery.get('a');
 // side, and the web demo serves both under its own base path.
 const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? new URL(`../a/${token}/`, location.href).href : null;
 
-let labels: ViewerLabels = { play: 'Play', live: 'Live', original: 'Original', copy: 'Copy', wireframe: 'Wireframe' };
+let labels: ViewerLabels = {
+  play: 'Play',
+  live: 'Live',
+  original: 'Original',
+  copy: 'Copy',
+  wireframe: 'Wireframe',
+  open: 'Open',
+  resolved: 'Resolved',
+  playTip: 'Click and type in this board',
+};
 /** Room the Artifacts view's floating controls take. None in the default browser. */
 let insets: ViewerInsets = NO_INSETS;
 /** A card's picture: one board alone, filling the page, with no view of its own. */
@@ -374,7 +383,10 @@ function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'placed' = 
     moving = true;
   }
   // A canvas has an edge: the view stops where the boards end.
+  const before = view;
   view = placed ? { x: nextView.x, y: nextView.y, zoom: nextView.zoom } : heldView(nextView);
+  // Play's tip is placed where Play was, so a move leaves it behind.
+  if (!sameView(before, view)) hidePlayTip();
   // The dots are the canvas's own, so they pan with it.
   if (waiting) dotsFrom = { x: view.x, y: view.y };
   canvas.style.backgroundPosition = `${view.x - dotsFrom.x}px ${view.y - dotsFrom.y}px`;
@@ -706,15 +718,114 @@ function copyIcon(): SVGSVGElement {
   return svg;
 }
 
+/** Lucide's Check, for a settled board's Resolved chip. */
+function checkIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NAMESPACE, 'path');
+  path.setAttribute('d', 'M20 6 9 17l-5-5');
+  svg.append(path);
+  return svg;
+}
+
+/**
+ * Whether the board's decision is open or settled (#1495), beside its title. Only a board with
+ * options is a decision; one of them marked `picked` settles it. Resolved and Open differ in their
+ * mark as well as their color: a check, or a hollow dot.
+ */
+function boardStatus(board: CanvasBoard): HTMLElement | null {
+  if (!board.options || board.options.length === 0) return null;
+  const resolved = pickedOption(board) !== null;
+  const status = document.createElement('span');
+  status.className = 'board-status';
+  status.dataset.state = resolved ? 'resolved' : 'open';
+  if (resolved) status.append(checkIcon());
+  status.append(document.createTextNode(resolved ? labels.resolved : labels.open));
+  return status;
+}
+
 function renderAction(entry: MountedBoard, live: boolean): void {
   entry.action.replaceChildren();
   if (live) {
     const key = document.createElement('kbd');
     key.textContent = 'Esc';
     entry.action.append(document.createTextNode(labels.live), key);
+    // Live says how to leave on the button itself, so it has no tip.
+    entry.action.removeAttribute('aria-description');
+    if (tipFor === entry.action) hidePlayTip();
   } else {
     entry.action.append(playIcon(), document.createTextNode(labels.play));
+    entry.action.setAttribute('aria-description', labels.playTip);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Play's tip
+// ---------------------------------------------------------------------------
+
+/**
+ * The page cannot use the app's Tooltip, so it draws Play's tip itself, in the same shape: inverted,
+ * above Play or under it when there is no room, kept inside the view and clear of the floating
+ * controls. It opens after a hover's dwell or at once on keyboard focus, and never on a live board.
+ */
+const TIP_DWELL_MS = 400;
+const TIP_OFFSET = 8;
+const TIP_EDGE = 8;
+let tip: HTMLElement | null = null;
+/** The Play the tip is for, shown or waiting out its dwell. */
+let tipFor: HTMLButtonElement | null = null;
+let tipTimer: number | null = null;
+
+function hidePlayTip(): void {
+  if (tipTimer !== null) window.clearTimeout(tipTimer);
+  tipTimer = null;
+  tip?.remove();
+  tip = null;
+  tipFor = null;
+}
+
+function showPlayTip(action: HTMLButtonElement): void {
+  hidePlayTip();
+  if (stillMode || !action.isConnected || action.closest('.board')?.getAttribute('data-live') === 'true') return;
+  const shown = document.createElement('div');
+  shown.className = 'viewer-tip';
+  shown.setAttribute('role', 'tooltip');
+  shown.textContent = labels.playTip;
+  document.body.append(shown);
+  const anchor = action.getBoundingClientRect();
+  const width = shown.offsetWidth;
+  const height = shown.offsetHeight;
+  const viewWidth = canvas.clientWidth;
+  const viewHeight = canvas.clientHeight;
+  const left = Math.max(TIP_EDGE, Math.min(anchor.left + anchor.width / 2 - width / 2, viewWidth - width - TIP_EDGE));
+  const highest = Math.max(TIP_EDGE, insets.top);
+  const above = anchor.top - TIP_OFFSET - height;
+  const lowest = viewHeight - Math.max(TIP_EDGE, insets.bottom) - height;
+  const top = above >= highest ? above : Math.max(highest, Math.min(anchor.bottom + TIP_OFFSET, lowest));
+  shown.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  tip = shown;
+  tipFor = action;
+}
+
+function watchPlayTip(action: HTMLButtonElement): void {
+  action.addEventListener('pointerenter', () => {
+    hidePlayTip();
+    tipFor = action;
+    tipTimer = window.setTimeout(() => showPlayTip(action), TIP_DWELL_MS);
+  });
+  action.addEventListener('pointerleave', () => { if (tipFor === action) hidePlayTip(); });
+  action.addEventListener('pointerdown', hidePlayTip);
+  // Only a keyboard focus: a click focuses Play too, and makes the board live.
+  action.addEventListener('focus', () => { if (action.matches(':focus-visible')) showPlayTip(action); });
+  action.addEventListener('blur', () => { if (tipFor === action) hidePlayTip(); });
+  // One press undoes one thing: an open tip closes, and the key goes no further.
+  action.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || tip === null) return;
+    hidePlayTip();
+    event.preventDefault();
+    event.stopPropagation();
+  });
 }
 
 /** A board's page: sandboxed with no origin of its own. */
@@ -775,6 +886,8 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
     title.className = 'board-title';
     title.textContent = board.title;
     header.append(title);
+    const status = boardStatus(board);
+    if (status) header.append(status);
     // A wireframe board says so in the view's own chrome, never in the drawing (#1488), so
     // the owner reads its gray boxes as a shape decision and not as the app.
     if (board.fidelity === 'wireframe') {
@@ -793,6 +906,7 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
     event.stopPropagation();
     setLive(liveBoard === index ? null : index);
   });
+  watchPlayTip(action);
   // Copy copies the whole board as an image, drawn at its own width with no marks (#1370 [80]).
   const copy = document.createElement('button');
   copy.type = 'button';
@@ -966,6 +1080,7 @@ function showPicture(value: unknown): void {
 
 function clearArtifact(): void {
   stopGlide();
+  hidePlayTip();
   for (const child of [...layer.children]) {
     if (child !== picture && !leaving.some((element) => element === child)) child.remove();
   }
@@ -1568,7 +1683,7 @@ function isVersionRef(value: unknown): value is ViewerVersionRef {
 function takeLabels(value: unknown): void {
   if (!isRecord(value)) return;
   const nextLabels = { ...labels };
-  for (const key of ['play', 'live', 'original', 'copy', 'wireframe'] as const) {
+  for (const key of ['play', 'live', 'original', 'copy', 'wireframe', 'open', 'resolved', 'playTip'] as const) {
     const label = value[key];
     if (typeof label === 'string' && label.trim() !== '' && label.length <= 60) nextLabels[key] = label;
   }

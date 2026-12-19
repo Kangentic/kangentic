@@ -42,6 +42,7 @@ import {
   versionOfFolder,
 } from '../../../shared/artifacts/local-artifacts';
 import type {
+  ArtifactNoteSender,
   LocalArtifact,
   LocalArtifactKind,
   LocalArtifactOriginalKind,
@@ -168,6 +169,37 @@ function parsePrompt(value: unknown): string[] | undefined {
   return notes.length > 0 ? notes : undefined;
 }
 
+function isNoteSender(value: unknown): value is ArtifactNoteSender {
+  return value === 'owner' || value === 'task_agent';
+}
+
+/**
+ * Who sent each recorded note, read back beside the notes it names. Undefined when the record has
+ * none, when its length is not the notes' or an entry is not a sender, so a damaged list reads as
+ * the owner's notes rather than marking the wrong one, and when the owner sent every note.
+ */
+function parsePromptFrom(value: unknown, notes: readonly string[] | undefined): ArtifactNoteSender[] | undefined {
+  if (!Array.isArray(value) || notes === undefined || value.length !== notes.length) return undefined;
+  if (!value.every(isNoteSender)) return undefined;
+  return compactSenders(value);
+}
+
+/** The senders as a record keeps them: undefined when the owner sent every note. */
+function compactSenders(senders: readonly ArtifactNoteSender[]): ArtifactNoteSender[] | undefined {
+  return senders.some((sender) => sender !== 'owner') ? [...senders] : undefined;
+}
+
+/** One waiting note and who sent it. */
+interface PendingNote {
+  text: string;
+  from: ArtifactNoteSender;
+}
+
+/** A save's column, as a new version records it. */
+function laneOf(input: { savedInLane?: string }): { savedInLane?: string } {
+  return input.savedInLane ? { savedInLane: input.savedInLane } : {};
+}
+
 /** A record read back from disk, checked field by field. Null for anything that is not one. */
 function parseRecord(text: string, taskId: string, artifactId: string): LocalArtifact | null {
   let value: unknown;
@@ -185,7 +217,16 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
     // Only a number a folder can have: anything else would name no folder, or another one.
     if (!isRecord(version) || !isVersionNumber(version.number) || typeof version.savedAt !== 'string') continue;
     const prompt = parsePrompt(version.prompt);
-    versions.push({ number: version.number, savedAt: version.savedAt, bytes: typeof version.bytes === 'number' ? version.bytes : 0, ...(isViewerPdfFile(version.pdf) ? { pdf: version.pdf } : {}), ...(prompt ? { prompt } : {}) });
+    const promptFrom = parsePromptFrom(version.promptFrom, prompt);
+    versions.push({
+      number: version.number,
+      savedAt: version.savedAt,
+      bytes: typeof version.bytes === 'number' ? version.bytes : 0,
+      ...(isViewerPdfFile(version.pdf) ? { pdf: version.pdf } : {}),
+      ...(prompt ? { prompt } : {}),
+      ...(promptFrom ? { promptFrom } : {}),
+      ...(typeof version.savedInLane === 'string' && version.savedInLane !== '' ? { savedInLane: version.savedInLane } : {}),
+    });
   }
   versions.sort((left, right) => left.number - right.number);
   const original = isRecord(value.original) && isOriginalKind(value.original.kind)
@@ -202,6 +243,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
     }
     : null;
   const pendingPrompt = parsePrompt(value.pendingPrompt);
+  const pendingPromptFrom = parsePromptFrom(value.pendingPromptFrom, pendingPrompt);
   const published = parsePublished(value.published);
   return {
     id: artifactId,
@@ -213,6 +255,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
     versions,
     nextVersion: Math.max(value.nextVersion, (versions[versions.length - 1]?.number ?? 0) + 1),
     ...(pendingPrompt ? { pendingPrompt } : {}),
+    ...(pendingPromptFrom ? { pendingPromptFrom } : {}),
     ...(published ? { published } : {}),
     createdAt: typeof value.createdAt === 'string' ? value.createdAt : now(),
     updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : now(),
@@ -290,6 +333,8 @@ export interface SaveVersionInput {
    * they were written on.
    */
   replaceVersion?: number | (() => number | undefined);
+  /** The id of the column the task is in now, kept on a new version as its `savedInLane`. */
+  savedInLane?: string;
 }
 
 export interface SaveOriginalInput {
@@ -585,7 +630,7 @@ export class LocalArtifactStore {
           name,
           kind,
           original: null,
-          versions: [{ number: 1, savedAt, bytes, ...pdf }],
+          versions: [{ number: 1, savedAt, bytes, ...pdf, ...laneOf(input) }],
           nextVersion: 2,
           createdAt: savedAt,
           updatedAt: savedAt,
@@ -633,12 +678,21 @@ export class LocalArtifactStore {
       await this.placeStaged(staged, folder, versionFolder(number));
       const bytes = staged.bytes;
       const savedAt = now();
-      const { pendingPrompt: prompt, ...rest } = current;
+      // The notes and who sent each move to the new version together, so the two lists stay in step.
+      const { pendingPrompt: prompt, pendingPromptFrom: promptFrom, ...rest } = current;
       const artifact: LocalArtifact = {
         ...rest,
         ...(name !== null ? { name, nameChosen: true as const } : {}),
         kind,
-        versions: [...current.versions, { number, savedAt, bytes, ...pdf, ...(prompt ? { prompt } : {}) }],
+        versions: [...current.versions, {
+          number,
+          savedAt,
+          bytes,
+          ...pdf,
+          ...(prompt ? { prompt } : {}),
+          ...(prompt && promptFrom ? { promptFrom } : {}),
+          ...laneOf(input),
+        }],
         nextVersion: number + 1,
         updatedAt: savedAt,
       };
@@ -760,28 +814,40 @@ export class LocalArtifactStore {
    * Keep notes the owner sent until the next new version takes them. Kept in the record, so a
    * restart between the two keeps them. The artifact itself did not change.
    */
-  async addPendingPrompt(taskId: string, artifactId: string, notes: readonly string[]): Promise<void> {
-    await this.changePendingPrompt(taskId, artifactId, (pending) => [...pending, ...notes].slice(-MAX_PENDING_PROMPTS));
+  async addPendingPrompt(taskId: string, artifactId: string, notes: readonly string[], from: ArtifactNoteSender = 'owner'): Promise<void> {
+    const added = notes.map((text) => ({ text, from }));
+    await this.changePendingPrompt(taskId, artifactId, (pending) => [...pending, ...added].slice(-MAX_PENDING_PROMPTS));
   }
 
   /** Take back notes whose send failed. Notes a save has already taken stay with its version. */
-  async dropPendingPrompt(taskId: string, artifactId: string, notes: readonly string[]): Promise<void> {
+  async dropPendingPrompt(taskId: string, artifactId: string, notes: readonly string[], from: ArtifactNoteSender = 'owner'): Promise<void> {
     await this.changePendingPrompt(taskId, artifactId, (pending) => {
       for (let start = pending.length - notes.length; start >= 0; start -= 1) {
-        if (notes.every((note, index) => pending[start + index] === note)) return [...pending.slice(0, start), ...pending.slice(start + notes.length)];
+        const matches = notes.every((note, index) => pending[start + index].text === note && pending[start + index].from === from);
+        if (matches) return [...pending.slice(0, start), ...pending.slice(start + notes.length)];
       }
       return pending;
     });
   }
 
-  private async changePendingPrompt(taskId: string, artifactId: string, change: (pending: string[]) => string[]): Promise<void> {
+  /**
+   * Change the waiting notes as pairs of text and sender, so the record's two lists can never
+   * fall out of step. A record written before senders were kept reads as the owner's notes.
+   */
+  private async changePendingPrompt(taskId: string, artifactId: string, change: (pending: PendingNote[]) => PendingNote[]): Promise<void> {
     checkIds(taskId, artifactId);
     await inTurn(taskId, artifactId, async () => {
       const current = await this.get(taskId, artifactId);
       if (!current) return;
-      const { pendingPrompt: before, ...rest } = current;
-      const pendingPrompt = change(before ?? []);
-      await this.writeRecord(pendingPrompt.length > 0 ? { ...rest, pendingPrompt } : rest);
+      const { pendingPrompt: beforeText, pendingPromptFrom: beforeFrom, ...rest } = current;
+      const before = (beforeText ?? []).map((text, index) => ({ text, from: beforeFrom?.[index] ?? 'owner' as const }));
+      const after = change(before);
+      if (after.length === 0) {
+        await this.writeRecord(rest);
+        return;
+      }
+      const pendingPromptFrom = compactSenders(after.map((note) => note.from));
+      await this.writeRecord({ ...rest, pendingPrompt: after.map((note) => note.text), ...(pendingPromptFrom ? { pendingPromptFrom } : {}) });
     });
   }
 

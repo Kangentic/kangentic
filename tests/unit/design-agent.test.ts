@@ -36,6 +36,9 @@ const mocks = vi.hoisted(() => ({
   retrievalCall: vi.fn(),
   recordSessionUsage: vi.fn(),
   collectRemoteTargets: vi.fn(),
+  ensureDesignServe: vi.fn(),
+  stopDesignServe: vi.fn(),
+  registerDesignServe: vi.fn(),
 }));
 
 vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: { get: mocks.agentGet } }));
@@ -90,6 +93,12 @@ vi.mock('../../src/main/automations/turn-end/agent-message-delivery', () => ({
   OPENING_INPUT_WAIT_MS: 20_000,
 }));
 vi.mock('../../src/main/ipc/helpers/project-repos', () => ({ getProjectRepos: mocks.getProjectRepos }));
+// The served build (#1495) has its own lifecycle test (design-serve.test.ts); here only when the agent starts and stops it.
+vi.mock('../../src/main/design-serve/design-serve', () => ({
+  ensureDesignServe: mocks.ensureDesignServe,
+  stopDesignServe: mocks.stopDesignServe,
+  registerDesignServe: mocks.registerDesignServe,
+}));
 
 type DesignAgentModule = typeof import('../../src/main/artifacts/design-agent');
 type Context = Parameters<DesignAgentModule['designAgentSessionFor']>[0];
@@ -1110,6 +1119,56 @@ describe('warmDesignAgent', () => {
     designAgentConfig = { agent: 'claude', permissionMode: null };
     module.warmDesignAgent(context, PROJECT_ID, 'task-changed');
     expect(await module.designAgentSessionFor(context, PROJECT_ID, 'task-changed')).toBe(second);
+  });
+});
+
+describe('the served build (#1495)', () => {
+  it('starts the task\'s served build once its Design agent has started, and stops it when the agent ends for good', async () => {
+    addTask('task-serve');
+    const { designAgentSessionFor, endDesignAgentFor } = await freshModule();
+    const context = makeContext();
+
+    await designAgentSessionFor(context, PROJECT_ID, 'task-serve');
+    expect(mocks.ensureDesignServe).toHaveBeenCalledWith(PROJECT_ID, 'task-serve');
+    expect(mocks.stopDesignServe).not.toHaveBeenCalled();
+
+    await endDesignAgentFor(context, PROJECT_ID, 'task-serve');
+    expect(mocks.stopDesignServe).toHaveBeenCalledWith('task-serve');
+  });
+
+  it('asks for the served build again when a running Design agent is handed a message', async () => {
+    addTask('task-serve-again');
+    const { designAgentSessionFor } = await freshModule();
+    const context = makeContext();
+    await designAgentSessionFor(context, PROJECT_ID, 'task-serve-again');
+    mocks.ensureDesignServe.mockClear();
+
+    await designAgentSessionFor(context, PROJECT_ID, 'task-serve-again', 'send');
+
+    expect(mocks.ensureDesignServe).toHaveBeenCalledWith(PROJECT_ID, 'task-serve-again');
+  });
+
+  it('stops the served build when the task\'s last Design agent session ends, as an idle end does', async () => {
+    addTask('task-serve-idle');
+    const { designAgentSessionFor, endDesignAgentSession } = await freshModule();
+    const context = makeContext();
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-serve-idle') as string;
+
+    await endDesignAgentSession(context, sessionId);
+
+    expect(mocks.stopDesignServe).toHaveBeenCalledWith('task-serve-idle');
+  });
+
+  it('keeps the served build while another Design agent of the task still runs', async () => {
+    addTask('task-serve-two');
+    const { designAgentSessionFor, endDesignAgentSession } = await freshModule();
+    const context = makeContext();
+    await designAgentSessionFor(context, PROJECT_ID, 'task-serve-two');
+    addStaleRow('stale-design-session', 'task-serve-two', 'running');
+
+    await endDesignAgentSession(context, 'stale-design-session');
+
+    expect(mocks.stopDesignServe).not.toHaveBeenCalled();
   });
 });
 

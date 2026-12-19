@@ -8,7 +8,7 @@ import { withArtifactStillPage } from '../../browser/browser-lane-manager';
 import { VIEWER_SHOW_FAILURES } from '../../../shared/artifacts/artifact-viewer-protocol';
 import { latestVersion, shownPdf, versionRevision } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact } from '../../../shared/types';
-import { END_ENTRANCES_SCRIPT, frameAt, within } from './board-frames';
+import { END_ENTRANCES_SCRIPT, HOLD_LOOPS_SCRIPT, frameAt, within } from './board-frames';
 import { PAGE_HEIGHT, PAGE_WIDTH, cropOnPage, pictureSize, type PictureCrop, type StillPurpose } from './picture-size';
 import { reportPictureNotDrawn, type PictureFailureReason, type PictureFor, type PictureOutcome } from './artifact-picture-report';
 
@@ -112,6 +112,8 @@ async function boardDrawn(guest: WebContents): Promise<void> {
   const frame = await within(BOARD_DRAWN_MAX_MS, () => boardFrame(guest)) as Electron.WebFrameMain | undefined | null;
   if (frame) await within(VIDEOS_LOADED_MAX_MS, () => frame.executeJavaScript(VIDEOS_LOADED_SCRIPT));
   if (frame) await within(BOARD_DRAWN_MAX_MS, () => frame.executeJavaScript(END_ENTRANCES_SCRIPT));
+  // A loop is pictured at its start, so the same board draws the same picture each time.
+  if (frame) await within(BOARD_DRAWN_MAX_MS, () => frame.executeJavaScript(HOLD_LOOPS_SCRIPT));
   const longest = new Promise<void>((resolve) => setTimeout(resolve, BOARD_DRAWN_MAX_MS));
   const drawn = frame ? within(BOARD_DRAWN_MAX_MS, () => frame.executeJavaScript(BOARD_DRAWN_SCRIPT)) : Promise.resolve(null);
   await Promise.race([longest, drawn.then((answer) => (answer === true ? undefined : longest))]);

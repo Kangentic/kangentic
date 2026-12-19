@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Artifact tools
-description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's Browser pane as the Original a design starts from, kangentic_artifact_kit keeps that page's stylesheet and markup in the project's design kit for the agent to draw from, kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in, kangentic_artifact_picture writes a PNG of a board or a part of one, kangentic_artifact_rename and kangentic_artifact_delete change or remove one, and kangentic_artifact_open switches the task window's Artifacts view to it."
+description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's Browser pane as the Original a design starts from, kangentic_artifact_kit keeps that page's stylesheet and markup in the project's design kit for the agent to draw from, kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in, kangentic_artifact_picture writes a PNG of a board or a part of one, kangentic_artifact_rename and kangentic_artifact_delete change or remove one, kangentic_artifact_open switches the task window's Artifacts view to it, and kangentic_artifact_notes relays the owner's pick or notes on a version to the task's Design agent."
 tags: [mcp, artifacts, canvas]
 sources:
   - resource: src/main/agent/mcp-http/artifact-tools.ts
@@ -36,6 +36,7 @@ sources:
   - resource: src/shared/artifacts/design-guide.ts
   - resource: src/main/artifacts/design-guide-block.ts
   - resource: src/main/artifacts/local/artifact-delivery.ts
+  - resource: src/main/artifacts/local/artifact-notes-relay.ts
   - resource: src/main/artifacts/local/artifact-messages.ts
   - resource: src/main/artifacts/local/file-originals.ts
   - resource: src/main/artifacts/local/office-originals.ts
@@ -60,7 +61,7 @@ sources:
 ---
 # Artifact tools
 
-Every agent gets these nine tools, so a page or a design canvas any of them draws lands in the
+Every agent gets these ten tools, so a page or a design canvas any of them draws lands in the
 task's Artifacts view without a publish. They write to the project and put nothing on the web. A
 claude.ai artifact publish counts toward an account's daily cap of 200, and a design canvas
 republishes every round, which is why the Design column saves here instead.
@@ -154,7 +155,9 @@ is a canvas:
 ```
 
 Each board is its own HTML file drawn at `width` pixels (240 to 3840). The view stacks them top to
-bottom and measures their heights. At most one option per board is recommended. A board's `fidelity`
+bottom and measures their heights. At most one option per board is recommended, and at most one is
+`"picked": true`, the owner's pick on a settled board (#1495). The view says Open on the title row of
+a board with options and no pick, and Resolved on one with a pick. A board's `fidelity`
 is `"wireframe"` or `"real"` (#1488). Real is the default and is not written back, so a manifest has
 one spelling; any other value is refused with a sentence naming the board's place in `boards`. The view draws a small dashed Wireframe chip after a wireframe board's
 title, never inside the drawing. When the owner sends notes on a version with wireframe boards, the
@@ -259,7 +262,11 @@ second version), and the next list rewrites the index from disk.
 Notes sent from the Artifacts view are kept in `artifact.json` as `pendingPrompt` before they are
 delivered, and taken back when the delivery fails. The next new version takes them as its `prompt`,
 which the view's Timeline shows. A save that replaces a version leaves its prompt alone. Notes that
-could not be written never stop the send.
+could not be written never stop the send. Who sent each note rides beside it as a parallel array,
+`pendingPromptFrom` and then the version's `promptFrom`, of `owner` or `task_agent` (a relay through
+`kangentic_artifact_notes`). Both are left out when the owner sent every note, a failed relay takes
+back only its own copy, and an array whose length or values do not fit its notes reads as the
+owner's. Each version also keeps `savedInLane`, the column the task was in when it was saved.
 
 A version published from the Artifacts view is kept in `artifact.json` as `published`: the page's
 link, the version on it, the account the Design agent ran on, when, its `form` (`page` or `canvas`)
@@ -302,6 +309,15 @@ artifacts. A folder under `.kangentic/artifacts/` whose task row is gone is an o
 startup sweep moves it to `.kangentic/set-aside/artifacts/`, where it is deleted after 14 days.
 `kangentic_move_task_to_project` refuses a task that has local artifacts, because they stay in this
 project's folder under this task's id.
+
+**A save after the task moved on (#1495).** Each version records the column the task was in when it
+was saved (`savedInLane` in `artifact.json`). When the Design agent saves a new version, neither a
+replace nor a v1, and the task is no longer in the column v1 was saved in, the task's own agent gets
+a note through the same path as an edit by another session (`notifyTaskAgentOfEdit`): which version
+was saved, the column the task is in now, the owner's notes behind it in an `<owner_note>` block,
+and to read it with `kangentic_artifact_read`. A sign-off moves the card on, and the task's agent
+planned from the version it read then. A v1 saved before columns were recorded sends nothing, and a
+failed note is reported and never fails the save.
 
 ## kangentic_artifact_original
 
@@ -364,22 +380,52 @@ and `aria-selected`). While the page has a sheet of another site, which the scri
 attribute stays. Main
 fetches the same sheets, fonts and pictures an Original fetches, and writes them as files instead of
 inlining them (`kitFromPage`, `src/main/artifacts/local/page-serializer.ts`): the page's own sheets
-as one stylesheet, one rule per line, and each fetched file by the hash of its bytes. The markup gets
+as separate sheets, one rule per line, and each fetched file by the hash of its bytes. The markup gets
 a line break inside each tag, before its `>` (`markup-lines.ts`), where HTML reads whitespace as
 nothing, so a search returns a tag and never the whole page, and the markup draws exactly as it did.
 
-The kit is one per project, in `.kangentic/design-kit/` (`src/main/artifacts/local/design-kit.ts`):
-`styles.css`, `assets/`, `pages/<slug>.html`, `fragments/<name>.html` and `kit.json`, which records
-the page's address, when it was captured, the stylesheet's sha256 and each page and fragment. Each
-capture hashes the stylesheet again. The same hash keeps every page and fragment taken before and
-adds the new ones. A different hash means the app's styles moved on, so the earlier pages, fragments
-and files are cleared, and the answer names the fragments to take again. A record that is missing or
-does not parse clears them too, since nothing says what they match, and a capture that clears empties
-the record first. A file past an artifact's 25 MB limit refuses the capture before anything is
-written. Captures of one kit run one at a time (`withKitLock`), so two tasks capturing at once never
-copy half of the other's. A page slug or fragment name that is a Windows device name (`con`, `nul`) is
-refused as a fragment name and gets `-page` after it as a page slug. For an SSH project the kit is on
-the host, and the host script accepts `.kangentic/design-kit` as a root.
+Before it reads the page, the script waits up to 3 seconds (`LOAD_WAIT_MS`) for `document.fonts.ready`
+and every picture still loading that is not lazy, so an icon or a face that was mid-load when the call
+came is kept as a file instead of a `data:,` stand-in. A sheet whose element carries
+`data-kangentic-harness` (`src/shared/artifacts/harness-marker.ts`) is a test harness's, not the app's:
+the script neither reads nor hashes it, and takes the element out of the copied markup. The web demo
+marks every sheet it injects (`demo/boot.js`), so the `still=1` sheet that stops every animation never
+reaches a kit, and a board built from the kit keeps the app's own motion.
+
+The project keeps one kit per build of the app, in `.kangentic/design-kit/builds/<key>/`
+(`src/main/artifacts/local/design-kit.ts`): `styles.css`, `assets/`, `pages/<slug>.html`,
+`fragments/<name>.html` and `kit.json`, which records the key, the page's address, when it was
+captured, the build (its full commit and whether the worktree had uncommitted changes), each sheet's
+sha256 and the page it was first seen on, and each page and fragment. The key of a page Kangentic
+serves for the task (the project's `serve` command, `src/main/design-serve/`) is that server's build
+key, set once when it started: `<sha7>` for a clean worktree, `<sha7>-<hash8>` for one with changes.
+Every screen of one build therefore lands in one kit, dirty or not. A page another task's server
+serves is filed under that build, and the answer says it is not this task's branch. A page Kangentic
+did not serve is keyed by its origin (`origin-<host>-<port>`), since nothing says which build it came
+from, and the answer points to `serve` in kangentic.json.
+
+Within a key a capture only adds: each of the page's own sheets whose hash the kit does not hold yet
+is appended to `styles.css`, a sheet two screens share is kept once, and the pages and fragments of
+other screens stay. The stylesheet a board links therefore only grows, and a second screen's capture
+never restyles a board drawn from the first. The known limit is a rebuild on the same origin with no
+serve command: its changed sheets are appended after the old ones, so the newest rules win and the old
+ones stay in the file. A capture never touches another key's folder. The six newest kits by capture
+time are kept, and an older one is removed on the next capture. The single kit #1488 kept at the
+folder's root is removed on the first capture by build, and the answer asks for each screen again. A
+file past an artifact's 25 MB limit, the merged stylesheet included, refuses the capture before
+anything is written. Captures of one project's kits run one at a time (`withKitLock`), so two tasks
+capturing at once never copy half of the other's. A page slug or fragment name that is a Windows
+device name (`con`, `nul`) is refused as a fragment name and gets `-page` after it as a page slug.
+For an SSH project the kits are on the host, and the host script accepts `.kangentic/design-kit` as a
+root.
+
+With no page open in the pane, the call copies a saved kit as it is instead of refusing
+(`chooseKitToCopy`): the kit of the build Kangentic serves for the task now, else the newest kit of a
+commit that is the task's HEAD or an ancestor of it (`git merge-base` in the task's worktree), else
+the newest kit of any build and then of any origin, with a line that it is not from this task's
+branch. The answer says how old the copy is, when and from where it was captured, and which build. A
+call while the task's server is still starting is refused with a line to call again once the page
+loads. With no kit at all, the refusal names the missing serve command, or asks for the page.
 
 The agent runs in its worktree and cannot read the project folder without asking, so each capture
 copies the kit into the task's drawing folder in two parts: `kit/` holds `styles.css` and `assets/`,
@@ -393,16 +439,18 @@ board links its stylesheet, and each of its files only when a board or that styl
 never reading them first. Boards sit at the top of the drawing folder, where
 `kit/styles.css` and the markup's `kit/assets/` paths resolve. The answer is an index: each file written and its size, the count of
 fonts and pictures, what earlier captures kept, the selectors that matched nothing, and a line that
-the markup holds the page's real data, so a drawing uses sample text. With no web page in the pane,
-the refusal names the address the kit was last captured from. Once a project has a kit, the Design
-agent's brief and every notes message carry one line naming where and when it was captured
+the markup holds the page's real data, so a drawing uses sample text. Once a project has a kit, the Design
+agent's brief and every notes message carry one line naming where, when and from which build the
+newest kit was captured, and that the tool copies it with or without a page open
 (`designKitLineFor`).
 
 ## kangentic_artifact_list
 
 List a task's local artifacts: each one's id, name, kind (`page` or `canvas`), its versions with
 their sizes and save times, and its Original when there is one. An artifact with only its Original is
-listed as what that is: a canvas, a page, or the file's own kind, such as `image` or `pdf`.
+listed as what that is: a canvas, a page, or the file's own kind, such as `image` or `pdf`. A
+version made from the owner's notes lists them cut to about 80 characters, each relayed one marked
+"(from the task's agent)".
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -423,6 +471,15 @@ its boards too, and `kangentic_artifact_picture` takes their places.
 The agent reads the files from that folder, copies them to change them, and saves the result with
 `kangentic_artifact_save`. A note the owner sends from the Artifacts view names the version it was
 made on.
+
+Each board with options ends its line with its decision state (#1495): `Board B, open:` and each
+option by its own label, the recommended one marked, or `Board A, settled: picked "A1 Tabs"`. The
+guide moves a settled board to the end of the canvas and it keeps its letter, so the letter comes
+from the code its options' labels start with ("A1", "B2"), and from the board's place only when they
+carry none. The task's agent takes the owner's picks from these lines, as the Design column's
+Signed off message tells it to, never by reading the drawing. A read of a numbered version then
+prints the owner's notes behind it whole, numbered, each relayed one marked "(from the task's
+agent)".
 
 ## kangentic_artifact_picture
 
@@ -469,7 +526,10 @@ the path alone, since it only passes the picture on.
 **Taken as soon as the board is drawn.** The hidden page loads only the board it pictures. Main asks
 that board's own frame when its fonts, images and entrance animations are done (`boardDrawn`,
 `artifact-still.ts`), and takes the picture then. A board with scripts, frames or videos of its own
-cannot say when it is done, so it gets the full 700 ms. Measured on the same 44 artifacts,
+cannot say when it is done, so it gets the full 700 ms. An animation that loops for good, a CSS or
+Web Animations loop or an SVG's SMIL clock, is held at its start first (`HOLD_LOOPS_SCRIPT`,
+`board-frames.ts`), so a picture of a spinner is the same each time; a publish keeps it playing.
+Measured on the same 44 artifacts,
 all their card pictures went from 38.7 s to about 11 s, and a plain board from about 1 s to 0.15 s.
 
 **One at a time.** Every picture, a card's and the Timeline's included, is drawn in one queue
@@ -539,6 +599,36 @@ Do task's window opens on its edit form, and only the owner switches either to t
 from the window's Artifacts button or the card's Artifacts chip, where a link opens in the browser
 instead. A first save in a To Do task opens nothing for the same reason, now or on the next open.
 
+## kangentic_artifact_notes
+
+Relay what the owner said about one saved version (the option they picked, or notes on it) to the
+task's Design agent (#1495). The task's own agent calls it when the owner answers in its terminal
+instead of the Artifacts view. The words go through the Artifacts view's own Send
+(`sendArtifactMessage` with kind `notes`, through `relayArtifactNotes` in
+`artifact-notes-relay.ts`), so the Design agent gets the same notes message, with the version's
+files and the next version to save, and one more line: the owner's words came from the task's
+agent. The note waits on the artifact like any other and lands on the next version, where the
+Timeline shows "Sent by the task's agent" under it and `promptFrom` in `artifact.json` records
+`task_agent` for it. A relayed note is not the owner's typing, so it goes in without the owner's
+`origin`.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `artifactId` | string | Yes | From `kangentic_artifact_list` |
+| `version` | number | No | The version the owner spoke about. Defaults to the newest |
+| `notes` | string | Yes | The owner's words as they wrote them, up to 4,000 characters |
+| `taskId` | string | No | Defaults to the caller's own task |
+| `forEvaluation` | boolean | No | For evaluation runs only: lets a session outside the task relay. Each use is logged |
+
+Who may relay is decided in the design send's order: a Design agent is refused, a project with no
+Design agent is refused, a session outside the task is refused without `taskId` and then without
+`forEvaluation`, and an agent naming another task is refused. The relay itself refuses a task in To
+Do or Done. When the Design agent is running the answer says the notes arrived. When it has to start,
+the answer says so at once and the notes are delivered once it is at its input box, with a failure
+then reported (`artifact_notes_relay`). The tool's description names the Design agent only to a
+task's own agent and a session outside the task. A Design agent, and any agent where none is set,
+read one line saying the tool is not theirs, so the tools they draw with read as before.
+
 ## The design guide
 
 How an agent lays out a canvas is the design guide: Settings > Artifacts > Design guide, or the
@@ -556,7 +646,18 @@ inside a `<design_guide>` block that opens by saying it replaces any earlier gui
 
 All three are counted in one record, the
 [`design_guide_deliveries` table](../../database/session-tables.md#design_guide_deliveries-table),
-so a conversation gets the guide once however it arrived. Every text Kangentic gives a task's
+so a conversation gets the guide once however it arrived.
+
+The default guide covers boards with no screen (an architecture diagram, a flow or a data model is
+drawn as labeled boxes and arrows, with no kit), apps with no web page (Current is a screenshot added
+with `kangentic_artifact_original` and `path`, the options wireframes beside it), a close-up row at
+2x for a change too small to see at fit size (the canvas sheet's `kng-closeups` classes), and settled
+decisions: once the owner picks, the next version keeps Current beside the pick, marks it
+`"picked": true` in `canvas.json`, and moves the board to the end of the canvas with its letter and
+codes unchanged. An owner who edited the guide keeps their own text, so none of these reach them until
+they reset it.
+
+Every text Kangentic gives a task's
 session passes one point (`recordKangenticTypedInProject`), and a block found there is recorded
 (`noteGuideGiven`). The record is made before the text goes in, so a typed text that never went in
 takes it back (`TerminalSubmit` reports it through `recordKangenticTypedFailed`): a column's message

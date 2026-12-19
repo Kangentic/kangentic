@@ -11,6 +11,7 @@ import type { HostAccess } from '../../remote/host-transfer';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import type { PageKit } from '../../artifacts/local/page-serializer';
 import type { DesignRole } from '../../artifacts/design-roles';
+import type { ArtifactNotesRelayInput, ArtifactNotesRelayOutcome } from '../../artifacts/local/artifact-notes-relay';
 import type { DeliveredCapture } from '../mcp-http/browser-capture-file';
 import type { PreparedAttachments } from './attachment-input';
 import type { TaskAgentState } from './task-edit-note';
@@ -154,6 +155,13 @@ export interface CommandContext {
    * update's answer. Optional for the same reason as `onTaskSettingsChanged`.
    */
   notifyTaskAgentOfEdit?: (task: Task, note: string) => TaskAgentState;
+  /**
+   * Relay the owner's words about one saved version to the task's Design agent
+   * (#1495, `kangentic_artifact_notes`), through the Artifacts view's Send path
+   * (`artifact-notes-relay.ts`). Rejects with a `RefusalError` naming why it
+   * cannot go. Optional because test suites hand-build a context.
+   */
+  relayArtifactNotes?: (task: Task, relay: ArtifactNotesRelayInput) => Promise<ArtifactNotesRelayOutcome>;
   /**
    * Tear down a task whose rows are gone or going. `sessionIds` are its session
    * records', read before they were deleted: nothing else names its session

@@ -163,6 +163,10 @@ msgstr "Nástroje plátna"
 msgid "Choose agent"
 msgstr "Vybrat agenta"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Click and type in this board"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "Click or circle it, then type or speak."
@@ -449,6 +453,11 @@ msgstr "Poznámka {number}"
 msgid "Notes"
 msgstr "Poznámky"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision not yet settled"
+msgid "Open"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Open here"
@@ -602,6 +611,11 @@ msgstr "Obnovit přiblížení na 100 %"
 msgid "Resize the agent drawer"
 msgstr "Změnit velikost panelu agenta"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "design decision settled"
+msgid "Resolved"
+msgstr ""
+
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "Retry"
@@ -637,6 +651,10 @@ msgstr "Odeslat poznámky agentovi"
 #, fuzzy
 msgid "Sending"
 msgstr "Odesílání"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Sent by the task's agent"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
