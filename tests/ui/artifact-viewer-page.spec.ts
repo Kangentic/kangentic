@@ -2177,6 +2177,23 @@ test.describe('Canvas viewer page', () => {
       expect(seen as number).toBeGreaterThanOrEqual(painted[0] + 100);
       expect(seen as number).toBeLessThan(Math.max(...loads) + 250);
     });
+
+    await test.step('every board in view is waited on, not the first to say it drew', async () => {
+      // Both boards are in the window and only board one says it drew. Board two has not, so board
+      // one's word does not show them. Only the fallback does.
+      mode = 'first-only';
+      await page.setViewportSize({ width: 1000, height: 900 });
+      await gotoViewer(page, `?a=${TOKEN}`);
+      await watch();
+      expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+      await expect.poll(() => page.locator('#layer section.board').count()).toBe(2);
+      expect(await framesInView()).toEqual([true, true]);
+      await loadBoards();
+      await expect.poll(async () => (await times()).seen).not.toBeNull();
+      const { loads, painted, seen } = await times();
+      expect(painted).toHaveLength(1);
+      expect(seen as number).toBeGreaterThanOrEqual(Math.max(...loads) + 250);
+    });
   });
 
   test('a fit and a reset glide there, unless motion is off or the user moves first', async ({ page }) => {
