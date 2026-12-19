@@ -2775,7 +2775,10 @@ export function buildDemoPreConfig(options: {
           // A held clock queues nothing: releaseHeldClocks queues these at ready. A capped one
           // queues nothing past its cap: the typed request plays that part.
           if (entry.clockHeld || chunk.t > capOf(entry)) return;
-          replayTimers[sessionId].push(setTimeout(function () { emitBytes(sessionId, chunk.data, entry.projectId); }, Math.max(0, entry.startedAt + chunk.t - Date.now())));
+          replayTimers[sessionId].push(setTimeout(function () {
+            emitBytes(sessionId, chunk.data, entry.projectId);
+            sendShown(sessionId, chunk.t);
+          }, Math.max(0, entry.startedAt + chunk.t - Date.now())));
         });
         return head;
       }
@@ -2885,10 +2888,14 @@ export function buildDemoPreConfig(options: {
         return bytes + '\\x1b[0m\\x1b[?7h' + cursorPosition(parts) + cursorShown;
       }
       function repaintSoon(sessionId, state) {
-        if (state.pending || (mountedSessions && !mountedSessions[sessionId])) return;
+        if (state.pending) return;
+        // No terminal shows the session, so there is no paint for a Send to wait for.
+        if (mountedSessions && !mountedSessions[sessionId]) { sendShown(sessionId, state.writtenMs); return; }
         state.pending = setTimeout(function () {
           state.pending = null;
-          if (emulators[sessionId] === state) emitBytes(sessionId, notePainted(sessionId, state.grid, emulatorPaint(state, false)), state.projectId);
+          if (emulators[sessionId] !== state) return;
+          emitBytes(sessionId, notePainted(sessionId, state.grid, emulatorPaint(state, false)), state.projectId);
+          sendShown(sessionId, state.writtenMs);
         }, REPAINT_INTERVAL_MS);
       }
       // Start a session's emulator on a recording, replacing any it had: the chunks behind the
@@ -2900,7 +2907,7 @@ export function buildDemoPreConfig(options: {
         var generation = emulatorGenerations[sessionId];
         return loadEmulatorModule().then(function (module) {
           if (emulatorGenerations[sessionId] !== generation) return null;
-          var state = { emulator: module.createReplayEmulator(recording.cols, recording.rows), recording: recording, file: entry.file, grid: grid, projectId: entry.projectId, pending: null };
+          var state = { emulator: module.createReplayEmulator(recording.cols, recording.rows), recording: recording, file: entry.file, grid: grid, projectId: entry.projectId, pending: null, writtenMs: 0 };
           emulators[sessionId] = state;
           var elapsed = shownElapsed(entry);
           var head = '';
@@ -2920,7 +2927,10 @@ export function buildDemoPreConfig(options: {
           if (chunk.t <= elapsed || chunk.t > capOf(entry)) return;
           replayTimers[sessionId].push(setTimeout(function () {
             if (emulators[sessionId] !== state) return;
-            state.emulator.write(chunk.data).then(function () { repaintSoon(sessionId, state); });
+            state.emulator.write(chunk.data).then(function () {
+              state.writtenMs = chunk.t;
+              repaintSoon(sessionId, state);
+            });
           }, Math.max(0, entry.startedAt + chunk.t - Date.now())));
         });
       }
@@ -2978,6 +2988,8 @@ export function buildDemoPreConfig(options: {
           // shows the session, as the recorded frame for the moment it opens at, and the page says
           // why (the demo tier fails on the console error).
           console.error('[demo] the replay emulator did not load, so ' + sessionId + ' shows its recorded frame', error);
+          // No output follows a frame, so a Send playing here is taken now.
+          sendShown(sessionId, Infinity);
           var open = openFrames[sessionId];
           return notePainted(sessionId, grid, REPAINT + fitFrameToGrid(open ? open.serialized : recording.serialized, grid, recording));
         });
@@ -4852,7 +4864,8 @@ export function buildDemoPreConfig(options: {
           trailBefore: (mockState.messageTrailCache[sessionId] || []).slice(),
           peekBefore: monitorPeekOf(sessionId),
           resolve: null,
-          resolveTimer: null,
+          evidenceAtMs: Infinity,
+          taken: false,
         };
         sendPlays[sessionId] = play;
         return new Promise(function (resolve) {
@@ -4861,7 +4874,7 @@ export function buildDemoPreConfig(options: {
             if (sendPlays[sessionId] !== play) return;
             entry.recording = recording;
             var evidence = recording.stream.find(function (chunk) { return chunk.t > send.enterAtMs; });
-            play.resolveTimer = setTimeout(function () { settleSendCall(play); }, Math.max(0, entry.startedAt + (evidence ? evidence.t : send.enterAtMs) - Date.now()));
+            play.evidenceAtMs = evidence ? evidence.t : send.enterAtMs;
             // The terminal plays the bytes or the emulator's frames from here, as a mount would,
             // and that schedules the clock; a session no terminal shows runs the clock alone.
             if (terminalShows(sessionId)) repaintSession(sessionId, entry, mountedGeometry[sessionId]);
@@ -4873,15 +4886,26 @@ export function buildDemoPreConfig(options: {
         });
       }
       function settleSendCall(play) {
-        if (play.resolveTimer) clearTimeout(play.resolveTimer);
-        play.resolveTimer = null;
         if (play.resolve) play.resolve();
         play.resolve = null;
       }
-      // The note's own clock: the agent takes the Enter (main's activity engine goes to working on
-      // the prompt it submitted), the Monitor's peek and the card's newest message follow the
-      // reply, and the session goes back to needs-you where the agent finished. Only what is still
-      // ahead is scheduled, since a resize schedules it again.
+      // The agent takes the Enter with its first output after it: main's activity engine goes to
+      // working on the prompt it submitted, and Send resolves. Both follow that output into the
+      // terminal instead of running on a timer of their own. A frames paint lands a write and a
+      // repaint after its chunk's time, so a timer turned the card to working first, and on a
+      // loaded machine the choreography's cut, which waits on the card, took the Send back before
+      // the payload was painted. throughMs is how far into the recording the terminal has been
+      // brought.
+      function sendShown(sessionId, throughMs) {
+        var play = sendPlays[sessionId];
+        if (!play || play.taken || throughMs < play.evidenceAtMs) return;
+        play.taken = true;
+        startSession(sessionId);
+        settleSendCall(play);
+      }
+      // The note's own clock: the Monitor's peek and the card's newest message follow the reply,
+      // and the session goes back to needs-you where the agent finished. Only what is still ahead
+      // is scheduled, since a resize schedules it again.
       function scheduleSendClock(sessionId, entry) {
         var recording = entry.recording;
         var send = entry.sending.send;
@@ -4891,7 +4915,10 @@ export function buildDemoPreConfig(options: {
           var delay = entry.startedAt + offsetMs - Date.now();
           if (delay >= 0) replayTimers[sessionId].push(setTimeout(action, delay));
         }
-        at(send.enterAtMs, function () { startSession(sessionId); });
+        // A session no terminal shows has no output to wait for, so its Enter is taken on time.
+        if (!terminalShows(sessionId)) {
+          replayTimers[sessionId].push(setTimeout(function () { sendShown(sessionId, play.evidenceAtMs); }, Math.max(0, entry.startedAt + play.evidenceAtMs - Date.now())));
+        }
         (recording.peekTimeline || []).forEach(function (change) {
           if (change.t > send.atMs) at(change.t, function () { setMonitorPeek(sessionId, change.lines); });
         });
