@@ -88,8 +88,8 @@ export function headerScale(zoom: number): number {
 
 /**
  * A board header's row and the space under it, whose sum is BOARD_HEADER_HEIGHT. viewer.css draws
- * the same numbers (`.board-header` height and margin, the title's and tab's -8px, the stuck
- * strip's 36px), so a change here changes there too.
+ * the same numbers (`.board-header` height and margin, the title's and tab's -8px, the side tab's
+ * 36px top), so a change here changes there too.
  */
 const HEADER_ROW_HEIGHT = 28;
 const HEADER_MARGIN = BOARD_HEADER_HEIGHT - HEADER_ROW_HEIGHT;
@@ -101,7 +101,7 @@ export function headerRestReach(zoom: number): number {
 
 /**
  * The least screen room between the insets and the first board's header. The insets plus this are
- * the top of the keep-out band (#1489 C1), where a tall board's header sticks (#1505 B7).
+ * the top of the keep-out band (#1489 C1), under which a tall board's side tab is held (#1508 B7).
  */
 export const HEADER_TOP_ROOM = 24;
 /** Screen room between a held header's left end and the view's left edge (#1505 B7). */
@@ -110,37 +110,82 @@ export const HEADER_LEFT_ROOM = 24;
 export const HEADER_RIGHT_ROOM = 12;
 /** The least of a cut-short title a held header keeps beside the tab, in header pixels. */
 export const HEADER_TITLE_ROOM = 96;
-/** Half a screen pixel, so a header resting right at the band does not stick on a rounding. */
-const HEADER_STICK_SLOP = 0.5;
 /** Half a board pixel: a header this close to its board's full width is drawn at full width. */
 const HEADER_CLIP_SLOP = 0.5;
+/** Screen room between the keep-out band and a side tab held under it (#1508 B7). */
+export const SIDE_TAB_TOP_ROOM = 4;
+/** Half a screen pixel, so a side tab that just fits beside its board is not hidden on a rounding. */
+const SIDE_TAB_FIT_SLOP = 0.5;
 
 /** `value` kept from `least` to `most`. An empty range, `most` under `least`, gives `least`. */
 function clampToRange(value: number, least: number, most: number): number {
   return Math.min(Math.max(value, least), Math.max(least, most));
 }
 
-/** Where a board's header is held so it stays in view (#1505 B7). */
+/**
+ * Where a board's Copy and Play tab sits (#1508 B7): on the frame's top edge, or turned on its side
+ * at the frame's right. A board taller than it is wide takes the side, where the tab can follow the
+ * view down the page over the canvas beside it; a wide or square one keeps the top.
+ */
+export type BoardTabSide = 'top' | 'side';
+
+export function boardTabSide(boardWidth: number, boardHeight: number): BoardTabSide {
+  return boardHeight > boardWidth ? 'side' : 'top';
+}
+
+/** Where a board's header is held so it stays in view across a board wider than the view (#1505 B7). */
 export interface HeldHeader {
-  /** How far the header moves right and down from where it rests, in board pixels. */
+  /** How far the header moves right from where it rests, in board pixels. */
   shiftX: number;
-  shiftY: number;
   /** The header's width in its own (scaled) pixels when only part of the board is on screen, or null for its full width. */
   headerWidth: number | null;
-  /** Whether it sticks under the keep-out band as a strip over the page. */
-  stuck: boolean;
 }
 
 /**
- * Hold a board's header in view as one strip, Copy and Play at its right (#1505 B7). On a board
- * wider than the view the header spans only the part on screen, its title HEADER_LEFT_ROOM in from
- * the view's left and its right end HEADER_RIGHT_ROOM in from the view's right, and it never gets
- * narrower than the tab plus HEADER_TITLE_ROOM of title. On a board taller than the view, panned
- * down, it sticks with its top on the band, and stops with its bottom on the frame's bottom.
- * `origin` is the frame's top left on the canvas, `bandTop` the band's top on screen, and
- * `tabWidth` the Copy and Play tab's width in header pixels.
+ * Hold a board's header across the view (#1505 B7). On a board wider than the view the header
+ * spans only the part on screen, its title HEADER_LEFT_ROOM in from the view's left and its right
+ * end HEADER_RIGHT_ROOM in from the view's right, and it never gets narrower than the tab plus
+ * HEADER_TITLE_ROOM of title. It never moves down: on a board taller than the view the header
+ * scrolls away with the board's top (#1508 B7), and a board taller than it is wide keeps Copy and
+ * Play in reach in its side tab (`heldSideTab`). `origin` is the frame's top left on the canvas,
+ * and `tabWidth` the top tab's width in header pixels, 0 when the tab is on the side.
  */
 export function heldHeader(input: {
+  view: ViewState;
+  viewportWidth: number;
+  origin: { left: number; top: number };
+  boardWidth: number;
+  tabWidth: number;
+}): HeldHeader {
+  const { view, viewportWidth, origin, boardWidth, tabWidth } = input;
+  const scale = headerScale(view.zoom);
+  const visibleLeft = (HEADER_LEFT_ROOM - view.x) / view.zoom;
+  const visibleRight = (viewportWidth - HEADER_RIGHT_ROOM - view.x) / view.zoom;
+  const leastHeaderWidth = Math.min(boardWidth, (tabWidth + HEADER_TITLE_ROOM) * scale);
+  const shiftX = clampToRange(visibleLeft - origin.left, 0, boardWidth - leastHeaderWidth);
+  const heldWidth = clampToRange(visibleRight - (origin.left + shiftX), leastHeaderWidth, boardWidth - shiftX);
+  const clipped = shiftX > 0 || heldWidth < boardWidth - HEADER_CLIP_SLOP;
+  return { shiftX, headerWidth: clipped ? heldWidth / scale : null };
+}
+
+/** Where a board's side tab is held (#1508 B7). */
+export interface HeldSideTab {
+  /** How far the tab moves down from the frame's top, in board pixels. */
+  shiftY: number;
+  /** Whether the canvas right of the board has room for it in the view. Zoomed in past that, it hides. */
+  shown: boolean;
+}
+
+/**
+ * Hold a tall board's side tab in view (#1508 B7). At rest it sits level with the frame's top, at
+ * the frame's right. Panned down, it stays SIDE_TAB_TOP_ROOM under the keep-out band, over the
+ * canvas beside the board and never over its page, and it stops with its bottom on the frame's
+ * bottom. Zoomed out it keeps its size on screen, as the header does (`headerScale`). When the
+ * view does not reach far enough right of the board to hold the whole tab, it is hidden: Copy and
+ * Play come back with the room. `bandTop` is the band's top on screen, and `tabWidth` and
+ * `tabHeight` the tab's size in its own pixels.
+ */
+export function heldSideTab(input: {
   view: ViewState;
   viewportWidth: number;
   bandTop: number;
@@ -148,23 +193,14 @@ export function heldHeader(input: {
   boardWidth: number;
   boardHeight: number;
   tabWidth: number;
-}): HeldHeader {
-  const { view, viewportWidth, bandTop, origin, boardWidth, boardHeight, tabWidth } = input;
+  tabHeight: number;
+}): HeldSideTab {
+  const { view, viewportWidth, bandTop, origin, boardWidth, boardHeight, tabWidth, tabHeight } = input;
   const scale = headerScale(view.zoom);
-  const visibleLeft = (HEADER_LEFT_ROOM - view.x) / view.zoom;
-  const visibleRight = (viewportWidth - HEADER_RIGHT_ROOM - view.x) / view.zoom;
-  const bandOnCanvas = (bandTop - view.y) / view.zoom;
-  const headerHeight = BOARD_HEADER_HEIGHT * scale;
-  const leastHeaderWidth = Math.min(boardWidth, (tabWidth + HEADER_TITLE_ROOM) * scale);
-  const shiftX = clampToRange(visibleLeft - origin.left, 0, boardWidth - leastHeaderWidth);
-  const heldWidth = clampToRange(visibleRight - (origin.left + shiftX), leastHeaderWidth, boardWidth - shiftX);
-  const clipped = shiftX > 0 || heldWidth < boardWidth - HEADER_CLIP_SLOP;
-  // It sticks once the header at rest reaches above the band. Stuck, the strip is a header's
-  // height tall with its bottom on the frame's top before the shift, so its top meets the band,
-  // and a shift of the frame's height puts its bottom on the frame's bottom.
-  const sticks = bandOnCanvas - (origin.top - headerRestReach(view.zoom)) > HEADER_STICK_SLOP / view.zoom;
-  const shiftY = sticks ? clampToRange(bandOnCanvas - (origin.top - headerHeight), 0, boardHeight) : 0;
-  return { shiftX, shiftY, headerWidth: clipped ? heldWidth / scale : null, stuck: shiftY > 0 };
+  const heldTop = (bandTop + SIDE_TAB_TOP_ROOM - view.y) / view.zoom;
+  const shiftY = clampToRange(heldTop - origin.top, 0, boardHeight - tabHeight * scale);
+  const tabRight = view.x + (origin.left + boardWidth + tabWidth * scale) * view.zoom;
+  return { shiftY, shown: tabRight <= viewportWidth + SIDE_TAB_FIT_SLOP };
 }
 
 /** The insets with the room the first board's header needs at `zoom`: zoomed out it grows up while the padding over it shrinks. */

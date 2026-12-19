@@ -108,9 +108,15 @@ A canvas is a column of boards that share one left edge.
 | Go back to the overview | The button at the left of the artifact's name, or the mouse's back button |
 
 On a Mac, use Cmd for Ctrl. Fit width and Fit view stay on as the window changes size, until you pan or zoom. The overview
-pans and zooms the same way. A fitted canvas keeps clear of the controls at the top and bottom, and on
-a board taller than the view, its title, Copy and Play stay at the top of the part you can see. On a board
-wider than the view, they stay inside it.
+pans and zooms the same way. A fitted canvas keeps clear of the controls at the top and bottom, which
+have a thin edge in the faint text color so they stand off any board.
+
+Where Copy and Play sit depends on the board's shape. A board taller than it is wide keeps them in a
+tab at its right edge, which follows you down as you scroll the board and stops at its bottom. Zoom in
+until the canvas beside the board is out of view and the tab hides; zoom back out and it returns. Any
+other board keeps them on a tab above its top right. On a board wider than the view, its title and that
+tab stay inside the part you can see. Scrolled past a board's top, its title scrolls away with it and
+nothing covers the page.
 Hovering Play, or tabbing to it, shows what it does: Click and type in this board. A board keeps its
 own motion, a spinner or a pulse, before and after Play.
 
@@ -132,7 +138,8 @@ The toolbar at the bottom left has two tools. Press 1 or 2 to switch between the
 
 Each mark gets a number and a field beside it. Type the note and press Enter to add it. Shift+Enter
 starts a new line, and Escape drops the mark. Click a number to open its note again. Click the lit
-tool to turn it off, and dragging moves the canvas.
+tool to turn it off, and dragging moves the canvas. Turning a tool off, or switching to the other one,
+drops a mark you have not typed a note for. A mark with a note typed stays.
 
 Play turns the lit tool off, so the board takes your clicks. Turn Draw or Select back on to mark the
 playing board where it is, without leaving it, and turn the tool off again to go on using it. Escape
@@ -215,6 +222,8 @@ it has any.
 - a code for every option: A1, A2, A3 on the first board, B1, B2 on the next, so you can answer "A2"
 - one option marked **Recommended**
 - a quick sketch first, then a save after each pass, so you watch the canvas come together
+- a check of every version against what it shows before the turn ends, with a close-up row for a change too small to see at fit size
+- a live prototype for a decision about motion, which you run with Play. Its options are buttons above the view, and the agent checks it in a hidden page, never in your Browser pane
 
 Edit the guide and the next message carries the new one. A column can give its agent the guide before
 the first drawing, with `{{design_guide}}` in the column's message.
@@ -242,7 +251,7 @@ under each note it passed on.
 
 ## Copy a picture
 
-**Copy** on the tab at a board's top right puts that board on the clipboard as a picture, at its own size. To
+**Copy** on a board's tab puts that board on the clipboard as a picture, at its own size. To
 copy part of one, pick it with Select, right-click it and choose **Copy image**. A card in the
 overview and a card in the Timeline have Copy image on a right-click too.
 

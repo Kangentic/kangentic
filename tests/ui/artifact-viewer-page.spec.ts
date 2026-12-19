@@ -30,6 +30,7 @@ import { BOARD_HEADER_HEIGHT, MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-view
 import { boardHeightReporter } from '../../src/artifact-viewer/board-height-reporter';
 import { convertFile } from '../../src/main/artifacts/local/file-originals';
 import { HOLD_LOOPS_SCRIPT } from '../../src/main/artifacts/local/board-frames';
+import { clickScript, wheelScript } from '../../src/main/artifacts/local/motion-steps';
 import { PAGE_HEIGHT, PAGE_WIDTH, pictureSize } from '../../src/main/artifacts/local/picture-size';
 
 const { buildArtifactViewer } = require('../../scripts/build-artifact-viewer.js') as {
@@ -732,7 +733,6 @@ test.describe('Canvas viewer page', () => {
     // Zoomed out and still wider than the view, the header is drawn up by the zoom, and both ends
     // keep the same screen room: its width is set inside that scale and its shift outside it.
     await callViewer(page, 'setView', [{ x: 0, y: 40, zoom: 0.75 }]);
-    await expect(page.locator('.board-header')).toHaveAttribute('data-stuck', 'false');
     await expect.poll(async () => {
       const box = await headerBox();
       return Math.abs(box.x + box.width - (800 - 12));
@@ -745,7 +745,6 @@ test.describe('Canvas viewer page', () => {
     // enough that the header, drawn up by the zoom, stays clear of the keep-out band and does not stick.
     const atFull = await play.boundingBox();
     await callViewer(page, 'setView', [{ x: 0, y: 40, zoom: 0.5 }]);
-    await expect(page.locator('.board-header')).toHaveAttribute('data-stuck', 'false');
     await expect.poll(async () => Math.abs(((await play.boundingBox())?.height ?? 0) - (atFull?.height ?? 0))).toBeLessThan(2);
     await expect.poll(inView).toBe(true);
     const header = await page.locator('.board-header').boundingBox();
@@ -758,61 +757,129 @@ test.describe('Canvas viewer page', () => {
     await expect.poll(() => takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
   });
 
-  test('a tall board\'s header sits on the frame\'s edge, and sticks under the keep-out band as one strip when panned down (#1505)', async ({ page }) => {
+  test('a board taller than it is wide holds Copy and Play in a side tab at its frame\'s right, and its header scrolls away (#1508 B7)', async ({ page }) => {
     test.setTimeout(30_000);
     await page.setViewportSize({ width: 1000, height: 700 });
     await serveViewer(page);
     await gotoViewer(page, `?a=${TOKEN}`);
     const insets = { top: 38, bottom: 52 };
     expect((await showVersion(page, { version: 1, kind: 'canvas', insets })).ok).toBe(true);
-    await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 4000 });
+    await takeEvents(page);
     const board = page.locator('section.board').first();
     const header = board.locator('.board-header');
-    const tab = header.locator('.board-actions');
+    const sideTab = board.locator('.board-side-tab');
     const boxes = async () => {
       const headerBox = await header.boundingBox();
-      const tabBox = await tab.boundingBox();
-      const titleBox = await header.locator('.board-title').boundingBox();
+      const tabBox = await sideTab.boundingBox();
       const frameBox = await board.locator('.board-frame').boundingBox();
-      if (!headerBox || !tabBox || !titleBox || !frameBox) throw new Error('the board has no box');
-      return { header: headerBox, tab: tabBox, title: titleBox, frame: frameBox };
+      if (!headerBox || !tabBox || !frameBox) throw new Error('the board has no box');
+      return { header: headerBox, tab: tabBox, frame: frameBox };
     };
 
-    await test.step('at rest the title and the tab sit level on the frame\'s top edge, the tab at its right', async () => {
-      await callViewer(page, 'setView', [{ x: 40, y: 38, zoom: 1 }]);
-      await expect.poll(async () => {
-        const { tab: tabBox, title, frame } = await boxes();
-        return Math.abs(tabBox.y + tabBox.height - frame.y) <= 2
-          && Math.abs(title.y + title.height - frame.y) <= 2
-          && Math.abs(tabBox.x + tabBox.width - (frame.x + frame.width)) <= 2;
-      }).toBe(true);
-      await expect(header).toHaveAttribute('data-stuck', 'false');
+    await test.step('a board wider than it is tall keeps the tab on its header', async () => {
+      await expect(header.locator('.board-actions')).toHaveCount(1);
+      await expect(sideTab).toHaveAttribute('data-hidden', 'true');
     });
 
-    await test.step('panned down the board, the header sticks at the band, 62px down, with the tab inside the strip', async () => {
+    await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 4000 });
+
+    await test.step('taller than wide, the tab moves to the frame\'s right, level with its top', async () => {
+      await expect(sideTab.locator('.board-actions')).toHaveCount(1);
+      await expect(header.locator('.board-actions')).toHaveCount(0);
+      await callViewer(page, 'setView', [{ x: 40, y: 38, zoom: 1 }]);
+      await expect(sideTab).toHaveAttribute('data-hidden', 'false');
+      await expect.poll(async () => {
+        const { tab, frame } = await boxes();
+        return Math.abs(tab.x - (frame.x + frame.width)) <= 2 && Math.abs(tab.y - frame.y) <= 2;
+      }).toBe(true);
+    });
+
+    await test.step('panned down the board, the tab is held 4px under the band and the header scrolls away', async () => {
       await callViewer(page, 'setView', [{ x: 40, y: -1500, zoom: 1 }]);
-      await expect(header).toHaveAttribute('data-stuck', 'true');
-      const { header: headerBox, tab: tabBox, title, frame } = await boxes();
-      expect(Math.abs(headerBox.y - (insets.top + 24))).toBeLessThanOrEqual(2);
-      expect(headerBox.y).toBeGreaterThan(frame.y);
-      // Sticking moves nothing below the header: the page stays one header height under its board's top.
-      const boardBox = await board.boundingBox();
-      if (!boardBox) throw new Error('the board has no box');
-      expect(Math.abs(frame.y - boardBox.y - BOARD_HEADER_HEIGHT)).toBeLessThanOrEqual(1);
-      for (const inner of [tabBox, title]) {
-        expect(inner.y).toBeGreaterThanOrEqual(headerBox.y - 1);
-        expect(inner.y + inner.height).toBeLessThanOrEqual(headerBox.y + headerBox.height + 1);
-      }
-      // Still pressable where it sits.
-      await tab.locator('.board-action:not(.board-copy)').click();
+      await expect.poll(async () => Math.abs((await boxes()).tab.y - (insets.top + 24 + 4))).toBeLessThanOrEqual(2);
+      const { header: headerBox } = await boxes();
+      expect(headerBox.y + headerBox.height).toBeLessThan(0);
+      // Still pressable where it is held.
+      await sideTab.locator('.board-action:not(.board-copy)').click();
       await expect.poll(() => takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
     });
 
     await test.step('past the frame\'s bottom it stops with the frame', async () => {
       await callViewer(page, 'setView', [{ x: 40, y: -3990, zoom: 1 }]);
-      const { header: headerBox, frame } = await boxes();
-      expect(headerBox.y + headerBox.height).toBeLessThanOrEqual(frame.y + frame.height + 2);
+      await expect.poll(async () => {
+        const { tab, frame } = await boxes();
+        return tab.y + tab.height - (frame.y + frame.height);
+      }).toBeLessThanOrEqual(2);
     });
+
+    await test.step('zoomed in until the view no longer reaches right of the board, it hides', async () => {
+      await callViewer(page, 'setView', [{ x: -100, y: 0, zoom: 2.5 }]);
+      await expect(sideTab).toHaveAttribute('data-hidden', 'true');
+      await expect(sideTab).toBeHidden();
+    });
+  });
+
+  test('a motion check\'s click and wheel reach a prototype\'s own listeners, and a wheel nobody takes scrolls its box (#1508)', async ({ page }) => {
+    await page.setContent(`<!doctype html><html><body style="margin:0">
+      <div role="group"><button id="b2" aria-pressed="true">B2</button><button id="b7" aria-pressed="false">B7</button></div>
+      <div id="view" style="height:200px;overflow:auto"><div style="height:2000px">page</div></div>
+      <div id="taken" style="height:100px"></div>
+      <script>
+        const log = [];
+        window.__log = log;
+        for (const button of document.querySelectorAll('[aria-pressed]')) {
+          button.addEventListener('pointerdown', () => log.push('pointerdown'));
+          button.addEventListener('click', (event) => {
+            log.push('click');
+            window.__clickAt = [event.clientX, event.clientY];
+            for (const other of document.querySelectorAll('[aria-pressed]')) other.setAttribute('aria-pressed', String(other === button));
+          });
+        }
+        document.getElementById('taken').addEventListener('wheel', (event) => { event.preventDefault(); log.push('wheel ' + event.deltaY); }, { passive: false });
+      </script></body></html>`);
+
+    await test.step('a click presses the element at its center, as the prototype\'s own buttons read it', async () => {
+      expect(await page.evaluate(clickScript('#b7'))).toBe('ok');
+      await expect(page.locator('#b7')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('#b2')).toHaveAttribute('aria-pressed', 'false');
+      const box = await page.locator('#b7').boundingBox();
+      const log = await page.evaluate(() => (window as unknown as { __log: string[] }).__log);
+      expect(log).toEqual(['pointerdown', 'click']);
+      const [clickX, clickY] = await page.evaluate(() => (window as unknown as { __clickAt: number[] }).__clickAt);
+      expect(Math.abs(clickX - ((box?.x ?? 0) + (box?.width ?? 0) / 2))).toBeLessThanOrEqual(1);
+      expect(Math.abs(clickY - ((box?.y ?? 0) + (box?.height ?? 0) / 2))).toBeLessThanOrEqual(1);
+    });
+
+    await test.step('a wheel nobody takes scrolls the nearest box that scrolls, and one a listener takes scrolls nothing', async () => {
+      expect(await page.evaluate(wheelScript({ selector: '#view > div', deltaX: 0, deltaY: 300, shiftKey: false }))).toBe('ok');
+      expect(await page.locator('#view').evaluate((view) => view.scrollTop)).toBe(300);
+      expect(await page.evaluate(wheelScript({ selector: '#taken', deltaX: 0, deltaY: 120, shiftKey: false }))).toBe('ok');
+      expect(await page.evaluate(() => (window as unknown as { __log: string[] }).__log.at(-1))).toBe('wheel 120');
+      expect(await page.locator('#view').evaluate((view) => view.scrollTop)).toBe(300);
+    });
+
+    await test.step('a selector that finds nothing, or is not one, says which', async () => {
+      expect(await page.evaluate(clickScript('#nothing'))).toBe('missing');
+      expect(await page.evaluate(clickScript('[['))).toBe('invalid');
+      expect(await page.evaluate(wheelScript({ selector: '#nothing', deltaX: 0, deltaY: 10, shiftKey: false }))).toBe('missing');
+    });
+  });
+
+  test('a board wider than it is tall but taller than the view keeps its top tab, and lets it scroll away (#1508 B7)', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 800, height: 500 });
+    const wideManifest = JSON.stringify({ boards: [{ file: 'board-one.html', title: 'Checkout', width: 1280 }] });
+    await serveViewer(page, (_version, route) => route.fulfill({ status: 200, contentType: 'application/json', body: wideManifest }));
+    await gotoViewer(page, `?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 1, kind: 'canvas', insets: { top: 38, bottom: 52 } })).ok).toBe(true);
+    await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 1100 });
+    const header = page.locator('.board-header');
+    await expect(header.locator('.board-actions')).toHaveCount(1);
+    await callViewer(page, 'setView', [{ x: 0, y: -600, zoom: 1 }]);
+    await expect.poll(async () => {
+      const box = await header.boundingBox();
+      return box ? box.y + box.height : Number.POSITIVE_INFINITY;
+    }).toBeLessThan(0);
   });
 
   test('a lit tool marks a board that is playing, and turning it off hands the page its input (#1489)', async ({ page }) => {

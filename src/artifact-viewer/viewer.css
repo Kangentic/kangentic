@@ -61,7 +61,8 @@ body {
 /* The boards around the pictured one, and its own title row. Still laid out and drawn, since a
    Publish reads every board out of this same page. */
 :root[data-still] .board:not([data-still-board]),
-:root[data-still] .board-header {
+:root[data-still] .board-header,
+:root[data-still] .board-side-tab {
   opacity: 0;
 }
 
@@ -98,8 +99,9 @@ body {
 
 .board-header {
   /* Over the frame's edge (z-index 3): the title, its chips and the Copy and Play tab sit on that
-     edge, and on a board panned past its top the whole header sticks over the page (#1505 B7).
-     viewer.ts holds it in view (`holdHeaderInView`). */
+     edge. On a board wider than the view it spans the part on screen (#1505 B7); it never follows
+     the view down, so it never hangs over the page (#1508 B7). viewer.ts places it
+     (`holdHeaderInView`). */
   position: relative;
   z-index: 4;
   box-sizing: border-box;
@@ -195,7 +197,8 @@ body {
 /* Copy and Play as one tab on the frame's top right edge (#1489 B1): the canvas's own color and
    muted words, so it reads as part of the board and not as a control floating over the drawing.
    Its bottom meets the frame's top across the header's margin, which is in board pixels, so the
-   offset is divided by the header's scale. It moves only with its header (#1505 B7). */
+   offset is divided by the header's scale. It moves only with its header (#1505 B7). A board taller
+   than it is wide carries it in `.board-side-tab` instead (#1508 B7). */
 .board-actions {
   position: absolute;
   right: 0;
@@ -209,30 +212,44 @@ body {
   overflow: hidden;
 }
 
-/* Stuck under the band over a tall board's page, the header is one strip of the canvas's color with
-   a line under it, its words centered, and the tab inside it with an edge all round (#1505 B7). Its
-   height plus no margin is the header's 36px (BOARD_HEADER_HEIGHT in view-math.ts, which
-   `heldHeader` places it by), so sticking moves nothing below it. */
-.board-header[data-stuck='true'] {
-  height: 36px;
-  margin-bottom: 0;
-  padding-left: 12px;
-  align-items: center;
-  background: var(--viewer-background);
-  box-shadow: 0 1px 0 var(--viewer-border);
+/* A board taller than it is wide holds Copy and Play here: the top tab turned on its side, at the
+   frame's right edge, over the canvas beside the board (#1508 B7). It starts level with the frame's
+   top, which is the header's 36px below the board's (BOARD_HEADER_HEIGHT in view-math.ts), and
+   viewer.ts moves it down with the view (`heldSideTab`) and hides it when the view does not reach
+   it. Zoomed out it keeps its size on screen, as the header does. */
+.board-side-tab {
+  position: absolute;
+  left: 100%;
+  top: 36px;
+  z-index: 4;
+  transform: scale(var(--header-scale, 1));
+  transform-origin: left top;
 }
 
-.board-header[data-stuck='true'] > .board-title,
-.board-header[data-stuck='true'] > .board-status,
-.board-header[data-stuck='true'] > .board-fidelity {
-  margin-bottom: 0;
+.board-side-tab[data-hidden='true'] {
+  visibility: hidden;
 }
 
-.board-header[data-stuck='true'] > .board-actions {
-  right: 8px;
-  bottom: 8px;
-  border-bottom: 1px solid var(--viewer-border);
-  border-radius: 5px;
+/* Open on the side that meets the frame, so the frame's edge runs along it, as it does under the
+   top tab. One row per action, icon and word, with a hairline between them. */
+.board-side-tab > .board-actions {
+  position: static;
+  flex-direction: column;
+  height: auto;
+  min-width: 58px;
+  border: 1px solid var(--viewer-border);
+  border-left: 0;
+  border-radius: 0 5px 5px 0;
+}
+
+.board-side-tab .board-action {
+  height: 24px;
+  justify-content: flex-start;
+}
+
+.board-side-tab .board-action + .board-action {
+  border-left: 0;
+  border-top: 1px solid var(--viewer-border);
 }
 
 .board-action {

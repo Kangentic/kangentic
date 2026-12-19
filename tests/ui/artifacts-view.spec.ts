@@ -1360,6 +1360,35 @@ test.describe('Artifacts view', () => {
       await expect.poll(sentTool).toBe('draw');
     });
 
+    await test.step('turning a tool off, or swapping it, drops a waiting mark with nothing typed, and keeps one with a note (#1508)', async () => {
+      const draw = page.getByTestId('artifact-tool-draw');
+      const select = page.getByTestId('artifact-tool-select');
+      const pendingMarks = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.marks.filter((mark) => mark.pending).length);
+      // A stroke, then Select: the stroke goes with its empty field, and nobody is asked.
+      await push({ type: 'stroke', board: 0, boardTitle: 'Pricing', points: [{ x: 10, y: 300 }, { x: 110, y: 340 }], boardWidth: 1280, boardHeight: 800 });
+      await expect(markField).toBeFocused();
+      await select.click();
+      await expect(select).toHaveAttribute('aria-pressed', 'true');
+      await expect(markField).toHaveCount(0);
+      await expect.poll(pendingMarks).toBe(0);
+      // A pick, then Select off.
+      await pick('nav');
+      await select.click();
+      await expect(select).toHaveAttribute('aria-pressed', 'false');
+      await expect(markField).toHaveCount(0);
+      await expect.poll(pendingMarks).toBe(0);
+      // A pick with a note typed stays across a swap to Draw.
+      await select.click();
+      await pick('header');
+      await markField.fill('Keep me');
+      await draw.click();
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+      await expect(markField).toHaveValue('Keep me');
+      await markField.press('Escape');
+      await expect(markField).toHaveCount(0);
+      await expect(notes).toHaveCount(1);
+    });
+
     await test.step('the zoom control: the percentage goes to 100%, and one fit at a time stays lit until a drag or a second click', async () => {
       const percent = page.getByTestId('artifact-zoom-value');
       const fitView = page.getByTestId('artifact-fit-view');

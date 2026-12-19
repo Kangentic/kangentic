@@ -7,6 +7,7 @@ import type { RequestResolver } from './project-resolver';
 import { kitFromPane, originalFromPane } from '../../artifacts/local/pane-original';
 import { FRAGMENT_NAME } from '../../artifacts/local/design-kit';
 import { MAX_KIT_FRAGMENTS } from '../../artifacts/local/page-serializer';
+import { MAX_STEPS, MAX_STEP_PICTURES, MAX_STEP_WAIT_MS, MAX_TOTAL_WAIT_MS } from '../../artifacts/local/motion-steps';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import { writeBrowserCaptureFile, type CaptureDelivery } from './browser-capture-file';
 import {
@@ -196,6 +197,7 @@ export function registerArtifactTools(
         + 'Pass file to picture one HTML file as a board of its own, whether or not canvas.json lists it. '
         + 'Pass selector to cut it to the element a CSS selector finds on the board, or crop for a box in the board\'s own pixels; omit both for the whole board. It writes a file in a Kangentic captures folder inside your working directory, saves no artifact and never touches the clipboard. '
         + 'The reply names any frame on the board that did not load. '
+        + 'Pass steps to check a live prototype\'s motion: it clicks, scrolls, waits and takes a picture at each picture step, in a hidden page with the board\'s loops playing, and saves one file per picture. '
         + 'Use it to check your own drawing, and for a PR, an issue or a review that needs a picture of the design.',
       inputSchema: z.object({
         artifactId: z.string().max(40).optional().describe('A saved artifact, from kangentic_artifact_list. Pass this or path, not both.'),
@@ -206,13 +208,16 @@ export function registerArtifactTools(
         width: z.number().int().optional().describe('With file: the width to draw it at, in pixels. Omit for the width canvas.json gives the file, or 1280 when it lists none.'),
         selector: z.string().max(500).optional().describe('A CSS selector on the board, like "#pricing .plan-card". The picture is cut to the first element it finds.'),
         crop: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional().describe('A box in the board\'s own pixels, its top left at 0, 0.'),
+        steps: z.array(z.record(z.string(), z.unknown())).max(MAX_STEPS).optional().describe(
+          `Run in order on the board: { "click": "<selector>" }, { "wheel": { "deltaY": 400, "selector"?: "<selector>", "deltaX"?: 0, "shiftKey"?: false } }, { "wait": ms } (up to ${MAX_STEP_WAIT_MS} each, ${MAX_TOTAL_WAIT_MS} in all) and { "picture": "<label>" } (up to ${MAX_STEP_PICTURES}). selector or crop cuts every picture. The answer shows every picture side by side.`,
+        ),
         taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
       ...drawingMeta,
     },
-    async ({ artifactId, path: sourcePath, version, board, file, width, selector, crop, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_picture', {
+    async ({ artifactId, path: sourcePath, version, board, file, width, selector, crop, steps, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_picture', {
       artifactId,
       path: sourcePath,
       version,
@@ -221,6 +226,7 @@ export function registerArtifactTools(
       width,
       selector,
       crop,
+      steps,
       taskId,
     }, {
       ...ctx,
