@@ -483,7 +483,9 @@ describe('registerAllIpc idempotency', () => {
     //             workflow engine (1: a session ending frees an agent slot,
     //             so a waiting workflow task may start), plus the
     //             held-messages flush (1: a session ending before its
-    //             first run releases the claim on a ride it carried)     = 7
+    //             first run releases the claim on a ride it carried),
+    //             plus the Design agent's served build (1: a serve command
+    //             that exits on its own marks its build failed)          = 8
     //
     // `registerMonitorHandlers` is deliberately NOT mocked below, so its real
     // `sessionManager.on('exit', schedulePush)` attaches here - that is how the
@@ -496,7 +498,7 @@ describe('registerAllIpc idempotency', () => {
     // than just bumping the number.
     expect(getOptionalIpcContext()?.desktopNotifier).toBeDefined();
     expect(getSessionManager().listenerCount('activity')).toBe(6);
-    expect(getSessionManager().listenerCount('exit')).toBe(7);
+    expect(getSessionManager().listenerCount('exit')).toBe(8);
   }, 30000);
 
   it('second call updates mainWindow without re-registering handlers', async () => {
@@ -581,9 +583,9 @@ describe('registerAllIpc idempotency', () => {
     // recorder, the workflow agent, the turn-end runner, the app badge and the
     // account mover; exit is the notifier, the recorder, the workflow agent and
     // the badge plus registerMonitorHandlers, the workflow engine and the
-    // held-messages flush.
+    // held-messages flush, and the Design agent's served build.
     expect(getSessionManager().listenerCount('activity')).toBe(6);
-    expect(getSessionManager().listenerCount('exit')).toBe(7);
+    expect(getSessionManager().listenerCount('exit')).toBe(8);
   }, 30000);
 
   it('second call preserves existing services', async () => {

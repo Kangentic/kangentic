@@ -3138,11 +3138,23 @@ test.describe('Artifacts view', () => {
     const view = page.getByTestId('artifacts-view');
     const agent = page.getByTestId('artifacts-view-agent');
 
+    // The slide's marker lives only as long as the animation, so a poll that starts late on a loaded
+    // runner never sees it. Every value the view wears is kept as it is set, and read back after.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      Object.assign(window, { artifactsViewMotionSeen: seen });
+      new MutationObserver(() => {
+        const motion = document.querySelector('[data-testid="artifacts-view"]')?.getAttribute('data-motion');
+        if (motion && seen[seen.length - 1] !== motion) seen.push(motion);
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-motion'] });
+    });
+    const motionSeen = () => page.evaluate(() => (window as unknown as { artifactsViewMotionSeen: string[] }).artifactsViewMotionSeen);
+
     await test.step('the shortcut opens the view, which rises in, and the overview shows Agent', async () => {
       await page.getByTestId('task-detail-dialog').click({ position: { x: 20, y: 10 } });
       await page.keyboard.press('Control+Shift+O');
       await expect(view).toBeVisible();
-      await expect(view).toHaveAttribute('data-motion', 'enter');
+      await expect.poll(motionSeen).toContain('enter');
       await expect(view).not.toHaveAttribute('data-motion', /./);
       await expect(agent).toBeVisible();
       await expect(agent).toHaveText('Agent');
@@ -3179,7 +3191,7 @@ test.describe('Artifacts view', () => {
 
     await test.step('the canvas page passes the toggle on, and the view slides away to the terminal', async () => {
       await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'toggleView' }));
-      await expect(view).toHaveAttribute('data-motion', 'exit');
+      await expect.poll(motionSeen).toContain('exit');
       await expect(view).toHaveCount(0);
       await expect(page.getByTestId('task-detail-body-slot')).not.toHaveAttribute('inert', '');
     });
