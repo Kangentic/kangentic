@@ -74,7 +74,7 @@ describe('publishEndedToast', () => {
     expect(toast).toMatchObject({
       title: "Couldn't publish Checkout canvas",
       titleTag: 'v4',
-      message: '"Redesign the checkout" in Storefront. The Design agent stopped before it published.',
+      message: '"Redesign the checkout" in Storefront. The Designer stopped before it published.',
       variant: 'error',
       persistent: true,
     });
