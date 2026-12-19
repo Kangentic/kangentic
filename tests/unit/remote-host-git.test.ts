@@ -222,7 +222,7 @@ describe('gitAt for a remote project', () => {
     expect(await client.show(['HEAD:a.txt'])).toBe('out');
     expect(await client.diff(['--cached', '--name-status'])).toBe('out');
 
-    expect(seen).toEqual([['show', 'HEAD:a.txt'], ['diff', '--cached', '--name-status']]);
+    expect(seen).toEqual([['show', 'HEAD:a.txt'], ['-c', 'core.quotepath=false', 'diff', '--cached', '--name-status']]);
     expect(localGit).not.toHaveBeenCalled();
   });
 

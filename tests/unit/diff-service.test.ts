@@ -76,6 +76,19 @@ function mockUntrackedFileContent(content: Buffer): void {
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
+/** The C quoting git uses when `core.quotePath` is on: high bytes as three octal digits. */
+function gitQuotedPath(filePath: string): string {
+  const bytes = Buffer.from(filePath, 'utf8');
+  let encoded = '';
+  for (let index = 0; index < bytes.length; index += 1) {
+    const byte = bytes[index];
+    if (byte === 0x5c || byte === 0x22) encoded += `\\${String.fromCharCode(byte)}`;
+    else if (byte >= 0x20 && byte < 0x7f) encoded += String.fromCharCode(byte);
+    else encoded += `\\${byte.toString(8).padStart(3, '0')}`;
+  }
+  return `"${encoded}"`;
+}
+
 function makeDiffSummary(files: Array<{ file: string; insertions: number; deletions: number; binary?: boolean }>) {
   return {
     files: files.map((fileEntry) => ({
@@ -126,6 +139,19 @@ describe('DiffService', () => {
   });
 
   describe('getDiffFiles', () => {
+    it('reads a rename whose paths git quoted because a directory is not ASCII', async () => {
+      const newPath = 'docs/中文目录/readme.md';
+      const oldPath = 'docs/旧目录/readme.md';
+      mockGit.diffSummary.mockResolvedValue(makeDiffSummary([{ file: newPath, insertions: 1, deletions: 0 }]));
+      mockGit.diff.mockResolvedValue(`R100\t${gitQuotedPath(oldPath)}\t${gitQuotedPath(newPath)}\n`);
+
+      const result = await service.getDiffFiles({ projectPath: '/project', baseBranch: 'main' });
+
+      expect(result.files).toEqual([
+        expect.objectContaining({ path: newPath, oldPath, status: 'R', insertions: 1, deletions: 0 }),
+      ]);
+    });
+
     it('parses modified files with correct status and stats', async () => {
       mockGit.diffSummary.mockResolvedValue(makeDiffSummary([
         { file: 'src/index.ts', insertions: 10, deletions: 3 },

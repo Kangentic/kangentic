@@ -1,4 +1,5 @@
 import { gitAt, type GitClient } from './git-client';
+import { unquoteGitPath } from './git-quoted-path';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { GitDiffFilesInput, GitDiffFilesResult, GitDiffFileEntry, GitDiffRange, GitDiffScope, GitDiffStatus, GitFileContentInput, GitFileContentResult, GitFileImageInput, GitImageContentResult, GitImageSide } from '../../shared/types';
@@ -79,22 +80,22 @@ function parseNameStatus(output: string): Map<string, { status: GitDiffStatus; o
 
     const statusCode = parts[0];
     if (statusCode.startsWith('R')) {
-      // Rename: R100\told-path\tnew-path
-      const oldPath = parts[1];
-      const newPath = parts[2];
+      // Rename: R100\told-path\tnew-path. Either path may still be C-quoted.
+      const oldPath = unquoteGitPath(parts[1]);
+      const newPath = parts[2] === undefined ? undefined : unquoteGitPath(parts[2]);
       if (newPath) {
         result.set(newPath, { status: 'R', oldPath });
       }
     } else if (statusCode.startsWith('C')) {
       // Copy: C100\told-path\tnew-path
-      const newPath = parts[2];
+      const newPath = parts[2] === undefined ? undefined : unquoteGitPath(parts[2]);
       if (newPath) {
         result.set(newPath, { status: 'C' });
       }
     } else {
       const status = statusCode.charAt(0) as GitDiffStatus;
       if (['A', 'M', 'D'].includes(status)) {
-        result.set(parts[1], { status });
+        result.set(unquoteGitPath(parts[1]), { status });
       }
     }
   }

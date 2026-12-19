@@ -254,7 +254,7 @@ describe('a task lifecycle\'s git processes', () => {
       expect(commands.some((command) => command.includes(expected)), expected).toBe(true);
     }
     // A suspend's two captures share one churn read: one `diff --stat` per suspend.
-    expect(gitSpawns.filter((spawn) => spawn.command.startsWith('git diff --stat=4096')).map((spawn) => spawn.phase))
+    expect(gitSpawns.filter((spawn) => spawn.command.includes('-c core.quotepath=false diff --stat=4096')).map((spawn) => spawn.phase))
       .toEqual(['move-respawn', 'done']);
   }, 60_000);
 });

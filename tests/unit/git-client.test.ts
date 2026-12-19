@@ -61,8 +61,8 @@ describe('gitAt routing', () => {
       ['git', 'worktree', 'add', '-b', 'feature', path.join(workspace, 'wt'), 'origin/main'],
       ['git', 'rev-parse', '--abbrev-ref', 'HEAD'],
       ['git', 'status', '--porcelain', '-b', '-u', '--null'],
-      ['git', 'diff', '--stat=4096', 'abc123'],
-      ['git', 'diff', '--name-status', 'abc123'],
+      ['git', '-c', 'core.quotepath=false', 'diff', '--stat=4096', 'abc123'],
+      ['git', '-c', 'core.quotepath=false', 'diff', '--name-status', 'abc123'],
       ['git', 'show', 'HEAD:README.md'],
       ['git', 'checkout', 'feature'],
       ['git', 'merge', 'origin/main', '--ff-only'],
@@ -219,6 +219,19 @@ describe('gitAt parity with simple-git on a real repository', () => {
   });
 });
 
+/** The C quoting git uses when `core.quotePath` is on: high bytes as three octal digits. */
+function gitQuotedPath(filePath: string): string {
+  const bytes = Buffer.from(filePath, 'utf8');
+  let encoded = '';
+  for (let index = 0; index < bytes.length; index += 1) {
+    const byte = bytes[index];
+    if (byte === 0x5c || byte === 0x22) encoded += `\\${String.fromCharCode(byte)}`;
+    else if (byte >= 0x20 && byte < 0x7f) encoded += String.fromCharCode(byte);
+    else encoded += `\\${byte.toString(8).padStart(3, '0')}`;
+  }
+  return `"${encoded}"`;
+}
+
 describe('the parsers on fixed output', () => {
   it('reads a stat graph and the totals line the way simple-git does', () => {
     const summary = parseDiffStatSummary([
@@ -239,6 +252,15 @@ describe('the parsers on fixed output', () => {
         { file: 'assets/logo.png', before: 10, after: 12, binary: true },
       ],
     });
+  });
+
+  it('decodes a stat path git quoted because a directory is not ASCII', () => {
+    const directoryPath = 'docs/中文目录/readme.md';
+    const summary = parseDiffStatSummary(` ${gitQuotedPath(directoryPath)} | 4 +-\n`);
+
+    expect(summary.files).toEqual([
+      { file: directoryPath, changes: 4, insertions: 1, deletions: 1, binary: false },
+    ]);
   });
 
   it('reads a status record list, joining a rename to its source and skipping the branch line', () => {
