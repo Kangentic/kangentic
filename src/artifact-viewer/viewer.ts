@@ -65,8 +65,8 @@ import {
   columnWidth,
   fitView,
   fitWidth,
-  headerRestReach,
   headerScale,
+  heldHeader,
   insetsAtZoom,
   initialView,
   openFit,
@@ -94,6 +94,11 @@ interface MountedBoard {
   action: HTMLButtonElement;
   /** The board's title row, held in view as one strip with Copy and Play at its right (#1505 B7). */
   header: HTMLElement;
+  /**
+   * The `translate` and `width` last written on the header. A pan compares with these, not with
+   * what the style reads back, since the browser rounds a written width when it reads it back.
+   */
+  headerStyle: { translate: string; width: string };
   /** Copy and Play, the tab at the header's right. */
   actions: HTMLElement;
   sizing: BoardSizing;
@@ -598,17 +603,6 @@ function reclampView(): void {
   if (!sameView(clamped, view)) applyView(clamped, 'placed');
 }
 
-/** Screen room between a held header's left end and the canvas's left edge (#1505 B7). */
-const HEADER_LEFT_ROOM = 24;
-/** Screen room between a held header's right end, where Play sits, and the canvas's right edge. */
-const HEADER_RIGHT_ROOM = 12;
-/** The least of a cut-short title a held header keeps beside the tab, in header pixels. */
-const HEADER_TITLE_ROOM = 96;
-
-function clamp(value: number, least: number, most: number): number {
-  return Math.min(Math.max(value, least), Math.max(least, most));
-}
-
 /**
  * Hold each board's header in view as one strip, Copy and Play at its right (#1505 B7). A board
  * wider than the view opens at 100% with its right edge past the canvas (a link's page is 1280
@@ -616,37 +610,39 @@ function clamp(value: number, least: number, most: number): number {
  * its right. On a board taller than the view, panned down, the header sticks under the keep-out
  * band (#1489 C1) as a strip over the page, so Play is never a pan back to the top away, and it
  * stops at the frame's bottom. The strip moves as one, so no single control slides on its own.
+ * The geometry is `heldHeader` in view-math.ts.
  */
 function holdHeaderInView(): void {
-  const scale = headerScale(view.zoom);
-  const visibleLeft = (HEADER_LEFT_ROOM - view.x) / view.zoom;
-  const visibleRight = (canvas.clientWidth - HEADER_RIGHT_ROOM - view.x) / view.zoom;
-  const bandTop = (insets.top + HEADER_TOP_ROOM - view.y) / view.zoom;
-  const headerHeight = BOARD_HEADER_HEIGHT * scale;
-  const restReach = headerRestReach(view.zoom);
-  // Half a screen pixel, so a header resting right at the band does not stick on a rounding.
-  const stickSlop = 0.5 / view.zoom;
-  for (const entry of mounted) {
-    const origin = pageOrigin(entry);
-    const boardWidth = entry.board.width;
-    // In board pixels. The tab's own width is in the header's, which the scale draws up.
-    const leastWidth = Math.min(boardWidth, (entry.actions.offsetWidth + HEADER_TITLE_ROOM) * scale);
-    const shiftX = clamp(visibleLeft - origin.left, 0, boardWidth - leastWidth);
-    const width = clamp(visibleRight - (origin.left + shiftX), leastWidth, boardWidth - shiftX);
-    const clipped = shiftX > 0 || width < boardWidth - 0.5;
-    // It sticks once the header at rest reaches above the band. Stuck, the strip is a header's
-    // height tall, its bottom on the frame's top before the shift, so its top meets the band.
-    const sticks = bandTop - (origin.top - restReach) > stickSlop;
-    const shiftY = sticks ? clamp(bandTop - (origin.top - headerHeight), 0, entry.sizing.height - headerHeight) : 0;
-    const translate = shiftX > 0 || shiftY > 0 ? `${shiftX}px ${shiftY}px` : '';
-    const headerWidth = clipped ? `${width / scale}px` : '';
-    const stuck = shiftY > 0 ? 'true' : 'false';
+  // Every read comes before any write, so one header's new width never makes the next board's
+  // tab measure lay the page out again.
+  const viewportWidth = canvas.clientWidth;
+  const tabWidths = mounted.map((entry) => entry.actions.offsetWidth);
+  const bandTop = insets.top + HEADER_TOP_ROOM;
+  mounted.forEach((entry, index) => {
+    const held = heldHeader({
+      view,
+      viewportWidth,
+      bandTop,
+      origin: pageOrigin(entry),
+      boardWidth: entry.board.width,
+      boardHeight: entry.sizing.height,
+      tabWidth: tabWidths[index],
+    });
+    const translate = held.shiftX > 0 || held.shiftY > 0 ? `${held.shiftX}px ${held.shiftY}px` : '';
+    const width = held.headerWidth === null ? '' : `${held.headerWidth}px`;
+    const stuck = held.stuck ? 'true' : 'false';
     // A pan runs this every frame, so a header already where it belongs is left alone.
-    const { header } = entry;
-    if (header.style.translate !== translate) header.style.translate = translate;
-    if (header.style.width !== headerWidth) header.style.width = headerWidth;
+    const { header, headerStyle } = entry;
+    if (headerStyle.translate !== translate) {
+      header.style.translate = translate;
+      headerStyle.translate = translate;
+    }
+    if (headerStyle.width !== width) {
+      header.style.width = width;
+      headerStyle.width = width;
+    }
     if (header.dataset.stuck !== stuck) header.dataset.stuck = stuck;
-  }
+  });
 }
 
 function homeView(): ViewState {
@@ -867,7 +863,11 @@ function boardFrame(width: number, title: string, url: string): HTMLIFrameElemen
   return frame;
 }
 
-/** The Original beside the version being drawn: a still to compare with, never marked or made live. */
+/**
+ * The Original beside the version being drawn: a still to compare with, never marked or made live.
+ * Its header is not held in view (`holdHeaderInView` runs over `mounted` only): it has no Play to
+ * keep in reach, and it shows only while the version beside it is drawn.
+ */
 function mountBeside(folderUrl: string): BesideBoard {
   const { width } = pageBoard();
   const element = document.createElement('section');
@@ -965,6 +965,7 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
     marks: marksLayer,
     action,
     header,
+    headerStyle: { translate: '', width: '' },
     actions,
     sizing: { height: startingBoardHeight(board.width), changes: 0, lastChange: 0 },
   };

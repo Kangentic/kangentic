@@ -86,7 +86,11 @@ export function headerScale(zoom: number): number {
   return Math.min(MAX_HEADER_SCALE, Math.max(1, 1 / clampZoom(zoom)));
 }
 
-/** A board header's row and the space under it, whose sum is BOARD_HEADER_HEIGHT. */
+/**
+ * A board header's row and the space under it, whose sum is BOARD_HEADER_HEIGHT. viewer.css draws
+ * the same numbers (`.board-header` height and margin, the title's and tab's -8px, the stuck
+ * strip's 36px), so a change here changes there too.
+ */
 const HEADER_ROW_HEIGHT = 28;
 const HEADER_MARGIN = BOARD_HEADER_HEIGHT - HEADER_ROW_HEIGHT;
 
@@ -94,11 +98,74 @@ const HEADER_MARGIN = BOARD_HEADER_HEIGHT - HEADER_ROW_HEIGHT;
 export function headerRestReach(zoom: number): number {
   return HEADER_MARGIN + HEADER_ROW_HEIGHT * headerScale(zoom);
 }
+
 /**
  * The least screen room between the insets and the first board's header. The insets plus this are
  * the top of the keep-out band (#1489 C1), where a tall board's header sticks (#1505 B7).
  */
 export const HEADER_TOP_ROOM = 24;
+/** Screen room between a held header's left end and the view's left edge (#1505 B7). */
+export const HEADER_LEFT_ROOM = 24;
+/** Screen room between a held header's right end, where Play sits, and the view's right edge. */
+export const HEADER_RIGHT_ROOM = 12;
+/** The least of a cut-short title a held header keeps beside the tab, in header pixels. */
+export const HEADER_TITLE_ROOM = 96;
+/** Half a screen pixel, so a header resting right at the band does not stick on a rounding. */
+const HEADER_STICK_SLOP = 0.5;
+/** Half a board pixel: a header this close to its board's full width is drawn at full width. */
+const HEADER_CLIP_SLOP = 0.5;
+
+/** `value` kept from `least` to `most`. An empty range, `most` under `least`, gives `least`. */
+function clampToRange(value: number, least: number, most: number): number {
+  return Math.min(Math.max(value, least), Math.max(least, most));
+}
+
+/** Where a board's header is held so it stays in view (#1505 B7). */
+export interface HeldHeader {
+  /** How far the header moves right and down from where it rests, in board pixels. */
+  shiftX: number;
+  shiftY: number;
+  /** The header's width in its own (scaled) pixels when only part of the board is on screen, or null for its full width. */
+  headerWidth: number | null;
+  /** Whether it sticks under the keep-out band as a strip over the page. */
+  stuck: boolean;
+}
+
+/**
+ * Hold a board's header in view as one strip, Copy and Play at its right (#1505 B7). On a board
+ * wider than the view the header spans only the part on screen, its title HEADER_LEFT_ROOM in from
+ * the view's left and its right end HEADER_RIGHT_ROOM in from the view's right, and it never gets
+ * narrower than the tab plus HEADER_TITLE_ROOM of title. On a board taller than the view, panned
+ * down, it sticks with its top on the band, and stops with its bottom on the frame's bottom.
+ * `origin` is the frame's top left on the canvas, `bandTop` the band's top on screen, and
+ * `tabWidth` the Copy and Play tab's width in header pixels.
+ */
+export function heldHeader(input: {
+  view: ViewState;
+  viewportWidth: number;
+  bandTop: number;
+  origin: { left: number; top: number };
+  boardWidth: number;
+  boardHeight: number;
+  tabWidth: number;
+}): HeldHeader {
+  const { view, viewportWidth, bandTop, origin, boardWidth, boardHeight, tabWidth } = input;
+  const scale = headerScale(view.zoom);
+  const visibleLeft = (HEADER_LEFT_ROOM - view.x) / view.zoom;
+  const visibleRight = (viewportWidth - HEADER_RIGHT_ROOM - view.x) / view.zoom;
+  const bandOnCanvas = (bandTop - view.y) / view.zoom;
+  const headerHeight = BOARD_HEADER_HEIGHT * scale;
+  const leastHeaderWidth = Math.min(boardWidth, (tabWidth + HEADER_TITLE_ROOM) * scale);
+  const shiftX = clampToRange(visibleLeft - origin.left, 0, boardWidth - leastHeaderWidth);
+  const heldWidth = clampToRange(visibleRight - (origin.left + shiftX), leastHeaderWidth, boardWidth - shiftX);
+  const clipped = shiftX > 0 || heldWidth < boardWidth - HEADER_CLIP_SLOP;
+  // It sticks once the header at rest reaches above the band. Stuck, the strip is a header's
+  // height tall with its bottom on the frame's top before the shift, so its top meets the band,
+  // and a shift of the frame's height puts its bottom on the frame's bottom.
+  const sticks = bandOnCanvas - (origin.top - headerRestReach(view.zoom)) > HEADER_STICK_SLOP / view.zoom;
+  const shiftY = sticks ? clampToRange(bandOnCanvas - (origin.top - headerHeight), 0, boardHeight) : 0;
+  return { shiftX, shiftY, headerWidth: clipped ? heldWidth / scale : null, stuck: shiftY > 0 };
+}
 
 /** The insets with the room the first board's header needs at `zoom`: zoomed out it grows up while the padding over it shrinks. */
 export function insetsAtZoom(insets: ViewerInsets, zoom: number): ViewerInsets {

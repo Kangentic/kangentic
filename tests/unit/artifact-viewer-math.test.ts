@@ -9,6 +9,9 @@ import {
   BOARD_GAP,
   BOARD_HEADER_HEIGHT,
   CANVAS_PADDING,
+  HEADER_LEFT_ROOM,
+  HEADER_RIGHT_ROOM,
+  HEADER_TITLE_ROOM,
   MAX_BOARD_HEIGHT_CHANGES,
   MAX_BOARD_HEIGHT,
   MIN_BOARD_HEIGHT,
@@ -20,7 +23,9 @@ import {
   clampPan,
   fitView,
   fitWidth,
+  headerRestReach,
   headerScale,
+  heldHeader,
   insetsAtZoom,
   initialView,
   openFit,
@@ -337,5 +342,110 @@ describe('acceptBoardHeight', () => {
       if (next) sizing = next;
     }
     expect(acceptBoardHeight(sizing, sizing.height + 5000)).toBeNull();
+  });
+});
+
+describe('holding a board header in view', () => {
+  const tabWidth = 120;
+  const origin = { left: 48, top: 98 };
+
+  it('reaches 36 above the frame at 100% and does not shrink when zoomed in', () => {
+    expect(headerRestReach(1)).toBe(36);
+    expect(headerRestReach(2)).toBe(36);
+  });
+
+  it('draws the header up with the zoom, and stops at three times', () => {
+    expect(headerRestReach(0.5)).toBe(8 + 28 * 2);
+    expect(headerRestReach(0.25)).toBe(8 + 28 * 3);
+  });
+
+  it('never shifts left of the board, and ends 12px in from the right of the view', () => {
+    const held = heldHeader({
+      view: { x: 0, y: 0, zoom: 1 }, viewportWidth: 800, bandTop: 62,
+      origin: { left: 48, top: 84 }, boardWidth: 1280, boardHeight: 400, tabWidth,
+    });
+    expect(held.shiftX).toBe(0);
+    expect(held.headerWidth).toBe(800 - HEADER_RIGHT_ROOM - 48);
+    expect(held.headerWidth).toBe(740);
+  });
+
+  it('starts the title 24px in from the left of the view when the board is panned off screen', () => {
+    const view = { x: -500, y: 0, zoom: 1 };
+    const held = heldHeader({ view, viewportWidth: 800, bandTop: 62, origin, boardWidth: 1280, boardHeight: 400, tabWidth });
+    expect(held.shiftX).toBe((HEADER_LEFT_ROOM - view.x) / view.zoom - origin.left);
+  });
+
+  it('keeps the tab and 96 of title however far the board is panned', () => {
+    const far = heldHeader({
+      view: { x: -1200, y: 0, zoom: 1 }, viewportWidth: 800, bandTop: 62,
+      origin, boardWidth: 1280, boardHeight: 400, tabWidth,
+    });
+    expect(far.shiftX).toBe(1280 - (tabWidth + HEADER_TITLE_ROOM));
+    expect(far.headerWidth).toBe(tabWidth + HEADER_TITLE_ROOM);
+    // Zoomed out the header is drawn up by 2, so the floor and the cap scale with it.
+    const farOut = heldHeader({
+      view: { x: -2000, y: 0, zoom: 0.5 }, viewportWidth: 800, bandTop: 62,
+      origin, boardWidth: 1280, boardHeight: 400, tabWidth,
+    });
+    expect(farOut.shiftX).toBe(1280 - (tabWidth + HEADER_TITLE_ROOM) * 2);
+    expect(farOut.headerWidth).toBe(tabWidth + HEADER_TITLE_ROOM);
+  });
+
+  it('draws the full width, with no clip, on a board that fits in the view', () => {
+    const held = heldHeader({
+      view: { x: 0, y: 0, zoom: 1 }, viewportWidth: 800, bandTop: 62,
+      origin: { left: 48, top: 84 }, boardWidth: 600, boardHeight: 400, tabWidth,
+    });
+    expect(held.headerWidth).toBeNull();
+    expect(held.shiftX).toBe(0);
+  });
+
+  it('sticks only once the resting header is more than half a screen pixel past the band, at 100%', () => {
+    const base = { view: { x: 0, y: 0, zoom: 1 }, viewportWidth: 800, origin, boardWidth: 600, boardHeight: 2000, tabWidth };
+    // Rest top = 98 - 36 = 62, exactly the band.
+    const atBand = heldHeader({ ...base, bandTop: 62 });
+    expect(atBand.stuck).toBe(false);
+    expect(atBand.shiftY).toBe(0);
+    const withinSlop = heldHeader({ ...base, bandTop: 62.4 });
+    expect(withinSlop.stuck).toBe(false);
+    expect(withinSlop.shiftY).toBe(0);
+    const past = heldHeader({ ...base, bandTop: 63 });
+    expect(past.stuck).toBe(true);
+    expect(past.shiftY).toBeGreaterThan(0);
+    expect(origin.top - 36 + past.shiftY).toBe(63);
+  });
+
+  it('sticks the same way zoomed out, where the rest reach (64) differs from the stuck height (72)', () => {
+    const zoomedOrigin = { left: 48, top: 188 };
+    const base = { view: { x: 0, y: 0, zoom: 0.5 }, viewportWidth: 800, origin: zoomedOrigin, boardWidth: 600, boardHeight: 2000, tabWidth };
+    // bandTop 62 on screen is 124 on the canvas, and the rest top is 188 - 64 = 124.
+    const atBand = heldHeader({ ...base, bandTop: 62 });
+    expect(atBand.stuck).toBe(false);
+    expect(atBand.shiftY).toBe(0);
+    expect(heldHeader({ ...base, bandTop: 62.4 }).stuck).toBe(false);
+    const past = heldHeader({ ...base, bandTop: 63 });
+    expect(past.stuck).toBe(true);
+    expect(past.shiftY).toBeGreaterThan(0);
+    // The strip is 36 * 2 tall, so its top on screen is on the band.
+    expect((zoomedOrigin.top - 36 * 2 + past.shiftY) * 0.5).toBe(63);
+  });
+
+  it('stops with the strip bottom on the frame bottom, not a header above it', () => {
+    const boardHeight = 500;
+    const held = heldHeader({
+      view: { x: 0, y: -5000, zoom: 1 }, viewportWidth: 800, bandTop: 62,
+      origin, boardWidth: 600, boardHeight, tabWidth,
+    });
+    expect(held.shiftY).toBe(boardHeight);
+    expect(origin.top + held.shiftY).toBe(origin.top + boardHeight);
+  });
+
+  it('never sticks above its rest on a board shorter than a header', () => {
+    const held = heldHeader({
+      view: { x: 0, y: -5000, zoom: 1 }, viewportWidth: 800, bandTop: 62,
+      origin, boardWidth: 600, boardHeight: 20, tabWidth,
+    });
+    expect(held.shiftY).toBeGreaterThanOrEqual(0);
+    expect(held.shiftY).toBeLessThanOrEqual(20);
   });
 });
