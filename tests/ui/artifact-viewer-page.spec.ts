@@ -26,7 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { MOUSE_BACK_BUTTON, type ViewerEvent, type ViewerShowResult, type ViewerViewState } from '../../src/shared/artifacts/artifact-viewer-protocol';
-import { MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-viewer/view-math';
+import { BOARD_HEADER_HEIGHT, MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-viewer/view-math';
 import { boardHeightReporter } from '../../src/artifact-viewer/board-height-reporter';
 import { convertFile } from '../../src/main/artifacts/local/file-originals';
 import { HOLD_LOOPS_SCRIPT } from '../../src/main/artifacts/local/board-frames';
@@ -728,6 +728,17 @@ test.describe('Canvas viewer page', () => {
     await callViewer(page, 'setView', [{ x: -900, y: 0, zoom: 1 }]);
     await expect.poll(async () => Math.abs(((await title.boundingBox())?.x ?? -1) - 24)).toBeLessThanOrEqual(2);
     await expect.poll(inView).toBe(true);
+
+    // Zoomed out and still wider than the view, the header is drawn up by the zoom, and both ends
+    // keep the same screen room: its width is set inside that scale and its shift outside it.
+    await callViewer(page, 'setView', [{ x: 0, y: 40, zoom: 0.75 }]);
+    await expect(page.locator('.board-header')).toHaveAttribute('data-stuck', 'false');
+    await expect.poll(async () => {
+      const box = await headerBox();
+      return Math.abs(box.x + box.width - (800 - 12));
+    }).toBeLessThanOrEqual(2);
+    await callViewer(page, 'setView', [{ x: -400, y: 40, zoom: 0.75 }]);
+    await expect.poll(async () => Math.abs(((await title.boundingBox())?.x ?? -1) - 24)).toBeLessThanOrEqual(2);
     await callViewer(page, 'setView', [{ x: 0, y: 0, zoom: 1 }]);
 
     // Zoomed out, the board shrinks and Play does not, at the board's right edge. The view sits low
@@ -784,6 +795,10 @@ test.describe('Canvas viewer page', () => {
       const { header: headerBox, tab: tabBox, title, frame } = await boxes();
       expect(Math.abs(headerBox.y - (insets.top + 24))).toBeLessThanOrEqual(2);
       expect(headerBox.y).toBeGreaterThan(frame.y);
+      // Sticking moves nothing below the header: the page stays one header height under its board's top.
+      const boardBox = await board.boundingBox();
+      if (!boardBox) throw new Error('the board has no box');
+      expect(Math.abs(frame.y - boardBox.y - BOARD_HEADER_HEIGHT)).toBeLessThanOrEqual(1);
       for (const inner of [tabBox, title]) {
         expect(inner.y).toBeGreaterThanOrEqual(headerBox.y - 1);
         expect(inner.y + inner.height).toBeLessThanOrEqual(headerBox.y + headerBox.height + 1);
