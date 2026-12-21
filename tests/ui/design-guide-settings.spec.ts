@@ -126,7 +126,8 @@ test('the design guide: count, diff, Undo, hand edit, Reset, and the toast for a
       const toast = page.getByTestId('toast');
       await expect(toast.getByTestId('toast-title')).toHaveText('Design guide updated');
       await expect(toast.getByTestId('toast-body')).toContainText('Recommended option goes first');
-      await expect(toast.getByTestId('toast-action')).toHaveCount(0);
+      // Read once, right now: a retrying toHaveCount(0) would pass after the toast auto-dismisses.
+      expect(await toast.getByTestId('toast-action').count()).toBe(0);
       await toast.getByTestId('toast-body').click();
       await expect(summary).toHaveText(/^1 change\s*Just now$/);
     });
