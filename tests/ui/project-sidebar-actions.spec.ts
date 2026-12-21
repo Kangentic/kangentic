@@ -136,13 +136,14 @@ test.describe('Project Sidebar Actions', () => {
       await expect(toasts.getByTestId('toast-body')).toHaveText(`${folderPath} is still on disk.`);
       await expect(toasts.getByTestId('toast-reported')).toBeVisible();
       // It waits for the user: 30 seconds may have passed since the click.
-      await expect(toasts.getByTestId('toast-countdown')).toHaveCount(0);
+      expect(await toasts.getByTestId('toast-countdown').count()).toBe(0);
     });
 
     await test.step('a click on the toast shows the folder', async () => {
       await toasts.getByTestId('toast-body').click();
       await expect.poll(() => page.evaluate(() => (window as unknown as { __mockShowItemInFolderCalls?: string[] }).__mockShowItemInFolderCalls ?? []))
         .toEqual([folderPath]);
+      // toast-count-ok: a persistent toast never times out, so the retry waits for the click to close it, not for a timer
       await expect(toasts).toHaveCount(0);
     });
 

@@ -423,6 +423,7 @@ test('Clear data raises one toast for each project folder that stayed on disk, n
   await toasts.first().getByTestId('toast-body').click();
   await expect(toasts).toHaveCount(1);
   await toasts.first().getByTestId('toast-body').click();
+  // toast-count-ok: a persistent toast never times out, so the retry waits for the click to close it, not for a timer
   await expect(toasts).toHaveCount(0);
 });
 
