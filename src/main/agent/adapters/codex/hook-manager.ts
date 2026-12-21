@@ -1,5 +1,11 @@
+import fs from 'node:fs';
 import path from 'node:path';
-import { EventType } from '../../../../shared/types';
+import {
+  EventType,
+  type SessionIdHookLoadEvidence,
+  type SessionIdHookLoadPhase,
+  type StoredCliTarget,
+} from '../../../../shared/types';
 import { isKangenticHookCommand, safelyUpdateSettingsFile, EVENTS_PATH_FROM_ENVIRONMENT } from '../../shared/hook-utils';
 import { appendPermissionWaitForTool, captureHookContextFields, extractSubagentId, extractTool, extractToolId, extractDetail, setDetail, setWaitKind } from '../../shared/directive-builders';
 
@@ -213,6 +219,54 @@ export function codexHookStateOverride(entries: readonly CodexHookTrustEntry[]):
     if (!TRUST_KEY.test(entry.key) || !TRUST_HASH.test(entry.hash)) return null;
   }
   return `hooks.state={${entries.map((entry) => `'${entry.key}'={trusted_hash='${entry.hash}'}`).join(',')}}`;
+}
+
+/** What `readCodexHookLoadEvidence` is asked about. */
+export interface CodexHookLoadQuestion {
+  /** The folder the command was built for, which holds the workspace copy the hooks run. */
+  cwd: string;
+  eventsOutputPath: string | null;
+  cliTargetKind: StoredCliTarget['kind'] | null;
+  phase: SessionIdHookLoadPhase;
+}
+
+/**
+ * What a Codex session's hooks left to read (`hook_load`), for a session whose id the
+ * capture window did not see (Sentry DESKTOP-4C on 0.73.1: hooks confirmed as trusted, and no
+ * line from them by the window). The hooks themselves are `-c` arguments and leave no file.
+ *
+ * - `events`: the session's events file holds a line, so a hook ran and wrote it.
+ * - `setup`: no line, and the bridge copy the hooks run is in the folder.
+ * - `none`: no line, and the bridge copy is not there.
+ * - `unknown`: a host's files, no events file, a session folder that is gone, a failed read, a
+ *   WSL session with no line (its hooks run another script, through a folder of their own), or
+ *   the outcome's read with no line: by then a teardown may have removed the files, and the
+ *   window's answer stands.
+ */
+export async function readCodexHookLoadEvidence(question: CodexHookLoadQuestion): Promise<SessionIdHookLoadEvidence> {
+  if (question.cliTargetKind === 'ssh' || !question.eventsOutputPath) return 'unknown';
+  try {
+    const eventsText = await fs.promises.readFile(question.eventsOutputPath, 'utf-8');
+    if (eventsText.trim().length > 0) return 'events';
+  } catch (error) {
+    // report-ok: a missing events file is the fixed answer that no line came; any other read failure is `unknown`.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return 'unknown';
+  }
+  if (question.cliTargetKind === 'wsl' || question.phase === 'outcome') return 'unknown';
+  if (await pathPresence(path.dirname(question.eventsOutputPath)) !== 'present') return 'unknown';
+  const bridgeCopy = await pathPresence(path.join(question.cwd, '.kangentic', CODEX_EVENT_BRIDGE_COPY_NAME));
+  if (bridgeCopy === 'unreadable') return 'unknown';
+  return bridgeCopy === 'present' ? 'setup' : 'none';
+}
+
+async function pathPresence(target: string): Promise<'present' | 'absent' | 'unreadable'> {
+  try {
+    await fs.promises.stat(target);
+    return 'present';
+  } catch (error) {
+    // report-ok: a missing path is an answer, and one that cannot be read is said to be unreadable.
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'absent' : 'unreadable';
+  }
 }
 
 /**

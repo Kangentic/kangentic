@@ -105,7 +105,7 @@ Run on 2026-11-20 from a board start in a `/preview`, with an opening prompt of 
 - **The every-tool PreToolUse ran.** Its `allow` reply let `read_file` run with no dialog, and `run_command` still waited for approval in accept-edits mode.
 - **A missing program fails silently.** A named hook whose command named a program that does not exist showed nothing in the TUI, and Kangentic's hooks beside it still ran and gave the id.
 
-So on a machine where the hooks run, this version gives the id at once. A capture minutes late means no hook reached Kangentic, and the id came only from the shutdown summary when the session was suspended. One way to get there: every hook command starts a bare `node`, so a machine with no node on PATH runs none of them, and agy says nothing. The session-id report says which path delivered a late id (`captured_by`), whether a hook line arrived by the window (`hook_seen`) and whether main found `node` on PATH (`node_on_path`, see [Error reporting](../../telemetry/error-reporting.md)).
+So on a machine where the hooks run, this version gives the id at once. A capture minutes late means no hook reached Kangentic, and the id came only from the shutdown summary when the session was suspended. One way to get there: every hook command starts a bare `node`, so a machine with no node on PATH runs none of them, and agy says nothing. The session-id report says which path delivered a late id (`captured_by`), whether a hook line arrived by the time the outcome was known (`hook_seen`) and whether main found `node` on PATH (`node_on_path`, see [Error reporting](../../telemetry/error-reporting.md)).
 
 ### Hooks on 1.5.19
 

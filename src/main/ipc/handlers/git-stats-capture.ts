@@ -24,7 +24,7 @@ export function resolveDefaultBaseBranch(context: IpcContext, projectPath: strin
   return boardDefaultBranch || effectiveConfig.git.defaultBaseBranch || 'main';
 }
 
-const churnReadsInFlight = new Map<string, Promise<ChurnSummary>>();
+const churnReadsInFlight = new Map<string, Promise<ChurnSummary | null>>();
 
 function churnDirectoryKey(gitDir: string): string {
   return process.platform === 'win32' ? gitDir.toLowerCase() : gitDir;
@@ -63,6 +63,61 @@ export async function waitForChurnRead(gitDir: string, timeoutMs: number = CHURN
 }
 
 /**
+ * How long a churn read git was refused permission for waits before its one
+ * second try. Whatever held the file may be done with it by then (Sentry
+ * DESKTOP-87).
+ */
+const PERMISSION_RETRY_DELAY_MS = 500;
+
+/** Failures of a read's second try, so its report can say it was one. */
+const secondTryFailures = new WeakSet<object>();
+
+/** Matched by `name` and shape, as `churnFolderGone` is and for its reason. */
+function refusedPermission(error: unknown): boolean {
+  return error instanceof Error && error.name === 'GitCommandError' && (error as { gitCause?: unknown }).gitCause === 'permission';
+}
+
+/**
+ * Whether the folder a read is about to run in again went away since its first
+ * try. A remote project's folder is on its host and only a stand-in here, so it
+ * is never judged from this disk: its git says so itself (`churnFolderGone`).
+ */
+function folderGoneBeforeSecondTry(gitDir: string, worktreePath: string | null): boolean {
+  if (remoteGitRunnerFor(gitDir) !== null) return false;
+  return !fs.existsSync(gitDir) || (worktreePath !== null && worktreeLostItsGitFile(worktreePath));
+}
+
+/**
+ * One churn read, and one more when git was refused permission. Null when the
+ * folder was gone by the second try. The pause holds no slot of the read queue.
+ */
+async function readChurn(gitDir: string, baseBranch: string, worktreePath: string | null): Promise<ChurnSummary | null> {
+  // Global read-queue cap at BACKGROUND priority: every finalization branch
+  // fires one of these, and a batch Done-move used to fan out ~4 unqueued
+  // git children per task simultaneously. Stats capture yields to
+  // user-action reads (readWorktreeHead, PR linking).
+  const read = () => viaGitRead(
+    () => new DiffService(gitDir).getChurnSummary(baseBranch),
+    { priority: GitReadPriority.BACKGROUND },
+  );
+  try {
+    return await read();
+  } catch (error) {
+    if (!refusedPermission(error)) throw error;
+  }
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, PERMISSION_RETRY_DELAY_MS).unref?.();
+  });
+  if (folderGoneBeforeSecondTry(gitDir, worktreePath)) return null;
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof Error) secondTryFailures.add(error);
+    throw error;
+  }
+}
+
+/**
  * The churn read for one directory and base, shared while it is queued or
  * running. A suspend fires two captures for the same stopped agent, one from
  * the move or Done branch and one from the session's exit handler, and each
@@ -70,20 +125,14 @@ export async function waitForChurnRead(gitDir: string, timeoutMs: number = CHURN
  * again, so a result is never reused past the overlap. A capture that joins a
  * read already running gets that read's figures, which can predate a change
  * made while it ran; at worst a few lines of churn, and a stale empty result
- * never overwrites a real capture (the zero-churn guard below).
+ * never overwrites a real capture (the zero-churn guard below). A second try is
+ * part of the read, so a joined capture and `waitForChurnRead` wait for it too.
  */
-function readChurnShared(gitDir: string, baseBranch: string): Promise<ChurnSummary> {
+function readChurnShared(gitDir: string, baseBranch: string, worktreePath: string | null): Promise<ChurnSummary | null> {
   const key = `${churnDirectoryKey(gitDir)}\0${baseBranch}`;
   const inFlight = churnReadsInFlight.get(key);
   if (inFlight) return inFlight;
-  // Global read-queue cap at BACKGROUND priority: every finalization branch
-  // fires one of these, and a batch Done-move used to fan out ~4 unqueued
-  // git children per task simultaneously. Stats capture yields to
-  // user-action reads (readWorktreeHead, PR linking).
-  const read = viaGitRead(
-    () => new DiffService(gitDir).getChurnSummary(baseBranch),
-    { priority: GitReadPriority.BACKGROUND },
-  ).finally(() => {
+  const read = readChurn(gitDir, baseBranch, worktreePath).finally(() => {
     churnReadsInFlight.delete(key);
   });
   churnReadsInFlight.set(key, read);
@@ -185,7 +234,7 @@ function churnFailureLine(error: unknown): string {
  *   main checkout (`worktreeLostItsGitFile`).
  *
  * No failure reaches the calling finalization flow. A read whose folder was
- * removed under it, or whose write met a database a project delete closed, is
+ * removed under it or before its second try, or whose write met a database a project delete closed, is
  * logged and skipped; every other failure is reported.
  */
 export function captureGitChurn(
@@ -215,8 +264,12 @@ export function captureGitChurn(
     const recordIds = records.map((record) => record.id);
     const baseBranch = task.base_branch || defaultBaseBranch || 'main';
 
-    void readChurnShared(gitDir, baseBranch)
+    void readChurnShared(gitDir, baseBranch, worktreePath)
       .then((stats) => {
+        if (!stats) {
+          console.warn(`[GIT_STATS] Churn read skipped for task ${task.id.slice(0, 8)}: its folder was gone before a second try.`);
+          return;
+        }
         if (stats.linesAdded === 0 && stats.linesRemoved === 0 && stats.filesChanged === 0) return;
         // The `.git` file can go while the read runs; what it read then was the main checkout.
         if (worktreePath && worktreeLostItsGitFile(worktreePath)) return;
@@ -237,6 +290,7 @@ export function captureGitChurn(
           tags: { area: 'git_stats', step: 'churn_write' },
           // report-warning: a fire-and-forget capture; only Stats misses the numbers.
           level: 'warning',
+          ...(error instanceof Error && secondTryFailures.has(error) ? { detailTags: { attempts: '2' } } : {}),
         });
       });
   } catch (error) {

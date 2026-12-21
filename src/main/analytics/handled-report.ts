@@ -128,6 +128,65 @@ export const NETWORK_ERRNOS: ReadonlySet<string> = new Set([
   'SELF_SIGNED_CERT_IN_CHAIN',
 ]);
 
+/**
+ * Chromium's codes for the user's connection, their proxy, or the server's side of it, as
+ * Electron's `net.fetch` gives them (`CHROMIUM_NET_ERROR`). A list and not every
+ * `net::ERR_*`: `ERR_UNSAFE_PORT` and `ERR_INVALID_URL` arrive in the same shape and are our
+ * defects, so a code this list does not know still reports.
+ */
+const CHROMIUM_NETWORK_CODES: ReadonlySet<string> = new Set([
+  'ERR_NETWORK_CHANGED',
+  'ERR_NETWORK_IO_SUSPENDED',
+  'ERR_NETWORK_ACCESS_DENIED',
+  'ERR_INTERNET_DISCONNECTED',
+  'ERR_ADDRESS_UNREACHABLE',
+  'ERR_NAME_NOT_RESOLVED',
+  'ERR_NAME_RESOLUTION_FAILED',
+  'ERR_DNS_TIMED_OUT',
+  'ERR_DNS_SERVER_FAILURE',
+  'ERR_DNS_REFUSED',
+  'ERR_DNS_MALFORMED_RESPONSE',
+  'ERR_TIMED_OUT',
+  'ERR_CONNECTION_TIMED_OUT',
+  'ERR_CONNECTION_CLOSED',
+  'ERR_CONNECTION_RESET',
+  'ERR_CONNECTION_REFUSED',
+  'ERR_CONNECTION_ABORTED',
+  'ERR_CONNECTION_FAILED',
+  'ERR_SOCKET_NOT_CONNECTED',
+  'ERR_EMPTY_RESPONSE',
+  'ERR_INCOMPLETE_CHUNKED_ENCODING',
+  'ERR_CONTENT_LENGTH_MISMATCH',
+  'ERR_HTTP2_PING_FAILED',
+  'ERR_HTTP2_PROTOCOL_ERROR',
+  'ERR_QUIC_PROTOCOL_ERROR',
+  'ERR_QUIC_HANDSHAKE_FAILED',
+  'ERR_TUNNEL_CONNECTION_FAILED',
+  'ERR_PROXY_CONNECTION_FAILED',
+  'ERR_PROXY_AUTH_UNSUPPORTED',
+  'ERR_PROXY_AUTH_REQUESTED',
+  'ERR_PROXY_CERTIFICATE_INVALID',
+  'ERR_MANDATORY_PROXY_CONFIGURATION_FAILED',
+  'ERR_SOCKS_CONNECTION_FAILED',
+  'ERR_SOCKS_CONNECTION_HOST_UNREACHABLE',
+  'ERR_SSL_PROTOCOL_ERROR',
+  'ERR_SSL_VERSION_OR_CIPHER_MISMATCH',
+  'ERR_CERT_COMMON_NAME_INVALID',
+  'ERR_CERT_DATE_INVALID',
+  'ERR_CERT_AUTHORITY_INVALID',
+  'ERR_CERT_REVOKED',
+  'ERR_CERT_INVALID',
+]);
+
+/**
+ * What `net.fetch` rejects with: a plain `Error` whose whole message is the code, with no
+ * `code` and no `cause` (measured on Electron 45.7.0, Sentry DESKTOP-26).
+ * `isTransientUpdaterError` in `updater.ts` matches any `net::ERR_` anywhere in a message
+ * and stays its own rule: electron-updater puts the code inside longer text, and that match
+ * decides a usage count.
+ */
+const CHROMIUM_NET_ERROR = /^net::(ERR_[A-Z0-9_]+)$/;
+
 const reportedErrors = new WeakSet<object>();
 
 /**
@@ -368,7 +427,8 @@ export function pasteFactsOf(error: unknown): Record<string, string> {
 
 /**
  * True for the user's connection, not our code: a network errno, a stream torn down
- * by its peer, or `fetch failed` (Node's `TypeError`) whose cause is one of those.
+ * by its peer, `fetch failed` (Node's `TypeError`) whose cause is one of those, or a
+ * network code of Electron's `net.fetch` (`CHROMIUM_NETWORK_CODES`).
  */
 export function isNetworkFailure(error: unknown): boolean {
   const code = errorCodeOf(error);
@@ -376,6 +436,10 @@ export function isNetworkFailure(error: unknown): boolean {
   if (error instanceof TypeError && error.message === 'fetch failed') {
     const cause = (error as { cause?: unknown }).cause;
     return cause === undefined || isNetworkFailure(cause);
+  }
+  if (!code && error instanceof Error && error.name === 'Error') {
+    const chromiumCode = CHROMIUM_NET_ERROR.exec(error.message)?.[1];
+    return chromiumCode !== undefined && CHROMIUM_NETWORK_CODES.has(chromiumCode);
   }
   return false;
 }

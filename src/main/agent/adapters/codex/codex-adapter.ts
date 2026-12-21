@@ -5,7 +5,7 @@ import { codexNamesMissingConversation, codexNamesStartupScreen, codexStartupScr
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { CodexDetector } from './detector';
 import { CodexCommandBuilder } from './command-builder';
-import { removeHooks as removeCodexHooks } from './hook-manager';
+import { readCodexHookLoadEvidence, removeHooks as removeCodexHooks } from './hook-manager';
 import { CodexSessionHistoryParser } from './session-history-parser';
 import { codexLoginEvidence } from './accounts';
 import { createCodexCommandInjectionVerifier } from './command-injection-verifier';
@@ -493,6 +493,13 @@ export class CodexAdapter implements AgentAdapter {
       // A signed-out Codex opens on its sign-in screen: a frame, and no
       // conversation to give an id for (Sentry DESKTOP-36's recurrence).
       loginEvidence: codexLoginEvidence,
+      // What its hooks left to read, for one whose hooks are trusted and wrote no line (DESKTOP-4C).
+      hookLoadEvidence: (options) => readCodexHookLoadEvidence({
+        cwd: options.cwd,
+        eventsOutputPath: options.eventsOutputPath,
+        cliTargetKind: options.cliTarget?.kind ?? null,
+        phase: options.phase ?? 'window',
+      }),
       // Codex writes its rollout, and so has an id, only once a prompt starts the first
       // turn: an untouched terminal wrote none on 0.171.0 (Windows). So an untouched Command
       // Terminal's `present` store is another Codex's rollout in the folder (DESKTOP-36), and

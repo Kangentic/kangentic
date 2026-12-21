@@ -113,6 +113,24 @@ describe('isExpectedFailure', () => {
     expect(isExpectedFailure(errnoError('ERR_STREAM_DESTROYED'))).toBe(true);
   });
 
+  // Electron's `net.fetch` rejects with a plain Error whose whole message is the Chromium
+  // code, with no `code` and no `cause` (measured on Electron 45.7.0, Sentry DESKTOP-26).
+  it.each([
+    'ERR_NAME_NOT_RESOLVED', 'ERR_INTERNET_DISCONNECTED', 'ERR_CONNECTION_REFUSED', 'ERR_CONNECTION_TIMED_OUT',
+    'ERR_NETWORK_CHANGED', 'ERR_PROXY_CONNECTION_FAILED', 'ERR_CERT_AUTHORITY_INVALID',
+  ])('skips the net.fetch network failure net::%s', (code) => {
+    expect(isExpectedFailure(new Error(`net::${code}`))).toBe(true);
+    expect(isExpectedFailure(new Error('wrapped', { cause: new Error(`net::${code}`) }))).toBe(true);
+  });
+
+  it.each([
+    'net::ERR_UNSAFE_PORT', 'net::ERR_INVALID_URL', 'net::ERR_UNKNOWN_URL_SCHEME', 'net::ERR_BLOCKED_BY_CLIENT',
+    'net::ERR_FILE_NOT_FOUND', 'net::ERR_FAILED', 'net::ERR_SOMETHING_NEW',
+    'could not load: net::ERR_NAME_NOT_RESOLVED',
+  ])('still reports %s, which is no network failure of net.fetch', (message) => {
+    expect(isExpectedFailure(new Error(message))).toBe(false);
+  });
+
   it('skips a refusal, an abort and the network', () => {
     expect(isExpectedFailure(new RefusalError('No project is currently open'))).toBe(true);
     expect(isExpectedFailure(new DOMException('aborted', 'AbortError'))).toBe(true);

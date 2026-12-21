@@ -349,6 +349,8 @@ export function isTransientUpdaterError(error: Error): boolean {
     return true;
   }
 
+  // Wider than `isNetworkFailure`, which wants the code to be the whole message and on a list.
+  // electron-updater puts it inside longer text, and narrowing this would add `app_error` events.
   if (/net::ERR_/.test(errorMessage)) return true;
   if (/Request has been aborted by the server/i.test(errorMessage)) return true;
   if (/Cannot pipe ".*":/i.test(errorMessage)) return true;
