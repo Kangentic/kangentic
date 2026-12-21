@@ -73,7 +73,7 @@ export function recordKangenticTypedFailed(lookup: TypedMessageSessionLookup, se
   try {
     textObserver.notDelivered(session.projectId, sessionId, text);
   } catch {
-    // report-ok: the one observer reports its own failures (registerDesignGuideDelivery, stage guide_take_back); a throw past it leaves one record the next compaction or edit replaces
+    // report-ok: the one observer reports its own failures (registerDesignGuideDelivery, stage guide_take_back); a throw past it leaves one record the next compaction drops
   }
 }
 

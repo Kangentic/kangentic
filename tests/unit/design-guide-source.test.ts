@@ -117,6 +117,23 @@ describe('who asked', () => {
     expect(hoisted.report).toHaveBeenCalledWith(failure);
   });
 
+  it('cannot say when the terminal has no conversation id yet, and reads nothing', async () => {
+    live.set('session-unnamed', { id: 'session-unnamed', projectId: 'project-1', taskId: 'made-up', agentSessionId: '', cwd: '/mock/project', transient: true });
+    try {
+      expect(await designGuideSourceOf(sessions, 'session-unnamed')).toBe('unreadable');
+    } finally {
+      live.delete('session-unnamed');
+    }
+    expect(hoisted.call).not.toHaveBeenCalled();
+  });
+
+  it('cannot say when what Kangentic typed into the terminal was not all recorded', async () => {
+    entries = [typed(REQUEST, 100)];
+    // A text typed into a session the ledger does not know leaves its record incomplete.
+    recordKangenticTyped({ getSession: () => undefined } as unknown as Parameters<typeof recordKangenticTyped>[0], TERMINAL, 'A text nobody can place.');
+    expect(await sourceAfterWaiting()).toBe('unreadable');
+  });
+
   it('is not a Command Terminal for a task\'s session, one that is gone, and reads nothing for either', async () => {
     expect(await designGuideSourceOf(sessions, TASK_SESSION)).toBe('not_terminal');
     expect(await designGuideSourceOf(sessions, 'session-gone')).toBe('not_terminal');

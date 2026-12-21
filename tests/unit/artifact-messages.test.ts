@@ -17,6 +17,7 @@ const { boardLetter, optionCode, parseCanvasManifest } = await import('../../src
 
 const { buildBriefMessage, buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
 const { GUIDE_REPLACES, designGuideBlock, guideInText } = await import('../../src/main/artifacts/design-guide-block');
+const { noteIdOf } = await import('../../src/main/artifacts/design-note-id');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-note-input');
 const { FIGMA_PICTURE_FILE, figmaOriginal, findClaudeContentFrame, isClaudeContentHost, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
 
@@ -204,6 +205,36 @@ describe('the design guide', () => {
     expect(guideInText(`${designGuideBlock('Old.')}\nnotes\n${designGuideBlock('New.')}`)).toBe('New.');
     expect(guideInText('The owner wrote <design_guide> in a note.')).toBeNull();
     expect(guideInText('{{design_guide}}')).toBeNull();
+  });
+});
+
+describe('the note ids a design guide rule needs', () => {
+  const idsOf = (...texts: string[]): string[] => texts.map((text) => noteIdOf('art-1', text));
+  const idLine = (message: string): string | undefined => message.split('\n').find((line) => line.includes('Its noteId:'));
+
+  it('names a pinned note by its number', () => {
+    const notes = [note({ board: 0, text: 'Bluer' }), note({ number: 2, board: 1, text: 'Wider' })];
+    const [first, second] = idsOf('Bluer', 'Wider');
+    expect(idLine(buildNotesMessage(artifact(), 1, notes, null, { noteIds: [first, second] }))).toContain(`Its noteId: note 1 is ${first}, note 2 is ${second}.`);
+  });
+
+  it('names the text above, and says which part when there are several', () => {
+    const [pinned, one, two] = idsOf('Bluer', 'Make it calm', 'Keep it short');
+    const single = buildNotesMessage(artifact(), 1, [note({ board: 0, text: 'Bluer' }), note({ number: 2, text: 'Make it calm' })], null, { noteIds: [pinned, one] });
+    expect(idLine(single)).toContain(`note 1 is ${pinned}, the text above is ${one}.`);
+    const several = buildNotesMessage(artifact(), 1, [note({ text: 'Make it calm' }), note({ number: 2, text: 'Keep it short' })], null, { noteIds: [one, two] });
+    expect(idLine(several)).toContain(`the text above (part 1) is ${one}, the text above (part 2) is ${two}.`);
+  });
+
+  it('names the text below when it opens with a command character', () => {
+    const [id] = idsOf('/compact now');
+    expect(idLine(buildNotesMessage(artifact(), 1, [note({ text: '/compact now' })], null, { noteIds: [id] }))).toContain(`the text below is ${id}.`);
+  });
+
+  it('names no note when the ids and the notes differ in length', () => {
+    const notes = [note({ board: 0 }), note({ number: 2, board: 1, text: 'Wider' })];
+    expect(idLine(buildNotesMessage(artifact(), 1, notes, null, { noteIds: idsOf('Make the header blue') }))).toBeUndefined();
+    expect(idLine(buildNotesMessage(artifact(), 1, notes, null, { noteIds: [] }))).toBeUndefined();
   });
 });
 

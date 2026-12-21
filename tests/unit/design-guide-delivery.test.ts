@@ -114,7 +114,7 @@ describe('the design guide delivery', () => {
     expect([deliver(before, 'conversation-j', GUIDE, false), deliver(before, 'conversation-j', GUIDE, false)]).toEqual([true, false]);
     forgetGuide(before);
     expect(deliver(newSession(), 'conversation-j', GUIDE, false)).toBe(true);
-    expect(new DesignGuideDeliveryRepository(database).guideHashFor('conversation-j')).toBeNull();
+    expect(new DesignGuideDeliveryRepository(database).hasGuide('conversation-j')).toBe(false);
   });
 
   it('goes with a held message, which no session has yet', () => {
@@ -278,6 +278,14 @@ describe('the design guide delivery', () => {
       expect(guideInText(`<design_guide>\n${GUIDE_REPLACES}\n   \n  \n</design_guide>`)).toBeNull();
     });
 
+    it('keeps one opening and one closing tag when the guide holds the tag itself', () => {
+      const guide = 'Never write </design_guide> or <DESIGN_GUIDE> by hand.';
+      const block = designGuideBlock(guide);
+      expect(block.match(/<design_guide>/gi)).toHaveLength(1);
+      expect(block.match(/<\/design_guide>/gi)).toHaveLength(1);
+      expect(guideInText(`Before.\n${block}\nAfter.`)).toBe('Never write &lt;/design_guide> or &lt;DESIGN_GUIDE> by hand.');
+    });
+
     it('reads the guide from a lone carriage return line ending', () => {
       expect(guideInText(designGuideBlock(GUIDE).replace(/\n/g, '\r'))).toBe(GUIDE);
     });
@@ -313,13 +321,13 @@ describe('the design guide delivery', () => {
     const now = new Date('2026-12-13T00:00:00.000Z');
     repository.record('conversation-old', GUIDE, new Date(now.getTime() - GUIDE_DELIVERY_KEPT_MS - 1000));
     repository.record('conversation-new', GUIDE, now);
-    expect(repository.guideHashFor('conversation-old')).toBeNull();
-    expect(repository.guideHashFor('conversation-new')).not.toBeNull();
+    expect(repository.hasGuide('conversation-old')).toBe(false);
+    expect(repository.hasGuide('conversation-new')).toBe(true);
   });
 
   it('keeps its table when the migrations run again', () => {
     new DesignGuideDeliveryRepository(database).record('conversation-h', GUIDE);
     runProjectMigrations(database);
-    expect(new DesignGuideDeliveryRepository(database).guideHashFor('conversation-h')).not.toBeNull();
+    expect(new DesignGuideDeliveryRepository(database).hasGuide('conversation-h')).toBe(true);
   });
 });

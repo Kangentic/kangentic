@@ -677,7 +677,7 @@ project ("The sidebar is 240px wide").
 | `summary` | string | For every change | What the change says, in at most 60 characters. The owner reads it in a notification |
 | `noteId` | string | From a task | The id of the owner's note the change comes from |
 
-**Only the owner's words make a rule**, and main checks it (`design-guide-commands.ts`):
+Only the owner's words make a rule, and main checks it (`design-guide-commands.ts`):
 
 | Caller | What it needs |
 |--------|---------------|
@@ -729,7 +729,7 @@ a new rule, an edit in Settings and a new default reach new conversations, and a
 compaction or a `/clear`. Sending the whole guide again after each learned rule would cost an agent's
 context more than the rule is worth, and the agent that added the rule already knows it.
 
-**The owner's changes are stored, never a copy of the guide** (`artifacts.designGuideChanges`,
+The owner's changes are stored, never a copy of the guide (`artifacts.designGuideChanges`,
 `src/shared/artifacts/design-guide-changes.ts`, #1510). Each one names a default rule by its key, or is a
 rule the owner added, with the rule it follows. So every new default applies by itself with the changes
 back on top. Where both changed a rule the owner's wording wins, and a change the default has caught up

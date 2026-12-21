@@ -407,12 +407,12 @@ Operates on a per-project DB. What each Design agent session spent (#1449), in t
 
 ## DesignGuideDeliveryRepository
 
-Operates on a per-project DB. Which design guide each conversation already has, in the [`design_guide_deliveries` table](session-tables.md#design_guide_deliveries-table), so the guide is sent once.
+Operates on a per-project DB. Which conversations already have the design guide, in the [`design_guide_deliveries` table](session-tables.md#design_guide_deliveries-table), so the guide is sent once.
 
 | Method | Description |
 |--------|-------------|
-| `guideHashFor(conversationId)` | The hash of the guide the conversation has, or null |
-| `record(conversationId, guide, now?)` | Upsert the guide's hash for a conversation, and prune rows older than 30 days (`GUIDE_DELIVERY_KEPT_MS`) |
+| `hasGuide(conversationId)` | Whether the conversation has a guide, whichever text it was |
+| `record(conversationId, guide, now?)` | Upsert the conversation's row with the guide's hash, and prune rows older than 30 days (`GUIDE_DELIVERY_KEPT_MS`) |
 | `forget(conversationId)` | Drop the row, when the conversation compacted or the message that carried the guide never went in |
 
 ## DevPortRepository

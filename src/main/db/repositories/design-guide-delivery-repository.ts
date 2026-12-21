@@ -11,19 +11,20 @@ export function designGuideKey(guide: string): string {
 }
 
 /**
- * Which agent conversations have the design guide (#1370), and which text, so
- * a restart does not paste it again into a conversation that carries on. Keyed
- * by the agent's own conversation id. Only a hash is kept, never the text.
+ * Which agent conversations have the design guide (#1370), so a restart does
+ * not paste it again into a conversation that carries on. Keyed by the agent's
+ * own conversation id. Nothing here reads the hash since a changed guide stopped
+ * going again (#1510). It is still written: 0.73.x compares it on the same
+ * database, and the column is NOT NULL.
  */
 export class DesignGuideDeliveryRepository {
   constructor(private db: Database.Database) {}
 
-  /** The hash of the guide the conversation has, or null when it has none. */
-  guideHashFor(conversationId: string): string | null {
-    const row = this.db
-      .prepare('SELECT guide_hash FROM design_guide_deliveries WHERE conversation_id = ?')
-      .get(conversationId) as { guide_hash: string } | undefined;
-    return row?.guide_hash ?? null;
+  /** Whether the conversation has a guide, whichever text it was. */
+  hasGuide(conversationId: string): boolean {
+    return this.db
+      .prepare('SELECT 1 FROM design_guide_deliveries WHERE conversation_id = ?')
+      .get(conversationId) !== undefined;
   }
 
   /** The conversation has this guide now. Prunes deliveries past their keep. */

@@ -93,7 +93,7 @@ function repository(projectId: string): DesignGuideDeliveryRepository | null {
 
 function hasStoredGuide(projectId: string, conversation: string): boolean {
   try {
-    return (repository(projectId)?.guideHashFor(conversation) ?? null) !== null;
+    return repository(projectId)?.hasGuide(conversation) ?? false;
   } catch (error) {
     guideDeliveryReporter.report(error, { tags: { stage: 'guide_read' } });
     return false;

@@ -145,6 +145,18 @@ describe('a guide an earlier release saved as one full copy', () => {
     expect(migrateLegacyDesignGuide(artifacts)).toBe(false);
   });
 
+  it.each([['null', null], ['a string', 'text'], ['an object', { id: 'x' }]])('still becomes changes beside a changes entry that is %s', (_label, broken) => {
+    const artifacts: Record<string, unknown> = { designGuide: `${DEFAULT_DESIGN_GUIDE}\n\n${LEARNED}`, designGuideChanges: broken };
+    expect(migrateLegacyDesignGuide(artifacts)).toBe(true);
+    expect(artifacts).toEqual({ designGuideChanges: [expect.objectContaining({ text: LEARNED })] });
+  });
+
+  it.each([['blank', '  \n '], ['not text', 42]])('removes a copy that is %s and leaves no changes', (_label, copy) => {
+    const artifacts: Record<string, unknown> = { designGuide: copy, onDone: 'keep' };
+    expect(migrateLegacyDesignGuide(artifacts)).toBe(true);
+    expect(artifacts).toEqual({ onDone: 'keep' });
+  });
+
   it('never replaces changes already stored', () => {
     const stored = [change('added-1', ADDED, 'purpose')];
     const artifacts: Record<string, unknown> = { designGuide: `${DEFAULT_DESIGN_GUIDE}\n\n${LEARNED}`, designGuideChanges: stored };

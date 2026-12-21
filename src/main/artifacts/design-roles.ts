@@ -281,7 +281,7 @@ export function notesDescription(role: DesignRole | undefined): string {
   return 'Only a task\'s own agent uses this, to pass the owner\'s pick or notes on a saved design version to the agent that draws it. A call from you is refused.';
 }
 
-const GUIDE_TOOL_IS = 'The design guide: the rules every agent that draws a design gets, in every project. A rule says how a design is presented, never what one project looks like: "Put the recommended option first, after Current" is a rule, "The sidebar is 240px wide" is not.';
+const GUIDE_TOOL_IS = 'The design guide is the set of rules every agent that draws a design gets, in every project. A rule says how a design is presented, never what one project looks like: "Put the recommended option first, after Current" is a rule, "The sidebar is 240px wide" is not.';
 
 const GUIDE_TOOL_ACTIONS = 'One call makes one change. "add" puts a new rule last. "replace" rewrites the rule whose opening words you pass as target, which is right when the owner corrects or sharpens something the guide already says. "drop" removes one. "read" prints the guide in effect. The owner is shown every change and can undo it in Settings, Artifacts.';
 

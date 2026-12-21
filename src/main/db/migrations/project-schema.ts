@@ -2754,11 +2754,12 @@ function migrateWorkflows(db: Database.Database): void {
     db.exec('ALTER TABLE tasks ADD COLUMN design_agent_conversation TEXT DEFAULT NULL');
   }
 
-  // Which agent conversations have the design guide, and which text (task
-  // #1370), so a restart does not paste it again into a conversation that
-  // carries on. Keyed by the agent's own conversation id, since a resumed one
-  // runs in a new session row. A hash, never the text. A compaction drops the
-  // row (`design-guide-delivery.ts`), and rows past 30 days are pruned on insert.
+  // Which agent conversations have the design guide (task #1370), so a restart
+  // does not paste it again into a conversation that carries on. Keyed by the
+  // agent's own conversation id, since a resumed one runs in a new session row.
+  // `guide_hash` is written for 0.73.x, which compares it; nothing here reads it.
+  // A compaction drops the row (`design-guide-delivery.ts`), and rows past 30
+  // days are pruned on insert.
   db.exec(`
     CREATE TABLE IF NOT EXISTS design_guide_deliveries (
       conversation_id TEXT PRIMARY KEY,

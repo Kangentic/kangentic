@@ -11,6 +11,7 @@ import { DEFAULT_DESIGN_GUIDE_RULES } from '../../shared/artifacts/design-guide'
 import { applyGuideChanges, guideChangesFromText, isStoredGuideChange, mergeGuideEdit, storedGuideChanges } from '../../shared/artifacts/design-guide-changes';
 import { broadcast } from '../pop-out/window-broadcast';
 import type { IpcContext } from '../ipc/ipc-context';
+import { sendToRenderer } from '../ipc/send-to-renderer';
 
 /** What a write needs of the app: the settings, and the window that hears about it. */
 export type DesignGuideContext = Pick<IpcContext, 'configManager' | 'mainWindow'>;
@@ -59,6 +60,6 @@ export function saveAgentGuideChange(
 ): boolean {
   const persisted = save(context, change(storedDesignGuideChanges(context)));
   const event: DesignGuideChangedEvent = { summary };
-  broadcast(context.mainWindow, IPC.ARTIFACTS_DESIGN_GUIDE_CHANGED, event);
+  sendToRenderer(context.mainWindow, IPC.ARTIFACTS_DESIGN_GUIDE_CHANGED, event);
   return persisted;
 }

@@ -394,7 +394,7 @@ export class ConfigManager {
 
     // One-time migration: a design guide saved as one full copy became the owner's
     // changes to the default (see legacy-design-guide.ts).
-    if (parsed && this.config.artifacts
+    if (parsed && this.config.artifacts && typeof this.config.artifacts === 'object'
       && migrateLegacyDesignGuide(this.config.artifacts as unknown as Record<string, unknown>)) {
       this.save(this.config);
     }

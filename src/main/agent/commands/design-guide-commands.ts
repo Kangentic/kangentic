@@ -45,9 +45,9 @@ function openingWords(text: string): string {
 /** The rule as it is kept: one paragraph on one line. */
 function checkedRule(value: unknown): string {
   const given = typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : '';
-  if (given === '') throw new RefusalError('Pass rule: the whole rule, written so an agent that never saw the note can follow it.');
+  if (given === '') throw new RefusalError('Pass rule. It is the whole rule, written so an agent that never saw the note can follow it.');
   if (/\n[ \t]*\n/.test(given)) throw new RefusalError('A rule is one paragraph. Take the blank line out, or add each paragraph in a call of its own.');
-  if (/<\/?design_guide\b/i.test(given)) throw new RefusalError('A rule cannot hold a <design_guide> tag: the guide is sent to agents inside one. Write the rule without it.');
+  if (/<\/?design_guide\b/i.test(given)) throw new RefusalError('A rule cannot hold a <design_guide> tag, because the guide is sent to agents inside one. Write the rule without it.');
   const rule = oneLine(given);
   if (rule.length > MAX_GUIDE_RULE_CHARS) {
     throw new RefusalError(`That rule is ${rule.length} characters, and one holds at most ${MAX_GUIDE_RULE_CHARS}. Shorten it. To change part of a longer default rule, add a short rule that says what differs.`);
@@ -58,7 +58,7 @@ function checkedRule(value: unknown): string {
 /** The one rule whose opening words `target` is. */
 function targetRule(rules: readonly DesignGuideRule[], value: unknown): DesignGuideRule {
   const target = compared(oneLine(value));
-  if (target === '') throw new RefusalError(`Pass target: the opening words of the rule to change. ${DESIGN_GUIDE_TOOL} with action "read" prints the rules.`);
+  if (target === '') throw new RefusalError(`Pass target, the opening words of the rule to change. ${DESIGN_GUIDE_TOOL} with action "read" prints the rules.`);
   const matches = rules.filter((rule) => compared(rule.text).startsWith(target));
   if (matches.length === 1) return matches[0];
   if (matches.length > 1) {
@@ -79,7 +79,8 @@ export function changedGuide(
   const target = call.action === 'add' ? null : targetRule(rules, call.target);
   const text = call.action === 'drop' ? null : checkedRule(call.rule);
   if (text !== null) {
-    const same = rules.find((rule) => compared(rule.text) === compared(text));
+    // The rule being replaced is compared as written, so its case can be corrected.
+    const same = rules.some((rule) => (rule.key === target?.key ? rule.text === text : compared(rule.text) === compared(text)));
     if (same) throw new RefusalError('The guide already says exactly that, so there is nothing to change. Follow the rule.');
   }
   const next = withGuideRule(DEFAULT_DESIGN_GUIDE_RULES, current, target?.key ?? null, text, at);
@@ -127,11 +128,11 @@ async function noteRefusal(params: Record<string, unknown>, context: CommandCont
     return refused(`Only this task's Design agent makes rules from the owner's notes, and a note you relay makes none. ${SEND_IT_THERE}`);
   }
   if (!context.callerTaskId) {
-    return refused('A rule comes from the owner: from a note they sent on a design, or from a message they typed in a Kangentic Command Terminal. This session has neither. Ask the owner to add it from one of those.');
+    return refused('A rule comes from the owner, in a note they sent on a design or a message they typed in a Kangentic Command Terminal. This session has neither. Ask the owner to add it from one of those.');
   }
   const noteId = oneLine(params.noteId);
   if (noteId === '') {
-    return refused(`Pass noteId: the id of the owner's note this rule comes from. The message that brought the notes names each one. If no note says it, ${SEND_IT_THERE.charAt(0).toLowerCase()}${SEND_IT_THERE.slice(1)}`);
+    return refused(`Pass noteId, the id of the owner's note this rule comes from. The message that brought the notes names each one. If no note says it, there is no rule to add yet. ${SEND_IT_THERE}`);
   }
   // Its own task, whatever it asks: a note on another task was not sent to this agent.
   const resolved = taskOf({}, context);
@@ -160,7 +161,7 @@ export async function handleDesignGuide(params: Record<string, unknown>, context
   if (!isGuideAction(action)) return { success: false, error: 'Pass action: "read", "add", "replace" or "drop".' };
   const summary = oneLine(params.summary);
   if (summary === '' || summary.length > MAX_GUIDE_SUMMARY_CHARS) {
-    return { success: false, error: `Pass summary: what the change says, in one line of at most ${MAX_GUIDE_SUMMARY_CHARS} characters${summary === '' ? '' : ` (yours is ${summary.length})`}. The owner reads it in a notification.` };
+    return { success: false, error: `Pass summary, what the change says in one line of at most ${MAX_GUIDE_SUMMARY_CHARS} characters${summary === '' ? '' : ` (yours is ${summary.length})`}. The owner reads it in a notification.` };
   }
 
   return answering(context, async () => {
@@ -183,7 +184,7 @@ export async function handleDesignGuide(params: Record<string, unknown>, context
       throw error;
     }
     console.log(`[DESIGN-GUIDE] ${action} by session ${(context.callerSessionId ?? 'none').slice(0, 8)}`);
-    const kept = persisted ? '' : ' Kangentic could not write its settings file, so the change is lost when it restarts: tell the owner.';
+    const kept = persisted ? '' : ' Kangentic could not write its settings file, so the change is lost when it restarts. Tell the owner.';
     return {
       success: true,
       message: `${DONE[action]}${kept} The owner has been shown it and can undo it. New conversations get the changed guide. Yours keeps the one it has, so follow this change yourself from here.`,
