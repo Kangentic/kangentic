@@ -176,8 +176,8 @@ the row is gone) and the manager's own `'exit'` event cancels the timer on a nat
 gone.
 
 A caller that touches the cwd or process tree after a kill therefore waits for the PROCESS: `kill`,
-capture `awaitExit` (the row must still exist), then `remove`, then await before any `rmSync`,
-`removeWorktree`, or `reapTaskLeftovers`. `cleanupTaskSession`, `executeCleanupWorktree`, project
+capture `awaitExit` (the row must still exist), then `remove`, then await before any folder removal
+(`removeFolderWithinBudget`, `removeWorktree`) or `reapTaskLeftovers`. `cleanupTaskSession`, `executeCleanupWorktree`, project
 delete, project relocate, the MCP task delete, and `SESSION_KILL_TRANSIENT` all do. The rule and its
 scan: `.claude/rules/pty-teardown-grace.md`.
 
