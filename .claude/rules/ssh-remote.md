@@ -77,7 +77,7 @@ process, a path tested against the wrong disk, an environment that overwrites th
   resumes another conversation. An export's position is the compact JSON before a message, never a byte of the
   file, which is a new file each time, so a cursor holds from one export to the next.
 - **A worktree on a host is made by the host's git, and the folder here is a stand-in.** A task's
-  worktree is `<project folder on the host>/.kangentic/worktrees/<n>`, made, counted and removed by
+  worktree is `<project folder on the host>/.kangentic/worktrees/<n>` (`<n>-<id8>` when `<n>` is taken), made, counted and removed by
   one `sh` script the helper runs (`remote-worktrees.ts`), reached through `WorktreeManager`'s
   delegate (`git/remote-worktree.ts`) so every caller that builds a manager works for a remote
   project. This computer holds an empty folder at the same path under the shell folder, which the
