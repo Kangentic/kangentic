@@ -78,11 +78,12 @@ function refusedPermission(error: unknown): boolean {
 }
 
 /**
- * Whether the folder a read is about to run in again went away since its first
- * try. A remote project's folder is on its host and only a stand-in here, so it
- * is never judged from this disk: its git says so itself (`churnFolderGone`).
+ * Whether the folder of a read that has begun is gone, or is a worktree that
+ * lost its `.git` file. Asked before a second try and before the write. A
+ * remote project's folder is on its host and only a stand-in here, so it is
+ * never judged from this disk: its git says so itself (`churnFolderGone`).
  */
-function folderGoneBeforeSecondTry(gitDir: string, worktreePath: string | null): boolean {
+function folderLostSinceRead(gitDir: string, worktreePath: string | null): boolean {
   if (remoteGitRunnerFor(gitDir) !== null) return false;
   return !fs.existsSync(gitDir) || (worktreePath !== null && worktreeLostItsGitFile(worktreePath));
 }
@@ -108,7 +109,7 @@ async function readChurn(gitDir: string, baseBranch: string, worktreePath: strin
   await new Promise<void>((resolve) => {
     setTimeout(resolve, PERMISSION_RETRY_DELAY_MS).unref?.();
   });
-  if (folderGoneBeforeSecondTry(gitDir, worktreePath)) return null;
+  if (folderLostSinceRead(gitDir, worktreePath)) return null;
   try {
     return await read();
   } catch (error) {
@@ -234,8 +235,10 @@ function churnFailureLine(error: unknown): string {
  *   main checkout (`worktreeLostItsGitFile`).
  *
  * No failure reaches the calling finalization flow. A read whose folder was
- * removed under it or before its second try, or whose write met a database a project delete closed, is
- * logged and skipped; every other failure is reported.
+ * removed under it or before its second try, or whose write met a database a
+ * project delete closed, is logged and skipped; every other failure is
+ * reported. A read that succeeds and finds its worktree gone at the write
+ * writes nothing.
  */
 export function captureGitChurn(
   task: Task,
@@ -254,6 +257,7 @@ export function captureGitChurn(
     if (!task.worktree_path && !isInsideGitCheckout(gitDir)) return;
     const worktreePath = task.worktree_path;
     if (worktreePath && worktreeLostItsGitFile(worktreePath)) return;
+    const worktreeWasHere = worktreePath !== null && fs.existsSync(worktreePath);
 
     const records = sessionRepo.listForTaskNewestFirst(task.id);
     const hasStoredCapture = records.some((record) => (
@@ -271,8 +275,9 @@ export function captureGitChurn(
           return;
         }
         if (stats.linesAdded === 0 && stats.linesRemoved === 0 && stats.filesChanged === 0) return;
-        // The `.git` file can go while the read runs; what it read then was the main checkout.
-        if (worktreePath && worktreeLostItsGitFile(worktreePath)) return;
+        // The `.git` file can go while the read runs, and the folder after it; what the read
+        // found then may be the main checkout's.
+        if (worktreeWasHere && folderLostSinceRead(gitDir, worktreePath)) return;
         sessionRepo.setTaskGitStats(recordIds, canonicalRecordId, stats);
         usageHistoryRepo.setTaskGitStats(recordIds, canonicalRecordId, stats);
       })

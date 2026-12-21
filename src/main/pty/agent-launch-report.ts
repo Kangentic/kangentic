@@ -1926,11 +1926,12 @@ function landedWithFirstPrompt(session: ManagedSession, capturedAt: number): boo
 }
 
 /**
- * True when the session was at a startup screen Kangentic tries to stop (folder
- * trust, a hooks review with its own hooks not confirmed) or cannot name as the
- * user's, with no prompt through by the read. Answering such a screen lets the
+ * True when the read found a startup screen and no prompt had gone through by
+ * then. `screenWaitingOnUser` has already said the screen is not the user's, so
+ * it is one Kangentic tries to stop (folder trust, or a hooks review whose hooks
+ * are not confirmed) or one it cannot name. Answering such a screen lets the
  * prompt and the id through together, so `landedWithFirstPrompt` would count what
- * may be our own trust write failing. Asked after `screenWaitingOnUser` said no.
+ * may be our own trust write failing.
  */
 function heldByOwnStartupScreen(print: SessionIdPrint): boolean {
   return print.outputClass === 'startup_screen' && !print.promptAtRead;
