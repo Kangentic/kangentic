@@ -305,6 +305,28 @@ describe('a session whose id the capture window did not see', () => {
     expect(reportsNamed('AgentSessionIdNotCapturedError')[0].tags.hook_load).toBe('setup');
   });
 
+  // Sentry DESKTOP-4C on 0.73.1: the report said `hook_seen=no` as of the window, so a hook that
+  // spoke minutes later read as one that never did.
+  it('says a hook was seen when its first line came after the window and before the id', async () => {
+    const manager = makeManager();
+    const sessionId = await spawnAgentSession(manager);
+    registryRowOf(manager, sessionId).hookTrust = 'confirmed';
+    await passTheWindow();
+
+    const { statusFileReader } = manager as unknown as {
+      statusFileReader: { callbacks: { onEventsParsed(sessionId: string, rawLines: string[], events: unknown[]): void } };
+    };
+    const toolEvent = { ts: Date.now(), type: EventType.ToolStart, tool: 'shell' };
+    statusFileReader.callbacks.onEventsParsed(sessionId, [JSON.stringify(toolEvent)], [toolEvent]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    reportAgentSessionId(manager, sessionId, 'agent-session-late-hook');
+    await vi.advanceTimersByTimeAsync(OUTPUT_SETTLE_MS + 10);
+
+    const [report] = reportsNamed('AgentSessionIdCapturedLateError');
+    expect(report.tags).toMatchObject({ hook_trust: 'confirmed', hook_seen: 'yes' });
+    expect(report.tags).not.toHaveProperty('hook_finding');
+  });
+
   it("forwards the row's stored CLI target to the adapter's store check", async () => {
     const manager = makeManager();
     const sessionId = await spawnAgentSession(manager);

@@ -1375,6 +1375,32 @@ function countIdBehindUserScreen(agent: string, sessionId: string, screen: Agent
   });
 }
 
+/** Agents whose late id landed with its first prompt, counted this run (`countIdWithFirstPrompt`). */
+const idWithFirstPromptAgents = new Set<string>();
+
+/**
+ * Count a late id that landed with its session's first prompt (`landedWithFirstPrompt`), in
+ * place of its report: the agent's start or first turn was slow and the capture was not
+ * (Sentry DESKTOP-4J, and DESKTOP-4C on 0.73.1). Logged each time, sent to usage analytics
+ * once per agent per run, with how slow the start was, so a machine or an agent version that
+ * keeps starting slowly still shows up as a number.
+ */
+function countIdWithFirstPrompt(agent: string, sessionId: string, captureTags: Record<string, string>): void {
+  console.warn(`[session-manager] ${agent} gave its session ID late for session ${sessionId.slice(0, 8)}, with its first prompt: its start was slow, so nothing is reported.`);
+  if (idWithFirstPromptAgents.has(agent)) return;
+  idWithFirstPromptAgents.add(agent);
+  trackEvent('app_error', {
+    source: 'agent_session_id',
+    message: 'An agent session id came late, with the first prompt of its session',
+    reason: 'id_with_first_prompt',
+    agent,
+    opening_prompt: captureTags.opening_prompt,
+    typed_line_s: captureTags.typed_line_s,
+    captured_after_s: captureTags.captured_after_s,
+    platform: process.platform,
+  });
+}
+
 /** What each kind of session-id outcome sends: the latch it spends, its error name, fingerprint head and level. */
 const SESSION_ID_OUTCOME_REPORTS: Record<SessionIdCaptureOutcome['kind'], {
   latch: Set<string>;
@@ -1852,11 +1878,15 @@ const LATE_EVIDENCE_SETTLE_MS = 2_000;
 
 /**
  * Resolves once what can still land for a late capture has had its chance: the
- * first prompt of a session started with none, and the first output of a
- * session whose id the output gave.
+ * first prompt of a session, and the first output of a session whose id the
+ * output gave. A session with no word on its opening prompt is not waited for,
+ * and neither is a prompt that could change nothing, for an id already on time
+ * by the output.
  */
-function lateEvidenceSettled(session: ManagedSession, capturedBy: SessionIdCaptureSource): Promise<void> {
-  const promptPending = session.openingPrompt === 'none' && typeof session.promptObservedAt !== 'number';
+function lateEvidenceSettled(session: ManagedSession, capturedBy: SessionIdCaptureSource, capturedAt: number): Promise<void> {
+  const promptPending = session.openingPrompt !== undefined
+    && typeof session.promptObservedAt !== 'number'
+    && !(session.openingPrompt !== 'none' && capturedOnTimeByOutput(session, capturedAt));
   const outputPending = capturedBy === 'output' && typeof session.agentOutputAt !== 'number';
   if (!promptPending && !outputPending) return Promise.resolve();
   return new Promise((resolve) => {
@@ -1877,6 +1907,46 @@ function lateEvidenceSettled(session: ManagedSession, capturedBy: SessionIdCaptu
 function capturedOnTime(session: ManagedSession, capturedAt: number): boolean {
   if (session.openingPrompt !== 'none' || typeof session.promptObservedAt !== 'number') return false;
   return capturedAt - session.promptObservedAt <= SESSION_ID_CAPTURE_WINDOW_MS;
+}
+
+/** An id this close after its session's first prompt came with that prompt's turn: `after_prompt_s` `<1`. */
+const ID_WITH_FIRST_PROMPT_MS = 1_000;
+
+/**
+ * True for a late id that landed with its session's first prompt, however that
+ * prompt was delivered. An agent that makes its conversation at its first turn
+ * has no id before it, so no capture path could have been faster, and what was
+ * slow is the agent's start or first turn. The prompt may reach the row up to
+ * the settle after the id (`LATE_EVIDENCE_SETTLE_MS`).
+ */
+function landedWithFirstPrompt(session: ManagedSession, capturedAt: number): boolean {
+  if (typeof session.promptObservedAt !== 'number') return false;
+  const afterPromptMs = capturedAt - session.promptObservedAt;
+  return afterPromptMs >= -LATE_EVIDENCE_SETTLE_MS && afterPromptMs < ID_WITH_FIRST_PROMPT_MS;
+}
+
+/**
+ * True when the session was at a startup screen Kangentic tries to stop (folder
+ * trust, a hooks review with its own hooks not confirmed) or cannot name as the
+ * user's, with no prompt through by the read. Answering such a screen lets the
+ * prompt and the id through together, so `landedWithFirstPrompt` would count what
+ * may be our own trust write failing. Asked after `screenWaitingOnUser` said no.
+ */
+function heldByOwnStartupScreen(print: SessionIdPrint): boolean {
+  return print.outputClass === 'startup_screen' && !print.promptAtRead;
+}
+
+/**
+ * `hook_finding`, for a session that had a conversation while hooks its agent
+ * confirmed it trusts wrote nothing by the outcome. Its activity then rests on
+ * the silence timer, which is a finding apart from a late capture (Sentry
+ * DESKTOP-4C on 0.73.1). Not for a hook line in the events file that main never
+ * read (`hook_load` `events`): that hook did speak.
+ */
+function hookFindingTags(captureTags: Record<string, string>, outcomeKind: SessionIdCaptureOutcome['kind']): Record<string, string> {
+  const hadConversation = outcomeKind === 'late' || captureTags.id_store === 'present';
+  const trustedAndSilent = captureTags.hook_trust === 'confirmed' && captureTags.hook_seen === 'no' && captureTags.hook_load !== 'events';
+  return hadConversation && trustedAndSilent ? { hook_finding: 'trusted_never_spoke' } : {};
 }
 
 /** From `startedAt` to the capture, as a bucket, or `none` when there is no start. */
@@ -2210,6 +2280,11 @@ function classifiedPrintOf(session: ManagedSession, output: PrintedOutput): Clas
  * counted and not reported (`countLateIdHostNotScheduled`). Every capture report
  * it sends says `host_gap`. A death at start goes to the launch report, which
  * does not.
+ *
+ * A late id that landed under a second after the session's first prompt
+ * (`landedWithFirstPrompt`) is counted and not reported
+ * (`countIdWithFirstPrompt`), unless a startup screen Kangentic tries to stop
+ * held the session first (`heldByOwnStartupScreen`).
  */
 export function reportSessionIdCaptureOutcome(
   sessionId: string,
@@ -2281,7 +2356,7 @@ export function reportSessionIdCaptureOutcome(
   // Asked from the outcome, so the window is the spawn to the outcome plus the
   // settle, never stretched to whenever a later read finishes.
   const hostGapEvidence = settledHostGapSince(pending.hostGapMark);
-  const lateEvidence = outcome.kind === 'late' ? lateEvidenceSettled(session, outcome.capturedBy) : Promise.resolve();
+  const lateEvidence = outcome.kind === 'late' ? lateEvidenceSettled(session, outcome.capturedBy, outcome.capturedAt) : Promise.resolve();
   const storeEvidence = outcome.kind === 'never' ? settleTimeStoreEvidence(pending) : pending.storeEvidence;
   // The outcome's answer counts a hook layer that loaded after the window. A removal deletes the
   // session's folder before this read runs, so its `unknown` falls back to the window's answer.
@@ -2327,6 +2402,9 @@ export function reportSessionIdCaptureOutcome(
       // tells a conversation that never existed from one the capture missed.
       // And after the wait above, so the prompt of the id's own turn counts.
       prompt_seen: observedTag(session.promptObservedAt),
+      // Read now too, over the window's answer: a hook that spoke between the two is a late
+      // hook, and one that never did is `hook_finding` (DESKTOP-4C on 0.73.1).
+      hook_seen: observedTag(session.agentHookLineAt),
       // Whether anyone typed or pasted into it, the fact an untouched session is judged on (DESKTOP-36).
       user_input: userInputTag(session),
       // Whether Kangentic typed a command into it (an auto_command, a typed opening), the fact an
@@ -2386,7 +2464,11 @@ export function reportSessionIdCaptureOutcome(
           countIdBehindUserScreen(pending.agent, sessionId, waitingScreen, outcome.kind);
           return;
         }
-        sendCaptureReport({ ...captureTags, output_class: print.outputClass, output_read: print.outputRead, ...print.readTags, ...windowOutputClassTag(print) }, idStore, hostGap);
+        if (outcome.kind === 'late' && landedWithFirstPrompt(session, outcome.capturedAt) && !heldByOwnStartupScreen(print)) {
+          countIdWithFirstPrompt(pending.agent, sessionId, captureTags);
+          return;
+        }
+        sendCaptureReport({ ...captureTags, ...hookFindingTags(captureTags, outcome.kind), output_class: print.outputClass, output_read: print.outputRead, ...print.readTags, ...windowOutputClassTag(print) }, idStore, hostGap);
       });
       return;
     }
@@ -2399,7 +2481,7 @@ export function reportSessionIdCaptureOutcome(
         return;
       }
       // What still files here says what it printed and how it ended (DESKTOP-36 sent neither).
-      sendCaptureReport({ ...captureTags, output_class: print.outputClass, output_read: 'at_outcome', ...print.readTags, ...exitFactTags(session) }, idStore, hostGap);
+      sendCaptureReport({ ...captureTags, ...hookFindingTags(captureTags, outcome.kind), output_class: print.outputClass, output_read: 'at_outcome', ...print.readTags, ...exitFactTags(session) }, idStore, hostGap);
     });
   });
 }
@@ -2532,6 +2614,7 @@ export function resetLaunchReports(): void {
   lateSessionIdAgents.clear();
   lateIdHostNotScheduledAgents.clear();
   idBehindUserScreenCounted.clear();
+  idWithFirstPromptAgents.clear();
   stallOnUserScreenCounted.clear();
   pendingSessionIdReports.clear();
 }

@@ -1111,7 +1111,11 @@ in one Sentry org, one triage surface.
       removed under it or holds no repository (`not_a_repository`, `GitDirectoryMissingError`,
       `ENOENT` on a folder that is gone). It also does not report a write that failed on a
       connection a project delete closed under the read (`isClosedConnectionError`, Sentry
-      DESKTOP-64). Every failed read,
+      DESKTOP-64). A read git was refused permission for (`git_cause` `permission`) is tried once
+      more after 500 ms (`PERMISSION_RETRY_DELAY_MS`), outside the git read queue. A second try
+      that works writes its counts and reports nothing, and a folder that is gone by then is skipped.
+      Any other second failure sends the one report, with `attempts` `2`. What refused the
+      first read in Sentry DESKTOP-87 is not known. Every failed read,
       skipped or reported, writes git's first fatal line (or the error's name and code) to the
       local log under `[GIT_STATS]`, which is not a Sentry breadcrumb. A reported read carries
       `git_subcommand`, since the read runs `status`, `diff`, `merge-base` and more, and Sentry
@@ -1220,7 +1224,11 @@ in one Sentry org, one triage surface.
     `load` (koffi or kernel32's power request calls would not bind on Windows), `start`, `stop`,
     `holder`; after a Windows failure the hold falls back to Electron's `powerSaveBlocker`),
     `updater_history` (the Updates page's release list from GitHub could not be read,
-    `src/main/updater.ts`; a network failure is expected and skipped, and so is a 403 or 429,
+    `src/main/updater.ts`; a network failure is expected and skipped. Electron's `net.fetch` gives
+    one as a plain `Error` whose whole message is `net::ERR_NAME_NOT_RESOLVED` or the like, with no
+    code (Sentry DESKTOP-26), so `isNetworkFailure` reads that message against a list of Chromium's
+    connection, DNS, proxy and TLS codes. A code that is not on the list, such as
+    `ERR_UNSAFE_PORT` or `ERR_INVALID_URL`, still reports. Also skipped is a 403 or 429,
     GitHub's rate limit on an unauthenticated address, so what reports is any other non-2xx
     answer, `ReleaseHistoryHttpError`, or a body that would not parse. The page shows
     its own notes and a line saying earlier releases could not load).
@@ -1411,8 +1419,9 @@ in one Sentry org, one triage surface.
     project's own hooks. Sentry DESKTOP-4C on 0.73.1 was that case. Hooks review under any other
     `hook_trust` still reports, because Kangentic's own trust did not take. A folder trust screen
     still reports, because Kangentic writes the trust entry to stop it, so it showing means that
-    write failed or the folder holds the user's own answer (`folder_trust` says which). A late id with plain output and no input is a wait Codex awaits on its own (its server
-    start, a required MCP server), and still reports. A never-captured session that is no death at
+    write failed or the folder holds the user's own answer (`folder_trust` says which). A late id
+    with plain output and no input still reports, unless it landed with the session's first prompt
+    (below). A never-captured session that is no death at
     start (below) reads the same window: it sends `output_class` and its detail tags. It sends
     nothing behind a screen that waits on the user when no prompt had reached the agent by the
     window and nothing was typed into it either. A key
@@ -1435,6 +1444,26 @@ in one Sentry org, one triage surface.
     reports. An id read from the output waits the same 2 s for that output to be noted, since the
     two come from one chunk in either order. The output skip logs a local `console.warn`, and an
     on-time capture does not spend the agent's one late report.
+
+    A late id that landed with the session's first prompt is counted and not reported, at any
+    `opening_prompt`. With it means under 1 s after the prompt, or up to 2 s before it, since main
+    reads a batch's ids ahead of its events. A session given an opening prompt that has not been
+    seen when the id arrives waits the same 2 s for it. The agent had no id to give before that
+    turn, so its start or its first turn was slow and the capture was not. The count is
+    `app_error` (`source: agent_session_id`, `reason: id_with_first_prompt`, `agent`,
+    `opening_prompt`, `typed_line_s`, `captured_after_s`, `platform`), once per agent per run,
+    logged as a local `console.warn` each time, and it spends no late report. An id that lands a
+    second or more after the prompt still reports. This reverses an earlier decision. Such an id
+    used to report for a session given its prompt at launch, as a wait Codex makes on its own (its
+    server start, a required MCP server). Sentry DESKTOP-4J and four DESKTOP-4C events on 0.73.1
+    were that shape, and no change to a capture path could have made them faster. The slow start
+    is still measured, by the count.
+
+    One shape of it still reports: a session whose screen read shows a startup screen
+    (`output_class` `startup_screen`) that is not counted as the user's above, with no prompt seen
+    by that read (`heldByOwnStartupScreen`). Answering a folder trust or hooks review screen lets
+    the prompt and the id through together, so a count there would hide that Kangentic's own trust
+    did not take. None of the five events above had such a screen: each read `output_class` `other`.
 
     A late id whose window held a pty host scheduling gap sends nothing either. The window runs
     from the spawn, where `noteSessionIdCaptureWindowOpened` takes `hostSchedulingGap.mark()`, to
@@ -1685,10 +1714,15 @@ in one Sentry org, one triage surface.
     launch: `ok`, or the CLI's miss, `failed`, `timeout` or `no_id`, from the adapter's
     `createSessionId`; `aborted` when the spawn stopped waiting for it; `not_asked` for a CLI that
     takes Kangentic's id, one that cannot create one, a run that reports its own, an agent started during a worktree's setup script, and a resume;
-    `unknown` where the spawn did not say), `hook_seen`, `agent_started` and `first_output`
-    (`yes`, `no`, at the window; `hook_seen` is a line the agent's own hooks wrote to the
-    session's events file, and no longer counts PTY output or the engine's watchdog standing in
-    for an event, which set it for DESKTOP-4J), `prompt_seen` (`yes`, `no`: whether the agent's own Prompt event
+    `unknown` where the spawn did not say), `agent_started` and `first_output`
+    (`yes`, `no`, at the window), `hook_seen` (`yes`, `no`: whether the agent's own hooks wrote a
+    line to the session's events file that main read, as of the outcome. It was read at the window
+    until DESKTOP-4C on 0.73.1, so a hook that spoke after 30 s read as one that never did. It no
+    longer counts PTY output or the engine's watchdog standing in for an event, which set it for
+    DESKTOP-4J), `hook_finding` (`trusted_never_spoke`, sent only when it holds: `hook_trust` is
+    `confirmed`, `hook_seen` is `no`, `hook_load` is not `events`, and the session had a
+    conversation, so its id came late or `id_store` is `present`. Such a session's activity rests
+    on the silence timer. Why the hooks said nothing is not known), `prompt_seen` (`yes`, `no`: whether the agent's own Prompt event
     arrived, read when the outcome is known, so a prompt typed after the window counts; with no
     opening prompt and none seen, the agent may never have made a conversation to resume; PTY
     output standing in for a prompt, which the tracker pushes for a session's first frame, does
@@ -1744,7 +1778,13 @@ in one Sentry org, one triage surface.
     build wrote that names another session's file by path. agy re-reads the file on every event
     (measured on 1.5.19), so such an entry took over an earlier session's hooks. Its outcome read counts only a line, because teardown or a sibling can rewrite the
     file by then, and a host, a WSL session, a gone session folder and a file that does not parse read
-    `unknown` (DESKTOP-4J on 0.65.0 read `unknown` for want of a check). OpenCode reads
+    `unknown` (DESKTOP-4J on 0.65.0 read `unknown` for want of a check). Codex's hooks are command
+    line arguments and leave no file, so it reads what they run and write
+    (`readCodexHookLoadEvidence`): `events` for a line in the events file, `setup` for no line with
+    the bridge copy the hooks run (`.kangentic/codex-event-bridge.cjs`) in the session's folder,
+    and `none` for no line and no copy. With no line, its outcome read, a WSL session and a gone
+    session folder read `unknown`, and a host always does. Beside `hook_seen=no`, `events` says a
+    hook wrote a line that main never read. OpenCode reads
     the marker its plugin writes beside the events file when it is set up (`opencode-plugin.json`,
     two timestamps): `setup` for a plugin that loaded and heard no event, `events` for one that
     heard one, `none` for no marker or one an earlier run of the folder left (1 s slack, 30 s for a

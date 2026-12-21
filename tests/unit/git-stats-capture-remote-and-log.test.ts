@@ -2,7 +2,8 @@
  * What a user loses if these break: an SSH project's tasks never get their lines changed
  * written to Stats (its worktree folder here is an empty stand-in with no `.git`, and a
  * guard that forgot that skips every one of them), and the local log line for a failed
- * churn read either says nothing useful or leaks file text from git's stdout.
+ * churn read either says nothing useful or leaks file text from git's stdout. A git read
+ * refused for a moment also drops the last count an agent's run gets, and files a report.
  *
  * Runs the real `captureGitChurn` with the diff read and the read queue replaced, the
  * remote resolver registered through its real seam, and real folders under os.tmpdir().
@@ -11,13 +12,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { captureGitChurn } from '../../src/main/ipc/handlers/git-stats-capture';
+import { captureGitChurn, waitForChurnRead } from '../../src/main/ipc/handlers/git-stats-capture';
+import { handlerStepReporter } from '../../src/main/ipc/helpers/handler-step-report';
+import { reportHandledError } from '../../src/main/analytics/error-reporting';
 import { GitCommandError } from '../../src/main/git/git-command-error';
 import { setRemoteGitResolver, type RemoteGitRunner } from '../../src/main/git/remote-git';
 
 const churnRead = vi.hoisted(() => ({
   directories: [] as string[],
   outcome: { kind: 'churn' } as { kind: 'churn' } | { kind: 'failure'; failure: unknown },
+  /** Failures of the next reads, in order, ahead of `outcome`. */
+  nextFailures: [] as unknown[],
 }));
 
 vi.mock('../../src/main/analytics/error-reporting', async (importOriginal) => ({
@@ -31,6 +36,7 @@ vi.mock('../../src/main/git/diff-service', () => ({
       churnRead.directories.push(directory);
     }
     async getChurnSummary(): Promise<{ linesAdded: number; linesRemoved: number; filesChanged: number }> {
+      if (churnRead.nextFailures.length > 0) throw churnRead.nextFailures.shift();
       if (churnRead.outcome.kind === 'failure') throw churnRead.outcome.failure;
       return { linesAdded: 12, linesRemoved: 3, filesChanged: 2 };
     }
@@ -77,9 +83,14 @@ function emptyFolder(): string {
 beforeEach(() => {
   churnRead.directories.length = 0;
   churnRead.outcome = { kind: 'churn' };
+  churnRead.nextFailures.length = 0;
+  vi.mocked(reportHandledError).mockClear();
+  // Its latch would let an earlier test hide a report this one must see.
+  handlerStepReporter.reset();
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   setRemoteGitResolver(null);
   vi.restoreAllMocks();
   for (const folder of temporaryFolders.splice(0)) fs.rmSync(folder, { recursive: true, force: true });
@@ -147,5 +158,113 @@ describe('the local log line for a failed churn read', () => {
 
   it('is the type of a thrown value that is not an error', async () => {
     expect(await loggedLineFor('a thrown string')).toBe(`${LOG_PREFIX}string`);
+  });
+});
+
+describe('a churn read git was refused permission for', () => {
+  const EXPECTED_STATS = { linesAdded: 12, linesRemoved: 3, filesChanged: 2 };
+  /** Past the pause before the second read, whatever it is. */
+  const PAST_THE_RETRY_MS = 10_000;
+
+  function permissionFailure(): GitCommandError {
+    const failure = new GitCommandError({ stdout: '', stderr: 'fatal: unable to read index: Permission denied\n', exitCode: 128 });
+    expect(failure.gitCause).toBe('permission');
+    return failure;
+  }
+
+  function worktreeFolder(): string {
+    const folder = emptyFolder();
+    fs.writeFileSync(path.join(folder, '.git'), 'gitdir: elsewhere\n');
+    return folder;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  it('is read once more, and the counts of the second read are written with nothing reported', async () => {
+    const worktree = worktreeFolder();
+    churnRead.nextFailures.push(permissionFailure());
+
+    const { sessionRepo, usageHistoryRepo } = capture(worktree);
+    let waitedForRead = false;
+    void waitForChurnRead(worktree, PAST_THE_RETRY_MS * 2).then(() => { waitedForRead = true; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(churnRead.directories).toHaveLength(1);
+    // A worktree removal waiting on this capture waits for its second read too.
+    expect(waitedForRead).toBe(false);
+    await vi.advanceTimersByTimeAsync(PAST_THE_RETRY_MS);
+
+    expect(waitedForRead).toBe(true);
+    expect(churnRead.directories).toEqual([worktree, worktree]);
+    expect(sessionRepo.setTaskGitStats).toHaveBeenCalledWith(['record-1'], 'record-1', EXPECTED_STATS);
+    expect(usageHistoryRepo.setTaskGitStats).toHaveBeenCalledWith(['record-1'], 'record-1', EXPECTED_STATS);
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('is reported once, as the second try, when the second read fails too', async () => {
+    const worktree = worktreeFolder();
+    churnRead.nextFailures.push(permissionFailure(), permissionFailure());
+
+    const first = capture(worktree);
+    const joined = capture(worktree);
+    await vi.advanceTimersByTimeAsync(PAST_THE_RETRY_MS);
+
+    expect(churnRead.directories).toHaveLength(2);
+    expect(first.sessionRepo.setTaskGitStats).not.toHaveBeenCalled();
+    expect(joined.sessionRepo.setTaskGitStats).not.toHaveBeenCalled();
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(reportHandledError).mock.calls[0][1]).toMatchObject({ step: 'churn_write', git_cause: 'permission', attempts: '2' });
+  });
+
+  it('is neither read again nor reported when the worktree was deleted in between', async () => {
+    const worktree = worktreeFolder();
+    churnRead.nextFailures.push(permissionFailure());
+
+    const { sessionRepo } = capture(worktree);
+    await vi.advanceTimersByTimeAsync(0);
+    fs.rmSync(worktree, { recursive: true, force: true });
+    await vi.advanceTimersByTimeAsync(PAST_THE_RETRY_MS);
+
+    expect(churnRead.directories).toHaveLength(1);
+    expect(sessionRepo.setTaskGitStats).not.toHaveBeenCalled();
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  // Its git would read the main checkout, whose churn is not the task's.
+  it('is not read again once the worktree has lost its .git file', async () => {
+    const worktree = worktreeFolder();
+    churnRead.nextFailures.push(permissionFailure());
+
+    capture(worktree);
+    await vi.advanceTimersByTimeAsync(0);
+    fs.rmSync(path.join(worktree, '.git'), { force: true });
+    await vi.advanceTimersByTimeAsync(PAST_THE_RETRY_MS);
+
+    expect(churnRead.directories).toHaveLength(1);
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('is read again on a host, whose folder here is only a stand-in', async () => {
+    const standInPath = path.join(emptyFolder(), 'never-created-here');
+    setRemoteGitResolver((directory) => (directory === standInPath ? ({} as unknown as RemoteGitRunner) : null));
+    churnRead.nextFailures.push(permissionFailure());
+
+    const { sessionRepo } = capture(standInPath);
+    await vi.advanceTimersByTimeAsync(PAST_THE_RETRY_MS);
+
+    expect(sessionRepo.setTaskGitStats).toHaveBeenCalledWith(['record-1'], 'record-1', EXPECTED_STATS);
+  });
+
+  it('is not tried again for any other cause', async () => {
+    const worktree = worktreeFolder();
+    churnRead.nextFailures.push(new GitCommandError({ stdout: '', stderr: 'fatal: bad object HEAD\n', exitCode: 128 }));
+
+    capture(worktree);
+    await vi.advanceTimersByTimeAsync(PAST_THE_RETRY_MS);
+
+    expect(churnRead.directories).toHaveLength(1);
+    expect(vi.mocked(reportHandledError).mock.calls[0][1]).not.toHaveProperty('attempts');
   });
 });
