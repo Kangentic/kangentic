@@ -186,7 +186,10 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
       reportRendererFailure('projects', 'list', error);
     }
     projectModuleState.projectsReady = true;
-    projects = projects.filter((project) => !projectModuleState.deletingProjectIds.has(project.id));
+    // Only while a delete is in flight: otherwise the store keeps the very array main answered with.
+    if (projectModuleState.deletingProjectIds.size > 0) {
+      projects = projects.filter((project) => !projectModuleState.deletingProjectIds.has(project.id));
+    }
     set({ projects, loading: false, hydrated: projectModuleState.projectsReady && projectModuleState.currentReady });
   },
 
