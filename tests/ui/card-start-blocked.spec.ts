@@ -28,6 +28,7 @@ const PROJECT_ID = 'proj-start-blocked';
 
 const ROWS = [
   { taskId: 'task-worktree', status: 'suspended', reason: 'worktree-missing', exitCode: null, pausedBy: 'auto' },
+  { taskId: 'task-taken', status: 'suspended', reason: 'worktree-taken', exitCode: null, pausedBy: 'system' },
   { taskId: 'task-folder', status: 'suspended', reason: 'folder-missing', exitCode: null, pausedBy: null },
   { taskId: 'task-never', status: 'suspended', reason: 'never-started', exitCode: null, pausedBy: null },
   { taskId: 'task-spawn', status: 'exited', reason: 'spawn-failed', exitCode: -1, pausedBy: null },
@@ -121,6 +122,7 @@ test.describe('A start that never reached an agent', () => {
       await test.step('says so in place of Paused, with the reason in its tip', async () => {
         for (const [taskId, label, tip] of [
           ['task-worktree', 'Worktree missing', 'Its worktree folder is gone. Resume makes it again from the branch.'],
+          ['task-taken', 'Worktree taken', 'Another installation\'s task uses its folder. Move it to To Do for a new one.'],
           ['task-folder', 'Folder missing', 'The folder this agent starts in is gone.'],
           ['task-never', 'Didn\'t start', 'The agent never reported that it started.'],
           ['task-spawn', 'Didn\'t start', 'The terminal could not start. Its window shows why.'],

@@ -10,6 +10,7 @@ import { probeKeptBranch, probePendingChanges, type ProbeOptions } from '../../i
 import { resolveProjectDefaultBaseBranch } from '../../ipc/helpers/default-base-branch';
 import { getProjectRepos } from '../../ipc/helpers/project-repos';
 import type { IpcContext } from '../../ipc/ipc-context';
+import { worktreeOwnerOf } from '../../git/remote-worktree';
 import { checkWorkflowMove } from '../../workflows/workflow-lock-check';
 import type { GitPendingChangesResult, Task } from '../../../shared/types';
 import { mobileBridgeReporter } from '../mobile-bridge-report';
@@ -103,9 +104,11 @@ function startProbe(
 
 /** The probe's inputs as the desktop gives them for this column, for a fetch nobody is at the desk to sign in for. */
 function probeOptions(task: Task, teardown: RunningWorkTeardown, context: IpcContext, projectPath: string): ProbeOptions {
-  if (teardown.kind !== 'done') return { nonInteractive: true };
+  const owner = worktreeOwnerOf(task);
+  if (teardown.kind !== 'done') return { nonInteractive: true, owner };
   return {
     nonInteractive: true,
+    owner,
     autoCleanup: context.configManager.getEffectiveConfig(projectPath).git.autoCleanup,
     ...linkedPullRequest(task),
   };

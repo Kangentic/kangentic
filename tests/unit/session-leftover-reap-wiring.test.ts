@@ -598,7 +598,7 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
 
     await cleanupTaskResources(context, task, tasks, null, '/mock/project');
 
-    expect(mockRemoveWorktree).toHaveBeenCalledWith(worktreePath, { removalProfile: 'moderate', caller: 'cleanup', reapLeftRunning: leftRunning });
+    expect(mockRemoveWorktree).toHaveBeenCalledWith(worktreePath, { owner: { id: 'task-kept', branch: null }, removalProfile: 'moderate', caller: 'cleanup', reapLeftRunning: leftRunning });
   });
 
   it('tells the removal nothing was left when the reap failed, so a failure still reports', async () => {
@@ -612,7 +612,7 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
 
     await cleanupTaskResources(context, task, tasks, null, '/mock/project');
 
-    expect(mockRemoveWorktree).toHaveBeenCalledWith(worktreePath, { removalProfile: 'moderate', caller: 'cleanup', reapLeftRunning: false });
+    expect(mockRemoveWorktree).toHaveBeenCalledWith(worktreePath, { owner: { id: 'task-unknown', branch: null }, removalProfile: 'moderate', caller: 'cleanup', reapLeftRunning: false });
   });
 });
 

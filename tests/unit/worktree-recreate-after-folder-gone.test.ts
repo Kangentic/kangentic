@@ -97,3 +97,28 @@ describe('a worktree folder deleted behind git\'s back', () => {
     expect(run(projectPath, ['worktree', 'list', '--porcelain'])).toContain('prunable');
   });
 });
+
+// The cleanup after a failed creation deletes with `git branch -D`, so git itself has to say that no
+// commit goes with the branch.
+describe('removeBranchIfNothingLost', () => {
+  const branchNames = (): string[] => run(projectPath, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/']).trim().split('\n');
+
+  it('deletes a branch an attempt just cut, and keeps one that holds a commit nothing else has', async () => {
+    const manager = new WorktreeManager(projectPath);
+    run(projectPath, ['branch', 'just-cut', 'main']);
+    const tree = run(projectPath, ['rev-parse', 'main^{tree}']).trim();
+    const commit = run(projectPath, ['commit-tree', tree, '-p', 'main', '-m', 'never pushed']).trim();
+    run(projectPath, ['branch', 'own-work', commit]);
+
+    expect(await manager.removeBranchIfNothingLost('just-cut')).toBe(true);
+    expect(await manager.removeBranchIfNothingLost('own-work')).toBe(false);
+    expect(await manager.removeBranchIfNothingLost('never-made')).toBe(false);
+
+    expect(branchNames()).toContain('own-work');
+    expect(branchNames()).not.toContain('just-cut');
+
+    // Once the commit is on another ref, deleting the branch loses nothing.
+    run(projectPath, ['update-ref', 'refs/remotes/origin/own-work', commit]);
+    expect(await manager.removeBranchIfNothingLost('own-work')).toBe(true);
+  });
+});

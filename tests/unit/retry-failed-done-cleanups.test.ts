@@ -91,6 +91,8 @@ import { GitQueuePriority } from '../../src/main/git/worktree-manager';
 import { NOTHING_LEFT_RUNNING } from '../../src/main/ipc/helpers/reap-verdict';
 
 const FAST_OPTS = { timeoutMs: 3000, removalProfile: 'fast', caller: 'startup_retry', reapLeftRunning: false };
+/** The task a removal acts for. These rows carry no branch. */
+const ownerOf = (id: string) => ({ owner: { id, branch: null } });
 
 interface MockTask {
   id: string;
@@ -150,7 +152,7 @@ describe('retryFailedDoneCleanups', () => {
     const result = await retryFailedDoneCleanups(PROJECT_PATH, taskRepo as never, swimlaneRepo as never, NOTHING_LEFT_RUNNING);
 
     expect(result).toBe(1);
-    expect(mockMoveWorktreeAside).toHaveBeenCalledWith(worktreePath, { timeoutMs: 3000 });
+    expect(mockMoveWorktreeAside).toHaveBeenCalledWith(worktreePath, { ...ownerOf('abab1212'), timeoutMs: 3000 });
     expect(mockRemoveWorktree).not.toHaveBeenCalled();
     expect(mockWithLock).toHaveBeenCalledWith(
       expect.any(Function),
@@ -201,7 +203,7 @@ describe('retryFailedDoneCleanups', () => {
     const result = await retryFailedDoneCleanups(PROJECT_PATH, taskRepo as never, swimlaneRepo as never, NOTHING_LEFT_RUNNING);
 
     expect(result).toBe(1);
-    expect(mockRemoveWorktree).toHaveBeenCalledWith('/home/dev/my-project/.kangentic/worktrees/stuck-bbbb2222', FAST_OPTS);
+    expect(mockRemoveWorktree).toHaveBeenCalledWith('/home/dev/my-project/.kangentic/worktrees/stuck-bbbb2222', { ...FAST_OPTS, ...ownerOf('bbbb2222') });
     expect(taskRepo.update).toHaveBeenCalledWith({ id: 'bbbb2222', worktree_path: null });
   });
 
@@ -225,7 +227,7 @@ describe('retryFailedDoneCleanups', () => {
     // The removal itself is fail-fast (short timeout + single attempt).
     expect(mockRemoveWorktree).toHaveBeenCalledWith(
       '/home/dev/my-project/.kangentic/worktrees/stuck-ffff6666',
-      FAST_OPTS,
+      { ...FAST_OPTS, ...ownerOf('ffff6666') },
     );
   });
 
@@ -246,8 +248,8 @@ describe('retryFailedDoneCleanups', () => {
 
     await retryFailedDoneCleanups(PROJECT_PATH, taskRepo as never, swimlaneRepo as never, { tasksLeftRunningInWorktree: new Set(['dddd4444']) });
 
-    expect(mockRemoveWorktree).toHaveBeenCalledWith(heldPath, { ...FAST_OPTS, reapLeftRunning: true });
-    expect(mockRemoveWorktree).toHaveBeenCalledWith(freePath, FAST_OPTS);
+    expect(mockRemoveWorktree).toHaveBeenCalledWith(heldPath, { ...FAST_OPTS, ...ownerOf('dddd4444'), reapLeftRunning: true });
+    expect(mockRemoveWorktree).toHaveBeenCalledWith(freePath, { ...FAST_OPTS, ...ownerOf('eeee5555') });
   });
 
   it('leaves worktree_path set when the retry fails, so the next startup can try again', async () => {
@@ -323,7 +325,7 @@ describe('retryFailedDoneCleanups', () => {
     expect(taskRepo.listAllInSwimlane).toHaveBeenCalledWith('lane-done');
     expect(taskRepo.list).not.toHaveBeenCalled();
     expect(result).toBe(1);
-    expect(mockRemoveWorktree).toHaveBeenCalledWith('/home/dev/my-project/.kangentic/worktrees/archived-eeee5555', FAST_OPTS);
+    expect(mockRemoveWorktree).toHaveBeenCalledWith('/home/dev/my-project/.kangentic/worktrees/archived-eeee5555', { ...FAST_OPTS, ...ownerOf('eeee5555') });
     expect(taskRepo.update).toHaveBeenCalledWith({ id: 'eeee5555', worktree_path: null });
   });
 

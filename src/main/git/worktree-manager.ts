@@ -26,7 +26,7 @@ import {
 } from './rm-with-retry';
 import { runGitWithTimeout as runGitWithTimeoutShared } from './git-spawn';
 import { gitAt, type GitClient } from './git-client';
-import { remoteWorktreeBackendFor, type RemoteWorktreeBackend } from './remote-worktree';
+import { remoteWorktreeBackendFor, type RemoteWorktreeBackend, type WorktreeOwner } from './remote-worktree';
 import { runInitScript, INIT_SCRIPT_TIMEOUT_MS } from './run-init-script';
 import {
   reapProcessesForWorktree,
@@ -232,6 +232,12 @@ export type DoneRetryCaller = Extract<WorktreeRemovalCaller, `done_retry_${strin
 
 /** What every removal takes. */
 export interface WorktreeRemovalOptions {
+  /**
+   * The task whose worktree this is, or null when it is no task's (a spare). Required, so every caller says
+   * it: on an SSH host another installation's task can hold the same folder, and a removal there with no
+   * owner removes nothing (#1194). A worktree on this computer is not checked against it.
+   */
+  owner: WorktreeOwner | null;
   timeoutMs?: number;
   removalProfile?: WorktreeRemovalProfile;
   /**
@@ -1895,7 +1901,7 @@ export class WorktreeManager {
    */
   async removeWorktree(
     worktreePath: string,
-    options?: WorktreeRemovalOptions,
+    options: WorktreeRemovalOptions,
   ): Promise<boolean> {
     if (this.remote) return this.removeRemoteWorktree(worktreePath, options);
     const { removed } = await this.removeWorktreeInternal(worktreePath, options);
@@ -1914,20 +1920,28 @@ export class WorktreeManager {
    * Remove a worktree on a host, with the same checks and notifications as a local removal: a path that is
    * not a direct child of the project's worktrees folder is refused, a creation still setting one up is
    * left alone, and the listener that clears an agent's per-directory state hears of it once it is gone.
+   *
+   * True also when the folder on the host is not this task's: it is left there, and the caller drops the
+   * task's path as it does after a removal, since a retry would get the same answer.
    */
   private async removeRemoteWorktree(
     worktreePath: string,
-    options?: WorktreeRemovalOptions,
+    options: Pick<WorktreeRemovalOptions, 'owner' | 'ownCreation'>,
   ): Promise<boolean> {
     assertRemovableWorktreePath(this.projectPath, worktreePath);
     if (!options?.ownCreation && isWorktreeCreationInFlight(worktreePath)) {
       console.warn(`[WORKTREE] remove skipped: ${worktreePath} (a creation is still setting it up)`);
       return false;
     }
+    if (!options?.owner) {
+      console.warn(`[WORKTREE] remove skipped: ${worktreePath} is on a host and no task was named as its owner`);
+      return false;
+    }
     await notifyWorktreeRemoving(worktreePath);
-    const removed = await this.remote!.removeWorktree(worktreePath, options);
-    if (removed) await notifyWorktreeRemoved(worktreePath);
-    return removed;
+    const removal = await this.remote!.removeWorktree(worktreePath, options.owner);
+    if (removal === 'failed') return false;
+    await notifyWorktreeRemoved(worktreePath);
+    return true;
   }
 
   /**
@@ -1955,7 +1969,7 @@ export class WorktreeManager {
    * with nothing changed: the caller then removes the worktree in place, as
    * before this existed.
    */
-  async moveWorktreeAside(worktreePath: string, options?: { timeoutMs?: number; ownCreation?: boolean }): Promise<boolean> {
+  async moveWorktreeAside(worktreePath: string, options: Pick<WorktreeRemovalOptions, 'owner' | 'timeoutMs' | 'ownCreation'>): Promise<boolean> {
     // A worktree on a host is removed there. Its files are not here to hand to the batched deleter, so the
     // caller schedules no deletion for it (it reads the true this returns as a copy awaiting the deleter,
     // which finds nothing in `removed-worktrees/` for a remote project and has nothing to do).
@@ -1996,7 +2010,7 @@ export class WorktreeManager {
 
   private async removeWorktreeInternal(
     worktreePath: string,
-    options?: WorktreeRemovalOptions,
+    options?: Omit<WorktreeRemovalOptions, 'owner'>,
   ): Promise<WorktreeRemovalOutcome> {
     assertRemovableWorktreePath(this.projectPath, worktreePath);
 
@@ -2196,6 +2210,27 @@ export class WorktreeManager {
         gitWorktreeReporter.report(error, { tags: { stage: 'branch_remove' } });
       }
     }
+  }
+
+  /**
+   * Delete a branch only when every commit on it is also on another branch, a tag or a remote. False when it
+   * stays: it holds commits nothing else has, it does not exist, or git could not say.
+   */
+  async removeBranchIfNothingLost(branchName: string): Promise<boolean> {
+    try {
+      const { stdout } = await runGitWithTimeout(
+        this.projectPath,
+        ['rev-list', '--count', `refs/heads/${branchName}`, '--not', `--exclude=${branchName}`, '--branches', '--tags', '--remotes'],
+        GIT_REMOVAL_TIMEOUT_MS,
+      );
+      if (stdout.trim() !== '0') return false;
+    } catch {
+      // report-ok: git fails here for a branch that does not exist, which is the usual answer when the creation
+      // never reached it. Any other failure keeps the branch, and the next creation attaches to it.
+      return false;
+    }
+    await this.removeBranch(branchName);
+    return true;
   }
 
   /**

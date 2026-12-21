@@ -3,9 +3,9 @@
  * answer, the stand-in folder it leaves on this computer, how `WorktreeManager` hands a remote project's
  * operations to it, and, where a POSIX shell and git exist, the real script against real repositories.
  *
- * What a user loses if it breaks: two agents editing one folder on the host again, a worktree made from the
- * wrong base, uncommitted work removed without a word, or a remote task's Post-Worktree Script run on the
- * wrong machine.
+ * What a user loses if it breaks: two agents editing one folder on the host again, another installation's
+ * uncommitted work deleted because its task has the same number (#1194), a worktree made from the wrong base,
+ * uncommitted work removed without a word, or a remote task's Post-Worktree Script run on the wrong machine.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { HostWorktrees, createRemoteWorktreeResolver, hostWorktreePathFor } from '../../src/main/remote/remote-worktrees';
 import { runHostCommand } from '../../src/main/remote/helper/host-command';
-import { remoteWorktreeBackendForWorktree, setRemoteWorktreeResolver, type RemoteWorktreeBackend } from '../../src/main/git/remote-worktree';
+import { WorktreeNotOursError, remoteWorktreeBackendForWorktree, setRemoteWorktreeResolver, type RemoteWorktreeBackend } from '../../src/main/git/remote-worktree';
 import { WorktreeManager, setWorktreeRemovedListener, setWorktreeRemovingListener } from '../../src/main/git/worktree-manager';
 import { tryHoldWorktreeCreation } from '../../src/main/git/worktree-creation-registry';
 import type { HostCommandRequest, HostCommandResult } from '../../src/main/remote/protocol/messages';
@@ -25,6 +25,10 @@ let shellFolder: string;
 const HOST_REPO = '/home/dev/api';
 const task = { id: 'abcdef12-0000-4000-8000-000000000000', title: 'Fix login bug', display_id: 7, worktree_path: null as string | null };
 const gitConfig = { worktreesEnabled: true, defaultBaseBranch: 'main' };
+const AUTO_BRANCH = 'fix-login-bug-abcdef12';
+const owner = { id: task.id, branch: AUTO_BRANCH };
+/** The script's own arguments, after `sh -c <script> kangentic-worktree`. */
+const scriptArgs = (request: HostCommandRequest): string[] => request.args.slice(3);
 
 beforeEach(() => {
   scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-host-worktree-'));
@@ -39,16 +43,14 @@ afterEach(() => {
 
 const answer = (stdout: string, extra: Partial<HostCommandResult> = {}): HostCommandResult => ({ code: 0, stdout, stderr: '', timedOut: false, ...extra });
 
-function backendWith(runCommand: (request: HostCommandRequest) => Promise<HostCommandResult>, present: Array<'present' | 'absent'> = ['absent']) {
-  const pathPresence = vi.fn(async () => present);
+function backendWith(runCommand: (request: HostCommandRequest) => Promise<HostCommandResult>) {
   const calls: HostCommandRequest[] = [];
   const backend = new HostWorktrees({
     hostRepoPath: HOST_REPO,
     shellFolder,
     runCommand: async (request) => { calls.push(request); return runCommand(request); },
-    pathPresence,
   });
-  return { backend, calls, pathPresence };
+  return { backend, calls };
 }
 
 describe('the path a worktree has on the host', () => {
@@ -71,8 +73,8 @@ describe('the path a worktree has on the host', () => {
 });
 
 describe('making a worktree on the host', () => {
-  it('runs one script on the host with the repository, the worktree, the branch and the base candidates, and leaves a stand-in here', async () => {
-    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:branch:fix-login-bug-abcdef12\nKG:base:main\nKG:sha:0123abcd\n'));
+  it('runs one script on the host with the task, the two folders it may take, the branch and the base candidates, and leaves a stand-in here', async () => {
+    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:folder:7\nKG:branch:fix-login-bug-abcdef12\nKG:base:main\nKG:sha:0123abcd\n'));
 
     const result = await backend.ensureWorktree(task, gitConfig);
 
@@ -81,16 +83,54 @@ describe('making a worktree on the host', () => {
     // A large checkout's create runs long, so the request names a wait that covers it (Sentry DESKTOP-4N).
     expect(calls[0].timeoutMs).toBe(240_000);
     expect(calls[0].args.slice(0, 1)).toEqual(['-c']);
-    expect(calls[0].args.slice(2)).toEqual(['kangentic-worktree', HOST_REPO, '/home/dev/api/.kangentic/worktrees/7', 'fix-login-bug-abcdef12', '0', 'main', 'master']);
+    expect(calls[0].args[2]).toBe('kangentic-worktree');
+    expect(scriptArgs(calls[0])).toEqual([HOST_REPO, task.id, AUTO_BRANCH, '0', AUTO_BRANCH, 'first', '7', '7-abcdef12', 'main', 'master']);
     const localPath = path.join(shellFolder, '.kangentic', 'worktrees', '7');
     expect(result).toEqual({ worktreePath: localPath, branchName: 'fix-login-bug-abcdef12', worktreeFolder: '7', baseBranch: 'main', forkPointSha: '0123abcd' });
     expect(fs.statSync(localPath).isDirectory()).toBe(true);
   });
 
+  it('takes the folder the host chose, in the path, the folder and the stand-in alike', async () => {
+    const { backend } = backendWith(async () => answer('KG:created\nKG:folder:7-abcdef12\nKG:branch:b\n'));
+
+    const result = await backend.ensureWorktree(task, gitConfig);
+
+    const localPath = path.join(shellFolder, '.kangentic', 'worktrees', '7-abcdef12');
+    expect(result).toMatchObject({ worktreePath: localPath, worktreeFolder: '7-abcdef12' });
+    expect(fs.existsSync(localPath)).toBe(true);
+    expect(fs.existsSync(path.join(shellFolder, '.kangentic', 'worktrees', '7'))).toBe(false);
+  });
+
+  it.each(['8', '../7', ''])('records nothing for a folder it did not offer (%j)', async (folder) => {
+    const { backend } = backendWith(async () => answer(`KG:created\nKG:folder:${folder}\nKG:branch:b\n`));
+
+    await expect(backend.ensureWorktree(task, gitConfig)).rejects.toThrow('did not say which folder');
+    expect(fs.existsSync(path.join(shellFolder, '.kangentic'))).toBe(false);
+  });
+
+  // A name a person typed can be the other installation's branch too, so it proves nothing at a first creation.
+  it('names no proving branch at a first creation on a branch a person chose', async () => {
+    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:folder:7\nKG:branch:feature/mine\n'));
+
+    await backend.ensureWorktree({ ...task, branch_name: 'feature/mine' }, gitConfig);
+
+    expect(scriptArgs(calls[0]).slice(2, 6)).toEqual(['feature/mine', '0', '', 'first']);
+  });
+
+  it('removes the new worktree when its stand-in cannot be made here, since no row will name it', async () => {
+    fs.writeFileSync(path.join(shellFolder, '.kangentic'), 'a file where the folder goes');
+    const { backend, calls } = backendWith(async () => answer(calls.length === 1 ? 'KG:created\nKG:folder:7-abcdef12\nKG:branch:b\n' : 'KG:removed\n'));
+
+    await expect(backend.ensureWorktree(task, gitConfig)).rejects.toThrow();
+
+    expect(calls).toHaveLength(2);
+    expect(scriptArgs(calls[1])).toEqual([HOST_REPO, '/home/dev/api/.kangentic/worktrees/7-abcdef12', task.id, AUTO_BRANCH]);
+  });
+
   // The base name reaches `git fetch` as an argument. After `--` git reads it as a ref, never as an option, even
   // if the name check in front of the script ever lets a dash-leading name through.
   it('fetches the base after `--`, so a base name is never read by git as an option', async () => {
-    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:branch:b\nKG:base:main\nKG:sha:aa\n'));
+    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:folder:7\nKG:branch:b\nKG:base:main\nKG:sha:aa\n'));
 
     await backend.ensureWorktree(task, gitConfig);
 
@@ -98,28 +138,29 @@ describe('making a worktree on the host', () => {
   });
 
   it('cuts from the base the task names, and from nothing else', async () => {
-    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:branch:b\nKG:base:release\nKG:sha:aa\n'));
+    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:folder:7\nKG:branch:b\nKG:base:release\nKG:sha:aa\n'));
 
     await backend.ensureWorktree({ ...task, base_branch: 'release' }, gitConfig);
 
-    expect(calls[0].args.slice(6)).toEqual(['1', 'release']);
+    expect(scriptArgs(calls[0])[3]).toBe('1');
+    expect(scriptArgs(calls[0]).slice(8)).toEqual(['release']);
   });
 
   it('keeps the branch name the task already has, and reports no base for a branch that existed', async () => {
-    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:branch:feature/mine\n'));
+    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:folder:7\nKG:branch:feature/mine\n'));
 
     const result = await backend.ensureWorktree({ ...task, branch_name: 'feature/mine' }, gitConfig);
 
-    expect(calls[0].args[5]).toBe('feature/mine');
+    expect(scriptArgs(calls[0])[2]).toBe('feature/mine');
     expect(result).toMatchObject({ branchName: 'feature/mine', baseBranch: null, forkPointSha: null });
   });
 
-  it('keeps the folder a task has always used', async () => {
-    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:branch:b\n'));
+  it('keeps the folder a task has always used, and offers the host no other', async () => {
+    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:folder:legacy-1a2b3c4d\nKG:branch:b\n'));
 
     const result = await backend.ensureWorktree({ ...task, worktree_folder: 'legacy-1a2b3c4d' }, gitConfig);
 
-    expect(calls[0].args[4]).toBe('/home/dev/api/.kangentic/worktrees/legacy-1a2b3c4d');
+    expect(scriptArgs(calls[0]).slice(5, 8)).toEqual(['recorded', 'legacy-1a2b3c4d', '']);
     expect(result).toMatchObject({ worktreeFolder: 'legacy-1a2b3c4d' });
   });
 
@@ -138,32 +179,55 @@ describe('making a worktree on the host', () => {
     expect(fs.existsSync(path.join(shellFolder, '.kangentic'))).toBe(false);
   });
 
-  it('keeps a worktree the task already has, when the host says its .git is there', async () => {
-    const { backend, calls, pathPresence } = backendWith(async () => answer(''), ['present']);
+  it('keeps a worktree the task already has, when the host says it is this task\'s', async () => {
+    const { backend, calls } = backendWith(async () => answer('KG:owner:ours\n'));
 
     const result = await backend.ensureWorktree({ ...task, worktree_path: path.join(shellFolder, '.kangentic', 'worktrees', '7') }, gitConfig);
 
     expect(result).toEqual({ skipped: true, reason: 'reused' });
-    expect(pathPresence).toHaveBeenCalledWith(['/home/dev/api/.kangentic/worktrees/7/.git']);
-    expect(calls).toEqual([]);
+    expect(calls).toHaveLength(1);
+    expect(scriptArgs(calls[0])).toEqual(['/home/dev/api/.kangentic/worktrees/7', task.id, AUTO_BRANCH]);
+  });
+
+  it.each([
+    ['another task\'s', 'other-task', /belongs to another task, from another Kangentic installation/],
+    ['unmarked and on another branch', 'other-branch', /not on this task's branch.*switch it back to fix-login-bug-abcdef12/],
+    ['files with no worktree', 'husk', /holds files but no git worktree/],
+  ])('refuses to reuse a folder that is %s, and makes nothing in it', async (_label, state, text) => {
+    const { backend, calls } = backendWith(async () => answer(`KG:owner:${state}\n`));
+
+    const start = backend.ensureWorktree({ ...task, worktree_path: path.join(shellFolder, '.kangentic', 'worktrees', '7') }, gitConfig);
+
+    await expect(start).rejects.toBeInstanceOf(WorktreeNotOursError);
+    await expect(start).rejects.toThrow(text);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('refuses when the host finds the recorded folder is another task\'s as it goes to make it', async () => {
+    const { backend } = backendWith(async () => answer('KG:refused:other-task\nKG:folder:7\n'));
+
+    await expect(backend.ensureWorktree({ ...task, worktree_folder: '7' }, gitConfig)).rejects.toBeInstanceOf(WorktreeNotOursError);
+    expect(fs.existsSync(path.join(shellFolder, '.kangentic'))).toBe(false);
   });
 
   it('makes a new one when the task\'s worktree is gone from the host, in the same place', async () => {
-    const { backend, calls } = backendWith(async () => answer('KG:created\nKG:branch:b\nKG:base:main\nKG:sha:aa\n'), ['absent']);
+    const { backend, calls } = backendWith(async () => answer(calls.length === 1 ? 'KG:owner:free\n' : 'KG:created\nKG:folder:7\nKG:branch:b\nKG:base:main\nKG:sha:aa\n'));
 
     const result = await backend.ensureWorktree({ ...task, worktree_path: path.join(shellFolder, '.kangentic', 'worktrees', '7') }, gitConfig);
 
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
+    expect(scriptArgs(calls[1]).slice(5, 8)).toEqual(['recorded', '7', '']);
     expect(result).toMatchObject({ worktreePath: path.join(shellFolder, '.kangentic', 'worktrees', '7') });
   });
 
-  it('is an error, and makes nothing, when the host cannot say whether the worktree is there', async () => {
-    const run = vi.fn(async () => answer(''));
-    const { backend, pathPresence } = backendWith(run);
-    pathPresence.mockRejectedValueOnce(new Error('Lab box is not connected.'));
+  it('is an error, and makes nothing, when the host cannot say whose the worktree is', async () => {
+    const run = vi.fn(async (): Promise<HostCommandResult> => { throw new Error('Lab box is not connected.'); });
+    const { backend } = backendWith(run);
+    const reused = { ...task, worktree_path: path.join(shellFolder, '.kangentic', 'worktrees', '7') };
 
-    await expect(backend.ensureWorktree({ ...task, worktree_path: path.join(shellFolder, '.kangentic', 'worktrees', '7') }, gitConfig)).rejects.toThrow('Lab box is not connected.');
-    expect(run).not.toHaveBeenCalled();
+    await expect(backend.ensureWorktree(reused, gitConfig)).rejects.toThrow('Lab box is not connected.');
+    expect(run).toHaveBeenCalledTimes(1);
+    await expect(backendWith(async () => answer('some banner\n')).backend.ensureWorktree(reused, gitConfig)).rejects.toThrow('did not say whose');
   });
 
   it.each([
@@ -214,16 +278,16 @@ describe('making a worktree on the host', () => {
     const { backend, calls } = backendWith(async (request) => {
       if (calls.length === 1) {
         controller.abort();
-        return answer('KG:created\nKG:branch:fix-login-bug-abcdef12\n');
+        return answer('KG:created\nKG:folder:7-abcdef12\nKG:branch:fix-login-bug-abcdef12\n');
       }
-      expect(request.args.at(-1)).toBe('/home/dev/api/.kangentic/worktrees/7');
+      expect(scriptArgs(request)[1]).toBe('/home/dev/api/.kangentic/worktrees/7-abcdef12');
       return answer('KG:removed\n');
     });
 
     await expect(backend.ensureWorktree(task, gitConfig, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
 
     expect(calls).toHaveLength(2);
-    expect(calls[1].args.slice(3)).toEqual([HOST_REPO, '/home/dev/api/.kangentic/worktrees/7']);
+    expect(scriptArgs(calls[1])).toEqual([HOST_REPO, '/home/dev/api/.kangentic/worktrees/7-abcdef12', task.id, AUTO_BRANCH]);
     expect(calls[1].args[1]).toContain('worktree remove');
     expect(calls[1].args[1]).not.toBe(calls[0].args[1]);
   });
@@ -248,18 +312,26 @@ describe('removing a worktree from the host', () => {
     fs.mkdirSync(localPath(), { recursive: true });
     const { backend, calls } = backendWith(async () => answer('KG:removed\n'));
 
-    expect(await backend.removeWorktree(localPath())).toBe(true);
+    expect(await backend.removeWorktree(localPath(), owner)).toBe('removed');
 
-    expect(calls[0].args.slice(2)).toEqual(['kangentic-worktree', HOST_REPO, '/home/dev/api/.kangentic/worktrees/7']);
+    expect(scriptArgs(calls[0])).toEqual([HOST_REPO, '/home/dev/api/.kangentic/worktrees/7', task.id, AUTO_BRANCH]);
     expect(fs.existsSync(localPath())).toBe(false);
   });
 
-  it('is false, and keeps the stand-in, when git on the host refuses or the host cannot be reached', async () => {
+  it.each(['other-task', 'other-branch', 'husk'])('answers not-ours for %s, and drops only the stand-in', async (state) => {
+    fs.mkdirSync(localPath(), { recursive: true });
+    const { backend } = backendWith(async () => answer(`KG:not-ours:${state}\n`));
+
+    expect(await backend.removeWorktree(localPath(), owner)).toBe('not-ours');
+    expect(fs.existsSync(localPath())).toBe(false);
+  });
+
+  it('is failed, and keeps the stand-in, when git on the host refuses or the host cannot be reached', async () => {
     fs.mkdirSync(localPath(), { recursive: true });
 
-    expect(await backendWith(async () => answer('KG:error:Could not remove it.\n', { code: 3 })).backend.removeWorktree(localPath())).toBe(false);
-    expect(await backendWith(async () => { throw new Error('link is down'); }).backend.removeWorktree(localPath())).toBe(false);
-    expect(await backendWith(async () => answer('')).backend.removeWorktree(localPath())).toBe(false);
+    expect(await backendWith(async () => answer('KG:error:Could not remove it.\n', { code: 3 })).backend.removeWorktree(localPath(), owner)).toBe('failed');
+    expect(await backendWith(async () => { throw new Error('link is down'); }).backend.removeWorktree(localPath(), owner)).toBe('failed');
+    expect(await backendWith(async () => answer('')).backend.removeWorktree(localPath(), owner)).toBe('failed');
     expect(fs.existsSync(localPath())).toBe(true);
   });
 
@@ -267,8 +339,8 @@ describe('removing a worktree from the host', () => {
     const run = vi.fn(async () => answer('KG:removed\n'));
     const { backend } = backendWith(run);
 
-    expect(await backend.removeWorktree(path.join(shellFolder, 'src'))).toBe(false);
-    expect(await backend.removeWorktree(shellFolder)).toBe(false);
+    expect(await backend.removeWorktree(path.join(shellFolder, 'src'), owner)).toBe('failed');
+    expect(await backend.removeWorktree(shellFolder, owner)).toBe('failed');
     expect(run).not.toHaveBeenCalled();
   });
 });
@@ -279,14 +351,14 @@ describe('what a removal would destroy', () => {
   it('is the host\'s count of uncommitted files and the branch it is on', async () => {
     const { backend, calls } = backendWith(async () => answer('KG:uncommitted:3\nKG:branch:fix-login\n'));
 
-    expect(await backend.pendingChanges(localPath())).toEqual({ uncommittedFileCount: 3, currentBranch: 'fix-login' });
-    expect(calls[0].args.slice(2)).toEqual(['kangentic-worktree', '/home/dev/api/.kangentic/worktrees/7']);
+    expect(await backend.pendingChanges(localPath(), owner)).toEqual({ uncommittedFileCount: 3, currentBranch: 'fix-login' });
+    expect(scriptArgs(calls[0])).toEqual(['/home/dev/api/.kangentic/worktrees/7', task.id, AUTO_BRANCH]);
   });
 
   it('has no branch on a detached head, and rejects rather than reading a count it cannot read as zero', async () => {
-    expect(await backendWith(async () => answer('KG:uncommitted:0\nKG:branch:\n')).backend.pendingChanges(localPath())).toEqual({ uncommittedFileCount: 0, currentBranch: null });
-    await expect(backendWith(async () => answer('KG:uncommitted:\n')).backend.pendingChanges(localPath())).rejects.toThrow('did not say how many');
-    await expect(backendWith(async () => answer('KG:error:The worktree is not on this host.\n', { code: 3 })).backend.pendingChanges(localPath())).rejects.toThrow('not on this host');
+    expect(await backendWith(async () => answer('KG:uncommitted:0\nKG:branch:\n')).backend.pendingChanges(localPath(), owner)).toEqual({ uncommittedFileCount: 0, currentBranch: null });
+    await expect(backendWith(async () => answer('KG:uncommitted:\n')).backend.pendingChanges(localPath(), owner)).rejects.toThrow('did not say how many');
+    await expect(backendWith(async () => answer('KG:error:The worktree is not on this host.\n', { code: 3 })).backend.pendingChanges(localPath(), owner)).rejects.toThrow('not on this host');
   });
 });
 
@@ -305,7 +377,8 @@ describe('WorktreeManager for a project on a host', () => {
   function fakeBackend() {
     const backend: RemoteWorktreeBackend = {
       ensureWorktree: vi.fn(async () => ({ skipped: true as const, reason: 'reused' as const })),
-      removeWorktree: vi.fn(async () => true),
+      removeWorktree: vi.fn(async () => 'removed' as const),
+      worktreeOwnership: vi.fn(async () => 'ours' as const),
       pendingChanges: vi.fn(async () => ({ uncommittedFileCount: 0, currentBranch: null })),
     };
     setRemoteWorktreeResolver((projectPath) => (projectPath === shellFolder ? backend : null));
@@ -326,10 +399,26 @@ describe('WorktreeManager for a project on a host', () => {
     const manager = new WorktreeManager(shellFolder);
     const worktree = path.join(shellFolder, '.kangentic', 'worktrees', '7');
 
-    expect(await manager.removeWorktree(worktree)).toBe(true);
-    expect(await manager.moveWorktreeAside(worktree)).toBe(true);
+    expect(await manager.removeWorktree(worktree, { owner })).toBe(true);
+    expect(await manager.moveWorktreeAside(worktree, { owner })).toBe(true);
     expect(backend.removeWorktree).toHaveBeenCalledTimes(2);
-    await expect(manager.removeWorktree(path.join(shellFolder, 'src'))).rejects.toThrow('not a direct child');
+    expect(backend.removeWorktree).toHaveBeenCalledWith(worktree, owner);
+    await expect(manager.removeWorktree(path.join(shellFolder, 'src'), { owner })).rejects.toThrow('not a direct child');
+    expect(backend.removeWorktree).toHaveBeenCalledTimes(2);
+  });
+
+  // The task drops its path and nothing retries: there is nothing of this task's left to remove.
+  it('counts a folder that is another task\'s as settled, and asks for nothing when no task is named', async () => {
+    const backend = fakeBackend();
+    vi.mocked(backend.removeWorktree).mockResolvedValue('not-ours');
+    const manager = new WorktreeManager(shellFolder);
+    const worktree = path.join(shellFolder, '.kangentic', 'worktrees', '7');
+
+    expect(await manager.removeWorktree(worktree, { owner })).toBe(true);
+    expect(await manager.moveWorktreeAside(worktree, { owner })).toBe(true);
+    expect(backend.removeWorktree).toHaveBeenCalledTimes(2);
+
+    expect(await manager.removeWorktree(worktree, { owner: null })).toBe(false);
     expect(backend.removeWorktree).toHaveBeenCalledTimes(2);
   });
 
@@ -350,7 +439,7 @@ describe('WorktreeManager for a project on a host', () => {
       setWorktreeRemovingListener(removing);
       setWorktreeRemovedListener(removed);
       try {
-        expect(await new WorktreeManager(shellFolder)[method](removalPath())).toBe(false);
+        expect(await new WorktreeManager(shellFolder)[method](removalPath(), { owner })).toBe(false);
       } finally {
         release!();
       }
@@ -364,7 +453,7 @@ describe('WorktreeManager for a project on a host', () => {
       const backend = fakeBackend();
       const release = tryHoldWorktreeCreation(removalPath());
       try {
-        expect(await new WorktreeManager(shellFolder).removeWorktree(removalPath(), { ownCreation: true })).toBe(true);
+        expect(await new WorktreeManager(shellFolder).removeWorktree(removalPath(), { owner, ownCreation: true })).toBe(true);
       } finally {
         release!();
       }
@@ -375,23 +464,23 @@ describe('WorktreeManager for a project on a host', () => {
       const backend = fakeBackend();
       const order: string[] = [];
       setWorktreeRemovingListener(async (target) => { order.push(`removing:${target}`); });
-      vi.mocked(backend.removeWorktree).mockImplementation(async () => { order.push('host'); return true; });
+      vi.mocked(backend.removeWorktree).mockImplementation(async () => { order.push('host'); return 'removed'; });
       setWorktreeRemovedListener(async (target) => { order.push(`removed:${target}`); });
 
-      expect(await new WorktreeManager(shellFolder).removeWorktree(removalPath())).toBe(true);
+      expect(await new WorktreeManager(shellFolder).removeWorktree(removalPath(), { owner })).toBe(true);
 
       expect(order).toEqual([`removing:${removalPath()}`, 'host', `removed:${removalPath()}`]);
     });
 
     it('does not tell the removed listener when the host did not remove it', async () => {
       const backend = fakeBackend();
-      vi.mocked(backend.removeWorktree).mockResolvedValue(false);
+      vi.mocked(backend.removeWorktree).mockResolvedValue('failed');
       const removing = vi.fn(async () => undefined);
       const removed = vi.fn(async () => undefined);
       setWorktreeRemovingListener(removing);
       setWorktreeRemovedListener(removed);
 
-      expect(await new WorktreeManager(shellFolder).moveWorktreeAside(removalPath())).toBe(false);
+      expect(await new WorktreeManager(shellFolder).moveWorktreeAside(removalPath(), { owner })).toBe(false);
 
       expect(removing).toHaveBeenCalledTimes(1);
       expect(removed).not.toHaveBeenCalled();
@@ -400,9 +489,9 @@ describe('WorktreeManager for a project on a host', () => {
 
   it('reports a failed host removal as not removed, so the task keeps its path', async () => {
     const backend = fakeBackend();
-    vi.mocked(backend.removeWorktree).mockResolvedValue(false);
+    vi.mocked(backend.removeWorktree).mockResolvedValue('failed');
 
-    expect(await new WorktreeManager(shellFolder).removeWorktree(path.join(shellFolder, '.kangentic', 'worktrees', '7'))).toBe(false);
+    expect(await new WorktreeManager(shellFolder).removeWorktree(path.join(shellFolder, '.kangentic', 'worktrees', '7'), { owner })).toBe(false);
   });
 
   it('runs no Post-Worktree Script and copies and links nothing here', async () => {
@@ -439,11 +528,10 @@ describe('WorktreeManager for a project on a host', () => {
 
 describe('the resolver', () => {
   it('builds a backend only for a path that is a remote project\'s shell folder, aimed at its host and folder', async () => {
-    const runCommand = vi.fn(async (_hostId: string, _request: HostCommandRequest) => answer('KG:created\nKG:branch:b\n'));
+    const runCommand = vi.fn(async (_hostId: string, _request: HostCommandRequest) => answer('KG:created\nKG:folder:7\nKG:branch:b\n'));
     const resolve = createRemoteWorktreeResolver({
       remoteOfProjectPath: (projectPath) => (projectPath === shellFolder ? { hostId: 'host-a', path: HOST_REPO } : null),
       runCommand,
-      pathPresence: async () => ['absent'],
     });
 
     expect(resolve(path.join(scratch, 'other'))).toBeNull();
@@ -476,7 +564,6 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
       hostRepoPath: repo,
       shellFolder: shell,
       runCommand: (request) => runHostCommand(request, { shellPath: '/bin/sh', cwd: request.cwd ?? repo, baseEnv: process.env }),
-      pathPresence: async (paths) => paths.map((candidate) => (fs.existsSync(candidate) ? 'present' as const : 'absent' as const)),
     });
   }
 
@@ -506,7 +593,7 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
     expect(created.worktreePath).toBe(path.join(shell, '.kangentic', 'worktrees', '7'));
     expect(fs.existsSync(created.worktreePath)).toBe(true);
 
-    expect(await backend.removeWorktree(created.worktreePath)).toBe(true);
+    expect(await backend.removeWorktree(created.worktreePath, owner)).toBe('removed');
     expect(fs.existsSync(hostWorktree)).toBe(false);
     expect(fs.existsSync(created.worktreePath)).toBe(false);
     expect(git('branch', '--list', 'fix-login-bug-abcdef12')).toContain('fix-login-bug-abcdef12');
@@ -530,7 +617,7 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
     const onRelease = await backend.ensureWorktree({ ...task, base_branch: 'release' }, gitConfig);
     if ('skipped' in onRelease) throw new Error('skipped');
     expect(onRelease.baseBranch).toBe('release');
-    await backend.removeWorktree(onRelease.worktreePath);
+    await backend.removeWorktree(onRelease.worktreePath, owner);
 
     // The branch outlives the worktree, so the next creation attaches to it and reports no base.
     const again = await backend.ensureWorktree({ ...task, branch_name: onRelease.branchName }, gitConfig);
@@ -565,7 +652,6 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
       hostRepoPath: path.join(repo, 'sub'),
       shellFolder: shell,
       runCommand: (request) => runHostCommand(request, { shellPath: '/bin/sh', cwd: request.cwd ?? repo, baseEnv: process.env }),
-      pathPresence: async () => ['absent'],
     });
     expect(await subBackend.ensureWorktree(task, gitConfig)).toEqual({ skipped: true, reason: 'not-a-repo' });
 
@@ -576,7 +662,6 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
       hostRepoPath: empty,
       shellFolder: shell,
       runCommand: (request) => runHostCommand(request, { shellPath: '/bin/sh', cwd: request.cwd ?? empty, baseEnv: process.env }),
-      pathPresence: async () => ['absent'],
     });
     expect(await emptyBackend.ensureWorktree(task, gitConfig)).toEqual({ skipped: true, reason: 'no-commits' });
   });
@@ -588,7 +673,6 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
       hostRepoPath: linked,
       shellFolder: shell,
       runCommand: (request) => runHostCommand(request, { shellPath: '/bin/sh', cwd: request.cwd ?? linked, baseEnv: process.env }),
-      pathPresence: async () => ['absent'],
     });
     expect(await backend.ensureWorktree(task, gitConfig)).toEqual({ skipped: true, reason: 'nested-worktree' });
   });
@@ -599,13 +683,13 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
     if ('skipped' in created) throw new Error('skipped');
     const hostWorktree = path.join(repo, '.kangentic', 'worktrees', '7');
 
-    expect(await backend.pendingChanges(created.worktreePath)).toEqual({ uncommittedFileCount: 0, currentBranch: created.branchName });
+    expect(await backend.pendingChanges(created.worktreePath, owner)).toEqual({ uncommittedFileCount: 0, currentBranch: created.branchName });
     fs.writeFileSync(path.join(hostWorktree, 'new.txt'), 'x');
     fs.writeFileSync(path.join(hostWorktree, 'a.txt'), 'edited');
-    expect((await backend.pendingChanges(created.worktreePath)).uncommittedFileCount).toBe(2);
+    expect((await backend.pendingChanges(created.worktreePath, owner)).uncommittedFileCount).toBe(2);
 
     // The user confirmed the Done move that reached here, as for a local worktree: the removal is forced.
-    expect(await backend.removeWorktree(created.worktreePath)).toBe(true);
+    expect(await backend.removeWorktree(created.worktreePath, owner)).toBe('removed');
     expect(fs.existsSync(hostWorktree)).toBe(false);
     expect(git('worktree', 'list', '--porcelain')).not.toContain('.kangentic/worktrees/7');
   });
@@ -619,7 +703,7 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
     fs.writeFileSync(path.join(repo, '.git', 'worktrees', '7', 'index'), 'not an index');
     expect(spawnSync('git', ['status', '--porcelain'], { cwd: hostWorktree }).status).not.toBe(0);
 
-    await expect(backend.pendingChanges(created.worktreePath)).rejects.toThrow('Git could not read');
+    await expect(backend.pendingChanges(created.worktreePath, owner)).rejects.toThrow('Git could not read');
   });
 
   it('rejects for a folder that is no worktree but sits inside a repository, which git would read as the parent', async () => {
@@ -629,10 +713,10 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
     fs.writeFileSync(path.join(hostFolder, 'stray.txt'), 'x');
     fs.mkdirSync(path.join(shell, '.kangentic', 'worktrees', '9'), { recursive: true });
 
-    await expect(backend.pendingChanges(path.join(shell, '.kangentic', 'worktrees', '9'))).rejects.toThrow('not a worktree git can read');
+    await expect(backend.pendingChanges(path.join(shell, '.kangentic', 'worktrees', '9'), owner)).rejects.toThrow('not a worktree git can read');
   });
 
-  it('clears a husk left at the path and makes the worktree again', async () => {
+  it('leaves a husk at the path alone and takes the other folder', async () => {
     const backend = hostBackend();
     const hostWorktree = path.join(repo, '.kangentic', 'worktrees', '7');
     fs.mkdirSync(hostWorktree, { recursive: true });
@@ -641,8 +725,145 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
     const created = await backend.ensureWorktree(task, gitConfig);
     if ('skipped' in created) throw new Error('skipped');
 
-    expect(fs.existsSync(path.join(hostWorktree, 'stale.txt'))).toBe(false);
-    expect(fs.readFileSync(path.join(hostWorktree, 'a.txt'), 'utf8')).toBe('one\n');
+    expect(created.worktreeFolder).toBe('7-abcdef12');
+    expect(fs.readFileSync(path.join(hostWorktree, 'stale.txt'), 'utf8')).toBe('left over');
+    expect(await backend.removeWorktree(path.join(shell, '.kangentic', 'worktrees', '7'), owner)).toBe('not-ours');
+    expect(fs.readFileSync(path.join(hostWorktree, 'stale.txt'), 'utf8')).toBe('left over');
+  });
+
+  // Two installations, each with its own board and shell folder, on one host folder: both have a task 7 (#1194).
+  describe('shared by two installations', () => {
+    const theirTask = { ...task, id: '99999999-0000-4000-8000-000000000000', title: 'Their work' };
+    const theirOwner = { id: theirTask.id, branch: 'their-work-99999999' };
+    let theirShell: string;
+
+    beforeEach(() => {
+      theirShell = path.join(scratch, 'their-shell');
+      fs.mkdirSync(theirShell, { recursive: true });
+    });
+
+    const hostFolder = (name: string): string => path.join(repo, '.kangentic', 'worktrees', name);
+    const myPath = (name: string): string => path.join(shell, '.kangentic', 'worktrees', name);
+
+    function theirBackend(): HostWorktrees {
+      return new HostWorktrees({
+        hostRepoPath: repo,
+        shellFolder: theirShell,
+        runCommand: (request) => runHostCommand(request, { shellPath: '/bin/sh', cwd: request.cwd ?? repo, baseEnv: process.env }),
+      });
+    }
+
+    /** Their task 7, with a file nobody committed. */
+    async function theirWorktree(): Promise<void> {
+      const created = await theirBackend().ensureWorktree(theirTask, gitConfig);
+      if ('skipped' in created) throw new Error('skipped');
+      fs.writeFileSync(path.join(hostFolder('7'), 'unsaved.txt'), 'their work');
+    }
+    const theirWork = (): string => fs.readFileSync(path.join(hostFolder('7'), 'unsaved.txt'), 'utf8');
+
+    it('gives the second task 7 a folder of its own, and the first keeps its uncommitted work', async () => {
+      await theirWorktree();
+
+      const mine = await hostBackend().ensureWorktree(task, gitConfig);
+      if ('skipped' in mine) throw new Error('skipped');
+
+      expect(mine.worktreeFolder).toBe('7-abcdef12');
+      expect(mine.worktreePath).toBe(myPath('7-abcdef12'));
+      expect(fs.existsSync(myPath('7-abcdef12'))).toBe(true);
+      expect(git('-C', hostFolder('7-abcdef12'), 'symbolic-ref', '--short', 'HEAD')).toBe(AUTO_BRANCH);
+      expect(theirWork()).toBe('their work');
+
+      // From here on the task uses the folder it recorded.
+      const recorded = { ...task, branch_name: mine.branchName, worktree_path: mine.worktreePath, worktree_folder: mine.worktreeFolder };
+      expect(await hostBackend().ensureWorktree(recorded, gitConfig)).toEqual({ skipped: true, reason: 'reused' });
+      expect(await hostBackend().removeWorktree(mine.worktreePath, owner)).toBe('removed');
+      expect(theirWork()).toBe('their work');
+    });
+
+    it('leaves their worktree whole through a reuse, a remake, a count and a removal of a row that names it', async () => {
+      await theirWorktree();
+      const named = { ...task, branch_name: AUTO_BRANCH, worktree_path: myPath('7'), worktree_folder: '7' };
+
+      await expect(hostBackend().ensureWorktree(named, gitConfig)).rejects.toBeInstanceOf(WorktreeNotOursError);
+      await expect(hostBackend().ensureWorktree({ ...named, worktree_path: null }, gitConfig)).rejects.toBeInstanceOf(WorktreeNotOursError);
+      expect(await hostBackend().worktreeOwnership(myPath('7'), owner)).toBe('not-ours');
+      expect(await hostBackend().pendingChanges(myPath('7'), owner)).toEqual({ uncommittedFileCount: 0, currentBranch: null });
+      expect(await hostBackend().removeWorktree(myPath('7'), owner)).toBe('not-ours');
+
+      expect(theirWork()).toBe('their work');
+      expect(await theirBackend().pendingChanges(path.join(theirShell, '.kangentic', 'worktrees', '7'), theirOwner)).toEqual({ uncommittedFileCount: 1, currentBranch: theirOwner.branch });
+    });
+
+    it('gives two creations at the same moment two folders, each marked with its own task', async () => {
+      const [mine, theirs] = await Promise.all([hostBackend().ensureWorktree(task, gitConfig), theirBackend().ensureWorktree(theirTask, gitConfig)]);
+      if ('skipped' in mine || 'skipped' in theirs) throw new Error('skipped');
+
+      expect(mine.worktreeFolder).not.toBe(theirs.worktreeFolder);
+      expect(await hostBackend().worktreeOwnership(mine.worktreePath, { ...owner, branch: null })).toBe('ours');
+      expect(await theirBackend().worktreeOwnership(theirs.worktreePath, { ...theirOwner, branch: null })).toBe('ours');
+    });
+
+    it('fails a start whose recorded folder another creation has just claimed, and leaves the claim', async () => {
+      fs.mkdirSync(hostFolder('7'), { recursive: true });
+      const recorded = { ...task, branch_name: AUTO_BRANCH, worktree_folder: '7' };
+
+      await expect(hostBackend().ensureWorktree(recorded, gitConfig)).rejects.toThrow('Try again in a minute');
+      expect(fs.readdirSync(hostFolder('7'))).toEqual([]);
+
+      const longAgo = new Date(Date.now() - 5 * 60_000);
+      fs.utimesSync(hostFolder('7'), longAgo, longAgo);
+      expect(await hostBackend().ensureWorktree(recorded, gitConfig)).toMatchObject({ worktreeFolder: '7' });
+    });
+
+    it('still keeps, counts and removes the worktree of a task whose agent switched branches', async () => {
+      const mine = await hostBackend().ensureWorktree(task, gitConfig);
+      if ('skipped' in mine) throw new Error('skipped');
+      git('-C', hostFolder('7'), 'switch', '-q', '-c', 'renamed');
+      fs.writeFileSync(path.join(hostFolder('7'), 'new.txt'), 'x');
+
+      expect(await hostBackend().ensureWorktree({ ...task, branch_name: AUTO_BRANCH, worktree_path: mine.worktreePath, worktree_folder: '7' }, gitConfig)).toEqual({ skipped: true, reason: 'reused' });
+      expect(await hostBackend().pendingChanges(mine.worktreePath, owner)).toEqual({ uncommittedFileCount: 1, currentBranch: 'renamed' });
+      expect(await hostBackend().removeWorktree(mine.worktreePath, owner)).toBe('removed');
+      expect(fs.existsSync(hostFolder('7'))).toBe(false);
+    });
+
+    it('adopts an older version\'s unmarked worktree on the task\'s branch, and leaves one on any other branch alone', async () => {
+      git('worktree', 'add', '-q', '-b', AUTO_BRANCH, hostFolder('7'));
+      git('worktree', 'add', '-q', '-b', 'someone-else', hostFolder('8'));
+
+      expect(await hostBackend().worktreeOwnership(myPath('8'), owner)).toBe('not-ours');
+      expect(await hostBackend().removeWorktree(myPath('8'), owner)).toBe('not-ours');
+      expect(fs.existsSync(path.join(hostFolder('8'), 'a.txt'))).toBe(true);
+
+      expect(await hostBackend().worktreeOwnership(myPath('7'), owner)).toBe('ours');
+      // Marked now, so the branch no longer decides, and the mark is not a change git reports.
+      git('-C', hostFolder('7'), 'switch', '-q', '-c', 'renamed');
+      expect(await hostBackend().worktreeOwnership(myPath('7'), owner)).toBe('ours');
+      expect(await hostBackend().worktreeOwnership(myPath('7'), { id: theirTask.id, branch: 'renamed' })).toBe('not-ours');
+      expect(git('-C', hostFolder('7'), 'status', '--porcelain')).toBe('');
+    });
+
+    it('finishes a removal that was cut short, since what is left still says whose it is', async () => {
+      const mine = await hostBackend().ensureWorktree(task, gitConfig);
+      if ('skipped' in mine) throw new Error('skipped');
+      git('-C', hostFolder('7'), 'switch', '-q', '-c', 'renamed');
+      fs.rmSync(path.join(hostFolder('7'), 'a.txt'));
+
+      expect(await hostBackend().removeWorktree(mine.worktreePath, owner)).toBe('removed');
+      expect(fs.existsSync(hostFolder('7'))).toBe(false);
+      // A retry that finds nothing is done too.
+      expect(await hostBackend().removeWorktree(mine.worktreePath, owner)).toBe('removed');
+    });
+
+    it('rejects, and removes nothing, when git cannot read the folder', async () => {
+      const mine = await hostBackend().ensureWorktree(task, gitConfig);
+      if ('skipped' in mine) throw new Error('skipped');
+      fs.writeFileSync(path.join(hostFolder('7'), '.git'), 'garbage');
+
+      await expect(hostBackend().worktreeOwnership(mine.worktreePath, owner)).rejects.toThrow('Git could not read');
+      expect(await hostBackend().removeWorktree(mine.worktreePath, owner)).toBe('failed');
+      expect(fs.existsSync(path.join(hostFolder('7'), 'a.txt'))).toBe(true);
+    });
   });
 
   it('puts no quote, space or dollar sign of a task title into the shell as code', async () => {

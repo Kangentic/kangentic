@@ -123,6 +123,8 @@ function useStartBlockedCopy(reason: StartBlockedReason): { label: string; tip: 
   switch (reason) {
     case 'worktree-missing':
       return { label: t`Worktree missing`, tip: t`Its worktree folder is gone. Resume makes it again from the branch.` };
+    case 'worktree-taken':
+      return { label: t`Worktree taken`, tip: t`Another installation's task uses its folder. Move it to To Do for a new one.` };
     case 'folder-missing':
       return { label: t`Folder missing`, tip: t`The folder this agent starts in is gone.` };
     case 'never-started':

@@ -440,7 +440,7 @@ export class SpareWorktreePool {
     }
     let removed = false;
     try {
-      removed = await manager.moveWorktreeAside(sparePath, { ownCreation: true, timeoutMs: 5_000 });
+      removed = await manager.moveWorktreeAside(sparePath, { owner: null, ownCreation: true, timeoutMs: 5_000 });
     } catch (error) {
       // A move aside answers false when it cannot move. A throw is a defect in it, and the
       // in-place removal below is the spare's last way off the disk.
@@ -449,7 +449,7 @@ export class SpareWorktreePool {
     }
     if (!removed) {
       try {
-        removed = await manager.removeWorktree(sparePath, { removalProfile: 'fast', ownCreation: true, caller: 'spare' });
+        removed = await manager.removeWorktree(sparePath, { owner: null, removalProfile: 'fast', ownCreation: true, caller: 'spare' });
       } catch (error) {
         // A removal answers false and reports itself when the folder is held. A throw is a
         // refusal or a defect, and the spare stays on disk with its record deleted below.

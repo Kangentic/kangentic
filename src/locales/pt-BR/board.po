@@ -132,6 +132,10 @@ msgstr "Adicionar tarefa"
 msgid "Always apply automatically"
 msgstr "Sempre aplicar automaticamente"
 
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Another installation's task uses its folder. Move it to To Do for a new one."
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
 msgid "Apply"
@@ -727,6 +731,10 @@ msgstr "Aguardando você há {duration}"
 #, fuzzy
 msgid "Worktree missing"
 msgstr "Árvore de trabalho ausente"
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Worktree taken"
+msgstr ""
 
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 #, fuzzy

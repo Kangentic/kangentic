@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock WorktreeManager: the helper constructs `new WorktreeManager(projectPath)`
 // and calls `withLock(fn)` + `moveWorktreeAside(path)` (deleteTaskWorktree) or
@@ -93,6 +93,7 @@ vi.mock('../../src/main/db/repositories/session-repository', () => ({
 }));
 
 import { deleteTaskWorktree, cleanupTaskResources } from '../../src/main/ipc/helpers/task-cleanup';
+import { setRemoteWorktreeResolver, type RemoteWorktreeBackend, type RemoteWorktreeOwnership } from '../../src/main/git/remote-worktree';
 
 type MockTaskRepo = { update: ReturnType<typeof vi.fn>; getById: ReturnType<typeof vi.fn>; setWorktreeSkipReason: ReturnType<typeof vi.fn> };
 type MockContext = {
@@ -189,7 +190,7 @@ describe('deleteTaskWorktree', () => {
     const result = await deleteTaskWorktree(context as never, task, tasks as never, context.currentProjectPath);
 
     expect(result).toBe(true);
-    expect(mockRemoveWorktree).toHaveBeenCalledWith(task.worktree_path, { removalProfile: 'moderate', caller: 'done_fallback', reapLeftRunning: false });
+    expect(mockRemoveWorktree).toHaveBeenCalledWith(task.worktree_path, { owner: { id: task.id, branch: task.branch_name }, removalProfile: 'moderate', caller: 'done_fallback', reapLeftRunning: false });
     // The orphan reap + node_modules clear runs BEFORE the git lock is taken,
     // so the slow fs work does not hold the per-project queue.
     expect(mockPrepareWorktreeForRemoval).toHaveBeenCalledWith(task.worktree_path, 'moderate');
@@ -414,7 +415,7 @@ describe('cleanupTaskResources', () => {
     // BACKGROUND priority so a batch of cleanups never parks a fresh spawn
     // waiting at USER on the project's git queue.
     expect(withLockOptions[0]).toEqual({ label: 'cleanup-worktree:task-10', priority: 10 });
-    expect(mockRemoveWorktree).toHaveBeenCalledWith(task.worktree_path, { removalProfile: 'moderate', caller: 'cleanup', reapLeftRunning: false });
+    expect(mockRemoveWorktree).toHaveBeenCalledWith(task.worktree_path, { owner: { id: task.id, branch: task.branch_name }, removalProfile: 'moderate', caller: 'cleanup', reapLeftRunning: false });
     // `pushed_branch` is absent from the patch on purpose: a remote fact and a
     // PR anchor, it outlives the checkout (see pushed-branch-cleanup-parity).
     expect(tasks.update).toHaveBeenCalledWith({ id: 'task-10', worktree_path: null, branch_name: null, resolved_base_branch: null });
@@ -540,5 +541,82 @@ describe('cleanupTaskResources', () => {
     await cleanupTaskResources(context as never, task, tasks as never, undefined, context.currentProjectPath);
 
     expect(tasks.setWorktreeSkipReason).not.toHaveBeenCalled();
+  });
+});
+
+// A project on an SSH host shared by two installations: this task's row can name a folder that is another
+// installation's task's there (#1194). What a user loses if it breaks: their row takes the other task's
+// branch, which a restore attaches to and a delete removes.
+describe('a task whose worktree is on an SSH host', () => {
+  const worktreeOwnership = vi.fn<RemoteWorktreeBackend['worktreeOwnership']>();
+  const task = { id: 'task-20', session_id: null, worktree_path: '/mock/project/.kangentic/worktrees/20', branch_name: 'mine-20' };
+
+  function hostTaskRepo(rowAfterCleanup: { worktree_path: string | null }) {
+    return { ...createMockTaskRepo(), getById: vi.fn(() => ({ id: 'task-20', ...rowAfterCleanup })), clearWorktreeFolder: vi.fn() };
+  }
+  const cleanupContext = () => ({
+    currentProjectPath: '/mock/project',
+    sessionManager: { removeByTaskId: vi.fn() },
+    configManager: { getEffectiveConfig: vi.fn(() => ({ git: { autoCleanup: false } })) },
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPrepareWorktreeForRemoval.mockResolvedValue(undefined);
+    mockMoveWorktreeAside.mockResolvedValue(true);
+    mockRemoveWorktree.mockResolvedValue(true);
+    mockReadWorktreeHead.mockResolvedValue({ branch: 'their-branch', sha: 'their-sha' });
+    setRemoteWorktreeResolver(() => ({ worktreeOwnership } as unknown as RemoteWorktreeBackend));
+  });
+  afterEach(() => setRemoteWorktreeResolver(null));
+
+  it.each<[string, () => Promise<RemoteWorktreeOwnership>]>([
+    ['another task has it', async () => 'not-ours'],
+    ['the host cannot say', async () => { throw new Error('link is down'); }],
+  ])('takes no branch and no commit from the folder when %s, on Done and on a reset', async (_label, ownership) => {
+    worktreeOwnership.mockImplementation(ownership);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const done = hostTaskRepo({ worktree_path: null });
+    await deleteTaskWorktree(createMockContext() as never, task, done as never, '/mock/project');
+    expect(done.update).toHaveBeenCalledTimes(1);
+    expect(done.update).toHaveBeenCalledWith({ id: 'task-20', worktree_path: null });
+
+    const reset = hostTaskRepo({ worktree_path: null });
+    await cleanupTaskResources(cleanupContext() as never, task, reset as never, undefined, '/mock/project');
+    expect(reset.update).toHaveBeenCalledWith({ id: 'task-20', worktree_path: null, branch_name: null, resolved_base_branch: null });
+
+    expect(worktreeOwnership).toHaveBeenCalledWith(task.worktree_path, { id: 'task-20', branch: 'mine-20' });
+    expect(mockReadWorktreeHead).not.toHaveBeenCalled();
+  });
+
+  it('still captures them from the task\'s own folder, and asks for the removal with the row\'s branch', async () => {
+    worktreeOwnership.mockResolvedValue('ours');
+    mockReadWorktreeHead.mockResolvedValue({ branch: 'renamed', sha: 'abc123' });
+    mockMoveWorktreeAside.mockResolvedValue(false);
+    const tasks = hostTaskRepo({ worktree_path: null });
+
+    await deleteTaskWorktree(createMockContext() as never, task, tasks as never, '/mock/project');
+
+    expect(tasks.update).toHaveBeenCalledWith({ id: 'task-20', branch_name: 'renamed' });
+    expect(mockRemoveWorktree).toHaveBeenCalledWith(task.worktree_path, expect.objectContaining({ owner: { id: 'task-20', branch: 'mine-20' } }));
+  });
+
+  // The one way out for a task whose recorded folder is another task's: with the name kept, every later start is refused.
+  it('forgets the folder\'s name on a reset once the row names no worktree, and only for a project on a host', async () => {
+    worktreeOwnership.mockResolvedValue('not-ours');
+    const settled = hostTaskRepo({ worktree_path: null });
+    await cleanupTaskResources(cleanupContext() as never, task, settled as never, undefined, '/mock/project');
+    expect(settled.clearWorktreeFolder).toHaveBeenCalledWith('task-20');
+
+    mockRemoveWorktree.mockResolvedValue(false);
+    const kept = hostTaskRepo({ worktree_path: task.worktree_path });
+    await cleanupTaskResources(cleanupContext() as never, task, kept as never, undefined, '/mock/project');
+    expect(kept.clearWorktreeFolder).not.toHaveBeenCalled();
+
+    setRemoteWorktreeResolver(null);
+    const local = hostTaskRepo({ worktree_path: null });
+    await cleanupTaskResources(cleanupContext() as never, task, local as never, undefined, '/mock/project');
+    expect(local.clearWorktreeFolder).not.toHaveBeenCalled();
   });
 });
