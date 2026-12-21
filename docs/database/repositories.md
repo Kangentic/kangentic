@@ -407,7 +407,7 @@ Operates on a per-project DB. What each Design agent session spent (#1449), in t
 
 ## DesignGuideDeliveryRepository
 
-Operates on a per-project DB. Which conversations already have the design guide, in the [`design_guide_deliveries` table](session-tables.md#design_guide_deliveries-table), so the guide is sent once.
+Operates on a per-project DB. Which conversations already have the design guide, in the [`design_guide_deliveries` table](session-tables.md#design_guide_deliveries-table), so the guide is sent once per conversation, read through `hasGuide`.
 
 | Method | Description |
 |--------|-------------|
