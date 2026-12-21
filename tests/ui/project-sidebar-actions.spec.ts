@@ -164,6 +164,44 @@ test.describe('Project Sidebar Actions', () => {
     });
   });
 
+  test('deleting the open project opens the most recently opened project left, and only that one', async () => {
+    const row = (name: string) => page.locator('[role="button"]').filter({ has: page.locator(`.truncate.font-medium:text("${name}")`) }).first();
+    // Created in this order, so RecentProject is the newest and OpenProject (open) the newest of all.
+    await createProject(page, 'RecentProject');
+    await createProject(page, 'OpenProject');
+    await expect(row('OpenProject')).toHaveAttribute('data-active', 'true');
+
+    // The list's first row is the oldest project, so "first in the list" and "most recent" differ.
+    const recentId = await page.evaluate(async () => {
+      const projects = window.electronAPI.projects;
+      const all = await projects.list();
+      const idOf = (name: string) => {
+        const found = all.find((project) => project.name === name);
+        if (!found) throw new Error(`${name} is not in the list`);
+        return found.id;
+      };
+      await projects.reorder([idOf('TestProject'), idOf('RecentProject'), idOf('OpenProject')]);
+      (window as unknown as { __mockFireProjectListChanged: () => void }).__mockFireProjectListChanged();
+      return idOf('RecentProject');
+    });
+    await expect(page.locator('[role="button"][data-active]').first()).toContainText('TestProject');
+
+    await page.evaluate(() => {
+      (window.electronAPI.projects as unknown as { __openCalls: string[] }).__openCalls.length = 0;
+    });
+    await row('OpenProject').click({ button: 'right' });
+    await page.locator('.fixed.bg-surface-raised').locator('text=Delete').click();
+    await expect(page.getByRole('heading', { name: 'Delete Project' })).toBeVisible();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+
+    await expect(row('OpenProject')).toHaveCount(0);
+    await expect(row('RecentProject')).toHaveAttribute('data-active', 'true');
+    // The toast is the delete's last step, so by now both opens a regression could make have happened.
+    await expect(page.getByTestId('toast').filter({ hasText: 'Project deleted' })).toBeVisible();
+    const openCalls = await page.evaluate(() => (window.electronAPI.projects as unknown as { __openCalls: string[] }).__openCalls);
+    expect(openCalls).toEqual([recentId]);
+  });
+
   test('the open project removed by main: the next project opens in its place', async () => {
     await createProject(page, 'RemovedProject');
     const row = (name: string) => page.locator('[role="button"]').filter({ has: page.locator(`.truncate.font-medium:text("${name}")`) }).first();

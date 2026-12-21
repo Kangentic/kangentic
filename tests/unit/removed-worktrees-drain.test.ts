@@ -514,6 +514,27 @@ describe('the link-safe tree walker', () => {
       expect(fs.existsSync(copy)).toBe(false);
     });
   });
+
+  describe('the root of a delete on Linux (the platform is stubbed, so it runs on any OS)', () => {
+    // The root's parent is outside the tree: a project delete's is the user's own
+    // project folder, whose mode is not the walker's to change. The real read-only
+    // parent is in remove-folder-within-budget.test.ts, which only POSIX can run.
+    it('an EACCES on the root rmdir is thrown, and no chmod runs on the root or its parent', async () => {
+      const parent = path.join(makeScratch(), 'project');
+      const tree = path.join(parent, '.kangentic');
+      fs.mkdirSync(tree, { recursive: true });
+      fs.writeFileSync(path.join(tree, 'config.json'), '{}\n');
+      fsControl.interceptors.rmdir = (targetPath) =>
+        (path.resolve(targetPath) === path.resolve(tree) ? Promise.reject(simulatedError('EACCES')) : undefined);
+      pretendPlatform('linux');
+
+      await expect(deleteTreeWithoutFollowingLinks(tree, noStop)).rejects.toMatchObject({ code: 'EACCES' });
+
+      expect(callsOn('chmod', parent)).toEqual([]);
+      expect(callsOn('chmod', tree)).toEqual([]);
+      expect(callsOn('rmdir', tree).length).toBeGreaterThan(0);
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

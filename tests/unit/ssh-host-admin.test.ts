@@ -33,7 +33,8 @@ vi.mock('../../src/main/fs/directory-move', async (importOriginal) => {
 
 import { SshHostAdmin, parseDirectoryListing, resolveHostFolder, type SshHostAdminDeps } from '../../src/main/remote/ssh-host-admin';
 import { HostStatusBook } from '../../src/main/remote/host-status';
-import type { Project, ProjectFolderLeft, SshHost } from '../../src/shared/types';
+import type { RemoveProjectFolder } from '../../src/main/ipc/helpers/project-folder-removal';
+import type { Project, SshHost } from '../../src/shared/types';
 import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { isExpectedFailure } from '../../src/main/analytics/handled-report';
 import { HostUnreachableError } from '../../src/main/remote/link/link-hub';
@@ -55,9 +56,9 @@ interface Rig {
   liveSessions: { running: boolean };
   /** Projects whose hide step ran, in order. */
   hiddenProjects: string[];
-  /** Make `removeProject` fail for this project, as a locked database does. Null lets every project through again. */
   /** The folder removal each project's delete hands back, by project id. Removes nothing without one. */
-  removeProjectFolders: Map<string, () => Promise<ProjectFolderLeft | null>>;
+  removeProjectFolders: Map<string, RemoveProjectFolder>;
+  /** Make `removeProject` fail for this project, as a locked database does. Null lets every project through again. */
   failRemoveProject: (projectId: string | null, failure?: Error) => void;
   expectFirstConnect: ReturnType<typeof vi.fn>;
   removeHomeMirror: ReturnType<typeof vi.fn>;
@@ -695,6 +696,26 @@ describe('clearing a host\'s data', () => {
     expect(rig.removedProjects).toEqual(['p2']);
     expect(fs.existsSync(folderB)).toBe(false);
     expect(rig.projectsChanged).toHaveBeenCalled();
+  });
+
+  it('names a folder that stayed in the rejection, and still runs every other project\'s folder removal', async () => {
+    const { rig, hostId, folderA, folderB } = await rigWithHost();
+    rig.failRemoveProject('p1');
+    const stayedPath = path.join(folderB, '.kangentic');
+    rig.removeProjectFolders.set('p2', async () => ({ path: stayedPath, reported: false }));
+    rig.projects.push(project('p3', hostId, path.join(shellRoot, 'shell-c')));
+    const thirdFolderRemoved = vi.fn(async () => null);
+    rig.removeProjectFolders.set('p3', thirdFolderRemoved);
+
+    const rejection = await rig.admin.clearHostData(hostId).then(() => null, (error: unknown) => error);
+
+    expect((rejection as Error).message).toContain('p1');
+    expect((rejection as Error).message).toContain(`${stayedPath} is still on disk`);
+    expect(thirdFolderRemoved).toHaveBeenCalledTimes(1);
+    // The failed project was never handed a folder removal, so its shell folder is untouched.
+    expect(fs.existsSync(folderA)).toBe(true);
+    // The shell folder around a `.kangentic` that stayed is not removed.
+    expect(fs.existsSync(folderB)).toBe(true);
   });
 
   it('wraps a local failure in a plain Error with its cause, so a defect still reports and is not read as a refusal', async () => {

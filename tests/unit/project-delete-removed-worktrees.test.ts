@@ -1,9 +1,10 @@
 /**
  * Deleting a project removes the worktrees a Done move set aside before it
- * removes `<project>/.kangentic/`. The folder removal `cleanupProject`
- * (src/main/ipc/handlers/projects.ts) resolves with awaits
- * `deleteRemovedWorktreesNow` (src/main/git/removed-worktrees.ts) first, so a
- * copy whose link would not come out keeps the whole folder.
+ * removes `<project>/.kangentic/`. `cleanupProject`
+ * (src/main/ipc/handlers/projects.ts) returns the folder removal as its last
+ * step. That removal awaits `deleteRemovedWorktreesNow`
+ * (src/main/git/removed-worktrees.ts) first, so a copy whose link would not
+ * come out keeps the whole folder. The local `cleanupProject` below runs both.
  *
  * A `.kangentic/` another program holds is retried for 30 seconds without
  * blocking main, and the answer names a folder that stayed (Sentry DESKTOP-86).
@@ -57,9 +58,9 @@ const { callOrder, state } = vi.hoisted(() => ({
 }));
 
 /** What Windows answers when a path another program holds is removed. */
-function throwIfHeld(target: string, syscall: string): void {
+function throwIfHeld(target: string): void {
   if (Date.now() >= (state.heldUntil.get(target) ?? 0)) return;
-  throw Object.assign(new Error(`EPERM: operation not permitted, ${syscall} '${target}'`), { code: 'EPERM', syscall });
+  throw Object.assign(new Error(`EPERM: operation not permitted, rmdir '${target}'`), { code: 'EPERM', syscall: 'rmdir' });
 }
 
 const reportHandledError = vi.hoisted(() => vi.fn());
@@ -125,13 +126,10 @@ vi.mock('../../src/main/git/original-fs', () => ({
       error.code = 'ENOENT';
       throw error;
     }),
-    rmSync: vi.fn((target: string) => {
-      throwIfHeld(target, 'rm');
-      state.existingPaths.delete(target);
-      callOrder.push(`remove:${target}`);
-    }),
-    // Every path in `existingPaths` is an empty directory to the async calls. The
-    // only removal this file records is the `.kangentic/` one.
+    // Nothing in a project delete may call it: a blocking removal held main for two seconds.
+    rmSync: vi.fn(),
+    // Every path in `existingPaths` is an empty directory to the async calls. Each
+    // directory that goes through `rmdir` is recorded.
     promises: {
       lstat: vi.fn(async (target: string) => {
         if (!state.existingPaths.has(target)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
@@ -142,7 +140,7 @@ vi.mock('../../src/main/git/original-fs', () => ({
       chmod: vi.fn(async () => {}),
       rm: vi.fn(async (target: string) => { state.existingPaths.delete(target); }),
       rmdir: vi.fn(async (target: string) => {
-        throwIfHeld(target, 'rmdir');
+        throwIfHeld(target);
         state.existingPaths.delete(target);
         callOrder.push(`remove:${target}`);
       }),
@@ -310,8 +308,9 @@ vi.mock('../../src/main/workflows/workflow-agent', async (importOriginal) => ({
 }));
 
 import { ipcMain } from 'electron';
-import { cleanupProject as cleanupProjectSteps, registerProjectHandlers } from '../../src/main/ipc/handlers/projects';
-import { settleProjectDeletion } from '../../src/main/ipc/helpers/project-folder-removal';
+import { cleanupProject as cleanupProjectSteps, openProjectByPath, registerProjectHandlers } from '../../src/main/ipc/handlers/projects';
+import { settleProjectDeletion, trackProjectDeletion } from '../../src/main/ipc/helpers/project-folder-removal';
+import { createProjectFromInput, registerLocalProject } from '../../src/main/ipc/helpers/project-create';
 import { describeWorktreeHolders } from '../../src/main/git/zombie-reaper';
 import { isShuttingDown } from '../../src/main/shutdown-state';
 import { IPC } from '../../src/shared/ipc-channels';
@@ -372,7 +371,7 @@ beforeEach(() => {
   state.removalOptions.clear();
   state.heldUntil.clear();
   state.emptyDirectories.clear();
-  // The project folder and its `.kangentic/` both exist, so step 7 reaches the removal.
+  // The project folder and its `.kangentic/` both exist, so the folder removal has something to remove.
   state.existingPaths.add(PROJECT_PATH);
   state.existingPaths.add(KANGENTIC_DIR);
   // clearAllMocks keeps implementations, so a gated one from a test would leak.
@@ -787,5 +786,98 @@ describe('cleanupProject keeps a kangentic.json the team committed', () => {
 
     expect(readFileTrackingMock).not.toHaveBeenCalled();
     expect(unlinkedPaths()).not.toContain(TEAM_FILE);
+  });
+});
+
+describe('every path that puts a project in a folder settles that folder\'s delete first', () => {
+  // Each path is held at its first read of the project list, which comes right after
+  // its settle. A delete held open must be aborted, and the path must not have read
+  // anything until the delete ended. The sentinel ends the path there.
+  const SENTINEL = new Error('first read reached');
+
+  interface Reads { list: ReturnType<typeof vi.fn>; listHidden: ReturnType<typeof vi.fn> }
+
+  function makeAddContext(): { context: IpcContext; reads: Reads } {
+    const reads: Reads = {
+      list: vi.fn(() => { throw SENTINEL; }),
+      listHidden: vi.fn(() => { throw SENTINEL; }),
+    };
+    const context = { ...makeContext(), projectRepo: reads } as unknown as IpcContext;
+    return { context, reads };
+  }
+
+  /** A delete of `projectPath` that ends only once the test says so, after its signal aborted. */
+  function holdDeletion(projectPath: string): { aborted: () => boolean; end: () => void; ended: Promise<void> } {
+    const gate = createDeferred();
+    let signalAborted = false;
+    const ended = trackProjectDeletion(projectPath, async (signal) => {
+      await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
+      signalAborted = true;
+      await gate.promise;
+    });
+    return { aborted: () => signalAborted, end: gate.resolve, ended };
+  }
+
+  /** Turns of the event loop, for anything that could still run to run. */
+  async function settleLoop(): Promise<void> {
+    for (let turn = 0; turn < 10; turn += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+  }
+
+  const paths: Array<{
+    name: string;
+    folder: string;
+    run: (context: IpcContext, folder: string) => Promise<unknown>;
+    firstRead: (reads: Reads) => ReturnType<typeof vi.fn>;
+  }> = [
+    {
+      name: 'registerLocalProject',
+      folder: path.resolve(path.join('/', 'mock', 'settle-register')),
+      run: (context, folder) => registerLocalProject(context, folder),
+      firstRead: (reads) => reads.listHidden,
+    },
+    {
+      name: 'createProjectFromInput (a local project)',
+      folder: path.resolve(path.join('/', 'mock', 'settle-create')),
+      run: (context, folder) => createProjectFromInput(context, { name: 'Added', path: folder }),
+      firstRead: (reads) => reads.list,
+    },
+    {
+      name: 'openProjectByPath',
+      folder: path.resolve(path.join('/', 'mock', 'settle-open')),
+      run: (context, folder) => openProjectByPath(context, folder),
+      firstRead: (reads) => reads.list,
+    },
+  ];
+
+  it.each(paths)('$name aborts a delete of the folder and reads nothing until it ended', async ({ folder, run, firstRead }) => {
+    const deletion = holdDeletion(folder);
+    const { context, reads } = makeAddContext();
+
+    const added = run(context, folder);
+    const addedOutcome = added.then(() => null, (error: unknown) => error);
+    await settleLoop();
+
+    expect(deletion.aborted()).toBe(true);
+    expect(firstRead(reads)).not.toHaveBeenCalled();
+
+    deletion.end();
+    await deletion.ended;
+    expect(await addedOutcome).toBe(SENTINEL);
+    expect(firstRead(reads)).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a delete of another folder running', async () => {
+    const deletion = holdDeletion(path.resolve(path.join('/', 'mock', 'settle-other')));
+    const { context } = makeAddContext();
+
+    const added = openProjectByPath(context, path.resolve(path.join('/', 'mock', 'settle-open'))).catch((error: unknown) => error);
+
+    expect(await added).toBe(SENTINEL);
+    expect(deletion.aborted()).toBe(false);
+    deletion.end();
+    await settleProjectDeletion(path.resolve(path.join('/', 'mock', 'settle-other')));
+    await deletion.ended;
   });
 });

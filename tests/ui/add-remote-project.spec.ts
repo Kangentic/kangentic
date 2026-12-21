@@ -399,6 +399,33 @@ test('Clear data lists the projects and their directories, deletes them, and the
   await expect(row).toHaveCount(0);
 });
 
+test('Clear data raises one toast for each project folder that stayed on disk, naming it', async () => {
+  await addHost('Build server');
+  await addRemoteProject(`left-a-${Date.now()}`);
+  const firstFolder = '/mock/remote-projects/first-left/.kangentic';
+  const secondFolder = '/mock/remote-projects/second-left/.kangentic';
+  await page.evaluate((folders) => {
+    (window as unknown as Record<string, unknown>).__mockClearHostDataFoldersLeft = folders;
+  }, [{ path: firstFolder, reported: false }, { path: secondFolder, reported: true }]);
+
+  await openSshSettings();
+  await page.locator('[data-testid="ssh-host-clear-data"]').click();
+  await page.locator('[data-testid="ssh-clear-data-confirm-confirm"]').click();
+
+  const toasts = page.getByTestId('toast').filter({ hasText: "Couldn't delete project folder" });
+  await expect(toasts).toHaveCount(2);
+  await expect(toasts.filter({ hasText: `${firstFolder} is still on disk.` })).toHaveCount(1);
+  await expect(toasts.filter({ hasText: `${secondFolder} is still on disk.` })).toHaveCount(1);
+
+  // Close them: a toast that stays until closed would cover a later test on this shared page. Settings
+  // is closed first, since no toast takes a click while it is open.
+  await closeSettings();
+  await toasts.first().getByTestId('toast-body').click();
+  await expect(toasts).toHaveCount(1);
+  await toasts.first().getByTestId('toast-body').click();
+  await expect(toasts).toHaveCount(0);
+});
+
 test('a host with no projects has no Clear data, and Cancel on the confirm deletes nothing', async () => {
   await addHost('Build server');
   const projectName = `keep-${Date.now()}`;
