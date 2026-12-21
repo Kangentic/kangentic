@@ -1446,10 +1446,11 @@ in one Sentry org, one triage surface.
     on-time capture does not spend the agent's one late report.
 
     A late id that landed with the session's first prompt is counted and not reported, at any
-    `opening_prompt`. With it means under 1 s after the prompt, or up to 2 s before it, since main
-    reads a batch's ids ahead of its events. A session given an opening prompt that has not been
-    seen when the id arrives waits the same 2 s for it. The agent had no id to give before that
-    turn, so its start or its first turn was slow and the capture was not. The count is
+    `opening_prompt`. An id landed with the prompt when it came under 1 s after it, or up to 2 s
+    before it, since main reads a batch's ids ahead of its events. A session given an opening
+    prompt that has not been seen when the id arrives waits the same 2 s for it. The agent had no
+    id to give before that turn, so its start or its first turn was slow and the capture was not.
+    The count is
     `app_error` (`source: agent_session_id`, `reason: id_with_first_prompt`, `agent`,
     `opening_prompt`, `typed_line_s`, `captured_after_s`, `platform`), once per agent per run,
     logged as a local `console.warn` each time, and it spends no late report. An id that lands a

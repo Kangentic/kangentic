@@ -5355,6 +5355,17 @@ describe('the session id capture reports', () => {
           await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
           expect(reportHandledError.mock.calls[0][1]).toMatchObject({ after_prompt_s: '<1', startup_screen: 'hooks_review' });
         });
+
+        // The prompt had gone through by the read, so the screen did not hold the id: not our trust failing.
+        it('counts a late id that landed with its first prompt when the prompt was through before that screen was read', async () => {
+          vi.mocked(trackEvent).mockClear();
+          const throughAlready = session({ resuming: false, ...codexSession, openingPrompt: 'command_line', hookTrust: 'not_confirmed', promptObservedAt: lateByHook.capturedAt });
+          noteSessionIdCaptureWindowPassed(throughAlready, null, null, null, { readOutput: async () => hooksReviewScreen });
+          reportSessionIdCaptureOutcome(throughAlready.id, lateByHook, 'running');
+          await vi.waitFor(() => expect(trackEvent).toHaveBeenCalledWith('app_error', expect.objectContaining({ reason: 'id_with_first_prompt' })));
+          await flushReportChain();
+          expect(reportHandledError).not.toHaveBeenCalled();
+        });
       });
 
       it('still sends a Claude trust prompt, which Kangentic\'s own trust write exists to stop', async () => {

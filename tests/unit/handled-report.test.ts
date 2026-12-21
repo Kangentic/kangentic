@@ -14,6 +14,7 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError 
 const {
   createChokepointReporter,
   isExpectedFailure,
+  isNetworkFailure,
   isReported,
   markReported,
   pathFreeCopy,
@@ -129,6 +130,14 @@ describe('isExpectedFailure', () => {
     'could not load: net::ERR_NAME_NOT_RESOLVED',
   ])('still reports %s, which is no network failure of net.fetch', (message) => {
     expect(isExpectedFailure(new Error(message))).toBe(false);
+  });
+
+  // The Chromium code counts only as the whole story of a plain Error: a code or another class means another failure.
+  it('does not take a listed net:: message for a network failure on an error with a non-network code or another class', () => {
+    const message = 'net::ERR_NAME_NOT_RESOLVED';
+    expect(isNetworkFailure(new Error(message))).toBe(true);
+    expect(isNetworkFailure(errnoError('EACCES', message))).toBe(false);
+    expect(isNetworkFailure(new TypeError(message))).toBe(false);
   });
 
   it('skips a refusal, an abort and the network', () => {

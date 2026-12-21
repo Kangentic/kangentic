@@ -23,6 +23,8 @@ const churnRead = vi.hoisted(() => ({
   outcome: { kind: 'churn' } as { kind: 'churn' } | { kind: 'failure'; failure: unknown },
   /** Failures of the next reads, in order, ahead of `outcome`. */
   nextFailures: [] as unknown[],
+  /** Runs inside a read that succeeds, just before it returns its counts. */
+  whileReading: null as (() => void) | null,
 }));
 
 vi.mock('../../src/main/analytics/error-reporting', async (importOriginal) => ({
@@ -38,6 +40,7 @@ vi.mock('../../src/main/git/diff-service', () => ({
     async getChurnSummary(): Promise<{ linesAdded: number; linesRemoved: number; filesChanged: number }> {
       if (churnRead.nextFailures.length > 0) throw churnRead.nextFailures.shift();
       if (churnRead.outcome.kind === 'failure') throw churnRead.outcome.failure;
+      churnRead.whileReading?.();
       return { linesAdded: 12, linesRemoved: 3, filesChanged: 2 };
     }
   },
@@ -84,6 +87,7 @@ beforeEach(() => {
   churnRead.directories.length = 0;
   churnRead.outcome = { kind: 'churn' };
   churnRead.nextFailures.length = 0;
+  churnRead.whileReading = null;
   vi.mocked(reportHandledError).mockClear();
   // Its latch would let an earlier test hide a report this one must see.
   handlerStepReporter.reset();
@@ -118,6 +122,25 @@ describe('captureGitChurn for a remote project worktree', () => {
     expect(churnRead.directories).toEqual([]);
     expect(sessionRepo.setTaskGitStats).not.toHaveBeenCalled();
     expect(usageHistoryRepo.setTaskGitStats).not.toHaveBeenCalled();
+  });
+});
+
+describe('a churn read that succeeds after its worktree folder was deleted', () => {
+  it('writes nothing to either repo and reports nothing', async () => {
+    const worktree = emptyFolder();
+    fs.writeFileSync(path.join(worktree, '.git'), 'gitdir: elsewhere\n');
+    // Git may have walked up into the main checkout once the folder went.
+    churnRead.whileReading = () => fs.rmSync(worktree, { recursive: true, force: true });
+
+    const { sessionRepo, usageHistoryRepo } = capture(worktree);
+    await waitForChurnRead(worktree);
+    await settle();
+
+    expect(churnRead.directories).toEqual([worktree]);
+    expect(fs.existsSync(worktree)).toBe(false);
+    expect(sessionRepo.setTaskGitStats).not.toHaveBeenCalled();
+    expect(usageHistoryRepo.setTaskGitStats).not.toHaveBeenCalled();
+    expect(reportHandledError).not.toHaveBeenCalled();
   });
 });
 
