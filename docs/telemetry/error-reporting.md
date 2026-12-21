@@ -1454,7 +1454,8 @@ in one Sentry org, one triage surface.
     `app_error` (`source: agent_session_id`, `reason: id_with_first_prompt`, `agent`,
     `opening_prompt`, `typed_line_s`, `captured_after_s`, `platform`), once per agent per run,
     logged as a local `console.warn` each time, and it spends no late report. An id that lands a
-    second or more after the prompt still reports. This reverses an earlier decision. Such an id
+    second or more after the prompt still reports, except that a session with no opening prompt is
+    still judged from its prompt by the 30 s rule above. This reverses an earlier decision. Such an id
     used to report for a session given its prompt at launch, as a wait Codex makes on its own (its
     server start, a required MCP server). Sentry DESKTOP-4J and four DESKTOP-4C events on 0.73.1
     were that shape, and no change to a capture path could have made them faster. The slow start
@@ -1783,8 +1784,9 @@ in one Sentry org, one triage surface.
     line arguments and leave no file, so it reads what they run and write
     (`readCodexHookLoadEvidence`): `events` for a line in the events file, `setup` for no line with
     the bridge copy the hooks run (`.kangentic/codex-event-bridge.cjs`) in the session's folder,
-    and `none` for no line and no copy. With no line, its outcome read, a WSL session and a gone
-    session folder read `unknown`, and a host always does. Beside `hook_seen=no`, `events` says a
+    and `none` for no line and no copy. With no line, its outcome read, a WSL session, a gone
+    session folder and a failed read read `unknown`, and a host or a session with no events file
+    always does. Beside `hook_seen=no`, `events` says a
     hook wrote a line that main never read. OpenCode reads
     the marker its plugin writes beside the events file when it is set up (`opencode-plugin.json`,
     two timestamps): `setup` for a plugin that loaded and heard no event, `events` for one that
