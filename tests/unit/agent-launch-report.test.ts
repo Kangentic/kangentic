@@ -3247,6 +3247,31 @@ describe('the session id capture reports', () => {
     });
   });
 
+  // A typed opening is a prompt Kangentic typed, and its turn reaches the row like a command-line one.
+  describe('a late capture waiting for the prompt of a typed opening', () => {
+    const PROMPT_AT = STARTED_AT_MS + 60_000;
+    const lateByHook = { kind: 'late', capturedAfterMs: 60_000, capturedAt: PROMPT_AT, capturedBy: 'hook', filesystemScan: 'none' } as const;
+
+    it('holds its report for the prompt, and counts the id when the prompt lands with it', async () => {
+      vi.mocked(trackEvent).mockClear();
+      vi.useFakeTimers();
+      try {
+        const typed = session({ agentName: 'codex', resuming: false, openingPrompt: 'typed' });
+        noteSessionIdCaptureWindowPassed(typed, null);
+        reportSessionIdCaptureOutcome(typed.id, lateByHook, 'running');
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(reportHandledError).not.toHaveBeenCalled();
+
+        typed.promptObservedAt = PROMPT_AT + 400;
+        await vi.advanceTimersByTimeAsync(1_500);
+        expect(trackEvent).toHaveBeenCalledWith('app_error', expect.objectContaining({ reason: 'id_with_first_prompt', opening_prompt: 'typed' }));
+        expect(reportHandledError).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe('hook_seen at the outcome', () => {
     const confirmedCodex = { agentName: 'codex', hookTrust: 'confirmed', promptObservedAt: STARTED_AT_MS + 10_000 } as const satisfies Partial<ManagedSession>;
 
@@ -3328,6 +3353,33 @@ describe('the session id capture reports', () => {
         after_prompt_s: 'none',
         after_output_s: '60-300',
       });
+    });
+
+    // A typed opening is a prompt that could change nothing here, as a command-line one is.
+    it('does not wait for the unseen prompt of a typed opening when the output already put the id on time', async () => {
+      const typed = session({ ...silentPrintRun, openingPrompt: 'typed', resuming: false, agentOutputAt: STARTED_AT_MS + 63_000 });
+      noteSessionIdCaptureWindowPassed(typed, null);
+      reportSessionIdCaptureOutcome(typed.id, capturedAt(STARTED_AT_MS + 64_000), 'running');
+      await flushReportChain();
+      expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('on time by that output'));
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    // With no opening prompt, the first prompt may put the id on time by itself, which outranks the output.
+    it('still waits for the first prompt of a session with no opening prompt, even with the output on time', async () => {
+      vi.useFakeTimers();
+      try {
+        const untyped = session({ ...silentPrintRun, openingPrompt: 'none', resuming: false, agentOutputAt: STARTED_AT_MS + 63_000 });
+        noteSessionIdCaptureWindowPassed(untyped, null);
+        reportSessionIdCaptureOutcome(untyped.id, capturedAt(STARTED_AT_MS + 64_000), 'running');
+        await vi.advanceTimersByTimeAsync(100);
+        untyped.promptObservedAt = STARTED_AT_MS + 64_400;
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(console.warn).not.toHaveBeenCalledWith(expect.stringContaining('on time by that output'));
+        expect(reportHandledError).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('tags a late id with no output seen as after_output_s none', async () => {
