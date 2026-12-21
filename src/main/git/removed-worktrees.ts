@@ -152,21 +152,27 @@ export async function retryTransient(operation: () => Promise<void>): Promise<vo
  * Removing an entry needs write access to its directory there, and some tools
  * leave their folders read-only (Go's module cache sets 0o555). Windows has no
  * such bit on a directory, so it never gets here.
+ *
+ * Never for the root of a delete. Its parent is outside the tree, and a project
+ * delete's is the user's own project folder, whose mode is not ours to change.
  */
-async function withWritableParent(entryPath: string, operation: () => Promise<void>): Promise<void> {
+async function withWritableParent(entryPath: string, position: EntryPosition, operation: () => Promise<void>): Promise<void> {
   try {
     await operation();
   } catch (error) {
     const code = errorCode(error);
-    if (process.platform === 'win32' || (code !== 'EACCES' && code !== 'EPERM')) throw error;
+    if (position === 'root' || process.platform === 'win32' || (code !== 'EACCES' && code !== 'EPERM')) throw error;
     await fs.promises.chmod(path.dirname(entryPath), 0o700);
     await operation();
   }
 }
 
+/** Whether an entry is the folder a delete was asked for, or something under it. */
+type EntryPosition = 'root' | 'inside';
+
 /** Remove a link itself, never what it points at. */
-async function removeLink(entryPath: string, stats: Stats): Promise<void> {
-  await retryTransient(() => withWritableParent(entryPath, async () => {
+async function removeLink(entryPath: string, stats: Stats, position: EntryPosition): Promise<void> {
+  await retryTransient(() => withWritableParent(entryPath, position, async () => {
     // A junction `lstat` reported as a directory: rmdir removes the reparse
     // point and leaves the target alone.
     if (process.platform === 'win32' && stats.isDirectory()) {
@@ -186,8 +192,8 @@ async function removeLink(entryPath: string, stats: Stats): Promise<void> {
   }));
 }
 
-async function removeFile(entryPath: string): Promise<void> {
-  await retryTransient(() => withWritableParent(entryPath, async () => {
+async function removeFile(entryPath: string, position: EntryPosition): Promise<void> {
+  await retryTransient(() => withWritableParent(entryPath, position, async () => {
     try {
       await fs.promises.unlink(entryPath);
     } catch (error) {
@@ -213,7 +219,7 @@ interface TreeDeletion {
  * already gone. Returns 'directory' for a real directory, which the caller
  * empties and removes itself.
  */
-async function removeUnlessDirectory(entryPath: string): Promise<'removed' | 'directory'> {
+async function removeUnlessDirectory(entryPath: string, position: EntryPosition): Promise<'removed' | 'directory'> {
   let stats: Stats;
   try {
     stats = await fs.promises.lstat(entryPath);
@@ -224,11 +230,11 @@ async function removeUnlessDirectory(entryPath: string): Promise<'removed' | 'di
   try {
     // A throw here leaves the copy for the next project open.
     if (await isLinkEntry(entryPath, stats)) {
-      await removeLink(entryPath, stats);
+      await removeLink(entryPath, stats, position);
       return 'removed';
     }
     if (stats.isDirectory()) return 'directory';
-    await removeFile(entryPath);
+    await removeFile(entryPath, position);
     return 'removed';
   } catch (error) {
     if (errorCode(error) === 'ENOENT') return 'removed';
@@ -236,9 +242,9 @@ async function removeUnlessDirectory(entryPath: string): Promise<'removed' | 'di
   }
 }
 
-async function removeEmptyDirectory(directoryPath: string): Promise<void> {
+async function removeEmptyDirectory(directoryPath: string, position: EntryPosition): Promise<void> {
   try {
-    await retryTransient(() => withWritableParent(directoryPath, () => fs.promises.rmdir(directoryPath)));
+    await retryTransient(() => withWritableParent(directoryPath, position, () => fs.promises.rmdir(directoryPath)));
   } catch (error) {
     if (errorCode(error) !== 'ENOENT') throw error;
   }
@@ -263,7 +269,7 @@ async function deleteDirectoryContents(directoryPath: string, deletion: TreeDele
     // resolves or the drain moves on.
     const outcomes = await Promise.allSettled(batch.map(async (name) => {
       const entryPath = path.join(directoryPath, name);
-      if (await removeUnlessDirectory(entryPath) === 'removed') {
+      if (await removeUnlessDirectory(entryPath, 'inside') === 'removed') {
         deletion.onRemoved();
         return null;
       }
@@ -276,7 +282,7 @@ async function deleteDirectoryContents(directoryPath: string, deletion: TreeDele
     }
     for (const subdirectory of subdirectories) {
       if (!(await deleteDirectoryContents(subdirectory, deletion))) return false;
-      await removeEmptyDirectory(subdirectory);
+      await removeEmptyDirectory(subdirectory, 'inside');
       deletion.onRemoved();
     }
   }
@@ -296,9 +302,9 @@ export async function deleteTreeWithoutFollowingLinks(
   rootPath: string,
   deletion: TreeDeletion,
 ): Promise<'deleted' | 'stopped'> {
-  if (await removeUnlessDirectory(rootPath) === 'removed') return 'deleted';
+  if (await removeUnlessDirectory(rootPath, 'root') === 'removed') return 'deleted';
   if (!(await deleteDirectoryContents(rootPath, deletion))) return 'stopped';
-  await removeEmptyDirectory(rootPath);
+  await removeEmptyDirectory(rootPath, 'root');
   return 'deleted';
 }
 
@@ -430,13 +436,12 @@ async function mayHoldLink(rootPath: string): Promise<boolean> {
 /**
  * Delete this project's removed worktrees now, without waiting for init
  * scripts, and resolve when done. For a project delete, which removes the whole
- * `.kangentic/` folder next and must not leave that to a synchronous delete
- * that may follow links.
+ * `.kangentic/` folder next.
  *
  * Resolves true when a copy that may still hold a link is left on disk: its
  * delete failed, and a link sits under it or it could not be read far enough to
- * tell. The caller must then keep that synchronous delete out of `.kangentic/`.
- * A copy left with no link in it resolves false: nothing leads out of it.
+ * tell. The caller then leaves `.kangentic/` in place. A copy left with no link
+ * in it resolves false: nothing leads out of it.
  */
 export async function deleteRemovedWorktreesNow(projectPath: string): Promise<boolean> {
   await stopRemovedWorktreeDeletion(projectPath);
@@ -447,8 +452,8 @@ export async function deleteRemovedWorktreesNow(projectPath: string): Promise<bo
       assertRemovedWorktreeEntry(projectPath, entryPath);
       await deleteTreeWithoutFollowingLinks(entryPath, { beforeBatch: async () => true, onRemoved: () => undefined });
     } catch (error) {
-      // No next project open retries this one: the project is being deleted, and the
-      // delete of `.kangentic/` that follows can walk a link this copy still holds.
+      // No next project open retries this one: the project is being deleted, and a link
+      // this copy still holds keeps the whole `.kangentic/` on disk.
       gitWorktreeReporter.report(error, { tags: { stage: 'removed_delete' } });
       console.warn(`[REMOVED-WORKTREES] Could not delete ${name} (code=${errorCode(error) ?? 'unknown'}): ${(error as Error).message}`);
     }

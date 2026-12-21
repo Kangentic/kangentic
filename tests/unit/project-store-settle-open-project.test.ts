@@ -125,10 +125,10 @@ describe('deleteProject', () => {
     currentOnMain.mockResolvedValue(gone);
     useProjectStore.setState({ projects: [gone, recent], currentProject: gone, loadCurrent: realLoadCurrent });
     const listed = () => useProjectStore.getState().projects.map((project) => project.id);
-    const listedWhenRowWent: string[][] = [];
 
-    const deleting = useProjectStore.getState().deleteProject('gone', () => listedWhenRowWent.push(listed()));
-    await vi.waitFor(() => expect(listedWhenRowWent).toEqual([['recent']]));
+    const deleting = useProjectStore.getState().deleteProject('gone');
+    await vi.waitFor(() => expect(openProject).toHaveBeenCalledTimes(1));
+    expect(listed()).toEqual(['recent']);
     expect(deleteOnMain.mock.invocationCallOrder[0]).toBeLessThan(openProject.mock.invocationCallOrder[0]);
     await useProjectStore.getState().loadProjects();
     await useProjectStore.getState().loadCurrent();
@@ -138,6 +138,18 @@ describe('deleteProject', () => {
     const folderLeft = { path: '/mock/gone/.kangentic', reported: true };
     answer({ folderLeft });
     await expect(deleting).resolves.toEqual(folderLeft);
+  });
+
+  it('stops hiding the project once the delete is done, so a later list read that holds it shows it', async () => {
+    listOnMain.mockResolvedValue([gone, recent]);
+    useProjectStore.setState({ projects: [gone, recent], currentProject: recent });
+
+    await useProjectStore.getState().deleteProject('gone');
+    expect(useProjectStore.getState().projects.map((project) => project.id)).toEqual(['recent']);
+
+    // The id is the same one again (a host's project comes back with the host): the list is main's word.
+    await useProjectStore.getState().loadProjects();
+    expect(useProjectStore.getState().projects.map((project) => project.id)).toEqual(['gone', 'recent']);
   });
 
   it('puts the project back in the list when main could not delete it', async () => {

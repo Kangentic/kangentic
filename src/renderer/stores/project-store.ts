@@ -68,9 +68,8 @@ interface ProjectStore {
    * Take a project out of the list at once, open the next one if it was open, and have main delete it.
    * Resolves when main is done, up to 30 seconds later while another program holds its folder, with the
    * folder that stayed on disk or null. Rejects when the delete failed, with the project back in the list.
-   * `onRowRemoved` runs as soon as the list and the open project have settled.
    */
-  deleteProject: (id: string, onRowRemoved?: () => void) => Promise<ProjectFolderLeft | null>;
+  deleteProject: (id: string) => Promise<ProjectFolderLeft | null>;
   openProject: (id: string) => Promise<OpenProjectOutcome>;
   /**
    * Opens an already-registered path via `openProject`, or registers a new one.
@@ -197,7 +196,7 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
     return project;
   },
 
-  deleteProject: async (id, onRowRemoved) => {
+  deleteProject: async (id) => {
     killTransientSessionForProject(id);
     projectModuleState.deletingProjectIds.add(id);
     let folderLeft: ProjectFolderLeft | null;
@@ -210,7 +209,6 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
       // empty frame that paints the app-wide theme.
       set((state) => ({ projects: state.projects.filter((project) => project.id !== id) }));
       await get().settleOpenProject();
-      onRowRemoved?.();
       ({ folderLeft } = await deletion);
     } catch (error) {
       projectModuleState.deletingProjectIds.delete(id);

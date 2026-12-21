@@ -19,7 +19,7 @@ export async function removeFolderWithinBudget(folder: string, signal?: AbortSig
       // Never `fs.rm`: this walker enters no link, not even one made during the wait.
       removePass: async () => {
         await deleteTreeWithoutFollowingLinks(folder, {
-          beforeBatch: async () => !isShuttingDown(),
+          beforeBatch: async () => !signal?.aborted && !isShuttingDown(),
           onRemoved: () => undefined,
         });
       },

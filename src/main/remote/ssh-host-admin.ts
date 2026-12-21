@@ -36,6 +36,7 @@ import { childProcessEnv } from '../shared/child-env';
 import { sshArgsFor } from './remote-host-service';
 import { assertSafeDestination } from './ssh-client';
 import { readSshConfigHosts } from './ssh-config-hosts';
+import type { RemoveProjectFolder } from '../ipc/helpers/project-folder-removal';
 import type { RemoteHosting } from './remote-hosting';
 import { remoteHostReporter } from './remote-report';
 import {
@@ -130,7 +131,7 @@ export interface SshHostAdminDeps {
   };
   setup: SshSetupDeps;
   /** Take a project out of Kangentic completely: its sessions, its database, its row. Only Clear data does this to a host's projects. Resolves with the last step, removing its `.kangentic`, which can wait for another program. */
-  removeProject(project: Project): Promise<() => Promise<ProjectFolderLeft | null>>;
+  removeProject(project: Project): Promise<RemoveProjectFolder>;
   /** Stop a project's live agents and record them as suspended, so they start again with the host. Deletes nothing. */
   suspendProjectSessions(project: Project): Promise<void>;
   /** Take a project the removal just hid out of the running app: its background work, its windows, and the current project. */
@@ -496,7 +497,7 @@ export class SshHostAdmin {
    */
   async clearHostData(hostId: string): Promise<SshClearHostDataResult> {
     const host = this.requireHost(hostId);
-    const folderRemovals: Array<() => Promise<ProjectFolderLeft | null>> = [];
+    const folderRemovals: RemoveProjectFolder[] = [];
     const failed: string[] = [];
     let firstFailure: unknown;
     for (const project of this.deps.projects.listOnHost(hostId)) {

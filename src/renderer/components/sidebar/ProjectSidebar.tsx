@@ -153,22 +153,13 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
 
   const handleConfirmDelete = async (_dontAskAgain: boolean) => {
     if (!projectToDelete) return;
-    const wasActive = currentProject?.id === projectToDelete.id;
     const { id, name } = projectToDelete;
     // Closed first: main can take 30 seconds while another program holds the project's folder.
     setProjectToDelete(null);
 
-    // Auto-select the first remaining project if the deleted one was active
-    const openFirstRemaining = () => {
-      if (!wasActive) return;
-      const remaining = useProjectStore.getState().projects;
-      if (remaining.length > 0) {
-        openProject(remaining[0].id);
-      }
-    };
-
     try {
-      const folderLeft = await deleteProject(id, openFirstRemaining);
+      // The store opens the next project itself when this one was open.
+      const folderLeft = await deleteProject(id);
       if (folderLeft) {
         toastProjectFolderLeft(folderLeft);
         return;

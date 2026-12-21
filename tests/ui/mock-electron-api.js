@@ -7731,10 +7731,13 @@
           fire();
         },
         // Clear data: Kangentic's own data for the host's projects is deleted, the host stays.
+        // window.__mockClearHostDataFoldersLeft = [{ path, reported }]: project folders main could not remove, answered once.
         clearHostData: async function (hostId) {
           projects = projects.filter(function (project) { return !(project.remote && project.remote.hostId === hostId); });
           fire();
-          return { foldersLeft: [] };
+          var foldersLeft = (typeof window !== 'undefined' && window.__mockClearHostDataFoldersLeft) || [];
+          if (typeof window !== 'undefined') window.__mockClearHostDataFoldersLeft = null;
+          return { foldersLeft: foldersLeft };
         },
         // window.__mockSshUpdateError: a string that makes updateHost() reject with it (a refused address, a failed sign-in).
         updateHost: async function (hostId, input) {

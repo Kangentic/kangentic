@@ -155,6 +155,7 @@ vi.mock('../../src/main/agent/agent-registry', () => ({
 // ---------------------------------------------------------------------------
 
 import { relocateProject } from '../../src/main/ipc/handlers/project-relocate';
+import { trackProjectDeletion } from '../../src/main/ipc/helpers/project-folder-removal';
 import { replacePathPrefix } from '../../src/main/shared/paths';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Project, Session } from '../../src/shared/types';
@@ -352,6 +353,32 @@ describe('relocateProject', () => {
     const result = await relocateProject(asIpcContext(context), 'project-1', OLD_PATH);
     expect(result.project.path).toBe(OLD_PATH);
     expect(context.projectRepo.updatePath).not.toHaveBeenCalled();
+  });
+
+  it('aborts a delete of the destination folder and changes nothing until that delete ended', async () => {
+    const context = makeContext();
+    const gate = createDeferred();
+    let signalAborted = false;
+    const deletion = trackProjectDeletion(NEW_PATH, async (signal) => {
+      await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
+      signalAborted = true;
+      await gate.promise;
+    });
+
+    const relocation = relocateProject(asIpcContext(context), 'project-1', NEW_PATH);
+    for (let turn = 0; turn < 10; turn += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+
+    expect(signalAborted).toBe(true);
+    expect(context.projectRepo.list).not.toHaveBeenCalled();
+    expect(context.projectRepo.updatePath).not.toHaveBeenCalled();
+
+    gate.resolve();
+    await deletion;
+    const result = await relocation;
+    expect(result.project.path).toBe(NEW_PATH);
+    expect(context.projectRepo.updatePath).toHaveBeenCalledWith('project-1', NEW_PATH);
   });
 
   it('updates the path and rewrites only rows under the old prefix', async () => {
