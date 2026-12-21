@@ -48,6 +48,8 @@ The bound matters beyond the wait: it is what makes the [reap](process-reaping.m
 
 The move-failure stale cleanup in `handleTaskMove` runs at `moderate`, not the default `thorough`. Creation just failed on that same path, so a second full-budget grind re-proves what is already known while the user waits on a failure toast and the git queue stays held: measured in a preview, the two thorough passes put the toast about 62s out against about 34s with this profile.
 
+The stale cleanup removes only what the failed attempt left. A worktree folder the task already had stays (on an SSH host the host says whose it is, and a folder that is not the task's is never touched), and so does any branch the row already names. With no branch on the row, the generated-name branch goes only when every commit on it is on another branch, a tag or a remote (`WorktreeManager.removeBranchIfNothingLost`). A refusal because the host's folder is not the task's skips the cleanup.
+
 ### Creation holds the queue for its git phase only
 
 A worktree creation (`ensureTaskWorktree`, the one entry point every spawn path uses) runs in two phases. The git phase (fetch, the stale-directory clear, `worktree add`, sparse-checkout, the config writes) is one `create-worktree:<id8>` job on the queue. The setup phase (copy files, the `node_modules` link, the Post-Worktree Script) runs after that job ends, still before the agent spawns. The script used to run inside the job, so one `pnpm install` held every other git operation in the project: another task's creation, a Done move's removal, auto-fetch. In one project's logs a second task waited 11 s for the first task's 9.8 s install, and a 21.6 s install held the queue alone. N tasks starting together ran N scripts back to back.

@@ -2,7 +2,7 @@
  * A task's git worktree on an SSH host (#913). The repository of a remote project is on the host, so the
  * worktree is made there, with the host's own git, by one short `sh` script the helper runs. Nothing about
  * it touches this computer's git: this computer holds an empty stand-in folder for the worktree at the same
- * path under the project's shell folder (`<shell>/.kangentic/worktrees/<n>`), which is what the task row
+ * path under the project's shell folder (`<shell>/.kangentic/worktrees/<n>`, or `<n>-<id8>`), which is what the task row
  * records. `isUnderLocalRoot` and `localPathToHost` then map it to the host's folder, so every place that
  * turns a task's folder into the agent's working directory works as it does for a local task, and a check
  * that the folder exists finds it.
