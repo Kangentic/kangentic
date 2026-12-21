@@ -13,6 +13,7 @@ import { getProjectDb } from '../../db/database';
 import { trackEvent } from '../../analytics/analytics';
 import { trackMilestone } from '../../analytics/usage';
 import { DEFAULT_AGENT } from '../../../shared/types';
+import { settleProjectDeletion } from './project-folder-removal';
 import type { Project, ProjectCreateInput, AppConfig, ProjectOpenByPathOverrides } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
 import type { ProjectRepository } from '../../db/repositories/project-repository';
@@ -195,6 +196,9 @@ export async function registerLocalProject(
 ): Promise<Project> {
   const normalized = path.resolve(projectPath);
 
+  // The rest of a delete still running here would take the new project's files with it.
+  await settleProjectDeletion(normalized);
+
   // A hidden project's stand-in folder is no folder to add: a local row at its path would run every start as the
   // hidden remote project, which `remoteOfProjectPath` finds first, and be refused.
   if (findProjectAtPath(context.projectRepo.listHidden(), normalized)) {
@@ -278,6 +282,7 @@ export async function createProjectFromInput(context: IpcContext, requested: Pro
     const { hostId } = requested.remote;
     await chooseFirstDesignAgent(context, async (cliName) => (await hosting.probeAgent(hostId, cliName)).status === 'found');
   } else {
+    await settleProjectDeletion(requested.path);
     await chooseFirstDesignAgent(context);
   }
   // Explicit input wins; the inherited defaults only fill what it left unset.

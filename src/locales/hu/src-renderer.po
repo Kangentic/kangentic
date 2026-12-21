@@ -289,6 +289,11 @@ msgstr "{failedCount, plural, one {{taskCount, plural, one {# feladat} other {# 
 msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plural, other {# tasks}}.} other {Couldn't stop # processes from {taskCount, plural, other {# tasks}}.}}"
 msgstr "{failedCount, plural, one {{taskCount, plural, one {# feladat} other {# feladat}}: # folyamatot nem sikerült leállítani.} other {{taskCount, plural, one {# feladat} other {# feladat}}: # folyamatot nem sikerült leállítani.}}"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{folderPath} is still on disk."
+msgstr "{folderPath} még a lemezen van."
+
 #: src/renderer/utils/format-session.ts
 #, fuzzy
 msgid "{hours}h"
@@ -834,6 +839,11 @@ msgstr "Nem sikerült befejezni a feladatot"
 #, fuzzy
 msgid "Couldn't create the workflow"
 msgstr "Nem sikerült létrehozni a munkafolyamatot"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete project folder"
+msgstr "Nem sikerült törölni a projektmappát"
 
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts

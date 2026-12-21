@@ -21,6 +21,7 @@ import { replacePathPrefix } from '../../shared/paths';
 import { discardProjectSpares } from '../helpers/spare-worktrees';
 import { endDesignAgentsOfProject } from '../../artifacts/design-agent';
 import { handlerStepReporter } from '../helpers/handler-step-report';
+import { settleProjectDeletion } from '../helpers/project-folder-removal';
 import type { ProjectRelocateOptions, ProjectRelocateResult, ProjectRelocateWarning } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
@@ -97,6 +98,8 @@ export async function relocateProject(
   const storedOldPath = project.path;
   const oldPath = path.resolve(storedOldPath);
   if (isSamePath(oldPath, resolved)) return { project, warnings };
+  // A delete of the project that was there would go on removing files under this one.
+  await settleProjectDeletion(resolved);
 
   // Mode-aware validation of the source and destination.
   if (mode === 'move') {

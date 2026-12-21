@@ -2,7 +2,7 @@ import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore, sharedModuleState } from './hmr-store-pin';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import type { PausedTasksByProject, Project, ProjectCreateInput, ProjectGroup, ProjectGroupCreateInput, ProjectRelocateOptions, ProjectRelocateResult, ProjectOpenByPathOverrides, ProjectPathProbe, ProjectEnsureGitResult } from '../../shared/types';
+import type { PausedTasksByProject, Project, ProjectCreateInput, ProjectFolderLeft, ProjectGroup, ProjectGroupCreateInput, ProjectRelocateOptions, ProjectRelocateResult, ProjectOpenByPathOverrides, ProjectPathProbe, ProjectEnsureGitResult } from '../../shared/types';
 import { PROJECT_PATH_MISSING_PREFIX, PROJECT_NOT_FOUND_PREFIX } from '../../shared/ipc-channels';
 import { describeIpcError, ipcFailureToastFields } from '../lib/ipc-error';
 import { reportRendererFailure } from '../utils/renderer-failure';
@@ -45,7 +45,12 @@ const projectModuleState = sharedModuleState(
   // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
   import.meta.hot?.data,
   'projectModuleState',
-  () => ({ projectsReady: false, currentReady: false }),
+  () => ({
+    projectsReady: false,
+    currentReady: false,
+    /** Projects main is still deleting. Their rows are already gone here, and no read of main's list brings one back. */
+    deletingProjectIds: new Set<string>(),
+  }),
 );
 
 interface ProjectStore {
@@ -59,7 +64,13 @@ interface ProjectStore {
 
   loadProjects: () => Promise<void>;
   createProject: (input: ProjectCreateInput) => Promise<Project>;
-  deleteProject: (id: string) => Promise<void>;
+  /**
+   * Take a project out of the list at once, open the next one if it was open, and have main delete it.
+   * Resolves when main is done, up to 30 seconds later while another program holds its folder, with the
+   * folder that stayed on disk or null. Rejects when the delete failed, with the project back in the list.
+   * `onRowRemoved` runs as soon as the list and the open project have settled.
+   */
+  deleteProject: (id: string, onRowRemoved?: () => void) => Promise<ProjectFolderLeft | null>;
   openProject: (id: string) => Promise<OpenProjectOutcome>;
   /**
    * Opens an already-registered path via `openProject`, or registers a new one.
@@ -176,6 +187,7 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
       reportRendererFailure('projects', 'list', error);
     }
     projectModuleState.projectsReady = true;
+    projects = projects.filter((project) => !projectModuleState.deletingProjectIds.has(project.id));
     set({ projects, loading: false, hydrated: projectModuleState.projectsReady && projectModuleState.currentReady });
   },
 
@@ -185,13 +197,27 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
     return project;
   },
 
-  deleteProject: async (id) => {
+  deleteProject: async (id, onRowRemoved) => {
     killTransientSessionForProject(id);
-    await window.electronAPI.projects.delete(id);
-    // The open project stays current until `settleOpenProject` has opened the next one, so there is no
-    // empty frame that paints the app-wide theme.
-    set((state) => ({ projects: state.projects.filter((project) => project.id !== id) }));
-    await get().settleOpenProject();
+    projectModuleState.deletingProjectIds.add(id);
+    let folderLeft: ProjectFolderLeft | null;
+    try {
+      // Main starts first: its delete lets go of the open board before the next project opens on it.
+      const deletion = window.electronAPI.projects.delete(id);
+      // report-ok: awaited below. This only keeps a rejection that lands before then from going unhandled.
+      deletion.catch(() => undefined);
+      // The open project stays current until `settleOpenProject` has opened the next one, so there is no
+      // empty frame that paints the app-wide theme.
+      set((state) => ({ projects: state.projects.filter((project) => project.id !== id) }));
+      await get().settleOpenProject();
+      onRowRemoved?.();
+      ({ folderLeft } = await deletion);
+    } catch (error) {
+      projectModuleState.deletingProjectIds.delete(id);
+      await get().loadProjects();
+      throw error;
+    }
+    projectModuleState.deletingProjectIds.delete(id);
     // Drop the deleted project's remembered active task. Stale entries are
     // harmless (they'd never match a real session) but accumulate over time.
     const existing = useConfigStore.getState().config.lastActiveTaskByProject ?? {};
@@ -219,6 +245,7 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
     // sharing the same id (extremely unlikely, but possible after a manual
     // re-add) starts cold.
     dropProjectCache(id);
+    return folderLeft;
   },
 
   openProject: async (id) => {
@@ -469,6 +496,7 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
       reportRendererFailure('projects', 'current', error);
     }
     projectModuleState.currentReady = true;
+    if (project && projectModuleState.deletingProjectIds.has(project.id)) project = null;
     set({ currentProject: project, hydrated: projectModuleState.projectsReady && projectModuleState.currentReady });
   },
 

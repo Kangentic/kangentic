@@ -471,8 +471,9 @@ describe('relocateProject', () => {
     const relocatePromise = relocateProject(asIpcContext(context), 'project-1', NEW_PATH);
 
     // The kill/awaitExit loop over every transient session is fully
-    // synchronous (no await inside it), so both entries are already on the
-    // timeline before the code ever reaches `await Promise.all(transientExits)`.
+    // synchronous (no await inside it), so once it has started, both entries
+    // are on the timeline before the code reaches `await Promise.all(transientExits)`.
+    await vi.waitFor(() => expect(timeline).not.toHaveLength(0));
     expect(timeline).toEqual([
       'kill:pty-transient-a', 'awaitExit:pty-transient-a',
       'kill:pty-transient-b', 'awaitExit:pty-transient-b',

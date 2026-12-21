@@ -32,7 +32,7 @@ sources:
 |---------|---------|---------|
 | `project:list` | invoke | Fetch all projects (ordered by position) |
 | `project:create` | invoke | Create new project (inserted at position 0) |
-| `project:delete` | invoke | Delete project, close its task windows, reap its tasks' leftover processes, and clean up resources |
+| `project:delete` | invoke | Delete project, close its task windows, reap its tasks' leftover processes, and clean up resources. Answers `{ folderLeft }`: its `.kangentic` folder when that stayed on disk after 30 seconds of retries, else null |
 | `project:open` | invoke | Open project (init DB, recover sessions) |
 | `project:getCurrent` | invoke | Get currently loaded project |
 | `project:openByPath` | invoke | Open project by filesystem path |

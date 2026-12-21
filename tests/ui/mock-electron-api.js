@@ -1674,7 +1674,16 @@
         projectConfigs[project.path] = getLastProjectDefaults(project.path);
         return Object.assign({}, project);
       },
+      // window.__mockProjectDeleteThrow = 'message': the delete fails and the project stays.
+      // window.__mockProjectFolderLeft = { path, reported }: main could not remove the project's folder.
+      // window.__mockProjectDeleteDeferred = true: the project goes at once and the answer waits for
+      // window.__mockProjectDeleteResolve(), as it does while another program holds the folder.
       delete: async function (id) {
+        if (typeof window !== 'undefined' && window.__mockProjectDeleteThrow) {
+          var deleteError = window.__mockProjectDeleteThrow;
+          window.__mockProjectDeleteThrow = null;
+          throw new Error(deleteError);
+        }
         var deletedProject = projects.find(function (p) { return p.id === id; });
         projects = projects.filter(function (p) {
           return p.id !== id;
@@ -1696,6 +1705,14 @@
           sessions = [];
           attachments = [];
         }
+        if (typeof window === 'undefined') return { folderLeft: null };
+        if (window.__mockProjectDeleteDeferred) {
+          window.__mockProjectDeleteDeferred = false;
+          await new Promise(function (resolve) { window.__mockProjectDeleteResolve = resolve; });
+        }
+        var folderLeft = window.__mockProjectFolderLeft || null;
+        window.__mockProjectFolderLeft = null;
+        return { folderLeft: folderLeft };
       },
       // Call log for test assertions (mirrors clipboard.__writeTextCalls). Reset
       // with window.electronAPI.projects.__openCalls.length = 0.
@@ -7717,6 +7734,7 @@
         clearHostData: async function (hostId) {
           projects = projects.filter(function (project) { return !(project.remote && project.remote.hostId === hostId); });
           fire();
+          return { foldersLeft: [] };
         },
         // window.__mockSshUpdateError: a string that makes updateHost() reject with it (a refused address, a failed sign-in).
         updateHost: async function (hostId, input) {

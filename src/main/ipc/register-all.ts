@@ -45,7 +45,6 @@ import { TerminalSubmit } from '../pty/terminal-submit';
 import { recordKangenticTyped, recordKangenticTypedFailed } from '../automations/turn-end/typed-message-ledger';
 import {
   registerProjectHandlers,
-  cleanupProject as cleanupProjectImpl,
   deleteProjectFromIndex as deleteProjectFromIndexImpl,
   pruneStaleWorktreeProjects as pruneStaleWorktreeProjectsImpl,
   openProjectByPath as openProjectByPathImpl,
@@ -774,10 +773,6 @@ export function getConfigManager(): ConfigManager {
 
 export function getCurrentProjectId(): string | null {
   return requireContext().currentProjectId;
-}
-
-export async function cleanupProject(projectId: string, projectPath: string): Promise<void> {
-  return cleanupProjectImpl(requireContext(), projectId, projectPath);
 }
 
 export function deleteProjectFromIndex(id: string): void {

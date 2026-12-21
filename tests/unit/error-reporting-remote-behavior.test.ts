@@ -22,7 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type { PathLike, RmOptions } from 'node:fs';
+import type { PathLike } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { remoteExportPath, serializeCliTarget, type SshCliPlace } from '../../src/main/agent/shared/cli-target';
 import { prepareWslHookTransport, wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
@@ -41,10 +41,13 @@ vi.mock('../../src/main/analytics/error-reporting', async (importOriginal) => ({
   reportHandledError,
 }));
 
+const removeFolderWithinBudget = vi.hoisted(() => vi.fn<(folder: string) => Promise<void>>(async () => undefined));
+// The wait for a held folder, 30 seconds of it, is project-delete-removed-worktrees.test.ts's.
+vi.mock('../../src/main/git/remove-folder-within-budget', () => ({ removeFolderWithinBudget }));
+
 /** Failures a test injects into this computer's disk. Null leaves the real call alone. */
 const fileFaults = vi.hoisted(() => ({
   renameSync: null as null | (() => Error),
-  rm: null as null | (() => Error),
   access: null as null | (() => Error),
 }));
 vi.mock('node:fs', async (importOriginal) => {
@@ -58,17 +61,12 @@ vi.mock('node:fs', async (importOriginal) => {
 });
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  const rm = async (target: PathLike, options?: RmOptions): Promise<void> => {
-    const fault = fileFaults.rm?.();
-    if (fault) throw fault;
-    await actual.rm(target, options);
-  };
   const access = async (target: PathLike, mode?: number): Promise<void> => {
     const fault = fileFaults.access?.();
     if (fault) throw fault;
     await actual.access(target, mode);
   };
-  return { ...actual, default: { ...actual, rm, access }, rm, access };
+  return { ...actual, default: { ...actual, access }, access };
 });
 
 // `createRemoteHosting` reads these two tables and builds its own `ssh` runner.
@@ -107,7 +105,6 @@ beforeEach(() => {
   vi.resetModules();
   reportHandledError.mockReset();
   fileFaults.renameSync = null;
-  fileFaults.rm = null;
   fileFaults.access = null;
   sshControl.run = null;
   scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-remote-report-'));
@@ -680,7 +677,7 @@ async function makeAdmin(options: AdminRigOptions = {}) {
     } as unknown as SshHostAdminDeps['hosting'],
     projects: { listOnHost: () => [] },
     setup,
-    removeProject: async () => undefined,
+    removeProject: async () => async () => null,
     suspendProjectSessions: async () => undefined,
     remoteProjectsRoot: shellRoot,
     newShellFolder: () => path.join(shellRoot, 'shell-new'),
@@ -753,7 +750,7 @@ describe('clearing a host\'s data and deleting a remote project', () => {
   it('reports a copy of the host\'s transcripts that stays, under stage home_mirror_remove, and still answers', async () => {
     const { admin } = await makeAdmin({ removeHomeMirror: async () => { throw diskFailure('EBUSY', 'rmdir'); } });
 
-    await expect(admin.clearHostData(HOST_ID)).resolves.toBeUndefined();
+    await expect(admin.clearHostData(HOST_ID)).resolves.toEqual({ foldersLeft: [] });
 
     expect(onlyReportTags()).toMatchObject({ source: 'remote_host', stage: 'home_mirror_remove', errno: 'EBUSY', syscall: 'rmdir' });
     expect(reportHandledError.mock.calls[0][3]).toEqual(['handled-env', 'Error', 'EBUSY']);
@@ -764,9 +761,10 @@ describe('clearing a host\'s data and deleting a remote project', () => {
     const { admin, shellRoot } = await makeAdmin();
     const shell = path.join(shellRoot, 'shell-a');
     fs.mkdirSync(shell, { recursive: true });
-    fileFaults.rm = () => diskFailure('EPERM', 'rm');
+    removeFolderWithinBudget.mockRejectedValueOnce(diskFailure('EPERM', 'rmdir'));
+    reportHandledError.mockReturnValueOnce(true);
 
-    await expect(admin.removeShellFolder(shell)).resolves.toBeUndefined();
+    await expect(admin.removeShellFolder(shell)).resolves.toEqual({ path: shell, reported: true });
 
     expect(onlyReportTags()).toMatchObject({ source: 'remote_host', stage: 'shell_folder_remove', errno: 'EPERM' });
     expectNoUserText();

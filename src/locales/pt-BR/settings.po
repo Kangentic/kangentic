@@ -1723,6 +1723,11 @@ msgstr "Tamanho da fonte"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
+msgstr "Para a pasta de um projeto excluído que não pôde ser removida, uma faixa de quanto tempo o app tentou, se um processo continuou em execução nela e se o que a mantinha em uso era do próprio app (nunca qual programa)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "Para uma automação que falhou, o seu gatilho e, para uma mensagem colada, códigos fixos do que a colagem observou e uma faixa de tamanho da saída seguinte (nunca a saída)"
 

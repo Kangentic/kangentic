@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { IPC } from '../../../shared/ipc-channels';
-import type { SshClientStatus, SshConfigHost, SshDirectoryListing, SshHostAddInput, SshHostKeyProbe, SshHostProgram, SshHostStatus, SshHostUpdateInput, SshRemoteFolderProbe } from '../../../shared/types';
+import type { SshClearHostDataResult, SshClientStatus, SshConfigHost, SshDirectoryListing, SshHostAddInput, SshHostKeyProbe, SshHostProgram, SshHostStatus, SshHostUpdateInput, SshRemoteFolderProbe } from '../../../shared/types';
 import { PATHS } from '../../config/paths';
 import { SshHostAdmin } from '../../remote/ssh-host-admin';
 import { defaultSshSetupDeps } from '../../remote/ssh-setup';
@@ -43,8 +43,9 @@ export function createSshHostAdmin(context: IpcContext): SshHostAdmin | null {
     projects: { listOnHost: (hostId) => context.projectRepo.listOnHost(hostId) },
     setup: defaultSshSetupDeps(PATHS.configDir),
     removeProject: async (project) => {
-      await cleanupProject(context, project.id, project.path);
+      const removeFolder = await cleanupProject(context, project.id, project.path);
       context.projectRepo.delete(project.id);
+      return removeFolder;
     },
     suspendProjectSessions: (project) => suspendProjectForHiding(context, project, () => boardTasksOf(project.id)),
     hideProject: (project) => takeHiddenProjectOutOfApp(context, project),
@@ -83,7 +84,7 @@ export function registerSshHostHandlers(context: IpcContext): SshHostAdmin | nul
   ipcMain.handle(IPC.SSH_LIST_CONFIG_HOSTS, (): Promise<SshConfigHost[]> => admin.listConfigHosts());
   ipcMain.handle(IPC.SSH_ADD_HOST, (_event, input: SshHostAddInput): Promise<SshHostStatus> => admin.addHost(input));
   ipcMain.handle(IPC.SSH_REMOVE_HOST, (_event, hostId: string): Promise<void> => admin.removeHost(hostId));
-  ipcMain.handle(IPC.SSH_CLEAR_HOST_DATA, (_event, hostId: string): Promise<void> => admin.clearHostData(hostId));
+  ipcMain.handle(IPC.SSH_CLEAR_HOST_DATA, (_event, hostId: string): Promise<SshClearHostDataResult> => admin.clearHostData(hostId));
   ipcMain.handle(IPC.SSH_UPDATE_HOST, (_event, hostId: string, input: SshHostUpdateInput): Promise<SshHostStatus> => admin.updateHost(hostId, input));
   ipcMain.handle(IPC.SSH_RECONNECT_HOST, (_event, hostId: string): Promise<SshHostStatus> => admin.reconnectHost(hostId));
   ipcMain.handle(IPC.SSH_HOST_PROGRAM, (_event, hostId: string): Promise<SshHostProgram> => admin.hostProgram(hostId));

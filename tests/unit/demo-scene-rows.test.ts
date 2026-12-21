@@ -520,7 +520,7 @@ interface SshBridge {
   trustNewKey: (hostId: string, fingerprint: string) => Promise<HostStatus>;
   addHost: (input: { name: string; destination: string; signIn: { method: string } }) => Promise<HostStatus>;
   removeHost: (hostId: string) => Promise<void>;
-  clearHostData: (hostId: string) => Promise<void>;
+  clearHostData: (hostId: string) => Promise<{ foldersLeft: unknown[] }>;
   hostProgram: (hostId: string) => Promise<{ version: string; appVersion: string; installedVersions: string[]; liveSessions: number }>;
 }
 

@@ -1723,6 +1723,11 @@ msgstr "Yazı tipi boyutu"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
+msgstr "Silinen bir projenin kaldırılamayan klasörü için uygulamanın ne kadar süre denediğinin aralığı, orada çalışan bir işlem kalıp kalmadığı ve klasörü tutanın uygulamanın kendisine ait olup olmadığı (hangi program olduğu asla)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "Başarısız bir otomasyon için tetikleyicisi ve yapıştırılan bir mesaj için yapıştırma işleminin gördüklerine dair sabit kodlar ile sonrasındaki çıktının boyut aralığı (çıktının kendisi asla)"
 

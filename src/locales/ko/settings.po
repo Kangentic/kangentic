@@ -1723,6 +1723,11 @@ msgstr "글꼴 크기"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
+msgstr "삭제한 프로젝트의 폴더를 제거하지 못한 경우 앱이 시도한 시간의 범위, 그 폴더에 실행 중인 프로세스가 남아 있었는지 여부와 폴더를 점유한 것이 앱 자체의 것인지 여부(어떤 프로그램인지는 포함하지 않음)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "실패한 자동화의 트리거, 그리고 붙여 넣은 메시지의 경우 붙여 넣기에서 관찰된 내용을 나타내는 고정 코드와 이후 출력의 크기 범위(출력 내용은 포함하지 않음)"
 

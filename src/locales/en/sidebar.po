@@ -80,6 +80,10 @@ msgstr "Connected"
 msgid "Connecting…"
 msgstr "Connecting…"
 
+#: src/renderer/components/sidebar/ProjectSidebar.tsx
+msgid "Couldn't delete project"
+msgstr "Couldn't delete project"
+
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #: src/renderer/components/sidebar/ProjectSidebar.tsx

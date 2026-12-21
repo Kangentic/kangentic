@@ -7,6 +7,7 @@ import type { SshConfigHost, SshHostConnectionState, SshHostKeyProbe, SshHostPro
 import { formatDateTime, formatShortDateTime } from '../../../lib/datetime';
 import { describeHostLinkDetail } from '../../../i18n/host-status-copy';
 import { describeIpcError } from '../../../lib/ipc-error';
+import { toastProjectFolderLeft } from '../../../utils/project-folder-toast';
 import { useProjectStore } from '../../../stores/project-store';
 import { useSshStore } from '../../../stores/ssh-store';
 import { INPUT_CLASS, ReportedError } from '../shared';
@@ -1010,7 +1011,9 @@ export function SshTab() {
           onConfirm={() => {
             const target = clearTarget;
             setClearTarget(null);
-            void runRowAction(target.host.id, () => clearHostData(target.host.id));
+            void runRowAction(target.host.id, async () => {
+              (await clearHostData(target.host.id)).forEach(toastProjectFolderLeft);
+            });
           }}
           onCancel={() => setClearTarget(null)}
         />

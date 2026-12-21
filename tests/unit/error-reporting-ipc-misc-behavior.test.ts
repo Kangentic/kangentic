@@ -885,7 +885,7 @@ describe('project delete and open steps', () => {
     isGit: boolean;
     prepareWorktreeForRemoval: () => Promise<void>;
     removedPaths: string[];
-    removeShellFolder: () => Promise<void>;
+    removeShellFolder: () => Promise<null>;
     repairToolBreakdown: () => Promise<unknown>;
   }
 
@@ -894,7 +894,7 @@ describe('project delete and open steps', () => {
       isGit: false,
       prepareWorktreeForRemoval: async () => undefined,
       removedPaths: [],
-      removeShellFolder: async () => undefined,
+      removeShellFolder: async () => null,
       repairToolBreakdown: async () => ({ completed: true, scanned: 0, repaired: 0, unreadable: 0 }),
     };
   }
@@ -914,8 +914,10 @@ describe('project delete and open steps', () => {
           existsSync: vi.fn((target: string) => existingPaths.has(target)),
           unlinkSync: vi.fn(() => { throw missingFile(); }),
           readdirSync: vi.fn(() => { throw missingFile(); }),
-          rmSync: vi.fn((target: string) => { harness.removedPaths.push(target); }),
         },
+      }),
+      '../../src/main/git/remove-folder-within-budget': () => ({
+        removeFolderWithinBudget: vi.fn(async (target: string) => { harness.removedPaths.push(target); }),
       }),
       '../../src/main/git/removed-worktrees': async () => ({
         ...(await vi.importActual<typeof import('../../src/main/git/removed-worktrees')>('../../src/main/git/removed-worktrees')),
@@ -945,6 +947,7 @@ describe('project delete and open steps', () => {
           removeWorktree = async () => true;
         },
         prepareWorktreeForRemoval: vi.fn(() => harness.prepareWorktreeForRemoval()),
+        holderTreeOf: vi.fn(() => 'none'),
       }),
       '../../src/main/git/git-checks': () => ({
         isGitRepo: vi.fn(() => harness.isGit),
@@ -1043,7 +1046,8 @@ describe('project delete and open steps', () => {
     harness.prepareWorktreeForRemoval = async () => { throw defect(); };
     const { projectsModule, context } = await loadProjects(harness);
 
-    await expect(projectsModule.cleanupProject(context as never, PROJECT_ID, PROJECT_PATH)).resolves.toBeUndefined();
+    const removeFolder = await projectsModule.cleanupProject(context as never, PROJECT_ID, PROJECT_PATH);
+    await expect(removeFolder()).resolves.toBeNull();
 
     expect(harness.removedPaths).toContain(KANGENTIC_DIR);
     expectOnlyStepReport('projects', 'worktree_detach');
@@ -1055,7 +1059,8 @@ describe('project delete and open steps', () => {
     const { projectsModule, context, handlers } = await loadProjects(harness);
     projectsModule.registerProjectHandlers(context as never);
 
-    await expect(handlerOf(handlers, IPC.PROJECT_DELETE)({}, PROJECT_ID)).resolves.toBeUndefined();
+    await expect(handlerOf(handlers, IPC.PROJECT_DELETE)({}, PROJECT_ID)).resolves
+      .toMatchObject({ folderLeft: { path: PROJECT_PATH } });
 
     expect(context.projectRepo.delete).toHaveBeenCalledWith(PROJECT_ID);
     expectOnlyStepReport('projects', 'shell_folder_remove');

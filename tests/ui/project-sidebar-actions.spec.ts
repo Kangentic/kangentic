@@ -109,6 +109,80 @@ test.describe('Project Sidebar Actions', () => {
     await expect(page.locator('.truncate.font-medium:text("TestProject")').first()).toBeVisible();
   });
 
+  test('a delete answers in one toast, which names the folder when it stayed on disk', async () => {
+    const folderPath = '/mock/projects/HeldProject/.kangentic';
+    const toasts = page.getByTestId('toast');
+    const row = (name: string) => page.locator(`.truncate.font-medium:text("${name}")`);
+    const confirmDelete = async (name: string) => {
+      await row(name).first().click({ button: 'right' });
+      await page.locator('.fixed.bg-surface-raised').locator('text=Delete').click();
+      const heading = page.getByRole('heading', { name: 'Delete Project' });
+      await expect(heading).toBeVisible();
+      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(heading).toBeHidden();
+      await expect(row(name)).toHaveCount(0);
+    };
+    const setHook = (hooks: Record<string, unknown>) => page.evaluate((values) => { Object.assign(window, values); }, hooks);
+
+    await test.step('a held folder: the dialog and the row go at once, and the toast comes with the answer', async () => {
+      await createProject(page, 'HeldProject');
+      await setHook({ __mockProjectDeleteDeferred: true, __mockProjectFolderLeft: { path: folderPath, reported: true } });
+      await confirmDelete('HeldProject');
+      expect(await toastCountRightNow(page)).toBe(0);
+
+      await page.evaluate(() => (window as unknown as { __mockProjectDeleteResolve: () => void }).__mockProjectDeleteResolve());
+      await expect(toasts).toHaveCount(1);
+      await expect(toasts.getByTestId('toast-title')).toHaveText("Couldn't delete project folder");
+      await expect(toasts.getByTestId('toast-body')).toHaveText(`${folderPath} is still on disk.`);
+      await expect(toasts.getByTestId('toast-reported')).toBeVisible();
+      // It waits for the user: 30 seconds may have passed since the click.
+      await expect(toasts.getByTestId('toast-countdown')).toHaveCount(0);
+    });
+
+    await test.step('a click on the toast shows the folder', async () => {
+      await toasts.getByTestId('toast-body').click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __mockShowItemInFolderCalls?: string[] }).__mockShowItemInFolderCalls ?? []))
+        .toEqual([folderPath]);
+      await expect(toasts).toHaveCount(0);
+    });
+
+    await test.step('a failed delete says why, and the project is back', async () => {
+      await createProject(page, 'LockedProject');
+      await setHook({ __mockProjectDeleteThrow: 'database is locked' });
+      await row('LockedProject').first().click({ button: 'right' });
+      await page.locator('.fixed.bg-surface-raised').locator('text=Delete').click();
+      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      const failed = toasts.filter({ hasText: "Couldn't delete project" });
+      await expect(failed.getByTestId('toast-body')).toHaveText('Database is locked.');
+      await expect(row('LockedProject').first()).toBeVisible();
+    });
+
+    await test.step('a folder that went: only the usual toast', async () => {
+      await confirmDelete('LockedProject');
+      await expect(toasts.filter({ hasText: 'Project deleted' })).toBeVisible();
+      expect(await toastCountRightNow(page, 'still on disk')).toBe(0);
+    });
+  });
+
+  test('the open project removed by main: the next project opens in its place', async () => {
+    await createProject(page, 'RemovedProject');
+    const row = (name: string) => page.locator('[role="button"]').filter({ has: page.locator(`.truncate.font-medium:text("${name}")`) }).first();
+    await expect(row('RemovedProject')).toHaveAttribute('data-active', 'true');
+
+    // Main drops the row itself, as Clear data for a host does, and only then says the list changed.
+    await page.evaluate(async () => {
+      const projects = window.electronAPI.projects;
+      const removed = (await projects.list()).find((project) => project.name === 'RemovedProject');
+      if (!removed) throw new Error('RemovedProject is not in the list');
+      await projects.delete(removed.id);
+      (window as unknown as { __mockFireProjectListChanged: () => void }).__mockFireProjectListChanged();
+    });
+
+    await expect(row('RemovedProject')).toHaveCount(0);
+    await expect(row('TestProject')).toHaveAttribute('data-active', 'true');
+    await expect(page.locator('[data-swimlane-name="To Do"]')).toBeVisible();
+  });
+
   test('overflow button on the active project row has opacity-100 class (always visible)', async () => {
     const sidebar = page.locator('.bg-surface-raised').first();
     // TestProject is the active project after creation.

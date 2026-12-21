@@ -61,7 +61,7 @@ const configSetSpy = vi.fn();
     },
     projects: {
       list: async () => [],
-      delete: async () => {},
+      delete: async () => ({ folderLeft: null }),
     },
     sessions: {
       list: async () => [],

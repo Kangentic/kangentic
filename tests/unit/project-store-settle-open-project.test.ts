@@ -6,7 +6,7 @@
  * whose project is gone.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Project } from '../../src/shared/types';
+import type { Project, ProjectDeleteResult } from '../../src/shared/types';
 
 vi.mock('../../src/renderer/stores/session-lifecycle-hooks', () => ({
   killTransientSessionForProject: vi.fn(),
@@ -21,8 +21,11 @@ vi.mock('../../src/renderer/stores/project-cache', () => ({
   dropProject: vi.fn(),
 }));
 
+const deleteOnMain = vi.fn<(id: string) => Promise<ProjectDeleteResult>>();
+const listOnMain = vi.fn<() => Promise<Project[]>>();
+const currentOnMain = vi.fn<() => Promise<Project | null>>();
 (globalThis as Record<string, unknown>).window = {
-  electronAPI: { projects: { delete: vi.fn(async () => undefined) } },
+  electronAPI: { projects: { delete: deleteOnMain, list: listOnMain, getCurrent: currentOnMain } },
 };
 
 import { useProjectStore, type OpenProjectOutcome } from '../../src/renderer/stores/project-store';
@@ -37,12 +40,15 @@ const old = makeProject('old', '2026-09-01T00:00:00.000Z');
 
 const openProject = vi.fn<(id: string) => Promise<OpenProjectOutcome>>();
 const loadCurrent = vi.fn<() => Promise<void>>();
+const realLoadCurrent = useProjectStore.getState().loadCurrent;
 
 beforeEach(() => {
   openProject.mockReset();
   loadCurrent.mockReset();
   openProject.mockResolvedValue('opened');
   loadCurrent.mockResolvedValue(undefined);
+  deleteOnMain.mockReset();
+  deleteOnMain.mockResolvedValue({ folderLeft: null });
   useProjectStore.setState({ projects: [], currentProject: null, openProject, loadCurrent });
 });
 
@@ -109,5 +115,38 @@ describe('deleteProject', () => {
     await useProjectStore.getState().deleteProject('gone');
     expect(openProject).not.toHaveBeenCalled();
     expect(useProjectStore.getState().currentProject?.id).toBe('recent');
+  });
+
+  it('takes the project out before main answers, and no list read brings it back meanwhile', async () => {
+    let answer: (result: ProjectDeleteResult) => void = () => undefined;
+    deleteOnMain.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    // Main still lists the project, and still has it open, while it works.
+    listOnMain.mockResolvedValue([gone, recent]);
+    currentOnMain.mockResolvedValue(gone);
+    useProjectStore.setState({ projects: [gone, recent], currentProject: gone, loadCurrent: realLoadCurrent });
+    const listed = () => useProjectStore.getState().projects.map((project) => project.id);
+    const listedWhenRowWent: string[][] = [];
+
+    const deleting = useProjectStore.getState().deleteProject('gone', () => listedWhenRowWent.push(listed()));
+    await vi.waitFor(() => expect(listedWhenRowWent).toEqual([['recent']]));
+    expect(deleteOnMain.mock.invocationCallOrder[0]).toBeLessThan(openProject.mock.invocationCallOrder[0]);
+    await useProjectStore.getState().loadProjects();
+    await useProjectStore.getState().loadCurrent();
+    expect(listed()).toEqual(['recent']);
+    expect(useProjectStore.getState().currentProject).toBeNull();
+
+    const folderLeft = { path: '/mock/gone/.kangentic', reported: true };
+    answer({ folderLeft });
+    await expect(deleting).resolves.toEqual(folderLeft);
+  });
+
+  it('puts the project back in the list when main could not delete it', async () => {
+    deleteOnMain.mockRejectedValue(new Error('database is locked'));
+    listOnMain.mockResolvedValue([gone, recent]);
+    useProjectStore.setState({ projects: [gone, recent], currentProject: recent });
+
+    await expect(useProjectStore.getState().deleteProject('gone')).rejects.toThrow('database is locked');
+
+    expect(useProjectStore.getState().projects.map((project) => project.id)).toEqual(['gone', 'recent']);
   });
 });

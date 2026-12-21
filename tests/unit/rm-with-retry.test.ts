@@ -234,4 +234,43 @@ describe('removeWithRetry - budgeted mode', () => {
 
     expect(mockFsRm).toHaveBeenCalledTimes(1);
   });
+
+  it('runs the caller\'s own pass in place of fs.rm, again until it resolves', async () => {
+    vi.useFakeTimers();
+    const removePass = vi.fn<() => Promise<void>>().mockRejectedValueOnce(eperm('held')).mockResolvedValue(undefined);
+
+    const resultPromise = removeWithRetry('/tmp/target', { budgetMs: 30_000, removePass });
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await expect(resultPromise).resolves.toBeUndefined();
+    expect(removePass).toHaveBeenCalledTimes(2);
+    expect(mockFsRm).not.toHaveBeenCalled();
+  });
+
+  it('ends a wait the moment its signal aborts, and starts no further pass', async () => {
+    vi.useFakeTimers();
+    mockFsRm.mockRejectedValue(eperm('held'));
+    const controller = new AbortController();
+
+    const resultPromise = removeWithRetry('/tmp/target', { budgetMs: 30_000, signal: controller.signal });
+    const settled = vi.fn();
+    resultPromise.catch(settled);
+    // Inside the two second wait before the fifth pass.
+    await vi.advanceTimersByTimeAsync(2_000);
+    const passesBefore = mockFsRm.mock.calls.length;
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(settled).toHaveBeenCalledWith(controller.signal.reason);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mockFsRm).toHaveBeenCalledTimes(passesBefore);
+  });
+
+  it('still makes the first pass when its signal is already aborted', async () => {
+    mockFsRm.mockResolvedValue(undefined);
+
+    await expect(removeWithRetry('/tmp/target', { budgetMs: 30_000, signal: AbortSignal.abort() })).resolves.toBeUndefined();
+
+    expect(mockFsRm).toHaveBeenCalledTimes(1);
+  });
 });
