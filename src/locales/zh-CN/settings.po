@@ -53,9 +53,19 @@ msgstr "{comboName} 已被操作系统或其他应用占用，请另选一个。
 msgid "{conflictComboCount, plural, one {Conflict detected} other {Conflicts detected}}"
 msgstr "{conflictComboCount, plural, other {检测到冲突}}"
 
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "{count, plural, one {# change} other {# changes}}"
+msgstr "{count, plural, other {# 项更改}}"
+
 #: src/renderer/components/settings/tabs/index-sources.ts
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, other {# 个文件}}"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "{count, plural, one {This removes your change to it.} other {This removes your # changes to it.}}"
+msgstr "{count, plural, other {这将移除您的 # 项更改。}}"
 
 #: src/renderer/components/settings/tabs/index-sources.ts
 msgid "{count} of {finished}"
@@ -702,6 +712,7 @@ msgid "Change foreground"
 msgstr "更改前景"
 
 #: src/renderer/components/settings/settings-tabs.ts
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Changes"
 msgstr "更改"
@@ -816,7 +827,7 @@ msgstr "关闭所有打开的任务窗口"
 msgid "Closes the focused task window"
 msgstr "关闭当前聚焦的任务窗口"
 
-#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the design guide."
 msgstr "现在关闭将放弃你对设计指南所做的编辑。"
@@ -1204,7 +1215,7 @@ msgid "Description"
 msgstr "描述"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Design guide"
 msgstr "设计指南"
@@ -1272,11 +1283,11 @@ msgstr "听写因反复崩溃已停止。请重启 Kangentic 后重试。"
 msgid "Diff view"
 msgstr "差异视图"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 msgid "Discard"
 msgstr "丢弃"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 msgid "Discard unsaved changes?"
 msgstr "丢弃未保存的更改？"
 
@@ -1561,6 +1572,11 @@ msgstr "转发加密流量，从不保存你的密钥。"
 #, fuzzy
 msgid "Full control"
 msgstr "完全控制"
+
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
+#, fuzzy
+msgid "Full text"
+msgstr "全文"
 
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -1857,7 +1873,7 @@ msgstr "保留"
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "松开后再短暂采集，避免最后一个词被截断。"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 msgid "Keep editing"
 msgstr "继续编辑"
 
@@ -2178,6 +2194,11 @@ msgstr "没有带账户的智能体"
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "No camera? Copy the link and paste it into the app."
 msgstr "没有摄像头？复制链接并粘贴到应用中。"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "No changes"
+msgstr "无更改"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "No devices paired yet."
@@ -2766,6 +2787,10 @@ msgstr "重新排序"
 msgid "Reorder {name}"
 msgstr "调整 {name} 的顺序"
 
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+msgid "Reset"
+msgstr "重置"
+
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 msgid "Reset all"
 msgstr "全部重置"
@@ -2773,6 +2798,11 @@ msgstr "全部重置"
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 msgid "Reset all hotkeys?"
 msgstr "重置全部快捷键？"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "Reset the design guide?"
+msgstr "重置设计指南？"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -2862,8 +2892,8 @@ msgstr "除非选择云端精修，否则在本机运行。"
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "运行一个简短轮次，检查 {agentName} 是否重新接受此账户"
 
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Save"
 msgstr "保存"
@@ -3632,6 +3662,10 @@ msgstr "在智能体的终端中键入内容"
 msgctxt "cursor style"
 msgid "Underline"
 msgstr "下划线"
+
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
+msgid "Undo"
+msgstr "撤销"
 
 #: src/renderer/components/settings/tabs/agent-execution-fields.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx

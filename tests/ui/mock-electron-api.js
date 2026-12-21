@@ -3358,6 +3358,29 @@
           if (index !== -1) window.__mockArtifactsSettingsListeners.splice(index, 1);
         };
       },
+      // Main merges the edit with a rule an agent added since it was opened. No agent writes here
+      // behind an open dialog, so the edit's own changes are what main would store.
+      saveDesignGuide: async function (edit) {
+        rejectConfigSetIfConfigured();
+        config = deepMerge(config, { artifacts: { designGuideChanges: JSON.parse(JSON.stringify(edit.changes)) } });
+        return configSetResult();
+      },
+      // A test plays an agent's change with __mockDesignGuideChanged(changes, summary).
+      onDesignGuideChanged: function (callback) {
+        if (typeof window === 'undefined') return function () {};
+        if (!window.__mockDesignGuideListeners) {
+          window.__mockDesignGuideListeners = [];
+          window.__mockDesignGuideChanged = function (changes, summary) {
+            config = deepMerge(config, { artifacts: { designGuideChanges: changes } });
+            window.__mockDesignGuideListeners.slice().forEach(function (listener) { listener({ summary: summary }); });
+          };
+        }
+        window.__mockDesignGuideListeners.push(callback);
+        return function () {
+          var index = window.__mockDesignGuideListeners.indexOf(callback);
+          if (index !== -1) window.__mockDesignGuideListeners.splice(index, 1);
+        };
+      },
       onLiveLinkEscape: function (callback) {
         liveLinkEscapeListeners.push(callback);
         return function () {

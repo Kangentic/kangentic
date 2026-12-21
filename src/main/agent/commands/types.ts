@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { BoardPromptChange, BoardPromptChangeResult, BoardPromptFiles } from '../../../shared/board/board-prompts';
-import type { AutomationRunAgainResult, BoardProfile, GitTaskChangesResult, SessionSummary, Task, TaskMoveInput, TaskReport, Swimlane, SwimlaneRole } from '../../../shared/types';
+import type { AutomationRunAgainResult, BoardProfile, DesignGuideChange, GitTaskChangesResult, SessionSummary, Task, TaskMoveInput, TaskReport, Swimlane, SwimlaneRole } from '../../../shared/types';
 import type { RunGroupOf } from '../../../shared/sessions/column-run-order';
 import type { ApprovalTask, OwnerApproval } from '../../running-work-approval/owner-approval';
 import type { PRResolveOptions } from '../../pr/shared/pr-connector';
@@ -11,6 +11,7 @@ import type { HostAccess } from '../../remote/host-transfer';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import type { PageKit } from '../../artifacts/local/page-serializer';
 import type { DesignRole } from '../../artifacts/design-roles';
+import type { DesignGuideSource } from '../../artifacts/design-guide-source';
 import type { ArtifactNotesRelayInput, ArtifactNotesRelayOutcome } from '../../artifacts/local/artifact-notes-relay';
 import type { DeliveredCapture } from '../mcp-http/browser-capture-file';
 import type { PreparedAttachments } from './attachment-input';
@@ -162,6 +163,17 @@ export interface CommandContext {
    * cannot go. Optional because test suites hand-build a context.
    */
   relayArtifactNotes?: (task: Task, relay: ArtifactNotesRelayInput) => Promise<ArtifactNotesRelayOutcome>;
+  /**
+   * The design guide's owner changes (#1510, `kangentic_design_guide`), kept in the app's settings
+   * for every project. Optional because test suites hand-build a context.
+   */
+  designGuide?: {
+    changes: () => DesignGuideChange[];
+    /** Save what `change` makes of the changes as they are now, and show the owner `summary`. False when the settings file could not be written. */
+    save: (summary: string, change: (current: DesignGuideChange[]) => DesignGuideChange[]) => boolean;
+    /** Whether the calling session is a Command Terminal, and whether its owner typed in this turn. */
+    sourceOf: (sessionId: string) => Promise<DesignGuideSource>;
+  };
   /**
    * Tear down a task whose rows are gone or going. `sessionIds` are its session
    * records', read before they were deleted: nothing else names its session

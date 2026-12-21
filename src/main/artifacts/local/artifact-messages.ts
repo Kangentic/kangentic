@@ -9,6 +9,7 @@ import { latestVersion } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactBoardSize, ArtifactNoteInput, ArtifactNoteRect, LocalArtifact, LocalArtifactOriginalKind } from '../../../shared/types';
 import { escapeHtml } from '../../shared/escape-html';
 import { designGuideBlockLines } from '../design-guide-block';
+import { DESIGN_GUIDE_TOOL } from '../design-roles';
 
 /** The MCP tools the messages name, spelled once. */
 const SAVE_TOOL = 'kangentic_artifact_save';
@@ -89,6 +90,8 @@ export interface ArtifactMessageBrief {
   designKit?: string | null;
   /** For notes: the task's agent relayed the owner's words (`kangentic_artifact_notes`), and the message says so. */
   relayedByTaskAgent?: boolean;
+  /** Each note's id (`design-note-id.ts`), in the notes' order, for a rule made from one. None for relayed notes, which make no rule. */
+  noteIds?: readonly string[];
 }
 
 /** A board of the noted version drawn as a wireframe. */
@@ -112,6 +115,22 @@ export function wireframeLine(boards: readonly WireframeBoard[]): string | null 
 function aboutLines({ wireframeBoards, designKit }: ArtifactMessageBrief): string[] {
   const wireframes = wireframeLine(wireframeBoards ?? []);
   return [...(wireframes ? [wireframes] : []), ...(designKit ? [designKit] : [])];
+}
+
+/**
+ * The ids a rule for the design guide needs, and when a note is one (#1510). Inside the tag, so
+ * the owner's own words still open the message.
+ */
+function guideRuleLines(notes: readonly ArtifactNoteInput[], place: 'above' | 'below', noteIds: readonly string[] | undefined): string[] {
+  if (!noteIds || noteIds.length === 0 || noteIds.length !== notes.length) return [];
+  const unmarkedCount = notes.filter((note) => note.board === null).length;
+  let unmarkedSeen = 0;
+  const named = notes.map((note, index) => {
+    if (note.board !== null) return `note ${note.number} is ${noteIds[index]}`;
+    unmarkedSeen += 1;
+    return `the text ${place}${unmarkedCount > 1 ? ` (part ${unmarkedSeen})` : ''} is ${noteIds[index]}`;
+  });
+  return [`If a note says how designs should be presented in general, not only what to change in this one, also save it as a rule with ${DESIGN_GUIDE_TOOL}, without asking. Its noteId: ${named.join(', ')}.`];
 }
 
 /** A version's folder where the agent works, and each board's file in it, in order. */
@@ -213,6 +232,7 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
     changeLine(artifact, marked.length > 0, saves, about),
     ...(about.callsRunInOrder ? [IN_ONE_RESPONSE] : []),
     ...aboutLines(about),
+    ...guideRuleLines(notes, place, about.noteIds),
   ];
   const newest = latestVersion(artifact);
   if (version !== null && newest !== null && version !== newest) {
@@ -286,6 +306,7 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
       : ['Keep every picture in it as the picture it is: copy its file or its data: address into v1. Redraw one as HTML only when a note asks for a change to what it shows.']),
     `A page is one index.html. Several screens are a canvas: canvas.json plus one HTML file per board. Save it with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it v1. Save as you go: the owner watches each save arrive, and every save this turn replaces v1, so the build stays one version. ${STAYS_LOCAL}`,
     ...aboutLines(about),
+    ...guideRuleLines(notes, place, about.noteIds),
   ];
   if (notes.length > 0) {
     lines.push(marked.length === 0

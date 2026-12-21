@@ -56,6 +56,9 @@ export const TASK_AGENT_SEND = `${TASK_AGENT_SEND_CALL} and that task's taskId`;
 /** The tool that relays the owner's words on a saved version to the task's Design agent (#1495), spelled once. */
 export const NOTES_TOOL = 'kangentic_artifact_notes';
 
+/** The tool that keeps an owner's note as a rule in the design guide (#1510), spelled once. */
+export const DESIGN_GUIDE_TOOL = 'kangentic_design_guide';
+
 /** How a task's agent passes on what the owner said about a version, apart from a new brief. */
 const RELAY_OWNER_NOTES = `Relay the owner's pick or notes on a saved version with ${NOTES_TOOL}.`;
 
@@ -276,6 +279,21 @@ export function notesDescription(role: DesignRole | undefined): string {
     return `Only a task's own agent relays the owner's pick or notes on a saved design version, and a call from you is refused. To pass the owner's words on, or to have a design drawn or changed, ask the task's own agent with ${TASK_AGENT_SEND}.`;
   }
   return 'Only a task\'s own agent uses this, to pass the owner\'s pick or notes on a saved design version to the agent that draws it. A call from you is refused.';
+}
+
+const GUIDE_TOOL_IS = 'The design guide: the rules every agent that draws a design gets, in every project. A rule says how a design is presented, never what one project looks like: "Put the recommended option first, after Current" is a rule, "The sidebar is 240px wide" is not.';
+
+const GUIDE_TOOL_ACTIONS = 'One call makes one change. "add" puts a new rule last. "replace" rewrites the rule whose opening words you pass as target, which is right when the owner corrects or sharpens something the guide already says. "drop" removes one. "read" prints the guide in effect. The owner is shown every change and can undo it in Settings, Artifacts.';
+
+/** `kangentic_design_guide`'s description (#1510). `hasOwnTask` tells a task's agent from a Command Terminal where no Design agent is set. */
+export function designGuideDescription(role: DesignRole, hasOwnTask: boolean): string {
+  if (role === 'task_agent') {
+    return `${GUIDE_TOOL_IS} "read" prints it. Only the task's Design agent changes it, from a note the owner sends on a design in the Artifacts view, and any other call from you is refused.`;
+  }
+  const when = role === 'drawer' || hasOwnTask
+    ? 'When a note the owner sent on your artifact says how designs should be presented in general, save it as a rule in the same turn, without asking, and pass the noteId the message gives for that note. "Add this to the design guide" always counts. A note about this one design is not a rule.'
+    : 'Use it when the owner tells you in this terminal how designs should be presented in general, without asking first. "Add this to the design guide" always counts. It needs a message they typed in this turn, and takes no noteId.';
+  return `${GUIDE_TOOL_IS} ${when} ${GUIDE_TOOL_ACTIONS}`;
 }
 
 /** The notes tool's evaluation switch. It is never named in the routing text above. */

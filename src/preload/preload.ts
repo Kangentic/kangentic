@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import type { ArtifactBuildEndedEvent, ArtifactImportProgress, ArtifactPublishEndedEvent, BrowserPaneOpenPurpose, LocalArtifactsChangedEvent, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
+import type { ArtifactBuildEndedEvent, ArtifactImportProgress, ArtifactPublishEndedEvent, BrowserPaneOpenPurpose, DesignGuideChangedEvent, LocalArtifactsChangedEvent, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
 import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, WorkflowReopenNoticeEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateStatus, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind, PausedTasksByProject } from '../shared/types';
 import type { AnnouncementsChangedPayload } from '../shared/release/announcements';
 import type { BrowserCrashKind } from '../shared/browser/browser-crash';
@@ -341,6 +341,12 @@ const api: ElectronAPI = {
       const handler = () => callback();
       ipcRenderer.on(IPC.ARTIFACTS_SETTINGS_REQUESTED, handler);
       return () => ipcRenderer.removeListener(IPC.ARTIFACTS_SETTINGS_REQUESTED, handler);
+    },
+    saveDesignGuide: (edit) => ipcRenderer.invoke(IPC.ARTIFACTS_SAVE_DESIGN_GUIDE, edit),
+    onDesignGuideChanged: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, changed: DesignGuideChangedEvent) => callback(changed);
+      ipcRenderer.on(IPC.ARTIFACTS_DESIGN_GUIDE_CHANGED, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_DESIGN_GUIDE_CHANGED, handler);
     },
     onLiveLinkEscape: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, webContentsId: number) => callback(webContentsId);

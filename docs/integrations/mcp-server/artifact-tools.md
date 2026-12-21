@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Artifact tools
-description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's Browser pane as the Original a design starts from, kangentic_artifact_kit keeps that page's stylesheet and markup in the project's design kit for the agent to draw from, kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in, kangentic_artifact_picture writes a PNG of a board or a part of one, or runs steps to check a prototype's motion, kangentic_artifact_rename and kangentic_artifact_delete change or remove one, kangentic_artifact_open switches the task window's Artifacts view to it, and kangentic_artifact_notes relays the owner's pick or notes on a version to the task's Design agent."
+description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's Browser pane as the Original a design starts from, kangentic_artifact_kit keeps that page's stylesheet and markup in the project's design kit for the agent to draw from, kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in, kangentic_artifact_picture writes a PNG of a board or a part of one, or runs steps to check a prototype's motion, kangentic_artifact_rename and kangentic_artifact_delete change or remove one, kangentic_artifact_open switches the task window's Artifacts view to it, kangentic_artifact_notes relays the owner's pick or notes on a version to the task's Design agent, and kangentic_design_guide keeps the owner's words about how designs are presented as a rule in the design guide."
 tags: [mcp, artifacts, canvas]
 sources:
   - resource: src/main/agent/mcp-http/artifact-tools.ts
@@ -35,7 +35,14 @@ sources:
   - resource: src/main/artifacts/design-roles.ts
   - resource: src/main/artifacts/drawing-folder.ts
   - resource: src/shared/artifacts/design-guide.ts
+  - resource: src/shared/artifacts/design-guide-changes.ts
   - resource: src/main/artifacts/design-guide-block.ts
+  - resource: src/main/artifacts/design-guide-store.ts
+  - resource: src/main/artifacts/design-guide-source.ts
+  - resource: src/main/artifacts/design-note-id.ts
+  - resource: src/main/agent/commands/design-guide-commands.ts
+  - resource: src/main/config/legacy-design-guide.ts
+  - resource: src/main/config/shipped-design-guides.ts
   - resource: src/main/artifacts/local/artifact-delivery.ts
   - resource: src/main/artifacts/local/artifact-notes-relay.ts
   - resource: src/main/artifacts/local/artifact-messages.ts
@@ -62,7 +69,7 @@ sources:
 ---
 # Artifact tools
 
-Every agent gets these ten tools, so a page or a design canvas any of them draws lands in the
+Every agent gets these eleven tools, so a page or a design canvas any of them draws lands in the
 task's Artifacts view without a publish. They write to the project and put nothing on the web. A
 claude.ai artifact publish counts toward an account's daily cap of 200, and a design canvas
 republishes every round, which is why the Design column saves here instead.
@@ -655,10 +662,55 @@ then reported (`artifact_notes_relay`). The tool's description names the Design 
 task's own agent and a session outside the task. A Design agent, and any agent where none is set,
 read one line saying the tool is not theirs, so the tools they draw with read as before.
 
+## kangentic_design_guide
+
+Keep what the owner said about how designs are presented as a rule in the design guide (#1510), so the
+next design follows it without being told again. An agent calls it without asking first. A rule is about
+presenting any design ("Put the recommended option first after Current"), never about one screen or the
+project ("The sidebar is 240px wide").
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `action` | `read` \| `add` \| `replace` \| `drop` | Yes | `read` prints the guide in effect, to any caller. A Command Terminal is never sent the guide, so it reads it here before it changes a rule |
+| `rule` | string | For `add` and `replace` | The whole rule, as one paragraph of at most 1,200 characters |
+| `target` | string | For `replace` and `drop` | The opening words of the rule to change. They have to match exactly one rule |
+| `summary` | string | For every change | What the change says, in at most 60 characters. The owner reads it in a notification |
+| `noteId` | string | From a task | The id of the owner's note the change comes from |
+
+**Only the owner's words make a rule**, and main checks it (`design-guide-commands.ts`):
+
+| Caller | What it needs |
+|--------|---------------|
+| A Design agent, or a task's agent where none is set | `noteId` of a note the owner sent on an artifact of that task |
+| A Command Terminal | A message the owner typed in the newest turn of its conversation |
+| A task's agent beside a Design agent | Refused: the owner sends the note in the Artifacts view |
+| A client with no session, a workflow agent | Refused |
+
+A note's id is the first 8 hex digits of a SHA-256 over the artifact's id and the note's text
+(`design-note-id.ts`), so nothing new is stored. The message that brings the owner's notes to an agent
+names each one's id, on a line of its own after the owner's words. Main looks the id up in the notes the
+task's artifacts keep, in `artifact.json` on the machine the project is on. A note the task's agent
+relayed (`promptFrom`) has no id in the message and is refused. So is one from a record whose sender list
+does not fit its notes, which is marked `promptFromUnknown` when it is read, since a rewrite of the record
+would otherwise drop the list and read as the owner.
+
+For a Command Terminal, `design-guide-source.ts` reads the newest turn in the retrieval worker
+(`transcript.latestTurnMessages`) and leaves out every text Kangentic typed there. The check proves the
+owner spoke in this turn, not that they asked for this rule. The notification and Undo cover the rest. A
+conversation that cannot be read is refused.
+
+The owner's changes hold at most 12,000 characters together, and the default's own length does not count.
+Past that a call that would add text is refused until rules are merged or dropped. A hand edit in Settings
+is not capped. Every refusal says how to correct the call.
+
+A change is saved at once. The main window shows "Design guide updated" over the summary, and a click on
+it opens Settings > Artifacts, where the change is listed with Undo.
+
 ## The design guide
 
-How an agent lays out a canvas is the design guide: Settings > Artifacts > Design guide, or the
-built-in `DEFAULT_DESIGN_GUIDE` (`src/shared/artifacts/design-guide.ts`). It reaches an agent
+How an agent lays out a canvas is the design guide: the built-in `DEFAULT_DESIGN_GUIDE_RULES`
+(`src/shared/artifacts/design-guide.ts`), one paragraph per rule, with the owner's changes on top. It
+reaches an agent
 inside a `<design_guide>` block that opens by saying it replaces any earlier guide
 (`designGuideBlock`, `src/main/artifacts/design-guide-block.ts`), three ways:
 
@@ -672,16 +724,30 @@ inside a `<design_guide>` block that opens by saying it replaces any earlier gui
 
 All three are counted in one record, the
 [`design_guide_deliveries` table](../../database/session-tables.md#design_guide_deliveries-table),
-so a conversation gets the guide once however it arrived.
+so a conversation gets the guide once however it arrived. An agent that has the guide keeps the one it has:
+a new rule, an edit in Settings and a new default reach new conversations, and an old one after a
+compaction or a `/clear`. Sending the whole guide again after each learned rule would cost an agent's
+context more than the rule is worth, and the agent that added the rule already knows it.
+
+**The owner's changes are stored, never a copy of the guide** (`artifacts.designGuideChanges`,
+`src/shared/artifacts/design-guide-changes.ts`, #1510). Each one names a default rule by its key, or is a
+rule the owner added, with the rule it follows. So every new default applies by itself with the changes
+back on top. Where both changed a rule the owner's wording wins, and a change the default has caught up
+with drops off the list. An edit of the guide as one text is read back into changes, one per paragraph
+that differs. Every write goes through `design-guide-store.ts`, so a rule an agent adds while the Settings
+dialog is open survives its Save. 0.73.0 and 0.73.1 stored a full copy, which kept later defaults from its
+owner. `legacy-design-guide.ts` turns one into changes once, read against the release it was edited from
+(`shipped-design-guides.ts`), and those changes carry no time.
 
 The default guide covers boards with no screen (an architecture diagram, a flow or a data model is
-drawn as labeled boxes and arrows, with no kit), apps with no web page (Current is a screenshot added
+drawn as labeled boxes and arrows, with no kit; options that differ in code are code samples, and
+behavior that depends on several conditions is one table), a board of every state for a screen with more
+than three that matter, apps with no web page (Current is a screenshot added
 with `kangentic_artifact_original` and `path`, the options wireframes beside it), a close-up row at
 2x for a change too small to see at fit size (the canvas sheet's `kng-closeups` classes), and settled
 decisions: once the owner picks, the next version keeps Current beside the pick, marks it
 `"picked": true` in `canvas.json`, and moves the board to the end of the canvas with its letter and
-codes unchanged. An owner who edited the guide keeps their own text, so none of these reach them until
-they reset it.
+codes unchanged.
 
 Every text Kangentic gives a task's
 session passes one point (`recordKangenticTypedInProject`), and a block found there is recorded

@@ -686,7 +686,7 @@ async function launchDesignAgent(
     hostFiles = null;
     recordDesignAgentEffort(session.id, startedEffort);
     // A resumed one was briefed in the conversation it carries on, and keeps the design guide it
-    // had: its next message carries the guide only when the text changed or it compacted since
+    // had: its next message carries the guide only when it compacted since
     // (`design-guide-delivery.ts`).
     if (!adapter.takesSystemPrompt && !resumed) briefInFirstMessage(session.id);
     // It reloads its conversation with nothing to do, which can read as work.

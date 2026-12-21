@@ -190,12 +190,14 @@ describe('project-scoped IPC parity', () => {
 
   // A task's artifacts live in its project's folder, and a send or a warm-up starts that task's
   // Design agent, so each ARTIFACTS_* call routes by the project the view showed when it was
-  // made. These act on a window or a guest page instead, and name no task.
+  // made. These act on a window, a guest page or a global setting instead, and name no task.
   const ARTIFACTS_WINDOW_CHANNELS = new Set([
     'ARTIFACTS_SHOW_PUBLISH_BUTTONS',
     'ARTIFACTS_LIVE_LINK_GUEST',
     'ARTIFACTS_PICK_ELEMENT',
     'ARTIFACTS_OPEN_SETTINGS',
+    // The design guide is a global setting, so it names no task and no project.
+    'ARTIFACTS_SAVE_DESIGN_GUIDE',
   ]);
 
   it('every artifacts invoke forwards an explicit projectId, unless it acts on a window', () => {

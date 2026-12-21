@@ -1,22 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { Maximize2, RotateCcw } from 'lucide-react';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { Trans } from '@lingui/react/macro';
 import { TemplateTextField, type TemplateTextFieldInsert } from '../../TemplateTextField';
 import { TemplateVariablePicker } from '../../TemplateVariablePicker';
 import { Pill } from '../../Pill';
-import { BaseDialog, DialogFooterActions } from '../../dialogs/BaseDialog';
-import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
-import { maximizedDialogLayout, MaximizeToggleButton } from '../../dialogs/dialog-maximize';
-import { useKeybinding } from '../../../hooks/useKeybinding';
+import { SettingsEditorDialog } from '../SettingsEditorDialog';
 import type { TaskTemplateContextName } from '../../../../shared/templates/task-template-vars';
 
 /**
  * A long text an agent gets, edited in a settings card: the Workflow agent
- * prompt (#732, board 5b) and the Artifacts design guide (#1370). A fixed 15
- * rows in the card, editable in place and saved when it loses focus, Reset to
- * default under it, and the same field in a larger editor behind the card's
- * Expand.
+ * prompt (#732, board 5b). A fixed 15 rows in the card, editable in place and
+ * saved when it loses focus, Reset to default under it, and the same field in
+ * a larger editor behind the card's Expand.
  */
 
 /** What one prompt setting is: its default, its name, and the variables it takes. */
@@ -36,6 +31,20 @@ export interface PromptSettingSpec {
 
 /** Rows the field shows in the card: a default's opening fits, and the card never changes height. */
 const PROMPT_ROWS = 15;
+
+/** Reset to default, under the text it resets. */
+export function ResetToDefaultPill({ onClick, testId }: { onClick: () => void; testId: string }) {
+  return (
+    <Pill
+      size="sm"
+      onClick={onClick}
+      className="flex-shrink-0 text-fg-muted bg-surface-hover/50 hover:bg-surface-hover hover:text-fg-secondary transition-colors"
+      data-testid={testId}
+    >
+      <RotateCcw size={14} /> <Trans>Reset to default</Trans>
+    </Pill>
+  );
+}
 
 /** The field, with Template variable joined to its right edge when it takes variables, and Reset to default under it. */
 function PromptField({ spec, value, onChange, onBlur, onReset, fill = false, testId }: {
@@ -78,14 +87,7 @@ function PromptField({ spec, value, onChange, onBlur, onReset, fill = false, tes
         )}
       </div>
       <div className="flex items-center justify-end gap-3">
-        <Pill
-          size="sm"
-          onClick={onReset}
-          className="text-fg-muted bg-surface-hover/50 hover:bg-surface-hover hover:text-fg-secondary transition-colors"
-          data-testid={`${testId}-reset`}
-        >
-          <RotateCcw size={14} /> <Trans>Reset to default</Trans>
-        </Pill>
+        <ResetToDefaultPill onClick={onReset} testId={`${testId}-reset`} />
       </div>
     </div>
   );
@@ -158,98 +160,32 @@ export function PromptExpandButton({ testId, onClick }: { testId: string; onClic
   );
 }
 
-/**
- * The editor: a copy of the text, centered on the window over its own
- * backdrop, the New Backlog Task dialog's size. Save writes the copy, Cancel
- * throws it away, and a close gesture while it differs asks first. `z-[60]`, as
- * every dialog a Settings tab opens is, over the Settings drawer.
- */
+/** The editor: the same field on a copy of the text, in the shared settings editor dialog. */
 export function PromptEditorDialog({ spec, initial, onSave, onClose }: {
   spec: PromptSettingSpec;
   initial: string;
   onSave: (next: string) => void;
   onClose: () => void;
 }) {
-  const { t } = useLingui();
   const [draft, setDraft] = useState(initial);
-  const [isMaximized, setMaximized] = useState(false);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const dirty = draft !== initial;
-  const toggleMaximized = useCallback(() => setMaximized((current) => !current), []);
-  const saveAndClose = (): void => {
-    onSave(draft);
-    onClose();
-  };
-  const handleCloseAttempt = useCallback(() => {
-    if (confirmDiscard) return false;
-    if (dirty) {
-      setConfirmDiscard(true);
-      return false;
-    }
-    return true;
-  }, [confirmDiscard, dirty]);
-
-  useKeybinding('panel.maximize', toggleMaximized, { capture: true, stopPropagation: true, preventDefault: true });
-  useKeybinding('panel.close', () => { if (handleCloseAttempt()) onClose(); }, { capture: true, stopPropagation: true, preventDefault: true });
-
-  const { dialogClassName, backdropPositionClass, backdropClassName, contentRadiusClass } =
-    maximizedDialogLayout(isMaximized, 'w-[840px] max-w-[90vw] h-[80vh]');
-  const testId = spec.testId;
-
-  // Portaled to the body: the Settings drawer animates in with a transform, which
-  // makes it the containing block of every `fixed` descendant, so rendered in
-  // place this dialog was laid out inside the 720px drawer instead of centered
-  // on the window. `data-settings-layer` tells the drawer a dialog of its own is
-  // open, so the drawer leaves Escape to it.
-  return createPortal(
-    <div data-settings-layer>
-      <BaseDialog
-        onClose={onClose}
-        onCloseRequest={handleCloseAttempt}
-        onHeaderDoubleClick={toggleMaximized}
-        title={spec.label}
-        icon={spec.icon}
-        headerRight={<MaximizeToggleButton isMaximized={isMaximized} onToggle={toggleMaximized} />}
-        className={dialogClassName}
-        backdropPositionClass={backdropPositionClass}
-        backdropClassName={backdropClassName}
-        contentRadiusClass={contentRadiusClass}
-        zIndex="z-[60]"
-        bodyClassName="flex min-h-0 flex-1 flex-col"
-        testId={`${testId}-dialog`}
-        // Opened over the Settings panel, so it is the topmost overlay and takes Ctrl+S.
-        save={{ onSave: saveAndClose }}
-        footer={
-          <DialogFooterActions
-            onCancel={onClose}
-            onConfirm={saveAndClose}
-            confirmLabel={t`Save`}
-            cancelTestId={`${testId}-dialog-cancel`}
-            confirmTestId={`${testId}-dialog-save`}
-          />
-        }
-      >
-        <PromptField
-          spec={spec}
-          value={draft}
-          onChange={setDraft}
-          onReset={() => setDraft(spec.defaultText)}
-          fill
-          testId={`${testId}-dialog-field`}
-        />
-      </BaseDialog>
-      {confirmDiscard && (
-        <ConfirmDialog
-          title={t`Discard unsaved changes?`}
-          variant="warning"
-          confirmLabel={t`Discard`}
-          cancelLabel={t`Keep editing`}
-          message={spec.discardMessage}
-          onConfirm={() => { setConfirmDiscard(false); onClose(); }}
-          onCancel={() => setConfirmDiscard(false)}
-        />
-      )}
-    </div>,
-    document.body,
+  return (
+    <SettingsEditorDialog
+      title={spec.label}
+      icon={spec.icon}
+      discardMessage={spec.discardMessage}
+      dirty={draft !== initial}
+      onSave={() => onSave(draft)}
+      onClose={onClose}
+      testId={spec.testId}
+    >
+      <PromptField
+        spec={spec}
+        value={draft}
+        onChange={setDraft}
+        onReset={() => setDraft(spec.defaultText)}
+        fill
+        testId={`${spec.testId}-dialog-field`}
+      />
+    </SettingsEditorDialog>
   );
 }

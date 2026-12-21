@@ -10,6 +10,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import type { SerializedWorkspace } from '../../src/shared/types';
+import { SHIPPED_DESIGN_GUIDES } from '../../src/main/config/shipped-design-guides';
+import { saveAgentGuideChange, saveEditedDesignGuide, type DesignGuideContext } from '../../src/main/artifacts/design-guide-store';
+import { DEFAULT_DESIGN_GUIDE, DEFAULT_DESIGN_GUIDE_RULES } from '../../src/shared/artifacts/design-guide';
+import { designGuideInEffect, withGuideRule } from '../../src/shared/artifacts/design-guide-changes';
 import { nativeTerminalDefaults, PREVIOUS_TERMINAL_DEFAULTS } from '../../src/shared/terminal/terminal-native-defaults';
 
 // reportHandledError pulls in @sentry/electron; the spy says what a failed write would send.
@@ -58,6 +62,40 @@ describe('legacy board prompt config (read-only until the next prompt edit)', ()
     const manager = await createConfigManager();
     manager.save({ boardPrompts: { custom: [] } } as never);
     expect(fs.readFileSync(configPath, 'utf-8')).not.toContain('boardPrompts');
+  });
+});
+
+describe('a design guide saved as one full copy (#1510)', () => {
+  it('becomes the owner\'s changes once, on disk too, and an agent then gets the default with them', async () => {
+    const learned = 'Never draw a phone frame around a screen.';
+    const copy = [...SHIPPED_DESIGN_GUIDES[0].map((rule) => rule.text), learned].join('\n\n');
+    fs.writeFileSync(configPath, JSON.stringify({ artifacts: { designGuide: copy } }));
+
+    const { artifacts } = (await createConfigManager()).load();
+
+    expect(artifacts?.designGuideChanges).toEqual([expect.objectContaining({ text: learned, at: null })]);
+    expect(designGuideInEffect(artifacts)).toBe(`${DEFAULT_DESIGN_GUIDE}\n\n${learned}`);
+    const onDisk = JSON.parse(fs.readFileSync(configPath, 'utf-8')).artifacts;
+    expect(onDisk.designGuideChanges).toEqual(artifacts?.designGuideChanges);
+    expect(onDisk).not.toHaveProperty('designGuide');
+  });
+
+  it('keeps a rule an agent added while the Settings dialog was open, and an emptied list empties', async () => {
+    const manager = await createConfigManager();
+    const context = { configManager: manager, mainWindow: { isDestroyed: () => true } } as unknown as DesignGuideContext;
+    const rules = DEFAULT_DESIGN_GUIDE_RULES;
+    saveAgentGuideChange(context, 'First', (current) => withGuideRule(rules, current, null, 'The first learned rule.', '2026-12-21T10:00:00.000Z'));
+    const opened = manager.load().artifacts?.designGuideChanges ?? [];
+    saveAgentGuideChange(context, 'Second', (current) => withGuideRule(rules, current, null, 'Another rule, learned later.', '2026-12-21T11:00:00.000Z'));
+
+    // The owner undoes the only rule their dialog showed, and saves.
+    saveEditedDesignGuide(context, { opened, changes: [] });
+    const texts = () => (manager.load().artifacts?.designGuideChanges ?? []).map((change) => change.text);
+    expect(texts()).toEqual(['Another rule, learned later.']);
+
+    saveEditedDesignGuide(context, { opened: manager.load().artifacts?.designGuideChanges ?? [], changes: [] });
+    expect(texts()).toEqual([]);
+    expect(() => saveEditedDesignGuide(context, { opened: [], changes: [{ id: 4 }] })).toThrow('not an edit');
   });
 });
 

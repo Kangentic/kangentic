@@ -57,10 +57,20 @@ msgstr "{comboName} は OS または別のアプリで既に使用されてい�
 msgid "{conflictComboCount, plural, one {Conflict detected} other {Conflicts detected}}"
 msgstr "{conflictComboCount, plural, other {競合が検出されました}}"
 
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "{count, plural, one {# change} other {# changes}}"
+msgstr "{count, plural, other {#件の変更}}"
+
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, other {# 個のファイル}}"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "{count, plural, one {This removes your change to it.} other {This removes your # changes to it.}}"
+msgstr "{count, plural, other {#件の変更が削除されます。}}"
 
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
@@ -810,6 +820,7 @@ msgid "Change foreground"
 msgstr "前景色を変更"
 
 #: src/renderer/components/settings/settings-tabs.ts
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Changes"
@@ -943,7 +954,7 @@ msgstr "開いているタスクウィンドウをすべて閉じます"
 msgid "Closes the focused task window"
 msgstr "フォーカス中のタスクウィンドウを閉じます"
 
-#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the design guide."
 msgstr "今閉じると、デザインガイドの編集内容は破棄されます。"
@@ -1396,7 +1407,7 @@ msgid "Description"
 msgstr "説明"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Design guide"
 msgstr "デザインガイド"
@@ -1475,12 +1486,12 @@ msgstr "クラッシュが繰り返されたため音声入力を停止しまし
 msgid "Diff view"
 msgstr "差分の表示"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #, fuzzy
 msgid "Discard"
 msgstr "破棄"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #, fuzzy
 msgid "Discard unsaved changes?"
 msgstr "未保存の変更を破棄しますか?"
@@ -1800,6 +1811,11 @@ msgstr "暗号化された通信を中継し、鍵は保持しません。"
 #, fuzzy
 msgid "Full control"
 msgstr "フルコントロール"
+
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
+#, fuzzy
+msgid "Full text"
+msgstr "全文"
 
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -2144,7 +2160,7 @@ msgstr "保持"
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "最後の単語が途切れないよう、キーを離した後も少しの間録音を続けます。"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #, fuzzy
 msgid "Keep editing"
 msgstr "編集を続ける"
@@ -2512,6 +2528,11 @@ msgstr "アカウントを持つエージェントはありません"
 #, fuzzy
 msgid "No camera? Copy the link and paste it into the app."
 msgstr "カメラがない場合は、リンクをコピーしてアプリに貼り付けてください。"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "No changes"
+msgstr "変更なし"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -3197,6 +3218,11 @@ msgstr "並べ替え"
 msgid "Reorder {name}"
 msgstr "{name} を並べ替え"
 
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "Reset"
+msgstr "リセット"
+
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
 msgid "Reset all"
@@ -3206,6 +3232,11 @@ msgstr "すべてリセット"
 #, fuzzy
 msgid "Reset all hotkeys?"
 msgstr "すべてのホットキーをリセットしますか?"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "Reset the design guide?"
+msgstr "デザインガイドをリセットしますか？"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -3311,8 +3342,8 @@ msgstr "クラウド補正を選択しない限り、このマシン上で実行
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "短いターンを 1 回実行して、{agentName} がこのアカウントを再び受け付けるか確認します"
 
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Save"
@@ -4186,6 +4217,11 @@ msgstr "エージェントのターミナルにキー入力"
 msgctxt "cursor style"
 msgid "Underline"
 msgstr "下線"
+
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
+#, fuzzy
+msgid "Undo"
+msgstr "元に戻す"
 
 #: src/renderer/components/settings/tabs/agent-execution-fields.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx

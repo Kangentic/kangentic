@@ -2,9 +2,7 @@
  * Settings > Workflows > Workflow agent prompt (#732, board 5b): a fixed-height
  * field holding the whole first message, saved when it loses focus, with Reset
  * to default; and Expand, a larger editor that edits a copy (Save writes it,
- * Cancel throws it away, a close gesture with edits asks first). Settings >
- * Artifacts > Design guide (#1370) is the same field with no variables, and
- * its last test checks that the spec reaches it.
+ * Cancel throws it away, a close gesture with edits asks first).
  *
  * Each test launches its own page (mode: 'parallel'), so no test leans on
  * another's state.
@@ -149,30 +147,6 @@ test('Expand edits a copy: Cancel keeps the setting, a close with edits asks, Sa
     await expect(page.locator(FIELD)).toHaveValue('Plan it small, {{projectName}}.');
     // The Settings panel underneath stayed open through all of it.
     await expect(page.locator('[data-testid="settings-panel"]')).toBeVisible();
-  } finally {
-    await browser.close();
-  }
-});
-
-test('the design guide is the same field with no variables: an edit saves on blur, and Reset stores nothing', async () => {
-  const { browser, page } = await launchPage();
-  try {
-    await createProject(page, `DrawingGuide ${Date.now()}`);
-    await page.locator('[data-testid="settings-button"]').click();
-    await page.locator('[data-testid="settings-panel"]').getByRole('button', { name: 'Artifacts', exact: true }).click();
-    const field = page.locator('[data-testid="design-guide"]');
-    await expect(field).toHaveValue(/^The owner reviews every save in the Artifacts view/);
-    await expect(page.locator('[data-testid="design-guide-variable"]')).toHaveCount(0);
-    const storedGuide = () => page.evaluate(async () => (await window.electronAPI.config.getGlobal()).artifacts?.designGuide ?? null);
-
-    await field.click();
-    await page.keyboard.press('Control+End');
-    await page.keyboard.type('\nDraw options side by side.');
-    await page.locator('[data-testid="settings-card-design-guide"] h3').click();
-    await expect.poll(storedGuide).toContain('Draw options side by side.');
-
-    await page.locator('[data-testid="design-guide-reset"]').click();
-    await expect.poll(storedGuide).toBeNull();
   } finally {
     await browser.close();
   }

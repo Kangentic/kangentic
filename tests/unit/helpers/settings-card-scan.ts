@@ -251,7 +251,29 @@ function findTileComponents(units: SourceUnit[]): Set<string> {
   return tiles;
 }
 
-function scanUnit(unit: SourceUnit, tileComponents: Set<string>, isTabFile: boolean) {
+/**
+ * Names of components that stand for a card on a tab: every return holds a `SettingsCard`, and
+ * nothing beside it but its own dialogs. The card inside is scanned where it is written.
+ */
+function findCardComponents(units: SourceUnit[]): Set<string> {
+  const cards = new Set(['SettingsCard']);
+  for (const { sourceFile } of units) {
+    ts.forEachChild(sourceFile, (node) => {
+      if (!ts.isFunctionDeclaration(node) || !node.name) return;
+      const returns = returnedExpressions(node);
+      const holdsCard = (expression: ts.Node): boolean => {
+        const opening = ts.isJsxElement(expression) ? expression.openingElement : ts.isJsxSelfClosingElement(expression) ? expression : undefined;
+        return opening?.tagName.getText(sourceFile) === 'SettingsCard' || (ts.forEachChild(expression, (child) => holdsCard(child) || undefined) ?? false);
+      };
+      const rendersCards = returns.length > 0 && returns.every((expression) => holdsCard(expression)
+        && disallowedRenders(expression, (tag) => tag === 'SettingsCard' || /Dialog$/.test(tag), () => false, sourceFile).length === 0);
+      if (rendersCards) cards.add(node.name.text);
+    });
+  }
+  return cards;
+}
+
+function scanUnit(unit: SourceUnit, tileComponents: Set<string>, cardComponents: Set<string>, isTabFile: boolean) {
   const { label: fileLabel, sourceFile } = unit;
   const cards: string[] = [];
   const checkedTabs: string[] = [];
@@ -348,7 +370,7 @@ function scanUnit(unit: SourceUnit, tileComponents: Set<string>, isTabFile: bool
           continue;
         }
         for (const child of children) {
-          for (const bad of disallowedRenders(child, (tag) => tag === 'SettingsCard' || TAB_ROOT_EXTRAS.has(tag), (name) => /Dialog$/.test(name), sourceFile)) {
+          for (const bad of disallowedRenders(child, (tag) => cardComponents.has(tag) || TAB_ROOT_EXTRAS.has(tag), (name) => /Dialog$/.test(name), sourceFile)) {
             violations.push({ file: fileLabel, line: lineOf(bad), where: `${node.name.text} top level`, found: bad.getText(sourceFile).slice(0, 50) });
           }
         }
@@ -419,7 +441,8 @@ function scanUnit(unit: SourceUnit, tileComponents: Set<string>, isTabFile: bool
 
 function scanSources(units: SourceUnit[], tabLabels: Set<string>) {
   const tileComponents = findTileComponents(units);
-  const results = units.map((unit) => scanUnit(unit, tileComponents, tabLabels.has(unit.label)));
+  const cardComponents = findCardComponents(units);
+  const results = units.map((unit) => scanUnit(unit, tileComponents, cardComponents, tabLabels.has(unit.label)));
   return {
     tileComponents,
     cards: results.flatMap((result) => result.cards),

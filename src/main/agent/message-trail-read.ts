@@ -6,7 +6,7 @@ import { timeSyncWork } from '../diagnostics/event-loop-lag';
 import { placeFromStored, type CliPlace } from './shared/cli-target';
 import { assistantMessagePreviews } from './shared/message-preview';
 import { getCachedTranscript } from './transcript-cache';
-import { finalAgentReply, ownerRepliesAfter, turnUserMessages, type AgentReply, type OwnerReply, type TurnUserMessages } from './shared/agent-reply';
+import { finalAgentReply, latestTurnMessages, ownerRepliesAfter, turnUserMessages, type AgentReply, type OwnerReply, type TurnUserMessages } from './shared/agent-reply';
 import { canReadTurnUserMessages } from './shared/transcript-reader-capability';
 import type { TranscriptAnchor } from './shared/transcript-anchor';
 import {
@@ -260,6 +260,30 @@ export async function readOwnerReplies(
   marker: string,
   fileSize: (filePath: string) => Promise<number> = statSize,
 ): Promise<OwnerReply[] | null> {
+  const tail = await readConversationTail(adapter, facts, fileSize);
+  return tail && timeSyncWork('transcript:owner-replies', () => ownerRepliesAfter(tail.entries, tail.queued, marker));
+}
+
+/**
+ * The user's messages in the conversation's newest turn (`latestTurnMessages`),
+ * from the same tail. Runs in the retrieval worker (`transcript.latestTurnMessages`).
+ * Null when the turn began before the tail, or the tail cannot be read to its end.
+ */
+export async function readLatestTurnMessages(
+  adapter: MessageTrailAdapter & Pick<AgentAdapter, 'readQueuedUserMessages'>,
+  facts: MessageTrailReadFacts,
+  fileSize: (filePath: string) => Promise<number> = statSize,
+): Promise<string[] | null> {
+  const tail = await readConversationTail(adapter, facts, fileSize);
+  return tail && timeSyncWork('transcript:latest-turn-messages', () => latestTurnMessages(tail.entries, tail.queued));
+}
+
+/** The end of a conversation, with the messages typed mid-turn. Null when it cannot be read to its end. */
+async function readConversationTail(
+  adapter: MessageTrailAdapter & Pick<AgentAdapter, 'readQueuedUserMessages'>,
+  facts: MessageTrailReadFacts,
+  fileSize: (filePath: string) => Promise<number>,
+): Promise<{ entries: TranscriptEntry[]; queued: ReadonlyArray<{ text: string; ts: number }> } | null> {
   const parseWindow = adapter.parseTranscriptWindow;
   const locateFile = adapter.locateSessionHistoryFile;
   const readQueued = adapter.readQueuedUserMessages;
@@ -274,8 +298,7 @@ export async function readOwnerReplies(
   });
   if (!read.reachedEnd || read.reanchored) return null;
   const queued = await readQueued.call(adapter, facts.agentSessionId, facts.cwd, start, place, facts.transcriptPath ?? null);
-  if (queued === null) return null;
-  return timeSyncWork('transcript:owner-replies', () => ownerRepliesAfter(read.entries, queued, marker));
+  return queued === null ? null : { entries: read.entries, queued };
 }
 
 /**

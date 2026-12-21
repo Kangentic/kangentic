@@ -64,7 +64,7 @@ import { automationAgentDeps } from './automation-agent-deps';
 import { backgroundCallSink } from './background-call-sink';
 import { readWorkflowPromptFacts } from '../../workflows/workflow-prompt-facts';
 import { configuredDesignGuide } from '../../artifacts/design-guide-delivery';
-import { designGuideText } from '../../../shared/artifacts/design-guide';
+import { designGuideInEffect } from '../../../shared/artifacts/design-guide-changes';
 import { readCommitsSince, readWorktreeHead } from '../../git/worktree-head';
 import type { IsolatedRunRecord } from '../../db/repositories/session-repository';
 import type { SessionRecord } from '../../../shared/types';
@@ -196,7 +196,7 @@ export function createTransitionEngine(
         projectPath,
         projectId,
         projectName: project?.name ?? null,
-        designGuide: designGuideText(config.artifacts?.designGuide),
+        designGuide: designGuideInEffect(config.artifacts),
         gitConfig,
         mcpServerEnabled: config.mcpServer?.enabled ?? true,
         browserAutomationEnabled: resolveBrowserAutomationConfig(config.browserAutomation).enabled,

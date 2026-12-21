@@ -27,6 +27,8 @@ import { applyTaskSettingsToLiveSession } from '../ipc/handlers/task-runtime-ove
 import { withTaskLock } from '../ipc/task-lifecycle-lock';
 import { deliverTaskEditNote, taskAgentState } from '../held-messages/task-edit-note-delivery';
 import { relayArtifactNotes } from '../artifacts/local/artifact-notes-relay';
+import { designGuideSourceOf } from '../artifacts/design-guide-source';
+import { saveAgentGuideChange, storedDesignGuideChanges } from '../artifacts/design-guide-store';
 import { WorktreeManager, prepareWorktreeForRemoval } from '../git/worktree-manager';
 import { sendToRenderer } from '../ipc/send-to-renderer';
 import { applyProjectBoardPromptChange, readProjectPromptFiles } from '../board-prompts/prompt-store';
@@ -248,6 +250,13 @@ export function buildCommandContextForProject(
     // The owner's words on a saved version, relayed by the task's agent (#1495): the Artifacts
     // view's own Send, so the Design agent gets the version's files and the note shows on it.
     relayArtifactNotes: (task, relay) => relayArtifactNotes(ipcContext, projectId, task, relay),
+
+    // The owner's note as a design guide rule (#1510). The guide is the app's, so no project is named.
+    designGuide: {
+      changes: () => storedDesignGuideChanges(ipcContext),
+      save: (summary, change) => saveAgentGuideChange(ipcContext, summary, change),
+      sourceOf: (sessionId) => designGuideSourceOf(ipcContext.sessionManager, sessionId),
+    },
 
     onTaskDeleted: (task, sessionIds) => {
       // Kill any live PTY for the task. The exit promise is captured BETWEEN the

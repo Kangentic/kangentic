@@ -17,6 +17,7 @@ import { boardWorkflowNow, openWorkflowFromToast } from './utils/workflow-refusa
 import { useToastStore } from './stores/toast-store';
 import { useLeftoverProcessesStore } from './stores/leftover-processes-store';
 import { useLocalArtifactsStore } from './stores/local-artifacts-store';
+import { receiveDesignGuideChanged } from './components/artifacts/design-guide-toast';
 import { toastPublishEnded } from './components/artifacts/publish-toasts';
 import { handleArtifactsChanged } from './components/artifacts/artifacts-first-save';
 import { describeLeftoverReport } from './lib/leftover-processes';
@@ -1195,6 +1196,9 @@ export function App() {
         // Only this window toasts, so a Publish that ends shows one toast however many windows are open.
         toastPublishEnded(ended);
       }));
+    }
+    if (window.electronAPI?.localArtifacts?.onDesignGuideChanged) {
+      cleanups.push(window.electronAPI.localArtifacts.onDesignGuideChanged(receiveDesignGuideChanged));
     }
     if (window.electronAPI?.localArtifacts?.onBuildEnded) {
       cleanups.push(window.electronAPI.localArtifacts.onBuildEnded((ended) => useLocalArtifactsStore.getState().applyBuildEnded(ended)));

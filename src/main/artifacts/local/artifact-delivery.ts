@@ -35,7 +35,8 @@ import { forgetArtifactSend, noteArtifactLanded, noteArtifactSent } from './arti
 import { listedBoards, wireframeBoardsOf } from './canvas-manifest-file';
 import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
 import { guideDelivery, type GuideConversation } from '../design-guide-delivery';
-import { designGuideText } from '../../../shared/artifacts/design-guide';
+import { noteIdOf } from '../design-note-id';
+import { designGuideInEffect } from '../../../shared/artifacts/design-guide-changes';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import type { LocalArtifactStore } from './local-artifact-store';
 import { checkedNotes, isFiniteNumber } from './artifact-note-input';
@@ -285,14 +286,17 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   const designSessionId = await scope.designAgentSession();
   const target: TaskSendTarget = designSessionId ? { kind: 'paste', sessionId: designSessionId } : await taskAgentTarget(context, scope.taskId);
 
-  const guide = designGuideText(context.configManager.load().artifacts?.designGuide);
+  const guide = designGuideInEffect(context.configManager.load().artifacts);
   const originalBoards = input.kind === 'edit' ? await originalBoardCount(scope, artifact) : 0;
+  const { artifactId } = input;
+  // Only the owner's own notes can make a rule for the design guide, so a relay names no ids.
+  const noteIds = from === 'owner' ? input.notes.map((note) => noteIdOf(artifactId, note.text)) : [];
   const imageNumbers = [...input.images.map((image) => image.number), ...input.refusedImages];
   if (target.kind === 'hold') {
     if (input.kind === 'notes' && input.notes.length === 0) {
       throw new RefusalError(target.outcome === 'sent' ? AGENT_STARTING_REFUSAL : 'An image needs a running agent. Start the task first.');
     }
-    const message = messageFor(input, artifact, null, { guide: guideDelivery(scope.projectId, null, guide, NO_CONVERSATION).guide, originalBoards, relayedByTaskAgent });
+    const message = messageFor(input, artifact, null, { guide: guideDelivery(scope.projectId, null, guide, NO_CONVERSATION).guide, originalBoards, relayedByTaskAgent, noteIds });
     // A second press of Edit before an agent runs asks for the same thing
     // again. The next agent gets one copy, not two.
     const alreadyHeld = new SentSessionMessageRepository(getProjectDb(scope.projectId))
@@ -357,6 +361,7 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     drawingFolder: designSessionId ? agentDrawingFolder(scope) : null,
     callsRunInOrder: adapter?.runsCallsInOrder === true,
     relayedByTaskAgent,
+    noteIds,
   }, files.images.map((image) => ({ number: image.number, path: image.file.agentPath })));
   const verifier = adapter?.getSubmissionVerifier?.('paste') ?? undefined;
   // The notes ask for a new version, even when the agent takes them inside the turn it is in.

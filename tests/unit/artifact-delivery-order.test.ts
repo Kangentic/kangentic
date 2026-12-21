@@ -133,7 +133,8 @@ import { DESIGN_SEND_REFUSALS } from '../../src/main/artifacts/design-roles';
 import { DEFAULT_DESIGN_GUIDE } from '../../src/shared/artifacts/design-guide';
 import { setActiveArtifactAnswerTurns, type ArtifactAnswerTurns } from '../../src/main/artifacts/local/artifact-answer-turns';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-import type { LocalArtifact } from '../../src/shared/types';
+import { noteIdOf } from '../../src/main/artifacts/design-note-id';
+import type { DesignGuideChange, LocalArtifact } from '../../src/shared/types';
 
 const artifact: LocalArtifact = {
   id: 'artifact-1', taskId: 'task-1', name: 'Pricing page', kind: 'page', original: null,
@@ -143,14 +144,14 @@ const artifact: LocalArtifact = {
 
 const notes = (text: string) => ({ kind: 'notes', artifactId: 'artifact-1', version: 1, notes: [{ number: 1, text, board: null }] });
 
-/** Settings > Artifacts' design guide as the rigs' config holds it: null is the default. */
-const config = { designGuide: null as string | null };
-beforeEach(() => { config.designGuide = null; });
+/** The owner's design guide changes as the rigs' config holds them. */
+const config = { designGuideChanges: [] as DesignGuideChange[] };
+beforeEach(() => { config.designGuideChanges = []; });
 
 function rig(submit: (payload: string) => Promise<void>) {
   const pasted: string[] = [];
   const context = {
-    configManager: { load: () => ({ artifacts: { designGuide: config.designGuide } }) },
+    configManager: { load: () => ({ artifacts: { designGuideChanges: config.designGuideChanges } }) },
     // No project row, so no design kit line: the brief tests read the guide and the sender's words.
     projectRepo: { getById: () => undefined },
     sessionManager: { getSessionAgentName: () => undefined, getSession: () => undefined, getSessionCommandCwd: () => undefined },
@@ -370,17 +371,31 @@ describe('an Edit on a claude.ai canvas Original', () => {
 describe('the design guide', () => {
   const guided = (payload: string) => payload.includes('<design_guide>');
 
-  it('reaches the task\'s own agent once, then again only after the owner changes it', async () => {
+  it('reaches the task\'s own agent once, and an agent that has it keeps it when it changes (#1510)', async () => {
     const { pasted, context } = taskAgentRig(false);
     const scope = scopeFor('task-guide', () => Promise.resolve(null));
     Object.assign(context.sessionManager, { findLiveSessionByTaskId: () => ({ id: 'session-guide' }) });
     await sendArtifactMessage(context, scope, notes('first'));
     await sendArtifactMessage(context, scope, notes('second'));
-    config.designGuide = 'Draw every option side by side on one board.';
+    config.designGuideChanges = [{ id: 'added-1', at: null, text: 'Draw every option side by side on one board.', after: null }];
     await sendArtifactMessage(context, scope, notes('third'));
-    expect(pasted.map(guided)).toEqual([true, false, true]);
+    expect(pasted.map(guided)).toEqual([true, false, false]);
     expect(pasted[0]).toContain(DEFAULT_DESIGN_GUIDE.split('\n')[0]);
-    expect(pasted[2]).toContain('Draw every option side by side on one board.');
+    Object.assign(context.sessionManager, { findLiveSessionByTaskId: () => ({ id: 'session-guide-next' }) });
+    await sendArtifactMessage(context, scope, notes('fourth'));
+    expect(pasted[3]).toContain('Draw every option side by side on one board.');
+  });
+
+  it('names each of the owner\'s notes by the id a rule needs, and none of a relayed one (#1510)', async () => {
+    const { pasted, context } = taskAgentRig(false);
+    const scope = scopeFor('task-note-ids', () => Promise.resolve(null));
+    await sendArtifactMessage(context, scope, notes('Recommended first'));
+    await sendArtifactMessage(context, scope, notes('Recommended first'), { from: 'task_agent' });
+    const id = noteIdOf('artifact-1', 'Recommended first');
+    expect(pasted[0]).toContain(`save it as a rule with kangentic_design_guide, without asking. Its noteId: the text above is ${id}.`);
+    // The owner's own words still open the message, for a column that matches them.
+    expect(pasted[0].startsWith('Recommended first\n')).toBe(true);
+    expect(pasted[1]).not.toContain(id);
   });
 
   it('is sent again after a paste that failed, since the agent never read it', async () => {

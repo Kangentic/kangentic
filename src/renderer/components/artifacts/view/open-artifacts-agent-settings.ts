@@ -7,7 +7,8 @@ import { useEffect } from 'react';
 import { isPopOutWindow } from '../../../pop-out/read-descriptor';
 import { useConfigStore } from '../../../stores/config-store';
 
-function openHere(): void {
+/** Opens Settings > Artifacts in this window, which has to be the main one. */
+export function openArtifactsSettings(): void {
   const store = useConfigStore.getState();
   store.setLastSettingsTab('artifacts');
   store.setSettingsOpen(true);
@@ -15,7 +16,7 @@ function openHere(): void {
 
 export function openArtifactsAgentSettings(): void {
   if (!isPopOutWindow()) {
-    openHere();
+    openArtifactsSettings();
     return;
   }
   window.electronAPI.localArtifacts.openSettings().catch(() => {
@@ -25,5 +26,5 @@ export function openArtifactsAgentSettings(): void {
 
 /** The main window's half: opens the tab when a popped-out view asks for it. */
 export function useArtifactsSettingsRequests(): void {
-  useEffect(() => window.electronAPI.localArtifacts.onSettingsRequested(openHere), []);
+  useEffect(() => window.electronAPI.localArtifacts.onSettingsRequested(openArtifactsSettings), []);
 }
