@@ -591,7 +591,9 @@ the delete began before the install. It never enters a link: pnpm's junctions na
 targets under the worktree's old path, which a restored worktree re-creates. On Windows, where
 `lstat` can report a junction as a directory, an entry counts as a real directory only when
 `readlink` answers EINVAL (not a link); any other error leaves that copy for the next open. On macOS and Linux it makes a
-read-only parent writable before it removes an entry. Measured on Windows over 6,239 entries, it
+read-only parent writable before it removes an entry, except for the folder the delete was asked
+for: that folder's parent is outside the tree (a project delete's is the user's own project
+folder), so its mode is never changed. Measured on Windows over 6,239 entries, it
 takes about 1.5 times as long as `fs.promises.rm`, and nothing waits on it.
 
 A rename fails when something still holds the directory (Windows refuses to rename a folder with a

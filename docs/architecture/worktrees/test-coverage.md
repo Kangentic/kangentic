@@ -120,7 +120,7 @@ Uses real temp files with mocked `os.homedir()`.
 
 **Removal:**
 - `removeWorktree` calls `git worktree remove --force`
-- `removeWorktree` falls back to `rmSync` + `git worktree prune` on failure
+- `removeWorktree` falls back to `removeWithRetry` (the backoff removal) + `git worktree prune` on failure
 - `removeWorktree` no-ops when path doesn't exist
 - `removeBranch` calls `git branch -D`
 - `removeBranch` silently handles missing branch
