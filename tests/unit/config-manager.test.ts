@@ -12,6 +12,7 @@ import os from 'node:os';
 import type { SerializedWorkspace } from '../../src/shared/types';
 import { SHIPPED_DESIGN_GUIDES } from '../../src/main/config/shipped-design-guides';
 import { saveAgentGuideChange, saveEditedDesignGuide, type DesignGuideContext } from '../../src/main/artifacts/design-guide-store';
+import { IPC } from '../../src/shared/ipc-channels';
 import { DEFAULT_DESIGN_GUIDE, DEFAULT_DESIGN_GUIDE_RULES } from '../../src/shared/artifacts/design-guide';
 import { designGuideInEffect, withGuideRule } from '../../src/shared/artifacts/design-guide-changes';
 import { nativeTerminalDefaults, PREVIOUS_TERMINAL_DEFAULTS } from '../../src/shared/terminal/terminal-native-defaults';
@@ -96,6 +97,20 @@ describe('a design guide saved as one full copy (#1510)', () => {
     saveEditedDesignGuide(context, { opened: manager.load().artifacts?.designGuideChanges ?? [], changes: [] });
     expect(texts()).toEqual([]);
     expect(() => saveEditedDesignGuide(context, { opened: [], changes: [{ id: 4 }] })).toThrow('not an edit');
+  });
+
+  it('loads a file whose artifacts is a string without throwing', async () => {
+    fs.writeFileSync(configPath, JSON.stringify({ artifacts: 'by hand' }));
+    const manager = await createConfigManager();
+    expect(() => manager.load()).not.toThrow();
+  });
+
+  it('tells the main window what an agent changed, with the summary alone', async () => {
+    const send = vi.fn();
+    const manager = await createConfigManager();
+    const context = { configManager: manager, mainWindow: { isDestroyed: () => false, webContents: { send } } } as unknown as DesignGuideContext;
+    saveAgentGuideChange(context, 'Recommended goes first', (current) => withGuideRule(DEFAULT_DESIGN_GUIDE_RULES, current, null, 'A learned rule.', '2026-12-21T10:00:00.000Z'));
+    expect(send).toHaveBeenCalledWith(IPC.ARTIFACTS_DESIGN_GUIDE_CHANGED, { summary: 'Recommended goes first' });
   });
 });
 

@@ -17,9 +17,13 @@ const GUIDE_CLOSE = '</design_guide>';
  */
 export const GUIDE_REPLACES = 'This guide replaces any design guide you were given before it.';
 
-/** The block's lines: the tag, the line that retires an older copy, the guide, the closing tag. */
+/**
+ * The block's lines: the tag, the line that retires an older copy, the guide, the closing tag. A guide
+ * the owner edited as text may hold the tag itself, which would end the block early, so it is escaped.
+ */
 export function designGuideBlockLines(guide: string): string[] {
-  return [GUIDE_OPEN, GUIDE_REPLACES, guide.trim(), GUIDE_CLOSE];
+  const body = guide.trim().replace(/<(?=\/?design_guide\b)/gi, '&lt;');
+  return [GUIDE_OPEN, GUIDE_REPLACES, body, GUIDE_CLOSE];
 }
 
 /** The block as one text. */

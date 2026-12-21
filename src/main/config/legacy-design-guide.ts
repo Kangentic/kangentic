@@ -5,6 +5,9 @@
  * owner's changes (`artifacts.designGuideChanges`, #1510), read against the shipped default it is
  * closest to and not against today's: rules the default gained since would otherwise all read as rules
  * the owner dropped. They carry no time, because none was recorded.
+ *
+ * Changes already stored win over a copy beside them. Both are there only after a return to 0.73.x,
+ * which edits its own copy and never sees the changes, so what was edited there is dropped.
  */
 import { DEFAULT_DESIGN_GUIDE_RULES, type DesignGuideRule } from '../../shared/artifacts/design-guide';
 import { guideChangesFromText, guideParagraphs, settledGuideChanges } from '../../shared/artifacts/design-guide-changes';
@@ -40,7 +43,8 @@ export function changesInSavedGuide(copy: string): DesignGuideChange[] {
 export function migrateLegacyDesignGuide(artifacts: Record<string, unknown>): boolean {
   if (!('designGuide' in artifacts)) return false;
   const copy = artifacts.designGuide;
-  if (typeof copy === 'string' && copy.trim() !== '' && artifacts.designGuideChanges === undefined) {
+  // A hand edit can leave something that is not a list there. It reads as no changes, so the copy is kept.
+  if (typeof copy === 'string' && copy.trim() !== '' && !Array.isArray(artifacts.designGuideChanges)) {
     const changes = changesInSavedGuide(copy);
     if (changes.length > 0) artifacts.designGuideChanges = changes;
   }

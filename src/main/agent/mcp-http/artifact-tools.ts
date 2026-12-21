@@ -334,9 +334,9 @@ export function registerArtifactTools(
       description: designGuideDescription(designRole, callerTaskId !== null),
       inputSchema: z.object({
         action: z.enum(['read', 'add', 'replace', 'drop']).describe('What to do with the guide.'),
-        rule: z.string().max(8000).optional().describe('For add and replace: the whole rule, as one paragraph an agent that never saw the note can follow. 1,200 characters at most.'),
-        target: z.string().max(2000).optional().describe('For replace and drop: the opening words of the rule to change, enough to match only that one.'),
-        summary: z.string().max(400).optional().describe('For every change: what it says, in one line of 60 characters at most, like "Recommended option first". The owner reads it in a notification.'),
+        rule: z.string().max(8000).optional().describe('For add and replace, the whole rule as one paragraph an agent that never saw the note can follow. 1,200 characters at most.'),
+        target: z.string().max(2000).optional().describe('For replace and drop, the opening words of the rule to change, enough to match only that one.'),
+        summary: z.string().max(400).optional().describe('For every change, what it says in one line of 60 characters at most, like "Recommended option first". The owner reads it in a notification.'),
         noteId: z.string().max(40).optional().describe('The id of the owner\'s note the change comes from, as the message that brought the notes gives it. A Command Terminal passes none.'),
       }),
       annotations: MUTATING_ANNOTATIONS,

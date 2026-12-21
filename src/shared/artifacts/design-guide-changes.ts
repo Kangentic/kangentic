@@ -58,6 +58,7 @@ function guideRows(rules: readonly DesignGuideRule[], changes: readonly DesignGu
   });
 
   // What is not a default rule's: a rule the owner added, or their wording of one the default no longer has.
+  // One a default rule now says word for word is left out, since the default has caught up with it.
   const defaultKeys = new Set(rules.map((rule) => rule.key));
   let waiting = changes.filter((change) => !defaultKeys.has(change.id) && change.text !== null
     && !rows.some((row) => row.base !== null && row.text === change.text));

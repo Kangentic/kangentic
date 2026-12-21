@@ -140,6 +140,18 @@ describe('from the owner\'s note', () => {
     expect(changes).toEqual([expect.objectContaining({ id: FIRST_RULE.key, text: null })]);
   });
 
+  it('lets a replace correct only the case of the rule it targets, and refuses one that changes nothing or copies another rule', async () => {
+    const target = FIRST_RULE.text.split(' ').slice(0, 5).join(' ');
+    const recased = FIRST_RULE.text.toUpperCase();
+    expect(recased).not.toBe(FIRST_RULE.text);
+    expect((await add({ action: 'replace', target, rule: recased })).success).toBe(true);
+    expect(changes).toEqual([expect.objectContaining({ id: FIRST_RULE.key, text: recased })]);
+    changes = [];
+    summaries = [];
+    await expectRefused(add({ action: 'replace', target, rule: FIRST_RULE.text }), 'already says exactly');
+    await expectRefused(add({ action: 'replace', target, rule: DEFAULT_DESIGN_GUIDE_RULES[1].text.toUpperCase() }), 'already says exactly');
+  });
+
   it('refuses with no note, with one that is not there, and from another task', async () => {
     await expectRefused(add({ noteId: undefined }), 'Pass noteId');
     await expectRefused(add({ noteId: noteId('Something nobody wrote') }), /No note [0-9a-f]{8} on task #/);
@@ -162,9 +174,46 @@ describe('from the owner\'s note', () => {
     await expectRefused(add(), 'damaged');
   });
 
+  it('refuses a damaged sender list on a version a save took the note into', async () => {
+    const record = JSON.parse(fs.readFileSync(recordPath(), 'utf8')) as Record<string, unknown>;
+    fs.writeFileSync(recordPath(), JSON.stringify({ ...record, pendingPromptFrom: ['task_agent', 'owner', 'owner'] }));
+    const page = path.join(root, 'pricing-3.html');
+    fs.writeFileSync(page, '<h1>Pricing, third</h1>');
+    await handleArtifactSave({ path: page, artifactId }, contextFor(task.id));
+    expect((await store().get(task.id, artifactId))?.pendingPrompt).toBeUndefined();
+    await expectRefused(add(), 'damaged');
+  });
+
+  it('refuses a damaged sender list read from a saved version', async () => {
+    const record = JSON.parse(fs.readFileSync(recordPath(), 'utf8')) as { versions: Record<string, unknown>[] } & Record<string, unknown>;
+    // The note moved into v1, so none waits any more.
+    delete record.pendingPrompt;
+    delete record.pendingPromptFrom;
+    const versions = record.versions.map((version, index) => (index === 0 ? { ...version, prompt: [NOTE], promptFrom: ['owner', 'owner'] } : version));
+    fs.writeFileSync(recordPath(), JSON.stringify({ ...record, versions }));
+    await expectRefused(add(), 'damaged');
+  });
+
   it('refuses the task\'s agent beside a Design agent, and a session with no task', async () => {
     await expectRefused(add({}, contextFor(task.id, { designRole: 'task_agent' })), 'Only this task\'s Design agent');
     await expectRefused(add({}, contextFor(undefined, { designRole: undefined })), 'This session has neither');
+  });
+});
+
+describe('a call with no session and no task', () => {
+  it('is refused through the note path, whatever a conversation check would say, and saves nothing', async () => {
+    source = 'owner';
+    await expectRefused(add({}, contextFor(undefined, { designRole: undefined, callerSessionId: undefined })), 'This session has neither');
+  });
+});
+
+describe('a settings file that cannot be written', () => {
+  it('says the change is lost on restart', async () => {
+    const unwritable = contextFor(task.id, { designGuide: { changes: () => changes, save: () => false, sourceOf: async () => source } });
+    const response = await add({}, unwritable);
+    expect(response.success).toBe(true);
+    expect(response.message).toContain('could not write its settings file');
+    expect(response.message).toContain('lost when it restarts');
   });
 });
 
