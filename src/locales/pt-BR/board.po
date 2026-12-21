@@ -132,10 +132,6 @@ msgstr "Adicionar tarefa"
 msgid "Always apply automatically"
 msgstr "Sempre aplicar automaticamente"
 
-#: src/renderer/components/board/task-card-view.tsx
-msgid "Another installation's task uses its folder. Move it to To Do for a new one."
-msgstr ""
-
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
 msgid "Apply"
@@ -337,6 +333,10 @@ msgstr "Ocioso há {duration}"
 #, fuzzy
 msgid "If this task is resumed, the worktree will be recreated from the branch's last commit."
 msgstr "Se esta tarefa for retomada, a árvore de trabalho será recriada a partir do último commit do branch."
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Its folder on the host isn't this task's. Resume says what to do."
+msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

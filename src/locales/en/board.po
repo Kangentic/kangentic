@@ -107,10 +107,6 @@ msgstr "Add task"
 msgid "Always apply automatically"
 msgstr "Always apply automatically"
 
-#: src/renderer/components/board/task-card-view.tsx
-msgid "Another installation's task uses its folder. Move it to To Do for a new one."
-msgstr "Another installation's task uses its folder. Move it to To Do for a new one."
-
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Apply"
 msgstr "Apply"
@@ -275,6 +271,10 @@ msgstr "Idle for {duration}"
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "If this task is resumed, the worktree will be recreated from the branch's last commit."
 msgstr "If this task is resumed, the worktree will be recreated from the branch's last commit."
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Its folder on the host isn't this task's. Resume says what to do."
+msgstr "Its folder on the host isn't this task's. Resume says what to do."
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Its launcher could not be read, so it could not start safely from this shell."

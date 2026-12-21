@@ -109,6 +109,8 @@ clear_worktree() {
  * A folder is claimed with "mkdir" and no "-p", which only one of two creations can win. A claim is undone with
  * "rmdir", which cannot delete a worktree that someone else's git has written meanwhile. An empty recorded folder
  * younger than a minute may be a claim that git has not filled yet, so the start fails and can be tried again.
+ * A creation killed between its claim and git's leaves the folder empty. "spare" holds this task's id, so an
+ * older empty one is this task's own leftover and is claimed again. An empty "folder" may be anyone's claim.
  */
 const CREATE_SCRIPT = `
 ${FAIL_FUNCTION}
@@ -151,6 +153,9 @@ if [ "$mode" = first ]; then
   done
   if [ -z "$chosen" ]; then
     for name in "$folder" "$spare"; do mkdir "$worktrees/$name" 2>/dev/null && { chosen=$name; break; }; done
+  fi
+  if [ -z "$chosen" ] && [ -n "$(find "$worktrees/$spare" -prune -mmin +1 2>/dev/null)" ] && rmdir "$worktrees/$spare" 2>/dev/null; then
+    mkdir "$worktrees/$spare" 2>/dev/null && chosen=$spare
   fi
   [ -n "$chosen" ] || fail "Could not make $worktrees/$folder or $worktrees/$spare on this host. Both are in use, or the folder cannot be written."
 else
@@ -371,6 +376,7 @@ export class HostWorktrees implements RemoteWorktreeBackend {
     // The host picks one of the names it was given. It never names a path of its own.
     const isKnownFolder = createdFolder !== '' && (createdFolder === folder || createdFolder === spareFolder);
     const localPath = path.join(worktreesRootFor(this.deps.shellFolder), createdFolder);
+    // The branch this creation used. The row may not name one yet.
     const owner: WorktreeOwner = { id: task.id, branch: branchName };
     if (options?.signal?.aborted) {
       // The task let go of this while git ran, so no row will name the worktree and nothing else removes it.

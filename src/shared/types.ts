@@ -2421,8 +2421,8 @@ export type SuspendedBy = 'user' | 'system' | 'auto' | 'low_memory';
  *   - `never-started`: the shell ran, and the agent never reported that it started.
  *   - `folder-missing`: the folder the agent starts in is gone.
  *   - `worktree-missing`: the task's worktree is gone. Resume recreates it.
- *   - `worktree-taken`: the task's worktree folder on its SSH host is not the task's: another Kangentic
- *     installation's task uses it (#1194). Moving the task to To Do gives it a new folder.
+ *   - `worktree-taken`: the task's worktree folder on its SSH host is not provably the task's, most often
+ *     because another Kangentic installation's task uses it (#1194). Resume is refused with what to do.
  *   - `spawn-failed`: the terminal itself could not start.
  *   - `prompt-too-long`: the command is too long for its shell, or for a `.cmd`
  *     shim the launch could not read past.

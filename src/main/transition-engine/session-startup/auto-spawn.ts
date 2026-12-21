@@ -384,11 +384,25 @@ export async function autoSpawnTasks(
         console.log(`[AUTO_SPAWN] CWD ${cwd} missing -- skipping task ${task.id}`);
         continue;
       }
-      // Another installation's task has this folder on the host. An agent started here would work in that
-      // task's files.
+      // The folder on the host is not provably this task's. An agent started here could work in another
+      // installation's task's files.
       if (await isWorktreeTaken(cwd, task)) {
-        console.warn(`[AUTO_SPAWN] Worktree ${cwd} belongs to another task on its host. Task ${task.id} is left not running`);
-        sessionManager.registerSuspendedPlaceholder({ taskId: task.id, projectId, cwd, startBlockedReason: 'worktree-taken' });
+        // The host took a round trip to answer, so the task may have moved or started meanwhile. A
+        // placeholder registered then would stay on a card that has nothing to resume.
+        const isLeftNotRunning = await withTaskLock(task.id, async () => {
+          const current = taskRepo.getById(task.id);
+          if (
+            !current
+            || current.swimlane_id !== task.swimlane_id
+            || current.session_id !== task.session_id
+            || (current.worktree_path || projectPath) !== cwd
+            || hasSession(task.id)
+            || boardSpawnInFlight(task.id)
+          ) return false;
+          sessionManager.registerSuspendedPlaceholder({ taskId: task.id, projectId, cwd, startBlockedReason: 'worktree-taken' });
+          return true;
+        });
+        console.warn(`[AUTO_SPAWN] Worktree ${cwd} on its host is not task ${task.id}'s. The task is ${isLeftNotRunning ? 'left not running' : 'left as it is, since it changed meanwhile'}`);
         continue;
       }
 

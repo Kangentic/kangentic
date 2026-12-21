@@ -132,10 +132,6 @@ msgstr "Добавить задачу"
 msgid "Always apply automatically"
 msgstr "Всегда применять автоматически"
 
-#: src/renderer/components/board/task-card-view.tsx
-msgid "Another installation's task uses its folder. Move it to To Do for a new one."
-msgstr ""
-
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
 msgid "Apply"
@@ -337,6 +333,10 @@ msgstr "Бездействие: {duration}"
 #, fuzzy
 msgid "If this task is resumed, the worktree will be recreated from the branch's last commit."
 msgstr "При возобновлении задачи рабочее дерево будет воссоздано из последнего коммита ветви."
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Its folder on the host isn't this task's. Resume says what to do."
+msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

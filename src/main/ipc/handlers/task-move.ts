@@ -1910,13 +1910,13 @@ export async function handleTaskMove(
     // The note Phase 3's prompt carries when the script runs on in the background.
     let setupStillRunning: string | undefined;
     try {
-      // Create worktree if worktrees are enabled and task doesn't have one yet.
-      // If worktree creation fails (e.g. duplicate branch), revert the task
-      // back to its original column so it doesn't get stuck without a session.
       // What the task already had, read before the attempt writes to the row.
       const branchBefore = task.branch_name;
       const hadWorktree = Boolean(task.worktree_path);
       const hadWorktreeFolder = Boolean(task.worktree_path) && fs.existsSync(task.worktree_path as string);
+      // Create worktree if worktrees are enabled and task doesn't have one yet.
+      // If worktree creation fails (e.g. duplicate branch), revert the task
+      // back to its original column so it doesn't get stuck without a session.
       try {
         const {
           tasks: tasksPhase2, automations: automationsPhase2, automationRuns: automationRunsPhase2, attachments: attachmentsPhase2,
@@ -2003,6 +2003,7 @@ export async function handleTaskMove(
                   // still-pinned path is picked up by the husk-reuse and
                   // startup-retry net either way.
                   await worktreeManager.removeWorktree(expectedPath, {
+                    // The branch the attempt used. The row may not name one yet.
                     owner: { id: task.id, branch: expectedBranch },
                     removalProfile: 'moderate',
                     caller: 'stale_cleanup',

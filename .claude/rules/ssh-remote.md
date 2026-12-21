@@ -93,8 +93,10 @@ process, a path tested against the wrong disk, an environment that overwrites th
   reader. Never clear, reuse, count, remove or start an agent in a worktree without its answer, never read
   "could not ask" as ours, and pass the task (`WorktreeOwner`, with the branch on the row, never one read from
   the folder) to every removal. A new folder is claimed with `mkdir` and no `-p`, and a claim is undone with
-  `rmdir`, never `rm -rf`. A removal deletes `.git` last, or a retry could not prove the rest is ours. A
-  recorded folder never changes while a conversation is filed under it: refuse with `WorktreeNotOursError`.
+  `rmdir`, never `rm -rf`. A first creation claims an empty `<n>-<id8>` over a minute old again, since it names
+  the task, and never an empty `<n>`. A removal deletes `.git` last, or a retry could not prove the rest is
+  ours. A recorded folder never changes while a conversation is filed under it: refuse with
+  `WorktreeNotOursError`.
 - **A git read for a project on a host runs on the host, and a host that cannot answer is an error,
   never an empty answer.** `gitAt`, `runGitWithTimeout` and `readGitObject` each ask the
   resolver in `git/remote-git.ts` first, so a folder under a remote project's shell folder reaches `HostGit`
@@ -444,9 +446,10 @@ process, a path tested against the wrong disk, an environment that overwrites th
   others alone; `tests/unit/remote-hosting-status.test.ts` that the hook fires once per host per run.
 - **Test (link down):** `tests/unit/remote-link-down-no-mutation.test.ts` runs cold-open recovery
   with the host out of reach and asserts a paused remote task stays paused, whether the resume fails
-  to prepare (the case a down link reaches) or the spawn throws, a fresh start included, and that a local fresh start that throws
-  still retires its record, and that a resume starts nothing in a worktree the host says is another task's
-  or cannot answer for (`auto-spawn-first-spawn-lock-wiring.test.ts` pins the same for auto-spawn). A PTY spawn that reaches the host and fails resolves as an exited session
+  to prepare (the case a down link reaches) or the spawn throws, a fresh start included, that a local
+  fresh start that throws still retires its record, and that a resume starts nothing in a worktree the
+  host says is not the task's or cannot answer for (`auto-spawn-first-spawn-lock-wiring.test.ts` pins
+  the same for auto-spawn). A PTY spawn that reaches the host and fails resolves as an exited session
   for local and remote alike, and is not covered.
   **Gap:** the other board operations (prune, stale-resource cleanup) have no remote
   test yet. A remote task's worktree path is an empty stand-in folder here, which exists, and that is

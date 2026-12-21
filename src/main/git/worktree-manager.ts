@@ -1929,11 +1929,11 @@ export class WorktreeManager {
     options: Pick<WorktreeRemovalOptions, 'owner' | 'ownCreation'>,
   ): Promise<boolean> {
     assertRemovableWorktreePath(this.projectPath, worktreePath);
-    if (!options?.ownCreation && isWorktreeCreationInFlight(worktreePath)) {
+    if (!options.ownCreation && isWorktreeCreationInFlight(worktreePath)) {
       console.warn(`[WORKTREE] remove skipped: ${worktreePath} (a creation is still setting it up)`);
       return false;
     }
-    if (!options?.owner) {
+    if (!options.owner) {
       console.warn(`[WORKTREE] remove skipped: ${worktreePath} is on a host and no task was named as its owner`);
       return false;
     }

@@ -815,6 +815,91 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
       expect(await hostBackend().ensureWorktree(recorded, gitConfig)).toMatchObject({ worktreeFolder: '7' });
     });
 
+    const ageFolder = (name: string): void => {
+      const longAgo = new Date(Date.now() - 5 * 60_000);
+      fs.utimesSync(hostFolder(name), longAgo, longAgo);
+    };
+
+    it('takes its own spare folder again when two killed creations left both folders empty, and never another claim or a spare that holds files', async () => {
+      fs.mkdirSync(hostFolder('7'), { recursive: true });
+      fs.mkdirSync(hostFolder('7-abcdef12'));
+      ageFolder('7');
+      ageFolder('7-abcdef12');
+
+      const mine = await hostBackend().ensureWorktree(task, gitConfig);
+      if ('skipped' in mine) throw new Error('skipped');
+      expect(mine.worktreeFolder).toBe('7-abcdef12');
+      expect(git('-C', hostFolder('7-abcdef12'), 'symbolic-ref', '--short', 'HEAD')).toBe(AUTO_BRANCH);
+      // The plain number may be anyone's claim, so it is left as it was.
+      expect(fs.readdirSync(hostFolder('7'))).toEqual([]);
+
+      // A spare only just made may be this task's own creation still running: nothing is removed.
+      fs.rmSync(hostFolder('7-abcdef12'), { recursive: true, force: true });
+      git('worktree', 'prune');
+      git('branch', '-D', AUTO_BRANCH);
+      fs.mkdirSync(hostFolder('7-abcdef12'));
+      await expect(hostBackend().ensureWorktree(task, gitConfig)).rejects.toThrow('Both are in use');
+      expect(fs.existsSync(hostFolder('7-abcdef12'))).toBe(true);
+      expect(fs.existsSync(hostFolder('7'))).toBe(true);
+
+      // An old spare that holds a file is somebody's work, never reclaimed.
+      fs.writeFileSync(path.join(hostFolder('7-abcdef12'), 'keep.txt'), 'unsaved');
+      ageFolder('7-abcdef12');
+      await expect(hostBackend().ensureWorktree(task, gitConfig)).rejects.toThrow('Both are in use');
+      expect(fs.readFileSync(path.join(hostFolder('7-abcdef12'), 'keep.txt'), 'utf8')).toBe('unsaved');
+    });
+
+    it('clears and remakes the task\'s own leftover worktree, on a first creation and on a recorded one, and loses only what the task left there', async () => {
+      const first = await hostBackend().ensureWorktree(task, gitConfig);
+      if ('skipped' in first) throw new Error('skipped');
+      fs.writeFileSync(path.join(hostFolder('7'), 'leftover.txt'), 'x');
+
+      // No row recorded the worktree, so this is a first creation over the task's own folder.
+      const again = await hostBackend().ensureWorktree(task, gitConfig);
+      if ('skipped' in again) throw new Error('skipped');
+      expect(again.worktreeFolder).toBe('7');
+      expect(fs.existsSync(path.join(hostFolder('7'), 'leftover.txt'))).toBe(false);
+      expect(fs.existsSync(path.join(hostFolder('7'), 'a.txt'))).toBe(true);
+      expect(git('-C', hostFolder('7'), 'symbolic-ref', '--short', 'HEAD')).toBe(AUTO_BRANCH);
+
+      // A row that names the folder but not the worktree path remakes it in the recorded folder.
+      fs.writeFileSync(path.join(hostFolder('7'), 'leftover.txt'), 'x');
+      const recorded = { ...task, branch_name: AUTO_BRANCH, worktree_folder: '7' };
+      expect(await hostBackend().ensureWorktree(recorded, gitConfig)).toMatchObject({ worktreeFolder: '7' });
+      expect(fs.existsSync(path.join(hostFolder('7'), 'leftover.txt'))).toBe(false);
+      expect(git('-C', hostFolder('7'), 'symbolic-ref', '--short', 'HEAD')).toBe(AUTO_BRANCH);
+    });
+
+    it('counts every file of a worktree when no task is named, and none of another task\'s when one is', async () => {
+      await theirWorktree();
+
+      expect(await hostBackend().pendingChanges(myPath('7'), null)).toEqual({ uncommittedFileCount: 1, currentBranch: theirOwner.branch });
+      expect(await hostBackend().pendingChanges(myPath('7'), owner)).toEqual({ uncommittedFileCount: 0, currentBranch: null });
+    });
+
+    it('fails a recorded start over a folder git cannot read, and leaves the folder alone', async () => {
+      fs.mkdirSync(hostFolder('7'), { recursive: true });
+      fs.writeFileSync(path.join(hostFolder('7'), '.git'), 'garbage');
+      fs.writeFileSync(path.join(hostFolder('7'), 'keep.txt'), 'unsaved');
+      const recorded = { ...task, branch_name: AUTO_BRANCH, worktree_folder: '7' };
+
+      await expect(hostBackend().ensureWorktree(recorded, gitConfig)).rejects.toThrow('Git could not read');
+      expect(fs.readFileSync(path.join(hostFolder('7'), 'keep.txt'), 'utf8')).toBe('unsaved');
+      expect(fs.readFileSync(path.join(hostFolder('7'), '.git'), 'utf8')).toBe('garbage');
+    });
+
+    it('fails, and takes the worktree back off the host, when the task\'s mark cannot be written', async () => {
+      // A post-checkout hook makes the mark's path a folder, so writing the mark fails without needing a root-only trick.
+      const hook = path.join(repo, '.git', 'hooks', 'post-checkout');
+      fs.mkdirSync(path.dirname(hook), { recursive: true });
+      fs.writeFileSync(hook, '#!/bin/sh\nmkdir "$(git rev-parse --git-path kangentic-task)"\n', { mode: 0o755 });
+
+      await expect(hostBackend().ensureWorktree(task, gitConfig)).rejects.toThrow('Could not mark');
+      expect(fs.existsSync(hostFolder('7'))).toBe(false);
+      expect(fs.existsSync(myPath('7'))).toBe(false);
+      expect(git('worktree', 'list', '--porcelain')).not.toContain('.kangentic/worktrees/7');
+    });
+
     it('still keeps, counts and removes the worktree of a task whose agent switched branches', async () => {
       const mine = await hostBackend().ensureWorktree(task, gitConfig);
       if ('skipped' in mine) throw new Error('skipped');
@@ -847,7 +932,7 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
       const mine = await hostBackend().ensureWorktree(task, gitConfig);
       if ('skipped' in mine) throw new Error('skipped');
       git('-C', hostFolder('7'), 'switch', '-q', '-c', 'renamed');
-      fs.rmSync(path.join(hostFolder('7'), 'a.txt'));
+      fs.rmSync(path.join(hostFolder('7'), 'a.txt'), { force: true });
 
       expect(await hostBackend().removeWorktree(mine.worktreePath, owner)).toBe('removed');
       expect(fs.existsSync(hostFolder('7'))).toBe(false);
