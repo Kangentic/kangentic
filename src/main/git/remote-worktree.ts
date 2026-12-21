@@ -9,7 +9,42 @@
  * keeps its dependency direction: it does not reach into the SSH feature.
  */
 
-import type { EnsureWorktreeResult, WorktreeRemovalProfile } from './worktree-manager';
+import { RefusalError } from '../../shared/error-reporting/refusal';
+import type { EnsureWorktreeResult } from './worktree-manager';
+
+/**
+ * The task a worktree on a host has to belong to before anything counts, reuses or removes it (#1194). Two
+ * installations with their own boards can share one folder on a host, and both have a task 5. `branch` is
+ * the branch on the task's row. It decides only for a worktree made before worktrees were marked.
+ */
+export interface WorktreeOwner {
+  id: string;
+  branch: string | null;
+}
+
+export function worktreeOwnerOf(task: { id: string; branch_name?: string | null }): WorktreeOwner {
+  return { id: task.id, branch: task.branch_name ?? null };
+}
+
+/** `not-ours` is a settled answer: the folder is another task's or cannot be proved to be this one's. */
+export type RemoteWorktreeRemoval = 'removed' | 'not-ours' | 'failed';
+
+/** `gone` is the host's own answer that no worktree is there, never a host that could not be asked. */
+export type RemoteWorktreeOwnership = 'ours' | 'not-ours' | 'gone';
+
+/** A start refused because the task's worktree folder on the host is not provably the task's. */
+export class WorktreeNotOursError extends RefusalError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'WorktreeNotOursError';
+  }
+}
+
+/** Looks one level into `cause`, because `wrapWorktreeSetupError` wraps what a creation threw. */
+export function isWorktreeNotOurs(error: unknown): boolean {
+  if (error instanceof WorktreeNotOursError) return true;
+  return error instanceof Error && error.cause instanceof WorktreeNotOursError;
+}
 
 /** What `WorktreeManager.ensureWorktree` reads of a task. */
 export interface RemoteWorktreeTask {
@@ -24,23 +59,33 @@ export interface RemoteWorktreeTask {
 }
 
 export interface RemoteWorktreeBackend {
-  /** Make a task's worktree on the host, or say why none is made, or that it already has one. */
+  /**
+   * Make a task's worktree on the host, or say why none is made, or that it already has one. Rejects with
+   * `WorktreeNotOursError` when the folder the task has always used is not the task's on the host.
+   */
   ensureWorktree(
     task: RemoteWorktreeTask,
     gitConfig: { worktreesEnabled: boolean; defaultBaseBranch: string },
     options?: { onProgress?: (phase: string) => void; signal?: AbortSignal },
   ): Promise<EnsureWorktreeResult>;
   /**
-   * Remove a worktree from the host and this computer's stand-in for it. False when the host could not
-   * be asked or git refused: the caller leaves the task's worktree path set and tries again later.
+   * Remove a task's worktree from the host and this computer's stand-in for it. `failed` when the host
+   * could not be asked or git refused: the caller leaves the task's worktree path set and tries again
+   * later. `not-ours` leaves the host's folder alone and removes only the stand-in: nothing to retry.
    */
-  removeWorktree(worktreePath: string, options?: { timeoutMs?: number; removalProfile?: WorktreeRemovalProfile }): Promise<boolean>;
+  removeWorktree(worktreePath: string, owner: WorktreeOwner): Promise<RemoteWorktreeRemoval>;
+  /**
+   * Whose the worktree at a task's path is, as the host says. Marks one that is the task's and carries no
+   * mark yet. Rejects when the host cannot answer or git cannot read the folder.
+   */
+  worktreeOwnership(worktreePath: string, owner: WorktreeOwner): Promise<RemoteWorktreeOwnership>;
   /**
    * What a worktree holds that a removal would destroy: its uncommitted files, as the host's git counts
    * them, and the branch it is on. Rejects when the host cannot answer, so a caller can take the safe
-   * default (assume there are changes) instead of reading silence as a clean tree.
+   * default (assume there are changes) instead of reading silence as a clean tree. A worktree that is not
+   * `owner`'s counts as no files, since no removal for that task touches it. With no owner every file counts.
    */
-  pendingChanges(worktreePath: string): Promise<{ uncommittedFileCount: number; currentBranch: string | null }>;
+  pendingChanges(worktreePath: string, owner: WorktreeOwner | null): Promise<{ uncommittedFileCount: number; currentBranch: string | null }>;
 }
 
 /** The backend for a project's folder on this computer, or null when the project is not on a host. */

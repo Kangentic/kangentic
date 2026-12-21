@@ -303,7 +303,6 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
   setRemoteWorktreeResolver(createRemoteWorktreeResolver({
     remoteOfProjectPath,
     runCommand: (hostId, request) => hostService.runCommand(hostId, request),
-    pathPresence: (hostId, paths) => hostService.pathPresence(hostId, paths),
     log,
   }));
   // Every read of git for a remote project's folder runs on its host (`git/remote-git.ts` lists who asks this first).

@@ -2421,6 +2421,8 @@ export type SuspendedBy = 'user' | 'system' | 'auto' | 'low_memory';
  *   - `never-started`: the shell ran, and the agent never reported that it started.
  *   - `folder-missing`: the folder the agent starts in is gone.
  *   - `worktree-missing`: the task's worktree is gone. Resume recreates it.
+ *   - `worktree-taken`: the task's worktree folder on its SSH host is not the task's: another Kangentic
+ *     installation's task uses it (#1194). Moving the task to To Do gives it a new folder.
  *   - `spawn-failed`: the terminal itself could not start.
  *   - `prompt-too-long`: the command is too long for its shell, or for a `.cmd`
  *     shim the launch could not read past.
@@ -2430,7 +2432,7 @@ export type SuspendedBy = 'user' | 'system' | 'auto' | 'low_memory';
  *     task is still running there, and this app could neither wait it out nor
  *     end it, or could not ask the host (Sentry DESKTOP-6M).
  */
-export type StartBlockedReason = 'never-started' | 'folder-missing' | 'worktree-missing' | 'spawn-failed' | 'prompt-too-long' | 'shim-unreadable' | 'host-terminal-live';
+export type StartBlockedReason = 'never-started' | 'folder-missing' | 'worktree-missing' | 'worktree-taken' | 'spawn-failed' | 'prompt-too-long' | 'shim-unreadable' | 'host-terminal-live';
 
 export interface SessionRecord {
   id: string;
@@ -4365,6 +4367,11 @@ export interface GitDiffFileEntry {
 export interface GitPendingChangesInput {
   /** Path to check - worktree path or project path */
   checkPath: string;
+  /**
+   * The task being moved. On an SSH host its folder can be another installation's task's, whose files are
+   * not at risk from the move.
+   */
+  taskId?: string;
   /**
    * Whether commits on no remote count (the project's git autoCleanup). A Done
    * move keeps the branch, so with it off they do not ask. A move to To Do can

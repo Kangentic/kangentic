@@ -104,10 +104,9 @@ describe('an Aider on a remote host', () => {
       hostRepoPath: workspace.hostProject,
       shellFolder: workspace.projectFolder,
       runCommand: async () => ({ code: 0, stdout: 'KG:removed\n', stderr: '', timedOut: false }),
-      pathPresence: async () => [],
     });
 
-    await expect(worktrees.removeWorktree(standIn)).resolves.toBe(true);
+    await expect(worktrees.removeWorktree(standIn, { id: 'task-7', branch: null })).resolves.toBe('removed');
 
     expect(fs.existsSync(standIn)).toBe(false);
   });

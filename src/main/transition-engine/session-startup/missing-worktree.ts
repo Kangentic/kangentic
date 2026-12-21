@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import type { TaskRepository } from '../../db/repositories/task-repository';
 import { readLocalBranchSha } from '../../git/worktree-head';
 import { worktreeSkipBeforeBase } from '../../git/worktree-manager';
+import { remoteWorktreeBackendForWorktree, worktreeOwnerOf } from '../../git/remote-worktree';
 import { DEFAULT_AGENT, type AppConfig, type Swimlane, type Task } from '../../../shared/types';
 
 /**
@@ -10,6 +11,20 @@ import { DEFAULT_AGENT, type AppConfig, type Swimlane, type Task } from '../../.
  */
 export function isWorktreeMissing(task: Pick<Task, 'worktree_path'>): boolean {
   return Boolean(task.worktree_path) && !fs.existsSync(task.worktree_path as string);
+}
+
+/**
+ * Whether the folder a startup pass is about to start an agent in belongs, on its SSH host, to another
+ * task (#1194). Two installations can share a folder on a host and number their tasks alike, and the
+ * stand-in folder here says nothing of whose the host's is. Always false for a folder on this computer.
+ *
+ * Rejects when the host cannot answer. Both passes start nothing then, and the host's first connection
+ * runs them again.
+ */
+export async function isWorktreeTaken(cwd: string, task: Pick<Task, 'id' | 'branch_name'>): Promise<boolean> {
+  const hostBackend = remoteWorktreeBackendForWorktree(cwd);
+  if (!hostBackend) return false;
+  return (await hostBackend.worktreeOwnership(cwd, worktreeOwnerOf(task))) === 'not-ours';
 }
 
 /**

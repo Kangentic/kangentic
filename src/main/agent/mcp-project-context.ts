@@ -30,6 +30,7 @@ import { relayArtifactNotes } from '../artifacts/local/artifact-notes-relay';
 import { designGuideSourceOf } from '../artifacts/design-guide-source';
 import { saveAgentGuideChange, storedDesignGuideChanges } from '../artifacts/design-guide-store';
 import { WorktreeManager, prepareWorktreeForRemoval } from '../git/worktree-manager';
+import { worktreeOwnerOf } from '../git/remote-worktree';
 import { sendToRenderer } from '../ipc/send-to-renderer';
 import { applyProjectBoardPromptChange, readProjectPromptFiles } from '../board-prompts/prompt-store';
 import { englishText } from '../../shared/i18n/english';
@@ -314,6 +315,7 @@ export function buildCommandContextForProject(
         const worktreeManager = new WorktreeManager(projectPath);
         await worktreeManager.withLock(async () => {
           const removed = await worktreeManager.removeWorktree(worktreePath, {
+            owner: worktreeOwnerOf(task),
             caller: 'mcp_delete',
             reapLeftRunning: reapVerdict.tasksLeftRunningInWorktree.has(task.id),
           });

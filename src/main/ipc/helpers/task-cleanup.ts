@@ -7,6 +7,7 @@ import { NOTHING_LEFT_RUNNING, reapVerdictOf, type ReapVerdict } from './reap-ve
 import { waitForWorktreeCreation } from '../../git/worktree-creation-registry';
 import { scheduleRemovedWorktreeDeletion } from '../../git/removed-worktrees';
 import { readWorktreeHead } from '../../git/worktree-head';
+import { remoteWorktreeBackendFor, worktreeOwnerOf, type WorktreeOwner } from '../../git/remote-worktree';
 import { waitForChurnRead } from '../handlers/git-stats-capture';
 import { getOpenProjectDb, getProjectDb } from '../../db/database';
 import { agentRegistry } from '../../agent/agent-registry';
@@ -692,6 +693,32 @@ export async function cleanupTaskSession(
 }
 
 /**
+ * The branch and commit a worktree is on, for the task's row, or neither when the worktree is on an SSH
+ * host and is not provably this task's there (#1194). Another installation's task can hold the same folder,
+ * and its branch written onto this row would be the one a restore attaches to and a delete removes.
+ *
+ * `owner` is built from the row before this call, so a branch read here never decides whose folder it is.
+ */
+async function readOwnWorktreeHead(
+  projectPath: string,
+  worktreePath: string,
+  owner: WorktreeOwner,
+): Promise<{ branch: string | null; sha: string | null }> {
+  const hostBackend = remoteWorktreeBackendFor(projectPath);
+  if (hostBackend) {
+    try {
+      if ((await hostBackend.worktreeOwnership(worktreePath, owner)) !== 'ours') return { branch: null, sha: null };
+    } catch (error) {
+      // report-ok: a host that cannot say whose the folder is costs this capture only. The removal that
+      // follows asks it again, and leaves the task's worktree path set when it gets no answer.
+      console.warn(`[CLEANUP] Could not ask the host whose the worktree of task ${owner.id.slice(0, 8)} is: ${error instanceof Error ? error.message : String(error)}`);
+      return { branch: null, sha: null };
+    }
+  }
+  return readWorktreeHead(worktreePath);
+}
+
+/**
  * Full cleanup: kill session, remove worktree + branch, wipe session records.
  *
  * Used by a move into a todo-role column (full reset), BACKLOG_DEMOTE (the task
@@ -740,7 +767,8 @@ export async function cleanupTaskResources(
     // the commit is the one anchor that survives a reset, and a task whose PR
     // was not linked yet when the reset ran (resolver down) can otherwise never
     // link it again.
-    const { sha: capturedSha } = await readWorktreeHead(task.worktree_path);
+    const owner = worktreeOwnerOf(task);
+    const { sha: capturedSha } = await readOwnWorktreeHead(resolvedProjectPath, task.worktree_path, owner);
     try {
       const worktreeManager = new WorktreeManager(resolvedProjectPath);
       // Reap orphans + clear node_modules BEFORE taking the git lock so the slow
@@ -749,6 +777,7 @@ export async function cleanupTaskResources(
       await prepareWorktreeForRemoval(task.worktree_path, 'moderate');
       await worktreeManager.withLock(async () => {
         removed = await worktreeManager.removeWorktree(task.worktree_path!, {
+          owner,
           removalProfile: 'moderate',
           caller: 'cleanup',
           reapLeftRunning: reapVerdict.tasksLeftRunningInWorktree.has(task.id),
@@ -793,6 +822,14 @@ export async function cleanupTaskResources(
         ...(capturedSha ? { head_sha: capturedSha } : {}),
       });
     }
+  }
+
+  // On an SSH host the folder may be another installation's task's (#1194), and a start in a recorded
+  // folder that is not the task's is refused. A full reset is the way out: with the name forgotten, the
+  // next start picks a folder that is free. The name was kept because the task's conversations are filed
+  // under its path, and their records went with the sessions above.
+  if (resolvedProjectPath && remoteWorktreeBackendFor(resolvedProjectPath) && tasks.getById(task.id)?.worktree_path === null) {
+    tasks.clearWorktreeFolder(task.id);
   }
 }
 
@@ -851,7 +888,8 @@ export async function deleteTaskWorktree(
   // survives the Done transition (PR resolution can match by commit after a
   // rename), and the live branch name corrects a stale stored slug so both the
   // Done dialog and the eventual restore name the branch the work lives on.
-  const { branch: capturedBranch, sha: capturedSha } = await readWorktreeHead(task.worktree_path);
+  const owner = worktreeOwnerOf(task);
+  const { branch: capturedBranch, sha: capturedSha } = await readOwnWorktreeHead(resolvedProjectPath, task.worktree_path, owner);
   if (capturedBranch && capturedBranch !== task.branch_name && tasks.getById(task.id)) {
     tasks.update({ id: task.id, branch_name: capturedBranch });
   }
@@ -874,7 +912,7 @@ export async function deleteTaskWorktree(
     // board mutation + archive already happened); a batch Done-move must not
     // park a fresh agent spawn behind its removals.
     copyAwaitsDeleter = await worktreeManager.withLock(
-      () => worktreeManager.moveWorktreeAside(task.worktree_path!),
+      () => worktreeManager.moveWorktreeAside(task.worktree_path!, { owner }),
       { label: `remove-worktree:${task.id.slice(0, 8)}`, priority: GitQueuePriority.BACKGROUND },
     );
     removed = copyAwaitsDeleter;
@@ -891,6 +929,7 @@ export async function deleteTaskWorktree(
       await prepareWorktreeForRemoval(task.worktree_path, 'moderate');
       removed = await worktreeManager.withLock(
         () => worktreeManager.removeWorktree(task.worktree_path!, {
+          owner,
           removalProfile: 'moderate',
           caller: options.caller ?? 'done_fallback',
           reapLeftRunning: options.reapLeftRunning === true,

@@ -106,7 +106,7 @@ describe('retryDoneWorktreeRemoval', () => {
   it('removes a Done task\'s worktree and clears it on the task', async () => {
     taskRows.set('task-1', { id: 'task-1', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: 'fix-login' });
     expect(await retryDoneWorktreeRemoval(context(), PROJECT_PATH, 'task-1', STOP_RETRY)).toBe(true);
-    expect(moveWorktreeAside).toHaveBeenCalledWith(WORKTREE);
+    expect(moveWorktreeAside).toHaveBeenCalledWith(WORKTREE, { owner: { id: 'task-1', branch: 'fix-login' } });
     expect(updates).toContainEqual(expect.objectContaining({ id: 'task-1', worktree_path: null }));
   });
 
@@ -154,7 +154,7 @@ describe('retryDoneWorktreeRemoval', () => {
 
     it('names its caller and carries the reap verdict when the reap left a process in the worktree', async () => {
       await retryDoneWorktreeRemoval(context(), PROJECT_PATH, 'task-1', { caller: 'done_retry_delayed', reapLeftRunning: true });
-      expect(removeWorktree).toHaveBeenCalledWith(WORKTREE, { removalProfile: 'moderate', caller: 'done_retry_delayed', reapLeftRunning: true });
+      expect(removeWorktree).toHaveBeenCalledWith(WORKTREE, { owner: { id: 'task-1', branch: null }, removalProfile: 'moderate', caller: 'done_retry_delayed', reapLeftRunning: true });
       // The verdict already says it, so there is nothing to ask.
       expect(checkReportedProcesses).not.toHaveBeenCalled();
     });
@@ -162,7 +162,7 @@ describe('retryDoneWorktreeRemoval', () => {
     it('asks the host nothing, and passes reapLeftRunning false, for a task no process was reported of', async () => {
       await retryDoneWorktreeRemoval(context(), PROJECT_PATH, 'task-1', STOP_RETRY);
       expect(checkReportedProcesses).not.toHaveBeenCalled();
-      expect(removeWorktree).toHaveBeenCalledWith(WORKTREE, { removalProfile: 'moderate', caller: 'done_retry_stop', reapLeftRunning: false });
+      expect(removeWorktree).toHaveBeenCalledWith(WORKTREE, { owner: { id: 'task-1', branch: null }, removalProfile: 'moderate', caller: 'done_retry_stop', reapLeftRunning: false });
     });
 
     // Sentry DESKTOP-3P on 0.62.0: the process a retry waited for is gone, and another one the
@@ -572,7 +572,7 @@ describe('reapTaskLeftovers, when the reap finishes after main stopped waiting',
       deliverLate([stopped]);
 
       expect(add).toHaveBeenLastCalledWith(expect.any(Function), [stopped], new Map([['task-1', 'Fix login']]), true, PROJECT_PATH);
-      await vi.waitFor(() => expect(moveWorktreeAside).toHaveBeenCalledWith(WORKTREE));
+      await vi.waitFor(() => expect(moveWorktreeAside).toHaveBeenCalledWith(WORKTREE, { owner: { id: 'task-1', branch: null } }));
       expect(updates).toContainEqual(expect.objectContaining({ id: 'task-1', worktree_path: null }));
     } finally {
       add.mockRestore();
@@ -592,7 +592,7 @@ describe('reapTaskLeftovers, when the reap finishes after main stopped waiting',
 
     await vi.waitFor(() => expect(removeWorktree).toHaveBeenCalledTimes(1));
     expect(checkReportedProcesses).toHaveBeenCalledWith([{ pid: 7001, startKey: 'start-7001' }]);
-    expect(removeWorktree).toHaveBeenCalledWith(WORKTREE, { removalProfile: 'moderate', caller: 'done_retry_late_reap', reapLeftRunning: true });
+    expect(removeWorktree).toHaveBeenCalledWith(WORKTREE, { owner: { id: 'task-late-kept', branch: null }, removalProfile: 'moderate', caller: 'done_retry_late_reap', reapLeftRunning: true });
   });
 
   it('retries no removal when the late answer stopped nothing', async () => {

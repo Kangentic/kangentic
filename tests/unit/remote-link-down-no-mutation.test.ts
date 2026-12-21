@@ -11,6 +11,8 @@
  *   A PTY spawn that reaches the host and fails does not throw: it resolves with an exited session
  *   (`handleSpawnFailure`), which is the same for a local task and not covered here.
  * - Neither touches the task row, spawns an agent beside the paused one, or demotes a worktree.
+ * - A worktree folder that is another installation's task's on the host gets no agent, and one the host
+ *   cannot answer for gets none either (#1194).
  *
  * What a user loses if it breaks: they close the laptop on a train, reopen Kangentic with the host out of
  * reach, and every remote task's paused card is now an ended one, or a fresh agent starts beside the
@@ -86,6 +88,7 @@ vi.mock('../../src/main/transition-engine/spawn-intent', () => ({
 }));
 
 import { resumeSuspendedSessions } from '../../src/main/transition-engine/session-startup/resume-suspended';
+import { setRemoteWorktreeResolver, type RemoteWorktreeBackend } from '../../src/main/git/remote-worktree';
 
 function makeRecord(overrides: Partial<SessionRecord> = {}): SessionRecord {
   return {
@@ -277,5 +280,84 @@ describe('startup recovery of a task on a host that cannot be reached', () => {
 
     expect(retireRecordMock).toHaveBeenCalledWith(expect.anything(), 'record-1');
     expect(sessionManager.registerSuspendedPlaceholder).not.toHaveBeenCalled();
+  });
+});
+
+describe('startup recovery of a task whose worktree folder on the host may be another task\'s', () => {
+  const WORKTREE = '/shell/.kangentic/worktrees/7';
+  const worktreeOwnership = vi.fn<RemoteWorktreeBackend['worktreeOwnership']>();
+
+  beforeEach(() => {
+    worktreeOwnership.mockReset();
+    setRemoteWorktreeResolver(() => ({ worktreeOwnership } as unknown as RemoteWorktreeBackend));
+    sessionRepoGetResumable.mockReturnValue([makeRecord({ cwd: WORKTREE })]);
+    taskRepoList.mockReturnValue([{ ...makeTask(), worktree_path: WORKTREE, branch_name: 'mine-7' }]);
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn(true));
+  });
+  afterEach(() => setRemoteWorktreeResolver(null));
+
+  // Without a conversation too: retired, the record would hand the task to auto-spawn in the same folder.
+  it.each([['a conversation', 'agent-session-1'], ['no conversation', null]])('starts nothing in it, keeps the record with %s, and says why on the card', async (_label, agentSessionId) => {
+    sessionRepoGetResumable.mockReturnValue([makeRecord({ cwd: WORKTREE, agent_session_id: agentSessionId })]);
+    latestForTaskByTypeAndIsolation.mockReturnValue(makeRecord({ cwd: WORKTREE, agent_session_id: agentSessionId }));
+    worktreeOwnership.mockResolvedValue('not-ours');
+    const sessionManager = makeSessionManager();
+
+    await runRecovery(sessionManager);
+
+    expect(worktreeOwnership).toHaveBeenCalledWith(WORKTREE, { id: 'task-1', branch: 'mine-7' });
+    expect(prepareAgentSpawnMock).not.toHaveBeenCalled();
+    expect(sessionManager.spawn).not.toHaveBeenCalled();
+    expect(retireRecordMock).not.toHaveBeenCalled();
+    expect(sessionManager.registerSuspendedPlaceholder).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'task-1', startBlockedReason: 'worktree-taken' }));
+  });
+
+  it('starts nothing, and keeps the conversation, when the host cannot say whose it is', async () => {
+    worktreeOwnership.mockRejectedValue(new Error('Kangentic has no connection to host-1 right now'));
+    const sessionManager = makeSessionManager();
+
+    await runRecovery(sessionManager);
+
+    expect(prepareAgentSpawnMock).not.toHaveBeenCalled();
+    expect(sessionManager.spawn).not.toHaveBeenCalled();
+    expect(retireRecordMock).not.toHaveBeenCalled();
+    expect(sessionManager.registerSuspendedPlaceholder).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'task-1', startBlockedReason: undefined }));
+  });
+
+  // Nothing is lost with the record: it names no conversation. Auto-spawn then asks the same host, and
+  // starts nothing without an answer either.
+  it('starts nothing, and retires a record that names no conversation, when the host cannot say', async () => {
+    sessionRepoGetResumable.mockReturnValue([makeRecord({ cwd: WORKTREE, agent_session_id: null })]);
+    latestForTaskByTypeAndIsolation.mockReturnValue(makeRecord({ cwd: WORKTREE, agent_session_id: null }));
+    worktreeOwnership.mockRejectedValue(new Error('Kangentic has no connection to host-1 right now'));
+    const sessionManager = makeSessionManager();
+
+    await runRecovery(sessionManager);
+
+    expect(prepareAgentSpawnMock).not.toHaveBeenCalled();
+    expect(sessionManager.spawn).not.toHaveBeenCalled();
+    expect(retireRecordMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Worktrees off, or a folder that is no repository: the task works in the project folder, which every
+  // task shares. Asking whose it is would throw, and no such task would ever resume.
+  it('resumes a task that works in the project folder without asking whose the folder is', async () => {
+    sessionRepoGetResumable.mockReturnValue([makeRecord({ cwd: '/shell' })]);
+    taskRepoList.mockReturnValue([{ ...makeTask(), worktree_path: null }]);
+    const sessionManager = makeSessionManager();
+
+    await runRecovery(sessionManager);
+
+    expect(worktreeOwnership).not.toHaveBeenCalled();
+    expect(sessionManager.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes as before in a folder that is the task\'s', async () => {
+    worktreeOwnership.mockResolvedValue('ours');
+    const sessionManager = makeSessionManager();
+
+    await runRecovery(sessionManager);
+
+    expect(sessionManager.spawn).toHaveBeenCalledTimes(1);
   });
 });

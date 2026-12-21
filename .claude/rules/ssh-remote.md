@@ -87,6 +87,14 @@ process, a path tested against the wrong disk, an environment that overwrites th
   before it is sent, and a task title never reaches the shell as code (every value is an argument).
   A removal is forced only because the Done move asks the host for the uncommitted count first
   (`probePendingChanges`), and a host that cannot answer reads as "there are changes".
+- **A worktree folder on a host is a task's only when the host proves it.** Two installations can share a
+  folder on a host and number their tasks alike (#1194), so the folder's name proves nothing. The task's id is
+  in `kangentic-task` in the worktree's git admin folder, and `owner_of` in `remote-worktrees.ts` is the one
+  reader. Never clear, reuse, count, remove or start an agent in a worktree without its answer, never read
+  "could not ask" as ours, and pass the task (`WorktreeOwner`, with the branch on the row, never one read from
+  the folder) to every removal. A new folder is claimed with `mkdir` and no `-p`, and a claim is undone with
+  `rmdir`, never `rm -rf`. A removal deletes `.git` last, or a retry could not prove the rest is ours. A
+  recorded folder never changes while a conversation is filed under it: refuse with `WorktreeNotOursError`.
 - **A git read for a project on a host runs on the host, and a host that cannot answer is an error,
   never an empty answer.** `gitAt`, `runGitWithTimeout` and `readGitObject` each ask the
   resolver in `git/remote-git.ts` first, so a folder under a remote project's shell folder reaches `HostGit`
@@ -338,8 +346,11 @@ process, a path tested against the wrong disk, an environment that overwrites th
 - **Tests (worktrees):** `tests/unit/remote-worktrees.test.ts` pins the script's arguments and the answer's
   reading (a refusal, a timeout, a shell with no marker, a count it cannot read as zero), the path check,
   the stand-in, `WorktreeManager`'s delegation (no local script, copy or link), and, with a POSIX shell and
-  git, the real script on real repositories: two tasks with two checkouts, the base fallbacks, a husk, a
-  nested worktree, a branch kept after removal, and a hostile title.
+  git, the real script on real repositories: two tasks with two checkouts, the base fallbacks, a nested
+  worktree, a branch kept after removal, a hostile title, a husk that is never deleted, and two installations
+  on one folder (creation, simultaneous creation, reuse, count, a cut-short removal, a switched branch, an
+  unmarked worktree). `delete-task-worktree.test.ts` and `task-move-stale-branch-cleanup.test.ts` pin that a
+  task takes no branch from, and loses no branch over, a folder that is not its own.
 - **Tests (git reads):** `tests/unit/remote-host-git.test.ts` pins the directory mapping (longest shell
   folder, never a sibling), that git's arguments stay arguments, every shape of an answer that did not come, that
   `gitAt` and `runGitWithTimeout` never start this computer's git for a remote folder, and,
@@ -434,9 +445,10 @@ process, a path tested against the wrong disk, an environment that overwrites th
 - **Test (link down):** `tests/unit/remote-link-down-no-mutation.test.ts` runs cold-open recovery
   with the host out of reach and asserts a paused remote task stays paused, whether the resume fails
   to prepare (the case a down link reaches) or the spawn throws, a fresh start included, and that a local fresh start that throws
-  still retires its record. A PTY spawn that reaches the host and fails resolves as an exited session
+  still retires its record, and that a resume starts nothing in a worktree the host says is another task's
+  or cannot answer for (`auto-spawn-first-spawn-lock-wiring.test.ts` pins the same for auto-spawn). A PTY spawn that reaches the host and fails resolves as an exited session
   for local and remote alike, and is not covered.
-  **Gap:** the other board operations (prune, stale-resource cleanup, auto-spawn) have no remote
+  **Gap:** the other board operations (prune, stale-resource cleanup) have no remote
   test yet. A remote task's worktree path is an empty stand-in folder here, which exists, and that is
   what keeps them from demoting it: nothing proves the host's worktree absent, and `pathPresence`
   over `existsSync` is otherwise held by review. Do not delete the stand-in without the host's

@@ -29,7 +29,7 @@ import { isShuttingDown } from '../../shutdown-state';
 import { withTaskLock } from '../../ipc/task-lifecycle-lock';
 import { orderByColumnLine } from '../column-capacity';
 import { prepareAgentSpawn, type PreparedSpawn, type PrepareResult, type StartupResume } from './prepare-spawn';
-import { canRecreateWorktree, demoteMissingWorktree, isWorktreeMissing } from './missing-worktree';
+import { canRecreateWorktree, demoteMissingWorktree, isWorktreeMissing, isWorktreeTaken } from './missing-worktree';
 import { startStartupTimer } from './timing';
 import { sweepIntervalsOncePerLaunch } from '../../activity-engine/activity-interval-store';
 import { workflowOfTask } from '../../workflows/workflow-home';
@@ -319,8 +319,9 @@ export async function resumeSuspendedSessions(
    * skips a task with a session row, and the placeholder is one. Clears
    * `task.session_id` too, which SESSION_RESUME needs clear to spawn rather than
    * hand back a stale ref. False when the CAS lost (the record moved on).
+   * `reason` is what this pass itself found, and wins over the record's own.
    */
-  const keepResumable = (record: SessionRecord, task: Task): boolean => {
+  const keepResumable = (record: SessionRecord, task: Task, reason?: StartBlockedReason): boolean => {
     if ((record.status === 'orphaned' || record.status === 'exited')
         && !markRecordSuspended(sessionRepo, record.id, 'system')) {
       return false;
@@ -329,7 +330,7 @@ export async function resumeSuspendedSessions(
       taskId: record.task_id,
       projectId,
       cwd: record.cwd,
-      startBlockedReason: placeholderReason(record, task),
+      startBlockedReason: reason ?? placeholderReason(record, task),
       suspendedBy: placeholderSuspendedBy(record),
     });
     if (task.session_id) taskRepo.update({ id: task.id, session_id: null });
@@ -346,7 +347,7 @@ export async function resumeSuspendedSessions(
    * A task moved meanwhile is kept only in a column that starts no agent and
    * shows Resume; a column that starts agents is the move's own to spawn into.
    */
-  const keepResumableIfUnchanged = (record: SessionRecord, task: Task): boolean => {
+  const keepResumableIfUnchanged = (record: SessionRecord, task: Task, reason?: StartBlockedReason): boolean => {
     const current = taskRepo.getById(task.id);
     const recordNow = sessionRepo.findByAnyId(record.id);
     if (
@@ -364,7 +365,7 @@ export async function resumeSuspendedSessions(
       const hidesResume = lane?.role != null && RESUME_HIDDEN_ROLES.has(lane.role);
       if (!lane || lane.auto_spawn || hidesResume) return false;
     }
-    return keepResumable(recordNow, current);
+    return keepResumable(recordNow, current, reason);
   };
 
   // 3a. Deduplicate PER (task_id, isolated_swimlane_id): keep only the most recent
@@ -615,6 +616,16 @@ export async function resumeSuspendedSessions(
         }
         console.log(`[SESSION_RECOVERY] CWD ${record.cwd} missing -- marking exited`);
         retireRecord(sessionRepo, record.id);
+        skipped++;
+        continue;
+      }
+
+      // Another installation's task has this folder on the host, so an agent started here would work in
+      // that task's files. Kept whether or not it names a conversation: retired, the auto-spawn pass
+      // would only meet the same folder.
+      if (await isWorktreeTaken(record.cwd, task)) {
+        const kept = await withTaskLock(task.id, async () => keepResumableIfUnchanged(record, task, 'worktree-taken'));
+        console.warn(`[SESSION_RECOVERY] Worktree ${record.cwd} belongs to another task on its host. Task ${task.id} is ${kept ? 'left not running' : 'left as it is, since it changed meanwhile'}`);
         skipped++;
         continue;
       }

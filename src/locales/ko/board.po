@@ -132,6 +132,10 @@ msgstr "작업 추가"
 msgid "Always apply automatically"
 msgstr "항상 자동으로 적용"
 
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Another installation's task uses its folder. Move it to To Do for a new one."
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
 msgid "Apply"
@@ -727,6 +731,10 @@ msgstr "{duration} 동안 사용자 대기 중"
 #, fuzzy
 msgid "Worktree missing"
 msgstr "작업 트리 없음"
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Worktree taken"
+msgstr ""
 
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 #, fuzzy

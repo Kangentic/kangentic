@@ -676,8 +676,8 @@ describe('cleanupProject discards the project spare worktrees', () => {
 
     await cleanupProject(makeContext(), PROJECT_ID, PROJECT_PATH);
 
-    expect(state.removalOptions.get(firstWorktree)).toEqual({ caller: 'project_delete', reapLeftRunning: true });
-    expect(state.removalOptions.get(secondWorktree)).toEqual({ caller: 'project_delete', reapLeftRunning: false });
+    expect(state.removalOptions.get(firstWorktree)).toEqual({ owner: { id: 'task-1', branch: null }, caller: 'project_delete', reapLeftRunning: true });
+    expect(state.removalOptions.get(secondWorktree)).toEqual({ owner: { id: 'task-2', branch: null }, caller: 'project_delete', reapLeftRunning: false });
   });
 
   it('discards nothing for a folder that is not a git repository, which has no worktrees to hold spares', async () => {

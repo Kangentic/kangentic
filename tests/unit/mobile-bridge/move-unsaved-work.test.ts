@@ -268,7 +268,7 @@ describe('a phone move that would delete the task\'s worktree', () => {
   it('asks the probe for To Do as the desktop does: every commit counts, whatever Auto-cleanup says', async () => {
     await move('todo', {}, false);
 
-    expect(probeOptionsOfLastCall()).toEqual({ nonInteractive: true });
+    expect(probeOptionsOfLastCall()).toEqual({ nonInteractive: true, owner: { id: 't-1', branch: 'feat/work' } });
   });
 
   it.each([true, false])('asks the probe for Done as the desktop does, with Auto-cleanup %s and the linked PR', async (autoCleanup) => {
@@ -276,6 +276,7 @@ describe('a phone move that would delete the task\'s worktree', () => {
 
     expect(probeOptionsOfLastCall()).toEqual({
       nonInteractive: true,
+      owner: { id: 't-1', branch: 'feat/work' },
       autoCleanup,
       prNumber: 7,
       prState: 'open',

@@ -7,7 +7,7 @@ import { isNotARepositoryError } from '../../git/git-command-error';
 import { remoteGitRunnerFor } from '../../git/remote-git';
 import { IPC } from '../../../shared/ipc-channels';
 import { DiffService } from '../../git/diff-service';
-import { remoteWorktreeBackendForWorktree } from '../../git/remote-worktree';
+import { remoteWorktreeBackendForWorktree, worktreeOwnerOf, type WorktreeOwner } from '../../git/remote-worktree';
 import { DiffSubscriptionRegistry } from '../../git/diff-subscription-registry';
 import { HOST_SHA_SHAPE, readWorktreeHead, readWorktreeHeadUnqueued } from '../../git/worktree-head';
 import { getBranchSummary } from '../../git/branch-summary';
@@ -120,6 +120,11 @@ export interface ProbeOptions {
   prHeadShas?: readonly string[] | null;
   /** Nobody is at the desk to answer a credential prompt (a phone's move): the fetch fails instead of asking. */
   nonInteractive?: boolean;
+  /**
+   * The task whose worktree is probed. On an SSH host another installation's task can hold the folder, and
+   * that task's files are not at risk from this move (#1194). Left out, every file there counts.
+   */
+  owner?: WorktreeOwner | null;
 }
 
 /**
@@ -154,7 +159,7 @@ export async function probePendingChanges(checkPath: string, opts?: ProbeOptions
   const hostBackend = remoteWorktreeBackendForWorktree(checkPath);
   if (hostBackend) {
     try {
-      const { uncommittedFileCount, currentBranch } = await hostBackend.pendingChanges(checkPath);
+      const { uncommittedFileCount, currentBranch } = await hostBackend.pendingChanges(checkPath, opts?.owner ?? null);
       return { hasPendingChanges: uncommittedFileCount > 0, uncommittedFileCount, unpushedCommitCount: 0, currentBranch };
     } catch {
       // report-ok: a host that cannot answer reads as changes present, so the move asks the
@@ -387,6 +392,16 @@ export async function readTaskChanges(
   };
 }
 
+/**
+ * The owner of a worktree on a host, read from the task's row, or null for a folder on this computer. Null
+ * too when no row is found: the branch then cannot be known, and a count of every file only asks the user.
+ */
+function hostWorktreeOwner(context: IpcContext, input: GitPendingChangesInput): WorktreeOwner | null {
+  if (!input.taskId || !context.currentProjectId || !remoteWorktreeBackendForWorktree(input.checkPath)) return null;
+  const task = getProjectRepos(context, context.currentProjectId).tasks.getById(input.taskId);
+  return task ? worktreeOwnerOf(task) : null;
+}
+
 export function registerGitDiffHandlers(context: IpcContext): void {
   // DiffWatcher lives on the context (not module-local) so project relocation
   // can release the worktree fs.watch handles inside a folder before moving it.
@@ -470,6 +485,7 @@ export function registerGitDiffHandlers(context: IpcContext): void {
       prState: input.prState,
       prUrl: input.prUrl,
       prHeadShas: pendingChangesHeadShas(input.prHeadShas),
+      owner: hostWorktreeOwner(context, input),
     });
   });
 

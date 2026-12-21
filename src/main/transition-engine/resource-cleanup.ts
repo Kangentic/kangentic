@@ -12,6 +12,7 @@ import { isWorktreeCreationInFlight } from '../git/worktree-creation-registry';
 import { clearWorktreeLinks } from '../git/worktree-links';
 import { removeWithRetry } from '../git/rm-with-retry';
 import { WorktreeManager, GitQueuePriority } from '../git/worktree-manager';
+import { worktreeOwnerOf } from '../git/remote-worktree';
 import { scheduleRemovedWorktreeDeletion } from '../git/removed-worktrees';
 import { isSpareWorktreeFolder } from '../git/spare-worktree';
 import { readLocalBranchSha } from '../git/worktree-head';
@@ -608,9 +609,10 @@ export async function retryFailedDoneCleanups(
       try {
         removed = await worktreeManager.withLock(
           async () => {
-            const movedAside = await worktreeManager.moveWorktreeAside(current.worktree_path!, { timeoutMs: 3000 });
+            const movedAside = await worktreeManager.moveWorktreeAside(current.worktree_path!, { owner: worktreeOwnerOf(current), timeoutMs: 3000 });
             if (movedAside) return true;
             return worktreeManager.removeWorktree(current.worktree_path!, {
+              owner: worktreeOwnerOf(current),
               timeoutMs: 3000,
               removalProfile: 'fast',
               caller: 'startup_retry',

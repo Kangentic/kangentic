@@ -110,6 +110,10 @@ msgstr "添加任务"
 msgid "Always apply automatically"
 msgstr "始终自动应用"
 
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Another installation's task uses its folder. Move it to To Do for a new one."
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Apply"
 msgstr "应用"
@@ -621,6 +625,10 @@ msgstr "已等待你 {duration}"
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Worktree missing"
 msgstr "工作树缺失"
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Worktree taken"
+msgstr ""
 
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 msgid "You can move it back to the board later."

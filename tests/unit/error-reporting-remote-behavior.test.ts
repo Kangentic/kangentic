@@ -460,12 +460,11 @@ describe('removing a worktree on a host', () => {
     const backend = createRemoteWorktreeResolver({
       remoteOfProjectPath: () => ({ hostId: 'host-1', path: '/home/dev/api' }),
       runCommand,
-      pathPresence: async (_hostId, paths) => paths.map(() => 'absent' as const),
     })(shellFolder);
 
-    const removed = await backend?.removeWorktree(path.join(shellFolder, 'Fix Acme billing'));
+    const removed = await backend?.removeWorktree(path.join(shellFolder, 'Fix Acme billing'), { id: 'task-1', branch: null });
 
-    expect(removed).toBe(false);
+    expect(removed).toBe('failed');
     expect(runCommand).not.toHaveBeenCalled();
     expect(onlyReportTags()).toMatchObject({ source: 'remote_host', stage: 'worktree_path', error_name: 'Error' });
     expectNoUserText();

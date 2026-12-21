@@ -132,6 +132,10 @@ msgstr "タスクを追加"
 msgid "Always apply automatically"
 msgstr "常に自動で適用"
 
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Another installation's task uses its folder. Move it to To Do for a new one."
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
 msgid "Apply"
@@ -727,6 +731,10 @@ msgstr "ユーザーの対応待ち ({duration})"
 #, fuzzy
 msgid "Worktree missing"
 msgstr "ワークツリーが見つかりません"
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Worktree taken"
+msgstr ""
 
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 #, fuzzy

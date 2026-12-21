@@ -295,6 +295,18 @@ export class TaskRepository {
   }
 
   /**
+   * Forget a task's worktree directory name, for a full reset of a task on an SSH host (#1194), whose next
+   * start may need another folder than the one it had. Only with no worktree on the row: a task that still
+   * names its worktree keeps the folder's name. Never for a task that keeps its conversations, which are
+   * filed under the folder's path.
+   */
+  clearWorktreeFolder(id: string): void {
+    this.db
+      .prepare('UPDATE tasks SET worktree_folder = NULL WHERE id = ? AND worktree_path IS NULL')
+      .run(id);
+  }
+
+  /**
    * Persist a freshly created worktree: its path, its branch, the directory
    * name that must never change again, and the base it was actually cut from.
    *

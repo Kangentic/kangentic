@@ -23,7 +23,7 @@ import { isTaskHeldByWorkflowPause } from '../../workflows/workflow-home';
 import { applyProfileToLane, findTaskProfile } from '../column-strategy';
 import { resolveIsolatedSwimlaneId } from '../session-isolation';
 import { prepareAgentSpawn, type PreparedSpawn } from './prepare-spawn';
-import { canRecreateWorktree, demoteMissingWorktree, isWorktreeMissing } from './missing-worktree';
+import { canRecreateWorktree, demoteMissingWorktree, isWorktreeMissing, isWorktreeTaken } from './missing-worktree';
 import { startStartupTimer } from './timing';
 
 /** What the pty host's crash took down, for a scoped pass (`lostScope`). */
@@ -382,6 +382,13 @@ export async function autoSpawnTasks(
       }
       if (!fs.existsSync(cwd)) {
         console.log(`[AUTO_SPAWN] CWD ${cwd} missing -- skipping task ${task.id}`);
+        continue;
+      }
+      // Another installation's task has this folder on the host. An agent started here would work in that
+      // task's files.
+      if (await isWorktreeTaken(cwd, task)) {
+        console.warn(`[AUTO_SPAWN] Worktree ${cwd} belongs to another task on its host. Task ${task.id} is left not running`);
+        sessionManager.registerSuspendedPlaceholder({ taskId: task.id, projectId, cwd, startBlockedReason: 'worktree-taken' });
         continue;
       }
 

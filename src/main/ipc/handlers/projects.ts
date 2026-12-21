@@ -23,6 +23,7 @@ import { TaskMoveRepository } from '../../db/repositories/task-move-repository';
 import { AttachmentRepository } from '../../db/repositories/attachment-repository';
 import { BacklogAttachmentRepository } from '../../db/repositories/backlog-attachment-repository';
 import { WorktreeManager, prepareWorktreeForRemoval } from '../../git/worktree-manager';
+import { worktreeOwnerOf } from '../../git/remote-worktree';
 import { removeWithRetry } from '../../git/rm-with-retry';
 import { isGitRepo, isInsideWorktree, isKangenticWorktree, ensureGitRepo, hasCommits } from '../../git/git-checks';
 import { readFileTracking } from '../../agent/shared/git-exclude';
@@ -260,6 +261,7 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
           await prepareWorktreeForRemoval(task.worktree_path, 'thorough');
           await worktreeManager.withLock(
             () => worktreeManager.removeWorktree(task.worktree_path!, {
+              owner: worktreeOwnerOf(task),
               caller: 'project_delete',
               reapLeftRunning: reapVerdict.tasksLeftRunningInWorktree.has(task.id),
             }),

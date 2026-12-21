@@ -118,6 +118,13 @@ task that never had a worktree the enclosing worktree's name - permanently, sinc
 write-once. The migration deliberately does not attempt this, because it receives only the database
 handle and has no project path to anchor against.
 
+A project on an SSH host differs in two ways, because another installation can hold the numbered folder
+there. The host picks `{display_id}` or `{display_id}-{taskId8}` and the caller records the one it
+answers with. And a To Do reset clears the name (`TaskRepository.clearWorktreeFolder`, only while
+`worktree_path` is null), so a task whose folder turned out to be another task's can start again in a
+new one. The reset deleted the task's sessions, so no conversation is filed under the old path. See
+[Worktrees on a host](../../platforms/ssh-remote.md#worktrees-on-a-host).
+
 One more shape: a task that adopted a [spare worktree](worktree-creation.md#the-spare-worktree)
 keeps the spare's folder, `spare_<8 hex>`, for good. It is written like any other, through
 `recordWorktree`, so the invariant above holds.

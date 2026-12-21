@@ -101,6 +101,23 @@ describe('setWorktreeFolder is write-once', () => {
     expect(tasks.getById(task.id)!.worktree_folder).toBe('dns-setup-4e41b16b');
   });
 
+  it('clearWorktreeFolder forgets the name only while the row names no worktree, and the next one is recorded', () => {
+    const database = migratedDatabase();
+    const tasks = new TaskRepository(database);
+    const task = createTask(tasks, database, 'Task');
+    tasks.recordWorktree(task.id, '/project/.kangentic/worktrees/460', 'task-abcd1234', '460');
+
+    tasks.clearWorktreeFolder(task.id);
+    expect(tasks.getById(task.id)!.worktree_folder).toBe('460');
+
+    tasks.update({ id: task.id, worktree_path: null });
+    tasks.clearWorktreeFolder(task.id);
+    expect(tasks.getById(task.id)!.worktree_folder).toBeNull();
+
+    tasks.recordWorktree(task.id, '/project/.kangentic/worktrees/460-abcd1234', 'task-abcd1234', '460-abcd1234');
+    expect(tasks.getById(task.id)!.worktree_folder).toBe('460-abcd1234');
+  });
+
   it('recordWorktree writes the path, branch and folder together', () => {
     const database = migratedDatabase();
     const tasks = new TaskRepository(database);
