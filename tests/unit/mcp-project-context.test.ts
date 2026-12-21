@@ -1723,6 +1723,52 @@ describe('buildCommandContextForProject - onTaskDeleted worktree teardown orderi
     );
   });
 
+  // Two installations can share a folder on an SSH host and number their tasks alike (#1194), so the
+  // removal names the task that owns the worktree: its id and the branch on its row.
+  it('removes the worktree on behalf of the deleted task, naming its id and branch as the owner', async () => {
+    const removeWorktreeMock = vi.fn(async () => false);
+    vi.mocked(WorktreeManager).mockImplementationOnce(function mockWorktreeManager() {
+      return {
+        withLock: vi.fn(async (fn: () => Promise<void>) => { await fn(); }),
+        removeWorktree: removeWorktreeMock,
+        pruneWorktrees: vi.fn(async () => {}),
+        removeBranch: vi.fn(async () => {}),
+      };
+    } as unknown as typeof WorktreeManager);
+
+    const project = makeProject({ id: DEFAULT_ID, path: PROJECT_PATH });
+    const ipcContext = {
+      projectRepo: { getById: vi.fn(() => project), list: vi.fn(() => [project]) },
+      mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } },
+      boardConfigManager: { writeBackForProject: vi.fn() },
+      boardEvents: { emitBoardChanged: vi.fn() },
+      configManager: { getEffectiveConfig: vi.fn(() => ({ git: { autoCleanup: false } })) },
+      sessionManager: {
+        kill: vi.fn(),
+        awaitExit: vi.fn(() => Promise.resolve()),
+        remove: vi.fn(),
+        removeByTaskId: vi.fn(),
+      },
+    } as unknown as IpcContext;
+
+    const context = buildCommandContextForProject(ipcContext, DEFAULT_ID)!;
+    context.onTaskDeleted({
+      id: 'task-9',
+      title: 'Task Nine',
+      session_id: null,
+      worktree_path: '/projects/example/.kangentic/worktrees/9',
+      branch_name: 'feature-nine',
+    } as never, []);
+
+    await vi.waitFor(() => {
+      expect(removeWorktreeMock).toHaveBeenCalledTimes(1);
+    });
+    expect(removeWorktreeMock).toHaveBeenCalledWith(
+      '/projects/example/.kangentic/worktrees/9',
+      expect.objectContaining({ owner: { id: 'task-9', branch: 'feature-nine' } }),
+    );
+  });
+
   it('ends the task\'s Design agent in its own project, before reaping leftovers', async () => {
     const project = makeProject({ id: DEFAULT_ID, path: PROJECT_PATH });
     const ipcContext = {

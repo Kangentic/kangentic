@@ -651,8 +651,8 @@ export interface BoardTaskWire {
    *
    * - `worktree-missing`: "Worktree missing", tip "Its worktree folder is
    *   gone. Resume makes it again from the branch."
-   * - `worktree-taken`: "Worktree taken", tip "Another installation's task
-   *   uses its folder. Move it to To Do for a new one." (on an SSH host)
+   * - `worktree-taken`: "Worktree taken", tip "Its folder on the host isn't this
+   *   task's. Resume says what to do." (on an SSH host)
    * - `folder-missing`: "Folder missing", tip "The folder this agent starts in
    *   is gone."
    * - `never-started`: "Didn't start", tip "The agent never reported that it

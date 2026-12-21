@@ -620,12 +620,12 @@ export async function resumeSuspendedSessions(
         continue;
       }
 
-      // Another installation's task has this folder on the host, so an agent started here would work in
-      // that task's files. Kept whether or not it names a conversation: retired, the auto-spawn pass
+      // The folder on the host is not provably this task's, so an agent started here could work in another
+      // installation's task's files. Kept whether or not it names a conversation: retired, the auto-spawn pass
       // would only meet the same folder.
       if (await isWorktreeTaken(record.cwd, task)) {
         const kept = await withTaskLock(task.id, async () => keepResumableIfUnchanged(record, task, 'worktree-taken'));
-        console.warn(`[SESSION_RECOVERY] Worktree ${record.cwd} belongs to another task on its host. Task ${task.id} is ${kept ? 'left not running' : 'left as it is, since it changed meanwhile'}`);
+        console.warn(`[SESSION_RECOVERY] Worktree ${record.cwd} on its host is not task ${task.id}'s. The task is ${kept ? 'left not running' : 'left as it is, since it changed meanwhile'}`);
         skipped++;
         continue;
       }

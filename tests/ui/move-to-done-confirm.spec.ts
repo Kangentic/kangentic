@@ -498,7 +498,7 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
       ), { timeout: 2000 }).toBe(true);
       expect(await page.evaluate(
         () => (window as unknown as { __checkPendingChangesInput: unknown }).__checkPendingChangesInput,
-      )).toMatchObject({ autoCleanup: false, prNumber: pullRequest.number, prUrl: pullRequest.url, prHeadShas: [pullRequest.headSha, pullRequest.headLocalSha] });
+      )).toMatchObject({ taskId: TASK_ID, autoCleanup: false, prNumber: pullRequest.number, prUrl: pullRequest.url, prHeadShas: [pullRequest.headSha, pullRequest.headLocalSha] });
     } finally {
       await browser.close();
     }

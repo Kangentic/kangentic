@@ -14,9 +14,10 @@ export function isWorktreeMissing(task: Pick<Task, 'worktree_path'>): boolean {
 }
 
 /**
- * Whether the folder a startup pass is about to start an agent in belongs, on its SSH host, to another
- * task (#1194). Two installations can share a folder on a host and number their tasks alike, and the
- * stand-in folder here says nothing of whose the host's is. Always false for a folder on this computer.
+ * Whether the folder a startup pass is about to start an agent in is, on its SSH host, not provably the
+ * task's (#1194): another task's, an unmarked worktree on another branch, or files with no worktree. Two
+ * installations can share a folder on a host and number their tasks alike, and the stand-in folder here
+ * says nothing of whose the host's is. Always false for a folder on this computer.
  *
  * Rejects when the host cannot answer. Both passes start nothing then, and the host's first connection
  * runs them again.

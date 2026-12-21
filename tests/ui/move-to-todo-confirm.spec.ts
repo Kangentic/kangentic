@@ -114,7 +114,8 @@ function makePreConfig(options: {
       });
 
       // Override checkPendingChanges mock to return the configured state
-      window.electronAPI.git.checkPendingChanges = async function () {
+      window.electronAPI.git.checkPendingChanges = async function (input) {
+        window.__checkPendingChangesInput = input;
         return {
           hasPendingChanges: ${options.hasPendingChanges},
           uncommittedFileCount: ${uncommittedFileCount},
@@ -198,6 +199,11 @@ test.describe('Move to To Do - Pending Changes Confirmation', () => {
       // Confirmation dialog should appear
       const dialog = page.locator('text=Reset task?');
       await expect(dialog).toBeVisible({ timeout: 3000 });
+
+      // The probe names the task, so a host worktree is counted for its own task only (#1194).
+      expect(await page.evaluate(
+        () => (window as unknown as { __checkPendingChangesInput: unknown }).__checkPendingChangesInput,
+      )).toMatchObject({ taskId: TASK_ID });
 
       // Check that the dialog shows pending change counts
       await expect(page.locator('text=5 uncommitted files')).toBeVisible();
