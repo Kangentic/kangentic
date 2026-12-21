@@ -476,7 +476,7 @@ function holderTreeLabel(holder: WorktreeHolder): Exclude<HolderTree, 'none'> {
   return holder.fromKangentic ? 'kangentic' : 'outside';
 }
 
-function holderTreeOf(holders: readonly WorktreeHolder[]): HolderTree {
+export function holderTreeOf(holders: readonly WorktreeHolder[]): HolderTree {
   if (holders.length === 0) return 'none';
   return holders.some((holder) => holderTreeLabel(holder) === 'kangentic') ? 'kangentic' : 'outside';
 }

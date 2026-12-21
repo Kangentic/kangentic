@@ -697,6 +697,23 @@ export interface ProjectRelocateOptions {
  */
 export type ProjectRelocateWarning = 'source-delete-failed';
 
+/** A deleted project's folder that is still on this computer. */
+export interface ProjectFolderLeft {
+  path: string;
+  /** Main sent the failure to error reporting in this run. */
+  reported: boolean;
+}
+
+export interface ProjectDeleteResult {
+  /** Null when nothing of the project's own folder is left. */
+  folderLeft: ProjectFolderLeft | null;
+}
+
+export interface SshClearHostDataResult {
+  /** One entry per project whose folder is still on this computer. */
+  foldersLeft: ProjectFolderLeft[];
+}
+
 export interface ProjectRelocateResult {
   project: Project;
   warnings: ProjectRelocateWarning[];
@@ -11055,7 +11072,11 @@ export interface ElectronAPI {
   projects: {
     list: () => Promise<Project[]>;
     create: (input: ProjectCreateInput) => Promise<Project>;
-    delete: (id: string) => Promise<void>;
+    /**
+     * Delete a project. Its row goes first and its folder last, so the answer can take 30 seconds
+     * while another program holds that folder.
+     */
+    delete: (id: string) => Promise<ProjectDeleteResult>;
     open: (id: string) => Promise<void>;
     getCurrent: () => Promise<Project | null>;
     openByPath: (path: string, overrides?: ProjectOpenByPathOverrides) => Promise<Project>;
@@ -12405,7 +12426,7 @@ export interface ElectronAPI {
     /** Remove a host: its projects are hidden and their agents suspended, and nothing is deleted. Adding the same address again brings them back. */
     removeHost: (hostId: string) => Promise<void>;
     /** Delete Kangentic's boards, tasks and history for a host's projects. Local only, so it works with the host down. The host stays, and nothing on it is touched. */
-    clearHostData: (hostId: string) => Promise<void>;
+    clearHostData: (hostId: string) => Promise<SshClearHostDataResult>;
     /**
      * Change a host's name, address or sign-in in place. Its projects keep their directories. A new address needs the
      * key the user was shown for it, and an address or sign-in change is refused while terminals run on the host.

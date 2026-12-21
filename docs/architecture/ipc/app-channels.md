@@ -97,7 +97,7 @@ Machine-global like the mobile bridge, so none takes a trailing `projectId`: a h
 | `ssh:probeHostKey` | invoke | Learn the key a host presents (type and fingerprint) without trusting it. Rejects with ssh's words when the host cannot be reached |
 | `ssh:addHost` | invoke | Add a host: re-verify the fingerprint the user saw, set up how Kangentic signs in (SSH config, key file copy, or a created key installed with a password used once), install the host program, connect. Undoes its steps on a failure |
 | `ssh:removeHost` | invoke | Remove a host: hide its projects and suspend their agents, delete the key Kangentic made and take it off the host when reachable. Deletes no project data, and the same address added again restores them |
-| `ssh:clearHostData` | invoke | Delete Kangentic's boards, tasks, history, shell folders and transcript copy for a host's projects. Local only, the host stays |
+| `ssh:clearHostData` | invoke | Delete Kangentic's boards, tasks, history, shell folders and transcript copy for a host's projects. Local only, the host stays. Answers `{ foldersLeft }`, each folder that stayed on this computer |
 | `ssh:updateHost` | invoke | Change a host's name, address or sign-in in place. A new address needs the fingerprint the user was shown. Refused while terminals run on the host, and a failed sign-in leaves the old keys and row |
 | `ssh:listConfigHosts` | invoke | The `Host` names in this computer's `~/.ssh/config` (wildcards skipped, `Include` followed), for the address field's suggestions |
 | `ssh:listDirectories` | invoke | The folders directly inside a directory on a host, with a git flag, for the Directory field's suggestions and Browse list. A missing directory reads as not existing, a host that cannot answer rejects |

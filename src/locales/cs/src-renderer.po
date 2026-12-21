@@ -289,6 +289,11 @@ msgstr "{failedCount, plural, one {Nepodařilo se zastavit # proces z {taskCount
 msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plural, other {# tasks}}.} other {Couldn't stop # processes from {taskCount, plural, other {# tasks}}.}}"
 msgstr "{failedCount, plural, one {Nepodařilo se zastavit # proces z {taskCount, plural, one {# úlohy} few {# úloh} many {# úlohy} other {# úloh}}.} few {Nepodařilo se zastavit # procesy z {taskCount, plural, one {# úlohy} few {# úloh} many {# úlohy} other {# úloh}}.} many {Nepodařilo se zastavit # procesu z {taskCount, plural, one {# úlohy} few {# úloh} many {# úlohy} other {# úloh}}.} other {Nepodařilo se zastavit # procesů z {taskCount, plural, one {# úlohy} few {# úloh} many {# úlohy} other {# úloh}}.}}"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{folderPath} is still on disk."
+msgstr "{folderPath} je stále na disku."
+
 #: src/renderer/utils/format-session.ts
 #, fuzzy
 msgid "{hours}h"
@@ -834,6 +839,11 @@ msgstr "Úlohu se nepodařilo dokončit"
 #, fuzzy
 msgid "Couldn't create the workflow"
 msgstr "Pracovní postup se nepodařilo vytvořit"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete project folder"
+msgstr "Složku projektu se nepodařilo odstranit"
 
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts

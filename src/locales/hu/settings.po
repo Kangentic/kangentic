@@ -1723,6 +1723,11 @@ msgstr "Betűméret"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
+msgstr "Egy törölt projekt nem eltávolítható mappájánál az, hogy az alkalmazás nagyjából mennyi ideig próbálkozott (tartományként), maradt-e ott futó folyamat, és hogy a mappát az alkalmazás saját folyamata tartotta-e fogva (soha nem az, hogy melyik program)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "Sikertelen automatizálásnál annak indítója, beillesztett üzenetnél pedig rögzített kódok arról, mit észlelt a beillesztés, valamint az utána érkező kimenet mérettartománya (soha nem maga a kimenet)"
 

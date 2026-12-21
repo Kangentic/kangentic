@@ -233,6 +233,10 @@ msgstr "{failedCount, plural, one {Couldn't stop # process from {taskCount, plur
 msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plural, other {# tasks}}.} other {Couldn't stop # processes from {taskCount, plural, other {# tasks}}.}}"
 msgstr "{failedCount, plural, one {Couldn't stop # process from {taskCount, plural, other {# tasks}}.} other {Couldn't stop # processes from {taskCount, plural, other {# tasks}}.}}"
 
+#: src/renderer/utils/project-folder-toast.ts
+msgid "{folderPath} is still on disk."
+msgstr "{folderPath} is still on disk."
+
 #: src/renderer/utils/format-session.ts
 msgid "{hours}h"
 msgstr "{hours}h"
@@ -672,6 +676,10 @@ msgstr "Couldn't complete task"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't create the workflow"
 msgstr "Couldn't create the workflow"
+
+#: src/renderer/utils/project-folder-toast.ts
+msgid "Couldn't delete project folder"
+msgstr "Couldn't delete project folder"
 
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts

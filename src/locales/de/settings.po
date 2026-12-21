@@ -1723,6 +1723,11 @@ msgstr "Schriftgröße"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
+msgstr "Beim Ordner eines gelöschten Projekts, der nicht entfernt werden konnte, ein Bereich dafür, wie lange die App es versucht hat, ob dort ein Prozess weiterlief und ob er von der App selbst blockiert wurde (nie von welchem Programm)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "Bei einer fehlgeschlagenen Automatisierung ihr Auslöser und bei einer eingefügten Nachricht feste Codes dazu, was das Einfügen erkannt hat, sowie ein Größenbereich der Ausgabe danach (nie die Ausgabe selbst)"
 

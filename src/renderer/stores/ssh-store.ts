@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { useProjectStore } from './project-store';
 import { describeIpcError } from '../lib/ipc-error';
-import type { SshClientStatus, SshConfigHost, SshDirectoryListing, SshHostAddInput, SshHostKeyProbe, SshHostProgram, SshHostStatus, SshHostUpdateInput, SshRemoteFolderProbe } from '../../shared/types';
+import type { ProjectFolderLeft, SshClientStatus, SshConfigHost, SshDirectoryListing, SshHostAddInput, SshHostKeyProbe, SshHostProgram, SshHostStatus, SshHostUpdateInput, SshRemoteFolderProbe } from '../../shared/types';
 
 /**
  * Identifies the newest in-flight listHosts() so an older reply cannot clobber a newer one. A host's
@@ -39,8 +39,8 @@ interface SshStore {
   listConfigHosts: () => Promise<SshConfigHost[]>;
   addHost: (input: SshHostAddInput) => Promise<SshHostStatus>;
   removeHost: (hostId: string) => Promise<void>;
-  /** Delete Kangentic's data for the host's projects. The host stays. */
-  clearHostData: (hostId: string) => Promise<void>;
+  /** Delete Kangentic's data for the host's projects. The host stays. Resolves with each folder that is still on this computer. */
+  clearHostData: (hostId: string) => Promise<ProjectFolderLeft[]>;
   /** Save a host's name, address or sign-in. Rejects with the reason and keeps what the host had. */
   updateHost: (hostId: string, input: SshHostUpdateInput) => Promise<SshHostStatus>;
   reconnectHost: (hostId: string) => Promise<void>;
@@ -121,10 +121,11 @@ const createSshStore = () => create<SshStore>((set, get) => ({
   },
 
   clearHostData: async (hostId) => {
-    await window.electronAPI.ssh.clearHostData(hostId);
+    const { foldersLeft } = await window.electronAPI.ssh.clearHostData(hostId);
     // The host stays, with no projects: its count and the sidebar change, and an open board may be gone.
     await Promise.all([get().loadHosts(), useProjectStore.getState().loadProjects()]);
     await useProjectStore.getState().settleOpenProject();
+    return foldersLeft;
   },
 
   updateHost: async (hostId, input) => {

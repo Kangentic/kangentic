@@ -33,7 +33,7 @@ vi.mock('../../src/main/fs/directory-move', async (importOriginal) => {
 
 import { SshHostAdmin, parseDirectoryListing, resolveHostFolder, type SshHostAdminDeps } from '../../src/main/remote/ssh-host-admin';
 import { HostStatusBook } from '../../src/main/remote/host-status';
-import type { Project, SshHost } from '../../src/shared/types';
+import type { Project, ProjectFolderLeft, SshHost } from '../../src/shared/types';
 import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { isExpectedFailure } from '../../src/main/analytics/handled-report';
 import { HostUnreachableError } from '../../src/main/remote/link/link-hub';
@@ -56,6 +56,8 @@ interface Rig {
   /** Projects whose hide step ran, in order. */
   hiddenProjects: string[];
   /** Make `removeProject` fail for this project, as a locked database does. Null lets every project through again. */
+  /** The folder removal each project's delete hands back, by project id. Removes nothing without one. */
+  removeProjectFolders: Map<string, () => Promise<ProjectFolderLeft | null>>;
   failRemoveProject: (projectId: string | null, failure?: Error) => void;
   expectFirstConnect: ReturnType<typeof vi.fn>;
   removeHomeMirror: ReturnType<typeof vi.fn>;
@@ -124,6 +126,7 @@ function makeRig(runOptions: { keyBlob?: string; installFails?: boolean } = {}):
   const liveSessions = { running: false };
   const hiddenProjects: string[] = [];
   const failingProjects = new Map<string, Error>();
+  const removeProjectFolders: Rig['removeProjectFolders'] = new Map();
   const failingSuspends = new Set<string>();
   const events: string[] = [];
   const restoreFindsNothing = { value: false };
@@ -208,6 +211,7 @@ function makeRig(runOptions: { keyBlob?: string; installFails?: boolean } = {}):
       const failure = failingProjects.get(project.id);
       if (failure) throw failure;
       removedProjects.push(project.id);
+      return removeProjectFolders.get(project.id) ?? (async () => null);
     },
     hideProject: (project) => { hiddenProjects.push(project.id); },
     suspendProjectSessions: async (project) => {
@@ -223,7 +227,7 @@ function makeRig(runOptions: { keyBlob?: string; installFails?: boolean } = {}):
     appVersion: () => '0.54.0',
     removeHomeMirror,
   };
-  return { admin: new SshHostAdmin(deps), liveSessions, hiddenProjects, failRemoveProject: (projectId, failure = new Error('database is locked')) => { if (projectId) failingProjects.set(projectId, failure); else failingProjects.clear(); }, expectFirstConnect, removeHomeMirror, hosts, projects, removedProjects, suspendedProjects, revealedHosts, projectsChanged, run, hostService, status, connectHost, setup, events, restoreFindsNothing, failSuspend: (projectId) => { if (projectId) failingSuspends.add(projectId); else failingSuspends.clear(); } };
+  return { admin: new SshHostAdmin(deps), removeProjectFolders, liveSessions, hiddenProjects, failRemoveProject: (projectId, failure = new Error('database is locked')) => { if (projectId) failingProjects.set(projectId, failure); else failingProjects.clear(); }, expectFirstConnect, removeHomeMirror, hosts, projects, removedProjects, suspendedProjects, revealedHosts, projectsChanged, run, hostService, status, connectHost, setup, events, restoreFindsNothing, failSuspend: (projectId) => { if (projectId) failingSuspends.add(projectId); else failingSuspends.clear(); } };
 }
 
 function project(id: string, hostId: string, shellFolder: string): Project {
@@ -636,6 +640,29 @@ describe('clearing a host\'s data', () => {
     expect(fs.existsSync(folderB)).toBe(false);
     expect(rig.admin.listHosts()).toEqual([expect.objectContaining({ host: expect.objectContaining({ id: hostId, removed_at: null }) })]);
     expect(rig.projectsChanged).toHaveBeenCalled();
+  });
+
+  it('waits for held folders together, names each one that stayed, and leaves the shell folder around it', async () => {
+    const { rig, hostId, folderA, folderB } = await rigWithHost();
+    const started: string[] = [];
+    const stayed = { path: path.join(folderA, '.kangentic'), reported: true };
+    let endFirstWait: (folderLeft: typeof stayed) => void = () => undefined;
+    rig.removeProjectFolders.set('p1', () => {
+      started.push('p1');
+      return new Promise((resolve) => { endFirstWait = resolve; });
+    });
+    rig.removeProjectFolders.set('p2', async () => { started.push('p2'); return null; });
+
+    const clearing = rig.admin.clearHostData(hostId);
+    // The second project's folder does not wait behind the first one's.
+    await vi.waitFor(() => expect(started).toEqual(['p1', 'p2']));
+    // The boards leave the list before the wait.
+    expect(rig.projectsChanged).toHaveBeenCalled();
+    endFirstWait(stayed);
+
+    await expect(clearing).resolves.toEqual({ foldersLeft: [stayed] });
+    expect(fs.existsSync(folderA)).toBe(true);
+    expect(fs.existsSync(folderB)).toBe(false);
   });
 
   it('is local only: it asks the host nothing and never suspends an agent or takes a key off', async () => {

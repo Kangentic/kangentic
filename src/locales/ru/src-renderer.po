@@ -289,6 +289,11 @@ msgstr "{failedCount, plural, one {Не удалось остановить # п
 msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plural, other {# tasks}}.} other {Couldn't stop # processes from {taskCount, plural, other {# tasks}}.}}"
 msgstr "{failedCount, plural, one {Не удалось остановить # процесс из {taskCount, plural, one {# задачи} few {# задач} many {# задач} other {# задачи}}.} few {Не удалось остановить # процесса из {taskCount, plural, one {# задачи} few {# задач} many {# задач} other {# задачи}}.} many {Не удалось остановить # процессов из {taskCount, plural, one {# задачи} few {# задач} many {# задач} other {# задачи}}.} other {Не удалось остановить # процесса из {taskCount, plural, one {# задачи} few {# задач} many {# задач} other {# задачи}}.}}"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{folderPath} is still on disk."
+msgstr "{folderPath} всё ещё на диске."
+
 #: src/renderer/utils/format-session.ts
 #, fuzzy
 msgid "{hours}h"
@@ -834,6 +839,11 @@ msgstr "Не удалось завершить задачу"
 #, fuzzy
 msgid "Couldn't create the workflow"
 msgstr "Не удалось создать рабочий процесс"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete project folder"
+msgstr "Не удалось удалить папку проекта"
 
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts

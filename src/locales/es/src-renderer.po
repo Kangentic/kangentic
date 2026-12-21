@@ -289,6 +289,11 @@ msgstr "{failedCount, plural, one {No se pudo detener # proceso de {taskCount, p
 msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plural, other {# tasks}}.} other {Couldn't stop # processes from {taskCount, plural, other {# tasks}}.}}"
 msgstr "{failedCount, plural, one {No se pudo detener # proceso de {taskCount, plural, one {# tarea} many {# de tareas} other {# tareas}}.} many {No se pudieron detener # de procesos de {taskCount, plural, one {# tarea} many {# de tareas} other {# tareas}}.} other {No se pudieron detener # procesos de {taskCount, plural, one {# tarea} many {# de tareas} other {# tareas}}.}}"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{folderPath} is still on disk."
+msgstr "{folderPath} sigue en el disco."
+
 #: src/renderer/utils/format-session.ts
 #, fuzzy
 msgid "{hours}h"
@@ -834,6 +839,11 @@ msgstr "No se pudo completar la tarea"
 #, fuzzy
 msgid "Couldn't create the workflow"
 msgstr "No se pudo crear el flujo de trabajo"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete project folder"
+msgstr "No se pudo eliminar la carpeta del proyecto"
 
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts

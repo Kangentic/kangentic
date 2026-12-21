@@ -1487,6 +1487,11 @@ msgstr "字号"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
+msgstr "已删除项目的文件夹无法移除时，应用尝试的时长范围、其中是否仍有进程在运行，以及占用它的是否为应用自身（绝不包含具体程序）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "失败的自动化的触发方式；对于粘贴的消息，还包括描述粘贴所见情况的固定代码，以及之后输出的大小范围（绝不包含输出内容）"
 

@@ -246,6 +246,11 @@ msgstr "{failedCount, plural, other {無法停止 {taskCount, plural, other {# �
 msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plural, other {# tasks}}.} other {Couldn't stop # processes from {taskCount, plural, other {# tasks}}.}}"
 msgstr "{failedCount, plural, other {無法停止 {taskCount, plural, other {# 個任務}}的 # 個處理程序。}}"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{folderPath} is still on disk."
+msgstr "{folderPath} 仍在磁碟上。"
+
 #: src/renderer/utils/format-session.ts
 msgid "{hours}h"
 msgstr "{hours} 小時"
@@ -714,6 +719,11 @@ msgstr "無法完成任務"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't create the workflow"
 msgstr "無法建立工作流程"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete project folder"
+msgstr "無法刪除專案資料夾"
 
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts

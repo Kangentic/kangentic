@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.stubGlobal('window', {
     electronAPI: {
       config: { set: configSet, setSync: vi.fn(), get: vi.fn(), getGlobal: vi.fn() },
-      projects: { delete: vi.fn().mockResolvedValue(undefined) },
+      projects: { delete: vi.fn().mockResolvedValue({ folderLeft: null }) },
     },
   });
 });

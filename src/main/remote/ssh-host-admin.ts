@@ -26,7 +26,11 @@ import type {
   SshHostUpdateInput,
   SshRemoteFolderProbe,
   SshSignIn,
+  ProjectFolderLeft,
+  SshClearHostDataResult,
 } from '../../shared/types';
+import { wasSentToErrorReporting } from '../analytics/handled-report';
+import { removeFolderWithinBudget } from '../git/remove-folder-within-budget';
 import { renameWithRetry } from '../fs/directory-move';
 import { childProcessEnv } from '../shared/child-env';
 import { sshArgsFor } from './remote-host-service';
@@ -125,8 +129,8 @@ export interface SshHostAdminDeps {
     listOnHost(hostId: string): Project[];
   };
   setup: SshSetupDeps;
-  /** Take a project out of Kangentic completely: its sessions, its database, its row. Only Clear data does this to a host's projects. */
-  removeProject(project: Project): Promise<void>;
+  /** Take a project out of Kangentic completely: its sessions, its database, its row. Only Clear data does this to a host's projects. Resolves with the last step, removing its `.kangentic`, which can wait for another program. */
+  removeProject(project: Project): Promise<() => Promise<ProjectFolderLeft | null>>;
   /** Stop a project's live agents and record them as suspended, so they start again with the host. Deletes nothing. */
   suspendProjectSessions(project: Project): Promise<void>;
   /** Take a project the removal just hid out of the running app: its background work, its windows, and the current project. */
@@ -485,19 +489,21 @@ export class SshHostAdmin {
   /**
    * Delete Kangentic's own data for a host's projects: boards, tasks, history, the shell folders and the copy of
    * the host's transcripts. Local only, so it works with the host down, and the host stays in the list with no
-   * projects. Nothing on the host is touched.
+   * projects. Nothing on the host is touched. Answers with each folder that stayed on this computer.
    *
    * One project that cannot be deleted stops none of the others. It is named in the rejection, and the copy of the
    * transcripts stays while it is left to read them.
    */
-  async clearHostData(hostId: string): Promise<void> {
+  async clearHostData(hostId: string): Promise<SshClearHostDataResult> {
     const host = this.requireHost(hostId);
+    const folderRemovals: Array<() => Promise<ProjectFolderLeft | null>> = [];
     const failed: string[] = [];
     let firstFailure: unknown;
     for (const project of this.deps.projects.listOnHost(hostId)) {
       try {
-        await this.deps.removeProject(project);
-        await this.removeShellFolder(project.path);
+        const removeFolder = await this.deps.removeProject(project);
+        // The shell folder holds the `.kangentic`, so one that stayed is not tried again.
+        folderRemovals.push(async () => (await removeFolder()) ?? this.removeShellFolder(project.path));
       } catch (error) {
         // report-ok: handed on. The first failure is thrown after the loop as the cause of the
         // rejection, whose message names every project that failed, and the IPC wrap judges it.
@@ -517,8 +523,13 @@ export class SshHostAdmin {
       });
     }
     this.deps.projectsChanged?.();
+    // Together, so folders another program holds cost one wait and not one each.
+    const foldersLeft = (await Promise.all(folderRemovals.map((removeFolder) => removeFolder())))
+      .filter((folderLeft) => folderLeft !== null);
     // A local delete that failed is this computer's database or disk, not the user's request turned down.
-    if (failed.length > 0) throw new Error(`Could not clear ${failed.join('; ')}`, { cause: firstFailure });
+    if (failed.length === 0) return { foldersLeft };
+    failed.push(...foldersLeft.map((folderLeft) => `${folderLeft.path} is still on disk`));
+    throw new Error(`Could not clear ${failed.join('; ')}`, { cause: firstFailure });
   }
 
   /** Whether a folder exists on a host, as the host's helper says: only it can. A link that is down is an error, not "missing". */
@@ -653,16 +664,21 @@ export class SshHostAdmin {
   /**
    * Delete a remote project's shell folder, only ever inside the folder remote projects live in. The folder
    * is Kangentic's own, unlike a local project's, so a project delete and a failed create remove it too.
+   * Answers with the folder when it stayed.
    */
-  async removeShellFolder(shellFolder: string): Promise<void> {
+  async removeShellFolder(shellFolder: string): Promise<ProjectFolderLeft | null> {
     const root = path.resolve(this.deps.remoteProjectsRoot);
     const target = path.resolve(shellFolder);
-    if (target === root || !target.startsWith(root + path.sep)) return;
-    await fs.rm(target, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch((error: unknown) => {
+    if (target === root || !target.startsWith(root + path.sep)) return null;
+    try {
+      await removeFolderWithinBudget(target);
+      return null;
+    } catch (error) {
       // A deleted project's shell folder (its session files and attachments) stays on this
       // computer with no project row naming it, and nothing sweeps it later.
       remoteHostReporter.report(error, { tags: { stage: 'shell_folder_remove' } });
-    });
+      return { path: target, reported: wasSentToErrorReporting(error) };
+    }
   }
 
   private requireHost(hostId: string): SshHost {

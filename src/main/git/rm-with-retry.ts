@@ -46,8 +46,18 @@ const RETRY_DELAYS_MS = [0, 200, 500, 1000, 2000] as const;
 const INNER_MAX_RETRIES = 10;
 const INNER_RETRY_DELAY_MS = 200;
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/** Resolves after `ms`, or at once when `signal` aborts. */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal?.addEventListener('abort', finish);
+  });
 }
 
 /**
@@ -97,6 +107,16 @@ export interface RemoveWithRetryOptions {
   innerRetryDelayMs?: number;
   /** Wall-clock ceiling in ms. Absent means the historical tree-scaled budget. */
   budgetMs?: number;
+  /**
+   * What one budgeted pass runs, in place of the recursive `fs.rm`. It resolves once the
+   * tree is gone and rejects to be tried again. Read only with `budgetMs`.
+   */
+  removePass?: () => Promise<void>;
+  /**
+   * Stops a budgeted removal between passes and rejects with the signal's reason. The
+   * first pass runs even when it is already aborted. Read only with `budgetMs`.
+   */
+  signal?: AbortSignal;
 }
 
 export async function removeWithRetry(
@@ -105,7 +125,7 @@ export async function removeWithRetry(
 ): Promise<void> {
   const delays = options?.delays?.length ? options.delays : RETRY_DELAYS_MS;
   if (options?.budgetMs !== undefined) {
-    return removeUntilDeadline(targetPath, delays, options.budgetMs);
+    return removeUntilDeadline(targetPath, delays, options.budgetMs, options.removePass, options.signal);
   }
 
   const maxRetries = options?.innerMaxRetries ?? INNER_MAX_RETRIES;
@@ -131,12 +151,18 @@ export async function removeWithRetry(
 
 /**
  * Retry until the tree is gone or the deadline passes. The first attempt always
- * runs, however small the budget, so a zero budget still means "try once".
+ * runs, however small the budget, so a zero budget still means "try once". An
+ * aborted signal cuts the same way: it drops the sleeps and the later attempts.
  */
 async function removeUntilDeadline(
   targetPath: string,
   delays: readonly number[],
   budgetMs: number,
+  // maxRetries: 0 is deliberate. This loop owns every retry, so a pass over
+  // a locked tree rejects at the first EPERM instead of grinding Node's
+  // per-path ladder for seconds on each one.
+  removePass: () => Promise<void> = () => fs.promises.rm(targetPath, { recursive: true, force: true, maxRetries: 0 }),
+  signal?: AbortSignal,
 ): Promise<void> {
   const startedAt = Date.now();
   const expiresAt = startedAt + budgetMs;
@@ -149,15 +175,13 @@ async function removeUntilDeadline(
       // Never sleep past the deadline: waiting it out and then reporting a
       // timeout wastes the whole remainder of the budget.
       if (Date.now() + delay >= expiresAt) break;
-      await sleep(delay);
+      await sleep(delay, signal);
     }
+    if (attempt > 0) signal?.throwIfAborted();
     if (attempt > 0 && Date.now() >= expiresAt) break;
 
     try {
-      // maxRetries: 0 is deliberate. This loop owns every retry, so a pass over
-      // a locked tree rejects at the first EPERM instead of grinding Node's
-      // per-path ladder for seconds on each one.
-      await fs.promises.rm(targetPath, { recursive: true, force: true, maxRetries: 0 });
+      await removePass();
       return;
     } catch (error) {
       // report-ok: kept as lastError and thrown below as the timeout's cause once the

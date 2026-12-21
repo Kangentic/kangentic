@@ -15,11 +15,13 @@ vi.mock('../../src/renderer/stores/project-store', () => ({
   useProjectStore: { getState: () => ({ loadProjects, settleOpenProject }) },
 }));
 
+const FOLDER_LEFT = { path: '/mock/shell-a/.kangentic', reported: true };
+
 const ssh = {
   listHosts: vi.fn(async () => { calls.push('listHosts'); return []; }),
   addHost: vi.fn(async () => { calls.push('addHost'); return { host: { id: 'h1' } }; }),
   removeHost: vi.fn(async () => { calls.push('removeHost'); }),
-  clearHostData: vi.fn(async () => { calls.push('clearHostData'); }),
+  clearHostData: vi.fn(async () => { calls.push('clearHostData'); return { foldersLeft: [FOLDER_LEFT] }; }),
   updateHost: vi.fn(async () => { calls.push('updateHost'); return { host: { id: 'h1' } }; }),
 };
 
@@ -47,6 +49,10 @@ describe('ssh-store host mutations', () => {
     expect(calls.slice(1, 3).sort()).toEqual(['listHosts', 'loadProjects']);
     expect(calls[3]).toBe('settleOpenProject');
     expect(calls).toHaveLength(4);
+  });
+
+  it('clearHostData hands back the folders that stayed, for the caller to name', async () => {
+    await expect(useSshStore.getState().clearHostData('h1')).resolves.toEqual([FOLDER_LEFT]);
   });
 
   it('updateHost reloads hosts only and returns the status', async () => {

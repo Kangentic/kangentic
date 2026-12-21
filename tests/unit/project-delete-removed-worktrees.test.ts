@@ -1,10 +1,12 @@
 /**
  * Deleting a project removes the worktrees a Done move set aside before it
- * removes `<project>/.kangentic/`. `cleanupProject`
- * (src/main/ipc/handlers/projects.ts) awaits `deleteRemovedWorktreesNow`
- * (src/main/git/removed-worktrees.ts) at step 7, because the `fs.rmSync` of
- * `.kangentic/` that follows would otherwise block main for the length of a
- * whole `node_modules` and could follow links out of the folder.
+ * removes `<project>/.kangentic/`. The folder removal `cleanupProject`
+ * (src/main/ipc/handlers/projects.ts) resolves with awaits
+ * `deleteRemovedWorktreesNow` (src/main/git/removed-worktrees.ts) first, so a
+ * copy whose link would not come out keeps the whole folder.
+ *
+ * A `.kangentic/` another program holds is retried for 30 seconds without
+ * blocking main, and the answer names a folder that stayed (Sentry DESKTOP-86).
  *
  * `cleanupProject` runs for real here, with every collaborator mocked. The
  * deleter's mock holds its promise open on a gate the test controls, so the
@@ -47,7 +49,23 @@ const { callOrder, state } = vi.hoisted(() => ({
     unlistedWorktrees: [] as string[],
     /** The options each worktree removal was called with, by worktree path. */
     removalOptions: new Map<string, unknown>(),
+    /** Paths another program holds: a removal of one throws EPERM until this time on the clock. */
+    heldUntil: new Map<string, number>(),
+    /** Directories `readdirSync` lists as empty. */
+    emptyDirectories: new Set<string>(),
   },
+}));
+
+/** What Windows answers when a path another program holds is removed. */
+function throwIfHeld(target: string, syscall: string): void {
+  if (Date.now() >= (state.heldUntil.get(target) ?? 0)) return;
+  throw Object.assign(new Error(`EPERM: operation not permitted, ${syscall} '${target}'`), { code: 'EPERM', syscall });
+}
+
+const reportHandledError = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/analytics/error-reporting', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/analytics/error-reporting')>()),
+  reportHandledError,
 }));
 
 const deleteRemovedWorktreesNowMock = vi.hoisted(() =>
@@ -99,17 +117,36 @@ vi.mock('../../src/main/git/original-fs', () => ({
       return content;
     }),
     writeFileSync: vi.fn(),
-    // No `.claude/` directory: step 4 skips its removal.
+    // No `.claude/` directory unless a test lists one: step 4 skips its removal.
     readdirSync: vi.fn((target: string) => {
+      if (state.emptyDirectories.has(target)) return [];
       if (target.endsWith('worktrees')) return state.unlistedWorktrees;
       const error = new Error('ENOENT') as NodeJS.ErrnoException;
       error.code = 'ENOENT';
       throw error;
     }),
-    // The only removal this file records is the `.kangentic/` one.
     rmSync: vi.fn((target: string) => {
-      callOrder.push(`rmSync:${target}`);
+      throwIfHeld(target, 'rm');
+      state.existingPaths.delete(target);
+      callOrder.push(`remove:${target}`);
     }),
+    // Every path in `existingPaths` is an empty directory to the async calls. The
+    // only removal this file records is the `.kangentic/` one.
+    promises: {
+      lstat: vi.fn(async (target: string) => {
+        if (!state.existingPaths.has(target)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        return { isSymbolicLink: () => false, isDirectory: () => true, mode: 0o777 };
+      }),
+      readlink: vi.fn(async () => { throw Object.assign(new Error('EINVAL'), { code: 'EINVAL' }); }),
+      readdir: vi.fn(async () => []),
+      chmod: vi.fn(async () => {}),
+      rm: vi.fn(async (target: string) => { state.existingPaths.delete(target); }),
+      rmdir: vi.fn(async (target: string) => {
+        throwIfHeld(target, 'rmdir');
+        state.existingPaths.delete(target);
+        callOrder.push(`remove:${target}`);
+      }),
+    },
   },
 }));
 
@@ -153,7 +190,8 @@ vi.mock('../../src/main/transition-engine/resource-cleanup', () => ({
 
 // The queue runs a job at once and records the worktree removal, so the spare
 // discard's position among the per-task removals can be read from callOrder.
-vi.mock('../../src/main/git/worktree-manager', () => ({
+vi.mock('../../src/main/git/worktree-manager', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/git/worktree-manager')>()),
   WorktreeManager: class {
     static clearQueue = vi.fn();
     withLock = async (job: () => Promise<unknown>) => job();
@@ -166,6 +204,12 @@ vi.mock('../../src/main/git/worktree-manager', () => ({
   prepareWorktreeForRemoval: vi.fn(async (worktreePath: string) => {
     callOrder.push(`prepare:${worktreePath}`);
   }),
+}));
+
+// A real scan lists this computer's processes.
+vi.mock('../../src/main/git/zombie-reaper', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/git/zombie-reaper')>()),
+  describeWorktreeHolders: vi.fn(async () => []),
 }));
 
 vi.mock('../../src/main/git/git-checks', () => ({
@@ -265,7 +309,14 @@ vi.mock('../../src/main/workflows/workflow-agent', async (importOriginal) => ({
   endWorkflowAgentsOfProject: vi.fn(async () => {}),
 }));
 
-import { cleanupProject } from '../../src/main/ipc/handlers/projects';
+import { ipcMain } from 'electron';
+import { cleanupProject as cleanupProjectSteps, registerProjectHandlers } from '../../src/main/ipc/handlers/projects';
+import { settleProjectDeletion } from '../../src/main/ipc/helpers/project-folder-removal';
+import { describeWorktreeHolders } from '../../src/main/git/zombie-reaper';
+import { isShuttingDown } from '../../src/main/shutdown-state';
+import { IPC } from '../../src/shared/ipc-channels';
+import type { ProjectDeleteResult, ProjectFolderLeft } from '../../src/shared/types';
+import { reportedFailures } from './helpers/reported-failures';
 import { clearWorktreeLinks } from '../../src/main/git/worktree-links';
 import { isGitRepo, isInsideWorktree } from '../../src/main/git/git-checks';
 import originalFs from '../../src/main/git/original-fs';
@@ -277,7 +328,7 @@ import type { IpcContext } from '../../src/main/ipc/ipc-context';
 const PROJECT_ID = 'project-1';
 const PROJECT_PATH = path.resolve(path.join('/', 'mock', 'project-delete-removed-worktrees'));
 const KANGENTIC_DIR = path.join(PROJECT_PATH, '.kangentic');
-const KANGENTIC_REMOVAL = `rmSync:${KANGENTIC_DIR}`;
+const KANGENTIC_REMOVAL = `remove:${KANGENTIC_DIR}`;
 
 function createDeferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void;
@@ -303,6 +354,12 @@ function makeContext(): IpcContext {
   } as unknown as IpcContext;
 }
 
+/** The whole delete of a project's files: every step, then the folder removal it hands back. */
+async function cleanupProject(context: IpcContext, projectId: string, projectPath: string): Promise<ProjectFolderLeft | null> {
+  const removeFolder = await cleanupProjectSteps(context, projectId, projectPath);
+  return removeFolder();
+}
+
 const consoleSpies: Array<{ mockRestore: () => void }> = [];
 
 beforeEach(() => {
@@ -313,6 +370,8 @@ beforeEach(() => {
   state.tasks = [];
   state.unlistedWorktrees = [];
   state.removalOptions.clear();
+  state.heldUntil.clear();
+  state.emptyDirectories.clear();
   // The project folder and its `.kangentic/` both exist, so step 7 reaches the removal.
   state.existingPaths.add(PROJECT_PATH);
   state.existingPaths.add(KANGENTIC_DIR);
@@ -379,7 +438,7 @@ describe('cleanupProject deletes the removed worktrees before it removes .kangen
 });
 
 describe('cleanupProject clears the links of a worktree no board task names', () => {
-  it('before the .kangentic rmSync, which follows a junction into the main checkout', async () => {
+  it('before .kangentic is removed', async () => {
     const worktreesDir = path.join(KANGENTIC_DIR, 'worktrees');
     state.existingPaths.add(worktreesDir);
     state.unlistedWorktrees = ['archived-task'];
@@ -398,6 +457,140 @@ describe('cleanupProject clears the links of a worktree no board task names', ()
     vi.mocked(clearWorktreeLinks).mockResolvedValueOnce(false);
 
     await cleanupProject(makeContext(), PROJECT_ID, PROJECT_PATH);
+
+    expect(callOrder).not.toContain(KANGENTIC_REMOVAL);
+  });
+});
+
+describe('project:delete keeps trying a .kangentic folder another program holds', () => {
+  const projectRows = new Set<string>();
+
+  function makeDeleteContext(): IpcContext {
+    return {
+      ...makeContext(),
+      projectRepo: {
+        getById: vi.fn((id: string) => (projectRows.has(id) ? { id, path: PROJECT_PATH, remote: null } : undefined)),
+        delete: vi.fn((id: string) => { projectRows.delete(id); }),
+        list: vi.fn(() => []),
+      },
+    } as unknown as IpcContext;
+  }
+
+  /** Run the delete the way the renderer asks for it, through the registered handler. */
+  function requestDelete(context: IpcContext = makeDeleteContext()): Promise<ProjectDeleteResult> {
+    registerProjectHandlers(context);
+    const registration = vi.mocked(ipcMain.handle).mock.calls.findLast(([channel]) => channel === IPC.PROJECT_DELETE);
+    if (!registration) throw new Error('project:delete was not registered');
+    return Promise.resolve(registration[1]({} as Electron.IpcMainInvokeEvent, PROJECT_ID));
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(isShuttingDown).mockReturnValue(false);
+    reportHandledError.mockReset();
+    projectRows.clear();
+    projectRows.add(PROJECT_ID);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('removes a folder let go after 3 seconds, and reports nothing', async () => {
+    state.heldUntil.set(KANGENTIC_DIR, Date.now() + 3_000);
+
+    const answer = requestDelete();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expect(answer).resolves.toEqual({ folderLeft: null });
+    expect(state.existingPaths.has(KANGENTIC_DIR)).toBe(false);
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('names a folder that is never let go, reports it once, and still drops the project', async () => {
+    state.heldUntil.set(KANGENTIC_DIR, Number.POSITIVE_INFINITY);
+    reportHandledError.mockReturnValue(true);
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.mocked(describeWorktreeHolders).mockResolvedValueOnce([{ pid: 4242, commandLine: 'editor', fromKangentic: false }]);
+    vi.mocked(reapTaskLeftovers).mockResolvedValueOnce({ tasksLeftRunningInWorktree: new Set(['task-1']) });
+
+    const answer = requestDelete();
+    await vi.advanceTimersByTimeAsync(5_000);
+    // The row is gone long before the wait ends, so no list read brings the project back.
+    expect(projectRows.has(PROJECT_ID)).toBe(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    await expect(answer).resolves.toEqual({ folderLeft: { path: KANGENTIC_DIR, reported: true } });
+    const reports = reportedFailures(reportHandledError);
+    expect(reports).toHaveLength(1);
+    expect(reports[0].tags).toMatchObject({
+      area: 'projects',
+      step: 'delete_kangentic_folder',
+      ran_for: '5-30s',
+      holder_tree: 'outside',
+      reap_left_running: 'yes',
+    });
+    // The errno itself, not the wrapper of the retries, so the event keeps its issue.
+    expect(reports[0].fingerprint).toEqual(['handled-env', 'Error', 'EPERM']);
+  });
+
+  it('leaves main free between tries, and never deletes a folder with a blocking call', async () => {
+    const claudeDir = path.join(PROJECT_PATH, '.claude');
+    state.existingPaths.add(claudeDir);
+    state.emptyDirectories.add(claudeDir);
+    state.heldUntil.set(KANGENTIC_DIR, Number.POSITIVE_INFINITY);
+    let ticksWhileWaiting = 0;
+    const otherWork = setInterval(() => { ticksWhileWaiting += 1; }, 100);
+
+    const answer = requestDelete();
+    await vi.advanceTimersByTimeAsync(20_000);
+    clearInterval(otherWork);
+
+    expect(ticksWhileWaiting).toBe(200);
+    expect(vi.mocked(originalFs.rmSync)).not.toHaveBeenCalled();
+    expect(vi.mocked(originalFs.promises.rm)).toHaveBeenCalledWith(claudeDir, expect.anything());
+    await vi.advanceTimersByTimeAsync(20_000);
+    await answer;
+  });
+
+  it('stops trying when the folder is added again, and says nothing', async () => {
+    state.heldUntil.set(KANGENTIC_DIR, Number.POSITIVE_INFINITY);
+    const answer = requestDelete();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    let settled = false;
+    const settling = settleProjectDeletion(PROJECT_PATH).then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(settled).toBe(true);
+    await settling;
+    await expect(answer).resolves.toEqual({ folderLeft: null });
+    expect(reportHandledError).not.toHaveBeenCalled();
+    // The new project's files are in there now.
+    state.heldUntil.clear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(state.existingPaths.has(KANGENTIC_DIR)).toBe(true);
+  });
+
+  it('gives up without a report when the app quits meanwhile', async () => {
+    state.heldUntil.set(KANGENTIC_DIR, Number.POSITIVE_INFINITY);
+    const answer = requestDelete();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    vi.mocked(isShuttingDown).mockReturnValue(true);
+    await vi.advanceTimersByTimeAsync(40_000);
+
+    await expect(answer).resolves.toEqual({ folderLeft: null });
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('names a folder it kept because a link inside would not come out', async () => {
+    state.existingPaths.add(path.join(KANGENTIC_DIR, 'worktrees'));
+    state.unlistedWorktrees = ['archived-task'];
+    vi.mocked(clearWorktreeLinks).mockResolvedValueOnce(false);
+
+    await expect(requestDelete()).resolves.toEqual({ folderLeft: { path: KANGENTIC_DIR, reported: false } });
 
     expect(callOrder).not.toContain(KANGENTIC_REMOVAL);
   });

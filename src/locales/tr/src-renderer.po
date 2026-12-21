@@ -289,6 +289,11 @@ msgstr "{failedCount, plural, one {{taskCount, plural, one {# göreve} other {# 
 msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plural, other {# tasks}}.} other {Couldn't stop # processes from {taskCount, plural, other {# tasks}}.}}"
 msgstr "{failedCount, plural, one {{taskCount, plural, one {# göreve} other {# göreve}} ait # işlem durdurulamadı.} other {{taskCount, plural, one {# göreve} other {# göreve}} ait # işlem durdurulamadı.}}"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{folderPath} is still on disk."
+msgstr "{folderPath} hâlâ diskte."
+
 #: src/renderer/utils/format-session.ts
 #, fuzzy
 msgid "{hours}h"
@@ -834,6 +839,11 @@ msgstr "Görev tamamlanamadı"
 #, fuzzy
 msgid "Couldn't create the workflow"
 msgstr "İş akışı oluşturulamadı"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete project folder"
+msgstr "Proje klasörü silinemedi"
 
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts

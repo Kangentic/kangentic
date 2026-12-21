@@ -289,6 +289,11 @@ msgstr "{failedCount, plural, one {Não foi possível interromper # processo de 
 msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plural, other {# tasks}}.} other {Couldn't stop # processes from {taskCount, plural, other {# tasks}}.}}"
 msgstr "{failedCount, plural, one {Não foi possível interromper # processo de {taskCount, plural, one {# tarefa} many {# tarefas} other {# tarefas}}.} many {Não foi possível interromper # processos de {taskCount, plural, one {# tarefa} many {# tarefas} other {# tarefas}}.} other {Não foi possível interromper # processos de {taskCount, plural, one {# tarefa} many {# tarefas} other {# tarefas}}.}}"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{folderPath} is still on disk."
+msgstr "{folderPath} ainda está no disco."
+
 #: src/renderer/utils/format-session.ts
 #, fuzzy
 msgid "{hours}h"
@@ -834,6 +839,11 @@ msgstr "Não foi possível concluir a tarefa"
 #, fuzzy
 msgid "Couldn't create the workflow"
 msgstr "Não foi possível criar o fluxo de trabalho"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete project folder"
+msgstr "Não foi possível excluir a pasta do projeto"
 
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts

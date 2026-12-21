@@ -1127,7 +1127,11 @@ in one Sentry org, one triage surface.
     - `monitor`: `snapshot_fetch`, `snapshot_push`
     - `projects`: `mcp_config_write`, `mcp_config_remove`, `workflow_detach`,
       `delete_tasks_read`, `worktree_detach`, `delete_links_unreadable`,
-      `delete_kangentic_folder`, `shell_folder_remove`, `tool_breakdown_repair`,
+      `delete_kangentic_folder` (a deleted project's `.kangentic` still there after 30 seconds of
+      retries, which the user is told; adds `ran_for`, `holder_tree`, where `none` means no holder
+      was seen, and `reap_left_running`: `yes` when the delete left one of the project's processes
+      running in its worktree, else `no`; DESKTOP-86),
+      `shell_folder_remove`, `tool_breakdown_repair`,
       `background_call_project_read`, `hide_suspend`
     - `relocate`: `terminal_kill`, `worktree_repair`, `adapter_relocate`
     - `search`: `answer`, `project_summaries_read`

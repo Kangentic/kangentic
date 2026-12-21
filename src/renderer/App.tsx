@@ -201,9 +201,12 @@ export function App() {
     // know about (a dev-only boot prune, or a global-DB recovery that
     // reopened onto a different file): refetch rather than leaving stale
     // rows that reject when clicked with nothing on screen. Sentry DESKTOP-V.
-    const cleanupListChanged = window.electronAPI.projects.onListChanged?.(() => {
-      loadProjects();
-      loadCurrent();
+    // Settled before main is asked for the open project: when that one is gone,
+    // the next opens in its place instead of the board going empty.
+    const cleanupListChanged = window.electronAPI.projects.onListChanged?.(async () => {
+      await loadProjects();
+      await useProjectStore.getState().settleOpenProject();
+      await loadCurrent();
     });
 
     // The sidebar's paused counts, every project's at once (#1366): read once,
