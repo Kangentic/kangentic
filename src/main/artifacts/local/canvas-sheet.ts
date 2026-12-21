@@ -73,6 +73,31 @@ export const CANVAS_SHEET = `/*
  *   kng-closeup-cut    the cut, scaled to 2x. Draw it at 1x; the class doubles it.
  *   kng-closeup-state  the state the cut shows (Hover, Selected, Error), in the muted color.
  *
+ * Code options, for a decision about an API or a config format. In each column's kng-drawing, one
+ * pair per place the code appears, with the same example in every option:
+ *   <p class="kng-code-place">Declared in plugin.json</p>
+ *   <pre class="kng-code">...</pre>
+ *   kng-code        a code sample. It wraps nothing, so keep its lines short.
+ *   kng-code-place  the line above a sample that says where it goes, in the muted color.
+ *
+ * Rules as a table, for behavior that depends on several conditions, in the order they are checked:
+ *   <table class="kng-table">
+ *     <thead><tr><th>Condition</th><th>Result</th><th>What the user sees</th></tr></thead>
+ *     <tbody><tr><td>...</td><td>...</td><td>...</td></tr></tbody>
+ *   </table>
+ *   kng-table       the table: one row per rule, a line under each.
+ *
+ * A board of states, for a screen with more than three that matter. It has no kng-row:
+ *   <div class="kng-states">
+ *     <figure class="kng-state">
+ *       <figcaption class="kng-state-name">Empty</figcaption>
+ *       ...the screen in that state...
+ *     </figure>
+ *   </div>
+ *   kng-states      the panels in rows that wrap at the board's width.
+ *   kng-state       one state: its name, then the drawing.
+ *   kng-state-name  the state's name.
+ *
  * Wireframe parts, for a board drawn as a wireframe (put kng-wf on its kng-row):
  *   kng-wf         gray, plain text, no app colors, icons or fonts.
  *   kng-wf-box     a gray box: a panel, a card, a region.
@@ -205,6 +230,60 @@ export const CANVAS_SHEET = `/*
   margin: 0;
   color: var(--kng-muted);
   font: 400 13px/1.4 var(--kng-font);
+}
+
+.kng-code {
+  box-sizing: border-box;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--kng-rule);
+  border-radius: 8px;
+  color: var(--kng-text);
+  font: 400 13px/1.5 ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  white-space: pre;
+}
+
+.kng-code-place {
+  margin: 0 0 6px;
+  color: var(--kng-muted);
+  font: 400 13px/1.4 var(--kng-font);
+}
+
+.kng-table {
+  border-collapse: collapse;
+  color: var(--kng-text);
+  font: 400 14px/1.45 var(--kng-font);
+  text-align: left;
+}
+
+.kng-table th,
+.kng-table td {
+  padding: 8px 24px 8px 0;
+  border-bottom: 1px solid var(--kng-rule);
+  vertical-align: top;
+}
+
+.kng-table th {
+  color: var(--kng-muted);
+  font-weight: 600;
+}
+
+.kng-states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px 24px;
+}
+
+.kng-state {
+  display: grid;
+  row-gap: 8px;
+  margin: 0;
+}
+
+.kng-state-name {
+  color: var(--kng-text);
+  font: 600 14px/1.4 var(--kng-font);
 }
 
 .kng-wf {

@@ -224,9 +224,20 @@ it has any.
 - one option marked **Recommended**
 - a quick sketch first, then a save after each pass, so you watch the canvas come together
 - a check of every version against what it shows before the turn ends, with a close-up row for a change too small to see at fit size
+- a code sample for each option when options differ in code, one table when behavior depends on several conditions, and one board of every state for a screen with more than three
 - a live prototype for a decision about motion, which you run with Play. Its options are buttons above the view, and the agent checks it in a hidden page, never in your Browser pane
 
-Edit the guide and the next message carries the new one. A column can give its agent the guide before
+The guide learns from your notes. When a note says how designs should be presented in general, such as
+"always put the recommended option first", the agent that draws also saves it as a rule, and a
+notification says what changed. Click it to see the rule in Settings. A note the task's agent passes on
+for you never makes a rule. You can also ask for one in a Command Terminal: "add this to the design
+guide".
+
+Settings lists each change against Kangentic's own guide, with **Undo** beside it, and **Full text** is
+the whole guide to edit by hand. When an update brings a new default guide, your changes stay on top of it.
+An agent that already has the guide keeps the one it has. New conversations get the changed one.
+
+A column can give its agent the guide before
 the first drawing, with `{{design_guide}}` in the column's message.
 
 ## Versions

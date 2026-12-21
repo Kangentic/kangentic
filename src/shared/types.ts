@@ -1019,6 +1019,8 @@ export interface LocalArtifactVersion {
    * version saved before #1495 reads as the owner's.
    */
   promptFrom?: ArtifactNoteSender[];
+  /** The record's list of senders could not be read, so nobody can say who sent `prompt`. Shown as the owner's. */
+  promptFromUnknown?: true;
   /** The id of the column the task was in when this version was saved. Absent before #1495. */
   savedInLane?: string;
 }
@@ -1050,6 +1052,8 @@ export interface LocalArtifact {
   pendingPrompt?: string[];
   /** Who sent each `pendingPrompt` entry, in the same order. Absent when the owner sent every one. */
   pendingPromptFrom?: ArtifactNoteSender[];
+  /** As `promptFromUnknown`, for the waiting notes. */
+  pendingPromptFromUnknown?: true;
   /** Where the Design agent last published it, and which version that was. Absent until a publish. */
   published?: LocalArtifactPublished;
   createdAt: string;
@@ -5010,13 +5014,36 @@ export interface ArtifactsConfig {
    */
   drawerHeight?: number | null;
   /**
-   * The design guide: how an agent lays out and draws what it saves to the Artifacts view.
-   * It rides the first notes or Edit message each agent session gets, the Design agent's or the
-   * task's own. Unset (or the default's own text) sends the default, so a later change to the
-   * default reaches everyone who never edited it (`designGuideText`,
-   * `src/shared/artifacts/design-guide.ts`).
+   * The owner's changes to the design guide: how an agent lays out and draws what it saves to the
+   * Artifacts view. Each goes on top of the default (`DEFAULT_DESIGN_GUIDE_RULES`), never in place
+   * of the whole of it, so a later default still reaches an owner who changed one rule. Read
+   * through `designGuideInEffect` and written only by `src/main/artifacts/design-guide-store.ts`.
    */
-  designGuide?: string | null;
+  designGuideChanges?: DesignGuideChange[];
+}
+
+/** One rule of the design guide the owner changed, by hand or through an agent acting on their note (#1510). */
+export interface DesignGuideChange {
+  /** The key of the default rule it changes, or an id of its own for a rule the owner added. */
+  id: string;
+  /** When it was made (UTC ISO 8601), or null for one read out of a guide saved before times were kept. */
+  at: string | null;
+  /** The rule as the owner has it, or null for a default rule they dropped. */
+  text: string | null;
+  /** The id of the rule ahead of it, which places an added rule. Null at the guide's start. */
+  after: string | null;
+}
+
+/** A save of the design guide from Settings: the changes it was opened with, and what the owner left them as. */
+export interface DesignGuideEdit {
+  opened: DesignGuideChange[];
+  changes: DesignGuideChange[];
+}
+
+/** An agent changed the design guide (`artifacts:designGuideChanged`). */
+export interface DesignGuideChangedEvent {
+  /** What it says, in the agent's few words. */
+  summary: string;
 }
 
 /** Settings > Artifacts > Design agent. Every field optional: an absent one is unset. */
@@ -11347,6 +11374,10 @@ export interface ElectronAPI {
     /** Opens Settings > Artifacts in the main window, for a popped-out view. */
     openSettings: () => Promise<void>;
     onSettingsRequested: (callback: () => void) => () => void;
+    /** Save the owner's changes to the design guide, keeping any an agent made since they were read. */
+    saveDesignGuide: (edit: DesignGuideEdit) => Promise<ConfigSetResult>;
+    /** An agent changed the design guide. */
+    onDesignGuideChanged: (callback: (event: DesignGuideChangedEvent) => void) => () => void;
   };
 
   // Attachments

@@ -20,7 +20,8 @@ import { DesignGuideDeliveryRepository, GUIDE_DELIVERY_KEPT_MS } from '../../src
 import { configuredDesignGuide, forgetGuide, guideDelivery, guideNotDelivered, registerDesignGuideDelivery } from '../../src/main/artifacts/design-guide-delivery';
 import { designGuideBlock, guideInText, GUIDE_REPLACES } from '../../src/main/artifacts/design-guide-block';
 import { recordKangenticTypedFailed, recordKangenticTypedInProject } from '../../src/main/automations/turn-end/typed-message-ledger';
-import { DEFAULT_DESIGN_GUIDE } from '../../src/shared/artifacts/design-guide';
+import { DEFAULT_DESIGN_GUIDE, DEFAULT_DESIGN_GUIDE_RULES } from '../../src/shared/artifacts/design-guide';
+import { guideChangesFromText } from '../../src/shared/artifacts/design-guide-changes';
 import type { AppConfig } from '../../src/shared/types';
 import { TASK_TEMPLATE_RESOLVERS, type TaskTemplateContext } from '../../src/main/agent/shared/task-template-resolvers';
 import { EventType } from '../../src/shared/types';
@@ -80,11 +81,13 @@ describe('the design guide delivery', () => {
     expect(deliver(newSession(), 'conversation-a')).toBe(false);
   });
 
-  it('goes again after the owner edits it, and a restart keeps the edited one', () => {
+  it('does not go again after the guide changes, in the running session or after a restart (#1510)', () => {
     const session = newSession();
-    expect([deliver(session, 'conversation-b'), deliver(session, 'conversation-b', EDITED)]).toEqual([true, true]);
+    expect([deliver(session, 'conversation-b'), deliver(session, 'conversation-b', EDITED)]).toEqual([true, false]);
+    forgetGuide(session);
     expect(deliver(newSession(), 'conversation-b', EDITED)).toBe(false);
-    expect(deliver(newSession(), 'conversation-b', GUIDE)).toBe(true);
+    // A new conversation gets the guide as it is now.
+    expect(deliver(newSession(), 'conversation-b2', EDITED)).toBe(true);
   });
 
   it('goes again after the conversation compacts, even across a restart', () => {
@@ -165,11 +168,11 @@ describe('the design guide delivery', () => {
       expect(deliver(session, 'conversation-m')).toBe(true);
     });
 
-    it('sends the edited guide with the next note when the column message carried the older one', () => {
+    it('sends no edited guide with the next note when the column message carried the older one (#1510)', () => {
       const session = newSession();
       compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-n' } });
       recordKangenticTypedInProject(PROJECT, session, columnMessage(GUIDE));
-      expect(deliver(session, 'conversation-n', EDITED)).toBe(true);
+      expect(deliver(session, 'conversation-n', EDITED)).toBe(false);
     });
 
     it('goes again after the conversation compacts', () => {
@@ -281,17 +284,18 @@ describe('the design guide delivery', () => {
   });
 
   describe('configuredDesignGuide', () => {
-    const configWith = (designGuide: string | null | undefined) => ({
-      getEffectiveConfig: vi.fn((_projectPath?: string) => ({ artifacts: { designGuide } }) as unknown as AppConfig),
+    const configWith = (guide: string) => ({
+      getEffectiveConfig: vi.fn((_projectPath?: string) => ({
+        artifacts: { designGuideChanges: guideChangesFromText(DEFAULT_DESIGN_GUIDE_RULES, guide, [], null) },
+      }) as unknown as AppConfig),
     });
 
-    it('is the default guide when the setting is null, blank, or absent', () => {
-      expect(configuredDesignGuide(configWith(null), '/mock/project')).toBe(DEFAULT_DESIGN_GUIDE);
-      expect(configuredDesignGuide(configWith('  \n '), '/mock/project')).toBe(DEFAULT_DESIGN_GUIDE);
+    it('is the default guide with no changes', () => {
+      expect(configuredDesignGuide(configWith(DEFAULT_DESIGN_GUIDE), '/mock/project')).toBe(DEFAULT_DESIGN_GUIDE);
       expect(configuredDesignGuide({ getEffectiveConfig: () => ({}) as AppConfig }, '/mock/project')).toBe(DEFAULT_DESIGN_GUIDE);
     });
 
-    it('is the stored text otherwise', () => {
+    it('is the default with the owner\'s changes on it otherwise', () => {
       expect(configuredDesignGuide(configWith(EDITED), '/mock/project')).toBe(EDITED);
     });
 

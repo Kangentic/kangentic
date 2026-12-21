@@ -57,10 +57,20 @@ msgstr "{comboName} už používá váš OS nebo jiná aplikace. Zvolte jinou."
 msgid "{conflictComboCount, plural, one {Conflict detected} other {Conflicts detected}}"
 msgstr "{conflictComboCount, plural, one {Zjištěn konflikt} few {Zjištěny konflikty} many {Zjištěny konflikty} other {Zjištěny konflikty}}"
 
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "{count, plural, one {# change} other {# changes}}"
+msgstr "{count, plural, one {# změna} few {# změny} many {# změny} other {# změn}}"
+
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# soubor} few {# soubory} many {# souboru} other {# souborů}}"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "{count, plural, one {This removes your change to it.} other {This removes your # changes to it.}}"
+msgstr "{count, plural, one {Odebere se vaše změna.} few {Odeberou se vaše # změny.} many {Odebere se # vaší změny.} other {Odebere se # vašich změn.}}"
 
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
@@ -810,6 +820,7 @@ msgid "Change foreground"
 msgstr "Změnit popředí"
 
 #: src/renderer/components/settings/settings-tabs.ts
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Changes"
@@ -943,7 +954,7 @@ msgstr "Zavře všechna otevřená okna úloh"
 msgid "Closes the focused task window"
 msgstr "Zavře aktivní okno úlohy"
 
-#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the design guide."
 msgstr "Pokud okno teď zavřete, úpravy průvodce návrhem budou zahozeny."
@@ -1396,7 +1407,7 @@ msgid "Description"
 msgstr "Popis"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Design guide"
 msgstr "Pokyny pro návrh"
@@ -1475,12 +1486,12 @@ msgstr "Diktování bylo zastaveno po opakovaných pádech. Zkuste to znovu po r
 msgid "Diff view"
 msgstr "Zobrazení rozdílů"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #, fuzzy
 msgid "Discard"
 msgstr "Zahodit"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #, fuzzy
 msgid "Discard unsaved changes?"
 msgstr "Zahodit neuložené změny?"
@@ -1800,6 +1811,11 @@ msgstr "Přeposílá šifrovaný provoz a nikdy nedrží vaše klíče."
 #, fuzzy
 msgid "Full control"
 msgstr "Plná kontrola"
+
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
+#, fuzzy
+msgid "Full text"
+msgstr "Celý text"
 
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -2144,7 +2160,7 @@ msgstr "Ponechat"
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "Po uvolnění ještě chvíli nahrávat, aby se neuřízlo poslední slovo."
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #, fuzzy
 msgid "Keep editing"
 msgstr "Pokračovat v úpravách"
@@ -2512,6 +2528,11 @@ msgstr "Žádní agenti s účty"
 #, fuzzy
 msgid "No camera? Copy the link and paste it into the app."
 msgstr "Nemáte fotoaparát? Zkopírujte odkaz a vložte ho do aplikace."
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "No changes"
+msgstr "Žádné změny"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -3197,6 +3218,11 @@ msgstr "Změnit pořadí"
 msgid "Reorder {name}"
 msgstr "Změnit pořadí: {name}"
 
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "Reset"
+msgstr "Obnovit"
+
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
 msgid "Reset all"
@@ -3206,6 +3232,11 @@ msgstr "Obnovit vše"
 #, fuzzy
 msgid "Reset all hotkeys?"
 msgstr "Obnovit všechny klávesové zkratky?"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "Reset the design guide?"
+msgstr "Obnovit pokyny pro návrh?"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -3311,8 +3342,8 @@ msgstr "Běží na tomto počítači, pokud nezvolíte zpřesnění v cloudu."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Spustí jeden krátký tah a ověří, zda {agentName} tento účet znovu přijme"
 
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Save"
@@ -4186,6 +4217,11 @@ msgstr "Psát na klávesnici do terminálu agenta"
 msgctxt "cursor style"
 msgid "Underline"
 msgstr "Podtržení"
+
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
+#, fuzzy
+msgid "Undo"
+msgstr "Zpět"
 
 #: src/renderer/components/settings/tabs/agent-execution-fields.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx

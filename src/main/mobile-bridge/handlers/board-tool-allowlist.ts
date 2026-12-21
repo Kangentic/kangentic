@@ -162,6 +162,8 @@ export const MOBILE_EXCLUDED_BOARD_TOOLS: ReadonlySet<string> = new Set([
   'artifact_delete',
   'artifact_open',
   'artifact_notes',
+  // A rule needs the owner's note or message as its source, which a phone's call has no session to show.
+  'design_guide',
 ]);
 
 /** True only for a `commandHandlers` key that is both classified here and not on the exclusion list. */

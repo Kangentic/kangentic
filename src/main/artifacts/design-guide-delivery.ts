@@ -9,8 +9,11 @@
  * Publish does carry. The guide goes once because each copy stays in the conversation's history
  * for good, and two different copies leave the agent to pick between them.
  *
+ * So a guide that changes after a conversation got it, by a rule an agent added, an edit in Settings
+ * or a new default, does not go again (#1510): the conversation keeps the guide it has, and the next
+ * one starts with the new text. What is recorded is that a conversation has a guide, not which.
+ *
  * It goes again when:
- * - the owner edited it in Settings, so the text differs from what the conversation has;
  * - the conversation compacted: a compaction summarizes earlier messages, so the guide in one is
  *   no longer there word for word ('event' `Compact`, below);
  * - the terminal moved to a new conversation (a `/clear`).
@@ -44,9 +47,9 @@
 import type { IpcContext } from '../ipc/ipc-context';
 import type { AppConfig, SessionEvent } from '../../shared/types';
 import { EventType } from '../../shared/types';
-import { designGuideText } from '../../shared/artifacts/design-guide';
+import { designGuideInEffect } from '../../shared/artifacts/design-guide-changes';
 import { getExistingProjectDb } from '../db/database';
-import { DesignGuideDeliveryRepository, designGuideKey } from '../db/repositories/design-guide-delivery-repository';
+import { DesignGuideDeliveryRepository } from '../db/repositories/design-guide-delivery-repository';
 import { createChokepointReporter } from '../analytics/handled-report';
 import { onKangenticText } from '../automations/turn-end/typed-message-ledger';
 import { guideInText } from './design-guide-block';
@@ -55,8 +58,6 @@ import { guideInText } from './design-guide-block';
 const MAX_REMEMBERED = 200;
 
 interface GuideSent {
-  /** `designGuideKey` of the text sent. */
-  key: string;
   /** The agent's conversation id when it got the guide, or null when it had reported none. */
   conversation: string | null;
   projectId: string;
@@ -90,12 +91,12 @@ function repository(projectId: string): DesignGuideDeliveryRepository | null {
   return db ? new DesignGuideDeliveryRepository(db) : null;
 }
 
-function storedKey(projectId: string, conversation: string): string | null {
+function hasStoredGuide(projectId: string, conversation: string): boolean {
   try {
-    return repository(projectId)?.guideHashFor(conversation) ?? null;
+    return (repository(projectId)?.guideHashFor(conversation) ?? null) !== null;
   } catch (error) {
     guideDeliveryReporter.report(error, { tags: { stage: 'guide_read' } });
-    return null;
+    return false;
   }
 }
 
@@ -131,12 +132,11 @@ function keptConversation(conversation: GuideConversation): string | null {
  */
 export function guideDelivery(projectId: string, sessionId: string | null, guide: string, conversation: GuideConversation): GuideDelivery {
   if (sessionId === null) return { guide, delivered: NOTHING_TO_RECORD };
-  const key = designGuideKey(guide);
   const kept = keptConversation(conversation);
   const sent = guideSent.get(sessionId);
   const sameConversation = sent !== undefined
     && (sent.conversation === null || conversation.id === null || sent.conversation === conversation.id);
-  if (sent && sameConversation && sent.key === key) {
+  if (sent && sameConversation) {
     // Its conversation id came after the guide did: keep the delivery past a restart now.
     if (sent.conversation === null && conversation.id !== null) {
       if (kept !== null) store(projectId, kept, guide);
@@ -145,8 +145,8 @@ export function guideDelivery(projectId: string, sessionId: string | null, guide
     return { guide: null, delivered: NOTHING_TO_RECORD };
   }
   // A conversation carried on from before this session: a restart, or a `/resume`.
-  if (kept !== null && storedKey(projectId, kept) === key) {
-    remember(sessionId, { key, conversation: kept, projectId });
+  if (kept !== null && hasStoredGuide(projectId, kept)) {
+    remember(sessionId, { conversation: kept, projectId });
     return { guide: null, delivered: NOTHING_TO_RECORD };
   }
   const compactionsAtCheck = compactions.get(sessionId) ?? 0;
@@ -155,7 +155,7 @@ export function guideDelivery(projectId: string, sessionId: string | null, guide
     delivered: () => {
       // A compaction while the message went in may have summarized it with the rest.
       if ((compactions.get(sessionId) ?? 0) !== compactionsAtCheck) return;
-      remember(sessionId, { key, conversation: conversation.id, projectId });
+      remember(sessionId, { conversation: conversation.id, projectId });
       if (kept !== null) store(projectId, kept, guide);
     },
   };
@@ -230,7 +230,7 @@ export function configuredDesignGuide(
   configManager: { getEffectiveConfig(projectPath?: string): AppConfig },
   projectPath: string | null | undefined,
 ): string {
-  return designGuideText(configManager.getEffectiveConfig(projectPath || undefined).artifacts?.designGuide);
+  return designGuideInEffect(configManager.getEffectiveConfig(projectPath || undefined).artifacts);
 }
 
 /**

@@ -262,6 +262,40 @@ describe('settings card design', () => {
     expect(violations.map((violation) => violation.where)).toEqual(['LooseTab top level']);
   });
 
+  it('accepts a component that is a card with its dialogs, and rejects one with a loose row beside the card', () => {
+    const { violations } = scanSnippet('tabs/SplitTab.tsx', `
+      function GoodCard({ open }) {
+        return (
+          <>
+            <SettingsCard icon={null} label="Good" description="ok"><CardTile>ok</CardTile></SettingsCard>
+            {open && <GuideDialog />}
+          </>
+        );
+      }
+      function LooseCard() {
+        return (
+          <>
+            <SettingsCard icon={null} label="Loose" description="ok"><CardTile>ok</CardTile></SettingsCard>
+            <div>beside the card</div>
+          </>
+        );
+      }
+      function OnlyDialog() {
+        return <GuideDialog />;
+      }
+      export function SplitTab() {
+        return (
+          <div className="space-y-4">
+            <GoodCard />
+            <LooseCard />
+            <OnlyDialog />
+          </div>
+        );
+      }
+    `, true);
+    expect(violations.map((violation) => violation.found)).toEqual(['<LooseCard />', '<OnlyDialog />']);
+  });
+
   it('flags a short fixed dropdown, and leaves a longer, listed or marked one alone', () => {
     const { violations } = scanSnippet('choices.tsx', `
       export function Choices() {

@@ -19,7 +19,8 @@ stated here and held by the components.
 ## The rule
 
 - **Every tab is cards, and only cards.** A tab returns one `SettingsCard`, or a wrapper holding
-  `SettingsCard`s (plus its dialogs). No row, heading or note sits loose on a tab, so every tab
+  `SettingsCard`s (plus its dialogs). A component whose every return is a card with its own dialogs
+  counts as one (`DesignGuideCard`). No row, heading or note sits loose on a tab, so every tab
   flows the same way whatever its content.
 - **One card per feature, from `settings/settings-card.tsx`.** A feature with a master switch puts
   it in the card's header and the settings that depend on it in the body, passed only while the

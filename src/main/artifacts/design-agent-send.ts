@@ -12,7 +12,7 @@
 
 import type { IpcContext } from '../ipc/ipc-context';
 import { RefusalError } from '../../shared/error-reporting/refusal';
-import { designGuideText } from '../../shared/artifacts/design-guide';
+import { designGuideInEffect } from '../../shared/artifacts/design-guide-changes';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { designAgentIsSet, designAgentIsUp, designAgentSessionFor, designAgentStarting, liveDesignAgentSessionId } from './design-agent';
 import { designAgentBrief, forgetBriefing } from './design-agent-prompt';
@@ -98,7 +98,7 @@ export function designAgentGateway(context: IpcContext): DesignAgentGateway {
     deliver: (target, paste) => inDeliveryOrder(target.projectId, target.taskId, async () => {
       const sessionId = await designAgentSessionFor(context, target.projectId, target.taskId, 'send');
       if (!sessionId) throw new RefusalError(DESIGN_SEND_REFUSALS.noneSet);
-      const guide = designGuideText(context.configManager.load().artifacts?.designGuide);
+      const guide = designGuideInEffect(context.configManager.load().artifacts);
       const guideNow = guideDelivery(target.projectId, sessionId, guide, guideConversationOf(context, sessionId));
       const project = context.projectRepo.getById(target.projectId);
       // Both read the project's files, on its host for a remote one, so they go together.

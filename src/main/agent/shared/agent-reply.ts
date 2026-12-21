@@ -116,6 +116,26 @@ export interface TurnUserMessages {
 }
 
 /**
+ * The user's messages in the newest turn of a conversation, oldest first: the
+ * last prompt (`isRealPrompt`, so a background job's notice starts no turn of
+ * theirs), and what they typed while the agent worked on it. Empty when that
+ * prompt was a slash command. Null when `entries` hold no prompt.
+ *
+ * For a session nothing marks a turn's start for: a Command Terminal has no
+ * `TranscriptAnchor`. Kangentic's own typed text is still in here, as in
+ * `turnUserMessages`.
+ */
+export function latestTurnMessages(
+  entries: ReadonlyArray<TranscriptEntry>,
+  queued: ReadonlyArray<{ text: string; ts: number }>,
+): string[] | null {
+  const promptIndex = entries.findLastIndex((entry) => isRealPrompt(entry) && !(entry.kind === 'user' && entry.interrupt === true));
+  if (promptIndex < 0) return null;
+  const startedAt = entries[promptIndex].ts;
+  return turnUserMessages(entries.slice(promptIndex), queued.filter((message) => message.ts >= startedAt)).messages;
+}
+
+/**
  * One thing the person did after a marker: a message they sent, an answer they
  * gave in a question box, or a stop (Esc). `shown` is what the agent wrote to
  * them since the reply before it, so a reader can tell what they were answering.

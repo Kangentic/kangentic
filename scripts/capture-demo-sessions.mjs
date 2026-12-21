@@ -412,9 +412,9 @@ async function releaseMcp(mcp, label) {
 
 /** The design guide the preview's Settings hold, or the default, as main reads it for a note. */
 async function previewDesignGuide(port) {
-  const stored = await evaluateInPreview(port, 'window.electronAPI.config.get().then((config) => (config.artifacts || {}).designGuide ?? null)');
-  const guides = await importTsModule(path.join(repoRoot, 'src', 'shared', 'artifacts', 'design-guide.ts'));
-  return guides.designGuideText(stored);
+  const artifacts = await evaluateInPreview(port, 'window.electronAPI.config.get().then((config) => config.artifacts ?? null)');
+  const guides = await importTsModule(path.join(repoRoot, 'src', 'shared', 'artifacts', 'design-guide-changes.ts'));
+  return guides.designGuideInEffect(artifacts ?? undefined);
 }
 
 /**

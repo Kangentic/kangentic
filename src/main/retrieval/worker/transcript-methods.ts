@@ -21,7 +21,7 @@ import {
 } from '../../agent/transcript-service';
 import { formatConversationTail } from '../../agent/shared/conversation-tail';
 import { renderStructuredTranscript, type StructuredTranscriptRequest } from '../../agent/commands/structured-transcript';
-import { readFinalReply, readOwnerReplies, readTrail, readTurnUserMessages } from '../../agent/message-trail-read';
+import { readFinalReply, readLatestTurnMessages, readOwnerReplies, readTrail, readTurnUserMessages } from '../../agent/message-trail-read';
 import type { AgentReply, OwnerReply, TurnUserMessages } from '../../agent/shared/agent-reply';
 import type { TranscriptAnchor } from '../../agent/shared/transcript-anchor';
 import type { MessageTrailReadFacts, TrailRead } from '../../agent/message-trail-tracker';
@@ -154,6 +154,16 @@ export interface TranscriptMethods {
   'transcript.ownerReplies': {
     params: { facts: MessageTrailReadFacts; marker: string; remoteTargets: RemoteTargets };
     result: OwnerReply[] | null;
+  };
+  /**
+   * The user's messages in a conversation's newest turn, oldest first
+   * (`readLatestTurnMessages`), for a Command Terminal, whose turns have no
+   * recorded start. Null when it cannot be read. Kangentic's own typed text is
+   * still in it; main drops it.
+   */
+  'transcript.latestTurnMessages': {
+    params: { facts: MessageTrailReadFacts; remoteTargets: RemoteTargets };
+    result: string[] | null;
   };
   /**
    * The newest turns of a conversation whose file the agent deleted, as plain
@@ -431,6 +441,12 @@ export const transcriptHandlers: TranscriptHandlers = {
     adoptRemoteTargets(agentRegistry, remoteTargets);
     const adapter = agentRegistry.getBySessionType(facts.sessionType);
     return adapter ? readOwnerReplies(adapter, facts, marker) : null;
+  },
+
+  'transcript.latestTurnMessages': async ({ facts, remoteTargets }) => {
+    adoptRemoteTargets(agentRegistry, remoteTargets);
+    const adapter = agentRegistry.getBySessionType(facts.sessionType);
+    return adapter ? readLatestTurnMessages(adapter, facts) : null;
   },
 
   'transcript.recapTail': async ({ projectId, agentSessionId, maxChars }, context) => {

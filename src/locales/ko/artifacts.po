@@ -289,6 +289,11 @@ msgstr "v{version}을(를) 삭제할까요?"
 msgid "Delete v{versionNumber}"
 msgstr "v{versionNumber} 삭제"
 
+#: src/renderer/components/artifacts/design-guide-toast.ts
+#, fuzzy
+msgid "Design guide updated"
+msgstr "디자인 가이드가 업데이트됨"
+
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Designer"

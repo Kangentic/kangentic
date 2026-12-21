@@ -59,7 +59,7 @@ describe('images the message could not carry', () => {
     return filePath;
   };
   const context = (): IpcContext => ({
-    configManager: { load: () => ({ artifacts: { designGuide: null } }) },
+    configManager: { load: () => ({ artifacts: { designGuideChanges: [] } }) },
     sessionManager: {
       getSessionAgentName: () => undefined,
       getSession: () => undefined,

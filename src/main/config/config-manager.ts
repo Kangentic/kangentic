@@ -9,6 +9,7 @@ import { safeWriteJson } from '../safe-write';
 import { isRenameBlockedByOpenRead, openReadBlockingRename, readFileTracked } from '../open-reads';
 import { reportSyncWriteFailure } from './write-failure-notice';
 import { dataDirFailureTags } from './data-dir-failure';
+import { migrateLegacyDesignGuide } from './legacy-design-guide';
 import { migrateLegacyGitKeys } from './legacy-git-keys';
 import { migrateLegacyIdleTimeout } from './legacy-idle-timeout';
 import { migrateLegacyMemoryKeys } from './legacy-memory-keys';
@@ -388,6 +389,13 @@ export class ConfigManager {
     // One-time migration: the `memory` block became `knowledgeGraph`, and two
     // of its keys took their Settings rows' names (see legacy-memory-keys.ts).
     if (parsed && migrateLegacyMemoryKeys(this.config as unknown as Record<string, unknown>, parsed)) {
+      this.save(this.config);
+    }
+
+    // One-time migration: a design guide saved as one full copy became the owner's
+    // changes to the default (see legacy-design-guide.ts).
+    if (parsed && this.config.artifacts
+      && migrateLegacyDesignGuide(this.config.artifacts as unknown as Record<string, unknown>)) {
       this.save(this.config);
     }
 

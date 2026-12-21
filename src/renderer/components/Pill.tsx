@@ -1,6 +1,6 @@
 import React from 'react';
 
-type PillSize = 'xs' | 'sm' | 'md' | 'lg' | 'card';
+type PillSize = 'icon' | 'xs' | 'sm' | 'md' | 'lg' | 'card';
 type PillShape = 'round' | 'square';
 
 type PillElement = 'button' | 'span' | 'div';
@@ -43,6 +43,8 @@ export const PILL_CARD_SIZE_CLASS = 'gap-1 min-h-[22px] px-1.5 py-[3px] text-xs'
 // vertical padding), because `trimTextChildren` below shrinks a text child to
 // its cap height and a pill must not shrink with it.
 const SIZE_CLASSES: Record<PillSize, string> = {
+  // A round button of one icon, as tall as an `sm` pill beside it.
+  icon: 'min-h-6 min-w-6 p-1',
   xs: 'gap-1.5 min-h-[22px] px-2.5 py-[3px] text-xs',
   sm: 'gap-1 min-h-6 min-w-[32px] px-2.5 py-1 text-xs',
   md: 'gap-1.5 min-h-7 min-w-[40px] px-3 py-1.5 text-xs',

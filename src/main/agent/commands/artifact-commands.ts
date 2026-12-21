@@ -72,7 +72,7 @@ interface ArtifactAnswer extends CommandResponse {
  * agent's error. Anything else is thrown. Where the task has a Design agent, an answer to any
  * other agent ends on the line that sends a design to it (`design-roles.ts`).
  */
-async function answering(context: CommandContext, work: () => Promise<ArtifactAnswer>): Promise<CommandResponse> {
+export async function answering(context: CommandContext, work: () => Promise<ArtifactAnswer>): Promise<CommandResponse> {
   try {
     const { routing, ...response } = await work();
     if (!response.success || response.message === undefined || routing === 'own') return response;
@@ -97,7 +97,7 @@ function placeOf(context: CommandContext): ArtifactPlace {
   };
 }
 
-function storeOf(context: CommandContext): LocalArtifactStore {
+export function storeOf(context: CommandContext): LocalArtifactStore {
   return artifactStoreFor(placeOf(context));
 }
 
@@ -140,7 +140,7 @@ function versionLabel(version: number | 'original'): string {
 }
 
 /** The task a call names, else the caller's own. */
-function taskOf(params: Record<string, unknown>, context: CommandContext): { task: Task; tasks: TaskRepository } | CommandResponse {
+export function taskOf(params: Record<string, unknown>, context: CommandContext): { task: Task; tasks: TaskRepository } | CommandResponse {
   const tasks = new TaskRepository(context.getProjectDb());
   const named = typeof params.taskId === 'string' && params.taskId.trim() !== '' ? params.taskId.trim() : null;
   const reference = named ?? context.callerTaskId ?? null;

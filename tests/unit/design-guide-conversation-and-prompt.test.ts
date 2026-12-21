@@ -66,17 +66,18 @@ describe('guideConversationOf', () => {
 
 describe('{{design_guide}} in a saved prompt', () => {
   const task = { id: 'task-1', title: 'Board', description: '', labels: [], issue_links: [], attachments: [] } as unknown as Task;
-  function promptContext(designGuide: string | null): IpcContext {
+  function promptContext(addedRule: string | null): IpcContext {
+    const designGuideChanges = addedRule === null ? [] : [{ id: 'added-1', at: null, text: addedRule, after: null }];
     return {
       projectRepo: { getById: () => ({ id: 'project-1', name: 'Demo', path: '/mock/project' }) },
-      configManager: { getEffectiveConfig: () => ({ artifacts: { designGuide } }) },
+      configManager: { getEffectiveConfig: () => ({ artifacts: { designGuideChanges } }) },
     } as unknown as IpcContext;
   }
 
-  it('resolves to the tagged block holding the configured guide', () => {
+  it('resolves to the tagged block holding the default with the owner\'s changes', () => {
     const vars = promptTemplateVarsForTask(promptContext('Draw every option side by side.'), 'project-1', task);
     expect(vars.design_guide).toContain('<design_guide>');
-    expect(guideInText(vars.design_guide)).toBe('Draw every option side by side.');
+    expect(guideInText(vars.design_guide)).toBe(`Draw every option side by side.\n\n${DEFAULT_DESIGN_GUIDE}`);
   });
 
   it('resolves to the default guide when none is configured, so the saved prompt still carries one', () => {

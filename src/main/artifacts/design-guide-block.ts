@@ -12,7 +12,7 @@ const GUIDE_OPEN = '<design_guide>';
 const GUIDE_CLOSE = '</design_guide>';
 
 /**
- * The guide's first line. A copy goes again after an edit or a compaction, so the agent may hold an
+ * The guide's first line. A copy goes again after a compaction, so the agent may hold an
  * older one, and research on instruction drift finds a model does not settle two copies by itself.
  */
 export const GUIDE_REPLACES = 'This guide replaces any design guide you were given before it.';

@@ -282,6 +282,11 @@ msgstr "删除 v{version}？"
 msgid "Delete v{versionNumber}"
 msgstr "删除 v{versionNumber}"
 
+#: src/renderer/components/artifacts/design-guide-toast.ts
+#, fuzzy
+msgid "Design guide updated"
+msgstr "设计指南已更新"
+
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Designer"

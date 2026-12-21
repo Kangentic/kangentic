@@ -57,10 +57,20 @@ msgstr "Skrót {comboName} jest już używany przez system lub inną aplikację.
 msgid "{conflictComboCount, plural, one {Conflict detected} other {Conflicts detected}}"
 msgstr "{conflictComboCount, plural, one {Wykryto konflikt} few {Wykryto konflikty} many {Wykryto konflikty} other {Wykryto konflikty}}"
 
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "{count, plural, one {# change} other {# changes}}"
+msgstr "{count, plural, one {# zmiana} few {# zmiany} many {# zmian} other {# zmiany}}"
+
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "{count, plural, one {This removes your change to it.} other {This removes your # changes to it.}}"
+msgstr "{count, plural, one {Twoja zmiana zostanie usunięta.} few {Twoje # zmiany zostaną usunięte.} many {Twoich # zmian zostanie usuniętych.} other {Twoje # zmiany zostaną usunięte.}}"
 
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
@@ -810,6 +820,7 @@ msgid "Change foreground"
 msgstr "Zmień pierwszy plan"
 
 #: src/renderer/components/settings/settings-tabs.ts
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Changes"
@@ -943,7 +954,7 @@ msgstr "Zamyka wszystkie otwarte okna zadań"
 msgid "Closes the focused task window"
 msgstr "Zamyka aktywne okno zadania"
 
-#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the design guide."
 msgstr "Zamknięcie teraz spowoduje odrzucenie zmian w przewodniku projektowym."
@@ -1396,7 +1407,7 @@ msgid "Description"
 msgstr "Opis"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Design guide"
 msgstr "Wytyczne projektowe"
@@ -1475,12 +1486,12 @@ msgstr "Dyktowanie zatrzymano po powtarzających się awariach. Uruchom ponownie
 msgid "Diff view"
 msgstr "Widok różnic"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #, fuzzy
 msgid "Discard"
 msgstr "Odrzuć"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #, fuzzy
 msgid "Discard unsaved changes?"
 msgstr "Odrzucić niezapisane zmiany?"
@@ -1800,6 +1811,11 @@ msgstr "Przekazuje zaszyfrowany ruch i nigdy nie przechowuje kluczy."
 #, fuzzy
 msgid "Full control"
 msgstr "Pełna kontrola"
+
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
+#, fuzzy
+msgid "Full text"
+msgstr "Pełny tekst"
 
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -2144,7 +2160,7 @@ msgstr "Zachowaj"
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "Nagrywaj jeszcze chwilę po zwolnieniu, aby ostatnie słowo nie zostało ucięte."
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #, fuzzy
 msgid "Keep editing"
 msgstr "Kontynuuj edycję"
@@ -2512,6 +2528,11 @@ msgstr "Brak agentów z kontami"
 #, fuzzy
 msgid "No camera? Copy the link and paste it into the app."
 msgstr "Brak aparatu? Skopiuj link i wklej go w aplikacji."
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "No changes"
+msgstr "Brak zmian"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -3197,6 +3218,11 @@ msgstr "Zmień kolejność"
 msgid "Reorder {name}"
 msgstr "Zmień kolejność: {name}"
 
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "Reset"
+msgstr "Resetuj"
+
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
 msgid "Reset all"
@@ -3206,6 +3232,11 @@ msgstr "Resetuj wszystko"
 #, fuzzy
 msgid "Reset all hotkeys?"
 msgstr "Zresetować wszystkie skróty?"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+#, fuzzy
+msgid "Reset the design guide?"
+msgstr "Zresetować wytyczne projektowe?"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -3311,8 +3342,8 @@ msgstr "Działa lokalnie, chyba że wybierzesz dopracowanie w chmurze."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Uruchamia jedną krótką turę, aby sprawdzić, czy {agentName} ponownie przyjmie to konto"
 
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Save"
@@ -4186,6 +4217,11 @@ msgstr "Wpisuj znaki w terminalu agenta"
 msgctxt "cursor style"
 msgid "Underline"
 msgstr "Podkreślenie"
+
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
+#, fuzzy
+msgid "Undo"
+msgstr "Cofnij"
 
 #: src/renderer/components/settings/tabs/agent-execution-fields.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx

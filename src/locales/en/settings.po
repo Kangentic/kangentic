@@ -47,9 +47,17 @@ msgstr "{comboName} is already in use by your OS or another app. Pick another."
 msgid "{conflictComboCount, plural, one {Conflict detected} other {Conflicts detected}}"
 msgstr "{conflictComboCount, plural, one {Conflict detected} other {Conflicts detected}}"
 
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+msgid "{count, plural, one {# change} other {# changes}}"
+msgstr "{count, plural, one {# change} other {# changes}}"
+
 #: src/renderer/components/settings/tabs/index-sources.ts
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# file} other {# files}}"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+msgid "{count, plural, one {This removes your change to it.} other {This removes your # changes to it.}}"
+msgstr "{count, plural, one {This removes your change to it.} other {This removes your # changes to it.}}"
 
 #: src/renderer/components/settings/tabs/index-sources.ts
 msgid "{count} of {finished}"
@@ -655,6 +663,7 @@ msgid "Change foreground"
 msgstr "Change foreground"
 
 #: src/renderer/components/settings/settings-tabs.ts
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Changes"
 msgstr "Changes"
@@ -763,7 +772,7 @@ msgstr "Closes every open task window"
 msgid "Closes the focused task window"
 msgstr "Closes the focused task window"
 
-#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 msgid "Closing now will discard your edits to the design guide."
 msgstr "Closing now will discard your edits to the design guide."
 
@@ -1131,7 +1140,7 @@ msgid "Description"
 msgstr "Description"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 msgid "Design guide"
 msgstr "Design guide"
 
@@ -1195,11 +1204,11 @@ msgstr "Dictation stopped after repeated crashes. Restart Kangentic to try again
 msgid "Diff view"
 msgstr "Diff view"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 msgid "Discard"
 msgstr "Discard"
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 msgid "Discard unsaved changes?"
 msgstr "Discard unsaved changes?"
 
@@ -1457,6 +1466,10 @@ msgstr "Forwards encrypted traffic and never holds your keys."
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Full control"
 msgstr "Full control"
+
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
+msgid "Full text"
+msgstr "Full text"
 
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -1734,7 +1747,7 @@ msgstr "Keep"
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "Keep capturing briefly after release so the last word is not clipped."
 
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 msgid "Keep editing"
 msgstr "Keep editing"
 
@@ -2032,6 +2045,10 @@ msgstr "No agents with accounts"
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "No camera? Copy the link and paste it into the app."
 msgstr "No camera? Copy the link and paste it into the app."
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+msgid "No changes"
+msgstr "No changes"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "No devices paired yet."
@@ -2588,6 +2605,10 @@ msgstr "Reorder"
 msgid "Reorder {name}"
 msgstr "Reorder {name}"
 
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+msgid "Reset"
+msgstr "Reset"
+
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 msgid "Reset all"
 msgstr "Reset all"
@@ -2595,6 +2616,10 @@ msgstr "Reset all"
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 msgid "Reset all hotkeys?"
 msgstr "Reset all hotkeys?"
+
+#: src/renderer/components/settings/tabs/DesignGuideCard.tsx
+msgid "Reset the design guide?"
+msgstr "Reset the design guide?"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -2680,8 +2705,8 @@ msgstr "Runs on this machine unless you choose a cloud refinement."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Runs one short turn to see if {agentName} takes this account again"
 
+#: src/renderer/components/settings/SettingsEditorDialog.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
-#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Save"
 msgstr "Save"
@@ -3387,6 +3412,10 @@ msgstr "Type keys into an agent's terminal"
 msgctxt "cursor style"
 msgid "Underline"
 msgstr "Underline"
+
+#: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
+msgid "Undo"
+msgstr "Undo"
 
 #: src/renderer/components/settings/tabs/agent-execution-fields.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx

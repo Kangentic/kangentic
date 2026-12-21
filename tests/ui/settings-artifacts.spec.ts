@@ -79,6 +79,9 @@ test('the Design agent card: Permission follows the chosen agent, resets when th
       await expect(effort).toHaveValue('');
       await expect(effort).toHaveAttribute('placeholder', 'high');
       await expect.poll(storedEffort).toBeNull();
+      // Clear leaves the list open, and it covers the Permissions field below.
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('design-agent-setting-effort-menu')).toBeHidden();
     });
 
     await test.step('picking Permission stores it', async () => {

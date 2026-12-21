@@ -143,6 +143,7 @@ export function SettingsContent({ activeTab, isSearching, searchQuery, matchingT
   const globalConfig = useConfigStore((state) => state.globalConfig);
   const projectOverrides = useConfigStore((state) => state.projectOverrides);
   const updateConfig = useConfigStore((state) => state.updateConfig);
+  const saveDesignGuide = useConfigStore((state) => state.saveDesignGuide);
   const updateProjectOverride = useConfigStore((state) => state.updateProjectOverride);
   const agentList = useConfigStore((state) => state.agentList);
   const settingsProject = useSettingsProject();
@@ -268,7 +269,12 @@ export function SettingsContent({ activeTab, isSearching, searchQuery, matchingT
       case 'hotkeys': return <HotkeysTab globalConfig={globalConfig} />;
       case 'mcpServer': return <McpServerTab globalConfig={globalConfig} />;
       case 'browserAutomation': return <BrowserAutomationTab globalConfig={globalConfig} />;
-      case 'artifacts': return <ArtifactsTab globalConfig={globalConfig} />;
+      case 'artifacts': return (
+        <ArtifactsTab
+          globalConfig={globalConfig}
+          onSaveDesignGuide={(edit) => { void reportSettingWrite(saveDesignGuide(edit), 'artifacts.designGuideChanges'); }}
+        />
+      );
       case 'notifications': return <NotificationsTab globalConfig={globalConfig} />;
       case 'mobile': return <MobileDevicesTab globalConfig={globalConfig} />;
       case 'ssh': return <SshTab />;

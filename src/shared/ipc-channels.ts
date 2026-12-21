@@ -95,6 +95,9 @@ export const IPC = {
   // A popped-out view's Choose agent: Settings > Artifacts, in the main window.
   ARTIFACTS_OPEN_SETTINGS: 'artifacts:openSettings',
   ARTIFACTS_SETTINGS_REQUESTED: 'artifacts:settingsRequested',
+  // The design guide (#1510): the owner's save, and the push when an agent changed a rule.
+  ARTIFACTS_SAVE_DESIGN_GUIDE: 'artifacts:saveDesignGuide',
+  ARTIFACTS_DESIGN_GUIDE_CHANGED: 'artifacts:designGuideChanged',
   TASK_MOVED_BY_MOBILE: 'task:movedByMobile',
   // A move Kangentic made on its own: a Move to column automation at a turn
   // end, or a workflow starting or advancing a task. Quiet: the board reloads,

@@ -289,6 +289,11 @@ msgstr "Törli a következőt: v{version}?"
 msgid "Delete v{versionNumber}"
 msgstr "v{versionNumber} törlése"
 
+#: src/renderer/components/artifacts/design-guide-toast.ts
+#, fuzzy
+msgid "Design guide updated"
+msgstr "A tervezési útmutató frissült"
+
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Designer"
