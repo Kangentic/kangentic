@@ -11,13 +11,18 @@ import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { tallyLabelUsage } from '../../src/shared/board/label-usage';
 
+/** better-sqlite3 13's `explain`, which @types/better-sqlite3 7.6.13 does not declare yet. */
+type ExplainingDatabase = ReturnType<typeof openTestDatabase> & { explain(source: string): Array<{ detail: string }> };
+
 describe('TaskRepository.listArchivedPreview older label counts', () => {
   let database: ReturnType<typeof openTestDatabase>;
   let tasks: TaskRepository;
   let laneId: string;
+  let prepared: string[];
 
   beforeEach(() => {
-    database = openTestDatabase();
+    prepared = [];
+    database = openTestDatabase(':memory:', { prepared });
     runProjectMigrations(database);
     tasks = new TaskRepository(database);
     laneId = new SwimlaneRepository(database).list().filter((lane) => lane.role === null)[0].id;
@@ -88,5 +93,27 @@ describe('TaskRepository.listArchivedPreview older label counts', () => {
     addDoneCard([], '2026-03-02T00:00:00.000Z');
     addDoneCard(['constructor'], '2026-03-01T00:00:00.000Z');
     expect(tasks.listArchivedPreview(1).olderLabelCounts).toEqual([['constructor', 1]]);
+  });
+
+  // Every board load makes these reads, and without the index each one scanned
+  // every task, descriptions included.
+  it('reads the Done cards from their index, and their labels from the index alone', () => {
+    prepared.length = 0;
+    tasks.listArchivedPreview(1);
+    const reads = prepared.filter((sql) => sql.includes('archived_at IS NOT NULL'));
+    // The total, the newest cards and every Done card's labels.
+    expect(reads).toHaveLength(3);
+
+    const plans = reads.map((sql) => (database as ExplainingDatabase)
+      .explain(`QUERY PLAN ${sql}`)
+      .map((row) => row.detail)
+      .join(' | '));
+    for (const plan of plans) expect(plan).toContain('idx_tasks_archived');
+
+    const labelRead = plans[reads.findIndex((sql) => sql.startsWith('SELECT id, labels'))];
+    expect(labelRead).toContain('USING COVERING INDEX idx_tasks_archived');
+    // SEARCH, not SCAN: the index is led by the archive time, so the newest cards come first from it.
+    const previewRead = plans[reads.findIndex((sql) => sql.includes('LIMIT ?'))];
+    expect(previewRead).toContain('SEARCH t USING INDEX idx_tasks_archived');
   });
 });
