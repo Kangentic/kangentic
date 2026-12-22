@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Artifact tools
-description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's Browser pane as the Original a design starts from, kangentic_artifact_kit keeps that page's stylesheet and markup in the project's design kit for the agent to draw from, kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in, kangentic_artifact_picture writes a PNG of a board or a part of one, or runs steps to check a prototype's motion, kangentic_artifact_rename and kangentic_artifact_delete change or remove one, kangentic_artifact_open switches the task window's Artifacts view to it, kangentic_artifact_notes relays the owner's pick or notes on a version to the task's Design agent, and kangentic_design_guide keeps the owner's words about how designs are presented as a rule in the design guide."
+description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's browser as the Original a design starts from, kangentic_artifact_kit keeps that page's stylesheet and markup in the project's design kit for the agent to draw from, kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in, kangentic_artifact_picture writes a PNG of a board or a part of one, or runs steps to check a prototype's motion, kangentic_artifact_rename and kangentic_artifact_delete change or remove one, kangentic_artifact_open switches the task window's Artifacts view to it, kangentic_artifact_notes relays the owner's pick or notes on a version to the task's Design agent, and kangentic_design_guide keeps the owner's words about how designs are presented as a rule in the design guide."
 tags: [mcp, artifacts, canvas]
 sources:
   - resource: src/main/agent/mcp-http/artifact-tools.ts
@@ -336,7 +336,7 @@ Save the app as it is now as a new artifact's Original, the page a design starts
 |-----------|------|----------|-------------|
 | `path` | string | No | Absolute path where the agent runs, of a screenshot of the app (`.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`). Omit to save the page in the agent's browser |
 | `name` | string | No | A short title for the card, as for `kangentic_artifact_save`. Omit to use the page's title, or the screenshot's file name, when that fits in 40 characters. A longer one is refused and asks for `name`. With `artifactId` it is the board's title |
-| `artifactId` | string | No | An artifact of this task. The pane's page is written into the task's drawing folder as one more board file, and no artifact is made. Takes no `path` |
+| `artifactId` | string | No | An artifact of this task. The page in the agent's browser is written into the task's drawing folder as one more board file, and no artifact is made. Takes no `path` |
 | `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
 
 With no `path` it reads the page open in the caller's own browser
@@ -346,8 +346,9 @@ pane. For a task's Design agent it is a hidden page of its own
 ([A Design agent's hidden page](browser-panes.md#a-design-agents-hidden-page)), which is closed at
 the start of every turn, so a read that finds none opens it first (`readOwnPage`): on the screen of
 the task's served build its last turn left, else on the served build, else on a page its last turn
-left on another site. While the served build is still starting it opens nothing and says to call
-the tool again. A task's agent with no pane open is never opened
+left on another site, else on the project's default URL. While the served build is still starting it
+opens nothing and says to call the tool again. A capture that opened the page says so in its answer,
+since it reads the page as soon as it loads: the agent checks that it did not catch a loading state. A task's agent with no pane open is never opened
 one: it is told to call `kangentic_browser_open_pane`. The saved page is a still: scripts are
 dropped, styles are inlined, images become data URLs, and a visible embedded frame becomes a box its
 size that says its content was not copied. It is the same script a link's Original runs

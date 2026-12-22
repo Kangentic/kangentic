@@ -78,6 +78,7 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
   destroyLane: fakeDestroyLane,
   laneTaskIds: vi.fn(() => []),
   setLaneChangeListener: vi.fn(),
+  setLaneClosedItselfListener: vi.fn(),
 }));
 
 // ---------------------------------------------------------------------------

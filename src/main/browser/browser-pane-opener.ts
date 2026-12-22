@@ -178,9 +178,10 @@ export interface OpenPaneData {
   url: string;
   pane: BrowserPaneStatus;
   /**
-   * Present only when the surface came up OFFSCREEN, which happens when no
-   * visible pane can be mounted (the caller's project is backgrounded). It is
-   * the same value as `pane.sessionId`; both name the task's one surface.
+   * Present only when the surface is OFFSCREEN: no visible pane can be mounted
+   * (the caller's project is backgrounded), or the caller is a Design agent,
+   * whose page is always hidden. It is the same value as `pane.sessionId`; both
+   * name the caller's one surface.
    */
   laneId?: string;
   /**
@@ -390,7 +391,7 @@ async function openOffscreenSurface(
     }
     return failure(
       'no-url',
-      'Your task has a browser surface but it is on no page. Pass the `url` argument (for example http://localhost:5173).',
+      'Your browser surface is on no page. Pass the `url` argument (for example http://localhost:5173).',
     );
   }
 
@@ -406,7 +407,7 @@ async function openOffscreenSurface(
   if (hasLaneForTask(callerTaskId)) {
     return failure(
       'surface-opening',
-      'Your task already has a browser surface and it is still loading its first page. Retry in a moment. If that page never loads, the surface is abandoned and a retry opens a new one.',
+      'Your browser surface is already open and still loading its first page. Retry in a moment. If that page never loads, the surface is abandoned and a retry opens a new one.',
     );
   }
 
@@ -414,7 +415,7 @@ async function openOffscreenSurface(
     return failure(
       'no-url',
       isDesignAgentBrowserOwner(callerTaskId)
-        ? 'Call kangentic_browser_open_pane with the `url` of the page to draw from. This task has no served build ready, you have no page from an earlier turn, and the project has no default URL.'
+        ? 'Call kangentic_browser_open_pane with the `url` of the page to draw from. Kangentic found none to open by itself: no served build is ready, no page is kept from an earlier turn, and it could read no project default URL.'
         : 'Pass an explicit `url`. Your project is not the one currently open in Kangentic, so its saved Browser URL and project default cannot be read - but the browser itself will open fine.',
     );
   }
@@ -443,9 +444,15 @@ async function openOffscreenSurface(
   };
 }
 
-/** What a Designer is told when its page came back at the address its last turn ended on. */
+/** What a Designer is told when its page came back at the address it was last on. */
 export const DESIGN_PAGE_REOPENED_NOTE =
-  'Your hidden page closed when your last turn ended, and this is a fresh load of the address it was on. Cookies and localStorage were kept. Anything else was not: redo the clicks, scrolls and viewport size that led to the view you were drawing.';
+  'This is a fresh load of the address your hidden page was last on. Cookies and localStorage were kept. Anything else was not: redo the clicks, scrolls and viewport size that led to the view you were drawing.';
+
+/**
+ * Failures that say nothing about the address: the open was cut short, or
+ * another one holds the surface. The remembered address survives them.
+ */
+const INTERRUPTED_OPEN_KINDS: ReadonlySet<string> = new Set(['lane-swept', 'pane-destroyed', 'surface-opening', 'surface-exists']);
 
 /** What a capture is told while the task's served build has not started listening. */
 export const DESIGN_BUILD_STARTING_DETAIL =
@@ -506,7 +513,7 @@ async function openDesignSurface(
   if (!remembered) return result;
   if (result.ok) return { ok: true, data: { ...result.data, note: DESIGN_PAGE_REOPENED_NOTE } };
   // An address that no longer loads is not offered again: the next call opens the served build.
-  forgetDesignBrowser(designedTaskId);
+  if (!INTERRUPTED_OPEN_KINDS.has(result.error.kind)) forgetDesignBrowser(designedTaskId);
   return result;
 }
 
@@ -822,19 +829,14 @@ export function closeBrowserAfterPageClosed(projectId: string, ownerKey: string)
  * hand-off never reopens that URL offscreen. Then every host closes the pane:
  * a task window, a Command Terminal's host, and a Browser pop-out, whose root
  * never reads the open flag.
+ *
+ * Only a `<webview>` guest reaches this. An offscreen lane's own close is heard
+ * in the lane manager (`setLaneClosedItselfListener`).
  */
 export function retirePageThatClosedItself(webContentsId: number): void {
   const entry = browserPaneRegistry.getByWebContentsId(webContentsId);
   console.log(`[browser-pane] page closed itself wc=${webContentsId} task=${entry?.taskId.slice(0, 8) ?? 'none'}`);
   if (!entry) return;
-  // A Designer's hidden page has no pane to put away, no saved URL and no
-  // window: it is closed where its other ends close it. Its address goes too,
-  // for decision 49's reason: loading it again can rebuild a form the page sent.
-  const designedTaskId = parseDesignAgentBrowserOwner(entry.taskId);
-  if (designedTaskId !== null) {
-    forgetDesignBrowser(designedTaskId);
-    return;
-  }
   clearBrowserPaneReason(entry.taskId);
   browserPaneRegistry.unregisterByWebContentsId(webContentsId, 'page-closed');
   if (entry.projectId) closeBrowserAfterPageClosed(entry.projectId, entry.taskId);
@@ -867,7 +869,7 @@ export async function closePanes(input: ClosePaneInput): Promise<DriverResult<Cl
     );
   }
 
-  const scoped = browserPaneRegistry.listForProject(projectId);
+  const scoped = browserPaneRegistry.listForProject(projectId, callerTaskId);
   // A Design agent closes its own hidden page and nothing else, whatever it
   // asks for: the task's Browser pane is the user's and the task's agent's.
   const callerIsDesigner = callerTaskId !== undefined && isDesignAgentBrowserOwner(callerTaskId);

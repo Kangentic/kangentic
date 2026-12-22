@@ -175,6 +175,24 @@ const lanes = new Map<string, LaneRecord>();
  */
 let laneSweepGeneration = 0;
 
+/** An owner whose lane is being opened and has no window yet. */
+interface LaneReservation {
+  ownerSessionId: string | null;
+}
+
+/**
+ * The owners whose `openLane` is still seeding its cookie jar, by owner key.
+ *
+ * The seed can take `JAR_SEED_TIMEOUT_MS`, and until it ends there is no window
+ * and no `lanes` entry. Without this, a second open for the same owner built a
+ * second surface, and an owner that ended in the gap (a Design agent's turn, a
+ * task moved to Done) had nothing to destroy, so its page opened after its end
+ * and stayed. A close cancels by deleting the entry, so the owner's next open
+ * can reserve while the cancelled one is still seeding. Each `openLane` compares
+ * the entry with its own reservation, never with "some entry exists".
+ */
+const openingLanes = new Map<string, LaneReservation>();
+
 /** Lane ids are prefixed so a handle is recognizable in a log or an error. */
 const LANE_ID_PREFIX = 'lane_';
 
@@ -182,15 +200,15 @@ export function isLaneId(sessionId: string): boolean {
   return sessionId.startsWith(LANE_ID_PREFIX);
 }
 
-/** The task's offscreen surface, or null. At most one, by construction. */
+/** The task's offscreen surface, or null. At most one, by construction. One still seeding its jar has no handle yet. */
 export function laneIdForTask(taskId: string): string | null {
   for (const lane of lanes.values()) if (lane.taskId === taskId) return lane.laneId;
   return null;
 }
 
-/** True when this task's one surface is currently offscreen. */
+/** True when this task's one surface is offscreen, one that is still opening included. */
 export function hasLaneForTask(taskId: string): boolean {
-  return laneIdForTask(taskId) !== null;
+  return laneIdForTask(taskId) !== null || openingLanes.has(taskId);
 }
 
 /**
@@ -223,6 +241,20 @@ let laneChangeListener: (() => void) | null = null;
 
 export function setLaneChangeListener(listener: (() => void) | null): void {
   laneChangeListener = listener;
+}
+
+/**
+ * Called with the owner key of a lane whose page closed itself
+ * (`window.close()`), whether or not its first load had finished.
+ *
+ * The `close` listener in `src/main/index.ts` hears only a `<webview>` guest, so
+ * a lane's own page is heard here. Injected for the reason
+ * `setLaneChangeListener` gives.
+ */
+let laneClosedItselfListener: ((ownerKey: string) => void) | null = null;
+
+export function setLaneClosedItselfListener(listener: ((ownerKey: string) => void) | null): void {
+  laneClosedItselfListener = listener;
 }
 
 function announceLaneChange(): void {
@@ -260,6 +292,10 @@ const JAR_SEED_TIMEOUT_MS = 3_000;
  * and its picture waits for frames, so a lane's 10 a second made each of those waits 100 ms.
  */
 const STILL_FRAME_RATE = 60;
+
+/** What an open that was cut short answers, whichever teardown overtook it. */
+const LANE_SWEPT_DETAIL =
+  'The browser surface was closed while it was opening: its owner put it away, its page closed itself, the window closed, or the app is quitting. Retry once if you still need it. A quitting app keeps refusing.';
 
 /** Load a lane's first URL, bounded. Abandons rather than cancels - Electron
  *  exposes no way to cancel an in-flight `loadURL` - which is fine here because
@@ -324,6 +360,17 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
         'Drive it by passing that handle as sessionId, or omit sessionId and it resolves by default.',
     };
   }
+  if (openingLanes.has(input.taskId)) {
+    return {
+      ok: false,
+      kind: 'surface-opening',
+      detail: 'A browser surface for this owner is already opening. Retry in a moment.',
+    };
+  }
+  // Reserved before the first await, so nothing can pass the two checks above
+  // while this open is seeding. See `openingLanes`.
+  const reservation: LaneReservation = { ownerSessionId: input.ownerSessionId ?? null };
+  openingLanes.set(input.taskId, reservation);
 
   const laneId = `${LANE_ID_PREFIX}${randomUUID().slice(0, 8)}`;
 
@@ -340,26 +387,33 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
   // same way a task's pane does. Best-effort and bounded; a hand-off lane
   // normally finds the pane's already-synced jar (same task partition), and
   // syncJarFromIdentity never rejects. See jar-seeder.ts.
-  await new Promise<void>((resolve) => {
-    const seedCap = setTimeout(resolve, JAR_SEED_TIMEOUT_MS);
-    seedCap.unref?.();
-    void syncJarFromIdentity(partition, input.projectId).finally(() => {
-      clearTimeout(seedCap);
-      resolve();
+  let stillWanted = false;
+  try {
+    await new Promise<void>((resolve) => {
+      const seedCap = setTimeout(resolve, JAR_SEED_TIMEOUT_MS);
+      seedCap.unref?.();
+      void syncJarFromIdentity(partition, input.projectId).finally(() => {
+        clearTimeout(seedCap);
+        resolve();
+      });
     });
-  });
+  } finally {
+    // Released here and not at the end: `lanes` takes over below with no await
+    // in between, and a reservation held through the load would answer
+    // "opening" for a lane its owner had already closed.
+    if (openingLanes.get(input.taskId) === reservation) {
+      openingLanes.delete(input.taskId);
+      stillWanted = true;
+    }
+  }
 
   // THE gap this guard exists for: the jar seed above suspended, and a sweep
-  // (the main window closing, or app shutdown) ran while it did. `lanes` was
-  // empty then, so the sweep had nothing to destroy - and constructing the
-  // window now would leave an offscreen BrowserWindow nothing will ever clean
-  // up, keeping the app alive with no visible window.
-  if (sweepGenerationAtEntry !== laneSweepGeneration) {
-    return {
-      ok: false,
-      kind: 'lane-swept',
-      detail: 'The browser lanes were torn down while this one was opening (the window closed, or the app is quitting). Retry once: a sweep from a closed window is already over, but a quitting app will keep refusing.',
-    };
+  // (the main window closing, or app shutdown) or the owner's own end ran while
+  // it did. `lanes` had no entry then, so there was nothing to destroy - and
+  // constructing the window now would leave an offscreen BrowserWindow nothing
+  // will ever clean up, keeping the app alive with no visible window.
+  if (!stillWanted || sweepGenerationAtEntry !== laneSweepGeneration) {
+    return { ok: false, kind: 'lane-swept', detail: LANE_SWEPT_DETAIL };
   }
 
   const window = new BrowserWindow({
@@ -430,8 +484,18 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
 
   // Self-heal if the guest dies for any reason we did not initiate.
   guest.once('destroyed', () => {
-    lanes.delete(laneId);
-    browserPaneRegistry.unregisterByWebContentsId(guest.id);
+    // `destroyLane` takes the entry out before it destroys the window, so an
+    // entry still here means the page closed itself.
+    const closedItself = lanes.delete(laneId);
+    if (closedItself) {
+      try {
+        laneClosedItselfListener?.(input.taskId);
+      } catch (error) {
+        // report-ok: the one listener (ipc/handlers/browser.ts) reports its own failure, and the cleanup below must run.
+        console.warn('[browser-lane] closed-itself listener failed:', error);
+      }
+    }
+    browserPaneRegistry.unregisterByWebContentsId(guest.id, closedItself ? 'page-closed' : undefined);
     announceLaneChange();
   });
 
@@ -445,7 +509,9 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
   try {
     await loadLaneUrl(guest, input.url);
   } catch (error) {
-    destroyLane(laneId);
+    // Already out of `lanes`: a teardown destroyed the page mid-load and that is
+    // why the load failed. The address did nothing wrong.
+    if (!destroyLane(laneId)) return { ok: false, kind: 'lane-swept', detail: LANE_SWEPT_DETAIL };
     return {
       ok: false,
       kind: 'lane-load-failed',
@@ -458,11 +524,7 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
   // registering now would publish a handle to a dead guest for the registry to
   // self-heal away later.
   if (!lanes.has(laneId)) {
-    return {
-      ok: false,
-      kind: 'lane-swept',
-      detail: 'The browser lanes were torn down while this one was loading (the window closed, or the app is quitting). Retry once: a sweep from a closed window is already over, but a quitting app will keep refusing.',
-    };
+    return { ok: false, kind: 'lane-swept', detail: LANE_SWEPT_DETAIL };
   }
 
   browserPaneRegistry.register({
@@ -519,9 +581,13 @@ export function destroyLane(laneId: string): boolean {
  * This is the GUARANTEE, not a nicety. A `SubagentStop` hook is a faster signal
  * where one exists, but only one of the ten supported agent CLIs has such a
  * hook, so lane cleanup cannot depend on it. Session end is a lifecycle every
- * agent goes through.
+ * agent goes through. An open still seeding its jar is cancelled, and is not
+ * counted, since no window existed.
  */
 export function destroyLanesForSession(sessionId: string): number {
+  for (const [ownerKey, reservation] of openingLanes) {
+    if (reservation.ownerSessionId === sessionId) openingLanes.delete(ownerKey);
+  }
   let destroyed = 0;
   for (const lane of [...lanes.values()]) {
     if (lane.ownerSessionId !== sessionId) continue;
@@ -544,8 +610,13 @@ export function destroyLanesForSession(sessionId: string): number {
  * the offscreen surface's current URL and this destroys the old one. The
  * agent's old handle then answers `surface-gone` naming the replacement, which
  * is the same compromise `pop_out` and `dock` already make.
+ *
+ * Also how an owner's end closes its surface (a Design agent's turn, a task's
+ * work ending). An open still seeding its jar is cancelled, so it builds no
+ * window, and is not counted.
  */
 export function destroyLanesForTask(taskId: string): number {
+  openingLanes.delete(taskId);
   let destroyed = 0;
   for (const lane of [...lanes.values()]) {
     if (lane.taskId !== taskId) continue;
@@ -597,6 +668,7 @@ export function destroyAllLanes(): void {
   // proofing against an early return or an await added inside the loop, not
   // protection from a throwing destroy - the catch is what covers that.
   laneSweepGeneration++;
+  openingLanes.clear();
   for (const lane of [...lanes.values()]) {
     try {
       destroyLane(lane.laneId);
@@ -755,7 +827,9 @@ function destroySnapshotWindows(): void {
  *  module state behind is how order-dependent tests start. */
 export function resetLanesForTests(): void {
   lanes.clear();
+  openingLanes.clear();
   snapshotWindows.clear();
   laneSweepGeneration = 0;
   laneChangeListener = null;
+  laneClosedItselfListener = null;
 }

@@ -409,6 +409,22 @@ describe('kangentic_browser_* caller scoping', () => {
       await close();
     });
 
+    it('sends the hidden-page instructions to the Designer and not to the task agent', async () => {
+      async function instructionsFor(browser: BrowserToolDependencies) {
+        const { client, close } = await connect(browser);
+        const instructions = client.getInstructions();
+        await close();
+        return instructions;
+      }
+
+      const forDesigner = await instructionsFor({ projectId: CALLER_PROJECT, callerSessionId: 'sess-design', sessions: designerSessions });
+      const forTaskAgent = await instructionsFor({ projectId: CALLER_PROJECT, callerSessionId: 'sess-a', sessions: { getSessionTaskId: () => 'task-1' } });
+
+      expect(forDesigner).toContain('YOUR BROWSER IS A HIDDEN PAGE');
+      expect(forTaskAgent).toContain('OPEN THE PANE');
+      expect(forTaskAgent).not.toContain('YOUR BROWSER IS A HIDDEN PAGE');
+    });
+
     it("never lists the page to the task's own agent, or to a connection with no session", async () => {
       const forTaskAgent = await listedBy({ projectId: CALLER_PROJECT, callerSessionId: 'sess-a', sessions: { getSessionTaskId: () => 'task-1' } });
       const forNoSession = await listedBy({ projectId: CALLER_PROJECT });

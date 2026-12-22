@@ -9,7 +9,9 @@
  * The browser is the caller's own. For a task's agent that is the task's Browser
  * pane. For a task's Design agent it is a hidden page of its own (#1517), which
  * is open only while a turn uses it, so a read that finds none opens it first:
- * on the page the last turn left, else on the task's served build.
+ * on the last turn's page when that is a screen of the task's served build or no
+ * build is ready, else on that build, else on the project's default. The answer
+ * then carries a note, since nobody looked at the page before it was read.
  */
 
 import { PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
@@ -40,7 +42,18 @@ interface PageRead {
   evaluated: Awaited<ReturnType<typeof boundedEvaluate>>;
   address: URL | undefined;
   session: Electron.Session;
+  captureNote?: string;
 }
+
+/** What a capture says about how the page came up. For the agent alone: no artifact keeps it. */
+export interface CaptureNote {
+  /** Present when the capture opened the page itself. */
+  captureNote?: string;
+}
+
+/** What the agent is told when a capture opened the page: it may have been read before its content arrived. */
+export const CAPTURE_OPENED_PAGE_NOTE =
+  'No page was open, so this tool opened one and captured it as soon as it loaded. Check that the capture shows the screen you want and not a loading state. If it does not, get the page to that screen and call this tool again.';
 
 /**
  * Run `script` in the caller's own browser, at the observe tier. A Design agent
@@ -76,7 +89,10 @@ async function readOwnPage(request: PaneOriginalRequest, script: string): Promis
     forCapture: true,
   });
   if (!opened.ok) return { ok: false, error: opened.error };
-  return read();
+  const second = await read();
+  if (!second.ok) return second;
+  const captureNote = [CAPTURE_OPENED_PAGE_NOTE, opened.data.note].filter(Boolean).join(' ');
+  return { ok: true, data: { ...second.data, captureNote } };
 }
 
 /**
@@ -84,10 +100,10 @@ async function readOwnPage(request: PaneOriginalRequest, script: string): Promis
  * `selectors` picks, in the order given. A page that cannot be read answers with the driver's own
  * error, for the agent.
  */
-export async function kitFromPane(request: PaneOriginalRequest, selectors: readonly string[]): Promise<DriverResult<{ url: string; kit: PageKit }>> {
+export async function kitFromPane(request: PaneOriginalRequest, selectors: readonly string[]): Promise<DriverResult<{ url: string; kit: PageKit } & CaptureNote>> {
   const read = await readOwnPage(request, serializeKitScript(selectors));
   if (!read.ok) return read;
-  const { evaluated, address, session } = read.data;
+  const { evaluated, address, session, captureNote } = read.data;
   if (!address) {
     return { ok: false, error: { kind: 'page-not-saved', detail: 'Your browser shows no web page. Open the app\'s page in it first (kangentic_browser_open_pane), served from the current code.' } };
   }
@@ -95,14 +111,14 @@ export async function kitFromPane(request: PaneOriginalRequest, selectors: reado
   if (evaluated.error !== null || !isSerializedPage(page)) {
     return { ok: false, error: { kind: 'page-not-saved', detail: `The page in your browser could not be read${evaluated.error ? `: ${evaluated.error}` : '.'}` } };
   }
-  return { ok: true, data: { url: address.href, kit: await kitFromPage(session, page) } };
+  return { ok: true, data: { url: address.href, kit: await kitFromPage(session, page), captureNote } };
 }
 
 /** Read the page. A page that cannot be read answers with the driver's own error, for the agent. */
-export async function originalFromPane(request: PaneOriginalRequest): Promise<DriverResult<OriginalInput>> {
+export async function originalFromPane(request: PaneOriginalRequest): Promise<DriverResult<OriginalInput & CaptureNote>> {
   const read = await readOwnPage(request, SERIALIZE_PAGE_SCRIPT);
   if (!read.ok) return read;
-  const { evaluated, address, session } = read.data;
+  const { evaluated, address, session, captureNote } = read.data;
   if (!address) {
     return { ok: false, error: { kind: 'page-not-saved', detail: 'Your browser shows no web page. Open the app\'s page in it first (kangentic_browser_open_pane), or pass path to a screenshot of the app.' } };
   }
@@ -117,6 +133,6 @@ export async function originalFromPane(request: PaneOriginalRequest): Promise<Dr
   const name = cleanArtifactName(page.title) ?? cleanArtifactName(address.hostname) ?? UNNAMED_ORIGINAL;
   return {
     ok: true,
-    data: { name, kind: 'web', url: address.href, captured: true, files: [{ path: PAGE_ENTRY_FILE, bytes }, linkBoardManifest(name, page.width)] },
+    data: { name, kind: 'web', url: address.href, captured: true, files: [{ path: PAGE_ENTRY_FILE, bytes }, linkBoardManifest(name, page.width)], captureNote },
   };
 }

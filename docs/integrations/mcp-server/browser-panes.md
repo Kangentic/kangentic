@@ -135,13 +135,13 @@ With no arguments it resolves the caller's own pane through the same precedence 
 
 Closing a detached window on its own is a dock, because the in-app pane reclaims its slot while the task's open flag is set. So the tool clears the flag first (the same push that puts an in-app pane away) and only then closes the window.
 
-Scope is the caller's project by default, and the response always names the scope it applied (`this-project` / `all-projects`) plus `otherProjectPaneCount` for what it left alone, so a partial close is never reported as complete. `includeOtherProjects: true` is the explicit opt-in for a genuinely global close; it is off by default because another project may have an agent mid-verification in its pane. The response's `closed` and `skipped` arrays report what actually happened rather than what was attempted, and `closedWindows` lists the detached windows it closed as `{ taskId, projectId }`, apart from the panes, since a window can hold none.
+Scope is the caller's project by default, and the response always names the scope it applied (`this-project` / `all-projects`, or `own-surface` for a Design agent's `all`) plus `otherProjectPaneCount` for what it left alone, so a partial close is never reported as complete. `includeOtherProjects: true` is the explicit opt-in for a genuinely global close; it is off by default because another project may have an agent mid-verification in its pane. The response's `closed` and `skipped` arrays report what actually happened rather than what was attempted, and `closedWindows` lists the detached windows it closed as `{ taskId, projectId }`, apart from the panes, since a window can hold none.
 
 Cookie isolation is per task (`persist:kng-<projectId>-<taskId>`) so concurrent tasks' dev environments never share a `localhost` cookie jar, while the per-project identity jar (`persist:kng-<projectId>-identity`) shares non-localhost (IdP) logins across tasks. A project's Command Terminals share one jar of their own, `persist:kng-<projectId>-terminals`, seeded from the same identity jar. See [Embedded browser pane](../../architecture/embedded-browser/browser-pane.md#security-model).
 
 ### Command Terminal panes
 
-Every Command Terminal has its own Browser pane, the task window's pane at parity, and its agent drives it with the same tools. Its MCP URL names its session, as a task's agent's does, and `resolveMcpCaller` (`src/main/agent/mcp-http/caller-task.ts`) resolves that session to its Command Terminal slot. It never hands out the session's synthetic task id, so the task-keyed tools (the workflow lock, dev ports, steering, automations) see no task. The browser tools key the terminal's surface by its owner key, `command-terminal::<projectId>::<slot>` (`src/shared/browser/browser-owner.ts`), which rides every field a task id rides: the registry entry, the lane, the saved URL, the pop-out window key. `list_panes` reports `owner` (`task` or `command-terminal`), `commandTerminalSlot` and `commandTerminalName` (the name its header shows), so that `taskId` value is never read as a task.
+Every Command Terminal has its own Browser pane, the task window's pane at parity, and its agent drives it with the same tools. Its MCP URL names its session, as a task's agent's does, and `resolveMcpCaller` (`src/main/agent/mcp-http/caller-task.ts`) resolves that session to its Command Terminal slot. It never hands out the session's synthetic task id, so the task-keyed tools (the workflow lock, dev ports, steering, automations) see no task. The browser tools key the terminal's surface by its owner key, `command-terminal::<projectId>::<slot>` (`src/shared/browser/browser-owner.ts`), which rides every field a task id rides: the registry entry, the lane, the saved URL, the pop-out window key. `list_panes` reports `owner` (`task`, `command-terminal` or `design-agent`), `commandTerminalSlot` and `commandTerminalName` (the name its header shows), so that `taskId` value is never read as a task.
 
 - **It resolves only its own surface.** A bare call from a Command Terminal never takes the single pane open in the project, which it used to whenever exactly one task had a pane. An explicit `taskId` or handle from `list_panes` still reaches a task's pane in the same project.
 - **`open_pane` shows nothing.** With the panel hidden, it stays hidden: the pane mounts out of sight and the user opening the panel shows it. With the project backgrounded, the surface comes up offscreen as a task's does. The terminal must be running, or the call answers `command-terminal-not-running`.
@@ -268,8 +268,9 @@ What replaces it:
 - **The offscreen form is a FALLBACK, not a choice.** `open_pane` opens a pane whenever one can
   mount, shown or parked, unless the task already holds a live offscreen surface and its task window
   is closed: then the call returns that surface, since mounting a pane would reload the page for
-  nothing. It starts an offscreen surface in one case: the caller's project is not the one currently
-  open in Kangentic. The board window layer renders only the open project's tasks, so no window can
+  nothing. For a task or a Command Terminal it starts an offscreen surface in one case: the caller's
+  project is not the one currently open in Kangentic. A Design agent's page is always offscreen
+  ([A Design agent's hidden page](#a-design-agents-hidden-page)). The board window layer renders only the open project's tasks, so no window can
   be mounted for a backgrounded one. The response then carries `offscreen: true` and a
   `laneId`, so an agent can say the user is not watching rather than reporting a browser they
   cannot see. The fallback stays because removing it recreates a dead end: every drive returns
@@ -298,12 +299,12 @@ server that is still starting reads as a retryable failure instead of a hang. It
 the session that opened it ends, when its task's work ends (a move to Done, a reset to To Do, a
 backlog demote, an unarchive into To Do, a delete, a move to another project, or a project delete),
 when it goes idle, when the app's main window closes, and on app quit, so forgetting about
-one leaks nothing. The task's-work-ends case is there because a Done move suspends the session
+one leaks nothing. One of those ends that lands while the surface is still opening cancels it. The task's-work-ends case is there because a Done move suspends the session
 rather than ending it, and only an ending session destroys its lanes. A hand-off lane whose agent
-ends while the lane is still opening is destroyed as soon as it opens, because neither of those
-cleanups can see a lane that has not opened yet. An `open_pane` that races one of those teardowns
-returns `lane-swept` rather than a handle: retry once, since a sweep from a closed window is over by
-then but a quitting app keeps refusing.
+is paused while the lane is still opening is destroyed as soon as it opens, because a pause ends
+neither the session nor the task's work. An `open_pane` that races one of those teardowns, or whose
+page closes itself while it loads, returns `lane-swept` rather than a handle: retry once, but a
+quitting app keeps refusing.
 
 `kangentic_browser_list_panes` reports each surface's `kind` (`pane` or `lane`) so an agent can tell
 which form its task's surface is currently in.
@@ -316,7 +317,7 @@ List the Browser surfaces open in your project, so you can discover a surface ha
 |-----------|------|----------|-------------|
 | `includeOtherProjects` | boolean | No | Also list panes in other projects. They are listed for visibility only and cannot be driven from this connection. Default false. |
 
-Returns `{ automationEnabled, projectId, location, panes, otherProjectPaneCount, unknownProjectPaneCount, engine }`. `engine` is the pane's engine, below. Each surface carries its handle (`sessionId`, the value to pass back), `ownerSessionId` (the agent session it serves), `taskId` (a Command Terminal's owner key for its surface), `owner` (`task` or `command-terminal`), `commandTerminalSlot` and `commandTerminalName` (both null for a task), `kind` (`pane` for the visible pane, `lane` for the offscreen form of the same one surface), `visibility` (`showing`: the user can see it; `hidden`: the user hid it behind the terminal with the Browser pill; `parked`: the task's window is closed, whether the user closed it or nobody opened it; `offscreen`: a lane. Every value is still driveable; this says whether the user can see what you do, not whether you may act), `webContentsId`, current URL, liveness / debugger-attached state, plus `sameProject` and `driveable`. The two counts are why an empty `panes` list is never mistaken for an idle machine. A pane the user CLOSED (the pane's red "Close browser" button or the task menu's item of the same name) is not listed at all: its handle answers `surface-gone` saying the user closed the browser, and `open_pane` opens a fresh one.
+Returns `{ automationEnabled, projectId, location, panes, otherProjectPaneCount, unknownProjectPaneCount, engine }`. `engine` is the pane's engine, below. Each surface carries its handle (`sessionId`, the value to pass back), `ownerSessionId` (the agent session it serves), `taskId` (an owner key for a Command Terminal's or a Design agent's surface), `owner` (`task`, `command-terminal` or `design-agent`, the last listed only to that Design agent), `commandTerminalSlot` and `commandTerminalName` (both null for any other owner), `kind` (`pane` for the visible pane, `lane` for the offscreen form of the same one surface), `visibility` (`showing`: the user can see it; `hidden`: the user hid it behind the terminal with the Browser pill; `parked`: the task's window is closed, whether the user closed it or nobody opened it; `offscreen`: a lane. Every value is still driveable; this says whether the user can see what you do, not whether you may act), `webContentsId`, current URL, liveness / debugger-attached state, plus `sameProject` and `driveable`. The two counts are why an empty `panes` list is never mistaken for an idle machine. A pane the user CLOSED (the pane's red "Close browser" button or the task menu's item of the same name) is not listed at all: its handle answers `surface-gone` saying the user closed the browser, and `open_pane` opens a fresh one.
 
 ### The pane's engine
 

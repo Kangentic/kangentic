@@ -12,7 +12,10 @@
  *
  *   - `remove:<id>`   `removeByTaskId` was called for the task
  *   - `settled:<id>`  that call's promise resolved (on a timer, a few ms later)
- *   - the window closes, `endWorkflowAgents`, `reap` and `closeProjectDb`
+ *   - the window closes, `endWorkflowAgents`, `endDesignAgents`, `reap` and `closeProjectDb`
+ *
+ * The Design agents end before the windows close too: one still in its turn could
+ * open its hidden page again after `closeTaskWindows` closed it.
  *
  * `removeByTaskId` settles LATE on purpose. A close that did not await it would
  * land before the `settled:` entries, so a dropped `await` shows up as an order
@@ -190,6 +193,9 @@ vi.mock('../../src/main/workflows/workflow-agent', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/workflows/workflow-agent')>()),
   endWorkflowAgentsOfProject: vi.fn(async () => { callOrder.push('endWorkflowAgents'); }),
 }));
+vi.mock('../../src/main/artifacts/design-agent', () => ({
+  endDesignAgentsOfProject: vi.fn(async () => { callOrder.push('endDesignAgents'); }),
+}));
 
 import { cleanupProject } from '../../src/main/ipc/handlers/projects';
 import { reapTaskLeftovers } from '../../src/main/ipc/helpers';
@@ -302,6 +308,7 @@ describe('cleanupProject closes the task windows after the sessions have ended',
     expect(sessionManager.removeByTaskId.mock.calls).toEqual([['task-reg-1'], ['task-reg-2']]);
     expect(callOrder).toEqual([
       'endWorkflowAgents',
+      'endDesignAgents',
       'remove:task-reg-1',
       'remove:task-reg-2',
       'settled:task-reg-1',
@@ -319,7 +326,7 @@ describe('cleanupProject closes the task windows after the sessions have ended',
     // here: non-occurrence cannot be polled for. Longer than the microtask
     // turns the mocks need, shorter than the removals' own timers.
     await new Promise<void>((resolve) => setTimeout(resolve, 1));
-    expect(callOrder).toEqual(['endWorkflowAgents', 'remove:task-reg-1', 'remove:task-reg-2']);
+    expect(callOrder).toEqual(['endWorkflowAgents', 'endDesignAgents', 'remove:task-reg-1', 'remove:task-reg-2']);
 
     await cleanup;
     expect(callOrder.at(-2)).toBe(`closeProjectTaskWindows:${PROJECT_ID}`);
@@ -342,6 +349,7 @@ describe('cleanupProject closes the task windows after the sessions have ended',
       'remove:live-2',
       'settled:live-1',
       'settled:live-2',
+      'endDesignAgents',
       `closeTaskWindows:${PROJECT_ID}:live-1`,
       `closeTaskWindows:${PROJECT_ID}:live-2`,
       `closeTaskWindows:${PROJECT_ID}:archived-1`,
@@ -382,6 +390,7 @@ describe('cleanupProject closes the task windows after the sessions have ended',
     // The same filtering as the folder-gone case: this project's task sessions only.
     expect(sessionManager.removeByTaskId.mock.calls).toEqual([['task-reg-1'], ['task-reg-2']]);
     expect(callOrder).toEqual([
+      'endDesignAgents',
       'remove:task-reg-1',
       'remove:task-reg-2',
       'settled:task-reg-1',

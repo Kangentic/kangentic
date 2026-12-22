@@ -58,6 +58,7 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
   destroyLane: vi.fn(),
   laneTaskIds: vi.fn(() => []),
   setLaneChangeListener: vi.fn(),
+  setLaneClosedItselfListener: vi.fn(),
 }));
 
 import { registerBrowserHandlers } from '../../src/main/ipc/handlers/browser';

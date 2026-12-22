@@ -232,6 +232,10 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
   // `session_id` names yet: cancelled and waited for, as every terminal
   // transition does before its reap, so no PTY starts in a worktree about to go.
   await Promise.all(allTasks.map((task) => context.sessionManager.removeByTaskId(task.id)));
+  // Its tasks' Design agents work in their worktrees, which go below. Ended
+  // before the windows close, or one still in its turn could open its hidden
+  // page again.
+  await endDesignAgentsOfProject(context, projectId);
   // Every task's pop-out windows and offscreen lane, now that no session is
   // left to hand a lane to. A closed Changes window makes the renderer save its
   // task's view on a debounce that lands after step 5 removed the database;
@@ -242,8 +246,6 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
   if (!tasksRead) await closeUnlistedTaskWindows(context, projectId);
   // Its workflows' own agents run in the project root, which goes below.
   await endWorkflowAgentsOfProject(context, projectId);
-  // Its tasks' Design agents work in their worktrees, which go below.
-  await endDesignAgentsOfProject(context, projectId);
 
   // Kill whatever every task of the project left running, archived ones too,
   // once their sessions have exited and before the worktrees go: a live

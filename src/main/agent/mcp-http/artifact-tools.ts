@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod/v4';
-import { callHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
+import { appendNoticeLine, callHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
 import { ALWAYS_LOADED_META, READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import type { AutomationConfigReader } from './browser-tools';
 import type { RequestResolver } from './project-resolver';
@@ -99,6 +99,7 @@ export function registerArtifactTools(
     },
     async ({ path, name, artifactId, taskId, project }) => withProject(resolver, project, async (projectContext) => {
       let capturedOriginal: OriginalInput | undefined;
+      let captureNote: string | undefined;
       if (path === undefined || path.trim() === '') {
         const captured = await originalFromPane({
           projectId: pane.projectId,
@@ -107,9 +108,10 @@ export function registerArtifactTools(
           config: pane.getAutomationConfig(),
         });
         if (!captured.ok) return { content: [{ type: 'text' as const, text: captured.error.detail }], isError: true };
-        capturedOriginal = captured.data;
+        ({ captureNote, ...capturedOriginal } = captured.data);
       }
-      return callHandler('artifact_original', { path, name, artifactId, taskId }, { ...projectContext, designRole, callerTaskId, callerSessionId, capturedOriginal }, 'Failed to save the Original');
+      const result = await callHandler('artifact_original', { path, name, artifactId, taskId }, { ...projectContext, designRole, callerTaskId, callerSessionId, capturedOriginal }, 'Failed to save the Original');
+      return captureNote ? appendNoticeLine(result, captureNote) : result;
     }),
   );
 
@@ -145,8 +147,12 @@ export function registerArtifactTools(
         browserOwner: pane.browserOwner,
         config: pane.getAutomationConfig(),
       }, picks.map((pick) => pick.selector));
-      const capturedKit = read.ok ? { ok: true as const, ...read.data } : { ok: false as const, detail: read.error.detail };
-      return callHandler('artifact_kit', { picks, taskId }, { ...projectContext, designRole, callerTaskId, callerSessionId, capturedKit }, 'Failed to capture the design kit');
+      const captureNote = read.ok ? read.data.captureNote : undefined;
+      const capturedKit = read.ok
+        ? { ok: true as const, url: read.data.url, kit: read.data.kit }
+        : { ok: false as const, detail: read.error.detail };
+      const result = await callHandler('artifact_kit', { picks, taskId }, { ...projectContext, designRole, callerTaskId, callerSessionId, capturedKit }, 'Failed to capture the design kit');
+      return captureNote ? appendNoticeLine(result, captureNote) : result;
     }),
   );
 

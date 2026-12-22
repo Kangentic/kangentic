@@ -14,7 +14,7 @@ vi.mock('../../src/main/browser/cdp/bounded-evaluate', () => ({ boundedEvaluate:
 // The opener has its own suite (browser-pane-opener.test.ts); here only when a capture calls it.
 vi.mock('../../src/main/browser/browser-pane-opener', () => ({ openPaneForCallerTask: hoisted.openPaneForCallerTask }));
 
-const { originalFromPane, kitFromPane } = await import('../../src/main/artifacts/local/pane-original');
+const { originalFromPane, kitFromPane, CAPTURE_OPENED_PAGE_NOTE } = await import('../../src/main/artifacts/local/pane-original');
 const { designAgentBrowserOwner } = await import('../../src/shared/browser/browser-owner');
 
 const REQUEST = { projectId: 'p1', callerSessionId: 's1', browserOwner: 't1', config: {} as never };
@@ -162,6 +162,43 @@ describe("a capture from a Design agent's hidden page", () => {
     await kitFromPane(DESIGNER_REQUEST, []);
 
     expect(hoisted.openPaneForCallerTask).not.toHaveBeenCalled();
+  });
+
+  // Nobody saw a page the capture opened itself, so the agent is told to check what it holds.
+  it('says on both captures that it opened the page itself', async () => {
+    pageAfterOpen({ ...pageOf('<main>Board</main>'), fragments: [] });
+    const kit = await kitFromPane(DESIGNER_REQUEST, []);
+    pageAfterOpen(pageOf('<h1>Board</h1>'));
+    const original = await originalFromPane(DESIGNER_REQUEST);
+
+    if (!kit.ok || !original.ok) throw new Error('both captures should succeed');
+    expect(kit.data.captureNote).toBe(CAPTURE_OPENED_PAGE_NOTE);
+    expect(original.data.captureNote).toBe(CAPTURE_OPENED_PAGE_NOTE);
+  });
+
+  it("adds the opener's own note after its own on both captures", async () => {
+    const openerNote = 'The served build is not ready, so this is the last page.';
+    hoisted.openPaneForCallerTask.mockResolvedValue({ ok: true, data: { opened: true, note: openerNote } });
+
+    pageAfterOpen({ ...pageOf('<main>Board</main>'), fragments: [] });
+    const kit = await kitFromPane(DESIGNER_REQUEST, []);
+    pageAfterOpen(pageOf('<h1>Board</h1>'));
+    const original = await originalFromPane(DESIGNER_REQUEST);
+
+    if (!kit.ok || !original.ok) throw new Error('both captures should succeed');
+    expect(kit.data.captureNote).toBe(`${CAPTURE_OPENED_PAGE_NOTE} ${openerNote}`);
+    expect(original.data.captureNote).toBe(`${CAPTURE_OPENED_PAGE_NOTE} ${openerNote}`);
+  });
+
+  it('adds no note to a capture of a page that was already open', async () => {
+    pane({ page: { ...pageOf('<main>Board</main>'), fragments: [] } });
+    const kit = await kitFromPane(DESIGNER_REQUEST, []);
+    pane({ page: pageOf('<h1>Board</h1>') });
+    const original = await originalFromPane(DESIGNER_REQUEST);
+
+    if (!kit.ok || !original.ok) throw new Error('both captures should succeed');
+    expect(kit.data.captureNote).toBeUndefined();
+    expect(original.data.captureNote).toBeUndefined();
   });
 
   it("hands back the opener's refusal, such as no address to open, and reads no second time", async () => {

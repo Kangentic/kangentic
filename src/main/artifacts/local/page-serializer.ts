@@ -2,7 +2,7 @@
  * A page read as it stands and saved as one HTML file: the script that runs in the
  * page, and the images, fonts and stylesheets main fetches for it. Used for a link's page
  * (`artifact-originals.ts`), each board of a claude.ai canvas
- * (`claude-canvas-original.ts`) and the page in a Browser pane (`pane-original.ts`).
+ * (`claude-canvas-original.ts`) and the page in an agent's browser (`pane-original.ts`).
  *
  * Nothing here loads Electron, so a browser test can run the real script.
  */

@@ -118,12 +118,13 @@ vi.mock('electron', () => ({
 
 const registered: Array<Record<string, unknown>> = [];
 const unregistered: Array<{ sessionId: string; reason?: string }> = [];
+const fakeUnregisterByWebContentsId = vi.fn();
 
 vi.mock('../../src/main/browser/browser-pane-registry', () => ({
   browserPaneRegistry: {
     register: (input: Record<string, unknown>) => { registered.push(input); },
     unregister: (sessionId: string, reason?: string) => { unregistered.push({ sessionId, reason }); },
-    unregisterByWebContentsId: vi.fn(),
+    unregisterByWebContentsId: fakeUnregisterByWebContentsId,
   },
 }));
 
@@ -160,6 +161,7 @@ const {
   laneIdForTask,
   laneTaskIds,
   setLaneChangeListener,
+  setLaneClosedItselfListener,
   isLaneId,
   resetLanesForTests,
   LANE_FRAME_RATE,
@@ -188,6 +190,7 @@ beforeEach(() => {
   resetLanesForTests();
   fakeSyncJarFromIdentity.mockReset();
   fakeSyncJarFromIdentity.mockResolvedValue(undefined);
+  fakeUnregisterByWebContentsId.mockReset();
 });
 
 afterEach(() => {
@@ -848,6 +851,141 @@ describe('lane cleanup backstops', () => {
     if (result.ok) throw new Error('expected a refusal');
     expect(result.kind).toBe('lane-swept');
     expect(created, 'the suspended open must never build a window once a sweep has run').toHaveLength(1);
+  });
+});
+
+/**
+ * An owner can end while its open is still seeding the cookie jar (a Design
+ * agent's turn, a task moved to Done). The open must then build no window.
+ */
+describe('closing or reopening an owner whose lane is still opening', () => {
+  /** Hold every seed open; each open's release lands in call order. */
+  const holdSeeds = (): Array<() => void> => {
+    const releases: Array<() => void> = [];
+    fakeSyncJarFromIdentity.mockImplementation(
+      () => new Promise<void>((resolve) => { releases.push(resolve); }),
+    );
+    return releases;
+  };
+
+  it('builds no window for an owner closed during the seed', async () => {
+    const releases = holdSeeds();
+    const pending = openLane(input());
+
+    expect(destroyLanesForTask('task-1'), 'no window existed to count').toBe(0);
+    releases[0]();
+
+    expect(await pending).toMatchObject({ ok: false, kind: 'lane-swept' });
+    expect(created).toHaveLength(0);
+    expect(hasLaneForTask('task-1')).toBe(false);
+  });
+
+  it('keeps only the reopened surface when the first seed is still pending at the reopen', async () => {
+    const releases = holdSeeds();
+    const first = openLane(input());
+    destroyLanesForTask('task-1');
+    const second = openLane(input());
+
+    // The first settles FIRST, while the second's reservation is in place.
+    releases[0]();
+    expect(await first).toMatchObject({ ok: false, kind: 'lane-swept' });
+    expect(created, 'the cancelled open must not take the reopen\'s reservation').toHaveLength(0);
+
+    releases[1]();
+    expect((await second).ok).toBe(true);
+    expect(created).toHaveLength(1);
+  });
+
+  it('answers surface-opening to a second open, and holds the surface with no handle yet', async () => {
+    const releases = holdSeeds();
+    const first = openLane(input());
+    const second = openLane(input());
+
+    expect(hasLaneForTask('task-1')).toBe(true);
+    expect(laneIdForTask('task-1')).toBeNull();
+    for (const release of releases) release();
+
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+    expect(firstResult.ok).toBe(true);
+    expect(secondResult).toMatchObject({ ok: false, kind: 'surface-opening' });
+    expect(created).toHaveLength(1);
+  });
+
+  it("cancels the ending session's open and leaves another session's", async () => {
+    const releases = holdSeeds();
+    const ending = openLane(input({ ownerSessionId: 'session-a' }));
+    const staying = openLane(input({ taskId: 'task-2', ownerSessionId: 'session-b' }));
+
+    expect(destroyLanesForSession('session-a')).toBe(0);
+    for (const release of releases) release();
+
+    expect(await ending).toMatchObject({ ok: false, kind: 'lane-swept' });
+    expect((await staying).ok).toBe(true);
+    expect(created).toHaveLength(1);
+    expect(hasLaneForTask('task-2')).toBe(true);
+  });
+});
+
+describe('a lane whose first load is cut short or fails', () => {
+  it('answers lane-swept, not lane-load-failed, when its owner closed it mid-load', async () => {
+    let releaseLoad = (): void => undefined;
+    loadGate = () => new Promise<void>((resolve) => { releaseLoad = resolve; });
+    loadShouldFail = true;
+
+    const pending = openLane(input());
+    await vi.waitFor(() => expect(vi.mocked(created[0].window.webContents.loadURL)).toHaveBeenCalled());
+    expect(destroyLanesForTask('task-1')).toBe(1);
+    // The destroyed page's load rejects.
+    releaseLoad();
+
+    expect(await pending).toMatchObject({ ok: false, kind: 'lane-swept' });
+    expect(registered).toHaveLength(0);
+  });
+
+  it('answers lane-load-failed for a plain failure, and the owner can open again', async () => {
+    loadShouldFail = true;
+    expect(await openLane(input())).toMatchObject({ ok: false, kind: 'lane-load-failed' });
+    expect(hasLaneForTask('task-1')).toBe(false);
+
+    loadShouldFail = false;
+    expect((await openLane(input())).ok).toBe(true);
+  });
+});
+
+describe('a lane page that closes itself', () => {
+  const DESIGNER = 'design-agent::task-1';
+
+  /** Fire every `destroyed` handler on the guest, as Electron's emit would. */
+  const destroyGuest = (window: FakeWindow): void => {
+    for (const [event, handler] of vi.mocked(window.webContents.once).mock.calls) {
+      if (event === 'destroyed') handler();
+    }
+  };
+
+  it('tells the listener its owner once, and unregisters it as page-closed', async () => {
+    const listener = vi.fn();
+    setLaneClosedItselfListener(listener);
+    await openLane(input({ taskId: DESIGNER }));
+
+    destroyGuest(created[0].window);
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(DESIGNER);
+    expect(fakeUnregisterByWebContentsId).toHaveBeenCalledWith(created[0].window.webContents.id, 'page-closed');
+    expect(hasLaneForTask(DESIGNER)).toBe(false);
+  });
+
+  it('says nothing for a page destroyLane destroyed', async () => {
+    const listener = vi.fn();
+    setLaneClosedItselfListener(listener);
+    const lane = await openLane(input({ taskId: DESIGNER }));
+    if (!lane.ok) throw new Error('expected a lane');
+
+    destroyLane(lane.laneId);
+    destroyGuest(created[0].window);
+
+    expect(listener).not.toHaveBeenCalled();
+    expect(fakeUnregisterByWebContentsId).not.toHaveBeenCalledWith(expect.anything(), 'page-closed');
   });
 });
 

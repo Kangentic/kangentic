@@ -412,7 +412,7 @@ async function captureBoardInto(
 
 /**
  * An agent's own capture of the app. With no artifactId it is a new artifact's Original: its
- * pane's page, or a screenshot it took. With one, its pane's page joins that artifact's drawing.
+ * browser's page, or a screenshot it took. With one, that page joins that artifact's drawing.
  */
 export async function handleArtifactOriginal(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
   const sourcePath = typeof params.path === 'string' ? params.path.trim() : '';

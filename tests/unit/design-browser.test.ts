@@ -201,4 +201,13 @@ describe('the Design agent browser', () => {
 
     expect(seams.report).toHaveBeenCalledWith(expect.any(Error), { tags: { stage: 'close' }, level: 'warning' });
   });
+
+  it('never throws when a served build stops and the pages cannot be listed, and reports it', () => {
+    seams.list.mockImplementation(() => { throw new Error('registry gone'); });
+
+    expect(closeDesignBrowserOnServer(TASK, 'http://127.0.0.1:7123/demo/')).toBe(0);
+
+    expect(seams.destroyLanesForTask).not.toHaveBeenCalled();
+    expect(seams.report.mock.calls).toEqual([[expect.any(Error), { tags: { stage: 'server_stopped' }, level: 'warning' }]]);
+  });
 });

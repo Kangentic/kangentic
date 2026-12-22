@@ -19,10 +19,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { BrowserPaneOpenerHost } from '../../src/main/browser/browser-pane-opener';
 
-const { openerHost, popOutHas, popOutClose } = vi.hoisted(() => ({
+const { openerHost, popOutHas, popOutClose, forgetDesignBrowserMock, servedBuildForMock } = vi.hoisted(() => ({
   openerHost: { read: null as (() => BrowserPaneOpenerHost | null) | null },
   popOutHas: vi.fn(),
   popOutClose: vi.fn(),
+  forgetDesignBrowserMock: vi.fn(),
+  servedBuildForMock: vi.fn(),
+}));
+
+vi.mock('../../src/main/browser/design-browser', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/browser/design-browser')>()),
+  forgetDesignBrowser: forgetDesignBrowserMock,
+}));
+vi.mock('../../src/main/design-serve/design-serve', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/design-serve/design-serve')>()),
+  servedBuildFor: servedBuildForMock,
 }));
 
 vi.mock('electron', () => ({
@@ -73,9 +84,11 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
   destroyLane: vi.fn(),
   laneTaskIds: vi.fn(() => []),
   setLaneChangeListener: vi.fn(),
+  setLaneClosedItselfListener: vi.fn(),
 }));
 
 import { registerBrowserHandlers } from '../../src/main/ipc/handlers/browser';
+import { setLaneClosedItselfListener } from '../../src/main/browser/browser-lane-manager';
 import { browserUrlStore } from '../../src/main/browser/browser-url-store';
 
 /** An open project that is deliberately NOT the one the host is asked about. */
@@ -185,6 +198,54 @@ describe('opener host detached-window wiring', () => {
       host.forgetSavedUrl(PROJECT_ID, TASK_ID);
 
       expect(browserUrlStore.clear).not.toHaveBeenCalled();
+    });
+  });
+
+  // A Designer's page that closed itself must not be opened at that address again.
+  describe('the closed-itself lane listener', () => {
+    function installedListener(): (ownerKey: string) => void {
+      vi.mocked(setLaneClosedItselfListener).mockClear();
+      forgetDesignBrowserMock.mockReset();
+      installedHost();
+      const listener = vi.mocked(setLaneClosedItselfListener).mock.calls.at(-1)?.[0];
+      if (!listener) throw new Error('registerBrowserHandlers set no closed-itself listener');
+      return listener;
+    }
+
+    it("forgets the Design agent's browser for its owner key, by task id", () => {
+      installedListener()(`design-agent::${TASK_ID}`);
+
+      expect(forgetDesignBrowserMock).toHaveBeenCalledTimes(1);
+      expect(forgetDesignBrowserMock).toHaveBeenCalledWith(TASK_ID);
+    });
+
+    it("does nothing for a task's own surface", () => {
+      installedListener()(TASK_ID);
+
+      expect(forgetDesignBrowserMock).not.toHaveBeenCalled();
+    });
+  });
+
+  // A Designer is sent to the served build only once it answers.
+  describe('served build lookups', () => {
+    const SERVED_URL = 'http://localhost:4321/';
+
+    beforeEach(() => {
+      servedBuildForMock.mockReset();
+    });
+
+    it.each([
+      { state: 'ready', url: SERVED_URL, starting: false },
+      { state: 'starting', url: null, starting: true },
+      { state: 'failed', url: null, starting: false },
+      { state: null, url: null, starting: false },
+    ])('a build that is $state gives url $url and starting $starting', ({ state, url, starting }) => {
+      servedBuildForMock.mockReturnValue(state === null ? null : { taskId: TASK_ID, url: SERVED_URL, state });
+      const host = installedHost();
+
+      expect(host.designServedUrl(TASK_ID)).toBe(url);
+      expect(host.designServeIsStarting(TASK_ID)).toBe(starting);
+      expect(servedBuildForMock).toHaveBeenCalledWith(TASK_ID);
     });
   });
 });

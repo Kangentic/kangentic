@@ -3,7 +3,11 @@ import path from 'node:path';
 import { app, ipcMain, session, webContents } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
 import { browserPartitionForOwner } from '../../../shared/browser/browser-partition';
-import { parseCommandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
+import {
+  isDesignAgentBrowserOwner,
+  parseCommandTerminalBrowserOwner,
+  parseDesignAgentBrowserOwner,
+} from '../../../shared/browser/browser-owner';
 import { isCommandTerminalSlotId } from '../../../shared/command-terminal/command-terminal-name';
 import { installCommandTerminalBrowserCleanup } from '../helpers/command-terminal-browser';
 import { isRestorableAfterHostLoss } from './command-terminal-restore';
@@ -28,7 +32,13 @@ import { clearBrowserPaneReason } from '../../browser/browser-pane-reason';
 import { setBrowserPaneOpenerHost, offscreenSurfaceUrl } from '../../browser/browser-pane-opener';
 import { installLaneHandoff } from '../../browser/browser-lane-handoff';
 import { servedBuildFor } from '../../design-serve/design-serve';
-import { destroyLane, laneTaskIds, setLaneChangeListener } from '../../browser/browser-lane-manager';
+import {
+  destroyLane,
+  laneTaskIds,
+  setLaneChangeListener,
+  setLaneClosedItselfListener,
+} from '../../browser/browser-lane-manager';
+import { forgetDesignBrowser } from '../../browser/design-browser';
 import { guestCrashReason, setGuestCrashChangeListener } from '../../browser/guest-crash-state';
 import { browserCrashKind, type BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { broadcast } from '../../pop-out/window-broadcast';
@@ -203,6 +213,13 @@ export function registerBrowserHandlers(context: IpcContext): void {
   // lists `BROWSER_OFFSCREEN_SURFACES` and seeds the set in its own bootstrap.
   setLaneChangeListener(() => {
     broadcast(context.mainWindow, IPC.BROWSER_OFFSCREEN_SURFACES, laneTaskIds());
+  });
+
+  // A Designer's page that closed itself is not opened again at that address,
+  // for decision 49's reason: loading it can rebuild a form the page sent.
+  setLaneClosedItselfListener((ownerKey) => {
+    const designedTaskId = parseDesignAgentBrowserOwner(ownerKey);
+    if (designedTaskId !== null) forgetDesignBrowser(designedTaskId);
   });
 
   // Which owners' pages have stopped, sent to every window on each change (task
@@ -676,11 +693,13 @@ export function registerBrowserHandlers(context: IpcContext): void {
 /**
  * Which browser owners' pages have stopped, by owner key, with why (task #1226).
  * Read off the surfaces the registry holds, so a page is reported under the task
- * or Command Terminal it belongs to, whichever window or lane it runs in.
+ * or Command Terminal it belongs to, whichever window or lane it runs in. A
+ * Design agent's hidden page is left out: no window shows it, so no badge can.
  */
 export function crashedSurfaces(): Record<string, BrowserCrashKind> {
   const surfaces: Record<string, BrowserCrashKind> = {};
   for (const entry of browserPaneRegistry.list()) {
+    if (isDesignAgentBrowserOwner(entry.taskId)) continue;
     const reason = guestCrashReason(entry.webContentsId);
     if (reason !== null) surfaces[entry.taskId] = browserCrashKind(reason);
   }

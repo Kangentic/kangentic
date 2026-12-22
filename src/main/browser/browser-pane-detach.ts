@@ -294,10 +294,6 @@ export async function popOutPaneForCallerTask(
   const gate = capabilityGate(input.capability, config);
   if (gate) return { ok: false, error: gate };
 
-  // A Command Terminal whose panel already lives in a window of its own: its
-  // Browser pane is in that window, which is not the app window a pop-out
-  // detaches from and cannot see a Browser window open beside it, so the pane
-  // would show in both. The panel's window is already the agent's own window.
   // A Design agent's browser is a hidden page by design (#1517): it has no pane
   // to move into a window, and a window is exactly what it must never put on the
   // user's screen. Said outright, since `no-pane-open` below would send it to
@@ -309,6 +305,10 @@ export async function popOutPaneForCallerTask(
     );
   }
 
+  // A Command Terminal whose panel already lives in a window of its own: its
+  // Browser pane is in that window, which is not the app window a pop-out
+  // detaches from and cannot see a Browser window open beside it, so the pane
+  // would show in both. The panel's window is already the agent's own window.
   const commandTerminal = parseCommandTerminalBrowserOwner(callerTaskId);
   if (commandTerminal && popOutWindowManager.has('command-terminal', { projectId, projectName: '' })) {
     return failure(
@@ -461,6 +461,15 @@ export async function dockPaneForCallerTask(
 
   const gate = capabilityGate(input.capability, config);
   if (gate) return { ok: false, error: gate };
+
+  // Said for a Design agent's own page, as `pop_out` does: "this task's Browser
+  // pane" below would point it at a pane it may not drive.
+  if (isDesignAgentBrowserOwner(callerTaskId)) {
+    return failure(
+      'not-detached',
+      'Your browser is a hidden page of your own, so it is in no window and there is nothing to dock.',
+    );
+  }
 
   if (!popOutWindowManager.has('browser', { projectId, taskId: callerTaskId })) {
     return failure(

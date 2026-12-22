@@ -1229,6 +1229,10 @@ export async function handleTaskMove(
             console.log(`[TASK_MOVE] Preserved exited session ${record.id.slice(0, 8)} for future resume`);
           }
         }
+        // Its Design agent too (#1370): it works in the task's folder and carries
+        // the task's tag. Before the windows close, or a Designer still in its
+        // turn could open its hidden page again after they did.
+        await endDesignAgentFor(context, resolvedProjectId, task.id);
         // The task's pop-out windows and offscreen lane go with it. Here, after
         // the suspend, and not beside the archive above: a Browser pop-out
         // closing destroys its guest, and while the session still runs the lane
@@ -1237,8 +1241,6 @@ export async function handleTaskMove(
         // The task's shell pane ends at Done, and before the reap: a live PTY
         // root protects its own tree from it, and the shell holds the worktree.
         await endTaskShellPanes(context, task.id);
-        // Its Design agent too (#1370): it works in the task's folder and carries the task's tag.
-        await endDesignAgentFor(context, resolvedProjectId, task.id);
         // Kill everything the task's agents left running, across every session
         // the task ever ran (a Code Review entry or a Pause suspended earlier
         // ones), before anything tries to delete the worktree. A backgrounded

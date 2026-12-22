@@ -979,7 +979,7 @@ describe('BrowserPaneRegistry', () => {
       registry.register(REGISTER_C); // proj-2
       registry.register({ ...REGISTER_B, projectId: null });
       seedGuests(fakeGuest(11), fakeGuest(22), fakeGuest(33));
-      const result = registry.listForProject('proj-1');
+      const result = registry.listForProject('proj-1', undefined);
       expect(result.panes.map((pane) => pane.sessionId)).toEqual(['pane_aaaaaaaa']);
       expect(result.otherProjectPaneCount).toBe(1);
       expect(result.unknownProjectPaneCount).toBe(1);
@@ -991,8 +991,26 @@ describe('BrowserPaneRegistry', () => {
       registry.register(REGISTER_A); // cached url http://localhost:4200
       seedGuests(fakeGuest(11, false, 'http://localhost:4200/settings?tab=git'));
 
-      const result = registry.listForProject('proj-1');
+      const result = registry.listForProject('proj-1', undefined);
       expect(result.panes[0]?.url).toBe('http://localhost:4200/settings?tab=git');
+    });
+
+    it("does not count another project's Design agent page for a task's agent", () => {
+      registry.register(REGISTER_C); // proj-2, a pane that is counted
+      registry.register({ handle: 'lane_33333333', ownerSessionId: 'sess-design', taskId: designAgentBrowserOwner('task-4'), projectId: 'proj-2', webContentsId: 66, url: null, kind: 'lane' });
+      seedGuests(fakeGuest(33), fakeGuest(66));
+
+      expect(registry.listForProject('proj-1', 'task-1').otherProjectPaneCount).toBe(1);
+    });
+
+    it("lists a Design agent's page to that Designer only, not to the task's agent", () => {
+      const designer = designAgentBrowserOwner('task-1');
+      registry.register(REGISTER_A);
+      registry.register({ handle: 'lane_33333333', ownerSessionId: 'sess-design', taskId: designer, projectId: 'proj-1', webContentsId: 66, url: null, kind: 'lane' });
+      seedGuests(fakeGuest(11), fakeGuest(66));
+
+      expect(registry.listForProject('proj-1', 'task-1').panes.map((pane) => pane.sessionId)).toEqual(['pane_aaaaaaaa']);
+      expect(registry.listForProject('proj-1', designer).panes.map((pane) => pane.sessionId)).toEqual(['pane_aaaaaaaa', 'lane_33333333']);
     });
   });
 
@@ -1217,6 +1235,23 @@ describe('BrowserPaneRegistry', () => {
       const result = registry.resolveLiveGuest(registry.get('pane_aaaaaaaa')!);
       expect(result).toMatchObject({ ok: false, kind: 'pane-destroyed' });
       expect(registry.size).toBe(0);
+    });
+
+    // An owner key is internal: the agent reads whose surface it was, in words.
+    it.each([
+      { ownerKind: "a Design agent's page", ownerKey: designAgentBrowserOwner('task-1'), phrase: "(a Design agent's hidden page)" },
+      { ownerKind: "a Command Terminal's surface", ownerKey: commandTerminalBrowserOwner('proj-1', 'slot-1'), phrase: "(a Command Terminal's)" },
+      { ownerKind: "a task's surface", ownerKey: 'task-1', phrase: '(task task-1)' },
+    ])('names $ownerKind in the pane-destroyed detail, never by a raw owner key', ({ ownerKey, phrase }) => {
+      registry.register({ ...REGISTER_A, taskId: ownerKey });
+      seedGuests(fakeGuest(11, true));
+
+      const result = registry.resolveLiveGuest(registry.get('pane_aaaaaaaa')!);
+
+      if (result.ok) throw new Error('expected a destroyed surface');
+      expect(result.detail).toContain(phrase);
+      expect(result.detail).not.toContain('design-agent::');
+      expect(result.detail).not.toContain('command-terminal::');
     });
   });
 
