@@ -559,7 +559,7 @@ describe('workflow operations', () => {
       }
 
       /** `record` and `row` are who suspended each; an absent one means that source holds no suspended session. */
-      const cases: Array<{ name: string; column: 'gate' | 'agent' | 'profile gate'; record?: Suspender; row?: Suspender | null; resumes: boolean }> = [
+      const cases: Array<{ name: string; column: 'gate' | 'agent' | 'profile gate'; record?: Suspender; row?: Suspender | null; enteredAt?: string; resumes: boolean }> = [
         { name: 'leaves a card its move suspended, read from the record alone', column: 'gate', record: 'system', resumes: false },
         { name: 'leaves a card its move suspended, read from the registry row alone', column: 'gate', row: null, resumes: false },
         { name: 'lets the record decide over a stale registry row', column: 'gate', record: 'system', row: 'user', resumes: false },
@@ -567,6 +567,8 @@ describe('workflow operations', () => {
         { name: 'brings back an agent a Pause stopped, known from the record after a restart', column: 'gate', record: 'user', resumes: true },
         { name: 'brings back an agent a Pause stopped before its session id was captured, known from the row alone', column: 'gate', row: 'user', resumes: true },
         { name: 'brings back an agent the idle timeout paused', column: 'gate', record: 'auto', row: 'auto', resumes: true },
+        // Its conversation was captured, so the visit-start check does not apply to it.
+        { name: 'brings back a conversation a Pause stopped before the card moved here', column: 'gate', record: 'user', row: 'user', enteredAt: '2026-12-01T12:00:00.000Z', resumes: true },
         { name: 'still resumes a moved card\'s session in a column that starts an agent', column: 'agent', record: 'system', row: null, resumes: true },
       ];
 
@@ -600,12 +602,13 @@ describe('workflow operations', () => {
         expect(resumeTaskSession).toHaveBeenCalledTimes(resumes);
       });
 
-      it.each(cases)('$name', async ({ column, record, row, resumes }) => {
+      it.each(cases)('$name', async ({ column, record, row, enteredAt, resumes }) => {
         const { workflowId, taskIdOf } = await startedWith(['card']);
         const cardId = taskIdOf('card');
         if (column === 'gate') homeDb().prepare('UPDATE swimlanes SET auto_spawn = 0 WHERE id = ?').run(laneNamed('Code Review').id);
         if (column === 'profile gate') homeDb().prepare('UPDATE tasks SET profile_id = ? WHERE id = ?').run('quiet', cardId);
         place(cardId, column === 'profile gate' ? 'Testing' : 'Code Review');
+        if (enteredAt) recordEntry(cardId, enteredAt);
         recordSession(cardId, record ?? null);
         await service.pauseWorkflow(context, 'home', workflowId, 'a test');
         const runtime = withPausedRows(row === undefined ? [] : [{ taskId: cardId, suspendedBy: row }]);
