@@ -975,6 +975,26 @@ describe('a lane page that closes itself', () => {
     expect(hasLaneForTask(DESIGNER)).toBe(false);
   });
 
+  it('tells the listener when the page closes itself during its first load', async () => {
+    // The opener keeps a remembered address on lane-swept, so this call is the
+    // only thing that drops the address of a page that closed itself mid-load.
+    let releaseLoad = (): void => undefined;
+    loadGate = () => new Promise<void>((resolve) => { releaseLoad = resolve; });
+    loadShouldFail = true;
+    const listener = vi.fn();
+    setLaneClosedItselfListener(listener);
+
+    const pending = openLane(input({ taskId: DESIGNER }));
+    await vi.waitFor(() => expect(vi.mocked(created[0].window.webContents.loadURL)).toHaveBeenCalled());
+    destroyGuest(created[0].window);
+    // The destroyed page's load rejects.
+    releaseLoad();
+
+    expect(await pending).toMatchObject({ ok: false, kind: 'lane-swept' });
+    expect(listener.mock.calls).toEqual([[DESIGNER]]);
+    expect(registered).toHaveLength(0);
+  });
+
   it('says nothing for a page destroyLane destroyed', async () => {
     const listener = vi.fn();
     setLaneClosedItselfListener(listener);

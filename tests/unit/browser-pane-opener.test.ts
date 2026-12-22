@@ -1386,6 +1386,16 @@ describe('closePanes', () => {
       expect(closeDesignBrowser).not.toHaveBeenCalled();
       expect(sent[0]).toMatchObject({ channel: IPC.BROWSER_PANE_CLOSE_REQUEST, args: [PROJECT, [CALLER_TASK]] });
     });
+
+    it("another caller's `all` across every project leaves a Designer's page open too", async () => {
+      // This sweep reads every registered surface, not the listing that already hides the page.
+      const result = await closePanes(closeInput({ all: true, includeOtherProjects: true }));
+
+      expect(browserPaneRegistry.list).toHaveBeenCalled();
+      expect(result.ok === true && result.data.closed.map((entry) => entry.sessionId)).toEqual([CALLER_SESSION]);
+      expect(closeDesignBrowser).not.toHaveBeenCalled();
+      expect(destroyLane).not.toHaveBeenCalled();
+    });
   });
 
   it('reports a pane that did not close as skipped rather than claiming success', async () => {

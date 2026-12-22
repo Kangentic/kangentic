@@ -441,7 +441,7 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
     expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1', worktreePath: null }], { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [], caller: 'task_cleanup' });
   });
 
-  it("ends the task's Design agent against its own project, after the task's sessions are removed", async () => {
+  it("ends the task's Design agent against its own project, after its sessions are removed and before its windows close", async () => {
     const sessionManager = makeSessionManager();
     const context = {
       sessionManager,
@@ -457,6 +457,9 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
     expect(mockEndDesignAgentFor).toHaveBeenCalledWith(context, 'proj-explicit', 'task-design');
     expect(sessionManager.removeByTaskId.mock.invocationCallOrder[0])
       .toBeLessThan(mockEndDesignAgentFor.mock.invocationCallOrder[0]);
+    // A Designer still in its turn could open its hidden page again after the windows closed it.
+    expect(mockEndDesignAgentFor.mock.invocationCallOrder[0])
+      .toBeLessThan(mockCloseTaskWindows.mock.invocationCallOrder[0]);
   });
 
   it("closes the task's windows against its own project, after its sessions are gone and before the reap", async () => {
