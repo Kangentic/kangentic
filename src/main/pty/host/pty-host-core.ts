@@ -782,7 +782,14 @@ export class PtyHostCore {
     const before = this.promptDrafts.get(sessionId);
     this.promptDrafts.record(sessionId, data, origin);
     const after = this.promptDrafts.get(sessionId);
-    if (after !== before) this.deps.emit({ type: 'promptDraft', sessionId, draft: after });
+    if (after === before) return;
+    if (after !== null) {
+      this.deps.emit({ type: 'promptDraft', sessionId, draft: after });
+      return;
+    }
+    // Alt+Enter (Esc, Enter) starts a new line in the prompt and sends nothing.
+    const sent = data.includes('\r') && !data.includes('\x1b\r');
+    this.deps.emit({ type: 'promptDraft', sessionId, draft: null, sent });
   }
 
   /**
@@ -807,7 +814,7 @@ export class PtyHostCore {
   private clearDraft(sessionId: string): void {
     if (this.promptDrafts.get(sessionId) === null) return;
     this.promptDrafts.clear(sessionId);
-    this.deps.emit({ type: 'promptDraft', sessionId, draft: null });
+    this.deps.emit({ type: 'promptDraft', sessionId, draft: null, sent: false });
   }
 
   /** Stop a PTY's queued writes: what is still queued is dropped. */

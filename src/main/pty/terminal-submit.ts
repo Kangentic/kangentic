@@ -367,7 +367,7 @@ export class TerminalSubmit {
     opts: SubmitContentOptions = {},
   ): Promise<void> {
     // Pasted content is something sent into the conversation, whoever sent it.
-    this.sessionManager.markUserInput(sessionId);
+    this.sessionManager.markUserInput(sessionId, { messageSent: true });
     const { origin, ...pasteOptions } = opts;
     this.noteTyped(sessionId, [text], origin);
     try {

@@ -1516,6 +1516,8 @@ export class SessionManager extends EventEmitter {
       case 'promptDraft':
         if (event.draft === null) this.promptDraftMirror.delete(event.sessionId);
         else this.promptDraftMirror.set(event.sessionId, event.draft);
+        // An SSH host's older program does not say. Typed text most often leaves the prompt by Enter.
+        if (event.draft === null && event.sent !== false) this.noteDesignAgentMessage(event.sessionId);
         return;
       case 'userInput':
         // A renderer types on its own port to the host, so main hears of a
@@ -3904,21 +3906,29 @@ export class SessionManager extends EventEmitter {
    * Command Terminal that is still unused is replaced in place when the user
    * resumes an earlier conversation from it. Content delivered by paste
    * (`TerminalSubmit.submitContent`: the phone, dictation, Browser Send) calls
-   * this directly, since it reaches the PTY as raw writes.
+   * this directly, since it reaches the PTY as raw writes. It passes
+   * `messageSent`, which a key or a paste with no Enter does not: only a
+   * message starts a Design agent's turn (`noteDesignAgentMessage`).
    */
-  markUserInput(sessionId: string): void {
+  markUserInput(sessionId: string, options: { messageSent?: boolean } = {}): void {
     const session = this.registry.get(sessionId);
     if (!session) return;
     if (!session.hasUserInput) {
       session.hasUserInput = true;
       this.emit('session-changed', sessionId, toSession(session));
     }
-    if (session.designAgentFor && !session.designAgentMessaged) {
-      session.designAgentMessaged = true;
-      // It can still read as working from its boot, and then no commit follows to start the clock.
-      const activity = this.telemetry.getSessionActivity(sessionId);
-      if (activity) this.timeDesignAgentTurn(sessionId, activity);
-    }
+    if (options.messageSent) this.noteDesignAgentMessage(sessionId);
+  }
+
+  /** A message went to a Design agent, so its activity from here on is a turn (#1516). */
+  private noteDesignAgentMessage(sessionId: string): void {
+    const session = this.registry.get(sessionId);
+    if (!session?.designAgentFor) return;
+    session.designAgentMessaged = true;
+    // It can already read as working, from its boot or the echo of the typing, and then no
+    // commit follows to start the clock.
+    const activity = this.telemetry.getSessionActivity(sessionId);
+    if (activity) this.timeDesignAgentTurn(sessionId, activity);
   }
 
   /** Record whether a Design agent's start waits on a person (`Session.startStalled`), and announce a change. */
@@ -3934,13 +3944,15 @@ export class SessionManager extends EventEmitter {
    * it, so an interrupted or failed turn stops the count too, which 'transient-turn-ended' would
    * not. A prompt that waits on a person is the same turn. The start is kept here because the
    * engine moves its own at a plan approval. Before a message in this run, activity is the CLI
-   * booting, or redrawing the conversation it resumed.
+   * booting, or redrawing the conversation it resumed. For an agent read by its output, activity
+   * over unsent text is the echo of the typing, so the clock waits for that text to be sent.
    */
   private timeDesignAgentTurn(sessionId: string, activity: ActivityState): void {
     const session = this.registry.get(sessionId);
     if (!session?.designAgentFor || session.status !== 'running') return;
     const startedAt = session.designAgentTurnStartedAt;
     if (isActive(activity) && !startedAt && session.designAgentMessaged) {
+      if (this.promptDraftMirror.has(sessionId) && this.telemetry.isActivityReadFromOutput(sessionId)) return;
       session.designAgentTurnStartedAt = new Date().toISOString();
       session.designAgentLastTurnMs = null;
     // activity-state-ok: granular, only a commit to idle ends a turn, never a permission prompt.

@@ -1276,6 +1276,12 @@ export class SessionTelemetry {
     this.userInterrupts.cancelIdlePrompt(sessionId);
   }
 
+  /** Is this session's activity read from its terminal output now, where the echo of typing reads as work? */
+  isActivityReadFromOutput(sessionId: string): boolean {
+    const kind = this.sessionParsers.get(sessionId)?.runtime?.activity?.kind;
+    return (kind === 'pty' || kind === 'hooks_and_pty') && !this.ptyTracker.isSuppressed(sessionId);
+  }
+
   notifyPtyIdle(sessionId: string): void {
     // Live hooks make the tracker ignore the prompt. An agent whose prompt
     // paints only between turns says a turn is over by drawing it, which an
