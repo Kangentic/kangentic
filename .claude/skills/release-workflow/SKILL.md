@@ -115,6 +115,7 @@ Keep it short:
 - the workflow's name, and the version: the owner's, or the prediction with its reason (`minor: 2 feat commits on main, 1 on #1208's branch, since v0.63.0`), and any card whose branch could not be read;
 - the cards it waits for, each with its column, and one line on what joining changed for them;
 - the two new tasks by number, from `kangentic_get_workflow` after the start (the site task as `kangentic.com #N`);
+- when `git diff --stat vP..origin/main -- package-lock.json` prints a line, or a card's branch changes that file, one line asking the owner to close the dev server, run `npm ci` in main and start it again once the last such change is on main and before the release task starts. `/release` pre-flight 5 stops while the running app holds a stale `node_modules`, and it cannot refresh it itself. v0.74.0's range upgraded Electron, and its release card stopped there;
 - what comes next: the release task starts when the last card reaches Done, any stop arrives as a `Needs owner:` notice, and the Workflows page shows where it is.
 
 ## The release brief

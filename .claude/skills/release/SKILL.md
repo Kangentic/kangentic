@@ -333,7 +333,8 @@ A failure is the machine's (environmental) only when ALL FOUR hold:
 2. **The code it stopped in is untouched in this release's commit range.** Judge the code it
    stopped in, not the spec file: v0.48.0's failure stopped in `launchPage`, which the release had
    not changed, inside a spec the release had.
-3. **It passes on a scoped re-run** (`npx playwright test <spec> --project=ui`).
+3. **It passes on a scoped re-run** (`npx playwright test <spec> --project=ui
+   --output=test-results/rerun`).
 4. **Pre-flight step 8's CI run is green on this commit.** CI fails on a flaky test, so that green
    also says no test needed its retry.
 
@@ -429,8 +430,9 @@ unapplied.
    `optional-properties.md`, whose opening paragraph already says `AgentParser` declares them, and
    the `probeAuth` row "duplicate", which already points to the methods table. On v0.73.1 the
    integrations slice named 19 `commands/` files "missing" from `how-it-works.md`'s components
-   table, whose Command Handlers row already names each handler by its domain. Say which in the
-   Step 7 report.
+   table, whose Command Handlers row already names each handler by its domain. On v0.74.0 four were:
+   the `agent` column entry in `migrations.md`, the agent state `kangentic_list_tasks` prints, the
+   ownership check in crash recovery, and the `held.total` wording. Say which in the Step 7 report.
 
    A report that names anchors it did not check is not a pass, whether it ran out, skipped them, or
    left groups "not verified". The auditor lists them on its Summary's `Not checked:` line. A
