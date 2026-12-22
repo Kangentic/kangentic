@@ -393,6 +393,8 @@ src/main/
   browser/browser-lane-manager.ts           the OFFSCREEN form of a task's one surface (decision 39); a lane
                                             untouched for 30 minutes is destroyed the next time any lane opens
                                             (LANE_IDLE_RECLAIM_MS, destroyIdleLanes)
+  browser/design-browser.ts                 closes a Design agent's hidden page at each end (decision 56)
+  browser/surface-reach.ts                  who may reach a Design agent's page, and what it may reach
   browser/browser-lane-handoff.ts           keeps a driven pane alive offscreen when its window
                                             closes, reclaims it when the pane returns, and destroys one
                                             whose agent ended while it was still opening
