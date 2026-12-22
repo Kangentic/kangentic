@@ -477,7 +477,9 @@ describe('registerAllIpc idempotency', () => {
     //             expired conversation's recap turn ends)
     //             + the app icon badge (1: its count recounts)
     //             + the account mover (1: a session waiting to move to
-    //             another account is looked at again on an activity edge) = 6
+    //             another account is looked at again on an activity edge)
+    //             + the Design agent's hidden page (1: its idle edge ends
+    //             the turn, so the page closes) = 7
     //   exit:     the notifier, the recorder, the workflow agent and the
     //             badge, plus registerMonitorHandlers (1), plus the
     //             workflow engine (1: a session ending frees an agent slot,
@@ -485,7 +487,9 @@ describe('registerAllIpc idempotency', () => {
     //             held-messages flush (1: a session ending before its
     //             first run releases the claim on a ride it carried),
     //             plus the Design agent's served build (1: a serve command
-    //             that exits on its own marks its build failed)          = 8
+    //             that exits on its own marks its build failed), plus the
+    //             Design agent's hidden page (1: a Designer that exits
+    //             closes its page)                                       = 9
     //
     // `registerMonitorHandlers` is deliberately NOT mocked below, so its real
     // `sessionManager.on('exit', schedulePush)` attaches here - that is how the
@@ -497,8 +501,8 @@ describe('registerAllIpc idempotency', () => {
     // If this ever needs to change, re-attribute the count explicitly rather
     // than just bumping the number.
     expect(getOptionalIpcContext()?.desktopNotifier).toBeDefined();
-    expect(getSessionManager().listenerCount('activity')).toBe(6);
-    expect(getSessionManager().listenerCount('exit')).toBe(8);
+    expect(getSessionManager().listenerCount('activity')).toBe(7);
+    expect(getSessionManager().listenerCount('exit')).toBe(9);
   }, 30000);
 
   it('second call updates mainWindow without re-registering handlers', async () => {
@@ -580,12 +584,13 @@ describe('registerAllIpc idempotency', () => {
     // stops being reused across a second registerAllIpc call.
     //
     // Counts as attributed in the first test: activity is the notifier, the
-    // recorder, the workflow agent, the turn-end runner, the app badge and the
-    // account mover; exit is the notifier, the recorder, the workflow agent and
-    // the badge plus registerMonitorHandlers, the workflow engine and the
-    // held-messages flush, and the Design agent's served build.
-    expect(getSessionManager().listenerCount('activity')).toBe(6);
-    expect(getSessionManager().listenerCount('exit')).toBe(8);
+    // recorder, the workflow agent, the turn-end runner, the app badge, the
+    // account mover and the Design agent's hidden page; exit is the notifier,
+    // the recorder, the workflow agent and the badge plus
+    // registerMonitorHandlers, the workflow engine and the held-messages flush,
+    // and the Design agent's served build and hidden page.
+    expect(getSessionManager().listenerCount('activity')).toBe(7);
+    expect(getSessionManager().listenerCount('exit')).toBe(9);
   }, 30000);
 
   it('second call preserves existing services', async () => {
