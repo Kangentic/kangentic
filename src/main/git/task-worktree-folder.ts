@@ -87,8 +87,9 @@ export function legacyAutoBranchNameFor(task: Pick<Task, 'id' | 'title'>): strin
  *
  * Probing a set rather than recomputing one name is what makes cleanup correct
  * across the scheme change: a task may sit in a legacy title-derived directory,
- * in its pinned `worktree_folder`, or in the numeric directory a fresh creation
- * would choose.
+ * in its pinned `worktree_folder`, in the numeric directory a fresh creation would
+ * choose, or in the one it takes when that number is another installation's. The row
+ * names the last one only once its creation is recorded.
  */
 export function candidateWorktreePathsFor(
   task: WorktreeCandidateTask,
@@ -98,7 +99,7 @@ export function candidateWorktreePathsFor(
   const folderNames: string[] = [];
   if (task.worktree_folder) folderNames.push(task.worktree_folder);
   if (Number.isInteger(task.display_id) && task.display_id > 0) {
-    folderNames.push(String(task.display_id));
+    folderNames.push(String(task.display_id), numberTakenFolderFor(task));
   }
   folderNames.push(legacyAutoBranchNameFor(task));
 
