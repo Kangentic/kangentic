@@ -693,8 +693,13 @@ src/main/workflows/
   `auto_spawn` is off, only an agent a pause stopped comes back (`isHeldPause`: `'user'`, `'auto'`
   or `'low_memory'`), such as one a person resumed at a human gate. The move into such a column
   suspends the card's session too, as `'system'` on the record and null on the registry row, and
-  that card keeps waiting (#1345). The record decides when it is suspended, and the row when it is
-  not, since a Pause before the agent's session id was captured leaves the record unsuspended.
+  that card keeps waiting (#1345). A suspended record decides. Otherwise the registry row does,
+  because a Pause before the agent's session id was captured leaves the record unsuspended. The row
+  counts only when the record's session started after the task entered the column
+  (`visitStartedAt`). An older one has no conversation to resume, so its Resume would open a fresh
+  agent there. That covers a queued start a Pause kept, which the move ends (`endKeptFreshStart`).
+  A failed launch parks the session as `'system'`, so a later workflow Resume skips it in such a
+  column. The card's own Resume still starts it.
   When the task entered its column after that record was suspended (`currentVisit(...).at` later
   than `suspended_at`) and the column starts an agent, `resumeTaskSession` goes through `spawnAgent` with `resumesEntry`: the
   column's own strategy (fresh in an always-new column, so #919's resume in Code Review would have

@@ -570,6 +570,36 @@ describe('workflow operations', () => {
         { name: 'still resumes a moved card\'s session in a column that starts an agent', column: 'agent', record: 'system', row: null, resumes: true },
       ];
 
+      /** The move that brought the card to Code Review, which `place` does not record. */
+      function recordEntry(cardId: string, at: string): void {
+        homeDb().prepare("INSERT INTO task_moves (id, task_id, from_swimlane_id, to_swimlane_id, origin, reason, at) VALUES (?, ?, ?, ?, 'renderer', NULL, ?)")
+          .run(`entry-${cardId}`, cardId, laneNamed('Executing').id, laneNamed('Code Review').id, at);
+      }
+
+      // The record never ran under a conversation id, so a resume here could only open a fresh agent.
+      it.each([
+        { name: 'leaves a queued start that a pause kept and the move here ended', enteredAt: '2026-12-01T12:00:00.000Z', suspendedAt: '2026-12-01T11:00:00.000Z', resumes: 0 },
+        { name: 'leaves an agent paused before its session id was captured, then moved here', enteredAt: '2026-12-01T12:00:00.000Z', suspendedAt: null, resumes: 0 },
+        { name: 'brings back an agent started here and paused before its session id was captured', enteredAt: '2026-12-01T09:00:00.000Z', suspendedAt: null, resumes: 1 },
+      ])('$name', async ({ enteredAt, suspendedAt, resumes }) => {
+        const { workflowId, taskIdOf } = await startedWith(['card']);
+        const cardId = taskIdOf('card');
+        homeDb().prepare('UPDATE swimlanes SET auto_spawn = 0 WHERE id = ?').run(laneNamed('Code Review').id);
+        place(cardId, 'Code Review');
+        recordEntry(cardId, enteredAt);
+        recordSession(cardId, null);
+        homeDb().prepare('UPDATE sessions SET suspended_at = ? WHERE id = ?').run(suspendedAt, `record-${cardId}`);
+        await service.pauseWorkflow(context, 'home', workflowId, 'a test');
+        const runtime = withPausedRows([{ taskId: cardId, suspendedBy: 'user' }]);
+        reconcileToCurrentRows();
+        vi.mocked(resumeTaskSession).mockImplementation(async (_context, taskId) => ({ id: `resumed-${taskId}` }) as never);
+
+        const result = await service.resumeWorkflow(runtime, 'home', workflowId, 'a test');
+
+        expect(result).toMatchObject({ resumed: resumes, started: 0, failed: [] });
+        expect(resumeTaskSession).toHaveBeenCalledTimes(resumes);
+      });
+
       it.each(cases)('$name', async ({ column, record, row, resumes }) => {
         const { workflowId, taskIdOf } = await startedWith(['card']);
         const cardId = taskIdOf('card');
