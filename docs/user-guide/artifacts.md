@@ -34,8 +34,9 @@ a link in your default browser. A To Do task opens on its form, and the same but
 title bar.
 
 While the task's Designer runs, the button has a small play badge, with the view open or closed. Green
-means the Designer is working. Amber means it waits for you: its turn is done, it asks something, or
-nobody has sent it a message yet. No badge means none is running.
+means the Designer is working. Amber means it waits for you: its turn is done, it asks something, its
+start stopped at a sign-in or trust prompt, or nobody has sent it a message yet. No badge means none
+is running.
 
 The first time you open the view on a computer, a card names its six features. **Got it**, Escape or
 a click outside puts it away for good.
