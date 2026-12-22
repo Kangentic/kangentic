@@ -317,7 +317,8 @@ person or the idle timeout paused, which the list and `kangentic_get_workflow` s
 every working task paused`, with `shownState: "paused"` in `data`. That Resume wakes those agents
 and writes no state, since the workflow never stopped. A running workflow with a working task is
 refused as before. Each paused agent resumes in the column its task is in now, in any
-working column. When the task entered that column after its agent was paused, the resume does what
+working column. A task waiting in a column that starts no agent keeps waiting, unless a pause
+stopped its agent. When the task entered that column after its agent was paused, the resume does what
 that entry would have done: a column that always starts new starts a fresh conversation, one that
 resumes brings the conversation back with the column's settings, and then the column's On task
 enter rows that need the agent run (not the others, which ran at the entry). A task that has not

@@ -368,7 +368,8 @@ card replaces, leaves the card in Done, and the workflow takes its pause back. A
 as yours. An agent still cannot move a card out of Done.
 
 Resume brings back every agent the Pause stopped, each in the column its task is in now, and starts
-one, with the column's message, for a task in an agent column that has none. An agent already
+one, with the column's message, for a task in an agent column that has none. A card waiting for you
+in a column that starts no agent keeps waiting, unless the Pause stopped its agent. An agent already
 running is left running, and its last reply is judged, so a card you worked to the end of its
 column moves on. The workflow then carries on from the board as it is: a task you finished while it was
 paused lets what waits for it start. A paused agent you dragged to a new column comes back the way

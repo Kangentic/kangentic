@@ -189,7 +189,7 @@ export function registerWorkflowTools(
   server.registerTool(
     'kangentic_resume_workflow',
     {
-      description: 'Resume a paused workflow: each paused agent resumes in the column its task is in now, a task in an agent column with no agent gets one started, and waiting tasks start again as their blockers finish. A task moved into a column while paused starts there as the move would have: a fresh session in a column that always starts new, then that column\'s automations that need the agent. An agent already running is left alone.',
+      description: 'Resume a paused workflow: each paused agent resumes in the column its task is in now, a task in an agent column with no agent gets one started, and waiting tasks start again as their blockers finish. A task waiting in a column that starts no agent keeps waiting, unless a pause stopped its agent. A task moved into a column while paused starts there as the move would have: a fresh session in a column that always starts new, then that column\'s automations that need the agent. An agent already running is left alone.',
       inputSchema: z.object({
         workflow: z.string().describe(WORKFLOW_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),

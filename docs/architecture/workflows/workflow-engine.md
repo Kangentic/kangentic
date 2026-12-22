@@ -689,9 +689,14 @@ src/main/workflows/
   which the runner registers with `setWorkflowCatchUp`): a person may have worked it to the end of
   its column during the pause, and an idle agent ends no turn that would be judged. A paused one (a
   `suspended` registry row or record) comes back through
-  `resumeTaskSession`, in any column, and is awaited (all tasks at once). When the task entered its
-  column after that record was suspended (`currentVisit(...).at` later than `suspended_at`) and the
-  column starts an agent, `resumeTaskSession` goes through `spawnAgent` with `resumesEntry`: the
+  `resumeTaskSession`, and is awaited (all tasks at once). In a column whose profile-folded
+  `auto_spawn` is off, only an agent a pause stopped comes back (`isHeldPause`: `'user'`, `'auto'`
+  or `'low_memory'`), such as one a person resumed at a human gate. The move into such a column
+  suspends the card's session too, as `'system'` on the record and null on the registry row, and
+  that card keeps waiting (#1345). The record decides when it is suspended, and the row when it is
+  not, since a Pause before the agent's session id was captured leaves the record unsuspended.
+  When the task entered its column after that record was suspended (`currentVisit(...).at` later
+  than `suspended_at`) and the column starts an agent, `resumeTaskSession` goes through `spawnAgent` with `resumesEntry`: the
   column's own strategy (fresh in an always-new column, so #919's resume in Code Review would have
   opened a new conversation) and only its enter rows that need the agent. A task with none, its
   automations on and its column's profile-folded `auto_spawn` on, gets `autoSpawnForTask` without
