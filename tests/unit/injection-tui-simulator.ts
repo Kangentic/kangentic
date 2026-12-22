@@ -424,8 +424,12 @@ export class SimulatedSessionManager extends EventEmitter {
   /** Sessions `TerminalSubmit.submitContent` marked used (`SessionManager.markUserInput`). */
   readonly userInputMarks: string[] = [];
 
-  markUserInput(sessionId: string): void {
+  /** The marks that said a message was sent, which is what starts a Design agent's clock. */
+  readonly messageSentMarks: string[] = [];
+
+  markUserInput(sessionId: string, options: { messageSent?: boolean } = {}): void {
     this.userInputMarks.push(sessionId);
+    if (options.messageSent) this.messageSentMarks.push(sessionId);
   }
 
   /** Sessions `TerminalSubmit.submitKeystrokes` typed a command into (`SessionManager.markSystemSubmit`). */

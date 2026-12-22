@@ -87,6 +87,9 @@ describe('TerminalSubmit', () => {
       // Pasted content (a phone's message, dictation, Browser Send) is use of
       // the terminal, so an unused Command Terminal stops being replaceable.
       expect(sessionManager.userInputMarks).toEqual([SESSION_ID]);
+      // And a sent message. Its keys go in as the system's, so no draft or
+      // input report says it, and this mark is what times a Design agent's turn.
+      expect(sessionManager.messageSentMarks).toEqual([SESSION_ID]);
       // A paste is user input, not a system submit.
       expect(sessionManager.systemSubmitMarks).toEqual([]);
       sessionManager.dispose();
@@ -110,6 +113,8 @@ describe('TerminalSubmit', () => {
       expect(pasteEngine.calls).toHaveLength(0);
       // A dropped file is a person's input, not the system's.
       expect(sessionManager.userInputMarks).toEqual([SESSION_ID]);
+      // It presses no Enter, so nothing was sent and no turn is timed from it.
+      expect(sessionManager.messageSentMarks).toEqual([]);
       expect(sessionManager.systemSubmitMarks).toEqual([]);
       sessionManager.dispose();
     });
