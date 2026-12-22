@@ -27,6 +27,7 @@ import path from 'node:path';
 import { setAccountService, type AccountService } from '../../src/main/accounts/account-service';
 import { TransitionEngine } from '../../src/main/transition-engine/transition-engine';
 import { RESUME_PROMPT_COMMAND_LINE_CAP } from '../../src/main/transition-engine/resume-prompt-delivery';
+import { GAP_PROMPT, MULTI_BYTE_PROMPT, SHIM_SHELL, SHIM_SHELLS, shimCommandOf, shimGiveUpOf, shimRefusalOf, writeBatchShim } from './helpers/batch-shim-fixture';
 import { buildTaskXml } from '../../src/main/agent/shared/prompt-xml';
 import { sanitizeForPty } from '../../src/main/shared/paths';
 import { migrateResumeCwdIfRenamed } from '../../src/main/transition-engine/resume-cwd-migration';
@@ -2381,6 +2382,183 @@ describe('TransitionEngine - a resume prompt that does not ride the command line
         expect(capturedOptions?.prompt).toBe(NINE_THOUSAND);
         expect(throughNative.typedOpening ?? null).toBeNull();
       });
+    });
+  });
+
+  /**
+   * Sentry DESKTOP-3Y on 0.74.0 (#992). Whether a prompt rides was decided on the
+   * prompt alone, in characters, and whether the launch is refused on the whole
+   * line, in bytes. A prompt between the two was refused at a `.cmd` shim the
+   * reader could not get past, where it could have been typed in.
+   */
+  describe.each(SHIM_SHELLS)('a prompt whose whole line is past the budget of a .cmd shim, under %s', (shell) => {
+    const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    let shimPath: string;
+
+    beforeEach(() => {
+      Object.defineProperty(process, 'platform', { ...hostPlatform, value: 'win32' });
+      mockAdapter.buildCommand.mockImplementation((options: { agentPath?: string; resume?: boolean; prompt?: string; shell?: string }) => {
+        capturedOptions = { ...options };
+        return shimCommandOf({ agentPath: options.agentPath ?? '', prompt: options.prompt, shell: options.shell });
+      });
+    });
+
+    afterEach(() => {
+      Object.defineProperty(process, 'platform', hostPlatform);
+      delete (mockAdapter as { firstPromptMayBeTyped?: unknown }).firstPromptMayBeTyped;
+      mockAdapter.detect.mockResolvedValue({ found: true, path: '/usr/bin/claude', version: '1.0.0' });
+    });
+
+    function useShim(kind: 'unreadable' | 'readable'): void {
+      shimPath = writeBatchShim(projectPath, kind);
+      mockAdapter.detect.mockResolvedValue({ found: true, path: shimPath, version: '1.0.0' });
+    }
+
+    /** Claude's answer: its fullscreen renderer may be typed into, its classic one may not. */
+    function useRenderer(renderer: 'fullscreen' | 'classic'): void {
+      (mockAdapter as { firstPromptMayBeTyped?: () => boolean }).firstPromptMayBeTyped = () => renderer === 'fullscreen';
+    }
+
+    async function spawnWith(prompt: string, options: { resuming?: boolean; followsTemplate?: boolean } = {}) {
+      sessionManager = makeSessionManager();
+      sessionManager.getShell.mockResolvedValue(shell);
+      const sessionRepo = options.resuming ? resumableRepo() : makeSessionRepo();
+      const { engine } = makeEngine({ sessionManager, sessionRepo, projectPath });
+      const outcome = await engine.resumeSuspendedSession(
+        makeTask({ worktree_path: null }) as Parameters<typeof engine.resumeSuspendedSession>[0],
+        null, options.followsTemplate !== true, prompt, undefined, 'claude', undefined,
+        options.followsTemplate ? { carriedMessageJoinsTemplate: true } : undefined,
+      );
+      const spawnInput = sessionManager.spawn.mock.calls.at(-1)![0] as {
+        command: string; openingPrompt: string; rebuildCommand: (settings: { model: string | null; effort: string | null }) => string;
+      };
+      return { outcome, spawnInput, insertedPrompt: (sessionRepo.insertedRecords.at(-1) as { prompt?: string | null } | undefined)?.prompt };
+    }
+
+    it('gives up on the fixture for its conditional variable, not because it cannot be read', () => {
+      useShim('unreadable');
+      expect(shimGiveUpOf(shimPath)).toMatchObject({ gaveUp: 'target_ps1', ps1: 'own_variable', variable: 'conditional' });
+      useShim('readable');
+      expect(shimGiveUpOf(shimPath)).toBeNull();
+    });
+
+    it.each([
+      ['an ASCII prompt between the two checks', GAP_PROMPT],
+      ['a multi-byte prompt well under the character check', MULTI_BYTE_PROMPT],
+      // Under cmd itself the `%` is escaped on the typed line, so that prompt rides.
+      ...(shell === SHIM_SHELL ? [['a short prompt holding a percent, which cmd would expand', 'Raise coverage to 50% first']] : []),
+    ])('types in %s, on the fullscreen renderer', async (_label, prompt) => {
+      useShim('unreadable');
+      useRenderer('fullscreen');
+
+      const { outcome, spawnInput, insertedPrompt } = await spawnWith(prompt);
+
+      expect(shimRefusalOf(spawnInput.command, shell)).toBeNull();
+      expect(spawnInput.command).toBe(shimCommandOf({ agentPath: shimPath, shell }));
+      expect(spawnInput.openingPrompt).toBe('typed');
+      expect(outcome.typedOpening).toBe(prompt);
+      expect(outcome.unsentPrompt).toBeNull();
+      expect(insertedPrompt).toBe(prompt);
+      expect(sessionManager.markIdleAuthoritative).toHaveBeenCalledWith('pty-session-1');
+      // A queued session's settings change rebuilds the command, which must not put it back.
+      expect(spawnInput.rebuildCommand({ model: 'haiku', effort: null })).toBe(spawnInput.command);
+    });
+
+    it('starts a multi-byte prompt through the shim on the classic renderer, whose line is short in characters', async () => {
+      useShim('unreadable');
+      useRenderer('classic');
+
+      const { outcome, spawnInput } = await spawnWith(MULTI_BYTE_PROMPT);
+
+      expect(shimRefusalOf(spawnInput.command, shell)).toBeNull();
+      expect(capturedOptions?.prompt).toBe(MULTI_BYTE_PROMPT);
+      expect(spawnInput.openingPrompt).toBe('command_line');
+      expect(outcome.typedOpening ?? null).toBeNull();
+    });
+
+    // The classic renderer's box cannot be told from a boot screen, and this shim's
+    // text cannot show how much of cmd's limit the `.ps1` behind it uses up.
+    it('still refuses an ASCII prompt between the two checks on the classic renderer', async () => {
+      useShim('unreadable');
+      useRenderer('classic');
+
+      const { spawnInput } = await spawnWith(GAP_PROMPT);
+
+      expect(capturedOptions?.prompt).toBe(GAP_PROMPT);
+      expect(shimRefusalOf(spawnInput.command, shell)?.reason).toBe('prompt-too-long');
+    });
+
+    it.each([
+      ['a prompt under the budget', 'unreadable', `Fix the login flow. ${'a'.repeat(3_000)}`],
+      ['a long prompt behind a shim that can be read past', 'readable', GAP_PROMPT],
+      ['a multi-byte prompt behind a shim that can be read past', 'readable', MULTI_BYTE_PROMPT],
+    ] as const)('leaves %s on the line', async (_label, kind, prompt) => {
+      useShim(kind);
+      useRenderer('fullscreen');
+
+      const { outcome, spawnInput } = await spawnWith(prompt);
+
+      expect(shimRefusalOf(spawnInput.command, shell)).toBeNull();
+      expect(capturedOptions?.prompt).toBe(prompt);
+      expect(mockAdapter.buildCommand).toHaveBeenCalledTimes(1);
+      expect(spawnInput.openingPrompt).toBe('command_line');
+      expect(outcome.typedOpening ?? null).toBeNull();
+    });
+
+    // A resume's prompt is typed on either renderer.
+    it('hands back a resume prompt to type, on the classic renderer too', async () => {
+      useShim('unreadable');
+      useRenderer('classic');
+
+      const { outcome, spawnInput } = await spawnWith(GAP_PROMPT, { resuming: true });
+
+      expect(capturedOptions?.resume).toBe(true);
+      expect(shimRefusalOf(spawnInput.command, shell)).toBeNull();
+      expect(outcome.unsentPrompt).toBe(GAP_PROMPT);
+      expect(outcome.typedOpening ?? null).toBeNull();
+    });
+
+    // Only keystrokes run a slash command, too slowly for one this long, so it is
+    // never typed in. Its line is judged as the classic renderer's is.
+    it.each([
+      ['refuses a long ASCII slash command', `/plan ${GAP_PROMPT}`, 'prompt-too-long'],
+      ['starts a multi-byte slash command, whose line is short in characters', `/plan ${MULTI_BYTE_PROMPT}`, undefined],
+    ])('%s on the fullscreen renderer', async (_label, slashCommand, refusedFor) => {
+      useShim('unreadable');
+      useRenderer('fullscreen');
+
+      const { outcome, spawnInput } = await spawnWith(slashCommand);
+
+      expect(capturedOptions?.prompt).toBe(slashCommand);
+      expect(shimRefusalOf(spawnInput.command, shell)?.reason).toBe(refusedFor);
+      expect(outcome.typedOpening ?? null).toBeNull();
+    });
+
+    it('starts on the template alone when only the message after it is too long, on the classic renderer', async () => {
+      useShim('unreadable');
+      useRenderer('classic');
+      const message = `Design phase. ${'a'.repeat(5_500)}`;
+
+      const { outcome, spawnInput, insertedPrompt } = await spawnWith(message, { followsTemplate: true });
+
+      expect(shimRefusalOf(spawnInput.command, shell)).toBeNull();
+      expect(capturedOptions?.prompt).toContain('Fix login flow');
+      expect(capturedOptions?.prompt).not.toContain(message);
+      expect(outcome.unsentPrompt).toBe(message);
+      expect(insertedPrompt).toContain('Fix login flow');
+      expect(insertedPrompt).not.toContain(message);
+    });
+
+    it('types the template and the message after it as one opening, on the fullscreen renderer', async () => {
+      useShim('unreadable');
+      useRenderer('fullscreen');
+      const message = `Design phase. ${'a'.repeat(5_500)}`;
+
+      const { outcome } = await spawnWith(message, { followsTemplate: true });
+
+      expect(outcome.typedOpening).toContain('Fix login flow');
+      expect(outcome.typedOpening?.endsWith(`\n\n${message}`)).toBe(true);
+      expect(outcome.unsentPrompt).toBeNull();
     });
   });
 

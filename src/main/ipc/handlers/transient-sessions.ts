@@ -32,7 +32,8 @@ import { isUnixLikeShell, quoteArgKeepsNewlines } from '../../shared/paths';
 import { resolveSpawnCli } from '../../remote/remote-launch';
 import { pullHostFilesFor, pushHostFilesForSpawn, type HostFileSync } from '../../remote/host-file-sync';
 import { awaitQueuedSessionStart, deliverOpeningPromptAndWait } from '../../automations/turn-end/agent-message-delivery';
-import { promptRidesCommandLine } from '../../transition-engine/resume-prompt-delivery';
+import { promptMayBeTypedInstead, promptRidesCommandLine } from '../../transition-engine/resume-prompt-delivery';
+import { unreadShimStartOf } from '../../pty/spawn/typed-launch-input';
 import { recordRemoteCommandTerminal, remoteCommandTerminalSlots, settleFailedRemoteCommandTerminal } from '../helpers/remote-command-terminals';
 import { heldByLiveSession, settleCommandTerminalResume } from '../helpers/command-terminal-background-session';
 import { DEFAULT_AGENT, type LaunchStartPath, type Session } from '../../../shared/types';
@@ -519,11 +520,29 @@ export async function startCommandTerminal(
       commandOptions.sessionId = createdAgentSessionId;
       commandOptions.resume = false;
     }
-    const command = adapter.buildCommand(commandOptions);
+    const buildCommandLine = (): string => adapter.buildCommand(commandOptions);
+    let command = buildCommandLine();
 
     let extraEnv: Record<string, string> | null;
     try {
       extraEnv = buildSessionEnv(adapter, commandOptions);
+      // A `.cmd` shim that cannot be read past limits the whole line, which is
+      // known only now that it is built. The prompt is typed in where it may be.
+      if (boardPrompt !== undefined && typedOpening === undefined
+        && promptMayBeTypedInstead({ prompt: boardPrompt, resuming: false, mayBeTyped: inputInAlternateScreen })
+        && unreadShimStartOf({
+          command,
+          shell,
+          env: extraEnv ?? undefined,
+          statusOutputPath,
+          eventsOutputPath,
+          agentParser: adapter,
+          onHost: remoteLaunch !== null,
+        }) !== null) {
+        typedOpening = boardPrompt;
+        commandOptions.prompt = undefined;
+        command = buildCommandLine();
+      }
     } catch (error) {
       // The built command never reached spawn(), so release its hold. From the
       // spawn() call on, spawn() releases a spawn that never runs.

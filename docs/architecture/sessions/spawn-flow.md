@@ -13,6 +13,7 @@ sources:
   - resource: src/main/transition-engine/session-isolation.ts
   - resource: src/shared/board/task-description-limit.ts
   - resource: src/main/pty/spawn/typed-launch.ts
+  - resource: src/main/pty/spawn/typed-launch-input.ts
   - resource: src/main/pty/spawn/pty-spawn.ts
   - resource: src/main/pty/spawn/agent-start-refused.ts
   - resource: src/main/transition-engine/agent-cwd.ts
@@ -231,6 +232,17 @@ blocks its `.ps1` or the sibling is missing. So:
    it, then the paste landed whole and the agent quoted the prompt's last line.
    A workflow's own agent decides the same way: its first message holds the task it was made from,
    so a long brief passes the limit by itself, and it goes in by `pasteAgentMessageInBackground`.
+
+   A `.cmd` shim that cannot be read past limits the whole line, not the prompt, and the whole line
+   exists only once the command is built. So each caller then asks `unreadShimStartOf`
+   (`src/main/pty/spawn/typed-launch-input.ts`), which builds the same launch `performSpawn` will.
+   When the line is at such a shim, the caller takes the prompt off and builds the command again: a
+   fresh prompt that may be typed is typed, and a resume's prompt is handed back as any other the
+   line cannot carry. The engine does it in `prepareLaunch`, and `workflow-agent.ts` and the
+   Command Terminal's saved prompt do the same. Before this the prompt was measured alone in
+   characters and the line refused in bytes, so about 200 characters of plain ASCII, and much
+   shorter text in other scripts, passed the first check and failed the second (Sentry DESKTOP-3Y,
+   on 0.74.0). A shim that can be read past, and every line under the budget, are unchanged.
 3. **Neither.** The prompt stays on the command, and `performSpawn` refuses it with
    `AgentCommandTooLongError` before it has a PTY and ahead of the sibling drain. `commandFitsShell`
    measures what the process would receive, so PowerShell's backtick escapes count for nothing. The
@@ -240,7 +252,10 @@ blocks its `.ps1` or the sibling is missing. So:
    Both refusals come from `launchRefusal` (`src/main/pty/spawn/typed-launch.ts`). The second is a
    launch past cmd's typed budget, in any shell, whose `.cmd` shim cannot be read past
    (`AgentBatchShimUnresolvedError`, the same card reason), which used to type a named refusal into
-   its terminal and show a working agent until the absence sweep found it (Sentry DESKTOP-3R). The
+   its terminal and show a working agent until the absence sweep found it (Sentry DESKTOP-3R).
+   An agent's line past that budget only in bytes goes through the shim, since cmd's limit counts
+   characters, so a multi-byte prompt that cannot be typed (the classic renderer, a slash command)
+   still starts. The
    same error, with its own card reason `shim-unreadable`, refuses a PowerShell or Git Bash launch
    under that budget whose `.cmd` shim cannot be read past and whose arguments hold something the
    shim's cmd would act on: any of `< > & | ^ %` in a value with no space, which reaches cmd
@@ -269,7 +284,8 @@ blocks its `.ps1` or the sibling is missing. So:
 
 A column message that follows the column's first message (`carriedMessageJoinsTemplate`, #1138) is
 measured with it, and it never decides the third path. `resolveLaunch` joins it only when the
-whole opening still reaches the agent, on the command line or typed (the second path). Otherwise
+whole opening still reaches the agent, on the command line or typed (the second path), and
+`prepareLaunch` drops it again from a line a `.cmd` shim would refuse. Otherwise
 the launch starts on the first message alone, as it would have without the message, and the message
 comes back in `SpawnOutcome.unsentPrompt` to go out after the spawn. A message too long for the
 line therefore costs the early delivery, never the start.

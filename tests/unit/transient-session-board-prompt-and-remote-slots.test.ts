@@ -11,12 +11,19 @@
  *
  * Scaffold follows transient-session-spawn-ensure-trust.test.ts.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const remoteSlots = vi.hoisted(() => ({ held: new Set<string>() }));
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('node:fs', () => ({ default: { mkdirSync: vi.fn(), rmSync: vi.fn() } }));
+// The rest stays real: a shim case below writes one and the launch reads it back.
+vi.mock('node:fs', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:fs')>();
+  return { ...original, default: { ...original, mkdirSync: vi.fn(), rmSync: vi.fn() } };
+});
 vi.mock('uuid', () => ({ v4: vi.fn(() => 'mock-transient-task-id') }));
 
 vi.mock('../../src/main/git/git-client', async (importOriginal) => ({
@@ -52,6 +59,7 @@ import { startCommandTerminal, CommandTerminalStartError } from '../../src/main/
 import { setRemoteLaunchResolver } from '../../src/main/remote/remote-launch';
 import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { MAX_COMMAND_TERMINALS, commandTerminalSlotId } from '../../src/shared/command-terminal/command-terminal-name';
+import { GAP_PROMPT, SHIM_SHELLS, shimCommandOf, writeBatchShim } from './helpers/batch-shim-fixture';
 
 const PROJECT_ROOT = 'C:/Users/dev/proj';
 const REMOTE = { hostId: 'host-1', cwd: '/project/real', shellName: 'bash' };
@@ -227,6 +235,49 @@ describe('startCommandTerminal: SSH slots and saved prompt starts', () => {
       await startWith(context, { boardPromptId: 'saved' });
       expect(buildCommandMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ prompt: 'Review the diff' }));
       expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+
+    // Sentry DESKTOP-3Y on 0.74.0: this prompt passes the check on its own length, and the line it
+    // makes is past what a `.cmd` shim that cannot be read past may carry.
+    describe.each(SHIM_SHELLS)('through a .cmd shim, with a line past its budget, under %s', (shell) => {
+      const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+      let shimDirectory: string;
+
+      beforeEach(() => {
+        Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+        shimDirectory = mkdtempSync(path.join(os.tmpdir(), 'command-terminal-shim-'));
+        agent.firstPromptMayBeTyped = () => true;
+        buildCommandMock.mockImplementation(shimCommandOf);
+      });
+
+      afterEach(() => {
+        Object.defineProperty(process, 'platform', originalPlatform);
+        rmSync(shimDirectory, { recursive: true, force: true });
+      });
+
+      const startThrough = async (kind: 'unreadable' | 'readable') => {
+        const shimPath = writeBatchShim(shimDirectory, kind);
+        agent.detect = vi.fn(async () => ({ found: true, path: shimPath, version: '1.0.0' }));
+        const context = createContext(GAP_PROMPT);
+        context.sessionManager.getShell.mockResolvedValue(shell);
+        await startWith(context, { boardPromptId: 'saved' });
+        return { context, commandWithout: shimCommandOf({ agentPath: shimPath, shell }) };
+      };
+
+      it('is typed in when the shim cannot be read past', async () => {
+        const { context, commandWithout } = await startThrough('unreadable');
+        expect(context.sessionManager.spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ command: commandWithout, openingPrompt: 'typed' }));
+        expect(context.terminalSubmit.submitContent).toHaveBeenCalledExactlyOnceWith('session-1', GAP_PROMPT, expect.anything());
+      });
+
+      it('rides the command line when it can', async () => {
+        const { context } = await startThrough('readable');
+        expect(buildCommandMock).toHaveBeenCalledTimes(1);
+        expect(context.sessionManager.spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+          command: expect.stringContaining(GAP_PROMPT), openingPrompt: 'command_line',
+        }));
+        expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+      });
     });
 
     it('reports promptDeliveryError for a queued session that never starts, and sends nothing', async () => {

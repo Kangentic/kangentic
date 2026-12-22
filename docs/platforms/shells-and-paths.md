@@ -208,7 +208,8 @@ a batch file does not read a line the way a prompt does:
   read command by command, so `@echo off & cd /d C:\work` counts as a `cd`. Unlike an npm shim, a
   wrapper gives up for a variable it cannot carry whatever it starts.
 
-  A shim it cannot read past is never run past the budget: one it cannot
+  A shim it cannot read past is not run past the budget, except for an agent's line past it only in
+  bytes (below). That is one it cannot
   read or parse, a target that is gone, a target that is not a program, a Node script or a `.ps1`,
   a `.ps1` the shim does not hand to one PowerShell this can start, a chain past the bound, a
   Node script or `.ps1` whose chain sets `NODE_PATH`, or a wrapper refused above. An agent's start is refused before its PTY (`launchRefusal`, `AgentBatchShimUnresolvedError`) with the card reason a command too
@@ -361,8 +362,18 @@ So past `CMD_TYPED_LINE_BYTE_BUDGET` the spawn types what the shim would have st
 `directLaunchOfBatchShim`: node and a script, a binary, or the PowerShell a shim hands its `.ps1`
 to, with that shim's flags. Those shells can start it directly, so there is no launcher file. A shim
 it cannot read past gets the same refusal as under cmd, from the same budget: before the PTY for an
-agent, typed for a raw command. Its text is unknown, so a line of 7,000 to 8,000 bytes that might
-have run is refused rather than left to fail with no error.
+agent, typed for a raw command. Its text is unknown, so a line of 7,000 to 8,000 characters that
+might have run is refused rather than left to fail with no error.
+
+The budget is in bytes and cmd's limit in characters. Measured under both shells through an npm shim,
+a `.cmd` that starts a `.ps1`, and one whose `.ps1` runs an npm shim, the longest prompt to arrive
+was 8,013 to 8,046 characters in ASCII and in Swedish alike, and 8,003 Japanese characters (20,003
+bytes) arrived whole. So an agent's line past the budget only in bytes goes through a shim that cannot
+be read past, under cmd.exe as under these two (`TypedLaunch.throughUnreadShim`), unless cmd would act
+on what PowerShell or Git Bash hands it. Where the prompt can be typed in, it is, and the line never
+gets that far (`unreadShimStartOf`). A raw command keeps the refusal.
+`cmd-launcher-round-trip.test.ts` types 6,400 characters of Swedish and Japanese through such a shim
+at all three shells.
 
 **Such a shim also reads its arguments with cmd's own operators, at any length.** PowerShell
 removes its quotes and quotes a native argument again only when it holds whitespace, so an argument

@@ -61,7 +61,8 @@ conversation can be resumed, by an id Kangentic chose, one the CLI creates befor
 (`createSessionId`, Cursor's `create-chat`), or one captured after launch. It must also take its
 first prompt on the command line, so an adapter with `freshPromptDelivery: 'typed'` (Kimi Code),
 whose fresh command carries none, is refused (`canBeWorkflowAgent`). The first message holds the
-task the workflow was made from, so a long brief can pass the command line's limit. The start then
+task the workflow was made from, so a long brief can pass the command line's limit, or the lower one
+of a `.cmd` shim that cannot be read past. The start then
 types it in (`pasteAgentMessageInBackground`) where the adapter's `firstPromptMayBeTyped` answers
 true, and leaves it on the command for the spawn to refuse otherwise ([A prompt too long for its
 command line](../sessions/spawn-flow.md#a-prompt-too-long-for-its-command-line)). Where the adapter declares `supportsReadOnlyLaunch` (Claude: `--tools

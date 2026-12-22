@@ -394,6 +394,39 @@ describe.runIf(process.platform === 'win32')('launch.cmd through a real cmd', ()
     }, 30_000);
   });
 
+  describe.each([
+    { label: 'cmd', shell: CMD, args: [] as string[], atPrompt: false },
+    { label: 'Windows PowerShell', shell: 'powershell.exe', args: ['-NoLogo', '-NoProfile'], atPrompt: true },
+    ...(fs.existsSync(GIT_BASH) ? [{ label: 'Git Bash', shell: GIT_BASH, args: ['--noprofile', '--norc', '-i'], atPrompt: true }] : []),
+  ])('a shim that cannot be read past, under $label', ({ shell, args, atPrompt }) => {
+    // Sentry DESKTOP-3Y on 0.74.0: past cmd's budget in bytes, within it in characters, through a shim
+    // whose text cannot be read past. The short line says which of these characters this shell keeps at
+    // all, so a character it drops at any length is not read as the length's doing.
+    it.each([
+      { length: 600, throughUnreadShim: false },
+      { length: 6_400, throughUnreadShim: true },
+    ])('delivers $length characters of Swedish and Japanese', async ({ length, throughUnreadShim }) => {
+      const { directory, resultFile } = folderNamed(`unread-${path.basename(shell)}-${length}`);
+      const shimPath = path.join(directory, 'agent.cmd');
+      fs.writeFileSync(shimPath, PS1_TRAMPOLINE.replace('@echo off', '@echo off\r\nif defined KANGENTIC_NEVER_SET set "KANGENTIC_SHIM_MODE=ci"'));
+      fs.writeFileSync(path.join(directory, 'receiver.ps1'), PS1_RECEIVER);
+      const prompt = `${'Rätta <task> inloggningen & så att åäö ÅÄÖ fungerar 日本語の指示 '.repeat(200).slice(0, length - 4).trimEnd()} END`;
+      const launch = buildTypedLaunch({
+        command: builtCommand(shimPath, { prompt, shell }),
+        shell,
+        sessionDirectory: path.join(directory, 'session'),
+        platform: 'win32',
+        batchShimLaunch: directLaunchOfBatchShim,
+      });
+      expect(launch.typedLine).toContain('agent.cmd');
+      expect(launch.throughUnreadShim).toBe(throughUnreadShim);
+
+      const { output } = run(launch, resultFile, { program: shell, args, atPrompt });
+
+      expect((await argvReceived(resultFile, output)).at(-1)).toBe(prompt);
+    }, 30_000);
+  });
+
   it('names a typed line past the limit, and starts nothing', async () => {
     const { receiver, resultFile } = folderNamed('refused');
     const launch = buildTypedLaunch({ command: exeCommand(receiver), shell: CMD, sessionDirectory: null, platform: 'win32', batchShimLaunch: directLaunchOfBatchShim });
