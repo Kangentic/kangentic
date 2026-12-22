@@ -64,7 +64,8 @@ whose fresh command carries none, is refused (`canBeWorkflowAgent`). The first m
 task the workflow was made from, so a long brief can pass the command line's limit, or the lower one
 of a `.cmd` shim that cannot be read past. The start then
 types it in (`pasteAgentMessageInBackground`) where the adapter's `firstPromptMayBeTyped` answers
-true, and leaves it on the command for the spawn to refuse otherwise ([A prompt too long for its
+true (a resume's message may always be typed), and leaves it on the command for the spawn to refuse
+otherwise ([A prompt too long for its
 command line](../sessions/spawn-flow.md#a-prompt-too-long-for-its-command-line)). Where the adapter declares `supportsReadOnlyLaunch` (Claude: `--tools
 Read,Grep,Glob,ToolSearch`, `--strict-mcp-config`, `--no-chrome`; Kilo CLI: `--agent ask` with Ask's permissions locked in `KILO_CONFIG_CONTENT`) it also has no edit or shell
 tools; any other runs in its default mode, and the first message asks it to leave files alone.

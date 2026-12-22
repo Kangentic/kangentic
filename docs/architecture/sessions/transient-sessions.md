@@ -125,7 +125,10 @@ starting a PTY. A Command Terminal has no task, so the prompt's task template va
 dropped (`interpolatePromptWithoutTask`). The new conversation counts as used. Its slot cannot be
 replaced by an Earlier selection.
 
-The adapter puts the opening text on the command line when it can preserve it. A typed opening
+The adapter puts the opening text on the command line when it can preserve it. An opening too long
+for its command line, or one a `.cmd` shim would refuse, is typed in where the adapter's
+`firstPromptMayBeTyped` allows and refused otherwise
+([A prompt too long for its command line](spawn-flow.md#a-prompt-too-long-for-its-command-line)). A typed opening
 waits through queue promotion and for the agent's input to accept bracketed paste. It submits
 once. If the app cannot confirm delivery, it leaves the terminal open and reports uncertainty.
 Reattachment and restart carry the conversation ID. Only a new saved prompt selection carries

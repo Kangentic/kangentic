@@ -243,7 +243,8 @@ blocks its `.ps1` or the sibling is missing. So:
    Before this the prompt was measured alone in characters and the whole line was refused in bytes.
    A plain ASCII prompt within about 200 characters of the first limit passed that check and failed
    the second, and so did much shorter text in other scripts (Sentry DESKTOP-3Y, on 0.74.0). A shim
-   that can be read past, and every line under the budget, are unchanged.
+   that can be read past is unchanged. So is a line under the budget, unless its shim cannot be read
+   past and cmd would act on its arguments, when a prompt that may be typed is typed too.
 3. **Neither.** The prompt stays on the command, and `performSpawn` refuses it with
    `AgentCommandTooLongError` before it has a PTY and ahead of the sibling drain. `commandFitsShell`
    measures what the process would receive, so PowerShell's backtick escapes count for nothing. The
@@ -252,7 +253,7 @@ blocks its `.ps1` or the sibling is missing. So:
    toast. For a startup replay of a failed launch, Resume then types what startup could not.
    Both refusals come from `launchRefusal` (`src/main/pty/spawn/typed-launch.ts`). The second is a
    launch past cmd's typed budget, in any shell, whose `.cmd` shim cannot be read past
-   (`AgentBatchShimUnresolvedError`, the same card reason), which used to type a named refusal into
+   (`AgentBatchShimUnresolvedError`, card reason `prompt-too-long`), which used to type a named refusal into
    its terminal and show a working agent until the absence sweep found it (Sentry DESKTOP-3R).
    An agent's line past that budget only in bytes goes through the shim, since cmd's limit counts
    characters. Under PowerShell and Git Bash it must also hold nothing the shim's cmd would act on.

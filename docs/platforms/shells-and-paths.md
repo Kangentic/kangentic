@@ -362,7 +362,7 @@ So past `CMD_TYPED_LINE_BYTE_BUDGET` the spawn types what the shim would have st
 `directLaunchOfBatchShim`: node and a script, a binary, or the PowerShell a shim hands its `.ps1`
 to, with that shim's flags. Those shells can start it directly, so there is no launcher file. A shim
 it cannot read past gets the same refusal as under cmd, from the same budget: before the PTY for an
-agent, typed for a raw command. Its text is unknown, so a line of 7,000 to 8,000 characters that
+agent whose prompt cannot be typed in instead, typed for a raw command. Its text is unknown, so a line of 7,000 to 8,000 characters that
 might have run is refused rather than left to fail with no error.
 
 The budget is in bytes and cmd's limit in characters. Measured under both shells through an npm shim,
@@ -397,8 +397,7 @@ bare: through the same shim, `Fix "a <b> & c" now` printed "& was unexpected at 
 nothing. So a `"` in any value makes every value count as bare. Text the reader cannot split counts
 as acted on. When cmd would act on something, the line starts
 what the shim would have started, as past the budget, so a `%NAME%` in a prompt is no longer
-expanded on this route either. A shim it cannot read past is refused before the PTY with its own
-card reason, `shim-unreadable` ("Its launcher could not be read, so it could not start safely from
+expanded on this route either. A shim it cannot read past, where the prompt cannot be typed in instead, is refused before the PTY with its own card reason, `shim-unreadable` ("Its launcher could not be read, so it could not start safely from
 this shell."), and the report says `batch_shim_refused_for: cmd_operator`. Any other line still goes
 through the shim, and so does a raw command under the budget, whose operators are the user's.
 `codex-hook-overrides.test.ts` types the real Codex command, built with an npm shim at its head, at
