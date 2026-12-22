@@ -70,6 +70,20 @@ describe('TaskRepository.listArchivedPreview older label counts', () => {
     expect(olderCounts(1)).toEqual({ kept: 1 });
   });
 
+  it.each([
+    { stored: 'an object', raw: '{}' },
+    { stored: 'a number', raw: '5' },
+    { stored: 'a string', raw: '"bug"' },
+    { stored: 'not JSON', raw: 'bug, urgent' },
+  ])('reads no labels from an older card whose stored list is $stored', ({ raw }) => {
+    addDoneCard([], '2026-03-03T00:00:00.000Z');
+    const unreadableId = addDoneCard(['replaced'], '2026-03-02T00:00:00.000Z');
+    database.prepare('UPDATE tasks SET labels = ? WHERE id = ?').run(raw, unreadableId);
+    addDoneCard(['kept'], '2026-03-01T00:00:00.000Z');
+
+    expect(olderCounts(1)).toEqual({ kept: 1 });
+  });
+
   it('keeps a label named like an object member', () => {
     addDoneCard([], '2026-03-02T00:00:00.000Z');
     addDoneCard(['constructor'], '2026-03-01T00:00:00.000Z');

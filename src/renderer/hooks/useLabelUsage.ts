@@ -9,8 +9,12 @@ import { boardLabelUsage } from '../../shared/board/label-usage';
  * Done cards (the ones the board has not loaded included), backlog items, and
  * labels that only have a saved color, at zero.
  *
- * The one source for a list of labels, so the suggestions and the Labels popover
- * cannot disagree. A label stays in it until someone deletes it.
+ * The label suggestions and the Labels popover both read it, so they cannot
+ * disagree. The toolbar's filters list only the labels on the cards they filter.
+ *
+ * A label with a saved color stays until someone deletes it. One without leaves
+ * when no item carries it, and is missing while its only card is on its way to
+ * Done, which the board holds in neither list until the move lands.
  */
 export function useLabelUsage(): Map<string, number> {
   const backlogItems = useBacklogStore((state) => state.items);

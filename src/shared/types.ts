@@ -8647,7 +8647,7 @@ export interface BoardArchivedPreview extends ArchivedTasksPreview {
   /**
    * How many archived tasks NOT in `tasks` carry each label, so the board can
    * list and count every label without loading those tasks. Pairs, not an
-   * object: a label is free text and may be named `constructor`.
+   * object, because a label is free text and may be named `constructor`.
    */
   olderLabelCounts: Array<[label: string, count: number]>;
 }
@@ -11191,9 +11191,10 @@ export interface ElectronAPI {
     move: (input: TaskMoveInput, projectId?: string | null) => Promise<void>;
     listArchived: () => Promise<Task[]>;
     /**
-     * The newest `limit` archived tasks plus the total archived count. Cheap
-     * hydration payload for the Done column's count + inline preview; the full
-     * archive loads lazily via `listArchived` when the Completed dialog opens.
+     * The newest `limit` archived tasks, the total archived count, and the
+     * label counts of the archived tasks left out. Cheap hydration payload for
+     * the Done column and the board's label lists. The full archive loads
+     * lazily via `listArchived` when the Completed dialog opens.
      */
     listArchivedPreview: (limit: number) => Promise<BoardArchivedPreview>;
     unarchive: (input: TaskUnarchiveInput, projectId?: string | null) => Promise<Task>;
