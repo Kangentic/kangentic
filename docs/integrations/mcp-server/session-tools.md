@@ -190,7 +190,7 @@ At least one of `taskId` and `sessionId` is required, except with `agent: "desig
 
 Resume a task's paused agent now, the way the owner's Resume button does, with a message in its opening message. It goes through `resumeTaskSession` (`src/main/ipc/handlers/session-resume.ts`), the path the desktop's Resume and a phone's start of a paused task take, from `resumeTaskForAgent` (`src/main/ipc/handlers/session-resume-for-agent.ts`). A remote project's agent resumes on its host.
 
-**The message is held first, then the resume claims it.** The resume folds every message held for the task, this one included, into its opening message, so each is delivered once and `kangentic_get_session_messages_sent` shows it as `delivered_from_hold`. A message held earlier by `kangentic_send_session_message` rides the same opening. The hold is the send's own: the 20,000-character cap and the 30 per rolling 5 minutes window apply. Without `message`, the resume opens on what is already held.
+**The message is held first, then the resume claims it.** The resume folds every message held for the task, this one included, into its opening message, so each is delivered once and `kangentic_get_session_messages_sent` shows it as `delivered_from_hold`. A message held earlier by `kangentic_send_session_message` rides the same opening. The hold is the send's own: the 20,000-character cap and the 30 per rolling 5 minutes window apply. A message either one refuses resumes nothing, and the agent stays paused. Without `message`, the resume opens on what is already held.
 
 **Only on the owner's request.** A Command Terminal's call, a client's outside Kangentic (no caller session), or one made in a turn the owner started, read from the caller's transcript. The test is the one `kangentic_move_task` uses for a move the owner asked for (`isOwnersCall`, `src/main/automations/turn-end/owners-call.ts`). Another task's agent acting on its own is refused, so no agent wakes a task the owner paused. A Design agent and a session resuming its own task are refused.
 
@@ -210,7 +210,7 @@ Resume a task's paused agent now, the way the owner's Resume button does, with a
 | Already starting | A resume or start is under way (a Resume click, a phone, a workflow). It is not cancelled: the message rides its opening, or, if that opening was already sent, goes to the agent once it is up and idle, as a send to it would. That holds for an open's resume too, which otherwise keeps held messages back until a turn ends. |
 | Cancelled | A Pause, a move or another resume took the task over. The message stays held. |
 | Failed | The resume's own error. The message stays held, and the board shows the failed start. |
-| Already running | The message is delivered to the running agent as `kangentic_send_session_message` would, with that tool's answer. |
+| Already running | The message is delivered to the running agent as `kangentic_send_session_message` would, with that tool's answer. Without a `message`, the answer says there is nothing to resume. |
 
 A refusal and a failure come back with `isError: true`. The answers are `resumeTaskReply` in `steering-tools.ts`.
 

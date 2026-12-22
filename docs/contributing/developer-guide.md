@@ -388,7 +388,7 @@ inert in a browser. A scene's scripted pointer is the dot kangentic.com's hero d
 `@kangentic/branding` (`assets/pointer/`) by `demo/pointer.ts`, and `demo/README.md` also documents
 the `kangentic-demo-scale` message a host posts so the dot keeps its size in a scaled frame.
 `npm run demo:serve` serves the build for a manual look (open
-`/demo/stage.html`), and `npm run demo:measure` reports its weight, its boot timings, the cost of
+`/demo/stage.html`), `npm run demo:serve:fresh` builds it first, and `npm run demo:measure` reports its weight, its boot timings, the cost of
 hosting 1, 4 and 8 frames on one page, and the JS heap after a forced GC (`node demo/measure.mjs
 --heap` narrows that to the cases the site budgets). Both run `demo/measure.mjs`.
 

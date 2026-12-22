@@ -1114,6 +1114,8 @@ in one Sentry org, one triage surface.
       DESKTOP-64). A read git was refused permission for (`git_cause` `permission`) is tried once
       more after 500 ms (`PERMISSION_RETRY_DELAY_MS`), outside the git read queue. A second try
       that works writes its counts and reports nothing, and a folder that is gone by then is skipped.
+      So is a read that worked when its worktree is gone at the write, since git may have read the
+      main checkout instead.
       Any other second failure sends the one report, with `attempts` `2`. What refused the
       first read in Sentry DESKTOP-87 is not known. Every failed read,
       skipped or reported, writes git's first fatal line (or the error's name and code) to the
@@ -1452,8 +1454,12 @@ in one Sentry org, one triage surface.
     A late id that landed with the session's first prompt is counted and not reported, at any
     `opening_prompt`. An id landed with the prompt when it came under 1 s after it, or up to 2 s
     before it, since main reads a batch's ids ahead of its events. A session given an opening
-    prompt that has not been seen when the id arrives waits the same 2 s for it. The agent had no
+    prompt that has not been seen when the id arrives waits the same 2 s for it, unless the id is
+    already on time by the output. The agent had no
     id to give before that turn, so its start or its first turn was slow and the capture was not.
+    A session that a startup screen Kangentic tries to stop held first, with no prompt through when
+    the screen was read, still reports: answering such a screen lets the prompt and the id through
+    together, and the cause may be our own trust write failing (`heldByOwnStartupScreen`).
     The count is
     `app_error` (`source: agent_session_id`, `reason: id_with_first_prompt`, `agent`,
     `opening_prompt`, `typed_line_s`, `captured_after_s`, `platform`), once per agent per run,
@@ -2555,7 +2561,7 @@ in one Sentry org, one triage surface.
   cause stays `no_conversation` whatever the class, so one issue holds them all. On 0.64.0 it said
   `command_head=present` beside `no_such_file` under PowerShell, so cmd ran only because the head
   is a `.cmd` shim and a path its chain names was gone. Nothing had read the shim, because the
-  4271-byte line was typed whole. So an `agent_exited`, `never_started` or `abandoned` report on Windows whose
+  4271-byte line was typed whole. So an `agent_exited`, `never_started`, `abandoned` or `start_stalled` report on Windows whose
   class is `no_such_file`, `exec_format`, `file_in_use` or `permission_denied`, or
   `command_not_found` with an `unrecognized_term` of `shim_program` or
   `other`, and whose head is a `.cmd`, `.bat` or `.ps1` shim (`isNpmShimCandidate`) on this disk (no WSL

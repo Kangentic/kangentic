@@ -198,6 +198,10 @@ below for a replayed queued resume (pinned by `tests/unit/spawn-entry-point-pari
   it is queued or starting (`sentToSession`) is the exception: they asked for a turn, so it goes
   once the agent runs, and older held messages go with it in the same paste. That opens the session
   for the one hand-over. A message held later, that nobody sent to it, waits for the turn end.
+  A `kangentic_resume_task` that finds a start already under way counts as sent to it as well.
+  `handOverWhenStartSettles` (`src/main/ipc/handlers/session-resume-for-agent.ts`) checks every
+  500 ms, for up to 10 minutes, and hands the message over once the agent takes input. If the start
+  ends with no such agent, the message stays held for the next one.
 - **A startup recovery that replays a queued resume's owed column message** (see
   [Resume](resume.md#a-queued-resume-owes-its-columns-message)) builds no opening of its own. It
   reuses the queued record's prompt, which already carries the held messages that rode the queued
@@ -207,7 +211,8 @@ below for a replayed queued resume (pinned by `tests/unit/spawn-entry-point-pari
   commit when it runs, so the flush below does not paste them again. A message held since the
   queued command was built is in no prompt, and stays held for the flush.
 
-Every other start, and a message held while a start was already under way, gets them from
+Every other start, and a message held while a start was already under way (except by a
+resume call, above), gets them from
 **`registerHeldMessageFlush`**: on a task session's first `running` status (a direct spawn, a
 queued session's promotion, startup recovery, the legacy Start agent row) it waits a beat, then
 pastes what is still held once the agent's turn has settled and the keystroke scheduler holds

@@ -378,6 +378,7 @@ tool loaded from the start.
 |-----------|------|----------|-------------|
 | `fragments` | object | No | Parts of the page to keep as files, by name to CSS selector (`{"task-card": "[data-testid=task-card]"}`). Each takes the first element its selector matches. Names are lowercase letters, digits and dashes. At most 20 |
 | `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
+| `project` | string | No | Project selector (name or UUID). Defaults to the URL-path project |
 
 It reads the pane the way `kangentic_artifact_original` does, at the observe tier
 (`kitFromPane`, `src/main/artifacts/local/pane-original.ts`), and runs the same page script with a
@@ -651,11 +652,11 @@ Timeline shows "Sent by the task's agent" under it and `promptFrom` in `artifact
 | `version` | number | No | The version the owner spoke about. Defaults to the newest |
 | `notes` | string | Yes | The owner's words as they wrote them, up to 4,000 characters |
 | `taskId` | string | No | Defaults to the caller's own task |
-| `forEvaluation` | boolean | No | For evaluation runs only: lets a session outside the task relay. Each use is logged |
+| `forEvaluation` | boolean | No | For evaluation runs only: lets a session outside the task, or another task's agent, relay. Each use is logged |
 
 Who may relay is decided in the design send's order: a Design agent is refused, a project with no
-Design agent is refused, a session outside the task is refused without `taskId` and then without
-`forEvaluation`, and an agent naming another task is refused. The relay itself refuses a task in To
+Design agent is refused, a session outside the task is refused without `taskId`, and then it and an
+agent naming another task are refused without `forEvaluation`. The relay itself refuses a task in To
 Do or Done. When the Design agent is running the answer says the notes arrived. When it has to start,
 the answer says so at once and the notes are delivered once it is at its input box, with a failure
 then reported (`artifact_notes_relay`). The tool's description names the Design agent only to a
@@ -701,7 +702,8 @@ conversation that cannot be read is refused.
 
 The owner's changes hold at most 12,000 characters together, and the default's own length does not count.
 Past that a call that would add text is refused until rules are merged or dropped. A hand edit in Settings
-is not capped. Every refusal says how to correct the call.
+is not capped. A rule with a blank line in it, one that holds a `<design_guide>` tag, and a change the
+guide already says are refused too. Every refusal says how to correct the call.
 
 A change is saved at once. The main window shows "Design guide updated" over the summary, and a click on
 it opens Settings > Artifacts, where the change is listed with Undo.
