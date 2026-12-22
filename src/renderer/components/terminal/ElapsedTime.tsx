@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { formatDuration } from '../../utils/format-session';
 
 interface ElapsedTimeProps {
-  /** ISO 8601 timestamp the session started at; the count is `now - startedAt`. */
+  /** ISO 8601 timestamp the session or turn started at; the count is `now - startedAt`. */
   startedAt: string;
   className?: string;
 }

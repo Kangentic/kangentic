@@ -396,7 +396,7 @@ export function registerDesignAgentLifecycle(context: IpcContext): void {
   // The served build a Design agent captures from (#1495): its seams, and its session's exit and output.
   registerDesignServe(context);
   const record = (sessionId: string): void => recordConversation(context, sessionId);
-  // Its first message, and an id it reports later or moves to (a `/clear`).
+  // Its first message, each turn's start and end, and an id it reports later or moves to (a `/clear`).
   context.sessionManager.on('session-changed', record);
   context.sessionManager.on('agent-session-id', record);
   // Idle too long, with its task closed. It has no task row to pause, so it
@@ -507,6 +507,7 @@ function recordConversation(context: IpcContext, sessionId: string): void {
     cwd: session.cwd,
     cliTarget: serializeCliTarget(context.sessionManager.getSessionCliTarget(sessionId)),
     accountId: session.accountId ?? null,
+    lastTurnMs: session.designAgentLastTurnMs ?? null,
   };
   const written = JSON.stringify(conversation);
   if (recordedConversations.get(sessionId) === written) return;
@@ -677,7 +678,7 @@ async function launchDesignAgent(
       exitSequence: adapter.getExitSequence?.() ?? ['\x03'],
       agentSessionId: agentSessionId ?? undefined,
       // A resumed one has had a message, so its bar shows and its conversation stays recorded.
-      ...(resumed ? { resuming: true, hasUserInput: true } : {}),
+      ...(resumed ? { resuming: true, hasUserInput: true, designAgentLastTurnMs: resumed.lastTurnMs } : {}),
       shell,
       cliTarget: toStoredCliTarget(cliTarget),
     };

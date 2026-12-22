@@ -390,6 +390,11 @@ msgstr "작업 창을 가득 채우므로 아티팩트를 전체 화면으로 �
 msgid "Its task was deleted."
 msgstr "해당 작업이 삭제되었습니다."
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "Last turn"
+msgstr "지난 턴"
+
 #: src/renderer/components/artifacts/view/LinkOpeningView.tsx
 #, fuzzy
 msgid "Leave the live page"
@@ -758,6 +763,11 @@ msgstr "이 캔버스에는 보기에서 읽을 수 없는 canvas.json이 있습
 #, fuzzy
 msgid "This task's next agent gets your message first."
 msgstr "이 작업의 다음 에이전트가 메시지를 가장 먼저 받습니다."
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "This turn"
+msgstr "이번 턴"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy

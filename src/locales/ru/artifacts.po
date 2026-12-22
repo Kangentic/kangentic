@@ -390,6 +390,11 @@ msgstr "Оно заполняет окно задачи, поэтому арте
 msgid "Its task was deleted."
 msgstr "Задача удалена."
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "Last turn"
+msgstr "Последний ход"
+
 #: src/renderer/components/artifacts/view/LinkOpeningView.tsx
 #, fuzzy
 msgid "Leave the live page"
@@ -758,6 +763,11 @@ msgstr "Представлению не удаётся прочитать canvas
 #, fuzzy
 msgid "This task's next agent gets your message first."
 msgstr "Следующий агент этой задачи первым делом получит ваше сообщение."
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "This turn"
+msgstr "Этот ход"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy

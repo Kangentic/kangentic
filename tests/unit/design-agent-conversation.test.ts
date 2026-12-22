@@ -36,14 +36,22 @@ const conversation: DesignAgentConversation = {
   cwd: '/work/trees/one',
   cliTarget: null,
   accountId: null,
+  lastTurnMs: null,
 };
 
 describe('parseDesignAgentConversation', () => {
-  it('reads back what was stored, and fills the two optional fields with null', () => {
+  it('reads back what was stored, and fills the optional fields with null', () => {
     expect(parseDesignAgentConversation(JSON.stringify(conversation))).toEqual(conversation);
-    const { cliTarget: _cliTarget, accountId: _accountId, ...required } = conversation;
+    const { cliTarget: _cliTarget, accountId: _accountId, lastTurnMs: _lastTurnMs, ...required } = conversation;
     expect(parseDesignAgentConversation(JSON.stringify(required))).toEqual(conversation);
     expect(parseDesignAgentConversation(JSON.stringify({ ...conversation, cliTarget: 7, accountId: {} }))).toEqual(conversation);
+  });
+
+  it('keeps the length of the last turn, and reads one that is no length as none', () => {
+    expect(parseDesignAgentConversation(JSON.stringify({ ...conversation, lastTurnMs: 48_000 }))?.lastTurnMs).toBe(48_000);
+    expect(parseDesignAgentConversation(JSON.stringify({ ...conversation, lastTurnMs: 0 }))?.lastTurnMs).toBe(0);
+    expect(parseDesignAgentConversation(JSON.stringify({ ...conversation, lastTurnMs: -1 }))?.lastTurnMs).toBeNull();
+    expect(parseDesignAgentConversation(JSON.stringify({ ...conversation, lastTurnMs: '48' }))?.lastTurnMs).toBeNull();
   });
 
   it.each([

@@ -390,6 +390,11 @@ msgstr "Vyplní okno úkolu, takže vaše artefakty mají celou obrazovku."
 msgid "Its task was deleted."
 msgstr "Příslušný úkol byl odstraněn."
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "Last turn"
+msgstr "Poslední tah"
+
 #: src/renderer/components/artifacts/view/LinkOpeningView.tsx
 #, fuzzy
 msgid "Leave the live page"
@@ -758,6 +763,11 @@ msgstr "Toto plátno obsahuje soubor canvas.json, který zobrazení nedokáže p
 #, fuzzy
 msgid "This task's next agent gets your message first."
 msgstr "Další agent tohoto úkolu dostane nejprve vaši zprávu."
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "This turn"
+msgstr "Tento tah"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy

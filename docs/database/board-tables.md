@@ -215,7 +215,8 @@ through `parseLocalArtifactSummaries`, which drops a malformed entry. See
 [Artifact tools](../integrations/mcp-server/artifact-tools.md).
 
 `design_agent_conversation` is the conversation the task's Design agent last had (#1370), a JSON
-object `{ agentName, agentSessionId, sessionId, cwd, cliTarget, accountId }`, or NULL. The next
+object `{ agentName, agentSessionId, sessionId, cwd, cliTarget, accountId, lastTurnMs }`, or NULL.
+`lastTurnMs` is how long its last turn took, for the Designer bar, and null while one runs. The next
 Design agent for the task resumes it when the same agent in the same place still has it
 (`src/main/artifacts/design-agent-conversation.ts`). Written once the agent has had a message, and
 cleared at Done, a To Do reset and a delete. `setDesignAgentConversation` writes it and leaves

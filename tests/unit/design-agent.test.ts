@@ -181,6 +181,7 @@ function makeContext(): Context {
         agentSessionId: input.agentSessionId ?? null,
         accountId: input.accountId ?? null,
         hasUserInput: input.hasUserInput ?? false,
+        designAgentLastTurnMs: input.designAgentLastTurnMs ?? undefined,
       } as Session;
       sessions.set(input.id, session);
       return session;
@@ -1385,7 +1386,7 @@ describe('the conversation', () => {
     expect(conversations.has('task-kept')).toBe(false);
 
     message(sessionId);
-    expect(JSON.parse(conversations.get('task-kept') ?? '')).toEqual({ agentName: 'claude', agentSessionId: 'minted', sessionId, cwd: projectRoot, cliTarget: null, accountId: null });
+    expect(JSON.parse(conversations.get('task-kept') ?? '')).toEqual({ agentName: 'claude', agentSessionId: 'minted', sessionId, cwd: projectRoot, cliTarget: null, accountId: null, lastTurnMs: null });
     emit('session-changed', sessionId ?? '');
     expect(conversationWrites).toBe(1);
 
@@ -1426,8 +1427,27 @@ describe('the conversation', () => {
     expect(designAgentBrief(sessionId ?? '')).toBe(DESIGN_AGENT_REMINDER);
   });
 
+  it('keeps how long the last turn took, through the start that carries it on', async () => {
+    addTask('task-timed');
+    keepConversation('task-timed', { lastTurnMs: 48_000 });
+    const { designAgentSessionFor, registerDesignAgentLifecycle } = await freshModule();
+    const context = makeContext();
+    registerDesignAgentLifecycle(context);
+    const kept = () => (JSON.parse(conversations.get('task-timed') ?? '') as { lastTurnMs: number | null }).lastTurnMs;
+
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-timed');
+    expect(spawnInputs[0].designAgentLastTurnMs).toBe(48_000);
+    // The handover wrote the record again, under the new session.
+    expect(conversationWrites).toBe(1);
+    expect(kept()).toBe(48_000);
+
+    (sessions.get(sessionId ?? '') as Session).designAgentLastTurnMs = 3_000;
+    emit('session-changed', sessionId ?? '');
+    expect(kept()).toBe(3_000);
+  });
+
   it.each([
-    ['another agent is set', () => keepConversation('task-fresh', { agentName: 'codex' })],
+    ['another agent is set', () => keepConversation('task-fresh', { agentName: 'codex', lastTurnMs: 48_000 })],
     ['its CLI runs somewhere else now', () => { keepConversation('task-fresh'); mocks.isSameCliPlace.mockReturnValue(false); }],
     ['its history is gone', () => { keepConversation('task-fresh'); locateSessionHistoryFile.mockResolvedValue(null); }],
     ['the agent cannot resume by id', () => { keepConversation('task-fresh'); mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), supportsCallerSessionId: false }); }],
@@ -1442,6 +1462,7 @@ describe('the conversation', () => {
     expect(buildCommand.mock.calls[0][0]).not.toMatchObject({ resume: true });
     expect(spawnInputs[0].resuming).toBeUndefined();
     expect(spawnInputs[0].hasUserInput).toBeUndefined();
+    expect(spawnInputs[0].designAgentLastTurnMs).toBeUndefined();
     expect(markIdleAuthoritative).not.toHaveBeenCalled();
   });
 

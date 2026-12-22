@@ -155,6 +155,15 @@ export interface ManagedSession {
   /** Set by `SessionManager.setStartStalled` (see `Session.startStalled`). */
   startStalled?: boolean;
   /**
+   * A Design agent had input in this run, so its activity is a turn and not its boot. A resumed one
+   * starts with `hasUserInput` set, which cannot say that. Set by `SessionManager.markUserInput`.
+   */
+  designAgentMessaged?: boolean;
+  /** Set by `SessionManager.timeDesignAgentTurn` (see `Session.designAgentTurnStartedAt`). */
+  designAgentTurnStartedAt?: string | null;
+  /** Set by `SessionManager.timeDesignAgentTurn`, or at spawn for a resumed Design agent. */
+  designAgentLastTurnMs?: number | null;
+  /**
    * Kangentic typed a command into this session as keystrokes
    * (`TerminalSubmit.submitKeystrokes`: a column's auto_command, a typed opening, a recap), which
    * writes with the `system` origin and never sets `hasUserInput`. Set once by
@@ -627,6 +636,8 @@ export function toSession(session: ManagedSession): Session {
     hasUserInput: session.hasUserInput || undefined,
     startStalled: session.startStalled || undefined,
     designAgentName: session.designAgentFor ? session.agentName ?? null : undefined,
+    designAgentTurnStartedAt: session.designAgentTurnStartedAt ?? undefined,
+    designAgentLastTurnMs: session.designAgentLastTurnMs ?? undefined,
     permissionMode: session.permissionMode ?? undefined,
     startBlockedReason: session.startBlockedReason ?? undefined,
     suspendedBy: session.suspendedBy ?? undefined,

@@ -2327,6 +2327,10 @@ export interface Session {
   designAgentFor?: string | null;
   /** The agent a Design agent's session runs, which Settings may have changed since. */
   designAgentName?: string | null;
+  /** When a Design agent's running turn began (UTC ISO). Absent between turns. Its bar counts up from it. */
+  designAgentTurnStartedAt?: string;
+  /** How long a Design agent's last turn took, however it ended. Absent while one runs and before the first ends. */
+  designAgentLastTurnMs?: number;
   /**
    * For a transient session, the durable Command Terminal SLOT id (`slot-1`, ...)
    * main allocated at spawn (honoring the slot a desktop window asked for). Null
@@ -10287,6 +10291,8 @@ export interface SpawnSessionInput {
   shellFor?: ShellPaneOwner | null;
   /** Set for a Design agent: the task it designs for (transient, hidden, never a Command Terminal). */
   designAgentFor?: string | null;
+  /** For a resumed Design agent, how long its last turn took (`Session.designAgentLastTurnMs`). */
+  designAgentLastTurnMs?: number | null;
   /**
    * The `KANGENTIC_TASK_ID` the PTY is tagged with, when it is not `taskId`. A
    * task's shell pane is tagged with its task, so the Done reap finds what it

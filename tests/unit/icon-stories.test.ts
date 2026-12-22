@@ -146,7 +146,7 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
     ],
   },
   BellDot: { story: 'an unread notification badge', files: ['components/settings/tabs/NotificationsTab.tsx'] },
-  Timer: { story: 'elapsed time', files: ['components/terminal/ContextBar.tsx', 'components/workflows/WorkflowsListBody.tsx'] },
+  Timer: { story: 'elapsed time', files: ['components/artifacts/view/ArtifactAgentDrawer.tsx', 'components/terminal/ContextBar.tsx', 'components/workflows/WorkflowsListBody.tsx'] },
   Hourglass: { story: 'agent active time', files: ['components/stats/KpiTiles.tsx', 'components/terminal/ContextBar.tsx'] },
   Feather: {
     story: 'saved prompts',

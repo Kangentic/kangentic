@@ -1980,6 +1980,50 @@ test.describe('Artifacts view', () => {
       await expect(runsOn).toHaveText(['Claude', 'Haiku 5.5', 'medium', 'Bypass']);
     });
 
+    const turnTime = page.getByTestId('artifact-agent-drawer-turn-time');
+    const secondsAgo = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+
+    await test.step('how long its turn takes: nothing before the first, a count while one runs, then its length until the next', async () => {
+      await expect(turnTime).toHaveCount(0);
+      // Read loosely: the count goes on while the test looks at it.
+      await patchDesignSession({ designAgentTurnStartedAt: secondsAgo(125) });
+      await expect(turnTime).toHaveText(/^2m \d+s$/);
+      await expect(turnTime).toHaveAccessibleDescription('This turn');
+      const first = await turnTime.textContent() ?? '';
+      await expect(turnTime).not.toHaveText(first);
+
+      await patchDesignSession({ designAgentTurnStartedAt: undefined, designAgentLastTurnMs: 760_000 });
+      await expect(turnTime).toHaveText('12m 40s');
+      await expect(turnTime).toHaveAccessibleDescription('Last turn');
+
+      await patchDesignSession({ designAgentTurnStartedAt: secondsAgo(0), designAgentLastTurnMs: undefined });
+      await expect(turnTime).toHaveText(/^\d+s$/);
+      await expect(turnTime).toHaveAccessibleDescription('This turn');
+      await patchDesignSession({ designAgentTurnStartedAt: undefined, designAgentLastTurnMs: 760_000 });
+    });
+
+    await test.step('the time sits right after the pills, and in a narrow bar they give way and it stays whole', async () => {
+      const measure = () => handle.evaluate((element) => {
+        const box = (testId: string) => {
+          const found = element.querySelector(`[data-testid="${testId}"]`);
+          if (!found) throw new Error(`no ${testId}`);
+          return found.getBoundingClientRect();
+        };
+        const pills = box('artifact-agent-drawer-runs-on');
+        const time = box('artifact-agent-drawer-turn-time');
+        return { pillsWidth: pills.width, gap: time.left - pills.right, timeWidth: time.width, roomAfter: element.getBoundingClientRect().right - time.right };
+      });
+      const wide = await measure();
+      expect(wide.gap).toBeGreaterThan(4);
+      expect(wide.gap).toBeLessThan(8);
+      await handle.evaluate((element) => { element.style.width = '300px'; });
+      const narrow = await measure();
+      expect(narrow.pillsWidth).toBeLessThan(wide.pillsWidth - 1);
+      expect(Math.abs(narrow.timeWidth - wide.timeWidth)).toBeLessThan(1);
+      expect(narrow.roomAfter).toBeGreaterThan(0);
+      await handle.evaluate((element) => { element.style.width = ''; });
+    });
+
     await test.step('it works from the moment the first message is sent, with no wait on the person before it starts', async () => {
       await setActivity('sess-design', 'idle');
       await expect(badge).toHaveAttribute('data-badge', 'attention');
@@ -2131,6 +2175,7 @@ test.describe('Artifacts view', () => {
       await endSession('sess-design');
       await expect(badge).toHaveCount(0);
       await expect(handle).toContainText("Task's agent");
+      await expect(turnTime).toHaveCount(0);
       await expect(runsOn).toHaveText(['Claude']);
       await expect(handle).toHaveAttribute('aria-expanded', 'false');
       await expect(body).toHaveCount(0);

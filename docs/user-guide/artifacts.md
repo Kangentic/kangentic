@@ -187,7 +187,8 @@ installed on that host. Pick **Task's agent** there to have the task's own agent
 - It only draws. A note that asks for a code change gets a drawing of the change. Claude and Droid are
   refused when they try to edit a file outside their drawing folder.
 - The task's own agent sends it work too. Ask that agent for a mockup, and it passes the request on.
-- The bar under the message field names it, with its model, effort and permissions. Click the bar to
+- The bar under the message field names it, with its model, effort and permissions, and how long its
+  turn took. The time counts up while it works, then stays until its next turn. Click the bar to
   see its terminal or answer a question it asks. Drag the drawer's top edge to resize it.
 - It remembers its conversation across a pause and a restart. It ends when you close the task and its
   turn is done, and starts again when you come back. It forgets the conversation when the task moves

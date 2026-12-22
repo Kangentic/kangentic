@@ -381,6 +381,11 @@ msgstr "它会填满任务窗口，让你的产物占据整个屏幕。"
 msgid "Its task was deleted."
 msgstr "其任务已删除。"
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "Last turn"
+msgstr "上一轮次"
+
 #: src/renderer/components/artifacts/view/LinkOpeningView.tsx
 #, fuzzy
 msgid "Leave the live page"
@@ -742,6 +747,11 @@ msgstr "此画布的 canvas.json 无法被视图读取。"
 #, fuzzy
 msgid "This task's next agent gets your message first."
 msgstr "此任务的下一个智能体会首先收到你的消息。"
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "This turn"
+msgstr "本轮次"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
