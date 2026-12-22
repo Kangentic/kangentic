@@ -1109,6 +1109,48 @@ describe('the workflow agent\'s reads across projects', () => {
           message: expect.stringContaining('Kangentic restarted you'),
         }));
       });
+
+      // The classic renderer is typed into on a resume only, and a restart is one (DESKTOP-3Y).
+      it.each(SHIM_SHELLS)('types the restart\'s reason in, on the classic renderer too, when it puts the line past a .cmd shim\'s budget, under %s', async (shell) => {
+        const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+        Object.defineProperty(process, 'platform', { ...hostPlatform, value: 'win32' });
+        try {
+          const shimPath = writeBatchShim(root, 'unreadable');
+          const usable = agentRegistry.get('claude') as unknown as Record<string, unknown>;
+          spies.push(vi.spyOn(agentRegistry, 'get').mockReturnValue({
+            ...usable,
+            firstPromptMayBeTyped: () => false,
+            detect: async () => ({ found: true, path: shimPath }),
+          } as unknown as AgentAdapter));
+          getShell.mockResolvedValue(shell);
+          // Flags that leave under 100 characters of the line's budget, so the reason does not fit.
+          const padding = 'p'.repeat(6_900 - shimCommandOf({ agentPath: shimPath, shell }).length);
+          buildCommand.mockImplementation((options: { agentPath: string; prompt?: string; shell?: string }) =>
+            shimCommandOf(options).replace('--settings ', `--settings ${padding}`));
+          mockPasteAgentMessage.mockClear();
+          midTurnAgentOwedMobile();
+
+          activity['session-mid-turn'] = 'idle';
+          manager.emit('activity', 'session-mid-turn', 'idle');
+          await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(1));
+          await nextTurn();
+
+          // The line first built held the reason, and the spawn would have refused it.
+          const firstBuilt = String(buildCommand.mock.results[0].value);
+          expect(firstBuilt).toContain('Kangentic restarted you');
+          expect(shimRefusalOf(firstBuilt, shell)?.reason).toBe('prompt-too-long');
+          const spawned = spawn.mock.calls[0][0] as { command: string; openingPrompt: string; resuming: boolean };
+          expect(spawned.resuming).toBe(true);
+          expect(spawned.command).not.toContain('Kangentic restarted you');
+          expect(shimRefusalOf(spawned.command, shell)).toBeNull();
+          expect(spawned.openingPrompt).toBe('typed');
+          expect(mockPasteAgentMessage).toHaveBeenCalledWith(context, expect.objectContaining({
+            message: expect.stringContaining('Kangentic restarted you'),
+          }));
+        } finally {
+          Object.defineProperty(process, 'platform', hostPlatform);
+        }
+      });
     });
 
     // Sentry DESKTOP-3Y on 0.74.0 (#992): the message alone passed its check in
