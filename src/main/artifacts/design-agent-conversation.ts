@@ -24,7 +24,7 @@ export interface DesignAgentConversation {
   cliTarget: string | null;
   /** The account it ran on: null for the agent's own login. */
   accountId: string | null;
-  /** How long its last turn took (`Session.designAgentLastTurnMs`): null while one runs, or for none yet. */
+  /** How long its last turn took (`Session.designAgentLastTurnMs`): null while one runs, for none yet, or for one its session's end cut off. */
   lastTurnMs: number | null;
 }
 

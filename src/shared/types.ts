@@ -2329,7 +2329,10 @@ export interface Session {
   designAgentName?: string | null;
   /** When a Design agent's running turn began (UTC ISO). Absent between turns. Its bar counts up from it. */
   designAgentTurnStartedAt?: string;
-  /** How long a Design agent's last turn took, however it ended. Absent while one runs and before the first ends. */
+  /**
+   * How long a Design agent's last turn took, finished, interrupted or failed. Absent while one runs,
+   * before the first ends, and after one the session's own end cut off.
+   */
   designAgentLastTurnMs?: number;
   /**
    * For a transient session, the durable Command Terminal SLOT id (`slot-1`, ...)

@@ -531,8 +531,11 @@ export type PtyHostEvent =
   | { type: 'exit'; ptyId: number; sessionId: string; exitCode: number; signal: number | null }
   /** The session's unsent prompt text changed (`PromptDraftLedger`, kept here
    *  because every write reaches the PTY here, in the order the PTY gets it).
-   *  Null once the prompt looks empty. Main mirrors it for `getPendingDraft`. */
-  | { type: 'promptDraft'; sessionId: string; draft: string | null }
+   *  Null once the prompt looks empty. Main mirrors it for `getPendingDraft`.
+   *  `sent` comes with a null draft: true when Enter emptied it, false for a
+   *  Ctrl+C, a backspace or the session's exit. An SSH host's older program
+   *  leaves it out. */
+  | { type: 'promptDraft'; sessionId: string; draft: string | null; sent?: boolean }
   /** A write that carried a key or text from a human (`origin` 'user',
    *  `writeCarriesUserContent`): the first one of a session, then at most once
    *  per `USER_INPUT_REPORT_INTERVAL_MS`. A renderer's keystrokes reach the host

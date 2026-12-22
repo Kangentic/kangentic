@@ -1145,6 +1145,33 @@ describe('PtyHostCore', () => {
       expect(drafts()).toEqual(['instead', 'instead can', null]);
     });
 
+    it.each([
+      ['Enter', '\r', true],
+      ['Ctrl+C', '\x03', false],
+      ['a backspace', '\x7f', false],
+      ['Alt+Enter (a new line)', '\x1b\r', false],
+    ])('says whether typed text was sent when %s empties the draft', (_key, data, sent) => {
+      const { core, events, port } = makeCore();
+      core.spawn(spawnParams());
+
+      port.send({ type: 'write', sessionId: 'session-1', data: 'h' });
+      port.send({ type: 'write', sessionId: 'session-1', data });
+
+      const last = events.filter((event) => event.type === 'promptDraft').at(-1);
+      expect(last).toEqual({ type: 'promptDraft', sessionId: 'session-1', draft: null, sent });
+    });
+
+    it('does not call typed text sent when the session exits', () => {
+      const { core, events, fake, port } = makeCore();
+      core.spawn(spawnParams());
+
+      port.send({ type: 'write', sessionId: 'session-1', data: 'h' });
+      fake.exit(0);
+
+      const last = events.filter((event) => event.type === 'promptDraft').at(-1);
+      expect(last).toEqual({ type: 'promptDraft', sessionId: 'session-1', draft: null, sent: false });
+    });
+
     describe('tells main once that a human used the session', () => {
       const userInputs = (events: HostOutput[]) => events.filter((event) => event.type === 'userInput');
 
