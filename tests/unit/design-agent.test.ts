@@ -716,6 +716,24 @@ describe('designAgentSessionFor', () => {
     expect(setStartStalled).not.toHaveBeenCalled();
   });
 
+  it('hands over a start whose screen the person answered while hasAgentLeft looked, and never marks it stalled', async () => {
+    addTask('task-answered-while-looking');
+    let answered = false;
+    awaitInputReady.mockImplementation(async () => answered);
+    hasAgentLeft.mockImplementation(async () => {
+      answered = true;
+      return false;
+    });
+    const { designAgentSessionFor } = await freshModule();
+
+    const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-answered-while-looking');
+
+    // Red: the stall was set from the wait's old answer, after the prompt that would have cleared it.
+    expect(sessionId).toBe(spawnInputs[0].id);
+    expect(setStartStalled).not.toHaveBeenCalled();
+    expect(noteDesignAgentStalledAtStart).not.toHaveBeenCalled();
+  });
+
   it('tells the launch report nothing of a start that ended because its task did', async () => {
     addTask('task-ended-early');
     let answerInput = (_atInput: boolean): void => undefined;
@@ -1378,7 +1396,7 @@ describe('the conversation', () => {
 
   it('is kept for an agent already typed to on the screen that held its start', async () => {
     addTask('task-typed');
-    awaitInputReady.mockResolvedValueOnce(false);
+    awaitInputReady.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
     mocks.resolveFreshAgentSessionId.mockResolvedValue({ agentSessionId: 'minted', sessionIdCreation: 'not_asked' });
     const { designAgentSessionFor, registerDesignAgentLifecycle } = await freshModule();
     const context = makeContext();

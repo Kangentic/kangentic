@@ -739,7 +739,9 @@ async function launchDesignAgent(
       // A shell that ended while that looked answers false there, and is no stall waiting on the person.
       const afterLook = context.sessionManager.getSession(session.id);
       if (!afterLook || afterLook.status === 'exited') throw exitedAsItStarted();
-      if (!atInput) {
+      // Asked again: the person may have answered the screen, and typed a prompt, during the looks
+      // above. A stall set after that prompt would outlast the turn it started.
+      if (!atInput && !await untilEnded(context.sessionManager.awaitInputReady(session.id, 0), signal)) {
         // A sign-in or a trust prompt, most often. It stays up, and its bar shows, for the person to answer.
         stalled = true;
         context.sessionManager.setStartStalled(session.id, true);

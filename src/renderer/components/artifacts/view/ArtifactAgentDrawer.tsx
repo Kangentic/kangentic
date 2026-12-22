@@ -3,8 +3,8 @@
  * terminal one press away. A handle under the message field names it and says
  * what it runs on in pills. A click slides the drawer up, the handle on its top
  * edge and the terminal under it, to read the output and answer the agent. Its
- * state is not here: the header's Artifacts button shows a Designer's and the
- * session control the task agent's, each in one place (#1509).
+ * state is not here (#1509): the header's Artifacts button shows a Designer's,
+ * and the session control and the view's Agent button show the task agent's.
  *
  * It shows only while that agent runs, and a Design agent's only once there is
  * something to see in it: a message was sent to it, or it waits on a person
@@ -36,7 +36,7 @@ import { agentShortName } from '../../../utils/agent-display-name';
 import { modelRowLabel } from '../../../utils/format-tokens';
 import { findSessionForTask } from '../../../stores/session-store/session-index';
 import { pill } from '../../terminal/context-bar-pill';
-import { selectArtifactAgentSession, useArtifactAgent } from '../artifact-agent-state';
+import { selectArtifactAgentSession, useArtifactAgentSession } from '../artifact-agent-state';
 
 /** The drawer's height when none was ever set: about fifteen terminal rows. */
 export const AGENT_DRAWER_DEFAULT_HEIGHT = 280;
@@ -98,7 +98,7 @@ function useRunsOn(session: Session | null, agentName: string | null): string[] 
 
 export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent }: ArtifactAgentDrawerProps) {
   const { t } = useLingui();
-  const { session, messageOnItsWay, waitsOnPerson } = useArtifactAgent(projectId, taskId, designAgent);
+  const { session, messageOnItsWay, waitsOnPerson } = useArtifactAgentSession(projectId, taskId, designAgent);
   const agentName = session?.designAgentFor ? session.designAgentName ?? designAgent : taskAgent;
   const runsOn = useRunsOn(session, agentName);
   const storedHeight = useConfigStore((state) => state.config.artifacts?.drawerHeight);
