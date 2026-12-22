@@ -1128,7 +1128,13 @@ function shimProgramsReaderOf(session: ManagedSession): () => readonly string[] 
  */
 export function classifiedOutputOf(session: ManagedSession, rawScrollback: string): { outputClass: LaunchOutputClass; readTags: LaunchTags } {
   const { agentParser, typedLine } = session;
-  const typed: TypedInput = { typedLine, userTyped: session.hasUserInput === true, onHost: Boolean(session.hostId), shimPrograms: shimProgramsReaderOf(session) };
+  const typed: TypedInput = {
+    typedLine,
+    commandHead: session.agentCliPath,
+    userTyped: session.hasUserInput === true,
+    onHost: Boolean(session.hostId),
+    shimPrograms: shimProgramsReaderOf(session),
+  };
   const outputClass = classifyLaunchOutput(rawScrollback, agentParser, session.resuming ? session.agentSessionId : null, typed);
   return { outputClass, readTags: launchOutputDetailTags(rawScrollback, outputClass, agentParser, typed) };
 }

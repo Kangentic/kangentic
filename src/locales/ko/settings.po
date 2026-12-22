@@ -4392,6 +4392,11 @@ msgstr "수집하지 않는 항목"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
+msgstr "남은 작업 폴더 정리가 스스로 중단된 경우 집계한 폴더와 작업의 수(이름은 포함하지 않음)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When a database write had to wait, a range for how long a background write held the database"
 msgstr "데이터베이스 쓰기가 기다려야 했을 때, 백그라운드 쓰기가 데이터베이스를 붙잡고 있던 시간의 범위"
 
@@ -4454,6 +4459,11 @@ msgstr "완료로 이동 시"
 #, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "앱이 파일 핸들을 많이 보유할 때, 보유하던 핸들 수와 종류의 범위 및 실행 시간"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When the app's search file is missing, a range for how many of the app's packages are missing"
+msgstr "앱의 검색 파일이 없는 경우 없는 앱 패키지 수의 범위"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

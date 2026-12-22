@@ -888,8 +888,8 @@ export function unrecognizedTermOf(rawScrollback: string, typedLine: string | nu
  * runs its hooks in Git Bash, which could not find `node`.
  *
  * - `node`: the hooks' runtime, `node` or `node.exe` by its file name.
- * - `head`: the command the typed line runs, whole or by its file name.
- * - `other`: anything else.
+ * - `head`: the command the launch runs, whole or by its file name.
+ * - `other`: compared, and neither.
  */
 export type MissingProgram = 'node' | 'head' | 'other';
 
@@ -908,10 +908,20 @@ function namesNode(term: string): boolean {
   return /^node(?:\.exe)?$/i.test(fileNameOf(term));
 }
 
+/** Whether a term is the command a launch runs, whole or by its file name. */
+function namesHead(term: string, head: string): boolean {
+  return term === head || fileNameOf(term) === fileNameOf(head);
+}
+
 /** What the spawn typed at the shell, and whether a person typed there too. */
 export interface TypedInput {
   /** Main's copy of the spawn's line (`ManagedSession.typedLine`). Null for a launcher file or an SSH host. */
   typedLine?: string | null;
+  /**
+   * The command the launch runs (`ManagedSession.agentCliPath`), compared with a refused term
+   * where there is no typed line. On an SSH host it is the CLI's path there.
+   */
+  commandHead?: string | null;
   /** `Session.hasUserInput`. */
   userTyped?: boolean;
   /**
@@ -934,24 +944,35 @@ export interface TypedInput {
  * and the newest refusal hid how the agent ended.
  *
  * Only when a person typed into the session and the refused term is nowhere in the
- * line the spawn typed. With no typed line to compare there is no telling, and the
- * refusal decides. A missing `node` is an agent's hooks (`MissingProgram`), which no
- * typed line names (DESKTOP-76), so it always decides. So does a program the head's
- * shim starts, which the line names no more than it does `node`.
+ * line the spawn typed. With no typed line there is no telling, and the refusal decides:
+ * a launcher file's own words (a piece of the prompt, the `cat` that reads the file) read
+ * as a person's would, and the command head alone does not hold them. A missing `node` is
+ * an agent's hooks (`MissingProgram`), which no typed line names (DESKTOP-76), so it always
+ * decides. So does a program the head's shim starts, which the line names no more than it
+ * does `node`.
  */
 function refusesUserInput(line: string, typed: TypedInput): boolean {
-  return typed.userTyped === true && refusesForeignTerm(line, typed);
+  return typed.userTyped === true && Boolean(typed.typedLine) && refusesForeignTerm(line, typed);
 }
 
-/** Whether a line is a shell refusing a term that neither the typed line nor the head's shim names. */
+/** Whether the launch itself holds a term: anywhere in the typed line, or as the command head where there is none. */
+function launchNames(term: string, { typedLine, commandHead }: TypedInput): boolean {
+  if (typedLine) return withoutSpaces(typedLine).includes(withoutSpaces(term));
+  return commandHead ? namesHead(term, commandHead) : false;
+}
+
+/**
+ * Whether a line is a shell refusing a term that neither the typed line nor the head's shim
+ * names. With no typed line the command head stands in for it, and with neither there is
+ * nothing to compare, so no term is foreign.
+ */
 function refusesForeignTerm(line: string, typed: TypedInput): boolean {
-  const { typedLine } = typed;
-  if (!typedLine) return false;
+  if (!typed.typedLine && !typed.commandHead) return false;
   for (const shape of [...QUOTED_TERM_SHAPES, ...POSIX_NOT_FOUND_SHAPES]) {
     const named = shape.exec(line);
     if (!named) continue;
     const term = withoutCmdQuotes((named[1] ?? '').trim());
-    return term !== '' && !namesNode(term) && !withoutSpaces(typedLine).includes(withoutSpaces(term)) && !namesShimProgram(term, typed);
+    return term !== '' && !namesNode(term) && !launchNames(term, typed) && !namesShimProgram(term, typed);
   }
   return false;
 }
@@ -1040,7 +1061,8 @@ const STARTUP_PROGRAM_REFUSALS: readonly RegExp[] = [
  * of what the launch runs.
  * On 0.72.0 it decided the class, so every cmd launch on such a computer read
  * `command_not_found` with the term `other`, as a shim whose program is gone did
- * (Sentry DESKTOP-76 and 3Q).
+ * (Sentry DESKTOP-76 and 3Q). A launcher file's start has no typed line, and is compared with
+ * the command head: nothing the file runs prints ahead of that clear.
  */
 function startupRefusalsOf(rawScrollback: string, lines: readonly string[], typed: TypedInput): ReadonlySet<number> {
   const refusesCommand = (line: string): boolean => refusesForeignTerm(line, typed) || STARTUP_PROGRAM_REFUSALS.some((shape) => shape.test(line));
@@ -1065,18 +1087,18 @@ function holdsRefusedUserInput(rawScrollback: string, typed: TypedInput): boolea
 /**
  * Compare the program a POSIX shell could not find with the hooks' runtime and the
  * line that was typed, here on the machine. Only the word leaves: the term can be
- * a path, and the line holds the task's prompt. Null when the deciding line is not
- * a POSIX shell's or there is no typed line to compare with.
+ * a path, and the line holds the task's prompt. With no typed line, as a launcher file
+ * and an SSH host have none, the term is compared with the command head (Sentry
+ * DESKTOP-3Q on 0.73.1 named nothing for a launcher start). Null when the deciding line is
+ * not a POSIX shell's, or when there is neither to compare with and the term is not `node`.
  */
 export function missingProgramOf(rawScrollback: string, typedLine: string | null | undefined, typed: Omit<TypedInput, 'typedLine'> = {}): MissingProgram | null {
-  if (!typedLine) return null;
   const term = posixMissingTermOf(rawScrollback, { ...typed, typedLine });
   if (!term) return null;
-  const termName = fileNameOf(term);
   if (namesNode(term)) return 'node';
-  const head = posixTypedLineHeadOf(typedLine) ?? typedLineHeadOf(typedLine)?.text;
-  if (head && (term === head || termName === fileNameOf(head))) return 'head';
-  return 'other';
+  if (!typedLine && !typed.commandHead) return null;
+  const head = typedLine ? posixTypedLineHeadOf(typedLine) ?? typedLineHeadOf(typedLine)?.text : typed.commandHead;
+  return head && namesHead(term, head) ? 'head' : 'other';
 }
 
 /**

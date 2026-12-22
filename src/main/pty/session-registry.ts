@@ -251,7 +251,9 @@ export interface ManagedSession {
    * command or when the line sources a launcher file instead of carrying the
    * command. It holds the task's prompt, so it is main-side only, like
    * `launcherPath`: a launch report compares a term the shell could not run with
-   * it (`unrecognized_term`) and sends only that word, never the line.
+   * it (`unrecognized_term`) and sends only that word, never the line. Null on an SSH
+   * host too. A program a POSIX shell could not find (`missing_program`) is then compared
+   * with `agentCliPath` instead.
    */
   typedLine?: string | null;
   /** The typed line sourced a launcher file instead of carrying the command. */

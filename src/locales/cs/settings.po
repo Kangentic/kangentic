@@ -4392,6 +4392,11 @@ msgstr "Co neshromažďujeme"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
+msgstr "Když se úklid zbylých složek úkolů sám zastaví, kolik složek a úkolů napočítal (nikdy jejich názvy)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When a database write had to wait, a range for how long a background write held the database"
 msgstr "Když zápis do databáze musel čekat, rozsah toho, jak dlouho databázi držel zápis na pozadí"
 
@@ -4454,6 +4459,11 @@ msgstr "Při přesunu do Hotovo"
 #, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "Když aplikace drží mnoho popisovačů souborů, rozsahy toho, kolik jich držela, jakých druhů a jak dlouho běžela"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When the app's search file is missing, a range for how many of the app's packages are missing"
+msgstr "Když chybí soubor vyhledávání aplikace, rozmezí toho, kolik balíčků aplikace chybí"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

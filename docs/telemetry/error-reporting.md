@@ -45,11 +45,14 @@ sources:
   - resource: src/main/pty/abandoned-launches.ts
   - resource: src/main/transition-engine/resource-cleanup.ts
     title: pruneDirectory's orphan_sweep_refused report
+  - resource: src/main/transition-engine/orphan-worktree-facts.ts
+    title: the counts of a refused worktree sweep
   - resource: src/main/quit-cause.ts
   - resource: src/main/git/worktree-errors.ts
   - resource: src/main/git/git-command-error.ts
   - resource: src/main/retrieval/vec-load-cause.ts
   - resource: src/main/retrieval/worker/checkpoint-labels.ts
+  - resource: src/main/retrieval/worker/unpacked-packages.ts
   - resource: src/main/accounts/account-report.ts
   - resource: src/main/agent/shared/cli-version-tag.ts
   - resource: src/main/utility-process/off-main-exec.ts
@@ -697,12 +700,15 @@ in one Sentry org, one triage surface.
   message is `Handled <source> failure: <ErrorName>` over the original frames (`pathFreeCopy`),
   never `error.message`, a runtime error's included: V8 quotes the property it could not read and
   Node's `ERR_INVALID_ARG_*` quotes the value it got, either of which can be a title. Tags are `source`,
-  `error_name`, `errno`, `syscall`, `git_cause`, `git_subcommand`, `git_binary`, `az_server_code` and the `paste_*` facts when the error carries them, and the chokepoint's own short enums.
+  `error_name`, `errno`, `syscall`, `git_cause`, `git_os_reason`, `git_subcommand`, `git_binary`, `az_server_code` and the `paste_*` facts when the error carries them, and the chokepoint's own short enums.
   `errno` and `cause_errno` are the error's code when it is a constant such as `ENOENT`, else its
   numeric `errno` (`errnoTagOf`), for a system error libuv has no name for. The number is a tag
   only: the fingerprint, the latch key and the choice to report still read the constant.
   `git_cause` is what a failed git command refused on (below, with the launch report's worktree
   causes), and it is part of the latch key, because every git failure throws from one line.
+  `git_os_reason` is the operating system's reason on git's own line, as one of the fixed words
+  below, sent with every `git_cause` and kept out of the latch key. Before it, a handled report
+  whose cause was `other` said nothing more (Sentry DESKTOP-67 and DESKTOP-6B).
   `az_server_code` is the Azure DevOps server code (`TF51005`) that refused an az call on the
   Import path or a work item title read for an issue link, or `none` when az's answer carried no
   code. `boards/adapters/azure-devops/client.ts` reads it from az's stderr and keeps only the code,
@@ -1077,7 +1083,9 @@ in one Sentry org, one triage surface.
     of a branch that is gone or checked out (git's own refusals, read from its English text as
     `gitFailureCause` does, so a git in another language reports them once a run), a `refs_read`
     in a folder with no `.git` (a plain project folder has no refs, Sentry DESKTOP-6B; a damaged
-    `.git` still reports, and an SSH host's answer is taken as it is), a job the
+    `.git` still reports, and an SSH host's answer is taken as it is; what does report is a
+    `warning`, since one way of linking a pull request is skipped and nothing is shown, and the
+    level's own fingerprint word keeps it apart from the `error` events before it), a job the
     project's close cleared from the queue, a missing folder, a watch the OS refused for
     want of watches or handles (`ENOSPC`, `EMFILE`, `ENFILE`: Linux answers `ENOSPC` once the
     user's inotify limit is spent), a watch Windows refused with `EISDIR` (libuv's mapping of
@@ -1157,7 +1165,8 @@ in one Sentry org, one triage surface.
       branch picker shows it in place of an empty list. A remote project's `branch_list` that
       git answers `not a git repository` sends nothing either: the folder on the host is a plain
       folder, which `isProjectGitRepo` cannot see from here, and the picker opens empty as a
-      local folder with no `.git` does (DESKTOP-67). A local project still reports it.
+      local folder with no `.git` does (DESKTOP-67). A local project still reports it. Every
+      other failure is an `error`, because the picker opens empty.
     - `task_branch`: `carry_changes`, `base_branch_write`
     - `task_cleanup`: `leftover_reap`, `leftover_report_send`, `wsl_distros_read`,
       `annotation_draft_remove`, `worktree_cleanup`, `done_worktree_delete`
@@ -1361,8 +1370,20 @@ in one Sentry org, one triage surface.
     `src/main/analytics/usage.ts`). A first-ever run reads `yes` too, and `unknown` means the flags
     never loaded or the check had not run. A missing folder, or a first run, points at the
     installer. A folder with only the DLL gone on a later run points at something that removed it.
-    The fingerprint leaves all of these out, so the issue keeps grouping. All are fixed words of the
-    kind Settings > Privacy already discloses ("a fixed failure code"), so that list did not change.
+    DESKTOP-4Q on 0.73.1 then said the file and its folder were both gone on the first run after an
+    update, and not whether that was one folder or the whole unpacked tree, or a file still on its
+    way. So a file missing from a packaged app (its path runs through `app.asar.unpacked`) adds two
+    more. `unpacked_missing` is how many of the packages `electron-builder.yml` unpacks had no
+    folder when the load failed, sqlite-vec's own included, as `0`, `1`, `2-4` or `>=5`
+    (`src/main/retrieval/worker/unpacked-packages.ts`). `vec_file_appeared` (`yes`, `no`) is
+    whether the file was there 10 s later. The one report waits for that second look, so a quit or a
+    worker crash inside the 10 s loses it. When the file did come, the worker loads it into the
+    databases already open, and search by meaning works for the rest of the run. Nothing repairs the
+    install. Every other load failure reports at once with neither tag.
+    The fingerprint leaves all of these out, so the issue keeps grouping. All but `unpacked_missing`
+    are fixed words of the
+    kind Settings > Privacy already discloses ("a fixed failure code"). `unpacked_missing` is a count, and has
+    a line of its own there.
     `vec_file_exists` says only whether Kangentic's own bundled extension file was at the path
     Kangentic resolved for it. It describes the install, not anything the user made or opened, so
     it is part of that failure code rather than a new data class.
@@ -2039,8 +2060,25 @@ in one Sentry org, one triage surface.
   `orphans` and `directories`, and two buckets that separate a wrong database that passed the
   ownership check from leftovers of the right one, which Sentry DESKTOP-50 could not:
   `newest_orphan_age` (`<1h`, `1-24h`, `1-7d`, `7-30d`, `>30d`) and `tasks` (`0`, `1-4`, `5-19`,
-  `20-99`, `>=100`, how many tasks the database holds, archived ones included). No folder name is
-  sent), and a guarded synchronous write that could not
+  `20-99`, `>=100`, how many tasks the database holds, archived ones included). A refused worktree
+  sweep adds nine counts, because Sentry DESKTOP-89 was 10 orphans of 10 folders in a database with
+  5 to 19 tasks, and could not say whether the rows, the names or the folders were wrong
+  (`src/main/transition-engine/orphan-worktree-facts.ts`):
+  - `rows_with_path`: tasks with a `worktree_path`. `rows_unnamed`: those whose path gave no
+    folder name.
+  - `orphans_in_worktree_folder`: orphans that some task's `worktree_folder` names.
+  - `orphans_numbered` and `orphans_named`: orphans with a plain number for a name, and with any
+    other.
+  - `orphans_listed_by_git`: orphans git lists as worktrees of this repository, or `unknown` when
+    git could not say.
+  - `orphans_marked`: orphans whose `kangentic-task` mark names a task this database holds.
+  - `kept_marked_elsewhere`: folders whose mark names a task it does not hold.
+    `kept_mark_unreadable`: folders whose mark is there and could not be read. The sweep keeps both,
+    so they are in `directories` and never in `orphans`, and the refusal weighs the orphans against
+    the folders that are left.
+
+  They are worked out only for the refusal that is reported, so an ordinary open starts no git. No
+  folder name, path or task id is sent), and a guarded synchronous write that could not
   reach disk (`src/main/config/write-failure-notice.ts`, one report per failing `source` tag per
   outage: `config`, `config_dirs`, `config_project_override`, `browser_url`, the
   three `mobile_bridge_*` stores, `asana_credential`, `jira_credential`, `linear_credential`, `trello_credential`, `gitlab_credential`, `bitbucket_credential`, plus `errno` and `syscall` tags when the
@@ -2353,8 +2391,8 @@ in one Sentry org, one triage surface.
   A term found after the head reads `line_piece` before a term that ends the head reads
   `head_tail`, since a split can start a piece at any byte. It reads `line_piece` before `prelude`
   too, since a short piece such as `e` is in both. Only a local spawn keeps its typed line,
-  so a launch on an SSH host and a launch through a launcher file send neither `unrecognized_term`
-  nor the `missing_program` below.
+  so a launch on an SSH host and a launch through a launcher file send no `unrecognized_term`. They
+  do send the `missing_program` below.
 
   A refusal from before the shell ran the typed line does not decide the class (`startupRefusalsOf`):
   a cmd `AutoRun` or a profile that names a command the computer lacks, or a program that would not
@@ -2362,7 +2400,9 @@ in one Sentry org, one triage surface.
   how the launch itself went, and adds `startup_refused: yes` to an `other`. Through 0.72.0 such a line decided it, so a computer with one read `command_not_found`
   and `other` for every cmd launch, the two words a missing shim program gave
   (`cmdStartupCommandMissing` in `launch-output-captures.json`, recorded with `cmd /k` in place of a
-  registry change).
+  registry change). A launcher file and an SSH host have no typed line, so there the refused term is
+  compared with the command the launch runs. The start bound reads the same class, so a profile's own
+  error no longer ends a launcher start early either.
 
   PowerShell breaks one error over several rows, and the classes read it as one line
   (`wholeTailLinesOf`). Windows PowerShell 5.1 wraps its error record to the terminal by itself, in
@@ -2407,6 +2447,12 @@ in one Sentry org, one triage surface.
   - `head`: the term is the command the typed line runs (its POSIX `clear; ` and `export`
     prelude skipped), or that command's file name.
   - `other`: any other program.
+
+  A start through a launcher file and one on an SSH host have no typed line, so the term is compared
+  with the command the launch runs (`ManagedSession.agentCliPath`, on a host the CLI's path there).
+  Through 0.74.0 they sent nothing, and Sentry DESKTOP-3Q was a launcher start that could not say
+  which program was missing. With no command known either, only `node` is sent, since `other` means
+  the term was compared and is neither.
 
   Sentry DESKTOP-76 (#1021) read `command_not_found` with no `unrecognized_term`: a Claude started
   from Windows PowerShell 5.1 on Windows 10, so the deciding line came from a POSIX shell, not
@@ -2843,9 +2889,19 @@ in one Sentry org, one triage surface.
   words as `gitfile does not point to a valid repository`), `newer_repository_format` (a repository a newer git
   wrote: `fatal: unknown repository extension found:` for an `extensions.*` key this git does not
   know, or `fatal: Expected git repo version <= 1, found 2`), `dubious_ownership`, `ref_lock`,
-  `index_lock`, `corrupt_index`, `permission`, `no_space`, or `other`. It is read from git's
-  stderr only, since a failed `show` can print file text first, and
-  `tests/unit/git-failure-cause-real-git.test.ts` produces each phrase but the full disk.
+  `index_lock`, `corrupt_index`, `permission`, `no_space`, `launcher_failed`, or `other`. It is read
+  from git's stderr only, since a failed `show` can print file text first, and
+  `tests/unit/git-failure-cause-real-git.test.ts` produces each phrase but the full disk and the
+  launcher's.
+
+  `launcher_failed` is `error launching git:` from Git for Windows' `cmd\git.exe`, the small launcher
+  on PATH that starts the real git beside it. Only that prefix is matched, because Windows writes the
+  rest and may translate it. It is a report and not the user's setup, unlike `GitNotOnPathError` below,
+  where PATH proves there is no git. It fits the exit 1 events of Sentry DESKTOP-67 (a branch list)
+  and DESKTOP-6B (`refs_read`), and is proven for neither, so skipping it would hide the event that
+  settles it. For 6B no earlier git call in the read had to work: a full sha starts no git, the sha can
+  come from the task's row, and the reads before it swallow their own failures. So nothing there counts
+  against the launcher. 6B's exit 128 event is git's own refusal and something else.
   Every `GitCommandError` also carries `gitSubcommand`, which a report sends as `git_subcommand`:
   the first word of the command after git's global options (`-C`, `-c`, `--git-dir` and the rest
   that take a value), read against a fixed list of the commands Kangentic runs (`status`, `diff`,
@@ -2884,14 +2940,15 @@ in one Sentry org, one triage surface.
   The incident's line may be none of these, so the next event's `git_subcommand` and `git_cause`
   are what settle it.
   A preflight event sends `git_cause` too, read from the error or the one it wraps
-  (`errorShapeTags`, `src/main/pty/agent-launch-report.ts`), along with `git_os_reason`: the
+  (`errorShapeTags`, `src/main/pty/agent-launch-report.ts`). It and every handled report
+  (`gitOsReasonOf`, `src/main/analytics/handled-report.ts`) send `git_os_reason` beside it: the
   reason the OS gave, read off the end of git's own `error:` or `fatal:` line (`gitOsReason`), with
   `error:` lines read first because git puts the OS reason there and a summary on the `fatal:`
   after it. Its values are `filename_too_long`, `no_such_file`, `not_a_directory`,
   `is_a_directory`, `file_exists`, `directory_not_empty`, `invalid_argument`, `read_only`, `busy`,
   `too_many_open_files`, `io_error`, or `other`. A Windows `git worktree add` that read
-  `worktree_other` with nothing else (Sentry DESKTOP-4N) now says which. Both tags stay out of the
-  latch key and the fingerprint.
+  `worktree_other` with nothing else (Sentry DESKTOP-4N) now says which. Both tags stay out of a
+  launch report's latch key and of every fingerprint.
   `permission` and `worktree_permission` match git's own `fatal:` or `error:` line ending in the
   OS's "Permission denied", so ssh's refused login and a `warning:` about a file git skipped read
   `other`. A git

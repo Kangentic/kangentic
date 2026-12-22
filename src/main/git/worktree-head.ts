@@ -588,7 +588,8 @@ export async function readRefsPointingAtSha(
       // Any other failure skips the PR ladder's last tier, so a branch pushed under
       // another name never gets its PR linked, and nothing says the refs went unread.
       const nothingToRead = isMissingDirectory(error) || isPlainFolder(error, repoCwd);
-      if (!nothingToRead) gitWorktreeReporter.report(error, { tags: { stage: 'refs_read' } });
+      // report-warning: one way of linking a PR is skipped, the branch and PR reads before it stand, and nothing is shown.
+      if (!nothingToRead) gitWorktreeReporter.report(error, { tags: { stage: 'refs_read' }, level: 'warning' });
       return empty;
     }
   });

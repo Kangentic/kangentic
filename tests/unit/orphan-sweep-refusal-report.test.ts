@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 
 const mockReportHandledError = vi.hoisted(() => vi.fn());
 vi.mock('../../src/main/analytics/error-reporting', () => ({
@@ -19,6 +20,7 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({
 }));
 
 import { pruneOrphanedDirectories, resetSweepRefusalReports } from '../../src/main/transition-engine/resource-cleanup';
+import { setRemoteGitResolver, type RemoteGitRunner } from '../../src/main/git/remote-git';
 import { ownershipOf } from './helpers/verified-ownership';
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -152,6 +154,160 @@ describe('the refused orphan sweep report', () => {
       await sweep(7);
       expect(reportedFolders()).toEqual([folder]);
       expect(reportedSweep().tasks).toBe('5-19');
+    });
+
+    // Sentry DESKTOP-89: 10 orphans of 10 folders, and nothing to say whose they were.
+    describe('the counts of a refused worktree sweep', () => {
+      interface Row { id: string; worktree_path: string | null; worktree_folder?: string | null; session_id: null }
+
+      const worktreesFolder = (): string => path.join(projectPath, '.kangentic', 'worktrees');
+
+      function runGit(directory: string, args: string[]): string {
+        return execFileSync('git', args, { cwd: directory, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+      }
+
+      function makeRepository(): void {
+        runGit(projectPath, ['init', '-q', '-b', 'main']);
+        runGit(projectPath, ['-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'initial']);
+      }
+
+      function age(folder: string): void {
+        const past = new Date(Date.now() - ONE_DAY_MS);
+        fs.utimesSync(folder, past, past);
+      }
+
+      /** A worktree git made, marked with a task's id when one is given, as the host script marks it. */
+      function gitWorktree(name: string, markedFor?: string): void {
+        const folder = path.join(worktreesFolder(), name);
+        runGit(projectPath, ['worktree', 'add', '-q', '--detach', folder]);
+        if (markedFor) {
+          const markFile = path.resolve(folder, runGit(folder, ['rev-parse', '--git-path', 'kangentic-task']).trim());
+          fs.writeFileSync(markFile, `${markedFor}\n`);
+        }
+        age(folder);
+      }
+
+      function plainFolder(name: string): void {
+        fs.mkdirSync(path.join(worktreesFolder(), name), { recursive: true });
+        age(path.join(worktreesFolder(), name));
+      }
+
+      async function sweepRows(rows: Row[]): Promise<Record<string, unknown>> {
+        await pruneOrphanedDirectories(
+          ownershipOf(projectPath),
+          { list: () => rows, listArchived: () => [] } as never,
+          { listAllSessionIds: () => [] } as never,
+          { listSessions: () => [] } as never,
+        );
+        return reportedSweep();
+      }
+
+      afterEach(() => setRemoteGitResolver(null));
+
+      it('says what the rows name and what the orphans are', async () => {
+        makeRepository();
+        gitWorktree('1');
+        gitWorktree('2', 'task-known');
+        plainFolder('3');
+        plainFolder('fix-acme-billing-1a2b3c4d');
+        plainFolder('fix-acme-invoices-5e6f7a8b');
+        gitWorktree('4', 'task-of-another-board');
+        plainFolder('900');
+
+        const context = await sweepRows([
+          { id: 'task-live', worktree_path: path.join(worktreesFolder(), '900'), session_id: null },
+          { id: 'task-unnamed', worktree_path: '/', session_id: null },
+          { id: 'task-known', worktree_path: null, worktree_folder: '1', session_id: null },
+        ]);
+
+        expect(context).toEqual({
+          orphans: 5,
+          directories: 7,
+          newest_orphan_age: '1-7d',
+          tasks: '1-4',
+          rows_with_path: 2,
+          rows_unnamed: 1,
+          orphans_in_worktree_folder: 1,
+          orphans_numbered: 3,
+          orphans_named: 2,
+          orphans_listed_by_git: 2,
+          orphans_marked: 1,
+          kept_marked_elsewhere: 1,
+          kept_mark_unreadable: 0,
+        });
+        expect(JSON.stringify(mockReportHandledError.mock.calls)).not.toMatch(/acme|task-/);
+        expect(fs.readdirSync(worktreesFolder())).toHaveLength(7);
+      });
+
+      it('sends the rest when git cannot list the worktrees', async () => {
+        populate('worktrees');
+
+        const context = await sweepRows([]);
+
+        expect(context).toMatchObject({ orphans: 5, orphans_listed_by_git: 'unknown', orphans_named: 5, orphans_marked: 0, kept_marked_elsewhere: 0 });
+      });
+
+      it('asks the host for a project on one, whose paths are not the ones here', async () => {
+        for (const name of ['1', '2', '3', '4', '5']) plainFolder(name);
+        const listing = ['/home/dev/project', '/home/dev/project/.kangentic/worktrees/2', '/home/dev/other/3']
+          .map((worktree) => `worktree ${worktree}\nHEAD ${'a'.repeat(40)}\ndetached\n\n`).join('');
+        const run = vi.fn(async () => ({ code: 0, stdout: Buffer.from(listing), stderr: '' }));
+        setRemoteGitResolver(() => ({ run }) as unknown as RemoteGitRunner);
+
+        const context = await sweepRows([]);
+
+        expect(context.orphans_listed_by_git).toBe(1);
+        expect(run).toHaveBeenCalledTimes(1);
+      });
+
+      it('works the counts out once, for the refusal it reports', async () => {
+        populate('worktrees');
+        const run = vi.fn(async () => ({ code: 0, stdout: Buffer.from(''), stderr: '' }));
+        setRemoteGitResolver(() => ({ run }) as unknown as RemoteGitRunner);
+
+        await sweep();
+        await sweep();
+
+        expect(run).toHaveBeenCalledTimes(1);
+      });
+
+      it('starts no git for a sweep that is not refused', async () => {
+        plainFolder('1');
+        const run = vi.fn(async () => ({ code: 0, stdout: Buffer.from(''), stderr: '' }));
+        setRemoteGitResolver(() => ({ run }) as unknown as RemoteGitRunner);
+
+        await sweep();
+
+        expect(run).not.toHaveBeenCalled();
+        expect(mockReportHandledError).not.toHaveBeenCalled();
+      });
+
+      // Folders another board's tasks own are out of the question, on both sides of it: they
+      // neither make a refusal nor hide that most of what is left would go.
+      it('refuses on what is left once another board\'s worktrees are set aside', async () => {
+        makeRepository();
+        for (let index = 0; index < 6; index++) gitWorktree(`other-${index}`, `task-of-another-board-${index}`);
+        populate('worktrees');
+
+        expect(await sweepRows([])).toMatchObject({ orphans: 5, directories: 11, kept_marked_elsewhere: 6, kept_mark_unreadable: 0 });
+      });
+
+      it('refuses on what is left once worktrees with an unreadable mark are kept', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        for (let index = 0; index < 6; index++) {
+          plainFolder(`unreadable-${index}`);
+          const folder = path.join(worktreesFolder(), `unreadable-${index}`);
+          const adminFolder = path.join(projectPath, 'admin', String(index));
+          // A folder where the mark file should be fails the read on every OS, root included.
+          fs.mkdirSync(path.join(adminFolder, 'kangentic-task'), { recursive: true });
+          fs.writeFileSync(path.join(folder, '.git'), `gitdir: ${adminFolder}\n`);
+          age(folder);
+        }
+        populate('worktrees');
+
+        expect(await sweepRows([])).toMatchObject({ orphans: 5, directories: 11, kept_marked_elsewhere: 0, kept_mark_unreadable: 6 });
+        expect(fs.readdirSync(worktreesFolder())).toHaveLength(11);
+      });
     });
 
     it('keeps both out of the tags and the grouping', async () => {

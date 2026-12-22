@@ -4392,6 +4392,11 @@ msgstr "Что мы не собираем"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
+msgstr "Когда очистка оставшихся папок задач сама останавливается, сколько папок и задач она насчитала (но не их названия)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When a database write had to wait, a range for how long a background write held the database"
 msgstr "Когда запись в базу данных была вынуждена ждать, диапазон того, как долго базу удерживала фоновая запись"
 
@@ -4454,6 +4459,11 @@ msgstr "При перемещении в Done"
 #, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "Когда приложение держит много файловых дескрипторов, диапазоны их числа, их видов и времени работы приложения"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When the app's search file is missing, a range for how many of the app's packages are missing"
+msgstr "Когда отсутствует файл поиска приложения, диапазон числа отсутствующих пакетов приложения"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -2,6 +2,7 @@
 paths:
   - "src/main/project-ownership/**"
   - "src/main/transition-engine/resource-cleanup.ts"
+  - "src/main/transition-engine/orphan-worktree-facts.ts"
   - "src/main/transition-engine/session-startup/**"
   - "src/main/ipc/handlers/projects.ts"
   - "src/main/ipc/handlers/sessions.ts"
@@ -61,6 +62,15 @@ can do all of this, so the check lives in the app, not in a warning to whoever r
 - **A pass that would clear most of a folder clears none of it.** `wouldClearMostOf` refuses at 5 or
   more orphans that are over half the folder, and reports the refusal to Sentry, so a false trip on
   a real owner gets noticed. Measured on 16 real boards on 2026-11-05: no orphans in any folder.
+- **A worktree marked with another board's task is not an orphan.** Two installations can share a
+  folder on a host, and the host script writes each worktree's task id to `kangentic-task` in its git
+  admin folder (#1194, [[ssh-remote]]). The sweep reads that mark for each folder no row names
+  (`readTaskMark`, `src/main/transition-engine/orphan-worktree-facts.ts`), with file reads and no git,
+  and keeps one that names a task this database does not hold. A mark that is there and cannot be
+  read keeps the folder too. No mark, or an empty one, says nothing, and the folder is set aside as
+  before. A kept folder counts on neither side of the refusal above. Only the host script writes the
+  mark, so a worktree made on this computer has none. A marked leftover of a task deleted here stays
+  on disk too, because the mark cannot say which installation the task was in.
 - **A missing worktree never deletes a card, and never moves its agent.** The branch outlives the
   folder. Startup recovery keeps the row and shows the task as not running, with a suspended
   placeholder whose reason is `worktree-missing`, and Resume recreates the folder. `git worktree add`
@@ -84,8 +94,9 @@ can do all of this, so the check lives in the app, not in a warning to whoever r
 - **Test (behavior):** `tests/unit/project-ownership.test.ts` runs every branch on real folders and
   real databases, the incident and a full data directory copy included.
   `tests/unit/project-folder-sweep.test.ts` runs the sweep with nothing mocked between it and the
-  disk. `tests/unit/project-open-lifecycle.test.ts` pins the gate on all three open paths.
-  `tests/unit/prune-orphaned-dirs.test.ts` pins the refusal and the set-aside.
+  disk, each answer of the task mark included. `tests/unit/project-open-lifecycle.test.ts` pins the gate on all three open paths.
+  `tests/unit/prune-orphaned-dirs.test.ts` pins the refusal and the set-aside, and
+  `tests/unit/orphan-sweep-refusal-report.test.ts` that a folder kept for its mark never hides one.
   `tests/unit/worktree-recreate-after-folder-gone.test.ts` pins the prune on real git.
   `auto-spawn-first-spawn-lock-wiring.test.ts` and `resume-suspended-profile-scoped.test.ts` pin that
   recovery keeps the task, and `config-manager.test.ts` that a read writes no `cliPaths`.

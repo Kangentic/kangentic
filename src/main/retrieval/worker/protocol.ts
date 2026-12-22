@@ -77,6 +77,14 @@ export type RetrievalAppNapFailureCode = (typeof RETRIEVAL_APP_NAP_FAILURE_CODE_
 
 export const RETRIEVAL_APP_NAP_FAILURE_CODES: ReadonlySet<string> = new Set<RetrievalAppNapFailureCode>(RETRIEVAL_APP_NAP_FAILURE_CODE_LIST);
 
+/** How many of the packages a packaged app unpacks had no folder on disk (`unpacked-packages.ts`). */
+const UNPACKED_MISSING_BUCKET_LIST = ['0', '1', '2-4', '>=5'] as const;
+
+export type UnpackedMissingBucket = (typeof UNPACKED_MISSING_BUCKET_LIST)[number];
+
+/** Main checks a bucket against these before it becomes a tag, since a type stops at the wire. */
+export const UNPACKED_MISSING_BUCKETS: ReadonlySet<string> = new Set<UnpackedMissingBucket>(UNPACKED_MISSING_BUCKET_LIST);
+
 /**
  * A failure the worker handled and main should hear of, by a fixed code. The
  * worker cannot import Sentry (`retrieval-out-of-process.md`), so main reports
@@ -95,6 +103,10 @@ export interface HandledErrorMessage {
   /** Whether the folder that path names was there: the platform package
    *  (`sqlite-vec-windows-x64`), so a missing folder reads apart from a lone missing file. */
   dirExists?: boolean;
+  /** Packaged app, file missing: how many unpacked packages were missing at the failure. */
+  unpackedMissing?: UnpackedMissingBucket;
+  /** Packaged app, file missing: whether it was there after `VEC_RECHECK_DELAY_MS`. */
+  fileAppeared?: boolean;
 }
 
 /** Something main should react to that the worker noticed on its own. */

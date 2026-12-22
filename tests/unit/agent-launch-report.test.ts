@@ -1762,8 +1762,69 @@ describe('reportSessionLaunchFailure', () => {
       expect(missingProgramOf(output, POSIX_TYPED_LINE)).toBeNull();
     });
 
-    it('says nothing with no typed line, and for a term PowerShell quoted', () => {
-      expect(missingProgramOf('bash: node: command not found\r\n', null)).toBeNull();
+    // Sentry DESKTOP-3Q on 0.73.1: a macOS zsh start through a launcher file, which has no typed
+    // line, read `command_not_found` twice and named nothing.
+    describe('with no typed line, as a launcher file and an SSH host have none', () => {
+      const HEAD = '/Users/dev/.local/bin/claude';
+      const LINES = [
+        ['zsh naming node', 'zsh: command not found: node\r\n', 'node'],
+        ['zsh naming the head', 'zsh: command not found: claude\r\n', 'head'],
+        ['zsh naming another program', 'zsh: command not found: secret-tool\r\n', 'other'],
+        ['bash naming node', 'bash: line 1: node: command not found\r\n', 'node'],
+        ['bash naming the head whole', `bash: ${HEAD}: command not found\r\n`, 'head'],
+        ['bash naming another program', 'bash: secret-tool: command not found\r\n', 'other'],
+        ['dash naming node', 'sh: 1: node: not found\r\n', 'node'],
+        ['dash naming the head', 'sh: 1: claude: not found\r\n', 'head'],
+        ['dash naming another program', 'sh: 1: secret-tool: not found\r\n', 'other'],
+      ] as const;
+
+      it.each(LINES)('sends one word for %s, from a launcher start and from a host, and no term', async (_label, output, word) => {
+        for (const overrides of [{ launcherUsed: true }, { hostId: 'host-1' }]) {
+          reportHandledError.mockClear();
+          resetLaunchReports();
+          reportSessionLaunchFailure({
+            session: session({ shell: '/bin/zsh', typedLine: null, agentCliPath: HEAD, ...overrides }),
+            stage: 'never_started',
+            readOutput: async () => output,
+          });
+          await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+          const tags = reportHandledError.mock.calls[0][1];
+          expect(tags).toMatchObject({ output_class: 'command_not_found', missing_program: word });
+          expect(tags).not.toHaveProperty('unrecognized_term');
+          const sent = JSON.stringify(reportHandledError.mock.calls[0]);
+          for (const piece of ['secret-tool', '.local', '/Users/dev']) expect(sent).not.toContain(piece);
+        }
+      });
+
+      it('names node with no head recorded, and nothing else, since there is nothing to compare with', () => {
+        expect(missingProgramOf('bash: node: command not found\r\n', null)).toBe('node');
+        expect(missingProgramOf('bash: claude: command not found\r\n', null)).toBeNull();
+        expect(missingProgramOf('zsh: command not found:\r\n', null, { commandHead: HEAD })).toBeNull();
+      });
+
+      // The launcher file's own words cannot be compared, so a person's typing cannot be told from them.
+      it('lets a refusal decide though a person typed', () => {
+        const typed = { typedLine: null, commandHead: HEAD, userTyped: true };
+        expect(classifyLaunchOutput('zsh: command not found: mistyped\r\n', undefined, null, typed)).toBe('command_not_found');
+      });
+
+      it('passes over a profile\'s refusal ahead of the clear, and reads one after it', () => {
+        const typed = { typedLine: null, commandHead: 'C:\\Users\\Public\\kcap\\npm\\claude.cmd' };
+        const capture = launchCaptures.cmdStartupCommandMissing;
+        expect(classifyLaunchOutput(capture, undefined, null, typed)).toBe('other');
+        expect(launchOutputDetailTags(capture, 'other', undefined, typed)).toMatchObject({ startup_refused: 'yes' });
+        const refusal = "'missing-startup-tool' is not recognized as an internal or external command,\r\noperable program or batch file.";
+        const refusedAfterTheClear = capture.replace('Something the agent printed', () => refusal);
+        expect(refusedAfterTheClear).not.toBe(capture);
+        expect(classifyLaunchOutput(refusedAfterTheClear, undefined, null, typed)).toBe('command_not_found');
+        // With no head there is nothing to compare with, so the refusal still decides.
+        expect(classifyLaunchOutput(capture, undefined, null, { typedLine: null })).toBe('command_not_found');
+        const headRefusal = capture.replace("'missing-startup-tool'", () => "'C:\\Users\\Public\\kcap\\npm\\claude.cmd'");
+        expect(classifyLaunchOutput(headRefusal, undefined, null, typed)).toBe('command_not_found');
+      });
+    });
+
+    it('says nothing for a term PowerShell quoted', () => {
       expect(missingProgramOf(launchCaptures.powershell51MissingHead, launchCaptures.windowsTermTypedLines.powershell51MissingHead)).toBeNull();
     });
 

@@ -881,6 +881,20 @@ describe('the PR ladder\'s git reads', () => {
     expectNoUserText();
   });
 
+  // Sentry DESKTOP-6B: the skipped read shows the user nothing, so it is a warning, and its
+  // fingerprint keeps it out of the issue the earlier `error` events made.
+  it('sends a failed ref listing as a warning of its own, naming a git launcher that failed', async () => {
+    hoisted.makeGit = () => fakeGit(async () => { throw gitRefusal('error launching git: The system cannot find the path specified.', 1); });
+    const { readRefsPointingAtSha } = await import('../../src/main/git/worktree-head');
+
+    await readRefsPointingAtSha(projectPath, HEAD_SHA, 'main');
+
+    expect(onlyGitWorktreeTags()).toMatchObject({ stage: 'refs_read', git_cause: 'launcher_failed', git_os_reason: 'other', exit_code: '1' });
+    const [, , , fingerprint, level] = hoisted.reportHandledError.mock.calls[0];
+    expect(level).toBe('warning');
+    expect(fingerprint).toEqual(['{{ default }}', 'warning']);
+  });
+
   // Sentry DESKTOP-6B: a project that is a plain folder has no refs to read, so nothing failed.
   it('reports nothing for a folder that is not a repository, and answers with no branches', async () => {
     // This test's own copy of the class: the modules are re-imported per test, and the skip reads it by `instanceof`.

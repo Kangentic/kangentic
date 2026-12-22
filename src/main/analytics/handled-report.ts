@@ -256,6 +256,21 @@ export function gitCauseOf(error: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * The OS's reason on git's own lines (`GitCommandError.osReason`), on the error or one
+ * level down its `cause`, read by shape like `gitCauseOf` and only beside a git cause, so
+ * another class's field of that name never rides the tag. `other` is sent too, as the launch
+ * report sends it: it says git named no reason this knows.
+ */
+export function gitOsReasonOf(error: unknown): string | undefined {
+  for (const candidate of errorAndCause(error)) {
+    const { gitCause, osReason } = (candidate ?? {}) as { gitCause?: unknown; osReason?: unknown };
+    if (typeof gitCause !== 'string' || !GIT_CAUSE.test(gitCause)) continue;
+    if (typeof osReason === 'string' && GIT_CAUSE.test(osReason)) return osReason;
+  }
+  return undefined;
+}
+
 /** A git subcommand's shape (`merge-base`, `for-each-ref`), so nothing but a fixed word can ride the tag. */
 const GIT_SUBCOMMAND = /^[a-z][a-z-]{0,30}$/;
 
@@ -520,7 +535,7 @@ export function firstFrameOf(error: unknown): string {
 /**
  * Send one handled failure from `source`, path-free, with the tags every report
  * carries (`source`, `error_name`, and `errno`, `syscall`, `git_cause`,
- * `git_subcommand`, `az_server_code` and the `paste_*` facts when the error has them) plus the
+ * `git_os_reason`, `git_subcommand`, `az_server_code` and the `paste_*` facts when the error has them) plus the
  * caller's own short enums.
  * A failed child process adds `exit_code`, `exit_signal` and `timed_out`, and a
  * wrapper adds `cause_name` and `cause_errno`; a caller's own tag of the same
@@ -553,6 +568,8 @@ export function sendHandledFailure(
   if (syscall) allTags.syscall = syscall;
   const gitCause = gitCauseOf(error);
   if (gitCause) allTags.git_cause = gitCause;
+  const gitOsReason = gitOsReasonOf(error);
+  if (gitOsReason) allTags.git_os_reason = gitOsReason;
   const gitSubcommand = gitSubcommandOf(error);
   if (gitSubcommand) allTags.git_subcommand = gitSubcommand;
   const gitBinary = gitBinaryOf(error);
