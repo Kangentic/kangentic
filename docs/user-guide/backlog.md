@@ -39,7 +39,7 @@ The Priority and Updated columns size themselves to what they can show in your l
 
 ## Labels
 
-Click **Labels** in the toolbar to manage labels. Labels are free-form text tags added during item creation or editing. From the Labels popover you can rename a label across all items, delete a label, and assign colors to labels for visual distinction. Labels and their colors are shared between the backlog and the board.
+Click **Labels** in the toolbar to manage labels. Labels are free-form text tags added during item creation or editing. From the Labels popover you can rename a label across all items, delete a label, and assign colors to labels for visual distinction. Labels and their colors are shared between the backlog and the board. A label stays in the list and in the suggestions until you delete it, even when only Done cards have it. Deleting a label removes it from Done cards too.
 
 ## Priorities
 

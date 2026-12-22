@@ -2422,9 +2422,17 @@
         var sorted = visible.slice().sort(function (a, b) {
           return String(b.archived_at || '').localeCompare(String(a.archived_at || ''));
         });
+        // The labels of the Done cards left out of the preview, counted per label.
+        var olderLabelCounts = new Map();
+        sorted.slice(boundedLimit).forEach(function (task) {
+          (task.labels || []).forEach(function (label) {
+            olderLabelCounts.set(label, (olderLabelCounts.get(label) || 0) + 1);
+          });
+        });
         return {
           totalCount: visible.length,
           tasks: withAttachmentCounts(sorted.slice(0, boundedLimit)),
+          olderLabelCounts: Array.from(olderLabelCounts),
         };
       },
       onAutoMoved: function (callback) {
@@ -6907,38 +6915,25 @@
         return item;
       },
       renameLabel: async function (oldName, newName) {
+        // Backlog items, board tasks and Done cards, as main's handler does. A new
+        // array each time: the renderer may hold the old one, which IPC would have copied.
         var count = 0;
-        backlogTasks.forEach(function (item) {
-          var index = item.labels.indexOf(oldName);
-          if (index !== -1) {
-            item.labels[index] = newName;
-            item.labels = item.labels.filter(function (label, labelIndex, array) { return array.indexOf(label) === labelIndex; });
-            count++;
-          }
-        });
-        tasks.forEach(function (task) {
-          var taskLabels = task.labels || [];
-          var index = taskLabels.indexOf(oldName);
-          if (index !== -1) {
-            taskLabels[index] = newName;
-            task.labels = taskLabels.filter(function (label, labelIndex, array) { return array.indexOf(label) === labelIndex; });
-            count++;
-          }
+        backlogTasks.concat(tasks, visibleArchivedTasks()).forEach(function (item) {
+          var labels = item.labels || [];
+          if (labels.indexOf(oldName) === -1) return;
+          item.labels = Array.from(new Set(labels.map(function (label) { return label === oldName ? newName : label; })));
+          count++;
         });
         return count;
       },
       deleteLabel: async function (name) {
+        // Backlog items, board tasks and Done cards, as main's handler does.
         var count = 0;
-        backlogTasks.forEach(function (item) {
-          var before = item.labels.length;
-          item.labels = item.labels.filter(function (label) { return label !== name; });
-          if (item.labels.length !== before) count++;
-        });
-        tasks.forEach(function (task) {
-          var taskLabels = task.labels || [];
-          var before = taskLabels.length;
-          task.labels = taskLabels.filter(function (label) { return label !== name; });
-          if (task.labels.length !== before) count++;
+        backlogTasks.concat(tasks, visibleArchivedTasks()).forEach(function (item) {
+          var labels = item.labels || [];
+          if (labels.indexOf(name) === -1) return;
+          item.labels = labels.filter(function (label) { return label !== name; });
+          count++;
         });
         return count;
       },

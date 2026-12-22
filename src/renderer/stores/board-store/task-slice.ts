@@ -15,7 +15,7 @@ import { reportRendererFailure } from '../../utils/renderer-failure';
 import { isWorkflowLockMessage } from '../../utils/board-workflow';
 import { boardWorkflowNow, refusedBoardMove, showWorkflowRefusal } from '../../utils/workflow-refusal';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
-import { applyStructuralSharing } from './structural-sharing';
+import { applyStructuralSharing, keepIfSameJson } from './structural-sharing';
 import { applyTaskListPayload } from './lane-pins';
 import { fetchArchivedReconcile } from './archived-tasks-slice';
 import type { BoardStore } from './types';
@@ -241,6 +241,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
     const previousTasks = get().tasks;
     const previousArchivedTasks = get().archivedTasks;
     const previousArchivedTotalCount = get().archivedTotalCount;
+    const previousOlderLabelCounts = get().olderLabelCounts;
 
     // Optimistic: remove the card from view immediately. Decrement the archived
     // count only when this id was actually an archived row.
@@ -267,7 +268,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
       // No loadBoard() reconcile (unlike unarchiveTask): backend withTaskLock
       // already serializes per-task ops, and same-task is the only meaningful
       // race surface for a hard delete. Matches deleteArchivedTask.
-      set({ tasks: previousTasks, archivedTasks: previousArchivedTasks, archivedTotalCount: previousArchivedTotalCount });
+      set({ tasks: previousTasks, archivedTasks: previousArchivedTasks, archivedTotalCount: previousArchivedTotalCount, olderLabelCounts: previousOlderLabelCounts });
       useToastStore.getState().addToast({
         title: i18n._(msg`Couldn't delete task`),
         ...ipcFailureToastFields(err),
@@ -492,6 +493,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
         ...applyTaskListPayload(state, nextTasks),
         archivedTasks: applyStructuralSharing(state.archivedTasks, archivedReconcile.tasks),
         archivedTotalCount: archivedReconcile.totalCount,
+        olderLabelCounts: keepIfSameJson(state.olderLabelCounts, archivedReconcile.olderLabelCounts),
       }));
 
       // Detect if the moved task now has a new/different session

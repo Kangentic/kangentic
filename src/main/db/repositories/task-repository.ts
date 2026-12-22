@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
-import type { LocalArtifactSummary, Task, TaskArtifact, TaskArtifactChanges, TaskCreateInput, TaskUpdateInput, TaskMoveInput, TaskMoveProvenance, TaskWorkflowMembership, ArchivedTasksPreview, AutoCommandState, WorktreeSkipReason, PlanApproval } from '../../../shared/types';
+import type { LocalArtifactSummary, Task, TaskArtifact, TaskArtifactChanges, TaskCreateInput, TaskUpdateInput, TaskMoveInput, TaskMoveProvenance, TaskWorkflowMembership, ArchivedTasksPreview, BoardArchivedPreview, AutoCommandState, WorktreeSkipReason, PlanApproval } from '../../../shared/types';
 import { artifactKey, findNamedArtifactLinks, parseArtifactUrl } from '../../../shared/artifacts/artifact-platforms';
 import {
   applyArtifactChanges,
@@ -12,6 +12,7 @@ import {
 } from '../../../shared/artifacts/task-artifacts';
 import { worktreeFolderUnderRoot } from '../../git/worktree-folder';
 import { parseLocalArtifactSummaries } from '../../../shared/artifacts/local-artifacts';
+import { tallyLabelUsage } from '../../../shared/board/label-usage';
 import { devPortRepository } from './dev-port-repository';
 import { writeTransaction } from '../transaction';
 import { cachedStatement } from '../statement-cache';
@@ -1126,8 +1127,13 @@ export class TaskRepository {
    * board hydrate the Done column's count + inline preview without fetching the
    * whole archive (which can be many MB once hundreds of tasks accumulate). The
    * full list is fetched via `listArchived` only when the Completed dialog opens.
+   *
+   * The archived tasks left out of the preview still count towards the board's
+   * labels, so their labels come along as `olderLabelCounts`. The rows are
+   * skipped by id, not by a second OFFSET query: tasks archived in the same
+   * millisecond have no order between them, so an OFFSET could count one twice.
    */
-  listArchivedPreview(limit: number): ArchivedTasksPreview {
+  listArchivedPreview(limit: number): BoardArchivedPreview {
     const boundedLimit = Math.max(1, Math.min(100, Math.floor(limit)));
     const { count } = this.db
       .prepare('SELECT COUNT(*) AS count FROM tasks WHERE archived_at IS NOT NULL')
@@ -1136,7 +1142,23 @@ export class TaskRepository {
       WHERE t.archived_at IS NOT NULL
       ORDER BY t.archived_at DESC
       LIMIT ?`).all(boundedLimit) as TaskRow[];
-    return { totalCount: count, tasks: rows.map(rowToTask) };
+    const previewIds = new Set(rows.map((row) => row.id));
+    return { totalCount: count, tasks: rows.map(rowToTask), olderLabelCounts: this.archivedLabelCounts(previewIds) };
+  }
+
+  /** How many archived tasks carry each label, leaving out the tasks in `skippedIds`. */
+  private archivedLabelCounts(skippedIds: ReadonlySet<string>): Array<[label: string, count: number]> {
+    const rows = this.db
+      .prepare('SELECT id, labels FROM tasks WHERE archived_at IS NOT NULL')
+      .all() as Array<{ id: string; labels: string }>;
+    const labelLists: string[][] = [];
+    for (const row of rows) {
+      if (skippedIds.has(row.id)) continue;
+      // report-ok: a row whose labels are not JSON, in a column only Kangentic writes, holds
+      // no label to count.
+      try { labelLists.push(JSON.parse(row.labels)); } catch { continue; }
+    }
+    return [...tallyLabelUsage(labelLists).counts];
   }
 
   /**

@@ -27,6 +27,7 @@ import { mcpCommandReporter } from '../mcp-http/tool-reporting';
 import type { AgentSlotsReading, CommandContext, CommandHandler, CommandResponse } from './types';
 import { describePriorityScale, labelColorsOf, priorityScaleOf } from './label-and-priority';
 import { describeLabelPalette } from '../../../shared/board/label-palette';
+import { tallyLabelUsage } from '../../../shared/board/label-usage';
 
 /** Fan-out rows printed before collapsing the tail into a "+N more" line. The
  *  rows are heaviest-first, so the cap keeps the expensive ones. */
@@ -280,32 +281,6 @@ const BOARD_SUMMARY_LABEL_LIMIT = 30;
 
 /** Soft wrap width for the label list, so a wide vocabulary stays readable. */
 export const BOARD_SUMMARY_LABEL_WRAP_COLUMNS = 96;
-
-/**
- * Tally label usage across every item that can carry one: active board tasks,
- * archived (Done) tasks, and backlog items. Archived tasks are deliberately
- * included - on a mature board most of the vocabulary lives in Done, so an
- * active-only tally would report a vocabulary that barely exists.
- *
- * `occurrences` counts label USES (a task with three labels contributes to
- * three of them), while `labelledItems` counts items carrying at least one
- * label, so the two figures the summary prints reconcile for a caller that
- * adds them up.
- */
-export function tallyLabelUsage(
-  itemLabelLists: Array<readonly string[] | null | undefined>,
-): { counts: Map<string, number>; labelledItems: number } {
-  const counts = new Map<string, number>();
-  let labelledItems = 0;
-  for (const labels of itemLabelLists) {
-    if (!labels || labels.length === 0) continue;
-    labelledItems++;
-    for (const label of labels) {
-      counts.set(label, (counts.get(label) ?? 0) + 1);
-    }
-  }
-  return { counts, labelledItems };
-}
 
 /**
  * Order label entries most-used first, ties broken alphabetically. The tie

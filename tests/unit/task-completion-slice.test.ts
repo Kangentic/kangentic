@@ -151,7 +151,7 @@ function harness(): Harness {
     electronAPI: {
       tasks: {
         list: async () => structuredClone(servedTasks),
-        listArchivedPreview: async () => ({ tasks: [], totalCount: 0 }),
+        listArchivedPreview: async () => ({ tasks: [], totalCount: 0, olderLabelCounts: [] }),
         move: async (input: TaskMoveInput, projectId?: string | null) => {
           moveCalls.push({ input, projectId });
           await moveBehavior(input);

@@ -43,9 +43,9 @@ vi.mock('../../src/main/db/repositories/session-repository', () => ({
 
 import {
   handleBoardSummary,
-  tallyLabelUsage,
   formatLabelVocabulary,
 } from '../../src/main/agent/commands/analytics-commands';
+import { tallyLabelUsage } from '../../src/shared/board/label-usage';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 
 // ---------------------------------------------------------------------------

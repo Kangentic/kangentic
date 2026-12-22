@@ -287,9 +287,9 @@ describe('TaskRepository SQL contracts', () => {
     it('counts all archived tasks and limits the returned rows', () => {
       const result = repo.listArchivedPreview(15);
 
-      // Returns the { totalCount, tasks } shape (mock get() yields count 0,
-      // all() yields []).
-      expect(result).toEqual({ totalCount: 0, tasks: [] });
+      // The mock get() yields count 0 and all() yields []. The label counts run on real
+      // SQLite in task-repository-archived-label-counts.test.ts.
+      expect(result).toEqual({ totalCount: 0, tasks: [], olderLabelCounts: [] });
 
       const countStatement = tracker.statements.find((s) => /COUNT\(\*\)/i.test(s.sql));
       expect(countStatement).toBeDefined();

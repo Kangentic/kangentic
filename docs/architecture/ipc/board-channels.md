@@ -72,7 +72,7 @@ sources:
 | `task:delete` | invoke | Delete task and clean up session/worktree (`deleteTaskWithCleanup`, which a workflow delete also runs for its tasks that never started) |
 | `task:move` | invoke | Move task between swimlanes (triggers transitions) |
 | `task:list-archived` | invoke | Fetch archived tasks |
-| `task:list-archived-preview` | invoke | Fetch the newest N archived tasks plus the total archived count (cheap hydration payload; the full list loads lazily via `task:list-archived`) |
+| `task:list-archived-preview` | invoke | Fetch the newest N archived tasks, the total archived count, and the label counts of the archived tasks left out (`BoardArchivedPreview`; cheap hydration payload, the full list loads lazily via `task:list-archived`) |
 | `task:unarchive` | invoke | Restore archived task, last in the target column, or at an optional `position` inside it (the board passes the slot a card dragged out of Done opened) |
 | `task:bulk-delete` | invoke | Delete multiple archived tasks by ID array |
 | `task:bulk-delete-progress` | on | Event: progress payload during bulk task delete (completed/total/failures) |
@@ -162,8 +162,8 @@ A task's local artifacts (#1370), read from and deleted on the machine the proje
 | `backlog:bulk-delete` | invoke | Delete multiple backlog items by ID array |
 | `backlog:promote` | invoke | Promote backlog items to board tasks (move to a swimlane) |
 | `backlog:demote` | invoke | Demote a board task back to the backlog. Takes a trailing `projectId` (the task's project, which the Agent Monitor names for a task of a project the board is not on) |
-| `backlog:renameLabel` | invoke | Rename a label across all backlog items |
-| `backlog:deleteLabel` | invoke | Remove a label from all backlog items |
+| `backlog:renameLabel` | invoke | Rename a label on every backlog item and board card, Done cards included |
+| `backlog:deleteLabel` | invoke | Remove a label from every backlog item and board card, Done cards included |
 | `backlog:remapPriorities` | invoke | Remap priority values across backlog items, board tasks, each automation row's `filter` levels, and each column's first message `filter` levels |
 | `backlog:changedByAgent` | on | Event: backlog was modified by an agent via MCP tool call |
 | `backlog:labelColorsChanged` | on | Event: label color mappings changed by agent via MCP tool call |

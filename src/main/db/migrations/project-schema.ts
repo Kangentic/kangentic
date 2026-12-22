@@ -2357,6 +2357,12 @@ export function runProjectMigrations(db: Database.Database): void {
   if (!sentMessageColumns.has('agent')) {
     db.exec("ALTER TABLE session_messages_sent ADD COLUMN agent TEXT NOT NULL DEFAULT 'task'");
   }
+
+  // Migration: Done cards by archive time (#1521). Every board load reads their
+  // count, the newest few and all their labels (`listArchivedPreview`), and
+  // without an index each of the three scanned every task, descriptions
+  // included. It holds `id` and `labels` so the label read stays in the index.
+  db.exec('CREATE INDEX IF NOT EXISTS idx_tasks_archived ON tasks(archived_at, id, labels) WHERE archived_at IS NOT NULL');
 }
 
 /**

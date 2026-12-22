@@ -6,8 +6,8 @@ import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
 import { Pill, TINTED_PILL_FILL, TINTED_PILL_EDGE } from '../../Pill';
 import { Tooltip } from '../../Tooltip';
 import { useBacklogStore } from '../../../stores/backlog-store';
-import { useBoardStore } from '../../../stores/board-store';
 import { useConfigStore } from '../../../stores/config-store';
+import { useLabelUsage } from '../../../hooks/useLabelUsage';
 import type { AppConfig } from '../../../../shared/types';
 import { ColorPickerPopover } from './ColorPickerPopover';
 import { PopoverShell } from './PopoverShell';
@@ -33,8 +33,7 @@ export function LabelsPopover({ collapse, labelHidden = false }: LabelsPopoverPr
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  const items = useBacklogStore((state) => state.items);
-  const boardTasks = useBoardStore((state) => state.tasks);
+  const labelUsage = useLabelUsage();
   const renameLabel = useBacklogStore((state) => state.renameLabel);
   const deleteLabel = useBacklogStore((state) => state.deleteLabel);
   const config = useConfigStore((state) => state.config);
@@ -73,29 +72,9 @@ export function LabelsPopover({ collapse, labelHidden = false }: LabelsPopoverPr
     return () => document.removeEventListener('keydown', handleEscape, true);
   }, [open]);
 
-  const labelEntries = useMemo(() => {
-    const counts = new Map<string, number>();
-    // Count labels used on backlog tasks and board tasks
-    for (const item of items) {
-      for (const label of item.labels) {
-        counts.set(label, (counts.get(label) ?? 0) + 1);
-      }
-    }
-    for (const task of boardTasks) {
-      for (const label of (task.labels ?? [])) {
-        counts.set(label, (counts.get(label) ?? 0) + 1);
-      }
-    }
-    // Include labels from config that aren't yet assigned to any item
-    for (const name of Object.keys(labelColors)) {
-      if (!counts.has(name)) {
-        counts.set(name, 0);
-      }
-    }
-    return [...counts.entries()]
-      .sort(([labelA], [labelB]) => labelA.localeCompare(labelB))
-      .map(([name, count]) => ({ name, count, color: labelColors[name] ?? null }));
-  }, [items, boardTasks, labelColors]);
+  const labelEntries = useMemo(() => [...labelUsage.entries()]
+    .sort(([labelA], [labelB]) => labelA.localeCompare(labelB))
+    .map(([name, count]) => ({ name, count, color: labelColors[name] ?? null })), [labelUsage, labelColors]);
 
   const handleColorChange = useCallback((labelName: string, newColor: string) => {
     const updated = { ...labelColors, [labelName]: newColor };
@@ -174,55 +153,57 @@ export function LabelsPopover({ collapse, labelHidden = false }: LabelsPopoverPr
             </div>
           )}
 
-          <div className="border-t border-edge" />
-          {addingLabel ? (
-            <div className="flex items-center gap-2 px-3 py-1.5">
-              <input
-                ref={newLabelInputRef}
-                type="text"
-                value={newLabelName}
-                onChange={(event) => setNewLabelName(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && newLabelName.trim()) {
-                    const trimmed = newLabelName.trim();
-                    if (!labelEntries.some((entry) => entry.name === trimmed)) {
-                      handleColorChange(trimmed, '#6b7280');
+          {/* Pinned under the scrolling list: a long-lived board has hundreds of labels. */}
+          <div className="sticky bottom-0 bg-surface-raised border-t border-edge" data-testid="labels-popover-footer">
+            {addingLabel ? (
+              <div className="flex items-center gap-2 px-3 py-1.5">
+                <input
+                  ref={newLabelInputRef}
+                  type="text"
+                  value={newLabelName}
+                  onChange={(event) => setNewLabelName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && newLabelName.trim()) {
+                      const trimmed = newLabelName.trim();
+                      if (!labelEntries.some((entry) => entry.name === trimmed)) {
+                        handleColorChange(trimmed, '#6b7280');
+                      }
+                      setNewLabelName('');
+                      setAddingLabel(false);
+                    }
+                    if (event.key === 'Escape') {
+                      setAddingLabel(false);
+                      setNewLabelName('');
+                    }
+                  }}
+                  onBlur={() => {
+                    if (newLabelName.trim()) {
+                      const trimmed = newLabelName.trim();
+                      if (!labelEntries.some((entry) => entry.name === trimmed)) {
+                        handleColorChange(trimmed, '#6b7280');
+                      }
                     }
                     setNewLabelName('');
                     setAddingLabel(false);
-                  }
-                  if (event.key === 'Escape') {
-                    setAddingLabel(false);
-                    setNewLabelName('');
-                  }
+                  }}
+                  placeholder={t`Label name`}
+                  className="flex-1 bg-surface-control border border-edge-input rounded px-2 py-1 text-sm text-fg focus:outline-none focus:border-accent"
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setAddingLabel(true);
+                  setTimeout(() => newLabelInputRef.current?.focus(), 0);
                 }}
-                onBlur={() => {
-                  if (newLabelName.trim()) {
-                    const trimmed = newLabelName.trim();
-                    if (!labelEntries.some((entry) => entry.name === trimmed)) {
-                      handleColorChange(trimmed, '#6b7280');
-                    }
-                  }
-                  setNewLabelName('');
-                  setAddingLabel(false);
-                }}
-                placeholder={t`Label name`}
-                className="flex-1 bg-surface-control border border-edge-input rounded px-2 py-1 text-sm text-fg focus:outline-none focus:border-accent"
-              />
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setAddingLabel(true);
-                setTimeout(() => newLabelInputRef.current?.focus(), 0);
-              }}
-              className="flex items-center gap-1.5 w-full px-3 py-2 text-sm text-fg-muted hover:text-fg hover:bg-surface-hover/40 transition-colors"
-            >
-              <Plus size={14} />
-              <Trans>Add Label</Trans>
-            </button>
-          )}
+                className="flex items-center gap-1.5 w-full px-3 py-2 text-sm text-fg-muted hover:text-fg hover:bg-surface-hover/40 transition-colors"
+              >
+                <Plus size={14} />
+                <Trans>Add Label</Trans>
+              </button>
+            )}
+          </div>
         </div>
       </PopoverShell>
 

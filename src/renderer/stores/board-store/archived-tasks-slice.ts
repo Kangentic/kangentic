@@ -1,7 +1,7 @@
 import { type StateCreator } from 'zustand';
 import { i18n } from '@lingui/core';
 import { msg, plural } from '@lingui/core/runtime-macro';
-import type { Task, TaskUnarchiveInput, TaskBulkDeleteProgress } from '../../../shared/types';
+import type { BoardArchivedPreview, Task, TaskUnarchiveInput, TaskBulkDeleteProgress } from '../../../shared/types';
 import { restoredLaneOrder } from '../../../shared/board/restore-lane-order';
 import { useSessionStore } from '../session-store';
 import { withoutSessionsForTasks } from '../session-store/session-index';
@@ -12,7 +12,7 @@ import { isWorkflowLockMessage } from '../../utils/board-workflow';
 import { boardWorkflowNow, refuseRestoreIfLocked, showWorkflowRefusal } from '../../utils/workflow-refusal';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
-import { applyStructuralSharing } from './structural-sharing';
+import { applyStructuralSharing, keepIfSameJson } from './structural-sharing';
 import { applyTaskListPayload } from './lane-pins';
 import type { BoardStore } from './types';
 import { sharedModuleState } from '../hmr-store-pin';
@@ -59,13 +59,12 @@ const archivedTasksModuleState = sharedModuleState<{
  */
 export async function fetchArchivedReconcile(
   fullyLoaded: boolean,
-): Promise<{ tasks: Task[]; totalCount: number }> {
+): Promise<BoardArchivedPreview> {
   if (fullyLoaded) {
     const tasks = await window.electronAPI.tasks.listArchived();
-    return { tasks, totalCount: tasks.length };
+    return { tasks, totalCount: tasks.length, olderLabelCounts: [] };
   }
-  const preview = await window.electronAPI.tasks.listArchivedPreview(ARCHIVED_PREVIEW_LIMIT);
-  return { tasks: preview.tasks, totalCount: preview.totalCount };
+  return window.electronAPI.tasks.listArchivedPreview(ARCHIVED_PREVIEW_LIMIT);
 }
 
 /** The restore toast's body: `"Fix login" is back in Planning.` */
@@ -92,6 +91,13 @@ export interface ArchivedTasksSlice {
   archivedTasks: Task[];
   /** Authoritative total archived count, source of truth for every header/badge. */
   archivedTotalCount: number;
+  /**
+   * How many Done cards missing from `archivedTasks` carry each label. Empty
+   * once the full archive is loaded. Written in the same `set()` as every
+   * archive payload and every rollback, or a card's labels count twice or not
+   * at all. An optimistic edit touches held rows only, so it leaves this alone.
+   */
+  olderLabelCounts: BoardArchivedPreview['olderLabelCounts'];
   /** True while `archivedTasks` holds the full archive rather than the preview. */
   archivedFullyLoaded: boolean;
   /**
@@ -116,6 +122,7 @@ export interface ArchivedTasksSlice {
 export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], ArchivedTasksSlice> = (set, get) => ({
   archivedTasks: [],
   archivedTotalCount: 0,
+  olderLabelCounts: [],
   archivedFullyLoaded: false,
   archiveViewers: 0,
   bulkDeleteProgress: null,
@@ -137,6 +144,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
         set((state) => ({
           archivedTasks: applyStructuralSharing(state.archivedTasks, fullList),
           archivedTotalCount: fullList.length,
+          olderLabelCounts: keepIfSameJson(state.olderLabelCounts, []),
           archivedFullyLoaded: true,
         }));
       })
@@ -178,6 +186,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
     const previousTasks = get().tasks;
     const previousArchivedTasks = get().archivedTasks;
     const previousArchivedTotalCount = get().archivedTotalCount;
+    const previousOlderLabelCounts = get().olderLabelCounts;
     const archivedRecord = previousArchivedTasks.find((t) => t.id === input.id);
     if (!archivedRecord) return;
 
@@ -260,6 +269,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
         ...applyTaskListPayload(state, nextTasks),
         archivedTasks: applyStructuralSharing(state.archivedTasks, archivedReconcile.tasks),
         archivedTotalCount: archivedReconcile.totalCount,
+        olderLabelCounts: keepIfSameJson(state.olderLabelCounts, archivedReconcile.olderLabelCounts),
       }));
 
       useToastStore.getState().addToast({
@@ -293,6 +303,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
         tasks: previousTasks,
         archivedTasks: previousArchivedTasks,
         archivedTotalCount: previousArchivedTotalCount,
+        olderLabelCounts: previousOlderLabelCounts,
       });
       await get().loadBoard();
       // The session record was evicted optimistically BEFORE the IPC, but the
@@ -326,6 +337,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
     // Snapshot for rollback
     const prevArchived = get().archivedTasks;
     const prevArchivedTotalCount = get().archivedTotalCount;
+    const previousOlderLabelCounts = get().olderLabelCounts;
     // Optimistic: remove from archivedTasks (decrement only when we actually
     // held the row, so a preview miss doesn't skew the count).
     set((s) => {
@@ -344,7 +356,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
       // the revert below would otherwise hide; a rejection main saw is dropped there.
       reportRendererFailure('board', 'archived_delete', err);
       // Revert optimistic removal so stale tasks don't reappear on next load
-      set({ archivedTasks: prevArchived, archivedTotalCount: prevArchivedTotalCount });
+      set({ archivedTasks: prevArchived, archivedTotalCount: prevArchivedTotalCount, olderLabelCounts: previousOlderLabelCounts });
       useToastStore.getState().addToast({
         title: i18n._(msg`Couldn't delete task`),
         ...ipcFailureToastFields(err),
@@ -356,6 +368,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
   bulkDeleteArchivedTasks: async (ids) => {
     const prevArchived = get().archivedTasks;
     const prevArchivedTotalCount = get().archivedTotalCount;
+    const previousOlderLabelCounts = get().olderLabelCounts;
     const idSet = new Set(ids);
     // Optimistic removal. Decrement by the number of rows we actually held, so
     // ids not present in a preview don't skew the count.
@@ -405,7 +418,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
       reportRendererFailure('board', 'archived_bulk_delete', error);
       // Hard failure (IPC threw - e.g. no project open). Revert optimistic
       // removal since we can't trust any partial state.
-      set({ archivedTasks: prevArchived, archivedTotalCount: prevArchivedTotalCount });
+      set({ archivedTasks: prevArchived, archivedTotalCount: prevArchivedTotalCount, olderLabelCounts: previousOlderLabelCounts });
       useToastStore.getState().addToast({
         title: i18n._(msg`Couldn't delete tasks`),
         ...ipcFailureToastFields(error),
@@ -426,6 +439,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
     }
     const prevArchived = get().archivedTasks;
     const prevArchivedTotalCount = get().archivedTotalCount;
+    const previousOlderLabelCounts = get().olderLabelCounts;
     const idSet = new Set(ids);
     // Optimistic removal from archived. Decrement by rows actually held.
     set((state) => {
@@ -461,7 +475,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
       // Reports a throw from the list apply or the toast after the restore
       // landed; a rejection main saw is dropped there.
       reportRendererFailure('board', 'bulk_unarchive', error);
-      set({ archivedTasks: prevArchived, archivedTotalCount: prevArchivedTotalCount });
+      set({ archivedTasks: prevArchived, archivedTotalCount: prevArchivedTotalCount, olderLabelCounts: previousOlderLabelCounts });
       await get().loadBoard();
       // Same rollback gap as the singular path: the eviction ran before the IPC
       // that never landed, and loadBoard() does not refetch sessions.
