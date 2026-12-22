@@ -18,11 +18,14 @@ import type { SessionRecordStatus, SuspendedBy } from '../../shared/types';
  */
 export const HELD_PAUSE_SOURCES: readonly SuspendedBy[] = ['user', 'auto', 'low_memory'];
 
+/** Whether what suspended a session holds it paused. For a registry row's `suspendedBy`, which a move leaves null. */
+export function isHeldPauseSource(suspendedBy: SuspendedBy | null | undefined): boolean {
+  return suspendedBy != null && HELD_PAUSE_SOURCES.includes(suspendedBy);
+}
+
 /** Whether a session record is a pause that waits for the user to resume it. */
 export function isHeldPause(
   record: { status: SessionRecordStatus; suspended_by: SuspendedBy | null } | null | undefined,
 ): boolean {
-  return record?.status === 'suspended'
-    && record.suspended_by !== null
-    && HELD_PAUSE_SOURCES.includes(record.suspended_by);
+  return record?.status === 'suspended' && isHeldPauseSource(record.suspended_by);
 }

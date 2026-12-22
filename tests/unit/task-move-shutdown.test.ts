@@ -221,6 +221,7 @@ vi.mock('../../src/main/ipc/helpers/index', () => ({
 // ---------------------------------------------------------------------------
 
 import { handleTaskMove, registerTaskMoveHandlers } from '../../src/main/ipc/handlers/task-move';
+import { markRecordSuspended } from '../../src/main/transition-engine/session-lifecycle';
 import { IPC } from '../../src/shared/ipc-channels';
 
 // ---------------------------------------------------------------------------
@@ -847,12 +848,16 @@ describe('handleTaskMove settles a queued session record when it parks the task'
         expect(queuedRecordState.record?.agent_session_id).toBeNull();
       });
 
-      it('leaves a kept resume suspended with its conversation id', async () => {
+      // A workflow Resume brings an agent back in this column only when a pause stopped
+      // it (#1345), so the move must not write 'system' over the pause.
+      it('leaves a kept resume suspended by the pause, with its conversation id', async () => {
         seedKeptRecord({ agent_never_ran_at: null });
 
         await moveSessionlessTaskIntoParkingLane();
 
         expect(queuedRecordState.record?.status).toBe('suspended');
+        expect(queuedRecordState.record?.suspended_by).toBe('user');
+        expect(markRecordSuspended).not.toHaveBeenCalled();
         expect(queuedRecordState.record?.agent_session_id).toBe('minted-id');
       });
 

@@ -256,7 +256,7 @@ describe('workflow operations', () => {
       return { workflowId: created.id, taskIdOf: (title) => tasks.find((task) => task.title === title)!.id };
     }
 
-    /** The session registry as Resume reads it: paused rows, and the tasks with a live agent. */
+    /** The session registry as Resume reads it: rows a Pause suspended, and the tasks with a live agent. */
     function withSessions(pausedTaskIds: string[], liveTaskIds: Set<string>): IpcContext {
       return {
         ...context,
@@ -265,7 +265,7 @@ describe('workflow operations', () => {
           getBoardProfiles: () => [{ id: 'quiet', name: 'Quiet', columns: { [laneNamed('Testing').id]: { autoSpawn: false } } }],
         },
         sessionManager: {
-          listSessions: () => pausedTaskIds.map((taskId) => ({ taskId, status: 'suspended', transient: false })),
+          listSessions: () => pausedTaskIds.map((taskId) => ({ id: `paused-${taskId}`, taskId, status: 'suspended', transient: false, suspendedBy: 'user' })),
           findLiveSessionByTaskId: (taskId: string) => (liveTaskIds.has(taskId) ? { id: `live-${taskId}` } : undefined),
           currentWorkSerial: () => 7,
           getActivityCache: () => Object.fromEntries([...liveTaskIds].map((taskId) => [`live-${taskId}`, 'idle'])),
@@ -487,7 +487,7 @@ describe('workflow operations', () => {
     });
 
     /** The registry as the shown-pause read sees it: each task's paused row, with who paused it. */
-    function withPausedRows(rows: Array<{ taskId: string; suspendedBy: 'user' | 'auto' | 'system' }>): IpcContext {
+    function withPausedRows(rows: Array<{ taskId: string; suspendedBy: 'user' | 'auto' | 'system' | null }>): IpcContext {
       const base = withSessions(rows.map((row) => row.taskId), new Set());
       return {
         ...base,
@@ -527,6 +527,67 @@ describe('workflow operations', () => {
       const appPaused = withPausedRows([{ taskId: taskIdOf('paused'), suspendedBy: 'system' }, { taskId: taskIdOf('working'), suspendedBy: 'system' }]);
       await expect(service.resumeWorkflow(appPaused, 'home', workflowId, 'a test')).rejects.toThrow(/not paused/);
       expect(resumeTaskSession).not.toHaveBeenCalled();
+    });
+
+    // #1345: a move into a column that starts no agent leaves a suspended session
+    // behind, as a Pause does. Resume may bring back only what a pause stopped, or
+    // a card waiting at a human gate gets an agent that works it past the gate.
+    describe('a suspended session in a column that starts no agent', () => {
+      type Suspender = 'user' | 'auto' | 'system';
+
+      /** The task's newest session record: suspended by `suspendedBy`, or ended when that is null. */
+      function recordSession(taskId: string, suspendedBy: Suspender | null): void {
+        const suspended = suspendedBy !== null;
+        new SessionRepository(homeDb()).insert({
+          id: `record-${taskId}`,
+          task_id: taskId,
+          session_type: 'claude_agent',
+          isolated_swimlane_id: null,
+          agent_session_id: suspended ? 'agent-1' : null,
+          command: 'claude',
+          cwd: '/projects/home',
+          permission_mode: null,
+          prompt: null,
+          status: suspended ? 'suspended' : 'exited',
+          exit_code: null,
+          started_at: '2026-12-01T10:00:00.000Z',
+          suspended_at: suspended ? '2026-12-01T11:00:00.000Z' : null,
+          exited_at: suspended ? null : '2026-12-01T11:00:00.000Z',
+          suspended_by: suspendedBy,
+          account_id: null,
+        });
+      }
+
+      /** `record` and `row` are who suspended each; an absent one means that source holds no suspended session. */
+      const cases: Array<{ name: string; column: 'gate' | 'agent' | 'profile gate'; record?: Suspender; row?: Suspender | null; resumes: boolean }> = [
+        { name: 'leaves a card its move suspended, read from the record alone', column: 'gate', record: 'system', resumes: false },
+        { name: 'leaves a card its move suspended, read from the registry row alone', column: 'gate', row: null, resumes: false },
+        { name: 'lets the record decide over a stale registry row', column: 'gate', record: 'system', row: 'user', resumes: false },
+        { name: 'leaves it where only the task\'s Board Profile turns the column\'s agent off', column: 'profile gate', record: 'system', row: null, resumes: false },
+        { name: 'brings back an agent a Pause stopped, known from the record after a restart', column: 'gate', record: 'user', resumes: true },
+        { name: 'brings back an agent a Pause stopped before its session id was captured, known from the row alone', column: 'gate', row: 'user', resumes: true },
+        { name: 'brings back an agent the idle timeout paused', column: 'gate', record: 'auto', row: 'auto', resumes: true },
+        { name: 'still resumes a moved card\'s session in a column that starts an agent', column: 'agent', record: 'system', row: null, resumes: true },
+      ];
+
+      it.each(cases)('$name', async ({ column, record, row, resumes }) => {
+        const { workflowId, taskIdOf } = await startedWith(['card']);
+        const cardId = taskIdOf('card');
+        if (column === 'gate') homeDb().prepare('UPDATE swimlanes SET auto_spawn = 0 WHERE id = ?').run(laneNamed('Code Review').id);
+        if (column === 'profile gate') homeDb().prepare('UPDATE tasks SET profile_id = ? WHERE id = ?').run('quiet', cardId);
+        place(cardId, column === 'profile gate' ? 'Testing' : 'Code Review');
+        recordSession(cardId, record ?? null);
+        await service.pauseWorkflow(context, 'home', workflowId, 'a test');
+        const runtime = withPausedRows(row === undefined ? [] : [{ taskId: cardId, suspendedBy: row }]);
+        reconcileToCurrentRows();
+        vi.mocked(resumeTaskSession).mockImplementation(async (_context, taskId) => ({ id: `resumed-${taskId}` }) as never);
+
+        const result = await service.resumeWorkflow(runtime, 'home', workflowId, 'a test');
+
+        expect(result).toMatchObject({ resumed: resumes ? 1 : 0, started: 0, alreadyRunning: 0, failed: [] });
+        expect(resumeTaskSession).toHaveBeenCalledTimes(resumes ? 1 : 0);
+        expect(autoSpawnForTask).not.toHaveBeenCalled();
+      });
     });
 
     it('counts no resume another action cancelled, and reports one that failed', async () => {
