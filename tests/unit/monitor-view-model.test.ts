@@ -221,6 +221,48 @@ describe('stripMarkdown', () => {
     // description that linked its source lost the address on every card.
     expect(stripMarkdown('See <https://example.com/docs> for details')).toBe('See https://example.com/docs for details');
   });
+
+  // Every excerpt here was recorded on remove-markdown 0.8.3, before 0.8.4
+  // replaced its regex passes with scanners, so an upgrade that changes what a
+  // card reads fails. Some are lossy on purpose: they pin what cards show today.
+  it.each([
+    ['a comparison', 'if a < b then c > d', 'if a < b then c > d'],
+    ['a generic type', 'Use Array<string> here', 'Use Array here'],
+    ['angle brackets that read as a tag', 'a <b and c> d', 'a  d'],
+    ['a snake_case name', 'snake_case_name', 'snake_case_name'],
+    ['a dunder name alone', '__init__', 'init'],
+    ['a dunder name in a sentence', 'call __init__ now', 'call init now'],
+    ['spaced asterisks', '2 * 3 * 4', '2 * 3 * 4'],
+    ['tight asterisks', '2*3*4', '234'],
+    ['nested emphasis', '**bold *and* more**', 'bold *and* more'],
+    ['emphasis inside inline code', 'use `**x**` now', 'use x now'],
+    ['a fenced block', '```js\nconst a = 1;\n```', 'const a = 1;'],
+    ['a link with parentheses in its address', '[docs](https://x.com/a_(b)) end', 'docs) end'],
+    ['an image', 'a ![logo](a.png) b', 'a  b'],
+    ['a pipe table', '| a | b |\n| --- | --- |\n| 1 | 2 |', '| a | b |\n| --- | --- |\n| 1 | 2 |'],
+    ['a task list', '- [ ] a\n- [x] b', '[ ] a\n[x] b'],
+    ['headings', '# Title\n## Sub', 'Title\nSub'],
+    ['an issue number', 'Fix #123 now', 'Fix #123 now'],
+    ['a Windows path', 'C:\\Users\\dev\\my_file.ts', 'C:\\Users\\dev\\my_file.ts'],
+    [
+      'CRLF text, as an imported GitHub issue carries',
+      '# Title\r\n\r\n- item with **bold** and __init__\r\n',
+      'Title\r\n\r\nitem with bold and init\r\n',
+    ],
+  ])('strips %s', (_name, description, excerpt) => {
+    expect(stripMarkdown(description)).toBe(excerpt);
+  });
+
+  // GHSA-7pq8-8jp8-79jm: an imported issue is text other people wrote, and every
+  // card render strips it. On 0.8.3 each input held the thread for about 10 s.
+  it.each([
+    ['a heading marker before a long run of spaces', `#${' '.repeat(5_000)}x`],
+    ['a long run of blank lines', `${'\n'.repeat(80_000)}x`],
+  ])('strips %s in bounded time', (_name, description) => {
+    const startedAt = performance.now();
+    stripMarkdown(description);
+    expect(performance.now() - startedAt).toBeLessThan(3_000);
+  });
 });
 
 describe('filterRows', () => {
