@@ -21,7 +21,7 @@ import { isTaskPoppedOut } from '../../pop-out/task-popped-out';
 import { getLastFocusedTerminalSessionId } from '../../utils/dictation-target';
 import { claimArrivalFocus, focusIsInTypingSurface } from '../../utils/terminal-arrival-focus';
 import { msSinceTerminalKeydown } from '../../utils/terminal-typing';
-import { selectArtifactAgentSession } from './view/ArtifactAgentDrawer';
+import { selectArtifactAgentSession } from './artifact-agent-state';
 
 /** The view covers what the owner is typing in, so it waits for this long without a key. */
 const TYPING_PAUSE_MS = 3000;

@@ -356,7 +356,6 @@ msgid "Hotkey"
 msgstr "ホットキー"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
 msgstr "アイドル"
@@ -413,7 +412,6 @@ msgid "Message about {artifactName}"
 msgstr "{artifactName} に関するメッセージ"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
 msgstr "対応が必要"
@@ -821,7 +819,6 @@ msgid "Without leaving the canvas."
 msgstr "キャンバスから離れる必要はありません。"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "実行中"

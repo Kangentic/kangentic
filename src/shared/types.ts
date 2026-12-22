@@ -2373,7 +2373,9 @@ export interface Session {
   hasUserInput?: boolean;
   /**
    * A Design agent's start met a screen it waits on a person for, such as a sign-in or a folder
-   * trust prompt, so the Artifacts view shows its bar before any message reached it.
+   * trust prompt, so the Artifacts view shows its bar before any message reached it, and the
+   * Artifacts button says it waits. Cleared by the next send that finds its input box, or by the
+   * first prompt the agent reports taking.
    */
   startStalled?: boolean;
   /** The permission mode it spawned under. Absent for a Command Terminal. */

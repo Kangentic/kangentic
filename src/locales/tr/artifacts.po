@@ -356,7 +356,6 @@ msgid "Hotkey"
 msgstr "Kısayol tuşu"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
 msgstr "Boşta"
@@ -413,7 +412,6 @@ msgid "Message about {artifactName}"
 msgstr "{artifactName} hakkında mesaj"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
 msgstr "Sizi bekliyor"
@@ -821,7 +819,6 @@ msgid "Without leaving the canvas."
 msgstr "Tuvalden ayrılmadan."
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "Çalışıyor"

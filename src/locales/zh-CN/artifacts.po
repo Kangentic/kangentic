@@ -347,7 +347,6 @@ msgid "Hotkey"
 msgstr "快捷键"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
 msgstr "空闲"
@@ -404,7 +403,6 @@ msgid "Message about {artifactName}"
 msgstr "关于 {artifactName} 的消息"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
 msgstr "待你处理"
@@ -802,7 +800,6 @@ msgid "Without leaving the canvas."
 msgstr "无需离开画布。"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "工作中"

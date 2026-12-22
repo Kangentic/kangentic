@@ -38,7 +38,7 @@ vi.mock('../../src/renderer/stores/config-store', () => ({
 }));
 vi.mock('../../src/renderer/utils/dictation-target', () => ({ getLastFocusedTerminalSessionId: () => null }));
 vi.mock('../../src/renderer/utils/terminal-typing', () => ({ msSinceTerminalKeydown: () => Number.POSITIVE_INFINITY }));
-vi.mock('../../src/renderer/components/artifacts/view/ArtifactAgentDrawer', () => ({ selectArtifactAgentSession: () => null }));
+vi.mock('../../src/renderer/components/artifacts/artifact-agent-state', () => ({ selectArtifactAgentSession: () => null }));
 
 let typingInTask: string | null = null;
 vi.mock('../../src/renderer/utils/terminal-arrival-focus', () => ({

@@ -356,7 +356,6 @@ msgid "Hotkey"
 msgstr "단축키"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
 msgstr "유휴"
@@ -413,7 +412,6 @@ msgid "Message about {artifactName}"
 msgstr "{artifactName}에 대한 메시지"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
 msgstr "확인 필요"
@@ -821,7 +819,6 @@ msgid "Without leaving the canvas."
 msgstr "캔버스를 벗어나지 않아도 됩니다."
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "작업 중"

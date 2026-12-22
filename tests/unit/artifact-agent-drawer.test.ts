@@ -1,14 +1,19 @@
 /**
  * Which running agent the Artifacts view's messages go to (#1370): the task's Design agent when
- * one runs, the task's own agent only when Settings names no Design agent.
+ * one runs, the task's own agent only when Settings names no Design agent. And what the Artifacts
+ * button's badge says of it (#1509).
  */
 import { describe, expect, it } from 'vitest';
 import {
   AGENT_DRAWER_DEFAULT_HEIGHT,
   AGENT_DRAWER_MIN_HEIGHT,
   agentDrawerHeight,
-  selectArtifactAgentSession,
 } from '../../src/renderer/components/artifacts/view/ArtifactAgentDrawer';
+import {
+  designerStateOf,
+  selectArtifactAgentSession,
+  type ArtifactAgent,
+} from '../../src/renderer/components/artifacts/artifact-agent-state';
 import { selectDesignAgentSession } from '../../src/renderer/stores/session-store/design-agent-session';
 import type { Session } from '../../src/shared/types';
 
@@ -48,6 +53,44 @@ describe('selectArtifactAgentSession', () => {
     expect(selectArtifactAgentSession([session({ status: 'suspended' })], 'p1', 't1', null)).toBeNull();
     expect(selectArtifactAgentSession([session({ status: 'queued' })], 'p1', 't1', null)).toBeNull();
     expect(selectArtifactAgentSession([own], 'p2', 't1', null)).toBeNull();
+  });
+});
+
+describe('designerStateOf', () => {
+  const design = session({ id: 'design', designAgentFor: 't1', hasUserInput: true });
+  const stateOf = (overrides: Partial<ArtifactAgent>) => designerStateOf({
+    session: design, activity: 'idle', messageOnItsWay: false, waitsOnPerson: false, ...overrides,
+  });
+
+  it('says nothing with no agent, and nothing of the task\'s own agent', () => {
+    expect(stateOf({ session: null, activity: undefined })).toBeNull();
+    expect(stateOf({ session: session({ id: 'own' }), activity: 'thinking' })).toBeNull();
+    expect(stateOf({ session: session({ id: 'own' }), activity: 'permission', waitsOnPerson: true })).toBeNull();
+  });
+
+  it('works while it thinks, and waits in every other state', () => {
+    expect(stateOf({ activity: 'thinking' })).toBe('working');
+    expect(stateOf({ activity: 'idle' })).toBe('waiting');
+    expect(stateOf({ activity: 'permission', waitsOnPerson: true })).toBe('waiting');
+  });
+
+  it('waits when nobody has messaged it yet', () => {
+    expect(stateOf({ session: { ...design, hasUserInput: false } })).toBe('waiting');
+  });
+
+  it('works while a message is on its way, unless it waits on a person first', () => {
+    expect(stateOf({ messageOnItsWay: true })).toBe('working');
+    expect(stateOf({ messageOnItsWay: true, activity: 'permission', waitsOnPerson: true })).toBe('waiting');
+  });
+
+  it('waits on a start that met a sign-in, though its activity still reads as working', () => {
+    expect(stateOf({ activity: 'thinking', waitsOnPerson: true })).toBe('waiting');
+  });
+
+  it('says nothing of a queued one until a message is on its way to it', () => {
+    const queued = { ...design, status: 'queued' as const };
+    expect(stateOf({ session: queued, activity: undefined })).toBeNull();
+    expect(stateOf({ session: queued, activity: undefined, messageOnItsWay: true })).toBe('working');
   });
 });
 

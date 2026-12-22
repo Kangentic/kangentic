@@ -4105,6 +4105,16 @@ msgstr "Offen"
 msgid "Toggle artifacts"
 msgstr "Artefakte ein-/ausblenden"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer waiting"
+msgstr "Artefakte ein-/ausblenden, Designer wartet"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer working"
+msgstr "Artefakte ein-/ausblenden, Designer arbeitet"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Toggle browser"

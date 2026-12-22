@@ -1846,7 +1846,7 @@ test.describe('Artifacts view', () => {
     });
   });
 
-  test('the agent bar: its mark and name, a slide open, a drag that every task remembers, then the task agent, then no agent', async () => {
+  test('the agent bar and the button\'s Designer badge: its state with the view closed and open, a slide open, a drag that every task remembers, then the task agent, then no agent', async () => {
     test.setTimeout(60_000);
     // A running Design agent for this task: transient, its own task id, named by designAgentFor.
     const designAgentSeed = `
@@ -1867,12 +1867,10 @@ test.describe('Artifacts view', () => {
         sessions: state.sessions.map((session) => (session.id === endedId ? { ...session, status: 'exited' } : session)),
       }));
     }, sessionId);
-    await page.getByTestId('artifacts-view-toggle').click();
-    await page.getByTestId('artifacts-view-card').first().click();
-
+    const toggle = page.getByTestId('artifacts-view-toggle');
+    const badge = page.getByTestId('artifacts-designer-state');
     const handle = page.getByTestId('artifact-agent-drawer-handle');
     const body = page.getByTestId('artifact-agent-drawer-body');
-    const mark = page.getByTestId('artifact-agent-drawer-mark');
     const runsOn = page.getByTestId('artifact-agent-drawer-runs-on').locator('span');
     const setActivity = (sessionId: string, activity: string) => page.evaluate(([id, value]) => {
       const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionActivity: Record<string, string> }) => object) => void } } }).__zustandStores;
@@ -1890,10 +1888,36 @@ test.describe('Artifacts view', () => {
       }));
     }, patch);
 
-    await test.step('a Design agent nobody messaged shows no bar, unless it waits on a person', async () => {
+    await test.step('with the view closed, the button says whether the Designer works or waits, and its tip does not change', async () => {
+      // Nobody has messaged this one yet.
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await expect(toggle).toHaveAccessibleName('Toggle artifacts, Designer waiting');
+      // The tip keeps to the action and its hotkey, the same with a Designer and without one.
+      await expect(toggle).toHaveAccessibleDescription(/^Show artifacts/);
+      const tip = await toggle.getAttribute('aria-description') ?? '';
+      await setActivity('sess-design', 'thinking');
+      await expect(badge).toHaveAttribute('data-badge', 'running');
+      await expect(toggle).toHaveAccessibleName('Toggle artifacts, Designer working');
+      await expect(toggle).toHaveAccessibleDescription(tip);
+      expect(await badge.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+      await setActivity('sess-design', 'idle');
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await patchDesignSession({ status: 'exited' });
+      await expect(badge).toHaveCount(0);
+      await expect(toggle).toHaveAccessibleName('Toggle artifacts');
+      await expect(toggle).toHaveAccessibleDescription(tip);
+      await patchDesignSession({ status: 'running' });
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
+    });
+
+    await toggle.click();
+    await page.getByTestId('artifacts-view-card').first().click();
+
+    await test.step('a Design agent nobody messaged shows no bar, unless it waits on a person, and the button says it waits', async () => {
       await setDesignAgent({ agent: 'claude', model: 'haiku', effort: 'low' });
       await expect(page.getByTestId('artifact-notes-input')).toHaveAttribute('placeholder', 'Send a message to the Designer');
       await expect(handle).toHaveCount(0);
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
       // It was asked for as the canvas opened, before any message, and again once the task has its worktree.
       const warmsAskedFor = () => page.evaluate(() => (window as unknown as { __mockArtifactWarms?: string[] }).__mockArtifactWarms);
       await expect.poll(warmsAskedFor).toEqual(['task-art']);
@@ -1905,7 +1929,8 @@ test.describe('Artifacts view', () => {
       });
       await expect.poll(warmsAskedFor).toEqual(['task-art', 'task-art']);
       await setActivity('sess-design', 'permission');
-      await expect(mark).toHaveAttribute('data-mark', 'agent-question');
+      await expect(handle).toBeVisible();
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
       await setActivity('sess-design', 'idle');
       await expect(handle).toHaveCount(0);
       await patchDesignSession({ startStalled: true });
@@ -1914,12 +1939,13 @@ test.describe('Artifacts view', () => {
       await expect(handle).toHaveCount(0);
     });
 
-    await test.step('once messaged, the handle names the agent and wears the board mark for its state', async () => {
+    await test.step('once messaged, the handle names the agent, and its state stays on the button alone', async () => {
       await patchDesignSession({ hasUserInput: true });
       await setActivity('sess-design', 'thinking');
       await expect(handle).toContainText('Designer');
       await expect(handle).toHaveAttribute('aria-expanded', 'false');
-      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
+      await expect(badge).toHaveAttribute('data-badge', 'running');
+      await expect(handle.locator('[data-mark]')).toHaveCount(0);
       await expect(body).toHaveCount(0);
     });
 
@@ -1936,7 +1962,7 @@ test.describe('Artifacts view', () => {
 
     await test.step('it works from the moment the first message is sent, with no wait on the person before it starts', async () => {
       await setActivity('sess-design', 'idle');
-      await expect(mark).toHaveAttribute('data-mark', 'agent-idle');
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
       await patchDesignSession({ hasUserInput: false });
       await expect(handle).toHaveCount(0);
       await page.evaluate(() => {
@@ -1950,26 +1976,27 @@ test.describe('Artifacts view', () => {
       });
       await page.getByTestId('artifact-notes-input').fill('Bigger title');
       await page.getByTestId('artifact-notes-input').press('Enter');
-      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
-      await expect(mark).toHaveClass(/text-active/);
+      await expect(handle).toBeVisible();
+      await expect(badge).toHaveAttribute('data-badge', 'running');
       // A question of its own still shows.
       await setActivity('sess-design', 'permission');
-      await expect(mark).toHaveAttribute('data-mark', 'agent-question');
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
       await setActivity('sess-design', 'idle');
-      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
-      // Every mark it draws from here, so one frame of the envelope between the send landing and the turn starting fails.
-      await mark.evaluate((element) => {
-        const target = window as unknown as { __marksSeen: string[] };
-        target.__marksSeen = [];
-        new MutationObserver(() => target.__marksSeen.push(element.getAttribute('data-mark') ?? '')).observe(element, { attributes: true, attributeFilter: ['data-mark'] });
+      await expect(badge).toHaveAttribute('data-badge', 'running');
+      // Every state it draws from here, so one frame of amber between the send landing and the turn starting fails.
+      // The button's name is watched, since it stays when the badge is taken down and drawn again.
+      await toggle.evaluate((element) => {
+        const target = window as unknown as { __namesSeen: string[] };
+        target.__namesSeen = [];
+        new MutationObserver(() => target.__namesSeen.push(element.getAttribute('aria-label') ?? '')).observe(element, { attributes: true, attributeFilter: ['aria-label'] });
       });
       // Main marks the session messaged as the paste goes in, before the send answers.
       await patchDesignSession({ hasUserInput: true });
       await page.evaluate(() => (window as unknown as { __openSendGate: () => void }).__openSendGate());
       await expect(page.getByTestId('artifact-notes-sending')).toHaveCount(0);
       await setActivity('sess-design', 'thinking');
-      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
-      expect(await page.evaluate(() => (window as unknown as { __marksSeen: string[] }).__marksSeen)).toEqual([]);
+      await expect(badge).toHaveAttribute('data-badge', 'running');
+      expect(await page.evaluate(() => (window as unknown as { __namesSeen: string[] }).__namesSeen)).toEqual([]);
       await setActivity('sess-design', 'idle');
       // Main says the turn that read the message ended, so nothing is on its way to the agent.
       await page.evaluate(() => {
@@ -1979,7 +2006,7 @@ test.describe('Artifacts view', () => {
         };
         target.__mockEndArtifactBuild({ ...target.__sentArtifact, taskId: 'task-art', sessionId: 'sess-design' });
       });
-      await expect(mark).toHaveAttribute('data-mark', 'agent-idle');
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
       await setActivity('sess-design', 'thinking');
       await setDesignAgent(null);
     });
@@ -2041,14 +2068,10 @@ test.describe('Artifacts view', () => {
       await expect(page.getByTestId('artifact-timeline')).toHaveCount(0);
     });
 
-    await test.step('the mark follows the agent to a wait', async () => {
-      await setActivity('sess-design', 'permission');
-      await expect(mark).not.toHaveAttribute('data-mark', 'agent-working');
-      await expect(mark).toHaveClass(/text-attention/);
-    });
-
-    await test.step('when the Design agent ends, the bar is the task agent, closed', async () => {
+    await test.step('when the Design agent ends, the bar is the task agent, closed, and the button has no badge', async () => {
+      await expect(badge).toHaveAttribute('data-badge', 'running');
       await endSession('sess-design');
+      await expect(badge).toHaveCount(0);
       await expect(handle).toContainText("Task's agent");
       await expect(runsOn).toHaveText(['Claude']);
       await expect(handle).toHaveAttribute('aria-expanded', 'false');

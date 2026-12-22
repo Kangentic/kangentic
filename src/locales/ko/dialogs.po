@@ -4105,6 +4105,16 @@ msgstr "할 일"
 msgid "Toggle artifacts"
 msgstr "아티팩트 표시/숨기기"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer waiting"
+msgstr "아티팩트 표시/숨기기, 디자이너 대기 중"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer working"
+msgstr "아티팩트 표시/숨기기, 디자이너 작업 중"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Toggle browser"

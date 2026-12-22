@@ -5,6 +5,7 @@ description: "The Artifacts view from a first canvas to a published one: opening
 tags: [artifacts, canvas, design, publish]
 sources:
   - resource: src/renderer/components/artifacts/view/
+  - resource: src/renderer/components/artifacts/artifact-agent-state.ts
   - resource: src/renderer/components/artifacts/publish-toasts.ts
   - resource: src/renderer/stores/local-artifacts-store.ts
   - resource: src/main/artifacts/design-agent.ts
@@ -31,6 +32,10 @@ see whether it is working, waiting for you or idle. A project switch or a reopen
 view without the slide. The artifacts pill on a board card opens a page or a canvas straight in the view, and opens
 a link in your default browser. A To Do task opens on its form, and the same button is in the form's
 title bar.
+
+While the task's Designer runs, the button has a small play badge, with the view open or closed. Green
+means the Designer is working. Amber means it waits for you: its turn is done, it asks something, or
+nobody has sent it a message yet. No badge means none is running.
 
 The first time you open the view on a computer, a card names its six features. **Got it**, Escape or
 a click outside puts it away for good.
@@ -181,16 +186,15 @@ installed on that host. Pick **Task's agent** there to have the task's own agent
 - It only draws. A note that asks for a code change gets a drawing of the change. Claude and Droid are
   refused when they try to edit a file outside their drawing folder.
 - The task's own agent sends it work too. Ask that agent for a mockup, and it passes the request on.
-- The bar under the message field names it, with its model, effort and permissions, and shows whether
-  it is working. Click the bar to see its terminal or answer a question it asks. Drag the drawer's top
-  edge to resize it.
+- The bar under the message field names it, with its model, effort and permissions. Click the bar to
+  see its terminal or answer a question it asks. Drag the drawer's top edge to resize it.
 - It remembers its conversation across a pause and a restart. It ends when you close the task and its
   turn is done, and starts again when you come back. It forgets the conversation when the task moves
   to Done or To Do or is deleted.
 - A task in To Do or Done takes no notes for it. The send is refused and your notes stay, so move the
   task first.
 
-While it works, the task's card shows it working.
+While it works, the task's card shows it working, and the badge on the **Artifacts** button is green.
 
 ### A served build for the Design agent
 

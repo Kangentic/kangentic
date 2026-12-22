@@ -4105,6 +4105,16 @@ msgstr "Teendő"
 msgid "Toggle artifacts"
 msgstr "Artefaktumok megjelenítése/elrejtése"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer waiting"
+msgstr "Artefaktumok megjelenítése/elrejtése, a Tervező várakozik"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer working"
+msgstr "Artefaktumok megjelenítése/elrejtése, a Tervező dolgozik"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Toggle browser"

@@ -3334,6 +3334,14 @@ msgstr "To Do"
 msgid "Toggle artifacts"
 msgstr "Toggle artifacts"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+msgid "Toggle artifacts, Designer waiting"
+msgstr "Toggle artifacts, Designer waiting"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+msgid "Toggle artifacts, Designer working"
+msgstr "Toggle artifacts, Designer working"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Toggle browser"
 msgstr "Toggle browser"

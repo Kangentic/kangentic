@@ -289,6 +289,53 @@ test.describe('Task detail header pill overflow (title floor)', () => {
       .toBeLessThan(SHORTCUT_LABELS.length);
   });
 
+  test('the Artifacts pill folds last while a Designer runs, and in its usual place otherwise', async () => {
+    await openTaskDialog(page, LONG_TITLE_PREFIX);
+    const artifacts = page.locator('[data-testid="artifacts-view-toggle"]');
+    const folder = page.locator('[data-testid="branch-pill"]');
+    await maximizeTaskWindow(page, LONG_TASK_ID);
+    await expect(artifacts).toBeVisible();
+
+    // Narrow it a step at a time until Artifacts folds, so the width follows the font. Several
+    // pills fold between Artifacts and the folder, so one step past the edge is still between them.
+    let width = 0.96;
+    await expect
+      .poll(async () => {
+        if (await artifacts.isHidden()) return true;
+        width -= 0.02;
+        await resizeTaskWindow(page, LONG_TASK_ID, { x: 0.02, y: 0.15, w: width, h: 0.6 });
+        return false;
+      }, { intervals: [100], timeout: 15_000 })
+      .toBe(true);
+    await expect(folder).toBeVisible();
+
+    const setDesigner = (running: boolean) => page.evaluate(({ taskId, projectId, running }) => {
+      type SessionRow = { id: string };
+      const stores = (window as unknown as {
+        __zustandStores: { session: { setState: (update: (state: { sessions: SessionRow[] }) => object) => void } };
+      }).__zustandStores;
+      stores.session.setState((state) => {
+        const others = state.sessions.filter((session) => session.id !== 'sess-designer');
+        return {
+          sessions: running
+            ? [...others, {
+              id: 'sess-designer', taskId: 'design-agent-1', projectId, pid: 9300, status: 'running', shell: 'bash',
+              cwd: '/mock/header-overflow', startedAt: new Date().toISOString(), exitCode: null, resuming: false,
+              transient: true, designAgentFor: taskId,
+            }]
+            : others,
+        };
+      });
+    }, { taskId: LONG_TASK_ID, projectId: PROJECT_ID, running });
+
+    await setDesigner(true);
+    await expect(artifacts).toBeVisible();
+    await expect(page.locator('[data-testid="artifacts-designer-state"]')).toBeVisible();
+    await setDesigner(false);
+    await expect(artifacts).toBeHidden();
+    await expect(folder).toBeVisible();
+  });
+
   test('a labeled shortcut pill keeps Pill\'s wider default padding (HeaderActionButton\'s icon-only override is label-gated)', async () => {
     await openTaskDialog(page, SHORT_TITLE);
 

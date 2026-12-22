@@ -3473,6 +3473,16 @@ msgstr "待办"
 msgid "Toggle artifacts"
 msgstr "切换产物显示"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer waiting"
+msgstr "切换产物显示，设计师等待中"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer working"
+msgstr "切换产物显示，设计师工作中"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Toggle browser"
 msgstr "切换浏览器"

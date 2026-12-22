@@ -9,6 +9,8 @@
  * that agent never enters the alternate screen. Its hook reporting a prompt
  * puts it past every boot screen, so the paste goes on instead of waiting out
  * the hour-long turn budget and failing.
+ *
+ * The same report ends a Design agent's stalled start (`Session.startStalled`).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -20,7 +22,8 @@ vi.mock('electron', () => ({
 import { SessionManager } from '../../src/main/pty/session-manager';
 import type { ManagedSession, SessionRegistry } from '../../src/main/pty/session-registry';
 import type { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
-import { EventType } from '../../src/shared/types';
+import { EventType, PromptReason } from '../../src/shared/types';
+import type { Session } from '../../src/shared/types';
 
 const TASK_ID = 'task-input-ready';
 const PROJECT_ID = 'project-input-ready';
@@ -56,9 +59,9 @@ describe('SessionManager.awaitInputReady: a prompt the agent took ends the wait'
     (manager as unknown as { inputInAlternateScreen: Set<string> }).inputInAlternateScreen.add(id);
   }
 
-  function reportPrompt(id: string): void {
+  function reportPrompt(id: string, detail?: string): void {
     const telemetry = (manager as unknown as { telemetry: SessionTelemetry }).telemetry;
-    telemetry.ingestEvents(id, [{ ts: Date.now(), type: EventType.Prompt }]);
+    telemetry.ingestEvents(id, [{ ts: Date.now(), type: EventType.Prompt, detail }]);
   }
 
   it('holds a paste for an agent that has neither entered the alternate screen nor taken a prompt', async () => {
@@ -110,5 +113,26 @@ describe('SessionManager.awaitInputReady: a prompt the agent took ends the wait'
     markInputInAlternateScreen(SESSION_ID);
 
     await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(false);
+  });
+
+  it('ends a stalled start once the agent takes a prompt typed into its terminal, and pushes it', () => {
+    seedRunningRow(SESSION_ID);
+    manager.setStartStalled(SESSION_ID, true);
+    // Answering the sign-in marks the session used, and is not yet a request.
+    manager.markUserInput(SESSION_ID);
+    expect(manager.getSession(SESSION_ID)?.startStalled).toBe(true);
+    const pushed: Array<boolean | undefined> = [];
+    manager.on('session-changed', (_id: string, session: Session) => pushed.push(session.startStalled));
+
+    // Output standing in for a prompt: the sign-in screen itself draws.
+    reportPrompt(SESSION_ID, PromptReason.PtyActivity);
+    expect(manager.getSession(SESSION_ID)?.startStalled).toBe(true);
+
+    reportPrompt(SESSION_ID);
+
+    // Red: only the next send from the view cleared it, so the Artifacts button said
+    // the Designer waits for the whole turn it worked.
+    expect(manager.getSession(SESSION_ID)?.startStalled).toBeUndefined();
+    expect(pushed).toEqual([undefined]);
   });
 });
