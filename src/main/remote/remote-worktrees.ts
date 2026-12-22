@@ -112,6 +112,14 @@ clear_worktree() {
  * younger than a minute may be a claim that git has not filled yet, so the start fails and can be tried again.
  * A creation killed between its claim and git's leaves the folder empty. "spare" holds this task's id, so an
  * older empty one is this task's own leftover and is claimed again. An empty "folder" may be anyone's claim.
+ *
+ * Another start's "git worktree prune" can delete the record an add is still writing, before git has locked it
+ * (beside looping prunes on git 2.43, 88 of 4000 starts failed with one try and 1 of 8000 with two). The add
+ * is tried once more in the two shapes that race takes. git removed the folder, or succeeded and left a checkout
+ * that cannot be marked, which is cleared since this run made it: the folder is claimed again first. Or git
+ * failed writing "locked", before it touches the folder, so the claim still stands. That one is told by the
+ * path in git's message, which no translation changes. A refusal that leaves the folder is not tried again. A
+ * branch already cut is kept, so the second try attaches to it, and the first failure's words are reported.
  */
 const CREATE_SCRIPT = `
 ${FAIL_FUNCTION}
@@ -176,14 +184,24 @@ else
 fi
 worktree="$worktrees/$chosen"
 git worktree prune >/dev/null 2>&1
-if [ "$branch_exists" = 1 ]; then
-  out=$(git worktree add "$worktree" "$branch" 2>&1) || { rmdir "$worktree" 2>/dev/null; fail "$out"; }
-  cut=0
-else
-  out=$(git worktree add -b "$branch" "$worktree" "$start" 2>&1) || { rmdir "$worktree" 2>/dev/null; fail "$out"; }
-  cut=1
+add_and_mark() {
+  if [ "$1" = 1 ]; then added=$(git worktree add "$worktree" "$branch" 2>&1); else added=$(git worktree add -b "$branch" "$worktree" "$start" 2>&1); fi || { printf '%s\\n' "$added"; return 1; }
+  mark_worktree "$worktree" "$id" && return 0
+  clear_worktree "$worktree"
+  echo "Could not mark $worktree as this task's."
+  return 1
+}
+cut=1
+[ "$branch_exists" = 1 ] && cut=0
+if ! out=$(add_and_mark "$branch_exists"); then
+  case $out in
+    */worktrees/*/locked*) ;;
+    *) mkdir "$worktree" 2>/dev/null || { rmdir "$worktree" 2>/dev/null; fail "$out"; } ;;
+  esac
+  attach=0
+  git rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1 && attach=1
+  add_and_mark "$attach" >/dev/null 2>&1 || { rmdir "$worktree" 2>/dev/null; fail "$out"; }
 fi
-mark_worktree "$worktree" "$id" || { git worktree remove --force "$worktree" >/dev/null 2>&1; fail "Could not mark $worktree as this task's."; }
 echo KG:created
 echo "KG:folder:$chosen"
 echo "KG:branch:$branch"

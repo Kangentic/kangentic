@@ -610,6 +610,49 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
     expect(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe('one\n');
   });
 
+  // Another start's "git worktree prune" can delete the record an add is still writing. A shell function ahead
+  // of the script plays that for the first add, as git leaves things, and the second try meets the real git.
+  function backendLosingTheFirstAdd(lose: string): HostWorktrees {
+    const gitThatLosesOneAdd = `git() {
+  if [ "$1 $2" = "worktree add" ] && [ ! -e "$ADD_LOST" ]; then : > "$ADD_LOST"; ${lose}; fi
+  command git "$@"
+}`;
+    return new HostWorktrees({
+      hostRepoPath: repo,
+      shellFolder: shell,
+      runCommand: (request) => {
+        const [flag, script, ...values] = request.args;
+        return runHostCommand(
+          { ...request, args: [flag, `${gitThatLosesOneAdd}\n${script}`, ...values] },
+          { shellPath: '/bin/sh', cwd: request.cwd ?? repo, baseEnv: { ...process.env, ADD_LOST: path.join(scratch, 'add-lost') } },
+        );
+      },
+    });
+  }
+
+  it.each([
+    ['before git had locked it', `if [ "$3" = -b ]; then command git branch "$4" "$6"; fi; echo "fatal: could not open '.git/worktrees/7/locked' for writing"; return 128`],
+    ['before git had made the worktree','if [ "$3" = -b ]; then command git branch "$4" "$6"; rmdir "$5"; fi; return 128'],
+    ['after git said the worktree was made', 'command git "$@" || return; rm -rf .git/worktrees/7; return 0'],
+  ])('makes the worktree on a second try when a prune takes its record %s', async (_when, lose) => {
+    const backend = backendLosingTheFirstAdd(lose);
+
+    const created = await backend.ensureWorktree(task, gitConfig);
+    if ('skipped' in created) throw new Error(`skipped: ${created.reason}`);
+
+    expect(fs.existsSync(path.join(scratch, 'add-lost'))).toBe(true);
+    expect(created).toMatchObject({ worktreeFolder: '7', baseBranch: 'main', forkPointSha: git('rev-parse', 'main') });
+    expect(git('-C', path.join(repo, '.kangentic', 'worktrees', '7'), 'symbolic-ref', '--short', 'HEAD')).toBe(AUTO_BRANCH);
+    expect(await backend.worktreeOwnership(created.worktreePath, { ...owner, branch: null })).toBe('ours');
+  });
+
+  it('says why git refused, and leaves no folder', async () => {
+    git('worktree', 'add', '-q', '-b', 'taken', path.join(scratch, 'elsewhere'));
+
+    await expect(hostBackend().ensureWorktree({ ...task, branch_name: 'taken' }, gitConfig)).rejects.toThrow(/Could not make the worktree on the host: .*'taken' is already/);
+    expect(fs.existsSync(path.join(repo, '.kangentic', 'worktrees', '7'))).toBe(false);
+  });
+
   it('reuses the branch a task already has and a base the host has only as a branch', async () => {
     git('branch', 'release');
     const backend = hostBackend();
