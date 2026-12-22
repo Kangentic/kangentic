@@ -145,6 +145,7 @@ describe('candidateWorktreePathsFor', () => {
 
     expect(candidates).toEqual([
       path.join(WORKTREES_ROOT, '460'),
+      path.join(WORKTREES_ROOT, '460-aaaa1111'),
       path.join(WORKTREES_ROOT, 'dns-setup-aaaa1111'),
     ]);
   });
@@ -179,6 +180,7 @@ describe('candidateWorktreePathsFor', () => {
       path.join(WORKTREES_ROOT, 'stored-path'),
       path.join(WORKTREES_ROOT, 'pinned-folder'),
       path.join(WORKTREES_ROOT, '460'),
+      path.join(WORKTREES_ROOT, '460-aaaa1111'),
       path.join(WORKTREES_ROOT, 'dns-setup-aaaa1111'),
     ]);
   });

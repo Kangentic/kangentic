@@ -22,6 +22,7 @@ import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { clearFetchCache } from '../../src/main/git/fetch-throttle';
 import { WorktreeNotOursError } from '../../src/main/git/remote-worktree';
 import { WorktreeManager, prepareStaleWorktreeForCreation } from '../../src/main/git/worktree-manager';
+import { runWorktreeCreation } from '../../src/main/git/worktree-creation-registry';
 import { avoidFolderOfAnotherTask } from '../../src/main/git/worktree-task-mark';
 import { ensureTaskWorktree } from '../../src/main/ipc/helpers/task-git';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
@@ -201,14 +202,8 @@ describe('a task pinned to a folder marked for another task', () => {
 });
 
 describe('the To Do cleanup pass', () => {
-  it('leaves a numeric folder marked for another task, and removes an unmarked one', async () => {
-    const todoLane = swimlanes.list().find((lane) => lane.role === 'todo');
-    const first = tasks.create({ title: 'First', description: '', swimlane_id: todoLane?.id ?? '' });
-    const second = tasks.create({ title: 'Second', description: '', swimlane_id: todoLane?.id ?? '' });
-    const theirs = otherWorktree(first.display_id, OTHER_TASK_ID);
-    const leftover = otherWorktree(second.display_id, null);
-
-    await cleanupStaleResources(
+  function cleanUp(): Promise<unknown> {
+    return cleanupStaleResources(
       ownershipOf(projectPath),
       tasks,
       new TaskMoveRepository(database),
@@ -217,6 +212,43 @@ describe('the To Do cleanup pass', () => {
       { listSessions: () => [], kill: () => undefined, awaitExit: async () => undefined, remove: () => undefined } as never,
       new AutomationRunRepository(database),
     );
+  }
+
+  // The row names no folder until the creation is recorded, so only the guessed names can find it.
+  it('leaves a task whole while a creation holds the folder it stepped aside to', async () => {
+    const todoLane = swimlanes.list().find((lane) => lane.role === 'todo');
+    const task = tasks.create({ title: 'Stepped aside', description: '', swimlane_id: todoLane?.id ?? '' });
+    tasks.update({ id: task.id, branch_name: 'stepped-aside' });
+    const theirs = otherWorktree(task.display_id, OTHER_TASK_ID);
+    const spare = otherWorktree(`${task.display_id}-${task.id.slice(0, 8)}`, null);
+    let finishCreation: () => void = () => undefined;
+    const creation = runWorktreeCreation(spare, undefined, () => new Promise<void>((resolve) => { finishCreation = resolve; }));
+
+    try {
+      await cleanUp();
+      expect(tasks.getById(task.id)?.branch_name).toBe('stepped-aside');
+      expectUntouched(spare);
+      expectUntouched(theirs);
+    } finally {
+      finishCreation();
+      await creation;
+    }
+
+    // With the creation over, what it left is the task's own to clear.
+    await cleanUp();
+    expect(tasks.getById(task.id)?.branch_name).toBeNull();
+    expect(fs.existsSync(spare)).toBe(false);
+    expectUntouched(theirs);
+  });
+
+  it('leaves a numeric folder marked for another task, and removes an unmarked one', async () => {
+    const todoLane = swimlanes.list().find((lane) => lane.role === 'todo');
+    const first = tasks.create({ title: 'First', description: '', swimlane_id: todoLane?.id ?? '' });
+    const second = tasks.create({ title: 'Second', description: '', swimlane_id: todoLane?.id ?? '' });
+    const theirs = otherWorktree(first.display_id, OTHER_TASK_ID);
+    const leftover = otherWorktree(second.display_id, null);
+
+    await cleanUp();
 
     expectUntouched(theirs);
     expect(fs.existsSync(leftover)).toBe(false);
