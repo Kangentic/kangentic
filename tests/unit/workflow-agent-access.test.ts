@@ -84,7 +84,8 @@ const agent = await import('../../src/main/workflows/workflow-agent');
 const { agentRegistry } = await import('../../src/main/agent/agent-registry');
 
 import { openTestDatabase } from './helpers/test-database';
-import { SHIM_SHELLS, shimCommandOf, shimGiveUpOf, shimRefusalOf, writeBatchShim } from './helpers/batch-shim-fixture';
+import { SHIM_SHELLS, shimCommandOf, shimRefusalOf, writeBatchShim } from './helpers/batch-shim-fixture';
+import { batchShimGiveUpDetailOf } from '../../src/main/agent/shared/npm-shim-target';
 import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { AgentAdapter } from '../../src/main/agent/agent-adapter';
@@ -1110,9 +1111,6 @@ describe('the workflow agent\'s reads across projects', () => {
       });
     });
 
-    // The first message carries the task the workflow was made from, and the
-    // template and columns take about 4,000 characters of their own, so a task
-    // near its limit runs past a Windows command line.
     // Sentry DESKTOP-3Y on 0.74.0 (#992): the message alone passed its check in
     // characters, and the whole line failed the spawn's in bytes.
     describe.each(SHIM_SHELLS)('a message whose whole line is past the budget of a .cmd shim, under %s', (shell) => {
@@ -1160,7 +1158,7 @@ describe('the workflow agent\'s reads across projects', () => {
         ['a multi-byte message well under the character check', MULTI_BYTE_BRIEF],
       ])('types in %s, on the fullscreen renderer', async (_label, brief) => {
         useClaude('unreadable', 'fullscreen');
-        expect(shimGiveUpOf(shimPath)).toMatchObject({ ps1: 'own_variable', variable: 'conditional' });
+        expect(batchShimGiveUpDetailOf(shimPath)).toMatchObject({ ps1: 'own_variable', variable: 'conditional' });
 
         const spawned = await openOn(brief);
 
@@ -1207,6 +1205,9 @@ describe('the workflow agent\'s reads across projects', () => {
       });
     });
 
+    // The first message carries the task the workflow was made from, and the
+    // template and columns take about 4,000 characters of their own, so a task
+    // near its limit runs past a Windows command line.
     describe('a first message too long for the command line on Windows', () => {
       const LONG_BRIEF = `Upgrade every dependency.\n\n${'Check the build on each platform.\n'.repeat(1_000)}`;
       const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;

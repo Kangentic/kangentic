@@ -150,9 +150,9 @@ contract was kept in sync across three files by prose comments alone.
   asks `launchRefusal` (`typed-launch.ts`) before it has a PTY, ahead of the sibling drain, so no
   path needs a check of its own. It throws `AgentCommandTooLongError` for a command past its
   shell's limit, and `AgentBatchShimUnresolvedError` for a launch past cmd's typed budget whose
-  `.cmd` shim it cannot read past. Without that refusal the launch would type a refusal and show a
-  working agent. The three callers that can type a prompt in instead (the engine, the workflow agent,
-  the Command Terminal) ask `unreadShimStartOf` (`typed-launch-input.ts`) about the line they
+  `.cmd` shim it cannot read past (an agent's line past it only in bytes runs). Without that
+  refusal the launch would type a refusal and show a working agent. The three callers that can type
+  a prompt in instead (the engine, the workflow agent, the Command Terminal) ask `unreadShimStartOf` (`typed-launch-input.ts`) about the line they
   built. Startup recovery does not, since it types nothing: a refused start there pauses the task,
   and Resume goes through the engine. Never decide it from the prompt's own length: the shim limits
   the whole line, and the two disagreeing is how DESKTOP-3Y came back. An opening prompt that does not fit is typed in only on an adapter whose

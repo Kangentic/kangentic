@@ -873,8 +873,9 @@ The engine decides per spawn with `resumePromptRidesCommandLine`
   counts each `%` as the `"^%"` cmd.exe gets. cmd.exe cuts a whole command line at 8,191, and the
   rest of a resume command takes up to about 1,500 of them.
 
-A prompt that passes all four still comes off a line at a `.cmd` shim that cannot be read past, once
-the command is built ([A prompt too long for its command line](spawn-flow.md#a-prompt-too-long-for-its-command-line)).
+A prompt that passes all four can still come off once the command is built. That happens at a `.cmd`
+shim that cannot be read past, when the whole line is past cmd's typed budget or holds something cmd
+would act on ([A prompt too long for its command line](spawn-flow.md#a-prompt-too-long-for-its-command-line)).
 
 Otherwise the builder gets no prompt and the resume opens idle. The engine hands the whole prompt
 back in `SpawnOutcome.unsentPrompt`, the handoff pointer included, and calls

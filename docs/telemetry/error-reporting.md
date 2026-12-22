@@ -2695,7 +2695,7 @@ in one Sentry org, one triage surface.
   refuses itself then (`Cannot spawn session during shutdown`), and a quit takes a host's links down
   under starts still running. Sentry DESKTOP-4V was a Command Terminal start that an update's
   `quitAndInstall` overtook. In any shell, a launch
-  past cmd's typed budget whose `.cmd` shim cannot be read past
+  past cmd's typed budget in characters whose `.cmd` shim cannot be read past
   (`AgentBatchShimUnresolvedError`) is refused before its PTY with the same card reason as a command
   too long, but unlike one it is reported, under the cause `batch_shim_unresolved` whichever path
   started it, because the gap is the launcher's. `batch_shim` names why

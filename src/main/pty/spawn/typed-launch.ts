@@ -117,7 +117,9 @@ export function commandFitsShell(input: { command: string; shell: string; platfo
 export const TYPED_LINE_BYTE_BUDGET = 900;
 
 /**
- * The longest line, in bytes with its Enter, that a spawn types into cmd.
+ * The longest line, in bytes with its Enter, that a spawn types into cmd whole.
+ * One exception is held to the same number in characters: an agent's line at a
+ * `.cmd` shim that cannot be read past (`fitsUnreadShim`).
  *
  * cmd has a line limit of its own, reached through a real ConPTY at any point in
  * its startup: 8190 typed characters ran, and 8191 printed "The input line is too
@@ -397,7 +399,7 @@ export function cmdWouldActOn(text: string, shellName: string): boolean {
  *
  * - a command past its shell's limit (`commandFitsShell`), and
  * - a launch whose `.cmd` head cannot be read past, for a line past the typed
- *   budget or arguments cmd would act on (`TypedLaunch.refusedShimPath`,
+ *   budget in characters or arguments cmd would act on (`TypedLaunch.refusedShimPath`,
  *   `refusedFor`), which would type a named refusal and sit there until the
  *   absence sweep found it (Sentry DESKTOP-3Q, DESKTOP-3R, DESKTOP-4Z).
  *
@@ -628,8 +630,8 @@ function cmdLauncherContents(
  * Windows PowerShell 5.1 and Git Bash, through an npm shim, a `.cmd` that starts a
  * `.ps1`, and one whose `.ps1` runs an npm shim: the longest prompt that arrived
  * was 8,013 to 8,046 characters whether it was ASCII or Swedish, and 8,003
- * Japanese characters (20,003 bytes) arrived whole. So this line goes through, as
- * an ASCII line of the same length always has, under cmd as under the others
+ * characters of mostly Japanese text (20,003 bytes) arrived whole. So this line goes
+ * through, as an ASCII line of the same length always has, under cmd as under the others
  * (`cmd-launcher-round-trip.test.ts` types one at all three). A line past the
  * budget in characters does not: what is left for the shim's own text, and for a
  * second shim behind its `.ps1`, cannot be known.

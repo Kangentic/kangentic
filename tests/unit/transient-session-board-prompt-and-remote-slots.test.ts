@@ -270,6 +270,15 @@ describe('startCommandTerminal: SSH slots and saved prompt starts', () => {
         expect(context.terminalSubmit.submitContent).toHaveBeenCalledExactlyOnceWith('session-1', GAP_PROMPT, expect.anything());
       });
 
+      it('stays on the command line for an agent whose first prompt may not be typed', async () => {
+        agent.firstPromptMayBeTyped = () => false;
+        const { context } = await startThrough('unreadable');
+        expect(context.sessionManager.spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+          command: expect.stringContaining(GAP_PROMPT), openingPrompt: 'command_line',
+        }));
+        expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+      });
+
       it('rides the command line when it can', async () => {
         const { context } = await startThrough('readable');
         expect(buildCommandMock).toHaveBeenCalledTimes(1);
