@@ -433,6 +433,18 @@ describe('kangentic_browser_* caller scoping', () => {
       expect(forNoSession.map((pane) => pane.sessionId)).toEqual(['pane_aaaaaaaa']);
     });
 
+    it("never lists the page to the task's agent when it asks for other projects too", async () => {
+      // This branch reads every registered surface, so the tool's own filter is all that hides the page.
+      vi.mocked(browserPaneRegistry.list).mockReturnValue([taskPane, designerPage] as never);
+      const { client, close } = await connect({ projectId: CALLER_PROJECT, callerSessionId: 'sess-a', sessions: { getSessionTaskId: () => 'task-1' } });
+
+      const result = await client.callTool({ name: 'kangentic_browser_list_panes', arguments: { includeOtherProjects: true } });
+
+      const { panes } = result.structuredContent as { panes: { sessionId: string }[] };
+      expect(panes.map((pane) => pane.sessionId)).toEqual(['pane_aaaaaaaa']);
+      await close();
+    });
+
     it("lists the Designer its own page as the only one it can drive", async () => {
       const panes = await listedBy({ projectId: CALLER_PROJECT, callerSessionId: 'sess-design', sessions: designerSessions });
 
