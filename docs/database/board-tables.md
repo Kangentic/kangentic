@@ -224,7 +224,8 @@ cleared at Done, a To Do reset and a delete. `setDesignAgentConversation` writes
 
 `worktree_folder` is the DIRECTORY NAME of the task's worktree, written once and never rewritten
 (`TaskRepository.setWorktreeFolder` guards on `worktree_folder IS NULL`). New tasks get
-`String(display_id)`; tasks predating that scheme keep their legacy `<slug>-<taskId8>` name. On an SSH
+`String(display_id)`, or `<display_id>-<taskId8>` when another installation's worktree holds the
+number; tasks predating that scheme keep their legacy `<slug>-<taskId8>` name. On an SSH
 host it is the name the host picked, and a To Do reset there clears it (`clearWorktreeFolder`). Whenever
 `worktree_path` is non-null, `basename(worktree_path)` equals it. See
 [Worktree lifecycle](../architecture/worktrees/worktree-lifecycle.md#worktree-directory-naming) for why the name has to be

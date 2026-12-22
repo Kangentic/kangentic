@@ -93,7 +93,7 @@ Uses real temp files with mocked `os.homedir()`.
 **Setup phase outside the git queue:**
 - `createWorktree` copies no files, links no `node_modules` and runs no script; `setUpWorktree` copies, then links, then runs the script
 - Each step logs `create step=<name> done in <n>ms`, and the `[INIT-SCRIPT]` completed, failed and stopped lines carry the elapsed time
-- `prepareStaleWorktreeForCreation` clears only a stale directory, never a live worktree, and nothing with worktrees off
+- `prepareStaleWorktreeForCreation` clears only a stale directory, never a live worktree or one marked for another task, and nothing with worktrees off
 - `removeWorktree` refuses a path whose creation is in flight; `createWorktree`'s own stale-directory clear still runs while its creation holds the path
 - `ensureTaskWorktree` sets up after the lock is released and records only after the setup succeeds, except in the background mode (`git.holdPromptForInitScript` off), which records once the files are set up while the script runs on under the creation's hold; a second same-task creation waits and reuses (`task-git-remote-worktree-skip.test.ts`)
 - With a real repo and a real blocking script (`worktree-setup-outside-queue.test.ts`): another task's creation, a Done-move removal and auto-fetch all finish while the script runs; an in-queue removal refuses and an outside-queue one waits; an abort kills the script before the creation settles
@@ -145,7 +145,7 @@ Uses real temp files with mocked `os.homedir()`.
 **Stale branch recovery:**
 - `createWorktree` reuses auto-generated branch that already exists (no `-b` flag)
 - `createWorktree` does NOT inline `git worktree prune` (moved to the removal path and background prune - see [Creation Flow](worktree-creation.md#creation-flow))
-- `createWorktree` cleans up stale directory before `git worktree add`
+- `createWorktree` cleans up stale directory before `git worktree add`, and refuses one marked for another task (`worktree-marked-for-another-task.test.ts`)
 - `pruneWorktrees` calls `git worktree prune`
 - The move-failure stale cleanup (`handleTaskMove`, `task-move.ts`) removes only what the failed
   attempt left. A worktree folder the task already had and a branch its row already named both stay,
