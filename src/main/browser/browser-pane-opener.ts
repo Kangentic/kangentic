@@ -17,7 +17,13 @@ import {
 } from './browser-pane-driver';
 import type { ResolvedBrowserAutomationConfig } from './browser-automation-config';
 import { openLane, destroyLane, hasLaneForTask } from './browser-lane-manager';
-import { parseCommandTerminalBrowserOwner } from '../../shared/browser/browser-owner';
+import {
+  isDesignAgentBrowserOwner,
+  parseCommandTerminalBrowserOwner,
+  parseDesignAgentBrowserOwner,
+} from '../../shared/browser/browser-owner';
+import { closeDesignBrowser, forgetDesignBrowser, isOnServer, rememberedDesignUrl } from './design-browser';
+import { callerMayReachSurface } from './surface-reach';
 import { NO_CALLER_BROWSER_DETAIL } from './no-caller-refusal';
 import { BROWSER_PANE_OPEN_TIMEOUT_MS, type BrowserPaneOpenPurpose } from '../../shared/types';
 import { setBrowserPaneReason, clearBrowserPaneReason, getBrowserPaneReason } from './browser-pane-reason';
@@ -80,12 +86,16 @@ export interface BrowserPaneOpenerHost {
    */
   commandTerminalLive(projectId: string, slot: string): boolean;
   /**
-   * Whether the task's OWN agent is live. Its window shows a Browser pane beside
-   * that agent's terminal only, so with no agent of its own a pane cannot mount.
-   * False is how a Design agent meets a To Do, paused or finished task: it is a
-   * separate session (`designAgentFor`) and the task has none.
+   * The address of the task's served build once it serves a page
+   * (`design-serve.ts`), or null. Where a Design agent's hidden page opens when
+   * the Designer names no address and has none from an earlier turn (#1517).
    */
-  taskAgentLive(taskId: string): boolean;
+  designServedUrl(taskId: string): string | null;
+  /**
+   * True while the task's served build has started and does not listen yet. A
+   * capture opens no page then: it would be another page than the build's.
+   */
+  designServeIsStarting(taskId: string): boolean;
   /** The project's `browser` config overrides, if any. */
   browserOverrides(projectPath: string): { enabled?: boolean; defaultUrl?: string } | null;
   /**
@@ -152,6 +162,12 @@ export interface OpenPaneInput {
    */
   capability: BrowserCapability;
   config: ResolvedBrowserAutomationConfig;
+  /**
+   * A kit or Original capture is opening a Design agent's page for it, with no
+   * `url`. The capture draws from the task's served build, so that build wins
+   * over an address the last turn left on another site.
+   */
+  forCapture?: boolean;
 }
 
 export interface OpenPaneData {
@@ -173,6 +189,8 @@ export interface OpenPaneData {
    * visible browser the user is not looking at.
    */
   offscreen?: boolean;
+  /** Something the agent should know about how this surface came up. */
+  note?: string;
 }
 
 export interface ClosePaneInput {
@@ -216,8 +234,12 @@ export interface ClosePaneData {
   closedWindows: ClosedWindowSummary[];
   /** Panes it tried to close that were still registered when the wait ended. */
   skipped: (ClosedPaneSummary & { reason: string })[];
-  /** The scope that was actually applied, so a partial close reads honestly. */
-  scope: 'this-project' | 'all-projects';
+  /**
+   * The scope that was actually applied, so a partial close reads honestly.
+   * `own-surface` is a Design agent's `all`: it closes its own hidden page and
+   * nothing else (#1517).
+   */
+  scope: 'this-project' | 'all-projects' | 'own-surface';
   /** Panes in other projects deliberately left alone. Only 0 after a genuine
    *  every-project sweep (`all` + `includeOtherProjects`); a single-target
    *  close still reports what it did not touch, so it cannot read as complete. */
@@ -292,9 +314,9 @@ export function offscreenSurfaceUrl(taskId: string, projectId: string): string |
 /**
  * Bring the task's one surface up OFFSCREEN, because no visible pane can mount.
  *
- * Reached ONLY from the cold path, when the project is in the background or the
- * task has no agent of its own (its Design agent is asking, and a task window
- * shows a Browser pane only beside its own agent's terminal). It is not an
+ * Reached from the cold path when the project is in the background, and from
+ * `openDesignSurface` for a task's Design agent, whose page is always offscreen
+ * under a key of its own (#1517). It is not an
  * agent choice: `kangentic_browser_open_pane` had an `isolated` argument until
  * 2026-09-21 and it came out, because a surface the user cannot see, cannot
  * close, and cannot supervise is not something an agent should be able to ask
@@ -391,7 +413,9 @@ async function openOffscreenSurface(
   if (!input.url) {
     return failure(
       'no-url',
-      'Pass an explicit `url`. Your project is not the one currently open in Kangentic, so its saved Browser URL and project default cannot be read - but the browser itself will open fine.',
+      isDesignAgentBrowserOwner(callerTaskId)
+        ? 'Call kangentic_browser_open_pane with the `url` of the page to draw from. This task has no served build ready, you have no page from an earlier turn, and the project has no default URL.'
+        : 'Pass an explicit `url`. Your project is not the one currently open in Kangentic, so its saved Browser URL and project default cannot be read - but the browser itself will open fine.',
     );
   }
   const validated = validateNavigationUrl(input.url, config);
@@ -417,6 +441,73 @@ async function openOffscreenSurface(
       offscreen: true,
     },
   };
+}
+
+/** What a Designer is told when its page came back at the address its last turn ended on. */
+export const DESIGN_PAGE_REOPENED_NOTE =
+  'Your hidden page closed when your last turn ended, and this is a fresh load of the address it was on. Cookies and localStorage were kept. Anything else was not: redo the clicks, scrolls and viewport size that led to the view you were drawing.';
+
+/** What a capture is told while the task's served build has not started listening. */
+export const DESIGN_BUILD_STARTING_DETAIL =
+  'Kangentic is still starting this task\'s serve command, so there is no page to capture yet. Call the tool again in a moment: it opens the page in your browser once the build serves it.';
+
+/**
+ * Open a Design agent's hidden page (#1517, decision 56).
+ *
+ * A Designer draws in the background, so its browser is never a pane: this goes
+ * straight to an offscreen surface under the Designer's own owner key, beside
+ * whatever the task itself has open. It therefore reaches none of the pane
+ * path: no task row is looked up, no saved URL is read or written, no open push
+ * is sent, and no window is mounted or shown. A `for-user` purpose shows
+ * nothing either, and the answer says `offscreen: true`.
+ *
+ * With no `url` the page opens where the Designer's last turn left it, else on
+ * the task's served build, else on the project's default. A capture that opens
+ * the page (`forCapture`) takes the served build ahead of an address the last
+ * turn left on another site, since the kit is built from that build, and opens
+ * nothing while that build is still starting. The project's own
+ * Browser switch is honored when it can be read, which is while the project is
+ * the open one (the same known gap `openOffscreenSurface` states).
+ */
+async function openDesignSurface(
+  input: OpenPaneInput,
+  host: BrowserPaneOpenerHost,
+  ownerKey: string,
+  designedTaskId: string,
+): Promise<DriverResult<OpenPaneData>> {
+  const { projectId } = input;
+  const overrides = host.currentProjectId === projectId && host.currentProjectPath
+    ? host.browserOverrides(host.currentProjectPath)
+    : null;
+  if (overrides?.enabled === false) {
+    return failure(
+      'browser-pane-disabled',
+      'The Browser is turned off for this project. Ask the user to enable it in Settings -> Browser, then retry.',
+    );
+  }
+  // A named address, or a page already up or still loading: the shared path
+  // navigates, answers with the page as it is, or says to retry.
+  if (input.url || liveOffscreenSurface(ownerKey, projectId) || hasLaneForTask(ownerKey)) {
+    return openOffscreenSurface({ ...input, callerTaskId: ownerKey });
+  }
+  // A capture waits for a build that is still starting. Opening the last
+  // address or the project default here would capture another page into the kit.
+  if (input.forCapture === true && host.designServeIsStarting(designedTaskId)) {
+    return failure('served-build-starting', DESIGN_BUILD_STARTING_DETAIL);
+  }
+  const served = host.designServedUrl(designedTaskId);
+  const lastAddress = rememberedDesignUrl(designedTaskId);
+  // A capture reads the served build. It goes back to the last turn's address
+  // only when that is a screen of the same build, or no build is ready.
+  const capturesElsewhere = input.forCapture === true && served !== null && !isOnServer(lastAddress, served);
+  const remembered = capturesElsewhere ? null : lastAddress;
+  const url = remembered ?? served ?? overrides?.defaultUrl ?? undefined;
+  const result = await openOffscreenSurface({ ...input, callerTaskId: ownerKey, url });
+  if (!remembered) return result;
+  if (result.ok) return { ok: true, data: { ...result.data, note: DESIGN_PAGE_REOPENED_NOTE } };
+  // An address that no longer loads is not offered again: the next call opens the served build.
+  forgetDesignBrowser(designedTaskId);
+  return result;
 }
 
 /**
@@ -488,6 +579,10 @@ async function openPaneWithReasonStored(
   callerTaskId: string,
 ): Promise<DriverResult<OpenPaneData>> {
   const { projectId, callerSessionId, config } = input;
+
+  // A Design agent's page is never a pane, so it never enters the paths below.
+  const designedTaskId = parseDesignAgentBrowserOwner(callerTaskId);
+  if (designedTaskId !== null) return openDesignSurface(input, host, callerTaskId, designedTaskId);
 
   const selectorFor = (sessionId?: string): ResolveTargetSelector => ({
     sessionId,
@@ -642,16 +737,6 @@ async function openPaneWithReasonStored(
   const validated = validateNavigationUrl(resolvedUrl, config);
   if (!validated.ok) return { ok: false, error: validated.error };
 
-  // No agent of the task's own, so this is its Design agent asking: no window can
-  // hold a pane for it. The renderer mounts one beside the task's own terminal
-  // and drops it once that session ends, so a push here would only time out.
-  // With a surface already up, its own URL is not passed on: that would reload
-  // the page under a status-only call.
-  if (!commandTerminal && !host.taskAgentLive(callerTaskId)) {
-    const url = liveOffscreenSurface(callerTaskId, projectId) ? input.url : validated.url;
-    return openOffscreenSurface({ ...input, callerTaskId, url });
-  }
-
   // No live-pane branch here any more: both warm cases are handled above, ahead
   // of the project-not-open guard, so a retained pane in a backgrounded project
   // stays driveable. Do not reintroduce one below the guard.
@@ -742,6 +827,14 @@ export function retirePageThatClosedItself(webContentsId: number): void {
   const entry = browserPaneRegistry.getByWebContentsId(webContentsId);
   console.log(`[browser-pane] page closed itself wc=${webContentsId} task=${entry?.taskId.slice(0, 8) ?? 'none'}`);
   if (!entry) return;
+  // A Designer's hidden page has no pane to put away, no saved URL and no
+  // window: it is closed where its other ends close it. Its address goes too,
+  // for decision 49's reason: loading it again can rebuild a form the page sent.
+  const designedTaskId = parseDesignAgentBrowserOwner(entry.taskId);
+  if (designedTaskId !== null) {
+    forgetDesignBrowser(designedTaskId);
+    return;
+  }
   clearBrowserPaneReason(entry.taskId);
   browserPaneRegistry.unregisterByWebContentsId(webContentsId, 'page-closed');
   if (entry.projectId) closeBrowserAfterPageClosed(entry.projectId, entry.taskId);
@@ -775,7 +868,12 @@ export async function closePanes(input: ClosePaneInput): Promise<DriverResult<Cl
   }
 
   const scoped = browserPaneRegistry.listForProject(projectId);
-  const scope = input.includeOtherProjects ? 'all-projects' : 'this-project';
+  // A Design agent closes its own hidden page and nothing else, whatever it
+  // asks for: the task's Browser pane is the user's and the task's agent's.
+  const callerIsDesigner = callerTaskId !== undefined && isDesignAgentBrowserOwner(callerTaskId);
+  const scope: ClosePaneData['scope'] = callerIsDesigner && input.all
+    ? 'own-surface'
+    : input.includeOtherProjects ? 'all-projects' : 'this-project';
 
   // `includeOtherProjects` widens the `all` sweep and permits an EXPLICITLY
   // named foreign target - exactly what its doc comment promises. It must not
@@ -787,7 +885,7 @@ export async function closePanes(input: ClosePaneInput): Promise<DriverResult<Cl
   // A full sweep is the only case that leaves nothing behind; anything else
   // must keep reporting the panes it did not touch, or a narrow close reads as
   // a comprehensive one.
-  const sweptEveryProject = Boolean(input.all && input.includeOtherProjects);
+  const sweptEveryProject = Boolean(input.all && input.includeOtherProjects && !callerIsDesigner);
   const otherProjectPaneCount = sweptEveryProject ? 0 : scoped.otherProjectPaneCount;
 
   const host = readHost();
@@ -803,7 +901,12 @@ export async function closePanes(input: ClosePaneInput): Promise<DriverResult<Cl
 
   let targets: BrowserPaneStatus[];
   if (input.all) {
-    targets = input.includeOtherProjects ? browserPaneRegistry.list() : scoped.panes;
+    // `all` is every surface the caller may reach (`surface-reach.ts`): a
+    // Designer's hidden page is not a browser anyone else sees, so no other
+    // caller's sweep closes it under a turn in progress, and a Designer's sweep
+    // is its own page.
+    const pool = input.includeOtherProjects && !callerIsDesigner ? browserPaneRegistry.list() : scoped.panes;
+    targets = pool.filter((pane) => callerMayReachSurface(callerTaskId, pane.taskId));
   } else {
     // Reuse the drive tools' resolution so precedence and error kinds match
     // exactly. Caller identity is what makes a bare call resolve to the agent's
@@ -858,7 +961,12 @@ export async function closePanes(input: ClosePaneInput): Promise<DriverResult<Cl
   // one tool that can put an offscreen surface away.
   const laneTargets = targets.filter((pane) => pane.kind === 'lane');
   const paneTargets = targets.filter((pane) => pane.kind !== 'lane');
-  const closedLanes = laneTargets.filter((lane) => destroyLane(lane.sessionId)).map(summarize);
+  const closedLanes = laneTargets.filter((lane) => {
+    const designedTaskId = parseDesignAgentBrowserOwner(lane.taskId);
+    if (designedTaskId === null) return destroyLane(lane.sessionId);
+    // A Designer putting its own page away keeps the address, as its turn's end does.
+    return closeDesignBrowser(designedTaskId) > 0;
+  }).map(summarize);
 
   // A closed surface takes its reason with it: the next open_pane says its own.
   for (const pane of targets) clearBrowserPaneReason(pane.taskId);

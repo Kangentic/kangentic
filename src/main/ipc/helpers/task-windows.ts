@@ -1,13 +1,14 @@
 import { popOutWindowManager } from '../../pop-out/pop-out-window-manager';
 import { destroyLanesForTask } from '../../browser/browser-lane-manager';
+import { forgetDesignBrowser } from '../../browser/design-browser';
 import { forgetAgentControl } from '../../browser/passkey-guard';
 import { parsePopOutInstanceKey } from '../../../shared/pop-out/pop-out';
 import { handlerStepReporter } from './handler-step-report';
 
 /**
  * Close every OS window that belongs to a task whose work just ended: its
- * pop-outs (Browser, Changes, each single-file diff) and the offscreen lane its
- * browser may have fallen back to.
+ * pop-outs (Browser, Changes, each single-file diff), the offscreen lane its
+ * browser may have fallen back to, and its Design agent's hidden page.
  *
  * Call it on a TERMINAL transition only (Done, To Do, Backlog, delete, project
  * delete), never on a mid-board suspend: a parked task keeps its windows, as it
@@ -34,7 +35,9 @@ export function closeTaskWindows(projectId: string | null | undefined, taskId: s
   forgetAgentControl(projectId, taskId);
   try {
     const popOutCount = projectId ? popOutWindowManager.closeForTask({ projectId, taskId }) : 0;
-    const laneCount = destroyLanesForTask(taskId);
+    // The task's own lane, and its Design agent's hidden page with the address it kept (#1517): the
+    // Designer's own end may come after this, or not at all for a page a turn left behind.
+    const laneCount = destroyLanesForTask(taskId) + forgetDesignBrowser(taskId);
     if (popOutCount > 0 || laneCount > 0) {
       console.log(`[TASK_WINDOWS] Closed ${popOutCount} pop-out(s) and ${laneCount} lane(s) for task ${taskId.slice(0, 8)}`);
     }

@@ -660,8 +660,9 @@ It lives here, and only here, because how to stop a stack is a fact about the re
 
 The `serve` field names the command that serves the project's app for a task's Design agent
 (#1495). When a task's Design agent starts, Kangentic reserves a port in the dev-port ledger under a
-key of its own (`design-serve:<task id>`), so the task's own `{{port}}` never resolves to it, runs `command` in the task's worktree, waits for the port to listen, and opens the task's
-Browser pane on `url` behind the terminal, so `kangentic_artifact_kit` captures the real page.
+key of its own (`design-serve:<task id>`), so the task's own `{{port}}` never resolves to it, runs `command` in the task's worktree, and waits for the port to listen. `url` is the page
+`kangentic_artifact_kit` captures: the Design agent's hidden browser opens on it at its first
+capture, and the task's Browser pane is never touched (#1517).
 `{{port}}` in either value is that port. Any other `{{...}}` stays as written.
 
 ```json

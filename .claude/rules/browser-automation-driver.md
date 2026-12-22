@@ -87,9 +87,10 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   caller's project by default. The pane's registered `projectId` is backfilled in
   `BROWSER_PANE_REGISTER` from the session registry, since the renderer's value is ambient
   `currentProject` and a pop-out window's separate store holds it stale across a project switch.
-- **A surface's owner is a task or a Command Terminal, and every caller with a session resolves
-  only its own.** A Command Terminal's owner key is `command-terminal::<projectId>::<slot>`
-  (`src/shared/browser/browser-owner.ts`). It rides every field the pipeline already keys by task id: the
+- **A surface's owner is a task, a Command Terminal or a task's Design agent, and every caller
+  with a session resolves only its own.** A Command Terminal's owner key is
+  `command-terminal::<projectId>::<slot>` and a Design agent's is `design-agent::<taskId>`
+  (`src/shared/browser/browser-owner.ts`). A Command Terminal's rides every field the pipeline already keys by task id: the
   registry entry, the lanes, the URL sidecar, the open and close pushes, the Browser pop-out key,
   and the renderer's sets. A Command Terminal's MCP URL names its session (`transient-sessions.ts`),
   and `resolveMcpCaller` (`mcp-http/caller-task.ts`) resolves it to its slot. It never hands out the
@@ -99,6 +100,41 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   names no session at all. `pop_out` from a Command Terminal whose panel is already in its own
   window is refused with `pop-out-unavailable`, because that window cannot see a Browser window
   beside it and the page would show twice.
+- **A Design agent's browser is a hidden page of its own, and it never crosses with the task's.**
+  A Designer used to resolve to the task, so it opened, navigated and locked the pane the user was
+  looking at, and its captures were capped by that pane's size (#1517, decision 56). Its page is
+  an offscreen lane under its own key, open only while a turn uses it. Four things keep it apart,
+  and a change that drops one puts the bug back:
+  - **Reach.** `callerMayReachSurface` (`src/main/browser/surface-reach.ts`) is the one rule: a
+    Designer's page answers only its Designer, and a Designer reaches only its own page.
+    `resolveTarget` refuses across that line with `foreign-surface` for an explicit `sessionId` or
+    `taskId`, and the no-session single-pane rule ignores Designer pages. `list_panes` and the
+    server instructions hide a Designer's page from every other caller (`surfaceIsListedFor`), and
+    a Designer sees the project's panes with `driveable: false` on all but its own. `close_pane`
+    with `all` follows the same rule in both directions. A new reader of the registry that names
+    surfaces to an agent asks one of those two functions, never the key's prefix.
+  - **Opening.** `open_pane` from a Designer key goes to `openDesignSurface` before anything else
+    in `openPaneWithReasonStored`. It never reaches `taskExists`, `browserUrlStore`, the open push,
+    `markAgentControl` or the task's pane, and `for-user` shows nothing. With no `url` it opens the
+    page its last turn ended on, else the task's ready served build, else the project default. A
+    kit or Original capture that opens the page (`forCapture`) takes the served build ahead of an
+    address on another site, and opens nothing while that build is still starting
+    (`served-build-starting`). `pop_out` answers `pop-out-unavailable`.
+  - **Lifetime.** `design-browser.ts` closes the page: at the turn's end and the Designer's end
+    (`registerDesignBrowserEnds`, read from `'activity'` going idle, since an interrupted turn
+    fires no turn-ended event), when the task leaves its column, in `closeTaskWindows`, and before
+    a parked Stop script. A turn or Designer end, and the Stop script, keep the address for the
+    next turn (`closeDesignBrowser`); a column move and `closeTaskWindows` drop it
+    (`forgetDesignBrowser`). A served build that stops closes the page and drops the address only
+    when they are on that server (`closeDesignBrowserOnServer`): a serve command that fails
+    seconds into a turn must not close a page the Designer has open on another site. All three are
+    synchronous and never throw. There is no control that closes it, by the owner's decision: the
+    Artifacts badge is the sign that the Designer works.
+  - **Indicators and passkeys.** `laneTaskIds()` leaves Designer keys out of the offscreen push,
+    so the card globe and the Browser button mean the task's own browser. The page uses the
+    task's cookie jar ([[cookie-jar-sharing]]), so `markAgentControl` skips a Designer key: a mark
+    would arm the pane the user opens to sign in. The lane itself is still armed directly, at its
+    first load and at each drive.
 - **A surface handle names one tab for its lifetime, and a task-bound caller resolves only its own
   task's surfaces.** The registry (`browser-pane-registry.ts`) keys an entry by a handle bound to the
   guest webContents (`pane_<8hex>` minted by main, `lane_<8hex>` by the lane manager), never by the
@@ -115,7 +151,9 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   owner key exactly as a task's agent does. The renderer unregisters by the guest id it registered
   (`BROWSER_PANE_UNREGISTER` takes a `webContentsId`), which is what makes an out-of-order unmount
   structurally unable to clobber a newer registration.
-- **A task has exactly ONE browser surface, and no tool argument can create a second.** It is the
+- **A task has exactly ONE browser surface, and no tool argument can create a second.** Its Design
+  agent's hidden page (above) is that agent's surface, not a second one of the task's: no caller
+  chooses it, and the task's agent can neither see nor drive it. The task's surface is the
   `<webview>` pane, shown or parked, or - when no pane can mount, which is only ever a backgrounded
   project - the OFFSCREEN form of the same surface. A live offscreen surface stays one until a detail
   is open to reclaim it into: reclaiming into a parked window would reload the page for nothing. A
@@ -352,6 +390,22 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
 - **Test (Command Terminal caller):** `tests/unit/mcp-caller-command-terminal.test.ts` pins that a
   Command Terminal session resolves to its slot and never to its synthetic task id, and that its
   bare drive call never reaches a task's pane.
+- **Test (Design agent's page):** `mcp-caller-command-terminal.test.ts` and
+  `mcp-http-server-browser-scope.test.ts` pin that a Designer's calls carry its own key while its
+  caller task stays the designed one. `browser-pane-registry.test.ts` pins both refusals and the
+  no-session rule, and `mcp-browser-tools-project-scope.test.ts` and
+  `mcp-server-instructions-browser.test.ts` the listing in each direction.
+  `browser-pane-opener.test.ts` pins that a Designer's open sends no push, writes no saved URL and
+  sets no mark with the task's pane live, the order its address comes from, and `all` in both
+  directions. `design-browser.test.ts` pins what a close keeps and a forget drops, and that
+  neither throws. `design-agent.test.ts` pins the turn end (idle only, never a permission prompt)
+  and the Designer's end; `task-move-clear-archived.test.ts`, `design-serve.test.ts`,
+  `task-windows.test.ts` and `stop-script-parked.test.ts` the other ends.
+  `browser-lane-manager.test.ts` pins that the two lanes coexist and the push leaves the key out,
+  `browser-passkey-guard.test.ts` that no mark is set, `pane-original.test.ts` that a capture
+  opens the page for a Designer and never for a task's agent, and
+  `tests/ui/browser-offscreen-surface.spec.ts` that the globe and the Browser button stay dark for
+  the key.
 - **Test (detached window):** `tests/unit/browser-pane-detach.test.ts` pins that every failure
   after the window opens closes it, before waiting for the pane to come back, and names the surface
   left (red-green: returning the failure as is fails every case in its "cannot finish" block).

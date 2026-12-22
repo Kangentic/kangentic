@@ -448,7 +448,7 @@ describe('local artifact MCP handlers', () => {
       fs.writeFileSync(page, '<p>hello</p>');
       const refused = await handleArtifactOriginal({ path: page }, context);
       expect(refused.error).toContain('screenshot of the app');
-      expect((await handleArtifactOriginal({}, context)).error).toContain('Browser pane');
+      expect((await handleArtifactOriginal({}, context)).error).toContain('kangentic_browser_open_pane');
     });
 
     it('asks for a short card name in place of a long page heading, and saves nothing until it has one', async () => {
@@ -560,7 +560,7 @@ describe('local artifact MCP handlers', () => {
         fs.writeFileSync(picture, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
         expect((await handleArtifactOriginal({ artifactId, path: picture }, context)).error).toContain('takes no path');
         expect((await handleArtifactOriginal({ artifactId: 'abcdefghijkl' }, context)).error).toContain('has no artifact abcdefghijkl');
-        expect((await handleArtifactOriginal({ artifactId }, makeContext(db, projectPath, task.id))).error).toContain('Browser pane');
+        expect((await handleArtifactOriginal({ artifactId }, makeContext(db, projectPath, task.id))).error).toContain('kangentic_browser_open_pane');
         expect(fs.readdirSync(drawingFolder)).toEqual(['Checkout.html']);
         expect(new TaskRepository(db).getById(task.id)?.local_artifacts).toHaveLength(1);
       });
@@ -727,10 +727,12 @@ describe('local artifact MCP handlers', () => {
       designServe.hasServeCommand.mockReset().mockReturnValue(true);
     });
 
-    it('asks for the page in the Browser pane when nothing was captured and the project has no kit, and writes nothing', async () => {
+    it('asks for the page in the agent\'s own browser when nothing was captured and the project has no kit, and writes nothing', async () => {
       const answer = await handleArtifactKit({ picks: [] }, kitContext(undefined));
       expect(answer.success).toBe(false);
-      expect(answer.error).toContain('Browser pane');
+      // "Your browser", never "your Browser pane": a Design agent's is a hidden page of its own (#1517).
+      expect(answer.error).toContain('in your browser first (kangentic_browser_open_pane)');
+      expect(answer.error).not.toContain('Browser pane');
       expect(answer.error).not.toContain('last captured');
       expect(fs.existsSync(path.join(projectPath, '.kangentic', 'design-kit'))).toBe(false);
       expect(fs.existsSync(drawingFolderOf())).toBe(false);

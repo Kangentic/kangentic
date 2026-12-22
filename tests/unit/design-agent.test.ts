@@ -40,8 +40,11 @@ const mocks = vi.hoisted(() => ({
   stopDesignServe: vi.fn(),
   stopDesignServesOfProject: vi.fn(),
   registerDesignServe: vi.fn(),
+  closeDesignBrowser: vi.fn(),
 }));
 
+// The Designer's hidden page has its own suite (design-browser.test.ts); here only when it is closed.
+vi.mock('../../src/main/browser/design-browser', () => ({ closeDesignBrowser: mocks.closeDesignBrowser }));
 vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: { get: mocks.agentGet } }));
 vi.mock('../../src/main/agent/shared/shim-launch', () => ({ resolveShimLaunch: mocks.resolveShimLaunch }));
 vi.mock('../../src/main/agent/shared/cli-target', () => ({
@@ -948,6 +951,92 @@ describe('registerDesignAgentLifecycle session-removed', () => {
     captureDesignAgentUsageInProject(context.sessionManager, session);
 
     expect(usageWrites.at(-1)?.effort).toBeNull();
+  });
+});
+
+/**
+ * A Design agent's hidden browser page is open only while its turn runs (#1517).
+ * Left open, it holds a page nothing on screen shows or closes.
+ */
+describe("the Design agent's hidden browser page", () => {
+  /** Fire a session manager event with every argument the real one passes. */
+  function emitWith(event: string, ...eventArguments: unknown[]): void {
+    for (const listener of listeners.get(event) ?? []) (listener as (...received: unknown[]) => void)(...eventArguments);
+  }
+
+  async function startDesigner(taskId: string): Promise<{ context: Context; sessionId: string }> {
+    addTask(taskId);
+    const { designAgentSessionFor, registerDesignAgentLifecycle } = await freshModule();
+    const context = makeContext();
+    registerDesignAgentLifecycle(context);
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, taskId) ?? '';
+    mocks.closeDesignBrowser.mockClear();
+    return { context, sessionId };
+  }
+
+  it('closes when the turn ends, an interrupted one included, and not while the turn still runs', async () => {
+    const { sessionId } = await startDesigner('task-turn');
+
+    emitWith('activity', sessionId, 'thinking', { kind: 'tool', since: 1 });
+    // A permission prompt is mid-turn: the Designer is waiting to use the page again.
+    emitWith('activity', sessionId, 'permission', { kind: 'permission', since: 2 });
+    expect(mocks.closeDesignBrowser).not.toHaveBeenCalled();
+
+    emitWith('activity', sessionId, 'idle', { kind: 'interrupt', since: 3 });
+
+    expect(mocks.closeDesignBrowser.mock.calls).toEqual([['task-turn']]);
+  });
+
+  it("closes nothing when the task's own agent goes idle", async () => {
+    // The converse: the task's own surface is not the Designer's to close.
+    await startDesigner('task-own');
+    sessions.set('sess-own', { id: 'sess-own', taskId: 'task-own', projectId: PROJECT_ID, status: 'running' } as Session);
+
+    emitWith('activity', 'sess-own', 'idle', { kind: 'idle', since: 1 });
+
+    expect(mocks.closeDesignBrowser).not.toHaveBeenCalled();
+  });
+
+  it('closes when the Designer is removed, read from the removal itself since the row is gone by then', async () => {
+    const { sessionId } = await startDesigner('task-removed-page');
+    const snapshot = sessions.get(sessionId);
+    sessions.delete(sessionId);
+
+    emitWith('session-removed', sessionId, snapshot);
+
+    expect(mocks.closeDesignBrowser.mock.calls).toEqual([['task-removed-page']]);
+  });
+
+  it('closes when the Designer exits on its own', async () => {
+    const { sessionId } = await startDesigner('task-exit');
+
+    emitWith('exit', sessionId, 0, false);
+
+    expect(mocks.closeDesignBrowser.mock.calls).toEqual([['task-exit']]);
+  });
+
+  it('keeps the page when another Designer of the task is live and may be using it', async () => {
+    const { sessionId } = await startDesigner('task-replaced');
+    addStaleRow('sess-old-designer', 'task-replaced', 'running');
+
+    emitWith('exit', 'sess-old-designer', 0, true);
+    expect(mocks.closeDesignBrowser).not.toHaveBeenCalled();
+
+    // The last one out still closes it.
+    sessions.delete('sess-old-designer');
+    emitWith('exit', sessionId, 0, true);
+    expect(mocks.closeDesignBrowser.mock.calls).toEqual([['task-replaced']]);
+  });
+
+  it('never lets a failed close out of the session event that called it', async () => {
+    const { sessionId } = await startDesigner('task-throws');
+    mocks.closeDesignBrowser.mockImplementation(() => { throw new Error('boom'); });
+
+    expect(() => emitWith('activity', sessionId, 'idle', { kind: 'idle', since: 1 })).not.toThrow();
+    expect(() => emitWith('exit', sessionId, 0, false)).not.toThrow();
+
+    expect(mocks.reportHandled).toHaveBeenCalledWith(expect.any(Error), { tags: { stage: 'browser_turn_end' }, level: 'warning' });
+    expect(mocks.reportHandled).toHaveBeenCalledWith(expect.any(Error), { tags: { stage: 'browser_agent_end' }, level: 'warning' });
   });
 });
 

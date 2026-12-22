@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Embedded browser decision log
-description: "Decisions 1 to 52 behind the Browser pane, cited as decision N from source comments: task-keyed and identity cookie jars, popups, downloads and permissions, agent focus and drive rules, dictation into the pane, offscreen lanes, viewport mechanisms, the Electron/ token, the deny hook that makes it the only browser an agent drives, the Command Terminal's pane, annotations drawn into the page, why an agent opens the pane, passkeys on an agent's surface, a page that stops or closes itself, a tool that only reads leaving the pane to the user, a passkey autofill request kept silent in every surface, a signed dev electron.exe so Windows offers passkey managers."
+description: "Decisions 1 to 56 behind the Browser pane, cited as decision N from source comments: task-keyed and identity cookie jars, popups, downloads and permissions, agent focus and drive rules, dictation into the pane, offscreen lanes, viewport mechanisms, the Electron/ token, the deny hook that makes it the only browser an agent drives, the Command Terminal's pane, annotations drawn into the page, why an agent opens the pane, passkeys on an agent's surface, a page that stops or closes itself, a tool that only reads leaving the pane to the user, a passkey autofill request kept silent in every surface, a signed dev electron.exe so Windows offers passkey managers, a Design agent's hidden page of its own."
 tags: [browser, decisions, cookies, focus, lanes]
 sources:
   - resource: src/main/permission-policy.ts
@@ -30,6 +30,8 @@ sources:
   - resource: src/renderer/components/browser/annotations/annotationLayerScript.ts
   - resource: src/main/browser/annotation-drafts.ts
   - resource: src/main/browser/passkey-guard.ts
+  - resource: src/main/browser/design-browser.ts
+  - resource: src/main/browser/surface-reach.ts
   - resource: src/preload/guest-preload.ts
   - resource: src/preload/passkey-conditional-shim.ts
   - resource: scripts/sign-dev-electron.js
@@ -241,6 +243,8 @@ decision 27 gave a caller its own offscreen lane on request (`open_pane { isolat
 *Mechanically a re-create, not a move*, for the reason `pop_out` and `dock` already accept: a `webContents` cannot migrate from a `BrowserWindow` into a `<webview>` tag. The page reloads and `sessionStorage` is lost; cookies and localStorage survive (same partition); the agent's old handle answers `surface-gone` naming the replacement.
 
 *Two gaps, stated rather than left to be found.* An offscreen surface is in its bookkeeping map before it loads its first URL and in the registry only after, so for up to the load deadline it is neither driveable nor absent; an `open_pane` landing in that window answers `surface-opening` and says to retry, rather than naming a handle whose every drive would answer `no-pane-open`. And the fallback does not consult the project's `browser.enabled` override, because reading it needs the project's path and the whole reason the fallback exists is that the project is not the open one - so a project that turned the Browser pane off still gets an offscreen surface while backgrounded. The cold pane path does enforce the gate, so the pane it would reclaim into never appears. The `isolated` branch had the same hole; the difference is that it was opt-in and this is automatic.
+
+*One surface that is not the task's.* A task's Design agent has a hidden page of its own under its own owner key (decision 56). It is that agent's surface, no caller can ask for it, and the task's agent can neither list nor drive it, so the one-surface rule above still holds for every caller.
 
 *`resolveMechanism` still forks three ways, and that is not an oversight.* The POLICY collapsed to one surface per task; the SUBSTRATES did not. An offscreen window is still a window that takes `setContentSize`, a pop-out is still a window, and a docked `<webview>` still has only emulation. Collapsing the dispatch would send an offscreen surface down the emulation path with a real resize sitting right there.
 
@@ -626,3 +630,37 @@ Task #1490, 2026-12-17. kangentic.com #192: the web demo's artifacts-canvas scen
 *No pane indicator.* The owner's call: this is an agent capability, there when an agent needs it. The response and `kangentic_browser_network`'s `throttle` field say what is in force, and the description asks the agent to reset when done. The viewport chip's pattern (a push, a get on mount, a clear) is the shape one would take if it is ever wanted.
 
 *Rejected.* A local proxy, which is what the agent built: it needs a port, a rewritten URL and a page that loads from it, and it cannot hold a request from the real origin. Holding at the Response stage: to the page it reads the same, and it keeps each response body in the browser for the whole hold.
+
+## 56. A Design agent has a hidden page of its own, never the task's pane
+
+Task #1517, 2026-12-22. A task's Design agent (the Designer) resolved to the task's id for every `kangentic_browser_*` call, so it drove the task's one surface. On one task it opened the pane, navigated it, locked it 16 times and left it on a dead page, while the task's own agent never used the browser. Its captures were also capped by the pane's size, at 0.50 and 0.66 device pixels per CSS pixel. The served build (#1495) made it worse: Kangentic opened the pane on the build's address at start, for every task with a serve command, whether or not anyone asked for a browser.
+
+*The decision.* The Designer's surface has an owner key of its own, `design-agent::<taskId>` (`browser-owner.ts`), as a Command Terminal's has. It is always an offscreen lane, never a pane. The user, the task's agent and the Designer can each use a browser at once, and the Browser button and the card globe mean the task's own browser only. The key holds no project id: a task id is unique, and `closeTaskWindows` and the parked Stop script hold nothing else. `caller.taskId` stays the designed task, so dev ports, the workflow lock and the artifact tools read what they read before. Only `callerBrowserOwner` changes.
+
+*This is the exception decision 39 said not to make, with its two objections answered.* Decision 39 removed an agent-chosen offscreen surface because nothing showed it and nothing closed it. *Shown:* the Artifacts badge already says a Designer is working on the task, and the owner chose no second indicator (2026-12-22). *Closed:* the page closes itself. It is open only while a turn uses it, and no caller picks it: the key comes from which session is calling, never from an argument.
+
+*Who reaches what.* `callerMayReachSurface` (`surface-reach.ts`) is one rule: a Designer's page answers only its Designer, and a Designer reaches only its own page. `resolveTarget` refuses across it with a new kind, `foreign-surface`, whose text says to omit `sessionId` and `taskId`. The no-session single-pane rule ignores Designer pages. `list_panes` and the server instructions hide a Designer's page from every other caller, and a Designer sees the project's panes with `driveable: false` on all but its own. `close_pane` with `all` closes only the Designer's page for a Designer, and skips Designer pages for everyone else.
+
+*Opening.* A Designer's `open_pane` branches before anything else in the opener. It never reaches the task's row, the saved URL, the open push or the pane, and `purpose: 'for-user'` shows nothing and answers `offscreen: true`. With no `url` it loads the page its last turn ended on, else the task's ready served build, else the project's default URL. `kangentic_artifact_kit` and `kangentic_artifact_original` open it themselves when a Designer has none, because its page is gone at the start of every turn. That open (`forCapture`) puts the served build ahead of an address the last turn left on another site, because the guide tells the Designer a capture opens the served page, and a kit built from another site would be filed under that site. While the build is still starting that open is refused (`served-build-starting`) and the tool says to call it again. A second live run on 2026-12-22 showed why: a capture made 4 s after the serve command started opened the other site the last turn had left and filed that as the kit, while the brief had said the tool would report a build that was still starting. They never do that for a task's own agent, whose missing pane is its own to open. `design-serve.ts` no longer opens any browser. `pop_out` answers `pop-out-unavailable`.
+
+*Lifetime.* `design-browser.ts` holds the two closes, both synchronous and neither able to throw.
+
+| End | Where | Address |
+|---|---|---|
+| The turn ends, an interrupt included | `registerDesignBrowserEnds`, on `'activity'` going `idle` | Kept |
+| The Designer ends | the same function, on `'session-removed'` and `'exit'`, unless another Designer of the task is live | Kept |
+| A parked Stop script runs | `parked-stop-service.ts` | Kept |
+| The task leaves its column | `task-move.ts`; `closeTaskWindows` for Done, reset, delete and a project's removal | Dropped |
+| The served build stops or its server exits, and the page is on that server | the `closeBrowser` seam of `design-serve.ts` (`closeDesignBrowserOnServer`) | Dropped |
+
+The turn's end is read from `'activity'`, not `'transient-turn-ended'`, which never fires for a turn the owner interrupted. A permission prompt is mid-turn and closes nothing. A quit is covered by `destroyAllLanes`.
+
+A stopped server closes only a page that showed it: the same origin, or the same port under another loopback name. It closed every page at first. A live run on 2026-12-22 showed the cost: a serve command that failed 11 s after it started closed the page a Designer had open on another site, 12 s before its turn ended. A serve command that fails runs again on every message, so that project's Designer would have lost its page in every turn.
+
+*What a close loses.* In-page state, `sessionStorage` and the viewport size. Cookies and `localStorage` stay in the jar. The address is kept in memory, so the next turn's first use lands on the same page, and the open says the page was loaded fresh so the Designer redoes the clicks that led to its view. A column move drops the address, and a stopped build drops an address on its server, since the port may serve another build by then.
+
+*Sign-in.* The page uses the task's cookie jar (`browserPartitionForOwner` maps the key to the task's). Nobody can sign in on a hidden page, so the Designer's instructions tell it to stop at a sign-in page and ask the owner to sign in at that address in the task's Browser pane, then try again. `markAgentControl` skips a Designer key: a mark names the jar, and the pane the user opens to sign in would be built with the virtual authenticator armed (decision 47). The lane is still armed directly, at its first load and at each drive.
+
+*SSH projects.* No separate path. The lane loads on this computer through the port forward the serve start already sets up.
+
+*Rejected.* A jar of the Designer's own: every Designer would start signed out of the app it draws, with no screen to sign in on. An indicator or a Close control for the page: the owner's call, and a page that lives one turn has little to close. Keeping the page open between turns: it holds a renderer and a connection to the dev server for a session that may not speak again for hours, and a connection to the task's server is what holds a parked task's Stop script off. Sharing the pane and repairing the damage (restoring the URL, shortening the lock): the user still loses the pane whenever a design is drawn, and the captures stay capped by its size.

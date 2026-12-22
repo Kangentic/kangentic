@@ -60,6 +60,7 @@ import { serializeCliTarget, shellForTarget, toStoredCliTarget } from '../agent/
 import { resolveFreshAgentSessionId } from '../agent/shared/fresh-agent-session-id';
 import { appendCallerSession } from '../agent/mcp-http/caller-url';
 import { resolveBrowserAutomationConfig } from '../browser/browser-automation-config';
+import { closeDesignBrowser } from '../browser/design-browser';
 import { resolveSpawnAccount } from '../accounts/account-service';
 import { buildSessionEnv } from '../accounts/account-env';
 import { resolveSpawnCli } from '../remote/remote-launch';
@@ -415,6 +416,49 @@ export function registerDesignAgentLifecycle(context: IpcContext): void {
   context.sessionManager.on('transient-turn-ended', (payload: TransientTurnEndedPayload) => {
     const session = context.sessionManager.getSession(payload.sessionId);
     if (session?.designAgentFor) recordDesignAgentTurns(context, session);
+  });
+  registerDesignBrowserEnds(context);
+}
+
+/**
+ * A Design agent's hidden browser page is open only while its turn runs (#1517).
+ * The page is closed when the turn ends, and when the Designer itself ends by
+ * any way: a deliberate end, a natural exit, a sweep, a reap.
+ *
+ * The turn's end is read from `'activity'`, not `'transient-turn-ended'`, which
+ * never fires for a turn the owner interrupted or one that failed, and those
+ * leave a page open just the same.
+ */
+function registerDesignBrowserEnds(context: IpcContext): void {
+  context.sessionManager.on('activity', (sessionId: string, activity: string) => {
+    // activity-state-ok: only a finished turn closes the page. A permission prompt is mid-turn, and the page is still in use.
+    if (activity !== 'idle') return;
+    try {
+      const taskId = context.sessionManager.getSession(sessionId)?.designAgentFor;
+      if (taskId) closeDesignBrowser(taskId);
+    } catch (error) {
+      // report-warning: the emit that calls this guards nothing, and a page left open shows the user nothing; the Designer's end closes it.
+      designAgentReporter.report(error, { tags: { stage: 'browser_turn_end' }, level: 'warning' });
+    }
+  });
+  const designerEnded = (sessionId: string, taskId: string | null | undefined): void => {
+    if (!taskId) return;
+    try {
+      // A Designer that replaced this one (a fresh start after a setting change) may already be using the page.
+      const another = designAgentSessionsOf(context, taskId)
+        .some((session) => session.id !== sessionId && isLiveSessionStatus(session.status));
+      if (!another) closeDesignBrowser(taskId);
+    } catch (error) {
+      // report-warning: a page left open shows the user nothing, and the task's own ends (a move, Done, delete) close it.
+      designAgentReporter.report(error, { tags: { stage: 'browser_agent_end' }, level: 'warning' });
+    }
+  };
+  // The row is gone from the registry by the time a removal's exit lands, so the removal reads its own snapshot.
+  context.sessionManager.on('session-removed', (sessionId: string, session: Session | undefined) => {
+    designerEnded(sessionId, session?.designAgentFor);
+  });
+  context.sessionManager.on('exit', (sessionId: string) => {
+    designerEnded(sessionId, context.sessionManager.getSession(sessionId)?.designAgentFor);
   });
 }
 

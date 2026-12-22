@@ -330,18 +330,25 @@ failed note is reported and never fails the save.
 ## kangentic_artifact_original
 
 Save the app as it is now as a new artifact's Original, the page a design starts from. With
-`artifactId`, add the page in the Browser pane to an artifact the agent is already drawing.
+`artifactId`, add the page in the agent's browser to an artifact the agent is already drawing.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `path` | string | No | Absolute path where the agent runs, of a screenshot of the app (`.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`). Omit to save the page in the agent's Browser pane |
+| `path` | string | No | Absolute path where the agent runs, of a screenshot of the app (`.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`). Omit to save the page in the agent's browser |
 | `name` | string | No | A short title for the card, as for `kangentic_artifact_save`. Omit to use the page's title, or the screenshot's file name, when that fits in 40 characters. A longer one is refused and asks for `name`. With `artifactId` it is the board's title |
 | `artifactId` | string | No | An artifact of this task. The pane's page is written into the task's drawing folder as one more board file, and no artifact is made. Takes no `path` |
 | `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
 
-With no `path` it reads the page open in the caller's own Browser pane
+With no `path` it reads the page open in the caller's own browser
 (`src/main/artifacts/local/pane-original.ts`), through `withGuest` at the observe tier, so the page is
-not loaded again and the user keeps the pane. The saved page is a still: scripts are
+not loaded again and the user keeps the pane. For a task's agent that browser is the task's Browser
+pane. For a task's Design agent it is a hidden page of its own
+([A Design agent's hidden page](browser-panes.md#a-design-agents-hidden-page)), which is closed at
+the start of every turn, so a read that finds none opens it first (`readOwnPage`): on the screen of
+the task's served build its last turn left, else on the served build, else on a page its last turn
+left on another site. While the served build is still starting it opens nothing and says to call
+the tool again. A task's agent with no pane open is never opened
+one: it is told to call `kangentic_browser_open_pane`. The saved page is a still: scripts are
 dropped, styles are inlined, images become data URLs, and a visible embedded frame becomes a box its
 size that says its content was not copied. It is the same script a link's Original runs
 ([What opening a link saves](../artifacts.md#what-opening-a-link-saves)). Its board is as wide as
@@ -367,7 +374,7 @@ can still both write. A `path` is refused: a screenshot is a file the agent can 
 
 ## kangentic_artifact_kit
 
-Capture the page in the caller's Browser pane into the project's design kit (#1488): the app's own
+Capture the page in the caller's browser into the project's design kit (#1488): the app's own
 stylesheet and markup, as files an agent searches, so a real drawing is built from the app's styles
 and never from styles typed by hand. A task's own agent, where the task has a Design agent, reads a
 lead that sends the drawing to it instead (`TASK_AGENT_KIT_LEAD`), and a session with no task of its
@@ -380,8 +387,9 @@ tool loaded from the start.
 | `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
 | `project` | string | No | Project selector (name or UUID). Defaults to the URL-path project |
 
-It reads the pane the way `kangentic_artifact_original` does, at the observe tier
-(`kitFromPane`, `src/main/artifacts/local/pane-original.ts`), and runs the same page script with a
+It reads the page the way `kangentic_artifact_original` does, at the observe tier
+(`kitFromPane`, `src/main/artifacts/local/pane-original.ts`), opening a Design agent's hidden page
+first when it has none, and runs the same page script with a
 kit's additions (`serializeKitScript`): each selector is matched in the copy before anything is
 taken out of it, two picks of one element each get it, and a `data-*` or `aria-*` attribute that no
 stylesheet names is dropped, while one a sheet names stays (Tailwind and Radix style on `data-state`
@@ -428,7 +436,8 @@ device name (`con`, `nul`) is refused as a fragment name and gets `-page` after 
 For an SSH project the kits are on the host, and the host script accepts `.kangentic/design-kit` as a
 root.
 
-With no page open in the pane, the call copies a saved kit as it is instead of refusing
+With no page to capture (a task's agent with no pane open, or a Design agent whose page has no
+address to open), the call copies a saved kit as it is instead of refusing
 (`chooseKitToCopy`): the kit of the build Kangentic serves for the task now, else the newest kit of a
 commit that is the task's HEAD or an ancestor of it (`git merge-base` in the task's worktree), else
 the newest kit of any build and then of any origin, with a line that it is not from this task's

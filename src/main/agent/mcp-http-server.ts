@@ -247,9 +247,11 @@ export async function startMcpHttpServer(
       // needed here.
       sessions: sessionManager && {
         // A Design agent (#1370) runs under a made-up task id of its own; it acts as the task it
-        // designs for, so its browser surface, port defaults and workflow lock are that task's.
+        // designs for, so its port defaults and workflow lock are that task's. Its browser is its
+        // own hidden page (#1517), which `getDesignAgentFor` below is what tells apart.
         getSessionTaskId: (sessionId: string) =>
           sessionManager.getDesignAgentFor?.(sessionId) ?? sessionManager.getSessionTaskId(sessionId),
+        getDesignAgentFor: (sessionId: string) => sessionManager.getDesignAgentFor?.(sessionId),
         getCommandTerminalSlot: (sessionId: string) => sessionManager.getCommandTerminalSlot?.(sessionId),
         getCommandTerminalName: (projectId: string, slot: string) => sessionManager.getCommandTerminalName?.(projectId, slot),
       },
@@ -464,23 +466,24 @@ export function buildConfiguredMcpServer(
   const browserAutomationEnabled = getBrowserAutomationConfig().enabled;
   // Before the IPC context exists no agent runs, and none has a Design agent to send to.
   const designRole: DesignRole = steering?.designRole ?? 'unset';
-  const instructions = buildServerInstructions(resolver, browserAutomationEnabled, designRole);
-  const createdServer = new McpServer(
-    { name: SERVER_NAME, version: SERVER_VERSION },
-    { instructions },
-  );
   // The calling agent's task, looked up once for the request: the browser
   // tools scope their default pane to it, and the move tool's workflow lock
   // lets a task's own agent move it while its workflow runs. Its session goes
   // with it, so a move that ends that session lets its turn finish first.
   // A Command Terminal resolves to no task here, by design: its registry row's
-  // task id is synthetic. Its browser surface is keyed by its own owner key.
+  // task id is synthetic. Its browser surface is keyed by its own owner key,
+  // and so is a Design agent's, whose task stays the one it draws for.
   const caller = resolveMcpCaller(browser);
+  const callerTaskId = caller.taskId;
+  const browserOwner = callerBrowserOwner(browser.projectId, caller);
+  const instructions = buildServerInstructions(resolver, browserAutomationEnabled, designRole, browserOwner);
+  const createdServer = new McpServer(
+    { name: SERVER_NAME, version: SERVER_VERSION },
+    { instructions },
+  );
   // Every tool registered below reports a defect its callback throws, tagged
   // with who asked (tool-reporting.ts).
   const mcpServer = withToolReporting(createdServer, mcpToolCallerOf(caller));
-  const callerTaskId = caller.taskId;
-  const browserOwner = callerBrowserOwner(browser.projectId, caller);
   registerTaskTools(mcpServer, resolver, taskCounter, toolArgumentNotices, callerTaskId ?? null, browser.callerSessionId ?? null);
   registerProfileTools(mcpServer, resolver);
   registerPromptTools(mcpServer, resolver);

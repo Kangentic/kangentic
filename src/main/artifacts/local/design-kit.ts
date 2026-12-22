@@ -640,12 +640,12 @@ export function copiedKitAnswer(choice: KitChoice, drawingFolder: string, styles
   const { record, onBranch } = choice;
   const build = buildText(record.build);
   const lines = [
-    `No page is open in your Browser pane, so nothing was captured. Copied the project's saved kit as it is into ${drawingFolder}. ${READ_BY_SEARCH}`,
+    `No page is open in your browser, so nothing was captured. Copied the project's saved kit as it is into ${drawingFolder}. ${READ_BY_SEARCH}`,
     ...copiedLines(record, stylesBytes),
-    `It was captured ${ageText(record.capturedAt, now)} (${clockText(record.capturedAt)}) from ${record.url}${build ? `, ${build}` : ''}. If the screen you draw changed since then, open it in your Browser pane and call this again.`,
+    `It was captured ${ageText(record.capturedAt, now)} (${clockText(record.capturedAt)}) from ${record.url}${build ? `, ${build}` : ''}. If the screen you draw changed since then, open it in your browser (kangentic_browser_open_pane) and call this again.`,
   ];
   if (!onBranch) {
-    lines.push('It is not from this task\'s branch, so its styles may not match what this task changed. Open this task\'s page in your Browser pane and call this again to capture its own build.');
+    lines.push('It is not from this task\'s branch, so its styles may not match what this task changed. Open this task\'s page in your browser (kangentic_browser_open_pane) and call this again to capture its own build.');
   }
   lines.push(...drawingLines());
   return lines.join('\n');

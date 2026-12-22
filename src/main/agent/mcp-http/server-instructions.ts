@@ -20,6 +20,8 @@
 import { sanitizeProjectName } from './handler-helpers';
 import { PROJECT_TARGETING_PHRASES } from './project-mention';
 import { browserPaneRegistry } from '../../browser/browser-pane-registry';
+import { surfaceIsListedFor } from '../../browser/surface-reach';
+import { isDesignAgentBrowserOwner } from '../../../shared/browser/browser-owner';
 import type { RequestResolver } from './project-resolver';
 import { designInstructionsLine, type DesignRole } from '../../artifacts/design-roles';
 
@@ -53,10 +55,22 @@ function shortenUrl(url: string): string {
  * other browser servers. A live advertisement of the panes open in the active
  * project follows, so no `list_panes` round trip is needed to find them.
  */
-function buildBrowserSection(activeProjectId: string | null): string[] {
+function buildBrowserSection(activeProjectId: string | null, browserOwner: string | undefined): string[] {
+  const policy = 'The Kangentic browser is the only browser you drive, for any page (localhost, staging, production or a third-party site) and any purpose: checking the app, screenshots or DOM for your own work or an artifact, comparing sites, scraping. Do NOT use mcp__playwright__* or mcp__claude-in-chrome__* tools, chrome-devtools or puppeteer MCP servers, computer use, or a Playwright/Puppeteer/Selenium script: each drives a different browser from the pane the user watches. Open a browser only when the work needs one.';
+  // A Design agent's browser is a hidden page of its own (#1517), so it reads
+  // its own section: nothing about a pane, a user acting in one, or the task's
+  // panes, none of which are its to drive.
+  if (browserOwner !== undefined && isDesignAgentBrowserOwner(browserOwner)) {
+    return [
+      'BROWSER (kangentic_browser_* tools):',
+      policy,
+      'YOUR BROWSER IS A HIDDEN PAGE OF YOUR OWN. Nobody sees it, and it is never the task\'s Browser pane, which stays with the owner and the task\'s agent. kangentic_artifact_kit and kangentic_artifact_original open it when none is open, or call kangentic_browser_open_pane with a url, a purpose and a reason. Omit sessionId and taskId on every call. It closes when your turn ends, and the next open reloads the address it was on, so redo the clicks that led to your view. kangentic_browser_screenshot, _screenshot_element, _query_dom and _eval take saveToFile for large output. Copy or publish a screenshot from the filePath it names, never from the path your client gives the image, which needs approval. With no filePath, use saveToFile.',
+      'SIGN-IN. Nobody can sign in on a hidden page, so stop at a sign-in page. Ask the owner to sign in at that address in the task\'s Browser pane, which shares your cookies, then try again.',
+    ];
+  }
   const lines = [
     'BROWSER (kangentic_browser_* tools):',
-    'The Kangentic browser is the only browser you drive, for any page (localhost, staging, production or a third-party site) and any purpose: checking the app, screenshots or DOM for your own work or an artifact, comparing sites, scraping. Do NOT use mcp__playwright__* or mcp__claude-in-chrome__* tools, chrome-devtools or puppeteer MCP servers, computer use, or a Playwright/Puppeteer/Selenium script: each drives a different browser from the pane the user watches. Open a browser only when the work needs one.',
+    policy,
     'OPEN THE PANE. If none is open, call kangentic_browser_open_pane with a url, a purpose and a reason; you do not need to ask the user, even if they closed it. A task, and a Command Terminal, has exactly ONE browser surface. Omit sessionId and taskId to drive your own surface, or pass a handle from kangentic_browser_list_panes as sessionId. kangentic_browser_screenshot, _screenshot_element, _query_dom and _eval take saveToFile for large output. Copy or publish a screenshot from the filePath it names, never from the path your client gives the image, which needs approval. With no filePath, use saveToFile. Call kangentic_browser_close_pane when done.',
     // Task #1290. Every tool's description says whether it locks the pane, so
     // this line carries only the rule. Room for it came from the surface-gone
@@ -65,7 +79,8 @@ function buildBrowserSection(activeProjectId: string | null): string[] {
   ];
   const panes = browserPaneRegistry
     .list()
-    .filter((pane) => pane.alive && (activeProjectId == null || pane.projectId === activeProjectId));
+    // A Design agent's hidden page is advertised to nobody else: it is not a pane anyone else drives.
+    .filter((pane) => pane.alive && (activeProjectId == null || pane.projectId === activeProjectId) && surfaceIsListedFor(browserOwner, pane.taskId));
   if (panes.length === 1) {
     const pane = panes[0];
     lines.push(
@@ -90,11 +105,15 @@ function buildBrowserSection(activeProjectId: string | null): string[] {
  *   advertised tool set and sheds the section's tokens for opt-out users.
  *   Defaults to true so callers that do not gate on the policy (e.g. tests) get
  *   the section as before.
+ * @param browserOwner The caller's browser owner key (`callerBrowserOwner`). A
+ *   Design agent's key gets the section for a hidden page of its own, and no
+ *   other caller is told a Design agent's page exists.
  */
 export function buildServerInstructions(
   resolver: RequestResolver,
   browserAutomationEnabled = true,
   designRole: DesignRole = 'unset',
+  browserOwner: string | undefined = undefined,
 ): string {
   const projects = resolver.listProjects();
   const active = projects.find((project) => project.isActive);
@@ -127,7 +146,7 @@ export function buildServerInstructions(
   ];
 
   if (browserAutomationEnabled) {
-    lines.push('', ...buildBrowserSection(active?.id ?? null));
+    lines.push('', ...buildBrowserSection(active?.id ?? null, browserOwner));
   }
 
   if (active?.location === 'host') {

@@ -57,7 +57,8 @@ vi.mock('../../src/main/browser/browser-pane-registry', () => ({
 // Import under test (after all vi.mock calls)
 // ---------------------------------------------------------------------------
 
-import { buildServerInstructions } from '../../src/main/agent/mcp-http/server-instructions';
+import { buildServerInstructions, MCP_INSTRUCTIONS_CHARACTER_CAP } from '../../src/main/agent/mcp-http/server-instructions';
+import { designAgentBrowserOwner } from '../../src/shared/browser/browser-owner';
 import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
 
 // ---------------------------------------------------------------------------
@@ -378,5 +379,63 @@ describe('buildServerInstructions - browser section', () => {
 
     expect(instructions).not.toContain('Browser pane is currently open');
     expect(instructions).not.toContain('other-task');
+  });
+
+  // -------------------------------------------------------------------------
+  // A Design agent's hidden page (#1517)
+  // -------------------------------------------------------------------------
+
+  /**
+   * What a Design agent loses without its own section: it is told a task has
+   * one browser surface, that a pane is open and to drive it, and it opens,
+   * navigates and locks the pane the user is looking at.
+   */
+  describe("for a task's Design agent", () => {
+    const DESIGNER = designAgentBrowserOwner('task-1');
+    const designerPage = makePane({ sessionId: 'lane_dddddddd', taskId: DESIGNER, url: 'http://127.0.0.1:7123/' });
+    const forDesigner = (): string => buildServerInstructions(ACTIVE_RESOLVER, true, 'drawer', DESIGNER);
+
+    it('says its browser is a hidden page of its own that closes at the turn end, and what to do at a sign-in page', () => {
+      const instructions = forDesigner();
+
+      expect(instructions).toContain('BROWSER (kangentic_browser_* tools):');
+      expect(instructions).toContain('YOUR BROWSER IS A HIDDEN PAGE OF YOUR OWN.');
+      expect(instructions).toMatch(/closes when your turn ends/);
+      expect(instructions).toMatch(/SIGN-IN\..*stop at a sign-in page.*in the task's Browser pane.*then try again/);
+      // Still the one browser it may drive.
+      expect(instructions).toContain('mcp__playwright__*');
+    });
+
+    it('is told nothing about a pane the user acts in, and no pane is advertised to it as one to drive', () => {
+      fakeList.mockReturnValue([makePane({ taskId: 'task-1', url: 'http://localhost:3000' }), designerPage]);
+
+      const instructions = forDesigner();
+
+      expect(instructions).not.toContain('LET THE USER ACT');
+      expect(instructions).not.toContain('currently open');
+      expect(instructions).not.toContain('Drive this pane');
+    });
+
+    it("never advertises a Designer's page to any other caller, while the task's own pane still is", () => {
+      // Red before: the lane was registered under the task id and read "A Browser pane is currently open".
+      fakeList.mockReturnValue([designerPage]);
+      expect(buildServerInstructions(ACTIVE_RESOLVER)).not.toContain('currently open');
+      expect(buildServerInstructions(ACTIVE_RESOLVER, true, 'task_agent', 'task-1')).not.toContain('currently open');
+
+      fakeList.mockReturnValue([makePane({ taskId: 'task-1', url: 'http://localhost:3000' }), designerPage]);
+      const forTaskAgent = buildServerInstructions(ACTIVE_RESOLVER, true, 'task_agent', 'task-1');
+      expect(forTaskAgent).toContain('A Browser pane is currently open at http://localhost:3000 (task task-1).');
+      expect(forTaskAgent).not.toContain(DESIGNER);
+    });
+
+    it('stays under the character cap with a typical project list', () => {
+      const names = Array.from({ length: 16 }, (_, index) => `project-name-${index}`);
+      const resolver = makeResolver(names.map((name, index) => makeProject({ id: `proj-${index}`, name, isActive: index === 0 })));
+
+      const instructions = buildServerInstructions(resolver, true, 'drawer', DESIGNER);
+
+      expect(instructions.length).toBeLessThanOrEqual(MCP_INSTRUCTIONS_CHARACTER_CAP);
+      for (const name of names) expect(instructions).toContain(`- ${name}`);
+    });
   });
 });

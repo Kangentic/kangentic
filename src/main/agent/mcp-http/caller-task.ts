@@ -1,5 +1,5 @@
 import type { BrowserToolDependencies } from './browser-tools';
-import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
+import { commandTerminalBrowserOwner, designAgentBrowserOwner } from '../../../shared/browser/browser-owner';
 
 /**
  * Who is calling, from the session in the MCP URL. Resolved ONCE per request by
@@ -25,6 +25,13 @@ export interface McpCaller {
   taskId?: string;
   /** The caller's Command Terminal slot, when its session is a Command Terminal. */
   commandTerminalSlot?: string;
+  /**
+   * The task the caller draws for, when its session is a task's Design agent
+   * (#1517). `taskId` is that same task for it, so its port defaults, workflow
+   * lock and artifact tools act on the task. Its BROWSER is its own
+   * (`callerBrowserOwner`), never the task's.
+   */
+  designAgentFor?: string;
 }
 
 export function resolveMcpCaller(caller: Pick<BrowserToolDependencies, 'callerSessionId' | 'sessions'>): McpCaller {
@@ -33,7 +40,9 @@ export function resolveMcpCaller(caller: Pick<BrowserToolDependencies, 'callerSe
   const commandTerminalSlot = sessions.getCommandTerminalSlot?.(callerSessionId);
   if (commandTerminalSlot) return { commandTerminalSlot };
   const taskId = sessions.getSessionTaskId(callerSessionId);
-  return taskId ? { taskId } : {};
+  if (!taskId) return {};
+  const designAgentFor = sessions.getDesignAgentFor?.(callerSessionId);
+  return designAgentFor ? { taskId, designAgentFor } : { taskId };
 }
 
 /**
@@ -48,12 +57,15 @@ export function resolveCallerTaskId(caller: Pick<BrowserToolDependencies, 'calle
 
 /**
  * The key the browser family scopes the caller's own surface by: its task id,
- * or its Command Terminal's owner key (`commandTerminalBrowserOwner`). The
- * browser registry, opener, lanes and URL sidecar all key a surface by this
- * one string, so a Command Terminal's pane is its OWN, never "the single pane
- * open in the project".
+ * its Command Terminal's owner key (`commandTerminalBrowserOwner`), or its
+ * Design agent key (`designAgentBrowserOwner`). The browser registry, opener,
+ * lanes and URL sidecar all key a surface by this one string, so a Command
+ * Terminal's pane is its OWN, never "the single pane open in the project", and
+ * a Design agent's hidden page is never the Browser pane of the task it draws
+ * for.
  */
 export function callerBrowserOwner(projectId: string, caller: McpCaller): string | undefined {
   if (caller.commandTerminalSlot) return commandTerminalBrowserOwner(projectId, caller.commandTerminalSlot);
+  if (caller.designAgentFor) return designAgentBrowserOwner(caller.designAgentFor);
   return caller.taskId;
 }

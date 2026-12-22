@@ -1,4 +1,4 @@
-import { isCommandTerminalBrowserOwner } from './browser-owner';
+import { isCommandTerminalBrowserOwner, parseDesignAgentBrowserOwner } from './browser-owner';
 
 // Persistent partitions (cookie jars) for the embedded browser pane.
 //
@@ -77,13 +77,18 @@ export function browserPartitionForCommandTerminals(projectId: string | null | u
  * `<webview partition>`, the lane, the jar seeder, the registry's log line)
  * calls, so a Command Terminal key can never reach `browserPartitionForTask`
  * and become a jar name the sweep cannot parse.
+ *
+ * A Design agent's key maps to the jar of the task it designs for (#1517, the
+ * owner's decision): a sign-in made in the task's Browser pane carries over to
+ * the Designer's hidden page, and nobody could sign in on a page nobody sees.
  */
 export function browserPartitionForOwner(
   projectId: string | null | undefined,
   ownerKey: string | null | undefined,
 ): string {
   if (ownerKey && isCommandTerminalBrowserOwner(ownerKey)) return browserPartitionForCommandTerminals(projectId);
-  return browserPartitionForTask(projectId, ownerKey);
+  const designedTaskId = ownerKey ? parseDesignAgentBrowserOwner(ownerKey) : null;
+  return browserPartitionForTask(projectId, designedTaskId ?? ownerKey);
 }
 
 /**

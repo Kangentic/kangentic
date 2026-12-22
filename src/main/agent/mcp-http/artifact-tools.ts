@@ -16,11 +16,11 @@ import {
 
 const TASK_ID_DESCRIPTION = 'Task id or #number. Omit to use the task this session belongs to.';
 
-/** What the Original tool needs to read the caller's own Browser pane. */
+/** What the Original tool needs to read the caller's own browser. */
 export interface ArtifactPaneDependencies {
   /** The project this connection is bound to, whose panes alone the caller reads. */
   projectId: string;
-  /** The caller's task id, or its Command Terminal's owner key (`callerBrowserOwner`). */
+  /** The caller's task id, its Command Terminal's owner key, or its Design agent key (`callerBrowserOwner`). */
   browserOwner: string | undefined;
   getAutomationConfig: AutomationConfigReader;
   /** The caller's capture folder inside its working directory, where a picture is written. */
@@ -84,14 +84,14 @@ export function registerArtifactTools(
   server.registerTool(
     'kangentic_artifact_original',
     {
-      description: (routing ? `${routing.originalLead} ` : '') + 'Save the app as it is now as a new artifact\'s Original, the page a design starts from. With no path it saves the page open in your Browser pane, so open the app\'s page there first. For an app with no web page, pass path to a screenshot you took of it. '
+      description: (routing ? `${routing.originalLead} ` : '') + 'Save the app as it is now as a new artifact\'s Original, the page a design starts from. With no path it saves the page open in your browser, so open the app\'s page there first (kangentic_browser_open_pane). For an app with no web page, pass path to a screenshot you took of it. '
         + 'A picture the owner pasted or attached is a reference for what they want. It is never the Original. '
         + 'Then copy the Original into the folder this answers with, change the copy, and save it with kangentic_artifact_save and this artifactId. '
-        + 'For another screen of a canvas you already have, pass that artifactId: the page in your Browser pane is written into the drawing folder as one more board file, no artifact is made, and the answer gives the canvas.json entry to add.',
+        + 'For another screen of a canvas you already have, pass that artifactId: the page in your browser is written into the drawing folder as one more board file, no artifact is made, and the answer gives the canvas.json entry to add.',
       inputSchema: z.object({
-        path: z.string().max(4000).optional().describe('Absolute path where you run, of a screenshot of the app (.png, .jpg, .webp or .gif). Omit to save the page in your Browser pane.'),
+        path: z.string().max(4000).optional().describe('Absolute path where you run, of a screenshot of the app (.png, .jpg, .webp or .gif). Omit to save the page in your browser.'),
         name: z.string().max(200).optional().describe('A short title, not the page\'s heading: two to four words in sentence case that a person finds it by on the card, like "Pricing page". 40 characters at most. Omit to use the page\'s title when that is short enough. With artifactId it is the board\'s title, and its file is named after it.'),
-        artifactId: z.string().max(80).optional().describe('An artifact of this task you are drawing. The page in your Browser pane is added to its drawing folder as another board and no new artifact is made. Takes no path.'),
+        artifactId: z.string().max(80).optional().describe('An artifact of this task you are drawing. The page in your browser is added to its drawing folder as another board and no new artifact is made. Takes no path.'),
         taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
@@ -117,9 +117,9 @@ export function registerArtifactTools(
   server.registerTool(
     'kangentic_artifact_kit',
     {
-      description: (routing ? `${routing.kitLead} ` : '') + 'Capture the page open in your Browser pane into the project\'s design kit, the app\'s own stylesheet and markup that a real drawing is built from. Open the app there first, served from the current code and never an old build. '
+      description: (routing ? `${routing.kitLead} ` : '') + 'Capture the page open in your browser into the project\'s design kit, the app\'s own stylesheet and markup that a real drawing is built from. The page must be served from the current code, never an old build. Open the app\'s page first (kangentic_browser_open_pane), unless Kangentic told you it serves this task\'s worktree: this tool then opens that page for you. '
         + 'The kit is kept per build of the app, so a later canvas starts from it: each capture adds the page, its stylesheets and the fragments you name to that build\'s kit, and never touches another build\'s. '
-        + 'With no page open it copies the project\'s saved kit as it is and says how old it is and whether it is from this task\'s branch. '
+        + 'With no page to capture it copies the project\'s saved kit as it is and says how old it is and whether it is from this task\'s branch. '
         + 'It is copied into your drawing folder: kit/styles.css and kit/assets/ for boards to link, and kit-markup/ with the page and each fragment, one tag per line. The answer lists the files and their sizes, never their contents: read them by search, never whole.',
       inputSchema: z.object({
         fragments: z.record(z.string(), z.string().min(1).max(400)).optional()

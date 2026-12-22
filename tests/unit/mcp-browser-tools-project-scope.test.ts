@@ -80,7 +80,7 @@ import type {
   BrowserSessionLookup,
 } from '../../src/main/agent/mcp-http/browser-tools';
 import type { ResolveTargetSelector } from '../../src/main/browser/browser-pane-registry';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
+import { commandTerminalBrowserOwner, designAgentBrowserOwner } from '../../src/shared/browser/browser-owner';
 
 const CALLER_PROJECT = 'p1';
 
@@ -370,6 +370,71 @@ describe('kangentic_browser_* caller scoping', () => {
     expect(payload.panes[0]).toMatchObject({ owner: 'command-terminal', commandTerminalName: 'Verify checkout flow' });
     expect(getCommandTerminalName).toHaveBeenCalledWith(CALLER_PROJECT, 'slot-2');
     await close();
+  });
+
+  /**
+   * A task's Design agent has a hidden page of its own (#1517). Its calls carry
+   * its own owner key, and the listing keeps its page and everyone else's apart.
+   */
+  describe("a Design agent's hidden page", () => {
+    const DESIGNER = designAgentBrowserOwner('task-1');
+    const taskPane = { sessionId: 'pane_aaaaaaaa', ownerSessionId: 'sess-a', taskId: 'task-1', projectId: CALLER_PROJECT, webContentsId: 11, url: 'http://localhost:4200', registeredAt: 0, kind: 'pane', handoff: false, alive: true, debuggerAttached: false };
+    const designerPage = { sessionId: 'lane_dddddddd', ownerSessionId: 'sess-design', taskId: DESIGNER, projectId: CALLER_PROJECT, webContentsId: 66, url: 'http://127.0.0.1:7123/', registeredAt: 0, kind: 'lane', handoff: false, alive: true, debuggerAttached: false, owner: 'design-agent' };
+    const designerSessions: BrowserSessionLookup = {
+      // A Design agent's own row carries a made-up task id of its own.
+      getSessionTaskId: () => 'design-own-task-id',
+      getDesignAgentFor: () => 'task-1',
+    };
+
+    beforeEach(() => {
+      vi.mocked(browserPaneRegistry.listForProject).mockReturnValue({
+        panes: [taskPane, designerPage],
+        otherProjectPaneCount: 0,
+        unknownProjectPaneCount: 0,
+      } as never);
+    });
+
+    async function listedBy(browser: BrowserToolDependencies) {
+      const { client, close } = await connect(browser);
+      const result = await client.callTool({ name: 'kangentic_browser_list_panes', arguments: {} });
+      await close();
+      return (result.structuredContent as { panes: { sessionId: string; driveable: boolean }[] }).panes;
+    }
+
+    it("threads the Designer's own owner key, never the task it designs for", async () => {
+      // Red before: this was 'task-1', so a bare drive resolved to the task's pane.
+      const { client, close } = await connect({ projectId: CALLER_PROJECT, callerSessionId: 'sess-design', sessions: designerSessions });
+      await client.callTool({ name: 'kangentic_browser_screenshot', arguments: {} });
+      expect(lastSelector()).toMatchObject({ callerSessionId: 'sess-design', callerTaskId: DESIGNER });
+      await close();
+    });
+
+    it("never lists the page to the task's own agent, or to a connection with no session", async () => {
+      const forTaskAgent = await listedBy({ projectId: CALLER_PROJECT, callerSessionId: 'sess-a', sessions: { getSessionTaskId: () => 'task-1' } });
+      const forNoSession = await listedBy({ projectId: CALLER_PROJECT });
+
+      expect(forTaskAgent).toEqual([expect.objectContaining({ sessionId: 'pane_aaaaaaaa', driveable: true })]);
+      expect(forNoSession.map((pane) => pane.sessionId)).toEqual(['pane_aaaaaaaa']);
+    });
+
+    it("lists the Designer its own page as the only one it can drive", async () => {
+      const panes = await listedBy({ projectId: CALLER_PROJECT, callerSessionId: 'sess-design', sessions: designerSessions });
+
+      expect(panes).toEqual([
+        expect.objectContaining({ sessionId: 'pane_aaaaaaaa', driveable: false }),
+        expect.objectContaining({ sessionId: 'lane_dddddddd', driveable: true }),
+      ]);
+    });
+
+    it("never lists another task's Designer page to this task's Designer", async () => {
+      vi.mocked(browserPaneRegistry.listForProject).mockReturnValue({
+        panes: [{ ...designerPage, sessionId: 'lane_eeeeeeee', taskId: designAgentBrowserOwner('task-2') }],
+        otherProjectPaneCount: 0,
+        unknownProjectPaneCount: 0,
+      } as never);
+
+      expect(await listedBy({ projectId: CALLER_PROJECT, callerSessionId: 'sess-design', sessions: designerSessions })).toEqual([]);
+    });
   });
 
   it('lists other projects on request, tagged as not driveable', async () => {

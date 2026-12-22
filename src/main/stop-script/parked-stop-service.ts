@@ -7,6 +7,7 @@
  */
 
 import { destroyLanesForTask } from '../browser/browser-lane-manager';
+import { closeDesignBrowser } from '../browser/design-browser';
 import { getOpenProjectDb } from '../db/database';
 import { SessionRepository } from '../db/repositories/session-repository';
 import { TaskRepository } from '../db/repositories/task-repository';
@@ -42,7 +43,8 @@ export function createParkedStopDeps(context: IpcContext): ParkedStopDeps {
       if (!entries) return null;
       return entries.find((entry) => entry.taskId === taskId) ?? { taskId, processes: [], connected: false };
     },
-    closeOffscreenLanes: destroyLanesForTask,
+    // The task's own lane, and its Design agent's hidden page (#1517): neither is a person using the stack.
+    closeOffscreenLanes: (taskId) => destroyLanesForTask(taskId) + closeDesignBrowser(taskId),
     folderOf: ({ projectPath }, worktreePath) => stopScriptFolder(worktreePath, projectPath),
     runScript: (taskId, script, cwd) => runStopScript({ taskId, script, cwd, timeoutMs: STOP_SCRIPT_PAUSE_TIMEOUT_MS }),
     holdMessage: ({ projectId, taskId }, message) => {

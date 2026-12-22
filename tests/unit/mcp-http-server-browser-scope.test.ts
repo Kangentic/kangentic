@@ -60,6 +60,7 @@ import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { BrowserToolDependencies } from '../../src/main/agent/mcp-http/browser-tools';
 import { setRemoteProjectLookup } from '../../src/main/remote/host-paths';
 import { setHostAccessLookup } from '../../src/main/remote/host-transfer';
+import { designAgentBrowserOwner } from '../../src/shared/browser/browser-owner';
 
 function makeResolver(projectId: string): RequestResolver {
   const fakeIpcContext = { projectRepo: { list: () => [] } } as unknown as IpcContext;
@@ -162,6 +163,8 @@ describe('startMcpHttpServer - resolveBrowser caller-scope wiring', () => {
     // only need to resolve the caller's own task id; the lane's cookie jar is
     // keyed by that task id, so no worktree-path lookup is wired.
     expect(dependencies.sessions?.getSessionTaskId('caller-session-xyz')).toBe('task-with-worktree');
+    // A task's own agent drives the task's surface: its browser owner is the task id.
+    expect(registerBrowserToolsSpy.mock.calls[0]?.[3]).toBe('task-with-worktree');
   });
 
   it('answers a Design agent caller with the task it designs for, not its made-up task id', async () => {
@@ -187,6 +190,10 @@ describe('startMcpHttpServer - resolveBrowser caller-scope wiring', () => {
     expect(dependencies.sessions?.getSessionTaskId('design-session')).toBe('task-with-worktree');
     // Any other session still answers from its own row.
     expect(dependencies.sessions?.getSessionTaskId('other-session')).toBeUndefined();
+    // Its browser is a hidden page of its own (#1517): the family is scoped to the Designer's
+    // owner key, never the task's. Red before: this was the task id, so it drove the task's pane.
+    expect(dependencies.sessions?.getDesignAgentFor?.('design-session')).toBe('task-with-worktree');
+    expect(registerBrowserToolsSpy.mock.calls[0]?.[3]).toBe(designAgentBrowserOwner('task-with-worktree'));
   });
 
   it('scopes each request to ITS OWN projectId - a second project never inherits the first\'s scope', async () => {
