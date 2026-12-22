@@ -3,8 +3,8 @@
  * while one runs, `designAgentLastTurnMs` once it ended. The Designer bar draws nothing else, so a
  * turn this misses leaves the bar counting for good, or showing the time of another turn.
  *
- * A turn is activity after a message was sent in this run: a key or a paste with no Enter is not one,
- * and for an agent read by its output, activity over unsent text is the echo of the typing.
+ * A turn is activity after a message was sent in this run. A key alone starts no clock. For an agent
+ * read by its output, activity over unsent text is the echo of the typing.
  *
  * Driven through the real SessionManager, telemetry and engine, on a clock the test moves.
  */
@@ -260,6 +260,16 @@ describe('the time of a Design agent\'s turn', () => {
     hostEvent({ type: 'promptDraft', draft: 'next' });
     send(EventType.Prompt);
     expect(times()).toEqual({ startedAt: '2026-01-01T00:00:48.000Z', lastTurnMs: undefined });
+  });
+
+  it('times a first message the host never saw as unsent text, for an agent read by its hooks', () => {
+    start('task-1', { hasUserInput: true, designAgentLastTurnMs: 48_000 }, ActivityDetection.hooks());
+    // History recall and Enter, or a paste that ends in a newline: keys, and no draft.
+    hostEvent({ type: 'userInput', at: Date.now() });
+    expect(times()).toEqual({ startedAt: undefined, lastTurnMs: 48_000 });
+    wait(2);
+    send(EventType.Prompt);
+    expect(times()).toEqual({ startedAt: '2026-01-01T00:00:02.000Z', lastTurnMs: undefined });
   });
 
   it('records and announces no length for a turn its session\'s exit cuts off', () => {

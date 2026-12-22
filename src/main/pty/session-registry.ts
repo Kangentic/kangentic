@@ -155,9 +155,9 @@ export interface ManagedSession {
   /** Set by `SessionManager.setStartStalled` (see `Session.startStalled`). */
   startStalled?: boolean;
   /**
-   * A Design agent was sent a message in this run, so its activity is a turn and not its boot.
-   * `hasUserInput` cannot say that: a key alone sets it, and a resumed one starts with it set. Set by
-   * `SessionManager.noteDesignAgentMessage`.
+   * A Design agent was sent a message in this run, so its activity is a turn and not its boot. For
+   * one read by its hooks, a key is enough. `hasUserInput` cannot say it, since a resumed one starts
+   * with that set. Set by `SessionManager.markUserInput` and `noteDesignAgentMessage`.
    */
   designAgentMessaged?: boolean;
   /** Set by `SessionManager.timeDesignAgentTurn` (see `Session.designAgentTurnStartedAt`). */

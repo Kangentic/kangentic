@@ -3908,7 +3908,7 @@ export class SessionManager extends EventEmitter {
    * (`TerminalSubmit.submitContent`: the phone, dictation, Browser Send) calls
    * this directly, since it reaches the PTY as raw writes. It passes
    * `messageSent`, which a key or a paste with no Enter does not: only a
-   * message starts a Design agent's turn (`noteDesignAgentMessage`).
+   * message starts a Design agent's clock at once (`noteDesignAgentMessage`).
    */
   markUserInput(sessionId: string, options: { messageSent?: boolean } = {}): void {
     const session = this.registry.get(sessionId);
@@ -3917,7 +3917,13 @@ export class SessionManager extends EventEmitter {
       session.hasUserInput = true;
       this.emit('session-changed', sessionId, toSession(session));
     }
-    if (options.messageSent) this.noteDesignAgentMessage(sessionId);
+    if (options.messageSent) {
+      this.noteDesignAgentMessage(sessionId);
+    } else if (session.designAgentFor && !this.telemetry.isActivityReadFromOutput(sessionId)) {
+      // Not every message shows as unsent text first (history recall, a paste that ends in a
+      // newline). Hooks report no echo, so after a key their next turn is a real one.
+      session.designAgentMessaged = true;
+    }
   }
 
   /** A message went to a Design agent, so its activity from here on is a turn (#1516). */
