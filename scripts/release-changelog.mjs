@@ -54,8 +54,8 @@ const CONVENTIONAL_SUBJECT = /^(feat|fix|chore|docs|refactor|test|style|perf|ci|
 const TRAILING_NUMBER = /\s*\(#\d+\)\s*$/;
 /** The same number written as prose, "pin the run order for task 12" (v0.72.0 wrote two). */
 const TRAILING_TASK_PHRASE = /\s+for task #?\d+\s*$/i;
-/** A task number left anywhere else in a line, which a person has to reword. */
-const TASK_NUMBER = /\btasks? #?\d+/i;
+/** A task number left anywhere else in a line, bare `#N` included, which a person has to reword. */
+const TASK_NUMBER = /\btasks? #?\d+|#\d+/i;
 
 /**
  * Parse `git log --format=%x1e%h%x1f%p%x1f%s --name-only` into one record per commit. A merge has

@@ -164,10 +164,18 @@ describe('buildEntry', () => {
         ...commits,
         commitOf('abcd1234', 'fix(review): correct task 12 again', ['src/a.ts']),
         commitOf('abcd5678', 'fix(review): correct it for task 12', ['src/b.ts']),
+        // v0.74.0 wrote two of these unflagged: a bare number inside the subject.
+        commitOf('abcd9012', 'fix(artifacts): keep the hover after #34, and sync a doc', ['src/c.ts']),
       ],
     });
-    expect(result.taskNumberLines).toEqual(['- Correct task 12 again (abcd1234)']);
-    expect(formatTaskNumberLines(result.taskNumberLines)).toBe('  names a board task: - Correct task 12 again (abcd1234)');
+    expect(result.taskNumberLines).toEqual([
+      '- Correct task 12 again (abcd1234)',
+      '- Keep the hover after #34, and sync a doc (abcd9012)',
+    ]);
+    expect(formatTaskNumberLines(result.taskNumberLines)).toBe(
+      '  names a board task: - Correct task 12 again (abcd1234)\n'
+      + '  names a board task: - Keep the hover after #34, and sync a doc (abcd9012)',
+    );
   });
 
   it('leaves out a section with no entries', () => {

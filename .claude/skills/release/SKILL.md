@@ -286,17 +286,45 @@ v0.41.0 run surfaced a real latent flake here that all 11 green UI shards had ne
 Run these checks sequentially.
 
 1. Run `npm run typecheck`. If it fails, report type errors and stop.
-2. Run `npx playwright test --project=ui`. It takes about forty minutes (v0.72.0: 3,753 tests
-   in 33 minutes; v0.73.0: 3,901 in 38), past the 10-minute cap on one tool call, so start it in the background with its
-   output written to a file. A pipe into another stage, such as `Select-Object -Last 40`, keeps
-   that file empty until the run ends.
+2. Run the whole UI tier as three shards at once. One run takes about forty minutes (v0.73.0: 3,901
+   tests in 38), and v0.74.0's three shards ran 3,944 in 16, at three workers each on 32 logical
+   processors. No smaller machine has been measured: if shards time out there, run
+   `npx playwright test --project=ui` as one. Either way it passes the 10-minute cap on one tool
+   call, so start it in the background with its output in a file. A pipe into another stage, such as
+   `Select-Object -Last 40`, keeps that file empty until the run ends.
+
+   First run `node scripts/ui-shard-plan.mjs --verify 3`, which fails unless the three lists hold
+   every UI test. Then start this one PowerShell call from main, with `X.Y.Z` filled in:
+
+   ```powershell
+   $log = '.kangentic/release-X.Y.Z-ui'; Set-Content "$log-suite.log" 'running'
+   $jobs = foreach ($n in 1..3) {
+     node scripts/ui-shard-plan.mjs "$n/3" | Set-Content "$log-shard-$n.txt"
+     Start-Job -ArgumentList $n, $PWD.Path, $log -ScriptBlock {
+       param($n, $main, $log)
+       Set-Location $main; Start-Sleep -Seconds (15 * ($n - 1))
+       $env:PLAYWRIGHT_VITE_PORT = [string](5200 + 2 * $n)
+       npx playwright test --project=ui --reporter=line "--test-list=$log-shard-$n.txt" "--output=test-results/shard-$n" *> "$log-shard-$n.log"
+       $LASTEXITCODE
+     }
+   }
+   $codes = @($jobs | Wait-Job | Receive-Job)
+   1..3 | ForEach-Object { "== shard $_"; Get-Content "$log-shard-$_.log" -Tail 12 } | Add-Content "$log-suite.log"
+   $bad = @($codes | Where-Object { $_ -ne 0 })
+   "exit $(if ($codes.Count -ne 3) { 'missing-shard' } elseif ($bad.Count) { $bad[0] } else { 0 })" | Add-Content "$log-suite.log"
+   ```
+
+   Each shard needs its own Vite port and its own `--output` folder, since Playwright clears that
+   folder when it starts. The suite log exists from the first line because a wait loop that reads a
+   missing file ends at once: PowerShell gives back nothing, and `-notmatch` on nothing is false.
 
 **Triaging a Step 1.2 failure.** A failure is either the machine's or yours, and the two want
 opposite responses. Sort it before reacting.
 
-**Read the failure's `error-context.md` and screenshot under `test-results/` FIRST.** Playwright
-clears that folder at the start of every run, so the scoped re-run below deletes the one piece of
-evidence that could show a real regression.
+**Read the failure's `error-context.md` and screenshot under `test-results/shard-<n>/` FIRST.**
+Playwright clears its output folder at the start of every run, and a scoped re-run with no
+`--output` clears all of `test-results/`, which deletes the one piece of evidence that could show a
+real regression. Give the re-run `--output=test-results/rerun`.
 
 A failure is the machine's (environmental) only when ALL FOUR hold:
 
@@ -336,7 +364,7 @@ examples, not the rule:
   reload or re-optimization shows there.
 
 Re-running the full suite a third time to chase a clean local exit is not diligence. It is a
-forty-minute coin flip that cannot tell you anything the four checks above have not already answered.
+long coin flip that cannot tell you anything the four checks above have not already answered.
 
 ## Step 1.5 -- Documentation Audit
 
@@ -344,8 +372,8 @@ Full anchor point verification before release. The audit is read-only; this step
 what it finds. There is no skip and no confirmation prompt here.
 
 Spawn the six agents when Step 1 STARTS, not when it finishes. The audit reads source and docs, so it
-does not depend on the test results. Waiting for Step 1 first puts the whole audit behind a UI suite
-of about forty minutes, on every release, for nothing.
+does not depend on the test results. Waiting for Step 1 first puts the whole audit behind the UI suite,
+on every release, for nothing.
 
 Spawn early, apply late. Hold the findings until Step 1 has PASSED, then work through the numbered
 steps below. Applying them while Step 1 is still running means a Step 1 failure stops the release
@@ -426,6 +454,8 @@ unapplied.
    Keep one list of the anchors still unchecked after the follow-ups, and empty it before Step 4:
    check each by hand or name it in the Step 7 report as not checked. v0.73.0 reached its commit with
    six left on that list, and one was a real gap (`ssh-remote.md` on how a host file is read).
+   v0.74.0 nearly did the same: read every report's `Not checked:` line before Step 4, the first six
+   slices' included.
 2. **Apply every gap the reports and your own check name - unconditionally.** For each gap:
    add missing items, remove extras, fix stale references. Do not ask the user; do not offer a skip.
 
@@ -463,9 +493,13 @@ unapplied.
      commit messages, and stage `packages/protocol/CHANGELOG.md` with the other doc files.
    - A version bumped but never tagged is NOT a gap. See
      `.claude/rules/protocol-release-parity.md` for why the tag is the line.
-5. Stage the changed doc files (e.g. `git add docs/<changed-doc>.md`). They ride into the
+5. Run the tests that read the edited docs: `git grep -l "<doc file name>" -- tests/unit` for each,
+   plus `okf-docs-conformance`, `docs-path-citations` and `writing-style-characters`. Do not match on
+   `docs/` alone: on v0.74.0 that picked 166 files, and at full worker count four tests failed that
+   passed with `--maxWorkers=50%`.
+6. Stage the changed doc files (e.g. `git add docs/<changed-doc>.md`). They ride into the
    release commit in Step 4.
-6. Report what was fixed: list the changed doc files. A large doc pass folded into the
+7. Report what was fixed: list the changed doc files. A large doc pass folded into the
    version-bump commit is expected and desired - do not treat it as scope creep.
 
 ## Step 1.6 - Refresh translated READMEs
@@ -534,8 +568,8 @@ Run `scripts/release-changelog.mjs` in main, with the tag Step 0 captured and th
   printed two).
 - **What it prints.** The entry, then one line with the count per section and how many commits it
   skipped, zero included, then each skipped commit's hash and subject, then a `names a board task` line for each entry that
-  still has a task number in its text. Take that number out of CHANGELOG.md by hand: it is the one
-  edit to a written entry. Read the skipped list: a wrong skip
+  still has a task number in its text, a bare `#N` included. Take that number out of CHANGELOG.md by
+  hand, saying what it stood for from the commit's body: it is the one edit to a written entry. Read the skipped list: a wrong skip
   removes a line from a public changelog, and the list is the only place it shows. Keep the summary
   line and the list for Step 7.
 - **Exit 2 means nothing was written.** The causes are a missing marker, an entry already there for
