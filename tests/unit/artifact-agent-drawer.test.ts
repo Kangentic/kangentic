@@ -12,7 +12,7 @@ import {
 import {
   designerStateOf,
   selectArtifactAgentSession,
-  type ArtifactAgent,
+  type ArtifactAgentSession,
 } from '../../src/renderer/components/artifacts/artifact-agent-state';
 import { selectDesignAgentSession } from '../../src/renderer/stores/session-store/design-agent-session';
 import type { Session } from '../../src/shared/types';
@@ -58,7 +58,7 @@ describe('selectArtifactAgentSession', () => {
 
 describe('designerStateOf', () => {
   const design = session({ id: 'design', designAgentFor: 't1', hasUserInput: true });
-  const stateOf = (overrides: Partial<ArtifactAgent>) => designerStateOf({
+  const stateOf = (overrides: Partial<ArtifactAgentSession>) => designerStateOf({
     session: design, activity: 'idle', messageOnItsWay: false, waitsOnPerson: false, ...overrides,
   });
 

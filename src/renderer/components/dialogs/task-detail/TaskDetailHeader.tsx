@@ -342,7 +342,7 @@ export function TaskDetailHeader({
     // are listed. It replaced the header's link menu. It folds after Conversation
     // and before Browser: on every task, a higher rank takes the room of a button
     // the task already had. While a Designer runs it folds last, because its badge
-    // is the only sign of what the Designer is doing (#1509).
+    // is the task window's only sign of what the Designer is doing (#1509).
     specs.push({ id: 'artifacts-view', priority: designerRuns ? 45 : 19 });
     if (terminalFind.available) specs.push({ id: 'find', priority: 22 });
     if (task.worktree_path || projectPath) specs.push({ id: 'folder', priority: 40 });

@@ -2,7 +2,7 @@ import { Wallpaper } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { useDesignerState, type DesignerState } from '../../artifacts/artifact-agent-state';
 import { HeaderActionButton } from '../../HeaderActionButton';
-import { IconBadge } from '../../IconBadge';
+import { IconBadge, type IconBadgeKind } from '../../IconBadge';
 
 interface ArtifactsHeaderButtonProps {
   open: boolean;
@@ -15,12 +15,17 @@ interface ArtifactsHeaderButtonProps {
  * The Artifacts view's button (#1370), in a task's session title bar and in its
  * edit form's: every task has it, and one still in To Do opens on the form.
  *
- * Its badge is the one place the task's Designer shows its state, with the view open or
- * closed (#1509): green while it works, amber while it waits on you. It never moves, and the
+ * Its badge is the one place in the task window that shows the Designer's state, with the view
+ * open or closed (#1509): green while it works, amber while it waits on you. It never moves, and the
  * tip does not explain it, both by the owner's decision, so the button's name says it instead.
  */
 export function ArtifactsHeaderButton({ open, onToggle, designerState }: ArtifactsHeaderButtonProps) {
   const { t } = useLingui();
+  const designerBadges: Record<DesignerState, { kind: IconBadgeKind; buttonName: string }> = {
+    working: { kind: 'running', buttonName: t`Toggle artifacts, Designer working` },
+    waiting: { kind: 'attention', buttonName: t`Toggle artifacts, Designer waiting` },
+  };
+  const badge = designerState === null ? null : designerBadges[designerState];
   return (
     <div className="relative flex-shrink-0">
       <HeaderActionButton
@@ -29,14 +34,10 @@ export function ArtifactsHeaderButton({ open, onToggle, designerState }: Artifac
         active={open}
         tip={open ? t`Hide artifacts` : t`Show artifacts`}
         keys="taskDetail.toggleArtifacts"
-        ariaLabel={designerState === 'working'
-          ? t`Toggle artifacts, Designer working`
-          : designerState === 'waiting' ? t`Toggle artifacts, Designer waiting` : t`Toggle artifacts`}
+        ariaLabel={badge ? badge.buttonName : t`Toggle artifacts`}
         testId="artifacts-view-toggle"
       />
-      {designerState !== null && (
-        <IconBadge kind={designerState === 'working' ? 'running' : 'attention'} testId="artifacts-designer-state" />
-      )}
+      {badge && <IconBadge kind={badge.kind} testId="artifacts-designer-state" />}
     </div>
   );
 }

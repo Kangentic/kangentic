@@ -1910,6 +1910,26 @@ test.describe('Artifacts view', () => {
       await expect(badge).toHaveAttribute('data-badge', 'attention');
     });
 
+    await test.step('the edit form\'s bar has its own button, with the same badge and name', async () => {
+      const dialog = page.getByTestId('task-detail-dialog');
+      await dialog.getByRole('button', { name: 'Actions', exact: true }).click();
+      await page.getByRole('menu').getByRole('button', { name: 'Edit' }).click();
+      // Only the form's bar has this divider, so what is read below is the form's button.
+      const formBar = page.getByTestId('task-detail-titlebar').filter({ has: page.getByTestId('edit-titlebar-divider') });
+      const formToggle = formBar.getByTestId('artifacts-view-toggle');
+      const formBadge = formBar.getByTestId('artifacts-designer-state');
+      await expect(formBadge).toHaveAttribute('data-badge', 'attention');
+      await expect(formToggle).toHaveAccessibleName('Toggle artifacts, Designer waiting');
+      await setActivity('sess-design', 'thinking');
+      await expect(formBadge).toHaveAttribute('data-badge', 'running');
+      await expect(formToggle).toHaveAccessibleName('Toggle artifacts, Designer working');
+      await setActivity('sess-design', 'idle');
+      await expect(formBadge).toHaveAttribute('data-badge', 'attention');
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(formBar).toHaveCount(0);
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
+    });
+
     await toggle.click();
     await page.getByTestId('artifacts-view-card').first().click();
 
@@ -2009,6 +2029,44 @@ test.describe('Artifacts view', () => {
       await expect(badge).toHaveAttribute('data-badge', 'attention');
       await setActivity('sess-design', 'thinking');
       await setDesignAgent(null);
+    });
+
+    await test.step('with the setting cleared, a message goes to the task\'s agent and the Designer still waits', async () => {
+      await setActivity('sess-design', 'idle');
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await page.evaluate(() => {
+        const target = window as unknown as { __openSendGate: () => void; __sentArtifact: { artifactId: string; projectId: string } | null; __namesSeen: string[] };
+        const gate = new Promise<void>((resolve) => { target.__openSendGate = resolve; });
+        target.__sentArtifact = null;
+        // The observer from the step above is still on the button.
+        target.__namesSeen = [];
+        window.electronAPI.localArtifacts.send = async (_taskId, input, projectId) => {
+          target.__sentArtifact = { artifactId: input.artifactId, projectId };
+          await gate;
+          return { outcome: 'sent', sessionId: 'sess-art' };
+        };
+      });
+      await page.getByTestId('artifact-notes-input').fill('Smaller title');
+      await page.getByTestId('artifact-notes-input').press('Enter');
+      // In flight, so the badge below is read while a message is on its way.
+      await expect(page.getByTestId('artifact-notes-sending')).toBeVisible();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __sentArtifact: object | null }).__sentArtifact)).not.toBeNull();
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await expect(toggle).toHaveAccessibleName('Toggle artifacts, Designer waiting');
+      await expect(page.getByTestId('artifact-notes-sending')).toBeVisible();
+      await page.evaluate(() => (window as unknown as { __openSendGate: () => void }).__openSendGate());
+      await expect(page.getByTestId('artifact-notes-sending')).toHaveCount(0);
+      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      expect(await page.evaluate(() => (window as unknown as { __namesSeen: string[] }).__namesSeen)).toEqual([]);
+      await page.evaluate(() => {
+        const target = window as unknown as {
+          __sentArtifact: { artifactId: string; projectId: string };
+          __mockEndArtifactBuild: (event: object) => void;
+        };
+        target.__mockEndArtifactBuild({ ...target.__sentArtifact, taskId: 'task-art', sessionId: 'sess-art' });
+      });
+      await setActivity('sess-design', 'thinking');
+      await expect(badge).toHaveAttribute('data-badge', 'running');
     });
 
     const bodyHeight = () => body.evaluate((element) => Math.round(element.getBoundingClientRect().height));

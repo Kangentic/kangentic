@@ -48,7 +48,7 @@ function useMessageOnItsWay(projectId: string | null, taskId: string, sessionId:
   return sending || (delivered !== null && delivered !== settled && delivered.sessionId === sessionId);
 }
 
-export interface ArtifactAgent {
+export interface ArtifactAgentSession {
   session: Session | null;
   activity: ActivityState | undefined;
   /** A message from the view is on its way to it. */
@@ -57,7 +57,8 @@ export interface ArtifactAgent {
   waitsOnPerson: boolean;
 }
 
-export function useArtifactAgent(projectId: string | null, taskId: string, designAgent: string | null): ArtifactAgent {
+/** The agent's running session and its state. Which agent takes a note at all is `view/artifact-agent.ts`. */
+export function useArtifactAgentSession(projectId: string | null, taskId: string, designAgent: string | null): ArtifactAgentSession {
   const session = useSessionStore((state) => (
     projectId === null ? null : selectArtifactAgentSession(state.sessions, projectId, taskId, designAgent)
   ));
@@ -77,7 +78,7 @@ export type DesignerState = 'working' | 'waiting';
  * messaged yet waits like any other. The task's own agent never shows here: the two agents never
  * share a control (#1457).
  */
-export function designerStateOf({ session, activity, messageOnItsWay, waitsOnPerson }: ArtifactAgent): DesignerState | null {
+export function designerStateOf({ session, activity, messageOnItsWay, waitsOnPerson }: ArtifactAgentSession): DesignerState | null {
   if (!session?.designAgentFor) return null;
   // A message on its way sits behind the question, so the wait is still the person's.
   if (waitsOnPerson) return 'waiting';
@@ -89,5 +90,5 @@ export function designerStateOf({ session, activity, messageOnItsWay, waitsOnPer
 /** The task's Designer, for the Artifacts button: working, waiting, or null with none running. */
 export function useDesignerState(projectId: string | null, taskId: string): DesignerState | null {
   const designAgent = useConfigStore((state) => designAgentChoice(state.config.artifacts).agent);
-  return designerStateOf(useArtifactAgent(projectId, taskId, designAgent));
+  return designerStateOf(useArtifactAgentSession(projectId, taskId, designAgent));
 }
