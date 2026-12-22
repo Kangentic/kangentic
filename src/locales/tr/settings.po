@@ -4392,8 +4392,8 @@ msgstr "Toplamadıklarımız"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
-msgstr "Kalan görev klasörlerinin temizliği kendini durdurduğunda, kaç klasör ve görev saydığı (adları asla)"
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
+msgstr "Kalan görev klasörlerinin temizliği kendini durdurduğunda, kaç klasör ve görev saydığı ve en yeni klasörün yaşı için bir aralık (adları asla)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -4392,8 +4392,8 @@ msgstr "Amit nem gyűjtünk"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
-msgstr "Ha a megmaradt feladatmappák takarítása leállítja önmagát, az, hogy hány mappát és feladatot számolt meg (soha nem a nevük)"
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
+msgstr "Ha a megmaradt feladatmappák takarítása leállítja önmagát, az, hogy hány mappát és feladatot számolt meg, és egy tartomány a legújabb mappa korára (soha nem a nevük)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -34,7 +34,8 @@ import { localPathToHost, type SshCliPlace } from '../agent/shared/cli-target';
 import { computeAutoBranchName, slugify } from '../../shared/utils/slugify';
 import { storedWorktreeChoice, taskUsesWorktree } from '../../shared/git/worktree-choice';
 import { isSafeBranchName } from '../git/push-command';
-import { taskWorktreeFolderFor, taskWorktreePathFor, worktreesRootFor } from '../git/task-worktree-folder';
+import { numberTakenFolderFor, taskWorktreeFolderFor, taskWorktreePathFor, worktreesRootFor } from '../git/task-worktree-folder';
+import { TASK_MARK_FILE } from '../git/worktree-task-mark';
 import { WorktreeNotOursError } from '../git/remote-worktree';
 import type { RemoteWorktreeBackend, RemoteWorktreeOwnership, RemoteWorktreeRemoval, RemoteWorktreeResolver, RemoteWorktreeTask, WorktreeOwner } from '../git/remote-worktree';
 import type { EnsureWorktreeResult } from '../git/worktree-manager';
@@ -78,7 +79,7 @@ owner_of() {
   fi
   here=$(cd "$1" 2>/dev/null && pwd -P) || return 0
   [ "$(cd "$1" && git rev-parse --show-toplevel 2>/dev/null)" = "$here" ] || return 0
-  mark_file=$(cd "$1" && git rev-parse --git-path kangentic-task 2>/dev/null) || return 0
+  mark_file=$(cd "$1" && git rev-parse --git-path ${TASK_MARK_FILE} 2>/dev/null) || return 0
   held=
   if (cd "$1" && [ -e "$mark_file" ]); then held=$(cd "$1" && cat "$mark_file" 2>/dev/null) || return 0; fi
   if [ -n "$held" ]; then
@@ -91,7 +92,7 @@ owner_of() {
   [ "$4" = 1 ] && mark_worktree "$1" "$2"
   return 0
 }
-mark_worktree() { (cd "$1" && mark_file=$(git rev-parse --git-path kangentic-task) && printf '%s\\n' "$2" > "$mark_file") 2>/dev/null; }
+mark_worktree() { (cd "$1" && mark_file=$(git rev-parse --git-path ${TASK_MARK_FILE}) && printf '%s\\n' "$2" > "$mark_file") 2>/dev/null; }
 clear_worktree() {
   (cd "$1" && find . ! -name . -prune ! -name .git -exec rm -rf {} +) >/dev/null 2>&1
   [ "$(ls -A "$1" 2>/dev/null)" = .git ] || return 1
@@ -325,14 +326,6 @@ function notOursError(state: NotOursState, folder: string, branch: string): Work
   return new WorktreeNotOursError(`Worktree folder ${folder} on the host holds files but no git worktree, so it was left alone. Clear the folder on the host, or ${newFolder}.`);
 }
 
-/**
- * The folder a first creation takes when another installation's task has the plain number. It holds the task's
- * id, so it is no other task's, and `worktree-task-lookup.ts` reads the id back out of it.
- */
-function spareFolderFor(task: RemoteWorktreeTask): string {
-  return `${task.display_id}-${task.id.slice(0, 8)}`;
-}
-
 export class HostWorktrees implements RemoteWorktreeBackend {
   constructor(private readonly deps: HostWorktreeDeps) {}
 
@@ -360,7 +353,7 @@ export class HostWorktrees implements RemoteWorktreeBackend {
     const { candidates, explicit } = baseCandidates(task, gitConfig.defaultBaseBranch);
     assertSafeBranches([branchName, ...candidates]);
     const isFirstCreation = !task.worktree_path && !task.worktree_folder;
-    const spareFolder = isFirstCreation ? spareFolderFor(task) : '';
+    const spareFolder = isFirstCreation ? numberTakenFolderFor(task) : '';
     // A task that never had a worktree owns an unmarked one only on its generated branch, which holds its id.
     // A branch name a person chose can be the other installation's too.
     const provingBranch = !isFirstCreation || branchName.endsWith(`-${task.id.slice(0, 8)}`) ? branchName : '';

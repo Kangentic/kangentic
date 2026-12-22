@@ -4,9 +4,9 @@
  * real git through the git client, so the phrase `gitFailureCause` matches is
  * git's own and not a guess at it.
  *
- * Two causes no test can produce, so both are pinned as text at the bottom: `no_space` (it
- * would mean filling a disk), and `launcher_failed`, which Git for Windows' small
- * launcher prints when it cannot start the real git, so it is not git's line at all. `permission`
+ * Two causes are pinned as text at the bottom. No test can produce `no_space`, which would mean
+ * filling a disk. `launcher_failed` comes from Git for Windows' small launcher, not from git, so
+ * its text was captured from a launcher with no real git beside it. `permission`
  * needs a folder git cannot write, which `chmod` makes on POSIX only, so that
  * case runs off Windows. The worktree causes have the same two limits
  * (worktree-failure-cause-real-git.test.ts).
@@ -426,7 +426,9 @@ describe('git text no run here can produce', () => {
     expect(gitFailureCause("error: unable to write file README.md: No space left on device\nfatal: Could not reset index file to revision 'HEAD'.\n")).toBe('no_space');
   });
 
-  // Sentry DESKTOP-67 and 6B. Windows writes the words after the colon, in its own language.
+  // Sentry DESKTOP-67 and 6B. The English text, its blank line and the exit code are what
+  // `cmd\git.exe` of Git for Windows 2.51.0 printed when run with no real git beside it. Windows
+  // writes the words after the colon, in its own language.
   it.each([
     ['an English', 'The system cannot find the path specified.'],
     ['a translated', 'Das System kann den angegebenen Pfad nicht finden.'],

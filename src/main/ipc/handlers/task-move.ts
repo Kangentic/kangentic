@@ -9,6 +9,7 @@ import { UsageHistoryRepository } from '../../db/repositories/usage-history-repo
 import { captureGitChurn, resolveDefaultBaseBranch } from './git-stats-capture';
 import { WorktreeManager, type GitWaitProgress } from '../../git/worktree-manager';
 import { candidateWorktreePathsFor, legacyAutoBranchNameFor } from '../../git/task-worktree-folder';
+import { isMarkedForAnotherTask } from '../../git/worktree-task-mark';
 import { isWorktreeCreationInFlight } from '../../git/worktree-creation-registry';
 import { getProjectDb } from '../../db/database';
 import {
@@ -1987,6 +1988,8 @@ export async function handleTaskMove(
               }
               for (const expectedPath of candidateWorktreePaths) {
                 if (!fs.existsSync(expectedPath)) continue;
+                // The numeric name is a guess, and another installation's task can have the number.
+                if (await isMarkedForAnotherTask(expectedPath, task.id)) continue;
                 // Per candidate, because removeWorktree THROWS for a path
                 // outside this project's worktrees root (the raw stored
                 // worktree_path is one candidate, and it is probed first). A

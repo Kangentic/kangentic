@@ -20,8 +20,10 @@
  * per-instance spies are unreachable from the test.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { Task, Swimlane } from '../../src/shared/types';
 
 // ---------------------------------------------------------------------------
@@ -211,10 +213,10 @@ function makeSwimlane(id: string, overrides: Partial<Swimlane> = {}): Swimlane {
   };
 }
 
-function makeContext() {
+function makeContext(projectPath: string = '/mock/branchguard-project') {
   return {
     currentProjectId: 'proj-branchguard',
-    currentProjectPath: '/mock/branchguard-project',
+    currentProjectPath: projectPath,
     boardEvents: { emitBoardChanged: vi.fn() },
     mainWindow: {
       isDestroyed: vi.fn(() => false),
@@ -251,6 +253,7 @@ function makeContext() {
 async function runFailingMove(
   task: Task,
   creationError: Error = new Error("fatal: 'branch' is already used by worktree at '/repo'"),
+  projectPath?: string,
 ): Promise<void> {
   const sourceLane = makeSwimlane(SOURCE_LANE_ID, { role: 'todo' });
   const targetLane = makeSwimlane(TARGET_LANE_ID, { role: null, auto_spawn: true });
@@ -278,7 +281,7 @@ async function runFailingMove(
   mockEnsureTaskWorktree.mockRejectedValue(creationError);
 
   await expect(
-    handleTaskMove(makeContext() as never, {
+    handleTaskMove(makeContext(projectPath) as never, {
       taskId: task.id,
       targetSwimlaneId: TARGET_LANE_ID,
       targetPosition: 0,
@@ -390,6 +393,43 @@ describe('handleTaskMove stale-resource cleanup: branch deletion', () => {
     expect(mockRemoveWorktree).not.toHaveBeenCalled();
     expect(mockPruneWorktrees).not.toHaveBeenCalled();
     expect(mockRemoveBranch).not.toHaveBeenCalled();
+  });
+});
+
+// Two installations can share a project folder, so the numeric folder a failed creation would probe
+// can be another's. Real folders: the mocked manager's removal deletes what it is given.
+describe('handleTaskMove stale-resource cleanup: a folder marked for another task', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-branchguard-'));
+    mockRemoveWorktree.mockImplementation(async (...args: unknown[]) => {
+      fs.rmSync(String(args[0]), { recursive: true, force: true });
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    fs.rmSync(projectPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+
+  it.each([
+    ['leaves a folder marked for another task', 'another-task', true],
+    ['removes an unmarked folder', null, false],
+  ])('%s at the task\'s number', async (_label, mark, folderStays) => {
+    const folder = taskWorktreePathFor(makeTask(), projectPath);
+    const adminFolder = path.join(projectPath, 'admin');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.mkdirSync(adminFolder);
+    fs.writeFileSync(path.join(folder, '.git'), `gitdir: ${adminFolder}\n`);
+    fs.writeFileSync(path.join(folder, 'uncommitted.txt'), 'their work');
+    if (mark !== null) fs.writeFileSync(path.join(adminFolder, 'kangentic-task'), `${mark}\n`);
+
+    await runFailingMove(makeTask(), undefined, projectPath);
+
+    // The cleanup reached the folders: its prune runs after them.
+    expect(mockPruneWorktrees).toHaveBeenCalledTimes(1);
+    expect(fs.existsSync(path.join(folder, 'uncommitted.txt'))).toBe(folderStays);
   });
 });
 

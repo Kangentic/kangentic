@@ -4392,8 +4392,8 @@ msgstr "Co neshromažďujeme"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
-msgstr "Když se úklid zbylých složek úkolů sám zastaví, kolik složek a úkolů napočítal (nikdy jejich názvy)"
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
+msgstr "Když se úklid zbylých složek úkolů sám zastaví, kolik složek a úkolů napočítal, a rozmezí stáří nejnovější složky (nikdy jejich názvy)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

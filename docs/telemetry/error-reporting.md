@@ -46,6 +46,7 @@ sources:
   - resource: src/main/transition-engine/resource-cleanup.ts
     title: pruneDirectory's orphan_sweep_refused report
   - resource: src/main/transition-engine/orphan-worktree-facts.ts
+  - resource: src/main/git/worktree-task-mark.ts
     title: the counts of a refused worktree sweep
   - resource: src/main/quit-cause.ts
   - resource: src/main/git/worktree-errors.ts
@@ -1077,15 +1078,15 @@ in one Sentry org, one triage surface.
     `syscall=open` with no errno, and the best match is macOS refusing to open a unix socket, with a
     number libuv does not name. The worker cannot report, so it relays the failure's class, errno
     (numeric too) and syscall and main sends the report, once per class and errno. PR reads:
-    `head_read` and `refs_read`. `fetch_outcome_listener` and `auto_fetch_config`. Each carries
+    `head_read` and `refs_read`. `refs_read` is a `warning`, since one way of linking a pull
+    request is skipped and nothing is shown. The level's own fingerprint word keeps it apart from
+    the `error` events sent before it was one. `fetch_outcome_listener` and `auto_fetch_config`. Each carries
     the shared `git_cause`, `exit_code` and `timed_out` when git failed. What is skipped, each
     with its own test: a rename onto a branch that exists or from one that is gone, and a remove
     of a branch that is gone or checked out (git's own refusals, read from its English text as
     `gitFailureCause` does, so a git in another language reports them once a run), a `refs_read`
     in a folder with no `.git` (a plain project folder has no refs, Sentry DESKTOP-6B; a damaged
-    `.git` still reports, and an SSH host's answer is taken as it is; what does report is a
-    `warning`, since one way of linking a pull request is skipped and nothing is shown, and the
-    level's own fingerprint word keeps it apart from the `error` events before it), a job the
+    `.git` still reports, and an SSH host's answer is taken as it is), a job the
     project's close cleared from the queue, a missing folder, a watch the OS refused for
     want of watches or handles (`ENOSPC`, `EMFILE`, `ENFILE`: Linux answers `ENOSPC` once the
     user's inotify limit is spent), a watch Windows refused with `EISDIR` (libuv's mapping of
@@ -1372,18 +1373,19 @@ in one Sentry org, one triage surface.
     installer. A folder with only the DLL gone on a later run points at something that removed it.
     DESKTOP-4Q on 0.73.1 then said the file and its folder were both gone on the first run after an
     update, and not whether that was one folder or the whole unpacked tree, or a file still on its
-    way. So a file missing from a packaged app (its path runs through `app.asar.unpacked`) adds two
-    more. `unpacked_missing` is how many of the packages `electron-builder.yml` unpacks had no
+    way. So a file missing from a packaged app (its path runs through `app.asar.unpacked`) adds up
+    to three more. `unpacked_missing` is how many of the packages `electron-builder.yml` unpacks had no
     folder when the load failed, sqlite-vec's own included, as `0`, `1`, `2-4` or `>=5`
     (`src/main/retrieval/worker/unpacked-packages.ts`). `vec_file_appeared` (`yes`, `no`) is
     whether the file was there 10 s later. The one report waits for that second look, so a quit or a
-    worker crash inside the 10 s loses it. When the file did come, the worker loads it into the
-    databases already open, and search by meaning works for the rest of the run. Nothing repairs the
-    install. Every other load failure reports at once with neither tag.
+    worker crash inside the 10 s loses it. When the file did come, the worker loads it into each
+    database already open. `vec_late_load` says how that ended: `loaded`, and search by meaning works
+    for the rest of the run, or one of the `load_cause` words when a database would not take it. It
+    is absent when no database was open. Nothing repairs the install. Every other load failure
+    reports at once with none of the three.
     The fingerprint leaves all of these out, so the issue keeps grouping. All but `unpacked_missing`
-    are fixed words of the
-    kind Settings > Privacy already discloses ("a fixed failure code"). `unpacked_missing` is a count, and has
-    a line of its own there.
+    are fixed words of the kind Settings > Privacy already discloses ("a fixed failure code").
+    `unpacked_missing` is a count, and has a line of its own there.
     `vec_file_exists` says only whether Kangentic's own bundled extension file was at the path
     Kangentic resolved for it. It describes the install, not anything the user made or opened, so
     it is part of that failure code rather than a new data class.
@@ -2061,24 +2063,8 @@ in one Sentry org, one triage surface.
   ownership check from leftovers of the right one, which Sentry DESKTOP-50 could not:
   `newest_orphan_age` (`<1h`, `1-24h`, `1-7d`, `7-30d`, `>30d`) and `tasks` (`0`, `1-4`, `5-19`,
   `20-99`, `>=100`, how many tasks the database holds, archived ones included). A refused worktree
-  sweep adds nine counts, because Sentry DESKTOP-89 was 10 orphans of 10 folders in a database with
-  5 to 19 tasks, and could not say whether the rows, the names or the folders were wrong
-  (`src/main/transition-engine/orphan-worktree-facts.ts`):
-  - `rows_with_path`: tasks with a `worktree_path`. `rows_unnamed`: those whose path gave no
-    folder name.
-  - `orphans_in_worktree_folder`: orphans that some task's `worktree_folder` names.
-  - `orphans_numbered` and `orphans_named`: orphans with a plain number for a name, and with any
-    other.
-  - `orphans_listed_by_git`: orphans git lists as worktrees of this repository, or `unknown` when
-    git could not say.
-  - `orphans_marked`: orphans whose `kangentic-task` mark names a task this database holds.
-  - `kept_marked_elsewhere`: folders whose mark names a task it does not hold.
-    `kept_mark_unreadable`: folders whose mark is there and could not be read. The sweep keeps both,
-    so they are in `directories` and never in `orphans`, and the refusal weighs the orphans against
-    the folders that are left.
-
-  They are worked out only for the refusal that is reported, so an ordinary open starts no git. No
-  folder name, path or task id is sent), and a guarded synchronous write that could not
+  sweep adds nine more, listed under [What a refused worktree sweep counts](#what-a-refused-worktree-sweep-counts).
+  No folder name, path or task id is sent), and a guarded synchronous write that could not
   reach disk (`src/main/config/write-failure-notice.ts`, one report per failing `source` tag per
   outage: `config`, `config_dirs`, `config_project_override`, `browser_url`, the
   three `mobile_bridge_*` stores, `asana_credential`, `jira_credential`, `linear_credential`, `trello_credential`, `gitlab_credential`, `bitbucket_credential`, plus `errno` and `syscall` tags when the
@@ -2444,8 +2430,8 @@ in one Sentry org, one triage surface.
   newest such line and compared on the machine the same way (`missingProgramOf`,
   `src/main/pty/launch-output-class.ts`):
   - `node`: the term's file name is `node` or `node.exe`, a hook's event bridge that found no node.
-  - `head`: the term is the command the typed line runs (its POSIX `clear; ` and `export`
-    prelude skipped), or that command's file name.
+  - `head`: the term is the command the launch runs, or that command's file name. With a typed
+    line, the command is read off it past the POSIX `clear; ` and `export` prelude.
   - `other`: any other program.
 
   A start through a launcher file and one on an SSH host have no typed line, so the term is compared
@@ -3321,6 +3307,28 @@ in one Sentry org, one triage surface.
   and latch report until the pipe ends, bounded at 500 ms (`STDERR_DRAIN_BOUND_MS`). Measured on
   44.5.1, `end` follows `exit` by about 3 ms. The count, backoff, telemetry and the latch decision
   stay synchronous.
+
+### What a refused worktree sweep counts
+
+Sentry DESKTOP-89 was 10 orphans of 10 folders in a database with 5 to 19 tasks, and could not say
+whether the rows, the names or the folders were wrong. So the `orphan_sweep` context of a refused
+worktree sweep adds nine counts (`src/main/transition-engine/orphan-worktree-facts.ts`):
+
+- `rows_with_path`: tasks with a `worktree_path`.
+- `rows_unnamed`: those whose path gave no folder name.
+- `orphans_in_worktree_folder`: orphans that some task's `worktree_folder` names.
+- `orphans_numbered`: orphans with a plain number for a name.
+- `orphans_named`: orphans with any other name.
+- `orphans_listed_by_git`: orphans git lists as worktrees of this repository, or `unknown` when git
+  could not say.
+- `orphans_marked`: orphans whose `kangentic-task` mark names a task this database holds.
+- `kept_marked_elsewhere`: folders whose mark names a task it does not hold.
+- `kept_mark_unreadable`: folders whose mark is there and could not be read, or whose `.git` file is
+  written in another operating system's form.
+
+The sweep keeps the last two kinds, so they are in `directories` and never in `orphans`, and the
+refusal weighs the orphans against the folders that are left. The counts are worked out only for the
+refusal that is reported, so an ordinary open starts no git.
 
 ## What the user sees
 

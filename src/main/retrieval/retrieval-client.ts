@@ -835,6 +835,9 @@ function reportRetrievalWorkerFailure(message: Extract<FromWorkerMessage, { type
   if (typeof message.dirExists === 'boolean') tags.vec_dir_exists = message.dirExists ? 'yes' : 'no';
   if (message.unpackedMissing !== undefined && UNPACKED_MISSING_BUCKETS.has(message.unpackedMissing)) tags.unpacked_missing = message.unpackedMissing;
   if (typeof message.fileAppeared === 'boolean') tags.vec_file_appeared = message.fileAppeared ? 'yes' : 'no';
+  if (message.lateLoad !== undefined) {
+    tags.vec_late_load = message.lateLoad === 'loaded' || isVecLoadCause(message.lateLoad) ? message.lateLoad : 'other';
+  }
   // Read in main: whether an installer just ran is main's to know, not the worker's.
   if (message.code === 'sqlite_vec_load') tags.first_run_after_update = firstRunAfterUpdate();
   // The fingerprint leaves the cause and the file facts out, so DESKTOP-4Q keeps grouping its events.

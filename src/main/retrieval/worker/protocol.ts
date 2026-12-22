@@ -85,6 +85,9 @@ export type UnpackedMissingBucket = (typeof UNPACKED_MISSING_BUCKET_LIST)[number
 /** Main checks a bucket against these before it becomes a tag, since a type stops at the wire. */
 export const UNPACKED_MISSING_BUCKETS: ReadonlySet<string> = new Set<UnpackedMissingBucket>(UNPACKED_MISSING_BUCKET_LIST);
 
+/** How loading a late extension into the databases already open ended: every one took it, or why one did not. */
+export type VecLateLoad = 'loaded' | VecLoadCause;
+
 /**
  * A failure the worker handled and main should hear of, by a fixed code. The
  * worker cannot import Sentry (`retrieval-out-of-process.md`), so main reports
@@ -107,6 +110,8 @@ export interface HandledErrorMessage {
   unpackedMissing?: UnpackedMissingBucket;
   /** Packaged app, file missing: whether it was there after `VEC_RECHECK_DELAY_MS`. */
   fileAppeared?: boolean;
+  /** The file came late: how its load into the open databases ended. Absent with none open. */
+  lateLoad?: VecLateLoad;
 }
 
 /** Something main should react to that the worker noticed on its own. */

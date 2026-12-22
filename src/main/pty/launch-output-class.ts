@@ -1108,9 +1108,9 @@ export function missingProgramOf(rawScrollback: string, typedLine: string | null
  * `newest_line` (`NewestLine`) when the shell never ran the line, and
  * `startup_refused` when the shell refused a command of its own startup,
  * `startup_screen` for the screen a launch stopped at, `unrecognized_term`
- * for a term PowerShell or cmd could not run, and `missing_program` for a program
- * a POSIX shell could not find, each against the typed line (main's copy of what the
- * spawn typed, never sent). `typed` is the one `classifyLaunchOutput` was given,
+ * for a term PowerShell or cmd could not run, against the typed line (main's copy of
+ * what the spawn typed, never sent), and `missing_program` for a program a POSIX shell
+ * could not find, against that line or, with none, the command the launch runs. `typed` is the one `classifyLaunchOutput` was given,
  * so the term is read off the line that decided. Fixed words only.
  */
 export function launchOutputDetailTags(

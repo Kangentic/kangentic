@@ -8,6 +8,7 @@ import type { TaskMoveRepository } from '../db/repositories/task-move-repository
 import { SessionManager } from '../pty/session-manager';
 import { worktreeFolderFromPath } from '../git/worktree-folder';
 import { candidateWorktreePathsFor, legacyAutoBranchNameFor } from '../git/task-worktree-folder';
+import { isMarkedForAnotherTask } from '../git/worktree-task-mark';
 import { isWorktreeCreationInFlight } from '../git/worktree-creation-registry';
 import { clearWorktreeLinks } from '../git/worktree-links';
 import { removeWithRetry } from '../git/rm-with-retry';
@@ -397,8 +398,12 @@ async function cleanBacklogTaskResources(
       }
       // A Backlog reset may already have cleared worktree_path, so probe every
       // directory this task could own - the legacy title-derived name, its pinned
-      // folder, and the numeric name a fresh creation would choose.
-      const candidateWorktreePaths = candidateWorktreePathsFor(task, projectPath);
+      // folder, and the numeric name a fresh creation would choose. A folder marked
+      // as another installation's task's is not one of them.
+      const candidateWorktreePaths: string[] = [];
+      for (const candidate of candidateWorktreePathsFor(task, projectPath)) {
+        if (!await isMarkedForAnotherTask(candidate, task.id)) candidateWorktreePaths.push(candidate);
+      }
       // Branches stay title-derived even though folders are numeric. Deriving this
       // from the folder name (as it used to) would silently stop cleaning stale
       // branches, inside a best-effort try/catch where nothing would report it.

@@ -30,6 +30,14 @@ export function taskWorktreePathFor(
 }
 
 /**
+ * The folder a first creation takes when another installation's task has the plain number. It holds the task's
+ * id, so it is no other task's, and `worktree-task-lookup.ts` reads the id back out of it.
+ */
+export function numberTakenFolderFor(task: Pick<Task, 'id' | 'display_id'>): string {
+  return `${task.display_id}-${task.id.slice(0, 8)}`;
+}
+
+/**
  * Make sure a task knows which directory name its worktree uses, recovering it
  * from session history when the task predates the numeric scheme and has
  * already been through Done (which nulls `worktree_path`). Mutates `task` in

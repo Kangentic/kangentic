@@ -3,7 +3,8 @@
  * and, once a sweep is refused, the counts its report carries (Sentry DESKTOP-89: 10 orphans of 10
  * folders, and nothing to say whether the rows, the names or the folders were wrong).
  *
- * Every count is a number. No folder name, task id or path leaves this computer.
+ * A count is a number, or `unknown` when git could not say. No folder name, task id or path leaves
+ * this computer.
  */
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
@@ -11,46 +12,9 @@ import type { Task } from '../../shared/types';
 import { runGitWithTimeout } from '../git/git-spawn';
 import { remoteGitRunnerFor } from '../git/remote-git';
 import { worktreeFolderFromPath } from '../git/worktree-folder';
+import { readTaskMark } from '../git/worktree-task-mark';
 
-/** The file in a worktree's git admin folder that holds its task's id (`OWNER_FUNCTIONS`, remote-worktrees.ts). */
-const TASK_MARK_FILE = 'kangentic-task';
 const WORKTREE_LIST_TIMEOUT_MS = 10_000;
-
-/** The file's text, or null when there is none. Any other failure throws. */
-async function readTextIfPresent(filePath: string): Promise<string | null> {
-  try {
-    return await fs.readFile(filePath, 'utf8');
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
-    throw error;
-  }
-}
-
-/** A worktree's git admin folder: the one its `.git` file names, or `.git` itself in a whole clone. */
-async function gitAdminFolderOf(worktreePath: string): Promise<string | null> {
-  const dotGit = path.join(worktreePath, '.git');
-  let contents: string | null;
-  try {
-    contents = await readTextIfPresent(dotGit);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EISDIR') return dotGit;
-    throw error;
-  }
-  const match = /^gitdir:\s*(.+?)\s*$/m.exec(contents ?? '');
-  return match ? path.resolve(worktreePath, match[1]) : null;
-}
-
-/**
- * The task id a worktree is marked with, or null when it is not marked. Throws when the mark may be
- * there and could not be read, which says nothing about whose the folder is. Plain file reads: the
- * sweep asks this at every project open that finds an unnamed folder, so it starts no git.
- */
-export async function readTaskMark(worktreePath: string): Promise<string | null> {
-  const adminFolder = await gitAdminFolderOf(worktreePath);
-  if (!adminFolder) return null;
-  return (await readTextIfPresent(path.join(adminFolder, TASK_MARK_FILE)))?.trim() || null;
-}
 
 type OrphanCount = number | 'unknown';
 

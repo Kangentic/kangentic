@@ -3552,8 +3552,8 @@ msgid "What we don't collect"
 msgstr "What we don't collect"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
-msgstr "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
+msgstr "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "When a database write had to wait, a range for how long a background write held the database"

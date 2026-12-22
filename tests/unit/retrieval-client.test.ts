@@ -434,6 +434,29 @@ describe('RetrievalClient', () => {
       expect(mockSendHandledFailure.mock.calls[0][4]).toEqual(['retrieval-worker', 'sqlite_vec_load', 'ERR_DLOPEN_FAILED']);
     });
 
+    // A late file that would not load must not send the same report as one that did.
+    it.each([
+      { lateLoad: 'loaded' },
+      { lateLoad: 'bad_image' },
+    ])('says how the late load ended: $lateLoad', async ({ lateLoad }) => {
+      const { tags } = await reportedTags({ loadCause: 'not_found', fileExists: false, fileAppeared: true, lateLoad });
+      expect(tags).toEqual({
+        code: 'sqlite_vec_load', load_cause: 'not_found', vec_file_exists: 'no', vec_file_appeared: 'yes', vec_late_load: lateLoad, first_run_after_update: 'unknown',
+      });
+    });
+
+    it('sends a late load outside the fixed words as other, and none of its text', async () => {
+      const { tags, sentReport } = await reportedTags({ fileAppeared: true, lateLoad: 'secret detail at C:\\Users\\dev\\vec0.dll' });
+      expect(tags).toEqual({ code: 'sqlite_vec_load', vec_file_appeared: 'yes', vec_late_load: 'other', first_run_after_update: 'unknown' });
+      expect(sentReport).not.toContain('secret detail');
+      expect(sentReport).not.toContain('Users');
+    });
+
+    it('sends no late load tag when the message has none, as with no database open', async () => {
+      const { tags } = await reportedTags({ fileAppeared: true });
+      expect(tags).not.toHaveProperty('vec_late_load');
+    });
+
     it('drops a bucket and an answer outside the fixed ones', async () => {
       const { tags, sentReport } = await reportedTags({ unpackedMissing: 'onnxruntime-node at C:\\Users\\dev', fileAppeared: 'C:\\Users\\dev' });
       expect(tags).toEqual({ code: 'sqlite_vec_load', first_run_after_update: 'unknown' });

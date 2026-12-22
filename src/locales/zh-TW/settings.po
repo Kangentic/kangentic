@@ -3818,8 +3818,8 @@ msgstr "我們不收集的內容"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
-msgstr "清理殘留的任務資料夾自行停止時，其統計到的資料夾與任務數量（絕不包含名稱）"
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
+msgstr "清理殘留的任務資料夾自行停止時，其統計到的資料夾與任務數量，以及最新資料夾存在時間的範圍（絕不包含名稱）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

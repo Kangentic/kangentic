@@ -4392,8 +4392,8 @@ msgstr "Cosa non raccogliamo"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
-msgstr "Quando una pulizia delle cartelle di task rimaste si interrompe da sola, quante cartelle e quanti task ha contato (mai i loro nomi)"
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
+msgstr "Quando una pulizia delle cartelle di task rimaste si interrompe da sola, quante cartelle e quanti task ha contato e un intervallo per l'età della cartella più recente (mai i loro nomi)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

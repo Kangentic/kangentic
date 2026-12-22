@@ -4392,8 +4392,8 @@ msgstr "Was wir nicht erfassen"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
-msgstr "Wenn eine Bereinigung übrig gebliebener Aufgabenordner sich selbst stoppt, wie viele Ordner und Aufgaben sie gezählt hat (nie deren Namen)"
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
+msgstr "Wenn eine Bereinigung übrig gebliebener Aufgabenordner sich selbst stoppt, wie viele Ordner und Aufgaben sie gezählt hat und ein Bereich für das Alter des neuesten Ordners (nie deren Namen)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

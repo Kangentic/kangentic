@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { gitDirPointerIn } from '../../shared/git-file-pointer';
 import { execFileAsync, execRunFailureOf } from '../../utility-process/off-main-exec';
 
 /**
@@ -45,8 +46,8 @@ export function resolveGitDir(directory: string): string | null {
   try {
     const stats = fs.statSync(dotGit);
     if (stats.isDirectory()) return dotGit;
-    const match = fs.readFileSync(dotGit, 'utf-8').match(/^gitdir:\s*(.+)\s*$/m);
-    return match ? path.resolve(directory, match[1].trim()) : null;
+    const gitDirectory = gitDirPointerIn(fs.readFileSync(dotGit, 'utf-8'));
+    return gitDirectory === null ? null : path.resolve(directory, gitDirectory);
   } catch {
     // report-ok: ENOENT when the folder has no .git entry. An unreadable one reads as no
     // checkout too, which skips the exclude seeding; `readFileTracking` never trusts it alone.

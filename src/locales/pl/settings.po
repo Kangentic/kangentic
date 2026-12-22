@@ -4392,8 +4392,8 @@ msgstr "Czego nie zbieramy"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
-msgstr "Gdy czyszczenie pozostałych folderów zadań samo się zatrzyma, ile folderów i zadań naliczyło (nigdy ich nazwy)"
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
+msgstr "Gdy czyszczenie pozostałych folderów zadań samo się zatrzyma, ile folderów i zadań naliczyło, oraz przedział wieku najnowszego folderu (nigdy ich nazwy)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

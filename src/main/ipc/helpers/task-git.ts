@@ -11,6 +11,7 @@ import { remoteWorktreeBackendFor } from '../../git/remote-worktree';
 import { firstLineOf, type SpareInputs, type SpareWorktreePool } from '../../git/spare-worktree';
 import { isSpareEligible, referencedWorktreeFolders, spareHooksFor, spareInputsFor } from './spare-worktrees';
 import { prepareWorktreeFolder, taskWorktreePathFor } from '../../git/task-worktree-folder';
+import { avoidFolderOfAnotherTask } from '../../git/worktree-task-mark';
 import { runWorktreeCreation, isWorktreeCreationInFlight, registerBackgroundSetup } from '../../git/worktree-creation-registry';
 import { holdTaskMessage } from '../../held-messages/held-messages';
 import { isAbortError } from '../../shared/abort-utils';
@@ -566,6 +567,11 @@ export async function ensureTaskWorktree(
   // its session history BEFORE creating, so it returns to its original path
   // instead of being relocated. See TaskRepository.recoverLegacyWorktreeFolder.
   prepareWorktreeFolder(task, tasks, resolvedProjectPath);
+  // Before the path below is worked out. A host settles this in its own script. Awaited only with a
+  // folder there: the usual start claims its path in the registry before its first await.
+  if (!onHost && fs.existsSync(taskWorktreePathFor(task, resolvedProjectPath))) {
+    await avoidFolderOfAnotherTask(task, resolvedProjectPath);
+  }
   let worktreeManager: WorktreeManager;
   try {
     worktreeManager = new WorktreeManager(resolvedProjectPath);
