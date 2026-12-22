@@ -65,13 +65,20 @@ export type GitFailureCause =
   | 'corrupt_index'
   | 'permission'
   | 'no_space'
+  /**
+   * Git for Windows' `cmd\git.exe` is a small launcher, and it could not start the real git
+   * beside it. A report, never the user's setup as `GitNotOnPathError` is: it fits both exit 1
+   * events of Sentry DESKTOP-67 and 6B and is proven for neither, an update of git under way
+   * may read the same, and skipping it would hide the event that settles it.
+   */
+  | 'launcher_failed'
   | 'other';
 
 /**
  * git's lines for each cause, most of them `fatal:`, in the order they are tried. Each was
  * read off real git (`tests/unit/git-failure-cause-real-git.test.ts` produces
- * it), except `no_space`, the OS's ENOSPC text git passes on: no test can fill
- * a disk. A ref lock's line also says `Unable to create '...lock': File
+ * it), except two: `no_space`, the OS's ENOSPC text git passes on, since no test can fill
+ * a disk, and `launcher_failed`, which git never wrote. A ref lock's line also says `Unable to create '...lock': File
  * exists`, so it comes before the index lock, and the two phrases the OS wrote
  * come last.
  *
@@ -94,6 +101,8 @@ const GIT_REFUSALS: ReadonlyArray<readonly [GitFailureCause, RegExp]> = [
   ['corrupt_index', /^fatal: .*index file (?:smaller than expected|corrupt)/m],
   ['permission', GIT_PERMISSION_DENIED],
   ['no_space', GIT_NO_SPACE],
+  // The prefix only: Windows writes the reason after it, in its own language.
+  ['launcher_failed', /^error launching git:/m],
 ];
 
 /**
@@ -223,7 +232,7 @@ export interface GitCommandFailure {
  */
 export class GitCommandError extends Error {
   readonly gitCause: GitFailureCause;
-  /** The OS's reason on git's own lines (`gitOsReason`), for the launch report's `git_os_reason` tag. */
+  /** The OS's reason on git's own lines (`gitOsReason`), for the `git_os_reason` tag. */
   readonly osReason: GitOsReason;
   readonly exitCode: number;
   /** Which git command failed, as a fixed word, for the report's `git_subcommand` tag (Sentry DESKTOP-5N). */

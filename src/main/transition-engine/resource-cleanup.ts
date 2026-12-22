@@ -29,6 +29,7 @@ import type { VerifiedOwnership } from '../project-ownership/project-ownership';
 import { moveIntoSetAside, purgeExpiredSetAside, type SetAsideKind } from '../project-ownership/set-aside';
 import { reportHandledError } from '../analytics/error-reporting';
 import { sweepExpiredUploads } from '../mobile-bridge/uploads/upload-sweep';
+import { createOrphanWorktreeFacts, type OrphanWorktreeFacts } from './orphan-worktree-facts';
 
 
 /**
@@ -687,7 +688,8 @@ export async function pruneOrphanedDirectories(
   // setup (the Post-Worktree Script) ends, so one a creation still holds counts
   // as referenced too. A spare worktree is no task's until one adopts it, and its
   // own startup pass decides whether it stays (`SpareWorktreePool.sweep`), so this
-  // sweep never takes one.
+  // sweep never takes one. Nor one marked with a task this database does not have:
+  // two installations can share a folder on a host, and that one is the other's (#1194).
   const referencedWorktrees = new Set(
     allTasks.map(task => worktreeFolderFromPath(task.worktree_path)).filter((folder): folder is string => folder !== null),
   );
@@ -695,7 +697,7 @@ export async function pruneOrphanedDirectories(
     path.join(kangenticDir, 'worktrees'),
     (dirPath, name) => referencedWorktrees.has(name) || isWorktreeCreationInFlight(dirPath) || isSpareWorktreeFolder(name),
     'worktree',
-    { projectPath, taskCount, setAsideKind: 'worktrees', hasJunctions: true },
+    { projectPath, taskCount, setAsideKind: 'worktrees', hasJunctions: true, worktreeFacts: createOrphanWorktreeFacts(projectPath, allTasks) },
   );
 
   // Session directories: match by directory name (UUID). A live session's own id
@@ -807,6 +809,8 @@ interface PruneDirectoryOptions {
   /** Move entries aside rather than delete them, for what a person cannot rebuild. */
   setAsideKind?: SetAsideKind;
   hasJunctions?: boolean;
+  /** For worktrees: whose a folder is by its mark, and the counts a refusal reports. */
+  worktreeFacts?: OrphanWorktreeFacts;
 }
 
 /**
@@ -851,13 +855,16 @@ async function pruneDirectory(
       console.log(`[RESOURCE_CLEANUP] Skipping recently modified ${label} directory (grace period): ${entry.name}`);
       continue;
     }
+    if (await options.worktreeFacts?.keepsForMark(dirPath, entry.name)) continue;
     newestOrphanAgeMs = Math.min(newestOrphanAgeMs, ageMs);
     orphans.push(entry);
   }
 
-  if (wouldClearMostOf(orphans.length, directories.length)) {
+  // Folders kept for their mark are no part of the question, so they never hide that the rest would go.
+  const ownDirectoryCount = directories.length - (options.worktreeFacts?.keptForMarkCount() ?? 0);
+  if (wouldClearMostOf(orphans.length, ownDirectoryCount)) {
     console.warn(
-      `[RESOURCE_CLEANUP] Refused to clear ${orphans.length} of ${directories.length} ${label} directories: `
+      `[RESOURCE_CLEANUP] Refused to clear ${orphans.length} of ${ownDirectoryCount} ${label} directories: `
       + 'that is most of the folder, and this database may not be the one that made them',
     );
     // Once per folder kind per run: the sweep runs at every project open, and
@@ -873,6 +880,7 @@ async function pruneDirectory(
             directories: directories.length,
             newest_orphan_age: orphanAgeBucket(newestOrphanAgeMs),
             tasks: taskCountBucket(options.taskCount),
+            ...await options.worktreeFacts?.refusalCounts(orphans.map((orphan) => orphan.name)),
           },
         },
         ['orphan-sweep-refused', label],

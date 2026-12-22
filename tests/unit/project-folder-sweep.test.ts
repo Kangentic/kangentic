@@ -150,6 +150,58 @@ describe('an owner\'s sweep', () => {
   });
 });
 
+// Two installations can share a folder on a host, and each board knows only its own tasks. The
+// host script marks every worktree it makes with its task's id (Sentry DESKTOP-89, #1194).
+describe('a worktree marked with a task\'s id', () => {
+  /** An old worktree folder whose `.git` file names an admin folder, holding `mark` when given. */
+  function markedWorktree(name: string, mark: string | null, options: { relative?: boolean } = {}): { folder: string; markFile: string } {
+    const folder = oldFolder(path.join('worktrees', name));
+    const adminFolder = path.join(projectPath, '.git', 'worktrees', name);
+    fs.mkdirSync(adminFolder, { recursive: true });
+    const markFile = path.join(adminFolder, 'kangentic-task');
+    if (mark !== null) fs.writeFileSync(markFile, mark);
+    fs.writeFileSync(path.join(folder, '.git'), `gitdir: ${options.relative ? path.relative(folder, adminFolder) : adminFolder}\n`);
+    const past = new Date(Date.now() - ONE_DAY_MS);
+    fs.utimesSync(folder, past, past);
+    return { folder, markFile };
+  }
+
+  it.each([['an absolute', false], ['a relative', true]])('stays when no task here has that id, through %s .git path', async (_label, relative) => {
+    const { folder } = markedWorktree('5', 'task-of-another-board\n', { relative });
+    const unmarked = oldFolder('worktrees/6');
+
+    await sweep(ownershipOf(projectPath));
+
+    expect(fs.existsSync(folder)).toBe(true);
+    expect(fs.existsSync(unmarked)).toBe(false);
+    expect(setAsideNames('worktrees')).toHaveLength(1);
+  });
+
+  it('is set aside when the mark names a task here, or says nothing', async () => {
+    const task = tasks.create({ title: 'Kept', description: '', swimlane_id: swimlaneId });
+    const known = markedWorktree('1', `${task.id}\n`).folder;
+    const empty = markedWorktree('2', '\n').folder;
+    const none = markedWorktree('3', null).folder;
+
+    await sweep(ownershipOf(projectPath));
+
+    for (const folder of [known, empty, none]) expect(fs.existsSync(folder)).toBe(false);
+    expect(setAsideNames('worktrees')).toHaveLength(3);
+  });
+
+  it('stays when the mark is there and cannot be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { folder, markFile } = markedWorktree('5', null);
+    // A folder where the file should be fails the read on every OS, root included.
+    fs.mkdirSync(markFile);
+
+    await sweep(ownershipOf(projectPath));
+
+    expect(fs.existsSync(folder)).toBe(true);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('EISDIR'));
+  });
+});
+
 // Sentry DESKTOP-50: the To Do pass deleted the rows and left the folders, in the
 // same cold open whose sweep then refused to clear them.
 describe('the To Do pass and the sweep, in one cold open', () => {

@@ -289,6 +289,28 @@ describe('sendHandledFailure', () => {
     expect(JSON.stringify(reportHandledError.mock.calls.map((call) => [(call[0] as Error).message, call[1]]))).not.toContain('acme');
   });
 
+  // Sentry DESKTOP-67 and 6B read `git_cause: other`, and only the launch report sent the
+  // OS's reason. It rides beside a git cause, so another class's `osReason` never does.
+  it('adds the OS reason a git failure or its cause carries, and never text in its place', () => {
+    const gitFailure = (osReason: string): Error => Object.assign(new Error('error: acme-billing'), { gitCause: 'other', osReason });
+    sendHandledFailure('task_move', gitFailure('filename_too_long'));
+    sendHandledFailure('task_move', new Error('wrapped', { cause: gitFailure('busy') }));
+    sendHandledFailure('task_move', gitFailure('Filename too long: acme-billing'));
+    sendHandledFailure('task_move', Object.assign(new Error('x'), { osReason: 'busy' }));
+
+    const tagsOf = (call: number): Record<string, string> => reportHandledError.mock.calls[call][1] as Record<string, string>;
+    expect(tagsOf(0)).toMatchObject({ git_cause: 'other', git_os_reason: 'filename_too_long' });
+    expect(tagsOf(1)).toMatchObject({ git_cause: 'other', git_os_reason: 'busy' });
+    expect(tagsOf(2)).not.toHaveProperty('git_os_reason');
+    expect(tagsOf(3)).not.toHaveProperty('git_os_reason');
+    expect(JSON.stringify(reportHandledError.mock.calls.map((call) => [(call[0] as Error).message, call[1]]))).not.toContain('acme');
+
+    // It describes one occurrence, so it does not split the once-per-run key.
+    const reporter = createChokepointReporter('git_stats');
+    expect(reporter.report(gitFailure('busy'))).toBe(true);
+    expect(reporter.report(gitFailure('io_error'))).toBe(false);
+  });
+
   // An az import call the server refused carries the Microsoft code (or `none`)
   // as `azServerCode`. Only a code of that shape rides the tag.
   it('adds the Azure DevOps server code an error or its cause carries, and never text in its place', () => {

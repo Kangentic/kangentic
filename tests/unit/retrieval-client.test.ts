@@ -420,6 +420,26 @@ describe('RetrievalClient', () => {
       expect(tags).toEqual({ code: 'sqlite_vec_load', first_run_after_update: 'unknown' });
     });
 
+    // DESKTOP-4Q again: whether the rest of the update was missing too, and whether the file came late.
+    it.each([
+      { unpackedMissing: '0', fileAppeared: false, expected: { unpacked_missing: '0', vec_file_appeared: 'no' } },
+      { unpackedMissing: '1', fileAppeared: true, expected: { unpacked_missing: '1', vec_file_appeared: 'yes' } },
+      { unpackedMissing: '2-4', fileAppeared: false, expected: { unpacked_missing: '2-4', vec_file_appeared: 'no' } },
+      { unpackedMissing: '>=5', fileAppeared: false, expected: { unpacked_missing: '>=5', vec_file_appeared: 'no' } },
+    ])('says $unpackedMissing packages were missing and whether the file appeared', async ({ unpackedMissing, fileAppeared, expected }) => {
+      const { tags } = await reportedTags({ loadCause: 'not_found', fileExists: false, dirExists: false, unpackedMissing, fileAppeared });
+      expect(tags).toEqual({
+        code: 'sqlite_vec_load', load_cause: 'not_found', vec_file_exists: 'no', vec_dir_exists: 'no', first_run_after_update: 'unknown', ...expected,
+      });
+      expect(mockSendHandledFailure.mock.calls[0][4]).toEqual(['retrieval-worker', 'sqlite_vec_load', 'ERR_DLOPEN_FAILED']);
+    });
+
+    it('drops a bucket and an answer outside the fixed ones', async () => {
+      const { tags, sentReport } = await reportedTags({ unpackedMissing: 'onnxruntime-node at C:\\Users\\dev', fileAppeared: 'C:\\Users\\dev' });
+      expect(tags).toEqual({ code: 'sqlite_vec_load', first_run_after_update: 'unknown' });
+      expect(sentReport).not.toContain('Users');
+    });
+
     it('sends a cause outside the six as other, and none of its text', async () => {
       const { tags, sentReport } = await reportedTags({ loadCause: 'secret detail at C:\\Users\\dev\\vec0.dll' });
       expect(tags).toEqual({ code: 'sqlite_vec_load', load_cause: 'other', first_run_after_update: 'unknown' });

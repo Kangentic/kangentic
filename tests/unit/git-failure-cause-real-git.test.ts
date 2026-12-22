@@ -4,8 +4,9 @@
  * real git through the git client, so the phrase `gitFailureCause` matches is
  * git's own and not a guess at it.
  *
- * `no_space` is the one cause no test can produce (it would mean filling a
- * disk), so it is pinned on the OS's ENOSPC text at the bottom. `permission`
+ * Two causes no test can produce, so both are pinned as text at the bottom: `no_space` (it
+ * would mean filling a disk), and `launcher_failed`, which Git for Windows' small
+ * launcher prints when it cannot start the real git, so it is not git's line at all. `permission`
  * needs a folder git cannot write, which `chmod` makes on POSIX only, so that
  * case runs off Windows. The worktree causes have the same two limits
  * (worktree-failure-cause-real-git.test.ts).
@@ -423,6 +424,19 @@ describe('a refusal from a host\'s git', () => {
 describe('git text no run here can produce', () => {
   it('pins the full disk on the OS text git passes on, since no test can fill a disk', () => {
     expect(gitFailureCause("error: unable to write file README.md: No space left on device\nfatal: Could not reset index file to revision 'HEAD'.\n")).toBe('no_space');
+  });
+
+  // Sentry DESKTOP-67 and 6B. Windows writes the words after the colon, in its own language.
+  it.each([
+    ['an English', 'The system cannot find the path specified.'],
+    ['a translated', 'Das System kann den angegebenen Pfad nicht finden.'],
+  ])('names a git launcher that could not start the real git, with %s ending', (_label, ending) => {
+    const error = new GitCommandError({ stdout: '', stderr: `error launching git: ${ending}\r\n\r\n`, exitCode: 1, args: ['branch', '-r'] });
+    expect(error).toMatchObject({ gitCause: 'launcher_failed', osReason: 'other', exitCode: 1, gitSubcommand: 'branch' });
+  });
+
+  it('does not read the launcher\'s words from the middle of a line', () => {
+    expect(gitFailureCause("fatal: couldn't find remote ref error launching git: acme\n")).toBe('other');
   });
 
   it('reads other for a refusal it has no phrase for, and for a git that prints another language', () => {

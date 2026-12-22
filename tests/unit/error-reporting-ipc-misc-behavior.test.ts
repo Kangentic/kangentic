@@ -652,11 +652,19 @@ describe('System handlers', () => {
     expect(reportHandledError).not.toHaveBeenCalled();
   });
 
-  it('reports a branch list that throws and opens the base branch picker empty', async () => {
+  // Sentry DESKTOP-67: a git launcher that cannot start git is reported, never skipped as the
+  // user's setup, and at `error`, since the picker opens empty and says nothing.
+  it.each([
+    ['a defect', async (): Promise<Error> => defect(), 'TypeError'],
+    ['a git launcher that failed', async (): Promise<Error> => {
+      const { GitCommandError } = await import('../../src/main/git/git-command-error');
+      return new GitCommandError({ stdout: '', stderr: 'error launching git: The system cannot find the path specified.\r\n', exitCode: 1, args: ['branch', '-r'] });
+    }, 'GitCommandError'],
+  ])('reports a branch list that throws %s and opens the base branch picker empty', async (_label, failure, errorName) => {
     const projectFolder = makeTemporaryFolder('kangentic-branches-');
     installMocks({
       '../../src/main/git/worktree-manager': () => ({
-        WorktreeManager: class { listBranchChoices() { return Promise.reject(defect()); } static withGitLock = vi.fn(); },
+        WorktreeManager: class { async listBranchChoices() { throw await failure(); } static withGitLock = vi.fn(); },
       }),
       '../../src/main/git/git-checks': () => ({ isGitRepo: vi.fn(() => true), isProjectGitRepo: vi.fn(() => true) }),
     });
@@ -664,7 +672,9 @@ describe('System handlers', () => {
 
     await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
 
-    expectOnlyStepReport('system', 'branch_list');
+    expectOnlyStepReport('system', 'branch_list', errorName);
+    expect(reportHandledError.mock.calls[0][4]).toBe('error');
+    if (errorName === 'GitCommandError') expect(stepReports()[0].tags).toMatchObject({ git_cause: 'launcher_failed', git_subcommand: 'branch', exit_code: '1' });
   });
 
   // Sentry DESKTOP-67: in a folder another user owns (a project inside a WSL distro, from

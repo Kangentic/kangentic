@@ -130,7 +130,7 @@ describe('readRefsPointingAtSha in a repository with a broken ref', () => {
     expect(result).toEqual({ remoteBranches: [], pointsAtBaseTip: false });
     expect(report).toHaveBeenCalledTimes(1);
     const [reportedError, reportOptions] = report.mock.calls[0];
-    expect(reportOptions).toEqual({ tags: { stage: 'refs_read' } });
+    expect(reportOptions).toEqual({ tags: { stage: 'refs_read' }, level: 'warning' });
     expect((reportedError as GitCommandError).gitCause).toBe('broken_ref');
   });
 });

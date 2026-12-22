@@ -4392,6 +4392,11 @@ msgstr "O que não coletamos"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
+msgstr "Quando uma limpeza de pastas de tarefas restantes se interrompe sozinha, quantas pastas e tarefas ela contou (nunca os nomes)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When a database write had to wait, a range for how long a background write held the database"
 msgstr "Quando uma gravação no banco de dados teve que esperar, uma faixa de quanto tempo uma gravação em segundo plano segurou o banco"
 
@@ -4454,6 +4459,11 @@ msgstr "Ao mover para Concluído"
 #, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "Quando o app mantém muitos identificadores de arquivo, faixas de quantos ele mantinha, de quais tipos e há quanto tempo estava em execução"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When the app's search file is missing, a range for how many of the app's packages are missing"
+msgstr "Quando falta o arquivo de busca do app, uma faixa de quantos pacotes do app faltam"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

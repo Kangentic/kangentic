@@ -63,7 +63,7 @@ import { noteAppNapProcessFailure, runStateTags } from '../analytics/run-state-t
 import { firstRunAfterUpdate } from '../analytics/usage';
 import { appMayBeDescheduled } from '../pty/host/pty-host-report';
 import { isProcessAppNapState, type AppNapCheckResult, type ProcessAppNapState } from '../platform/app-nap-activity';
-import { RETRIEVAL_APP_NAP_FAILURE_CODES } from './worker/protocol';
+import { RETRIEVAL_APP_NAP_FAILURE_CODES, UNPACKED_MISSING_BUCKETS } from './worker/protocol';
 import type {
   AppNapHeldMessage,
   FromWorkerMessage,
@@ -833,9 +833,11 @@ function reportRetrievalWorkerFailure(message: Extract<FromWorkerMessage, { type
   if (message.loadCause !== undefined) tags.load_cause = isVecLoadCause(message.loadCause) ? message.loadCause : 'other';
   if (typeof message.fileExists === 'boolean') tags.vec_file_exists = message.fileExists ? 'yes' : 'no';
   if (typeof message.dirExists === 'boolean') tags.vec_dir_exists = message.dirExists ? 'yes' : 'no';
+  if (message.unpackedMissing !== undefined && UNPACKED_MISSING_BUCKETS.has(message.unpackedMissing)) tags.unpacked_missing = message.unpackedMissing;
+  if (typeof message.fileAppeared === 'boolean') tags.vec_file_appeared = message.fileAppeared ? 'yes' : 'no';
   // Read in main: whether an installer just ran is main's to know, not the worker's.
   if (message.code === 'sqlite_vec_load') tags.first_run_after_update = firstRunAfterUpdate();
-  // The fingerprint leaves the cause out, so DESKTOP-4Q keeps grouping its events.
+  // The fingerprint leaves the cause and the file facts out, so DESKTOP-4Q keeps grouping its events.
   sendHandledFailure('retrieval_worker', error, tags, {}, ['retrieval-worker', message.code, message.errorCode ?? message.errorName ?? 'none']);
 }
 
