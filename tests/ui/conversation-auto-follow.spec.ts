@@ -241,7 +241,7 @@ test.describe('Conversation auto-follow gate', () => {
       // position must be untouched - the pill must still be showing. A
       // deleted `isAtBottomRef` gate would auto-scroll to the new tail here
       // and hide the pill. That scroll is smooth, so it has not moved yet when
-      // the height grows: watch the position across frames, not once.
+      // the height grows. Watch the position across frames, not once.
       const furthestScrollTop = await scrollContainer.evaluate(async (el) => {
         let furthest = el.scrollTop;
         for (let frame = 0; frame < 30; frame += 1) {

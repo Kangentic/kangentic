@@ -224,7 +224,7 @@ describe('stripMarkdown', () => {
 
   // Every excerpt here was recorded on remove-markdown 0.8.3, before 0.8.4
   // replaced its regex passes with scanners, so an upgrade that changes what a
-  // card reads fails. Some are lossy on purpose: they pin what cards show today.
+  // card reads fails. Some are lossy on purpose. They pin what cards show today.
   it.each([
     ['a comparison', 'if a < b then c > d', 'if a < b then c > d'],
     ['a generic type', 'Use Array<string> here', 'Use Array here'],
