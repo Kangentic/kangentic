@@ -17,6 +17,7 @@ sources:
   - resource: src/main/pty/lifecycle/session-spawn-flow.ts
     title: the adaptCommandForShell call site
   - resource: src/main/pty/spawn/typed-launch.ts
+  - resource: src/main/pty/spawn/typed-launch-input.ts
   - resource: src/main/agent/shared/cli-target.ts
   - resource: src/main/agent/shared/wsl-distro.ts
   - resource: src/main/agent/shared/wsl-hook-transport.ts
