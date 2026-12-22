@@ -110,11 +110,14 @@ async function closeUnlistedTaskWindows(context: IpcContext, projectId: string):
  * Does NOT touch the `.claude/` directory, git branches, or any user data.
  */
 export async function cleanupProject(context: IpcContext, projectId: string, projectPath: string): Promise<void> {
-  // Detach board config manager. The MCP HTTP server is global to main
+  // Detach board config manager, which watches the open project only: deleting
+  // another project leaves it attached. The MCP HTTP server is global to main
   // and shared across projects -- it has no per-project state to tear
   // down. Once the project row is removed below, the server's per-request
   // factory stops resolving CommandContexts for this project.
-  context.boardConfigManager.detach();
+  if (context.currentProjectId === projectId) {
+    context.boardConfigManager.detach();
+  }
 
   // Stop this project's background PR-refresh and remote-fetch timers (no-op if
   // it is not the active one). Before the path-exists guard so both cleanup

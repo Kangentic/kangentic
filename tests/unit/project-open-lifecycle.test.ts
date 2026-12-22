@@ -1285,9 +1285,6 @@ describe('PROJECT_OPEN cold-open block (registerProjectHandlers)', () => {
   it('cleanupProject clears the id from snapshottedProjects, so a project closed and reopened in the same run snapshots again', async () => {
     const context = createMockContext();
     const project = makeProject();
-    // cleanupProject calls boardConfigManager.detach() unconditionally; the
-    // shared mock context does not define it.
-    Object.assign(context.boardConfigManager, { detach: vi.fn() });
     context.snapshottedProjects.add(project.id);
     state.existingPaths.add(project.path);
     // The mocked TaskRepository only defines countAll (see the module mock
@@ -1315,9 +1312,6 @@ describe('PROJECT_OPEN cold-open block (registerProjectHandlers)', () => {
   it('cleanupProject stops the git-fetch scheduler even when the project path no longer exists on disk', async () => {
     const context = createMockContext();
     const project = makeProject();
-    // cleanupProject calls boardConfigManager.detach() unconditionally; the
-    // shared mock context does not define it.
-    Object.assign(context.boardConfigManager, { detach: vi.fn() });
     // Deliberately NOT added to state.existingPaths: simulates a project
     // whose folder was moved or deleted, driving the path-exists guard's
     // early return branch. gitFetchScheduler.stop must still run - it sits
@@ -1331,7 +1325,6 @@ describe('PROJECT_OPEN cold-open block (registerProjectHandlers)', () => {
   it('cleanupProject takes a project whose folder is gone out of its workflows, and ends its workflow agents', async () => {
     const context = createMockContext();
     const project = makeProject();
-    Object.assign(context.boardConfigManager, { detach: vi.fn() });
     vi.mocked(detachProjectFromWorkflows).mockClear();
     vi.mocked(endWorkflowAgentsOfProject).mockClear();
     // Not in state.existingPaths: the path-exists guard's early return.
@@ -1345,7 +1338,6 @@ describe('PROJECT_OPEN cold-open block (registerProjectHandlers)', () => {
   it('cleanupProject takes the project out of its workflows before it kills a session, so no workflow starts one of its tasks meanwhile', async () => {
     const context = createMockContext();
     const project = makeProject();
-    Object.assign(context.boardConfigManager, { detach: vi.fn() });
     state.existingPaths.add(project.path);
     Object.assign(context.sessionManager, {
       kill: vi.fn(),
@@ -1374,9 +1366,6 @@ describe('PROJECT_OPEN cold-open block (registerProjectHandlers)', () => {
   it('kills and captures awaitExit for every task session before removing any, and removes wait for both exits', async () => {
     const context = createMockContext();
     const project = makeProject();
-    // cleanupProject calls boardConfigManager.detach() unconditionally; the
-    // shared mock context does not define it.
-    Object.assign(context.boardConfigManager, { detach: vi.fn() });
     state.existingPaths.add(project.path);
 
     const timeline: string[] = [];
@@ -2099,7 +2088,6 @@ describe('the Command Terminal restore around project recovery', () => {
     it('forgets its restore pass when the project folder is gone', async () => {
       const context = createMockContext();
       const project = makeProject();
-      Object.assign(context.boardConfigManager, { detach: vi.fn() });
       // Not in state.existingPaths: the early return for a moved or deleted folder.
 
       await cleanupProject(asIpcContext(context), project.id, project.path);
@@ -2113,7 +2101,6 @@ describe('the Command Terminal restore around project recovery', () => {
       try {
         const context = createMockContext();
         const project = makeProject();
-        Object.assign(context.boardConfigManager, { detach: vi.fn() });
         state.existingPaths.add(project.path);
 
         await cleanupProject(asIpcContext(context), project.id, project.path);
