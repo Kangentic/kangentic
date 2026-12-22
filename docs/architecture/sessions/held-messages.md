@@ -164,7 +164,8 @@ adapter's `resumePromptDelivery` and `resumePromptRidesCommandLine`
 one on resume, a multi-line prompt keeps its lines (a `.cmd` shim under PowerShell or Git Bash, a
 cmd.exe shell, or no known shell flattens one), it does not open with `-`, and it fits under
 `RESUME_PROMPT_COMMAND_LINE_CAP`. Everything else is reported back in `SpawnOutcome.unsentPrompt`
-and typed.
+and typed, as is a message whose built line a `.cmd` shim would refuse
+([Resume](resume.md#how-the-resume-prompt-arrives)).
 
 Two places build an opening message, and only they claim held messages, with the one exception
 below for a replayed queued resume (pinned by `tests/unit/spawn-entry-point-parity.test.ts`):
