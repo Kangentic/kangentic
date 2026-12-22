@@ -474,7 +474,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
       // side reconciles via the preview unless a viewer holds the full list.
       const [nextTasks, archivedReconcile] = await Promise.all([
         window.electronAPI.tasks.list(),
-        fetchArchivedReconcile(get().archivedFullyLoaded),
+        fetchArchivedReconcile(() => get().archivedFullyLoaded),
       ]);
       if (isSupersededMove(input.taskId, thisGen)) return { ok: true }; // Skip stale reload
       // A switch can also land during the list round-trip above.

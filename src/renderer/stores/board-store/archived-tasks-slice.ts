@@ -53,18 +53,22 @@ const archivedTasksModuleState = sharedModuleState<{
  * Fetch the archived data appropriate to the current load state. When the full
  * archive is already loaded (a viewer is open), refetch the full list so the
  * open dialog reconciles against agent-driven archives; otherwise fetch only
- * the cheap newest-N preview. Exported for reconcile call sites in
- * `task-slice.ts`. Deliberately NOT named `load*`/`sync*` so the HMR re-sync
- * method scan (`hmr-resync.test.ts`) never treats it as a store load method.
+ * the cheap newest-N preview. Reads the flag again once the preview answers. A
+ * viewer can load the full archive while it is in flight, and applying the
+ * preview then would leave that viewer showing the newest few cards. Exported
+ * for reconcile call sites in `task-slice.ts`. Deliberately NOT named
+ * `load*`/`sync*` so the HMR re-sync method scan (`hmr-resync.test.ts`) never
+ * treats it as a store load method.
  */
 export async function fetchArchivedReconcile(
-  fullyLoaded: boolean,
+  isFullyLoaded: () => boolean,
 ): Promise<BoardArchivedPreview> {
-  if (fullyLoaded) {
-    const tasks = await window.electronAPI.tasks.listArchived();
-    return { tasks, totalCount: tasks.length, olderLabelCounts: [] };
+  if (!isFullyLoaded()) {
+    const preview = await window.electronAPI.tasks.listArchivedPreview(ARCHIVED_PREVIEW_LIMIT);
+    if (!isFullyLoaded()) return preview;
   }
-  return window.electronAPI.tasks.listArchivedPreview(ARCHIVED_PREVIEW_LIMIT);
+  const tasks = await window.electronAPI.tasks.listArchived();
+  return { tasks, totalCount: tasks.length, olderLabelCounts: [] };
 }
 
 /** The store fields that describe the Done cards the board holds. They are one fact, so they are written together. */
@@ -287,7 +291,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
 
       const [nextTasks, archivedReconcile] = await Promise.all([
         window.electronAPI.tasks.list(),
-        fetchArchivedReconcile(get().archivedFullyLoaded),
+        fetchArchivedReconcile(() => get().archivedFullyLoaded),
       ]);
       set((state) => ({
         ...applyTaskListPayload(state, nextTasks),
