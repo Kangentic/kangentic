@@ -100,8 +100,8 @@ describe('escapeFtsMatchQuery', () => {
     });
   }
 
-  it('property: returns null or a string of space-joined quoted (optionally *-suffixed) tokens', () => {
-    fc.assert(
+  it('property: returns null or a string of space-joined quoted (optionally *-suffixed) tokens', async () => {
+    await fc.assert(
       fc.property(fc.string(), (raw) => {
         const result = escapeFtsMatchQuery(raw);
         if (result === null) return true;
@@ -116,8 +116,8 @@ describe('escapeFtsMatchQuery', () => {
     );
   });
 
-  it('property: the last token always carries exactly one trailing prefix star', () => {
-    fc.assert(
+  it('property: the last token always carries exactly one trailing prefix star', async () => {
+    await fc.assert(
       fc.property(fc.string(), (raw) => {
         const result = escapeFtsMatchQuery(raw);
         if (result === null) return true;
