@@ -1,6 +1,6 @@
 /**
  * A project's design kit (#1488, #1495): the app's stylesheet and markup, captured from a page in
- * the Browser pane and kept as files an agent searches, so a real drawing is built from the app's
+ * the agent's own browser and kept as files an agent searches, so a real drawing is built from the app's
  * own styles and never from styles typed by hand.
  *
  * One kit per BUILD, in `.kangentic/design-kit/builds/<key>/`, so one task capturing another screen or

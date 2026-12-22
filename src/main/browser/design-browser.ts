@@ -17,10 +17,13 @@ import { createChokepointReporter } from '../analytics/handled-report';
  * The page exists only while it is needed. It opens on the Designer's first use
  * in a turn (`kangentic_browser_open_pane`, or a kit or Original capture with
  * no page open) and is closed from here at each end: the turn ending, the
- * Designer ending, the task leaving its column, and the served build it shows
- * stopping.
+ * Designer ending, the task leaving its column, the task's windows closing with
+ * its work, its Stop script about to run, and the served build it shows
+ * stopping. A page that closes itself (`window.close()`) is heard in
+ * `ipc/handlers/browser.ts`, which drops its address here.
+ *
  * Nothing on screen shows it, by the owner's decision: the task's Artifacts
- * button already says the Designer is working, and a page that closes itself
+ * button already says the Designer is working, and a page that closes with each turn
  * needs no close control.
  *
  * Closing loses what lived in the page: its in-memory state, `sessionStorage`

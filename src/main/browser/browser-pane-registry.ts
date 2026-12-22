@@ -15,7 +15,7 @@ import {
   parseCommandTerminalBrowserOwner,
   type BrowserOwnerKind,
 } from '../../shared/browser/browser-owner';
-import { callerMayReachSurface, foreignSurfaceDetail } from './surface-reach';
+import { callerMayReachSurface, foreignSurfaceDetail, surfaceIsListedFor } from './surface-reach';
 
 /**
  * Registry mapping an open embedded Browser pane to its guest `<webview>`
@@ -143,9 +143,10 @@ export interface BrowserPaneStatus extends BrowserPaneEntry {
   /** True when a CDP debugger is currently attached to the guest. */
   debuggerAttached: boolean;
   /**
-   * Who the surface belongs to. A Command Terminal's surface carries its owner
-   * key in `taskId` (`src/shared/browser/browser-owner.ts`), which names no board task,
-   * so an agent reads this rather than treating that value as a task id.
+   * Who the surface belongs to. A Command Terminal's and a Design agent's
+   * surface carry their owner key in `taskId` (`src/shared/browser/browser-owner.ts`),
+   * which names no board task, so an agent reads this rather than treating that
+   * value as a task id.
    */
   owner: BrowserOwnerKind;
   /** The Command Terminal slot (`slot-1`, ...) for a Command Terminal's surface, else null. */
@@ -219,7 +220,7 @@ const FOREIGN_PROJECT_HINT =
  * can actually perform. Keep this pointing at the tool, not at the pill.
  */
 const NO_PANE_OPEN_HINT =
-  'Call kangentic_browser_open_pane with a url, a purpose and a reason to open and load your own Browser pane, then retry.';
+  'Call kangentic_browser_open_pane with a url, a purpose and a reason to open and load your own browser, then retry.';
 
 /**
  * Why a pane left the registry. Every deletion names one.
@@ -329,6 +330,12 @@ function bestRanked(entries: readonly BrowserPaneEntry[]): BrowserPaneEntry[] {
 function ownerPhrase(ownerKey: string): string {
   if (isCommandTerminalBrowserOwner(ownerKey)) return 'your Command Terminal';
   return isDesignAgentBrowserOwner(ownerKey) ? 'you, the Design agent' : `your own task ${ownerKey}`;
+}
+
+/** Whose surface it is, for an error about the surface itself. */
+function surfaceOwnerPhrase(ownerKey: string): string {
+  if (isCommandTerminalBrowserOwner(ownerKey)) return 'a Command Terminal\'s';
+  return isDesignAgentBrowserOwner(ownerKey) ? 'a Design agent\'s hidden page' : `task ${ownerKey}`;
 }
 
 function describeSurface(entry: BrowserPaneEntry): string {
@@ -974,8 +981,12 @@ export class BrowserPaneRegistry {
    * Panes visible to a caller scoped to `projectId`, plus counts of what was
    * withheld so an empty list is never mistaken for an idle machine. Built over
    * `list()` so the alive / debugger-attached enrichment lives in one place.
+   *
+   * A surface the caller is never told about (another Design agent's hidden
+   * page, `surfaceIsListedFor`) is neither listed nor counted: a count of
+   * something `list_panes` then hides sends the agent looking for it.
    */
-  listForProject(projectId: string): {
+  listForProject(projectId: string, callerOwnerKey: string | undefined): {
     panes: BrowserPaneStatus[];
     otherProjectPaneCount: number;
     unknownProjectPaneCount: number;
@@ -984,6 +995,7 @@ export class BrowserPaneRegistry {
     let otherProjectPaneCount = 0;
     let unknownProjectPaneCount = 0;
     for (const status of this.list()) {
+      if (!surfaceIsListedFor(callerOwnerKey, status.taskId)) continue;
       if (status.projectId === projectId) panes.push(status);
       else if (status.projectId === null) unknownProjectPaneCount += 1;
       else otherProjectPaneCount += 1;
@@ -1003,7 +1015,7 @@ export class BrowserPaneRegistry {
       return {
         ok: false,
         kind: 'pane-destroyed',
-        detail: `Browser surface ${entry.sessionId} (task ${entry.taskId}) was destroyed. Call kangentic_browser_list_panes to see what is open, or kangentic_browser_open_pane to open your task's pane again.`,
+        detail: `Browser surface ${entry.sessionId} (${surfaceOwnerPhrase(entry.taskId)}) was destroyed. Call kangentic_browser_list_panes to see what is open, or kangentic_browser_open_pane to open your own browser again.`,
       };
     }
     return { ok: true, entry, webContents: guest };

@@ -266,13 +266,13 @@ export interface CommandContext {
    */
   stagedAttachments?: PreparedAttachments['ready'];
   /**
-   * The page open in the caller's Browser pane, read by the
+   * The page open in the caller's own browser, read by the
    * `kangentic_artifact_original` registration before its handler runs. It is
-   * never a parameter: an agent cannot name what its own pane shows.
+   * never a parameter: an agent cannot name what its own browser shows.
    */
   capturedOriginal?: OriginalInput;
   /**
-   * The page open in the caller's Browser pane, read into a design kit by the
+   * The page open in the caller's own browser, read into a design kit by the
    * `kangentic_artifact_kit` registration before its handler runs, or why it
    * could not be read. Like `capturedOriginal`, never a parameter.
    */

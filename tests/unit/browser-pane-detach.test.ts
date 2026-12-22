@@ -663,6 +663,20 @@ describe('dock', () => {
     expect(markAgentControl.mock.invocationCallOrder[0]).toBeLessThan(popOutClose.mock.invocationCallOrder[0]);
   });
 
+  it.each([
+    { browserWindow: 'open', isOpen: true },
+    { browserWindow: 'closed', isOpen: false },
+  ])("tells a Design agent about its own hidden page with the designed task's Browser window $browserWindow (#1517)", async ({ isOpen }) => {
+    popOutHas.mockReturnValue(isOpen);
+
+    const result = await dockPaneForCallerTask({ ...base(), callerTaskId: designAgentBrowserOwner(TASK) });
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'not-detached' } });
+    expect(result.ok === false && result.error.detail).toContain('hidden page of your own');
+    expect(popOutClose).not.toHaveBeenCalled();
+    expect(markAgentControl).not.toHaveBeenCalled();
+  });
+
   it('refuses with not-detached when the pane is already in the task window', async () => {
     popOutHas.mockReturnValue(false);
 

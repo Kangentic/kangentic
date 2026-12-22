@@ -161,6 +161,21 @@ describe('crashedSurfaces', () => {
     expect(crashedSurfaces()).toEqual({ [TASK_ID]: 'out-of-memory', [OWNER_KEY]: 'crashed' });
   });
 
+  // No window shows a Design agent's hidden page, so no badge can carry it.
+  it("leaves out a crashed Design agent's page and keeps the crashed task surface beside it", () => {
+    const taskGuest = trackedGuest(9105);
+    const designerGuest = trackedGuest(9106);
+    guests.push(taskGuest, designerGuest);
+    registryEntries.push(
+      { taskId: TASK_ID, webContentsId: 9105 },
+      { taskId: `design-agent::${TASK_ID}`, webContentsId: 9106 },
+    );
+    taskGuest.crash('oom');
+    designerGuest.crash('oom');
+
+    expect(crashedSurfaces()).toEqual({ [TASK_ID]: 'out-of-memory' });
+  });
+
   it('is empty when nothing crashed', () => {
     const liveGuest = trackedGuest(9104);
     guests.push(liveGuest);

@@ -23,8 +23,9 @@ const artifactNotes = vi.hoisted(() => vi.fn(async (_params: unknown, _context: 
 const kitFromPane = vi.hoisted(() => vi.fn(async (_request: unknown, _selectors: readonly string[]) => (
   { ok: true, data: { url: 'http://localhost:3000/', kit: { sheets: [], page: '', fragments: [], assets: new Map() } } }
 )));
+const originalFromPane = vi.hoisted(() => vi.fn(async (_request: unknown) => ({ ok: true, data: captured })));
 vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal, artifact_save: artifactSave, artifact_picture: artifactPicture, artifact_kit: artifactKit, artifact_notes: artifactNotes } }));
-vi.mock('../../src/main/artifacts/local/pane-original', () => ({ originalFromPane: vi.fn(async () => ({ ok: true, data: captured })), kitFromPane }));
+vi.mock('../../src/main/artifacts/local/pane-original', () => ({ originalFromPane, kitFromPane }));
 
 import { registerArtifactTools } from '../../src/main/agent/mcp-http/artifact-tools';
 import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
@@ -124,6 +125,59 @@ describe('the kangentic_artifact_original tool', () => {
     const [params, context] = artifactOriginal.mock.calls[0];
     expect(params).toMatchObject({ artifactId: 'abcdefghijkl', name: 'Checkout page' });
     expect(context).toMatchObject({ callerTaskId: 'task-1', capturedOriginal: captured });
+  });
+});
+
+// #1517: a capture that opened the hidden page says so to the agent. The note is about this answer only.
+describe('the note of a capture that opened the page itself', () => {
+  const NOTE = 'No page was open, so this tool opened one.';
+
+  interface ToolAnswer {
+    isError?: boolean;
+    content: Array<{ type: string; text: string }>;
+  }
+
+  const CAPTURE_TOOLS = [
+    {
+      toolName: 'kangentic_artifact_original',
+      args: { name: 'Checkout page' },
+      command: artifactOriginal,
+      contextKey: 'capturedOriginal',
+      captureOnce: () => originalFromPane.mockResolvedValueOnce({ ok: true, data: { ...captured, captureNote: NOTE } }),
+    },
+    {
+      toolName: 'kangentic_artifact_kit',
+      args: { fragments: {} },
+      command: artifactKit,
+      contextKey: 'capturedKit',
+      captureOnce: () => kitFromPane.mockResolvedValueOnce({ ok: true, data: { url: 'http://localhost:3000/', kit: { sheets: [], page: '', fragments: [], assets: new Map() }, captureNote: NOTE } } as never),
+    },
+  ];
+
+  const call = async (toolName: string, args: unknown): Promise<ToolAnswer> => {
+    const tool = toolOf(registeredFor('drawer'), toolName);
+    return await tool.callback(tool.inputSchema.parse(args)) as ToolAnswer;
+  };
+
+  it.each(CAPTURE_TOOLS)('is added to what $toolName answers, and never reaches the command', async ({ toolName, args, command, contextKey, captureOnce }) => {
+    captureOnce();
+
+    const answer = await call(toolName, args);
+
+    expect(answer.content[0].text).toContain(NOTE);
+    const context = command.mock.calls[0][1] as Record<string, object>;
+    expect(context[contextKey]).toBeDefined();
+    expect(context[contextKey]).not.toHaveProperty('captureNote');
+  });
+
+  it.each(CAPTURE_TOOLS)('is left off a refusal from $toolName, whose capture kept nothing', async ({ toolName, args, command, captureOnce }) => {
+    captureOnce();
+    command.mockResolvedValueOnce({ success: false, error: 'No such artifact.' } as never);
+
+    const answer = await call(toolName, args);
+
+    expect(answer.isError).toBe(true);
+    expect(answer.content).toEqual([{ type: 'text', text: 'No such artifact.' }]);
   });
 });
 

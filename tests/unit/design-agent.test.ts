@@ -1028,6 +1028,15 @@ describe("the Design agent's hidden browser page", () => {
     expect(mocks.closeDesignBrowser.mock.calls).toEqual([['task-replaced']]);
   });
 
+  it('closes when the live Designer ends, whatever exited row an earlier one left', async () => {
+    const { sessionId } = await startDesigner('task-stale-row');
+    addStaleRow('sess-old-designer', 'task-stale-row', 'exited');
+
+    emitWith('exit', sessionId, 0, false);
+
+    expect(mocks.closeDesignBrowser.mock.calls).toEqual([['task-stale-row']]);
+  });
+
   it('never lets a failed close out of the session event that called it', async () => {
     const { sessionId } = await startDesigner('task-throws');
     mocks.closeDesignBrowser.mockImplementation(() => { throw new Error('boom'); });

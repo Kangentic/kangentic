@@ -1662,6 +1662,30 @@ describe('handleTaskMove Done branch: suspend -> close windows -> reap -> delete
     expect(callOrder).toEqual(['suspend', 'closeWindows', 'endShellPane', 'reap', 'deleteWorktree']);
   });
 
+  // A Designer still in its turn would open its hidden page again after the windows closed (#1517).
+  it('ends the task\'s Design agent after the suspend and before it closes the windows and reaps', async () => {
+    const sourceLane = makeSwimlane(SOURCE_LANE_ID, { role: null });
+    const doneLane = makeSwimlane(DONE_LANE_ID, { role: 'done', auto_spawn: false });
+    const task = makeTask({
+      id: 'task-done-designer',
+      swimlane_id: SOURCE_LANE_ID,
+      session_id: 'pty-active-done-designer',
+      worktree_path: '/mock/project/.kangentic/worktrees/task-done-designer',
+    });
+    const context = makeTaskMoveContext(makeTaskRepo(task), makeSwimlaneRepo([sourceLane, doneLane]));
+
+    await handleTaskMove(context as never, { taskId: task.id, targetSwimlaneId: DONE_LANE_ID, targetPosition: 0 }, 'renderer');
+
+    expect(mockEndDesignAgentFor).toHaveBeenCalledWith(context, 'proj-test', 'task-done-designer');
+    const [suspended] = context.sessionManager.suspend.mock.invocationCallOrder;
+    const [designerEnded] = mockEndDesignAgentFor.mock.invocationCallOrder;
+    const [windowsClosed] = mockCloseTaskWindows.mock.invocationCallOrder;
+    const [reaped] = mockReapTaskLeftovers.mock.invocationCallOrder;
+    expect(suspended).toBeLessThan(designerEnded);
+    expect(designerEnded).toBeLessThan(windowsClosed);
+    expect(windowsClosed).toBeLessThan(reaped);
+  });
+
   it('removes the task\'s artifacts after the reap only when When moved to Done says Delete', async () => {
     for (const onDone of ['delete', 'keep'] as const) {
       callOrder.length = 0;

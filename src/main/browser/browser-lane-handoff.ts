@@ -117,10 +117,9 @@ function onPaneClosed(entry: BrowserPaneEntry, reason: PaneUnregisterReason, del
   })
     .then((result) => {
       // The liveness gate above, asked again once the lane is open: the agent
-      // can stop while the jar seed and the first load run, and a suspend (a
-      // Done move, or a Pause) never destroys its lanes. A Done move's
-      // `closeTaskWindows` ran before this lane was in the lane map, so this is
-      // the only place left to notice.
+      // can stop while the jar seed and the first load run, and a Pause's
+      // suspend never destroys its lanes, so this is the only place left to
+      // notice. A Done move cancels the open itself, through `closeTaskWindows`.
       if (result.ok && dependencies?.hasLiveSession(entry.taskId) !== true) {
         destroyLane(result.laneId);
         console.log(

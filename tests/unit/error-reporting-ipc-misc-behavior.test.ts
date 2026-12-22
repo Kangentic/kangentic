@@ -1158,7 +1158,7 @@ describe('Browser pane handlers', () => {
       '../../src/main/browser/browser-lane-handoff': () => ({
         installLaneHandoff: vi.fn((hooks: LaneHandoff) => { handoff = hooks; }),
       }),
-      '../../src/main/browser/browser-lane-manager': () => ({ destroyLane: vi.fn(), laneTaskIds: vi.fn(() => []), setLaneChangeListener: vi.fn(), destroyLanesForTask: vi.fn() }),
+      '../../src/main/browser/browser-lane-manager': () => ({ destroyLane: vi.fn(), laneTaskIds: vi.fn(() => []), setLaneChangeListener: vi.fn(), setLaneClosedItselfListener: vi.fn(), destroyLanesForTask: vi.fn() }),
       '../../src/main/browser/browser-pane-registry': () => ({ browserPaneRegistry: inertModule() }),
       '../../src/main/browser/browser-url-store': () => ({ browserUrlStore: inertModule() }),
       '../../src/main/browser/command-terminal-browser-store': () => ({ commandTerminalBrowserStore: inertModule(), toCommandTerminalBrowserState: vi.fn() }),

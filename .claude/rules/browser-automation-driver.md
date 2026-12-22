@@ -128,12 +128,15 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
     (`forgetDesignBrowser`). A served build that stops closes the page and drops the address only
     when they are on that server (`closeDesignBrowserOnServer`): a serve command that fails
     seconds into a turn must not close a page the Designer has open on another site. All three are
-    synchronous and never throw. There is no control that closes it, by the owner's decision: the
+    synchronous and never throw. A page that closes itself drops its address too, through
+    `setLaneClosedItselfListener`, wired in `ipc/handlers/browser.ts`. An end that lands while
+    `openLane` is still seeding the jar cancels that open (`openingLanes`), and a cancelled open
+    keeps the address. There is no control that closes it, by the owner's decision: the
     Artifacts badge is the sign that the Designer works.
-  - **Indicators and passkeys.** `laneTaskIds()` leaves Designer keys out of the offscreen push,
-    so the card globe and the Browser button mean the task's own browser. The page uses the
-    task's cookie jar ([[cookie-jar-sharing]]), so `markAgentControl` skips a Designer key: a mark
-    would arm the pane the user opens to sign in. The lane itself is still armed directly, at its
+  - **Indicators and passkeys.** `laneTaskIds()` leaves Designer keys out of the offscreen push
+    and `crashedSurfaces()` out of the crashed one, so the card globe and the Browser button mean
+    the task's own browser. The page uses the task's cookie jar ([[cookie-jar-sharing]]), so
+    `markAgentControl` skips a Designer key: a mark would arm the pane the user opens to sign in. The lane itself is still armed directly, at its
     first load and at each drive.
 - **A surface handle names one tab for its lifetime, and a task-bound caller resolves only its own
   task's surfaces.** The registry (`browser-pane-registry.ts`) keys an entry by a handle bound to the
@@ -157,8 +160,9 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   `<webview>` pane, shown or parked, or - when no pane can mount, which is only ever a backgrounded
   project - the OFFSCREEN form of the same surface. A live offscreen surface stays one until a detail
   is open to reclaim it into: reclaiming into a parked window would reload the page for nothing. A
-  Command Terminal's has no detail to wait for, so its `open_pane` always reclaims. `openLane` refuses a second for a task
-  (`surface-exists`), so the invariant is structural rather than a convention the callers keep.
+  Command Terminal's has no detail to wait for, so its `open_pane` always reclaims.
+  `openLane` refuses a second for a task (`surface-exists`, or `surface-opening` while the first is
+  still seeding its jar), so the invariant is structural rather than a convention the callers keep.
 
   `open_pane` had an `isolated: true` argument until 2026-09-21 and it came out. An offscreen
   surface sets no entry in `browserGuestTasks` (written only in `BrowserPane.tsx` on the guest's
@@ -360,10 +364,10 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
 - **Test (one surface per task):** `tests/unit/browser-lane-manager.test.ts` pins that `openLane`
   refuses a second surface for a task and names the one that exists, that a pane's return reclaims
   it, and that every change announces the offscreen set.
-  `tests/unit/browser-pane-opener.test.ts` pins the routing either side of it: a new offscreen
-  surface never starts while the project is open, an existing one is returned rather than duplicated,
-  stays put with no open detail, gives way to a pane with one, and the reclaim resolves the LIVE
-  guest's URL over the saved sidecar (red-green: deleting that preference fails the case).
+  `tests/unit/browser-pane-opener.test.ts` pins the routing either side of it: a task's own
+  agent never starts an offscreen surface while the project is open, an existing one is returned
+  rather than duplicated, stays put with no open detail, gives way to a pane with one, and the
+  reclaim resolves the LIVE guest's URL over the saved sidecar (red-green: deleting that preference fails the case).
   `tests/unit/mcp-server-instructions-browser.test.ts` fails if `isolated: true` reappears in the
   server instructions, where it would send an agent to a zod schema error instead of a browser.
 - **Test (passkeys):** `tests/unit/browser-passkey-guard.test.ts` drives the real `cdp.ts` and pins
@@ -401,7 +405,10 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   neither throws. `design-agent.test.ts` pins the turn end (idle only, never a permission prompt)
   and the Designer's end; `task-move-clear-archived.test.ts`, `design-serve.test.ts`,
   `task-windows.test.ts` and `stop-script-parked.test.ts` the other ends.
-  `browser-lane-manager.test.ts` pins that the two lanes coexist and the push leaves the key out,
+  `browser-lane-manager.test.ts` pins that the two lanes coexist, that the push leaves the key
+  out, that an end during the seed or the first load builds or leaves no window, and that a page
+  closing itself is announced once,
+  `browser-crashed-surfaces-push.test.ts` that a crash of the page is never pushed,
   `browser-passkey-guard.test.ts` that no mark is set, `pane-original.test.ts` that a capture
   opens the page for a Designer and never for a task's agent, and
   `tests/ui/browser-offscreen-surface.spec.ts` that the globe and the Browser button stay dark for
