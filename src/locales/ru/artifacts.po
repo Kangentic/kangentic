@@ -356,7 +356,6 @@ msgid "Hotkey"
 msgstr "Горячая клавиша"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
 msgstr "Бездействует"
@@ -413,7 +412,6 @@ msgid "Message about {artifactName}"
 msgstr "Сообщение о {artifactName}"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
 msgstr "Требует внимания"
@@ -821,7 +819,6 @@ msgid "Without leaving the canvas."
 msgstr "Не покидая холст."
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "Выполняется"

@@ -4105,6 +4105,16 @@ msgstr "Por hacer"
 msgid "Toggle artifacts"
 msgstr "Mostrar u ocultar artefactos"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer waiting"
+msgstr "Mostrar u ocultar artefactos, Diseñador en espera"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer working"
+msgstr "Mostrar u ocultar artefactos, Diseñador trabajando"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Toggle browser"

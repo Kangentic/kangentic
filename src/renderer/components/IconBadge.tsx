@@ -1,7 +1,7 @@
 import { ArrowUp, Check, GitCommitHorizontal, Play, X } from 'lucide-react';
 
 /** What an overlay badge says: the icon alone says it, with no count beside it. */
-export type IconBadgeKind = 'problems' | 'ready' | 'uncommitted' | 'unpushed' | 'running';
+export type IconBadgeKind = 'problems' | 'ready' | 'uncommitted' | 'unpushed' | 'running' | 'attention';
 
 interface IconBadgeProps {
   kind: IconBadgeKind;
@@ -25,6 +25,7 @@ const FILL: Record<IconBadgeKind, string> = {
   uncommitted: 'bg-fg-secondary text-surface-raised',
   unpushed: 'bg-fg-secondary text-surface-raised',
   running: 'bg-active text-surface-raised',
+  attention: 'bg-attention text-surface-raised',
 };
 
 /** On the tip's inverted ground the grey swaps with it, so it stays a dark disc on light and the reverse. */
@@ -41,16 +42,19 @@ function BadgeGlyph({ kind }: { kind: IconBadgeKind }) {
     case 'ready': return <Check size={9} strokeWidth={4} />;
     case 'uncommitted': return <GitCommitHorizontal size={12} strokeWidth={2.8} />;
     case 'unpushed': return <ArrowUp size={9} strokeWidth={4} />;
+    // One glyph for both: something runs, and the fill says whether it works or waits on you.
     // Nudged: a triangle's box center sits left of its visual one.
-    case 'running': return <Play size={8} fill="currentColor" className="translate-x-[0.5px]" />;
+    case 'running':
+    case 'attention': return <Play size={8} fill="currentColor" className="translate-x-[0.5px]" />;
   }
 }
 
 /**
  * A 14px icon badge overlaid on a header button, the size the title bar's
  * unread count has. One per button, at the same corner, so the Changes button's
- * git state and the Browser button's live page read as one family. Decorative:
- * the button's tooltip says it in words.
+ * git state, the Browser button's live page and the Artifacts button's Designer
+ * read as one family. Decorative: the button's tooltip says it in words, or its
+ * accessible name does (the Artifacts button).
  */
 export function IconBadge({ kind, pulse, placement = 'overlay', testId, driving }: IconBadgeProps) {
   const overlay = placement === 'overlay';

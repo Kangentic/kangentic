@@ -102,9 +102,11 @@ chrome unless these are stated.
   unread. It is 16px with an 11px bold digit, because an outline has no fill to carry it: at the
   solid badge's 14px it was hard to make out. A state overlaid on a header icon is `IconBadge`
   (`src/renderer/components/IconBadge.tsx`): the same 14px circle with an icon and no number, one
-  per button. The Changes button's is its git state (`gitWorkBadge` picks the one) and the Browser
-  button's is a live page. Every overlay is `aria-hidden`, with what it says in the control's
-  tooltip. A count
+  per button. The Changes button's is its git state (`gitWorkBadge` picks the one), the Browser
+  button's is a live page, and the Artifacts button's is the task's Designer, green working and amber
+  waiting. Every overlay is `aria-hidden`, with what it says in the control's tooltip. The Artifacts
+  button is the one exception, by the owner's decision (#1509): its tip keeps to the action and the
+  hotkey, and the button's `aria-label` says the state. A count
   in parentheses ("Completed (7)") or a bare number aside stays text.
 - **Confirmations:** use `ConfirmDialog` for all yes/no prompts; set `showDontAskAgain` when the
   confirmation should be suppressible. Never build a one-off modal for a simple confirmation.

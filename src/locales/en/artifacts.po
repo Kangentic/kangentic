@@ -290,7 +290,6 @@ msgid "Hotkey"
 msgstr "Hotkey"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Idle"
 msgstr "Idle"
 
@@ -336,7 +335,6 @@ msgid "Message about {artifactName}"
 msgstr "Message about {artifactName}"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Needs you"
 msgstr "Needs you"
 
@@ -668,7 +666,6 @@ msgid "Without leaving the canvas."
 msgstr "Without leaving the canvas."
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Working"
 msgstr "Working"
 

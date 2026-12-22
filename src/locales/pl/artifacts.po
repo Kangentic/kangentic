@@ -356,7 +356,6 @@ msgid "Hotkey"
 msgstr "Skrót klawiszowy"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
 msgstr "Bezczynny"
@@ -413,7 +412,6 @@ msgid "Message about {artifactName}"
 msgstr "Wiadomość dotycząca {artifactName}"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
 msgstr "Wymaga uwagi"
@@ -821,7 +819,6 @@ msgid "Without leaving the canvas."
 msgstr "Bez opuszczania kanwy."
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "W toku"

@@ -28,7 +28,7 @@ import { Tooltip } from '../../components/Tooltip';
 import { TaskWorkflowPanel } from '../../components/workflows/TaskWorkflowPanel';
 import { ArtifactsView, type ArtifactsViewMotion } from '../../components/artifacts/view/ArtifactsView';
 import { useDrawerMayHoldTaskSession } from '../../components/artifacts/view/ArtifactAgentDrawer';
-import { ArtifactsHeaderButton } from '../../components/dialogs/task-detail/ArtifactsHeaderButton';
+import { TaskArtifactsButton } from '../../components/dialogs/task-detail/ArtifactsHeaderButton';
 import { openTaskPopOut } from '../../components/dialogs/task-detail/open-task-pop-out';
 import { PopOutButton } from '../../pop-out/PopOutButton';
 import { scheduleWindowTerminalResize } from '../terminal/resize-coalescer';
@@ -1186,6 +1186,7 @@ export function TaskDetailWindow({
       onToggleBrowser={handleToggleBrowser}
       artifactsOpen={artifactsOpen && !formCoversArtifacts}
       onToggleArtifacts={handleToggleArtifacts}
+      artifactsProjectId={artifactsProjectId}
       browserAlive={browserAlive}
       browserCrash={browserCrash}
       browserDriving={browserDriving}
@@ -1229,7 +1230,7 @@ export function TaskDetailWindow({
           (what it waits for, its route) matters most. Its artifacts are here
           too, as on every task. The divider after them is the one the session
           header draws before its window controls. */}
-      {artifactsProjectId !== null && <ArtifactsHeaderButton open={artifactsShown} onToggle={handleToggleArtifacts} />}
+      {artifactsProjectId !== null && <TaskArtifactsButton projectId={artifactsProjectId} taskId={task.id} open={artifactsShown} onToggle={handleToggleArtifacts} />}
       {canShowWorkflow && (
         <HeaderActionButton
           icon={WorkflowIcon}

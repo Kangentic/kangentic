@@ -4105,6 +4105,16 @@ msgstr "Do zrobienia"
 msgid "Toggle artifacts"
 msgstr "Przełącz widoczność artefaktów"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer waiting"
+msgstr "Przełącz widoczność artefaktów, projektant czeka"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
+msgid "Toggle artifacts, Designer working"
+msgstr "Przełącz widoczność artefaktów, projektant pracuje"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Toggle browser"

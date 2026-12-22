@@ -1120,7 +1120,12 @@ export class SessionManager extends EventEmitter {
           // tracker pushes that for a session's first frame, and the session-id
           // report counts a capture from this moment (Sentry DESKTOP-4C).
           const promptSession = event.detail === PromptReason.PtyActivity ? undefined : this.registry.get(sessionId);
-          if (promptSession) promptSession.promptObservedAt ??= Date.now();
+          if (promptSession) {
+            promptSession.promptObservedAt ??= Date.now();
+            // It took a prompt, so the person is past the screen its start stopped at, and typed
+            // to it there rather than sending from the view.
+            this.setStartStalled(sessionId, false);
+          }
         }
         this.noteCommandTerminalAgentEvent(sessionId, event);
         this.emit('event', sessionId, event);

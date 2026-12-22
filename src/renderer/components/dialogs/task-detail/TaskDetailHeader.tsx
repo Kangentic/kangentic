@@ -9,6 +9,7 @@ import { ShortcutGlyph, SwimlaneIcon, shortcutIcon } from '../../../utils/swimla
 import { ActivityMark } from '../../ActivityMark';
 import { HeaderActionButton } from '../../HeaderActionButton';
 import { ArtifactsHeaderButton } from './ArtifactsHeaderButton';
+import { useDesignerState } from '../../artifacts/artifact-agent-state';
 import { Tooltip } from '../../Tooltip';
 import { IconSlot } from '../../IconSlot';
 import { IsolatedBadge } from '../../IsolatedBadge';
@@ -158,6 +159,8 @@ interface TaskDetailHeaderProps {
   /** The Artifacts view covers the window body (#1370). */
   artifactsOpen: boolean;
   onToggleArtifacts: () => void;
+  /** The project the task's artifacts and its Designer belong to, which a retained window keeps. */
+  artifactsProjectId: string | null;
   /** A Browser pane guest is alive for the task (showing, hidden, or parked). */
   browserAlive: boolean;
   /** That guest's page stopped, and why: the badge turns red and the tip says so. */
@@ -218,6 +221,7 @@ export function TaskDetailHeader({
   onToggleBrowser,
   artifactsOpen,
   onToggleArtifacts,
+  artifactsProjectId,
   browserAlive,
   browserCrash,
   browserDriving,
@@ -303,12 +307,15 @@ export function TaskDetailHeader({
   const changesFacts = useChangesFacts(prFixes, prReady, git.state);
 
   // Artifacts view toggle (#1370): the task's local pages and canvases, and its
-  // linked artifacts, over the whole window body.
-  const artifactsButton = <ArtifactsHeaderButton open={artifactsOpen} onToggle={onToggleArtifacts} />;
+  // linked artifacts, over the whole window body. Its badge is the task's Designer.
+  const designerState = useDesignerState(artifactsProjectId, task.id);
+  const designerRuns = designerState !== null;
+  const artifactsButton = <ArtifactsHeaderButton open={artifactsOpen} onToggle={onToggleArtifacts} designerState={designerState} />;
   // Quick-access pills, highest priority collapses LAST. The title is reserved only
   // up to a ~50ch floor (useHeaderPillOverflow); these compete for whatever is left
   // above the floor. Among the built-in defaults the order is Conversation ->
-  // Browser -> Changes -> Folder (Conversation drops first). Custom header
+  // Browser -> Changes -> Folder (Conversation drops first), with Artifacts after
+  // Folder while a Designer runs and before Browser otherwise. Custom header
   // shortcuts rank LOWEST (priority 10), so they fold BEFORE any built-in default -
   // an unbounded number of shortcuts can never bury the defaults. A folded pill /
   // header shortcut that is not already a menu item folds into the kebab (Commands,
@@ -334,8 +341,9 @@ export function TaskDetailHeader({
     // and canvases show, where a person starts one, and where the task's links
     // are listed. It replaced the header's link menu. It folds after Conversation
     // and before Browser: on every task, a higher rank takes the room of a button
-    // the task already had.
-    specs.push({ id: 'artifacts-view', priority: 19 });
+    // the task already had. While a Designer runs it folds last, because its badge
+    // is the only sign of what the Designer is doing (#1509).
+    specs.push({ id: 'artifacts-view', priority: designerRuns ? 45 : 19 });
     if (terminalFind.available) specs.push({ id: 'find', priority: 22 });
     if (task.worktree_path || projectPath) specs.push({ id: 'folder', priority: 40 });
     // A workflow task's route and blockers, kept above Changes: it is the one
@@ -352,7 +360,7 @@ export function TaskDetailHeader({
       specs.push({ id: `shortcut:${action.id ?? action.label}`, priority: 10 });
     }
     return specs;
-  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowShell, canShowBrowser, hasIssues, canOpenConversation, canSendPrompt, headerShortcuts]);
+  }, [designerRuns, terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowShell, canShowBrowser, hasIssues, canOpenConversation, canSendPrompt, headerShortcuts]);
 
   const hiddenPillIds = useHeaderPillOverflow(headerRef, leadingRef, trailingRef, titleSpanRef, pillsRef, pillSpecs);
   const showPill = (id: string) => !hiddenPillIds.has(id);

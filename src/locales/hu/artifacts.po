@@ -356,7 +356,6 @@ msgid "Hotkey"
 msgstr "Gyorsbillentyű"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
 msgstr "Tétlen"
@@ -413,7 +412,6 @@ msgid "Message about {artifactName}"
 msgstr "Üzenet a következőről: {artifactName}"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
 msgstr "Beavatkozást igényel"
@@ -821,7 +819,6 @@ msgid "Without leaving the canvas."
 msgstr "A vászon elhagyása nélkül."
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
-#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "Folyamatban"
