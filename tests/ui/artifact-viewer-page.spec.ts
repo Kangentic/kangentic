@@ -492,12 +492,20 @@ test.describe('Canvas viewer page', () => {
   });
 
   test('a board says it is as tall as what it shows, not as what a box on it crops', async ({ page }) => {
+    // Resolves with the first height this board's own frame says. A board also posts its color, and two frames
+    // after its load that it has drawn, so either from the board before can reach this board's listener.
     const reported = (body: string): Promise<number> => page.evaluate((srcdoc) => new Promise<number>((resolve) => {
-      addEventListener('message', (event) => resolve((event.data as { kngBoardHeight: number }).kngBoardHeight), { once: true });
       const frame = document.createElement('iframe');
       frame.width = '400';
       frame.height = '250';
       frame.srcdoc = srcdoc;
+      const onMessage = (event: MessageEvent) => {
+        const height = (event.data as { kngBoardHeight?: unknown } | null)?.kngBoardHeight;
+        if (event.source !== frame.contentWindow || typeof height !== 'number') return;
+        removeEventListener('message', onMessage);
+        resolve(height);
+      };
+      addEventListener('message', onMessage);
       document.body.replaceChildren(frame);
     }), `<!doctype html><body style="margin:0">${body}${boardHeightReporter('*')}</body>`);
     const tall = (style = '') => `<div style="height:900px;${style}"></div>`;
