@@ -30,6 +30,8 @@ const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}
 const PROJECT_ID = 'proj-offscreen';
 const TASK_ID = 'task-offscreen';
 const OTHER_TASK_ID = 'task-offscreen-other';
+/** The owner key of the task's Design agent, as `designAgentBrowserOwner` builds it. */
+const DESIGN_AGENT_OWNER = `design-agent::${TASK_ID}`;
 const SESSION_ID = 'sess-offscreen';
 const PROJECT_PATH = '/mock/offscreen-test';
 
@@ -205,6 +207,28 @@ test.describe('the task-detail Browser pill', () => {
 
     await pushOffscreenSurfaces(sharedPage, []);
     await expect(aliveDot).toHaveCount(0);
+  });
+
+  test("stays dark, with the card globe, for the hidden page of the task's Design agent", async () => {
+    // The Browser button and the globe mean the task's own browser (#1517). The
+    // Designer's page is filed under an owner key of its own, and main leaves
+    // that key out of the push. This pins the renderer's half: an indicator
+    // matched by prefix, or by "any surface that names this task", would light
+    // for a browser the task itself does not have.
+    await card(sharedPage, 'Offscreen Surface Task').click();
+    const dialog = sharedPage.locator('[data-testid="task-detail-dialog"]');
+    await dialog.waitFor({ state: 'visible', timeout: 5000 });
+    const aliveDot = dialog.locator('[data-testid="browser-toggle-alive"]');
+    const globes = sharedPage.locator('[data-testid="task-card-browser-alive"]');
+
+    // The converse first: the task's own key lights both, so a dark result below is the key's doing.
+    await pushOffscreenSurfaces(sharedPage, [TASK_ID]);
+    await expect(aliveDot).toHaveCount(1);
+    await expect(globes).toHaveCount(1);
+
+    await pushOffscreenSurfaces(sharedPage, [DESIGN_AGENT_OWNER]);
+    await expect(aliveDot).toHaveCount(0);
+    await expect(globes).toHaveCount(0);
   });
 });
 

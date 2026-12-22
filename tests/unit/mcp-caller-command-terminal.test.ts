@@ -16,6 +16,9 @@ import {
   isCommandTerminalBrowserOwner,
   parseCommandTerminalBrowserOwner,
   browserOwnerKind,
+  designAgentBrowserOwner,
+  isDesignAgentBrowserOwner,
+  parseDesignAgentBrowserOwner,
 } from '../../src/shared/browser/browser-owner';
 import {
   browserPartitionForOwner,
@@ -103,5 +106,56 @@ describe('the Command Terminal cookie jar', () => {
 
   it("leaves a task's jar keyed by the task", () => {
     expect(browserPartitionForOwner(PROJECT, TASK)).toBe(browserPartitionForTask(PROJECT, TASK));
+  });
+});
+
+/**
+ * A task's Design agent (#1517). Its session runs on the task it draws for, so
+ * every task-keyed consumer still reads that task, but its browser is a page of
+ * its own and never the task's.
+ */
+describe("a Design agent's caller", () => {
+  const designSessions = {
+    getSessionTaskId: (sessionId: string) => (sessionId === 'design-session' || sessionId === 'task-session' ? TASK : undefined),
+    getCommandTerminalSlot: () => undefined,
+    getDesignAgentFor: (sessionId: string) => (sessionId === 'design-session' ? TASK : undefined),
+  };
+
+  it('keeps the designed task as its task, and keys its browser by its own owner key', () => {
+    // Red before: its browser owner was the task id, so every call drove the task's pane.
+    const caller = resolveMcpCaller({ callerSessionId: 'design-session', sessions: designSessions });
+
+    expect(caller).toEqual({ taskId: TASK, designAgentFor: TASK });
+    expect(resolveCallerTaskId({ callerSessionId: 'design-session', sessions: designSessions })).toBe(TASK);
+    expect(callerBrowserOwner(PROJECT, caller)).toBe(designAgentBrowserOwner(TASK));
+    expect(callerBrowserOwner(PROJECT, caller)).not.toBe(TASK);
+  });
+
+  it("leaves the task's own agent keyed by the task", () => {
+    const caller = resolveMcpCaller({ callerSessionId: 'task-session', sessions: designSessions });
+
+    expect(caller).toEqual({ taskId: TASK });
+    expect(callerBrowserOwner(PROJECT, caller)).toBe(TASK);
+  });
+
+  it('round-trips its task, and is neither a task id nor a Command Terminal key', () => {
+    const owner = designAgentBrowserOwner(TASK);
+
+    expect(isDesignAgentBrowserOwner(owner)).toBe(true);
+    expect(parseDesignAgentBrowserOwner(owner)).toBe(TASK);
+    expect(browserOwnerKind(owner)).toBe('design-agent');
+    expect(isCommandTerminalBrowserOwner(owner)).toBe(false);
+    expect(isDesignAgentBrowserOwner(TASK)).toBe(false);
+    expect(parseDesignAgentBrowserOwner(TASK)).toBeNull();
+    expect(parseDesignAgentBrowserOwner('design-agent::')).toBeNull();
+    expect(isDesignAgentBrowserOwner(commandTerminalBrowserOwner(PROJECT, 'slot-1'))).toBe(false);
+  });
+
+  it("uses the task's cookie jar, so a sign-in in the task's pane reaches the Designer's page", () => {
+    const jar = browserPartitionForOwner(PROJECT, designAgentBrowserOwner(TASK));
+
+    expect(jar).toBe(browserPartitionForTask(PROJECT, TASK));
+    // A jar the sweep can still parse back to its project and task.
+    expect(parseKngPartitionDir(partitionDirName(jar))).toMatchObject({ kind: 'task' });
   });
 });

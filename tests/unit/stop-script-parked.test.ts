@@ -13,7 +13,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { TaskProbeEntry } from '../../src/main/pty/process-tag/tagged-reap';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 
-const { mockGetOpenProjectDb, mockGetLatestForTask, mockGetTaskById, mockHoldTaskMessage, mockDestroyLanes, mockRunStopScript } = vi.hoisted(() => ({
+const { mockGetOpenProjectDb, mockGetLatestForTask, mockGetTaskById, mockHoldTaskMessage, mockDestroyLanes, mockCloseDesignBrowser, mockRunStopScript } = vi.hoisted(() => ({
+  mockCloseDesignBrowser: vi.fn((_taskId: string): number => 0),
   mockGetOpenProjectDb: vi.fn((_projectId: string): unknown => ({ name: 'db' })),
   mockGetLatestForTask: vi.fn((_taskId: string): unknown => null),
   mockGetTaskById: vi.fn((_taskId: string): unknown => null),
@@ -35,6 +36,7 @@ vi.mock('../../src/main/db/repositories/task-repository', () => ({
 }));
 vi.mock('../../src/main/held-messages/held-messages', () => ({ holdTaskMessage: (...args: unknown[]) => mockHoldTaskMessage(...args) }));
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ destroyLanesForTask: (taskId: string) => mockDestroyLanes(taskId) }));
+vi.mock('../../src/main/browser/design-browser', () => ({ closeDesignBrowser: (taskId: string) => mockCloseDesignBrowser(taskId) }));
 vi.mock('../../src/main/stop-script/run-stop-script', () => ({
   STOP_SCRIPT_PAUSE_TIMEOUT_MS: 120_000,
   isStopScriptRunning: vi.fn(() => false),
@@ -418,6 +420,7 @@ describe('the parked stop against the app', () => {
     mockGetTaskById.mockReturnValue({ id: TASK_ID, title: 'Fix login', worktree_path: null, archived_at: null });
     mockRunStopScript.mockResolvedValue({ status: 'ok' });
     mockDestroyLanes.mockReturnValue(0);
+    mockCloseDesignBrowser.mockReturnValue(0);
   });
 
   afterEach(() => {
@@ -448,6 +451,22 @@ describe('the parked stop against the app', () => {
     pausedBy('auto');
     mockGetTaskById.mockReturnValue({ id: TASK_ID, title: 'Fix login', worktree_path: null, archived_at: '2026-11-01T00:00:00.000Z' });
     expect(createParkedStopDeps(makeContext() as unknown as IpcContext).parkedTask(TARGET)).toBeNull();
+  });
+
+  // A Design agent's hidden page holds a connection to the task's dev server like any lane, and it
+  // is no person using the stack (#1517). Left open, it would hold the Stop script off for good.
+  it("closes the task's offscreen lane and its Design agent's hidden page, and counts both", () => {
+    mockDestroyLanes.mockReturnValue(1);
+    mockCloseDesignBrowser.mockReturnValue(1);
+    const deps = createParkedStopDeps(makeContext() as unknown as IpcContext);
+
+    expect(deps.closeOffscreenLanes(TASK_ID)).toBe(2);
+    expect(mockDestroyLanes).toHaveBeenCalledWith(TASK_ID);
+    expect(mockCloseDesignBrowser).toHaveBeenCalledWith(TASK_ID);
+
+    // Only the Designer's page was open: the recheck after the close must still run.
+    mockDestroyLanes.mockReturnValue(0);
+    expect(deps.closeOffscreenLanes(TASK_ID)).toBe(1);
   });
 
   it('makes no host call for a project with no script', async () => {

@@ -25,6 +25,7 @@ import {
   spawnAgent,
 } from '../helpers';
 import { closeTaskWindows } from '../helpers/task-windows';
+import { forgetDesignBrowser } from '../../browser/design-browser';
 import { endTaskShellPanes } from '../../shell-pane/shell-pane-service';
 import { closeArtifactsView } from '../../artifacts/artifacts-view-state';
 import { endDesignAgentFor } from '../../artifacts/design-agent';
@@ -654,6 +655,9 @@ export async function handleTaskMove(
       // A served build serves the column it started in (#1495). Not awaited: ending its shell holds no
       // per-task state, and a Done move ends it anyway, through endDesignAgentFor, before the reap.
       if (fromSwimlaneId !== input.targetSwimlaneId) {
+        // The Design agent's hidden page goes with the column too (#1517), served build or not: what
+        // it drew from belongs to the visit that just ended. Synchronous, and it never throws.
+        forgetDesignBrowser(input.taskId);
         stopDesignServeIfLeftColumn(input.taskId, input.targetSwimlaneId).catch((error: unknown) => {
           designServeReporter.report(error, { tags: { stage: 'column_exit' } });
         });

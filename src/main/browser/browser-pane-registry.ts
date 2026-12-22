@@ -11,9 +11,11 @@ import type { BrowserPaneVisibility } from '../../shared/types';
 import {
   browserOwnerKind,
   isCommandTerminalBrowserOwner,
+  isDesignAgentBrowserOwner,
   parseCommandTerminalBrowserOwner,
   type BrowserOwnerKind,
 } from '../../shared/browser/browser-owner';
+import { callerMayReachSurface, foreignSurfaceDetail } from './surface-reach';
 
 /**
  * Registry mapping an open embedded Browser pane to its guest `<webview>`
@@ -185,7 +187,9 @@ export type ResolveTargetResult =
   | { ok: true; entry: BrowserPaneEntry }
   | {
       ok: false;
-      kind: 'no-pane-open' | 'multiple-panes' | 'foreign-project' | 'surface-gone';
+      // `foreign-surface`: the named surface is in the caller's project and is
+      // not the caller's to reach (`surface-reach.ts`, #1517).
+      kind: 'no-pane-open' | 'multiple-panes' | 'foreign-project' | 'foreign-surface' | 'surface-gone';
       detail: string;
       candidates?: BrowserPaneEntry[];
     };
@@ -321,9 +325,10 @@ function bestRanked(entries: readonly BrowserPaneEntry[]): BrowserPaneEntry[] {
   return winners;
 }
 
-/** "your task <id>" or "your Command Terminal", for a refusal an agent reads. */
+/** "your task <id>", "your Command Terminal" or the Design agent, for a refusal an agent reads. */
 function ownerPhrase(ownerKey: string): string {
-  return isCommandTerminalBrowserOwner(ownerKey) ? 'your Command Terminal' : `your own task ${ownerKey}`;
+  if (isCommandTerminalBrowserOwner(ownerKey)) return 'your Command Terminal';
+  return isDesignAgentBrowserOwner(ownerKey) ? 'you, the Design agent' : `your own task ${ownerKey}`;
 }
 
 function describeSurface(entry: BrowserPaneEntry): string {
@@ -755,10 +760,20 @@ export class BrowserPaneRegistry {
           detail: `Surface ${selector.sessionId} belongs to a different project than this connection. ${FOREIGN_PROJECT_HINT}`,
         };
       }
+      // A Designer's hidden page and the task's Browser pane never cross, even
+      // by a handle read out of `list_panes` (#1517).
+      if (!callerMayReachSurface(selector.callerTaskId, entry.taskId)) {
+        return { ok: false, kind: 'foreign-surface', detail: foreignSurfaceDetail(selector.callerTaskId) };
+      }
       return { ok: true, entry };
     }
 
     if (selector.taskId) {
+      // The same line for a task named outright: a Designer naming the task it
+      // draws for would otherwise drive that task's pane.
+      if (!callerMayReachSurface(selector.callerTaskId, selector.taskId)) {
+        return { ok: false, kind: 'foreign-surface', detail: foreignSurfaceDetail(selector.callerTaskId) };
+      }
       // Query unscoped, then filter, so "no pane for this task anywhere" stays
       // distinguishable from "that task's pane lives in another project".
       const anywhere = this.getByTaskId(selector.taskId);
@@ -789,10 +804,13 @@ export class BrowserPaneRegistry {
       return { ok: true, entry: best[0] };
     }
 
-    // No explicit selector.
+    // No explicit selector. A surface the caller may not reach is not in the
+    // pool at all: a Designer's hidden page is never "the single pane open in
+    // the project", and never one of the "other panes" a refusal offers.
     const inScopePanes: BrowserPaneEntry[] = [];
     let unattributedCount = 0;
     for (const entry of this.panes.values()) {
+      if (!callerMayReachSurface(selector.callerTaskId, entry.taskId)) continue;
       if (this.inScope(entry, scope)) inScopePanes.push(entry);
       else if (entry.projectId === null) unattributedCount += 1;
     }
@@ -909,11 +927,18 @@ export class BrowserPaneRegistry {
         detail: `Surface ${handle} belonged to a different project than this connection. ${FOREIGN_PROJECT_HINT}`,
       };
     }
+    // A Designer's old handle says nothing to anyone else, as its live page does not.
+    if (!callerMayReachSurface(selector.callerTaskId, retired.taskId)) {
+      return { ok: false, kind: 'foreign-surface', detail: foreignSurfaceDetail(selector.callerTaskId) };
+    }
     const commandTerminal = isCommandTerminalBrowserOwner(retired.taskId);
-    const owner = commandTerminal ? 'a Command Terminal' : `task ${retired.taskId}`;
+    const designAgent = isDesignAgentBrowserOwner(retired.taskId);
+    const owner = commandTerminal ? 'a Command Terminal' : designAgent ? 'the Design agent' : `task ${retired.taskId}`;
     const jar = commandTerminal
       ? "every Command Terminal of a project shares the project's terminals jar"
-      : "every surface of a task shares the task's jar";
+      : designAgent
+        ? "a Design agent's page shares the jar of the task it draws for"
+        : "every surface of a task shares the task's jar";
     return {
       ok: false,
       kind: 'surface-gone',
@@ -932,7 +957,9 @@ export class BrowserPaneRegistry {
     const surfaces = this.getByTaskId(selector.callerTaskId)
       .filter((entry) => this.inScope(entry, selector.projectId))
       .sort((left, right) => surfaceRank(left) - surfaceRank(right));
-    const owner = isCommandTerminalBrowserOwner(selector.callerTaskId) ? 'Your Command Terminal' : 'Your task';
+    const owner = isCommandTerminalBrowserOwner(selector.callerTaskId)
+      ? 'Your Command Terminal'
+      : isDesignAgentBrowserOwner(selector.callerTaskId) ? 'Your Design agent session' : 'Your task';
     if (surfaces.length === 0) {
       return `${owner} has no Browser surface open now. Call kangentic_browser_open_pane with a url, a purpose and a reason to open one, then pass the handle it returns as sessionId (or omit sessionId to use it).`;
     }

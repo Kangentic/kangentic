@@ -2,6 +2,7 @@ import { BrowserWindow, screen, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { browserPaneRegistry } from './browser-pane-registry';
 import { browserPartitionForOwner } from '../../shared/browser/browser-partition';
+import { isDesignAgentBrowserOwner } from '../../shared/browser/browser-owner';
 import { ARTIFACT_VIEWER_PARTITION } from '../../shared/artifacts/artifact-viewer-protocol';
 import { syncJarFromIdentity } from './jar-seeder';
 import { applyBrowserUserAgent } from './browser-user-agent';
@@ -19,6 +20,12 @@ import { RefusalError } from '../../shared/error-reporting/refusal';
  * mounted: a guest that genuinely died, or a backgrounded project, whose tasks
  * the board layer does not render. The agent never chooses a lane and cannot ask
  * for one.
+ *
+ * One owner's surface is ALWAYS a lane: a task's Design agent (#1517, decision
+ * 56). It draws in the background under a key of its own, so its lane stands
+ * beside the task's surface and is never that surface's offscreen form. It is
+ * not pushed to the renderer (`laneTaskIds`), it is never reclaimed by a pane,
+ * and `design-browser.ts` closes it when the Designer's turn ends.
  *
  * ## Why an agent cannot ask for one
  *
@@ -193,9 +200,16 @@ export function hasLaneForTask(taskId: string): boolean {
  * card globe and the task-detail Browser pill light up from it. Without that
  * push a lane is unseeable and unclosable, which is the bug that ended isolated
  * lanes (see the module docblock).
+ *
+ * A Design agent's hidden page is left out (#1517, decision 56). The globe and
+ * the Browser button mean the task's own browser, and the Designer's page is
+ * not that: the Artifacts button already shows the Designer working, and the
+ * page closes itself when its turn ends (`design-browser.ts`). Leaving it out
+ * here also means no renderer set ever holds a Designer's key.
  */
 export function laneTaskIds(): string[] {
-  return [...new Set([...lanes.values()].map((lane) => lane.taskId))];
+  return [...new Set([...lanes.values()].map((lane) => lane.taskId))]
+    .filter((ownerKey) => !isDesignAgentBrowserOwner(ownerKey));
 }
 
 /**

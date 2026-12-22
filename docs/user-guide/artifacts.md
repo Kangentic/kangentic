@@ -202,11 +202,17 @@ While it works, the task's card shows it working, and the badge on the **Artifac
 
 A project can name a serve command in `kangentic.json` (`serve`, in
 [board config](../settings/board-config.md#serve)). When a task's Design agent starts, Kangentic runs
-that command in the task's worktree on a port it reserves for the task, waits up to 5 minutes for the
-port to listen, and opens the task's Browser pane on the page behind the terminal. No window comes to
-the front. The Design agent then captures the real page with `kangentic_artifact_kit`, and the build
-the capture comes from is keyed by the worktree's commit, plus a hash of its uncommitted changes when
-it has any.
+that command in the task's worktree on a port it reserves for the task and waits up to 5 minutes for
+the port to listen. The Design agent then captures the real page with `kangentic_artifact_kit`, and
+the build the capture comes from is keyed by the worktree's commit, plus a hash of its uncommitted
+changes when it has any.
+
+The Design agent looks at that page in a hidden browser of its own, never in the task's Browser
+pane. Your pane keeps its page, its size and its address while a design is drawn, the task's own
+agent can use it at the same time, and the Browser button and the card's globe light only for the
+task's own browser. The hidden page opens when the Design agent first needs it and closes when its
+turn ends. It shares the task's sign-ins: when the app asks the Design agent to sign in, it stops
+and asks you to sign in at that address in the task's Browser pane, then tries again.
 
 - The command runs in a hidden shell. It takes no agent slot, and it never makes the task read as
   working or holds an On agent turn end automation. Its processes carry the task's tag, so moving the

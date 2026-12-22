@@ -135,6 +135,14 @@ vi.mock('../../src/main/design-serve/design-serve', async (importOriginal) => ({
   designServeReporter: { report: (...args: unknown[]) => mockDesignServeReport(...args) },
 }));
 
+// The page's own life is in design-browser.test.ts; here only that a column change ends it.
+const mockForgetDesignBrowser = vi.hoisted(() => vi.fn((_taskId: string): number => 0));
+vi.mock('../../src/main/browser/design-browser', () => ({
+  forgetDesignBrowser: (taskId: string) => mockForgetDesignBrowser(taskId),
+  closeDesignBrowser: vi.fn(() => 0),
+  rememberedDesignUrl: vi.fn(() => null),
+}));
+
 import { handleTaskMove } from '../../src/main/ipc/handlers/task-move';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -395,6 +403,36 @@ describe('handleTaskMove ends a Design agent\'s served build on leaving its colu
 
     expect(taskRepo.move).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(mockDesignServeReport).toHaveBeenCalledWith(failure, { tags: { stage: 'column_exit' } }));
+  });
+});
+
+// The Design agent's hidden browser page belongs to the column visit it drew in (#1517). What an
+// owner loses if this goes: a page nothing on screen shows or closes, kept open under a task that
+// moved on, and a next Designer that reopens an address the new column's build no longer serves.
+describe('handleTaskMove closes the Design agent\'s hidden page on leaving its column', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockStopDesignServe.mockImplementation(async () => {});
+  });
+
+  it('closes it and forgets its address on a move to another column, once the move is written', async () => {
+    const fromLane = makeSwimlane(CUSTOM_LANE_ID, { role: null, auto_spawn: false });
+    const toLane = makeSwimlane(AUTO_SPAWN_OFF_LANE_ID, { role: null, auto_spawn: false });
+    const task = makeTask({ swimlane_id: CUSTOM_LANE_ID });
+
+    const { taskRepo } = await move(task, AUTO_SPAWN_OFF_LANE_ID, [fromLane, toLane]);
+
+    expect(mockForgetDesignBrowser.mock.calls).toEqual([[task.id]]);
+    expect(taskRepo.move.mock.invocationCallOrder[0]).toBeLessThan(mockForgetDesignBrowser.mock.invocationCallOrder[0]);
+  });
+
+  it('keeps it on a reorder within the same column, where the Designer may be mid-turn', async () => {
+    const lane = makeSwimlane(CUSTOM_LANE_ID, { role: null, auto_spawn: false });
+    const task = makeTask({ swimlane_id: CUSTOM_LANE_ID });
+
+    await move(task, CUSTOM_LANE_ID, [lane]);
+
+    expect(mockForgetDesignBrowser).not.toHaveBeenCalled();
   });
 });
 

@@ -3,8 +3,10 @@
  * name a serve command in kangentic.json (`serve: { command, url }`, with
  * `{{port}}` in both). When a task's Design agent starts, Kangentic runs that
  * command in the task's worktree on a port the dev-port ledger reserves for the
- * task, waits for the port to listen, and opens the task's Browser pane on the
- * URL behind the terminal, so `kangentic_artifact_kit` captures the real page.
+ * task and waits for the port to listen. It opens no browser itself: the Design
+ * agent's first `kangentic_artifact_kit` opens the URL in the Designer's own
+ * hidden page (#1517, `browser/design-browser.ts`), never in the task's Browser
+ * pane, and captures the real page there.
  *
  * The command runs in a hidden session shaped like a shell pane
  * (`shell-pane-service.ts`): a transient PTY of the user's shell, in the pty host
@@ -19,7 +21,11 @@
  * It stops when the task leaves the column it started in, when the Design agent
  * ends, and at quit (`killAll` ends the PTY; nothing restores it). A failed start
  * is known at once: an exit before the port listens marks the build failed with
- * its code and last output, and the next brief says so.
+ * its code and last output, and the next brief says so. A server that stops or
+ * dies takes a Designer page that showed it with it (`closeBrowser`), since that
+ * page is on a port that now serves nothing, or soon another build. A Designer
+ * page on any other site stays: a serve command that fails seconds into a turn
+ * must not close what the Designer is reading.
  */
 
 import crypto from 'node:crypto';
@@ -36,8 +42,7 @@ import { getPortForwardPlan } from '../remote/port-forward-plan';
 import { hostAccessFor } from '../remote/host-transfer';
 import { resolveShellRemote } from '../remote/remote-launch';
 import { runGitCommand } from '../git/git-client';
-import { openPaneForCallerTask } from '../browser/browser-pane-opener';
-import { resolveBrowserAutomationConfig } from '../browser/browser-automation-config';
+import { closeDesignBrowserOnServer } from '../browser/design-browser';
 import { stripAnsiEscapes } from '../../shared/terminal/ansi-strip';
 import { isCmdShell, isFishShell, isNushellShell, isPowerShellShell } from '../../shared/utils/shell-quote';
 
@@ -120,9 +125,10 @@ export interface DesignServeDeps {
   /** Start receiving the session's raw output (`noteServeOutput`); returns the release. */
   subscribeOutput(sessionId: string): () => void;
   endSession(sessionId: string): Promise<void>;
-  /** Whether a server listens on the port where the Browser pane will reach it. */
+  /** Whether a server listens on the port where the Designer's page will reach it. */
   isListening(projectId: string, port: number): Promise<boolean>;
-  openPane(projectId: string, taskId: string, url: string): Promise<void>;
+  /** The server at `servedUrl` is gone: close the Design agent's hidden page if it showed it, and forget an address on it. Never throws. */
+  closeBrowser(taskId: string, servedUrl: string): void;
   now(): number;
   sleep(milliseconds: number): Promise<void>;
 }
@@ -353,12 +359,8 @@ async function waitForListen(serveDeps: DesignServeDeps, record: ServeRecord): P
   while (!record.stopped && record.build.state === 'starting') {
     if (await serveDeps.isListening(record.projectId, record.build.port)) {
       if (record.stopped || record.build.state !== 'starting') return;
+      // No browser is opened here: the Designer's first capture opens its own hidden page on the URL.
       record.build = { ...record.build, state: 'ready' };
-      try {
-        await serveDeps.openPane(record.projectId, record.build.taskId, record.build.url);
-      } catch (error) {
-        designServeReporter.report(error, { tags: { stage: 'open_pane' } });
-      }
       return;
     }
     if (serveDeps.now() >= deadline) {
@@ -435,9 +437,11 @@ export function noteServeOutput(sessionId: string, data: string): void {
 export function noteServeExit(sessionId: string, exitCode: number | null): void {
   const taskId = taskOfSession.get(sessionId);
   const record = taskId ? records.get(taskId) : undefined;
-  if (!record || record.stopped) return;
+  if (!taskId || !record || record.stopped) return;
   markFailed(record, exitCode, 'The serve command exited with no output.');
   forgetSession(record);
+  // A Designer page on this server shows a dead page now, and the next start may take another port.
+  deps?.closeBrowser(taskId, record.build.url);
 }
 
 /**
@@ -466,6 +470,8 @@ async function stopServeNow(taskId: string): Promise<void> {
   if (record) {
     record.stopped = true;
     records.delete(taskId);
+    // Before the session ends, so a Designer page never outlives the server it shows.
+    deps?.closeBrowser(taskId, record.build.url);
     const sessionId = record.sessionId;
     forgetSession(record);
     if (sessionId && deps) await endServeSession(deps, sessionId);
@@ -533,10 +539,10 @@ function serveLineOf(build: ServedBuild): string {
         : `${ran} exited with code ${exitCode} before it served ${build.url}.`;
     return `${opening} Its last output:\n${tail}\n${FAILED_ADVICE}`;
   }
-  const serving = `Kangentic serves this task's worktree at ${build.url} with the project's serve command, and your Browser pane is open on it. `
-    + 'kangentic_artifact_kit captures the page the pane shows.';
+  const serving = `Kangentic serves this task's worktree at ${build.url} with the project's serve command. `
+    + 'kangentic_artifact_kit opens it in your browser, a hidden page of your own, and captures the page it shows.';
   return build.state === 'starting'
-    ? `${serving} It is still starting: call kangentic_artifact_kit once the page loads.`
+    ? `${serving} It is still starting: when kangentic_artifact_kit says so, call it again in a moment.`
     : serving;
 }
 
@@ -653,24 +659,10 @@ export function designServeDepsFrom(context: IpcContext): DesignServeDeps {
           return false;
         }
       }
-      // Locally the server's own port; for a remote project the forward to it, which the pane loads.
+      // Locally the server's own port; for a remote project the forward to it, which the page loads.
       return acceptsConnection(port);
     },
-    async openPane(projectId, taskId, url) {
-      const projectPath = resolveProjectContext(context, projectId).projectPath ?? undefined;
-      const config = resolveBrowserAutomationConfig(context.configManager.getEffectiveConfig(projectPath).browserAutomation);
-      // `own-work` mounts the pane held behind the terminal and never shows or focuses a window (agent-driven-focus.md).
-      const result = await openPaneForCallerTask({
-        projectId,
-        callerTaskId: taskId,
-        url,
-        purpose: 'own-work',
-        reason: 'showing the served build',
-        capability: 'navigate',
-        config,
-      });
-      if (!result.ok) console.warn(`[design-serve] the Browser pane did not open on the served build: ${result.error.kind}`);
-    },
+    closeBrowser: (taskId, servedUrl) => closeDesignBrowserOnServer(taskId, servedUrl),
     now: () => Date.now(),
     sleep: (milliseconds) => new Promise((resolve) => {
       setTimeout(resolve, milliseconds).unref?.();

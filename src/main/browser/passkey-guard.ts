@@ -2,6 +2,7 @@ import { session as electronSession, type Session, type WebContents } from 'elec
 import { attachDebugger, ensureVirtualAuthenticator, isDebuggerAttached, removeVirtualAuthenticator } from './cdp/cdp';
 import { isAgentDriving } from './agent-input-signal';
 import { browserPartitionForOwner } from '../../shared/browser/browser-partition';
+import { isDesignAgentBrowserOwner } from '../../shared/browser/browser-owner';
 import { createChokepointReporter } from '../analytics/handled-report';
 
 /**
@@ -70,9 +71,16 @@ function installFailure(): Error {
  * person's first press on one of its guests (`releaseAgentControl`) or, for a
  * task, until its work ends (`forgetAgentControl`). A Command Terminal's shared
  * jar has no such end, so its mark waits for the press.
+ *
+ * A Design agent's page is never marked (#1517). It uses the jar of the task it
+ * draws for, and the mark is keyed by jar, so marking it would arm the Browser
+ * pane the user opens for that task and send their own passkey request to the
+ * virtual authenticator. The Designer's page needs no mark: it is a lane, armed
+ * before its first load and again by every drive, and no person ever presses it.
  */
 export function markAgentControl(projectId: string | null, ownerKey: string | null): void {
   if (!projectId || !ownerKey) return;
+  if (isDesignAgentBrowserOwner(ownerKey)) return;
   const partition = browserPartitionForOwner(projectId, ownerKey);
   if (!agentControlledPartitions.has(partition)) agentControlledPartitions.set(partition, null);
 }

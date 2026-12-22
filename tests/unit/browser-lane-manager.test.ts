@@ -696,6 +696,55 @@ describe('lane cleanup backstops', () => {
     expect(seen.at(-1), 'and the close announces it going away').toEqual([]);
   });
 
+  /**
+   * A task's Design agent has a hidden page under a key of its own (#1517), so
+   * the task's surface and the Designer's are two lanes that never stand in
+   * for each other, and the Designer's lights nothing on the board.
+   */
+  describe("a Design agent's page beside the task's", () => {
+    const DESIGNER = 'design-agent::task-1';
+
+    it("opens beside the task's offscreen surface, since one surface per OWNER is the rule", async () => {
+      const taskLane = await openLane(input());
+      const designerLane = await openLane(input({ taskId: DESIGNER, ownerSessionId: 'session-design' }));
+
+      expect(taskLane.ok && designerLane.ok).toBe(true);
+      expect(laneIdForTask('task-1')).not.toBe(laneIdForTask(DESIGNER));
+      // And the Designer still gets only one.
+      expect(await openLane(input({ taskId: DESIGNER }))).toMatchObject({ ok: false, kind: 'surface-exists' });
+    });
+
+    it("leaves the Designer's page when the task's pane comes back, and the task's when the Designer's closes", async () => {
+      await openLane(input());
+      await openLane(input({ taskId: DESIGNER, ownerSessionId: 'session-design' }));
+
+      // The reclaim, when the task's visible pane registers.
+      expect(destroyLanesForTask('task-1')).toBe(1);
+      expect(hasLaneForTask(DESIGNER)).toBe(true);
+
+      await openLane(input());
+      expect(destroyLanesForTask(DESIGNER)).toBe(1);
+      expect(hasLaneForTask('task-1')).toBe(true);
+    });
+
+    it('is never in the offscreen set the card globe and the Browser button read', async () => {
+      // Red before: the Designer's lane was pushed under the task's id, so the
+      // globe and the button lit for a browser the task itself did not have.
+      const seen: string[][] = [];
+      setLaneChangeListener(() => { seen.push(laneTaskIds()); });
+
+      const designerLane = await openLane(input({ taskId: DESIGNER, ownerSessionId: 'session-design' }));
+      if (!designerLane.ok) throw new Error('expected a lane');
+      expect(seen.at(-1)).toEqual([]);
+
+      await openLane(input());
+      expect(seen.at(-1), "the task's own surface is still announced").toEqual(['task-1']);
+
+      destroyLane(designerLane.laneId);
+      expect(seen.at(-1)).toEqual(['task-1']);
+    });
+  });
+
   it('reclaims only lanes idle past the threshold', async () => {
     const lane = await openLane(input());
     if (!lane.ok) throw new Error('expected a lane');

@@ -30,7 +30,7 @@ import { webContents } from 'electron';
 import { detachDebugger, isDebuggerAttached } from '../../src/main/browser/cdp/cdp';
 import { trackFeatureUsed } from '../../src/main/analytics/usage';
 import { BrowserPaneRegistry, type RegisterSurfaceInput } from '../../src/main/browser/browser-pane-registry';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
+import { commandTerminalBrowserOwner, designAgentBrowserOwner } from '../../src/shared/browser/browser-owner';
 import {
   rememberThrottleOwner,
   resetThrottleStore,
@@ -615,6 +615,91 @@ describe('BrowserPaneRegistry', () => {
       expect(named.ok && named.entry.sessionId).toBe('pane_aaaaaaaa');
       const listed = registry.list().find((status) => status.sessionId === 'pane_77777777');
       expect(listed).toMatchObject({ owner: 'command-terminal', commandTerminalSlot: 'slot-1' });
+    });
+
+    /**
+     * A task's Design agent has a hidden page of its own (#1517). It and the
+     * task's Browser pane never cross: not by default, not by task id, and not
+     * by a handle read out of `list_panes`.
+     */
+    describe("a Design agent's hidden page", () => {
+      const DESIGNER = designAgentBrowserOwner('task-1');
+      const DESIGNER_PAGE: RegisterSurfaceInput = { handle: 'lane_dddddddd', ownerSessionId: 'sess-design', taskId: DESIGNER, projectId: 'proj-1', webContentsId: 66, url: 'http://127.0.0.1:7123/', kind: 'lane' };
+      const designer = { projectId: 'proj-1', callerSessionId: 'sess-design', callerTaskId: DESIGNER };
+      const taskAgent = { projectId: 'proj-1', callerSessionId: 'sess-a', callerTaskId: 'task-1' };
+
+      beforeEach(() => {
+        seedGuests(fakeGuest(11), fakeGuest(66));
+        registry.register(REGISTER_A); // task-1's own pane
+        registry.register(DESIGNER_PAGE);
+      });
+
+      it("resolves the Designer's bare call to its own page, never the task's pane", () => {
+        const result = registry.resolveTarget(designer);
+        expect(result.ok && result.entry.sessionId).toBe('lane_dddddddd');
+      });
+
+      it("resolves the task's agent's bare call to the task's pane, never the Designer's page", () => {
+        const result = registry.resolveTarget(taskAgent);
+        expect(result.ok && result.entry.sessionId).toBe('pane_aaaaaaaa');
+      });
+
+      it("refuses the Designer the task's pane by handle and by task id, and says to omit both", () => {
+        // Red before: a Designer resolved to the task, so both of these drove the task's pane.
+        const byHandle = registry.resolveTarget({ ...designer, sessionId: 'pane_aaaaaaaa' });
+        const byTask = registry.resolveTarget({ ...designer, taskId: 'task-1' });
+
+        expect(byHandle).toMatchObject({ ok: false, kind: 'foreign-surface' });
+        expect(byTask).toMatchObject({ ok: false, kind: 'foreign-surface' });
+        expect(byHandle.ok === false && byHandle.detail).toMatch(/[Oo]mit sessionId and taskId/);
+      });
+
+      it("refuses every other caller the Designer's page, by handle and by owner key", () => {
+        const fromTaskAgent = registry.resolveTarget({ ...taskAgent, sessionId: 'lane_dddddddd' });
+        const fromTerminal = registry.resolveTarget({
+          projectId: 'proj-1',
+          callerSessionId: 'sess-terminal',
+          callerTaskId: commandTerminalBrowserOwner('proj-1', 'slot-1'),
+          taskId: DESIGNER,
+        });
+        const fromNoSession = registry.resolveTarget({ projectId: 'proj-1', sessionId: 'lane_dddddddd' });
+
+        expect(fromTaskAgent).toMatchObject({ ok: false, kind: 'foreign-surface' });
+        expect(fromTerminal).toMatchObject({ ok: false, kind: 'foreign-surface' });
+        expect(fromNoSession).toMatchObject({ ok: false, kind: 'foreign-surface' });
+      });
+
+      it("never hands a connection with no session the Designer's page as the project's single pane", () => {
+        registry.unregisterByWebContentsId(11);
+
+        const result = registry.resolveTarget({ projectId: 'proj-1' });
+
+        expect(result).toMatchObject({ ok: false, kind: 'no-pane-open' });
+      });
+
+      it("keeps a Designer with no page off the task's pane, and tells it to open its own", () => {
+        registry.unregisterByWebContentsId(66);
+
+        const result = registry.resolveTarget(designer);
+
+        expect(result).toMatchObject({ ok: false, kind: 'no-pane-open' });
+        expect(result.ok === false && result.detail).toContain('kangentic_browser_open_pane');
+      });
+
+      it("refuses another caller a Designer's retired handle, and tells the Designer its own is gone", () => {
+        registry.unregisterByWebContentsId(66);
+
+        const other = registry.resolveTarget({ ...taskAgent, sessionId: 'lane_dddddddd' });
+        const own = registry.resolveTarget({ ...designer, sessionId: 'lane_dddddddd' });
+
+        expect(other).toMatchObject({ ok: false, kind: 'foreign-surface' });
+        expect(own).toMatchObject({ ok: false, kind: 'surface-gone' });
+      });
+
+      it('lists the page as a Design agent surface', () => {
+        const listed = registry.list().find((status) => status.sessionId === 'lane_dddddddd');
+        expect(listed).toMatchObject({ owner: 'design-agent', kind: 'lane' });
+      });
     });
 
     it("reports an own-task ambiguity against the caller's task", () => {

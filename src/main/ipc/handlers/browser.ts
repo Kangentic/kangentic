@@ -27,6 +27,7 @@ import { onReported } from '../../analytics/ipc-handler-report';
 import { clearBrowserPaneReason } from '../../browser/browser-pane-reason';
 import { setBrowserPaneOpenerHost, offscreenSurfaceUrl } from '../../browser/browser-pane-opener';
 import { installLaneHandoff } from '../../browser/browser-lane-handoff';
+import { servedBuildFor } from '../../design-serve/design-serve';
 import { destroyLane, laneTaskIds, setLaneChangeListener } from '../../browser/browser-lane-manager';
 import { guestCrashReason, setGuestCrashChangeListener } from '../../browser/guest-crash-state';
 import { browserCrashKind, type BrowserCrashKind } from '../../../shared/browser/browser-crash';
@@ -122,7 +123,11 @@ export function registerBrowserHandlers(context: IpcContext): void {
       }
     },
     commandTerminalLive: (projectId, slot) => isCommandTerminalSlotLive(context, projectId, slot),
-    taskAgentLive: (taskId) => context.sessionManager.hasLiveSessionForTask(taskId),
+    designServedUrl: (taskId) => {
+      const build = servedBuildFor(taskId);
+      return build?.state === 'ready' ? build.url : null;
+    },
+    designServeIsStarting: (taskId) => servedBuildFor(taskId)?.state === 'starting',
     browserOverrides: (projectPath) => context.configManager.loadProjectOverrides(projectPath)?.browser ?? null,
     send: (channel, ...args) => {
       if (context.mainWindow.isDestroyed()) return false;

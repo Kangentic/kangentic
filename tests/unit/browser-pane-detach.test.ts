@@ -87,6 +87,7 @@ import {
 } from '../../src/main/browser/browser-pane-detach';
 import { setBrowserPaneReason, clearAllBrowserPaneReasons } from '../../src/main/browser/browser-pane-reason';
 import type { ResolvedBrowserAutomationConfig } from '../../src/main/browser/browser-automation-config';
+import { designAgentBrowserOwner } from '../../src/shared/browser/browser-owner';
 
 const PROJECT = 'project-1';
 const TASK = 'task-1';
@@ -139,6 +140,19 @@ beforeEach(() => {
 });
 
 describe('pop_out', () => {
+  it("refuses a Design agent, whose browser is a hidden page with no window to detach (#1517)", async () => {
+    // Red before: its caller was the task, so this detached the task's own pane into a window.
+    seedDockedPane();
+    seedSuccessor();
+
+    const result = await popOutPaneForCallerTask({ ...base(), callerTaskId: designAgentBrowserOwner(TASK) });
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'pop-out-unavailable' } });
+    expect(result.ok === false && result.error.detail).toContain('kangentic_browser_set_viewport');
+    expect(popOutOpen).not.toHaveBeenCalled();
+    expect(markAgentControl).not.toHaveBeenCalled();
+  });
+
   it('opens the window WITHOUT focus', async () => {
     seedDockedPane();
     seedSuccessor();

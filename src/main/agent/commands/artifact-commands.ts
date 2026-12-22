@@ -369,7 +369,7 @@ function capturedPageOf(captured: OriginalInput): { bytes: Buffer; width: number
 }
 
 /**
- * The page in the agent's Browser pane as one more board of an artifact it already has (#1448):
+ * The page in the agent's own browser as one more board of an artifact it already has (#1448):
  * written into the task's drawing folder, where the agent keeps the canvas it saves from. Nothing
  * is saved and no artifact is made, so no view hears of it.
  */
@@ -401,7 +401,7 @@ async function captureBoardInto(
   return {
     success: true,
     message: [
-      `Saved the page in your Browser pane as ${forAgent(filePath)}. No artifact was made and nothing was saved to "${artifact.name}" yet.`,
+      `Saved the page in your browser as ${forAgent(filePath)}. No artifact was made and nothing was saved to "${artifact.name}" yet.`,
       `Add this board to the ${CANVAS_MANIFEST_FILE} in ${forAgent(folder)}: ${JSON.stringify(board)}`,
       `Change the copy as the design needs, then save the folder with kangentic_artifact_save and artifactId ${artifact.id}.`,
     ].join('\n'),
@@ -421,9 +421,9 @@ export async function handleArtifactOriginal(params: Record<string, unknown>, co
   const captured = context.capturedOriginal;
   const intoArtifact = typeof params.artifactId === 'string' && params.artifactId.trim() !== '';
   if (intoArtifact && sourcePath !== '') {
-    return { success: false, error: 'artifactId adds the page in your Browser pane to that artifact\'s drawing, so it takes no path. A screenshot you already have is a file: copy it into the drawing folder yourself.' };
+    return { success: false, error: 'artifactId adds the page in your browser to that artifact\'s drawing, so it takes no path. A screenshot you already have is a file: copy it into the drawing folder yourself.' };
   }
-  if (sourcePath === '' && !captured) return { success: false, error: 'Open the app\'s page in your Browser pane first, or pass path to a screenshot of the app.' };
+  if (sourcePath === '' && !captured) return { success: false, error: 'Open the app\'s page in your browser first (kangentic_browser_open_pane), or pass path to a screenshot of the app.' };
   if (sourcePath !== '' && !SCREENSHOT_EXTENSIONS.has(ext.toLowerCase())) {
     return { success: false, error: 'path must be a screenshot of the app: a .png, .jpg, .webp or .gif file. kangentic_artifact_save saves any other file.' };
   }
@@ -466,7 +466,7 @@ export async function handleArtifactOriginal(params: Record<string, unknown>, co
 }
 
 /**
- * The page in the agent's Browser pane, captured into the project's design kit and copied into the
+ * The page in the agent's own browser, captured into the project's design kit and copied into the
  * task's drawing folder (#1488). The answer is an index of the files, never their contents.
  */
 export async function handleArtifactKit(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
@@ -494,7 +494,7 @@ export async function handleArtifactKit(params: Record<string, unknown>, context
     const agentFolder = (drawings: { location: string }, folder: string): string => (drawings.location === 'host' ? folder : paths.toAgent(folder));
     if (!captured || !captured.ok) {
       if (served?.state === 'starting') {
-        return { success: false, error: `Kangentic is still starting this task's serve command at ${served.url}. Call kangentic_artifact_kit again once the page loads in your Browser pane.` };
+        return { success: false, error: `Kangentic is still starting this task's serve command at ${served.url}. Call kangentic_artifact_kit again in a moment: it opens the page in your browser once the build serves it.` };
       }
       // host-value-ok: the checkout is read through gitAt, which runs a remote project's git on its host.
       const checkout = agentRunFolderFor(task, context.getProjectPath());
@@ -511,7 +511,7 @@ export async function handleArtifactKit(params: Record<string, unknown>, context
         // The same words the brief carries, and why no page was read when the pane said so.
         const error = noServe
           ? `${NO_SERVE_LINE}${captured?.detail ? ` ${captured.detail}` : ''}`
-          : (captured?.detail ?? 'Open the app\'s page in your Browser pane first.');
+          : (captured?.detail ?? 'Open the app\'s page in your browser first (kangentic_browser_open_pane).');
         return { success: false, error };
       }
       await writeTaskCanvasSheet(place, task);

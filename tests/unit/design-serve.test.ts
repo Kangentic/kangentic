@@ -48,7 +48,7 @@ const wiring = vi.hoisted(() => ({
   reserveDevPorts: vi.fn(),
   releaseDevPortForTask: vi.fn(),
   getPortForwardPlan: vi.fn(),
-  openPaneForCallerTask: vi.fn(),
+  closeDesignBrowserOnServer: vi.fn(),
 }));
 
 vi.mock('../../src/main/ipc/helpers/project-repos', async (importOriginal) => ({
@@ -66,9 +66,8 @@ vi.mock('../../src/main/remote/port-forward-plan', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/remote/port-forward-plan')>()),
   getPortForwardPlan: wiring.getPortForwardPlan,
 }));
-vi.mock('../../src/main/browser/browser-pane-opener', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/main/browser/browser-pane-opener')>()),
-  openPaneForCallerTask: wiring.openPaneForCallerTask,
+vi.mock('../../src/main/browser/design-browser', () => ({
+  closeDesignBrowserOnServer: wiring.closeDesignBrowserOnServer,
 }));
 
 const PROJECT_ID = 'project-1';
@@ -83,7 +82,8 @@ interface Harness {
   ended: string[];
   /** The task ids `releasePort` was called with, in order. */
   released: string[];
-  opened: Array<{ projectId: string; taskId: string; url: string }>;
+  /** The task ids and served addresses `closeBrowser` was called with, in order, each with the sessions ended by then. */
+  closedBrowsers: Array<{ taskId: string; servedUrl: string; endedBefore: number }>;
   /** Resolve every pending poll wait. */
   tick(): void;
   pendingSleeps(): number;
@@ -97,7 +97,7 @@ function makeHarness(overrides: Partial<ServeTarget> = {}): Harness {
   const spawned: SpawnSessionInput[] = [];
   const ended: string[] = [];
   const released: string[] = [];
-  const opened: Array<{ projectId: string; taskId: string; url: string }> = [];
+  const closedBrowsers: Array<{ taskId: string; servedUrl: string; endedBefore: number }> = [];
   let sleeps: Array<() => void> = [];
   let listening = false;
   let clock = Date.parse('2026-12-18T10:00:00.000Z');
@@ -114,7 +114,7 @@ function makeHarness(overrides: Partial<ServeTarget> = {}): Harness {
     subscribeOutput: () => () => undefined,
     endSession: async (sessionId) => { ended.push(sessionId); },
     isListening: async () => listening,
-    openPane: async (projectId, taskId, url) => { opened.push({ projectId, taskId, url }); },
+    closeBrowser: (taskId, servedUrl) => { closedBrowsers.push({ taskId, servedUrl, endedBefore: ended.length }); },
     now: () => clock,
     sleep: () => new Promise<void>((resolve) => { sleeps.push(resolve); }),
   };
@@ -123,7 +123,7 @@ function makeHarness(overrides: Partial<ServeTarget> = {}): Harness {
     spawned,
     ended,
     released,
-    opened,
+    closedBrowsers,
     tick: () => {
       const waiting = sleeps;
       sleeps = [];
@@ -168,7 +168,8 @@ describe('the start', () => {
     await start;
 
     expect(servedBuildFor(TASK_ID)?.state).toBe('ready');
-    expect(harness.opened).toEqual([{ projectId: PROJECT_ID, taskId: TASK_ID, url: 'http://127.0.0.1:7123/demo/?view=board' }]);
+    // A start opens no browser (#1517): the Designer's first capture does, and nothing is closed.
+    expect(harness.closedBrowsers).toEqual([]);
   });
 
   it('keys a clean worktree by its short commit, and a dirty one by commit and diff hash', async () => {
@@ -233,7 +234,6 @@ describe('a failed start', () => {
     // Known at the exit, not when the listen bound ran out: that path ends the session itself.
     expect(harness.ended).toEqual([]);
     expect(harness.pendingSleeps()).toBe(0);
-    expect(harness.opened).toHaveLength(0);
     const line = await designServeLineFor(PROJECT_PATH, TASK_ID);
     expect(line).toBe('Kangentic ran the project\'s serve command for this task\'s worktree, and it exited with code 3 before it served http://127.0.0.1:7123/demo/?view=board. '
       + 'Its last output:\n> serve\nError: Cannot find module \'demo\'\nnpm ERR! code 3\n'
@@ -284,6 +284,8 @@ describe('a failed start', () => {
 
     noteServeExit(harness.spawned[0].id as string, 1);
 
+    // A Designer page on that server goes with it: the close names the server's address, so a page elsewhere stays.
+    expect(harness.closedBrowsers).toEqual([{ taskId: TASK_ID, servedUrl: 'http://127.0.0.1:7123/demo/?view=board', endedBefore: 0 }]);
     expect(servedBuildFor(TASK_ID)?.failure).toEqual({ exitCode: 1, outputTail: 'The serve command exited with no output.', afterReady: true });
     expect(await designServeLineFor(PROJECT_PATH, TASK_ID)).toBe('Kangentic ran the project\'s serve command for this task\'s worktree, and it served http://127.0.0.1:7123/demo/?view=board, '
       + 'then exited with code 1, so the page is gone. The next message to you starts it again. Its last output:\nThe serve command exited with no output.\n'
@@ -336,6 +338,17 @@ describe('the stops', () => {
     expect(harness.ended).toEqual([sessionId]);
     expect(servedBuildFor(TASK_ID)).toBeNull();
     expect(servedBuilds()).toEqual([]);
+    // Closed once, by the stop and before the server's session ended, and not again by the exit the stop caused.
+    expect(harness.closedBrowsers).toEqual([{ taskId: TASK_ID, servedUrl: 'http://127.0.0.1:7123/demo/?view=board', endedBefore: 0 }]);
+  });
+
+  it('closes no browser for a task that has no served build', async () => {
+    const harness = makeHarness();
+    setDesignServeDeps(harness.deps);
+
+    await stopDesignServe(TASK_ID);
+
+    expect(harness.closedBrowsers).toEqual([]);
   });
 
   it('shows no failed build at any step when the exit its own end causes arrives before the end resolves', async () => {
@@ -607,7 +620,6 @@ describe('the stops', () => {
 
     expect(servedBuildFor(TASK_ID)).toBeNull();
     expect(harness.spawned).toEqual([]);
-    expect(harness.opened).toEqual([]);
   });
 });
 
@@ -649,9 +661,9 @@ describe('the brief line', () => {
     const start = ensureDesignServe(PROJECT_ID, TASK_ID);
     await untilPolling(harness);
 
-    const serving = 'Kangentic serves this task\'s worktree at http://127.0.0.1:7123/demo/?view=board with the project\'s serve command, and your Browser pane is open on it. '
-      + 'kangentic_artifact_kit captures the page the pane shows.';
-    expect(await designServeLineFor(PROJECT_PATH, TASK_ID)).toBe(`${serving} It is still starting: call kangentic_artifact_kit once the page loads.`);
+    const serving = 'Kangentic serves this task\'s worktree at http://127.0.0.1:7123/demo/?view=board with the project\'s serve command. '
+      + 'kangentic_artifact_kit opens it in your browser, a hidden page of your own, and captures the page it shows.';
+    expect(await designServeLineFor(PROJECT_PATH, TASK_ID)).toBe(`${serving} It is still starting: when kangentic_artifact_kit says so, call it again in a moment.`);
 
     harness.setListening(true);
     harness.tick();
@@ -717,7 +729,6 @@ describe('the app seams (designServeDepsFrom)', () => {
     wiring.getDevPortsForTask.mockReturnValue([]);
     wiring.reserveDevPorts.mockResolvedValue([7001]);
     wiring.getPortForwardPlan.mockReturnValue(null);
-    wiring.openPaneForCallerTask.mockResolvedValue({ ok: true });
   });
 
   it('gives a target for a task in a working column, and none in To Do or Done', () => {
@@ -745,18 +756,16 @@ describe('the app seams (designServeDepsFrom)', () => {
     expect(wiring.releaseDevPortForTask).not.toHaveBeenCalledWith(TASK_ID);
   });
 
-  it('opens the pane as the task\'s own work, so no window is shown or focused', async () => {
+  it('opens no browser of its own, and closes only a Design agent\'s page that showed its server', () => {
+    // The seam that opened the task's pane on the served URL is gone (#1517).
     const seams = designServeDepsFrom(makeContext());
 
-    await seams.openPane(PROJECT_ID, TASK_ID, 'http://127.0.0.1:7001/');
+    expect('openPane' in seams).toBe(false);
+    seams.closeBrowser(TASK_ID, 'http://127.0.0.1:7123/demo/');
 
-    expect(wiring.openPaneForCallerTask).toHaveBeenCalledTimes(1);
-    expect(wiring.openPaneForCallerTask).toHaveBeenCalledWith(expect.objectContaining({
-      projectId: PROJECT_ID,
-      callerTaskId: TASK_ID,
-      url: 'http://127.0.0.1:7001/',
-      purpose: 'own-work',
-    }));
+    // Scoped to the server's address, so a page the Designer has on another site is not closed.
+    expect(wiring.closeDesignBrowserOnServer).toHaveBeenCalledTimes(1);
+    expect(wiring.closeDesignBrowserOnServer).toHaveBeenCalledWith(TASK_ID, 'http://127.0.0.1:7123/demo/');
   });
 });
 

@@ -10,7 +10,7 @@ import type { ResolvedBrowserAutomationConfig } from './browser-automation-confi
 import { openPaneForCallerTask } from './browser-pane-opener';
 import { getBrowserPaneReason } from './browser-pane-reason';
 import { NO_CALLER_BROWSER_DETAIL } from './no-caller-refusal';
-import { parseCommandTerminalBrowserOwner } from '../../shared/browser/browser-owner';
+import { isDesignAgentBrowserOwner, parseCommandTerminalBrowserOwner } from '../../shared/browser/browser-owner';
 import { BROWSER_PANE_OPEN_TIMEOUT_MS } from '../../shared/types';
 import { popOutWindowManager } from '../pop-out/pop-out-window-manager';
 import { markAgentControl } from './passkey-guard';
@@ -298,6 +298,17 @@ export async function popOutPaneForCallerTask(
   // Browser pane is in that window, which is not the app window a pop-out
   // detaches from and cannot see a Browser window open beside it, so the pane
   // would show in both. The panel's window is already the agent's own window.
+  // A Design agent's browser is a hidden page by design (#1517): it has no pane
+  // to move into a window, and a window is exactly what it must never put on the
+  // user's screen. Said outright, since `no-pane-open` below would send it to
+  // open_pane and back here.
+  if (isDesignAgentBrowserOwner(callerTaskId)) {
+    return failure(
+      'pop-out-unavailable',
+      'Your browser is a hidden page of your own, so it has no window to detach. Use kangentic_browser_set_viewport to size it.',
+    );
+  }
+
   const commandTerminal = parseCommandTerminalBrowserOwner(callerTaskId);
   if (commandTerminal && popOutWindowManager.has('command-terminal', { projectId, projectName: '' })) {
     return failure(

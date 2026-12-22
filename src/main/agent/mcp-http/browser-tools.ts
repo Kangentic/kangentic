@@ -14,6 +14,7 @@ import {
   type ResolveTargetSelector,
 } from '../../browser/browser-pane-registry';
 import { openPaneForCallerTask, closePanes } from '../../browser/browser-pane-opener';
+import { callerMayReachSurface, surfaceIsListedFor } from '../../browser/surface-reach';
 import { browserEngine } from '../../browser/browser-engine';
 import { popOutPaneForCallerTask, dockPaneForCallerTask } from '../../browser/browser-pane-detach';
 import type { ResolvedBrowserAutomationConfig } from '../../browser/browser-automation-config';
@@ -244,6 +245,12 @@ export interface BrowserSessionLookup {
   getCommandTerminalSlot?(sessionId: string): string | undefined;
   /** The name a project's live Command Terminal in a slot shows, for `list_panes`. */
   getCommandTerminalName?(projectId: string, slot: string): string | undefined;
+  /**
+   * The task a Design agent session draws for, or undefined for any other
+   * session. `resolveMcpCaller` reads it to give the Designer a browser of its
+   * own (#1517).
+   */
+  getDesignAgentFor?(sessionId: string): string | undefined;
 }
 
 export interface BrowserToolDependencies {
@@ -419,7 +426,11 @@ export function registerBrowserTools(
       // `driveable` tracks `sameProject` today and is reported separately so a
       // future liveness or policy gate has somewhere to live without the agent
       // having to re-derive what it may act on.
-      const panes = (args.includeOtherProjects ? browserPaneRegistry.list() : scoped.panes).map(
+      // A Design agent's hidden page is listed to that Designer alone, and a
+      // Designer drives nothing but it (`surface-reach.ts`, #1517).
+      const listed = (args.includeOtherProjects ? browserPaneRegistry.list() : scoped.panes)
+        .filter((pane) => surfaceIsListedFor(callerTaskId, pane.taskId));
+      const panes = listed.map(
         (pane) => ({
           ...pane,
           // A Command Terminal's pane names its terminal as its header does, so an
@@ -428,7 +439,7 @@ export function registerBrowserTools(
             ? dependencies.sessions?.getCommandTerminalName?.(pane.projectId, pane.commandTerminalSlot) ?? null
             : null,
           sameProject: pane.projectId === projectId,
-          driveable: pane.projectId === projectId,
+          driveable: pane.projectId === projectId && callerMayReachSurface(callerTaskId, pane.taskId),
         }),
       );
       const payload = {

@@ -44,6 +44,12 @@ per-task keying prevents; and a second, ad-hoc cookie-copy path would let that i
   an owner key never becomes a jar name the sweep cannot parse. `parseKngPartitionDir` knows it as
   `terminals`, the sweep keeps it while its project exists (like the identity jar), and Clear
   browser data enumerates it. Identity seeding reaches it through `jar-seeder.ts` like any task jar.
+- **A task's Design agent uses the task's jar.** Its hidden page (#1517) has an owner key of its
+  own, `design-agent::<taskId>`, and `browserPartitionForOwner` maps that key to
+  `browserPartitionForTask(projectId, taskId)`. No jar is named after the key, so the sweep parses
+  nothing new, and a sign-in the user makes in the task's Browser pane is the Designer's on its
+  next load. That is how a Designer gets past a sign-in page nobody can answer on a hidden page.
+  The two never share a page, only cookies and `localStorage`.
 
 ## Enforcement (self-maintaining)
 

@@ -75,7 +75,7 @@ import {
   resetPasskeyGuardForTests,
 } from '../../src/main/browser/passkey-guard';
 import { browserPartitionForCommandTerminals, browserPartitionForOwner } from '../../src/shared/browser/browser-partition';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
+import { commandTerminalBrowserOwner, designAgentBrowserOwner } from '../../src/shared/browser/browser-owner';
 
 interface SentCommand {
   method: string;
@@ -292,6 +292,20 @@ describe('passkey guard', () => {
     markAgentControl(null, taskId);
     markAgentControl(projectId, null);
     expect(isUnderAgentControl(fakeGuest({ partition }).guest.session)).toBe(false);
+  });
+
+  // A Design agent's hidden page uses the task's jar (#1517). A mark from it would name that jar,
+  // so a pane the user opens to sign in would be built armed and their passkey would never reach
+  // the OS. Its own lane is armed directly, at its first load and at each drive.
+  it('never marks the task\'s jar for a Design agent, while the task\'s own agent still does', () => {
+    const taskPane = fakeGuest({ partition });
+    expect(browserPartitionForOwner(projectId, designAgentBrowserOwner(taskId))).toBe(partition);
+
+    markAgentControl(projectId, designAgentBrowserOwner(taskId));
+    expect(isUnderAgentControl(taskPane.guest.session)).toBe(false);
+
+    markAgentControl(projectId, taskId);
+    expect(isUnderAgentControl(taskPane.guest.session)).toBe(true);
   });
 
   it('armGuest attaches the debugger and installs the authenticator', async () => {

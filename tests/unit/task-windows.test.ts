@@ -27,6 +27,7 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
 }));
 
 import { closeProjectTaskWindows, closeTaskWindows } from '../../src/main/ipc/helpers/task-windows';
+import { designAgentBrowserOwner } from '../../src/shared/browser/browser-owner';
 
 describe('closeTaskWindows', () => {
   beforeEach(() => {
@@ -37,7 +38,7 @@ describe('closeTaskWindows', () => {
 
   it("closes the task's pop-outs in its own project and destroys its lane", () => {
     mockCloseForTask.mockReturnValue(2);
-    mockDestroyLanesForTask.mockReturnValue(1);
+    mockDestroyLanesForTask.mockImplementation((ownerKey) => (ownerKey === 'task-abcdef12' ? 1 : 0));
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
     closeTaskWindows('project-1', 'task-abcdef12');
@@ -46,6 +47,25 @@ describe('closeTaskWindows', () => {
     expect(mockCloseForTask).toHaveBeenCalledWith({ projectId: 'project-1', taskId: 'task-abcdef12' });
     expect(mockDestroyLanesForTask).toHaveBeenCalledWith('task-abcdef12');
     expect(logSpy).toHaveBeenCalledWith('[TASK_WINDOWS] Closed 2 pop-out(s) and 1 lane(s) for task task-abc');
+    logSpy.mockRestore();
+  });
+
+  it("closes the hidden page of the task's Design agent with it, and counts it (#1517)", () => {
+    // Red before: a Done move, a reset or a delete left the Designer's page
+    // open under a key nothing on screen could close.
+    mockDestroyLanesForTask.mockReturnValue(1);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    closeTaskWindows('project-1', 'task-abcdef12');
+
+    expect(mockDestroyLanesForTask.mock.calls.map(([ownerKey]) => ownerKey)).toEqual([
+      'task-abcdef12',
+      designAgentBrowserOwner('task-abcdef12'),
+    ]);
+    expect(logSpy).toHaveBeenCalledWith('[TASK_WINDOWS] Closed 0 pop-out(s) and 2 lane(s) for task task-abc');
+    // The Designer never marked the task's jar, so only the task's own mark is dropped.
+    expect(mockForgetAgentControl).toHaveBeenCalledTimes(1);
+    expect(mockForgetAgentControl).toHaveBeenCalledWith('project-1', 'task-abcdef12');
     logSpy.mockRestore();
   });
 
@@ -116,7 +136,12 @@ describe('closeProjectTaskWindows', () => {
       { projectId: 'project-1', taskId: 'task-1' },
       { projectId: 'project-1', taskId: 'task-2' },
     ]);
-    expect(mockDestroyLanesForTask.mock.calls.map(([taskId]) => taskId)).toEqual(['task-1', 'task-2']);
+    expect(mockDestroyLanesForTask.mock.calls.map(([taskId]) => taskId)).toEqual([
+      'task-1',
+      designAgentBrowserOwner('task-1'),
+      'task-2',
+      designAgentBrowserOwner('task-2'),
+    ]);
   });
 
   it('does nothing when the project has no open windows', () => {
