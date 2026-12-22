@@ -93,12 +93,25 @@ export function freshPromptRidesCommandLine(input: {
 }
 
 /**
- * Whether a fresh start's prompt is kept off its command for its length, to be
- * typed in. A prompt too long for the line is typed only into an agent whose input
+ * Whether a prompt the command line cannot carry may be typed in once the agent is
+ * ready. A resume's always may. A fresh start's may only into an agent whose input
  * box can be told from a boot screen (`firstPromptMayBeTyped`), whose Enter it
- * would otherwise answer. A slash command runs only as keystrokes, too slow for a
- * prompt this long. Anything else stays on the command, and the spawn refuses it
- * (`AgentCommandTooLongError`).
+ * would otherwise answer, and never a slash command, which runs only as
+ * keystrokes, too slow for a long prompt.
+ */
+export function promptMayBeTypedInstead(input: {
+  prompt: string;
+  resuming: boolean;
+  /** `firstPromptMayBeTyped`'s answer for this launch, false for a run with no input box to type into. */
+  mayBeTyped: boolean;
+}): boolean {
+  return input.resuming || (input.mayBeTyped && !isSlashCommand(input.prompt));
+}
+
+/**
+ * Whether a fresh start's prompt is kept off its command for its length, to be
+ * typed in, where it may be (`promptMayBeTypedInstead`). Anything else stays on
+ * the command, and the spawn refuses it (`AgentCommandTooLongError`).
  */
 export function freshPromptTypedForLength(input: {
   prompt: string;
@@ -109,7 +122,7 @@ export function freshPromptTypedForLength(input: {
   /** The agent runs on an SSH host: a host is always Linux, whatever this computer is. */
   onHost?: boolean;
 }): boolean {
-  return input.mayBeTyped && !isSlashCommand(input.prompt)
+  return promptMayBeTypedInstead({ prompt: input.prompt, resuming: false, mayBeTyped: input.mayBeTyped })
     && !freshPromptRidesCommandLine({ prompt: input.prompt, agentPath: input.agentPath, shell: input.shell, platform: input.onHost ? 'linux' : process.platform });
 }
 
@@ -118,6 +131,9 @@ export function freshPromptTypedForLength(input: {
  * workflow's own agent. Kept off it, the prompt is handed back for the caller to type in once the agent is ready.
  * A resume's rides only where it arrives whole (`resumePromptRidesCommandLine`), and a fresh start's only where the
  * CLI takes a starting prompt (`freshPromptDelivery`) and the line can hold it (`freshPromptTypedForLength`).
+ *
+ * This measures the prompt alone, before there is a command. Each caller then asks `unreadShimStartOf` about the
+ * line it built, since a `.cmd` shim that cannot be read past limits the whole of it.
  */
 export function promptRidesCommandLine(input: {
   prompt: string;

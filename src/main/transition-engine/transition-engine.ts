@@ -42,6 +42,8 @@ import { resolveTaskTemplateVars } from '../agent/shared';
 import { resolveExecutionTarget } from '../agent/shared/execution-target';
 import { resolveLaunchOptions } from '../agent/shared/launch-options';
 import { resolveShimLaunch } from '../agent/shared/shim-launch';
+import { isWindowsBatchShim } from '../agent/shared/npm-shim-target';
+import { unreadShimStartOf, type UnreadShimStart } from '../pty/spawn/typed-launch-input';
 import { resolveFreshAgentSessionId } from '../agent/shared/fresh-agent-session-id';
 import { pullHostFilesFor, pushHostFilesForSpawn, withHostFilePull, type HostFilePull } from '../remote/host-file-sync';
 import { resolveRemoteLaunch, resolveSpawnCli } from '../remote/remote-launch';
@@ -60,7 +62,7 @@ import { keepsSessionPermissionMode, resolveEffectivePermissionMode } from './sp
 import { resolveSpawnIntent } from './spawn-intent';
 import { agentCwdFor, automationTaskView } from './agent-cwd';
 import { migrateResumeCwdIfRenamed } from './resume-cwd-migration';
-import { freshPromptRidesCommandLine, promptRidesCommandLine } from './resume-prompt-delivery';
+import { freshPromptRidesCommandLine, promptMayBeTypedInstead, promptRidesCommandLine } from './resume-prompt-delivery';
 import { reconcileResumeAgentSessionId } from './resume-id-reconcile';
 import { assessResumeConversationWithEvidence, owedPromptOf, resolveResumeLineage, type StartOverReason } from './resume-conversation-guard';
 import { commandLineLength } from '../agent/shared/prompt-budget';
@@ -257,7 +259,8 @@ interface ResolvedLaunch {
    * cannot ride it (`resumePromptRidesCommandLine`), handed back as
    * `unsentPrompt`, or a fresh spawn's on an adapter whose CLI takes no starting
    * prompt (`freshPromptDelivery: 'typed'`) or too long for the line
-   * (`freshPromptTypedForLength`), handed back as `typedOpening`.
+   * (`freshPromptTypedForLength`), handed back as `typedOpening`. Final once
+   * the command is built, which can still set it (`stepAroundUnreadShim`).
    */
   promptKeptOff: boolean;
   /**
@@ -267,6 +270,12 @@ interface ResolvedLaunch {
   prompt: string | undefined;
   /** Whether `LaunchInput.promptFollowUp` is in `prompt`. False when there was none. */
   followUpJoined: boolean;
+  /**
+   * The same launch without its follow-up, for a command whose `.cmd` shim turns
+   * out to refuse the two together. Resolved ahead, since building is synchronous.
+   * Null when nothing was joined, or nothing would be left to open on.
+   */
+  withoutFollowUp: { prompt: string; agentPath: string; commandPrompt: string | undefined } | null;
   /** How the opening prompt reaches the agent, for the session-id report. */
   openingPrompt: OpeningPromptDelivery;
   /**
@@ -281,6 +290,34 @@ interface ResolvedLaunch {
    * on (`resumeAccountMatch`), for the launch report. `none` on a fresh launch.
    */
   resumeAccount: ResumeAccountMatch;
+}
+
+/**
+ * Change a launch whose built command sits at a `.cmd` shim that cannot be read
+ * past, and say whether it changed, so the command is built again. The prompt
+ * comes off the line where it can be typed in. Otherwise a joined follow-up does,
+ * and only from a line the spawn would refuse: one that runs as it is loses
+ * nothing. Neither, and the spawn decides.
+ */
+function stepAroundUnreadShim(launch: ResolvedLaunch, shimStart: UnreadShimStart): boolean {
+  const { commandOptions } = launch;
+  if (promptMayBeTypedInstead({
+    prompt: launch.prompt ?? '',
+    resuming: commandOptions.resume === true,
+    // Print mode has no input box to type into.
+    mayBeTyped: launch.inputInAlternateScreen && !commandOptions.nonInteractive,
+  })) {
+    commandOptions.prompt = undefined;
+    launch.promptKeptOff = true;
+    launch.openingPrompt = 'typed';
+    return true;
+  }
+  if (shimStart !== 'refused' || launch.withoutFollowUp === null) return false;
+  commandOptions.agentPath = launch.withoutFollowUp.agentPath;
+  commandOptions.prompt = launch.withoutFollowUp.commandPrompt;
+  launch.prompt = launch.withoutFollowUp.prompt;
+  launch.followUpJoined = false;
+  return true;
 }
 
 /**
@@ -955,6 +992,11 @@ export class TransitionEngine {
       promptKeptOff = keptOffLine(promptText);
     }
     if (promptKeptOff) commandOptions.prompt = undefined;
+    let withoutFollowUp: ResolvedLaunch['withoutFollowUp'] = null;
+    if (followUpJoined && !promptKeptOff && !onHost && input.prompt?.trim() && isWindowsBatchShim(launch.agentPath)) {
+      const alone = await resolveShimLaunch({ agentPath: input.detectionPath, shell, prompt: input.prompt });
+      withoutFollowUp = { prompt: input.prompt, agentPath: alone.agentPath, commandPrompt: alone.prompt };
+    }
     return {
       sessionDir,
       statusOutputPath,
@@ -965,6 +1007,7 @@ export class TransitionEngine {
       promptKeptOff,
       prompt,
       followUpJoined,
+      withoutFollowUp,
       openingPrompt: promptText === null ? 'none' : promptKeptOff ? 'typed' : 'command_line',
       inputInAlternateScreen,
       resumeAccount: resumeAccountMatch(conversationAccountId, account),
@@ -1335,9 +1378,7 @@ export class TransitionEngine {
       + (startOver ? ` startOver=${startOver}` : ''),
     );
 
-    const { statusOutputPath, eventsOutputPath, shell, promptKeptOff } = launch;
-    // The opening as launched: the follow-up is in it when it fit.
-    prompt = launch.prompt;
+    const { statusOutputPath, eventsOutputPath, shell } = launch;
     let preparedLaunch: ReturnType<TransitionEngine['prepareLaunch']>;
     try {
       preparedLaunch = this.prepareLaunch(adapter, launch, ptySessionId, cwd, signal);
@@ -1348,6 +1389,10 @@ export class TransitionEngine {
       throw error;
     }
     const { command, extraEnv, rebuildCommand } = preparedLaunch;
+    // Read only now: building the command can still take the prompt, or the
+    // follow-up, off it. The opening as launched, the follow-up in it when it fit.
+    const { promptKeptOff } = launch;
+    prompt = launch.prompt;
 
     // Where an isolated column's pass begins, so the main conversation, resumed
     // after it, can be told the commits it made. Read before the spawn: the
@@ -1459,8 +1504,11 @@ export class TransitionEngine {
   /**
    * Ready a resolved launch for its PTY: the session directory, the command,
    * the plan approval note and the environment. Shared by a spawn and an early
-   * launch. A failure after the command was built releases the hold the build
-   * took, since no `sessionManager.spawn` follows to own it.
+   * launch. It changes `launch` when the built line sits at a `.cmd` shim that
+   * cannot be read past (`stepAroundUnreadShim`), so read `prompt`,
+   * `promptKeptOff` and `followUpJoined` off it after this. A failure after the
+   * command was built releases the hold the build took, since no
+   * `sessionManager.spawn` follows to own it.
    */
   private prepareLaunch(
     adapter: AgentAdapter,
@@ -1480,7 +1528,7 @@ export class TransitionEngine {
       throw new Error(`Cannot create session directory at ${launch.sessionDir}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
     const buildFrom = (options: SpawnCommandOptions): string => adapter.buildCommand(options);
-    const command = buildFrom(launch.commandOptions);
+    let command = buildFrom(launch.commandOptions);
     // What a queued session's settings change calls. Only the two flags move, so
     // the prompt, the session id and the hold the build took stay this launch's.
     const rebuildCommand: NonNullable<SpawnSessionInput['rebuildCommand']> = ({ model, effort }) => buildFrom({
@@ -1491,6 +1539,16 @@ export class TransitionEngine {
     notePlanApprovalSpawn(ptySessionId, { sessionDir: launch.sessionDir, bypassAvailable: launch.bypassAvailable });
     try {
       const extraEnv = buildSessionEnv(adapter, launch.commandOptions);
+      const shimStart = launch.commandOptions.prompt === undefined ? null : unreadShimStartOf({
+        command,
+        shell: launch.shell,
+        env: extraEnv ?? undefined,
+        statusOutputPath: launch.statusOutputPath,
+        eventsOutputPath: launch.eventsOutputPath,
+        agentParser: adapter,
+        onHost: isSshPlace(launch.commandOptions.cliTarget),
+      });
+      if (shimStart !== null && stepAroundUnreadShim(launch, shimStart)) command = buildFrom(launch.commandOptions);
       console.log(`[spawnAgent] agent=${adapter.name} Command: ${command.slice(0, 120)}...`);
       // Last chance to abort before creating a PTY process
       signal?.throwIfAborted();

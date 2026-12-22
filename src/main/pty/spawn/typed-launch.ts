@@ -226,6 +226,12 @@ export interface TypedLaunch {
    * spawn removes from the PTY's environment. Null as `environment` is, or when it unsets none.
    */
   unset: readonly string[] | null;
+  /**
+   * The line is past cmd's budget in bytes and goes through a `.cmd` head whose
+   * text could not be read, because it is within that budget in characters
+   * (`fitsUnreadShim`). A caller that can type the prompt in instead does.
+   */
+  throughUnreadShim: boolean;
 }
 
 export type TypedLaunchRoute = 'typed' | 'launcher' | 'shim_direct';
@@ -503,6 +509,7 @@ function typedLaunchOf(typedLine: string, launcher: TypedLaunch['launcher'], ext
     route: extras.route ?? (launcher ? 'launcher' : 'typed'),
     environment: extras.environment ?? null,
     unset: extras.unset ?? null,
+    throughUnreadShim: false,
   };
 }
 
@@ -613,11 +620,30 @@ function cmdLauncherContents(
   return { contents: `${statements.join('\r\n')}\r\n`, environment, unset };
 }
 
-/** The launch for a line cmd cannot take: a launcher, or a named refusal. */
-function cmdLaunch(sessionDirectory: string, input: TypedLaunchInput, prelude: string, adapted: string): TypedLaunch {
+/**
+ * Whether an agent's line past `CMD_TYPED_LINE_BYTE_BUDGET` may go through a
+ * `.cmd` shim whose text could not be read: it is past the budget only in bytes.
+ *
+ * The budget is in bytes and cmd's own limit is in characters. Measured under
+ * Windows PowerShell 5.1 and Git Bash, through an npm shim, a `.cmd` that starts a
+ * `.ps1`, and one whose `.ps1` runs an npm shim: the longest prompt that arrived
+ * was 8,013 to 8,046 characters whether it was ASCII or Swedish, and 8,003
+ * Japanese characters (20,003 bytes) arrived whole. So this line goes through, as
+ * an ASCII line of the same length always has, under cmd as under the others
+ * (`cmd-launcher-round-trip.test.ts` types one at all three). A line past the
+ * budget in characters does not: what is left for the shim's own text, and for a
+ * second shim behind its `.ps1`, cannot be known.
+ */
+function fitsUnreadShim(input: TypedLaunchInput, fullLaunch: TypedLaunch): boolean {
+  return input.rawCommand !== true && fullLaunch.typedLine.length + 1 <= CMD_TYPED_LINE_BYTE_BUDGET;
+}
+
+/** The launch for a line past cmd's budget: a launcher, the shim itself where its line still fits, or a named refusal. */
+function cmdLaunch(sessionDirectory: string, input: TypedLaunchInput, prelude: string, adapted: string, fullLaunch: TypedLaunch): TypedLaunch {
   const launcher = cmdLauncherContents(adapted, input.batchShimLaunch);
   // Named rather than typed whole: under 8190 a too-long shim fails with no error.
   if (launcher === null) {
+    if (fitsUnreadShim(input, fullLaunch)) return { ...fullLaunch, throughUnreadShim: true };
     const shimPath = splitHead(withPlainPercents(adapted)).head;
     return typedLaunchOf(`${prelude}echo ${SHIM_REFUSAL_TEXT.too_long}`, null, { refusal: { shimPath, refusedFor: 'too_long' } });
   }
@@ -661,11 +687,15 @@ function cmdLaunch(sessionDirectory: string, input: TypedLaunchInput, prelude: s
  *
  * A shim that cannot be read is refused by name wherever cmd would read the line
  * wrong: past the budget, as under cmd (`too_long`; its text is unknown, so the
- * limit is too, and a line of 7000 to 8000 bytes that might have run is refused,
- * which beats one that fails with no error), and under it when cmd would act on an
- * operator in the arguments (`cmd_operator`). A `^` or `%` alone may start the agent
- * with its argument changed, and Kangentic cannot start it safely from this shell
- * either way, so it is refused too (the owner's decision on DESKTOP-4Z). A `<` or `&`
+ * limit is too, and a line of 7000 to 8000 characters that might have run is
+ * refused, which beats one that fails with no error), and under it when cmd would
+ * act on an operator in the arguments (`cmd_operator`).
+ *
+ * An agent's line past the budget only in bytes goes through instead (`fitsUnreadShim`).
+ *
+ * A `^` or `%` alone may start the agent with its argument changed, and Kangentic
+ * cannot start it safely from this shell either way, so it is refused too (the
+ * owner's decision on DESKTOP-4Z). A `<` or `&`
  * inside a quoted prompt is literal to cmd, so that launch is typed as before, unless
  * a `"` in the arguments leaves cmd outside the quotes (`cmdWouldActOn`).
  *
@@ -681,6 +711,7 @@ function typedPastBatchShim(input: TypedLaunchInput, shellName: string, prelude:
   if (!pastBudget && (input.rawCommand === true || !cmdWouldActOn(rest, shellName))) return fullLaunch;
   const direct = input.batchShimLaunch(head);
   if (direct === null) {
+    if (fitsUnreadShim(input, fullLaunch) && !cmdWouldActOn(rest, shellName)) return { ...fullLaunch, throughUnreadShim: true };
     const refusedFor: BatchShimRefusedFor = pastBudget ? 'too_long' : 'cmd_operator';
     return typedLaunchOf(`${prelude}echo ${quoteArg(SHIM_REFUSAL_TEXT[refusedFor], shellName)}`, null, { refusal: { shimPath: head, refusedFor } });
   }
@@ -706,7 +737,7 @@ export function buildTypedLaunch(input: TypedLaunchInput): TypedLaunch {
   const fullLaunch = typedLaunchOf(prelude + adapted, null);
   if (input.platform === 'win32' && isCmdShell(shellName)) {
     if (fullLaunch.typedLineBytes <= CMD_TYPED_LINE_BYTE_BUDGET || input.sessionDirectory === null) return fullLaunch;
-    return cmdLaunch(input.sessionDirectory, input, prelude, adapted);
+    return cmdLaunch(input.sessionDirectory, input, prelude, adapted, fullLaunch);
   }
   const wslShell = parseWslShellSpec(input.shell);
   // Before the tty budget, which is a POSIX limit: a `.cmd` head is read wrong

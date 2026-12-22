@@ -84,6 +84,7 @@ const agent = await import('../../src/main/workflows/workflow-agent');
 const { agentRegistry } = await import('../../src/main/agent/agent-registry');
 
 import { openTestDatabase } from './helpers/test-database';
+import { SHIM_SHELLS, shimCommandOf, shimGiveUpOf, shimRefusalOf, writeBatchShim } from './helpers/batch-shim-fixture';
 import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { AgentAdapter } from '../../src/main/agent/agent-adapter';
@@ -1112,6 +1113,100 @@ describe('the workflow agent\'s reads across projects', () => {
     // The first message carries the task the workflow was made from, and the
     // template and columns take about 4,000 characters of their own, so a task
     // near its limit runs past a Windows command line.
+    // Sentry DESKTOP-3Y on 0.74.0 (#992): the message alone passed its check in
+    // characters, and the whole line failed the spawn's in bytes.
+    describe.each(SHIM_SHELLS)('a message whose whole line is past the budget of a .cmd shim, under %s', (shell) => {
+      const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+      let shimPath: string;
+
+      beforeEach(() => {
+        Object.defineProperty(process, 'platform', { ...hostPlatform, value: 'win32' });
+        mockPasteAgentMessage.mockClear();
+        makeStartsReachSpawn();
+        getShell.mockResolvedValue(shell);
+        buildCommand.mockImplementation((options: { agentPath: string; prompt?: string; shell?: string }) => shimCommandOf(options));
+        // Short, so the brief sets the message's length.
+        Object.assign(context.configManager, { load: () => ({ workflows: { agentPrompt: 'Plan this. {{brief_xml}}' } }) });
+        Object.assign(context, { boardConfigManager: { getDefaultBaseBranchForPath: () => 'main' } });
+      });
+
+      afterEach(() => {
+        Object.defineProperty(process, 'platform', hostPlatform);
+      });
+
+      function useClaude(kind: 'unreadable' | 'readable', renderer: 'fullscreen' | 'classic'): void {
+        shimPath = writeBatchShim(root, kind);
+        const usable = agentRegistry.get('claude') as unknown as Record<string, unknown>;
+        spies.push(vi.spyOn(agentRegistry, 'get').mockReturnValue({
+          ...usable,
+          firstPromptMayBeTyped: () => renderer === 'fullscreen',
+          detect: async () => ({ found: true, path: shimPath }),
+        } as unknown as AgentAdapter));
+      }
+
+      async function openOn(brief: string): Promise<{ command: string; openingPrompt: string }> {
+        spawn.mockClear();
+        buildCommand.mockClear();
+        const workflowId = service.createWorkflow('home', { brief }).id;
+        await agent.openWorkflowAgent(context, 'home', workflowId, {});
+        return spawn.mock.calls[0][0] as { command: string; openingPrompt: string };
+      }
+
+      const ASCII_BRIEF = `Upgrade every dependency. ${'a'.repeat(5_500)}`;
+      const MULTI_BYTE_BRIEF = `Upgrade every dependency. ${'日本語'.repeat(1_000)}`;
+
+      it.each([
+        ['an ASCII message between the two checks', ASCII_BRIEF],
+        ['a multi-byte message well under the character check', MULTI_BYTE_BRIEF],
+      ])('types in %s, on the fullscreen renderer', async (_label, brief) => {
+        useClaude('unreadable', 'fullscreen');
+        expect(shimGiveUpOf(shimPath)).toMatchObject({ ps1: 'own_variable', variable: 'conditional' });
+
+        const spawned = await openOn(brief);
+
+        expect(shimRefusalOf(spawned.command, shell)).toBeNull();
+        expect(spawned.command).toBe(shimCommandOf({ agentPath: shimPath, shell }));
+        expect(spawned.openingPrompt).toBe('typed');
+        expect(mockPasteAgentMessage).toHaveBeenCalledWith(context, expect.objectContaining({ message: expect.stringContaining(brief) }));
+      });
+
+      it('starts a multi-byte message through the shim on the classic renderer, and refuses an ASCII one', async () => {
+        useClaude('unreadable', 'classic');
+
+        const multiByte = await openOn(MULTI_BYTE_BRIEF);
+        expect(shimRefusalOf(multiByte.command, shell)).toBeNull();
+        expect(multiByte.command).toContain(MULTI_BYTE_BRIEF);
+        expect(multiByte.openingPrompt).toBe('command_line');
+
+        const ascii = await openOn(ASCII_BRIEF);
+        expect(shimRefusalOf(ascii.command, shell)?.reason).toBe('prompt-too-long');
+        expect(mockPasteAgentMessage).not.toHaveBeenCalled();
+      });
+
+      it('never types in a slash command: a long ASCII one is refused, a multi-byte one starts', async () => {
+        useClaude('unreadable', 'fullscreen');
+        Object.assign(context.configManager, { load: () => ({ workflows: { agentPrompt: '/plan-work {{brief_xml}}' } }) });
+
+        expect(shimRefusalOf((await openOn(ASCII_BRIEF)).command, shell)?.reason).toBe('prompt-too-long');
+        expect(shimRefusalOf((await openOn(MULTI_BYTE_BRIEF)).command, shell)).toBeNull();
+        expect(mockPasteAgentMessage).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['a message under the budget', 'unreadable', 'Upgrade every dependency.'],
+        ['a long message behind a shim that can be read past', 'readable', ASCII_BRIEF],
+      ] as const)('leaves %s on the line', async (_label, kind, brief) => {
+        useClaude(kind, 'fullscreen');
+
+        const spawned = await openOn(brief);
+
+        expect(shimRefusalOf(spawned.command, shell)).toBeNull();
+        expect(spawned.command).toContain(brief);
+        expect(buildCommand).toHaveBeenCalledTimes(1);
+        expect(mockPasteAgentMessage).not.toHaveBeenCalled();
+      });
+    });
+
     describe('a first message too long for the command line on Windows', () => {
       const LONG_BRIEF = `Upgrade every dependency.\n\n${'Check the build on each platform.\n'.repeat(1_000)}`;
       const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;

@@ -99,7 +99,8 @@ own `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`). An agent without the capability sta
 script, as before, unless the project turns `git.holdPromptForInitScript` off, which needs no
 typing.
 
-The same answer decides what happens to a fresh prompt too long for its command line: typed in on
+The same answer decides what happens to a fresh prompt too long for its command line, or whose line a
+`.cmd` shim that cannot be read past would refuse: typed in on
 an agent that declares it, refused on the card on any other, for the same reason
 ([A prompt too long for its command line](../../architecture/sessions/spawn-flow.md#a-prompt-too-long-for-its-command-line)).
 A column message that follows the column's first message is the exception: on an agent that cannot

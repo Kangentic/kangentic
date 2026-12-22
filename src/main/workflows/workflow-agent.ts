@@ -25,7 +25,8 @@ import { canBeWorkflowAgent } from '../agent/shared/workflow-agent-capability';
 import { retrievalClient } from '../retrieval/retrieval-client';
 import { collectRemoteTargets } from '../retrieval/remote-targets';
 import { resolveShimLaunch } from '../agent/shared/shim-launch';
-import { promptRidesCommandLine } from '../transition-engine/resume-prompt-delivery';
+import { promptMayBeTypedInstead, promptRidesCommandLine } from '../transition-engine/resume-prompt-delivery';
+import { unreadShimStartOf } from '../pty/spawn/typed-launch-input';
 import { pasteAgentMessageInBackground } from '../automations/turn-end/agent-message-delivery';
 import { isSshPlace, serializeCliTarget, shellForTarget, toStoredCliTarget } from '../agent/shared/cli-target';
 import { pullHostFilesFor, pushHostFilesForSpawn, withHostFilePull, type HostFilePull } from '../remote/host-file-sync';
@@ -842,9 +843,10 @@ async function startWorkflowAgentWithPull(
     mayBeTyped: inputInAlternateScreen,
     onHost: isSshPlace(cliTarget),
   });
-  const typedContinuation = ridesCommandLine ? undefined : prompt;
+  let typedContinuation = ridesCommandLine ? undefined : prompt;
   if (typedContinuation !== undefined) commandOptions.prompt = undefined;
-  const command = adapter.buildCommand(commandOptions);
+  const buildCommandLine = (): string => adapter.buildCommand(commandOptions);
+  let command = buildCommandLine();
   // From here until spawn() takes the command, a return or a throw releases
   // the hold it took. From the spawn() call on, spawn() releases a spawn that
   // never runs.
@@ -852,6 +854,24 @@ async function startWorkflowAgentWithPull(
   let replacedSessionIds: string[];
   try {
     extraEnv = buildSessionEnv(adapter, commandOptions);
+
+    // A `.cmd` shim that cannot be read past limits the whole line, which is
+    // known only now that it is built. The message comes off it, as above.
+    if (prompt !== undefined && typedContinuation === undefined
+      && promptMayBeTypedInstead({ prompt, resuming: resume, mayBeTyped: inputInAlternateScreen })
+      && unreadShimStartOf({
+        command,
+        shell,
+        env: extraEnv ?? undefined,
+        statusOutputPath,
+        eventsOutputPath,
+        agentParser: adapter,
+        onHost: isSshPlace(cliTarget),
+      }) !== null) {
+      typedContinuation = prompt;
+      commandOptions.prompt = undefined;
+      command = buildCommandLine();
+    }
 
     // Read again after the awaits above: the workflow may have finished, or been
     // deleted with its project, while the CLI was being found.
