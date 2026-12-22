@@ -24,6 +24,8 @@ export interface DesignAgentConversation {
   cliTarget: string | null;
   /** The account it ran on: null for the agent's own login. */
   accountId: string | null;
+  /** How long its last turn took (`Session.designAgentLastTurnMs`): null while one runs, or for none yet. */
+  lastTurnMs: number | null;
 }
 
 /** The stored form read back, or null for anything else. */
@@ -37,7 +39,7 @@ export function parseDesignAgentConversation(stored: string | null): DesignAgent
     return null;
   }
   if (typeof parsed !== 'object' || parsed === null) return null;
-  const { agentName, agentSessionId, sessionId, cwd, cliTarget, accountId } = parsed as Record<string, unknown>;
+  const { agentName, agentSessionId, sessionId, cwd, cliTarget, accountId, lastTurnMs } = parsed as Record<string, unknown>;
   if (typeof agentName !== 'string' || typeof agentSessionId !== 'string' || typeof sessionId !== 'string' || typeof cwd !== 'string') return null;
   return {
     agentName,
@@ -46,6 +48,7 @@ export function parseDesignAgentConversation(stored: string | null): DesignAgent
     cwd,
     cliTarget: typeof cliTarget === 'string' ? cliTarget : null,
     accountId: typeof accountId === 'string' ? accountId : null,
+    lastTurnMs: typeof lastTurnMs === 'number' && Number.isFinite(lastTurnMs) && lastTurnMs >= 0 ? lastTurnMs : null,
   };
 }
 

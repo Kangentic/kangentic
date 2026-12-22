@@ -1021,6 +1021,7 @@ export class SessionManager extends EventEmitter {
         // permission prompt is the same turn and must not move its anchor.
         if (activity === 'idle') this.idleTranscriptAnchors.set(sessionId, this.sampleTranscriptPosition(sessionId));
         if (isActive(activity)) this.releaseTurnStop(sessionId);
+        this.timeDesignAgentTurn(sessionId, activity);
         this.emit('activity', sessionId, activity, this.withStoppedMark(sessionId, reason));
       },
       // A separate event, not 'activity', and that separation is load-bearing
@@ -3907,9 +3908,17 @@ export class SessionManager extends EventEmitter {
    */
   markUserInput(sessionId: string): void {
     const session = this.registry.get(sessionId);
-    if (!session || session.hasUserInput) return;
-    session.hasUserInput = true;
-    this.emit('session-changed', sessionId, toSession(session));
+    if (!session) return;
+    if (!session.hasUserInput) {
+      session.hasUserInput = true;
+      this.emit('session-changed', sessionId, toSession(session));
+    }
+    if (session.designAgentFor && !session.designAgentMessaged) {
+      session.designAgentMessaged = true;
+      // It can still read as working from its boot, and then no commit follows to start the clock.
+      const activity = this.telemetry.getSessionActivity(sessionId);
+      if (activity) this.timeDesignAgentTurn(sessionId, activity);
+    }
   }
 
   /** Record whether a Design agent's start waits on a person (`Session.startStalled`), and announce a change. */
@@ -3917,6 +3926,30 @@ export class SessionManager extends EventEmitter {
     const session = this.registry.get(sessionId);
     if (!session || Boolean(session.startStalled) === stalled) return;
     session.startStalled = stalled;
+    this.emit('session-changed', sessionId, toSession(session));
+  }
+
+  /**
+   * Time a Design agent's turn for its bar (#1516), and announce a change. Any commit to idle ends
+   * it, so an interrupted or failed turn stops the count too, which 'transient-turn-ended' would
+   * not. A prompt that waits on a person is the same turn. The start is kept here because the
+   * engine moves its own at a plan approval. Before a message in this run, activity is the CLI
+   * booting, or redrawing the conversation it resumed.
+   */
+  private timeDesignAgentTurn(sessionId: string, activity: ActivityState): void {
+    const session = this.registry.get(sessionId);
+    if (!session?.designAgentFor || session.status !== 'running') return;
+    const startedAt = session.designAgentTurnStartedAt;
+    if (isActive(activity) && !startedAt && session.designAgentMessaged) {
+      session.designAgentTurnStartedAt = new Date().toISOString();
+      session.designAgentLastTurnMs = null;
+    // activity-state-ok: granular, only a commit to idle ends a turn, never a permission prompt.
+    } else if (activity === 'idle' && startedAt) {
+      session.designAgentTurnStartedAt = null;
+      session.designAgentLastTurnMs = Math.max(0, Date.now() - Date.parse(startedAt));
+    } else {
+      return;
+    }
     this.emit('session-changed', sessionId, toSession(session));
   }
 

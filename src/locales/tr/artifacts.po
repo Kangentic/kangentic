@@ -390,6 +390,11 @@ msgstr "Görev penceresini kaplar, böylece yapıtlarınız tüm ekranı kullan�
 msgid "Its task was deleted."
 msgstr "Görevi silindi."
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "Last turn"
+msgstr "Son tur"
+
 #: src/renderer/components/artifacts/view/LinkOpeningView.tsx
 #, fuzzy
 msgid "Leave the live page"
@@ -758,6 +763,11 @@ msgstr "Bu tuvalde görünümün okuyamadığı bir canvas.json var."
 #, fuzzy
 msgid "This task's next agent gets your message first."
 msgstr "Mesajınızı önce bu görevin sonraki ajanı alır."
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "This turn"
+msgstr "Bu tur"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy

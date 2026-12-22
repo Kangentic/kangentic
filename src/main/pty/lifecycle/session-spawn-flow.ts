@@ -852,6 +852,7 @@ export async function performSpawn(
     commandTerminalLabel: promotedRow?.commandTerminalLabel,
     commandTerminalNamedByUser: promotedRow?.commandTerminalNamedByUser,
     hasUserInput: input.hasUserInput === true || undefined,
+    designAgentLastTurnMs: input.designAgentLastTurnMs ?? null,
     isolatedSwimlaneId: input.isolatedSwimlaneId,
     exitSequence: input.exitSequence ?? ['\x03'],
     // Asked for this platform's own console only: a WSL shell's close (ConPTY

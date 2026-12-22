@@ -1,10 +1,11 @@
 /**
  * The agent's bar (#1370 [46], [50]): the agent the view's notes go to, and its
  * terminal one press away. A handle under the message field names it and says
- * what it runs on in pills. A click slides the drawer up, the handle on its top
- * edge and the terminal under it, to read the output and answer the agent. Its
- * state is not here (#1509): the header's Artifacts button shows a Designer's,
- * and the session control and the view's Agent button show the task agent's.
+ * what it runs on in pills, and a Designer's then says how long its turn took
+ * (#1516). A click slides the drawer up, the handle on its top edge and the
+ * terminal under it, to read the output and answer the agent. Its state is not
+ * here (#1509): the header's Artifacts button shows a Designer's, and the
+ * session control and the view's Agent button show the task agent's.
  *
  * It shows only while that agent runs, and a Design agent's only once there is
  * something to see in it: a message was sent to it, or it waits on a person
@@ -17,7 +18,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useLingui } from '@lingui/react/macro';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Timer } from 'lucide-react';
 import { DEFAULT_PERMISSIONS, getPermissionLabel, type Session } from '../../../../shared/types';
 import { designAgentChoice } from '../../../../shared/artifacts/design-agent-choice';
 import { useSessionStore } from '../../../stores/session-store';
@@ -33,9 +34,12 @@ import { reportRendererFailure } from '../../../utils/renderer-failure';
 import { FileDropOverlay } from '../../terminal/FileDropOverlay';
 import { TerminalFindBar } from '../../terminal/TerminalFindBar';
 import { agentShortName } from '../../../utils/agent-display-name';
+import { formatDuration } from '../../../utils/format-session';
 import { modelRowLabel } from '../../../utils/format-tokens';
 import { findSessionForTask } from '../../../stores/session-store/session-index';
 import { pill } from '../../terminal/context-bar-pill';
+import { ElapsedTime } from '../../terminal/ElapsedTime';
+import { Tooltip } from '../../Tooltip';
 import { selectArtifactAgentSession, useArtifactAgentSession } from '../artifact-agent-state';
 
 /** The drawer's height when none was ever set: about fifteen terminal rows. */
@@ -94,6 +98,24 @@ function useRunsOn(session: Session | null, agentName: string | null): string[] 
     ? getPermissionLabel(permissions ?? DEFAULT_PERMISSIONS, session.permissionMode).replace(/\s*\(.*\)\s*$/, '')
     : null;
   return [agentShortName(agentName), model, effort, permission].filter((value): value is string => Boolean(value));
+}
+
+/**
+ * How long the Designer's turn has run, then how long it took until the next one starts (#1516).
+ * It never shrinks: in a narrow bar the pills before it give way.
+ */
+function TurnTime({ startedAt, lastTurnMs }: { startedAt: string | undefined; lastTurnMs: number | undefined }) {
+  const { t } = useLingui();
+  if (!startedAt && lastTurnMs === undefined) return null;
+  return (
+    <Tooltip label={startedAt ? t`This turn` : t`Last turn`}>
+      {/* `-ml-0.5` takes the bar's gap down to the pills' own. */}
+      <span className={`${pill} -ml-0.5 flex flex-shrink-0 items-center gap-1 text-fg-muted tabular-nums`} data-testid="artifact-agent-drawer-turn-time">
+        <Timer size={11} className="text-fg-faint" aria-hidden="true" />
+        {startedAt ? <ElapsedTime key={startedAt} startedAt={startedAt} /> : <span>{formatDuration(lastTurnMs ?? 0)}</span>}
+      </span>
+    </Tooltip>
+  );
 }
 
 export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent }: ArtifactAgentDrawerProps) {
@@ -223,6 +245,7 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent 
           <span className="flex min-w-0 items-center gap-1.5 overflow-hidden" data-testid="artifact-agent-drawer-runs-on">
             {runsOn.map((value, index) => <span key={index} className={`${pill} text-fg-muted`}>{value}</span>)}
           </span>
+          {session.designAgentFor && <TurnTime startedAt={session.designAgentTurnStartedAt} lastTurnMs={session.designAgentLastTurnMs} />}
           <span className="flex-1" />
           {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
         </button>

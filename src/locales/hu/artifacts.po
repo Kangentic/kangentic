@@ -390,6 +390,11 @@ msgstr "Kitölti a feladatablakot, így az artefaktumok a teljes képernyőt meg
 msgid "Its task was deleted."
 msgstr "A hozzá tartozó feladat törölve lett."
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "Last turn"
+msgstr "Utolsó kör"
+
 #: src/renderer/components/artifacts/view/LinkOpeningView.tsx
 #, fuzzy
 msgid "Leave the live page"
@@ -758,6 +763,11 @@ msgstr "A vászon canvas.json fájlját a nézet nem tudja beolvasni."
 #, fuzzy
 msgid "This task's next agent gets your message first."
 msgstr "A feladat következő ügynöke először az Ön üzenetét kapja meg."
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "This turn"
+msgstr "Ez a kör"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy

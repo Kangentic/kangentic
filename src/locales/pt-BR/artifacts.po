@@ -390,6 +390,11 @@ msgstr "Ela preenche a janela da tarefa, para que seus artefatos ocupem a tela i
 msgid "Its task was deleted."
 msgstr "A tarefa correspondente foi excluída."
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "Last turn"
+msgstr "Último turno"
+
 #: src/renderer/components/artifacts/view/LinkOpeningView.tsx
 #, fuzzy
 msgid "Leave the live page"
@@ -758,6 +763,11 @@ msgstr "Este canvas tem um canvas.json que a visualização não consegue ler."
 #, fuzzy
 msgid "This task's next agent gets your message first."
 msgstr "O próximo agente desta tarefa recebe sua mensagem primeiro."
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "This turn"
+msgstr "Este turno"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy

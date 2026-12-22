@@ -390,6 +390,11 @@ msgstr "Ocupa toda la ventana de la tarea, así que tus artefactos disponen de l
 msgid "Its task was deleted."
 msgstr "Se eliminó su tarea."
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "Last turn"
+msgstr "Último turno"
+
 #: src/renderer/components/artifacts/view/LinkOpeningView.tsx
 #, fuzzy
 msgid "Leave the live page"
@@ -758,6 +763,11 @@ msgstr "Este lienzo tiene un canvas.json que la vista no puede leer."
 #, fuzzy
 msgid "This task's next agent gets your message first."
 msgstr "El próximo agente de esta tarea recibirá primero tu mensaje."
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "This turn"
+msgstr "Este turno"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy

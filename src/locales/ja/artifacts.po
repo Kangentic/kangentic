@@ -390,6 +390,11 @@ msgstr "タスクウィンドウ全体に表示されるため、アーティフ
 msgid "Its task was deleted."
 msgstr "タスクは削除されました。"
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "Last turn"
+msgstr "前回のターン"
+
 #: src/renderer/components/artifacts/view/LinkOpeningView.tsx
 #, fuzzy
 msgid "Leave the live page"
@@ -758,6 +763,11 @@ msgstr "このキャンバスの canvas.json をビューで読み取れませ�
 #, fuzzy
 msgid "This task's next agent gets your message first."
 msgstr "このタスクの次のエージェントが、最初にこのメッセージを受け取ります。"
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "This turn"
+msgstr "今回のターン"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy

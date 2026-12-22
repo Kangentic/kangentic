@@ -317,6 +317,10 @@ msgstr "It fills the task window, so your artifacts get the whole screen."
 msgid "Its task was deleted."
 msgstr "Its task was deleted."
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+msgid "Last turn"
+msgstr "Last turn"
+
 #: src/renderer/components/artifacts/view/LinkOpeningView.tsx
 msgid "Leave the live page"
 msgstr "Leave the live page"
@@ -616,6 +620,10 @@ msgstr "This canvas has a canvas.json the view cannot read."
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "This task's next agent gets your message first."
 msgstr "This task's next agent gets your message first."
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+msgid "This turn"
+msgstr "This turn"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "This version's files are gone."

@@ -390,6 +390,11 @@ msgstr "Sie füllt das Aufgabenfenster aus, sodass Ihre Artefakte den ganzen Bil
 msgid "Its task was deleted."
 msgstr "Die zugehörige Aufgabe wurde gelöscht."
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "Last turn"
+msgstr "Letzter Durchgang"
+
 #: src/renderer/components/artifacts/view/LinkOpeningView.tsx
 #, fuzzy
 msgid "Leave the live page"
@@ -758,6 +763,11 @@ msgstr "Dieses Canvas enthält eine canvas.json, die die Ansicht nicht lesen kan
 #, fuzzy
 msgid "This task's next agent gets your message first."
 msgstr "Der nächste Agent dieser Aufgabe erhält Ihre Nachricht zuerst."
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
+msgid "This turn"
+msgstr "Dieser Durchgang"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
