@@ -88,7 +88,7 @@
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@monaco-editor/react": "^4.7.0",
     "@playwright/test": "^1.66.1",
-    "@sentry/electron": "^8.5.0",
+    "@sentry/electron": "^8.6.0",
     "@sentry/esbuild-plugin": "^11.29.0",
     "@sentry/vite-plugin": "^11.29.0",
     "@tailwindcss/postcss": "^4.3.5",
