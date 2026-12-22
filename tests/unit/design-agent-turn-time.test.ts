@@ -206,6 +206,18 @@ describe('the time of a Design agent\'s turn', () => {
     expect(times()).toEqual({ startedAt: undefined, lastTurnMs: 48_000 });
   });
 
+  it('keeps the last length through a key with no text, before a message, for an agent read by its output', () => {
+    start('task-1', { hasUserInput: true, designAgentLastTurnMs: 48_000 }, ActivityDetection.pty());
+    // An arrow key: the host reports input and no draft, and the redraw it causes reads as work.
+    hostEvent({ type: 'userInput', at: Date.now() });
+    telemetry().activityEngine.forceThinking(sessionId);
+    expect(manager.getActivityCache()[sessionId]).toBe('thinking');
+    expect(times()).toEqual({ startedAt: undefined, lastTurnMs: 48_000 });
+    wait(2);
+    telemetry().activityEngine.forceIdle(sessionId);
+    expect(times()).toEqual({ startedAt: undefined, lastTurnMs: 48_000 });
+  });
+
   it.each([
     ['its output alone', ActivityDetection.pty()],
     ['its output until a hook reports', ActivityDetection.hooksAndPty()],
