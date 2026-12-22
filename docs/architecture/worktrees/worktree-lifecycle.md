@@ -73,7 +73,8 @@ agent is not mid-turn.
 ## Worktree Directory Naming
 
 Worktree directory: `<project>/.kangentic/worktrees/{display_id}/` - always flat, and named for the
-task's `display_id` (the `#N` shown on its card), independent of the branch.
+task's `display_id` (the `#N` shown on its card), independent of the branch. A first creation that
+finds another installation's worktree at that number takes `{display_id}-{taskId8}` (below).
 
 The directory used to be `{slug}-{taskId8}`. Kangentic's own contribution to the path was therefore
 about 49 characters (`\.kangentic\worktrees\` plus a folder name of up to 28), with the
@@ -96,7 +97,8 @@ bonus rather than a fix.
 
 - Non-null: used verbatim. This covers every worktree created before the numeric scheme, which
   keeps its legacy `{slug}-{taskId8}` name. Nothing on disk is ever renamed or relocated.
-- Null: the folder is `String(display_id)`, and the caller persists it via
+- Null: the folder is `String(display_id)`, or `{display_id}-{taskId8}` when another installation's
+  worktree holds the number, and the caller persists it via
   `TaskRepository.recordWorktree`, which writes path, branch, folder, and the base the worktree
   was observed to be cut from, in one transaction. That last one is omitted rather than nulled
   when the caller cannot observe it, so a reattach to an existing branch cannot erase a base an
@@ -120,8 +122,13 @@ task that never had a worktree the enclosing worktree's name - permanently, sinc
 write-once. The migration deliberately does not attempt this, because it receives only the database
 handle and has no project path to anchor against.
 
-A project on an SSH host differs in two ways, because another installation can hold the numbered folder
-there. The host picks `{display_id}` or `{display_id}-{taskId8}` and the caller records the one it
+Two installations can share a folder and number their tasks alike, so `{display_id}` can hold the
+other one's worktree. The host script marks each worktree with its task's id (`kangentic-task`, in its
+git admin folder). A first creation on this computer that finds a mark naming another task, or one it
+cannot read, takes `{display_id}-{taskId8}` (`avoidFolderOfAnotherTask`,
+`src/main/git/worktree-task-mark.ts`). A task already pinned to such a folder refuses the start.
+
+A project on an SSH host differs in two ways. The host picks `{display_id}` or `{display_id}-{taskId8}` and the caller records the one it
 answers with. And a To Do reset clears the name (`TaskRepository.clearWorktreeFolder`, only while
 `worktree_path` is null), so a task whose folder turned out to be another task's can start again in a
 new one. The reset deleted the task's sessions, so no conversation is filed under the old path. See
@@ -297,8 +304,11 @@ items. See [Task tools](../../integrations/mcp-server/task-tools.md#kangentic_cr
 
 ## When worktree creation fails with a written error
 
-Two distinct failure modes raise an actionable `Error` rather than falling back silently:
+Three distinct failure modes raise an actionable `Error` rather than falling back silently:
 
+- **The folder at the computed path is marked as another task's**, or its mark cannot be read. Nothing
+  in it is cleared (`WorktreeNotOursError`, `worktree-manager.ts`). A first creation never meets this,
+  since it takes another folder (see [Worktree Directory Naming](#worktree-directory-naming)).
 - **A stale directory** at the computed worktree path could not be removed and is not an empty,
   reusable husk (see [Creation Flow](worktree-creation.md#creation-flow) step 4) - `staleWorktreeError` in `worktree-manager.ts`.
 - **The base branch does not resolve**, even after the fallback chain and a fetch retry described
@@ -308,7 +318,7 @@ Two distinct failure modes raise an actionable `Error` rather than falling back 
   branches are capped at 10 (`MAX_LISTED_BRANCHES`) so a repo with hundreds of branches doesn't
   produce an unreadable toast.
 
-Both name what failed and what to do about it, rather than surfacing git's raw error text. Where
+Each names what failed, rather than surfacing git's raw error text. Where
 that error goes depends on the entry point:
 
 - **Task move** (`handleTaskMove` in `src/main/ipc/handlers/task-move.ts`) and **`SESSION_RESUME`**
