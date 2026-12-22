@@ -214,23 +214,44 @@ test.describe('Conversation auto-follow gate', () => {
       // then a live append must NOT yank the view back down. dispatchEvent
       // for 'scroll' runs the isAtBottomRef listener synchronously, so this
       // is deterministic - no wait needed for the ref update itself. ---
-      const scrollHeightBeforeScrollAway = await scrollContainer.evaluate((el) => el.scrollHeight);
       await scrollContainer.evaluate((el) => {
         el.scrollTop = 0;
         el.dispatchEvent(new Event('scroll'));
       });
       await expect(jumpToLatestPill).toBeVisible();
 
+      // The baseline is read up here, once the top rows are measured. Opened at
+      // the tail, the view holds only estimates for them, and swapping those for
+      // real heights can shrink the list by more than one append adds.
+      await expect(scrollContainer.locator('[data-index="0"]')).toBeVisible();
+      let scrollHeightAfterScrollAway = -1;
+      await expect
+        .poll(async () => {
+          const previousScrollHeight = scrollHeightAfterScrollAway;
+          scrollHeightAfterScrollAway = await scrollContainer.evaluate((el) => el.scrollHeight);
+          return scrollHeightAfterScrollAway === previousScrollHeight;
+        }, { intervals: [100] })
+        .toBe(true);
+
       await appendLiveEntries(page, SESSION_ID, TASK_ID, TASK_TITLE, ['LIVE_APPEND_MARKER_ONE', 'LIVE_APPEND_MARKER_TWO']);
       await expect
         .poll(async () => scrollContainer.evaluate((el) => el.scrollHeight), { timeout: 10_000 })
-        .toBeGreaterThan(scrollHeightBeforeScrollAway);
+        .toBeGreaterThan(scrollHeightAfterScrollAway);
       // The append landed (scrollHeight grew), but the user's scroll
       // position must be untouched - the pill must still be showing. A
       // deleted `isAtBottomRef` gate would auto-scroll to the new tail here
-      // and hide the pill.
+      // and hide the pill. That scroll is smooth, so it has not moved yet when
+      // the height grows: watch the position across frames, not once.
+      const furthestScrollTop = await scrollContainer.evaluate(async (el) => {
+        let furthest = el.scrollTop;
+        for (let frame = 0; frame < 30; frame += 1) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          furthest = Math.max(furthest, el.scrollTop);
+        }
+        return furthest;
+      });
+      expect(furthestScrollTop).toBe(0);
       await expect(jumpToLatestPill).toBeVisible();
-      await expect(scrollContainer).toHaveJSProperty('scrollTop', 0);
     } finally {
       await browser.close();
     }
