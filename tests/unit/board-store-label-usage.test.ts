@@ -49,6 +49,11 @@ function harness() {
     served.done.unshift({ ...moved, archived_at: new Date(Date.UTC(2026, 3, 1)).toISOString(), swimlane_id: 'lane-done' });
   });
   const listArchived = vi.fn(async () => structuredClone(served.done));
+  const listArchivedPreview = vi.fn(async (limit: number) => ({
+    totalCount: served.done.length,
+    tasks: structuredClone(served.done.slice(0, limit)),
+    olderLabelCounts: [...tallyLabelUsage(served.done.slice(limit).map((task) => task.labels)).counts],
+  }));
   const deleteTask = vi.fn();
   const bulkDelete = vi.fn();
   vi.stubGlobal('window', {
@@ -56,11 +61,7 @@ function harness() {
       tasks: {
         list: async () => structuredClone(served.open),
         listArchived,
-        listArchivedPreview: async (limit: number) => ({
-          totalCount: served.done.length,
-          tasks: structuredClone(served.done.slice(0, limit)),
-          olderLabelCounts: [...tallyLabelUsage(served.done.slice(limit).map((task) => task.labels)).counts],
-        }),
+        listArchivedPreview,
         unarchive,
         move,
         delete: deleteTask,
@@ -83,7 +84,7 @@ function harness() {
       coloredLabels: [],
     }).get('shared');
   };
-  return { served, store, sharedCount, unarchive, listArchived, deleteTask, bulkDelete };
+  return { served, store, sharedCount, unarchive, listArchived, listArchivedPreview, deleteTask, bulkDelete };
 }
 
 afterEach(() => {
@@ -170,6 +171,25 @@ describe('board label counts', () => {
     expect(listArchived).toHaveBeenCalledTimes(2);
     // Settled before the test ends, since the in-flight load is shared module state.
     await expect(listArchived.mock.results[1].value).rejects.toThrow('refresh failed');
+  });
+
+  it('keep a full archive that loaded while a move was reading the preview', async () => {
+    const { store, sharedCount, listArchivedPreview } = harness();
+    await store.getState().loadBoard();
+    const readPreview = listArchivedPreview.getMockImplementation();
+    if (!readPreview) throw new Error('the preview mock has no implementation');
+
+    // A viewer opens between the move and the reload that follows it.
+    listArchivedPreview.mockImplementationOnce(async (limit) => {
+      const preview = await readPreview(limit);
+      await store.getState().loadArchivedTasks();
+      return preview;
+    });
+    const result = await store.getState().moveTask({ taskId: 'open', targetSwimlaneId: 'lane-done' });
+    expect(result).toEqual({ ok: true });
+    expect(store.getState().archivedFullyLoaded).toBe(true);
+    expect(store.getState().archivedTasks).toHaveLength(DONE_COUNT + 1);
+    expect(sharedCount()).toBe(3);
   });
 
   it('keep a full archive that loaded while a delete was failing', async () => {
