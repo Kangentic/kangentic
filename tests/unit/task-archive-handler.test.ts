@@ -468,8 +468,8 @@ describe('task-archive handlers', () => {
   // =========================================================================
 
   describe('TASK_LIST_ARCHIVED_PREVIEW', () => {
-    it('delegates to tasks.listArchivedPreview(limit) and returns the { totalCount, tasks } shape', async () => {
-      const preview = { totalCount: 42, tasks: [createMockTask('task-a')] };
+    it('delegates to tasks.listArchivedPreview(limit) and returns its payload whole', async () => {
+      const preview = { totalCount: 42, tasks: [createMockTask('task-a')], olderLabelCounts: [['bug', 3]] };
       taskRepo.listArchivedPreview.mockReturnValue(preview);
 
       const result = await callHandler(IPC.TASK_LIST_ARCHIVED_PREVIEW, 15);
@@ -480,7 +480,7 @@ describe('task-archive handlers', () => {
     });
 
     it('forwards the requested limit to the repository', async () => {
-      taskRepo.listArchivedPreview.mockReturnValue({ totalCount: 0, tasks: [] });
+      taskRepo.listArchivedPreview.mockReturnValue({ totalCount: 0, tasks: [], olderLabelCounts: [] });
 
       await callHandler(IPC.TASK_LIST_ARCHIVED_PREVIEW, 5);
 

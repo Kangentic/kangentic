@@ -8628,14 +8628,28 @@ export interface TaskUnarchiveInput {
 }
 
 /**
- * Result of `tasks.listArchivedPreview(limit)`: the newest `limit` archived
- * tasks plus the authoritative total archived count. The board hydrates from
- * this small payload instead of the full archive (which can be many MB); the
- * full list loads lazily only when the Completed dialog opens.
+ * Some of the archived tasks, newest first, plus the authoritative total
+ * archived count: a page of the phone's Done column, and the base of the
+ * board's own preview below.
  */
 export interface ArchivedTasksPreview {
   totalCount: number;
   tasks: Task[];
+}
+
+/**
+ * Result of `tasks.listArchivedPreview(limit)`: the newest `limit` archived
+ * tasks. The board hydrates from this small payload instead of the full archive
+ * (which can be many MB); the full list loads lazily only when the Completed
+ * dialog opens.
+ */
+export interface BoardArchivedPreview extends ArchivedTasksPreview {
+  /**
+   * How many archived tasks NOT in `tasks` carry each label, so the board can
+   * list and count every label without loading those tasks. Pairs, not an
+   * object: a label is free text and may be named `constructor`.
+   */
+  olderLabelCounts: Array<[label: string, count: number]>;
 }
 
 export interface TaskBulkDeleteFailure {
@@ -11181,7 +11195,7 @@ export interface ElectronAPI {
      * hydration payload for the Done column's count + inline preview; the full
      * archive loads lazily via `listArchived` when the Completed dialog opens.
      */
-    listArchivedPreview: (limit: number) => Promise<ArchivedTasksPreview>;
+    listArchivedPreview: (limit: number) => Promise<BoardArchivedPreview>;
     unarchive: (input: TaskUnarchiveInput, projectId?: string | null) => Promise<Task>;
     bulkDelete: (ids: string[], projectId?: string | null) => Promise<TaskBulkDeleteResult>;
     bulkUnarchive: (ids: string[], targetSwimlaneId: string, projectId?: string | null) => Promise<void>;

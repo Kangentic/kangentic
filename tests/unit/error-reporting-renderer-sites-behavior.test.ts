@@ -69,7 +69,7 @@ describe('board load failure', () => {
       electronAPI: {
         tasks: {
           list: tasksList,
-          listArchivedPreview: async () => ({ tasks: [], totalCount: 0 }),
+          listArchivedPreview: async () => ({ tasks: [], totalCount: 0, olderLabelCounts: [] }),
         },
         swimlanes: { list: async () => [] },
         boardConfig: {
@@ -298,7 +298,7 @@ describe('store report sites', () => {
         tasks: {
           list: vi.fn(async (): Promise<unknown[]> => [taskRow(BOARD_TASK, 0), taskRow(SECOND_TASK, 1)]),
           listArchived: vi.fn(async (): Promise<unknown[]> => [archivedRow()]),
-          listArchivedPreview: vi.fn(async () => ({ tasks: [archivedRow()], totalCount: 1 })),
+          listArchivedPreview: vi.fn(async () => ({ tasks: [archivedRow()], totalCount: 1, olderLabelCounts: [] })),
           move: vi.fn(async () => undefined),
           unarchive: vi.fn(async () => undefined),
           delete: vi.fn(async () => undefined),

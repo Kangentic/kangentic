@@ -42,7 +42,7 @@
  *    the existing reconcileCache merge in `syncSessions` handles them.
  */
 
-import type { Task, Swimlane, BacklogTask, AppConfig, ShortcutConfig, ColumnAutomation } from '../../shared/types';
+import type { Task, Swimlane, BacklogTask, BoardArchivedPreview, AppConfig, ShortcutConfig, ColumnAutomation } from '../../shared/types';
 
 interface ProjectSnapshot {
   board: {
@@ -51,6 +51,8 @@ interface ProjectSnapshot {
     archivedTasks: Task[];
     /** Total archived count (source of truth for badges); see archived-tasks-slice. */
     archivedTotalCount: number;
+    /** Label counts of the Done cards `archivedTasks` leaves out; the two are one fact. */
+    olderLabelCounts: BoardArchivedPreview['olderLabelCounts'];
     /** Whether archivedTasks holds the full archive vs the newest-N preview. */
     archivedFullyLoaded: boolean;
     /**

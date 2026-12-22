@@ -137,6 +137,7 @@ interface ServedData {
   swimlanes: Swimlane[];
   archivedPreview: Task[];
   archivedTotalCount: number;
+  olderLabelCounts: Array<[label: string, count: number]>;
   shortcuts: ShortcutRow[];
   automations: ColumnAutomation[];
   boardProfiles: BoardProfile[];
@@ -166,6 +167,7 @@ function buildServed(): ServedData {
       makeArchivedTask('archived-b', 'Archived second'),
     ],
     archivedTotalCount: 2,
+    olderLabelCounts: [],
     shortcuts: [
       makeShortcut('shortcut-a', 'Open in editor', 'code "{{cwd}}"', 'team'),
       makeShortcut('shortcut-b', 'Run tests', 'npm test', 'local'),
@@ -207,6 +209,7 @@ function harness(): { served: ServedData; log: PayloadLog; store: BoardStoreHand
         listArchivedPreview: async () => ({
           tasks: serve(served.archivedPreview, log.archivedPreview),
           totalCount: served.archivedTotalCount,
+          olderLabelCounts: structuredClone(served.olderLabelCounts),
         }),
       },
       swimlanes: { list: async () => serve(served.swimlanes, log.swimlanes) },
@@ -533,6 +536,21 @@ describe('board store reload identity', () => {
 
       expect(store.getState().archivedTasks).toBe(afterFirstLoad);
       expect(store.getState().archivedTotalCount).toBe(40);
+    });
+
+    it('keeps the older label counts until one changes', async () => {
+      const { served, store } = harness();
+      served.olderLabelCounts = [['bug', 4], ['docs', 1]];
+      await loadBoardAndSettle(store);
+      const afterFirstLoad = store.getState().olderLabelCounts;
+      expect(afterFirstLoad).toEqual([['bug', 4], ['docs', 1]]);
+
+      await loadBoardAndSettle(store);
+      expect(store.getState().olderLabelCounts).toBe(afterFirstLoad);
+
+      served.olderLabelCounts = [['bug', 5], ['docs', 1]];
+      await loadBoardAndSettle(store);
+      expect(store.getState().olderLabelCounts).toEqual([['bug', 5], ['docs', 1]]);
     });
 
     it('keeps the same archivedTasks array across reloads of an empty archive', async () => {

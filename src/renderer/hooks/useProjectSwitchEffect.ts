@@ -135,6 +135,7 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
           swimlanes: boardState.swimlanes,
           archivedTasks: boardState.archivedTasks,
           archivedTotalCount: boardState.archivedTotalCount,
+          olderLabelCounts: boardState.olderLabelCounts,
           archivedFullyLoaded: boardState.archivedFullyLoaded,
           shortcuts: boardState.shortcuts,
           automations: boardState.automations,
@@ -205,6 +206,7 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
           swimlanes: snapshot.board.swimlanes,
           archivedTasks: snapshot.board.archivedTasks,
           archivedTotalCount: snapshot.board.archivedTotalCount,
+          olderLabelCounts: snapshot.board.olderLabelCounts,
           archivedFullyLoaded: snapshot.board.archivedFullyLoaded,
           shortcuts: snapshot.board.shortcuts,
           automations: snapshot.board.automations,
@@ -326,7 +328,7 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
         // project, so the visible effect is a column header counting zero, not
         // one project's automations shown under another's column.
         useBoardStore.setState({
-          archivedTasks: [], archivedTotalCount: 0, archivedFullyLoaded: false,
+          archivedTasks: [], archivedTotalCount: 0, olderLabelCounts: [], archivedFullyLoaded: false,
           lanePins: EMPTY_LANE_PINS,
           automations: [], automationsLoaded: false,
         });
@@ -461,7 +463,7 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
       useConfigStore.getState().loadAgentList().catch(() => undefined);
     } else {
       useBoardStore.setState({
-        tasks: [], swimlanes: [], archivedTasks: [], archivedTotalCount: 0, archivedFullyLoaded: false,
+        tasks: [], swimlanes: [], archivedTasks: [], archivedTotalCount: 0, olderLabelCounts: [], archivedFullyLoaded: false,
         lanePins: EMPTY_LANE_PINS,
         configWarnings: [],
       });

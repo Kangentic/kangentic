@@ -42,7 +42,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Task, Swimlane, TaskMoveInput } from '../../src/shared/types';
+import type { BoardArchivedPreview, Task, Swimlane, TaskMoveInput } from '../../src/shared/types';
 import type { LanePin } from '../../src/renderer/stores/board-store/lane-pins';
 
 // ---------------------------------------------------------------------------
@@ -147,6 +147,7 @@ type HarnessState = TaskSlice & {
   swimlanes: Swimlane[];
   archivedTasks: Task[];
   archivedTotalCount: number;
+  olderLabelCounts: BoardArchivedPreview['olderLabelCounts'];
   archivedFullyLoaded: boolean;
   lanePins: ReadonlyMap<string, LanePin>;
   addCompletingTaskId: (taskId: string) => void;
@@ -176,6 +177,7 @@ function buildHarness(initial: Partial<HarnessState> = {}): { getState: () => Ha
     swimlanes: [],
     archivedTasks: [],
     archivedTotalCount: 0,
+    olderLabelCounts: [],
     archivedFullyLoaded: false,
     lanePins: EMPTY_LANE_PINS,
     addCompletingTaskId: vi.fn(),
@@ -203,7 +205,7 @@ beforeEach(() => {
   useSessionStore.setState.mockImplementation(() => {});
   // fetchArchivedReconcile (archivedFullyLoaded: false in every fixture here)
   // always takes this path; an empty preview keeps it a no-op for these tests.
-  tasksApi.listArchivedPreview.mockResolvedValue({ tasks: [], totalCount: 0 });
+  tasksApi.listArchivedPreview.mockResolvedValue({ tasks: [], totalCount: 0, olderLabelCounts: [] });
 });
 
 /**

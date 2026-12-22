@@ -85,6 +85,8 @@ export const createBoardHydrationSlice: StateCreator<BoardStore, [], [], BoardHy
           : keepIfUnchanged(state.archivedTasks, applyStructuralSharing(state.archivedTasks, archivedPreview.tasks)),
         archivedFullyLoaded: keepFull,
         archivedTotalCount: archivedPreview.totalCount,
+        // Paired with archivedTasks: the full archive leaves no Done card out.
+        olderLabelCounts: keepIfSameJson(state.olderLabelCounts, keepFull ? [] : archivedPreview.olderLabelCounts),
         loading: false,
         hydrated: true,
       }));
