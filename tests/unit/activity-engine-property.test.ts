@@ -80,8 +80,8 @@ function makeEngine() {
 }
 
 describe('ActivityEngine property tests', () => {
-  it('counters never go negative for any event sequence', () => {
-    fc.assert(
+  it('counters never go negative for any event sequence', async () => {
+    await fc.assert(
       fc.property(sequenceArb, (events) => {
         const { engine } = makeEngine();
         engine.initSession(SESSION_ID);
@@ -99,8 +99,8 @@ describe('ActivityEngine property tests', () => {
     );
   });
 
-  it('activity is always a legal value', () => {
-    fc.assert(
+  it('activity is always a legal value', async () => {
+    await fc.assert(
       fc.property(sequenceArb, (events) => {
         const { engine } = makeEngine();
         engine.initSession(SESSION_ID);
@@ -115,8 +115,8 @@ describe('ActivityEngine property tests', () => {
     );
   });
 
-  it('reason kind is always a legal value', () => {
-    fc.assert(
+  it('reason kind is always a legal value', async () => {
+    await fc.assert(
       fc.property(sequenceArb, (events) => {
         const { engine } = makeEngine();
         engine.initSession(SESSION_ID);
@@ -138,8 +138,8 @@ describe('ActivityEngine property tests', () => {
     );
   });
 
-  it('Interrupted always lands in idle (no counters held)', () => {
-    fc.assert(
+  it('Interrupted always lands in idle (no counters held)', async () => {
+    await fc.assert(
       fc.property(sequenceArb, (events) => {
         const { engine } = makeEngine();
         engine.initSession(SESSION_ID);
@@ -158,8 +158,8 @@ describe('ActivityEngine property tests', () => {
     );
   });
 
-  it('forceIdle always lands in idle with all counters cleared', () => {
-    fc.assert(
+  it('forceIdle always lands in idle with all counters cleared', async () => {
+    await fc.assert(
       fc.property(sequenceArb, (events) => {
         const { engine } = makeEngine();
         engine.initSession(SESSION_ID);
@@ -181,8 +181,8 @@ describe('ActivityEngine property tests', () => {
     );
   });
 
-  it('dispose() is idempotent and clears all state', () => {
-    fc.assert(
+  it('dispose() is idempotent and clears all state', async () => {
+    await fc.assert(
       fc.property(sequenceArb, (events) => {
         const { engine } = makeEngine();
         engine.initSession(SESSION_ID);
@@ -202,8 +202,8 @@ describe('ActivityEngine property tests', () => {
     );
   });
 
-  it('activity matches the predicate (no internal inconsistency)', () => {
-    fc.assert(
+  it('activity matches the predicate (no internal inconsistency)', async () => {
+    await fc.assert(
       fc.property(sequenceArb, (events) => {
         const { engine } = makeEngine();
         engine.initSession(SESSION_ID);
@@ -240,8 +240,8 @@ describe('ActivityEngine property tests', () => {
     );
   });
 
-  it('repeated identical events do not corrupt state (compared to single event)', () => {
-    fc.assert(
+  it('repeated identical events do not corrupt state (compared to single event)', async () => {
+    await fc.assert(
       fc.property(eventArb, fc.integer({ min: 2, max: 10 }), (event, repeats) => {
         // Skip events with side effects that genuinely accumulate
         // (ToolStart, SubagentStart, BackgroundShellStart). Repeating
@@ -271,8 +271,8 @@ describe('ActivityEngine property tests', () => {
     );
   });
 
-  it('processEvent never throws for any legal event', () => {
-    fc.assert(
+  it('processEvent never throws for any legal event', async () => {
+    await fc.assert(
       fc.property(sequenceArb, (events) => {
         const { engine } = makeEngine();
         engine.initSession(SESSION_ID);
@@ -285,8 +285,8 @@ describe('ActivityEngine property tests', () => {
     );
   });
 
-  it('multiple sessions are isolated', () => {
-    fc.assert(
+  it('multiple sessions are isolated', async () => {
+    await fc.assert(
       fc.property(sequenceArb, sequenceArb, (eventsA, eventsB) => {
         const { engine } = makeEngine();
         engine.initSession('a');
@@ -674,8 +674,8 @@ describe('ActivityEngine invariants (model-based)', () => {
     vi.useRealTimers();
   });
 
-  it('all invariants hold across legal command sequences', () => {
-    fc.assert(
+  it('all invariants hold across legal command sequences', async () => {
+    await fc.assert(
       fc.property(fc.commands(fuzzCommandArbs, { maxCommands: 60 }), (commands) => {
         vi.setSystemTime(1_700_000_000_000);
         const setup = () => {
