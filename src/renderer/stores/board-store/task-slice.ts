@@ -15,9 +15,8 @@ import { reportRendererFailure } from '../../utils/renderer-failure';
 import { isWorkflowLockMessage } from '../../utils/board-workflow';
 import { boardWorkflowNow, refusedBoardMove, showWorkflowRefusal } from '../../utils/workflow-refusal';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
-import { applyStructuralSharing, keepIfSameJson } from './structural-sharing';
 import { applyTaskListPayload } from './lane-pins';
-import { fetchArchivedReconcile } from './archived-tasks-slice';
+import { applyArchivePayload, fetchArchivedReconcile, restoreArchive, snapshotArchive } from './archived-tasks-slice';
 import type { BoardStore } from './types';
 
 /** Outcome of a moveTask call. `ok: false` means the IPC genuinely failed
@@ -239,9 +238,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
     // Snapshot both arrays for rollback. Active tasks normally live in
     // `tasks`, but we filter both defensively to match the prior behavior.
     const previousTasks = get().tasks;
-    const previousArchivedTasks = get().archivedTasks;
-    const previousArchivedTotalCount = get().archivedTotalCount;
-    const previousOlderLabelCounts = get().olderLabelCounts;
+    const previousArchive = snapshotArchive(get());
 
     // Optimistic: remove the card from view immediately. Decrement the archived
     // count only when this id was actually an archived row.
@@ -268,7 +265,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
       // No loadBoard() reconcile (unlike unarchiveTask): backend withTaskLock
       // already serializes per-task ops, and same-task is the only meaningful
       // race surface for a hard delete. Matches deleteArchivedTask.
-      set({ tasks: previousTasks, archivedTasks: previousArchivedTasks, archivedTotalCount: previousArchivedTotalCount, olderLabelCounts: previousOlderLabelCounts });
+      set((state) => ({ tasks: previousTasks, ...restoreArchive(state, previousArchive) }));
       useToastStore.getState().addToast({
         title: i18n._(msg`Couldn't delete task`),
         ...ipcFailureToastFields(err),
@@ -491,9 +488,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
       // their memo and don't re-render on every drag drop.
       set((state) => ({
         ...applyTaskListPayload(state, nextTasks),
-        archivedTasks: applyStructuralSharing(state.archivedTasks, archivedReconcile.tasks),
-        archivedTotalCount: archivedReconcile.totalCount,
-        olderLabelCounts: keepIfSameJson(state.olderLabelCounts, archivedReconcile.olderLabelCounts),
+        ...applyArchivePayload(state, archivedReconcile),
       }));
 
       // Detect if the moved task now has a new/different session

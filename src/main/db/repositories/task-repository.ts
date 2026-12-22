@@ -1130,7 +1130,7 @@ export class TaskRepository {
    *
    * The archived tasks left out of the preview still count towards the board's
    * labels, so their labels come along as `olderLabelCounts`. The rows are
-   * skipped by id, not by a second OFFSET query: tasks archived in the same
+   * skipped by id, not by a second OFFSET query. Tasks archived in the same
    * millisecond have no order between them, so an OFFSET could count one twice.
    */
   listArchivedPreview(limit: number): BoardArchivedPreview {
@@ -1153,10 +1153,7 @@ export class TaskRepository {
       .all() as Array<{ id: string; labels: string }>;
     const labelLists: string[][] = [];
     for (const row of rows) {
-      if (skippedIds.has(row.id)) continue;
-      // report-ok: a row whose labels are not JSON, in a column only Kangentic writes, holds
-      // no label to count.
-      try { labelLists.push(JSON.parse(row.labels)); } catch { continue; }
+      if (!skippedIds.has(row.id)) labelLists.push(parseStringList(row.labels));
     }
     return [...tallyLabelUsage(labelLists).counts];
   }

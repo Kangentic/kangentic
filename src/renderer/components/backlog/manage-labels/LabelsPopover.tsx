@@ -153,7 +153,7 @@ export function LabelsPopover({ collapse, labelHidden = false }: LabelsPopoverPr
             </div>
           )}
 
-          {/* Pinned under the scrolling list: a long-lived board has hundreds of labels. */}
+          {/* Pinned under the scrolling list, because a long-lived board has hundreds of labels. */}
           <div className="sticky bottom-0 bg-surface-raised border-t border-edge" data-testid="labels-popover-footer">
             {addingLabel ? (
               <div className="flex items-center gap-2 px-3 py-1.5">
@@ -265,7 +265,7 @@ function LabelRow({
   const effectiveColor = color ?? '#6b7280';
 
   return (
-    <div className="flex items-center gap-2 h-9 px-1.5 rounded hover:bg-surface-hover/30">
+    <div className="flex items-center gap-2 h-9 px-1.5 rounded hover:bg-surface-hover/30" data-testid="label-row">
       <div className="relative flex-shrink-0">
         <Tooltip label={changeColorLabel} enabled={!showColorPicker}>
           <button

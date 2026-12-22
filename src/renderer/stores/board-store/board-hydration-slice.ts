@@ -85,8 +85,13 @@ export const createBoardHydrationSlice: StateCreator<BoardStore, [], [], BoardHy
           : keepIfUnchanged(state.archivedTasks, applyStructuralSharing(state.archivedTasks, archivedPreview.tasks)),
         archivedFullyLoaded: keepFull,
         archivedTotalCount: archivedPreview.totalCount,
-        // Paired with archivedTasks: the full archive leaves no Done card out.
-        olderLabelCounts: keepIfSameJson(state.olderLabelCounts, keepFull ? [] : archivedPreview.olderLabelCounts),
+        // Paired with archivedTasks, so rows that are kept keep their own counts. A move's
+        // reconcile that asked for the preview just before the full archive landed leaves the
+        // preview's rows under `archivedFullyLoaded`, and an empty list here would drop the
+        // older cards' labels until the refresh below lands.
+        olderLabelCounts: keepFull
+          ? state.olderLabelCounts
+          : keepIfSameJson(state.olderLabelCounts, archivedPreview.olderLabelCounts),
         loading: false,
         hydrated: true,
       }));

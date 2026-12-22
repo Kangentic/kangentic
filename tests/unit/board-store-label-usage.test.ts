@@ -41,19 +41,31 @@ function harness() {
     served.done = served.done.filter((task) => task.id !== input.id);
     served.open.push({ ...restored, archived_at: null, swimlane_id: 'lane-todo' });
   });
+  // Main puts a card moved to Done at the front of the archive, as its newest.
+  const move = vi.fn(async (input: { taskId: string }) => {
+    const moved = served.open.find((task) => task.id === input.taskId);
+    if (!moved) throw new Error('not on the board');
+    served.open = served.open.filter((task) => task.id !== input.taskId);
+    served.done.unshift({ ...moved, archived_at: new Date(Date.UTC(2026, 3, 1)).toISOString(), swimlane_id: 'lane-done' });
+  });
+  const listArchived = vi.fn(async () => structuredClone(served.done));
   const deleteTask = vi.fn();
+  const bulkDelete = vi.fn();
   vi.stubGlobal('window', {
     electronAPI: {
       tasks: {
         list: async () => structuredClone(served.open),
-        listArchived: async () => structuredClone(served.done),
+        listArchived,
         listArchivedPreview: async (limit: number) => ({
           totalCount: served.done.length,
           tasks: structuredClone(served.done.slice(0, limit)),
           olderLabelCounts: [...tallyLabelUsage(served.done.slice(limit).map((task) => task.labels)).counts],
         }),
         unarchive,
+        move,
         delete: deleteTask,
+        bulkDelete,
+        onBulkDeleteProgress: () => () => undefined,
       },
       swimlanes: {
         list: async () => [{ id: 'lane-todo', role: null }, { id: 'lane-done', role: 'done' }] as Swimlane[],
@@ -71,7 +83,7 @@ function harness() {
       coloredLabels: [],
     }).get('shared');
   };
-  return { served, store, sharedCount, deleteTask };
+  return { served, store, sharedCount, unarchive, listArchived, deleteTask, bulkDelete };
 }
 
 afterEach(() => {
@@ -114,26 +126,106 @@ describe('board label counts', () => {
     await vi.waitFor(() => expect(sharedCount()).toBeUndefined());
   });
 
-  it('are the same after a Done card is restored to the board', async () => {
-    const { store, sharedCount } = harness();
+  it('are the same after an open card moves to Done and pushes a card out of the preview', async () => {
+    const { served, store, sharedCount } = harness();
+    // The oldest card the preview holds, so the move pushes it out.
+    served.done[14].labels = ['shared'];
     await store.getState().loadBoard();
+    expect(sharedCount()).toBe(4);
 
-    await store.getState().unarchiveTask({ id: 'done-0', targetSwimlaneId: 'lane-todo', targetPosition: 0 });
-    expect(store.getState().tasks.map((task) => task.id).sort()).toEqual(['done-0', 'open']);
-    expect(sharedCount()).toBe(3);
+    const result = await store.getState().moveTask({ taskId: 'open', targetSwimlaneId: 'lane-done' });
+    // A failed move reloads the board, which would repair the counts by another path.
+    expect(result).toEqual({ ok: true });
+    const heldIds = store.getState().archivedTasks.map((task) => task.id);
+    expect(heldIds).toContain('open');
+    expect(heldIds).not.toContain('done-14');
+    expect(sharedCount()).toBe(4);
   });
 
-  it('go back when a delete fails after the full archive loaded under it', async () => {
+  it('are the same after a Done card is restored to the board and pulls a card into the preview', async () => {
+    const { served, store, sharedCount, unarchive } = harness();
+    // The newest card the preview leaves out, so the restore pulls it in.
+    served.done[15].labels = ['shared'];
+    await store.getState().loadBoard();
+    expect(sharedCount()).toBe(4);
+
+    await store.getState().unarchiveTask({ id: 'done-0', targetSwimlaneId: 'lane-todo', position: 0 });
+    expect(unarchive).toHaveBeenCalledWith({ id: 'done-0', targetSwimlaneId: 'lane-todo', position: 0 }, null);
+    expect(store.getState().tasks.map((task) => task.id).sort()).toEqual(['done-0', 'open']);
+    expect(store.getState().archivedTasks.map((task) => task.id)).toContain('done-15');
+    expect(sharedCount()).toBe(4);
+  });
+
+  it('are the same after a reload with an open viewer, before the full archive refresh lands', async () => {
+    const { store, sharedCount, listArchived } = harness();
+    await store.getState().loadBoard();
+    await store.getState().loadArchivedTasks();
+    store.setState({ archiveViewers: 1 });
+
+    // The refresh never lands, so what is read here is what the reload itself wrote.
+    listArchived.mockRejectedValueOnce(new Error('refresh failed'));
+    await store.getState().loadBoard();
+    expect(store.getState().archivedTasks).toHaveLength(DONE_COUNT);
+    expect(sharedCount()).toBe(3);
+    expect(listArchived).toHaveBeenCalledTimes(2);
+    // Settled before the test ends, since the in-flight load is shared module state.
+    await expect(listArchived.mock.results[1].value).rejects.toThrow('refresh failed');
+  });
+
+  it('keep a full archive that loaded while a delete was failing', async () => {
     const { store, sharedCount, deleteTask } = harness();
     await store.getState().loadBoard();
 
-    // The rollback puts the preview's rows back, so the counts that go with them come too.
+    // Main's full list still holds the card, and an open viewer would not load it again.
     deleteTask.mockImplementation(async () => {
       await store.getState().loadArchivedTasks();
       throw new Error('refused');
     });
     await store.getState().deleteArchivedTask('done-0');
-    expect(store.getState().archivedTasks).toHaveLength(PREVIEW_LIMIT);
+    expect(store.getState().archivedTasks).toHaveLength(DONE_COUNT);
+    expect(store.getState().archivedFullyLoaded).toBe(true);
+    expect(store.getState().archivedTasks.map((task) => task.id)).toContain('done-0');
+    expect(sharedCount()).toBe(3);
+  });
+
+  type Harness = ReturnType<typeof harness>;
+
+  it.each([
+    {
+      action: 'deleteArchivedTask',
+      ipcMock: (fake: Harness) => fake.deleteTask,
+      run: (fake: Harness) => fake.store.getState().deleteArchivedTask('done-0'),
+    },
+    {
+      action: 'bulkDeleteArchivedTasks',
+      ipcMock: (fake: Harness) => fake.bulkDelete,
+      run: (fake: Harness) => fake.store.getState().bulkDeleteArchivedTasks(['done-0']),
+    },
+    {
+      action: 'deleteTask',
+      ipcMock: (fake: Harness) => fake.deleteTask,
+      // It hands the failure on to its caller, unlike the two archive actions.
+      run: (fake: Harness) => expect(fake.store.getState().deleteTask('done-0')).rejects.toThrow('refused'),
+    },
+  ])('go back with their rows when $action fails after a reload dropped to the preview', async ({ ipcMock, run }) => {
+    const fake = harness();
+    const { store, sharedCount } = fake;
+    await store.getState().loadBoard();
+    await store.getState().loadArchivedTasks();
+
+    // Recorded here and asserted outside, since the store catches what the IPC throws.
+    let heldDuringCall: { rows: number; fullyLoaded: boolean } | undefined;
+    ipcMock(fake).mockImplementation(async () => {
+      await store.getState().loadBoard();
+      const { archivedTasks, archivedFullyLoaded } = store.getState();
+      heldDuringCall = { rows: archivedTasks.length, fullyLoaded: archivedFullyLoaded };
+      throw new Error('refused');
+    });
+    await run(fake);
+
+    expect(heldDuringCall).toEqual({ rows: PREVIEW_LIMIT, fullyLoaded: false });
+    expect(store.getState().archivedTasks).toHaveLength(DONE_COUNT);
+    expect(store.getState().archivedFullyLoaded).toBe(true);
     expect(sharedCount()).toBe(3);
   });
 });

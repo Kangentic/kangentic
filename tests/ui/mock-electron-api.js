@@ -6918,7 +6918,7 @@
         // Backlog items, board tasks and Done cards, as main's handler does. A new
         // array each time: the renderer may hold the old one, which IPC would have copied.
         var count = 0;
-        backlogTasks.concat(tasks, visibleArchivedTasks()).forEach(function (item) {
+        backlogTasks.concat(tasks.filter(belongsToCurrentProject), visibleArchivedTasks()).forEach(function (item) {
           var labels = item.labels || [];
           if (labels.indexOf(oldName) === -1) return;
           item.labels = Array.from(new Set(labels.map(function (label) { return label === oldName ? newName : label; })));
@@ -6929,7 +6929,7 @@
       deleteLabel: async function (name) {
         // Backlog items, board tasks and Done cards, as main's handler does.
         var count = 0;
-        backlogTasks.concat(tasks, visibleArchivedTasks()).forEach(function (item) {
+        backlogTasks.concat(tasks.filter(belongsToCurrentProject), visibleArchivedTasks()).forEach(function (item) {
           var labels = item.labels || [];
           if (labels.indexOf(name) === -1) return;
           item.labels = labels.filter(function (label) { return label !== name; });

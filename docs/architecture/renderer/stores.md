@@ -17,6 +17,8 @@ sources:
   - resource: src/renderer/stores/config-store.ts
   - resource: src/renderer/stores/project-store.ts
   - resource: src/renderer/stores/backlog-store.ts
+  - resource: src/renderer/hooks/useLabelUsage.ts
+  - resource: src/shared/board/label-usage.ts
   - resource: src/renderer/stores/toast-store.ts
 ---
 # Zustand stores
@@ -76,7 +78,7 @@ State: `items`, `loading`, `selectedIds`
 - **Optimistic reorder** -- `reorderItems()` reorders locally first, then syncs via IPC. Errors trigger a full `loadBacklog()` reload. Its optional `movedId`, the item a drag moved, has its `updated_at` stamped locally and in main, so the Updated column shows the drag.
 - **Promote/demote** -- `promoteItems()` optimistically removes items from the backlog, calls IPC (which returns after DB work but before agent spawn), then reloads the board. On failure, removed items are restored and a toast error is shown. `demoteTask()` adds the returned backlog item locally and reloads the board.
 - **Label management** -- `renameLabel()` and `deleteLabel()` update labels across all items via IPC, then reload both the backlog and the board (since promoted tasks share label data).
-- **Known labels** - `useLabelUsage()` (`hooks/useLabelUsage.ts`) counts every label over backlog items, open cards and Done cards, plus labels that only have a saved color, at zero. The Labels popover and every label suggestion read it, so a label stays listed until someone deletes it. The board holds only the newest Done cards, so the board store keeps `olderLabelCounts` for the rest. It is written in the same `set()` as `archivedTasks`, and is empty once the full archive is loaded.
+- **Known labels** - `useLabelUsage()` (`hooks/useLabelUsage.ts`) counts every label over backlog items, open cards and Done cards, plus labels that only have a saved color, at zero. The Labels popover and every label suggestion read it, so a label stays listed once its cards reach Done. A label with no saved color leaves when no item carries it. The board holds only the newest Done cards, so the board store keeps `olderLabelCounts` for the rest. It is written in the same `set()` as `archivedTasks`, and is empty once the full archive is loaded.
 - **Selection** -- `toggleSelected()`, `selectAll()`, `clearSelection()` manage a `Set<string>` of selected item IDs for bulk actions.
 
 ## ToastStore (`toast-store.ts`)
