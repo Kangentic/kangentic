@@ -27,7 +27,8 @@ import path from 'node:path';
 import { setAccountService, type AccountService } from '../../src/main/accounts/account-service';
 import { TransitionEngine } from '../../src/main/transition-engine/transition-engine';
 import { RESUME_PROMPT_COMMAND_LINE_CAP } from '../../src/main/transition-engine/resume-prompt-delivery';
-import { GAP_PROMPT, MULTI_BYTE_PROMPT, SHIM_SHELL, SHIM_SHELLS, shimCommandOf, shimGiveUpOf, shimRefusalOf, writeBatchShim } from './helpers/batch-shim-fixture';
+import { GAP_PROMPT, MULTI_BYTE_PROMPT, SHIM_SHELL, SHIM_SHELLS, shimCommandOf, shimRefusalOf, writeBatchShim } from './helpers/batch-shim-fixture';
+import { batchShimGiveUpDetailOf } from '../../src/main/agent/shared/npm-shim-target';
 import { buildTaskXml } from '../../src/main/agent/shared/prompt-xml';
 import { sanitizeForPty } from '../../src/main/shared/paths';
 import { migrateResumeCwdIfRenamed } from '../../src/main/transition-engine/resume-cwd-migration';
@@ -2437,9 +2438,9 @@ describe('TransitionEngine - a resume prompt that does not ride the command line
 
     it('gives up on the fixture for its conditional variable, not because it cannot be read', () => {
       useShim('unreadable');
-      expect(shimGiveUpOf(shimPath)).toMatchObject({ gaveUp: 'target_ps1', ps1: 'own_variable', variable: 'conditional' });
+      expect(batchShimGiveUpDetailOf(shimPath)).toMatchObject({ gaveUp: 'target_ps1', ps1: 'own_variable', variable: 'conditional' });
       useShim('readable');
-      expect(shimGiveUpOf(shimPath)).toBeNull();
+      expect(batchShimGiveUpDetailOf(shimPath)).toBeNull();
     });
 
     it.each([
@@ -2516,6 +2517,39 @@ describe('TransitionEngine - a resume prompt that does not ride the command line
       expect(shimRefusalOf(spawnInput.command, shell)).toBeNull();
       expect(outcome.unsentPrompt).toBe(GAP_PROMPT);
       expect(outcome.typedOpening ?? null).toBeNull();
+    });
+
+    // Print mode has no input box to type into, so the line is left for the spawn to judge.
+    it('keeps a fresh print-mode prompt on the line', async () => {
+      useShim('unreadable');
+      useRenderer('fullscreen');
+      const action = makeAction({ config_json: JSON.stringify({ promptTemplate: GAP_PROMPT, nonInteractive: true }) });
+      sessionManager = makeSessionManager();
+      sessionManager.getShell.mockResolvedValue(shell);
+      const { runSpawn } = makeEngine({ sessionManager, sessionRepo: makeSessionRepo(), projectPath, action });
+
+      const outcome = await runSpawn(makeTask({ worktree_path: null }));
+
+      expect(capturedOptions?.resume).toBe(false);
+      expect(capturedOptions?.prompt).toBe(GAP_PROMPT);
+      expect(outcome.typedOpening ?? null).toBeNull();
+      expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ openingPrompt: 'command_line' }));
+      expect(sessionManager.markIdleAuthoritative).not.toHaveBeenCalled();
+    });
+
+    // The follow-up comes off only a line the spawn would refuse.
+    it('keeps a joined follow-up on a line that runs, on the classic renderer', async () => {
+      useShim('unreadable');
+      useRenderer('classic');
+
+      const { outcome, spawnInput } = await spawnWith(MULTI_BYTE_PROMPT, { followsTemplate: true });
+
+      expect(shimRefusalOf(spawnInput.command, shell)).toBeNull();
+      expect(capturedOptions?.prompt).toContain('Fix login flow');
+      expect(capturedOptions?.prompt?.endsWith(`\n\n${MULTI_BYTE_PROMPT}`)).toBe(true);
+      expect(spawnInput.command).toContain(MULTI_BYTE_PROMPT);
+      expect(outcome.unsentPrompt).toBeNull();
+      expect(mockAdapter.buildCommand).toHaveBeenCalledTimes(1);
     });
 
     // Only keystrokes run a slash command, too slowly for one this long, so it is

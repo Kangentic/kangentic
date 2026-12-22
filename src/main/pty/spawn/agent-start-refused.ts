@@ -77,9 +77,9 @@ export class AgentCommandTooLongError extends AgentStartRefusedError {
 }
 
 /**
- * Why a launch had to get past its `.cmd` head: a line past cmd's typed budget,
- * or arguments holding an operator cmd would act on (`cmdWouldActOn`: a `< > & | ^ %`
- * in a value that reaches cmd bare, or a `%` in a quoted one, with every value bare
+ * Why a launch had to get past its `.cmd` head: a line past cmd's typed budget
+ * (in characters for an agent's line cmd would not act on, `fitsUnreadShim`), or
+ * arguments holding an operator cmd would act on (`cmdWouldActOn`: a `< > & | ^ %` in a value that reaches cmd bare, or a `%` in a quoted one, with every value bare
  * once one holds a `"`).
  */
 export type BatchShimRefusedFor = 'too_long' | 'cmd_operator';
@@ -101,8 +101,8 @@ const BATCH_SHIM_REFUSALS: Readonly<Record<BatchShimRefusedFor, { reason: StartB
  * Such a launch has to start what the shim starts (through `launch.cmd` under
  * cmd, directly under the other shells) in two cases, named by `refusedFor`:
  *
- * - `too_long`: past cmd's typed budget the shim's own `%*` line fails past its
- *   limit with no error. Its card reason is the one a command too long for its
+ * - `too_long`: past cmd's typed budget in characters the shim's own `%*`
+ *   line fails past its limit with no error. Its card reason is the one a command too long for its
  *   shell has (Sentry DESKTOP-3Q, DESKTOP-3R).
  * - `cmd_operator`: under PowerShell or Git Bash an argument reaches the shim's
  *   cmd with no quotes when it holds no space, and cmd acts on a `< > & | ^ %` in

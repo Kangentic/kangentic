@@ -8,10 +8,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { batchShimGiveUpDetailOf, directLaunchOfBatchShim } from '../../../src/main/agent/shared/npm-shim-target';
+import { batchShimGiveUpDetailOf } from '../../../src/main/agent/shared/npm-shim-target';
 import type { AgentStartRefusedError } from '../../../src/main/pty/spawn/agent-start-refused';
 import { buildTypedLaunch, launchRefusal } from '../../../src/main/pty/spawn/typed-launch';
+import { typedLaunchInput } from '../../../src/main/pty/spawn/typed-launch-input';
 import { quoteArg } from '../../../src/main/shared/paths';
+import type { SpawnSessionInput } from '../../../src/shared/types';
 
 export const SHIM_SHELL = 'pwsh.exe';
 
@@ -31,11 +33,6 @@ export function writeBatchShim(directory: string, kind: 'unreadable' | 'readable
   return shimPath;
 }
 
-/** Why the reader gives up on a shim, so a test can say its fixture is unreadable for the reason it means. */
-export function shimGiveUpOf(shimPath: string): ReturnType<typeof batchShimGiveUpDetailOf> {
-  return batchShimGiveUpDetailOf(shimPath);
-}
-
 /** A built command as an adapter's is: the CLI's quoted path, its flags, then the prompt. */
 export function shimCommandOf(options: { agentPath: string; prompt?: string; shell?: string }): string {
   const words = [quoteArg(options.agentPath, options.shell), FLAGS];
@@ -43,20 +40,21 @@ export function shimCommandOf(options: { agentPath: string; prompt?: string; she
   return words.join(' ');
 }
 
-/** What `performSpawn` would refuse this command with, or null when it starts. */
-export function shimRefusalOf(command: string, shell: string = SHIM_SHELL): AgentStartRefusedError | null {
+/** An agent behind the command, so its line is not measured as a raw command's. */
+const AGENT_PARSER = {} as NonNullable<SpawnSessionInput['agentParser']>;
+
+/**
+ * What `performSpawn` would refuse this command with, or null when it starts. The launch comes from
+ * the builder `performSpawn` calls, which reads `process.platform`: the caller sets it to `win32`.
+ */
+export function shimRefusalOf(command: string, shell: string): AgentStartRefusedError | null {
+  // Named, never written: under cmd a launch with no folder is a raw command's, which is typed whole.
+  const statusOutputPath = path.join(path.sep, 'projects', 'demo', 'session-1', 'status.json');
   return launchRefusal({
     command,
     shell,
     platform: 'win32',
-    typedLaunch: buildTypedLaunch({
-      command,
-      shell,
-      // Named, never written: under cmd a launch with no folder is a raw command's, which is typed whole.
-      sessionDirectory: path.join(path.sep, 'projects', 'demo', 'session-1'),
-      platform: 'win32',
-      batchShimLaunch: (shimPath) => directLaunchOfBatchShim(shimPath),
-    }),
+    typedLaunch: buildTypedLaunch(typedLaunchInput({ agentParser: AGENT_PARSER, statusOutputPath }, command, shell)),
     shimGiveUpDetailOf: (shimPath) => batchShimGiveUpDetailOf(shimPath),
   });
 }
