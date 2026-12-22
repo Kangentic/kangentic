@@ -175,7 +175,8 @@ the browser tools get the other key (`callerBrowserOwner`).
   the Browser button never light for it.
 - **With no `url` it knows where to go.** `open_pane` loads the page its last turn ended on, else
   the task's ready served build (`serve` in [board config](../../settings/board-config.md#serve)),
-  else the project's default URL, else answers `no-url`. A page reopened from the last turn carries
+  else the project's default URL (read only while that project is the open one), else answers
+  `no-url`. A page reopened from the last turn carries
   a `note` that it was loaded fresh, so the agent redoes the clicks that led to its view.
   `kangentic_artifact_kit` and `kangentic_artifact_original` make that open themselves when a Design
   agent has no page. Their open puts the served build first: it goes back to the last turn's page
