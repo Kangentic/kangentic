@@ -290,6 +290,8 @@ test.describe('Task detail header pill overflow (title floor)', () => {
   });
 
   test('the Artifacts pill folds last while a Designer runs, and in its usual place otherwise', async () => {
+    // It narrows the window a step at a time twice over, which alone nears the default timeout.
+    test.setTimeout(30_000);
     await openTaskDialog(page, LONG_TITLE_PREFIX);
     const artifacts = page.locator('[data-testid="artifacts-view-toggle"]');
     const folder = page.locator('[data-testid="branch-pill"]');
@@ -334,6 +336,20 @@ test.describe('Task detail header pill overflow (title floor)', () => {
     await setDesigner(false);
     await expect(artifacts).toBeHidden();
     await expect(folder).toBeVisible();
+
+    // Last means after the folder too, the highest of the others. Narrow on until it folds, in
+    // steps under one pill, so no step jumps the widths where only one of the two fits.
+    await setDesigner(true);
+    await expect(artifacts).toBeVisible();
+    await expect
+      .poll(async () => {
+        if (await artifacts.isHidden()) return 'artifacts folded first';
+        if (await folder.isHidden()) return 'folder folded first';
+        width -= 0.01;
+        await resizeTaskWindow(page, LONG_TASK_ID, { x: 0.02, y: 0.15, w: width, h: 0.6 });
+        return 'both shown';
+      }, { intervals: [100], timeout: 15_000 })
+      .toBe('folder folded first');
   });
 
   test('a labeled shortcut pill keeps Pill\'s wider default padding (HeaderActionButton\'s icon-only override is label-gated)', async () => {
