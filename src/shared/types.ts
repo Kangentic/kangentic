@@ -12300,7 +12300,10 @@ export interface ElectronAPI {
     start: (projectId: string, workflowId: string, resetTaskIds: string[]) => Promise<WorkflowStartReport>;
     /** Pause every agent of the workflow, held tasks' included. */
     pause: (projectId: string, workflowId: string) => Promise<WorkflowPauseReport>;
-    /** Bring back every paused agent and start one for each agent-column task that has none. */
+    /**
+     * Bring back every paused agent and start one for each agent-column task that has none. A task
+     * waiting in a column that starts no agent stays as it is, unless a pause stopped its agent.
+     */
     resume: (projectId: string, workflowId: string) => Promise<WorkflowResumeReport>;
     /** Add task: a planned task before Start, a task in To Do after. Returns its key. */
     addTask: (projectId: string, workflowId: string, input: WorkflowTaskInput) => Promise<string>;

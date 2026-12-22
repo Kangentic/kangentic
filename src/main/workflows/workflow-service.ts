@@ -35,6 +35,7 @@ import { TaskRepository, applyProfileExclusivity } from '../db/repositories/task
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';
 import { SUPERSEDED_MOVE_REASON_PREFIX, WorkflowRepository } from '../db/repositories/workflow-repository';
 import { TaskLinkRepository } from '../db/repositories/task-link-repository';
+import { TaskMoveRepository } from '../db/repositories/task-move-repository';
 import { SessionRepository } from '../db/repositories/session-repository';
 import { resolveTask } from '../agent/commands/task-resolver';
 import { findProfile } from '../agent/commands/profile-commands';
@@ -1542,7 +1543,8 @@ async function bringBackTaskAgent(context: IpcContext, projectId: string, task: 
     const taskSessions = context.sessionManager.listSessions().filter((session) => session.taskId === task.id);
     const pausedSessionId = taskSessionStatesOf(taskSessions).pausedSessionIdByTaskId.get(task.id);
     // The column's own auto_spawn, through the task's Board Profile, as the
-    // start below reads it, so a column that starts no agent is not counted.
+    // start below reads it. A column that starts an agent resumes a suspended
+    // session or starts one. One that does not brings back only what a pause stopped.
     const projectPath = context.projectRepo.getById(projectId)?.path ?? null;
     if (applyProfileToLane(lane, loadTaskProfile(context, current, projectPath))?.auto_spawn) {
       return pausedSessionId !== undefined || latest?.status === 'suspended'
@@ -1550,13 +1552,17 @@ async function bringBackTaskAgent(context: IpcContext, projectId: string, task: 
         : { kind: 'start' as const, laneId: lane.id };
     }
     // A column that starts no agent, such as a human gate. The move into it suspends
-    // the card's session too (#1345), so only one a pause stopped comes back. The
-    // record says which. The registry row answers when the record is not suspended,
-    // as after a Pause that came before the agent's session id was captured.
-    const stoppedByPause = latest?.status === 'suspended'
-      ? isHeldPause(latest)
-      : isHeldPauseSource(taskSessions.find((session) => session.id === pausedSessionId)?.suspendedBy);
-    return stoppedByPause ? { kind: 'resume' as const } : { kind: 'skip' as const };
+    // the card's session too (#1345), so only one a pause stopped comes back. A
+    // suspended record says which.
+    if (latest?.status === 'suspended') return { kind: isHeldPause(latest) ? 'resume' as const : 'skip' as const };
+    // Otherwise the registry row says, as after a Pause that came before the agent's
+    // session id was captured. There is no conversation to go back to then, so a
+    // session from before the card came here stays down: its Resume would open a
+    // fresh agent. The move also leaves the row of a kept start it ended (`endKeptFreshStart`).
+    const pausedBy = taskSessions.find((session) => session.id === pausedSessionId)?.suspendedBy;
+    const enteredAt = new TaskMoveRepository(getProjectDb(projectId)).visitStartedAt(task.id, lane.id);
+    const startedBeforeEntry = Boolean(latest && enteredAt && latest.started_at < enteredAt);
+    return { kind: isHeldPauseSource(pausedBy) && !startedBeforeEntry ? 'resume' as const : 'skip' as const };
   });
   switch (decision.kind) {
     case 'live':
