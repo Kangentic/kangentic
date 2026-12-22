@@ -7,9 +7,9 @@ import type { BrowserOptions } from '@sentry/electron/renderer';
  *
  * Sentry 8 (SDK 11) replaced `sendDefaultPii` with this object, and every field
  * left out of it COLLECTS: the user's IP address, cookies, HTTP headers and
- * bodies, query strings, AI and database payloads, and local variables. So
- * every field is spelled out here and turned off, which is what
- * `sendDefaultPii: false` meant for us before, and stricter.
+ * bodies, query strings, GraphQL, AI, MCP, database and queue payloads, and
+ * local variables. So every field is spelled out here and turned off, which is
+ * what `sendDefaultPii: false` meant for us before, and stricter.
  *
  * Off rather than on with deny lists, because Kangentic reports errors only and
  * the Privacy tab says no task content or personal data is attached. Two fields
