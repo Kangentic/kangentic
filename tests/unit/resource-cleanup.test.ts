@@ -1274,8 +1274,11 @@ describe('cleanupStaleResources -- removeWorktreeDirectory exhaustion path', () 
       sessionManager as never,
     );
 
-    // Drive the full 0 + 200 + 500 + 1000 + 2000 = 3700 ms retry window.
-    await vi.advanceTimersByTimeAsync(3700);
+    // Drive the full 0 + 200 + 500 + 1000 + 2000 = 3700 ms retry window. In steps until the
+    // cleanup settles, because the task mark is a real file read the fake clock does not cover.
+    let settled = false;
+    void resultPromise.finally(() => { settled = true; });
+    for (let step = 0; step < 200 && !settled; step++) await vi.advanceTimersByTimeAsync(100);
     await resultPromise;
 
     // A warning must be emitted - the exhaustion path in removeWorktreeDirectory

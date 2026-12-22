@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { gitDirPointerIn } from './git-file-pointer';
 
 /**
  * Every project root this run has known, for the Sentry event redaction
@@ -25,7 +26,8 @@ import path from 'node:path';
  * Add-only for the run. A report raised while a project is deleted or moved, or
  * after, still names its old path, so a root is never dropped.
  *
- * No app imports, so the database layer can feed it without depending on analytics.
+ * Its one app import has none of its own, so the database layer can feed it without depending on
+ * analytics.
  */
 
 const projectRoots = new Set<string>();
@@ -41,9 +43,9 @@ let repositoryLookupChain: Promise<void> = Promise.resolve();
  * (a bare repository, or a `--separate-git-dir` checkout).
  */
 async function repositoryFromGitFile(directory: string, contents: string): Promise<string | null> {
-  const match = /^gitdir:\s*(.+?)\s*$/m.exec(contents);
-  if (!match) return null;
-  const gitDirectory = path.resolve(directory, match[1]);
+  const pointer = gitDirPointerIn(contents);
+  if (pointer === null) return null;
+  const gitDirectory = path.resolve(directory, pointer);
   const commonDirectoryLine = await fs.promises
     .readFile(path.join(gitDirectory, 'commondir'), 'utf8')
     .catch(() => null);

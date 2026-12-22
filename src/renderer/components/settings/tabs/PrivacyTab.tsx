@@ -94,7 +94,7 @@ export function PrivacyTab() {
             <li><Trans>For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git&apos;s own text or its path)</Trans></li>
             <li><Trans>For a task folder that could not be removed, whether the app had just stopped a process there and whether what held it was the app&apos;s own (never which program)</Trans></li>
             <li><Trans>For a deleted project&apos;s folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app&apos;s own (never which program)</Trans></li>
-            <li><Trans>When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)</Trans></li>
+            <li><Trans>When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder&apos;s age (never their names)</Trans></li>
             <li><Trans>When the app&apos;s search file is missing, a range for how many of the app&apos;s packages are missing</Trans></li>
             <li><Trans>When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running</Trans></li>
             <li><Trans>When a database write had to wait, a range for how long a background write held the database</Trans></li>

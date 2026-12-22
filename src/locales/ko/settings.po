@@ -4392,8 +4392,8 @@ msgstr "수집하지 않는 항목"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
-msgstr "남은 작업 폴더 정리가 스스로 중단된 경우 집계한 폴더와 작업의 수(이름은 포함하지 않음)"
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
+msgstr "남은 작업 폴더 정리가 스스로 중단된 경우 집계한 폴더와 작업의 수 및 가장 최근 폴더의 경과 시간 범위(이름은 포함하지 않음)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

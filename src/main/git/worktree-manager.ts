@@ -26,7 +26,8 @@ import {
 } from './rm-with-retry';
 import { runGitWithTimeout as runGitWithTimeoutShared } from './git-spawn';
 import { gitAt, type GitClient } from './git-client';
-import { remoteWorktreeBackendFor, type RemoteWorktreeBackend, type WorktreeOwner } from './remote-worktree';
+import { remoteWorktreeBackendFor, WorktreeNotOursError, type RemoteWorktreeBackend, type WorktreeOwner } from './remote-worktree';
+import { isMarkedForAnotherTask } from './worktree-task-mark';
 import { runInitScript, INIT_SCRIPT_TIMEOUT_MS } from './run-init-script';
 import {
   reapProcessesForWorktree,
@@ -1336,6 +1337,12 @@ export class WorktreeManager {
     // killed PTY may still be held, and rmSync fails with EPERM.
     let reuseEmptyHusk = false;
     if (fs.existsSync(worktreePath)) {
+      // A first creation already stepped aside (`avoidFolderOfAnotherTask`). This is a task pinned to
+      // the folder, whose conversation is filed under its path, so it cannot take another.
+      if (await isMarkedForAnotherTask(worktreePath, task.id)) {
+        throw new WorktreeNotOursError(`Worktree folder ${path.basename(worktreePath)} is marked as another task's,`
+          + ' or its mark could not be read, so it was left alone and this task has no worktree.');
+      }
       const staleStartedAt = Date.now();
       // Internal, deliberately: this clears a stale husk so a fresh worktree
       // can be created at the SAME path. The worktree-removed listener means
@@ -2510,10 +2517,12 @@ async function clearLinksAndNodeModules(
  * its own creation). Its budget is NODE_MODULES_REMOVAL_BUDGET_MS, the
  * in-queue step's cap: a superseding move and a Done move's removal both wait
  * on the registry hold this runs inside. Reports the `creating-worktree` phase
- * before it starts. Returns whether it found a stale directory. Never throws.
+ * before it starts. Returns whether it found a stale directory. A folder marked as
+ * another task's is not stale: it stays whole, and `createWorktree` refuses it.
+ * Never throws.
  */
 export async function prepareStaleWorktreeForCreation(
-  task: { display_id: number; worktree_path: string | null; worktree_folder?: string | null; use_worktree?: number | null },
+  task: { id: string; display_id: number; worktree_path: string | null; worktree_folder?: string | null; use_worktree?: number | null },
   projectPath: string,
   gitConfig: { worktreesEnabled: boolean },
   onProgress?: (phase: string) => void,
@@ -2521,6 +2530,7 @@ export async function prepareStaleWorktreeForCreation(
   if (worktreeSkipBeforeBase(task, projectPath, gitConfig.worktreesEnabled)) return false;
   const worktreePath = taskWorktreePathFor(task, projectPath);
   if (!fs.existsSync(worktreePath)) return false;
+  if (await isMarkedForAnotherTask(worktreePath, task.id)) return false;
 
   onProgress?.('creating-worktree');
   const nodeModulesStartedAt = Date.now();

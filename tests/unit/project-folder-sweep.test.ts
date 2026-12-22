@@ -26,6 +26,7 @@ import {
   purgeExpiredSetAside,
 } from '../../src/main/project-ownership/set-aside';
 import { asideTimeOf } from '../../src/main/git/removed-worktrees';
+import { readTaskMark } from '../../src/main/git/worktree-task-mark';
 import { makeSessionRecord } from './helpers/session-record-fixture';
 import { openTestDatabase } from './helpers/test-database';
 import { ownershipOf } from './helpers/verified-ownership';
@@ -199,6 +200,71 @@ describe('a worktree marked with a task\'s id', () => {
 
     expect(fs.existsSync(folder)).toBe(true);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('EISDIR'));
+  });
+
+  /** Back past the sweep's grace, which writing into the folder reset. */
+  function age(folder: string): void {
+    const past = new Date(Date.now() - ONE_DAY_MS);
+    fs.utimesSync(folder, past, past);
+  }
+
+  it('reads the mark inside a whole clone\'s own .git folder', async () => {
+    const marked = oldFolder('worktrees/5');
+    fs.mkdirSync(path.join(marked, '.git'));
+    fs.writeFileSync(path.join(marked, '.git', 'kangentic-task'), 'task-of-another-board\n');
+    const unmarked = oldFolder('worktrees/6');
+    fs.mkdirSync(path.join(unmarked, '.git'));
+    age(marked);
+    age(unmarked);
+
+    await sweep(ownershipOf(projectPath));
+
+    expect(fs.existsSync(marked)).toBe(true);
+    expect(fs.existsSync(unmarked)).toBe(false);
+    expect(setAsideNames('worktrees')).toHaveLength(1);
+  });
+
+  // The sweep itself keeps such a folder for its unreadable link record, so the reader is asked.
+  it('reads a .git file with no gitdir line as unmarked', async () => {
+    const folder = oldFolder('worktrees/5');
+    fs.writeFileSync(path.join(folder, '.git'), 'not a pointer\n');
+
+    await expect(readTaskMark(folder)).resolves.toBeNull();
+  });
+
+  // WSL and Windows can share a folder. This system cannot follow the other's path to the mark.
+  it('stays when its .git file names a folder in the other operating system\'s form', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const otherForm = process.platform === 'win32' ? '/mnt/c/shared/.git/worktrees/5' : 'C:/shared/.git/worktrees/5';
+    const folder = oldFolder('worktrees/5');
+    fs.writeFileSync(path.join(folder, '.git'), `gitdir: ${otherForm}\n`);
+    age(folder);
+
+    await sweep(ownershipOf(projectPath));
+
+    expect(fs.existsSync(folder)).toBe(true);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('another operating system'));
+  });
+
+  it.each([
+    ['win32', '/mnt/c/shared/.git/worktrees/5'],
+    ['linux', 'C:/shared/.git/worktrees/5'],
+  ] as const)('cannot be read on %s through the path %s', async (platform, gitDirectory) => {
+    const folder = oldFolder('worktrees/5');
+    fs.writeFileSync(path.join(folder, '.git'), `gitdir: ${gitDirectory}\n`);
+
+    await expect(readTaskMark(folder, platform)).rejects.toThrow('another operating system');
+  });
+
+  // A UNC-like path starts with a slash too, and Windows writes it.
+  it('is read on win32 through a path that starts with two slashes', async () => {
+    const { folder } = markedWorktree('5', 'task-of-another-board\n');
+    const adminFolder = path.join(projectPath, '.git', 'worktrees', '5');
+    // A local path in that form, so no network share is looked up.
+    const twoSlashForm = process.platform === 'win32' ? `//?/${adminFolder.replace(/\\/g, '/')}` : `/${adminFolder}`;
+    fs.writeFileSync(path.join(folder, '.git'), `gitdir: ${twoSlashForm}\n`);
+
+    await expect(readTaskMark(folder, 'win32')).resolves.toBe('task-of-another-board');
   });
 });
 

@@ -4392,8 +4392,8 @@ msgstr "O que não coletamos"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
-msgstr "Quando uma limpeza de pastas de tarefas restantes se interrompe sozinha, quantas pastas e tarefas ela contou (nunca os nomes)"
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
+msgstr "Quando uma limpeza de pastas de tarefas restantes se interrompe sozinha, quantas pastas e tarefas ela contou e uma faixa para a idade da pasta mais recente (nunca os nomes)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -38,6 +38,7 @@ import type { KnowledgeGraphBuildProgress } from '../../../shared/types';
 import type {
   FromWorkerMessage,
   HandledErrorMessage,
+  VecLateLoad,
   InitMessage,
   RequestMessage,
   RetrievalEventName,
@@ -74,38 +75,50 @@ let vecLoadablePath: string | null = null;
 /** A failed sqlite-vec load is relayed to main once per worker run. */
 let vecLoadFailureSent = false;
 /** What the worker knows the moment a load fails. */
-type VecLoadFailureFacts = Omit<HandledErrorMessage, 'type' | 'code'>;
+type VecLoadFailureFacts = Omit<HandledErrorMessage, 'type' | 'code' | 'unpackedMissing' | 'fileAppeared' | 'lateLoad'>;
 
 /**
  * A packaged app whose sqlite-vec file is missing (Sentry DESKTOP-4Q, on the first run after an
- * update): wait, look once more, then send the one report, with what was missing at the failure
- * and whether the file had come. A quit or a crash inside the wait loses the report.
+ * update): wait, look once more, then send the one report, with what was missing at the failure,
+ * whether the file had come, and whether it then loaded. A quit or a crash inside the wait loses
+ * the report.
  */
 function reportMissingVecFileLater(facts: VecLoadFailureFacts, loadablePath: string): void {
   const unpackedMissing = unpackedMissingBucket(loadablePath);
   setTimeout(() => {
     const fileAppeared = fs.existsSync(loadablePath);
-    if (fileAppeared) loadVecIntoOpenDatabases(loadablePath);
-    post({ type: 'handledError', code: 'sqlite_vec_load', ...facts, unpackedMissing, fileAppeared });
+    const lateLoad = fileAppeared ? loadVecIntoOpenDatabases(loadablePath) : undefined;
+    post({
+      type: 'handledError', code: 'sqlite_vec_load', ...facts, unpackedMissing, fileAppeared,
+      ...(lateLoad ? { lateLoad } : {}),
+    });
   }, VEC_RECHECK_DELAY_MS).unref();
 }
 
 /**
  * Load a sqlite-vec file that arrived late into every database already open, so search by meaning
- * works for the rest of the run. One opened from here on loads it in the initializer.
+ * works for the rest of the run. One opened from here on loads it in the initializer. Each
+ * database is tried, whatever another one did. Returns `loaded`, or why a database would not
+ * take it, and nothing with none open.
  */
-function loadVecIntoOpenDatabases(loadablePath: string): void {
-  try {
-    for (const projectId of openProjectDbIds()) {
-      const db = getOpenProjectDb(projectId);
-      if (db) loadVecExtensionFrom(db, loadablePath);
+function loadVecIntoOpenDatabases(loadablePath: string): VecLateLoad | undefined {
+  let outcome: VecLateLoad | undefined;
+  let failure: string | null = null;
+  for (const projectId of openProjectDbIds()) {
+    const db = getOpenProjectDb(projectId);
+    if (!db) continue;
+    try {
+      loadVecExtensionFrom(db, loadablePath);
+      outcome ??= 'loaded';
+    } catch (error) { // report-ok: the cause returned here goes out in the caller's one report, as `lateLoad`.
+      failure = error instanceof Error ? error.message : String(error);
+      outcome = vecLoadCause(failure);
+      console.warn('[retrieval-worker] sqlite-vec appeared and would not load:', error);
     }
-    vecLoadError = null;
-    console.info('[retrieval-worker] sqlite-vec appeared and loaded, semantic search enabled');
-  } catch (error) { // report-ok: the caller's report of the same missing file goes out next, and says it appeared.
-    vecLoadError = error instanceof Error ? error.message : String(error);
-    console.warn('[retrieval-worker] sqlite-vec appeared and would not load:', error);
   }
+  vecLoadError = failure;
+  if (outcome === 'loaded') console.info('[retrieval-worker] sqlite-vec appeared and loaded, semantic search enabled');
+  return outcome;
 }
 
 /** macOS: this worker's App Nap activity, held while main holds its own. */
@@ -161,9 +174,9 @@ function initialize(message: InitMessage): void {
       const loadMessage = error instanceof Error ? error.message : String(error);
       vecLoadError = loadMessage;
       console.warn('[retrieval-worker] sqlite-vec unavailable, semantic search disabled:', error);
-      // Semantic search is off for this install from here, so main hears of it,
-      // once: the loader's reason as a fixed word and whether the file is there,
-      // never the message, which holds the install path (Sentry DESKTOP-4Q).
+      // Semantic search is off until a load succeeds, so main hears of it, once:
+      // the loader's reason as a fixed word and whether the file is there, never
+      // the message, which holds the install path (Sentry DESKTOP-4Q).
       if (!vecLoadFailureSent) {
         vecLoadFailureSent = true;
         const facts: VecLoadFailureFacts = {

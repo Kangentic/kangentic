@@ -161,8 +161,50 @@ describe('retrieval worker: no sqlite-vec file in a packaged app', () => {
     await vi.advanceTimersByTimeAsync(VEC_RECHECK_DELAY_MS);
 
     expect(handledErrors).toHaveLength(1);
-    expect(handledErrors[0]).toMatchObject({ fileExists: false, dirExists: false, unpackedMissing: '2-4', fileAppeared: true });
+    expect(handledErrors[0]).toMatchObject({ fileExists: false, dirExists: false, unpackedMissing: '2-4', fileAppeared: true, lateLoad: 'loaded' });
     for (const projectId of PROJECTS) expect(await vecStatus(projectId)).toMatchObject({ hasVec: true, vecError: null });
+  });
+
+  // One database's failure neither stops the others nor hides behind one that loaded, in either order.
+  it.each(PROJECTS)('tries every open database and reports the failure when %s will not take the late file', async (failingProjectId) => {
+    installPackages(0);
+    await startWorker();
+    for (const projectId of PROJECTS) await vecStatus(projectId);
+    installExtension();
+    const attempted: string[] = [];
+    const originalLoadExtension = Database.prototype.loadExtension;
+    const loadSpy = vi.spyOn(Database.prototype, 'loadExtension').mockImplementation(function (this: Database.Database, file: string) {
+      const projectId = path.basename(this.name, '.db');
+      attempted.push(projectId);
+      if (projectId === failingProjectId) throw new Error('Access is denied.');
+      return originalLoadExtension.call(this, file);
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(VEC_RECHECK_DELAY_MS);
+    } finally {
+      loadSpy.mockRestore();
+    }
+
+    expect(attempted).toEqual(PROJECTS);
+    expect(handledErrors).toHaveLength(1);
+    expect(handledErrors[0]).toMatchObject({ fileAppeared: true, lateLoad: 'access_denied' });
+    for (const projectId of PROJECTS) {
+      expect(await vecStatus(projectId)).toMatchObject({ hasVec: projectId !== failingProjectId, vecError: expect.any(String) });
+    }
+  });
+
+  it('says nothing of a late load when no database is open to take the file', async () => {
+    installPackages(0);
+    await startWorker();
+    await vecStatus(PROJECTS[0]);
+    await callWorker('project.close', { projectId: PROJECTS[0] });
+    installExtension();
+
+    await vi.advanceTimersByTimeAsync(VEC_RECHECK_DELAY_MS);
+
+    expect(handledErrors).toHaveLength(1);
+    expect(handledErrors[0]).toMatchObject({ fileAppeared: true });
+    expect(handledErrors[0]).not.toHaveProperty('lateLoad');
   });
 
   it('keeps the error on the status line when the file that appeared will not load', async () => {
@@ -175,7 +217,8 @@ describe('retrieval worker: no sqlite-vec file in a packaged app', () => {
     await vi.advanceTimersByTimeAsync(VEC_RECHECK_DELAY_MS);
 
     expect(handledErrors).toHaveLength(1);
-    expect(handledErrors[0]).toMatchObject({ fileExists: false, fileAppeared: true });
+    // Two causes: the file was not found at start, and the one that came is not a library.
+    expect(handledErrors[0]).toMatchObject({ loadCause: 'not_found', fileExists: false, fileAppeared: true, lateLoad: 'bad_image' });
     expect(await vecStatus(PROJECTS[0])).toMatchObject({ hasVec: false, vecError: expect.any(String) });
   });
 

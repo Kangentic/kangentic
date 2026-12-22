@@ -4392,8 +4392,8 @@ msgstr "収集しない情報"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted (never their names)"
-msgstr "残ったタスクフォルダーのクリーンアップが自ら中止したとき、数えたフォルダーとタスクの数 (名前は含みません)"
+msgid "When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder's age (never their names)"
+msgstr "残ったタスクフォルダーのクリーンアップが自ら中止したとき、数えたフォルダーとタスクの数と、最も新しいフォルダーの経過時間の範囲 (名前は含みません)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

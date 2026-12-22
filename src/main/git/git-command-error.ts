@@ -67,9 +67,10 @@ export type GitFailureCause =
   | 'no_space'
   /**
    * Git for Windows' `cmd\git.exe` is a small launcher, and it could not start the real git
-   * beside it. A report, never the user's setup as `GitNotOnPathError` is: it fits both exit 1
-   * events of Sentry DESKTOP-67 and 6B and is proven for neither, an update of git under way
-   * may read the same, and skipping it would hide the event that settles it.
+   * beside it. Kangentic reports it. It does not skip it as the user's setup, unlike
+   * `GitNotOnPathError`. It fits both exit 1 events of Sentry DESKTOP-67 and 6B and is proven
+   * for neither. An update of git under way may read the same. Skipping it would hide the event
+   * that settles it.
    */
   | 'launcher_failed'
   | 'other';
@@ -77,10 +78,10 @@ export type GitFailureCause =
 /**
  * git's lines for each cause, most of them `fatal:`, in the order they are tried. Each was
  * read off real git (`tests/unit/git-failure-cause-real-git.test.ts` produces
- * it), except two: `no_space`, the OS's ENOSPC text git passes on, since no test can fill
- * a disk, and `launcher_failed`, which git never wrote. A ref lock's line also says `Unable to create '...lock': File
- * exists`, so it comes before the index lock, and the two phrases the OS wrote
- * come last.
+ * it), except two. `no_space` is the OS's ENOSPC text git passes on, since no test can fill a
+ * disk. `launcher_failed` is the launcher's own line, captured from Git for Windows 2.51.0. A
+ * ref lock's line also says `Unable to create '...lock': File exists`, so it comes before the
+ * index lock, and the two phrases the OS wrote come last.
  *
  * The phrases are git's English. A git that prints another language matches
  * none of them and reads `other`, so a report loses detail and never misnames

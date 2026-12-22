@@ -27,7 +27,7 @@ import path from 'node:path';
 import which from 'which';
 import { trackEvent } from '../analytics/analytics';
 import { reportHandledError, type HandledReportLevel } from '../analytics/error-reporting';
-import { isReported, markReported, pathFreeCopy } from '../analytics/handled-report';
+import { gitCauseOf, gitOsReasonOf, isReported, markReported, pathFreeCopy } from '../analytics/handled-report';
 import { isShuttingDown } from '../shutdown-state';
 import { isAbortError } from '../shared/abort-utils';
 import { AgentUserSetupError, isUserConfigurationError, type UserSetupFailure } from '../../shared/error-reporting/user-configuration-error';
@@ -753,30 +753,21 @@ function errorShapeTags(error: unknown): Record<string, string> {
 }
 
 /**
- * The shape a git fact tag must have: lower-case letters and underscores, so no
- * path, ref or sentence of git's passes. The values come from the fixed lists in
- * `git-command-error.ts`; this checks their shape, not membership.
- */
-const GIT_FACT = /^[a-z_]{1,40}$/;
-
-/**
  * What a failed git command refused on (`git_cause`) and the OS's reason on its
- * lines (`git_os_reason`), on the error or one level of `cause`, where a move's
- * `wrapWorktreeSetupError` leaves it. Read by shape, so this module imports no
- * git code. A preflight event is the stage's built error, so the shared send that
- * adds `git_cause` to every other report never saw it: Sentry DESKTOP-4N's
- * `worktree_other` on Windows could not say why git refused.
+ * lines (`git_os_reason`), from a `GitCommandError` or one level of `cause`, where a
+ * move's `wrapWorktreeSetupError` leaves it. Matched by name, so this module imports no
+ * git code. A preflight event is the stage's built error, so the shared send that adds
+ * `git_cause` to every other report never saw it: Sentry DESKTOP-4N's `worktree_other`
+ * on Windows could not say why git refused.
  */
 function gitFactTags(error: unknown): Record<string, string> {
   const tags: Record<string, string> = {};
   const wrapped = (error as { cause?: unknown } | null | undefined)?.cause;
-  for (const candidate of [error, wrapped]) {
-    if (!(candidate instanceof Error) || candidate.name !== 'GitCommandError') continue;
-    const { gitCause, osReason } = candidate as { gitCause?: unknown; osReason?: unknown };
-    if (typeof gitCause === 'string' && GIT_FACT.test(gitCause)) tags.git_cause = gitCause;
-    if (typeof osReason === 'string' && GIT_FACT.test(osReason)) tags.git_os_reason = osReason;
-    break;
-  }
+  const gitError = [error, wrapped].find((candidate) => candidate instanceof Error && candidate.name === 'GitCommandError');
+  const gitCause = gitCauseOf(gitError);
+  const osReason = gitOsReasonOf(gitError);
+  if (gitCause) tags.git_cause = gitCause;
+  if (osReason) tags.git_os_reason = osReason;
   return tags;
 }
 

@@ -1,5 +1,6 @@
 import { promises as fsPromises } from 'node:fs';
 import * as path from 'node:path';
+import { gitDirPointerIn } from '../../../shared/git-file-pointer';
 import { isLexicallyInside } from '../../../shared/path-containment';
 import { physicalPath } from './physical-path';
 
@@ -60,9 +61,9 @@ async function repositoryRootOf(start: string): Promise<string | null> {
 /** The root a `.git` file belongs to: the main checkout for a linked worktree, else its own folder. */
 async function rootFromGitFile(directory: string, dotGit: string): Promise<string | null> {
   try {
-    const match = /^gitdir:\s*(.+?)\s*$/m.exec(await fsPromises.readFile(dotGit, 'utf8'));
-    if (!match) return null;
-    const gitDirectory = path.resolve(directory, match[1]);
+    const pointer = gitDirPointerIn(await fsPromises.readFile(dotGit, 'utf8'));
+    if (pointer === null) return null;
+    const gitDirectory = path.resolve(directory, pointer);
     const commonDirectoryLine = await fsPromises.readFile(path.join(gitDirectory, 'commondir'), 'utf8').catch((error: NodeJS.ErrnoException) => {
       // report-ok: no `commondir` is a submodule or a separate git dir, rooted at its own folder.
       if (error.code === 'ENOENT') return null;
