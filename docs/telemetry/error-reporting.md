@@ -2650,7 +2650,8 @@ in one Sentry org, one triage surface.
   on a host, taking sessions back and each read of a host's session. The 0.64.0 events
   had no `place` tag to confirm the host. A `.cmd` head a launch had to step around and
   could not read (`AgentBatchShimUnresolvedError`) adds `batch_shim_refused_for`: `too_long` for a
-  line past cmd's budget (card reason `prompt-too-long`) or `cmd_operator` for arguments cmd would act
+  line past cmd's budget (card reason `prompt-too-long`; an agent's line past it only in bytes runs,
+  unless cmd would act on it) or `cmd_operator` for arguments cmd would act
   on (card reason `shim-unreadable`, DESKTOP-4Z). A command too long for its shell
   (`AgentCommandTooLongError`) is refused by design and its card says `prompt-too-long`, so
   `reportPreflightFailure` counts it as `spawn_failed` and sends nothing, on every path, and spends
@@ -2695,7 +2696,8 @@ in one Sentry org, one triage surface.
   refuses itself then (`Cannot spawn session during shutdown`), and a quit takes a host's links down
   under starts still running. Sentry DESKTOP-4V was a Command Terminal start that an update's
   `quitAndInstall` overtook. In any shell, a launch
-  past cmd's typed budget in characters whose `.cmd` shim cannot be read past
+  past cmd's typed budget (an agent's line past it only in bytes runs, unless cmd would act on it)
+  whose `.cmd` shim cannot be read past
   (`AgentBatchShimUnresolvedError`) is refused before its PTY with the same card reason as a command
   too long, but unlike one it is reported, under the cause `batch_shim_unresolved` whichever path
   started it, because the gap is the launcher's. `batch_shim` names why

@@ -369,8 +369,8 @@ The budget is in bytes and cmd's limit in characters. Measured under both shells
 a `.cmd` that starts a `.ps1`, and one whose `.ps1` runs an npm shim, the longest prompt to arrive
 was 8,013 to 8,046 characters in ASCII and in Swedish alike, and 8,003 characters of mostly Japanese
 text (20,003 bytes) arrived whole. So an agent's line past the budget only in bytes goes through a
-shim that cannot be read past, under cmd.exe as under these two (`TypedLaunch.throughUnreadShim`), unless cmd would act
-on what PowerShell or Git Bash hands it. Where the prompt can be typed in, it is, and the line never
+shim that cannot be read past, under cmd.exe as under these two
+(`TypedLaunch.throughUnreadShim`), unless cmd would act on what PowerShell or Git Bash hands it. Where the prompt can be typed in, it is, and the line never
 gets that far (`unreadShimStartOf`). A raw command keeps the refusal.
 `cmd-launcher-round-trip.test.ts` types 6,400 characters of Swedish and Japanese through such a shim
 at all three shells.
@@ -410,8 +410,8 @@ A Windows console has no line limit, but the process the line starts does: 32,76
 in a WSL distro too. `commandFitsShell` measures a built command against these, and `performSpawn`
 refuses an agent's command that does not fit
 ([A prompt too long for its command line](../architecture/sessions/spawn-flow.md#a-prompt-too-long-for-its-command-line)).
-It asks `launchRefusal`, which also refuses a launch past the typed budget in characters whose `.cmd`
-shim cannot be read past (`AgentBatchShimUnresolvedError`, with the `batch_shim` tag, `batch_shim_shape` for
+It asks `launchRefusal`, which also refuses a launch past the typed budget whose `.cmd` shim cannot
+be read past, with the exception above for an agent's line past it only in bytes (`AgentBatchShimUnresolvedError`, with the `batch_shim` tag, `batch_shim_shape` for
 one that did not parse or a wrapper that quotes its target in full, `batch_shim_arguments`,
 `batch_shim_starts` and `batch_shim_lines` for one that never passes `%*` on, `batch_shim_ps1` for a
 `.ps1` target, `shim_target` and `shim_target_kind` for that wrapper, and `batch_shim_variable` and

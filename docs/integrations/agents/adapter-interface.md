@@ -102,7 +102,7 @@ typing.
 The same answer decides what happens to a fresh prompt too long for its command line, or whose whole
 line is too much for a `.cmd` shim that cannot be read past. An agent that declares it gets the
 prompt typed in. On any other the start is refused on the card, for the same reason, unless the line
-is past the shim's budget only in bytes, which runs ([A prompt too long for its command line](../../architecture/sessions/spawn-flow.md#a-prompt-too-long-for-its-command-line)).
+is past the shim's budget only in bytes and holds nothing cmd would act on, which runs ([A prompt too long for its command line](../../architecture/sessions/spawn-flow.md#a-prompt-too-long-for-its-command-line)).
 A column message that follows the column's first message is the exception: on an agent that cannot
 type its first prompt, a message that would push the opening past the line is not refused. The
 opening starts on the first message alone and the message is handed back (`SpawnOutcome.unsentPrompt`).

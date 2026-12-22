@@ -693,7 +693,8 @@ function cmdLaunch(sessionDirectory: string, input: TypedLaunchInput, prelude: s
  * refused, which beats one that fails with no error), and under it when cmd would
  * act on an operator in the arguments (`cmd_operator`).
  *
- * An agent's line past the budget only in bytes goes through instead (`fitsUnreadShim`).
+ * An agent's line past the budget only in bytes goes through instead
+ * (`fitsUnreadShim`), unless cmd would act on an operator in it (`too_long`).
  *
  * A `^` or `%` alone may start the agent with its argument changed, and Kangentic
  * cannot start it safely from this shell either way, so it is refused too (the
