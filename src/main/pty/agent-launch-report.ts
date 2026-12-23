@@ -27,7 +27,7 @@ import path from 'node:path';
 import which from 'which';
 import { trackEvent } from '../analytics/analytics';
 import { reportHandledError, type HandledReportLevel } from '../analytics/error-reporting';
-import { gitCauseOf, gitOsReasonOf, isReported, markReported, pathFreeCopy } from '../analytics/handled-report';
+import { gitCauseOf, gitOsReasonOf, gitSubcommandOf, isReported, markReported, pathFreeCopy } from '../analytics/handled-report';
 import { isShuttingDown } from '../shutdown-state';
 import { isAbortError } from '../shared/abort-utils';
 import { AgentUserSetupError, isUserConfigurationError, type UserSetupFailure } from '../../shared/error-reporting/user-configuration-error';
@@ -756,6 +756,9 @@ const ERROR_TYPE = /^[A-Za-z_$][\w$]{0,63}$/;
 /** An errno, or a number. A code shaped like a branch name is left out. */
 const ERROR_CODE = /^(?:[A-Z][A-Z0-9_]{0,63}|-?\d{1,10})$/;
 
+/** The words `WorktreeLeft` (`git/git-command-error.ts`) can take, so no path can ride the tag. */
+const WORKTREE_LEFT = /^(?:none|partial|modified|unknown)$/;
+
 function errorShapeTags(error: unknown): Record<string, string> {
   if (!(error instanceof Error)) return {};
   const tags: Record<string, string> = {};
@@ -784,12 +787,15 @@ function errorShapeTags(error: unknown): Record<string, string> {
 }
 
 /**
- * What a failed git command refused on (`git_cause`) and the OS's reason on its
- * lines (`git_os_reason`), from a `GitCommandError` or one level of `cause`, where a
+ * What a failed git command refused on (`git_cause`), the OS's reason on its lines
+ * (`git_os_reason`), which command it was (`git_subcommand`), its exit code
+ * (`git_exit_code`, since `exit_code` is the agent's own exit here) and what a failed
+ * `worktree add` left at the worktree's path (`worktree_left`), from a `GitCommandError` or one level of `cause`, where a
  * move's `wrapWorktreeSetupError` leaves it. Matched by name, so this module imports no
  * git code. A preflight event is the stage's built error, so the shared send that adds
  * `git_cause` to every other report never saw it: Sentry DESKTOP-4N's `worktree_other`
- * on Windows could not say why git refused.
+ * on Windows could not say why git refused, nor, with `other` for a cause, whether git had
+ * finished the worktree by then.
  */
 function gitFactTags(error: unknown): Record<string, string> {
   const tags: Record<string, string> = {};
@@ -799,6 +805,11 @@ function gitFactTags(error: unknown): Record<string, string> {
   const osReason = gitOsReasonOf(gitError);
   if (gitCause) tags.git_cause = gitCause;
   if (osReason) tags.git_os_reason = osReason;
+  const subcommand = gitSubcommandOf(gitError);
+  if (subcommand) tags.git_subcommand = subcommand;
+  const { exitCode, worktreeLeft } = (gitError ?? {}) as { exitCode?: unknown; worktreeLeft?: unknown };
+  if (Number.isSafeInteger(exitCode)) tags.git_exit_code = String(exitCode);
+  if (typeof worktreeLeft === 'string' && WORKTREE_LEFT.test(worktreeLeft)) tags.worktree_left = worktreeLeft;
   return tags;
 }
 

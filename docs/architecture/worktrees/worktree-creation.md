@@ -5,6 +5,8 @@ description: The per-project git queue with USER and BACKGROUND priorities, remo
 tags: [worktrees, git-queue, sparse-checkout, init-script]
 sources:
   - resource: src/main/git/worktree-manager.ts
+  - resource: src/main/git/worktree-add.ts
+  - resource: src/main/git/worktree-porcelain.ts
   - resource: src/main/git/base-ref.ts
   - resource: src/main/git/worktree-creation-registry.ts
   - resource: src/main/git/run-init-script.ts
@@ -96,6 +98,18 @@ The git phase, steps 1 to 9, is one `create-worktree:<id8>` job on the per-proje
    (Git LFS), symlinks, and case-colliding paths are still written one at a time, git stays
    sequential below 100 files, and git before 2.32 ignores the key. When the user has set
    `checkout.workers` in their own git config, Kangentic passes nothing and their value applies.
+
+   git runs the repository's `post-checkout` hook last and exits with the hook's code, so a hook
+   that fails makes a finished `worktree add` look failed. The exit code cannot tell the two apart,
+   so `addWorktree` (`src/main/git/worktree-add.ts`) reads the disk after a non-zero exit. It keeps
+   the worktree when the path was free before the add, git lists it unlocked on the expected branch
+   (or the start commit, for a spare), and `git status` there is clean. The hook's output goes to
+   the local log. Any doubt leaves it a failure, so a hook that changes files still fails the
+   creation. A spare's claim (`git switch -c`) runs the same hook and is kept when HEAD is the new
+   branch at its start point. An SSH host's creation script makes the same check. So does a
+   `git checkout` in the project folder (`checkOutRef`), for a task with no worktree and for a
+   Command Terminal: it is kept when HEAD is where it was asked to go, and a task's checkout also
+   needs its tracked files unchanged.
 7. On Windows: enable `core.longpaths` (see below)
 8. Set up sparse-checkout (see below)
 9. `git config --worktree kangentic.baseBranch <baseBranch>`, after sparse-checkout because that

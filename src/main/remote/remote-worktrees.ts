@@ -120,6 +120,12 @@ clear_worktree() {
  * failed writing "locked", before it touches the folder, so the claim still stands. That one is told by the
  * path in git's message, which no translation changes. A refusal that leaves the folder is not tried again. A
  * branch already cut is kept, so the second try attaches to it, and the first failure's words are reported.
+ *
+ * git runs the repository's post-checkout hook last and exits with the hook's code, so an add that exits non-zero
+ * may have finished. "finished" says so only when the folder is the top of its own worktree, not locked, on the
+ * task's branch and with no change in it. The ".git" test comes first, or git would answer for the repository around
+ * the folder. The exit code and what git wrote then come back as "KG:add-exit:" and "KG:add-said:", for this
+ * computer's log only: the second holds the hook's own output.
  */
 const CREATE_SCRIPT = `
 ${FAIL_FUNCTION}
@@ -184,9 +190,24 @@ else
 fi
 worktree="$worktrees/$chosen"
 git worktree prune >/dev/null 2>&1
+finished() {
+  [ -e "$worktree/.git" ] || return 1
+  here=$(cd "$worktree" 2>/dev/null && pwd -P) || return 1
+  [ "$(cd "$worktree" && git rev-parse --show-toplevel 2>/dev/null)" = "$here" ] || return 1
+  lock_file=$(cd "$worktree" && git rev-parse --git-path locked 2>/dev/null) || return 1
+  (cd "$worktree" && [ ! -e "$lock_file" ]) || return 1
+  [ "$(cd "$worktree" && git symbolic-ref -q HEAD 2>/dev/null)" = "refs/heads/$branch" ] || return 1
+  changes=$(cd "$worktree" && git status --porcelain --untracked-files=all 2>/dev/null) || return 1
+  [ -z "$changes" ]
+}
 add_and_mark() {
-  if [ "$1" = 1 ]; then added=$(git worktree add "$worktree" "$branch" 2>&1); else added=$(git worktree add -b "$branch" "$worktree" "$start" 2>&1); fi || { printf '%s\\n' "$added"; return 1; }
-  mark_worktree "$worktree" "$id" && return 0
+  if [ "$1" = 1 ]; then added=$(git worktree add "$worktree" "$branch" 2>&1); else added=$(git worktree add -b "$branch" "$worktree" "$start" 2>&1); fi
+  add_exit=$?
+  if [ "$add_exit" != 0 ]; then finished || { printf '%s\\n' "$added"; return 1; }; fi
+  if mark_worktree "$worktree" "$id"; then
+    [ "$add_exit" = 0 ] || printf 'KG:add-exit:%s\\nKG:add-said:%s\\n' "$add_exit" "$(printf '%s' "$added" | tail -c 2000 | tr '\\n\\r' '  ')"
+    return 0
+  fi
   clear_worktree "$worktree"
   echo "Could not mark $worktree as this task's."
   return 1
@@ -200,8 +221,10 @@ if ! out=$(add_and_mark "$branch_exists"); then
   esac
   attach=0
   git rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1 && attach=1
-  add_and_mark "$attach" >/dev/null 2>&1 || { rmdir "$worktree" 2>/dev/null; fail "$out"; }
+  again=$(add_and_mark "$attach" 2>/dev/null) || { rmdir "$worktree" 2>/dev/null; fail "$out"; }
+  out=$again
 fi
+[ -z "$out" ] || printf '%s\\n' "$out"
 echo KG:created
 echo "KG:folder:$chosen"
 echo "KG:branch:$branch"
@@ -406,6 +429,11 @@ export class HostWorktrees implements RemoteWorktreeBackend {
     if (refused) throw notOursError(refused, folder, branchName);
     if (!created) throw new Error('The host did not say the worktree was made, so it was not recorded.');
     if (!isKnownFolder) throw new Error('The host did not say which folder the worktree is in, so it was not recorded.');
+
+    const addExit = lineValue(output.lines, 'add-exit');
+    if (addExit) {
+      this.deps.log?.(`[WORKTREE] git worktree add on the host exited ${addExit} after it finished ${createdFolder}, as a failing post-checkout hook makes it do. The worktree is whole, so it is used. Git wrote: ${lineValue(output.lines, 'add-said')}`);
+    }
 
     try {
       // The stand-in, so the folder exists here as it does for a worktree on this computer.

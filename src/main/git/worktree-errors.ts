@@ -5,7 +5,7 @@
  */
 
 import { UserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
-import { GIT_NO_SPACE, GIT_NOT_A_REPOSITORY, GIT_PERMISSION_DENIED, GIT_REF_LOCK } from './git-command-error';
+import { GIT_INVALID_PATH, GIT_NO_SPACE, GIT_NOT_A_REPOSITORY, GIT_PERMISSION_DENIED, GIT_REF_LOCK, GIT_SMUDGE_FILTER } from './git-command-error';
 
 /**
  * What a start or a git read tells the user when the project's own folder is
@@ -180,6 +180,8 @@ export type WorktreeFailureCause =
   | 'project_folder_missing'
   | 'stale_directory'
   | 'worktree_setup_script'
+  | 'worktree_smudge_filter'
+  | 'worktree_invalid_path'
   | 'worktree_branch_checked_out'
   | 'worktree_branch_exists'
   | 'worktree_path_registered'
@@ -199,16 +201,19 @@ export type WorktreeFailureCause =
  * passes on: no test can fill a disk. Order matters where one line holds
  * another's words. A ref lock's line also says `Unable to create '...lock': File
  * exists`, and a missing worktree's says `already registered`, so both come
- * before the bare `already exists`.
+ * before the bare `already exists`. A smudge filter prints to the same stderr as git
+ * and can say any of these, so git's own line for it is tried first.
  *
  * The phrases are git's English. A git that prints another language matches
  * none of them and sends `worktree_other`, so the report loses detail and
  * never misnames a cause. The tests pin `LC_ALL=C` for that reason.
  *
- * The four that any git command can hit are `git-command-error.ts`'s, which
+ * The six that any git command can hit are `git-command-error.ts`'s, which
  * names them for every other report.
  */
 const WORKTREE_REFUSALS: ReadonlyArray<readonly [WorktreeFailureCause, RegExp]> = [
+  ['worktree_smudge_filter', GIT_SMUDGE_FILTER],
+  ['worktree_invalid_path', GIT_INVALID_PATH],
   ['worktree_branch_checked_out', BRANCH_IN_ANOTHER_WORKTREE],
   ['worktree_ref_lock', GIT_REF_LOCK],
   ['worktree_path_registered', /is a missing but already registered worktree/],

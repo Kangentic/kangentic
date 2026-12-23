@@ -19,6 +19,7 @@ vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => false })
 import { notifySpawnBlocked } from '../../src/main/ipc/helpers/task-git';
 import { GitCommandError } from '../../src/main/git/git-command-error';
 import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
+import type { WorktreeLeft } from '../../src/main/git/git-command-error';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Task } from '../../src/shared/types';
 
@@ -82,21 +83,47 @@ describe('git fact tags on a worktree launch report', () => {
       name: 'GitCommandError',
       gitCause: 'Acme/Billing export',
       osReason: 'C:\\Users\\dev\\acme',
+      gitSubcommand: 'worktree add Acme',
+      exitCode: '128 Acme',
+      worktreeLeft: 'acme',
     });
 
     report(forged);
 
     expect(reportHandledError).toHaveBeenCalledTimes(1);
-    expect(lastTags()).not.toHaveProperty('git_cause');
-    expect(lastTags()).not.toHaveProperty('git_os_reason');
+    for (const tag of ['git_cause', 'git_os_reason', 'git_subcommand', 'git_exit_code', 'worktree_left']) {
+      expect(lastTags()).not.toHaveProperty(tag);
+    }
+  });
+
+  it('carries which git command failed, its exit code and what the add left, passed directly or one level down', () => {
+    const failure = (): GitCommandError => Object.assign(
+      new GitCommandError({ stdout: '', stderr: BAD_OBJECT, exitCode: 128, args: ['-c', 'core.longpaths=true', 'worktree', 'add', 'x'] }),
+      { worktreeLeft: 'partial' as WorktreeLeft },
+    );
+    const expected = { git_subcommand: 'worktree', git_exit_code: '128', worktree_left: 'partial' };
+
+    report(failure());
+    expect(lastTags()).toMatchObject(expected);
+    resetLaunchReports();
+    report(new Error('Worktree setup failed', { cause: failure() }));
+    expect(lastTags()).toMatchObject(expected);
+    // `exit_code` is the agent's own exit in a launch report.
+    expect(lastTags()).not.toHaveProperty('exit_code');
+  });
+
+  it('sends no worktree_left for a git command that was not an add', () => {
+    report(gitError(BAD_OBJECT));
+
+    expect(lastTags()).not.toHaveProperty('worktree_left');
   });
 });
 
 describe('git fact tags stay out of the fingerprint and the latch key', () => {
   it('gives two failures with different git facts the same fingerprint', () => {
-    report(gitError(FILENAME_TOO_LONG));
+    report(Object.assign(gitError(FILENAME_TOO_LONG), { worktreeLeft: 'none' as WorktreeLeft }));
     resetLaunchReports();
-    report(gitError(BAD_OBJECT));
+    report(Object.assign(new GitCommandError({ stdout: '', stderr: BAD_OBJECT, exitCode: 1, args: ['fetch'] }), { worktreeLeft: 'modified' as WorktreeLeft }));
 
     expect(reportHandledError).toHaveBeenCalledTimes(2);
     const [first, second] = reportHandledError.mock.calls;

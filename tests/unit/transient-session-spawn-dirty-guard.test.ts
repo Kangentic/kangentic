@@ -92,6 +92,7 @@ const gitRevparseMock = vi.fn(async () => 'main\n');
 const gitStatusMock = vi.fn(async (): Promise<{ files: MockStatusFile[] }> => ({ files: [] }));
 const gitCheckoutMock = vi.fn(async () => undefined);
 const gitMergeMock = vi.fn(async () => undefined);
+const gitRawMock = vi.fn(async (_commands: string[]) => '');
 vi.mock('../../src/main/git/git-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/git/git-client')>()),
   gitAt: vi.fn(() => ({
@@ -99,6 +100,7 @@ vi.mock('../../src/main/git/git-client', async (importOriginal) => ({
     status: gitStatusMock,
     checkout: gitCheckoutMock,
     merge: gitMergeMock,
+    raw: gitRawMock,
   })),
 }));
 
@@ -145,6 +147,7 @@ import {
 import { AgentCommandTooLongError, AgentCwdMissingError } from '../../src/main/pty/spawn/pty-spawn';
 import { AgentBatchShimUnresolvedError } from '../../src/main/pty/spawn/agent-start-refused';
 import { isExpectedFailure } from '../../src/main/analytics/handled-report';
+import { GitCommandError } from '../../src/main/git/git-command-error';
 import { IPC } from '../../src/shared/ipc-channels';
 import { COMMAND_TERMINAL_SLOT_TAKEN_ERROR_NAME } from '../../src/shared/command-terminal/command-terminal-name';
 import type { SpawnTransientSessionInput } from '../../src/shared/types';
@@ -328,6 +331,21 @@ describe('SESSION_SPAWN_TRANSIENT handler: cold-spawn checkout policy', () => {
     expect(gitCheckoutMock).toHaveBeenCalledWith('develop');
     expect(result.branch).toBe('develop');
     expect(result.checkoutError).toBeUndefined();
+  });
+
+  // Git finishes the checkout, then exits non-zero for a post-checkout hook that did. The toast said
+  // "Staying on develop: git could not switch this terminal to develop".
+  it('starts on the target, with no toast and the fast-forward run, when only a post-checkout hook failed', async () => {
+    registerWith();
+    gitRevparseMock.mockResolvedValue('feature/wip\n');
+    gitCheckoutMock.mockRejectedValueOnce(new GitCommandError({ stdout: '', stderr: "Switched to branch 'develop'\n", exitCode: 1 }));
+    gitRawMock.mockResolvedValueOnce('refs/heads/develop\n');
+
+    const result = await callSpawnHandler({ projectId: 'proj-1', slot: 'slot-1', branch: 'develop' });
+
+    expect(result.branch).toBe('develop');
+    expect(result.checkoutError).toBeUndefined();
+    expect(gitMergeMock).toHaveBeenCalledWith(['origin/develop', '--ff-only']);
   });
 
   it('never probes the tree when HEAD is already on the target', async () => {

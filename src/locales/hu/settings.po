@@ -1754,8 +1754,8 @@ msgstr "Sikertelen automatizálásnál annak indítója, beillesztett üzenetné
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
-msgstr "Sikertelen git-lépésnél rögzített kódok arról, melyik git-parancs hiúsult meg, mit utasított el a git, milyen okot adott meg a rendszer, és milyen típusú git-fájlt talált (soha nem a git saját szövege vagy elérési útja)"
+msgid "For a failed git step, fixed codes for which git command failed, its exit code, what git refused, the reason the system gave, the kind of git file found and whether a task folder was left (never git's own text or its path)"
+msgstr "Sikertelen git-lépésnél rögzített kódok arról, melyik git-parancs hiúsult meg, mi volt a kilépési kódja, mit utasított el a git, milyen okot adott meg a rendszer, milyen típusú git-fájlt talált, és maradt-e ott feladatmappa (soha nem a git saját szövege vagy elérési útja)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

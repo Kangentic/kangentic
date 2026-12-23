@@ -22,6 +22,8 @@ vi.mock('electron', () => ({ app: { getPath: () => '/mock', isPackaged: false } 
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError }));
 
 import { runGitCommand } from '../../src/main/git/git-client';
+import { WorktreeManager } from '../../src/main/git/worktree-manager';
+import { clearFetchCache } from '../../src/main/git/fetch-throttle';
 import {
   ProjectFolderMissingError,
   StaleWorktreeDirectoryError,
@@ -212,6 +214,87 @@ describe('a worktree refusal from real git', () => {
     // POSIX git says the parent is not a folder; Git for Windows may say it is not there.
     expect(['not_a_directory', 'no_such_file']).toContain(tags.git_os_reason);
     expectNothingGitSaid(sent);
+  });
+
+  // The report could not tell these two from each other or from a failing hook. Each goes through
+  // the real creation, which reads what git left before anything cleans up.
+  describe('from a whole creation', () => {
+    async function creationRefusal(repository: string, displayId: number, branch: string): Promise<Error> {
+      clearFetchCache();
+      const manager = new WorktreeManager(repository);
+      const attempt = manager.withLock(() => manager.createWorktree(
+        { id: 'aaaa1111-0000-4000-8000-000000000000', title: 'Acme billing', display_id: displayId, worktree_path: null, worktree_folder: null }, 'main', branch,
+      ));
+      const outcome = await attempt.then(() => null, (error: unknown) => error);
+      if (!(outcome instanceof Error)) throw new Error('the creation did not fail');
+      return outcome;
+    }
+
+    function repositoryNamed(name: string): string {
+      const repository = path.join(workspace, name);
+      fs.mkdirSync(repository);
+      run(repository, ['init', '-b', 'main']);
+      run(repository, ['config', 'user.email', 'dev@example.com']);
+      run(repository, ['config', 'user.name', 'Dev']);
+      run(repository, ['config', 'commit.gpgsign', 'false']);
+      fs.writeFileSync(path.join(repository, '.gitignore'), '.kangentic/\n');
+      run(repository, ['add', '-A']);
+      run(repository, ['commit', '-q', '-m', 'initial']);
+      return repository;
+    }
+
+    it('names a smudge filter that failed, whatever else the filter printed', async () => {
+      const repository = repositoryNamed('acme-filtered');
+      fs.writeFileSync(path.join(repository, '.gitattributes'), '*.acme filter=acmevault\n');
+      fs.writeFileSync(path.join(repository, 'billing.acme'), 'secret\n');
+      run(repository, ['add', '-A']);
+      run(repository, ['commit', '-q', '-m', 'filtered']);
+      run(repository, ['config', 'filter.acmevault.required', 'true']);
+      run(repository, ['config', 'filter.acmevault.clean', 'cat']);
+      // A filter's own words share git's stderr, and these are git's for three other causes.
+      run(repository, ['config', 'filter.acmevault.smudge', "echo 'fatal: not a git repository' >&2; echo 'error: open x: Permission denied' >&2; echo 'No space left on device' >&2; exit 1"]);
+
+      const { cause, tags, sent } = reported(await creationRefusal(repository, 20, 'acme-filtered-branch'));
+
+      expect(cause).toBe('worktree_smudge_filter');
+      expect(tags).toMatchObject({ git_cause: 'smudge_filter', git_subcommand: 'worktree', git_exit_code: '128', worktree_left: 'none' });
+      expectNothingGitSaid(sent);
+      expect(sent).not.toContain('billing');
+      expect(sent).not.toContain('vault');
+    });
+
+    it('names a file name this computer cannot store', async () => {
+      const repository = repositoryNamed('acme-unstorable');
+      run(repository, ['config', 'core.protectNTFS', 'true']);
+      // Written as objects, since git would not add it from a folder. `git~1` is NTFS's short name for `.git`.
+      const blob = run(repository, ['rev-parse', 'HEAD:.gitignore']).trim();
+      const tree = execFileSync('git', ['mktree'], { cwd: repository, windowsHide: true, input: `100644 blob ${blob}\tgit~1\n` }).toString().trim();
+      const commit = run(repository, ['commit-tree', tree, '-p', 'main', '-m', 'unstorable']).trim();
+      run(repository, ['update-ref', 'refs/heads/acme-unstorable-branch', commit]);
+
+      const { cause, tags, sent } = reported(await creationRefusal(repository, 21, 'acme-unstorable-branch'));
+
+      expect(cause).toBe('worktree_invalid_path');
+      expect(tags).toMatchObject({ git_cause: 'invalid_path', git_subcommand: 'worktree', git_exit_code: '128', worktree_left: 'none' });
+      expectNothingGitSaid(sent);
+      expect(sent).not.toContain('git~1');
+    });
+
+    it('says a checkout was finished and changed when a hook that failed changed it, and nothing the hook printed', async () => {
+      const repository = repositoryNamed('acme-hooked');
+      const hooksFolder = path.join(workspace, 'hooks');
+      fs.mkdirSync(hooksFolder);
+      fs.writeFileSync(path.join(hooksFolder, 'post-checkout'), '#!/bin/sh\necho "acme hook text" >&2\necho x > new-file.txt\nexit 7\n', { mode: 0o755 });
+      run(repository, ['config', 'core.hooksPath', hooksFolder.replace(/\\/g, '/')]);
+
+      const { cause, tags, sent } = reported(await creationRefusal(repository, 22, 'acme-hooked-branch'));
+
+      expect(cause).toBe('worktree_other');
+      expect(tags).toMatchObject({ git_cause: 'other', git_exit_code: '7', worktree_left: 'modified' });
+      expectNothingGitSaid(sent);
+      expect(sent).not.toContain('hook text');
+      expect(sent).not.toContain('new-file');
+    });
   });
 
   // chmod denies only on POSIX, and never to root.

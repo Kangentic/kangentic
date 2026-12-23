@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import { gitAt, type GitClient } from './git-client';
+import { parseWorktreePorcelain } from './worktree-porcelain';
 import { ProjectRepository } from '../db/repositories/project-repository';
 import { mapWithConcurrency } from '../shared/map-with-concurrency';
 import { isSamePath } from '../shared/paths';
@@ -165,38 +166,16 @@ async function parseWorktreeList(projectPath: string, paths: AgentPaths): Promis
     if (paths.location === 'host') throw new Error(`The host could not list this project's worktrees: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     return [];
   }
-  // Porcelain output is paragraphs separated by blank lines, each starting
-  // with `worktree <path>` and followed by `HEAD <sha>`, `branch <ref>`,
-  // and optional `bare` / `detached` markers.
-  const blocks = raw.split(/\r?\n\r?\n/).map((block) => block.trim()).filter(Boolean);
-  const parsed: ParsedWorktree[] = [];
-  for (const block of blocks) {
-    let worktreePath: string | null = null;
-    let head: string | null = null;
-    let branch: string | null = null;
-    for (const line of block.split(/\r?\n/)) {
-      if (line.startsWith('worktree ')) {
-        worktreePath = line.slice('worktree '.length);
-      } else if (line.startsWith('HEAD ')) {
-        head = line.slice('HEAD '.length);
-      } else if (line.startsWith('branch ')) {
-        // `refs/heads/<name>` -> `<name>`
-        branch = line.slice('branch '.length).replace(/^refs\/heads\//, '');
-      }
-    }
-    if (worktreePath) {
-      parsed.push({
-        path: worktreePath,
-        head,
-        branch,
-        // Compared as resolved paths: the porcelain listing prints forward
-        // slashes while the project row was written by Node, so on Windows a
-        // plain string compare never matched and every main checkout read as
-        // a worktree.
-        isMainCheckout: isSamePath(worktreePath, projectPath),
-      });
-    }
-  }
+  const parsed: ParsedWorktree[] = parseWorktreePorcelain(raw).map(({ path, head, branch }) => ({
+    path,
+    head,
+    branch,
+    // Compared as resolved paths: the porcelain listing prints forward
+    // slashes while the project row was written by Node, so on Windows a
+    // plain string compare never matched and every main checkout read as
+    // a worktree.
+    isMainCheckout: isSamePath(path, projectPath),
+  }));
   // A host's path never matches the row's stand-in, and on Windows `isSamePath` resolves it onto a drive.
   if (paths.location === 'host') {
     return parsed.map((entry, index) => ({ ...entry, isMainCheckout: isHostMainCheckout(entry.path, index, parsed, paths) }));
