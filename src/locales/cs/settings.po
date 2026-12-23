@@ -1739,6 +1739,11 @@ msgstr "Velikost písma"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a crash while the app was closing, whether you, an update or the system closed it"
+msgstr "U pádu při zavírání aplikace, zda ji zavřel uživatel, aktualizace nebo systém"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
 msgstr "U složky odstraněného projektu, kterou nešlo odebrat, rozmezí doby, po kterou se o to aplikace pokoušela, zda v ní zůstal spuštěný proces a zda to, co ji drželo, patřilo aplikaci (nikdy který program)"
 
@@ -1786,6 +1791,11 @@ msgstr "U agenta, jehož spuštění na hostiteli SSH selhalo, zda přerušené 
 #, fuzzy
 msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
 msgstr "U agenta, jehož spuštění selhalo, pevné kódy příkazu, který shell nedokázal spustit při vlastním startu, a toho, co shell zobrazil naposledy (nikdy samotný text)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, fixed codes for its last status and screen, how its previous run ended, and what became of the retry (never the text)"
+msgstr "U agenta, jehož spuštění selhalo, pevné kódy pro jeho poslední stav a obrazovku, pro to, jak skončil jeho předchozí běh, a jak dopadl opakovaný pokus (nikdy samotný text)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

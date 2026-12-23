@@ -88,8 +88,8 @@ export type AccountProblemFacts = Record<string, string | number | boolean | nul
 
 /**
  * Fixed words a caller wants searchable on the event, beside the three every report carries: how a
- * CLI run failed, its exit code, the shape of an answer it could not read, the CLI's version. Facts go in a context, which Sentry cannot
- * filter by.
+ * CLI run failed, its exit code, the shape of an answer it could not read, the CLI's version. Facts
+ * go in a context, which Sentry cannot filter by.
  */
 export type AccountProblemTags = Record<string, string>;
 

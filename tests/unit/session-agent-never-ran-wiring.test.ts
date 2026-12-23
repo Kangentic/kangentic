@@ -50,6 +50,7 @@ vi.mock('../../src/main/ipc/handlers/task-move', () => ({ handleTaskMove: vi.fn(
 import { SessionRepository } from '../../src/main/db/repositories/session-repository';
 import { registerSessionHandlers } from '../../src/main/ipc/handlers/sessions';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
+import type { CliPlace } from '../../src/main/agent/shared/cli-target';
 import { withTaskLock } from '../../src/main/ipc/task-lifecycle-lock';
 import { retireRecord } from '../../src/main/transition-engine/session-lifecycle';
 import { assessResumeConversationWithEvidence, resolveResumeLineage } from '../../src/main/transition-engine/resume-conversation-guard';
@@ -101,12 +102,23 @@ beforeEach(() => {
  * so the record is marked only when the agent's transcript is nowhere on disk.
  */
 describe('launch-ended-agent-unseen', () => {
-  const locate = vi.fn<(agentSessionId: string, cwd: string) => Promise<string | null>>();
-  const locateForResume = vi.fn<(agentSessionId: string, cwd: string) => Promise<string | null>>();
+  const locate = vi.fn<(agentSessionId: string, cwd: string, place: CliPlace | null, transcriptPath?: string | null) => Promise<string | null>>();
+  const locateForResume = vi.fn<(agentSessionId: string, cwd: string, place: CliPlace | null) => Promise<string | null>>();
+  const runningHomeMayHold = vi.fn<(agentSessionId: string, place: CliPlace | null) => Promise<boolean>>();
+
+  /** The adapter of the other cases has no `runningHomeMayHoldConversation`: this one does. */
+  function useAdapterWithRunningHome(): void {
+    vi.spyOn(agentRegistry, 'getBySessionType').mockReturnValue({
+      locateSessionHistoryFile: locate,
+      locateResumeHistoryFile: locateForResume,
+      runningHomeMayHoldConversation: runningHomeMayHold,
+    } as never);
+  }
 
   beforeEach(() => {
     locate.mockReset();
     locateForResume.mockReset().mockResolvedValue(null);
+    runningHomeMayHold.mockReset().mockResolvedValue(false);
     vi.spyOn(agentRegistry, 'getBySessionType').mockReturnValue({ locateSessionHistoryFile: locate, locateResumeHistoryFile: locateForResume } as never);
   });
 
@@ -144,6 +156,60 @@ describe('launch-ended-agent-unseen', () => {
     registerAndFire('session-fresh', 'launch-ended-agent-unseen');
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
+
+  it('leaves the record alone when the running CLI\'s own home may hold the conversation', async () => {
+    new SessionRepository(hoisted.database!).insert({ ...BASE_ROW, id: 'session-fresh' });
+    useAdapterWithRunningHome();
+    locate.mockResolvedValue(null);
+    runningHomeMayHold.mockResolvedValue(true);
+    await fireAndSettle();
+    expect(runningHomeMayHold).toHaveBeenCalledTimes(1);
+    expect(readNeverRanAt('session-fresh')).toBeNull();
+  });
+
+  it('marks the record when the running CLI\'s own home cannot hold it either', async () => {
+    new SessionRepository(hoisted.database!).insert({ ...BASE_ROW, id: 'session-fresh' });
+    useAdapterWithRunningHome();
+    locate.mockResolvedValue(null);
+    await fireAndSettle();
+    expect(runningHomeMayHold).toHaveBeenCalledTimes(1);
+    expect(readNeverRanAt('session-fresh')).not.toBeNull();
+  });
+
+  it('leaves the record alone when the running home cannot be read, and reports it', async () => {
+    new SessionRepository(hoisted.database!).insert({ ...BASE_ROW, id: 'session-fresh' });
+    useAdapterWithRunningHome();
+    locate.mockResolvedValue(null);
+    const failure = new Error('home unreadable');
+    runningHomeMayHold.mockRejectedValue(failure);
+    await fireAndSettle();
+    expect(runningHomeMayHold).toHaveBeenCalledTimes(1);
+    expect(readNeverRanAt('session-fresh')).toBeNull();
+    expect(hoisted.report).toHaveBeenCalledWith(failure, { tags: { stage: 'agent_never_ran_mark' } });
+  });
+
+  it('hands each lookup the record\'s recorded place, and the first one its transcript path', async () => {
+    const transcriptPath = '/home/dev/.claude/projects/mock/recorded.jsonl';
+    const homeUnc = '\\\\wsl.localhost\\Ubuntu\\home\\dev';
+    const uncRoot = '\\\\wsl.localhost\\Ubuntu';
+    const linuxCliPath = '/home/dev/.local/bin/claude';
+    const cliTarget = JSON.stringify({ kind: 'wsl', distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc, uncRoot, linuxCliPath });
+    new SessionRepository(hoisted.database!).insert({ ...BASE_ROW, id: 'session-fresh', cli_target: cliTarget, transcript_path: transcriptPath });
+    useAdapterWithRunningHome();
+    locate.mockResolvedValue(null);
+
+    await fireAndSettle();
+
+    const recordedPlace = expect.objectContaining({
+      kind: 'wsl',
+      distro: 'Ubuntu',
+      facts: expect.objectContaining({ homeUnc, uncRoot }),
+      linuxCliPath,
+    });
+    expect(locate.mock.calls).toEqual([[BASE_ROW.agent_session_id, BASE_ROW.cwd, recordedPlace, transcriptPath]]);
+    expect(locateForResume.mock.calls).toEqual([[BASE_ROW.agent_session_id, BASE_ROW.cwd, recordedPlace]]);
+    expect(runningHomeMayHold.mock.calls).toEqual([[BASE_ROW.agent_session_id, recordedPlace]]);
+  });
 
   it('leaves a record whose transcript is on disk alone: its hooks were silent, not its agent', async () => {
     new SessionRepository(hoisted.database!).insert({ ...BASE_ROW, id: 'session-fresh' });

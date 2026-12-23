@@ -82,6 +82,19 @@ export async function proveClaudeConversationGone(params: {
 }
 
 /**
+ * Whether the home Claude runs in holds the conversation, or could not be searched for it. An
+ * inherited `CLAUDE_CONFIG_DIR` moves that home away from the `~/.claude` the readers look in, so
+ * their miss alone does not say a launch left nothing. A home with no projects folder holds none,
+ * as before a first launch. A `CLAUDE_CONFIG_DIR` set only in the shell's own startup, or inside a
+ * WSL distro, is not known here.
+ */
+export async function claudeRunningHomeMayHold(agentSessionId: string, place: CliPlace | null): Promise<boolean> {
+  if (place) return false;
+  const answer = await searchProjectsRoot(path.join(claudeHomeDir(), 'projects'), `${agentSessionId}.jsonl`);
+  return answer === 'may_hold' || answer === 'unreadable';
+}
+
+/**
  * What a projects folder says of one conversation: `empty` when every folder in
  * it was proven not to hold the file, `may_hold` when one does or could not be
  * checked, `root_missing` when there is no such folder (ENOENT and nothing else),

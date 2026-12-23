@@ -1739,6 +1739,11 @@ msgstr "글꼴 크기"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a crash while the app was closing, whether you, an update or the system closed it"
+msgstr "앱이 종료되는 동안 발생한 충돌의 경우 앱을 종료한 것이 사용자, 업데이트, 시스템 중 무엇인지"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
 msgstr "삭제한 프로젝트의 폴더를 제거하지 못한 경우 앱이 시도한 시간의 범위, 그 폴더에 실행 중인 프로세스가 남아 있었는지 여부와 폴더를 점유한 것이 앱 자체의 것인지 여부(어떤 프로그램인지는 포함하지 않음)"
 
@@ -1786,6 +1791,11 @@ msgstr "SSH 호스트에서 시작에 실패한 에이전트의 경우 연결이
 #, fuzzy
 msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
 msgstr "시작에 실패한 에이전트의 경우 셸이 자체 시작 과정에서 실행하지 못한 명령과 셸이 마지막으로 표시한 내용의 형태를 나타내는 고정 코드(텍스트는 포함하지 않음)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, fixed codes for its last status and screen, how its previous run ended, and what became of the retry (never the text)"
+msgstr "시작에 실패한 에이전트의 경우 마지막 상태와 화면, 이전 실행이 끝난 방식, 재시도 결과를 나타내는 고정 코드(텍스트는 포함하지 않음)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

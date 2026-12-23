@@ -4,15 +4,16 @@ import type { UserSetupMatch } from '../../../../shared/error-reporting/user-con
 import type { AgentStartupScreen } from '../../../../shared/types';
 
 /**
- * The screens agy 1.6.3 draws before its first turn and then waits on, recorded on
- * 2026-12-23 (`tests/fixtures/antigravity-1.6.3-*.txt`). Each comes before
- * SessionStart, and a prompt given on the command line waits behind it.
+ * The screens agy 1.6.3 draws before its first turn and then waits on. The first
+ * and the last were recorded on 2026-12-23 (`tests/fixtures/antigravity-1.6.3-*.txt`):
+ * each comes before SessionStart, and a prompt given on the command line waits behind it.
  *
  * - Sign-in shows for an agy with no login. Its welcome line, "You are currently
  *   not signed in.", is not matched: a signed-in agy draws it too, for the moment
  *   its saved login takes to load.
  * - The second sign-in entry is the one an agy told to use Google's Application
- *   Default Credentials shows when it finds none.
+ *   Default Credentials shows when it finds none. Its words were read out of the
+ *   1.6.3 binary. The screen itself was never recorded.
  * - Folder trust shows for a folder missing from `trustedWorkspaces`, which
  *   `trust-manager.ts` writes ahead of every launch.
  */

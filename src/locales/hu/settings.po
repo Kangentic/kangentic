@@ -1739,6 +1739,11 @@ msgstr "Betűméret"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a crash while the app was closing, whether you, an update or the system closed it"
+msgstr "Az alkalmazás bezárása közbeni összeomlásnál az, hogy a felhasználó, egy frissítés vagy a rendszer zárta-e be"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
 msgstr "Egy törölt projekt nem eltávolítható mappájánál az, hogy az alkalmazás nagyjából mennyi ideig próbálkozott (tartományként), maradt-e ott futó folyamat, és hogy a mappát az alkalmazás saját folyamata tartotta-e fogva (soha nem az, hogy melyik program)"
 
@@ -1786,6 +1791,11 @@ msgstr "SSH-gazdagépen nem induló ágensnél az, hogy egy megszakadt kapcsolat
 #, fuzzy
 msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
 msgstr "Nem induló ügynöknél rögzített kódok arról a parancsról, amelyet a parancsértelmező a saját indulásakor nem tudott futtatni, és arról, amit a parancsértelmező utoljára megjelenített (soha nem a szöveg)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, fixed codes for its last status and screen, how its previous run ended, and what became of the retry (never the text)"
+msgstr "Nem induló ügynöknél rögzített kódok az utolsó állapotáról és képernyőjéről, arról, hogyan ért véget az előző futása, és mi lett az újrapróbálkozás eredménye (soha nem a szöveg)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

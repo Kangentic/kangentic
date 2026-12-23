@@ -1656,6 +1656,13 @@ describe('AntigravityAdapter.ensureTrust warms capability discovery', () => {
   });
 });
 
+describe('the real agy 1.6.3 help text', () => {
+  it('lists the login command, beside the settings and modes 1.5.19 had', () => {
+    const helpText = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'antigravity-help-1.6.3.txt'), 'utf-8');
+    expect(parseHelpFeatures(helpText)).toEqual({ sessionSettings: true, modes: ['accept-edits', 'auto', 'plan'], loginCommand: true });
+  });
+});
+
 describe('the real agy 1.5.19 help text', () => {
   const realHelp = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'antigravity-help-1.5.19.txt'), 'utf-8');
 

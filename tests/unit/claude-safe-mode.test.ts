@@ -112,6 +112,7 @@ describe('a Claude Code that takes --safe-mode, or one whose version nobody know
     // An earlier launch's answer can name a CLI an update has replaced since.
     { label: 'an old version only remembered', detect: () => detectClaude('2.1.138', true) },
     { label: 'an old CLI updated in place', detect: async () => { await detectClaude('2.1.138'); await detectClaude('2.1.169'); } },
+    { label: 'an old CLI replaced by one whose version nobody could read', detect: async () => { await detectClaude('2.1.138'); await detectClaude(null); } },
   ])('passes the flag from every caller: $label', async ({ detect }) => {
     await detect();
 

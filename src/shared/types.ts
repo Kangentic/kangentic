@@ -2482,9 +2482,10 @@ export interface SessionRecord {
   /**
    * When the fresh launch that minted this record's `agent_session_id` ended
    * with its CLI never run (UTC ISO): no typed line ran and no sign the agent
-   * started, or it was still queued, or its terminal never started. No
-   * conversation exists under that id, so a resume of it starts fresh with the
-   * lineage's prompt. Set only on the record that minted the id
+   * started, or it was still queued, or its terminal never started. Also set
+   * when the typed line ran, the agent never showed and no transcript of it was
+   * found. A resume of the id starts fresh with the lineage's prompt. Set only
+   * on the record that minted the id
    * (`SessionRepository.markAgentNeverRan`), never on a resume. Unlike
    * `launch_failed_at` it is no failure: a person moving a task on before its
    * agent booted sets it too, so it blocks no idle-pause lift.

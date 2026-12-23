@@ -492,7 +492,8 @@ export class SessionRepository {
 
   /**
    * Mark a record whose fresh launch ended, or waits queued, with its CLI never
-   * run (`SessionRecord.agent_never_ran_at`).
+   * run, or ended with its agent never seen and no transcript of it found
+   * (`SessionRecord.agent_never_ran_at`).
    *
    * The caller must first know that this launch minted the record's agent
    * session id (`SpawnSessionInput.mintedAgentSessionId`). This method checks

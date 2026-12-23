@@ -52,6 +52,7 @@ type RecordedEntry = { at: string; origin: string; from_swimlane_id: string | nu
 let storedTask: Task;
 let pausedRecord: { status: string; suspended_at: string | null } | undefined;
 let entry: RecordedEntry;
+let taskRowMissing = false;
 
 const engine = {
   resumeSuspendedSession: vi.fn(async (): Promise<void> => {
@@ -65,7 +66,7 @@ const mockSpawnAgent = vi.fn(async (): Promise<void> => {
 const mockCurrentVisit = vi.fn<(taskId: string, swimlaneId: string) => RecordedEntry>(() => entry);
 
 const repos = {
-  tasks: { getById: vi.fn(() => storedTask), update: vi.fn() },
+  tasks: { getById: vi.fn((): Task | undefined => (taskRowMissing ? undefined : storedTask)), update: vi.fn() },
   swimlanes: {
     getById: vi.fn((laneId: string) => LANES.get(laneId)),
     list: vi.fn(() => [...LANES.values()]),
@@ -110,6 +111,7 @@ vi.mock('../../src/main/ipc/helpers/task-profile', () => ({
 
 import { resumeTaskSession } from '../../src/main/ipc/handlers/session-resume';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
+import { abortInFlightResume } from '../../src/main/ipc/handlers/session-resume-controllers';
 
 function fakeContext(): IpcContext {
   return {
@@ -134,6 +136,7 @@ describe('resumeTaskSession after the task entered its column paused', () => {
     mockCurrentVisit.mockClear();
     pausedRecord = { status: 'suspended', suspended_at: PAUSED_AT };
     entry = { at: ENTERED_AFTER_PAUSE, origin: 'mobile', from_swimlane_id: EXECUTING.id };
+    taskRowMissing = false;
     inColumn(CODE_REVIEW);
   });
 
@@ -161,6 +164,46 @@ describe('resumeTaskSession after the task entered its column paused', () => {
     expect(session).toBeNull();
     expect(onFailed).not.toHaveBeenCalled();
     expect(engine.resumeSuspendedSession).not.toHaveBeenCalled();
+  });
+
+  describe('saying that the column\'s start started nothing', () => {
+    async function resumeWithSpawn(spawn: () => Promise<void>) {
+      mockSpawnAgent.mockImplementationOnce(spawn);
+      const onNothingStarted = vi.fn();
+      const session = await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID, onNothingStarted });
+      expect(mockSpawnAgent).toHaveBeenCalledTimes(1);
+      return { session, onNothingStarted };
+    }
+
+    it('says start_failed when spawnAgent left the task with no session', async () => {
+      const { session, onNothingStarted } = await resumeWithSpawn(async () => {});
+
+      expect(session).toBeNull();
+      expect(onNothingStarted.mock.calls).toEqual([['start_failed']]);
+    });
+
+    it('says nothing when a newer action aborted the start', async () => {
+      const { session, onNothingStarted } = await resumeWithSpawn(async () => { abortInFlightResume(TASK_ID); });
+
+      expect(session).toBeNull();
+      expect(onNothingStarted).not.toHaveBeenCalled();
+    });
+
+    it('says nothing when the task was deleted meanwhile', async () => {
+      const { session, onNothingStarted } = await resumeWithSpawn(async () => { taskRowMissing = true; });
+
+      expect(session).toBeNull();
+      expect(onNothingStarted).not.toHaveBeenCalled();
+    });
+
+    it('says nothing when the start gave the task a session', async () => {
+      const { session, onNothingStarted } = await resumeWithSpawn(async () => {
+        storedTask = { ...storedTask, session_id: 'sess-resumed' };
+      });
+
+      expect(session?.id).toBe('sess-resumed');
+      expect(onNothingStarted).not.toHaveBeenCalled();
+    });
   });
 
   it('continues the paused conversation when the task has not changed column since the pause', async () => {

@@ -24,7 +24,8 @@ import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { proveClaudeConversationGone } from '../../src/main/agent/adapters/claude/conversation-gone';
+import { claudeRunningHomeMayHold, proveClaudeConversationGone } from '../../src/main/agent/adapters/claude/conversation-gone';
+import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 import type { CliPlace } from '../../src/main/agent/shared/cli-target';
 import { locateClaudeTranscriptFile } from '../../src/main/agent/adapters/claude/transcript-parser';
 import {
@@ -480,5 +481,67 @@ describe('proveClaudeConversationGone - the home the resume runs in', () => {
     };
     // The running home is there and empty, and that alone decides nothing in a distro.
     await expect(answer([accountPath], place)).resolves.toEqual({ gone: false, refusedBy: 'no_root' });
+  });
+});
+
+/** What a launch whose agent was never seen asks before it is marked as having made no conversation. */
+describe('claudeRunningHomeMayHold', () => {
+  let projects: string;
+
+  beforeEach(() => {
+    const inheritedHome = path.join(workDir, 'inherited-home');
+    vi.stubEnv('CLAUDE_CONFIG_DIR', inheritedHome);
+    projects = path.join(inheritedHome, 'projects');
+  });
+
+  const mayHold = (place: CliPlace | null = null) => claudeRunningHomeMayHold(AGENT_SESSION_ID, place);
+  const distro: CliPlace = {
+    kind: 'wsl',
+    distro: 'Ubuntu',
+    facts: { distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: '/mnt/none', uncRoot: '/mnt/none', interactivePath: '', env: {}, networkingMode: 'unknown' },
+  };
+
+  it('is true when a project folder of the inherited home holds the conversation', async () => {
+    writeTranscript(path.join(projects, '-any-project', TRANSCRIPT_FILE_NAME));
+    await expect(mayHold()).resolves.toBe(true);
+    await expect(new ClaudeAdapter().runningHomeMayHoldConversation(AGENT_SESSION_ID)).resolves.toBe(true);
+  });
+
+  it('is false when the projects folder holds other conversations only', async () => {
+    writeTranscript(path.join(projects, '-any-project', `${OTHER_SESSION_ID}.jsonl`));
+    await expect(mayHold()).resolves.toBe(false);
+  });
+
+  it('is false when the home has no projects folder, as before a first launch', async () => {
+    expect(fs.existsSync(projects)).toBe(false);
+    await expect(mayHold()).resolves.toBe(false);
+  });
+
+  it('is true when the projects folder cannot be listed', async () => {
+    // A file where the folder should be: there, and not one that can be searched.
+    fs.mkdirSync(path.dirname(projects), { recursive: true });
+    fs.writeFileSync(projects, 'not a folder', 'utf8');
+    await expect(mayHold()).resolves.toBe(true);
+  });
+
+  it('is true when a project folder cannot be read', async () => {
+    fs.mkdirSync(path.join(projects, '-locked-project'), { recursive: true });
+    const inside = path.join(projects, '-locked-project', TRANSCRIPT_FILE_NAME);
+    const realStat = fs.promises.stat.bind(fs.promises) as (...args: unknown[]) => Promise<unknown>;
+    vi.spyOn(fs.promises, 'stat').mockImplementation((async (...args: unknown[]) => {
+      if (path.resolve(String(args[0])) === inside) throw Object.assign(new Error('EACCES: stubbed by the test'), { code: 'EACCES' });
+      return realStat(...args);
+    }) as unknown as typeof fs.promises.stat);
+    await expect(mayHold()).resolves.toBe(true);
+  });
+
+  it('is false for a WSL place, without touching the disk', async () => {
+    writeTranscript(path.join(projects, '-any-project', TRANSCRIPT_FILE_NAME));
+    const stat = vi.spyOn(fs.promises, 'stat');
+    const readdir = vi.spyOn(fs.promises, 'readdir');
+    await expect(mayHold(distro)).resolves.toBe(false);
+    await expect(new ClaudeAdapter().runningHomeMayHoldConversation(AGENT_SESSION_ID, distro)).resolves.toBe(false);
+    expect(stat).not.toHaveBeenCalled();
+    expect(readdir).not.toHaveBeenCalled();
   });
 });

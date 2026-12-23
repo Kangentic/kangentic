@@ -121,19 +121,27 @@ const LAUNCH_ERROR_NAMES: Readonly<Record<Exclude<LaunchStage, 'pty_spawn'>, str
  * `ipc/handlers/sessions.ts`), one word per way it can go.
  *
  * - `made`: the retry has a session. `AgentLaunchRecoveredError` or a report with `attempt=2` follows.
- * - `start_failed`: the retry was tried and its worktree, checkout or agent start failed.
+ * - `start_failed`: the retry was tried and failed: its worktree, checkout or agent start, or a step before them.
  * - `refused`: the retry was tried where no agent may start, such as a task moved to To Do.
  * - `overtaken`: the retry was tried and a newer action on the task took over.
  * - `pause_declined`: the failed launch was not parked, because the task had moved on.
  * - `pause_failed`: parking it, or a step before the retry was decided, threw.
  * - `resume_miss`: a resume whose CLI found no conversation, left unmarked, would get the same answer.
  * - `not_allowed`: `SessionManager.mayRetryLaunch` said no. `attempt` and `output_class` say why.
- * - `other_start`: another start owned the task by then.
+ * - `other_start`: another start owned the task by then, or the retry found its session running.
  * - `stopped`: a person's own action on the task ended the retry before it was made.
  */
 export type LaunchRetryOutcome =
   | 'made' | 'start_failed' | 'refused' | 'overtaken'
   | 'pause_declined' | 'pause_failed' | 'resume_miss' | 'not_allowed' | 'other_start' | 'stopped';
+
+/**
+ * Every value of the `retry` tag. Two are no outcome of a decided retry:
+ *
+ * - `recovered`: the retry's agent started (`AgentLaunchRecoveredError`).
+ * - `not_considered`: the CLI ran and named its own failure, so no retry was weighed.
+ */
+export type LaunchRetryTag = LaunchRetryOutcome | 'recovered' | 'not_considered';
 
 /** How a session ended, for a launch a person gave up on. */
 export type LaunchEndedBy = 'pause' | 'kill' | 'quit';
@@ -1303,7 +1311,7 @@ export function reportLaunchRecovered(session: ManagedSession): void {
     stage: 'never_started',
     cause: 'recovered',
     // Sent at once, as before: the retry's own spawn check usually still stands.
-    tags: { ...launchTagsOf(session), ...networkTagOf(session), ...networkAtJudgeKnownTag(), typed_line_s: typedLineTag(session), retry: 'recovered' },
+    tags: { ...launchTagsOf(session), ...networkTagOf(session), ...networkAtJudgeKnownTag(), typed_line_s: typedLineTag(session), retry: 'recovered' satisfies LaunchRetryTag },
     sessionLabel: session.id.slice(0, 8),
     error,
     messageIsFixed: true,
@@ -1329,7 +1337,7 @@ export function launchRetryReporterOf(session: ManagedSession): (outcome: Launch
       reportLaunchFailure({
         stage: 'retry_outcome',
         cause: outcome,
-        tags: { ...tags, output_class: outputClass, retry: outcome },
+        tags: { ...tags, output_class: outputClass, retry: outcome satisfies LaunchRetryTag },
         sessionLabel: session.id.slice(0, 8),
         // report-warning: the failed launch already sent its own error, and this only says what followed.
         level: 'warning',
@@ -2166,9 +2174,10 @@ function recordsProveNoTurn(session: ManagedSession): boolean {
  * (`absent`), the scan of its files found none (`empty`), no prompt was seen, and its own status
  * records prove no turn ran (`recordsProveNoTurn`). It stands whoever typed into the session and
  * however long it ran (Sentry DESKTOP-36 on 0.74.0: a Codex 0.179.0 typed into, up for minutes, that
- * exited 0 by itself). Any other answer leaves the missed id reported. A session started with no opening prompt is left to `explainedByUnusedSession`: someone
- * opened it, asked nothing and left, which is no failed launch. The caller checks that the agent
- * ended by itself. Read off the tags the report carries, so the route and the report agree.
+ * exited 0 by itself). Any other answer leaves the missed id reported. A session started with no
+ * opening prompt is left to `explainedByUnusedSession`: someone opened it, asked nothing and left,
+ * which is no failed launch. The caller checks that the agent ended by itself. Read off the tags the
+ * report carries, so the route and the report agree.
  */
 function neverHadConversation(session: ManagedSession, captureTags: Record<string, string>): boolean {
   return recordsProveNoTurn(session)
@@ -2540,9 +2549,9 @@ export function reportSessionIdCaptureOutcome(
       // 0.66.0 sent neither). Settled at the top, since a removed row has no ring.
       void settledPrint.then((print) => {
         if (isShuttingDown()) return;
-        // An agent the read saw exit on its own, with no prompt, nothing typed and no store,
-        // had no conversation whatever settled it, so it is a death at start, not a missed id
-        // (DESKTOP-36 on 0.69.0).
+        // An agent the read saw exit on its own had no conversation when no prompt was seen, its
+        // store holds none, and either nothing was typed or its own records prove no turn ran. That
+        // is a death at start, not a missed id, whatever settled it (DESKTOP-36 on 0.69.0).
         if (exitedAtPrintWithNoConversation(session, outcome, print, idStore, captureTags)) {
           reportExitedWithNoConversation(session, { ...captureTags, output_read: print.outputRead }, Promise.resolve(print));
           return;

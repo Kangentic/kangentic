@@ -1503,6 +1503,11 @@ msgstr "字号"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a crash while the app was closing, whether you, an update or the system closed it"
+msgstr "应用关闭过程中发生崩溃时，关闭应用的是您、更新还是系统"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
 msgstr "已删除项目的文件夹无法移除时，应用尝试的时长范围、其中是否仍有进程在运行，以及占用它的是否为应用自身（绝不包含具体程序）"
 
@@ -1549,6 +1554,11 @@ msgstr "智能体在 SSH 主机上启动失败时，连接中断是否导致主�
 #, fuzzy
 msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
 msgstr "智能体启动失败时，表示 shell 自身启动时无法运行的命令以及 shell 最后显示内容形式的固定代码（绝不包含文本）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, fixed codes for its last status and screen, how its previous run ended, and what became of the retry (never the text)"
+msgstr "智能体启动失败时，表示其最后状态和屏幕、上次运行如何结束以及重试结果的固定代码（绝不包含文本）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -28,8 +28,9 @@ import { ProgramStatusParser, programStatusRecords } from '../../shared/program-
  * Measured on 0.180.0 the same way: a Codex left from its composer with no turn
  * writes `idle` and then `clear` as it exits, and never `working`, while a
  * prompt on the command line writes `working` every time, keys typed before
- * Codex finished loading included. A Codex 0.179.0 quit at its first paint, before it had loaded,
- * writes no record at all, prints no id, runs no hook and saves no rollout.
+ * Codex finished loading included. A Codex 0.179.0 quit at its first paint,
+ * before it had loaded, writes no record at all, prints no id, runs no hook and
+ * saves no rollout.
  *
  * What it adds beside Codex's hooks: the wait ends at the answer. The hooks
  * report an approval's end only when its command finishes, and a dismissed

@@ -93,6 +93,8 @@ describe('what the status records said over the session', () => {
   it('keeps that a turn ran once one did', () => {
     expect(factsAfter(approvalRing)).toEqual({ working: 'yes', lastScreen: 'idle' });
     expect(factsAfter(status('state=idle:app=codex'), status('state=working:app=codex'))).toEqual({ working: 'yes', lastScreen: 'working' });
+    // A dialog's record after the turn moves the screen only.
+    expect(factsAfter(status('state=working:app=codex'), status('state=blocked:app=codex:id=startup/hooks'))).toEqual({ working: 'yes', lastScreen: 'hooks_review' });
   });
 
   // A Codex that writes a dialog's record writes its turns' too, so one that left there ran none.

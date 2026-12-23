@@ -129,6 +129,13 @@ export type ResumeAcceptance =
   /** The resume will run: the worktree ensure, then the engine's resume. */
   | 'resuming';
 
+/** Why a resume that resolved started no agent, reported through `onNothingStarted`. */
+export type ResumeWithoutStart =
+  /** The session it resolves with was already running, from another start. */
+  | 'live'
+  /** The column's start after an entry while paused failed. `spawnAgent` raised its notice. */
+  | 'start_failed';
+
 export interface ResumeTaskSessionOptions {
   /** The interaction-time project; falls back to the current one (project-scoped-ipc.md). */
   projectId?: string | null;
@@ -154,6 +161,12 @@ export interface ResumeTaskSessionOptions {
    * passes none: the renderer toasts the rejection itself.
    */
   onFailed?: (step: ResumeFailureStep, error: unknown, task: Task) => void;
+  /**
+   * Called once, just before this resolves, when it started no agent for a
+   * reason its result does not tell: see `ResumeWithoutStart`. Not called for an
+   * abort, which resolves null.
+   */
+  onNothingStarted?: (reason: ResumeWithoutStart) => void;
   /** What started this, when it is not the Resume button: a phone, the automatic retry, or an open. */
   startPath?: LaunchStartPath;
   /**
@@ -277,6 +290,7 @@ export function resumeTaskSession(
             + ` (renderer view was stale)`,
           );
           options.onAccepted?.('live');
+          options.onNothingStarted?.('live');
           return phase1Result.session;
         }
         const planTask = phase1Result.task;
@@ -324,7 +338,10 @@ export function resumeTaskSession(
             // If session_id is stale (registry-suspended/missing), reconcile
             // clears it so we proceed to spawn fresh.
             const { task: current, liveSession } = reconcileTaskSessionRef(context, resolvedProjectId, taskId);
-            if (liveSession) return liveSession;
+            if (liveSession) {
+              options.onNothingStarted?.('live');
+              return liveSession;
+            }
             // Re-read, not the Phase 1 snapshot: the task could have been moved or
             // archived (a move to Done archives in the same tick) during the
             // unlocked git I/O above. Read off the column's own row, since the
@@ -382,9 +399,11 @@ export function resumeTaskSession(
                 // `spawnAgent` reports a start that failed itself (the spawn-blocked
                 // notice), as it does for a move, so a Resume that started nothing
                 // resolves null rather than raising a second notice for it.
-                const started = tasks.getById(taskId)?.session_id;
-                if (!started) {
+                const afterEntry = tasks.getById(taskId);
+                if (!afterEntry?.session_id) {
                   console.log(`[SESSION_RESUME] Task ${taskId.slice(0, 8)}: the column's start after its entry while paused did not start an agent`);
+                  // A start a newer action cancelled, or a task deleted meanwhile, did not fail.
+                  if (afterEntry && !signal.aborted) options.onNothingStarted?.('start_failed');
                   return null;
                 }
               } else {
