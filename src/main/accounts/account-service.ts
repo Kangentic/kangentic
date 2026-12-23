@@ -322,7 +322,8 @@ export class AccountService {
   private readonly outsideSignInsCounted = new Set<string>();
   /**
    * Rows Add account made whose sign-in has not ended. The login watch can read such a row while
-   * the terminal is still open and set it aside, and the end must still treat it as a new row.
+   * the terminal is still open, set it aside or name its login, and the end must still treat it as
+   * a new row.
    */
   private readonly rowsBeingSignedIn = new Set<string>();
 
@@ -988,7 +989,8 @@ export class AccountService {
       return;
     }
     const agentAccounts = repository.listForAgent(account.agent);
-    const rawDecision = decideIdentity(account, agentAccounts, found, status === 'ok');
+    // A row whose sign-in is still open takes no listed login: the end of the sign-in decides.
+    const rawDecision = decideIdentity(account, agentAccounts, found, status === 'ok' && !this.rowsBeingSignedIn.has(account.id));
     // A user with one account sees no change anywhere: their list is whatever their CLI is signed
     // in to, as before accounts, so a new login there is the row's new login and adds no row.
     const decision: IdentityDecision = rawDecision.kind === 'to-new' && agentAccounts.length < 2 ? { kind: 'first-read' } : rawDecision;
@@ -1275,7 +1277,7 @@ export class AccountService {
     if (account.status === 'replaced') {
       // Still set aside for the same listed login: nothing to ask the CLI. The home's file does not
       // say whether the login runs, so a listed row that cannot run is worth asking about.
-      const decision = decideIdentity(account, this.dependencies.repository.listForAgent(account.agent), foundLogin, true);
+      const decision = decideIdentity(account, this.dependencies.repository.listForAgent(account.agent), foundLogin, !this.rowsBeingSignedIn.has(account.id));
       if (decision.kind === 'still-replaced') return;
     }
     // Signed out rows are read too: a home signed in again outside Kangentic is noticed.
@@ -1564,9 +1566,10 @@ export class AccountService {
     // own folder while another home took its login is what a sign-in landing in the wrong home
     // looks like, and that home's change can be reported by this very call (`kangentic_sign_in`).
     this.signInsEnded.set(before.agent, (this.signInsEnded.get(before.agent) ?? 0) + 1);
-    // A row made for this sign-in: it never named a login. Only such a row is ever removed here,
-    // never the agent's own home or a row that named a login (a Sign in on a row set aside).
-    if (before.kind === 'folder' && before.email === null && (isNewRow || before.status === 'signed-out')) return this.completeNewRowLogin(before);
+    // A row made for this sign-in, or one that never named a login. Only such a row is ever removed
+    // here, never the agent's own home or a row that named a login before (a Sign in on a row set
+    // aside).
+    if (before.kind === 'folder' && (isNewRow || (before.email === null && before.status === 'signed-out'))) return this.completeNewRowLogin(before);
     const account = await this.refreshIdentity(accountId);
     if (!account) return { account: null, duplicateOf: null };
     // A Sign in on a row that landed another login already listed (the browser held another
@@ -1583,7 +1586,7 @@ export class AccountService {
     return { account, duplicateOf: null };
   }
 
-  /** `completeLogin` for a row made for this sign-in, which never named a login. */
+  /** `completeLogin` for a row made for this sign-in, which named no login before it. */
   private async completeNewRowLogin(before: AgentAccount): Promise<{ account: AgentAccount | null; duplicateOf: AgentAccount | null }> {
     const repository = this.dependencies.repository;
     const read = await this.readIdentity(before);

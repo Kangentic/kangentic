@@ -664,6 +664,19 @@ describe('signing in a login through Add account while its row cannot run', () =
     expect(repository.listForAgent(AGENT).map((account) => account.id)).toEqual([own.id, folder.id]);
   });
 
+  it('lists a set-aside row\'s login once when the new folder was read before its sign-in ended', async () => {
+    const { folder } = ownAndFolder('a@example.com', 'b@example.com');
+    homes.delete(folder.folderPath!);
+    repository.updateStatus(folder.id, 'replaced');
+    const accountService = service();
+    const created = (await accountService.createFolderAccount(AGENT))!;
+    homes.set(created.folderPath!, loginOf('b@example.com'));
+    await accountService.checkHomeIdentity(created.id);
+    const result = await accountService.completeLogin(created.id);
+    expect(result).toMatchObject({ account: { id: folder.id, status: 'ok', folderPath: created.folderPath }, duplicateOf: null });
+    expect(listedEmails()).toEqual(['a@example.com', 'b@example.com']);
+  });
+
   it('keeps the login on the new row when the agent\'s own home is signed out of it', async () => {
     const { own } = ownAndFolder('a@example.com', 'b@example.com');
     homes.delete('own');
@@ -1271,9 +1284,13 @@ describe('a home that takes a login listed on a row that cannot run', () => {
     const accountService = service();
     const created = await accountService.createFolderAccount(AGENT);
     homes.set(created!.folderPath!, loginOf('b@example.com'));
-    await accountService.refreshIdentity(created!.id);
-    expect(repository.getById(created!.id)).toMatchObject({ email: null, status: 'replaced' });
-    expect(repository.getById(folder.id)?.email).toBe('b@example.com');
+    // The login watch can read the folder more than once while the terminal is open.
+    for (let read = 0; read < 2; read += 1) {
+      await accountService.refreshIdentity(created!.id);
+      await accountService.checkHomeIdentity(created!.id);
+      expect(repository.getById(created!.id)).toMatchObject({ email: null, status: 'replaced' });
+      expect(repository.getById(folder.id)?.email).toBe('b@example.com');
+    }
     // The sign-in then ends: the row that lists the login takes the folder it is signed in to.
     const result = await accountService.completeLogin(created!.id);
     expect(result).toMatchObject({ account: { id: folder.id, status: 'ok', folderPath: created!.folderPath }, duplicateOf: null });
