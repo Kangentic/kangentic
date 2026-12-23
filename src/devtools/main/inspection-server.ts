@@ -5,6 +5,7 @@ import { app, type BrowserWindow } from 'electron';
 import { Terminal } from '@xterm/headless';
 import { activateUnicode11 } from '../../shared/terminal/xterm-unicode11';
 import { ScreenshotNotComposited } from '../../main/browser/cdp/cdp';
+import { PageNotAnsweringError } from '../../main/browser/cdp/page-read';
 import {
   clickAtCenterOfSelector,
   dispatchKeyEvent,
@@ -1279,6 +1280,8 @@ function respondConsole(
  * launches of five, and the next capture, right after the miss, returned in
  * under 100 ms both times it was tried. One taken 20 s in did not miss. So a miss on a
  * minimized window gets one more try. A visible window keeps the single attempt.
+ * A renderer busy booting can also miss the limit on the reads before a capture,
+ * so that counts as a miss too.
  */
 async function captureOwnWindow<Captured>(
   window: BrowserWindow,
@@ -1287,7 +1290,8 @@ async function captureOwnWindow<Captured>(
   try {
     return await capture();
   } catch (error) {
-    if (!(error instanceof ScreenshotNotComposited) || window.isDestroyed() || !window.isMinimized()) throw error;
+    const missed = error instanceof ScreenshotNotComposited || error instanceof PageNotAnsweringError;
+    if (!missed || window.isDestroyed() || !window.isMinimized()) throw error;
     return capture();
   }
 }

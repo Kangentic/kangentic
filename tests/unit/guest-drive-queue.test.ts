@@ -92,7 +92,23 @@ describe('withGuestDriveLock', () => {
     // would get a zod schema error rather than a second pane.
     expect((error as Error).message).toMatch(/Retry/);
     expect((error as Error).message).not.toMatch(/isolated/);
+    expect((error as GuestBusyError).bodyStarted).toBe(false);
     void stuck;
+  });
+
+  it('does not blame another agent for a call whose own body is what did not finish', async () => {
+    // The body is not stopped, so a plain "retry" could send a click twice.
+    vi.useFakeTimers();
+    const running = withGuestDriveLock(7, () => new Promise<void>(() => {}), 1000);
+    const rejection = running.catch((error: unknown) => error);
+
+    await vi.advanceTimersByTimeAsync(1001);
+
+    const error = await rejection;
+    expect(error).toBeInstanceOf(GuestBusyError);
+    expect((error as GuestBusyError).bodyStarted).toBe(true);
+    expect((error as Error).message).not.toMatch(/another agent/i);
+    expect((error as Error).message).toMatch(/may still complete/);
   });
 
   it('does not run a body that already gave up waiting', async () => {

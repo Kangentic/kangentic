@@ -32,9 +32,13 @@ import PQueue from 'p-queue';
  * An unbounded FIFO turns one stuck holder into every later caller's problem,
  * which is strictly worse than the interleaving it replaces. So a drive that
  * cannot acquire within the bound refuses with an actionable error instead of
- * hanging. The bodies themselves are bounded separately (screenshot has its own
- * timeout, navigate is raced, and `wait` acquires per poll rather than holding
- * across its whole timeout).
+ * hanging. The bodies themselves are bounded separately (screenshot limits its
+ * page reads and its capture, navigate is raced, and `wait` acquires per poll
+ * rather than holding across its whole timeout).
+ *
+ * The same timer also answers a call whose body has started and not finished,
+ * such as a click on a page busy in its own code. That body is not stopped, so
+ * its error says the call may still complete.
  */
 
 /**
@@ -47,14 +51,23 @@ import PQueue from 'p-queue';
  */
 export const GUEST_DRIVE_WAIT_TIMEOUT_MS = 30_000;
 
-/** Raised when a drive gave up waiting for its turn on the guest. */
+/**
+ * Raised when a drive ran out of time, in the queue or in its own body.
+ *
+ * `bodyStarted` tells the two apart. One message served both and blamed another
+ * agent for a call that was itself waiting on the page.
+ */
 export class GuestBusyError extends Error {
-  constructor(waitedMs: number) {
+  constructor(waitedMs: number, readonly bodyStarted: boolean = false) {
+    const seconds = Math.round(waitedMs / 1000);
     super(
-      `Another agent has been driving this Browser pane for more than ${Math.round(waitedMs / 1000)}s. ` +
-        'Retry. A task has exactly one browser surface, so there is no second one to take: if this ' +
-        'keeps happening, the agents working on this task need to coordinate rather than each ' +
-        'assume exclusive control.',
+      bodyStarted
+        ? `This call started but had not finished ${seconds}s after it was sent. The page may be busy in its ` +
+          'own code. The call was not cancelled and may still complete, so check the page before sending it again.'
+        : `This call waited ${seconds}s for its turn on the Browser pane. Another agent may be driving it, or an ` +
+          'earlier call of yours may still be waiting on the page. Retry. A task has exactly one browser ' +
+          'surface, so there is no second one to take: if another agent keeps holding it, the agents working ' +
+          'on this task need to coordinate rather than each assume exclusive control.',
     );
     this.name = 'GuestBusyError';
   }
@@ -83,20 +96,23 @@ export async function withGuestDriveLock<T>(
 
   const startedWaitingAt = Date.now();
   let timedOut = false;
+  let bodyStarted = false;
   let timer: NodeJS.Timeout | undefined;
 
-  // The bound is on ACQUISITION only. Once `fn` starts it runs to completion:
-  // abandoning a half-dispatched click or a partly-typed string mid-flight
-  // would leave the page in exactly the torn state this lock exists to prevent.
+  // Only a call still queued is dropped. Once `fn` starts it runs to completion,
+  // whatever its caller was told: abandoning a half-dispatched click or a
+  // partly-typed string mid-flight would leave the page in exactly the torn
+  // state this lock exists to prevent.
   const acquired = heldQueue.add(async () => {
     if (timedOut) return undefined as T;
+    bodyStarted = true;
     return fn();
   }) as Promise<T>;
 
   const bounded = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
       timedOut = true;
-      reject(new GuestBusyError(Date.now() - startedWaitingAt));
+      reject(new GuestBusyError(Date.now() - startedWaitingAt, bodyStarted));
     }, timeoutMs);
     timer.unref?.();
   });

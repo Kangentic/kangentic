@@ -248,6 +248,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildConfiguredMcpServer } from '../../src/main/agent/mcp-http-server';
 import { withGuest } from '../../src/main/browser/browser-pane-driver';
 import { getBoundingBox } from '../../src/main/browser/cdp/cdp';
+import { PAGE_READ_TIMEOUT_MS, PageNotAnsweringError } from '../../src/main/browser/cdp/page-read';
 import type { TaskCounter } from '../../src/main/agent/mcp-http/handler-helpers';
 import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
 import type { ResolvedBrowserAutomationConfig } from '../../src/main/browser/browser-automation-config';
@@ -465,6 +466,32 @@ describe('kangentic_browser_wait: per-poll lock, break-on-refusal', () => {
 });
 
 describe('kangentic_browser_screenshot: dev-server-error short-circuit', () => {
+  it('ends at the read limit when the page never answers the overlay probe', async () => {
+    // The probe is the first read of the page, so a page busy in its own code hangs here.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      detectDevServerError.mockImplementation(() => new Promise(() => undefined));
+      let bodyError: unknown = null;
+      vi.mocked(withGuest).mockImplementationOnce(async (_options, fn) => {
+        // The real withGuest turns the throw into its own kind; this pins what it is handed.
+        bodyError = await fn(fakeGuest, fakeEntry).then(() => null, (error: unknown) => error);
+        return { ok: false, error: { kind: 'page-not-answering', detail: 'stub' } };
+      });
+      const { client, close } = await connect();
+
+      const call = client.callTool({ name: 'kangentic_browser_screenshot', arguments: {} });
+      await vi.waitFor(() => expect(detectDevServerError).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(PAGE_READ_TIMEOUT_MS);
+
+      expect((await call).isError).toBe(true);
+      expect(bodyError).toBeInstanceOf(PageNotAnsweringError);
+      expect(captureScreenshotWithBudget).not.toHaveBeenCalled();
+      await close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('never calls captureScreenshotWithBudget when a build-error overlay is detected', async () => {
     detectDevServerError.mockResolvedValue({
       kind: 'vite',

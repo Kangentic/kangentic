@@ -32,6 +32,7 @@ import {
   type Size,
 } from './capture-bounds';
 import { holdGuestRendering } from './guest-capture-hold';
+import { answeredBefore, pageReadDeadline } from './page-read';
 
 export type { GuestCaptureSurface } from './capture-bounds';
 
@@ -339,21 +340,30 @@ export async function readPageCaptureState(webContents: WebContents): Promise<Pa
  *
  * A reading that fails during the wait says nothing about the zoom, so it
  * neither ends the wait nor replaces the last reading that answered.
+ *
+ * With a `deadline`, a page that has not answered by then throws
+ * `PageNotAnsweringError`. Each reading is limited here, not the whole call from
+ * outside, so a page that stops answering mid-wait still ends the hold.
  */
 export async function readSettledPageState(
   webContents: WebContents,
   surface: GuestCaptureSurface | null,
+  deadline?: number,
 ): Promise<PageCaptureState | null> {
-  let state = await readPageCaptureState(webContents);
+  const readState = (): Promise<PageCaptureState | null> => {
+    const reading = readPageCaptureState(webContents);
+    return deadline === undefined ? reading : answeredBefore(deadline, reading);
+  };
+  let state = await readState();
   const settled = (): boolean =>
     !state || !surface || pageHasZoom(state, getDeviceMetrics(webContents), surface.displayScale);
   if (settled()) return state;
   const hold = holdGuestRendering(webContents);
   try {
-    const deadline = Date.now() + PAGE_ZOOM_SETTLE_MS;
-    while (hold.outcome === 'armed' && !settled() && Date.now() < deadline) {
+    const settleBy = Date.now() + PAGE_ZOOM_SETTLE_MS;
+    while (hold.outcome === 'armed' && !settled() && Date.now() < settleBy) {
       await new Promise((resolve) => setTimeout(resolve, PAGE_ZOOM_POLL_MS));
-      state = (await readPageCaptureState(webContents)) ?? state;
+      state = (await readState()) ?? state;
     }
     return state;
   } finally {
@@ -399,19 +409,23 @@ export async function describeViewportCapture(
  * Capture a viewport (or, with `fullPage`, whole-document) screenshot,
  * applying the pane bound, maxBytes and inline-ceiling logic and persisting
  * to disk when needed. Returns a discriminated-union response the caller can
- * pass straight into the MCP wrapper.
+ * pass straight into the MCP wrapper. Throws `PageNotAnsweringError` when the
+ * page does not answer the reads a plan is made from.
  */
 export async function captureScreenshotWithBudget(
   webContents: WebContents,
   options: ScreenshotCaptureOptions,
 ): Promise<ScreenshotResponse | null> {
   const target: CaptureTarget = options.fullPage === true ? { kind: 'fullPage' } : { kind: 'viewport' };
-  const readSubject = async (): Promise<CaptureSubject> => ({
-    pageState: await readSettledPageState(webContents, options.surface ?? null),
-    layout: await getLayoutMetrics(webContents),
-    target,
-    clipMeta: null,
-  });
+  const readSubject = async (): Promise<CaptureSubject> => {
+    const deadline = pageReadDeadline();
+    return {
+      pageState: await readSettledPageState(webContents, options.surface ?? null, deadline),
+      layout: await answeredBefore(deadline, getLayoutMetrics(webContents)),
+      target,
+      clipMeta: null,
+    };
+  };
   return captureWithPlan(webContents, options, await readSubject(), readSubject);
 }
 
@@ -837,12 +851,13 @@ export async function captureElementClip(
   options: Omit<ScreenshotCaptureOptions, 'fullPage'>,
 ): Promise<ScreenshotResponse | { error: 'selector-not-found' } | null> {
   const readSubject = async (): Promise<CaptureSubject | null> => {
-    const pageState = await readSettledPageState(webContents, options.surface ?? null);
-    const rect = await elementRect(webContents, selector);
+    const deadline = pageReadDeadline();
+    const pageState = await readSettledPageState(webContents, options.surface ?? null, deadline);
+    const rect = await answeredBefore(deadline, elementRect(webContents, selector));
     if (!rect) return null;
     return {
       pageState,
-      layout: await getLayoutMetrics(webContents),
+      layout: await answeredBefore(deadline, getLayoutMetrics(webContents)),
       target: { kind: 'element', box: rect },
       clipMeta: { selector, box: { ...rect } },
     };

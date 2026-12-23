@@ -20,6 +20,7 @@ import { popOutPaneForCallerTask, dockPaneForCallerTask } from '../../browser/br
 import type { ResolvedBrowserAutomationConfig } from '../../browser/browser-automation-config';
 import { GUEST_DRIVE_WAIT_TIMEOUT_MS } from '../../browser/guest-drive-queue';
 import { detectDevServerError, describeDevServerError, type DevServerError } from '../../browser/dev-server-error';
+import { answeredBefore, pageReadDeadline } from '../../browser/cdp/page-read';
 import {
   clickAtCenterOfSelector,
   pressAndRelease,
@@ -613,7 +614,9 @@ export function registerBrowserTools(
         | { blocked: null; shot: Awaited<ReturnType<typeof captureScreenshotWithBudget>> };
 
       const result = await drive<ScreenshotOutcome>('observe', { sessionId, taskId }, async (webContents, entry) => {
-        const devServerError = await detectDevServerError(webContents);
+        // Limited here, not in the probe, which must answer "nothing detected"
+        // rather than fail: a page that cannot answer this cannot be captured.
+        const devServerError = await answeredBefore(pageReadDeadline(), detectDevServerError(webContents));
         if (devServerError) return { blocked: devServerError };
         return {
           blocked: null,
@@ -860,9 +863,9 @@ export function registerBrowserTools(
         }, undefined, lockWaitMs);
 
         // The guest's queue times the poll it is running as well as one still
-        // queued, so at the deadline it can answer `pane-busy` and blame another
-        // agent for this wait's own read. A poll that had started was not queued:
-        // the page did not answer in time, which is a timeout.
+        // queued, so at the deadline it can answer `pane-busy` for this wait's
+        // own read. A poll that had started was not queued: the page did not
+        // answer in time, which is a timeout.
         if (!result.ok && result.error.kind === 'pane-busy' && pollStarted) {
           result = { ok: true, data: { matched: false, timedOutAfterMs: timeout } };
           break;
