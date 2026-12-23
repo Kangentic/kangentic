@@ -27,6 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { buildSpawnClearPrelude, adaptCommandForShell, quoteArg } from '../../src/main/shared/paths';
 import { buildTypedLaunch, TYPED_LINE_BYTE_BUDGET } from '../../src/main/pty/spawn/typed-launch';
+import { FISH_START_ARGS } from '../../src/main/pty/spawn/fish-start-args';
 import { classifyLaunchOutput, otherFromOf, type LaunchOutputClass, type OtherFrom } from '../../src/main/pty/launch-output-class';
 import { finalLinesOf } from '../../src/main/agent/shared/user-setup-failure';
 
@@ -70,7 +71,7 @@ const PROBE_SHELLS: readonly ProbeShell[] = [
   },
   {
     program: 'fish',
-    args: [],
+    args: FISH_START_ARGS,
     writeStartup: (root, delayMs) => {
       fs.mkdirSync(path.join(root, '.config', 'fish'), { recursive: true });
       fs.writeFileSync(path.join(root, '.config', 'fish', 'config.fish'), `sleep ${delayMs / 1000}\n`);

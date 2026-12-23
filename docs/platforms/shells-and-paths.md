@@ -9,6 +9,7 @@ sources:
   - resource: src/shared/utils/shell-quote.ts
   - resource: src/shared/terminal/terminal-paste.ts
   - resource: src/main/pty/spawn/pty-spawn.ts
+  - resource: src/main/pty/spawn/fish-start-args.ts
   - resource: src/main/agent/shared/shim-launch.ts
   - resource: src/main/agent/shared/shim-family-key.ts
   - resource: src/main/agent/shared/npm-shim-target.ts
@@ -61,10 +62,28 @@ Adaptations applied during the spawn flow (`src/main/pty/lifecycle/session-spawn
 | PowerShell (pwsh/powershell) | `-NoLogo` | `& ` prefix for command execution, on every platform (pwsh can be the macOS or Linux login shell) |
 | WSL (wsl -d ...) | Split into exe + args | Leading exe path converted to `/mnt/c/...` (runs the Windows binary via WSL interop) |
 | bash/zsh | `--login` | Standard execution |
-| fish | (none) | No login flag |
+| fish | `--features=no-query-term` | No login flag; its terminal query is off (see below) |
 | nushell (nu) | (none) | No login flag; a quoted command head gets a `^` prefix |
 | cmd | (none) | Standard execution |
 | Git Bash | `--login` | Leading exe path converted to `/c/...` |
+
+fish 4.1 and later asks the terminal what it supports as it starts, and runs nothing until an answer
+comes or 10 seconds pass. Only a terminal on screen answers in Kangentic, so an agent whose terminal
+was not open started 10 seconds late (Sentry DESKTOP-2J). `FISH_START_ARGS`
+(`src/main/pty/spawn/fish-start-args.ts`) turns the query off, here and on an SSH host. With nothing
+answering, `scripts/probe-fish-startup-query.py` measured a typed line at 10.1 s without the flag and
+0.04 s with it, on fish 4.6.0, 4.8.1 and 4.10.1. CI's Ubuntu 24.04 has fish 3.7.0, which has no such
+query, so CI shows only that an older fish accepts the flag.
+
+- **What it costs.** fish cannot read the background color, so `fish_terminal_color_theme` is
+  `unknown` and a theme no longer picks its light or dark variant. Ctrl+L, history and Ctrl+C behaved
+  the same with the flag as without. fish's docs also name cutting a long multi-line suggestion at the
+  bottom of the screen, which was not measured. The user's own `fish_features` stay on, and a fish
+  started inside the shell does not get the flag.
+- **WSL needs no flag.** ConPTY answers the query itself: fish 4.10.1 in WSL, started without the flag
+  and with nothing answering on our side, ran a typed line in 0.4 s.
+- **The opt-out is temporary, by fish's own word.** A version that ignores the flag brings the wait
+  back, with no error. Run the probe again on a new fish.
 
 The leading-token conversion (`convertWindowsExePath` in `src/main/shared/paths.ts`) recognizes all
 three quote forms a command builder can emit: a bare path, a double-quoted path, and the

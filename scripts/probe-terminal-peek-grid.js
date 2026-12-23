@@ -112,7 +112,8 @@ function resolveShellArgs(shell) {
   }
   if (lower.includes('cmd')) return { exe: shell, args: [] };
   if (lower.includes('powershell') || lower.includes('pwsh')) return { exe: shell, args: ['-NoLogo'] };
-  if (lower.includes('fish') || lower.includes('nu')) return { exe: shell, args: [] };
+  if (lower.includes('fish')) return { exe: shell, args: ['--features=no-query-term'] };
+  if (lower.includes('nu')) return { exe: shell, args: [] };
   return { exe: shell, args: ['--login'] };
 }
 

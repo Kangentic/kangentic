@@ -6,6 +6,7 @@ import { trackEvent, sanitizeErrorMessage } from '../../analytics/analytics';
 import { reportHandledError } from '../../analytics/error-reporting';
 import { redactPaths } from '../../../shared/error-reporting/sentry-breadcrumbs';
 import { parseWslShellSpec } from '../process-tag/task-process-tag';
+import { FISH_START_ARGS } from './fish-start-args';
 import { childProcessEnv } from '../../shared/child-env';
 import { KANGENTIC_MCP_TOKEN_ENV, KANGENTIC_MCP_URL_ENV } from '../../agent/shared/mcp-relay-env';
 import { PTY_OUTPUT_NOT_CONNECTED_CODE } from '../host/root-pid-gate';
@@ -30,9 +31,12 @@ export interface ShellInvocation {
  * node-pty sees them correctly. `parseWslShellSpec` decides what is WSL, the
  * same detector the tag, the absence sweep, the end settle and the reap use,
  * so a bare `wsl` spawns `wsl.exe` with no args (the default distro).
- * cmd/pwsh take no args. Fish and Nushell skip `--login` because they handle
- * init differently. Everything else (bash, zsh) gets `--login` so user rc
- * files load.
+ * cmd takes no args and PowerShell takes `-NoLogo`. Fish and Nushell skip
+ * `--login` because they handle init differently. Fish is started with its
+ * terminal query off, or it runs nothing for 10 s when no terminal on screen
+ * answers (`FISH_START_ARGS`). A WSL distro whose login shell is fish needs no
+ * flag, because ConPTY answers the query itself. Everything else (bash, zsh)
+ * gets `--login` so user rc files load.
  */
 export function resolveShellArgs(shell: string): ShellInvocation {
   const shellName = shell.toLowerCase();
@@ -50,9 +54,8 @@ export function resolveShellArgs(shell: string): ShellInvocation {
   // By program name, and ahead of the substring gates below:
   // `includes('nu')` also matched a bash under /opt/menu/, which then started
   // without --login and skipped its rc files.
-  if (isFishShell(shellName) || isNushellShell(shellName)) {
-    return { exe: shell, args: [] };
-  }
+  if (isFishShell(shellName)) return { exe: shell, args: [...FISH_START_ARGS] };
+  if (isNushellShell(shellName)) return { exe: shell, args: [] };
   if (shellName.includes('cmd')) return { exe: shell, args: [] };
   if (isPowerShellShell(shellName)) {
     return { exe: shell, args: ['-NoLogo'] };

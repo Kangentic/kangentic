@@ -303,7 +303,8 @@ Shell-specific adaptations:
 - PowerShell: `& ` prefix for command execution, `-NoLogo` flag
 - WSL: shell spec split into exe + args
 - bash/zsh: `--login` flag
-- fish/nushell: no login flag; nushell also prefixes a quoted command head with `^`
+- fish: `--features=no-query-term`, no login flag
+- nushell: no login flag, and a `^` prefix on a quoted command head
 - Windows paths converted: Git Bash `/c/path`, WSL `/mnt/c/path`
 
 ### Key Constants

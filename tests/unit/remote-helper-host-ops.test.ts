@@ -128,11 +128,11 @@ describe('starting a PTY on the host', () => {
 
   it.each([
     ['/usr/bin/bash', ['--login']],
-    ['/usr/bin/fish', []],
+    ['/usr/bin/fish', ['--features=no-query-term']],
     ['/usr/bin/nu', []],
     ['/bin/dash', ['-l']],
     ['/bin/ksh', ['-l']],
-  ])('asks %s to be a login shell the way this computer asks it', async (shellPath, expectedArgs) => {
+  ])('starts %s with the arguments this computer starts it with', async (shellPath, expectedArgs) => {
     const rig = makeRig({ HOME: '/home/dev', SHELL: shellPath });
     await settle();
     const spawning = rig.client.spawn({ ...spawnParams('s1', 'task-1'), file: HOST_LOGIN_SHELL, args: [] });
