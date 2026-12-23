@@ -906,7 +906,9 @@ slow fetch, so an unattended start keeps the desktop's steps and makes each one 
 - it never checks out under another live session in the project folder (a sibling terminal, or a
   task with no worktree), comparing resolved paths, case-folded on Windows. A task in its own
   worktree does not count: a worktree has its own HEAD;
-- every failure falls back to the branch already checked out, as the dirty-tree stay-put does.
+- every failure falls back to the branch already checked out, as the dirty-tree stay-put does. A
+  checkout where only the repository's `post-checkout` hook failed is not one, and stays on the
+  target branch.
 
 It needs no project open on the desktop. A terminal a phone starts in the project the desktop has
 open gets its window when the panel next opens, or at once when the panel is up and empty

@@ -89,8 +89,9 @@ steps use the registered path for configuration and adapter path mapping.
    response carries a `checkoutError` the renderer toasts ("Staying on ..."); nothing else runs.
    Otherwise the handler checks out the target if needed, then fast-forwards it onto
    `origin/<target>` (`--ff-only`, failure ignored) whenever the fetch produced a remote start
-   point. A checkout failure falls back to the current branch with a `checkoutError`, and git's
-   own reason goes to the log rather than the toast. This runs
+   point. A checkout git did not finish falls back to the current branch with a `checkoutError`,
+   and git's own reason goes to the log rather than the toast. One where only the repository's
+   `post-checkout` hook failed keeps the target branch, with no `checkoutError`. This runs
    on a cold spawn only; a reattach never fetches or checks out
 2. Create a session directory at `.kangentic/sessions/<sessionId>/` for bridge files. It is named by the session, not by the tag: a restored terminal keeps its tag, and the project-open sweep running in the same cold open would delete last run's directory
 3. `await adapter.ensureTrust(projectRoot, cliTarget)` - trust pre-population, `kangentic` MCP enablement,
