@@ -75,7 +75,8 @@ one (`slot-1` to `slot-4`) when it is free, else the lowest free one. The projec
 Command Terminal rows, in-flight reservations and recorded SSH slots count as occupied. Workflow
 agents and shell panes have no Command Terminal slot. A start past
 `MAX_COMMAND_TERMINALS` is refused (`command-terminal-limit`). The reservation is taken before the
-first await and released when the launch finishes.
+first await and released once the terminal's row registers, which holds the slot from then on. A
+start that fails before that releases it too.
 
 `resolveSpawnCli` finds the agent on the registered project's host, or uses local CLI detection for
 a local project. An unavailable host refuses the launch before local detection. The following
