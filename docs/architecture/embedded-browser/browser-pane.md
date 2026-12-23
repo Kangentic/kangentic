@@ -41,6 +41,7 @@ sources:
   - resource: src/main/browser/browser-lane-manager.ts
   - resource: src/main/browser/idle-browser-sweep.ts
   - resource: src/main/browser/passkey-guard.ts
+  - resource: src/main/browser/unregistered-guest.ts
   - resource: src/preload/guest-preload.ts
   - resource: src/preload/passkey-conditional-shim.ts
   - resource: src/main/browser/cdp/drive-tier-context.ts
@@ -380,6 +381,8 @@ src/main/
   browser/browser-pane-registry.ts          open surfaces by per-guest handle; caller-scoped,
                                             own-task-only target resolution; retired-handle memory
   browser/browser-pane-opener.ts            open/close a pane for the caller's task (MCP lifecycle tools)
+  browser/unregistered-guest.ts             whether an owner's guest exists and has not registered, so a timed-out
+                                            open says the page is loading or the pane never mounted
   browser/browser-pane-driver.ts            withGuest: gate, resolve, live guest, last-used mark, CDP attach,
                                             dialog interception, focus emulation, passkey arm and drive signal (locking tiers only, `capabilityTakesPane`), per-guest
                                             drive queue, drive signal, error envelope
@@ -532,7 +535,9 @@ tests/unit/
   browser-user-agent.test.ts                the stripped string, and both halves of a guest getting it
   window-store-parked-open.test.ts          a parked open moves nothing and never persists
   pane-open-action.test.ts                  one case per place a pane can already live
-  window-parking-sweep.test.ts              the reaper: its grace, its timer, the Monitor taking a task
+  window-parking-sweep.test.ts              the reaper: its grace, its timer, the Monitor taking a task,
+                                            a Command Terminal's hold left alone
+  browser-unregistered-guest.test.ts        which guests count as a page still loading for an owner
   browser-pane-board-wait.test.ts           a push that beats its task to the board
 
 tests/ui/

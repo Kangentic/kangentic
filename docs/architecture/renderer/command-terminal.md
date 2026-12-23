@@ -1087,6 +1087,23 @@ panel, which put a window over what the user was doing for the same reason a tas
 (`decision-log.md`, decision 44). The detached window runs the same bridge for its own project, and
 the main window leaves that project's panes to it.
 
+**A hidden pane is held, and the board's reaper leaves that hold alone.** An `own-work` open
+mounts the pane held (decision 46), and the Globe pill, its shortcut and Changes or the shell
+opening over the pane hold it too (`toggleBrowserOpen`). The hold lives in `browserHeldTasks`, the
+set a task's hold uses, under the slot's owner key. The parked window reaper
+(`window-parking.ts`) releases a held key whose task has no running session, and an owner key
+names no task, so until 2026-12-23 it released every Command Terminal hold in the tick it was set.
+The host then mounted nothing. An agent's own-work `open_pane` waited out its 10 s and answered
+`pane-open-timeout` with no page requested (3 of 3 calls), and hiding a pane with the pill
+unmounted it and lost the page. The detached window never showed it, because the reaper mounts
+with the board's bridges and that window has none, which is also why the one own-work test, in
+the detached window, passed. `sweepHiddenPanes` now skips a Command Terminal's key. It does not
+ask whether the slot has a live terminal: a branch switch and a resume in place leave the slot
+empty for a moment, and the host keeps the page through that gap. The hold ends with the
+terminal (below), on an agent's `close_pane`, and on Close browser. A first start that fails is
+the one end main never sees, so the window drops the slot's flags as it closes
+(`dropBrowserOfFailedStart`), unless another terminal holds the slot.
+
 **It ends with the terminal, and its layout survives a restart.** Main's
 `ipc/helpers/command-terminal-browser.ts` listens on `session-removed` and, for a Command Terminal,
 closes the pane, its Browser pop-out and any offscreen lane, resets viewport overrides and throttles, and clears

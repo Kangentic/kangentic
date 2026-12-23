@@ -138,11 +138,38 @@ function savedOpenStates(page: Page): Promise<boolean[]> {
 const hostedPane = (page: Page) =>
   page.locator(`[data-testid="command-terminal-browser-pane"][data-owner-key="${OWNER_KEY}"]`);
 
-async function emitAgentOpen(page: Page): Promise<void> {
-  await expect(page.getByTestId('command-terminal-window')).toHaveCount(0);
-  await page.evaluate(({ projectId, ownerKey }) => {
-    window.__mockBrowser?.emitPaneOpenRequest(projectId, ownerKey);
-  }, { projectId: PROJECT_ID, ownerKey: OWNER_KEY });
+/**
+ * Main's open push for the slot's pane, as an agent's `open_pane` sends it. With
+ * no purpose it is a `for-user` open, which shows the pane; `own-work` mounts it
+ * held behind the terminal (decision 46).
+ */
+function emitAgentOpen(page: Page, purpose?: 'own-work'): Promise<void> {
+  return page.evaluate(({ projectId, ownerKey, openPurpose }) => {
+    if (openPurpose) window.__mockBrowser?.emitPaneOpenRequest(projectId, ownerKey, openPurpose);
+    else window.__mockBrowser?.emitPaneOpenRequest(projectId, ownerKey);
+  }, { projectId: PROJECT_ID, ownerKey: OWNER_KEY, openPurpose: purpose ?? null });
+}
+
+/** The slot's pane flags as the session store holds them: showing, or hidden and held. */
+function paneFlags(page: Page): Promise<{ open: boolean; held: boolean }> {
+  return page.evaluate((ownerKey: string) => {
+    const stores = (window as unknown as {
+      __zustandStores: { session: { getState: () => { browserOpenTasks: Set<string>; browserHeldTasks: Set<string> } } };
+    }).__zustandStores;
+    const state = stores.session.getState();
+    return { open: state.browserOpenTasks.has(ownerKey), held: state.browserHeldTasks.has(ownerKey) };
+  }, OWNER_KEY);
+}
+
+/** Every guest id this page registered, so a rebuilt pane shows up as a second id. */
+function registeredGuestIds(page: Page): Promise<number[]> {
+  return page.evaluate(() => {
+    const ids = new Set<number>();
+    for (const call of window.__mockBrowser?.getPaneCalls() ?? []) {
+      if (call.type === 'register') ids.add(call.input.webContentsId);
+    }
+    return [...ids];
+  });
 }
 
 test.describe('Command Terminal Browser pane', () => {
@@ -192,7 +219,8 @@ test.describe('Command Terminal Browser pane', () => {
       return stores.session.getState().changesOpenTasks.size;
     });
 
-    // Changes opens: Browser closes (held or discarded, the slot goes either way).
+    // Changes opens: Browser leaves the row. That it is held, with its page kept,
+    // is the hold-on-hide test's to prove, which attaches a guest first.
     await page.getByTestId('command-bar-changes-toggle').click();
     await expect(slot).toHaveCount(0);
     expect(await changesOpenCount()).toBe(1);
@@ -234,7 +262,7 @@ test.describe('Command Terminal Browser pane', () => {
     await expect(page.locator('[data-testid="browser-webview"]')).toHaveCount(1);
   });
 
-  test('an agent open_pane leaves a hidden panel hidden, and the user opening it shows the pane', async () => {
+  test('a for-user open_pane leaves a hidden panel hidden, and the user opening it shows the pane', async () => {
     const page = await openFreshPage();
     await seedUrl(page);
     // A live terminal behind a hidden panel: what an agent's open_pane has to be
@@ -243,14 +271,162 @@ test.describe('Command Terminal Browser pane', () => {
     await page.keyboard.press('Control+Shift+P');
     await expect(page.getByTestId('command-terminal-window')).toHaveCount(0, { timeout: 5000 });
 
+    // No purpose on the push is a for-user open: the open flag, and no hold.
     await emitAgentOpen(page);
 
     // The pane mounts, composited and out of sight, and the panel stays away.
     await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'hidden', { timeout: 5000 });
     await expect(page.getByTestId('command-terminal-window')).toHaveCount(0);
+    expect(await paneFlags(page)).toEqual({ open: true, held: false });
 
     await openPanel(page);
     await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'showing', { timeout: 5000 });
+  });
+
+  // The four tests below run in the main window on purpose. The parked window
+  // reaper is mounted with the board's bridges, so the detached Command Terminal
+  // window has none, and the reaper is what used to release a Command Terminal's
+  // hold the moment it was set: its sweep asked whether a TASK with that key had
+  // a running session, and an owner key names no task.
+  test('an own-work open_pane mounts the pane held behind a hidden panel, and the pill shows that same guest', async () => {
+    const page = await openFreshPage();
+    await seedUrl(page);
+    await openPanel(page);
+    await page.keyboard.press('Control+Shift+P');
+    await expect(page.getByTestId('command-terminal-window')).toHaveCount(0, { timeout: 5000 });
+
+    await emitAgentOpen(page, 'own-work');
+
+    // Held, not open: mounted for the agent to drive, with nothing shown.
+    await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'hidden', { timeout: 5000 });
+    expect(await paneFlags(page)).toEqual({ open: false, held: true });
+    await registerGuest(page);
+    // The guest landing wakes the reaper again, and the hold has to outlast it.
+    expect(await paneFlags(page)).toEqual({ open: false, held: true });
+    await expect(page.getByTestId('command-terminal-window')).toHaveCount(0);
+
+    // The user opening the panel still sees only the terminal: the pane is held.
+    await openPanel(page);
+    await expect(page.getByTestId('command-bar-browser-slot')).toHaveCount(0);
+    await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'hidden');
+
+    // The pill shows the page the agent has been using, not a new one.
+    await page.getByTestId('command-bar-browser-toggle').click();
+    await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'showing', { timeout: 5000 });
+    expect(await paneFlags(page)).toEqual({ open: true, held: false });
+    expect(await registeredGuestIds(page)).toEqual([GUEST_ID]);
+    expect(await unregisterCountForGuest(page)).toBe(0);
+    await expect(page.locator('[data-testid="browser-webview"]')).toHaveCount(1);
+  });
+
+  test('an own-work open_pane with the panel showing mounts the pane held, and the terminal keeps the row', async () => {
+    const page = await openFreshPage();
+    await seedUrl(page);
+    await openPanel(page);
+    await expect(hostedPane(page)).toHaveCount(0);
+
+    await emitAgentOpen(page, 'own-work');
+
+    await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'hidden', { timeout: 5000 });
+    expect(await paneFlags(page)).toEqual({ open: false, held: true });
+    await registerGuest(page);
+    expect(await paneFlags(page)).toEqual({ open: false, held: true });
+    // Nothing on screen changed: no slot beside the terminal, and the panel is still up.
+    await expect(page.getByTestId('command-bar-browser-slot')).toHaveCount(0);
+    await expect(page.getByTestId('command-terminal-window')).toBeVisible();
+  });
+
+  test('hiding the pane with the pill, and by opening Changes over it, keeps the same guest', async () => {
+    const page = await openFreshPage();
+    await seedUrl(page);
+    await openPanel(page);
+    await page.getByTestId('command-bar-browser-toggle').click();
+    await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'showing', { timeout: 5000 });
+    await registerGuest(page);
+
+    /** Held: one hosted pane, hidden, off the row, and its guest never let go. */
+    const expectHeld = async (): Promise<void> => {
+      await expect(page.getByTestId('command-bar-browser-slot')).toHaveCount(0);
+      await expect(hostedPane(page)).toHaveCount(1);
+      await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'hidden', { timeout: 5000 });
+      expect(await paneFlags(page)).toEqual({ open: false, held: true });
+      expect(await unregisterCountForGuest(page)).toBe(0);
+      await expect(page.locator('[data-testid="browser-webview"]')).toHaveCount(1);
+    };
+    /** Showing again: the element that was hidden, with the id it registered once. */
+    const expectSameGuestShowing = async (): Promise<void> => {
+      await expect(page.getByTestId('command-bar-browser-slot')).toBeVisible();
+      await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'showing', { timeout: 5000 });
+      expect(await paneFlags(page)).toEqual({ open: true, held: false });
+      expect(await registeredGuestIds(page)).toEqual([GUEST_ID]);
+      expect(await unregisterCountForGuest(page)).toBe(0);
+      await expect(page.locator('[data-testid="browser-webview"]')).toHaveCount(1);
+    };
+
+    await test.step('the pill hides it held, and shows the same guest again', async () => {
+      await page.getByTestId('command-bar-browser-toggle').click();
+      await expectHeld();
+      await page.getByTestId('command-bar-browser-toggle').click();
+      await expectSameGuestShowing();
+    });
+
+    await test.step('Changes opening over it holds it, and the pill brings the same guest back', async () => {
+      await page.getByTestId('command-bar-changes-toggle').click();
+      await expectHeld();
+      await page.getByTestId('command-bar-browser-toggle').click();
+      await expectSameGuestShowing();
+    });
+  });
+
+  test('Stop on the terminal ends a held pane', async () => {
+    // The sweep no longer ends a Command Terminal's hold, so main's close push on
+    // a final end is the only thing that does. Without it a stopped terminal would
+    // leave a page loaded with nothing on screen to close it.
+    const page = await openFreshPage();
+    await seedUrl(page);
+    await openPanel(page);
+    await page.getByTestId('command-bar-browser-toggle').click();
+    await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'showing', { timeout: 5000 });
+    await registerGuest(page);
+    await page.getByTestId('command-bar-browser-toggle').click();
+    await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'hidden', { timeout: 5000 });
+    expect(await paneFlags(page)).toEqual({ open: false, held: true });
+
+    await page.locator(`[data-testid="command-terminal-running-row"][data-command-slot="${SLOT}"]`)
+      .getByTestId('command-terminal-running-stop').click();
+
+    await expect(hostedPane(page)).toHaveCount(0, { timeout: 5000 });
+    await expect(page.locator('[data-testid="browser-webview"]')).toHaveCount(0);
+    expect(await paneFlags(page)).toEqual({ open: false, held: false });
+    await expect.poll(() => unregisterCountForGuest(page), { timeout: 5000 }).toBeGreaterThan(0);
+  });
+
+  test('a start that fails takes with it a pill press made while it was starting', async () => {
+    // No terminal ever runs here, so main has no end to close the slot's pane on,
+    // and the flags would wait in the store for the next terminal in this slot:
+    // it would open with a pane the user never asked it for.
+    const page = await openFreshPage(`
+      window.electronAPI.sessions.spawnTransient = function () {
+        return new Promise(function (_resolve, reject) {
+          window.__failCommandTerminalStart = function () { reject(new Error('The shell did not start')); };
+        });
+      };`);
+    await seedUrl(page);
+    await openCommandTerminal(page);
+    await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 10000 });
+
+    // Show, then hide: the hide holds, which is the flag nothing else would end.
+    await page.getByTestId('command-bar-browser-toggle').click();
+    await expect.poll(() => paneFlags(page), { timeout: 5000 }).toEqual({ open: true, held: false });
+    await page.getByTestId('command-bar-browser-toggle').click();
+    await expect.poll(() => paneFlags(page), { timeout: 5000 }).toEqual({ open: false, held: true });
+
+    await page.evaluate(() => {
+      (window as unknown as { __failCommandTerminalStart: () => void }).__failCommandTerminalStart();
+    });
+
+    await expect(page.getByTestId('command-terminal-window')).toHaveCount(0, { timeout: 5000 });
+    await expect.poll(() => paneFlags(page), { timeout: 5000 }).toEqual({ open: false, held: false });
   });
 
   test('the Running row globe follows a registered guest and goes away on Close browser', async () => {

@@ -96,6 +96,10 @@ export interface TaskChangesPanelSlice {
    * `window-manager/bridge/window-parking.ts`), so a pane hidden a week ago
    * never re-mounts invisibly under a later session. Never persisted, and
    * never hydrated.
+   *
+   * A Command Terminal's pane is held here too, under its owner key
+   * (`shared/browser/browser-owner.ts`). The reaper skips that key, which names
+   * no task: main's close push ends the hold when the terminal ends for good.
    */
   browserHeldTasks: Set<string>;
   /**

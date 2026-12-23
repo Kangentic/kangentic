@@ -87,6 +87,12 @@ export interface BrowserPaneOpenerHost {
    */
   commandTerminalLive(projectId: string, slot: string): boolean;
   /**
+   * Whether the owner's pane has a `<webview>` guest that has not registered
+   * yet: a page still loading. Asked only when the open's wait ran out, to say
+   * whether the page or the pane's mount is what failed.
+   */
+  guestAttached(projectId: string, ownerKey: string): boolean;
+  /**
    * The address of the task's served build once it serves a page
    * (`design-serve.ts`), or null. Where a Design agent's hidden page opens when
    * the Designer names no address and has none from an earlier turn (#1517).
@@ -797,9 +803,16 @@ async function openPaneWithReasonStored(
     BROWSER_PANE_OPEN_TIMEOUT_MS,
   );
   if (!entry) {
+    // A pane registers on its page's `dom-ready`, so a guest that exists is a
+    // page still loading. With no guest the pane never mounted, and the page is
+    // not what to look at.
+    const waited = `${BROWSER_PANE_OPEN_TIMEOUT_MS / 1000}s`;
+    const cause = host.guestAttached(projectId, callerTaskId)
+      ? `The Browser pane's page did not finish loading within ${waited}, so it may be slow or not answering.`
+      : `The Browser pane did not mount within ${waited}, so no page was requested and the address is not the cause.`;
     return failure(
       'pane-open-timeout',
-      `The Browser pane did not come up within ${BROWSER_PANE_OPEN_TIMEOUT_MS / 1000}s, so the page may be slow to load. Retry, or call kangentic_browser_list_panes to see what is open.`,
+      `${cause} Retry, or call kangentic_browser_list_panes to see what is open.`,
     );
   }
 

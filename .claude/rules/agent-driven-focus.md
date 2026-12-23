@@ -407,7 +407,9 @@ reveals what that one cannot avoid.
   owner's decision, not a stamp.
 - **A Command Terminal panel stays hidden the same way.** `CommandTerminalBrowserHost` already keeps
   a hidden panel's pane mounted at `opacity: 0`, so `useCommandTerminalBrowserBridge` only sets the
-  open flag (or, for an `own-work` call, the hold), and the user opening the panel shows it.
+  open flag (or, for an `own-work` call, the hold), and the user opening the panel shows it. The
+  board's parked window reaper leaves that hold alone ([[retained-pane-never-remounts]]). It once
+  released it at once, and the own-work call timed out with nothing mounted.
 - **`resolveFocusedWindowTerminal` stays ONE resolver,** shared between dictation and arrival focus;
   the two differ in POLICY. Dictation is a later user action and must resolve a target; arrival focus
   must abstain.
