@@ -227,6 +227,35 @@ test.describe('the task-detail Browser pill', () => {
     await expect(badge).toHaveAttribute('data-badge', 'running');
     await expect(toggle).toHaveAccessibleDescription(/Agent is driving/);
 
+    await test.step("the task's session changing mid-drive leaves the badge on Play", async () => {
+      // The offscreen drive is keyed by the task, so no new edge arrives to reopen the run that a
+      // session change drops.
+      await sharedPage.evaluate(({ taskId, nextSessionId }) => {
+        type MockSession = { id: string; taskId: string };
+        const stores = (window as unknown as {
+          __zustandStores: {
+            session: {
+              getState: () => { sessions: MockSession[] };
+              setState: (partial: { sessions: MockSession[]; _sessionByTaskId: Map<string, MockSession> }) => void;
+            };
+          };
+        }).__zustandStores;
+        const sessions = stores.session.getState().sessions.map((candidate) =>
+          candidate.taskId === taskId ? { ...candidate, id: nextSessionId } : candidate,
+        );
+        stores.session.setState({
+          sessions,
+          _sessionByTaskId: new Map(sessions.map((candidate) => [candidate.taskId, candidate])),
+        });
+      }, { taskId: TASK_ID, nextSessionId: `${SESSION_ID}-next` });
+      // A fixed wait on purpose: the badge still shows Play from the render before the change, so
+      // an assertion made at once would pass whether or not the run is dropped. Nothing else
+      // announces that the hook's zero-delay timer has run.
+      await sharedPage.waitForTimeout(500);
+      await expect(badge).toHaveAttribute('data-badge', 'running');
+      await expect(toggle).toHaveAccessibleDescription(/Agent is driving/);
+    });
+
     // Closed mid-drive: no end edge follows, only a set without the page.
     await pushOffscreenSurfaces(sharedPage, []);
     await expect(badge).toHaveCount(0);
