@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { atomicWriteJson } from '../config/board-config/atomic-write';
+import { isQuitBy, quitByNoted, type QuitBy } from '../quit-cause';
 
 /**
  * Run-duration reporting for the app_launch event.
@@ -62,6 +63,8 @@ interface RunRecord {
   uptimeSeconds: number;
   exit: 'clean' | 'failsafe' | null;
   at?: string;
+  /** What began the quit (`quit-cause.ts`). Only beside an exit. */
+  quitBy?: QuitBy;
 }
 
 export interface PreviousRun {
@@ -69,6 +72,10 @@ export interface PreviousRun {
   exit: RunExit;
   /** Absent on a pre-upgrade record written before `at` existed. */
   lastAliveAt: string | null;
+  /** What began the quit. Absent when the run recorded none: an abrupt end, or a build before the
+   *  field. For a crash report only (`native_crash.quit_by`), so `previousRunLaunchProps` leaves
+   *  it out of the usage event. */
+  quitBy?: QuitBy;
 }
 
 let runFilePath: string | null = null;
@@ -86,7 +93,8 @@ function readPreviousRun(filePath: string): PreviousRun | null {
     if (typeof uptimeSeconds !== 'number' || !Number.isFinite(uptimeSeconds)) return null;
     const exit = parsed?.exit === 'clean' || parsed?.exit === 'failsafe' ? parsed.exit : 'abrupt';
     const lastAliveAt = typeof parsed?.at === 'string' ? parsed.at : null;
-    return { uptimeSeconds, exit, lastAliveAt };
+    const quitBy = exit !== 'abrupt' && isQuitBy(parsed?.quitBy) ? parsed.quitBy : null;
+    return { uptimeSeconds, exit, lastAliveAt, ...(quitBy ? { quitBy } : {}) };
   } catch {
     return null;
   }
@@ -156,11 +164,15 @@ export function checkpointRunUptime(nowMs: number = Date.now()): void {
  * by the hard-failsafe timer, which fires after `clean` and overwrites it,
  * since a quit that had to be force-killed did not end cleanly. Synchronous
  * disk write only, never a network call (synchronous-shutdown.md rule 3).
+ *
+ * It says what began the quit too, which the routes that know note before
+ * performShutdown runs. Never call it again to add a fact learned later: `at` on a
+ * `clean` record is the moment the quit began, and native-crash-event.ts reads it as that.
  */
 export function recordRunExit(kind: 'clean' | 'failsafe', nowMs: number = Date.now()): void {
   if (runStartedAt === null) return;
   exitRecorded = true;
-  writeRun({ uptimeSeconds: elapsedSeconds(nowMs), exit: kind, at: new Date(nowMs).toISOString() });
+  writeRun({ uptimeSeconds: elapsedSeconds(nowMs), exit: kind, at: new Date(nowMs).toISOString(), quitBy: quitByNoted() });
 }
 
 /**

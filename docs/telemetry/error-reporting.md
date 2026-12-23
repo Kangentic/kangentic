@@ -4025,6 +4025,14 @@ this".
   `failsafe` run, went to the mid-run issue because this branch used to leave the key out
   whatever the crash time. `previous_run_exit` names the exit kind whenever the
   dump was placed in the previous run. An absent `quit_begun` means unknown, never `false`.
+  `quit_by` (`update`, `os` or `user`, `src/main/quit-cause.ts`) says what began that quit. It is
+  in the run record from the same write as `at`, and sent only for a startup-found dump whose
+  `quit_begun` is `true`. Sentry DESKTOP-8C, a pty host that died in `conpty.node` while Node was
+  freeing its environment, could not say which of two routes it took: a Windows `session-end`,
+  which skips the exit drain on purpose, or a drain that ran out its 1500 ms. `os` is the first
+  and `user` or `update` the second. A record from a build before the field gives no `quit_by`.
+  A Windows sign-out that lands during a quit the user began still reads `user` on a `clean`
+  record: a second write would move `at`, which is what `quit_begun` is judged by.
   A `true` also sets the `quit-begun` fingerprint (see "Native and guest crashes").
   Note the SDK decrements its 10-minidumps-per-session budget at capture time, before `beforeSend`
   runs, so foreign dumps consume it too, even though their dumps never upload.
