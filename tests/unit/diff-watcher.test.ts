@@ -33,6 +33,8 @@ const watchHandlesByPath = new Map<string, import('node:events').EventEmitter & 
  */
 const failingWatchPaths = new Map<string, string>();
 
+const accessSyncMock = vi.hoisted(() => vi.fn());
+
 vi.mock('node:fs', async () => {
   const { EventEmitter } = await import('node:events');
   return {
@@ -52,6 +54,8 @@ vi.mock('node:fs', async () => {
         return handle;
       }),
       existsSync: vi.fn(() => mockExistsSyncResult),
+      accessSync: accessSyncMock,
+      constants: { R_OK: 4 },
     },
   };
 });
@@ -88,6 +92,7 @@ vi.mock('node:path', async () => {
   };
 });
 
+import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import { DiffWatcher, REARM_DELAYS_MS, REARM_BUDGET_RESET_MS, FALLBACK_POLL_MS } from '../../src/main/git/diff-watcher';
 
@@ -951,11 +956,43 @@ describe('DiffWatcher', () => {
       watcher.subscribe('/project', callback);
 
       expect(reportMock).toHaveBeenCalledTimes(1);
-      expect(reportMock).toHaveBeenCalledWith(expect.objectContaining({ code: 'EISDIR' }), { tags: { stage: 'diff_watch' } });
+      expect(reportMock).toHaveBeenCalledWith(expect.objectContaining({ code: 'EISDIR' }), { tags: { stage: 'diff_watch' }, level: 'warning' });
 
       vi.advanceTimersByTime(FALLBACK_POLL_MS + 500);
       expect(callback).toHaveBeenCalledTimes(1);
     });
+
+    it('polls a tree whose own root may not be read, and reports it as a warning', () => {
+      setPlatform('linux');
+      failingWatchPaths.set('/project', 'EACCES');
+      const callback = vi.fn();
+      watcher.subscribe('/project', callback);
+
+      expect(reportMock).toHaveBeenCalledTimes(1);
+      expect(reportMock).toHaveBeenCalledWith(expect.objectContaining({ code: 'EACCES' }), { tags: { stage: 'diff_watch' }, level: 'warning' });
+      vi.advanceTimersByTime(FALLBACK_POLL_MS + 500);
+      expect(callback).toHaveBeenCalledTimes(1);
+    });
+
+    // Asking about every entry made Linux's first walk 78% longer, and the other two platforms
+    // open no folder of their own, so the check costs a healthy tree nothing.
+    it.each<[NodeJS.Platform, number]>([['linux', 1], ['win32', 0], ['darwin', 0]])(
+      'on %s asks whether an entry may be read only once the watch is up',
+      async (platform, asksWhenUp) => {
+        setPlatform(platform);
+        const fs = (await import('node:fs')).default;
+        vi.mocked(fs.watch).mockImplementationOnce(((_path: string, options: { ignore: (filename: string) => boolean }) => {
+          options.ignore('src/file.ts');
+          expect(accessSyncMock).not.toHaveBeenCalled();
+          return Object.assign(new EventEmitter(), { close: vi.fn() });
+        }) as unknown as typeof fs.watch);
+        watcher.subscribe('/project', vi.fn());
+
+        const options = vi.mocked(fs.watch).mock.calls[0][1] as unknown as { ignore: (filename: string) => boolean };
+        expect(options.ignore('src/late')).toBe(false);
+        expect(accessSyncMock).toHaveBeenCalledTimes(asksWhenUp);
+      },
+    );
 
     it('polls a git metadata watch Windows cannot arm, so a commit still refreshes the panel', async () => {
       setPlatform('win32');
