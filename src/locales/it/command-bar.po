@@ -234,11 +234,6 @@ msgstr "Verrà rimossa da Precedenti e non sarà più ricercabile. L'agente cons
 msgid "Its process may still be running."
 msgstr "Il processo potrebbe essere ancora in esecuzione."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Mantenuta attiva finché non la chiudi"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"

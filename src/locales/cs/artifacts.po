@@ -714,11 +714,6 @@ msgstr "Toto není odkaz. Vložte odkaz začínající na http nebo https."
 msgid "The agent's bar slides it up."
 msgstr "Vysunete ho lištou agenta."
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "The agent's turn ended without saving a version."
-msgstr "Tah agenta skončil bez uložení verze."
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "The Artifacts view"

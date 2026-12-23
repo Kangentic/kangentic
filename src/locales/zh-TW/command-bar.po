@@ -209,10 +209,6 @@ msgstr "對話將從「先前」中移除，且無法再被搜尋。代理會保
 msgid "Its process may still be running."
 msgstr "其處理程序可能仍在執行。"
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-msgid "Kept alive until you close it"
-msgstr "保持運作，直到你關閉為止"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 msgid "Maximize panel"
 msgstr "最大化面板"

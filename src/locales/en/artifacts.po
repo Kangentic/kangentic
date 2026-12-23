@@ -581,10 +581,6 @@ msgstr "That is not a link. Paste one that starts with http or https."
 msgid "The agent's bar slides it up."
 msgstr "The agent's bar slides it up."
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "The agent's turn ended without saving a version."
-msgstr "The agent's turn ended without saving a version."
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "The Artifacts view"
 msgstr "The Artifacts view"

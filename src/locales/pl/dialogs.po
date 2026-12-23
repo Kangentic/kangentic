@@ -2208,11 +2208,6 @@ msgstr "Notatnik Jupyter"
 msgid "Keep editing"
 msgstr "Kontynuuj edycję"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Pozostaje aktywna do momentu zamknięcia"
-
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgid "Knowledge Graph indexing is off"

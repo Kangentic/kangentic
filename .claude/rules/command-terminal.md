@@ -390,8 +390,8 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   showing it (panel hidden, another project, behind Expand, held, a swap drag) the pane stays at
   its last rect at `opacity: 0`, inert. It is keyed by the slot's owner key
   (`command-terminal::<projectId>::<slot>`), never re-parented, and keeps its last session through
-  a respawn's gap, re-registering in place. Parity with a task window: the Globe pill and its alive
-  dot, `commandTerminal.toggleBrowser` (Mod+Shift+B), the 50/50 split dragged on a seam
+  a respawn's gap, re-registering in place. Parity with a task window: the Globe pill and its
+  badge, `commandTerminal.toggleBrowser` (Mod+Shift+B), the 50/50 split dragged on a seam
   (`useTaskSplitResize`, 25 to 75 percent), Browser and Changes on the same side and exclusive,
   Show/Hide and Close browser in the kebab and the row menu (one `CommandTerminalMenuItems`), the
   green `BrowserAliveGlobe` after a Running row's name and on a strip mark's corner, the Monitor

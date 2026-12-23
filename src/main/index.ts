@@ -76,6 +76,7 @@ import { AppNapHolder, attachToSessionManager } from './platform/app-nap-holder'
 import { appNapReporter, mirrorAppNapHold, runAppNapSelfChecks } from './platform/app-nap-main';
 import { createStayAwakeBlocker } from './platform/stay-awake-blocker';
 import { startStayAwakeOnce, stayAwakeReporter } from './platform/stay-awake-main';
+import { startIdleBrowserSweepOnce } from './browser/idle-browser-sweep';
 import { readPendingGpuEscalation, clearGpuEscalation, isEscalationFromCurrentRun, gpuEndedPreviousRun, summarizeGpuFaults, shouldReportEscalation, buildGpuProcessContext, createWebglAvailabilityGate, readGpuGraphicsStatus } from './diagnostics/gpu-health';
 import { trackSettingsSnapshot } from './analytics/settings-snapshot';
 import { resolveClientId } from './analytics/client-id';
@@ -114,7 +115,7 @@ import { findTaskByWorktreePath } from './worktree-task-lookup';
 import { popOutWindowManager } from './pop-out/pop-out-window-manager';
 import { noteWake } from './browser/wake-clock';
 import { noteCpuSpeedLimit } from './browser/cpu-speed-limit';
-import { destroyAllLanes } from './browser/browser-lane-manager';
+import { announceLaneDrive, destroyAllLanes } from './browser/browser-lane-manager';
 import { markArtifactViewerWebContents, markBrowserGuestWebContents } from './analytics/renderer-classification';
 import { trackGuestCrash } from './browser/guest-crash-state';
 import { sweepOrphanedBrowserPartitions } from './browser/browser-partition-cleanup';
@@ -1130,8 +1131,12 @@ app.on('web-contents-created', (_event, contents) => {
 // The active edge carries the reason the owner's agent gave in its last
 // `kangentic_browser_open_pane`, so the pane's label reads "Agent is <reason>"
 // for exactly as long as the agent drives (decision 46).
+//
+// An offscreen page has no pane to tell, so its edges go out with the offscreen
+// set instead, which every window's Browser button reads.
 setAgentInputSender((guest, active) => {
   if (guest.isDestroyed()) return;
+  announceLaneDrive(guest.id);
   const hostWindow = BrowserWindow.fromWebContents(guest.hostWebContents ?? guest);
   if (!hostWindow || hostWindow.isDestroyed()) return;
   hostWindow.webContents.send(IPC.BROWSER_AGENT_INPUT, guest.id, active, agentInputReason(guest.id, active));
@@ -1645,6 +1650,10 @@ const createWindow = () => {
     sessionManager: getSessionManager(),
     isEnabled: () => (getOptionalIpcContext()?.configManager ?? windowConfigManager).load().stayAwake !== false,
     createBlocker: () => createStayAwakeBlocker({ platform: process.platform, powerSaveBlocker, reporter: stayAwakeReporter }),
+  });
+  // Close pages nobody can see once they sit unused (#1518). Once per run, for the same reason.
+  startIdleBrowserSweepOnce({
+    isEnabled: () => (getOptionalIpcContext()?.configManager ?? windowConfigManager).load().closeIdleBrowsers !== false,
   });
 
   // Native right-click context menu (Copy / Paste / Select All).

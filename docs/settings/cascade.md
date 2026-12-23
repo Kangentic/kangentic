@@ -121,6 +121,7 @@ These settings appear only in App Settings and cannot be overridden per-project:
 - `contextBar.*` (all context bar visibility toggles; Task tab)
 - `notifications.*` (all notification settings)
 - `agent.idleTimeoutEnabled`, `agent.idleTimeoutMinutes` (the Pausing agents card, in the Performance tab)
+- `closeIdleBrowsers` (the Idle browsers card, in the Performance tab)
 - `stayAwake` (the Stay awake card, in the Performance tab)
 - `developer.activityDebugOverlay`, `developer.persistConsoleLogs`, `developer.recordIpcTraffic`, `developer.previewInspectionServer`, `developer.previewEvalEnabled`, `developer.stallProfiler`
 - `browserAutomation.enabled`, `browserAutomation.allowInteraction`, `browserAutomation.allowNavigation`, `browserAutomation.allowEval`, `browserAutomation.restrictNavigationToLocalhost`

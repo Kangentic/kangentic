@@ -95,7 +95,7 @@ test('a Command Terminal turns its Running row globe and Browser pill red from i
     const runningGlobe = page.getByTestId('command-terminal-running-browser');
     const pillBadge = page.getByTestId('command-bar-browser-toggle-alive');
     await expect(runningGlobe).toBeVisible({ timeout: 5000 });
-    await expect(pillBadge).toHaveAttribute('data-badge', 'running');
+    await expect(pillBadge).toHaveAttribute('data-badge', 'idle');
     await expect(runningGlobe).not.toHaveAttribute('data-crash-kind', /.+/);
 
     await test.step('an out-of-memory push on the slot key marks both', async () => {
@@ -109,7 +109,7 @@ test('a Command Terminal turns its Running row globe and Browser pill red from i
     await test.step('another key marks nothing: the lookup is by this slot', async () => {
       await crashedSurfaces(page, { [`command-terminal::${PROJECT_ID}::slot-9`]: 'crashed' });
       await expect(runningGlobe).not.toHaveAttribute('data-crash-kind', /.+/);
-      await expect(pillBadge).toHaveAttribute('data-badge', 'running');
+      await expect(pillBadge).toHaveAttribute('data-badge', 'idle');
     });
 
     await test.step('an empty map returns the running marks', async () => {
@@ -117,7 +117,7 @@ test('a Command Terminal turns its Running row globe and Browser pill red from i
       await expect(pillBadge).toHaveAttribute('data-badge', 'problems');
       await crashedSurfaces(page, {});
       await expect(runningGlobe).not.toHaveAttribute('data-crash-kind', /.+/);
-      await expect(pillBadge).toHaveAttribute('data-badge', 'running');
+      await expect(pillBadge).toHaveAttribute('data-badge', 'idle');
     });
   } finally {
     await page.context().close();

@@ -714,11 +714,6 @@ msgstr "Isso não é um link. Cole um que comece com http ou https."
 msgid "The agent's bar slides it up."
 msgstr "A barra do agente o faz deslizar para cima."
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "The agent's turn ended without saving a version."
-msgstr "O turno do agente terminou sem salvar uma versão."
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "The Artifacts view"

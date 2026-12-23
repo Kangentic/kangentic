@@ -234,11 +234,6 @@ msgstr "Önceki bölümünden kalkar ve artık aranamaz. Aracı dökümünü sak
 msgid "Its process may still be running."
 msgstr "İşlemi hâlâ çalışıyor olabilir."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Siz kapatana kadar açık tutulur"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"

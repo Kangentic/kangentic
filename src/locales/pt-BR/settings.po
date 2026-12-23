@@ -954,6 +954,11 @@ msgstr "Fecha todas as janelas de tarefa abertas"
 msgid "Closes the focused task window"
 msgstr "Fecha a janela de tarefa em foco"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Closes unused browsers after 30 minutes."
+msgstr "Fecha navegadores não usados após 30 minutos."
+
 #: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the design guide."
@@ -2025,6 +2030,11 @@ msgstr "A largura de uma coluna com tarefas, ou Preencher para dividir a largura
 #, fuzzy
 msgid "How you hear about each event."
 msgstr "Como você é avisado de cada evento."
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Idle browsers"
+msgstr "Navegadores ociosos"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

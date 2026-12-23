@@ -234,11 +234,6 @@ msgstr "Sie wird aus „Früher“ entfernt und kann nicht mehr durchsucht werde
 msgid "Its process may still be running."
 msgstr "Der Prozess läuft möglicherweise noch."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Bleibt aktiv, bis Sie ihn schließen"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"

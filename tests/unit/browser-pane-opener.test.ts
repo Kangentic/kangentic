@@ -30,6 +30,7 @@ vi.mock('../../src/main/browser/browser-pane-registry', () => ({
     markDeliberateClose: vi.fn(),
     getByWebContentsId: vi.fn(),
     unregisterByWebContentsId: vi.fn(),
+    unregister: vi.fn(),
   },
 }));
 vi.mock('../../src/main/browser/browser-pane-driver', () => ({
@@ -71,6 +72,7 @@ vi.mock('../../src/main/browser/design-browser', async () => {
     rememberedDesignUrl: vi.fn(() => null),
     // The real comparison: which address counts as a screen of the served build is the behavior under test.
     isOnServer: actual.isOnServer,
+    isWebUrl: actual.isWebUrl,
   };
 });
 
@@ -84,6 +86,7 @@ import {
   openPaneForCallerTask,
   closePanes,
   closeBrowserAfterPageClosed,
+  closeIdleBrowser,
   retirePageThatClosedItself,
   setBrowserPaneOpenerHost,
   DESIGN_PAGE_REOPENED_NOTE,
@@ -121,6 +124,7 @@ function pane(overrides: Record<string, unknown> = {}) {
     webContentsId: 11,
     url: 'http://localhost:5173',
     registeredAt: 0,
+    lastUsedAt: 0,
     kind: 'pane',
     alive: true,
     debuggerAttached: false,
@@ -169,6 +173,7 @@ function installHost(overrides: Partial<BrowserPaneOpenerHost> = {}): void {
     hasDetachedWindow: () => false,
     closeDetachedWindow: () => false,
     forgetSavedUrl: () => {},
+    saveUrl: () => {},
     ...overrides,
   }));
 }
@@ -1193,6 +1198,80 @@ describe('retirePageThatClosedItself', () => {
     expect(sent).toEqual([]);
     // Another surface's reason is not this guest's to clear.
     expect(getBrowserPaneReason(CALLER_TASK)).not.toBeNull();
+  });
+});
+
+// The idle sweep's close (#1518). It must read as a closed Browser that opens
+// again on the same page, never as a page that closed itself.
+describe('closeIdleBrowser', () => {
+  const forgetSavedUrl = vi.fn();
+  const saveUrl = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearAllBrowserPaneReasons();
+    sent = [];
+    installHost({ forgetSavedUrl, saveUrl });
+    vi.mocked(destroyLane).mockReturnValue(true);
+    vi.mocked(browserPaneRegistry.getByTaskId).mockReturnValue([]);
+    vi.mocked(browserPaneRegistry.list).mockReturnValue([]);
+  });
+
+  it("closes a pane in the page's own project, keeps its address, and stands no lane up", () => {
+    setBrowserPaneReason(CALLER_TASK, { purpose: 'own-work', reason: 'checking', sessionId: CALLER_SESSION });
+
+    expect(closeIdleBrowser(pane({ projectId: 'proj-other', visibility: 'hidden' }) as never)).toBe(true);
+
+    expect(sent).toEqual([{ channel: IPC.BROWSER_PANE_CLOSE_REQUEST, args: ['proj-other', [CALLER_TASK]] }]);
+    expect(browserPaneRegistry.unregister).toHaveBeenCalledWith(CALLER_SESSION, 'idle-closed');
+    expect(getBrowserPaneReason(CALLER_TASK)).toBeNull();
+    expect(forgetSavedUrl).not.toHaveBeenCalled();
+    expect(openLane).not.toHaveBeenCalled();
+  });
+
+  it('leaves a pane registered when no window is there to close it', () => {
+    installHost({ send: () => false });
+    setBrowserPaneReason(CALLER_TASK, { purpose: 'own-work', reason: 'checking', sessionId: CALLER_SESSION });
+
+    expect(closeIdleBrowser(pane({ visibility: 'hidden' }) as never)).toBe(false);
+
+    expect(browserPaneRegistry.unregister).not.toHaveBeenCalled();
+    expect(getBrowserPaneReason(CALLER_TASK)).not.toBeNull();
+  });
+
+  it('saves the live address of an offscreen page before it goes, and closes no pane', () => {
+    const lane = offscreenSurface({ url: 'http://localhost:4200/stale' });
+    vi.mocked(browserPaneRegistry.getByTaskId).mockReturnValue([lane] as never);
+    vi.mocked(browserPaneRegistry.list).mockReturnValue([
+      offscreenSurface({ url: 'http://localhost:4200/checkout' }),
+    ] as never);
+
+    expect(closeIdleBrowser(lane as never)).toBe(true);
+
+    expect(saveUrl).toHaveBeenCalledWith(PROJECT, CALLER_TASK, 'http://localhost:4200/checkout');
+    expect(destroyLane).toHaveBeenCalledWith('lane_standin1', 'idle-closed');
+    expect(saveUrl.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(destroyLane).mock.invocationCallOrder[0]);
+    expect(sent).toEqual([]);
+  });
+
+  it('saves no address for an offscreen page that is not on the web', () => {
+    const lane = offscreenSurface({ url: 'about:blank' });
+    vi.mocked(browserPaneRegistry.getByTaskId).mockReturnValue([lane] as never);
+    vi.mocked(browserPaneRegistry.list).mockReturnValue([lane] as never);
+
+    expect(closeIdleBrowser(lane as never)).toBe(true);
+    expect(saveUrl).not.toHaveBeenCalled();
+  });
+
+  it("closes a Design agent's page through its own path, and never saves its address for the task", () => {
+    const designerPage = offscreenSurface({ taskId: designAgentBrowserOwner(CALLER_TASK) });
+
+    expect(closeIdleBrowser(designerPage as never)).toBe(true);
+
+    expect(closeDesignBrowser).toHaveBeenCalledWith(CALLER_TASK);
+    expect(saveUrl).not.toHaveBeenCalled();
+    expect(destroyLane).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
   });
 });
 

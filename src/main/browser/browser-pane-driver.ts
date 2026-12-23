@@ -24,7 +24,6 @@ import { runWithDriveTier } from './cdp/drive-tier-context';
 import type { ResolvedBrowserAutomationConfig } from './browser-automation-config';
 import { withGuestDriveLock, GuestBusyError, guestDriveDepth } from './guest-drive-queue';
 import { logDrive } from './drive-telemetry';
-import { touchLane } from './browser-lane-manager';
 import { armAttachedGuest, markAgentControl } from './passkey-guard';
 import { isLoopbackHost } from './loopback-host';
 import { createChokepointReporter } from '../analytics/handled-report';
@@ -613,11 +612,10 @@ export async function withGuest<T>(
     }
   }
 
-  // Mark a lane as in use. A no-op for an ordinary pane, and the reason the
-  // idle reclaim below can tell "nobody has touched this in an hour" from "an
-  // agent is working in it right now" - without it, `lastUsedAt` would be frozen
-  // at creation and the reclaim would close lanes mid-drive.
-  touchLane(target.entry.sessionId);
+  // Mark the surface as in use, whatever the tier. Without it `lastUsedAt`
+  // would stay at the last time the user saw the page, and the idle sweep
+  // (`idle-browser-sweep.ts`) would close a page an agent is working in.
+  browserPaneRegistry.touch(target.entry.sessionId);
 
   if (!isDebuggerAttached(webContents)) {
     // The pane exposes no DevTools, so a re-attach can never steal a

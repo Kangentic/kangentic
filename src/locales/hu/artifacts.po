@@ -714,11 +714,6 @@ msgstr "Ez nem hivatkozás. Illesszen be egy http-vel vagy https-sel kezdődőt.
 msgid "The agent's bar slides it up."
 msgstr "Az ügynök sávjával csúsztatható fel."
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "The agent's turn ended without saving a version."
-msgstr "Az ügynök köre verzió mentése nélkül ért véget."
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "The Artifacts view"

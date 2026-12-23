@@ -89,6 +89,12 @@ export interface BrowserPaneEntry {
   /** Last known navigated URL (null until the first navigation lands). */
   url: string | null;
   registeredAt: number;
+  /**
+   * When the surface was last used: registered, driven by an agent, or put on
+   * or taken off the user's screen. What the idle sweep measures
+   * (`idle-browser-sweep.ts`).
+   */
+  lastUsedAt: number;
   kind: BrowserSurfaceKind;
   /**
    * The size of the `<webview>` element itself, in CSS pixels, as the renderer
@@ -251,15 +257,21 @@ export type PaneUnregisterReason =
    */
   | 'user-closed'
   /**
-   * Main destroyed an offscreen lane (agent closed it, its session ended, it
-   * went idle, or it was reclaimed because the visible pane returned).
+   * Main destroyed an offscreen lane (agent closed it, its session ended, or
+   * it was reclaimed because the visible pane returned).
    *
    * Distinct from `renderer-unmount` even though both run through `unregister`:
    * a lane has no renderer to unmount, and reporting one would point an
    * investigation at the wrong process - the exact ambiguity this enum exists
    * to remove.
    */
-  | 'lane-destroyed';
+  | 'lane-destroyed'
+  /**
+   * Nobody could see the page and nothing used it for 30 minutes
+   * (`idle-browser-sweep.ts`), pane or lane. No lane is stood up for it: the
+   * close gives its memory back, and a lane would spend it again.
+   */
+  | 'idle-closed';
 
 // `detachAll` is deliberately absent. It bulk-clears on the synchronous
 // `before-quit` path (see .claude/rules/synchronous-shutdown.md), where adding
@@ -277,6 +289,7 @@ const RETIRED_REASON_WORDS = {
   'lane-destroyed': 'the lane was closed',
   'self-heal-dead-guest': 'its tab was destroyed',
   'user-closed': 'the user closed the browser',
+  'idle-closed': 'it was closed after 30 minutes unused',
 } satisfies Record<PaneUnregisterReason, string>;
 
 /** What `forget()` remembers so a later explicit-handle miss can say what happened. */
@@ -428,6 +441,7 @@ export class BrowserPaneRegistry {
       existing.projectId = input.projectId;
       existing.url = input.url ?? existing.url;
       if (input.visibility) existing.visibility = input.visibility;
+      existing.lastUsedAt = Date.now();
       console.log(
         `[browser-pane] rebound handle=${existing.sessionId} owner=${shortId(existing.ownerSessionId)} ` +
           `task=${existing.taskId.slice(0, 8)} wc=${existing.webContentsId}`,
@@ -436,6 +450,7 @@ export class BrowserPaneRegistry {
       return existing;
     }
 
+    const now = Date.now();
     const entry: BrowserPaneEntry = {
       sessionId: input.handle ?? `pane_${randomUUID().slice(0, 8)}`,
       ownerSessionId: input.ownerSessionId,
@@ -443,7 +458,8 @@ export class BrowserPaneRegistry {
       projectId: input.projectId,
       webContentsId: input.webContentsId,
       url: input.url,
-      registeredAt: Date.now(),
+      registeredAt: now,
+      lastUsedAt: now,
       kind: input.kind ?? 'pane',
       widgetSize: null,
       visibility: input.visibility ?? (input.kind === 'lane' ? 'offscreen' : 'showing'),
@@ -609,8 +625,18 @@ export class BrowserPaneRegistry {
   setVisibility(webContentsId: number, visibility: BrowserPaneVisibility): boolean {
     const entry = this.findByWebContentsId(webContentsId);
     if (!entry || entry.visibility === visibility) return false;
+    // Leaving the screen starts the idle clock, and coming back restarts it. A
+    // move between two hidden states (the user closing the window of a pane
+    // already behind the terminal) is no use of the page.
+    if (entry.visibility === 'showing' || visibility === 'showing') entry.lastUsedAt = Date.now();
     entry.visibility = visibility;
     return true;
+  }
+
+  /** An agent is driving this surface now, so it is not idle. Unknown handles are ignored. */
+  touch(handle: string): void {
+    const entry = this.panes.get(handle);
+    if (entry) entry.lastUsedAt = Date.now();
   }
 
   /**
@@ -848,10 +874,15 @@ export class BrowserPaneRegistry {
       const unattributed = this.getByTaskId(selector.callerTaskId).some((entry) => entry.projectId === null)
         ? ' You have a registered Browser pane with no project recorded, which a scoped caller cannot use. Close and reopen it so it registers against this project.'
         : '';
+      // Nobody closed this one, so a caller that names no handle is told too.
+      const lastRetired = this.retiredSurfaces.findLast((surface) => surface.taskId === selector.callerTaskId);
+      const closedIdle = lastRetired?.reason === 'idle-closed' && this.inScope(lastRetired, scope)
+        ? ` The last one is gone: ${RETIRED_REASON_WORDS['idle-closed']}. open_pane with no url reopens its address on a fresh page.`
+        : '';
       return {
         ok: false,
         kind: 'no-pane-open',
-        detail: `No Browser surface is open for ${ownerPhrase(selector.callerTaskId)}. ${NO_PANE_OPEN_HINT}${others}${unattributed}`,
+        detail: `No Browser surface is open for ${ownerPhrase(selector.callerTaskId)}.${closedIdle} ${NO_PANE_OPEN_HINT}${others}${unattributed}`,
       };
     }
 

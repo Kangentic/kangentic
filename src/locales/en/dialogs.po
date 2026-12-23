@@ -1798,10 +1798,6 @@ msgstr "Jupyter Notebook"
 msgid "Keep editing"
 msgstr "Keep editing"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-msgid "Kept alive until you close it"
-msgstr "Kept alive until you close it"
-
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 msgid "Knowledge Graph indexing is off"
 msgstr "Knowledge Graph indexing is off"

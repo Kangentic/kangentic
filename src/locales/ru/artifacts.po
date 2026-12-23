@@ -714,11 +714,6 @@ msgstr "Это не ссылка. Вставьте ссылку, начинаю�
 msgid "The agent's bar slides it up."
 msgstr "Панель агента выдвигает его вверх."
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "The agent's turn ended without saving a version."
-msgstr "Ход агента завершился без сохранения версии."
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "The Artifacts view"

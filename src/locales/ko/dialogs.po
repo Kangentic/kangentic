@@ -2208,11 +2208,6 @@ msgstr "Jupyter Notebook"
 msgid "Keep editing"
 msgstr "계속 편집"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "닫을 때까지 유지됨"
-
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgid "Knowledge Graph indexing is off"

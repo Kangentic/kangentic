@@ -714,11 +714,6 @@ msgstr "링크가 아닙니다. http 또는 https로 시작하는 링크를 붙�
 msgid "The agent's bar slides it up."
 msgstr "에이전트 바를 누르면 위로 올라옵니다."
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "The agent's turn ended without saving a version."
-msgstr "에이전트의 턴이 버전을 저장하지 않고 종료되었습니다."
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "The Artifacts view"

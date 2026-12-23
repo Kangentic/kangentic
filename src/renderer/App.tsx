@@ -318,8 +318,8 @@ export function App() {
     void useWorkflowStore.getState().loadAllWorkflows();
 
     void useSessionStore.getState().loadBrowserOffscreenTasks();
-    const cleanupOffscreenSurfaces = window.electronAPI.browser?.onOffscreenSurfaces?.((taskIds) => {
-      useSessionStore.getState().setBrowserOffscreenTasks(taskIds);
+    const cleanupOffscreenSurfaces = window.electronAPI.browser?.onOffscreenSurfaces?.((surfaces) => {
+      useSessionStore.getState().setBrowserOffscreenTasks(surfaces);
     });
 
     // Which owners' pages have stopped (task #1226): the Browser pill's badge

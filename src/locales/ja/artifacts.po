@@ -714,11 +714,6 @@ msgstr "リンクではありません。http または https で始まるリン
 msgid "The agent's bar slides it up."
 msgstr "エージェントのバーから引き出せます。"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "The agent's turn ended without saving a version."
-msgstr "バージョンが保存されないまま、エージェントのターンが終了しました。"
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "The Artifacts view"

@@ -698,11 +698,6 @@ msgstr "這不是連結。請貼上以 http 或 https 開頭的網址。"
 msgid "The agent's bar slides it up."
 msgstr "按一下代理列即可向上滑出。"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "The agent's turn ended without saving a version."
-msgstr "代理的回合已結束，但未儲存版本。"
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "The Artifacts view"

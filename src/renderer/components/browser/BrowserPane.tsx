@@ -613,7 +613,7 @@ function BrowserPaneActive({
         void window.electronAPI.browser.setPaneWidgetSize?.(webContentsId, paneRect.width, paneRect.height);
       }
       // The renderer-side "a browser is alive for this task" fact: the pill's
-      // alive dot, the card's globe, and the kebab's Close read it, and Close
+      // badge, the card's globe, and the kebab's Close read it, and Close
       // needs this id to retire the handle in main.
       useSessionStore.getState().setBrowserGuest(registrationIdentityRef.current.taskId, webContentsId);
     };

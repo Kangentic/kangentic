@@ -234,11 +234,6 @@ msgstr "Sale de Anteriores y ya no se podrá buscar. El agente conserva su trans
 msgid "Its process may still be running."
 msgstr "Es posible que su proceso siga en ejecución."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Se mantiene activa hasta que la cierres"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"

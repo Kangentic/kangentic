@@ -42,7 +42,7 @@ export const workflowsSurface: SurfaceDescriptor<'workflows'> = {
       window.electronAPI.sessions.onMessageTrail?.((sessionId, entries) => {
         useSessionStore.getState().updateMessageTrail(sessionId, entries);
       }),
-      window.electronAPI.browser?.onOffscreenSurfaces?.((taskIds) => useSessionStore.getState().setBrowserOffscreenTasks(taskIds)),
+      window.electronAPI.browser?.onOffscreenSurfaces?.((surfaces) => useSessionStore.getState().setBrowserOffscreenTasks(surfaces)),
       window.electronAPI.browser?.onCrashedSurfaces?.((surfaces) => useSessionStore.getState().setBrowserCrashedTasks(surfaces)),
     ];
     for (const unsubscribe of unsubscribers) {

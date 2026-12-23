@@ -772,6 +772,10 @@ msgstr "Closes every open task window"
 msgid "Closes the focused task window"
 msgstr "Closes the focused task window"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Closes unused browsers after 30 minutes."
+msgstr "Closes unused browsers after 30 minutes."
+
 #: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 msgid "Closing now will discard your edits to the design guide."
 msgstr "Closing now will discard your edits to the design guide."
@@ -1638,6 +1642,10 @@ msgstr "How wide a column with tasks is, or Fill to share the window's width bet
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgid "How you hear about each event."
 msgstr "How you hear about each event."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Idle browsers"
+msgstr "Idle browsers"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Ignore whitespace"

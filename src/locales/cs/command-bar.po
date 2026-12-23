@@ -234,11 +234,6 @@ msgstr "Zmizí ze sekce Dříve a už ji nebude možné prohledávat. Agent si z
 msgid "Its process may still be running."
 msgstr "Jeho proces možná stále běží."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Zůstane aktivní, dokud ho nezavřete"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"

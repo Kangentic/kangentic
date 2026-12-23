@@ -39,6 +39,7 @@ sources:
   - resource: src/main/browser/throttle-store.ts
   - resource: src/main/browser/throttle.ts
   - resource: src/main/browser/browser-lane-manager.ts
+  - resource: src/main/browser/idle-browser-sweep.ts
   - resource: src/main/browser/passkey-guard.ts
   - resource: src/preload/guest-preload.ts
   - resource: src/preload/passkey-conditional-shim.ts
@@ -379,7 +380,7 @@ src/main/
   browser/browser-pane-registry.ts          open surfaces by per-guest handle; caller-scoped,
                                             own-task-only target resolution; retired-handle memory
   browser/browser-pane-opener.ts            open/close a pane for the caller's task (MCP lifecycle tools)
-  browser/browser-pane-driver.ts            withGuest: gate, resolve, live guest, lane touch, CDP attach,
+  browser/browser-pane-driver.ts            withGuest: gate, resolve, live guest, last-used mark, CDP attach,
                                             dialog interception, focus emulation, passkey arm and drive signal (locking tiers only, `capabilityTakesPane`), per-guest
                                             drive queue, drive signal, error envelope
   browser/passkey-guard.ts                  routes a guest's passkey requests to a virtual authenticator
@@ -390,9 +391,9 @@ src/main/
   browser/webview-download-policy.ts        one will-download handler per guest Session
   browser/browser-user-agent.ts             drops the Electron/ token from a guest's user agent (decision 41)
   browser/guest-drive-queue.ts              per-guest FIFO so concurrent agents cannot interleave
-  browser/browser-lane-manager.ts           the OFFSCREEN form of a task's one surface (decision 39); a lane
-                                            untouched for 30 minutes is destroyed the next time any lane opens
-                                            (LANE_IDLE_RECLAIM_MS, destroyIdleLanes)
+  browser/browser-lane-manager.ts           the OFFSCREEN form of a task's one surface (decision 39)
+  browser/idle-browser-sweep.ts             once a minute, closes a page that is off screen and 30 minutes
+                                            unused (IDLE_BROWSER_LIMIT_MS, decision 57)
   browser/design-browser.ts                 closes a Design agent's hidden page at each end (decision 56)
   browser/surface-reach.ts                  who may reach a Design agent's page, and what it may reach
   browser/browser-lane-handoff.ts           keeps a driven pane alive offscreen when its window

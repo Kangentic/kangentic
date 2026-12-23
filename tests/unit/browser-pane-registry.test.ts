@@ -757,6 +757,22 @@ describe('BrowserPaneRegistry', () => {
       expect(result.ok === false && result.detail).toContain('2 Browser panes open in this project belong to other tasks');
     });
 
+    it('says the last page closed for being unused, and says nothing of it for any other close or caller (#1518)', () => {
+      const refusal = (callerTaskId: string) => {
+        const result = registry.resolveTarget({ projectId: 'proj-1', callerTaskId });
+        return result.ok === false ? result.detail : '';
+      };
+      const idle = registry.register(REGISTER_A);
+      registry.unregister(idle.sessionId, 'idle-closed');
+      expect(refusal('task-1')).toContain('closed after 30 minutes unused');
+      expect(refusal('task-b')).not.toContain('unused');
+
+      // A page opened since and closed by the user is the one that matters now.
+      const reopened = registry.register({ ...REGISTER_A, webContentsId: 77 });
+      registry.unregister(reopened.sessionId, 'user-closed');
+      expect(refusal('task-1')).not.toContain('unused');
+    });
+
     it('names an own-task pane that registered with no project, since a scoped caller cannot reach it', () => {
       registry.register({ ...REGISTER_A, projectId: null });
       const result = registry.resolveTarget({ projectId: 'proj-1', callerTaskId: 'task-1' });

@@ -234,11 +234,6 @@ msgstr "이전 항목에서 사라지며 더 이상 검색할 수 없습니다. 
 msgid "Its process may still be running."
 msgstr "프로세스가 아직 실행 중일 수 있습니다."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "닫을 때까지 유지됨"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"

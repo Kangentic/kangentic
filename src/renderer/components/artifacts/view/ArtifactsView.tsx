@@ -35,7 +35,6 @@ import { ArtifactPublishButton, usePublishButtonState } from './ArtifactPublishB
 import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
 import { LinkOpeningView } from './LinkOpeningView';
 import { ArtifactPill, FloatingRow, PillDivider } from './FloatingPill';
-import { PILL_CLASS } from './floating-pill-classes';
 import { artifactBytes, buildingVersionOf, linkName, shownVersion, versionsBytes } from './artifacts-view-model';
 import { latestVersion, neverCopied, shownPdf, versionRevision, versionsBefore } from '../../../../shared/artifacts/local-artifacts';
 import { openInDefaultBrowser } from './open-in-default-browser';
@@ -350,16 +349,6 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     if (!timelineOpen && latest !== null && (lastLatestRef.current === null || latest > lastLatestRef.current)) setPicked(null);
     lastLatestRef.current = latest;
   }, [latest, timelineOpen]);
-
-  // A turn that ended with no new version says so, in place of the version it promised, until one is saved.
-  // Adjusted while rendering, when the building state changes, rather than in an effect.
-  const [noVersionAfter, setNoVersionAfter] = useState<number | null>(null);
-  const [previousBuilding, setPreviousBuilding] = useState(building);
-  if (previousBuilding !== building) {
-    setPreviousBuilding(building);
-    if (building) setNoVersionAfter(null);
-    else if (previousBuilding && (latest ?? 0) <= (previousBuilding.latestAtSend ?? 0)) setNoVersionAfter(latest ?? 0);
-  }
 
   // Leaving a link's live site copies the Original again, until v1 freezes it (#1370 [41]). One
   // an agent captured is frozen from the start.
@@ -731,40 +720,31 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const editingNumber = editing ? draft.notes.findIndex((note) => note.id === editing.noteId) + 1 : 0;
 
   const pill = (
-    <>
-      <ArtifactPill onBack={onBack}>
-        <ArtifactNameMenu
-          name={artifact.name}
-          icon={<ArtifactSourceIcon url={artifact.original?.url ?? null} />}
-          onOpenInBrowser={() => void openInDefaultBrowser(projectId, task.id, artifact, t`Couldn't open the artifact`, shown ?? undefined)}
-          onDelete={() => setPendingDelete({ kind: 'artifact' })}
-          confirming={pendingDelete?.kind === 'artifact'}
+    <ArtifactPill onBack={onBack}>
+      <ArtifactNameMenu
+        name={artifact.name}
+        icon={<ArtifactSourceIcon url={artifact.original?.url ?? null} />}
+        onOpenInBrowser={() => void openInDefaultBrowser(projectId, task.id, artifact, t`Couldn't open the artifact`, shown ?? undefined)}
+        onDelete={() => setPendingDelete({ kind: 'artifact' })}
+        confirming={pendingDelete?.kind === 'artifact'}
+      />
+      {(editButton || artifact.versions.length > 0 || buildingVersion !== null) && <PillDivider />}
+      {editButton}
+      {(artifact.versions.length > 0 || buildingVersion !== null) && (
+        <ArtifactVersionMenu
+          artifact={artifact}
+          shown={shown}
+          onPick={(version) => {
+            const stop = timeline.stops.findIndex((entry) => entry.version === version);
+            if (timelineOpen && stop !== -1) timeline.stepTo(stop);
+            else setPicked(version);
+          }}
+          onDelete={setPendingDelete}
+          confirming={pendingDelete !== null && pendingDelete.kind !== 'artifact'}
+          building={buildingVersion}
         />
-        {(editButton || artifact.versions.length > 0 || buildingVersion !== null) && <PillDivider />}
-        {editButton}
-        {(artifact.versions.length > 0 || buildingVersion !== null) && (
-          <ArtifactVersionMenu
-            artifact={artifact}
-            shown={shown}
-            onPick={(version) => {
-              const stop = timeline.stops.findIndex((entry) => entry.version === version);
-              if (timelineOpen && stop !== -1) timeline.stepTo(stop);
-              else setPicked(version);
-            }}
-            onDelete={setPendingDelete}
-            confirming={pendingDelete !== null && pendingDelete.kind !== 'artifact'}
-            building={buildingVersion}
-          />
-        )}
-      </ArtifactPill>
-      {noVersionAfter !== null && (latest ?? 0) <= noVersionAfter && !building && (
-        <div className={`${PILL_CLASS} mt-1.5 w-fit`}>
-          <span className="truncate px-1.5 py-0.5 text-xs text-danger" role="status" data-testid="artifacts-view-no-version">
-            <Trans>The agent's turn ended without saving a version.</Trans>
-          </span>
-        </div>
       )}
-    </>
+    </ArtifactPill>
   );
 
   const publishState = usePublishButtonState(projectId, task.id, artifact, shown);

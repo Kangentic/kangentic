@@ -1043,8 +1043,8 @@ since the border alone tells the tiles apart and the motion only added noise.
 
 ## Browser pane
 
-Each terminal has its own Browser pane, the task window's at parity: the Globe pill with its alive
-dot, `commandTerminal.toggleBrowser` (Mod+Shift+B), the terminal and the pane split 50/50 on a seam
+Each terminal has its own Browser pane, the task window's at parity: the Globe pill with its
+badge, `commandTerminal.toggleBrowser` (Mod+Shift+B), the terminal and the pane split 50/50 on a seam
 that drags from a quarter to three quarters (`useTaskSplitResize`), Browser and Changes on the same
 side and exclusive (opening one holds or closes the other), Show/Hide and Close browser in the kebab
 and the Running row's menu, the green `BrowserAliveGlobe` after a Running row's name and on a strip

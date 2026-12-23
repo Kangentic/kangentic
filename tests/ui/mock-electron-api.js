@@ -629,6 +629,7 @@
     autoFocusIdleSession: false,
     stopLeftoverProcesses: true,
     stayAwake: true,
+    closeIdleBrowsers: true,
     autoUpdate: true,
     // Mirrors DEFAULT_CONFIG.windowLightDismiss in src/shared/types.ts. This is an
     // independent literal, so a change there does not turn this red on its own - keep
@@ -10422,8 +10423,8 @@
       },
       // Main -> renderer "these tasks hold their surface offscreen" push, which
       // is what lights the card globe and the Browser pill for a surface no
-      // <webview> backs. Driven via
-      // window.__mockBrowser.emitOffscreenSurfaces([taskId, ...]).
+      // <webview> backs, with whether an agent drives each. Driven via
+      // window.__mockBrowser.emitOffscreenSurfaces([{ taskId, driving }, ...]).
       onOffscreenSurfaces: function (callback) {
         browserOffscreenSubscribers.push(callback);
         return function () {
@@ -10433,7 +10434,7 @@
       },
       // The mount-time read, for a surface that was already offscreen before
       // this renderer existed. Seeded via
-      // window.__mockBrowser.seedOffscreenSurfaces([taskId, ...]).
+      // window.__mockBrowser.seedOffscreenSurfaces([{ taskId, driving }, ...]).
       getOffscreenSurfaces: function () {
         return Promise.resolve(browserOffscreenSeed.slice());
       },
@@ -10451,7 +10452,7 @@
       },
       closeOffscreenSurface: function (taskId, projectId) {
         browserPaneCalls.push({ type: 'offscreen-close', taskId: taskId, projectId: projectId ?? null });
-        const index = browserOffscreenSeed.indexOf(taskId);
+        const index = browserOffscreenSeed.findIndex(function (surface) { return surface.taskId === taskId; });
         if (index < 0) return Promise.resolve(false);
         browserOffscreenSeed.splice(index, 1);
         const next = browserOffscreenSeed.slice();
@@ -10712,17 +10713,17 @@
       browserViewportSeed[webContentsId] = override;
     },
     /** Fire main's "these tasks hold their surface offscreen" push. Pass the
-     *  WHOLE set, as main does: an empty array means none. */
-    emitOffscreenSurfaces: function (taskIds) {
-      browserOffscreenSeed = taskIds.slice();
+     *  WHOLE set of { taskId, driving }, as main does: an empty array means none. */
+    emitOffscreenSurfaces: function (surfaces) {
+      browserOffscreenSeed = surfaces.slice();
       browserOffscreenSubscribers.slice().forEach(function (callback) {
-        callback(taskIds.slice());
+        callback(surfaces.slice());
       });
     },
     /** Seed the set a renderer reads on mount, for a surface that was already
      *  offscreen before this renderer existed (a reload, or an HMR update). */
-    seedOffscreenSurfaces: function (taskIds) {
-      browserOffscreenSeed = taskIds.slice();
+    seedOffscreenSurfaces: function (surfaces) {
+      browserOffscreenSeed = surfaces.slice();
     },
     /** Fire main's "these owners' pages have stopped" push. Pass the WHOLE map,
      *  as main does: an empty object means none. */

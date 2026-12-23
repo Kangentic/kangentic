@@ -234,11 +234,6 @@ msgstr "Zniknie z sekcji Wcześniejsze i nie będzie można jej wyszukać. Agent
 msgid "Its process may still be running."
 msgstr "Jego proces może nadal działać."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Pozostaje aktywna do momentu zamknięcia"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"

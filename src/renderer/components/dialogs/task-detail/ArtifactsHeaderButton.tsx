@@ -16,8 +16,9 @@ interface ArtifactsHeaderButtonProps {
  * edit form's: every task has it, and one still in To Do opens on the form.
  *
  * Its badge is the one place in the task window that shows the Designer's state, with the view
- * open or closed (#1509): green while it works, amber while it waits on you. It never moves, and the
- * tip does not explain it, both by the owner's decision, so the button's name says it instead.
+ * open or closed (#1509): a green Play that pulses while it works, a still amber clock while it waits
+ * on you. The Browser button's badge follows the same rule (#1518). The tip does not explain it, by
+ * the owner's decision, so the button's name says it instead.
  */
 export function ArtifactsHeaderButton({ open, onToggle, designerState }: ArtifactsHeaderButtonProps) {
   const { t } = useLingui();

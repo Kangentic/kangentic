@@ -954,6 +954,11 @@ msgstr "Chiude tutte le finestre delle attività aperte"
 msgid "Closes the focused task window"
 msgstr "Chiude la finestra dell'attività in primo piano"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Closes unused browsers after 30 minutes."
+msgstr "Chiude i browser inutilizzati dopo 30 minuti."
+
 #: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the design guide."
@@ -2025,6 +2030,11 @@ msgstr "Larghezza di una colonna con attività, oppure Piena per dividere la lar
 #, fuzzy
 msgid "How you hear about each event."
 msgstr "Come ricevi gli avvisi per ogni evento."
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Idle browsers"
+msgstr "Browser inattivi"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

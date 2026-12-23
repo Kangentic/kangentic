@@ -1,7 +1,6 @@
 /**
  * Which turn end answers what the Artifacts view sent (#1482). The view shows the
- * version being built from a send until this says the turn that read the send ended,
- * and "The agent's turn ended without saving a version." if it saved none.
+ * version being built from a send until this says the turn that read the send ended.
  *
  * A send can reach an agent in the middle of a turn. Claude Code takes such a paste
  * with the next tool result of that turn, and with no tool call left it runs the

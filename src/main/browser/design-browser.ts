@@ -41,7 +41,7 @@ const designBrowserReporter = createChokepointReporter('design_browser');
 const lastUrls = new Map<string, string>();
 
 /** Only a web address is worth going back to: a blank page or an error page is not. */
-function isWebUrl(url: string | null): url is string {
+export function isWebUrl(url: string | null): url is string {
   if (!url || !URL.canParse(url)) return false;
   return /^https?:$/.test(new URL(url).protocol);
 }

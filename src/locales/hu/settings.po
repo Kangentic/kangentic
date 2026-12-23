@@ -954,6 +954,11 @@ msgstr "Bezárja az összes nyitott feladatablakot"
 msgid "Closes the focused task window"
 msgstr "Bezárja a fókuszban lévő feladatablakot"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Closes unused browsers after 30 minutes."
+msgstr "Bezárja a nem használt böngészőket 30 perc után."
+
 #: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the design guide."
@@ -2025,6 +2030,11 @@ msgstr "Milyen széles egy feladatokat tartalmazó oszlop, vagy Kitöltés, hogy
 #, fuzzy
 msgid "How you hear about each event."
 msgstr "Hogyan értesüljön az egyes eseményekről."
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Idle browsers"
+msgstr "Tétlen böngészők"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

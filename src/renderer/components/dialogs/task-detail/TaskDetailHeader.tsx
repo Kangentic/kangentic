@@ -161,11 +161,11 @@ interface TaskDetailHeaderProps {
   onToggleArtifacts: () => void;
   /** The project the task's artifacts and its Designer belong to, which a retained window keeps. */
   artifactsProjectId: string | null;
-  /** A Browser pane guest is alive for the task (showing, hidden, or parked). */
+  /** A page is on for the task (showing, hidden, parked, or offscreen). */
   browserAlive: boolean;
-  /** That guest's page stopped, and why: the badge turns red and the tip says so. */
+  /** That page stopped, and why: the badge turns red and the tip says so. */
   browserCrash?: BrowserCrashKind;
-  /** An agent is driving that guest right now. */
+  /** An agent is driving that page: the run, held across the gaps between its calls. */
   browserDriving: boolean;
   /** The user's Close: discard the guest and free its memory (never the pill's hide). */
   onCloseBrowser: () => void;
@@ -537,22 +537,19 @@ export function TaskDetailHeader({
                   ? t`Page ran out of memory`
                   : browserCrash === 'crashed'
                     ? t`Page crashed`
-                    : browserOpen ? t`Kept alive until you close it` : browserAlive ? t`Page kept` : undefined}
+                    : browserAlive ? t`Page kept` : undefined}
                 ariaLabel={t`Toggle browser`}
                 testId="browser-toggle"
               />
-              {/* A browser guest is alive for this task, in ANY state (showing, hidden,
-                  or parked). Green and pulsing because it is a process that is
-                  running and costing memory until Close browser ends it. Play is the
-                  inverse of that item's stop mark. Whether the agent is DRIVING the
-                  page is shown by the pane's accent border and "Agent typing here".
-                  Red and still while its page has stopped, which a hidden or parked
-                  pane's cover cannot show. */}
+              {/* A page is on for this task, in ANY state (showing, hidden, parked, or
+                  offscreen), costing memory until Close browser or the idle sweep ends
+                  it. A pulsing green Play while an agent drives it and a still green
+                  clock while none does, the Artifacts badge's own rule (#1518). Red and
+                  still while the page has stopped, which a hidden or parked pane's cover
+                  cannot show. */}
               {browserAlive && (
                 <IconBadge
-                  kind={browserCrash ? 'problems' : 'running'}
-                  pulse={!browserCrash}
-                  driving={!browserCrash && browserDriving}
+                  kind={browserCrash ? 'problems' : browserDriving ? 'running' : 'idle'}
                   testId="browser-toggle-alive"
                 />
               )}

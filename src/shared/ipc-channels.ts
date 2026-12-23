@@ -705,8 +705,10 @@ export const IPC = {
   // nothing.
   BROWSER_VIEWPORT_GET: 'browser:viewportGet',
   // Main -> renderer: which tasks currently hold their one browser surface in
-  // its OFFSCREEN form. The whole set on every change, not a delta, because a
-  // renderer that missed one push would otherwise stay wrong forever.
+  // its OFFSCREEN form, and whether an agent is driving each. The whole set on
+  // every change, not a delta, because a renderer that missed one push would
+  // otherwise stay wrong forever. A drive's two edges are changes too: the pane
+  // that reports a drive for a visible page does not exist for this one.
   //
   // This is what makes an offscreen surface visible at all. The card globe and
   // the task-detail Browser pill both read `browserGuestTasks`, which is

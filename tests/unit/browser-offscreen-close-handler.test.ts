@@ -71,12 +71,12 @@ vi.mock('../../src/main/browser/browser-pane-registry', () => ({
   },
 }));
 
-// destroyLane is the only lane-manager export this handler calls. laneTaskIds
+// destroyLane is the only lane-manager export this handler calls. offscreenSurfaces
 // and setLaneChangeListener are stubbed only so registration (which calls
 // setLaneChangeListener unconditionally) does not throw.
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({
   destroyLane: fakeDestroyLane,
-  laneTaskIds: vi.fn(() => []),
+  offscreenSurfaces: vi.fn(() => []),
   setLaneChangeListener: vi.fn(),
   setLaneClosedItselfListener: vi.fn(),
 }));

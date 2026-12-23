@@ -1239,6 +1239,10 @@ in one Sentry org, one triage surface.
     `stay_awake` (the Stay awake hold, `src/main/platform/stay-awake-main.ts`; tag `stage`:
     `load` (koffi or kernel32's power request calls would not bind on Windows), `start`, `stop`,
     `holder`; after a Windows failure the hold falls back to Electron's `powerSaveBlocker`),
+    `idle_browser_sweep` (the sweep that closes unused browser pages,
+    `src/main/browser/idle-browser-sweep.ts`; tag `stage`: `close` for one page that could not be
+    closed, with its `surface` (`pane` or `lane`), and `pass` for a pass that threw. Both go out as
+    a warning, since the page stays open and the next pass, a minute later, tries again),
     `updater_history` (the Updates page's release list from GitHub could not be read,
     `src/main/updater.ts`; a network failure is expected and skipped. Electron's `net.fetch` gives
     one as a plain `Error` whose whole message is `net::ERR_NAME_NOT_RESOLVED` or the like, with no

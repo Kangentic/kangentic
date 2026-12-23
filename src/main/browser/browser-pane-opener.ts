@@ -2,6 +2,7 @@ import { IPC } from '../../shared/ipc-channels';
 import { browserUrlStore } from './browser-url-store';
 import {
   browserPaneRegistry,
+  type BrowserPaneEntry,
   type BrowserPaneStatus,
   type BrowserSurfaceKind,
   type ResolveTargetSelector,
@@ -22,7 +23,7 @@ import {
   parseCommandTerminalBrowserOwner,
   parseDesignAgentBrowserOwner,
 } from '../../shared/browser/browser-owner';
-import { closeDesignBrowser, forgetDesignBrowser, isOnServer, rememberedDesignUrl } from './design-browser';
+import { closeDesignBrowser, forgetDesignBrowser, isOnServer, isWebUrl, rememberedDesignUrl } from './design-browser';
 import { callerMayReachSurface } from './surface-reach';
 import { NO_CALLER_BROWSER_DETAIL } from './no-caller-refusal';
 import { BROWSER_PANE_OPEN_TIMEOUT_MS, type BrowserPaneOpenPurpose } from '../../shared/types';
@@ -122,6 +123,8 @@ export interface BrowserPaneOpenerHost {
   closeDetachedWindow(projectId: string, taskId: string): boolean;
   /** Drop the owner's saved Browser URL (the sidecar the next open loads). */
   forgetSavedUrl(projectId: string, ownerKey: string): void;
+  /** Save an address as the owner's Browser URL. A pane saves its own; an offscreen page has no renderer to. */
+  saveUrl(projectId: string, ownerKey: string, url: string): void;
 }
 
 let readHost: () => BrowserPaneOpenerHost | null = () => null;
@@ -840,6 +843,37 @@ export function retirePageThatClosedItself(webContentsId: number): void {
   clearBrowserPaneReason(entry.taskId);
   browserPaneRegistry.unregisterByWebContentsId(webContentsId, 'page-closed');
   if (entry.projectId) closeBrowserAfterPageClosed(entry.projectId, entry.taskId);
+}
+
+/**
+ * Close a page nobody can see and nothing has used for 30 minutes
+ * (`idle-browser-sweep.ts`). Unlike a page that closed itself, the owner keeps
+ * its address, so Browser opens the same page again. Returns whether it closed.
+ *
+ * It retires with `idle-closed`, ahead of the renderer's unmount, so the lane
+ * hand-off never stands the page up again offscreen, and the agent's next call
+ * reads why its handle is gone. The push goes to every window, and carries the
+ * page's OWN project: a detached window closes only for the project it shows.
+ */
+export function closeIdleBrowser(entry: BrowserPaneEntry): boolean {
+  // A Designer's address lives with its page's owner, never in the project's
+  // saved URLs: the next pane of the task would open on the Designer's page.
+  const designedTaskId = parseDesignAgentBrowserOwner(entry.taskId);
+  if (designedTaskId !== null) return closeDesignBrowser(designedTaskId) > 0;
+
+  const host = readHost();
+  if (!host || !entry.projectId) return false;
+  if (entry.kind === 'lane') {
+    const url = offscreenSurfaceUrl(entry.taskId, entry.projectId);
+    if (isWebUrl(url)) host.saveUrl(entry.projectId, entry.taskId, url);
+    if (!destroyLane(entry.sessionId, 'idle-closed')) return false;
+  } else {
+    // With no window to unmount it, the pane stays registered as it is.
+    if (!host.send(IPC.BROWSER_PANE_CLOSE_REQUEST, entry.projectId, [entry.taskId])) return false;
+    browserPaneRegistry.unregister(entry.sessionId, 'idle-closed');
+  }
+  clearBrowserPaneReason(entry.taskId);
+  return true;
 }
 
 /**
