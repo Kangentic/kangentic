@@ -565,7 +565,7 @@ const MOBILE_USABLE_MIN_ROWS = 20;
  *
  * Past this grace a launch whose agent showed it ran is judged on the process
  * tree alone. One that never showed it is judged here only when its output
- * already names a cause; otherwise it waits for `AGENT_START_CEILING_MS`. A
+ * already names a cause; otherwise it waits for `launchStartBoundMs`. A
  * shell still in its profile shows the same empty tree as an agent that left,
  * and on one install a Windows PowerShell profile held every board launch past
  * this grace, so each was paused and retried with its line still waiting
@@ -575,6 +575,23 @@ const MOBILE_USABLE_MIN_ROWS = 20;
  * safer signal than a first-output timeout.
  */
 const AGENT_SPAWN_GRACE_MS = 30_000;
+
+/**
+ * How long a launch gets to show its agent once the shell has run its typed
+ * line. It matters only for a line that ran late: one that ran in the first
+ * minute is judged at `AGENT_START_CEILING_MS` as before.
+ *
+ * A slow Windows PowerShell ran the line 100 s after the spawn, and the launch
+ * was judged at 124 s with nothing shown yet, then paused and started again. The
+ * retry showed its agent 9 s after its own line (Sentry DESKTOP-2E on 0.74.0).
+ * `AGENT_SPAWN_GRACE_MS` would have given that launch 6 s more. This is 2.5
+ * times the silence it had shown and over 6 times what the retry took. It covers
+ * only the time to a live process, since the sweep leaves a shell with one alone.
+ *
+ * It is also longer than `launchOutputCheckIntervalMs` ever is by the ceiling
+ * (45 s), so what a late line prints is read before the launch is judged.
+ */
+const LATE_LINE_START_GRACE_MS = 60_000;
 
 /**
  * The shortest wait before the start bound reads a pending launch's output
@@ -604,6 +621,24 @@ function launchStartedAtMs(session: ManagedSession): number | null {
 function launchElapsedMs(session: ManagedSession): number | null {
   const startedAtMs = launchStartedAtMs(session);
   return startedAtMs === null ? null : Date.now() - startedAtMs;
+}
+
+/**
+ * When a launch that shows no sign of its agent is judged, in ms from its spawn:
+ * the later of `AGENT_START_CEILING_MS` and `LATE_LINE_START_GRACE_MS` after the
+ * shell ran its typed line. Every place that asks "is this launch's bound up" asks
+ * here. It moves when the line runs, so a timer armed for it asks again as it fires.
+ *
+ * A line stamped at or past the ceiling moves nothing. `AgentOutputTracker` counts
+ * from the first chunk, so a stamp can land just after the launch was judged.
+ * `noteTypedLineRan` leaves the same lines out.
+ */
+function launchStartBoundMs(session: ManagedSession): number {
+  const startedAtMs = launchStartedAtMs(session);
+  if (startedAtMs === null || typeof session.agentOutputAt !== 'number') return AGENT_START_CEILING_MS;
+  const lineRanAfterMs = session.agentOutputAt - startedAtMs;
+  if (lineRanAfterMs >= AGENT_START_CEILING_MS) return AGENT_START_CEILING_MS;
+  return Math.max(AGENT_START_CEILING_MS, lineRanAfterMs + LATE_LINE_START_GRACE_MS);
 }
 
 /**
@@ -2073,21 +2108,31 @@ export class SessionManager extends EventEmitter {
    * Where the sweep cannot judge a session (`canTreeJudgeAgent`), a launch that
    * never started would otherwise never be noticed. A timer sees it instead, and
    * only reports: it pauses nothing, because nothing here saw the agent gone.
+   * A line the shell ran late moves the bound (`launchStartBoundMs`), so the
+   * timer waits out what is left of it.
    */
   private armUnjudgedLaunchCheck(sessionId: string): void {
     const session = this.registry.get(sessionId);
     if (!session?.agentParser || this.canTreeJudgeAgent(session)) return;
     if (!launchNeverStarted(session)) return;
-    const timer = setTimeout(() => {
-      if (this.registry.get(sessionId) !== session) return;
-      if (session.status !== 'running' || session.pty === null) return;
-      if (this.isHiddenUntilAdopted(sessionId) || !launchNeverStarted(session)) return;
-      // A host's hooks wait on the host while its link is down, so a healthy
-      // agent there shows no evidence it ran. Its silence is the link's.
-      if (this.isOnHostWithLinkDown(session)) return;
-      this.reportLaunchOf(session, 'never_started', { extraTags: { judge: 'timer' } });
-    }, AGENT_START_CEILING_MS);
-    if (typeof timer.unref === 'function') timer.unref();
+    const arm = (delayMs: number): void => {
+      const timer = setTimeout(() => {
+        if (this.registry.get(sessionId) !== session) return;
+        if (session.status !== 'running' || session.pty === null) return;
+        if (this.isHiddenUntilAdopted(sessionId) || !launchNeverStarted(session)) return;
+        const remainingMs = launchStartBoundMs(session) - (launchElapsedMs(session) ?? Infinity);
+        if (remainingMs > 0) {
+          arm(remainingMs);
+          return;
+        }
+        // A host's hooks wait on the host while its link is down, so a healthy
+        // agent there shows no evidence it ran. Its silence is the link's.
+        if (this.isOnHostWithLinkDown(session)) return;
+        this.reportLaunchOf(session, 'never_started', { extraTags: { judge: 'timer' } });
+      }, delayMs);
+      if (typeof timer.unref === 'function') timer.unref();
+    };
+    arm(AGENT_START_CEILING_MS);
   }
 
   /**
@@ -5173,8 +5218,9 @@ export class SessionManager extends EventEmitter {
    *   can stall even that. This is the one window where "no agent yet" is
    *   genuinely expected. A SLOW-STARTING agent is not in it: its process
    *   exists, it just has not drawn its first frame.
-   * - a launch with no evidence its agent ran, short of `AGENT_START_CEILING_MS`
-   *   (the start bound): a shell slower than the grace to reach the agent
+   * - a launch with no evidence its agent ran, short of `launchStartBoundMs`
+   *   (the start bound: `AGENT_START_CEILING_MS`, or a grace after a line the
+   *   shell ran late): a shell slower than the grace to reach the agent
    *   command shows the same empty tree as an agent that exited. Judged then, a
    *   Command Terminal is ended outright, and a task is paused and retried while
    *   its typed line is still waiting to run, which is what a Windows
@@ -5188,7 +5234,8 @@ export class SessionManager extends EventEmitter {
    *   the wait for an agent that shows nothing (a PTY-only adapter, a launch that
    *   failed in words nobody classified), which would otherwise stay a bare
    *   shell forever. The cost is that such an adapter's agent, exiting inside
-   *   its first two minutes, is counted until the ceiling.
+   *   its first two minutes, is counted until the bound, at most a minute past
+   *   the ceiling.
    * - a session on an SSH host: the watcher has no tree for it, so it is a
    *   candidate only when its adapter reports its start and showed none, and
    *   its output names a cause or shows the shell's prompt back, past the
@@ -5223,20 +5270,20 @@ export class SessionManager extends EventEmitter {
     if (commandTerminal && typeof session.agentEndSignaledAt === 'number') return true;
     const elapsedMs = launchElapsedMs(session);
     if (elapsedMs === null || elapsedMs < AGENT_SPAWN_GRACE_MS) return false;
-    if (hasAgentRunEvidence(session) || elapsedMs >= AGENT_START_CEILING_MS) return true;
+    if (hasAgentRunEvidence(session) || elapsedMs >= launchStartBoundMs(session)) return true;
     return typeof session.launchFailureIdentifiedAt === 'number';
   }
 
   /**
    * A launch the start bound is still waiting on: one the sweep could judge,
-   * past its grace and short of the ceiling, with no sign its agent ran and no
+   * past its grace and short of its bound, with no sign its agent ran and no
    * cause named yet. Only such a launch has its output read.
    */
   private awaitsLaunchStart(session: ManagedSession): boolean {
     if (!session.agentParser || session.status !== 'running' || session.pty === null) return false;
     if (hasAgentRunEvidence(session) || typeof session.launchFailureIdentifiedAt === 'number') return false;
     const elapsedMs = launchElapsedMs(session);
-    if (elapsedMs === null || elapsedMs < AGENT_SPAWN_GRACE_MS || elapsedMs >= AGENT_START_CEILING_MS) return false;
+    if (elapsedMs === null || elapsedMs < AGENT_SPAWN_GRACE_MS || elapsedMs >= launchStartBoundMs(session)) return false;
     return this.canTreeJudgeAgent(session) || this.judgesByIdentifiedOutput(session);
   }
 
@@ -5246,7 +5293,8 @@ export class SessionManager extends EventEmitter {
    * check covers the rest). At the grace, read its output once,
    * since a shell that failed early may print nothing after it. At the
    * ceiling, ask the sweep to look now, so a launch that never showed its agent
-   * is judged within seconds of the bound rather than at the 60 s cadence.
+   * is judged within seconds of the bound rather than at the 60 s cadence. A
+   * line the shell ran late moves the bound, so that look waits for it instead.
    * Both re-check the row, which a respawn or removal may have replaced.
    *
    * A launch on an SSH host gets the grace read too, since its output is all
@@ -5277,10 +5325,17 @@ export class SessionManager extends EventEmitter {
     };
     arm(AGENT_SPAWN_GRACE_MS, () => this.checkPendingLaunchOutput(sessionId));
     if (!treeJudged) return;
-    arm(AGENT_START_CEILING_MS, () => {
+    const lookAtBound = (): void => {
       if (session.status !== 'running' || session.pty === null) return;
-      if (!hasAgentRunEvidence(session)) this.telemetry.requestAgentAbsenceCheck(sessionId);
-    });
+      if (hasAgentRunEvidence(session)) return;
+      const boundMs = launchStartBoundMs(session);
+      if (Date.now() < startedAtMs + boundMs) {
+        arm(boundMs, lookAtBound);
+        return;
+      }
+      this.telemetry.requestAgentAbsenceCheck(sessionId);
+    };
+    arm(AGENT_START_CEILING_MS, lookAtBound);
   }
 
   /**
@@ -5295,7 +5350,7 @@ export class SessionManager extends EventEmitter {
    * Called at the grace and on new output after it. One read at a time, then a
    * cooldown (`launchOutputCheckIntervalMs`); output that lands meanwhile is
    * read once the cooldown ends. A read or classification that fails is logged
-   * and left to the next output, or to the ceiling.
+   * and left to the next output, or to the bound.
    *
    * It reads `getLaunchOutput`, not the whole ring: a retry or a resume opens
    * with its predecessor's bytes (the host's carry-over), and the last launch's

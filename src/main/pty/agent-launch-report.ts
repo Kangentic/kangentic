@@ -1164,7 +1164,10 @@ export function reportSessionLaunchFailure(failure: SessionLaunchFailure): void 
   const { session, stage, readOutput, extraTags, onlyWhenIdentified, agentProcess, unwatched } = failure;
   if (session.launchFailureNoted === true) return;
   session.launchFailureNoted = true;
-  const tags = { ...launchTagsOf(session), ...extraTags };
+  // `never_started` says when the shell ran the line, since a line that ran late is
+  // judged later (`launchStartBoundMs`, Sentry DESKTOP-2E).
+  const typedLine: LaunchTags = stage === 'never_started' ? { typed_line_s: typedLineTag(session) } : {};
+  const tags = { ...launchTagsOf(session), ...typedLine, ...extraTags };
   // Checked at the judgment, beside the ring's read. With no ring to read the
   // report goes at once, so it takes the last answer instead (`networkAtJudgeTags`).
   const networkAtJudge = readOutput ? networkAtJudgeTags() : null;
@@ -1277,7 +1280,7 @@ export function reportLaunchRecovered(session: ManagedSession): void {
     stage: 'never_started',
     cause: 'recovered',
     // Sent at once, as before: the retry's own spawn check usually still stands.
-    tags: { ...launchTagsOf(session), ...networkTagOf(session), ...networkAtJudgeKnownTag(), retry: 'recovered' },
+    tags: { ...launchTagsOf(session), ...networkTagOf(session), ...networkAtJudgeKnownTag(), typed_line_s: typedLineTag(session), retry: 'recovered' },
     sessionLabel: session.id.slice(0, 8),
     error,
     messageIsFixed: true,

@@ -75,6 +75,8 @@ import type { AgentParser } from '../../src/shared/types';
 
 /** Mirrors AGENT_SPAWN_GRACE_MS in session-manager.ts (module-private). */
 const SPAWN_GRACE_MS = 30_000;
+/** Mirrors LATE_LINE_START_GRACE_MS in session-manager.ts (module-private). */
+const LATE_LINE_GRACE_MS = 60_000;
 const NO_SUCH_FILE_OUTPUT = 'zsh: no such file or directory: /opt/claude\r\n';
 const BAD_INTERPRETER_OUTPUT = 'bash: /opt/claude: /usr/bin/node: bad interpreter: No such file or directory\r\n';
 const QUIET_OUTPUT = 'PS C:\\Users\\dev> ';
@@ -264,6 +266,111 @@ describe('SessionManager start bound', () => {
       await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS - SPAWN_GRACE_MS);
 
       expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+    });
+  });
+
+  // The shell ran the typed line 100 s after the spawn, and the launch was judged at 124 s,
+  // paused and started again. The retry showed its agent 9 s after its own line.
+  describe('a line the shell ran late (DESKTOP-2E on 0.74.0)', () => {
+    const LATE_LINE_AT_MS = 100_000;
+    const LATE_BOUND_MS = LATE_LINE_AT_MS + LATE_LINE_GRACE_MS;
+
+    /** Armed at the spawn, then taken to the line, stamped as `agentOutput` stamps it. */
+    async function armAndRunLineAt(lineAtMs: number): Promise<ManagedSession> {
+      vi.useFakeTimers();
+      const session = seedSession({}, 0);
+      vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(QUIET_OUTPUT);
+      armStartBound();
+      await vi.advanceTimersByTimeAsync(lineAtMs);
+      session.agentOutputAt = Date.now();
+      return session;
+    }
+
+    it('is judged once its own grace ends, not at the ceiling, and the sweep is asked then', async () => {
+      await armAndRunLineAt(LATE_LINE_AT_MS);
+
+      await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS - LATE_LINE_AT_MS);
+      expect(isCandidate()).toBe(false);
+      expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(LATE_BOUND_MS - AGENT_START_CEILING_MS - 1);
+      expect(isCandidate()).toBe(false);
+      expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(isCandidate()).toBe(true);
+      expect(requestAgentAbsenceCheck).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks nothing at the later bound once the agent showed it ran', async () => {
+      const session = await armAndRunLineAt(LATE_LINE_AT_MS);
+      await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS - LATE_LINE_AT_MS);
+      session.agentStartObservedAt = Date.now();
+
+      await vi.advanceTimersByTimeAsync(LATE_LINE_GRACE_MS);
+
+      expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { label: 'a line that ran 3 s in', lineAtMs: 3_000 },
+      { label: 'a line that ran 60 s in', lineAtMs: 60_000 },
+    ])('still judges $label at the ceiling', async ({ lineAtMs }) => {
+      await armAndRunLineAt(lineAtMs);
+
+      await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS - lineAtMs - 1);
+      expect(isCandidate()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(isCandidate()).toBe(true);
+      expect(requestAgentAbsenceCheck).toHaveBeenCalledTimes(1);
+    });
+
+    it('still judges a line that never ran at the ceiling', async () => {
+      vi.useFakeTimers();
+      seedSession({}, AGENT_START_CEILING_MS - 1);
+      expect(isCandidate()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(isCandidate()).toBe(true);
+    });
+
+    // The tracker counts its 120 s from the first chunk, so a stamp can land just past
+    // the ceiling, after the look has fired. It must not take back a judgment made there.
+    it('takes no account of a line stamped at or past the ceiling', () => {
+      vi.useFakeTimers();
+      seedSession({ agentOutputAt: Date.now() }, AGENT_START_CEILING_MS);
+      expect(isCandidate()).toBe(true);
+    });
+
+    it('is judged on the cause its output names past the ceiling, before its grace ends', async () => {
+      const session = await armAndRunLineAt(LATE_LINE_AT_MS);
+      await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS + 5_000 - LATE_LINE_AT_MS);
+      expect(isCandidate()).toBe(false);
+
+      vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(NO_SUCH_FILE_OUTPUT);
+      outputSeen();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(session.launchFailureIdentifiedBy).toBe('named_cause');
+      expect(isCandidate()).toBe(true);
+      expect(requestAgentAbsenceCheck).toHaveBeenCalledTimes(1);
+    });
+
+    // The wait after a read reaches 45 s at the ceiling. The grace is longer, so the read
+    // owed to the late line's own output comes before the launch is judged.
+    it('reads what a late line printed inside a cooldown before its grace ends', async () => {
+      vi.useFakeTimers();
+      const session = seedSession({}, AGENT_START_CEILING_MS - 1_000);
+      const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(QUIET_OUTPUT);
+      outputSeen();
+      await vi.advanceTimersByTimeAsync(500);
+      session.agentOutputAt = Date.now();
+      read.mockResolvedValue(NO_SUCH_FILE_OUTPUT);
+      outputSeen();
+
+      await vi.advanceTimersByTimeAsync(LATE_LINE_GRACE_MS - 1);
+
+      expect(session.launchFailureIdentifiedBy).toBe('named_cause');
     });
   });
 
