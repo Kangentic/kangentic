@@ -5,7 +5,7 @@
  * because the rail is as wide as its longest label; the content column keeps the one width the
  * settings cards are drawn for; a search's match counts do not move the panel; and the drawer
  * still fits beside the app rail at the 964x600 floor. The rail was a fixed 176px, where "Browser automation" took two
- * lines. Every tab also fits a maximized 2560x1440 window with no scrollbar: the list once
+ * lines. Every tab also fits a maximized 2560x1440 window with no scrollbar. The list once
  * overflowed there by 1px. All geometry is read in the page and compared relatively, never against
  * a font's pixels.
  */
@@ -115,6 +115,7 @@ test.describe('Settings tab rail', () => {
 
           await test.step('every tab fits a maximized 2560x1440 window with no scrollbar', async () => {
             await page.getByTestId('settings-search').fill('');
+            // 1440 less the 48px Windows taskbar. At 1440 the old overflow would not show.
             await page.setViewportSize({ width: 2560, height: 1392 });
             await panelSettled(page);
             // The project tabs make the list its longest and the status bar its box the shortest.
@@ -124,9 +125,13 @@ test.describe('Settings tab rail', () => {
               contentHeight: element.scrollHeight,
               boxHeight: element.clientHeight,
             }));
-            // No pixel of tolerance: the bug was 1px of overflow. Both values are integers and
+            // The bug was 1px of overflow, so there is no tolerance. Both values are integers and
             // no row's height depends on a font, so this reads the same on every platform.
-            expect(list.contentHeight).toBeLessThanOrEqual(list.boxHeight);
+            // About 3px is spare, so one more tab fails here.
+            expect(
+              list.contentHeight,
+              'The Settings tab list scrolls in a maximized 2560x1440 window. Make room for the new row in the list. Do not add a tolerance or cut the bottom padding.',
+            ).toBeLessThanOrEqual(list.boxHeight);
           });
         }
 
