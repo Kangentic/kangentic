@@ -598,6 +598,33 @@ test.describe('Project switch warm cache', () => {
         await expect(deleteProfile).toHaveCount(0);
         await expect(page.locator(NEW_PROFILE)).toHaveText('New profile');
       });
+
+      await test.step('a refresh leaves an unsaved profile edit in place, and Save keeps it', async () => {
+        await page.locator(NEW_PROFILE).click();
+        await page.locator('[data-testid="profile-name-input"]').fill('Nightly');
+        await page.locator('[data-testid="profile-name-confirm"]').click();
+        await expect(options).toHaveText(['Default', 'Upgrade', 'Nightly']);
+
+        // An agent rewrites the list while the edit is unsaved.
+        await page.evaluate(async (projectId) => {
+          await window.electronAPI.boardConfig.setBoardProfiles(
+            [
+              { id: 'profile-upgrade', name: 'Upgrade', columns: {} },
+              { id: 'profile-agent', name: 'Added by an agent', columns: {} },
+            ],
+            projectId,
+          );
+          await (window as unknown as { __zustandStores: { board: BoardStore } })
+            .__zustandStores.board.getState().loadBoardProfiles();
+        }, PROJECT_A_ID);
+        // The refresh reached the store, so the dialog had it to take.
+        expect((await boardLists(page)).profiles).toEqual(['Upgrade', 'Added by an agent']);
+
+        await expect(options).toHaveText(['Default', 'Upgrade', 'Nightly']);
+        await page.locator('[data-testid="board-manager-save"]').click();
+        await dialog.waitFor({ state: 'detached', timeout: 3000 });
+        await expect.poll(() => savedProfileNames(page, PROJECT_A_ID)).toContain('Nightly');
+      });
     } finally {
       await browser.close();
     }
