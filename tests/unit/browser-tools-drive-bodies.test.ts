@@ -490,6 +490,27 @@ describe('kangentic_browser_wait: per-poll lock, break-on-refusal', () => {
     await close();
   });
 
+  it('ends on any other refusal of a poll that had already started', async () => {
+    // Only the queue's own `pane-busy` is this wait's read running out of time.
+    // Anything else has to reach the agent, not end as `matched: false`.
+    getOuterHtml.mockResolvedValue(null);
+    vi.mocked(withGuest).mockImplementationOnce(async (_options, fn) => {
+      await fn(fakeGuest, fakeEntry);
+      return { ok: false, error: { kind: 'driver-error', detail: 'The guest was destroyed.' } };
+    });
+    const { client, close } = await connect();
+
+    const result = await client.callTool({
+      name: 'kangentic_browser_wait',
+      arguments: { selector: '#target', timeoutMs: 300, intervalMs: 1 },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toMatchObject({ error: { kind: 'driver-error' } });
+    expect(vi.mocked(withGuest)).toHaveBeenCalledTimes(1);
+    await close();
+  });
+
   it('keeps waiting past the queue\'s 30 s bound when its own timeout is longer', async () => {
     // The page is busy until 35 s and never answers the first read. The queue ends
     // that poll at 30 s, and the wait used to report its whole 45 s timeout there
