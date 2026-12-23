@@ -409,7 +409,9 @@ trust entries from the home (`tests/unit/account-spawn-order.test.ts`).
 
 Each candidate account is tried once, in order. One whose folder cannot be prepared is passed
 over, and a refresh that throws does not stop the rest. When an agent has accounts and none can be
-prepared, the spawn runs on the agent's own login and `spawn-account-unresolved` is reported. The
+prepared, the spawn runs on the agent's own login and `spawn-account-unresolved` is reported. Before
+that, when the agent's own row is `replaced`, its home is checked once (`checkHomeIdentity`) and the
+list ranked again, because the first spawn after a launch can come before the first sign-in read. The
 same holds for an account a continuation or a Switch to named: it is taken only while its status
 is `ok`. Switch to refuses an account that is not, and one at its usage limit (task #1247), since
 each moved session's next turn would hit the limit and move away again. `kangentic_switch_account`
@@ -653,15 +655,19 @@ It is listed again, with no UI of its own, when:
 
 - its home takes a login no row lists (`applyIdentity`'s `to-new` or `merged`, or any read whose
   login differs from the stored one). The removed login is kept on no row: `to-new` adds no
-  set-aside row, and in `merged` the set-aside row that named the new login is left with no login.
+  set-aside row, and in `merged` the row that named the new login is left with no login.
+- another row takes the hidden row's login because the hidden row cannot run (`merged` naming it).
+  The hidden row is handed that row's old login, which the user never removed.
 - another row's home takes its login (`already-listed` or `to-listed` naming the hidden row). That
   home's sessions now run as the hidden row, so it is listed again.
-- Add account signs in its login. The duplicate check lists the hidden row again and removes the
-  new one, and the dialog names it.
+- Add account signs in its login while its own home is signed in too. The duplicate check lists the
+  hidden row again and removes the new one, and the dialog names it. With the home signed out, the
+  new row keeps the login and the hidden row stays hidden, naming none, until its home takes another.
 - it is the agent's only account again (`revealOwnLoginWhenAlone`): after a Remove of another
   row, or a sign-in that did not finish and removed the row Add account made.
 
-When the hidden row's own home takes a login another row lists, it stays hidden (`to-listed`).
+When the hidden row's own home takes a login that another row lists and is signed in to, it stays
+hidden (`to-listed`).
 
 ## Usage
 
@@ -852,14 +858,37 @@ which is pure and idempotent, and the service applies its answer:
 |---|---|---|
 | Its own login | Unchanged; a `replaced` row runs again | |
 | A login another row names | Keeps its email, `replaced`, usage dropped | The other row is the login's only row |
+| A login that runs there, named by a row that is `signed-out`, `link-failed` or `not-found` | Takes the new login, usage dropped | That row takes the old login instead, `replaced` |
 | A login no row names | Takes the new login, usage dropped | The old login moves to a new folder row, `replaced` |
 | A login only a `replaced` row names | Takes the new login | That row takes the old login instead |
 
 A `replaced` row reads as signed out in the tab, with its email and Sign in, and takes no session
-and no usage. The new folder row in the third case is there so its Sign in lands in a folder of its
+and no usage. The new folder row in the fourth case is there so its Sign in lands in a folder of its
 own and never replaces the login the home holds now. Nothing on disk is moved or deleted. A user
 with one account is the exception: their row is whatever their CLI is signed in to, as before
-accounts, so a new login there adds no row. A list that already names one login twice (written
+accounts, so a new login there adds no row.
+
+**The login goes to the row that can run.** The third case of the table is there because of Sentry
+DESKTOP-8D. The agent's own home took a login that a signed-out folder row listed. The own row was set
+aside for that row, which could not run, and later reads changed nothing. Every account read Not
+signed in while the own home was signed in. Now the home that holds the login takes it, whichever
+happened first: the folder signing out or the own home taking its login. A list stored in that state
+settles at the next read. Four limits apply:
+
+- The found login has to run (`ok`). A login with no plan moves nothing, so two rows that both cannot
+  run never trade a login back and forth.
+- A listed row that is signed in keeps the login, on a plan or not.
+- A folder row with no email yet is set aside as before (`already-listed`): it can be in the middle
+  of its sign-in. Once set aside it takes the login like any other row, and so does the agent's own
+  row with no email.
+- A `replaced` row whose links fail stays `replaced`, so it is not reconciled again on every pass.
+
+A refusal mark on the login moves with it, so a lapsed plan is still checked on its new row. Live
+sessions in both homes run as the row that took the login. When the folder signs back in to the same
+login, its row stays set aside and the login keeps one row. A session's stored record keeps naming
+the home it ran in.
+
+A list that already names one login twice (written
 before this) is settled on the next read: the agent's own home yields, else the newer row, set aside
 with no email since the login it held before cannot be known.
 
@@ -886,8 +915,8 @@ folder account's own Claude process writing into the default home (probe P5 belo
   that already ended, or a folder account's own process.
 - `listed_home_holds: yes` says the home of the row that named the login still records it, so one
   login is live in two homes: a copy. `no` is a move. `unknown` means that home's login could not
-  be read. For `merged` that row is the set-aside one, which takes the replaced login in the same
-  step.
+  be read. For `merged` that row is the one that could not run, which takes the replaced login in
+  the same step.
 - `since_own_read` says how long before the change the row last read its own login.
 
 Route (b), a folder account's own Claude process writing the default home's login, cannot happen:
@@ -935,10 +964,12 @@ distro, so its homes get no cheap check and its own home no Sign in from this si
 the user's own terminal does, and `loginEmailArgs` fills in the row's email (`claude auth login
 --email`). The browser still signs in whatever claude.ai login it holds. A Sign in that lands
 another listed login leaves the row set aside and the dialog names the row that login belongs to.
-An Add account that signs in a set-aside row's login hands that row the new folder. Sessions still
-running in its old folder keep following the login that folder holds. For the agent's
-own home, which cannot move, the new folder keeps the login and the home's row stays set aside with
-no email. The tab offers
+An Add account that signs in the login of a row that is set aside, signed out or without its links
+hands that row the new folder, so it runs and keeps its place. Sessions still
+running in a set-aside row's old folder keep following the login that folder holds. The agent's own
+home cannot move. The CLI is asked about it again first, since it may have been signed in since; if
+it still cannot run the login, the new folder keeps the login, with any refusal mark and live
+sessions, and the home's row is set aside with no email. The tab offers
 Sign in on a signed-out or set-aside folder row, and on the agent's own row while it reads Not
 signed in (task #1347), except where the CLI runs in WSL (`unsupportedTarget`).
 
@@ -1092,7 +1123,8 @@ which every check that keys on `status === 'ok'` already passes over: `hasRoom`,
 moves the agent's other running sessions off it by itself. A marked account is not read for idle
 usage. A sign-in read cannot clear the mark, since it writes only `status`; a sign-in that lands
 another login in the home (`to-new`, `merged`, or a one-account home's first read) clears it, since
-the refusal was the old login's. A row set aside (`replaced`) loses its mark too, so the next login
+the refusal was the old login's. In `merged`, a mark on the row that named the new login moves with
+that login. A row set aside (`replaced`) loses its mark too, so the next login
 its home takes starts unmarked, and the row that keeps a replaced login starts unmarked.
 
 **The continuation.** A refused task session is moved on its own branch (`decideRefused`): its
@@ -1200,8 +1232,8 @@ Add account runs the CLI's own sign-in (`claude auth login`) in a terminal of it
 (`account-login.ts`), pointed at a new account folder. It is a raw PTY in the pty host and not an
 agent session, so it has no registry row, no hooks and no task tag. Kangentic reads nothing from
 that screen. When the terminal ends, `identify` asks the CLI who signed in. A login already in the
-list (the same email and, when both report one, the same organization) adds nothing, and the dialog
-names the existing account. A sign-in that did not finish removes the row it made, and so does one
+list (the same email and, when both report one, the same organization) adds no row. The dialog
+names the existing account, or that account takes the new folder when its own is not signed in. A sign-in that did not finish removes the row it made, and so does one
 whose terminal could not start. The folder stays. The dialog opens on the click, with the
 terminal's box empty, because main may first have to find the CLI. Closing it before main answers
 cancels the sign-in that then starts.
@@ -1305,13 +1337,14 @@ Researched and not built as folder accounts:
 
 Most of these declarations could not be run on a real second account, so a wrong guess first
 shows on a user's machine. `account-report.ts` sends each of these to error reporting once per
-run, tagged with the agent and the problem, and grouped as one issue per agent and problem:
+run, tagged with the agent and the problem, and grouped as one issue per agent and problem. The one
+exception is `spawn-account-unresolved`, whose `all-signed-out` reason has its own issue and level:
 
 | Problem | When |
 |---|---|
 | `folder-link-failed`, `folder-entry-user-owned`, `folder-entries-kept-aside` | An account folder's link or copy could not be made, an entry there was not Kangentic's to replace, or what the folder held was the account's own and was kept aside (a clashing entry, a `CLAUDE.md` a person wrote). With the entry's name, `blocksAccount` and `default_home`. A `folder-entry-user-owned` also carries `shape` (`link-elsewhere`, `file`, `link` or `not-a-file`, sent as its `reason` too) and, for a link, `link_target`: where the link points by the path it names, as `builtin-home`, `kangentic-account`, `recorded-home` or `other`. |
 | `folder-change-replaced` | A setting, server or approval changed from a session on an account was replaced by the home's at that account's next spawn. For `settings.json`, only a part the home changed too. With the entry's name (`settings.json`, `keybindings.json`, `.claude.json`), never what changed. |
-| `spawn-account-unresolved` | An agent had accounts and none could be prepared, so the spawn ran on the agent's own login. |
+| `spawn-account-unresolved` | An agent had accounts and none could be prepared, so the spawn ran on the agent's own login. With `accounts` (the listed ones), `named`, and how many of the agent's rows read each status (`status_ok`, `status_signed_out`, `status_no_subscription`, `status_not_found`, `status_link_failed`, `status_replaced`). When every row is signed out or has no plan, its reason is `all-signed-out` and it is a `warning` in an issue of its own: the agent starts and asks for its sign-in, and nothing of ours failed. Any other mix is an `error`. A report for an account that threw carries `threw` in place of the counts. |
 | `sign-in-not-recognized` | A sign-in's terminal ended by itself and no login read back. Unproven agents only. |
 | `session-not-signed-in` | A session on an account read as signed in started signed out. Unproven agents only. |
 | `turn-failed-after-move` | A turn failed within ten minutes of its session being moved to another account. |

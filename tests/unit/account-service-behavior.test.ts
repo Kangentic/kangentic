@@ -1536,7 +1536,10 @@ describe('AccountService.resolveForSpawn', () => {
     const signedOut = insertFolderAccount('signed-out');
     const resolved = await accountService.resolveForSpawn(AGENT, signedOut.id);
     expect(resolved).toEqual({ id: own.id, agent: AGENT, kind: 'default', env: {} });
-    expect(reports.map((entry) => entry.slice(0, 3))).toEqual([['spawn-account-unresolved', AGENT, { accounts: 2, named: true }]]);
+    // The own login still runs, so this is no account problem of the user's: no `reason`.
+    expect(reports.map((entry) => entry.slice(0, 3))).toEqual([['spawn-account-unresolved', AGENT, {
+      accounts: 2, named: true, status_ok: 1, status_signed_out: 1, status_no_subscription: 0, status_not_found: 0, status_link_failed: 0, status_replaced: 0,
+    }]]);
   });
 
   it('resolves to the default row with an empty env, and reports, when the named account cannot be prepared', async () => {
@@ -1548,7 +1551,9 @@ describe('AccountService.resolveForSpawn', () => {
     const resolved = await accountService.resolveForSpawn(AGENT, broken.id);
     expect(resolved).toEqual({ id: own.id, agent: AGENT, kind: 'default', env: {} });
     // The folder's own problem is reported too; the unresolved spawn is the last report.
-    expect(reports.map((entry) => entry.slice(0, 3)).at(-1)).toEqual(['spawn-account-unresolved', AGENT, { accounts: 2, named: true }]);
+    expect(reports.map((entry) => entry.slice(0, 3)).at(-1)).toEqual(['spawn-account-unresolved', AGENT, {
+      accounts: 2, named: true, status_ok: 1, status_signed_out: 0, status_no_subscription: 0, status_not_found: 0, status_link_failed: 1, status_replaced: 0,
+    }]);
   });
 });
 
