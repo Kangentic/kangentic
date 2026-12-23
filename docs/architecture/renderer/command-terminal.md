@@ -309,7 +309,8 @@ could pick a slot a phone terminal already held. `startCommandTerminal`
 and the bridge's `command-terminal` verb run, now allocates the lowest free slot and refuses a
 fifth terminal. The occupied set is the project's non-exited Command Terminal rows
 (`isCommandTerminalSession`, so a workflow's own agent never takes a slot) plus a
-module-level reservation map filled synchronously on entry and released in a `finally`, so two
+module-level reservation map filled synchronously on entry and released once, when the terminal's
+row registers or when the start fails before that, so two
 starts in flight together cannot both pass the cap or share a slot across the spawn's awaits. A
 window that asks for a slot already taken gets a `CommandTerminalSlotTakenError`, and its start moves
 to the next free slot. The toast is left for when no slot is free. A start is routed by the project
@@ -1251,6 +1252,9 @@ the next one with its prompt, or runs in the background when the panel has gone 
 
 The answer to a typed prompt can come long after its terminal ended or a branch switch replaced it.
 The window then tells the store to leave its rows alone, so the late answer brings nothing back.
+
+A full project, counting the prompts still waiting, opens nothing: a toast says the prompt could not
+run and to stop a terminal first.
 
 A picked prompt runs exactly once. If the panel does not come up (a project switch, a page that
 spans projects, a hide), `useCommandBar` takes every waiting launch back and starts it in the background, in
