@@ -62,7 +62,9 @@ test.describe('Column agent limit', () => {
       claude: { cliPath: mockClaudePath(), permissionMode: 'default', maxConcurrentSessions: 8 },
       git: { worktreesEnabled: false },
     }));
-    const result = await launchApp({ dataDir });
+    // The mock writes a transcript, as Claude does. A launch paused with no sign of its
+    // agent and no transcript resumes fresh.
+    const result = await launchApp({ dataDir, extraEnv: { MOCK_CLAUDE_TRANSCRIPT_FOLDER: TEST_NAME } });
     app = result.app;
     page = result.page;
     await createProject(page, `Column Limit ${runId}`, tmpDir);
@@ -115,8 +117,8 @@ test.describe('Column agent limit', () => {
       return { sessionId: session?.id ?? null, resuming: session?.resuming ?? null };
     }, title);
     // `running` is the shell, not yet the agent. A launch paused before its agent
-    // printed anything never ran, and its resume starts fresh by design.
-    await waitForTaskScrollback(page, await getTaskIdByTitle(page, first), 'MOCK_CLAUDE_SESSION:');
+    // showed and wrote a transcript never ran, and its resume starts fresh by design.
+    await waitForTaskScrollback(page, await getTaskIdByTitle(page, first), 'MOCK_CLAUDE_CONVERSATION:');
     const before = await agentSessionOf(first);
 
     await moveTo(first, 'Executing');

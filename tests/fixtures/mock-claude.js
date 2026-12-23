@@ -247,7 +247,8 @@ if (process.env.MOCK_CLAUDE_ACCOUNT_PROBE === '1' && process.env.CLAUDE_CONFIG_D
 }
 
 // Conversation harness for the Command Terminal restart guard
-// (tests/e2e/command-terminal-restart.spec.ts).
+// (tests/e2e/command-terminal-restart.spec.ts) and for the board specs that resume
+// a paused task, whose launch would otherwise read as one whose agent never ran.
 //
 // A Command Terminal passes no --session-id, so the app learns the conversation
 // from the agent's status line, and a resume looks for the agent's transcript.

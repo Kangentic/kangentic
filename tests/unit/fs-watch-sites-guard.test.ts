@@ -39,11 +39,13 @@ const ALLOWED_FS_WATCH_SITES: Record<string, { calls: number; reason: string }> 
       + 'Owns the storm guard, the polling fallback and the file-only re-arm.',
   },
   'git/diff-watcher.ts': {
-    calls: 3,
+    calls: 5,
     reason:
-      'Working tree (recursive) plus the git dir and its logs/ dir. All three '
-      + 'sit on paths a worktree removal destroys, so they are released ahead of '
-      + 'the delete via releaseUnder, driven by setWorktreeRemovingListener.',
+      'Working tree (recursive) plus the git dir and its logs/ dir. The working '
+      + 'tree has three calls in openRecursiveWatch, of which one handle is kept: '
+      + 'Windows and macOS, Linux, and the Linux retry past an unreadable folder. '
+      + 'All sit on paths a worktree removal destroys, so they are released ahead '
+      + 'of the delete via releaseUnder, driven by setWorktreeRemovingListener.',
   },
   'mobile-bridge/dev-quick-pair.ts': {
     calls: 1,

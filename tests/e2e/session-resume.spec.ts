@@ -92,7 +92,9 @@ test.describe('Claude Agent -- Session Resume via Column Move', () => {
     dataDir = getTestDataDir(`${TEST_NAME}-move`);
     writeTestConfig(dataDir);
 
-    const result = await launchApp({ dataDir });
+    // The mock writes a transcript, as Claude does. A launch paused with no sign of its
+    // agent and no transcript resumes fresh.
+    const result = await launchApp({ dataDir, extraEnv: { MOCK_CLAUDE_TRANSCRIPT_FOLDER: `${TEST_NAME}-move` } });
     app = result.app;
     page = result.page;
     await createProject(page, PROJECT_NAME, tmpDir);
