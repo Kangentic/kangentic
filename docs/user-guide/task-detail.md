@@ -105,9 +105,11 @@ Click a task card to open the detail dialog. From here you can:
   - **Commands & Skills** - submenu of available Claude Code commands and skills (same as the header popover)
   - **Show artifacts** / **Hide artifacts** - open or close the Artifacts view over the window body (see [Artifacts](artifacts.md))
   - **Pause / Resume session** - manually suspend or resume the agent (pausing closes the detail window, same as the header button)
-  - **Move to** - submenu listing all other columns as move targets
+  - **Move to** - submenu listing all other columns as move targets. Picking one closes the window once the move lands. On the board, a refused or failed move still closes it and a toast says why, so the links a running workflow lights on the card are in view. In a task's own window or the Agent Monitor, the window stays open with the toast.
   - **Archive** - move the task to Done and archive it
   - **Delete** - permanently delete the task, session, and worktree
+
+Archive and Delete close a task detail at once, and a failure shows as a toast. A task in its own window waits instead: it closes only once the change lands, so a failure's toast is still in front of you.
 
 **Closing by clicking outside.** Task-detail windows are modeless, so clicking empty space outside one closes it. The rule is a denylist, not an allowlist: a control, a task card, or a running terminal still acts on your first click, so clicking outside never costs you a click you meant for something else, and overlays mounted outside the window shell (the settings panel, palettes, dialogs) never dismiss it either. Set the policy at **Settings > Behavior > Windows > Close on Outside Click**: `Off`, `Single Window` (only when one is open), `Focused Window` (the default), or `All Windows`. Closing a window never kills its session; the agent keeps running and reattaches when you reopen the task.
 
