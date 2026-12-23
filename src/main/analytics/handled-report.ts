@@ -97,6 +97,7 @@ export const EXPECTED_FAILURE_NAMES: ReadonlySet<string> = new Set([
   // The Browser pane driver
   'GuestBusyError',
   'KeyboardFocusNotInGuestError',
+  'PageNotAnsweringError',
   'NavigationRefusedByPageError',
   // An abort that is not a DOMException (Node's `AbortError` from `fs`, `fetch`)
   'AbortError',

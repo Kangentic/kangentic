@@ -6,6 +6,7 @@ import { holdGuestRendering, type CaptureHoldOutcome, type CaptureHostState, typ
 import { cpuSpeedLimitBucket, type CpuSpeedLimitBucket } from '../cpu-speed-limit';
 import { AMBIGUOUS_CANDIDATE_LIMIT, AmbiguousSelectorError, parseSelectorCandidates } from './ambiguous-selector';
 import { assertMayActOnPage } from './drive-tier-context';
+import { WAIT_THEN_RETRY } from './page-read';
 import { hostSchedulingGap, type HostSchedulingGapMark } from '../../pty/host/host-scheduling-gap';
 
 /**
@@ -1346,9 +1347,6 @@ export interface CaptureHoldDiagnostics {
 
 /** The agent's pointer to the tools a timed-out capture leaves working. */
 const NON_PIXEL_TOOLS = 'Tools that do not need pixels, such as query_dom, query_all and click, still work, so verify through them instead.';
-
-/** The agent's next step when the page itself is why no frame came. */
-const WAIT_THEN_RETRY = 'Use kangentic_browser_wait for an element the finished page shows, then take the screenshot again.';
 
 /**
  * A visible host, or a lane, whose OS holds the CPU under half speed. Seven

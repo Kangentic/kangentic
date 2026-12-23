@@ -227,6 +227,11 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
      `MAX_CAPTURE_RESTARTS`, inside the one bound, and a timeout says whether a commit happened
      (`document_commits`). A same-document `pushState` does not hang and does not restart. Keep the
      listener whatever the hold does (decision 44, Windows lanes).
+     The reads BEFORE a capture need their own limit, since a page busy in its own code answers none
+     of them and the capture's bound never starts. Each goes through `answeredBefore`
+     (`cdp/page-read.ts`), and a miss is `page-not-answering`, never reported. Limit each read where
+     it is made, not the whole function from outside: `readSettledPageState` holds the guest drawing,
+     and abandoning it leaves that hold running until the page answers.
      The hold cannot help a subtree that is not drawn, so nothing that hides a pane uses
      `visibility: hidden`: the Backlog view hides the board's overlay with `opacity-0` and `inert`.
   No drive is refused for a minimized host: `withGuest` used to, at every tier, and that stopped
@@ -437,7 +442,10 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   host hidden outright, and stops stacking calls that do not settle. It also pins that a document
   commit mid-capture sends the capture again and answers with it, that a replaced attempt's failure
   does not end the capture, that a page committing past the cap ends at the bound with no listener
-  or timer left (`over_cap`), and that a lane's timeout makes no claim about a window. Verified
+  or timer left (`over_cap`), and that a lane's timeout makes no claim about a window.
+  `devtools-screenshot-budget.test.ts` pins that a viewport and an element capture each end at the
+  read limit whichever read never answers, with no capture sent and no timer left, and that the
+  zoom wait's hold ends with it. Verified
   red-green: against the shipped capture the restart case hangs to the test's own timeout. No
   unit tier has a composited guest, so whether Chromium still draws is the probe's to answer:
   re-run it on an Electron upgrade.

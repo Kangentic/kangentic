@@ -71,10 +71,11 @@ import {
   waitForDialogInterception,
 } from '../../src/main/browser/cdp/cdp';
 import { markAgentControl } from '../../src/main/browser/passkey-guard';
-import { withGuest, validateNavigationUrl, reviveCrashedGuest, NAVIGATE_TIMEOUT_MS } from '../../src/main/browser/browser-pane-driver';
+import { withGuest, browserDriverReporter, validateNavigationUrl, reviveCrashedGuest, NAVIGATE_TIMEOUT_MS } from '../../src/main/browser/browser-pane-driver';
 import { trackGuestCrash } from '../../src/main/browser/guest-crash-state';
 import { EventEmitter } from 'node:events';
 import { KeyboardFocusNotInGuestError } from '../../src/main/browser/cdp/keyboard-focus';
+import { PageNotAnsweringError } from '../../src/main/browser/cdp/page-read';
 import { AmbiguousSelectorError } from '../../src/main/browser/cdp/ambiguous-selector';
 import { browserPaneRegistry } from '../../src/main/browser/browser-pane-registry';
 import { resetGuestDriveQueuesForTests } from '../../src/main/browser/guest-drive-queue';
@@ -697,6 +698,21 @@ describe('withGuest - resolution and attach', () => {
     });
     expect(result).toMatchObject({ ok: false, error: { kind: 'pane-not-focused' } });
     expect(result.ok ? '' : result.error.detail).toContain('selector');
+  });
+
+  it('answers page-not-answering for a page that missed the read limit, and reports nothing', async () => {
+    // A page busy in its own code is not our failure, and the agent has a next
+    // step: wait for the page, then take the screenshot again.
+    const reported = vi.spyOn(browserDriverReporter, 'report');
+    browserPaneRegistry.register({ handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null });
+    seedGuest(7);
+    const result = await withGuest({ selector: { sessionId: 'pane_s', projectId: 'p' }, capability: 'observe', config: config() }, async () => {
+      throw new PageNotAnsweringError();
+    });
+    expect(result).toMatchObject({ ok: false, error: { kind: 'page-not-answering' } });
+    expect(result.ok ? '' : result.error.detail).toContain('kangentic_browser_wait');
+    expect(reported).not.toHaveBeenCalled();
+    reported.mockRestore();
   });
 
   it('reports a selector that named several visible elements as ambiguous-selector, with its candidates', async () => {

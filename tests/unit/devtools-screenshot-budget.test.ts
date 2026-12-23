@@ -59,6 +59,7 @@ import {
   describeViewportCapture,
   readPageCaptureState,
 } from '../../src/main/browser/cdp/screenshot';
+import { PAGE_READ_TIMEOUT_MS, PageNotAnsweringError } from '../../src/main/browser/cdp/page-read';
 import {
   captureScreenshot as mockCaptureScreenshot,
   getLayoutMetrics as mockGetLayoutMetrics,
@@ -735,6 +736,98 @@ describe('captureScreenshotWithBudget - a pane capture', () => {
 
     const result = await captureScreenshotWithBudget(fakeWebContents, { ...PANE });
     expect(result!.note).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A page busy in its own code answers no read, so the call must end on its own
+// ---------------------------------------------------------------------------
+describe('a page that does not answer the reads before a capture', () => {
+  const unanswered = (): Promise<never> => new Promise(() => undefined);
+  const PANE = { surface: { widget: { width: 740, height: 749 }, widgetSource: 'reported', displayScale: 1 } } as const;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(mockCaptureScreenshot).mockResolvedValue(base64OfSize(100));
+    vi.mocked(mockGetBoundingBox).mockResolvedValue({ content: [0, 0, 10, 0, 10, 10, 0, 10] } as never);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** What the capture ended with once the limit passed, or 'pending'. */
+  async function outcomeAtLimit(capture: Promise<unknown>): Promise<unknown> {
+    let outcome: unknown = 'pending';
+    capture.then(() => { outcome = 'captured'; }, (error: unknown) => { outcome = error; });
+    await vi.advanceTimersByTimeAsync(PAGE_READ_TIMEOUT_MS - 1);
+    expect(outcome).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    return outcome;
+  }
+
+  it.each([
+    ['the page state', () => vi.mocked(mockRuntimeEvaluate).mockImplementation(unanswered)],
+    ['the layout', () => vi.mocked(mockGetLayoutMetrics).mockImplementation(unanswered)],
+  ])('ends a viewport capture at the limit when %s never comes, and sends no capture', async (_read, silence) => {
+    silence();
+
+    const outcome = await outcomeAtLimit(captureScreenshotWithBudget(fakeWebContents, { ...NOT_A_GUEST }));
+
+    expect(outcome).toBeInstanceOf(PageNotAnsweringError);
+    expect(mockCaptureScreenshot).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    ['the page state', () => vi.mocked(mockRuntimeEvaluate).mockImplementation(unanswered)],
+    ['the element box', () => vi.mocked(mockGetBoundingBox).mockImplementation(unanswered)],
+    ['the layout', () => vi.mocked(mockGetLayoutMetrics).mockImplementation(unanswered)],
+  ])('ends an element capture at the limit when %s never comes, and sends no capture', async (_read, silence) => {
+    silence();
+
+    const outcome = await outcomeAtLimit(captureElementClip(fakeWebContents, '#target', { ...NOT_A_GUEST }));
+
+    expect(outcome).toBeInstanceOf(PageNotAnsweringError);
+    expect(mockCaptureScreenshot).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('stops drawing the pane when the page goes silent while its zoom settles', async () => {
+    // The wait holds the guest drawing. Limiting the whole read from outside
+    // would leave that hold running until the page answered.
+    vi.mocked(mockGetDeviceMetrics).mockReturnValue({ width: 1500, height: 1050, deviceScaleFactor: 0 });
+    vi.mocked(mockRuntimeEvaluate)
+      .mockResolvedValueOnce({ value: { ...FAKE_PAGE, devicePixelRatio: 0.74 }, error: null } as never)
+      .mockImplementation(unanswered);
+    windowOf.mockReturnValue({ isMinimized: () => false, isVisible: () => true });
+    const draw = vi.fn(async () => ({}));
+    const guest = {
+      getZoomFactor: () => 1.5,
+      isDestroyed: () => false,
+      hostWebContents: { capturePage: async () => ({}), isDestroyed: () => false },
+      capturePage: draw,
+    } as unknown as import('electron').WebContents;
+
+    const outcome = await outcomeAtLimit(captureScreenshotWithBudget(guest, { ...PANE }));
+
+    expect(outcome).toBeInstanceOf(PageNotAnsweringError);
+    // The hold did run, so its end below is a real one.
+    const drawsAtLimit = draw.mock.calls.length;
+    expect(drawsAtLimit).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(draw.mock.calls.length).toBe(drawsAtLimit);
+  });
+
+  it('gives describeViewportCapture no limit, since it takes no screenshot', async () => {
+    vi.mocked(mockRuntimeEvaluate).mockImplementation(
+      () => new Promise((resolve) => { setTimeout(() => resolve({ value: FAKE_PAGE, error: null } as never), 20_000); }),
+    );
+
+    const described = describeViewportCapture(fakeWebContents, null);
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect((await described)!.image).toEqual({ width: 1280, height: 720 });
   });
 });
 

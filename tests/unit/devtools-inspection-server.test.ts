@@ -88,6 +88,7 @@ vi.mock('../../src/devtools/main/screenshot', async (importOriginal) => ({
 }));
 
 import { ScreenshotNotComposited } from '../../src/main/browser/cdp/cdp';
+import { PageNotAnsweringError } from '../../src/main/browser/cdp/page-read';
 import type { ScreenshotResponse } from '../../src/devtools/main/screenshot';
 import {
   startInspectionServer,
@@ -939,9 +940,12 @@ describe('inspection-server handler behaviors', () => {
       vi.mocked(fakeWindow.isDestroyed).mockReturnValue(false);
     });
 
-    it('GET /screenshot of a minimized window takes one more capture and answers with it', async () => {
+    it.each([
+      ['a missed frame', missedFrame],
+      ['a renderer too busy to answer', () => new PageNotAnsweringError()],
+    ])('GET /screenshot of a minimized window takes one more capture after %s and answers with it', async (_miss, miss) => {
       minimizeWindow();
-      captureWindowMock.mockRejectedValueOnce(missedFrame()).mockResolvedValueOnce(captured);
+      captureWindowMock.mockRejectedValueOnce(miss()).mockResolvedValueOnce(captured);
 
       const response = await httpRequest(serverPort, { path: '/screenshot?format=jpeg&quality=60' });
 

@@ -20,6 +20,7 @@ import type { CaptureEmulation, CaptureRefusalDiagnostics } from './cdp/screensh
 import type { HoldSettlement } from './cdp/guest-capture-hold';
 import { KeyboardFocusNotInGuestError } from './cdp/keyboard-focus';
 import { AmbiguousSelectorError, ambiguousSelectorDetail, type SelectorCandidate } from './cdp/ambiguous-selector';
+import { PageNotAnsweringError } from './cdp/page-read';
 import { beginAgentInput, endAgentInput } from './agent-input-signal';
 import { runWithDriveTier } from './cdp/drive-tier-context';
 import type { ResolvedBrowserAutomationConfig } from './browser-automation-config';
@@ -571,7 +572,9 @@ export interface WithGuestOptions {
  * Resolve, gate, attach, and run. The body receives the live guest webContents.
  * Any throw inside the body becomes an error envelope rather than rejecting, so
  * tool handlers never have to try/catch: `pane-not-focused` for a key refused
- * because the pane does not hold keyboard focus, `driver-error` for the rest.
+ * because the pane does not hold keyboard focus, `page-not-answering` for a
+ * screenshot of a page busy in its own code, a few more kinds for outcomes an
+ * agent can act on, and `driver-error` for the rest.
  *
  * Resolution is CALLER-SCOPED: `options.selector.projectId` is required, and
  * `resolveTarget` refuses any pane outside it with the `foreign-project` kind.
@@ -790,6 +793,15 @@ export async function withGuest<T>(
             error: { kind: 'navigation-refused-by-page', detail: error.message },
           } as DriverResult<T>;
         }
+        // The page is busy in its own code, so nothing here failed, and the
+        // agent's next step is to wait for the page.
+        if (error instanceof PageNotAnsweringError) {
+          report('page-not-answering');
+          return {
+            ok: false,
+            error: { kind: 'page-not-answering', detail: error.message },
+          } as DriverResult<T>;
+        }
         report('driver-error');
         routeDriverError(error, options.capability, target.entry);
         return {
@@ -806,14 +818,15 @@ export async function withGuest<T>(
       }
     }, options.lockWaitMs);
   } catch (error) {
-    // Only a failure to ACQUIRE lands here - the body above never rethrows.
+    // Only the lock's own failure lands here - the body above never rethrows.
     // `pane-busy` is its own kind rather than a `driver-error` so the agent can
-    // tell "someone else holds this pane" from "the page misbehaved", which are
+    // tell "this call ran out of time" from "the page misbehaved", which are
     // different problems with different fixes.
     if (error instanceof GuestBusyError) {
-      // startedAt never advanced, so waitedMs is the full time spent queueing -
-      // which is exactly what a reader wants to see on a busy refusal.
-      startedAt = Date.now();
+      // Never started, so waitedMs is the full time spent queueing - which is
+      // exactly what a reader wants to see on a busy refusal. A body that did
+      // start keeps its own start, so its running time is logged as that.
+      if (!error.bodyStarted) startedAt = Date.now();
       report('pane-busy');
       return { ok: false, error: { kind: 'pane-busy', detail: error.message } };
     }
