@@ -350,11 +350,6 @@ msgstr "Понятно"
 msgid "Held for the next agent"
 msgstr "Отложено для следующего агента"
 
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-#, fuzzy
-msgid "Hotkey"
-msgstr "Горячая клавиша"
-
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #, fuzzy
 msgid "Idle"

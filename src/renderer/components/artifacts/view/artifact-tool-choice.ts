@@ -4,7 +4,7 @@
  * browser storage, so a storage that throws or is empty only means Draw again.
  */
 
-import { isViewerTool, type ViewerPressedTool, type ViewerTool } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { isViewerTool, type ViewerPressedTool, type ViewerTool, type ViewerZoomKey } from '../../../../shared/artifacts/artifact-viewer-protocol';
 
 const STORAGE_KEY = 'kng-artifact-tool';
 
@@ -37,4 +37,11 @@ export function nextArtifactTool(current: ViewerTool, pressed: ViewerPressedTool
 export const ARTIFACT_TOOL_KEYS: Readonly<Record<ViewerPressedTool, string>> = {
   draw: 'artifacts.toolDraw',
   select: 'artifacts.toolSelect',
+};
+
+/** The hotkey of each part of the zoom control (#1523 F1). The overview has no Fit width. */
+export const ARTIFACT_ZOOM_KEYS: Readonly<Record<ViewerZoomKey, string>> = {
+  reset: 'artifacts.zoomReset',
+  width: 'artifacts.fitWidth',
+  view: 'artifacts.fitView',
 };

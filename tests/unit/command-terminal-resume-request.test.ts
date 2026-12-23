@@ -80,6 +80,41 @@ describe('Command Terminal resume requests', () => {
 });
 
 /**
+ * The toolbar's Prompts menu hands a picked prompt to the panel's layer, which
+ * hands it to the new terminal's window. A picked prompt runs exactly once, and
+ * that rests on each hand-off being taken once, by whoever takes it first.
+ */
+describe('Command Terminal prompt requests', () => {
+  it('gives a waiting launch to one taker, and only for its own project', () => {
+    const { slice, getState } = makeSliceStore();
+    slice.requestCommandTerminalPromptLaunch('proj-1', 'prompt-a');
+    expect(getState().takeCommandTerminalPromptLaunch('proj-2')).toBeNull();
+    expect(getState().takeCommandTerminalPromptLaunch('proj-1')).toEqual({ projectId: 'proj-1', promptId: 'prompt-a' });
+    expect(getState().takeCommandTerminalPromptLaunch('proj-1')).toBeNull();
+    expect(getState().takeCommandTerminalPromptLaunch()).toBeNull();
+  });
+
+  it('gives a launch back with its project when no project is named', () => {
+    const { slice, getState } = makeSliceStore();
+    slice.requestCommandTerminalPromptLaunch('proj-1', 'prompt-a');
+    expect(getState().takeCommandTerminalPromptLaunch()).toEqual({ projectId: 'proj-1', promptId: 'prompt-a' });
+    expect(getState().commandTerminalPromptLaunch).toBeNull();
+  });
+
+  it('hands a slot its prompt once, and drops one whose slot has no window', () => {
+    const { slice, getState } = makeSliceStore();
+    slice.requestCommandTerminalPrompt('proj-1', 'slot-1', 'prompt-a');
+    getState().requestCommandTerminalPrompt('proj-1', 'slot-2', 'prompt-b');
+    getState().requestCommandTerminalPrompt('proj-2', 'slot-2', 'prompt-c');
+    getState().dropCommandTerminalPromptsExcept('proj-1', new Set(['slot-1']));
+    expect(getState().takeCommandTerminalPrompt('proj-1', 'slot-2')).toBeNull();
+    expect(getState().takeCommandTerminalPrompt('proj-2', 'slot-2')).toBe('prompt-c');
+    expect(getState().takeCommandTerminalPrompt('proj-1', 'slot-1')).toBe('prompt-a');
+    expect(getState().takeCommandTerminalPrompt('proj-1', 'slot-1')).toBeNull();
+  });
+});
+
+/**
  * The Running row's menu hand-off to a Command Terminal window: a row asks a
  * slot's window to do something once it is in front (rename, commands, switch
  * branch, toggle changes), and the window takes the request exactly once.

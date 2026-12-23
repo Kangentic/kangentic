@@ -479,6 +479,16 @@ msgstr "Keresés a táblán"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Fit the canvas to the view"
+msgstr "Vászon igazítása a nézethez"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Fit the canvas to the width"
+msgstr "Vászon igazítása a szélességhez"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Fókusz a tábla keresőmezőjére, vagy a Gyorskeresés megnyitása, ha nem a táblán van."
 
@@ -1184,6 +1194,11 @@ msgstr "Terminál visszaállítása"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Reset the canvas zoom"
+msgstr "Vászon nagyításának visszaállítása"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Reset zoom"
 msgstr "Nagyítás visszaállítása"
 
@@ -1382,6 +1397,11 @@ msgstr "A projekt oldalsávjának megjelenítése vagy elrejtése."
 #, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr "A feladat artefaktumainak megjelenítése vagy elrejtése a feladatablak törzse felett."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Show the canvas at 100%."
+msgstr "A vászon megjelenítése 100%-on."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1735,6 +1755,16 @@ msgstr "török"
 #, fuzzy
 msgid "Turn Draw on, or off when it is on."
 msgstr "A Rajzolás bekapcsolása, vagy kikapcsolása, ha már be van kapcsolva."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit view on, or off when it is on."
+msgstr "A Nézet igazítása bekapcsolása, vagy kikapcsolása, ha már be van kapcsolva."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit width on, or off when it is on."
+msgstr "A Szélesség igazítása bekapcsolása, vagy kikapcsolása, ha már be van kapcsolva."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy

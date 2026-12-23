@@ -548,7 +548,7 @@ msgstr "小心"
 msgid "Change not saved to disk"
 msgstr "更改未保存到磁盘"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
 msgstr "请查看终端，确认开场消息是否已送达。"
@@ -708,7 +708,7 @@ msgstr "无法更改任务的等待位置"
 msgid "Couldn't check account"
 msgstr "无法检查账户"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't check out branch"
 msgstr "无法检出分支"
 
@@ -881,7 +881,7 @@ msgstr "无法恢复工作流智能体"
 msgid "Couldn't run again"
 msgstr "无法重新运行"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Couldn't run the prompt"
 msgstr "无法运行提示词"
@@ -1548,7 +1548,7 @@ msgstr "项目不可用"
 msgid "Projects"
 msgstr "项目"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Prompt delivery uncertain"
 msgstr "无法确定提示词是否已送达"
@@ -1785,6 +1785,11 @@ msgstr "仍在准备：{taskTitle}"
 #: src/renderer/stores/workflow-store.ts
 msgid "Still running: {tasks}."
 msgstr "仍在运行：{tasks}。"
+
+#: src/renderer/utils/board-prompt-start.ts
+#, fuzzy
+msgid "Stop one of the four terminals first."
+msgstr "请先停止四个终端中的一个。"
 
 #: src/renderer/App.tsx
 #, fuzzy

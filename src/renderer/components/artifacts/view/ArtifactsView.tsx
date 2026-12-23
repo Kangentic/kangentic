@@ -14,7 +14,7 @@ import { ipcFailureToastFields } from '../../../lib/ipc-error';
 import { formatBytes } from '../../../lib/format-bytes';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
 import { THEME_BASES, type ArtifactBoardSize, type ArtifactSendInput, type ArtifactSendResult, type LocalArtifact, type Task } from '../../../../shared/types';
-import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerFit, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerPressedTool, type ViewerRect, type ViewerTool, type ViewerToolKeys, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerFit, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerPressedTool, type ViewerRect, type ViewerTool, type ViewerToolKeys, type ViewerVersionRef, type ViewerViewState, type ViewerZoomKey } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
 import { ArtifactsOverview } from './ArtifactsOverview';
 import { ArtifactSourceIcon } from './ArtifactCard';
@@ -42,7 +42,7 @@ import { ArtifactsIntroCard } from './ArtifactsIntroCard';
 import { ZoomControl } from './ZoomControl';
 import { AgentBackButton } from './AgentBackButton';
 import { ArtifactToolbar } from './ArtifactToolbar';
-import { ARTIFACT_TOOL_KEYS, nextArtifactTool, readArtifactTool, storeArtifactTool } from './artifact-tool-choice';
+import { ARTIFACT_TOOL_KEYS, ARTIFACT_ZOOM_KEYS, nextArtifactTool, readArtifactTool, storeArtifactTool } from './artifact-tool-choice';
 import { effectiveCombo } from '../../../../shared/keybindings/keybindings';
 import { IS_MAC } from '../../../utils/keybindings';
 import { CANVAS_DOTS } from './canvas-dots';
@@ -687,16 +687,29 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // Looking through versions, nothing is marked or sent.
   const takesNotes = hasAgent && !timelineOpen;
 
-  // 1, 2 and 3 work the toolbar while the canvas is up and nothing takes text (#1370 [82]). The
+  // 1 and 2 work the toolbar while the canvas is up and nothing takes text (#1370 [82]). The
   // canvas is a page of its own, so it passes on the combos it is sent, which follow a rebind.
   const toolsUp = showing && ownsKeys && takesNotes && !pdfShowing;
   const pressTool = (pressed: ViewerPressedTool) => switchTool(nextArtifactTool(tool, pressed));
-  const toolKeyOptions = {
-    enabled: toolsUp,
-    when: (event: KeyboardEvent | PointerEvent) => event instanceof KeyboardEvent && !event.repeat && !escapeOwnedElsewhere(event) && !isAnyOverlayOpen(),
-  };
+  const canvasKeyFree = (event: KeyboardEvent | PointerEvent) =>
+    event instanceof KeyboardEvent && !event.repeat && !escapeOwnedElsewhere(event) && !isAnyOverlayOpen();
+  const toolKeyOptions = { enabled: toolsUp, when: canvasKeyFree };
   useKeybinding(ARTIFACT_TOOL_KEYS.draw, () => pressTool('draw'), toolKeyOptions);
   useKeybinding(ARTIFACT_TOOL_KEYS.select, () => pressTool('select'), toolKeyOptions);
+  // 3, 4 and 5 work the zoom control (#1523 F1) wherever it shows: the Timeline open, or no agent, too.
+  const zoomKeysUp = showing && ownsKeys && !pdfShowing;
+  // What a press on that part of the control does, which turns a lit fit off.
+  const pressZoom = (pressed: ViewerZoomKey) => {
+    if (pressed === 'reset' || fit === pressed) viewerRef.current?.reset();
+    else if (pressed === 'width') viewerRef.current?.fitWidth();
+    else viewerRef.current?.fitView();
+  };
+  const zoomKeyOptions = { enabled: zoomKeysUp, when: canvasKeyFree };
+  useKeybinding(ARTIFACT_ZOOM_KEYS.reset, () => pressZoom('reset'), zoomKeyOptions);
+  // Ctrl+0 too, as on the overview and inside the canvas page.
+  useKeybinding('browser.zoomReset', () => pressZoom('reset'), zoomKeyOptions);
+  useKeybinding(ARTIFACT_ZOOM_KEYS.width, () => pressZoom('width'), zoomKeyOptions);
+  useKeybinding(ARTIFACT_ZOOM_KEYS.view, () => pressZoom('view'), zoomKeyOptions);
   const hotkeyOverrides = useConfigStore((state) => state.globalConfig.hotkeyOverrides);
   // The view's own toggle works whenever the window has the keyboard, tools or not (#1489 E1).
   const toggleKeysUp = showing && ownsKeys;
@@ -705,9 +718,14 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
       draw: effectiveCombo(ARTIFACT_TOOL_KEYS.draw, hotkeyOverrides),
       select: effectiveCombo(ARTIFACT_TOOL_KEYS.select, hotkeyOverrides),
     } : {},
+    zoom: zoomKeysUp ? {
+      reset: effectiveCombo(ARTIFACT_ZOOM_KEYS.reset, hotkeyOverrides),
+      width: effectiveCombo(ARTIFACT_ZOOM_KEYS.width, hotkeyOverrides),
+      view: effectiveCombo(ARTIFACT_ZOOM_KEYS.view, hotkeyOverrides),
+    } : {},
     toggleView: toggleKeysUp ? effectiveCombo('taskDetail.toggleArtifacts', hotkeyOverrides) || undefined : undefined,
     isMac: IS_MAC,
-  }), [toolsUp, toggleKeysUp, hotkeyOverrides]);
+  }), [toolsUp, zoomKeysUp, toggleKeysUp, hotkeyOverrides]);
   // Play hands the page its input, so a lit tool goes off with it (#1489); lighting one again
   // marks the playing page where it is.
   const onLiveChange = (board: number | null) => {
@@ -836,6 +854,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           onCopyBoard={onCopyBoard}
           onBox={onBox}
           onToolKey={pressTool}
+          onZoomKey={pressZoom}
           toolKeys={toolKeys}
           onLiveChange={onLiveChange}
           onToggleView={onShowAgent}

@@ -189,6 +189,8 @@ export type ViewerEvent =
   | { type: 'box'; board: number; boardTitle: string; rect: ViewerRect; frameUrl: string }
   /** A tool's hotkey was pressed with the canvas focused: the toolbar does what a press on it does. */
   | { type: 'tool'; tool: ViewerPressedTool }
+  /** A zoom hotkey was pressed with the canvas focused: the zoom control does what a press on it does. */
+  | { type: 'zoomKey'; zoom: ViewerZoomKey }
   /** The view's own toggle (`taskDetail.toggleArtifacts`) was pressed with the canvas focused: put the view away. */
   | { type: 'toggleView' }
   /** Copy, beside Play on a board's tab, was pressed. */
@@ -225,12 +227,19 @@ export function isViewerTool(value: unknown): value is ViewerTool {
   return typeof value === 'string' && (VIEWER_TOOLS as readonly string[]).includes(value);
 }
 
+/** A part of the zoom control a hotkey presses (#1523 F1): the percentage, or one of the fits. */
+export type ViewerZoomKey = 'reset' | ViewerFit;
+
+export const VIEWER_ZOOM_KEYS: readonly ViewerZoomKey[] = ['reset', 'width', 'view'];
+
 /**
- * Each tool's hotkey as the person bound it (a canonical combo), and whether Mod is Cmd. `toggleView`
+ * Each tool's hotkey as the person bound it (a canonical combo), and whether Mod is Cmd. `zoom`
+ * holds the zoom control's, which work while nothing can be marked too. `toggleView`
  * is the view's own toggle, which the canvas passes on whenever it is sent, tools or not.
  */
 export interface ViewerToolKeys {
   combos: Partial<Record<ViewerPressedTool, string>>;
+  zoom?: Partial<Record<ViewerZoomKey, string>>;
   toggleView?: string;
   isMac: boolean;
 }

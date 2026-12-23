@@ -479,6 +479,16 @@ msgstr "ボード内を検索"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Fit the canvas to the view"
+msgstr "キャンバス全体を表示"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Fit the canvas to the width"
+msgstr "キャンバスを幅に合わせる"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "ボードの検索にフォーカスします。ボード以外ではクイック検索を開きます。"
 
@@ -1184,6 +1194,11 @@ msgstr "ターミナルをリセット"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Reset the canvas zoom"
+msgstr "キャンバスのズームをリセット"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Reset zoom"
 msgstr "ズームをリセット"
 
@@ -1382,6 +1397,11 @@ msgstr "プロジェクト サイドバーを表示または非表示にしま�
 #, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr "タスク ウィンドウの本文の上に、タスクのアーティファクトを表示または非表示にします。"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Show the canvas at 100%."
+msgstr "キャンバスを 100% で表示します。"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1735,6 +1755,16 @@ msgstr "トルコ語"
 #, fuzzy
 msgid "Turn Draw on, or off when it is on."
 msgstr "描画をオンにします。オンの場合はオフにします。"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit view on, or off when it is on."
+msgstr "「全体を表示」をオンにします。オンの場合はオフにします。"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit width on, or off when it is on."
+msgstr "「幅に合わせる」をオンにします。オンの場合はオフにします。"
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy

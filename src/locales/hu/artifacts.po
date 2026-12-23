@@ -350,11 +350,6 @@ msgstr "Értem"
 msgid "Held for the next agent"
 msgstr "Megőrizve a következő ügynöknek"
 
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-#, fuzzy
-msgid "Hotkey"
-msgstr "Gyorsbillentyű"
-
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #, fuzzy
 msgid "Idle"

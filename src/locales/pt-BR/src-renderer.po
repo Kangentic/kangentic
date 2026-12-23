@@ -637,7 +637,7 @@ msgstr "Cuidado"
 msgid "Change not saved to disk"
 msgstr "Alteração não salva no disco"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
 msgstr "Verifique no terminal se a mensagem inicial chegou."
@@ -826,7 +826,7 @@ msgstr "Não foi possível alterar onde a tarefa aguarda"
 msgid "Couldn't check account"
 msgstr "Não foi possível verificar a conta"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't check out branch"
 msgstr "Não foi possível fazer checkout do branch"
 
@@ -1033,7 +1033,7 @@ msgstr "Não foi possível retomar o agente do fluxo de trabalho"
 msgid "Couldn't run again"
 msgstr "Não foi possível executar novamente"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Couldn't run the prompt"
 msgstr "Não foi possível executar o prompt"
@@ -1829,7 +1829,7 @@ msgstr "Projeto não disponível"
 msgid "Projects"
 msgstr "Projetos"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Prompt delivery uncertain"
 msgstr "Entrega do prompt incerta"
@@ -2107,6 +2107,11 @@ msgstr "Ainda em preparação: {taskTitle}"
 #, fuzzy
 msgid "Still running: {tasks}."
 msgstr "Ainda em execução: {tasks}."
+
+#: src/renderer/utils/board-prompt-start.ts
+#, fuzzy
+msgid "Stop one of the four terminals first."
+msgstr "Pare um dos quatro terminais primeiro."
 
 #: src/renderer/App.tsx
 #, fuzzy

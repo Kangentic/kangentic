@@ -5523,7 +5523,7 @@ test.describe('Command Terminal', () => {
         await releaseFirstStart(page);
         await expect.poll(() => commandWindowAnchors(page)).toEqual(['slot-1', 'slot-2']);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2);
-        await expect(page.getByTestId('board-command-terminal-count')).toHaveText('2');
+        await expect(page.getByTestId('board-command-terminal')).toHaveAttribute('data-count', '2');
         // The late start took no keyboard from the terminal the user is in.
         await settleFrames(page, 20);
         expect(await focusedAnchor(page)).toBe('slot-2');
@@ -5555,7 +5555,7 @@ test.describe('Command Terminal', () => {
           host.__mockPreConfigure((state) => { state.sessions.push(row); });
           host.__zustandStores.session.getState().upsertSession(row);
         }, RESTORE_PROJECT_ID);
-        await expect(page.getByTestId('board-command-terminal-count')).toHaveText('2');
+        await expect(page.getByTestId('board-command-terminal')).toHaveAttribute('data-count', '2');
         await settleFrames(page, 20);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1);
         expect(Object.keys(await transientPairingFor(page, RESTORE_PROJECT_ID))).toEqual(['slot-1']);

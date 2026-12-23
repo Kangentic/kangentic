@@ -350,11 +350,6 @@ msgstr "확인"
 msgid "Held for the next agent"
 msgstr "다음 에이전트를 위해 보관됨"
 
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-#, fuzzy
-msgid "Hotkey"
-msgstr "단축키"
-
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #, fuzzy
 msgid "Idle"

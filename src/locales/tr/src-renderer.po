@@ -637,7 +637,7 @@ msgstr "Dikkat"
 msgid "Change not saved to disk"
 msgstr "Değişiklik diske kaydedilmedi"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
 msgstr "Açılış mesajının ulaşıp ulaşmadığını görmek için terminali kontrol edin."
@@ -826,7 +826,7 @@ msgstr "Görevin beklediği yer değiştirilemedi"
 msgid "Couldn't check account"
 msgstr "Hesap denetlenemedi"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't check out branch"
 msgstr "Dala geçilemedi"
 
@@ -1033,7 +1033,7 @@ msgstr "İş akışı ajanı sürdürülemedi"
 msgid "Couldn't run again"
 msgstr "Yeniden çalıştırılamadı"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Couldn't run the prompt"
 msgstr "İstem çalıştırılamadı"
@@ -1829,7 +1829,7 @@ msgstr "Proje kullanılamıyor"
 msgid "Projects"
 msgstr "Projeler"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Prompt delivery uncertain"
 msgstr "İstemin iletilip iletilmediği belirsiz"
@@ -2107,6 +2107,11 @@ msgstr "Hâlâ hazırlanıyor: {taskTitle}"
 #, fuzzy
 msgid "Still running: {tasks}."
 msgstr "Hâlâ çalışıyor: {tasks}."
+
+#: src/renderer/utils/board-prompt-start.ts
+#, fuzzy
+msgid "Stop one of the four terminals first."
+msgstr "Önce dört terminalden birini durdurun."
 
 #: src/renderer/App.tsx
 #, fuzzy

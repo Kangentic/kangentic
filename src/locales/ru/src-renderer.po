@@ -637,7 +637,7 @@ msgstr "Осторожно"
 msgid "Change not saved to disk"
 msgstr "Изменение не сохранено на диск"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
 msgstr "Проверьте в терминале, пришло ли начальное сообщение."
@@ -826,7 +826,7 @@ msgstr "Не удалось изменить место ожидания зад�
 msgid "Couldn't check account"
 msgstr "Не удалось проверить аккаунт"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't check out branch"
 msgstr "Не удалось переключиться на ветвь"
 
@@ -1033,7 +1033,7 @@ msgstr "Не удалось возобновить агента рабочего
 msgid "Couldn't run again"
 msgstr "Не удалось запустить повторно"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Couldn't run the prompt"
 msgstr "Не удалось выполнить промпт"
@@ -1829,7 +1829,7 @@ msgstr "Проект недоступен"
 msgid "Projects"
 msgstr "Проекты"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Prompt delivery uncertain"
 msgstr "Доставка промпта не подтверждена"
@@ -2107,6 +2107,11 @@ msgstr "Подготовка продолжается: {taskTitle}"
 #, fuzzy
 msgid "Still running: {tasks}."
 msgstr "Ещё выполняются: {tasks}."
+
+#: src/renderer/utils/board-prompt-start.ts
+#, fuzzy
+msgid "Stop one of the four terminals first."
+msgstr "Сначала остановите один из четырёх терминалов."
 
 #: src/renderer/App.tsx
 #, fuzzy

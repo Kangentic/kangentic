@@ -24,7 +24,9 @@ the trigger as an `aria-description`.
   only describes it. A label that repeats the name is not read twice. The exception is a
   `SegmentedControl` option's `tip`, which names the option on purpose. Once a collapse step leaves
   the option an icon, as the board toolbar's view switcher does, the tip is the only visible label
-  it has.
+  it has. The artifact canvas's Draw and Select tips repeat their word on purpose too, by the
+  owner's decision (#1523): the tip exists for its key chip, and a word beside it reads better than
+  the "Hotkey" it replaced.
 - **A control that shows its label carries no tip that repeats it.** No static tip restates the
   label or the section header above it (the Settings sidebar's "Applies to all projects" under
   SYSTEM), and no tip is a generic "Click to..." instruction. A tip says what the control does not

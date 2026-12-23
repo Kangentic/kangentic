@@ -285,10 +285,6 @@ msgstr "Got it"
 msgid "Held for the next agent"
 msgstr "Held for the next agent"
 
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-msgid "Hotkey"
-msgstr "Hotkey"
-
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
 msgid "Idle"
 msgstr "Idle"

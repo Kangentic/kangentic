@@ -21,8 +21,8 @@ import {
   type ArtifactNotesDraft,
 } from '../../src/renderer/components/artifacts/view/artifact-notes-model';
 import { appendStrokePoint, boxBoard, clipToBoard, movedPastSlop, nearestBoard, strokeBoard } from '../../src/artifact-viewer/mark-math';
-import { ARTIFACT_TOOL_KEYS, nextArtifactTool } from '../../src/renderer/components/artifacts/view/artifact-tool-choice';
-import { VIEWER_MAX_STROKE_POINTS, VIEWER_PRESSED_TOOLS } from '../../src/shared/artifacts/artifact-viewer-protocol';
+import { ARTIFACT_TOOL_KEYS, ARTIFACT_ZOOM_KEYS, nextArtifactTool } from '../../src/renderer/components/artifacts/view/artifact-tool-choice';
+import { VIEWER_MAX_STROKE_POINTS, VIEWER_PRESSED_TOOLS, VIEWER_ZOOM_KEYS } from '../../src/shared/artifacts/artifact-viewer-protocol';
 import { getKeybinding } from '../../src/shared/keybindings/keybindings';
 
 const button = { selector: 'button.primary', text: 'Buy now', rect: { x: 10, y: 20, width: 100, height: 30 } };
@@ -294,5 +294,9 @@ describe('the canvas toolbar', () => {
 
   it('numbers its hotkeys 1 and 2 in toolbar order, each a registry entry', () => {
     expect(VIEWER_PRESSED_TOOLS.map((tool) => getKeybinding(ARTIFACT_TOOL_KEYS[tool])?.defaultCombo)).toEqual(['1', '2']);
+  });
+
+  it('numbers the zoom control on from the tools, 3 to 5 in its own order', () => {
+    expect(VIEWER_ZOOM_KEYS.map((part) => getKeybinding(ARTIFACT_ZOOM_KEYS[part])?.defaultCombo)).toEqual(['3', '4', '5']);
   });
 });

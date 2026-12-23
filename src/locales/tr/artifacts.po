@@ -350,11 +350,6 @@ msgstr "Anladım"
 msgid "Held for the next agent"
 msgstr "Sonraki ajan için bekletiliyor"
 
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-#, fuzzy
-msgid "Hotkey"
-msgstr "Kısayol tuşu"
-
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #, fuzzy
 msgid "Idle"

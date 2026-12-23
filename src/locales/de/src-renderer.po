@@ -637,7 +637,7 @@ msgstr "Vorsicht"
 msgid "Change not saved to disk"
 msgstr "Änderung nicht auf Datenträger gespeichert"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
 msgstr "Prüfen Sie im Terminal, ob die Startnachricht angekommen ist."
@@ -826,7 +826,7 @@ msgstr "Wartespalte der Aufgabe konnte nicht geändert werden"
 msgid "Couldn't check account"
 msgstr "Konto konnte nicht geprüft werden"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't check out branch"
 msgstr "Branch konnte nicht ausgecheckt werden"
 
@@ -1033,7 +1033,7 @@ msgstr "Workflow-Agent konnte nicht fortgesetzt werden"
 msgid "Couldn't run again"
 msgstr "Erneute Ausführung fehlgeschlagen"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Couldn't run the prompt"
 msgstr "Prompt konnte nicht ausgeführt werden"
@@ -1829,7 +1829,7 @@ msgstr "Projekt nicht verfügbar"
 msgid "Projects"
 msgstr "Projekte"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Prompt delivery uncertain"
 msgstr "Zustellung des Prompts ungewiss"
@@ -2107,6 +2107,11 @@ msgstr "Wird noch vorbereitet: {taskTitle}"
 #, fuzzy
 msgid "Still running: {tasks}."
 msgstr "Wird noch ausgeführt: {tasks}."
+
+#: src/renderer/utils/board-prompt-start.ts
+#, fuzzy
+msgid "Stop one of the four terminals first."
+msgstr "Beende zuerst eines der vier Terminals."
 
 #: src/renderer/App.tsx
 #, fuzzy

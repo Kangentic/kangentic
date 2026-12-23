@@ -2618,6 +2618,23 @@ test.describe('Canvas viewer page', () => {
       await expect.poll(async () => (await takeEvents(page)).map((event) => event.type).filter((type) => type === 'tool' || type === 'viewKey')).toEqual(['viewKey']);
     });
 
+    await test.step('a zoom key is passed on once per press, view only or not (#1523)', async () => {
+      const zoomKeys = { combos: {}, zoom: { reset: '3', width: '4', view: '5' }, isMac: false };
+      await callViewer(page, 'setToolKeys', [zoomKeys]);
+      await page.keyboard.down('5');
+      await page.keyboard.down('5');
+      await page.keyboard.up('5');
+      await callViewer(page, 'setViewOnly', [false]);
+      await page.keyboard.press('4');
+      await page.keyboard.press('3');
+      await callViewer(page, 'setViewOnly', [true]);
+      const seen: ViewerEvent[] = [];
+      await expect.poll(async () => {
+        seen.push(...(await takeEvents(page)).filter((event) => event.type === 'zoomKey'));
+        return seen;
+      }).toEqual([{ type: 'zoomKey', zoom: 'view' }, { type: 'zoomKey', zoom: 'width' }, { type: 'zoomKey', zoom: 'reset' }]);
+    });
+
     await test.step('the view\'s own toggle is passed on once per press, view only or not (#1489)', async () => {
       await callViewer(page, 'setToolKeys', [{ combos: {}, toggleView: 'Mod+Shift+O', isMac: false }]);
       // No drain here: `next` waits when nothing is queued, and the poll above already took everything.

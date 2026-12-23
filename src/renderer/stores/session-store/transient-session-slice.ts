@@ -196,13 +196,15 @@ export interface TransientSessionSlice {
   /** Spawn a transient session for `slot` in the current project (optionally on a
    *  branch). Records it in the map under `transientKey(projectId, slot)`. `grid`
    *  seeds the new PTY's dimensions (e.g. a branch respawn reusing the still-mounted
-   *  xterm's current size); omit to spawn at the defaults. */
+   *  xterm's current size); omit to spawn at the defaults. `boardPromptId` opens the
+   *  terminal with that prompt as its first message. */
   spawnTransientSession: (
     slot: string,
     branch?: string,
     grid?: { cols: number; rows: number },
     resumeAgentSessionId?: string,
-  ) => Promise<{ session: Session; branch: string; checkoutError?: string }>;
+    boardPromptId?: string,
+  ) => Promise<{ session: Session; branch: string; checkoutError?: string; promptDeliveryError?: true }>;
   /**
    * Earlier conversations a slot is to resume, keyed by `transientKey()`, each
    * with a nonce so asking twice for the same one still reaches the window. Set
@@ -217,6 +219,28 @@ export interface TransientSessionSlice {
   /** Drop the project's pending resumes for slots with no window, so a request
    *  a closed window never took cannot resume in the next terminal there. */
   dropCommandTerminalResumesExcept: (projectId: string, windowSlots: ReadonlySet<string>) => void;
+  /**
+   * A prompt picked in the toolbar's Prompts menu, waiting for the panel to open
+   * a terminal for it. The panel's layer takes it once its windows are in place
+   * (`CommandTerminalLayer`). When the panel never comes up, `useCommandBar`
+   * takes it back and starts the terminal itself. Only one of the two can take
+   * it, so a picked prompt runs once.
+   */
+  commandTerminalPromptLaunch: { projectId: string; promptId: string } | null;
+  requestCommandTerminalPromptLaunch: (projectId: string, promptId: string) => void;
+  /** Take (and clear) the project's waiting prompt, or null when there is none.
+   *  With no project, takes whichever project's is waiting. */
+  takeCommandTerminalPromptLaunch: (projectId?: string) => { projectId: string; promptId: string } | null;
+  /** The prompt each slot's new terminal opens with, keyed by `transientKey()`.
+   *  Left as the layer opens the slot's window, and taken by that window as it
+   *  starts its terminal. */
+  pendingCommandTerminalPrompts: Record<string, string>;
+  requestCommandTerminalPrompt: (projectId: string, slot: string, promptId: string) => void;
+  /** Take (and clear) the slot's pending prompt, or null when there is none. */
+  takeCommandTerminalPrompt: (projectId: string, slot: string) => string | null;
+  /** Drop the project's pending prompts for slots with no window, as
+   *  `dropCommandTerminalResumesExcept` does for resumes. */
+  dropCommandTerminalPromptsExcept: (projectId: string, windowSlots: ReadonlySet<string>) => void;
   /**
    * Something the rail asked a terminal's window to open, keyed by
    * `transientKey()`, with a nonce so asking twice still reaches it. A Running
@@ -306,7 +330,7 @@ export function createTransientSessionSlice(preserved: {
 
     transientSessions: preserved?.transientSessions ?? {},
 
-    spawnTransientSession: async (slot, branch?, grid?, resumeAgentSessionId?) => {
+    spawnTransientSession: async (slot, branch?, grid?, resumeAgentSessionId?, boardPromptId?) => {
       const currentProject = useProjectStore.getState().currentProject;
       // Translated: the window's catch toasts this message, and a project that
       // closes during a branch switch's stop (an await before this read) reaches it.
@@ -323,6 +347,7 @@ export function createTransientSessionSlice(preserved: {
         cols: grid?.cols,
         rows: grid?.rows,
         ...(resumeAgentSessionId ? { resumeAgentSessionId } : {}),
+        ...(boardPromptId ? { boardPromptId } : {}),
       });
       // Insert the session synchronously so anything that filters
       // state.sessions for `projectId === current && status === 'running'`
@@ -384,6 +409,57 @@ export function createTransientSessionSlice(preserved: {
         const pendingCommandTerminalResumes = { ...state.pendingCommandTerminalResumes };
         for (const key of orphanedKeys) delete pendingCommandTerminalResumes[key];
         return { pendingCommandTerminalResumes };
+      });
+    },
+
+    // Neither prompt request is carried through the HMR stash, for the same
+    // reason as the resumes.
+    commandTerminalPromptLaunch: null,
+
+    requestCommandTerminalPromptLaunch: (projectId, promptId) => {
+      set({ commandTerminalPromptLaunch: { projectId, promptId } });
+    },
+
+    takeCommandTerminalPromptLaunch: (projectId?) => {
+      const launch = get().commandTerminalPromptLaunch;
+      if (!launch || (projectId !== undefined && launch.projectId !== projectId)) return null;
+      set({ commandTerminalPromptLaunch: null });
+      return launch;
+    },
+
+    pendingCommandTerminalPrompts: {},
+
+    requestCommandTerminalPrompt: (projectId, slot, promptId) => {
+      set((state) => ({
+        pendingCommandTerminalPrompts: {
+          ...state.pendingCommandTerminalPrompts,
+          [transientKey(projectId, slot)]: promptId,
+        },
+      }));
+    },
+
+    takeCommandTerminalPrompt: (projectId, slot) => {
+      const key = transientKey(projectId, slot);
+      const promptId = get().pendingCommandTerminalPrompts[key];
+      if (!promptId) return null;
+      set((state) => {
+        const pendingCommandTerminalPrompts = { ...state.pendingCommandTerminalPrompts };
+        delete pendingCommandTerminalPrompts[key];
+        return { pendingCommandTerminalPrompts };
+      });
+      return promptId;
+    },
+
+    dropCommandTerminalPromptsExcept: (projectId, windowSlots) => {
+      const pending = get().pendingCommandTerminalPrompts;
+      const projectPrefix = transientKey(projectId, '');
+      const orphanedKeys = Object.keys(pending).filter((key) =>
+        key.startsWith(projectPrefix) && !windowSlots.has(key.slice(projectPrefix.length)));
+      if (orphanedKeys.length === 0) return;
+      set((state) => {
+        const pendingCommandTerminalPrompts = { ...state.pendingCommandTerminalPrompts };
+        for (const key of orphanedKeys) delete pendingCommandTerminalPrompts[key];
+        return { pendingCommandTerminalPrompts };
       });
     },
 

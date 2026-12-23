@@ -7,8 +7,7 @@ import { Tooltip } from '../Tooltip';
 import { SegmentedControl } from '../SegmentedControl';
 import { ToolbarSearchFilter } from '../ToolbarSearchFilter';
 import { ImportPopover } from '../backlog/ImportPopover';
-import { CommandTerminalButton } from './CommandTerminalButton';
-import { PromptsButton } from './PromptsButton';
+import { CommandTerminalSplitButton } from './CommandTerminalSplitButton';
 import { LabelsPopover } from '../backlog/manage-labels/LabelsPopover';
 import { PrioritiesPopover } from '../backlog/manage-labels/PrioritiesPopover';
 import { useBoardStore } from '../../stores/board-store';
@@ -31,8 +30,6 @@ import {
 interface ViewToggleProps {
   /** Starts a saved prompt in a new Command Terminal. */
   onLaunchPrompt: (projectId: string, promptId: string) => void;
-  /** The prompt whose Command Terminal is starting, if any. */
-  pendingPromptId?: string;
   /** Opens the Command Terminal panel, or hides it. */
   onToggleCommandTerminal: () => void;
   /** Whether the Command Terminal panel is showing. */
@@ -40,7 +37,7 @@ interface ViewToggleProps {
 }
 
 export const ViewToggle = React.memo(function ViewToggle({
-  onLaunchPrompt, pendingPromptId, onToggleCommandTerminal, commandTerminalOpen,
+  onLaunchPrompt, onToggleCommandTerminal, commandTerminalOpen,
 }: ViewToggleProps) {
   const { t } = useLingui();
   const activeView = useBoardStore((state) => state.activeView);
@@ -151,17 +148,15 @@ export const ViewToggle = React.memo(function ViewToggle({
     }
   }, [boardSearchFocusNonce, activeView]);
 
-  // The two that start or show a conversation, at the row's right end on both views.
-  const commandTerminalButton = (
-    <CommandTerminalButton
-      collapse={collapse.commandTerminalControl}
+  // Starts or shows a conversation, at the row's right end on both views.
+  const commandTerminalControl = (
+    <CommandTerminalSplitButton
+      collapse={collapse}
       labelHidden={filterLabelsHidden}
       panelOpen={commandTerminalOpen}
       onToggle={onToggleCommandTerminal}
+      onLaunchPrompt={onLaunchPrompt}
     />
-  );
-  const promptsButton = (
-    <PromptsButton collapse={collapse.promptsControl} labelHidden={filterLabelsHidden} pendingPromptId={pendingPromptId} onLaunch={onLaunchPrompt} />
   );
 
   return (
@@ -315,8 +310,7 @@ export const ViewToggle = React.memo(function ViewToggle({
           cluster's right edge. */}
       {activeView === 'board' ? (
         <div key="board-actions" className="ml-2 flex items-center gap-2 shrink-0">
-          {commandTerminalButton}
-          {promptsButton}
+          {commandTerminalControl}
         </div>
       ) : (
         <div key="backlog-actions" className="ml-2 flex items-center gap-2 shrink-0">
@@ -333,8 +327,7 @@ export const ViewToggle = React.memo(function ViewToggle({
             </button>
           </Tooltip>
           <ImportPopover onOpenImportDialog={setImportSource} collapse={collapse.filterControl} labelHidden={filterLabelsHidden} />
-          {commandTerminalButton}
-          {promptsButton}
+          {commandTerminalControl}
         </div>
       )}
     </div>

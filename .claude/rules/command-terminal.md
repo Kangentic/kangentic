@@ -423,21 +423,32 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   `isRestorableAfterHostLoss`, as the leftover reaper does, and keeps the page, URL and layout
   for the restore. Once the restore has run, a lost slot no terminal came back to ends them
   (`restoreLostCommandTerminals`).
+- **A picked prompt runs exactly once, in a terminal the panel shows at once.** A pick in the
+  toolbar's Prompts menu is the user's own start, so it is not a breach of "Opening the panel starts
+  nothing": it starts the one terminal it was picked for.
+  `launchBoardPrompt` (`useCommandBar.ts`) leaves a one-shot launch and opens the panel. The layer
+  takes it once `populationReady`, gives the next free slot its prompt, and that slot's window makes
+  the start under the launch overlay, so the pick shows before main answers. The New conversation
+  target stays hidden while a prompt waits. Whoever takes a hand-off first owns it: when the panel
+  does not come up (a project switch, a page that spans projects, a hide), `reclaimPromptLaunch`
+  takes the launch back and starts it in the background, in the project it was picked in. A prompt
+  that has to be typed in answers its start only once delivered, so the window pairs with its
+  terminal from the status push and does not wait for that answer. A full project opens nothing and
+  says so in a toast. A detached window is focused on the pick and again on its new terminal.
 - **Two controls open and hide the panel, and neither spawns.** The board and Backlog toolbars hold
   a labeled Command Terminal button (`CommandTerminalButton`, `board-command-terminal`) at their far
-  right beside Prompts, and the app rail a Terminal item (`app-rail-command-terminal`) under Find.
+  right, joined to the Prompts chevron in one outline (`CommandTerminalSplitButton`, #1523), and the
+  app rail a Terminal item (`app-rail-command-terminal`) under Find.
   The title bar holds neither. Both read ONE hook, `useCommandTerminalControl` (tone, count, the
   opening spinner, the tip), so they cannot disagree; never give either a reading of its own. The
   panel covers the toolbar, so the rail's item is the one-click way to hide it, even maximized: the
   panel's layer starts at the rail's edge, and the rail stays in reach while it is up. The item is
   lit while the panel is open, with Projects still lit. On the toolbar button the glyph carries the
-  aggregate activity tone and the name stays neutral. The count of the open project's running
-  terminals is an OUTLINED badge on that button's corner (`CountBadge variant="outline"`), absent at
-  zero: the rail's solid badge means unread, and terminals at rest wait on nobody, so the rail's
-  item has no count. While the button shows its name, its tip says what the terminals are doing or
+  aggregate activity tone and the name stays neutral. Neither control draws a count: how many
+  terminals run is in both tips and on the project's sidebar row. While the button shows its name, its tip says what the terminals are doing or
   what the next press does, never the name; once the row drops the word, the tip names it too. The
-  button is the last thing the toolbar's ladder gives up (`toolbar-collapse.ts`, step 4), because
-  the rail's item stays. Add
+  pair never leaves the toolbar: its ladder's last step tightens it (`toolbar-collapse.ts`, step 4),
+  since nothing else on screen opens the prompts. Add
   terminal (`NewTerminalButton`, `command-terminal-new`; "Add", since "New" read as replacing the
   open terminal) is one labelled button at the top of the rail, in the panel and the detached
   window alike. The panel's header holds only its window controls: an Add icon there was tried
@@ -592,7 +603,12 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   are) and takes a later Earlier click with it, and Add terminal absent at zero; the detached window has a case of its own.
 - **Test (the two controls):** `tests/ui/app-rail.spec.ts` (the item's place, tone, tip, lit state and
   the rail's 600px floor) and `tests/ui/toolbar-narrow-window.spec.ts` (the button dropping its word,
-  then leaving the row at the narrow end on both views).
+  then tightening with the chevron at the narrow end on both views).
+- **Test (a picked prompt):** `tests/ui/board-prompts.spec.ts` pins that the panel and the overlay
+  show while the start is held, that the New conversation target never appears, that a prompt still
+  being delivered shows its terminal, that a taken slot moves the prompt to the next one, that a
+  switch runs it once in its own project, and that a failed start and a full project say so.
+  `tests/unit/command-terminal-resume-request.test.ts` pins that each hand-off is taken once.
 - **Test (pages that span projects):** `tests/ui/workflows-page.spec.ts` ("the page has no
   Command Terminal") and `tests/ui/cross-project-pages-command-terminal.spec.ts` (Usage, Monitor,
   Graph) assert the title bar shows no project name on the page and one on the board, that the page

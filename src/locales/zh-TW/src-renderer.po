@@ -548,7 +548,7 @@ msgstr "注意"
 msgid "Change not saved to disk"
 msgstr "變更未儲存至磁碟"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
 msgstr "請檢查終端機，確認開頭訊息是否已送達。"
@@ -708,7 +708,7 @@ msgstr "無法變更任務的等待位置"
 msgid "Couldn't check account"
 msgstr "無法檢查帳戶"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't check out branch"
 msgstr "無法簽出分支"
 
@@ -881,7 +881,7 @@ msgstr "無法繼續工作流程代理"
 msgid "Couldn't run again"
 msgstr "無法再次執行"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Couldn't run the prompt"
 msgstr "無法執行提示詞"
@@ -1548,7 +1548,7 @@ msgstr "專案無法使用"
 msgid "Projects"
 msgstr "專案"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Prompt delivery uncertain"
 msgstr "無法確定提示詞是否已送達"
@@ -1785,6 +1785,11 @@ msgstr "仍在準備中：{taskTitle}"
 #: src/renderer/stores/workflow-store.ts
 msgid "Still running: {tasks}."
 msgstr "仍在執行：{tasks}。"
+
+#: src/renderer/utils/board-prompt-start.ts
+#, fuzzy
+msgid "Stop one of the four terminals first."
+msgstr "請先停止四個終端機中的一個。"
 
 #: src/renderer/App.tsx
 #, fuzzy

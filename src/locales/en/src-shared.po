@@ -387,6 +387,14 @@ msgid "Find on board"
 msgstr "Find on board"
 
 #: src/shared/keybindings/keybindings.ts
+msgid "Fit the canvas to the view"
+msgstr "Fit the canvas to the view"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Fit the canvas to the width"
+msgstr "Fit the canvas to the width"
+
+#: src/shared/keybindings/keybindings.ts
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Focus the board search, or open Quick Find if not on the board."
 
@@ -955,6 +963,10 @@ msgid "Reset terminal"
 msgstr "Reset terminal"
 
 #: src/shared/keybindings/keybindings.ts
+msgid "Reset the canvas zoom"
+msgstr "Reset the canvas zoom"
+
+#: src/shared/keybindings/keybindings.ts
 msgid "Reset zoom"
 msgstr "Reset zoom"
 
@@ -1115,6 +1127,10 @@ msgstr "Show or hide the project sidebar."
 #: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr "Show or hide the task's artifacts over the task window body."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Show the canvas at 100%."
+msgstr "Show the canvas at 100%."
 
 #: src/shared/keybindings/keybindings.ts
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
@@ -1398,6 +1414,14 @@ msgstr "Turkish"
 #: src/shared/keybindings/keybindings.ts
 msgid "Turn Draw on, or off when it is on."
 msgstr "Turn Draw on, or off when it is on."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Fit view on, or off when it is on."
+msgstr "Turn Fit view on, or off when it is on."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Fit width on, or off when it is on."
+msgstr "Turn Fit width on, or off when it is on."
 
 #: src/shared/workflows/workflow-refusals.ts
 msgid "Turn on Run for {columnName} to wait there."

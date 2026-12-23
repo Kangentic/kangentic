@@ -479,6 +479,16 @@ msgstr "Найти на доске"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Fit the canvas to the view"
+msgstr "Подогнать холст по размеру экрана"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Fit the canvas to the width"
+msgstr "Подогнать холст по ширине"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Перейти к поиску по доске или открыть быстрый поиск, если доска не открыта."
 
@@ -1184,6 +1194,11 @@ msgstr "Сбросить терминал"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Reset the canvas zoom"
+msgstr "Сбросить масштаб холста"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Reset zoom"
 msgstr "Сбросить масштаб"
 
@@ -1382,6 +1397,11 @@ msgstr "Показать или скрыть боковую панель про�
 #, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr "Показать или скрыть артефакты задачи поверх содержимого окна задачи."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Show the canvas at 100%."
+msgstr "Показать холст в масштабе 100%."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1735,6 +1755,16 @@ msgstr "Турецкий"
 #, fuzzy
 msgid "Turn Draw on, or off when it is on."
 msgstr "Включить режим рисования или выключить его, если он включён."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit view on, or off when it is on."
+msgstr "Включить «По размеру экрана» или выключить, если уже включено."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit width on, or off when it is on."
+msgstr "Включить «По ширине» или выключить, если уже включено."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy

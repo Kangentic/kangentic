@@ -1,27 +1,23 @@
 import { useCallback, useId, useRef, useState } from 'react';
-import { Trans, useLingui } from '@lingui/react/macro';
-import { ChevronDown, Feather, LoaderCircle } from 'lucide-react';
+import { useLingui } from '@lingui/react/macro';
+import { ChevronDown } from 'lucide-react';
 import { useProjectStore } from '../../stores/project-store';
-import { IconSlot } from '../IconSlot';
 import { Tooltip } from '../Tooltip';
 import { PromptsPopover } from './PromptsMenu';
-import type { ToolbarControlCollapse } from './toolbar-collapse';
 
 interface PromptsButtonProps {
-  collapse: ToolbarControlCollapse;
-  /** True while the collapse step hides the label, so the tip names the button. */
-  labelHidden: boolean;
-  /** The prompt whose Command Terminal is starting, if any. */
-  pendingPromptId?: string;
+  /** The chevron's width at each collapse step. */
+  collapseClassName: string;
   onLaunch: (projectId: string, promptId: string) => void;
 }
 
 /**
- * The board toolbar's Prompts menu: each saved prompt, and a pick starts it in a
- * new Command Terminal. It is the row's last control on both views, beside the
- * Command Terminal button.
+ * The chevron half of the toolbar's Command Terminal control
+ * (`CommandTerminalSplitButton`): the saved prompts, and a pick starts one in a new
+ * Command Terminal. The chevron says nothing about what it opens, so its tip names
+ * the menu and the menu names itself in a heading.
  */
-export function PromptsButton({ collapse, labelHidden, pendingPromptId, onLaunch }: PromptsButtonProps) {
+export function PromptsButton({ collapseClassName, onLaunch }: PromptsButtonProps) {
   const { t } = useLingui();
   const projectId = useProjectStore((state) => state.currentProject?.id ?? null);
   const projectPath = useProjectStore((state) => state.currentProject?.path ?? null);
@@ -36,14 +32,14 @@ export function PromptsButton({ collapse, labelHidden, pendingPromptId, onLaunch
   }, []);
 
   const launch = (promptId: string): void => {
-    if (pendingPromptId || !projectId) return;
+    if (!projectId) return;
     close(true);
     onLaunch(projectId, promptId);
   };
 
   return (
     <>
-      <Tooltip label={labelHidden ? buttonLabel : ''} enabled={!open}>
+      <Tooltip label={buttonLabel} enabled={!open}>
         <button
           ref={triggerRef}
           type="button"
@@ -51,8 +47,7 @@ export function PromptsButton({ collapse, labelHidden, pendingPromptId, onLaunch
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
-          aria-busy={pendingPromptId !== undefined}
-          className={`flex items-center py-1.5 text-sm border rounded text-fg-muted hover:text-fg border-edge/50 hover:bg-surface-hover/40 transition-colors whitespace-nowrap ${collapse.button}`}
+          className={`flex items-center justify-center rounded-r-[3px] border-l border-edge/50 text-fg-muted hover:text-fg hover:bg-surface-hover/40 aria-expanded:text-fg aria-expanded:bg-surface-hover/40 transition-colors ${collapseClassName}`}
           data-testid="board-prompts-picker"
           onClick={() => setOpen(!open)}
           onKeyDown={(event) => {
@@ -61,10 +56,6 @@ export function PromptsButton({ collapse, labelHidden, pendingPromptId, onLaunch
             setOpen(true);
           }}
         >
-          <IconSlot size={14}>
-            {pendingPromptId ? <LoaderCircle size={14} className="animate-spin" /> : <Feather size={14} />}
-          </IconSlot>
-          <span className={collapse.label}><Trans>Prompts</Trans></span>
           <ChevronDown size={12} className="shrink-0" />
         </button>
       </Tooltip>
@@ -74,7 +65,7 @@ export function PromptsButton({ collapse, labelHidden, pendingPromptId, onLaunch
         triggerRef={triggerRef}
         menuId={menuId}
         projectPath={projectPath}
-        pendingPromptId={pendingPromptId}
+        showHeading
         onPick={launch}
         testId="board-prompts-menu"
         optionTestIdPrefix="board-prompt-option"

@@ -637,7 +637,7 @@ msgstr "주의"
 msgid "Change not saved to disk"
 msgstr "변경 내용이 디스크에 저장되지 않음"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
 msgstr "터미널에서 첫 메시지가 도착했는지 확인하세요."
@@ -826,7 +826,7 @@ msgstr "작업 대기 위치를 변경할 수 없음"
 msgid "Couldn't check account"
 msgstr "계정을 확인할 수 없음"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't check out branch"
 msgstr "분기를 체크아웃할 수 없음"
 
@@ -1033,7 +1033,7 @@ msgstr "워크플로 에이전트를 재개할 수 없음"
 msgid "Couldn't run again"
 msgstr "다시 실행할 수 없음"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Couldn't run the prompt"
 msgstr "프롬프트를 실행할 수 없음"
@@ -1829,7 +1829,7 @@ msgstr "프로젝트를 사용할 수 없음"
 msgid "Projects"
 msgstr "프로젝트"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Prompt delivery uncertain"
 msgstr "프롬프트 전달 여부 불확실"
@@ -2107,6 +2107,11 @@ msgstr "아직 준비 중: {taskTitle}"
 #, fuzzy
 msgid "Still running: {tasks}."
 msgstr "아직 실행 중: {tasks}."
+
+#: src/renderer/utils/board-prompt-start.ts
+#, fuzzy
+msgid "Stop one of the four terminals first."
+msgstr "먼저 터미널 4개 중 하나를 중지하세요."
 
 #: src/renderer/App.tsx
 #, fuzzy

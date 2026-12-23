@@ -107,14 +107,15 @@ A canvas is a column of boards that share one left edge.
 |---|---|
 | Pan | Scroll, or hold Space and drag, or drag with the middle button |
 | Zoom | Ctrl and scroll, or Ctrl+Plus and Ctrl+Minus |
-| Go to 100% | Ctrl+0, or click the percentage |
-| Fill the view with the widest board | **Fit width** |
-| See every board at once | **Fit view** |
+| Go to 100% | Press 3 or Ctrl+0, or click the percentage |
+| Fill the view with the widest board | Press 4, or click **Fit width** |
+| See every board at once | Press 5, or click **Fit view** |
 | Use a board: click its buttons, play its video | **Play** on the board's tab, or double-click it |
 | Go back to the overview | The button at the left of the artifact's name, or the mouse's back button |
 
-On a Mac, use Cmd for Ctrl. Fit width and Fit view stay on as the window changes size, until you pan or zoom. The overview
-pans and zooms the same way. A fitted canvas keeps clear of the controls at the top and bottom, which
+On a Mac, use Cmd for Ctrl. Fit width and Fit view stay on as the window changes size, until you pan or zoom.
+Press the key of the one that is on to go back to 100%. The overview pans and zooms the same way, except that it
+has no Fit width. You can change the keys in Settings > Hotkeys. A fitted canvas keeps clear of the controls at the top and bottom, which
 have a thin edge in the faint text color so they stand off any board.
 
 Where Copy and Play sit depends on the board's shape. A board taller than it is wide keeps them in a

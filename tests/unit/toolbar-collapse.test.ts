@@ -97,6 +97,7 @@ describe('collapseStepAttributes', () => {
       TOOLBAR_COLLAPSE.primaryAction.label,
       TOOLBAR_COLLAPSE.commandTerminalControl.button,
       TOOLBAR_COLLAPSE.commandTerminalControl.label,
+      TOOLBAR_COLLAPSE.promptsChevron,
       TOOLBAR_COLLAPSE.divider,
     ].join(' ');
     const keyed = new Set([...classes.matchAll(/group-data-\[([a-z-]+)\]\/toolbar:/g)].map((match) => `data-${match[1]}`));

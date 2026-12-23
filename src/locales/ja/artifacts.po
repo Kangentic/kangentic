@@ -350,11 +350,6 @@ msgstr "OK"
 msgid "Held for the next agent"
 msgstr "次のエージェントに引き継ぎます"
 
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-#, fuzzy
-msgid "Hotkey"
-msgstr "ホットキー"
-
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #, fuzzy
 msgid "Idle"
