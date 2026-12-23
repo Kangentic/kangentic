@@ -5,7 +5,9 @@
  * because the rail is as wide as its longest label; the content column keeps the one width the
  * settings cards are drawn for; a search's match counts do not move the panel; and the drawer
  * still fits beside the app rail at the 964x600 floor. The rail was a fixed 176px, where "Browser automation" took two
- * lines. All geometry is read in the page and compared relatively, never against a font's pixels.
+ * lines. Every tab also fits a maximized 2560x1440 window with no scrollbar: the list once
+ * overflowed there by 1px. All geometry is read in the page and compared relatively, never against
+ * a font's pixels.
  */
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -109,6 +111,22 @@ test.describe('Settings tab rail', () => {
             expect(Math.abs(during.railWidth - before.railWidth)).toBeLessThan(1);
             expect(Math.abs(during.panelLeft - before.panelLeft)).toBeLessThan(1);
             expect(during.labelLines.filter((label) => label.lines > 1)).toEqual([]);
+          });
+
+          await test.step('every tab fits a maximized 2560x1440 window with no scrollbar', async () => {
+            await page.getByTestId('settings-search').fill('');
+            await page.setViewportSize({ width: 2560, height: 1392 });
+            await panelSettled(page);
+            // The project tabs make the list its longest and the status bar its box the shortest.
+            await expect(page.getByTestId('settings-tab-general')).toBeVisible();
+            await expect(page.getByTestId('app-status-bar')).toBeVisible();
+            const list = await page.getByTestId('settings-tab-list').evaluate((element) => ({
+              contentHeight: element.scrollHeight,
+              boxHeight: element.clientHeight,
+            }));
+            // No pixel of tolerance: the bug was 1px of overflow. Both values are integers and
+            // no row's height depends on a font, so this reads the same on every platform.
+            expect(list.contentHeight).toBeLessThanOrEqual(list.boxHeight);
           });
         }
 
