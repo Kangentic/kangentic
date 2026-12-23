@@ -509,6 +509,35 @@ test('prompts still waiting count toward the cap of four terminals', async ({ pa
   expect(await spawnCalls(page)).toEqual([{ projectId: 'project-a', slot: 'slot-4', boardPromptId: 'release-project-a' }]);
 });
 
+test('a prompt left with no free slot when the panel comes up says so and starts nothing', async ({ page }) => {
+  await boot(page, { liveTerminals: 3 });
+  await holdRestore(page);
+  await pickFromToolbar(page, 'release-project-a');
+  const refused = page.getByText('Stop a terminal first.');
+  // Three run at the pick, so it is taken. The toast below is the panel's own.
+  await settleFrames(page);
+  expect(await toastCountRightNow(page, 'Stop a terminal first.')).toBe(0);
+  // A terminal a phone started takes the last slot while the open still waits.
+  await page.evaluate(() => {
+    const host = window as unknown as {
+      __mockPreConfigure: (configure: (state: { sessions: unknown[] }) => void) => void;
+      __zustandStores: { session: { getState: () => { upsertSession: (session: unknown) => void } } };
+    };
+    const row = {
+      id: 'from-phone', taskId: 'from-phone', projectId: 'project-a', pid: 4242, status: 'running', shell: 'bash',
+      cwd: '/mock/project-a', startedAt: new Date().toISOString(), exitCode: null, resuming: false,
+      transient: true, commandTerminalSlot: 'slot-4', commandTerminalBranch: 'main',
+    };
+    host.__mockPreConfigure((state) => { state.sessions.push(row); });
+    host.__zustandStores.session.getState().upsertSession(row);
+  });
+  await releaseRestore(page);
+  await expect(refused).toBeVisible();
+  await expect(page.getByTestId('command-terminal-window')).toHaveCount(4);
+  await settleFrames(page);
+  expect(await spawnCalls(page)).toEqual([]);
+});
+
 /** Picks a prompt and asks an Earlier conversation of the slot it will take, both before the panel is up. */
 async function pickWithResumeWaiting(page: Page): Promise<void> {
   await holdRestore(page);
@@ -691,6 +720,16 @@ test('hands the started session to the already detached window', async ({ page }
   ]);
   await expect(page.getByTestId('command-terminal-panel')).toHaveCount(0);
   expect(await spawnCalls(page)).toEqual([{ projectId: 'project-a', boardPromptId: 'release-project-a' }]);
+});
+
+test('a start with no panel to show it in still says when it fails', async ({ page }) => {
+  await boot(page, { detached: true });
+  await page.evaluate(() => {
+    window.electronAPI.sessions.spawnTransient = async () => { throw new Error('That prompt is no longer saved in this project.'); };
+  });
+  await pickFromToolbar(page, 'release-project-a');
+  await expect(page.getByTestId('toast').filter({ hasText: "Couldn't run the prompt" })).toContainText('That prompt is no longer saved in this project.');
+  await expect(page.getByTestId('command-terminal-panel')).toHaveCount(0);
 });
 
 test('a reveal asked for the panel is cleared when the window is detached by the time it opens', async ({ page }) => {
