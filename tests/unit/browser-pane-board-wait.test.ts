@@ -12,6 +12,7 @@ import { useWindowStore, monitorWindowManager } from '../../src/renderer/window-
 import { useBoardStore } from '../../src/renderer/stores/board-store';
 import { useProjectStore } from '../../src/renderer/stores/project-store';
 import { useSessionStore } from '../../src/renderer/stores/session-store';
+import { flushDetailViewSave } from '../../src/renderer/stores/session-store/task-changes-panel-slice';
 import { BROWSER_PANE_OPEN_TIMEOUT_MS } from '../../src/shared/types';
 import type { Project, Task } from '../../src/shared/types';
 
@@ -109,6 +110,22 @@ describe('hostPaneWhenBoardHasTask', () => {
     useBoardStore.setState({ tasks: [boardTask] });
     expect(windowsHostingTask()).toEqual([]);
     expect(onEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up under the pane's own project when the user has switched away meanwhile", async () => {
+    const setDetailViewState = vi.fn(async () => undefined);
+    vi.stubGlobal('window', { electronAPI: { tasks: { setDetailViewState } } });
+    try {
+      cancelWait = hostPaneWhenBoardHasTask(PROJECT, TASK, vi.fn());
+      useProjectStore.setState({ currentProject: { id: 'project-b' } as Project });
+
+      vi.advanceTimersByTime(BROWSER_PANE_OPEN_TIMEOUT_MS);
+      await flushDetailViewSave(TASK);
+
+      expect(setDetailViewState.mock.calls).toEqual([[TASK, expect.anything(), PROJECT]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('is ended by the returned cancel: a later landing mounts nothing and the open flag stays', () => {
