@@ -21,6 +21,7 @@
  * folder, so no `npm run build` is needed and no source path is loaded in the page.
  */
 import { test, expect, type Frame, type Locator, type Page, type Route } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1313,6 +1314,108 @@ test.describe('Canvas viewer page', () => {
     }, far);
     expect(grown.afterReport).toEqual(grown.atShow);
     await expect.poll(async () => (await currentView(page)).y).toBe(far.y);
+  });
+
+  test('a version change keeps the boards it did not change, and loads the rest (#1527)', async ({ page }) => {
+    test.setTimeout(60_000);
+    const boardPage = (text: string): string => `<!doctype html><html><body style="margin:0"><p>${text}</p>${boardHeightReporter('*')}</body></html>`;
+    const one = { file: 'board-one.html', title: 'Board one', width: BOARD_WIDTH };
+    const two = { file: 'board-two.html', title: 'Board two', width: BOARD_WIDTH };
+    const pages = { 'board-one.html': boardPage('one'), 'board-two.html': boardPage('two'), 'kit/styles.css': 'p{margin:0}' };
+    // Each version's files, and whether the server answers for its digest.
+    const versions: Record<number, { boards: object[]; files: Record<string, string>; digest: boolean }> = {
+      1: { boards: [one, two], files: pages, digest: true },
+      2: { boards: [one, two], files: { ...pages, 'board-two.html': boardPage('two, redrawn') }, digest: true },
+      3: { boards: [two, one], files: { ...pages, 'board-two.html': boardPage('two, redrawn') }, digest: true },
+      4: { boards: [two, one], files: { ...pages, 'board-two.html': boardPage('two, redrawn') }, digest: true },
+      5: { boards: [two, one], files: { ...pages, 'board-two.html': boardPage('two, redrawn'), 'kit/styles.css': 'p{margin:1px}' }, digest: true },
+      6: { boards: [two, one], files: { ...pages, 'board-two.html': boardPage('two, redrawn'), 'kit/styles.css': 'p{margin:1px}' }, digest: false },
+    };
+    const loaded: string[] = [];
+    await page.route(isArtifactHost, async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.startsWith('/viewer/')) {
+        const file = path.join(viewerDir, path.basename(pathname));
+        return route.fulfill({ status: 200, contentType: CONTENT_TYPES[path.extname(file)] ?? 'application/octet-stream', body: fs.readFileSync(file) });
+      }
+      const digest = new RegExp(`^/d/${TOKEN}/v(\\d+)$`).exec(pathname);
+      if (digest) {
+        const version = versions[Number(digest[1])];
+        if (!version.digest) return route.fulfill({ status: 404, body: '' });
+        const files: Record<string, string> = { 'canvas.json': createHash('sha256').update(JSON.stringify(version.boards)).digest('hex') };
+        for (const [file, text] of Object.entries(version.files)) files[file] = createHash('sha256').update(text).digest('hex');
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ files }) });
+      }
+      const artifactFile = new RegExp(`^/a/${TOKEN}/v(\\d+)/(.+)$`).exec(pathname);
+      if (!artifactFile) return route.fulfill({ status: 404, body: '' });
+      const version = versions[Number(artifactFile[1])];
+      if (artifactFile[2] === 'canvas.json') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ boards: version.boards }) });
+      if (artifactFile[2].endsWith('.html')) loaded.push(`v${artifactFile[1]}/${artifactFile[2]}`);
+      return route.fulfill({ status: 200, contentType: CONTENT_TYPES[path.extname(artifactFile[2])] ?? 'text/plain', body: version.files[artifactFile[2]] });
+    });
+    await gotoViewer(page, `?a=${TOKEN}&keep=1`);
+
+    /** Show a version and wait until it is the only one on screen. */
+    const step = async (version: number): Promise<string[]> => {
+      loaded.length = 0;
+      expect((await showVersion(page, { version, kind: 'canvas' })).ok).toBe(true);
+      await expect(page.locator('html')).toHaveAttribute('data-viewer-state', 'laid-out');
+      await expect(page.locator('section.board[data-leaving]')).toHaveCount(0);
+      return [...loaded].sort();
+    };
+    /** Mark every board's page, so a page that loaded again is one without its mark. */
+    const markPages = async (): Promise<void> => {
+      for (const frame of page.frames().filter((candidate) => candidate.url().endsWith('.html') && candidate.url().includes('/a/'))) {
+        await frame.evaluate(() => { (window as unknown as { kept: boolean }).kept = true; });
+      }
+    };
+    /** Each board on screen in the page's order: its title, and whether its page is one that was marked. */
+    const boardsShown = async (): Promise<Array<{ title: string | null; kept: boolean }>> => {
+      const shown: Array<{ title: string | null; kept: boolean }> = [];
+      for (const board of await page.locator('section.board').all()) {
+        const frame = await (await board.locator('iframe').elementHandle())?.contentFrame();
+        const kept = frame ? await frame.evaluate(() => (window as unknown as { kept?: boolean }).kept === true) : false;
+        shown.push({ title: await board.locator('.board-title').textContent(), kept });
+      }
+      return shown;
+    };
+
+    await test.step('only the board whose page changed loads', async () => {
+      expect(await step(1)).toEqual(['v1/board-one.html', 'v1/board-two.html']);
+      await markPages();
+      expect(await step(2)).toEqual(['v2/board-two.html']);
+      expect(await boardsShown()).toEqual([{ title: 'Board one', kept: true }, { title: 'Board two', kept: false }]);
+    });
+
+    await test.step('boards that changed places keep their pages, in the new order on the canvas and in the page', async () => {
+      await markPages();
+      expect(await step(3)).toEqual([]);
+      expect(await boardsShown()).toEqual([{ title: 'Board two', kept: true }, { title: 'Board one', kept: true }]);
+      const tops = await page.locator('section.board').evaluateAll((boards) => boards.map((board) => Number.parseFloat((board as HTMLElement).style.top)));
+      expect(tops[0]).toBeLessThan(tops[1]);
+      // Play still acts on the board it sits on, at its new place.
+      await page.locator('section.board').nth(1).locator('.board-action:not(.board-copy)').click();
+      await expect(page.locator('section.board').nth(1)).toHaveAttribute('data-live', 'true');
+      await expect(page.locator('section.board').nth(0)).toHaveAttribute('data-live', 'false');
+    });
+
+    await test.step('a board that was played loads again, so nothing done in it carries over', async () => {
+      await page.locator('section.board').nth(1).locator('.board-action:not(.board-copy)').click();
+      await expect(page.locator('section.board').nth(1)).toHaveAttribute('data-live', 'false');
+      expect(await step(4)).toEqual(['v4/board-one.html']);
+      expect(await boardsShown()).toEqual([{ title: 'Board two', kept: true }, { title: 'Board one', kept: false }]);
+    });
+
+    await test.step('a changed file the boards link, or a version with no digest, loads every board', async () => {
+      await markPages();
+      expect(await step(5)).toEqual(['v5/board-one.html', 'v5/board-two.html']);
+      await markPages();
+      expect(await step(6)).toEqual(['v6/board-one.html', 'v6/board-two.html']);
+      // The version on screen has no digest now, so nothing is known to be the same.
+      await markPages();
+      expect(await step(5)).toEqual(['v5/board-one.html', 'v5/board-two.html']);
+      expect(await boardsShown()).toEqual([{ title: 'Board two', kept: false }, { title: 'Board one', kept: false }]);
+    });
   });
 
   test('a new version on a canvas nobody moved stays put until its boards are drawn, then keeps the fit it opened in', async ({ page }) => {

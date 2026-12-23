@@ -10,7 +10,6 @@
  */
 
 import zlib from 'node:zlib';
-import libheif from 'libheif-js/wasm-bundle';
 import {
   MAX_PICTURE_EDGE,
   MAX_PICTURE_PIXELS,
@@ -18,6 +17,7 @@ import {
   PictureFileError,
   type DecodedPicture,
 } from './picture-formats';
+import type { BitmapShape } from './picture-thread-protocol';
 
 export interface RgbaPicture {
   width: number;
@@ -54,6 +54,10 @@ function isIsoMedia(bytes: Uint8Array): boolean {
 /** The first image of an HEIC or HEIF, turned upright as its file says. */
 export async function decodeHeic(bytes: Uint8Array, limits: PictureLimits): Promise<RgbaPicture> {
   if (!isIsoMedia(bytes)) throw new PictureFileError('The file is not an HEIC.');
+  // Loaded at the first HEIC, not with the thread: the load is about 30 ms of a fresh thread, and
+  // a thread that encodes a board's picture never decodes one (#1527). The file is named whole:
+  // the bundle keeps this `import()`, and Node's resolver for it adds no `.js`.
+  const { default: libheif } = await import('libheif-js/wasm-bundle.js');
   let images;
   try {
     images = new libheif.HeifDecoder().decode(bytes);
@@ -180,6 +184,29 @@ export function encodePng(picture: RgbaPicture): Buffer {
     pngChunk('IDAT', zlib.deflateSync(filtered, { level: 6 })),
     pngChunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+/**
+ * A bitmap as Chromium holds it (premultiplied alpha, red and blue in the platform's order) as
+ * the picture `encodePng` takes. Changed in place: the thread owns its copy of the pixels. A
+ * pixel with no alpha stays as it is, as Chromium's own PNG has it.
+ */
+export function bitmapPicture(pixels: Uint8Array, shape: BitmapShape): RgbaPicture {
+  if (pixels.length !== shape.width * shape.height * 4) throw new Error('The bitmap does not match its size.');
+  const swap = shape.order === 'bgra';
+  for (let pixel = 0; pixel < pixels.length; pixel += 4) {
+    const alpha = pixels[pixel + 3];
+    if (swap) {
+      const blue = pixels[pixel];
+      pixels[pixel] = pixels[pixel + 2];
+      pixels[pixel + 2] = blue;
+    }
+    if (alpha === 255 || alpha === 0) continue;
+    pixels[pixel] = Math.min(255, Math.round((pixels[pixel] * 255) / alpha));
+    pixels[pixel + 1] = Math.min(255, Math.round((pixels[pixel + 1] * 255) / alpha));
+    pixels[pixel + 2] = Math.min(255, Math.round((pixels[pixel + 2] * 255) / alpha));
+  }
+  return { width: shape.width, height: shape.height, rgba: pixels };
 }
 
 /**

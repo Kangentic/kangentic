@@ -4,6 +4,7 @@
  */
 
 import type { NativeImage } from 'electron';
+import { imagePng } from './image-png';
 
 /** The longest side a picture may have once a conversation holds many of them. */
 const MAX_SHOWN_SIDE = 2000;
@@ -26,15 +27,18 @@ export interface ShownPicture {
   height: number;
 }
 
-/** `png` is `image` already encoded, which the caller wrote to disk. Null when no size fits, so the agent opens the file. */
-export function shownPicture(image: NativeImage, png: Buffer, overLink: boolean): ShownPicture | null {
+/**
+ * `png` is `image` already encoded, which the caller wrote to disk. Null when no size fits, so the
+ * agent opens the file. The sized copy is scaled here, by Chromium, and encoded off main (`toPng`).
+ */
+export async function shownPicture(image: NativeImage, png: Buffer, overLink: boolean, toPng: (sized: NativeImage) => Promise<Buffer> = imagePng): Promise<ShownPicture | null> {
   const limit = overLink ? MAX_SHOWN_BYTES_OVER_LINK : MAX_SHOWN_BYTES;
   const full = image.getSize();
   const scale = Math.min(1, MAX_SHOWN_SIDE / Math.max(full.width, full.height, 1));
   const width = Math.max(1, Math.round(full.width * scale));
   const height = Math.max(1, Math.round(full.height * scale));
   const sized = scale < 1 ? image.resize({ width, height, quality: 'best' }) : image;
-  const asPng = scale < 1 ? sized.toPNG() : png;
+  const asPng = scale < 1 ? await toPng(sized) : png;
   if (asPng.byteLength <= limit) return { base64: asPng.toString('base64'), mimeType: 'image/png', width, height };
   const asJpeg = sized.toJPEG(SHOWN_JPEG_QUALITY);
   return asJpeg.byteLength <= limit ? { base64: asJpeg.toString('base64'), mimeType: 'image/jpeg', width, height } : null;

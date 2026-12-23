@@ -60,6 +60,8 @@ const designServe = vi.hoisted(() => ({
     + 'Draw Current from a screenshot of the app, added with kangentic_artifact_original and path, and the options as wireframes beside it.',
 }));
 vi.mock('../../src/main/design-serve/design-serve', () => designServe);
+// The picture thread encodes a real image's pixels (image-png.test.ts). These pictures are stand-ins with bytes of their own.
+vi.mock('../../src/main/artifacts/local/image-png', () => ({ imagePng: async (image: { toPNG(): Buffer }) => image.toPNG() }));
 
 /** The parts of a served build the kit tool reads. */
 interface ServedBuildStub {

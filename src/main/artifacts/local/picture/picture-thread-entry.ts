@@ -1,6 +1,6 @@
 /**
  * The picture thread: a `worker_threads` Worker that turns one HEIC
- * into the PNG the viewer shows, then ends. Main starts one per picture
+ * into the PNG the viewer shows, or one bitmap main holds into a PNG, then ends. Main starts one per picture
  * (`picture-thread-client.ts`), so a decode never holds main's event loop and
  * libheif's WebAssembly heap is gone with the thread.
  *
@@ -10,7 +10,7 @@
  */
 
 import { parentPort, workerData } from 'node:worker_threads';
-import { pictureToPng } from './picture-decode';
+import { bitmapPicture, encodePng, pictureToPng } from './picture-decode';
 import { PictureFileError } from './picture-formats';
 import type { PictureThreadReply, PictureThreadRequest } from './picture-thread-protocol';
 
@@ -20,7 +20,10 @@ function reply(message: PictureThreadReply): void {
 
 async function run(request: PictureThreadRequest): Promise<void> {
   try {
-    const picture = await pictureToPng(request.bytes);
+    // Pixels main already holds are only encoded (#1527): a board's picture took main 128 ms to encode.
+    const picture = request.bitmap
+      ? { png: encodePng(bitmapPicture(request.bytes, request.bitmap)), width: request.bitmap.width, height: request.bitmap.height }
+      : await pictureToPng(request.bytes);
     reply({ type: 'picture', png: new Uint8Array(picture.png.buffer, picture.png.byteOffset, picture.png.byteLength), width: picture.width, height: picture.height });
   } catch (error) {
     // report-ok: a thread never reports (error-reporting.md); it relays the class name and main reports it

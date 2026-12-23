@@ -27,8 +27,19 @@ export async function servedViewerUrl(scope: ArtifactScope, artifactId: string):
     artifactServerKey(scope.projectId, scope.taskId, artifactId),
     (version, file) => artifactStoreFor(scope.place).readFile(scope.taskId, artifactId, version, file),
     (version, file) => artifactStoreFor(scope.place).openFile(scope.taskId, artifactId, version, file),
+    async (version) => {
+      try {
+        const files = await artifactStoreFor(scope.place).versionFiles(scope.taskId, artifactId, version);
+        return files.map((file) => ({ path: file.path, size: file.source.size }));
+      } catch (error) {
+        // A version deleted since the view asked has no files to list, and no digest.
+        if (error instanceof LocalArtifactRefusal) return null;
+        throw error;
+      }
+    },
   );
-  return (query) => server.viewerUrl({ a: token, ...query });
+  // `keep` tells the viewer this server answers for a version's digest, so it asks for one (#1527).
+  return (query) => server.viewerUrl({ a: token, keep: '1', ...query });
 }
 
 /**

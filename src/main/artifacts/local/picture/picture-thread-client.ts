@@ -2,14 +2,15 @@
  * Main's side of the picture thread: one thread per picture, one picture at a
  * time, each thread ended when it answers. An HEIC dropped or saved
  * while another decodes waits its turn, so two large pictures never hold their
- * pixels at once.
+ * pixels at once. A board's picture is encoded there too (#1527): Chromium's own
+ * PNG encoder runs on the thread that calls it, and held main for 128 ms a picture.
  */
 
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { unpacked } from '../../../utility-process/paths';
 import { PictureFileError, type DecodedPicture, type PictureDecoder } from './picture-formats';
-import type { PictureThreadReply, PictureThreadRequest } from './picture-thread-protocol';
+import type { BitmapShape, PictureThreadReply, PictureThreadRequest } from './picture-thread-protocol';
 
 export const PICTURE_THREAD_BUNDLE = 'artifact-picture-thread.js';
 /** A 64 MP picture decodes, scales and encodes in a few seconds; past this the thread is ended. */
@@ -41,11 +42,15 @@ function isReply(message: unknown): message is PictureThreadReply {
   return typeof message === 'object' && message !== null && typeof (message as { type?: unknown }).type === 'string';
 }
 
-export function createPictureDecoder(startThread: PictureThreadFactory, timeoutMs = PICTURE_THREAD_TIMEOUT_MS): PictureDecoder {
+/** Main's bitmap of a picture, encoded as a PNG off its thread. */
+export type BitmapEncoder = (bitmap: Buffer, shape: BitmapShape) => Promise<Buffer>;
+
+/** A decoder and an encoder that share one queue, so a decode and an encode never hold their pixels at once. */
+export function createPictureThreads(startThread: PictureThreadFactory, timeoutMs = PICTURE_THREAD_TIMEOUT_MS): { decode: PictureDecoder; encode: BitmapEncoder } {
   let queue: Promise<unknown> = Promise.resolve();
 
-  const decodeOne = (bytes: Buffer) => new Promise<DecodedPicture>((resolve, reject) => {
-    const thread = startThread({ bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
+  const runOne = (bytes: Buffer, bitmap: BitmapShape | undefined) => new Promise<DecodedPicture>((resolve, reject) => {
+    const thread = startThread({ bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), ...(bitmap ? { bitmap } : {}) });
     let settled = false;
     const finish = (outcome: () => void) => {
       if (settled) return;
@@ -71,15 +76,25 @@ export function createPictureDecoder(startThread: PictureThreadFactory, timeoutM
     thread.once('exit', () => finish(() => reject(new PictureThreadError('crash'))));
   });
 
-  return (bytes) => {
-    const run = queue.then(() => decodeOne(bytes));
+  const queued = (bytes: Buffer, bitmap?: BitmapShape): Promise<DecodedPicture> => {
+    const run = queue.then(() => runOne(bytes, bitmap));
     // report-ok: the queue only orders the next picture after this one; the caller gets this one's rejection
     queue = run.catch(() => undefined);
     return run;
   };
+  return {
+    decode: (bytes) => queued(bytes),
+    encode: async (bitmap, shape) => (await queued(bitmap, shape)).png,
+  };
 }
 
-/** The decoder main uses: the bundled thread, from the unpacked tree in a packaged build. */
-export const decodePictureInThread: PictureDecoder = createPictureDecoder(
+export function createPictureDecoder(startThread: PictureThreadFactory, timeoutMs = PICTURE_THREAD_TIMEOUT_MS): PictureDecoder {
+  return createPictureThreads(startThread, timeoutMs).decode;
+}
+
+/** What main uses: the bundled thread, from the unpacked tree in a packaged build. */
+const pictureThreads = createPictureThreads(
   (request) => new Worker(unpacked(path.join(__dirname, PICTURE_THREAD_BUNDLE)), { workerData: request }),
 );
+export const decodePictureInThread: PictureDecoder = pictureThreads.decode;
+export const encodeBitmapInThread: BitmapEncoder = pictureThreads.encode;

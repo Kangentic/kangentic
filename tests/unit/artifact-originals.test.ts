@@ -16,6 +16,8 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledMessag
 
 // The link snapshot opens an offscreen page; nothing here loads one.
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
+// The picture thread encodes a real image's pixels (image-png.test.ts). The captures here are stand-ins with bytes of their own.
+vi.mock('../../src/main/artifacts/local/image-png', () => ({ imagePng: async (image: { toPNG(): Buffer }) => image.toPNG() }));
 // The canvas reader runs for real unless a test answers for it, so the page tests keep their path.
 vi.mock('../../src/main/artifacts/local/claude-canvas-original', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/main/artifacts/local/claude-canvas-original')>();

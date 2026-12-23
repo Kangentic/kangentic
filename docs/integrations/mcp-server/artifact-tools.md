@@ -14,6 +14,7 @@ sources:
   - resource: src/main/artifacts/local/drawn-boards.ts
   - resource: src/main/artifacts/local/board-frames.ts
   - resource: src/main/artifacts/local/shown-picture.ts
+  - resource: src/main/artifacts/local/image-png.ts
   - resource: src/main/artifacts/local/motion-steps.ts
   - resource: src/main/artifacts/local/flat-board.ts
   - resource: src/main/artifacts/local/stacked-page.ts
@@ -54,6 +55,7 @@ sources:
   - resource: src/shared/artifacts/canvas-manifest.ts
   - resource: src/artifact-viewer/viewer.ts
   - resource: src/artifact-viewer/board-height-reporter.ts
+  - resource: src/artifact-viewer/board-reuse.ts
   - resource: src/artifact-viewer/view-math.ts
   - resource: src/artifact-viewer/mark-math.ts
   - resource: src/shared/artifacts/artifact-viewer-protocol.ts
@@ -237,6 +239,71 @@ and Fit view still shows every board. Before a send's picture, `showMarks` moves
 mark shows whole, and `returnFromMarks` puts it back once the picture is taken, unless the user
 moved it in between. A version that shows while the picture is taken keeps the place from before
 the marks moved it. A resize under a fit still refits.
+
+A version change keeps the boards it did not change (#1527). Beside `canvas.json` the viewer reads
+the version's digest, a SHA-256 of every file in it (`/d/<token>/<version>`,
+[Artifact viewer security](../artifact-viewer-security.md)), and `boardsToKeep`
+(`src/artifact-viewer/board-reuse.ts`) keeps a mounted frame when the board's `canvas.json` entry is
+the same, its page hashes the same, and every file that is not a board page or `canvas.json` hashes
+the same in both versions. A changed stylesheet or image therefore reloads every board, since any
+board may link it. A board that was made live since it loaded reloads too, so a page the user
+played with still resets, and nothing is kept in a card's still, beside the Original, or when the
+digest cannot be read. A kept board stays where the version before drew it, with that version's
+marks and header, until the new boards have drawn, so the screen shows one version whole and then
+the next. It then takes its new place, and `Element.moveBefore` puts the boards in `canvas.json`
+order without reloading a frame.
+
+### What a large canvas costs
+
+Measured with `scripts/probe-artifact-canvas.js` on a canvas of 17 versions, seven boards and about
+26,600 elements, in a 1400 by 900 view on a 144 Hz display, Electron 45. The window is off every
+display with native occlusion switched off, because a hidden or parked pane throttles frames and
+its timings mean nothing. Before is the viewer and reporter of the commit before these changes.
+
+| Measure | Before | After |
+|---------|--------|-------|
+| Open the newest version, mean of three | 1.51 s | 1.11 s |
+| Step between two versions that differ in one board, mean of six | 1.00 s, 7 board loads | 0.17 s, 1 board load |
+| Board frames alive during that step | 14 | 8 |
+| Boards process CPU for that step | 1.2 to 1.8 s | 0.05 to 0.2 s |
+| Boards process memory, peak over eight steps | 606 MB | 329 MB |
+| Main held by one picture of a 2954 by 2089 board | 220 to 258 ms | 29 to 41 ms |
+
+Three changes made the difference, each chosen by what the numbers gave:
+
+- **Boards are kept across a version change**, as above. Across this canvas's 16 version steps, 42 of
+  the 90 board loads were of a page and linked files that had not changed.
+- **The height reporter measures once for the animations that start together.** A board with 29
+  looping animations measured itself 35 times as it loaded, 30 of them from `animationstart`, 656 ms
+  in one burst. It now measures once per burst, and not a second time at `load` when no animation
+  arrived. Every board's height, place and fill color came out the same on all 17 versions.
+- **A picture's PNG is encoded off main's thread** (`imagePng`,
+  `src/main/artifacts/local/image-png.ts`). `nativeImage` does not load in a worker thread, where
+  `require('electron')` is a path string, but `toBitmap()` takes 2.6 ms, so main hands the pixels to
+  the picture thread and awaits the PNG. The pixels come back the same as Chromium's own encoder
+  gives. The picture itself arrives about 60 ms later than it did, since each PNG starts a thread.
+  The thread loads the HEIC decoder only when it decodes one, which is 30 ms a thread it no longer
+  pays to encode.
+
+Measured and left alone, with the reason:
+
+- **Zoom is bound by the GPU.** 60 Ctrl+wheel steps from Fit width ran at 67 to 95 frames a second
+  of 144 across runs, with the GPU process busy redrawing every visible tile at each scale. A `will-change:
+  transform` hint on the layer changed nothing. Scaling the tiles already drawn would blur the
+  canvas while it zooms. Pan runs at the display's rate, and one `applyView` takes 0.05 ms for a
+  pan and 0.5 ms for a zoom.
+- **A spinner in a close-up restyles its board every frame.** An SVG that spins inside any box
+  with `zoom` other than 1, which is what `.kng-closeup-cut` is, falls off the compositor: 144 style
+  recalculations a second and about 30% of a core on a small board, and on the largest board 13 a
+  second with more than a core busy. The same SVG in a `transform: scale(2)` box, a `div` spinner in the same
+  `zoom` box, and the app's spinner anywhere else cost nothing. No style on the SVG changes this
+  (`will-change`, `contain`, the `rotate` property). Only a wrapper that spins a still SVG does, and
+  that is the app's own markup, which a drawing copies. A board out of view costs nothing either
+  way, since Chromium throttles it.
+- **The kit stylesheet's size costs little.** A version with a 647 KB kit sheet and one with a
+  202 KB sheet differ by 43 to 48 ms of style work per board and about 10 MB.
+- **Off-screen boards are not unloaded.** They take no frames while out of view, and a board that
+  is unloaded has to load again when it scrolls in.
 
 The Artifacts view hosts the viewer in a `<webview>` on its own in-memory partition,
 `ARTIFACT_VIEWER_PARTITION`. Main tells that guest from a Browser pane by its session, so two
@@ -565,7 +632,10 @@ names them and says to put the frame's markup in the board itself. `data.failedF
 **The answer shows the picture.** An agent that draws gets the PNG's path and the picture itself
 (`shownPicture`, `src/main/artifacts/local/shown-picture.ts`), scaled down when it is large, so the
 agent does not spend a second call reading the file. A task's own agent whose Design agent draws gets
-the path alone, since it only passes the picture on.
+the path alone, since it only passes the picture on. Both PNGs, the file's and the scaled one's, are
+encoded on the picture thread (`imagePng`), so a picture holds main for the resize and the pixel
+copies only. If the thread fails, Chromium encodes it on main and the failure is reported
+(`artifact_picture_png`), so no picture is lost to the thread.
 
 **Taken as soon as the board is drawn.** The hidden page loads only the board it pictures. Main asks
 that board's own frame when its fonts, images and entrance animations are done (`boardDrawn`,

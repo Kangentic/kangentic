@@ -74,6 +74,28 @@ export function versionOfUrlSegment(segment: string): number | null {
   return match ? versionOfFolder(match[1]) : null;
 }
 
+/** The first segment of a version digest's served address: `/d/<token>/<v3|v3.r<revision>>`. */
+export const VERSION_DIGEST_ROUTE = 'd';
+
+/**
+ * One version's files by their path in it, each with a hash of its bytes, or null for a file that
+ * could not be read. The viewer compares two of them to keep a board whose page did not change (#1527).
+ */
+export interface VersionDigest {
+  files: Record<string, string | null>;
+}
+
+/** A digest as the server sent it, or null for anything else. */
+export function parseVersionDigest(value: unknown): VersionDigest | null {
+  if (!isRecord(value) || !isRecord(value.files)) return null;
+  const files: Record<string, string | null> = {};
+  for (const [file, hash] of Object.entries(value.files)) {
+    if (hash !== null && typeof hash !== 'string') return null;
+    files[file] = hash;
+  }
+  return { files };
+}
+
 /** A number a version can have: a whole number whose folder name `versionOfFolder` reads back. */
 export function isVersionNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && versionOfFolder(versionFolder(value)) === value;
