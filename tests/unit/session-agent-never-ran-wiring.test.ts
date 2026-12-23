@@ -8,7 +8,7 @@
  * Harness modeled on session-exit-startup-failure-notice.test.ts, with the
  * repository left real.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import type Database from 'better-sqlite3';
 
 const capturedSessionEventHandlers = new Map<string, (...args: unknown[]) => unknown>();
@@ -49,6 +49,10 @@ vi.mock('../../src/main/ipc/handlers/task-move', () => ({ handleTaskMove: vi.fn(
 
 import { SessionRepository } from '../../src/main/db/repositories/session-repository';
 import { registerSessionHandlers } from '../../src/main/ipc/handlers/sessions';
+import { agentRegistry } from '../../src/main/agent/agent-registry';
+import { withTaskLock } from '../../src/main/ipc/task-lifecycle-lock';
+import { retireRecord } from '../../src/main/transition-engine/session-lifecycle';
+import { assessResumeConversationWithEvidence, resolveResumeLineage } from '../../src/main/transition-engine/resume-conversation-guard';
 import { neverRanBaseRow, openProjectDatabase, readNeverRanAt as readNeverRanAtIn } from './helpers/never-ran-project-db';
 
 const BASE_ROW = neverRanBaseRow('suspended');
@@ -57,7 +61,7 @@ function readNeverRanAt(id: string): string | null {
   return readNeverRanAtIn(hoisted.database!, id);
 }
 
-function registerAndFire(sessionId: string): void {
+function registerAndFire(sessionId: string, event = 'launch-ended-before-agent-ran'): void {
   const context = {
     currentProjectId: 'proj-test',
     mainWindow: { isDestroyed: vi.fn(() => false), webContents: { send: vi.fn() } },
@@ -77,8 +81,8 @@ function registerAndFire(sessionId: string): void {
     projectRepo: { getById: vi.fn(() => ({ id: 'proj-test', path: '/mock/project' })) },
   };
   registerSessionHandlers(context as never);
-  const handler = capturedSessionEventHandlers.get('launch-ended-before-agent-ran');
-  if (!handler) throw new Error('launch-ended-before-agent-ran handler was not registered');
+  const handler = capturedSessionEventHandlers.get(event);
+  if (!handler) throw new Error(`${event} handler was not registered`);
   handler(sessionId, 'proj-test', 'task-1');
 }
 
@@ -88,6 +92,119 @@ beforeEach(() => {
   hoisted.report.mockClear();
   hoisted.database = openProjectDatabase();
   hoisted.getProjectDb.mockImplementation(() => hoisted.database);
+});
+
+/**
+ * Sentry DESKTOP-7D: a start whose line ran and whose agent never showed left no
+ * mark, so the next start resumed an id no conversation was ever written under.
+ * A Claude whose hooks were silent looks the same and holds a real conversation,
+ * so the record is marked only when the agent's transcript is nowhere on disk.
+ */
+describe('launch-ended-agent-unseen', () => {
+  const locate = vi.fn<(agentSessionId: string, cwd: string) => Promise<string | null>>();
+  const locateForResume = vi.fn<(agentSessionId: string, cwd: string) => Promise<string | null>>();
+
+  beforeEach(() => {
+    locate.mockReset();
+    locateForResume.mockReset().mockResolvedValue(null);
+    vi.spyOn(agentRegistry, 'getBySessionType').mockReturnValue({ locateSessionHistoryFile: locate, locateResumeHistoryFile: locateForResume } as never);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function verdictOfTheNextResume(repository: SessionRepository): Promise<unknown> {
+    const { lineage } = resolveResumeLineage({
+      taskRecords: repository.listForTaskNewestFirst('task-1'),
+      retiringRecordId: 'session-fresh',
+      resumedAgentSessionId: BASE_ROW.agent_session_id,
+    });
+    const { verdict, promptOwed, evidence } = await assessResumeConversationWithEvidence({
+      adapter: { runtime: {} } as never, agentSessionId: BASE_ROW.agent_session_id, records: lineage, cwd: '/mock/project', projectPath: '/mock/project',
+    });
+    return { verdict, promptOwed, turns: evidence?.turns, transcript: evidence?.transcript };
+  }
+
+  it('marks the record with no transcript on disk, so the next start opens on its own prompt', async () => {
+    const repository = new SessionRepository(hoisted.database!);
+    repository.insert({ ...BASE_ROW, id: 'session-fresh' });
+    // The DESKTOP-7D shape: this is what the report's tags said of the resume.
+    expect(await verdictOfTheNextResume(repository)).toEqual({ verdict: 'unknown', promptOwed: undefined, turns: 'no', transcript: 'not_reported' });
+    locate.mockResolvedValue(null);
+
+    registerAndFire('session-fresh', 'launch-ended-agent-unseen');
+
+    await vi.waitFor(() => expect(readNeverRanAt('session-fresh')).not.toBeNull());
+    expect(locate.mock.calls[0].slice(0, 2)).toEqual([BASE_ROW.agent_session_id, BASE_ROW.cwd]);
+    expect(await verdictOfTheNextResume(repository)).toMatchObject({ verdict: 'never-started', promptOwed: true });
+  });
+
+  async function fireAndSettle(): Promise<void> {
+    registerAndFire('session-fresh', 'launch-ended-agent-unseen');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+
+  it('leaves a record whose transcript is on disk alone: its hooks were silent, not its agent', async () => {
+    new SessionRepository(hoisted.database!).insert({ ...BASE_ROW, id: 'session-fresh' });
+    locate.mockResolvedValue('/home/dev/.claude/projects/mock/conversation.jsonl');
+    await fireAndSettle();
+    expect(locate).toHaveBeenCalledTimes(1);
+    expect(readNeverRanAt('session-fresh')).toBeNull();
+  });
+
+  // The wide search remembers a miss for 30 s, and a project opened through a symlink has its
+  // transcript outside the two paths that search always checks again.
+  it('leaves the record alone when only the CLI\'s own resume lookup finds the transcript', async () => {
+    new SessionRepository(hoisted.database!).insert({ ...BASE_ROW, id: 'session-fresh' });
+    locate.mockResolvedValue(null);
+    locateForResume.mockResolvedValue('/real/projects/mock/conversation.jsonl');
+    await fireAndSettle();
+    expect(locateForResume.mock.calls[0]?.slice(0, 2)).toEqual([BASE_ROW.agent_session_id, BASE_ROW.cwd]);
+    expect(readNeverRanAt('session-fresh')).toBeNull();
+  });
+
+  it('leaves the record alone when the disk cannot be read, and reports it', async () => {
+    new SessionRepository(hoisted.database!).insert({ ...BASE_ROW, id: 'session-fresh' });
+    const failure = new Error('denied');
+    locate.mockRejectedValue(failure);
+    await fireAndSettle();
+    expect(readNeverRanAt('session-fresh')).toBeNull();
+    expect(hoisted.report).toHaveBeenCalledWith(failure, { tags: { stage: 'agent_never_ran_mark' } });
+  });
+
+  it('leaves the record alone once a resume holds its id', async () => {
+    const repository = new SessionRepository(hoisted.database!);
+    repository.insert({ ...BASE_ROW, id: 'session-fresh' });
+    locate.mockImplementation(async () => {
+      retireRecord(repository, 'session-fresh');
+      repository.insert({ ...BASE_ROW, id: 'session-resume', started_at: '2026-01-01T00:00:05.000Z' });
+      return null;
+    });
+    await fireAndSettle();
+    expect(readNeverRanAt('session-fresh')).toBeNull();
+  });
+
+  // The shell's exit fires the event while a pause still waits, under the task lock, for the agent's own exit.
+  it('looks and marks only once the task lock is free', async () => {
+    new SessionRepository(hoisted.database!).insert({ ...BASE_ROW, id: 'session-fresh' });
+    locate.mockResolvedValue(null);
+    let release = (): void => undefined;
+    const held = withTaskLock('task-1', () => new Promise<void>((resolve) => { release = resolve; }));
+    await fireAndSettle();
+    expect(locate).not.toHaveBeenCalled();
+    expect(readNeverRanAt('session-fresh')).toBeNull();
+    release();
+    await held;
+    await vi.waitFor(() => expect(readNeverRanAt('session-fresh')).not.toBeNull());
+  });
+
+  it('writes nothing once a quit began, which marks the record itself', async () => {
+    new SessionRepository(hoisted.database!).insert({ ...BASE_ROW, id: 'session-fresh' });
+    locate.mockImplementation(async () => { hoisted.shuttingDown = true; return null; });
+    await fireAndSettle();
+    expect(readNeverRanAt('session-fresh')).toBeNull();
+  });
 });
 
 describe('launch-ended-before-agent-ran', () => {

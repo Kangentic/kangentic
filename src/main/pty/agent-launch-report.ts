@@ -99,6 +99,8 @@ export type LaunchStage =
    * no screen the user answers (`reportStalledStart`). Sent at the stall, not at a later kill.
    */
   | 'start_stalled'
+  /** What became of a failed launch's one retry (`LaunchRetryOutcome`), after the launch's own report. */
+  | 'retry_outcome'
   /** A renderer's terminal port was not delivered. */
   | 'pty_port';
 
@@ -110,8 +112,28 @@ const LAUNCH_ERROR_NAMES: Readonly<Record<Exclude<LaunchStage, 'pty_spawn'>, str
   agent_exited: 'AgentLaunchAgentExitedError',
   abandoned: 'AgentLaunchAbandonedError',
   start_stalled: 'AgentLaunchStartStalledError',
+  retry_outcome: 'AgentLaunchRetryOutcomeError',
   pty_port: 'PtyPortDeliveryError',
 };
+
+/**
+ * What became of the one retry a failed launch may get (`recoverFailedLaunch` in
+ * `ipc/handlers/sessions.ts`), one word per way it can go.
+ *
+ * - `made`: the retry has a session. `AgentLaunchRecoveredError` or a report with `attempt=2` follows.
+ * - `start_failed`: the retry was tried and its worktree, checkout or agent start failed.
+ * - `refused`: the retry was tried where no agent may start, such as a task moved to To Do.
+ * - `overtaken`: the retry was tried and a newer action on the task took over.
+ * - `pause_declined`: the failed launch was not parked, because the task had moved on.
+ * - `pause_failed`: parking it, or a step before the retry was decided, threw.
+ * - `resume_miss`: a resume whose CLI found no conversation, left unmarked, would get the same answer.
+ * - `not_allowed`: `SessionManager.mayRetryLaunch` said no. `attempt` and `output_class` say why.
+ * - `other_start`: another start owned the task by then.
+ * - `stopped`: a person's own action on the task ended the retry before it was made.
+ */
+export type LaunchRetryOutcome =
+  | 'made' | 'start_failed' | 'refused' | 'overtaken'
+  | 'pause_declined' | 'pause_failed' | 'resume_miss' | 'not_allowed' | 'other_start' | 'stopped';
 
 /** How a session ended, for a launch a person gave up on. */
 export type LaunchEndedBy = 'pause' | 'kill' | 'quit';
@@ -271,6 +293,7 @@ function resumeEvidenceTagsOf(session: ManagedSession): Record<string, string> {
     ...(evidence.transcriptMessages ? { resume_transcript_messages: evidence.transcriptMessages } : {}),
     // Which step of the proof that the conversation is gone refused (DESKTOP-7D).
     ...(evidence.goneCheck ? { resume_gone_check: evidence.goneCheck } : {}),
+    ...(evidence.previousEnd ? { resume_previous_end: evidence.previousEnd } : {}),
   };
 }
 
@@ -1287,6 +1310,36 @@ export function reportLaunchRecovered(session: ManagedSession): void {
     // report-warning: the retry started the agent, so the user saw a working start.
     level: 'warning',
   });
+}
+
+/**
+ * Says what became of a failed launch's retry (Sentry DESKTOP-7D, whose report could not tell a
+ * retry that was skipped from one nobody saw). A second event, since the launch's own report is sent
+ * before the retry is decided, and holding it would lose it to a quit.
+ *
+ * The launch's tags are taken here, before the pause: a retry's spawn drops the failed row. The word
+ * waits for the launch's output read, so `output_class` is the one its own report sent. A cause that
+ * is the user's own setup sends nothing, as its launch report does not.
+ */
+export function launchRetryReporterOf(session: ManagedSession): (outcome: LaunchRetryOutcome) => void {
+  const tags: LaunchTags = { ...launchTagsOf(session), ...networkTagOf(session), typed_line_s: typedLineTag(session) };
+  return (outcome) => {
+    void (session.launchOutputRead ?? Promise.resolve<LaunchOutputClass>('not_read')).then((outputClass) => {
+      if (isShuttingDown() || isUserSetupFailureClass(outputClass)) return;
+      reportLaunchFailure({
+        stage: 'retry_outcome',
+        cause: outcome,
+        tags: { ...tags, output_class: outputClass, retry: outcome },
+        sessionLabel: session.id.slice(0, 8),
+        // report-warning: the failed launch already sent its own error, and this only says what followed.
+        level: 'warning',
+      });
+    }).catch((reportError: unknown) => {
+      // report-ok: the reporter itself threw, so there is nothing left to report through.
+      // The launch failure this follows was already reported.
+      console.warn('[AGENT-LAUNCH] A retry report failed:', reportError);
+    });
+  };
 }
 
 /**

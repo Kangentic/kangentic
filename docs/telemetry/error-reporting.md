@@ -2298,13 +2298,36 @@ in one Sentry org, one triage surface.
   | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure, with no prompt, no session store and no deliberate kill, or a never-captured session's settled print, read before any stop, showed its agent exited (`other_from` `agent_exited`) with no prompt, nothing typed into it and no session store (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
   | `abandoned` | A person, or a quit an update or the OS began, ended a launch that had shown nothing for 15 s | `AgentLaunchAbandonedError` |
   | `start_stalled` | A Design agent did not reach its input box in its start's wait and its output named no screen its user answers. Sent at the stall, with `resumed` (`yes`, `no`), so its later kill or exit sends nothing. A stall on a screen the user answers (a trust prompt, a bypass warning) is counted in usage analytics instead (`agent_launch`, `start_stalled_on_user_screen`). Before this, DESKTOP-2J reported only at a kill minutes later, as `abandoned (other)` | `AgentLaunchStartStalledError` |
+  | `retry_outcome` | The one retry of a failed launch was made or skipped (`retry`, below). A second event, always a `warning` | `AgentLaunchRetryOutcomeError` |
   | `pty_port` | A renderer that stays open never got its terminal port | `PtyPortDeliveryError` |
 
   `reportHandledError` takes a fingerprint, and these reports pass `['agent-launch', stage, cause]`,
   so each cause opens its own issue whichever call path reported it. `pty_spawn` passes none, because
   its issues are grouped on the lines in `recordSpawnFailure`, which claim the report and keep
   sending from those lines. A retry that worked sends one `AgentLaunchRecoveredError`, tagged
-  `retry: recovered`, as a `warning`, so a recovered failure still shows. The `agent_session_id`
+  `retry: recovered`, as a `warning`, so a recovered failure still shows.
+
+  A launch's own report goes out before its retry is decided. Holding it for the answer would lose it
+  to a quit, so what became of the retry is an event of its own (`launchRetryReporterOf`), with the
+  failed launch's tags, its `output_class` and one word in `retry`, which is its `cause` too:
+
+  | `retry` | What happened |
+  |---|---|
+  | `made` | The retry has a session. `retry: recovered` or a report with `attempt=2` can follow |
+  | `start_failed` | The retry was tried, and its worktree, checkout or agent start failed |
+  | `refused` | The retry was tried where no agent may start, such as a task moved to To Do |
+  | `overtaken` | The retry was tried, and a newer action on the task took over |
+  | `pause_declined` | The failed launch was not parked, because the task had moved on |
+  | `pause_failed` | Parking it, or a step before the retry was decided, threw |
+  | `resume_miss` | A resume whose CLI found no conversation was left unmarked, so a retry would get the same answer |
+  | `not_allowed` | `mayRetryLaunch` said no. `attempt` and `output_class` say why |
+  | `other_start` | Another start owned the task by then |
+  | `stopped` | A person's own action on the task ended the retry before it was made |
+
+  A cause that is the user's own setup sends none, as its launch report does not. An `agent_exited`
+  report for a CLI that named its own failure carries `retry: not_considered`: the CLI ran, and only a
+  launch with no sign its agent ran is weighed for a retry. Sentry DESKTOP-7D's `agent_exited` took
+  that path, so its missing second event was no retry that failed in silence. The `agent_session_id`
   reports pass their own fingerprint head instead of a stage and cause:
   `agent-session-id-captured-late` goes as a `warning`, and `agent-session-id-not-captured` as an
   `error`.
@@ -2876,6 +2899,12 @@ in one Sentry org, one triage surface.
   hold it), `other_home` (another home does), `root_unreadable` (a projects folder could not be
   listed), `no_root` (neither projects folder exists, so nothing was searched) or `error` (the proof
   threw). Sentry DESKTOP-7D's events fit two of these and could not say which. It decides nothing.
+  `resume_previous_end` is how the session being resumed had ended, off its record
+  (`ResumedSessionEnd`): `paused_user`, `paused_system`, `paused_auto` or `paused_low_memory` by who
+  paused it, `paused` for a pause that names nobody, `exited_ok`, `exited_error` or `exited` by its
+  exit code, `orphaned`, `running` or `queued`. It is left out when no record says. Startup writes
+  before it resumes, so a session a crash cut off reads `orphaned`, or `paused_system` with auto-resume
+  off. DESKTOP-7D resumed a conversation nobody had spoken in, and nothing said how its session ended.
   None of these tags carries a path or an account id. The stat runs after the cwd migration, so
   `resume_cwd: moved` with `resume_transcript: missing` can be a file the migration moved, not a
   deleted conversation. Only the two task spawn chokepoints run the check, so a workflow agent's

@@ -681,7 +681,9 @@ The answer waits for the report's read of the output (`launchOutputRead`). The e
 after the pause, because a late hook can land while the session goes down, so no prompt runs twice
 and no second paid turn starts. The notice waits for that outcome. A retry is never retried, so a second failure stays paused and raises it.
 The first failure reports at once with `attempt: 1`, a second with `attempt: 2`, and a recovery
-sends one event of its own.
+sends one event of its own. So does the decision: every way out of `recoverFailedLaunch` sends one
+word for what became of the retry, as a `warning` (`LaunchRetryOutcome`,
+[Error reporting](../../telemetry/error-reporting.md)).
 
 **A person's gesture beats the retry.** The decision needs the output read and the retry takes the
 task lock itself, so it cannot be made under the lock. The listener holds a resume controller from

@@ -10245,6 +10245,7 @@ export interface SessionIdHookLoadEvidenceOptions {
  *
  * - `goneCheck`: which step of the adapter's proof that the conversation is gone refused, for an
  *   adapter that says. Absent when no proof was asked for, or when it held.
+ * - `previousEnd`: how the session being resumed ended, off its record. Absent when no record says.
  *
  * The two `transcript*` facts are absent for a transcript that is not on disk or is on an SSH host, and for an
  * agent whose adapter reads neither. Sentry DESKTOP-7D was a resume refused with its transcript on
@@ -10259,7 +10260,19 @@ export interface ResumeEvidenceSummary {
   transcriptFolder?: ResumeTranscriptFacts['folder'];
   transcriptMessages?: ResumeTranscriptFacts['messages'];
   goneCheck?: ConversationGoneRefusal;
+  previousEnd?: ResumedSessionEnd;
 }
+
+/**
+ * How the session a resume continues had ended, as its record says (`status`, `suspended_by` and
+ * `exit_code`). `paused` is a pause that names nobody, as a move makes. `orphaned` was running when
+ * Kangentic stopped without a quit. Sentry DESKTOP-7D resumed a conversation nobody had spoken in, and
+ * nothing said how its session came to leave a record that resumes.
+ */
+export type ResumedSessionEnd =
+  | 'paused_user' | 'paused_system' | 'paused_auto' | 'paused_low_memory' | 'paused'
+  | 'exited_ok' | 'exited_error' | 'exited'
+  | 'orphaned' | 'running' | 'queued';
 
 /**
  * Which step of an adapter's proof that a conversation is gone found no proof
