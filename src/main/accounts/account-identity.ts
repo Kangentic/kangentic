@@ -92,7 +92,8 @@ export function decideIdentity(account: AgentAccount, others: readonly AgentAcco
   if (!account.email) {
     if (!live) return { kind: 'first-read' };
     // Not a folder row in the middle of its sign-in, whose end decides which row keeps the login.
-    // Such a row reads `signed-out`; one that was set aside is past that.
+    // Such a row reads `signed-out`. One a read set aside while its sign-in is still open is the
+    // caller's to know, and it passes `foundRuns` false.
     if (takesListed && (account.kind === 'default' || account.status === 'replaced')) return { kind: 'merged', replacedId: live.id };
     return account.status === 'replaced' ? { kind: 'still-replaced', listedId: live.id } : { kind: 'already-listed', listedId: live.id };
   }

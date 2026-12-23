@@ -879,8 +879,8 @@ settles at the next read. Four limits apply:
   run never trade a login back and forth.
 - A listed row that is signed in keeps the login, on a plan or not.
 - A folder row with no email yet is set aside as before (`already-listed`): it can be in the middle
-  of its sign-in. Once set aside it takes the login like any other row, and so does the agent's own
-  row with no email.
+  of its sign-in. Once it is set aside and its sign-in has ended it takes the login like any other
+  row, and so does the agent's own row with no email.
 - A `replaced` row whose links fail stays `replaced`, so it is not reconciled again on every pass.
 
 A refusal mark on the login moves with it, so a lapsed plan is still checked on its new row. Live
