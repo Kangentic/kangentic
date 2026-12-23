@@ -190,6 +190,11 @@ export type AccountProblemCountReason =
    */
   | 'cache_stale_plan_refused'
   /**
+   * The installed CLI is older than a flag the usage read needs, so no read ran (Sentry DESKTOP-4E:
+   * Claude Code 2.1.138, which does not know `--safe-mode`).
+   */
+  | 'cli_too_old'
+  /**
    * The agent's own home took a login a folder account holds while no Kangentic window held the
    * focus and no Kangentic sign-in ran, and the folder still holds it: a sign-in outside Kangentic
    * (Sentry DESKTOP-4R). Only for an agent that keeps each home's login apart
@@ -201,6 +206,7 @@ export type AccountProblemCountReason =
 const COUNT_REASON_MESSAGES: Record<AccountProblemCountReason, string> = {
   run_timed_out_host_not_scheduled: 'An agent account read timed out while the OS did not run the pty host',
   cache_stale_plan_refused: 'A stale usage read on an account whose plan check found it refused',
+  cli_too_old: 'A usage read was skipped on an agent CLI too old for the flags it needs',
   outside_sign_in_while_away: 'An agent home took a listed login while the app was away and no Kangentic sign-in ran',
 };
 

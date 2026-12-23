@@ -1285,6 +1285,9 @@ export class AccountService {
    * check exists to find, so it is counted once and not reported. Otherwise the report says what
    * the check did (`plan_check`), since Sentry DESKTOP-4E could not tell a check that answered from
    * one skipped as recent or one still running.
+   *
+   * A read the adapter did not run because the CLI is too old for it (`cli-too-old`) is counted
+   * once per streak and never reported: only the user's own update changes it.
    */
   private async noteEmptyUsageRead(
     account: AgentAccount,
@@ -1303,6 +1306,10 @@ export class AccountService {
     this.emptyUsageStreaks.set(account.id, streak);
     if (streak.reads === 1) {
       console.warn(`[ACCOUNTS] A usage read for a ${account.kind} account of ${account.agent} gave no windows (${reason}); it keeps its last reading`);
+    }
+    if (reason === 'cli-too-old') {
+      if (streak.reads === 1) this.dependencies.countProblem?.('usage-read-empty', account.agent, 'cli_too_old');
+      return;
     }
     const planCheck = reason === 'cache-stale'
       ? await this.waitBounded<DoubtCheckOutcome>(this.doubtCheck(account.id, 'stale-usage'), STALE_READ_CHECK_WAIT_MS, 'pending')

@@ -57,6 +57,7 @@ import { compareModelVersion, parseModelFamily, parseModelId } from '../../../..
 import { redactPaths } from '../../../../shared/error-reporting/sentry-breadcrumbs';
 import type { ModelAliasOption } from '../../../../shared/types';
 import { isWindowsBatchShim, shimSibling } from '../../shared/shim-launch';
+import { claudeTakesSafeMode, SAFE_MODE_FLAG, SAFE_MODE_SINCE } from './safe-mode';
 import { cliInvocationForTarget, resolveCliTarget, type CliTarget } from '../../shared/cli-target';
 import { ensureWorktreeTrust } from './trust-manager';
 import { readClaudeModelList } from './model-list-handshake';
@@ -670,7 +671,7 @@ async function runModelPickerProbe(cliPath: string): Promise<ProbeOutcome | unde
     // and model selection work normally (verified empirically on 2.1.170).
     if (target) {
       // Through wsl.exe; the renderer and TERM variables cross by WSLENV.
-      const invocation = cliInvocationForTarget(target, ['--safe-mode'], {
+      const invocation = cliInvocationForTarget(target, [SAFE_MODE_FLAG], {
         [PROBE_CLASSIC_RENDERER_ENV_KEY]: '1',
         TERM: PROBE_TERM,
       });
@@ -680,8 +681,8 @@ async function runModelPickerProbe(cliPath: string): Promise<ProbeOutcome | unde
       });
     } else {
       probeProcess = process.platform === 'win32'
-        ? await spawnOffMainPty('cmd.exe', ['/c', cliPath, '--safe-mode'], spawnOptions)
-        : await spawnOffMainPty(cliPath, ['--safe-mode'], spawnOptions);
+        ? await spawnOffMainPty('cmd.exe', ['/c', cliPath, SAFE_MODE_FLAG], spawnOptions)
+        : await spawnOffMainPty(cliPath, [SAFE_MODE_FLAG], spawnOptions);
     }
   } catch (error) {
     logProbeStop('spawn', startedAtMs, describeProbeError(error), null);
@@ -862,9 +863,16 @@ async function runModelPickerProbe(cliPath: string): Promise<ProbeOutcome | unde
  * the PTY keeps discovery working if a CLI changes the undocumented wire format
  * under `supportedModels()`. The line this logs names the failure, never the
  * payload, which holds the account. Never throws.
+ *
+ * Both pass `--safe-mode`, so a CLI too old for it gets neither: a refused handshake would only
+ * fall through to a picker refused the same way.
  */
 async function discoverModelScan(cliPath: string): Promise<ProbeOutcome | undefined> {
   const startedAtMs = Date.now();
+  if (!claudeTakesSafeMode(cliPath)) {
+    writeProbeLog(`not run: ${SAFE_MODE_FLAG} needs Claude Code ${SAFE_MODE_SINCE} or later`, null);
+    return undefined;
+  }
   try {
     const target = await resolveCliTarget(cliPath, true);
     const scratchDirectory = probeScratchDirectory();

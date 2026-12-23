@@ -184,6 +184,8 @@ export function unreadableUsageKeysOf(record: Record<string, unknown>): string {
  * - `no-cache`: the file holds no usage reading, as before the CLI's first usage fetch in that
  *   home. Not reported for an account that never stored a reading (Sentry DESKTOP-4E).
  * - `cache-stale`: the run worked and left a usage reading too old to count as its answer.
+ * - `cli-too-old`: the installed CLI does not know a flag the read needs, so it was not run.
+ *   Counted and never reported: no release of ours changes it (Sentry DESKTOP-4E).
  */
 export type EmptyUsageReadReason =
   | 'run-failed'
@@ -191,6 +193,7 @@ export type EmptyUsageReadReason =
   | 'state-not-record'
   | 'no-cache'
   | 'cache-stale'
+  | 'cli-too-old'
   | 'no-windows'
   | 'no-answer';
 

@@ -708,7 +708,7 @@ first launch or the first after this file was added, the first answer is empty a
 A read that gives no windows keeps the last values and its read time, and is logged and reported
 (`usage-read-empty`) with why: the run failed, the state file was missing or unreadable
 (`state-unreadable`), it was not a record (`state-not-record`), it held no usage cache
-(`no-cache`), the cache was older than 10 minutes, it held no window, or the adapter returned no
+(`no-cache`), the installed CLI is too old for the read (`cli-too-old`), the cache was older than 10 minutes, it held no window, or the adapter returned no
 answer at all (`no-answer`). An empty list counts too, since storing it would wipe the windows and
 still mark the reading fresh. The local log says it again only when the reason changes.
 
@@ -736,12 +736,21 @@ with no `utilization` record at all, with the cache's keys. Either is a Claude C
 the fields, which would empty every Claude account's reading.
 
 A failed run (`run-failed`) is reported from the second read in a row that fails for the same
-account. One failed run during a network drop is not a defect. A flag the CLI does not know
-(`--safe-mode` was measured on 2.1.319 only) fails every run, so it still reports, one read
-later. A good read, or any read whose run worked, starts the count again. The adapter hands on
+account. One failed run during a network drop is not a defect. A good read, or any read whose run
+worked, starts the count again. The adapter hands on
 the error it caught and how the run ended (`EmptyUsageReadError`'s `cause` and `runFailure`, from
 `execRunFailureOf`), and the report carries that as tags with the CLI's version, so a timeout,
 an exit and a CLI that would not start no longer read the same.
+
+Claude Code before 2.1.169 does not know `--safe-mode`. In a Linux container 2.1.138 and 2.1.168
+answer `unknown option` and exit 1, and 2.1.169 takes it. Through 0.74.0 every read there failed and
+one report was filed, Sentry DESKTOP-4E on 2.1.138. Now `safe-mode.ts` in the Claude adapter holds
+that version, and the runs that pass the flag ask it first: this read, the plan check below, and the
+model list (its handshake and the `/model` picker). On an older CLI none of them runs. They are not
+run without the flag, since that would start the user's hooks and MCP servers in the background.
+The read says `cli-too-old`, which is counted in usage analytics once per streak (`cli_too_old`)
+and never reported. A CLI whose version nothing could read still gets the flag. Such an account
+shows its last usage, as it did before, and Kangentic shows no notice to update.
 
 The CLI runs in the pty host, so a timeout can be the OS not running the host (a hidden Mac with
 no agent working holds no App Nap activity). The service marks the host's `process not scheduled`

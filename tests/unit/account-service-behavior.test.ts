@@ -1747,6 +1747,27 @@ describe('AccountService.refreshUsage', () => {
       expect(reports).toEqual([]);
     });
 
+    // Sentry DESKTOP-4E: a Claude Code 2.1.138 filed a report on a flag it does not know, which
+    // nothing in Kangentic can fix.
+    it('counts reads on a CLI too old for them once in a row, and never reports one', async () => {
+      const counts: unknown[][] = [];
+      const answers: Array<() => Promise<RateLimitWindow[] | null>> = [
+        async () => { throw new EmptyUsageReadError('cli-too-old'); },
+        async () => { throw new EmptyUsageReadError('cli-too-old'); },
+        async () => { throw new EmptyUsageReadError('cli-too-old'); },
+      ];
+      const accountService = folderService(
+        folderSupport({ readIdleUsage: async () => answers.shift()!() }),
+        { countProblem: (...countArguments) => { counts.push(countArguments); } },
+      );
+      const own = accountService.ensureDefaultAccount(AGENT)!;
+
+      for (let read = 0; read < 3; read += 1) expect(await accountService.refreshUsage(own.id)).toBe(false);
+
+      expect(reports).toEqual([]);
+      expect(counts).toEqual([['usage-read-empty', AGENT, 'cli_too_old']]);
+    });
+
     // Sentry DESKTOP-4E: one failed `claude -p /usage` run was reported with nothing to say why.
     // A timeout, an offline moment and a flag the CLI does not know all looked the same.
     describe('whose CLI run failed', () => {
