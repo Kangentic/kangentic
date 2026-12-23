@@ -14,20 +14,21 @@ interface ArtifactToolbarProps {
  * Draw and Select on an open canvas (#1370 [79], [80], [83]), at the bottom left, level with the
  * zoom control and drawn like it. Draw: a drag draws from anywhere. Select: a click picks one
  * element, and a drag from anywhere boxes what it holds. Pressing the lit one turns it off, and a
- * drag then moves the canvas. Each button's icon and word say what it does, so its tip only teaches its key.
+ * drag then moves the canvas. Each button's tip is its word and its key, as the zoom
+ * control's tips are.
  */
 export function ArtifactToolbar({ tool, onTool }: ArtifactToolbarProps) {
   const { t } = useLingui();
-  const hotkeyTip = t`Hotkey`;
   const button = (pressed: ViewerPressedTool, Icon: LucideIcon, word: string, testId: string) => {
     const lit = tool === pressed;
     return (
-      <Tooltip label={hotkeyTip} keys={ARTIFACT_TOOL_KEYS[pressed]}>
+      <Tooltip label={word} keys={ARTIFACT_TOOL_KEYS[pressed]}>
         <button
           type="button"
           // A click leaves the keyboard where it was, so the canvas keeps its keys.
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onTool(nextArtifactTool(tool, pressed))}
+          aria-label={word}
           aria-pressed={lit}
           className={`flex h-8 items-center gap-1.5 px-[11px] text-xs outline-none transition-colors ${
             lit ? 'bg-surface-hover text-fg' : 'text-fg-muted hover:bg-surface-hover/50 hover:text-fg-tertiary focus-visible:bg-surface-hover/50'

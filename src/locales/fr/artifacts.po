@@ -350,11 +350,6 @@ msgstr "J'ai compris"
 msgid "Held for the next agent"
 msgstr "Conservé pour le prochain agent"
 
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-#, fuzzy
-msgid "Hotkey"
-msgstr "Raccourci clavier"
-
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #, fuzzy
 msgid "Idle"

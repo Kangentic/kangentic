@@ -479,6 +479,16 @@ msgstr "Panoda bul"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Fit the canvas to the view"
+msgstr "Tuvali görünüme sığdır"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Fit the canvas to the width"
+msgstr "Tuvali genişliğe sığdır"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Pano aramasına odaklanın veya panoda değilseniz Hızlı Bul'u açın."
 
@@ -1184,6 +1194,11 @@ msgstr "Terminali sıfırla"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Reset the canvas zoom"
+msgstr "Tuval yakınlaştırmasını sıfırla"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Reset zoom"
 msgstr "Yakınlaştırmayı sıfırla"
 
@@ -1382,6 +1397,11 @@ msgstr "Proje kenar çubuğunu gösterin veya gizleyin."
 #, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr "Görev penceresinin gövdesi üzerinde görevin yapıtlarını gösterin veya gizleyin."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Show the canvas at 100%."
+msgstr "Tuvali %100'de gösterir."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1735,6 +1755,16 @@ msgstr "Türkçe"
 #, fuzzy
 msgid "Turn Draw on, or off when it is on."
 msgstr "Çiz aracını açın, açıksa kapatın."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit view on, or off when it is on."
+msgstr "Görünüme sığdır seçeneğini açın, açıksa kapatın."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit width on, or off when it is on."
+msgstr "Genişliğe sığdır seçeneğini açın, açıksa kapatın."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy

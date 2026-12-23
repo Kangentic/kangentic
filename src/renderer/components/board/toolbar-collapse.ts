@@ -1,6 +1,6 @@
 /**
  * Where the board toolbar's controls drop their text labels as the row narrows, and
- * the one control that leaves it.
+ * the one control that tightens after that.
  *
  * The app's floor is `minWidth: 964` (src/main/index.ts) and nothing clamps the
  * project panel to the window (`useSidebarResize.ts` clamps only to [200, 400]),
@@ -16,20 +16,21 @@
  *
  *   step 0       everything at full, search up to its 21rem cap
  *   step 1       Priorities, Labels, Filter, Import Tasks and Command Terminal go
- *                icon-only, and Prompts keeps only its icon and chevron
+ *                icon-only
  *   step 2       Board / Backlog go icon-only, keeping their counts
  *   step 3       Column Manager / New Task go icon-only, and the two dividers
  *                become gaps
- *   step 4       Command Terminal leaves the row
+ *   step 4       Command Terminal and its Prompts chevron give up padding, 62px to 50
  *
- * Up to step 3 nothing is hidden and nothing moves: an icon-only control is the same
+ * Nothing is ever hidden and nothing moves: an icon-only control is the same
  * button in the same place opening the same popover, with its text in a tooltip and
  * its `aria-label`. That is why there is no overflow menu here. The tooltip shows only
  * while the label is hidden (`filtersCollapsed`, `switcherCollapsed`,
  * `primaryCollapsed`): with the label showing it would only repeat it.
  *
- * Command Terminal is the one control that can leave, because the app rail's Terminal
- * item is always on screen and does the same thing.
+ * Command Terminal used to leave the row at step 4, since the app rail's Terminal item
+ * does the same thing. Joined to the Prompts chevron it stays (#1523): nothing else on
+ * screen opens the prompts.
  *
  * ## The row picks its step by measuring
  *
@@ -59,8 +60,8 @@
  *
  * At the 495px the ladder was sized against (a 400px project panel at the window
  * floor, 463px of content) the backlog search is at its narrowest with both counts showing,
- * about 118px in English. A 1000+ item backlog keeps all four digits there and
- * leaves the search about 105px. That is a decision, not an oversight.
+ * about 110px in English. A 1000+ item backlog keeps all four digits there and
+ * leaves the search about 95px, and an active filter leaves it about 90. That is a decision, not an oversight.
  * Shortening the count to "1.2k" at that one step would hide the number the pill
  * exists to show. The spec holds that case to its own, lower bound.
  *
@@ -85,7 +86,7 @@ import { useLayoutEffect, useState, type RefObject } from 'react';
  */
 export const TOOLBAR_ROW_CLASS = '@container group/toolbar';
 
-/** The ladder's five steps, 0 (everything at full) to 4 (everything icon-only, Command Terminal gone). */
+/** The ladder's five steps, 0 (everything at full) to 4 (everything icon-only, Command Terminal tightened). */
 export const TOOLBAR_COLLAPSE_STEP_COUNT = 5;
 
 /**
@@ -132,8 +133,8 @@ export function primaryCollapsed(step: number): boolean {
   return step >= 3;
 }
 
-/** Whether Command Terminal has left the row at `step`. */
-export function terminalCollapsed(step: number): boolean {
+/** Whether Command Terminal and its Prompts chevron have given up padding at `step`. */
+export function terminalTightened(step: number): boolean {
   return step >= 4;
 }
 
@@ -147,7 +148,7 @@ export function collapseStepAttributes(step: number): Record<`data-${string}`, s
     'data-collapse-filters': filtersCollapsed(step) ? '' : undefined,
     'data-collapse-switcher': switcherCollapsed(step) ? '' : undefined,
     'data-collapse-primary': primaryCollapsed(step) ? '' : undefined,
-    'data-collapse-terminal': terminalCollapsed(step) ? '' : undefined,
+    'data-collapse-terminal': terminalTightened(step) ? '' : undefined,
   };
 }
 
@@ -287,25 +288,17 @@ export interface ToolbarCollapseClasses {
   /** Column Manager, or New Task. The last word to give, at step 3: a primary action's is worth most. */
   primaryAction: ToolbarControlCollapse;
   /**
-   * Command Terminal, at the row's right end beside Prompts on both branches. It
-   * drops its word at step 1 and leaves the row at step 4. Its padding is its own,
-   * not the 36px square, since a count sits on its corner.
+   * Command Terminal, the wide half of the split button at the row's right end on
+   * both branches. It drops its word at step 1 and gives up 4px of padding at step 4.
    *
-   * It leaves by `absolute invisible`, never `hidden`. Every measurement tries step
-   * 4 for a moment, and `display: none` ends the mark's animation: the one that
-   * starts after it has a phase of its own, out of step with every other mark
-   * (`activity-marks.spec.ts`). Invisible still takes the button out of the Tab
-   * order and the accessibility tree, and absolute takes it out of the row.
+   * No step may give it `display: none`. Every measurement tries every step for a
+   * moment, and `display: none` ends the mark's animation: the one that starts after
+   * it has a phase of its own, out of step with every other mark
+   * (`activity-marks.spec.ts`).
    */
   commandTerminalControl: ToolbarControlCollapse;
-  /**
-   * Prompts, the last control on both branches. It drops its word at
-   * step 1 with Import Tasks, the other menu trigger, and keeps its chevron, so
-   * it sizes to its content instead of taking the 36px square. Collapsed, the icon
-   * and chevron sit 2px apart inside 6px of padding: 40px, where the label's own
-   * spacing made 48, and those 8px held a 1000+ backlog's search over its floor.
-   */
-  promptsControl: ToolbarControlCollapse;
+  /** The split button's Prompts chevron: 28px wide, 20 at step 4. */
+  promptsChevron: string;
   /**
    * The two group dividers. At step 3 they become 8px of gap instead of a rule:
    * with every control already an icon they are the only pixels left on the row
@@ -330,13 +323,10 @@ export const TOOLBAR_COLLAPSE: ToolbarCollapseClasses = {
     label: 'group-data-[collapse-primary]/toolbar:hidden',
   },
   commandTerminalControl: {
-    button: 'shrink-0 justify-center px-3 group-data-[collapse-filters]/toolbar:h-[34px] group-data-[collapse-filters]/toolbar:px-2 group-data-[collapse-terminal]/toolbar:absolute group-data-[collapse-terminal]/toolbar:invisible',
+    button: 'shrink-0 justify-center px-3 group-data-[collapse-filters]/toolbar:px-2 group-data-[collapse-terminal]/toolbar:px-1.5',
     label: 'group-data-[collapse-filters]/toolbar:hidden',
   },
-  promptsControl: {
-    button: 'shrink-0 justify-center px-3 gap-1.5 group-data-[collapse-filters]/toolbar:h-[34px] group-data-[collapse-filters]/toolbar:px-1.5 group-data-[collapse-filters]/toolbar:gap-0.5',
-    label: 'group-data-[collapse-filters]/toolbar:hidden',
-  },
+  promptsChevron: 'shrink-0 w-7 group-data-[collapse-terminal]/toolbar:w-5',
   divider: 'h-5 shrink-0 w-px mx-2.5 bg-edge/50 group-data-[collapse-primary]/toolbar:w-0 group-data-[collapse-primary]/toolbar:mx-1 group-data-[collapse-primary]/toolbar:bg-transparent',
 };
 

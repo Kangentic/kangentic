@@ -350,11 +350,6 @@ msgstr "Rozumím"
 msgid "Held for the next agent"
 msgstr "Uloženo pro dalšího agenta"
 
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-#, fuzzy
-msgid "Hotkey"
-msgstr "Klávesová zkratka"
-
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #, fuzzy
 msgid "Idle"

@@ -637,7 +637,7 @@ msgstr "注意"
 msgid "Change not saved to disk"
 msgstr "変更がディスクに保存されていません"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
 msgstr "最初のメッセージが届いたかどうかをターミナルで確認してください。"
@@ -826,7 +826,7 @@ msgstr "タスクの待機場所を変更できませんでした"
 msgid "Couldn't check account"
 msgstr "アカウントを確認できませんでした"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't check out branch"
 msgstr "ブランチをチェックアウトできませんでした"
 
@@ -1033,7 +1033,7 @@ msgstr "ワークフロー エージェントを再開できませんでした"
 msgid "Couldn't run again"
 msgstr "再実行できませんでした"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Couldn't run the prompt"
 msgstr "プロンプトを実行できませんでした"
@@ -1829,7 +1829,7 @@ msgstr "プロジェクトを利用できません"
 msgid "Projects"
 msgstr "プロジェクト"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Prompt delivery uncertain"
 msgstr "プロンプトの送信を確認できません"
@@ -2107,6 +2107,11 @@ msgstr "準備中: {taskTitle}"
 #, fuzzy
 msgid "Still running: {tasks}."
 msgstr "実行中: {tasks}。"
+
+#: src/renderer/utils/board-prompt-start.ts
+#, fuzzy
+msgid "Stop one of the four terminals first."
+msgstr "先に 4 つのターミナルのいずれかを停止してください。"
 
 #: src/renderer/App.tsx
 #, fuzzy

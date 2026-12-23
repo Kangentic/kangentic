@@ -96,11 +96,9 @@ chrome unless these are stated.
   `text-fg-faint`): `<body>` is `text-fg`, so an untoned pill renders bright. A count
   overlaid on an icon is a solid `xs` circle, and one exists: unread announcements on the app
   rail's News item (the accent). The Changes panel's Pull request section draws the other solid
-  count, in `tone="danger"`, after its label. A count overlaid on a labeled control is the
-  `outline` `sm` circle, and one exists: the running terminals on the board toolbar's Command
-  Terminal button, a ring and a digit in the state's tone, so it does not read as the solid badge that means
-  unread. It is 16px with an 11px bold digit, because an outline has no fill to carry it: at the
-  solid badge's 14px it was hard to make out. A state overlaid on a header icon is `IconBadge`
+  count, in `tone="danger"`, after its label. A labeled control takes no overlaid count: the board
+  toolbar's Command Terminal button had one, and the owner removed it for the tone of its glyph and
+  the number in its tip (#1523). A state overlaid on a header icon is `IconBadge`
   (`src/renderer/components/IconBadge.tsx`): the same 14px circle with an icon and no number, one
   per button. The Changes button's is its git state (`gitWorkBadge` picks the one). The Browser and
   Artifacts buttons share one rule (#1518): a pulsing green Play while something works, and a still
@@ -163,8 +161,8 @@ chrome unless these are stated.
     search meant the "Add column" label wrapped and then clipped off the right edge, with
     `body`'s `overflow-hidden` and no scrollbar to recover it. Decide the order controls give
     ground in, and write it down. A control may leave the row as the last step only when another
-    control that is always on screen does the same thing: the toolbar drops its Command Terminal
-    button at the narrow end because the app rail's Terminal item stays.
+    control that is always on screen does the same thing. The toolbar's Command Terminal button
+    did, until the Prompts chevron joined it: nothing else opens the prompts, so the pair tightens.
   - **Collapse on the row's own width, not the viewport's.** Read the space the row actually
     has, with the sidebar already subtracted, so one rule covers every sidebar width and the row
     responds to a sidebar drag as well as a window resize. A threshold that does not depend on

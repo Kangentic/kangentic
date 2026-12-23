@@ -637,7 +637,7 @@ msgstr "Výstraha"
 msgid "Change not saved to disk"
 msgstr "Změna nebyla uložena na disk"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
 msgstr "Zkontrolujte v terminálu, zda úvodní zpráva dorazila."
@@ -826,7 +826,7 @@ msgstr "Místo, kde úloha čeká, se nepodařilo změnit"
 msgid "Couldn't check account"
 msgstr "Účet nelze ověřit"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't check out branch"
 msgstr "Větev se nepodařilo přepnout (checkout)"
 
@@ -1033,7 +1033,7 @@ msgstr "Agenta pracovního postupu se nepodařilo obnovit"
 msgid "Couldn't run again"
 msgstr "Opakované spuštění se nezdařilo"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Couldn't run the prompt"
 msgstr "Prompt se nepodařilo spustit"
@@ -1829,7 +1829,7 @@ msgstr "Projekt není k dispozici"
 msgid "Projects"
 msgstr "Projekty"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Prompt delivery uncertain"
 msgstr "Doručení promptu je nejisté"
@@ -2107,6 +2107,11 @@ msgstr "Stále se připravuje: {taskTitle}"
 #, fuzzy
 msgid "Still running: {tasks}."
 msgstr "Stále běží: {tasks}."
+
+#: src/renderer/utils/board-prompt-start.ts
+#, fuzzy
+msgid "Stop one of the four terminals first."
+msgstr "Nejprve zastavte jeden ze čtyř terminálů."
 
 #: src/renderer/App.tsx
 #, fuzzy

@@ -62,6 +62,7 @@ import { useKeybinding } from '../../hooks/useKeybinding';
 import { getIsHmrReload } from '../../utils/hmr-flag';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
 import { claimArrivalFocus } from '../../utils/terminal-arrival-focus';
+import { toastNoTerminalForBoardPrompt } from '../../utils/board-prompt-start';
 import { CommandTerminalLayerProvider, type RefusedCommandTerminalStart } from './command-terminal-context';
 import { COMMAND_TERMINAL_FLOOR, commandTerminalAreaMinWidth, commandTerminalGridMinimum } from './command-terminal-grid-fit';
 import { PanelWidthContext, type PanelWidthChange } from './panel-edge-push';
@@ -418,8 +419,8 @@ function useAdoptLateTerminals(): void {
 
 /** Keep the terminals in the panel's preset while the layer is on screen: a
  *  Stop, or a window whose spawn failed, closes its window from inside the
- *  layer, and the rest re-tile for the new count. A resume asked of a slot
- *  whose window closed before taking it is dropped with the window. */
+ *  layer, and the rest re-tile for the new count. A resume or a prompt asked of
+ *  a slot whose window closed before taking it is dropped with the window. */
 function useArrangeOnPopulationChange(): void {
   useEffect(() => commandWindowManager.store.subscribe((state) => {
     arrangeCommandTerminals();
@@ -427,6 +428,7 @@ function useArrangeOnPopulationChange(): void {
     if (!projectId) return;
     const windowSlots = new Set(Object.values(state.windows).map((managedWindow) => managedWindow.anchor));
     useSessionStore.getState().dropCommandTerminalResumesExcept(projectId, windowSlots);
+    useSessionStore.getState().dropCommandTerminalPromptsExcept(projectId, windowSlots);
   }), []);
 }
 
@@ -544,8 +546,8 @@ function useTrackHeadBranch(): void {
     window.electronAPI.git.subscribeDiff(projectRoot);
     // agent-focus-ok: this push opens nothing. It only re-reads HEAD and
     // rewrites the branch text of windows that already exist. Every openWindow
-    // in this file runs off a user gesture (Ctrl+Shift+P, Add terminal), the
-    // reconcile that follows it, or a terminal going live in a panel the user has
+    // in this file runs off a user gesture (Ctrl+Shift+P, Add terminal, a prompt
+    // picked in the toolbar's menu), the reconcile that follows it, or a terminal going live in a panel the user has
     // open (`useAdoptLateTerminals`, `showLandedStart`), never off this subscription. No agent starts
     // a Command Terminal, and a late window beside others gives focus back. The scan in
     // agent-driven-focus-sites.test.ts cannot tell the two apart, so the answer
@@ -719,19 +721,22 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
   const handleResumeBeside = useCallback((agentSessionId: string) => {
     changeLayout(() => resumeCommandTerminalBeside(agentSessionId));
   }, [changeLayout]);
-  const handleStartInNextSlot = useCallback(({ windowId, slot, resumeAgentSessionId }: RefusedCommandTerminalStart): boolean => {
+  const handleStartInNextSlot = useCallback(({ windowId, slot, resumeAgentSessionId, boardPromptId }: RefusedCommandTerminalStart): boolean => {
     // Hidden meanwhile: a window opened now would start nothing until the next open,
     // and the reconcile closes it then.
     if (!terminalArea?.isConnected || !projectId) return false;
     const nextSlot = nextSlotAfterRefusal(slot);
     if (!nextSlot) return false;
     // An Earlier row clicked while this start was in flight is waiting on the refused
-    // slot, and would go with its window. It is the later choice, so it wins.
+    // slot, and would go with its window. It is the later choice, so it wins over
+    // another conversation. A prompt has already been sent off, so it keeps the
+    // terminal and the conversation opens beside it.
     const conversationToResume =
       useSessionStore.getState().takeCommandTerminalResume(projectId, slot) ?? resumeAgentSessionId;
     if (conversationToResume) {
       useSessionStore.getState().requestCommandTerminalResume(projectId, nextSlot, conversationToResume);
     }
+    if (boardPromptId) useSessionStore.getState().requestCommandTerminalPrompt(projectId, nextSlot, boardPromptId);
     changeLayout(() => {
       // Opened before the old one closes, so the panel never counts zero and hides.
       openCommandTerminalWindowInSlot(nextSlot);
@@ -764,6 +769,28 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
     changeLayout(() => handleBringToFront(openCommandTerminalWindowInSlot(slot)));
     claimArrivalFocus(session.id);
   }, [changeLayout, handleBringToFront, projectId, reveal]);
+  // A prompt picked in the toolbar's menu opened this panel, and runs in a new
+  // terminal of its own. It waits for the running terminals' windows, so neither
+  // the saved layout nor the reconcile can drop the new one. Taken once: a panel
+  // that goes before this runs leaves it for `useCommandBar` to start.
+  const promptLaunch = useSessionStore((state) => state.commandTerminalPromptLaunch);
+  const isPromptWaiting = promptLaunch !== null && promptLaunch.projectId === projectId;
+  useEffect(() => {
+    if (!populationReady || !isPromptWaiting || !projectId) return;
+    if (useProjectStore.getState().currentProject?.id !== projectId) return;
+    changeLayout(() => {
+      const sessions = useSessionStore.getState();
+      const launch = sessions.takeCommandTerminalPromptLaunch(projectId);
+      if (!launch) return;
+      const slot = nextFreeSlot(occupiedCommandTerminalSlots());
+      if (!slot) {
+        toastNoTerminalForBoardPrompt();
+        return;
+      }
+      sessions.requestCommandTerminalPrompt(projectId, slot, launch.promptId);
+      handleBringToFront(openCommandTerminalWindowInSlot(slot));
+    });
+  }, [changeLayout, handleBringToFront, isPromptWaiting, populationReady, projectId]);
   const handleStopRunning = useCallback(async (terminal: RailCommandTerminal) => {
     await killCommandTerminalInSlot(terminal.slot);
     // The arrange bridge re-tiles the rest; with one left, nothing stays expanded.
@@ -853,7 +880,7 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
           bridges={<CommandBridges onHide={onHide} onReady={handleReady} onEmptied={handleEmptied} />}
         />
       )}
-      {terminalArea && populationReady && terminalCount === 0 && createPortal(
+      {terminalArea && populationReady && terminalCount === 0 && !isPromptWaiting && createPortal(
         <StartConversationTarget onStart={handleNewTerminal} />,
         terminalArea,
       )}

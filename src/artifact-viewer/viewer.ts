@@ -26,6 +26,7 @@ import {
   VIEWER_MAX_STROKES,
   VIEWER_MAX_STROKE_POINTS,
   VIEWER_PRESSED_TOOLS,
+  VIEWER_ZOOM_KEYS,
   isViewerFit,
   isViewerPdfFile,
   isViewerTool,
@@ -40,6 +41,7 @@ import {
   type ViewerMarkPlaces,
   type ViewerPoint,
   type ViewerFit,
+  type ViewerZoomKey,
   type ViewerRect,
   type ViewerShowFailure,
   type ViewerShowResult,
@@ -1977,15 +1979,23 @@ const VIEW_KEYS: ReadonlyMap<string, ViewerViewKey> = new Map([['ArrowLeft', 'le
 /** The tools' hotkeys, as the renderer last sent them. None until it does. */
 let toolKeys: ViewerToolKeys = { combos: {}, isMac: false };
 
+/** The combos sent for these names, dropping any that could not be one. */
+function takeCombos<Name extends string>(names: readonly Name[], value: unknown): Partial<Record<Name, string>> {
+  const combos: Partial<Record<Name, string>> = {};
+  if (!isRecord(value)) return combos;
+  for (const name of names) {
+    const combo = value[name];
+    if (typeof combo === 'string' && combo.length > 0 && combo.length <= 40) combos[name] = combo;
+  }
+  return combos;
+}
+
 function takeToolKeys(value: unknown): void {
   if (!isRecord(value) || !isRecord(value.combos)) return;
-  const combos: ViewerToolKeys['combos'] = {};
-  for (const tool of VIEWER_PRESSED_TOOLS) {
-    const combo = value.combos[tool];
-    if (typeof combo === 'string' && combo.length > 0 && combo.length <= 40) combos[tool] = combo;
-  }
+  const combos = takeCombos(VIEWER_PRESSED_TOOLS, value.combos);
+  const zoom = takeCombos(VIEWER_ZOOM_KEYS, value.zoom);
   const toggleView = typeof value.toggleView === 'string' && value.toggleView.length > 0 && value.toggleView.length <= 40 ? value.toggleView : undefined;
-  toolKeys = { combos, toggleView, isMac: value.isMac === true };
+  toolKeys = { combos, zoom, toggleView, isMac: value.isMac === true };
 }
 
 /** Whether this press is the view's own toggle, which the canvas passes on whether or not it takes marks. */
@@ -1998,6 +2008,15 @@ function activeToolKey(event: KeyboardEvent): ViewerPressedTool | null {
   if (!marking || viewOnly || pageShowing()) return null;
   return VIEWER_PRESSED_TOOLS.find((candidate) => {
     const combo = toolKeys.combos[candidate];
+    return combo !== undefined && keyStateMatchesCombo(event, combo, toolKeys.isMac);
+  }) ?? null;
+}
+
+/** The part of the zoom control this press works, or null. It works in view only, and with nothing to mark. */
+function activeZoomKey(event: KeyboardEvent): ViewerZoomKey | null {
+  if (pageShowing()) return null;
+  return VIEWER_ZOOM_KEYS.find((candidate) => {
+    const combo = toolKeys.zoom?.[candidate];
     return combo !== undefined && keyStateMatchesCombo(event, combo, toolKeys.isMac);
   }) ?? null;
 }
@@ -2165,6 +2184,13 @@ window.addEventListener('keydown', (event) => {
   if (pressedTool) {
     event.preventDefault();
     if (!event.repeat) emit({ type: 'tool', tool: pressedTool });
+    return;
+  }
+  // The zoom control's hotkeys are passed on too: a lit fit turns off, which the app knows.
+  const zoomKey = activeZoomKey(event);
+  if (zoomKey) {
+    event.preventDefault();
+    if (!event.repeat) emit({ type: 'zoomKey', zoom: zoomKey });
     return;
   }
   // A key pressed here never reaches the app, so Enter is passed on to send the list. A held

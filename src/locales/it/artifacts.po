@@ -350,11 +350,6 @@ msgstr "Ho capito"
 msgid "Held for the next agent"
 msgstr "In attesa del prossimo agente"
 
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-#, fuzzy
-msgid "Hotkey"
-msgstr "Tasto di scelta rapida"
-
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #, fuzzy
 msgid "Idle"

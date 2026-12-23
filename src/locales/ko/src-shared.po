@@ -479,6 +479,16 @@ msgstr "보드에서 찾기"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Fit the canvas to the view"
+msgstr "캔버스를 화면에 맞추기"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Fit the canvas to the width"
+msgstr "캔버스를 너비에 맞추기"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "보드 검색에 포커스를 두거나, 보드가 아닌 경우 빠른 찾기를 엽니다."
 
@@ -1184,6 +1194,11 @@ msgstr "터미널 재설정"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Reset the canvas zoom"
+msgstr "캔버스 확대/축소 재설정"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Reset zoom"
 msgstr "확대/축소 초기화"
 
@@ -1382,6 +1397,11 @@ msgstr "프로젝트 사이드바를 표시하거나 숨깁니다."
 #, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr "작업 창 본문 위에 작업의 아티팩트를 표시하거나 숨깁니다."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Show the canvas at 100%."
+msgstr "캔버스를 100%로 표시합니다."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1735,6 +1755,16 @@ msgstr "튀르키예어"
 #, fuzzy
 msgid "Turn Draw on, or off when it is on."
 msgstr "그리기를 켜거나, 켜져 있으면 끕니다."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit view on, or off when it is on."
+msgstr "화면에 맞추기를 켜거나, 켜져 있으면 끕니다."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit width on, or off when it is on."
+msgstr "너비에 맞추기를 켜거나, 켜져 있으면 끕니다."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy

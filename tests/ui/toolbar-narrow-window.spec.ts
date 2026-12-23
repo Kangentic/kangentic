@@ -254,24 +254,27 @@ async function readRow(page: Page, controlTestIds: string[]): Promise<RowReading
  * A coarse lower bound on the search field, not a pixel-exact one. The narrowest
  * the ladder produces is at the absolute floor on the backlog branch, where there
  * is nothing left to give; `toolbar-collapse.ts` derives that width and is the one
- * place it is written down. 110 leaves room for headless Linux's font metrics
+ * place it is written down. 102 leaves room for headless Linux's font metrics
  * while still failing the 92px squeeze this guards against.
  */
-const SEARCH_FLOOR_PX = 110;
+const SEARCH_FLOOR_PX = 102;
 
 /**
  * The same bound for the one accepted exception, a four-digit backlog count at the
- * absolute floor, where the search measured 105px on Windows' fonts.
+ * absolute floor, where the search measured 95px on Windows' fonts.
  */
-const FOUR_DIGIT_SEARCH_FLOOR_PX = 100;
+const FOUR_DIGIT_SEARCH_FLOOR_PX = 90;
 
 /**
- * The same bound for the second exception, an active filter at the absolute
- * floor. The Filter button sheds its label there, and the count pill after the
- * icon widens it about 18px, which the search gives up: 99.5px on Windows'
- * fonts. Held to its own floor, with the same room for headless Linux's metrics.
+ * The same bound for an active filter on the board at the absolute floor. The
+ * Filter button sheds its label there, and the count pill after the icon widens
+ * it about 18px, which the search gives up: 136px on Windows' fonts. Held to its
+ * own floor, with the same room for headless Linux's metrics.
  */
-const FILTERED_SEARCH_FLOOR_PX = 94;
+const FILTERED_SEARCH_FLOOR_PX = 126;
+
+/** The same trade on the backlog, whose row has one more button: 90px on Windows' fonts. */
+const FILTERED_BACKLOG_SEARCH_FLOOR_PX = 84;
 
 /** The toolbar's OWN search field. The sidebar has one too, earlier in the document. */
 async function readSearchWidth(page: Page): Promise<number> {
@@ -326,8 +329,8 @@ const BACKLOG_CONTROLS = [
 ];
 
 /** Every label that must still be text at the wide baseline. */
-const BOARD_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'Column Manager', 'Command Terminal', 'Prompts'];
-const BACKLOG_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'New Task', 'Import Tasks', 'Command Terminal', 'Prompts'];
+const BOARD_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'Column Manager', 'Command Terminal'];
+const BACKLOG_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'New Task', 'Import Tasks', 'Command Terminal'];
 
 /** A control whose tip is its own name, and that name. */
 interface NamedControl {
@@ -457,7 +460,9 @@ async function expectRowSurvivesTheFloor(
   if (wideLabels === 'translated') {
     // The catalog loaded: a missing one falls back to English silently.
     expect(wideText, 'the toolbar still reads its English action, so the catalog did not load').not.toContain('Column Manager');
-    for (const control of await readControlLabels(page, controlTestIds)) {
+    // The Prompts chevron has no word at any width: its tip and its menu's heading name it.
+    const labeledControls = controlTestIds.filter((testId) => testId !== 'board-prompts-picker');
+    for (const control of await readControlLabels(page, labeledControls)) {
       expect(control.text, `${control.testId} shows no label at ${WIDE.width}px wide`).not.toBe('');
     }
   } else {
@@ -568,8 +573,8 @@ test.describe('Chrome rows at the 964x600 floor', () => {
   /**
    * A 1000+ item backlog keeps every digit at the floor rather than shortening to
    * "1.2k", which would hide the exact count the pill exists to show. That was a
-   * signed-off trade: the four digits leave the backlog search 105px there on
-   * Windows' fonts, under the 110 the cases above hold a 3-item backlog to. This
+   * signed-off trade: the four digits leave the backlog search 95px there on
+   * Windows' fonts, under the 102 the cases above hold a 3-item backlog to. This
    * holds the trade to its own floor, with room for headless Linux's metrics, so a
    * pill that grows any further still fails.
    */
@@ -738,31 +743,66 @@ test.describe('Chrome rows at the 964x600 floor', () => {
     }
   });
 
+  /** The backlog has one more button than the board, so an active filter leaves its search the least room. */
+  test('an active filter on the backlog keeps the search usable at the floor', async () => {
+    const { browser, page } = await launch();
+    try {
+      await switchToBacklog(page);
+      await page.setViewportSize(FLOOR);
+      const filterButton = page.locator('[data-testid="backlog-filter-btn"]');
+      await filterButton.click();
+      await page.locator('[data-testid="backlog-filter-btn-popover"]').locator('text=High').first().click();
+      await expect.poll(async () => filterButton.innerText(), { timeout: 5000 }).toBe('1');
+
+      const searchWidth = await readSearchWidth(page);
+      expect(searchWidth, `the search field is ${searchWidth}px on the backlog with a filter active`).toBeGreaterThanOrEqual(FILTERED_BACKLOG_SEARCH_FLOOR_PX);
+      const reading = await readRow(page, BACKLOG_CONTROLS);
+      for (const control of reading.controls) {
+        expect(control.right, `${control.testId} ends past the row's content edge`).toBeLessThanOrEqual(reading.rowContentRight + 1);
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+
   /**
    * Command Terminal's tip says what the terminals are doing while its name shows, so it is not
-   * one of the name-tip controls below. It is also the one control that can leave the row.
+   * one of the name-tip controls below. It and the Prompts chevron joined to it never leave the
+   * row: the last step tightens the pair instead (#1523 D3).
    */
   for (const view of ['board', 'backlog'] as const) {
-    test(`on the ${view}, Command Terminal drops its word, then leaves the row only beside a 400px panel`, async () => {
+    test(`on the ${view}, Command Terminal drops its word, then tightens beside a 400px panel and stays`, async () => {
       const { browser, page } = await launch();
       try {
         if (view === 'backlog') await switchToBacklog(page);
         const button = page.locator('[data-testid="board-command-terminal"]');
+        const group = page.locator('[data-testid="board-command-terminal-group"]');
+        const prompts = page.locator('[data-testid="board-prompts-picker"]');
+        const groupWidth = () => group.evaluate((element) => element.getBoundingClientRect().width);
         await expect(button).toContainText('Command Terminal');
         await expect(button).toHaveAccessibleDescription(/^No terminals running/);
 
-        // Beside the 400px panel at the floor the search needs the button's room more.
+        // Beside the 400px panel at the floor both halves stay, as icons whose tips name them.
         await page.setViewportSize(FLOOR);
-        await expect(button).toBeHidden();
-        // The rail's item is the way in from here.
-        await expect(page.locator('[data-testid="app-rail-command-terminal"]')).toBeVisible();
-
-        // With the panel closed the same window keeps the button, as an icon whose tip names it.
-        await collapseSidebar(page);
+        await expect(page.locator('[data-testid="view-toggle"]')).toHaveAttribute('data-collapse-step', '4');
+        await expect.poll(async () => (await button.innerText()).trim()).toBe('');
         await expect(button).toBeVisible();
-        expect((await button.innerText()).trim()).toBe('');
         await button.hover();
         await expect(page.locator(TIP)).toContainText('Command Terminal');
+        await parkPointer(page);
+        await prompts.hover();
+        await expect(page.locator(TIP)).toHaveText('Prompts');
+        await parkPointer(page);
+        const tightened = await groupWidth();
+
+        // With the panel closed the same window has room, and the pair is wider again.
+        await collapseSidebar(page);
+        await expect.poll(groupWidth).toBeGreaterThan(tightened + 4);
+        expect((await button.innerText()).trim()).toBe('');
+
+        // The chevron opens the prompts at this width too.
+        await prompts.click();
+        await expect(page.locator('[data-testid="board-prompts-menu"]')).toBeVisible();
       } finally {
         await browser.close();
       }

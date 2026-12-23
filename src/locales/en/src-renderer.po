@@ -512,7 +512,7 @@ msgstr "Caution"
 msgid "Change not saved to disk"
 msgstr "Change not saved to disk"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Check the terminal to see if the opening message arrived."
 msgstr "Check the terminal to see if the opening message arrived."
 
@@ -665,7 +665,7 @@ msgstr "Couldn't change where the task waits"
 msgid "Couldn't check account"
 msgstr "Couldn't check account"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't check out branch"
 msgstr "Couldn't check out branch"
 
@@ -832,7 +832,7 @@ msgstr "Couldn't resume the workflow agent"
 msgid "Couldn't run again"
 msgstr "Couldn't run again"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't run the prompt"
 msgstr "Couldn't run the prompt"
 
@@ -1470,7 +1470,7 @@ msgstr "Project not available"
 msgid "Projects"
 msgstr "Projects"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Prompt delivery uncertain"
 msgstr "Prompt delivery uncertain"
 
@@ -1695,6 +1695,10 @@ msgstr "Still preparing: {taskTitle}"
 #: src/renderer/stores/workflow-store.ts
 msgid "Still running: {tasks}."
 msgstr "Still running: {tasks}."
+
+#: src/renderer/utils/board-prompt-start.ts
+msgid "Stop one of the four terminals first."
+msgstr "Stop one of the four terminals first."
 
 #: src/renderer/App.tsx
 msgid "Stop script failed"

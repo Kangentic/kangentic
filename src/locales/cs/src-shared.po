@@ -479,6 +479,16 @@ msgstr "Hledat na nástěnce"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Fit the canvas to the view"
+msgstr "Přizpůsobit plátno zobrazení"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Fit the canvas to the width"
+msgstr "Přizpůsobit plátno šířce"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Přejde do vyhledávání na nástěnce, nebo otevře Rychlé hledání, pokud nejste na nástěnce."
 
@@ -1184,6 +1194,11 @@ msgstr "Resetovat terminál"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Reset the canvas zoom"
+msgstr "Obnovit přiblížení plátna"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Reset zoom"
 msgstr "Obnovit přiblížení"
 
@@ -1382,6 +1397,11 @@ msgstr "Zobrazí nebo skryje postranní panel projektu."
 #, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr "Zobrazí nebo skryje artefakty úkolu přes obsah okna úkolu."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Show the canvas at 100%."
+msgstr "Zobrazí plátno ve 100 %."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1735,6 +1755,16 @@ msgstr "Turečtina"
 #, fuzzy
 msgid "Turn Draw on, or off when it is on."
 msgstr "Zapne režim Kreslit, nebo ho vypne, pokud je zapnutý."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit view on, or off when it is on."
+msgstr "Zapne Přizpůsobit zobrazení, nebo ho vypne, pokud je zapnuté."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit width on, or off when it is on."
+msgstr "Zapne Přizpůsobit šířku, nebo ho vypne, pokud je zapnuté."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy

@@ -479,6 +479,16 @@ msgstr "Znajdź na tablicy"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Fit the canvas to the view"
+msgstr "Dopasuj kanwę do widoku"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Fit the canvas to the width"
+msgstr "Dopasuj kanwę do szerokości"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Przejdź do wyszukiwania na tablicy lub otwórz Szybkie wyszukiwanie, jeśli tablica nie jest otwarta."
 
@@ -1184,6 +1194,11 @@ msgstr "Zresetuj terminal"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Reset the canvas zoom"
+msgstr "Resetuj powiększenie kanwy"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Reset zoom"
 msgstr "Resetuj powiększenie"
 
@@ -1382,6 +1397,11 @@ msgstr "Pokaż lub ukryj pasek boczny projektu."
 #, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr "Pokaż lub ukryj artefakty zadania nad treścią okna zadania."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Show the canvas at 100%."
+msgstr "Pokaż kanwę w 100%."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1735,6 +1755,16 @@ msgstr "Turecki"
 #, fuzzy
 msgid "Turn Draw on, or off when it is on."
 msgstr "Włącz tryb rysowania lub wyłącz go, gdy jest włączony."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit view on, or off when it is on."
+msgstr "Włącz Dopasuj widok lub wyłącz, gdy jest włączone."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit width on, or off when it is on."
+msgstr "Włącz Dopasuj szerokość lub wyłącz, gdy jest włączone."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy

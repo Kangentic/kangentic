@@ -33,6 +33,8 @@ export interface RefusedCommandTerminalStart {
   slot: string;
   /** The Earlier conversation it was to resume, if any. */
   resumeAgentSessionId: string | undefined;
+  /** The prompt picked in the toolbar's Prompts menu that it was to open with, if any. */
+  boardPromptId: string | undefined;
 }
 
 const CommandTerminalLayerContext = createContext<CommandTerminalLayerContextValue | null>(null);

@@ -341,11 +341,6 @@ msgstr "知道了"
 msgid "Held for the next agent"
 msgstr "留给下一个智能体"
 
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-#, fuzzy
-msgid "Hotkey"
-msgstr "快捷键"
-
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
 #, fuzzy
 msgid "Idle"

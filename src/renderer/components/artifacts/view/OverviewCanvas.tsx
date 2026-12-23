@@ -8,6 +8,7 @@ import type { ViewerViewState } from '../../../../shared/artifacts/artifact-view
 import { GLIDE_MS, KEYBOARD_ZOOM_STEP, wheelPan, wheelZoom, zoomAt } from '../../../../shared/artifacts/view-zoom';
 import { CANVAS_DOTS } from './canvas-dots';
 import { OVERVIEW_EDGE, ZOOM_CONTROL_ROOM, fitLayout, fullSizeLayout, heldOverview, roomUnder, shiftIntoView, type OverviewLayout } from './overview-layout';
+import { ARTIFACT_ZOOM_KEYS } from './artifact-tool-choice';
 import { ZoomControl } from './ZoomControl';
 
 /** Ease out, as the open canvas glides (`easeOutCubic`). */
@@ -242,13 +243,16 @@ export function OverviewCanvas({ ownsKeys, children }: OverviewCanvasProps) {
     if (surface) zoomBy(factor, surface.clientWidth / 2, surface.clientHeight / 2);
   };
   // The open canvas takes the same keys in its own page. A text field, a terminal, a menu or a dialog keeps them.
-  const keyOptions = {
-    enabled: ownsKeys,
-    when: (event: KeyboardEvent | PointerEvent) => event instanceof KeyboardEvent && !escapeOwnedElsewhere(event) && !isAnyOverlayOpen(),
-  };
+  const takesKey = (event: KeyboardEvent | PointerEvent): event is KeyboardEvent =>
+    event instanceof KeyboardEvent && !escapeOwnedElsewhere(event) && !isAnyOverlayOpen();
+  const keyOptions = { enabled: ownsKeys, when: takesKey };
   useKeybinding('browser.zoomIn', () => zoomAroundCenter(KEYBOARD_ZOOM_STEP), keyOptions);
   useKeybinding('browser.zoomOut', () => zoomAroundCenter(1 / KEYBOARD_ZOOM_STEP), keyOptions);
   useKeybinding('browser.zoomReset', glideToReset, keyOptions);
+  // The zoom control's own keys. A held one acts once, or Fit view would turn on and off.
+  const pressOptions = { enabled: ownsKeys, when: (event: KeyboardEvent | PointerEvent) => takesKey(event) && !event.repeat };
+  useKeybinding(ARTIFACT_ZOOM_KEYS.reset, glideToReset, pressOptions);
+  useKeybinding(ARTIFACT_ZOOM_KEYS.view, shown.fitted ? glideToReset : glideToFit, pressOptions);
 
   return (
     <div ref={frameRef} className="relative min-h-0 flex-1">

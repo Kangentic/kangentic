@@ -397,6 +397,16 @@ msgid "Find on board"
 msgstr "在看板上尋找"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Fit the canvas to the view"
+msgstr "讓畫布適合畫面"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Fit the canvas to the width"
+msgstr "讓畫布符合寬度"
+
+#: src/shared/keybindings/keybindings.ts
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "將焦點移至看板搜尋；若不在看板上，則開啟快速尋找。"
 
@@ -993,6 +1003,11 @@ msgid "Reset terminal"
 msgstr "重設終端機"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Reset the canvas zoom"
+msgstr "重設畫布縮放"
+
+#: src/shared/keybindings/keybindings.ts
 msgid "Reset zoom"
 msgstr "重設縮放"
 
@@ -1164,6 +1179,11 @@ msgstr "顯示或隱藏專案側邊欄。"
 #, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr "在任務視窗主體上方顯示或隱藏任務的產物。"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Show the canvas at 100%."
+msgstr "以 100% 顯示畫布。"
 
 #: src/shared/keybindings/keybindings.ts
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
@@ -1458,6 +1478,16 @@ msgstr "土耳其文"
 #, fuzzy
 msgid "Turn Draw on, or off when it is on."
 msgstr "開啟「繪製」，若已開啟則關閉。"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit view on, or off when it is on."
+msgstr "開啟「適合畫面」，若已開啟則關閉。"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit width on, or off when it is on."
+msgstr "開啟「符合寬度」，若已開啟則關閉。"
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy

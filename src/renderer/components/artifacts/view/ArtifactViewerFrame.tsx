@@ -25,6 +25,7 @@ import {
   type ViewerPressedTool,
   type ViewerTool,
   type ViewerToolKeys,
+  type ViewerZoomKey,
   type ViewerViewKey,
   type ViewerViewState,
 } from '../../../../shared/artifacts/artifact-viewer-protocol';
@@ -96,7 +97,9 @@ interface ArtifactViewerFrameProps {
   onBox?: (board: number, boardTitle: string, element: ArtifactPickedElement) => void;
   /** A tool's hotkey was pressed with the canvas focused. */
   onToolKey?: (tool: ViewerPressedTool) => void;
-  /** The tools' hotkeys, which the canvas passes on when it has the keyboard. */
+  /** A zoom hotkey was pressed with the canvas focused. */
+  onZoomKey?: (zoom: ViewerZoomKey) => void;
+  /** The tools' and the zoom control's hotkeys, which the canvas passes on when it has the keyboard. */
   toolKeys?: ViewerToolKeys;
   /** A board was made live (Play, or a double click), or none is. */
   onLiveChange?: (board: number | null) => void;
@@ -196,7 +199,7 @@ const MAX_FAILED_POLLS = 3;
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onPickWithdrawn, onMark, onMoving, onPlaces, onBack, onSend, onBoardMenu, onBoardMenuDismiss, onCopyBoard, onBox, onToolKey, toolKeys, onLiveChange, onToggleView, handleRef,
+  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onPickWithdrawn, onMark, onMoving, onPlaces, onBack, onSend, onBoardMenu, onBoardMenuDismiss, onCopyBoard, onBox, onToolKey, onZoomKey, toolKeys, onLiveChange, onToggleView, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -208,7 +211,7 @@ export function ArtifactViewerFrame({
   // The newest handlers, read when the viewer's events arrive: the poll outlives a render.
   const handlers = {
     onView, onLiveLinkClosed, onStroke, onPick, onPickMissed, onPickWithdrawn, onBack, onSend, onBoardMenu, onBoardMenuDismiss,
-    onCopyBoard, onBox, onToolKey, onViewClick, onViewKey, onMark, onMoving, onPlaces, onLiveChange, onToggleView,
+    onCopyBoard, onBox, onToolKey, onZoomKey, onViewClick, onViewKey, onMark, onMoving, onPlaces, onLiveChange, onToggleView,
   };
   const handlersRef = useRef(handlers);
   useEffect(() => { handlersRef.current = handlers; });
@@ -517,6 +520,7 @@ export function ArtifactViewerFrame({
       } else if (event.type === 'boardMenuDismiss') handlersRef.current.onBoardMenuDismiss?.();
       else if (event.type === 'copyBoard') handlersRef.current.onCopyBoard?.(event.board);
       else if (event.type === 'tool') handlersRef.current.onToolKey?.(event.tool);
+      else if (event.type === 'zoomKey') handlersRef.current.onZoomKey?.(event.zoom);
       else if (event.type === 'box') {
         const { board, boardTitle, rect } = event;
         window.electronAPI.localArtifacts.pickElement(webview.getWebContentsId(), event.frameUrl, rect.x, rect.y, rect.width, rect.height).then((picked) => {

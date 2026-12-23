@@ -1,8 +1,8 @@
 import React from 'react';
 import { TINTED_PILL_EDGE, TINTED_PILL_FILL } from './Pill';
 
-type CountBadgeVariant = 'solid' | 'tinted' | 'outline';
-type CountBadgeSize = 'xs' | 'sm' | 'pill';
+type CountBadgeVariant = 'solid' | 'tinted';
+type CountBadgeSize = 'xs' | 'pill';
 type CountBadgeTone = 'accent' | 'danger';
 
 interface CountBadgeProps {
@@ -10,10 +10,7 @@ interface CountBadgeProps {
   count: number;
   /**
    * Visual variant. 'tinted' is the standard count: it sets no text color and takes the tone
-   * of whatever it sits in. 'solid' is the unread overlay on the rail's News item. 'outline'
-   * is the overlay on the toolbar's Command Terminal button: a ring and a digit in the tone
-   * the call site passes, on the toolbar's own ground, so a count of running terminals
-   * does not read as the solid badge that means unread.
+   * of whatever it sits in. 'solid' is the unread overlay on the rail's News item.
    */
   variant?: CountBadgeVariant;
   /**
@@ -24,8 +21,7 @@ interface CountBadgeProps {
   tone?: CountBadgeTone;
   /**
    * Size. 'pill' = the standard 18px pill that widens with each digit, its digits centered on
-   * their own ink. 'xs' = 14px circle overlaid on an icon. 'sm' = 16px circle overlaid on a
-   * labeled control, where an outlined count has no fill to carry it.
+   * their own ink. 'xs' = 14px circle overlaid on an icon.
    */
   size?: CountBadgeSize;
   className?: string;
@@ -38,10 +34,6 @@ const SIZE_CLASSES: Record<CountBadgeSize, string> = {
   // Keeps the 10px text floor the badge family is grandfathered at, and pairs
   // with a min-w so a 2-digit count widens into a pill instead of clipping.
   xs: 'h-3.5 min-w-3.5 px-[3px] text-[10px] font-semibold tabular-nums',
-  // 'sm' is the outlined count on the toolbar's Command Terminal button. At 14px
-  // with a 10px digit, a ring and a digit alone were hard to make out, since an
-  // outline has no fill behind it: 16px, an 11px digit and a bolder weight read.
-  sm: 'h-4 min-w-4 px-[3px] text-[11px] font-bold tabular-nums',
   // Proportional figures: a tabular "1" is padded to a full digit's width, which
   // put "1204" up to 1.1px right of center when measured from the pixels;
   // proportional ones held every count from 1 to 4 digits within 0.51px.
@@ -61,11 +53,6 @@ const SOLID_TONE_CLASSES: Record<CountBadgeTone, string> = {
 // conflict line), and its fill and edge are mixed from that same tone, so it
 // reads on any ground behind it.
 const TINTED_CLASS = 'border';
-
-// 'outline' sets no text color either: the ring is the tone its call site
-// passes, at full strength so it reads at this size, and the fill is the toolbar's
-// ground so the button's edge does not show through the badge that sits on it.
-const OUTLINE_CLASS = 'border border-current bg-surface';
 
 const TINTED_STYLE: React.CSSProperties = {
   backgroundColor: TINTED_PILL_FILL,
@@ -95,7 +82,6 @@ const TINTED_STYLE: React.CSSProperties = {
  *   <CountBadge count={4} variant="tinted" size="pill" className="text-fg-muted" /> // after a label, toned
  *   <CountBadge count={12} variant="solid" size="xs" />                           // overlaid on an icon
  *   <CountBadge count={2} variant="solid" size="xs" tone="danger" />              // something to fix
- *   <CountBadge count={2} variant="outline" size="sm" className="text-active" />  // on the Command Terminal button
  */
 export const CountBadge = React.memo(function CountBadge({
   count,
@@ -105,9 +91,7 @@ export const CountBadge = React.memo(function CountBadge({
   className,
   testId,
 }: CountBadgeProps) {
-  const variantClass = variant === 'solid'
-    ? SOLID_TONE_CLASSES[tone]
-    : variant === 'outline' ? OUTLINE_CLASS : TINTED_CLASS;
+  const variantClass = variant === 'solid' ? SOLID_TONE_CLASSES[tone] : TINTED_CLASS;
   return (
     <span
       className={`inline-flex items-center justify-center rounded-full leading-none select-none ${SIZE_CLASSES[size]} ${variantClass} ${className ?? ''}`}

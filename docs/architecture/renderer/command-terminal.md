@@ -32,11 +32,13 @@ sources:
   - resource: src/renderer/pop-out/surfaces/command-terminal-surface.tsx
   - resource: src/renderer/hooks/useCommandBar.ts
   - resource: src/main/pty/terminal-input-content.ts
+  - resource: src/renderer/components/board/CommandTerminalSplitButton.tsx
+    title: The toolbar's control, with the Prompts chevron joined to it
   - resource: src/renderer/components/board/CommandTerminalButton.tsx
   - resource: src/renderer/components/board/ViewToggle.tsx
     title: The toolbar that holds the button
   - resource: src/renderer/components/board/toolbar-collapse.ts
-    title: The toolbar ladder, where the button leaves the row
+    title: The toolbar ladder, whose last step tightens the button and its chevron
   - resource: src/renderer/components/layout/app-chrome.ts
     title: The app rail's edge, where the panel's layer starts
   - resource: src/renderer/components/layout/AppRail.tsx
@@ -1210,8 +1212,9 @@ The last Stop still hides the panel, and so does a first start that fails.
 ## The controls that open it, and saved prompts
 
 Two controls open and hide the panel (`useCommandBar().open` / `close`), and neither starts a
-terminal. The board and Backlog toolbars hold a labeled Command Terminal button at their right end,
-beside Prompts (`CommandTerminalButton`, `board-command-terminal`). The app rail holds a Terminal item
+terminal. The board and Backlog toolbars hold a labeled Command Terminal button at their right end
+(`CommandTerminalButton`, `board-command-terminal`), joined to a chevron that opens the saved prompts
+(`CommandTerminalSplitButton`). The app rail holds a Terminal item
 under Find (`AppRail.tsx`, `app-rail-command-terminal`). Both read one hook,
 `useCommandTerminalControl`, for the tone, the count, the opening spinner and the tip.
 
@@ -1224,17 +1227,31 @@ cannot hide the panel it opened. The rail's item does that: the panel's layer st
 edge, so the item stays in reach even when the panel is maximized. It is lit while the panel is
 open, as Find is while its search box is, and Projects stays lit, since the board is still the page.
 
-The button is also the one control the toolbar can drop. Its ladder (`toolbar-collapse.ts`) hides the
-button's word at the first step, and removes the button at the last one, when the search field would
-fall under its 152px room. That happens at the 964px window floor with the project panel at its 400px
-maximum, not at the panel's default width. Nothing is lost there, because the rail's item is always on
-screen.
+The toolbar's ladder (`toolbar-collapse.ts`) hides the button's word at the first step and tightens
+the button and its chevron from 62px to 50 at the last one, when the search field would fall under
+its 152px room. That happens at the 964px window floor with the project panel at 400px, which is both its
+maximum and its default: always on the Backlog, and on the board once the Backlog switch carries a
+count. Until task #1523 the button left the row there, since the rail's
+item does the same thing. Prompts was then a labeled button of its own beside it. Joined, the pair
+stays, because nothing else on screen opens the prompts, and the search gives up 8px for it.
 
-A saved prompt starts a fresh session in the current project from
-the board toolbar's **Prompts** menu (`PromptsButton`). A running terminal's own menu has a
-Prompts flyout that sends to its agent instead. Main resolves the saved prompt by project and ID
-when it reserves the Command Terminal slot. The renderer reveals that slot after the session starts. The same path
-works when the panel is in its own window.
+A saved prompt starts a fresh session in the current project from the chevron's **Prompts** menu
+(`PromptsButton`). A running terminal's own menu has a Prompts flyout that sends to its agent
+instead. Main resolves the saved prompt by project and ID when it reserves the Command Terminal slot.
+
+The panel opens on the pick, not on the answer. `launchBoardPrompt` used to await the whole start
+behind a spinner on the button, and a prompt that has to be typed in answers only once it is
+delivered, so a slow start left the board looking idle. Now it leaves a one-shot launch in the
+session store and opens the panel. The layer takes the launch once the running terminals have their
+windows, hands the prompt to the next free slot, and that slot's window makes the start under the
+launch overlay. The window pairs with its terminal from the status push while the start is still
+unanswered, so the overlay lifts when the agent is on screen. A start whose slot was taken moves to
+the next one with its prompt.
+
+A picked prompt runs exactly once. If the panel does not come up (a project switch, a page that
+spans projects, a hide), `useCommandBar` takes the launch back and starts it in the background, in
+the project it was picked in. A panel in its own window starts it in the background too: the window
+comes forward on the pick, and again on the new terminal.
 
 Until the panel, a second **New terminal** button sat beside the title bar's button
 while the layer was open, so the title bar shifted as the panel opened and closed. It moved into
@@ -1271,13 +1288,10 @@ page only while it is in the app: one in a window of its own leaves the board sh
 the least cross-project of the four, opening on the open project, but its Projects picker names
 the project in scope, so the title bar is not the only place that says which.
 
-A count badge on the toolbar button's corner shows how many terminals run in the open project, and is
-absent at zero. It is outlined (`CountBadge variant="outline"`) and takes the tone of the most
-urgent terminal. The rail's solid badge means unread, and a terminal at rest waits on nobody, so
-the count must not read as that badge, and the rail's item carries no count at all. It is the 16px
-`sm` size with a bold 11px digit and a
-full-strength ring. It first shipped to the preview at the solid badge's 14px with a 60 percent
-ring, and the owner could not make the digit out.
+Neither control draws how many terminals run. The rail's solid badge means unread, and a terminal at
+rest waits on nobody. The toolbar button had an outlined count on its corner until task #1523, when
+the owner dropped it: the glyph's tone says whether a terminal needs them, and the number is in the
+tooltip and on the project's sidebar row.
 
 The pages the rail opens (Agent Monitor, Knowledge Graph, Usage Stats, Workflows, Announcements) open and
 close in place, with no motion and no close button. The rail is how you leave them: Projects, a

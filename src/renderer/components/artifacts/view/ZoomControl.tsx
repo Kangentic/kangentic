@@ -2,6 +2,7 @@ import { Maximize, Maximize2, type LucideIcon } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { ViewerFit } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { Tooltip } from '../../Tooltip';
+import { ARTIFACT_ZOOM_KEYS } from './artifact-tool-choice';
 import { FLOAT_SURFACE_CLASS } from './floating-pill-classes';
 
 interface ZoomControlProps {
@@ -28,7 +29,7 @@ export function ZoomControl({ zoom, fit, onReset, onFitWidth, onFitView }: ZoomC
   const atFull = zoom !== null && Math.round(zoom * 100) === 100;
   return (
     <div className={`pointer-events-auto flex w-fit items-stretch justify-self-end overflow-hidden rounded-lg border border-transparent ${FLOAT_SURFACE_CLASS} has-[:focus-visible]:border-accent`} data-testid="artifact-zoom">
-      <Tooltip label={t`Reset zoom to 100%`} keys="browser.zoomReset">
+      <Tooltip label={t`Reset zoom to 100%`} keys={ARTIFACT_ZOOM_KEYS.reset}>
         <button
           type="button"
           // A click leaves the keyboard where it was, so the next arrow key draws no focus border here.
@@ -43,18 +44,18 @@ export function ZoomControl({ zoom, fit, onReset, onFitWidth, onFitView }: ZoomC
           <span className="col-start-1 row-start-1" data-testid="artifact-zoom-value">{zoom === null ? '' : percent(zoom)}</span>
         </button>
       </Tooltip>
-      {onFitWidth && <FitButton icon={Maximize} label={t`Fit width`} lit={fit === 'width'} onFit={onFitWidth} onReset={onReset} testId="artifact-fit-width" />}
-      <FitButton icon={Maximize2} label={t`Fit view`} lit={fit === 'view'} onFit={onFitView} onReset={onReset} testId="artifact-fit-view" />
+      {onFitWidth && <FitButton icon={Maximize} label={t`Fit width`} keys={ARTIFACT_ZOOM_KEYS.width} lit={fit === 'width'} onFit={onFitWidth} onReset={onReset} testId="artifact-fit-width" />}
+      <FitButton icon={Maximize2} label={t`Fit view`} keys={ARTIFACT_ZOOM_KEYS.view} lit={fit === 'view'} onFit={onFitView} onReset={onReset} testId="artifact-fit-view" />
     </div>
   );
 }
 
 /** One fit: a press turns it on, and a press while it is lit goes back to 100%. */
-function FitButton({ icon: Icon, label, lit, onFit, onReset, testId }: { icon: LucideIcon; label: string; lit: boolean; onFit: () => void; onReset: () => void; testId: string }) {
+function FitButton({ icon: Icon, label, keys, lit, onFit, onReset, testId }: { icon: LucideIcon; label: string; keys: string; lit: boolean; onFit: () => void; onReset: () => void; testId: string }) {
   return (
     <>
       <span className="w-px bg-edge" aria-hidden="true" />
-      <Tooltip label={label}>
+      <Tooltip label={label} keys={keys}>
         <button
           type="button"
           onMouseDown={(event) => event.preventDefault()}

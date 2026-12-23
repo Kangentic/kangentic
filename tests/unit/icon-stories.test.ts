@@ -152,7 +152,6 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
   Feather: {
     story: 'saved prompts',
     files: [
-      'components/board/PromptsButton.tsx',
       'components/board/PromptsMenu.tsx',
       'components/dialogs/task-detail/TaskDetailHeader.tsx',
       'components/settings/AppSettingsPanel.tsx',

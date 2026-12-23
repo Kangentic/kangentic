@@ -692,7 +692,6 @@ export function AppLayout() {
           {launchChecked && currentProject && (
             <ViewToggle
               onLaunchPrompt={commandBar.launchBoardPrompt}
-              pendingPromptId={commandBar.pendingBoardPromptId}
               onToggleCommandTerminal={handleCommandTerminalButton}
               commandTerminalOpen={commandBar.isOpen}
             />

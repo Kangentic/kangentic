@@ -1329,9 +1329,9 @@ test.describe('Artifacts view', () => {
       await expect(draw).toHaveAttribute('aria-pressed', 'true');
       await expect(select).toHaveAttribute('aria-pressed', 'false');
       await expect.poll(sentTool).toBe('draw');
-      // A tip only teaches the tool's key: the button's icon and word say what it does.
-      await expect(draw).toHaveAccessibleDescription('Hotkey (1)');
-      await expect(select).toHaveAccessibleDescription('Hotkey (2)');
+      // Each tip is the button's word and its key (#1523), and only the key is read out after the name.
+      await expect(draw).toHaveAccessibleDescription('1');
+      await expect(select).toHaveAccessibleDescription('2');
       // Select took Box's drag, so there is no third tool.
       await expect(page.getByTestId('artifact-tool-box')).toHaveCount(0);
       await draw.click();
@@ -1461,6 +1461,60 @@ test.describe('Artifacts view', () => {
         const { resets, widthFits, fits } = (window as unknown as ViewerStubWindow).__viewerStub;
         return { resets, widthFits, fits };
       })).toEqual({ resets: 2, widthFits: 1, fits: 2 });
+    });
+
+    await test.step('3, 4 and 5 press the zoom control, from the view and from the canvas, and a digit typed in the field is text (#1523)', async () => {
+      const percent = page.getByTestId('artifact-zoom-value');
+      const fitWidth = page.getByTestId('artifact-fit-width');
+      const fitView = page.getByTestId('artifact-fit-view');
+      const view = page.getByTestId('artifacts-view');
+      const pressCounts = () => page.evaluate(() => {
+        const { resets, widthFits, fits } = (window as unknown as ViewerStubWindow).__viewerStub;
+        return { resets, widthFits, fits };
+      });
+      await expect(page.getByTestId('artifact-zoom-percent')).toHaveAccessibleDescription('Reset zoom to 100% (3)');
+      // The fits' tips repeat their names, so only the key is read out.
+      await expect(fitWidth).toHaveAccessibleDescription('4');
+      await expect(fitView).toHaveAccessibleDescription('5');
+
+      await view.press('4');
+      await expect(fitWidth).toHaveAttribute('aria-pressed', 'true');
+      await view.press('5');
+      await expect(fitView).toHaveAttribute('aria-pressed', 'true');
+      await view.press('3');
+      await expect(percent).toHaveText('100%');
+      await expect(fitView).toHaveAttribute('aria-pressed', 'false');
+
+      // Ctrl+0 resets with the keyboard in the app too, not only inside the canvas's page.
+      await view.press('4');
+      await expect(fitWidth).toHaveAttribute('aria-pressed', 'true');
+      await view.press('ControlOrMeta+0');
+      await expect(percent).toHaveText('100%');
+      await expect(fitWidth).toHaveAttribute('aria-pressed', 'false');
+
+      // A key pressed in the canvas's own page comes back as an event. A lit fit turns off.
+      await push({ type: 'zoomKey', zoom: 'width' });
+      await expect(fitWidth).toHaveAttribute('aria-pressed', 'true');
+      await push({ type: 'zoomKey', zoom: 'width' });
+      await expect(percent).toHaveText('100%');
+      await expect(fitWidth).toHaveAttribute('aria-pressed', 'false');
+
+      const before = await pressCounts();
+      await field.press('5');
+      await expect(field).toHaveValue('5');
+      expect(await pressCounts()).toEqual(before);
+      await field.fill('');
+      await field.blur();
+
+      // A held key acts once: the second press of a pair is a repeat.
+      await view.focus();
+      await page.keyboard.down('5');
+      await page.keyboard.down('5');
+      await page.keyboard.up('5');
+      await expect(fitView).toHaveAttribute('aria-pressed', 'true');
+      expect(await pressCounts()).toEqual({ ...before, fits: before.fits + 1 });
+      await view.press('3');
+      await expect(percent).toHaveText('100%');
     });
 
     await test.step('a stroke takes the keyboard, and a save landing while the person types moves no key (#1482)', async () => {
@@ -1839,6 +1893,19 @@ test.describe('Artifacts view', () => {
       await expect(page.getByTestId('artifact-zoom-value')).toHaveText('120%');
     });
 
+    await test.step('5 fits every card and turns a lit fit off, and 3 goes to 100% (#1523)', async () => {
+      const zoomValue = page.getByTestId('artifact-zoom-value');
+      await page.keyboard.press('5');
+      await expect(canvas).toHaveAttribute('data-fitted', 'true');
+      await page.keyboard.press('5');
+      await expect(canvas).toHaveAttribute('data-fitted', 'false');
+      await expect(zoomValue).toHaveText('100%');
+      await page.keyboard.press('Control+=');
+      await expect(zoomValue).toHaveText('120%');
+      await page.keyboard.press('3');
+      await expect(zoomValue).toHaveText('100%');
+    });
+
     await test.step('a click opens the card', async () => {
       await page.getByTestId('artifact-fit-view').click();
       await cards.nth(5).click();
@@ -2190,6 +2257,11 @@ test.describe('Artifacts view', () => {
       await endSession('sess-art');
       await expect(page.getByTestId('artifact-agent-drawer')).toHaveCount(0);
       await expect(page.getByTestId('artifact-no-agent')).toContainText('Set up an agent to draw or send notes');
+      // Nothing to mark, but the zoom keys still work (#1523).
+      const fitWidth = page.getByTestId('artifact-fit-width');
+      await expect(fitWidth).toHaveAttribute('aria-pressed', 'false');
+      await page.getByTestId('artifacts-view').press('4');
+      await expect(fitWidth).toHaveAttribute('aria-pressed', 'true');
       await page.getByTestId('artifact-choose-agent').click();
       await expect.poll(() => page.evaluate(() => {
         const stores = (window as unknown as { __zustandStores: { config: { getState: () => { settingsOpen: boolean; lastSettingsTab: string | null } } } }).__zustandStores;
@@ -2485,6 +2557,9 @@ test.describe('Artifacts view', () => {
       await expect(slider).toHaveAttribute('aria-valuetext', 'v2');
       await page.keyboard.press('ArrowLeft');
       await expect(slider).toHaveAttribute('aria-valuetext', 'v1');
+      // The zoom keys work while versions are looked through (#1523).
+      await page.keyboard.press('4');
+      await expect(page.getByTestId('artifact-fit-width')).toHaveAttribute('aria-pressed', 'true');
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('artifact-timeline')).toHaveCount(0);
       expect(await closes()).toBe(0);

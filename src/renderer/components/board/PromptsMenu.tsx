@@ -7,13 +7,12 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { ChevronLeft, ChevronRight, Feather, LoaderCircle, MessageSquareText, Settings } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Feather, MessageSquareText, Settings } from 'lucide-react';
 import { usePopoverPosition } from '../../hooks/usePopoverPosition';
 import { useProjectBoardPrompts } from '../../hooks/useProjectBoardPrompts';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
 import { RegistryIcon } from '../../utils/swimlane-icons';
-import { IconSlot } from '../IconSlot';
 import { OverlayPopover } from '../OverlayPopover';
 import type { BoardPrompt } from '../../../shared/board/board-prompts';
 
@@ -31,10 +30,9 @@ function openPromptSettings(projectPath: string): void {
  * empty list says so above Manage prompts, so the menu always has a way in.
  * `listClassName` scrolls the prompts alone, with Manage prompts still showing.
  */
-function PromptRows({ prompts, listClassName, pendingPromptId, onPick, onManage, testIdPrefix }: {
+function PromptRows({ prompts, listClassName, onPick, onManage, testIdPrefix }: {
   prompts: BoardPrompt[];
   listClassName?: string;
-  pendingPromptId?: string;
   onPick: (promptId: string) => void;
   onManage: () => void;
   testIdPrefix: string;
@@ -55,15 +53,10 @@ function PromptRows({ prompts, listClassName, pendingPromptId, onPick, onManage,
             role="menuitem"
             tabIndex={-1}
             className={ITEM_CLASS}
-            aria-disabled={pendingPromptId !== undefined}
             data-testid={`${testIdPrefix}-${prompt.id}`}
-            onClick={() => { if (pendingPromptId === undefined) onPick(prompt.id); }}
+            onClick={() => onPick(prompt.id)}
           >
-            <IconSlot size={14}>
-              {pendingPromptId === prompt.id
-                ? <LoaderCircle size={14} className="animate-spin" />
-                : <RegistryIcon name={prompt.icon} fallback={MessageSquareText} size={14} className="shrink-0" />}
-            </IconSlot>
+            <RegistryIcon name={prompt.icon} fallback={MessageSquareText} size={14} className="shrink-0" />
             <span className="truncate">{prompt.name}</span>
           </button>
         ))}
@@ -92,7 +85,11 @@ interface PromptsPopoverProps {
   triggerRef: RefObject<HTMLElement | null>;
   menuId: string;
   projectPath: string | null;
-  pendingPromptId?: string;
+  /**
+   * Names the menu in a heading over its prompts, for a trigger that does not: the
+   * board toolbar's chevron. Every other trigger says Prompts itself.
+   */
+  showHeading?: boolean;
   onPick: (promptId: string) => void;
   testId: string;
   /** Each row's test id is this prefix, a dash, and the prompt's id. */
@@ -106,7 +103,8 @@ interface PromptsPopoverProps {
  * strategy, so no clipping ancestor cuts it (popover-escapes-clipping.md).
  * Arrow keys, Home and End move between rows, and Escape and Tab close it.
  */
-export function PromptsPopover({ open, onClose, triggerRef, menuId, projectPath, pendingPromptId, onPick, testId, optionTestIdPrefix, align = 'right' }: PromptsPopoverProps) {
+export function PromptsPopover({ open, onClose, triggerRef, menuId, projectPath, showHeading = false, onPick, testId, optionTestIdPrefix, align = 'right' }: PromptsPopoverProps) {
+  const { t } = useLingui();
   const prompts = useProjectBoardPrompts(projectPath, open);
   const popoverRef = useRef<HTMLDivElement>(null);
   const { style, placement } = usePopoverPosition(triggerRef, popoverRef, open, { mode: 'dropdown', strategy: 'fixed' });
@@ -166,9 +164,18 @@ export function PromptsPopover({ open, onClose, triggerRef, menuId, projectPath,
       className="fixed z-[2147483646] w-64 max-h-[min(24rem,var(--popover-available-height,24rem))] overflow-y-auto rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl"
       data-testid={testId}
     >
+      {showHeading && (
+        <div
+          role="presentation"
+          className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-faint select-none"
+          data-testid={`${testId}-heading`}
+        >
+          <Feather size={11} className="shrink-0" />
+          {t`Prompts`}
+        </div>
+      )}
       <PromptRows
         prompts={prompts}
-        pendingPromptId={pendingPromptId}
         onPick={onPick}
         onManage={() => {
           onClose(false);

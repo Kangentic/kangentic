@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useRef, useState } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { useConfigStore } from '../stores/config-store';
@@ -8,11 +8,13 @@ import { useToastStore } from '../stores/toast-store';
 import { useUpdaterStore } from '../stores/updater-store';
 import { usePopOutStore } from '../stores/pop-out-store';
 import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
+import { MAX_COMMAND_TERMINALS } from '../../shared/command-terminal/command-terminal-name';
+import { selectLiveCommandTerminalSlots } from '../stores/session-store/transient-session-slice';
 import { useKeybinding } from './useKeybinding';
 import { closeCrossProjectPages, isCrossProjectPageShowing } from './useCrossProjectPage';
 import { reconcileCommandTerminalWindows } from '../components/command-bar/CommandTerminalLayer';
 import { clearPanelEnterSkip } from '../components/command-bar/reopen-panel';
-import { ipcFailureToastFields } from '../lib/ipc-error';
+import { toastBoardPromptFailed, toastBoardPromptStartWarnings, toastNoTerminalForBoardPrompt } from '../utils/board-prompt-start';
 import { reportRendererFailure } from '../utils/renderer-failure';
 
 /** How long an open waits on main's restore before the panel's buttons show it. */
@@ -35,8 +37,6 @@ export function useCommandBar() {
   const currentProjectId = useProjectStore((s) => s.currentProject?.id);
   const pendingOpenCommandTerminal = useSessionStore((s) => s._pendingOpenCommandTerminal);
   const hideNonce = useSessionStore((s) => s.commandBarHideNonce);
-  const launches = useRef(new Map<string, string>());
-  const [pendingPrompts, setPendingPrompts] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   // The open waiting on main's restore, so a hide or a project switch can drop
   // it and a second press does not start another.
@@ -45,12 +45,58 @@ export function useCommandBar() {
     openWaiting.current = null;
     useSessionStore.getState().setCommandBarOpening(false);
   }, []);
+
+  // Projects with a picked prompt starting in the background, one at a time each.
+  const backgroundPrompts = useRef(new Set<string>());
+  const openPanelRef = useRef<(promptSessionId?: string) => void>(() => {});
+  // Start a picked prompt with no panel to start it in: the terminals have a window
+  // of their own, or the panel went before it could take the prompt. `showPanelAfter`
+  // opens the panel on the terminal. A panel the user closed or left stays that way.
+  const startPromptInBackground = useCallback((projectId: string, promptId: string, showPanelAfter: boolean) => {
+    backgroundPrompts.current.add(projectId);
+    void (async () => {
+      try {
+        // Main reserves a fresh slot, including slots reserved by the mobile bridge.
+        const result = await window.electronAPI.sessions.spawnTransient({ projectId, boardPromptId: promptId });
+        toastBoardPromptStartWarnings(projectId, result);
+        // A project or a page opened after the prompt click takes priority over its delayed reveal.
+        let project = useProjectStore.getState().currentProject;
+        if (project?.id !== projectId || isCrossProjectPageShowing()) return;
+        const params = { projectId, projectName: project.name };
+        if (usePopOutStore.getState().openInstanceKeys[popOutInstanceKey('command-terminal', params)]) {
+          const focused = await window.electronAPI.popOut.focus('command-terminal', {
+            ...params,
+            focusSessionId: result.session.id,
+          });
+          if (focused) return;
+          project = useProjectStore.getState().currentProject;
+          if (project?.id !== projectId || isCrossProjectPageShowing()) return;
+        }
+        if (!showPanelAfter && !useSessionStore.getState().commandBarVisible) return;
+        useSessionStore.getState().requestCommandTerminalReveal(result.session);
+        openPanelRef.current(result.session.id);
+      } catch (error) {
+        reportRendererFailure('command_terminal', 'launch_board_prompt', error);
+        toastBoardPromptFailed(projectId, error);
+      } finally {
+        backgroundPrompts.current.delete(projectId);
+      }
+    })();
+  }, []);
+  // The panel is not coming up, so a prompt still waiting for it starts here, in the
+  // project it was picked in. Taking it is what keeps it from running twice.
+  const reclaimPromptLaunch = useCallback(() => {
+    const launch = useSessionStore.getState().takeCommandTerminalPromptLaunch();
+    if (launch) startPromptInBackground(launch.projectId, launch.promptId, false);
+  }, [startPromptInBackground]);
+
   // The open is off, so the panel a restart's reopen asked for will not mount.
   // The next open is a user's, and fades in.
   const dropWaitingOpen = useCallback(() => {
     endOpenWait();
     clearPanelEnterSkip();
-  }, [endOpenWait]);
+    reclaimPromptLaunch();
+  }, [endOpenWait, reclaimPromptLaunch]);
 
   // Close command bar when project changes - it will reattach on next open.
   // Skipping the initial value keeps a mount from closing a layer that HMR
@@ -77,7 +123,9 @@ export function useCommandBar() {
     seenOpen.current = isOpen;
     const openProjectId = isOpen ? useProjectStore.getState().currentProject?.id ?? null : null;
     useConfigStore.getState().saveCommandTerminalOpenProject(openProjectId);
-  }, [isOpen]);
+    // Hidden without `close()`: the terminals moved to a window of their own.
+    if (!isOpen && !openWaiting.current) reclaimPromptLaunch();
+  }, [isOpen, reclaimPromptLaunch]);
 
   const open = useCallback((promptSessionId?: string) => {
     const currentProject = useProjectStore.getState().currentProject;
@@ -116,10 +164,12 @@ export function useCommandBar() {
     const showPanel = (): void => {
       clearTimeout(showWaiting);
       if (openWaiting.current !== request) return;
+      const isForPrompt = promptSessionId !== undefined
+        || useSessionStore.getState().commandTerminalPromptLaunch?.projectId === projectId;
       if (
         useProjectStore.getState().currentProject?.id !== projectId
         || usePopOutStore.getState().openInstanceKeys[detachedKey]
-        || (promptSessionId && isCrossProjectPageShowing())
+        || (isForPrompt && isCrossProjectPageShowing())
       ) {
         if (promptSessionId) useSessionStore.getState().clearCommandTerminalReveal(promptSessionId);
         dropWaitingOpen();
@@ -161,60 +211,33 @@ export function useCommandBar() {
     sessions.setCommandBarVisible(false);
   }, [dropWaitingOpen]);
 
-  const launchBoardPrompt = useCallback((projectId: string, promptId: string) => {
-    if (useProjectStore.getState().currentProject?.id !== projectId || launches.current.has(projectId)) return;
-    launches.current.set(projectId, promptId);
-    setPendingPrompts(new Map(launches.current));
-    void (async () => {
-      try {
-        // Main reserves a fresh slot, including slots reserved by the mobile bridge.
-        const result = await window.electronAPI.sessions.spawnTransient({ projectId, boardPromptId: promptId });
-        let project = useProjectStore.getState().currentProject;
-        if (project?.id !== projectId) return;
-
-        if (result.promptDeliveryError) {
-          useToastStore.getState().addToast({
-            title: i18n._(msg`Prompt delivery uncertain`),
-            message: i18n._(msg`Check the terminal to see if the opening message arrived.`),
-            variant: 'warning',
-          });
-        } else if (result.checkoutError) {
-          useToastStore.getState().addToast({
-            title: i18n._(msg`Couldn't check out branch`),
-            message: result.checkoutError,
-            variant: 'warning',
-          });
-        }
-
-        // A page opened after the prompt click takes priority over its delayed reveal.
-        if (isCrossProjectPageShowing()) return;
-        const params = { projectId, projectName: project.name };
-        if (usePopOutStore.getState().openInstanceKeys[popOutInstanceKey('command-terminal', params)]) {
-          const focused = await window.electronAPI.popOut.focus('command-terminal', {
-            ...params,
-            focusSessionId: result.session.id,
-          });
-          if (focused) return;
-          project = useProjectStore.getState().currentProject;
-          if (project?.id !== projectId || isCrossProjectPageShowing()) return;
-        }
-        useSessionStore.getState().requestCommandTerminalReveal(result.session);
-        open(result.session.id);
-      } catch (error) {
-        reportRendererFailure('command_terminal', 'launch_board_prompt', error);
-        if (useProjectStore.getState().currentProject?.id === projectId) {
-          useToastStore.getState().addToast({
-            title: i18n._(msg`Couldn't run the prompt`),
-            ...ipcFailureToastFields(error),
-            variant: 'error',
-          });
-        }
-      } finally {
-        launches.current.delete(projectId);
-        setPendingPrompts(new Map(launches.current));
-      }
-    })();
+  useEffect(() => {
+    openPanelRef.current = open;
   }, [open]);
+
+  // Run a prompt picked in the toolbar's menu, in a terminal of its own. The panel
+  // opens at once and its layer starts the terminal (`CommandTerminalLayer`), so the
+  // user sees the start instead of waiting for it. A picked prompt runs exactly once:
+  // the layer takes the launch, or `reclaimPromptLaunch` does.
+  const launchBoardPrompt = useCallback((projectId: string, promptId: string) => {
+    const project = useProjectStore.getState().currentProject;
+    const sessions = useSessionStore.getState();
+    if (project?.id !== projectId || backgroundPrompts.current.has(projectId)) return;
+    if (sessions.commandTerminalPromptLaunch) return;
+    // The live terminals, never the panel's windows: hidden, it can still hold another project's.
+    if (selectLiveCommandTerminalSlots(sessions.sessions, projectId).size >= MAX_COMMAND_TERMINALS) {
+      toastNoTerminalForBoardPrompt();
+      return;
+    }
+    const params = { projectId, projectName: project.name };
+    if (usePopOutStore.getState().openInstanceKeys[popOutInstanceKey('command-terminal', params)]) {
+      void window.electronAPI.popOut.focus('command-terminal', params);
+      startPromptInBackground(projectId, promptId, true);
+      return;
+    }
+    sessions.requestCommandTerminalPromptLaunch(projectId, promptId);
+    open();
+  }, [open, startPromptInBackground]);
 
   // Consume pending-open flag set by notification clicks for transient sessions.
   // Runs after currentProjectId settles, so cross-project notification clicks
@@ -249,8 +272,5 @@ export function useCommandBar() {
     else open();
   });
 
-  return {
-    isOpen, open, close, launchBoardPrompt,
-    pendingBoardPromptId: currentProjectId ? pendingPrompts.get(currentProjectId) : undefined,
-  };
+  return { isOpen, open, close, launchBoardPrompt };
 }

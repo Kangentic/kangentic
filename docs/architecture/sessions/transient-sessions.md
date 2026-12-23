@@ -119,7 +119,8 @@ Terminal window both rely on that.
 
 ### Saved prompt delivery
 
-The board toolbar's Prompts menu sends the project and saved prompt IDs to the same start handler. Main reads that
+A prompt picked in the board toolbar's Prompts menu sends the project and saved prompt IDs to the same
+start handler, with the slot of the window the panel opened for it. A start with no panel to show it names no slot, and main picks one. Main reads that
 project's prompts from its board files, snapshots the text, and refuses a removed prompt before
 starting a PTY. A Command Terminal has no task, so the prompt's task template variables are
 dropped (`interpolatePromptWithoutTask`). The new conversation counts as used. Its slot cannot be

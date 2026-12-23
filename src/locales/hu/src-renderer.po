@@ -637,7 +637,7 @@ msgstr "Vigyázat"
 msgid "Change not saved to disk"
 msgstr "A módosítás nincs lemezre mentve"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
 msgstr "Ellenőrizze a terminálban, hogy megérkezett-e a nyitó üzenet."
@@ -826,7 +826,7 @@ msgstr "Nem sikerült módosítani, hol várakozzon a feladat"
 msgid "Couldn't check account"
 msgstr "Nem sikerült ellenőrizni a fiókot"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 msgid "Couldn't check out branch"
 msgstr "Nem sikerült kivenni az ágat"
 
@@ -1033,7 +1033,7 @@ msgstr "Nem sikerült folytatni a munkafolyamat ügynökét"
 msgid "Couldn't run again"
 msgstr "Nem sikerült újra futtatni"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Couldn't run the prompt"
 msgstr "Nem sikerült futtatni a promptot"
@@ -1829,7 +1829,7 @@ msgstr "A projekt nem érhető el"
 msgid "Projects"
 msgstr "Projektek"
 
-#: src/renderer/hooks/useCommandBar.ts
+#: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
 msgid "Prompt delivery uncertain"
 msgstr "A prompt kézbesítése bizonytalan"
@@ -2107,6 +2107,11 @@ msgstr "Előkészítés folyamatban: {taskTitle}"
 #, fuzzy
 msgid "Still running: {tasks}."
 msgstr "Még fut: {tasks}."
+
+#: src/renderer/utils/board-prompt-start.ts
+#, fuzzy
+msgid "Stop one of the four terminals first."
+msgstr "Előbb állítsd le a négy terminál egyikét."
 
 #: src/renderer/App.tsx
 #, fuzzy

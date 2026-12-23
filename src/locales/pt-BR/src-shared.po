@@ -479,6 +479,16 @@ msgstr "Localizar no quadro"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Fit the canvas to the view"
+msgstr "Ajustar o canvas à visualização"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Fit the canvas to the width"
+msgstr "Ajustar o canvas à largura"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Foca a pesquisa do quadro ou abre a Busca rápida se não estiver no quadro."
 
@@ -1184,6 +1194,11 @@ msgstr "Redefinir terminal"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
+msgid "Reset the canvas zoom"
+msgstr "Redefinir o zoom do canvas"
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Reset zoom"
 msgstr "Redefinir zoom"
 
@@ -1382,6 +1397,11 @@ msgstr "Mostra ou oculta a barra lateral do projeto."
 #, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr "Mostra ou oculta os artefatos da tarefa sobre o corpo da janela da tarefa."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Show the canvas at 100%."
+msgstr "Mostra o canvas em 100%."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1735,6 +1755,16 @@ msgstr "Turco"
 #, fuzzy
 msgid "Turn Draw on, or off when it is on."
 msgstr "Ativa Desenhar ou desativa, se já estiver ativado."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit view on, or off when it is on."
+msgstr "Ativa Ajustar visualização ou desativa, se já estiver ativado."
+
+#: src/shared/keybindings/keybindings.ts
+#, fuzzy
+msgid "Turn Fit width on, or off when it is on."
+msgstr "Ativa Ajustar largura ou desativa, se já estiver ativado."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy

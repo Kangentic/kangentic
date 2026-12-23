@@ -603,7 +603,6 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
     await test.step('the Command Terminal controls show the running terminals: a toned count on the toolbar\'s, a tone on the rail\'s', async () => {
       const terminalMark = page.locator('[data-testid="app-rail-command-terminal-icon"]');
       await expect(toolbarButton).toHaveAttribute('data-count', '0');
-      await expect(page.locator('[data-testid="board-command-terminal-count"]')).toHaveCount(0);
       await expect(toolbarButton).toHaveAccessibleDescription(/^No terminals running/);
       await expect(terminalItem).toHaveAccessibleDescription(/^No terminals running/);
       await expect(terminalMark).toHaveAttribute('data-activity', 'rest');
@@ -629,7 +628,6 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
 
       await expect(toolbarButton).toHaveAttribute('data-count', '2');
       await expect(toolbarButton).toHaveAttribute('data-activity', 'thinking');
-      await expect(page.locator('[data-testid="board-command-terminal-count"]')).toHaveText('2');
       await expect(toolbarButton).toHaveAccessibleDescription(/2 Command Terminals running \(working\)/);
       await expect(terminalMark).toHaveAttribute('data-activity', 'thinking');
       await expect(terminalItem).toHaveAccessibleDescription(/2 Command Terminals running \(working\)/);
