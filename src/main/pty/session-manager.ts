@@ -589,7 +589,9 @@ const AGENT_SPAWN_GRACE_MS = 30_000;
  * only the time to a live process, since the sweep leaves a shell with one alone.
  *
  * It is also longer than `launchOutputCheckIntervalMs` ever is by the ceiling
- * (45 s), so what a late line prints is read before the launch is judged.
+ * (45 s), so a read owed at the ceiling comes before the launch is judged. A read
+ * made after the ceiling waits longer, so output past it can go unread until the
+ * launch report reads it.
  */
 const LATE_LINE_START_GRACE_MS = 60_000;
 
@@ -5299,7 +5301,7 @@ export class SessionManager extends EventEmitter {
    *
    * A launch on an SSH host gets the grace read too, since its output is all
    * that can judge it, and no ceiling look: the sweep has no tree for it, and
-   * the unjudged-launch check reports it at the ceiling instead.
+   * the unjudged-launch check reports it at its start bound instead.
    */
   private armLaunchStartBound(sessionId: string): void {
     const session = this.registry.get(sessionId);

@@ -350,7 +350,8 @@ first SessionStart, or its first alt-screen entry, which no shell emits. A shell
 agent command (a heavy profile, a cold machine) used to be ended 30 seconds in, before its agent
 ran. Without either signal the sweep judges the terminal after a two-minute ceiling anyway. That
 covers a launch that failed and an agent with neither hooks nor an alt screen, at the cost of
-leaving those up to two minutes longer than before.
+leaving those up to two minutes longer than before. A line the shell ran late gets 60 seconds
+past the moment it ran, so that wait can reach three minutes.
 
 The window's launch overlay waits for the same kind of evidence. It used to lift on the adapter's
 first-output latch or on the session's usage, and both arrive before the agent runs: the startup

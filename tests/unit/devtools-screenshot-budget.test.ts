@@ -793,6 +793,38 @@ describe('a page that does not answer the reads before a capture', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  /** A page state that answers 4 s in, leaving 1 s of the round for the reads after it. */
+  function answerPageStateLate(): void {
+    vi.mocked(mockRuntimeEvaluate).mockImplementation(
+      () => new Promise((resolve) => { setTimeout(() => resolve({ value: FAKE_PAGE, error: null } as never), 4000); }),
+    );
+  }
+
+  it('gives a viewport capture one limit for all its reads, not one for each', async () => {
+    answerPageStateLate();
+    vi.mocked(mockGetLayoutMetrics).mockImplementation(unanswered);
+
+    const outcome = await outcomeAtLimit(captureScreenshotWithBudget(fakeWebContents, { ...NOT_A_GUEST }));
+
+    expect(outcome).toBeInstanceOf(PageNotAnsweringError);
+    expect(mockCaptureScreenshot).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    ['the element box', () => vi.mocked(mockGetBoundingBox).mockImplementation(unanswered)],
+    ['the layout', () => vi.mocked(mockGetLayoutMetrics).mockImplementation(unanswered)],
+  ])('gives an element capture one limit for all its reads, when %s never comes after a slow page state', async (_read, silence) => {
+    answerPageStateLate();
+    silence();
+
+    const outcome = await outcomeAtLimit(captureElementClip(fakeWebContents, '#target', { ...NOT_A_GUEST }));
+
+    expect(outcome).toBeInstanceOf(PageNotAnsweringError);
+    expect(mockCaptureScreenshot).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('stops drawing the pane when the page goes silent while its zoom settles', async () => {
     // The wait holds the guest drawing. Limiting the whole read from outside
     // would leave that hold running until the page answered.

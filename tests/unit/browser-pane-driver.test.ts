@@ -22,6 +22,11 @@ vi.mock('../../src/main/browser/cdp/cdp', () => ({
   waitForDialogInterception: vi.fn(async () => {}),
   ensureVirtualAuthenticator: vi.fn(async () => true),
 }));
+// The drive log keeps its real behavior and is wrapped, so a case can read the record it was handed.
+vi.mock('../../src/main/browser/drive-telemetry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/browser/drive-telemetry')>();
+  return { ...actual, logDrive: vi.fn(actual.logDrive) };
+});
 vi.mock('../../src/main/browser/passkey-guard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/browser/passkey-guard')>()),
   markAgentControl: vi.fn(),
@@ -71,6 +76,7 @@ import {
   waitForDialogInterception,
 } from '../../src/main/browser/cdp/cdp';
 import { markAgentControl } from '../../src/main/browser/passkey-guard';
+import { logDrive } from '../../src/main/browser/drive-telemetry';
 import { withGuest, browserDriverReporter, validateNavigationUrl, reviveCrashedGuest, NAVIGATE_TIMEOUT_MS } from '../../src/main/browser/browser-pane-driver';
 import { trackGuestCrash } from '../../src/main/browser/guest-crash-state';
 import { EventEmitter } from 'node:events';
@@ -551,6 +557,79 @@ describe('withGuest - lockWaitMs', () => {
 
     releaseHolder();
     expect(await holder).toEqual({ ok: true, data: 'held' });
+  });
+
+  // The drive log is how a slow page is told apart from a contended pane, so a call refused
+  // at its bound has to say which of the two its time went to.
+  describe('what the drive log records at the bound', () => {
+    const LOCK_WAIT_MS = 5000;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function paneBusyRecords() {
+      return vi.mocked(logDrive).mock.calls.map(([record]) => record).filter((record) => record.outcome === 'pane-busy');
+    }
+
+    it('logs a body that started and never finished as running time, not waiting', async () => {
+      let releaseBody: () => void = () => {};
+      let bodyStarted = false;
+      const call = withGuest(
+        { selector: { projectId: 'p' }, capability: 'observe', config: config(), lockWaitMs: LOCK_WAIT_MS },
+        async () => {
+          bodyStarted = true;
+          await new Promise<void>((resolve) => { releaseBody = resolve; });
+          return 'late';
+        },
+      );
+      try {
+        await vi.advanceTimersByTimeAsync(LOCK_WAIT_MS);
+        expect(await call).toMatchObject({ ok: false, error: { kind: 'pane-busy' } });
+        expect(bodyStarted).toBe(true);
+        const records = paneBusyRecords();
+        expect(records).toHaveLength(1);
+        expect(records[0].waitedMs).toBeLessThan(100);
+        expect(records[0].durationMs).toBeGreaterThanOrEqual(LOCK_WAIT_MS - 100);
+      } finally {
+        releaseBody();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+    });
+
+    it('logs a call still queued behind a holder as waiting time, not running', async () => {
+      let releaseHolder: () => void = () => {};
+      let holderStarted = false;
+      // The holder keeps the default bound, which is far past the waiter's.
+      const holder = withGuest({ selector: { projectId: 'p' }, capability: 'observe', config: config() }, async () => {
+        holderStarted = true;
+        await new Promise<void>((resolve) => { releaseHolder = resolve; });
+        return 'held';
+      });
+      try {
+        await vi.advanceTimersByTimeAsync(0);
+        expect(holderStarted).toBe(true);
+        const body = vi.fn(async () => 'never');
+        const waiter = withGuest(
+          { selector: { projectId: 'p' }, capability: 'observe', config: config(), lockWaitMs: LOCK_WAIT_MS },
+          body,
+        );
+        await vi.advanceTimersByTimeAsync(LOCK_WAIT_MS);
+        expect(await waiter).toMatchObject({ ok: false, error: { kind: 'pane-busy' } });
+        const records = paneBusyRecords();
+        expect(records).toHaveLength(1);
+        expect(records[0].waitedMs).toBeGreaterThanOrEqual(LOCK_WAIT_MS - 100);
+        expect(records[0].durationMs).toBeLessThan(100);
+        expect(body).not.toHaveBeenCalled();
+      } finally {
+        releaseHolder();
+        await holder;
+      }
+    });
   });
 });
 

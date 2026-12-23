@@ -248,6 +248,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildConfiguredMcpServer } from '../../src/main/agent/mcp-http-server';
 import { withGuest } from '../../src/main/browser/browser-pane-driver';
 import { getBoundingBox } from '../../src/main/browser/cdp/cdp';
+import { GuestBusyError, withGuestDriveLock } from '../../src/main/browser/guest-drive-queue';
 import { PAGE_READ_TIMEOUT_MS, PageNotAnsweringError } from '../../src/main/browser/cdp/page-read';
 import type { TaskCounter } from '../../src/main/agent/mcp-http/handler-helpers';
 import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
@@ -418,37 +419,116 @@ describe('kangentic_browser_wait: per-poll lock, break-on-refusal', () => {
   it('answers its own timeout when the page never answers the read', async () => {
     // Measured on a page busy in its own code: the read hung, and the guest's queue
     // ended the call at the deadline blaming another agent for it.
-    getOuterHtml.mockImplementation(() => new Promise(() => undefined));
-    const { client, close } = await connect();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      getOuterHtml.mockImplementation(() => new Promise(() => undefined));
+      const { client, close } = await connect();
 
-    const result = await client.callTool({
-      name: 'kangentic_browser_wait',
-      arguments: { selector: '#never', timeoutMs: 50, intervalMs: 20 },
-    });
+      const call = client.callTool({
+        name: 'kangentic_browser_wait',
+        arguments: { selector: '#never', timeoutMs: 5000, intervalMs: 20 },
+      });
+      await vi.waitFor(() => expect(getOuterHtml).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(5000);
+      const result = await call;
 
-    expect(result.isError).toBeUndefined();
-    expect(result.structuredContent).toMatchObject({ matched: false, timedOutAfterMs: 50 });
-    expect(vi.mocked(withGuest)).toHaveBeenCalledTimes(1);
-    await close();
+      expect(result.isError).toBeUndefined();
+      expect(result.structuredContent).toMatchObject({ matched: false, timedOutAfterMs: 5000 });
+      expect(vi.mocked(withGuest)).toHaveBeenCalledTimes(1);
+      await close();
+    } finally {
+      vi.useRealTimers();
+      getOuterHtml.mockReset();
+    }
   });
 
   it('answers its own timeout when the queue\'s bound lands first on a poll already running', async () => {
     // The queue's timer covers a running body too, and it is set just before the read's.
-    getOuterHtml.mockResolvedValue(null);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      getOuterHtml.mockImplementation(() => new Promise(() => undefined));
+      vi.mocked(withGuest).mockImplementationOnce(async (_options, fn) => {
+        await fn(fakeGuest, fakeEntry);
+        return { ok: false, error: { kind: 'pane-busy', detail: 'This call started but had not finished.' } };
+      });
+      const { client, close } = await connect();
+
+      const call = client.callTool({
+        name: 'kangentic_browser_wait',
+        arguments: { selector: '#never', timeoutMs: 5000 },
+      });
+      await vi.waitFor(() => expect(getOuterHtml).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(5000);
+      const result = await call;
+
+      expect(result.isError).toBeUndefined();
+      expect(result.structuredContent).toMatchObject({ matched: false, timedOutAfterMs: 5000 });
+      await close();
+    } finally {
+      vi.useRealTimers();
+      getOuterHtml.mockReset();
+    }
+  });
+
+  it('polls again when the queue\'s bound ends a running poll with time left', async () => {
+    getOuterHtml.mockResolvedValueOnce(null);
+    getOuterHtml.mockResolvedValueOnce('<div id="target">ready</div>');
     vi.mocked(withGuest).mockImplementationOnce(async (_options, fn) => {
       await fn(fakeGuest, fakeEntry);
-      return { ok: false, error: { kind: 'pane-busy', detail: 'Another agent has been driving this Browser pane.' } };
+      return { ok: false, error: { kind: 'pane-busy', detail: 'This call started but had not finished.' } };
     });
     const { client, close } = await connect();
 
     const result = await client.callTool({
       name: 'kangentic_browser_wait',
-      arguments: { selector: '#never', timeoutMs: 5000 },
+      arguments: { selector: '#target', timeoutMs: 5000, intervalMs: 1 },
     });
 
     expect(result.isError).toBeUndefined();
-    expect(result.structuredContent).toMatchObject({ matched: false, timedOutAfterMs: 5000 });
+    expect(result.structuredContent).toMatchObject({ matched: true });
+    expect(vi.mocked(withGuest)).toHaveBeenCalledTimes(2);
     await close();
+  });
+
+  it('keeps waiting past the queue\'s 30 s bound when its own timeout is longer', async () => {
+    // The page is busy until 35 s and never answers the first read. The queue ends
+    // that poll at 30 s, and the wait used to report its whole 45 s timeout there
+    // and miss the element. The first read has to let the queue go too, or the
+    // second poll waits behind it.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const pageFreeAt = Date.now() + 35_000;
+      getOuterHtml.mockImplementationOnce(() => new Promise(() => undefined));
+      getOuterHtml.mockImplementation(() => new Promise((resolve) => {
+        setTimeout(() => resolve('<div id="late">ready</div>'), Math.max(1, pageFreeAt - Date.now()));
+      }));
+      // The real queue, because the bound that ended the wait early is its own.
+      vi.mocked(withGuest).mockImplementation(async (options, fn) => {
+        try {
+          const data = await withGuestDriveLock(901, () => fn(fakeGuest, fakeEntry), options.lockWaitMs);
+          return { ok: true, data };
+        } catch (error) {
+          if (!(error instanceof GuestBusyError)) throw error;
+          return { ok: false, error: { kind: 'pane-busy', detail: error.message } };
+        }
+      });
+      const { client, close } = await connect();
+
+      const call = client.callTool({
+        name: 'kangentic_browser_wait',
+        arguments: { selector: '#late', timeoutMs: 45_000 },
+      });
+      await vi.waitFor(() => expect(getOuterHtml).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(45_000);
+      const result = await call;
+
+      expect(result.isError).toBeUndefined();
+      expect(result.structuredContent).toMatchObject({ matched: true });
+      await close();
+    } finally {
+      vi.useRealTimers();
+      getOuterHtml.mockReset();
+    }
   });
 
   it('refuses a timeout above the cap that sits under the client timeout', async () => {

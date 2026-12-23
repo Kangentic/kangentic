@@ -27,7 +27,7 @@ import PQueue from 'p-queue';
  * the per-guest CDP queue, whatever this lock did. On Electron 45 the next
  * command still answers (measured, task #952; see `cdp.ts`).
  *
- * ## Why acquisition is bounded
+ * ## Why a call is bounded
  *
  * An unbounded FIFO turns one stuck holder into every later caller's problem,
  * which is strictly worse than the interleaving it replaces. So a drive that
@@ -42,7 +42,8 @@ import PQueue from 'p-queue';
  */
 
 /**
- * How long a drive waits for the guest before refusing.
+ * How long a call has before it is answered with `GuestBusyError`: its time in
+ * the queue and its body's running time together.
  *
  * Comfortably above the slowest bounded body (a navigation, at
  * NAVIGATE_TIMEOUT_MS) so a normal queued call always waits rather than

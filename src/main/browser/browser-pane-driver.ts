@@ -371,7 +371,9 @@ function captureRefusalDetailTags(error: unknown): Record<string, string> {
  *
  * The reporter latches on its tags, so each distinct combination sends once per run
  * rather than one failure per run. That is the point: `since_wake` in the key is what
- * lets a timeout right after an unlock report after an earlier one latched. The hold
+ * lets a timeout right after an unlock report after an earlier one latched. The page facts
+ * are in the key for the same reason: a timeout the page caused must not latch out a later
+ * one the window or the compositor caused. The hold
  * follows from the host window, so the two make 5 pairs. Only the 2 armed pairs
  * (a visible or minimized host) can carry a settled side, and each takes 4 settlement
  * pairs, so the hold tags make 11 combinations. 5 surfaces x 11 x 5 wake buckets x
@@ -561,9 +563,10 @@ export interface WithGuestOptions {
   capability: BrowserCapability;
   config: ResolvedBrowserAutomationConfig;
   /**
-   * How long to queue for the guest before refusing with `pane-busy`. Defaults
-   * to `GUEST_DRIVE_WAIT_TIMEOUT_MS`. `kangentic_browser_wait` passes what is
-   * left of its own deadline, so a poll queued late cannot carry the call past it.
+   * How long the call has before it is answered `pane-busy`, its time queued for
+   * the guest and its body's running time together. Defaults to
+   * `GUEST_DRIVE_WAIT_TIMEOUT_MS`. `kangentic_browser_wait` passes what is left of
+   * its own deadline, so a poll queued late cannot carry the call past it.
    */
   lockWaitMs?: number;
 }

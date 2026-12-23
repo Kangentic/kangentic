@@ -36,11 +36,12 @@ import {
 
 const DEFAULT_TIMEOUT_MS = 5000;
 /**
- * A screenshot of the preview's own window. Each capture is bounded at 5 s, and
- * the bridge tries a minimized window twice (`captureOwnWindow`, #1302), so two
- * misses take just over 10 s. This lets that case answer with its own error.
+ * A screenshot of the preview's own window. The page reads before a capture and
+ * the capture itself are bounded at 5 s each, and the bridge tries a minimized
+ * window twice (`captureOwnWindow`, #1302), so two misses take up to about 20 s.
+ * This lets that case answer with its own error.
  */
-const OWN_WINDOW_CAPTURE_TIMEOUT_MS = 16_000;
+const OWN_WINDOW_CAPTURE_TIMEOUT_MS = 22_000;
 /** The longest window `/scroll-latency` records; the route caps a drive to fit it. */
 const SCROLL_LATENCY_MAX_WINDOW_MS = 110_000;
 
