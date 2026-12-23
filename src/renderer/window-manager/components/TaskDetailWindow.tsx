@@ -325,7 +325,7 @@ export function TaskDetailWindow({
   const paneGuestLive = useSessionStore((state) => state.browserGuestTasks.has(task.id));
   const bodyConcealed = isEditing && paneGuestLive;
   const browserSessionId = useSessionStore((s) => s._sessionByTaskId.get(task.id)?.id ?? null);
-  const offscreenDriving = useSessionStore((s) => s.browserOffscreenDrivenTasks.has(task.id));
+  const offscreenDriving = useSessionStore((state) => state.browserOffscreenDrivenTasks.has(task.id));
   const browserDriving = useAgentDriveVeil(browserSessionId, offscreenDriving).visible;
   // The TASK's project, not the open board's, for the same reason
   // `TaskDetailBody` derives `paneProjectId` that way: a retained window's

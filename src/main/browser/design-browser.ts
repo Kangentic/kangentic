@@ -1,4 +1,4 @@
-import { browserPaneRegistry } from './browser-pane-registry';
+import { browserPaneRegistry, type PaneUnregisterReason } from './browser-pane-registry';
 import { destroyLanesForTask } from './browser-lane-manager';
 import { clearBrowserPaneReason } from './browser-pane-reason';
 import { isLoopbackHost } from './loopback-host';
@@ -54,14 +54,15 @@ function liveDesignUrl(ownerKey: string): string | null {
 
 /**
  * Close the task's Designer page, keeping its address for the next turn. A task
- * with no page open is left as it is. Returns how many pages it closed.
+ * with no page open is left as it is. Returns how many pages it closed. `reason`
+ * is what an agent still holding the page's handle is told.
  */
-export function closeDesignBrowser(taskId: string): number {
+export function closeDesignBrowser(taskId: string, reason: PaneUnregisterReason = 'lane-destroyed'): number {
   const ownerKey = designAgentBrowserOwner(taskId);
   try {
     const url = liveDesignUrl(ownerKey);
     if (isWebUrl(url)) lastUrls.set(taskId, url);
-    const closed = destroyLanesForTask(ownerKey);
+    const closed = destroyLanesForTask(ownerKey, reason);
     clearBrowserPaneReason(ownerKey);
     if (closed > 0) console.log(`[design-browser] closed the Designer's page for task ${taskId.slice(0, 8)}`);
     return closed;

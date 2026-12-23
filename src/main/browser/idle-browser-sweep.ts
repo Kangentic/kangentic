@@ -30,7 +30,8 @@ const SWEEP_INTERVAL_MS = 60 * 1000;
 const idleBrowserReporter = createChokepointReporter('idle_browser_sweep');
 
 /** Close every page that is idle now. Returns how many closed. */
-export function sweepIdleBrowsers(now: number = Date.now()): number {
+export function sweepIdleBrowsers(): number {
+  const now = Date.now();
   let closed = 0;
   for (const entry of browserPaneRegistry.list()) {
     if (entry.visibility === 'showing') continue;

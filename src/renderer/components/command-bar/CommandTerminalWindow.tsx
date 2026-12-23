@@ -26,6 +26,7 @@ import { useLingui } from '@lingui/react/macro';
 import { BranchPicker } from '../dialogs/BranchPicker';
 import { LaunchOverlay } from '../LaunchOverlay';
 import { IconBadge } from '../IconBadge';
+import { browserBadgeKind } from '../browser/browser-badge-kind';
 import { changesBadgeKind, useChangesFacts } from '../dialogs/git/git-badge';
 import { useGitActions, type GitCheckout } from '../dialogs/git/useGitActions';
 import { HeaderActionButton } from '../HeaderActionButton';
@@ -251,7 +252,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
   // reads, held across the gaps between calls. The pill's badge shows it wherever
   // the page is, an offscreen one included, and the slot's accent edge only
   // beside a showing pane.
-  const offscreenDriving = useSessionStore((s) => browserOwnerKey !== null && s.browserOffscreenDrivenTasks.has(browserOwnerKey));
+  const offscreenDriving = useSessionStore((state) => browserOwnerKey !== null && state.browserOffscreenDrivenTasks.has(browserOwnerKey));
   const browserDriving = useAgentDriveVeil(sessionId, offscreenDriving).visible;
   const agentDrivingBrowser = browserDriving && showBrowser;
   // Browser and Changes share the terminal's side, as in a task window: the
@@ -950,18 +951,21 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
                 tip={browserOpen ? t`Hide browser` : t`Show browser`}
                 keys="commandTerminal.toggleBrowser"
                 // Hiding is not closing: the page stays loaded, which the name does not say.
-                // A stopped page says why, ahead of either (task #1226).
+                // A stopped page says why, ahead of either (task #1226). The badge is
+                // `aria-hidden`, so a drive is said here too.
                 detail={browserCrash === 'out-of-memory'
                   ? t`Page ran out of memory`
                   : browserCrash === 'crashed'
                     ? t`Page crashed`
-                    : browserAlive ? t`Page kept` : undefined}
+                    : browserDriving
+                      ? t`Agent is driving`
+                      : browserAlive ? t`Page kept` : undefined}
                 ariaLabel={t`Toggle browser`}
                 testId="command-bar-browser-toggle"
               />
               {browserAlive && (
                 <IconBadge
-                  kind={browserCrash ? 'problems' : browserDriving ? 'running' : 'idle'}
+                  kind={browserBadgeKind(browserCrash, browserDriving)}
                   testId="command-bar-browser-toggle-alive"
                 />
               )}

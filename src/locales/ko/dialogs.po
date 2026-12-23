@@ -655,6 +655,11 @@ msgstr "에이전트"
 msgid "Agent default"
 msgstr "에이전트 기본값"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Agent is driving"
+msgstr "에이전트가 조작 중"
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "Agent Override"

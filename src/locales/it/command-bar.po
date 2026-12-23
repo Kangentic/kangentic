@@ -42,6 +42,11 @@ msgstr "Questa conversazione è aperta in un terminale."
 msgid "Add terminal"
 msgstr "Aggiungi terminale"
 
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Agent is driving"
+msgstr "L'agente ha il controllo"
+
 #: src/renderer/components/command-bar/useCommandTerminalRename.ts
 #, fuzzy
 msgid "Available once the terminal starts"

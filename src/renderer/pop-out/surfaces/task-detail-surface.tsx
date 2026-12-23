@@ -82,7 +82,7 @@ export const taskDetailSurface: SurfaceDescriptor<'task-detail'> = {
         useSessionStore.getState().refreshBrowserUrl(taskId);
       }),
       browser.onPaneCloseRequest?.((closeProjectId, taskIds) => {
-        if (closeProjectId === projectId && taskIds.includes(taskId)) useSessionStore.getState().setBrowserOpen(taskId, false);
+        if (closeProjectId === projectId && taskIds.includes(taskId)) useSessionStore.getState().setBrowserOpen(taskId, false, { projectId });
       }),
     ];
     for (const unsubscribe of unsubscribers) {

@@ -148,8 +148,9 @@ export interface AgentDriveVeilState {
 
 /**
  * `offscreenDriving` is main's report that an agent drives the owner's OFFSCREEN page
- * (`browserOffscreenDrivenTasks`), which no pane here can signal. Only the Browser button's badge
- * passes it: a pane's own veil has nothing to say about a page it does not show.
+ * (`browserOffscreenDrivenTasks`), which no pane here can signal. Only the two windows with a Browser
+ * button pass it, for that button's badge and, while the pane shows, the slot's accent edge. A pane's
+ * own veil has nothing to say about a page it does not show.
  */
 export function useAgentDriveVeil(sessionId: string | null | undefined, offscreenDriving = false): AgentDriveVeilState {
   const paneDriving = useIsAgentDrivingSession(sessionId);
@@ -224,7 +225,9 @@ export function useAgentDriveVeil(sessionId: string | null | undefined, offscree
       closeTimerRef.current = null;
       setVisible(driving);
     }, driving ? 0 : AGENT_DRIVE_VEIL_LINK_MS);
-  }, [driving]);
+    // `sessionId` too: a session change drops the run below, and a drive that
+    // spans it (an offscreen page's, which is keyed by owner) has to open it again.
+  }, [driving, sessionId]);
 
   // A user interrupt closes the run on the spot. Tracked separately from
   // `agentReleased` because it is an EVENT rather than a state: the engine may

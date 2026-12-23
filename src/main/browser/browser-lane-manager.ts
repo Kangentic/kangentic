@@ -612,12 +612,12 @@ export function destroyLanesForSession(sessionId: string): number {
  * work ending). An open still seeding its jar is cancelled, so it builds no
  * window, and is not counted.
  */
-export function destroyLanesForTask(taskId: string): number {
+export function destroyLanesForTask(taskId: string, reason: PaneUnregisterReason = 'lane-destroyed'): number {
   openingLanes.delete(taskId);
   let destroyed = 0;
   for (const lane of [...lanes.values()]) {
     if (lane.taskId !== taskId) continue;
-    if (destroyLane(lane.laneId)) destroyed += 1;
+    if (destroyLane(lane.laneId, reason)) destroyed += 1;
   }
   return destroyed;
 }

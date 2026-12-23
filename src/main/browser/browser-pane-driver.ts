@@ -587,6 +587,12 @@ export async function withGuest<T>(
 
   const { webContents } = live;
 
+  // Mark the surface as in use, whatever the tier. Without it `lastUsedAt`
+  // would stay at the last time the user saw the page, and the idle sweep
+  // (`idle-browser-sweep.ts`) would close a page an agent is working in.
+  // Before the restart below, which takes seconds the sweep could run in.
+  browserPaneRegistry.touch(target.entry.sessionId);
+
   // A page whose renderer process is gone (out of memory, or a crash) answers
   // no CDP command, so a drive used to attach and then wait out its timeout
   // (task #1226, DESKTOP-5Z). Refuse at once, before any attach, with an error
@@ -611,11 +617,6 @@ export async function withGuest<T>(
       return { ok: false, error: { kind: 'page-crashed', detail: pageCrashedDetail(target.entry.sessionId, webContents.id) } };
     }
   }
-
-  // Mark the surface as in use, whatever the tier. Without it `lastUsedAt`
-  // would stay at the last time the user saw the page, and the idle sweep
-  // (`idle-browser-sweep.ts`) would close a page an agent is working in.
-  browserPaneRegistry.touch(target.entry.sessionId);
 
   if (!isDebuggerAttached(webContents)) {
     // The pane exposes no DevTools, so a re-attach can never steal a

@@ -32,6 +32,7 @@ import { IssueChip } from '../../issue-links/IssueChip';
 import { IssueKebabItems } from '../../issue-links/IssueKebabItems';
 import { requestIssueLinksFocus } from '../../issue-links/issue-links-focus';
 import { IconBadge } from '../../IconBadge';
+import { browserBadgeKind } from '../../browser/browser-badge-kind';
 import { changesBadgeKind, useChangesFacts } from '../git/git-badge';
 import { GitMenuItems } from '../git/GitMenuItems';
 import { useGitActions, type GitActions, type GitCheckout } from '../git/useGitActions';
@@ -532,12 +533,15 @@ export function TaskDetailHeader({
                 tip={browserOpen ? t`Hide browser` : t`Show browser`}
                 keys="taskDetail.toggleBrowser"
                 // Hiding is not closing: the page stays loaded, which the name does not say.
-                // A stopped page says why, ahead of either (task #1226, browser decision 48).
+                // A stopped page says why, ahead of either (task #1226, browser decision 48). The badge is
+                // `aria-hidden`, so a drive is said here too.
                 detail={browserCrash === 'out-of-memory'
                   ? t`Page ran out of memory`
                   : browserCrash === 'crashed'
                     ? t`Page crashed`
-                    : browserAlive ? t`Page kept` : undefined}
+                    : browserDriving
+                      ? t`Agent is driving`
+                      : browserAlive ? t`Page kept` : undefined}
                 ariaLabel={t`Toggle browser`}
                 testId="browser-toggle"
               />
@@ -549,7 +553,7 @@ export function TaskDetailHeader({
                   cannot show. */}
               {browserAlive && (
                 <IconBadge
-                  kind={browserCrash ? 'problems' : browserDriving ? 'running' : 'idle'}
+                  kind={browserBadgeKind(browserCrash, browserDriving)}
                   testId="browser-toggle-alive"
                 />
               )}

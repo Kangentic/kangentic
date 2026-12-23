@@ -13,7 +13,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const seams = vi.hoisted(() => ({
   list: vi.fn((): Array<{ taskId: string; alive: boolean; url: string | null }> => []),
-  destroyLanesForTask: vi.fn((_ownerKey: string) => 1),
+  destroyLanesForTask: vi.fn((_ownerKey: string, _reason?: string) => 1),
   report: vi.fn(),
 }));
 
@@ -67,8 +67,16 @@ describe('the Design agent browser', () => {
     const closed = closeDesignBrowser(TASK);
 
     expect(closed).toBe(1);
-    expect(seams.destroyLanesForTask.mock.calls).toEqual([[DESIGNER]]);
+    expect(seams.destroyLanesForTask.mock.calls).toEqual([[DESIGNER, 'lane-destroyed']]);
     expect(rememberedDesignUrl(TASK)).toBe('http://127.0.0.1:7123/settings?tab=browser');
+  });
+
+  it("passes the closer's reason on, so an agent holding the page's handle reads why it went", () => {
+    seams.list.mockReturnValue([pageAt('http://127.0.0.1:7123/board')]);
+
+    closeDesignBrowser(TASK, 'idle-closed');
+
+    expect(seams.destroyLanesForTask.mock.calls).toEqual([[DESIGNER, 'idle-closed']]);
   });
 
   it('clears the reason the Designer gave, and leaves the reason on the task pane', () => {
@@ -120,7 +128,7 @@ describe('the Design agent browser', () => {
     const closed = forgetDesignBrowser(TASK);
 
     expect(closed).toBe(1);
-    expect(seams.destroyLanesForTask).toHaveBeenCalledWith(DESIGNER);
+    expect(seams.destroyLanesForTask).toHaveBeenCalledWith(DESIGNER, 'lane-destroyed');
     expect(rememberedDesignUrl(TASK)).toBeNull();
   });
 
@@ -136,7 +144,7 @@ describe('the Design agent browser', () => {
 
       expect(closeDesignBrowserOnServer(TASK, SERVED)).toBe(1);
 
-      expect(seams.destroyLanesForTask.mock.calls).toEqual([[DESIGNER]]);
+      expect(seams.destroyLanesForTask.mock.calls).toEqual([[DESIGNER, 'lane-destroyed']]);
       expect(rememberedDesignUrl(TASK)).toBeNull();
     });
 

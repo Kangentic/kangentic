@@ -42,6 +42,11 @@ msgstr "Tuto konverzaci má otevřenou terminál."
 msgid "Add terminal"
 msgstr "Přidat terminál"
 
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Agent is driving"
+msgstr "Agent ovládá prohlížeč"
+
 #: src/renderer/components/command-bar/useCommandTerminalRename.ts
 #, fuzzy
 msgid "Available once the terminal starts"

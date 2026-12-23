@@ -633,7 +633,19 @@ export class BrowserPaneRegistry {
     return true;
   }
 
-  /** An agent is driving this surface now, so it is not idle. Unknown handles are ignored. */
+  /**
+   * Forget that the owner's page closed for being idle. A Command Terminal slot
+   * outlives its terminal, and the next one in it never had that page: told of it,
+   * its agent would look for an address the end of the terminal already dropped.
+   */
+  forgetIdleClose(ownerKey: string): void {
+    for (let index = this.retiredSurfaces.length - 1; index >= 0; index -= 1) {
+      const surface = this.retiredSurfaces[index];
+      if (surface.taskId === ownerKey && surface.reason === 'idle-closed') this.retiredSurfaces.splice(index, 1);
+    }
+  }
+
+  /** An agent uses this surface now, so it is not idle. Unknown handles are ignored. */
   touch(handle: string): void {
     const entry = this.panes.get(handle);
     if (entry) entry.lastUsedAt = Date.now();

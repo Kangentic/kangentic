@@ -655,6 +655,11 @@ msgstr "エージェント"
 msgid "Agent default"
 msgstr "エージェントの既定値"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Agent is driving"
+msgstr "エージェントが操作中"
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "Agent Override"

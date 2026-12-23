@@ -15,7 +15,7 @@ const shuttingDown = vi.hoisted(() => ({ value: false }));
 vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => shuttingDown.value }));
 vi.mock('../../src/main/shell-pane/shell-pane-service', () => ({ endCommandTerminalShellPane: vi.fn(async () => undefined) }));
 vi.mock('../../src/main/browser/browser-pane-registry', () => ({
-  browserPaneRegistry: { getByTaskId: vi.fn(() => []), markDeliberateClose: vi.fn() },
+  browserPaneRegistry: { getByTaskId: vi.fn(() => []), markDeliberateClose: vi.fn(), forgetIdleClose: vi.fn() },
 }));
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ destroyLanesForTask: vi.fn(() => 0) }));
 vi.mock('../../src/main/browser/browser-url-store', () => ({ browserUrlStore: { clear: vi.fn() } }));
@@ -146,6 +146,10 @@ describe('installCommandTerminalBrowserCleanup', () => {
     expect(browserUrlStore.clear).toHaveBeenCalledWith('/projects/app', OWNER);
     expect(commandTerminalBrowserStore.clear).toHaveBeenCalledWith('/projects/app', 'slot-2');
     expect(discardAnnotationDraft).toHaveBeenCalledWith('/projects/app', OWNER, { retire: true });
+    // The slot's next terminal never had this page, so it must not be told it closed for being idle.
+    expect(browserPaneRegistry.forgetIdleClose).toHaveBeenCalledWith(OWNER);
+    expect(vi.mocked(browserPaneRegistry.forgetIdleClose).mock.invocationCallOrder[0])
+      .toBeGreaterThan(vi.mocked(destroyLanesForTask).mock.invocationCallOrder[0]);
   });
 
   // Pins that a Command Terminal ending lifts the throttle its agent set on a

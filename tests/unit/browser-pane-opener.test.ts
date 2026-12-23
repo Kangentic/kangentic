@@ -31,6 +31,7 @@ vi.mock('../../src/main/browser/browser-pane-registry', () => ({
     getByWebContentsId: vi.fn(),
     unregisterByWebContentsId: vi.fn(),
     unregister: vi.fn(),
+    touch: vi.fn(),
   },
 }));
 vi.mock('../../src/main/browser/browser-pane-driver', () => ({
@@ -174,6 +175,7 @@ function installHost(overrides: Partial<BrowserPaneOpenerHost> = {}): void {
     closeDetachedWindow: () => false,
     forgetSavedUrl: () => {},
     saveUrl: () => {},
+    savedUrl: () => null,
     ...overrides,
   }));
 }
@@ -622,6 +624,18 @@ describe('openPaneForCallerTask', () => {
         expect(sent).toEqual([]);
       });
 
+      it("never opens a Designer at a saved Browser URL, which is the task pane's (#1518)", async () => {
+        const savedUrl = vi.fn(() => 'http://localhost:4321/orders');
+        installHost({ currentProjectId: 'other-project', currentProjectPath: null, savedUrl });
+        arrangeTaskPaneLive();
+
+        const result = await openPaneForCallerTask(designInput(undefined));
+
+        expect(result).toMatchObject({ ok: false, error: { kind: 'no-url' } });
+        expect(savedUrl).not.toHaveBeenCalled();
+        expect(openLane).not.toHaveBeenCalled();
+      });
+
       it('with no url, opens where its last turn ended and says the page is a fresh load', async () => {
         installHost({ designServedUrl: () => 'http://127.0.0.1:7123/' });
         vi.mocked(rememberedDesignUrl).mockReturnValue('http://127.0.0.1:7123/settings');
@@ -856,12 +870,58 @@ describe('openPaneForCallerTask', () => {
         data: { opened: false, navigated: false, url: 'http://localhost:4200', laneId: 'lane_standin1', offscreen: true },
       });
       expect(sent).toEqual([]);
+      // Asking for the page is a use of it, or the idle sweep closes it under this agent (#1518).
+      expect(browserPaneRegistry.touch).toHaveBeenCalledWith('lane_standin1');
+    });
+
+    describe('with no url and no live page, in a project that is not open (#1518)', () => {
+      const SAVED = 'http://localhost:4321/orders';
+
+      /** The other project is on screen, and the caller has no surface until one opens. */
+      function arrangeBackgrounded(savedUrl: BrowserPaneOpenerHost['savedUrl']): void {
+        installHost({ currentProjectId: 'other-project', currentProjectPath: null, savedUrl });
+        vi.mocked(browserPaneRegistry.getByTaskId).mockReturnValue([]);
+        vi.mocked(browserPaneRegistry.list).mockReturnValue([offscreenSurface({ sessionId: 'lane_abc12345' })] as never);
+      }
+
+      it("opens offscreen at the address saved for the caller's own project and task", async () => {
+        const savedUrl = vi.fn(() => SAVED);
+        arrangeBackgrounded(savedUrl);
+
+        const result = await openPaneForCallerTask(openInput(undefined));
+
+        expect(result).toMatchObject({ ok: true, data: { opened: true, offscreen: true, url: SAVED } });
+        expect(savedUrl).toHaveBeenCalledWith(PROJECT, CALLER_TASK);
+        expect(openLane).toHaveBeenCalledWith(expect.objectContaining({ url: SAVED }));
+      });
+
+      it('lets an explicit url win over the saved one', async () => {
+        arrangeBackgrounded(() => SAVED);
+
+        await openPaneForCallerTask(openInput('http://localhost:5173'));
+
+        expect(openLane).toHaveBeenCalledWith(expect.objectContaining({ url: 'http://localhost:5173' }));
+      });
+
+      it('refuses a saved address the navigation policy refuses, and opens nothing', async () => {
+        arrangeBackgrounded(() => SAVED);
+        vi.mocked(validateNavigationUrl).mockReturnValue({
+          ok: false,
+          error: { kind: 'navigation-host-blocked', detail: 'blocked' },
+        } as never);
+
+        const result = await openPaneForCallerTask(openInput(undefined));
+
+        expect(result).toMatchObject({ ok: false, error: { kind: 'navigation-host-blocked' } });
+        expect(validateNavigationUrl).toHaveBeenCalledWith(SAVED, CONFIG);
+        expect(openLane).not.toHaveBeenCalled();
+      });
     });
 
     it('tells a backgrounded caller to pass a url rather than failing vaguely', async () => {
-      // The saved URL and project default live behind the project path, which is
-      // exactly what is unavailable here - so say that, and say the browser
-      // itself still works, instead of refusing with project-not-open.
+      // With no saved URL, only the project default is left, and that lives
+      // behind the open project's path - so say that, and say the browser itself
+      // still works, instead of refusing with project-not-open.
       installHost({ currentProjectId: 'other-project', currentProjectPath: null });
       vi.mocked(browserPaneRegistry.getByTaskId).mockReturnValue([]);
 
@@ -869,7 +929,7 @@ describe('openPaneForCallerTask', () => {
 
       expect(result).toMatchObject({ ok: false, error: { kind: 'no-url' } });
       if (result.ok) throw new Error('expected a refusal');
-      expect(result.error.detail).toContain('the browser itself will open fine');
+      expect(result.error.detail).toContain('The browser itself will open fine');
     });
 
     it('prefers the VISIBLE pane over the offscreen surface when the project is open', async () => {
@@ -939,6 +999,8 @@ describe('openPaneForCallerTask', () => {
       const result = await openPaneForCallerTask(openInput(undefined));
       expect(result).toMatchObject({ ok: true, data: { opened: false, navigated: false } });
       expect(withGuest).not.toHaveBeenCalled();
+      // This path never reaches withGuest, so it marks the use itself (#1518).
+      expect(browserPaneRegistry.touch).toHaveBeenCalledWith(CALLER_SESSION);
     });
 
     it('pushes nothing on either warm path for own work, so no pane is shown or hidden', async () => {
@@ -1268,7 +1330,8 @@ describe('closeIdleBrowser', () => {
 
     expect(closeIdleBrowser(designerPage as never)).toBe(true);
 
-    expect(closeDesignBrowser).toHaveBeenCalledWith(CALLER_TASK);
+    // The reason is what an agent still holding the page's handle is told.
+    expect(closeDesignBrowser).toHaveBeenCalledWith(CALLER_TASK, 'idle-closed');
     expect(saveUrl).not.toHaveBeenCalled();
     expect(destroyLane).not.toHaveBeenCalled();
     expect(sent).toEqual([]);

@@ -532,6 +532,10 @@ msgstr "Agent"
 msgid "Agent default"
 msgstr "Agent default"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Agent is driving"
+msgstr "Agent is driving"
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 msgid "Agent Override"
 msgstr "Agent Override"

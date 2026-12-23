@@ -180,7 +180,7 @@ export function useBrowserPaneRequestBridge(): void {
       // project would be invisible to any lookup this renderer could do.
       const setBrowserOpen = useSessionStore.getState().setBrowserOpen;
       for (const taskId of taskIds) {
-        if (!isCommandTerminalBrowserOwner(taskId) && !isTaskPoppedOut(projectId, taskId)) setBrowserOpen(taskId, false);
+        if (!isCommandTerminalBrowserOwner(taskId) && !isTaskPoppedOut(projectId, taskId)) setBrowserOpen(taskId, false, { projectId });
       }
     });
   }, []);

@@ -123,7 +123,12 @@ export interface BrowserPaneOpenerHost {
   closeDetachedWindow(projectId: string, taskId: string): boolean;
   /** Drop the owner's saved Browser URL (the sidecar the next open loads). */
   forgetSavedUrl(projectId: string, ownerKey: string): void;
-  /** Save an address as the owner's Browser URL. A pane saves its own; an offscreen page has no renderer to. */
+  /** The owner's saved Browser URL, or null. Takes any project, unlike `currentProjectPath`. */
+  savedUrl(projectId: string, ownerKey: string): string | null;
+  /**
+   * Save an address as the owner's Browser URL. A pane saves its own; an offscreen page has no renderer to.
+   * Saves nothing for a project whose folder is gone.
+   */
   saveUrl(projectId: string, ownerKey: string, url: string): void;
 }
 
@@ -333,10 +338,11 @@ export function offscreenSurfaceUrl(taskId: string, projectId: string): string |
  * drive returns `no-pane-open`, whose hint says to call open_pane, which
  * refused with `project-not-open`. The two composed into a loop.
  *
- * Like the warm path, this reaches no project-scoped state: `callerTaskId` came
- * from the session registry (so a live session is already proof the task is
- * real) and the surface's cookie jar is keyed by that task id, which is what
- * keeps `host.taskExists` - and its stray-database precondition - out of here.
+ * It reads one piece of project-scoped state, the owner's saved URL, and opens
+ * no project database for it: `callerTaskId` came from the session registry (so
+ * a live session is already proof the task is real) and the surface's cookie jar
+ * is keyed by that task id, which is what keeps `host.taskExists` - and its
+ * stray-database precondition - out of here.
  *
  * KNOWN GAP, stated rather than found later: that also means the project's
  * `browser.enabled` override is not consulted, because reading it needs the
@@ -387,6 +393,8 @@ async function openOffscreenSurface(
     const pane = paneStatus(existing.sessionId);
     if (!pane) return failure('pane-destroyed', 'The browser surface closed while opening. Retry.');
     if (pane.url) {
+      // Asking for the page is a use of it. This path never reaches `withGuest`, which marks one.
+      browserPaneRegistry.touch(existing.sessionId);
       return {
         ok: true,
         data: { opened: false, navigated: false, url: pane.url, pane, laneId: existing.sessionId, offscreen: true },
@@ -414,15 +422,21 @@ async function openOffscreenSurface(
     );
   }
 
-  if (!input.url) {
+  // The address the owner's last page left behind, `closeIdleBrowser`'s save
+  // included. Only here, with no live page: a call with no `url` on an open one
+  // reports it and never navigates. A Designer's address is its own owner's, and
+  // `openDesignSurface` has already looked it up.
+  const designAgent = isDesignAgentBrowserOwner(callerTaskId);
+  const url = input.url ?? (designAgent ? null : readHost()?.savedUrl(projectId, callerTaskId) ?? null);
+  if (!url) {
     return failure(
       'no-url',
-      isDesignAgentBrowserOwner(callerTaskId)
+      designAgent
         ? 'Call kangentic_browser_open_pane with the `url` of the page to draw from. Kangentic found none to open by itself: no served build is ready, no page is kept from an earlier turn, and it could read no project default URL.'
-        : 'Pass an explicit `url`. Your project is not the one currently open in Kangentic, so its saved Browser URL and project default cannot be read - but the browser itself will open fine.',
+        : 'Pass an explicit `url`. You have no saved Browser URL, and your project is not the one currently open in Kangentic, so its default URL cannot be read. The browser itself will open fine.',
     );
   }
-  const validated = validateNavigationUrl(input.url, config);
+  const validated = validateNavigationUrl(url, config);
   if (!validated.ok) return { ok: false, error: validated.error };
 
   const lane = await openLane({
@@ -644,6 +658,8 @@ async function openPaneWithReasonStored(
     const pane = paneStatus(live.sessionId);
     if (!pane) return failure('pane-destroyed', 'The Browser pane closed while opening. Retry.');
     if (pane.url) {
+      // Asking for the page is a use of it. This path never reaches `withGuest`, which marks one.
+      browserPaneRegistry.touch(live.sessionId);
       showLivePaneForUser(host, projectId, callerTaskId, input.purpose);
       return { ok: true, data: { opened: false, navigated: false, url: pane.url, pane } };
     }
@@ -859,7 +875,7 @@ export function closeIdleBrowser(entry: BrowserPaneEntry): boolean {
   // A Designer's address lives with its page's owner, never in the project's
   // saved URLs: the next pane of the task would open on the Designer's page.
   const designedTaskId = parseDesignAgentBrowserOwner(entry.taskId);
-  if (designedTaskId !== null) return closeDesignBrowser(designedTaskId) > 0;
+  if (designedTaskId !== null) return closeDesignBrowser(designedTaskId, 'idle-closed') > 0;
 
   const host = readHost();
   if (!host || !entry.projectId) return false;

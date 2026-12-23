@@ -655,6 +655,11 @@ msgstr "Ajan"
 msgid "Agent default"
 msgstr "Ajan varsayılanı"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Agent is driving"
+msgstr "Ajan kontrol ediyor"
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "Agent Override"

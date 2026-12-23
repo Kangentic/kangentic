@@ -127,7 +127,7 @@ describe('pop-out surface registry', () => {
    *
    * The monitor surface is the case that bit: `PopOutMonitorRoot` mounts
    * `MonitorDetailLayer`, so a task detail - and its Browser pill - renders in
-   * that window. The pill's alive dot reads the set of tasks holding their one
+   * that window. The pill's badge reads the set of tasks holding their one
    * browser surface OFFSCREEN, which only main can see. Without the channel the
    * pill reads dark for a browser that exists, which is the invisibility the
    * whole offscreen-surface push was built to remove.
