@@ -1219,6 +1219,10 @@ msgstr "無法啟用工作樹"
 msgid "Couldn't fetch {baseBranch}"
 msgstr "無法擷取 {baseBranch}"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+msgid "Couldn't move task"
+msgstr "無法移動任務"
+
 #: src/renderer/components/dialogs/attachment-utils.ts
 msgid "Couldn't open \"{filename}\""
 msgstr "無法開啟「{filename}」"

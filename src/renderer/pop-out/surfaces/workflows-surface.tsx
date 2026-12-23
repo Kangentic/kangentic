@@ -55,6 +55,7 @@ export const workflowsSurface: SurfaceDescriptor<'workflows'> = {
     void useProjectStore.getState().loadProjects();
     void useWorkflowStore.getState().loadAllWorkflows();
     void useWorkflowStore.getState().loadDetail();
+    void useWorkflowStore.getState().loadWatchedDetails();
     void useSessionStore.getState().syncSessions();
     void useSessionStore.getState().syncQueueSnapshot();
     void useSessionStore.getState().loadBrowserOffscreenTasks();

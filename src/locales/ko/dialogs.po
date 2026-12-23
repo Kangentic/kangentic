@@ -1422,6 +1422,11 @@ msgstr "작업 트리를 활성화할 수 없음"
 msgid "Couldn't fetch {baseBranch}"
 msgstr "{baseBranch}을(를) 가져올 수 없음"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't move task"
+msgstr "작업을 이동할 수 없음"
+
 #: src/renderer/components/dialogs/attachment-utils.ts
 #, fuzzy
 msgid "Couldn't open \"{filename}\""

@@ -5,6 +5,7 @@ import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
 import { useMonitorStore } from '../../stores/monitor-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
+import { useWorkflowStore } from '../../stores/workflow-store';
 import { applyAgentPaneOpen } from '../../utils/agent-pane-open';
 import { closeThisWindow } from '../../utils/window-closing';
 import { monitorWindowManager } from '../../window-manager';
@@ -37,10 +38,12 @@ export const taskDetailSurface: SurfaceDescriptor<'task-detail'> = {
     // What this window reads at boot is what it reads again after a Fast Refresh.
     taskDetailSurface.hmrResync();
 
-    const { agents, browser, localArtifacts, monitor, sessions, tasks } = window.electronAPI;
+    const { agents, browser, localArtifacts, monitor, sessions, tasks, workflows } = window.electronAPI;
     const unsubscribers = [
       agents.onListChanged(() => void useConfigStore.getState().loadAgentList()),
       monitor.onChanged((snapshot) => useMonitorStore.getState().applySnapshot(snapshot)),
+      // The workflow pane follows the task, whoever moves it.
+      workflows.onChanged((changed) => useWorkflowStore.getState().handleChanged(changed)),
       localArtifacts.onChanged((changed) => {
         if (changed.taskId === taskId) handleArtifactsChanged(changed);
       }),
@@ -101,6 +104,9 @@ export const taskDetailSurface: SurfaceDescriptor<'task-detail'> = {
     void useSessionStore.getState().loadBrowserCrashedTasks();
     // A save pushed while an update applied would otherwise stay missing until the next one.
     void useLocalArtifactsStore.getState().loadKnownTasks();
+    // The workflow pane reads its workflow's state from the list, and the task's steps from its own read.
+    void useWorkflowStore.getState().loadAllWorkflows();
+    void useWorkflowStore.getState().loadWatchedDetails();
   },
 
   inAppSurface: 'task-detail-window',

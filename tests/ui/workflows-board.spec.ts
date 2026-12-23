@@ -214,6 +214,20 @@ async function launch(options: Options = {}): Promise<{ browser: Browser; page: 
   return { browser, page };
 }
 
+/** Boot the page as a board task's own window, which mounts no App.tsx and follows main's pushes itself. */
+async function launchTaskWindow(displayId: number): Promise<{ browser: Browser; page: Page }> {
+  await waitForViteReady(VITE_URL);
+  const browser = await chromium.launch({ headless: true });
+  const page = await (await browser.newContext({ viewport: { width: 1200, height: 820 } })).newPage();
+  await page.addInitScript({ path: MOCK_SCRIPT });
+  await page.addInitScript(seedScript({}));
+  const params = { taskId: `t${displayId}`, projectId: PROJECT_ID, taskDisplayId: displayId, taskTitle: 'Budget task' };
+  await page.addInitScript(`window.electronAPI.popOut.descriptor = ${JSON.stringify({ kind: 'task-detail', params })};`);
+  await gotoVite(page, VITE_URL);
+  await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 15000 });
+  return { browser, page };
+}
+
 const boardCard = (page: Page, id: string) => page.locator(`[data-board-lanes] [data-task-id="${id}"]`);
 const byTestId = (page: Page, testId: string) => page.locator(`[data-testid="${testId}"]`);
 
@@ -1580,6 +1594,48 @@ test.describe('Workflow tasks on the board', () => {
       await recoverWorkflowReads(page, 'wf-usage');
       await expect(panel.locator('[data-testid="workflow-link-row"][data-task-key="t413"]')).toBeVisible();
       await expect(panel.locator('[data-testid="workflow-panel-unreadable"]')).toHaveCount(0);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a task in its own window keeps its open Workflow panel on the step an agent moves it to', async () => {
+    const { browser, page } = await launchTaskWindow(414);
+    try {
+      await byTestId(page, 'workflow-toggle').click();
+      const currentStep = byTestId(page, 'task-workflow-panel').locator('[data-testid="workflow-route-row"][data-step-state="current"]');
+      await expect(currentStep).toHaveCount(1);
+      await expect(currentStep).toContainText('Executing');
+
+      // The move main made for the agent, then the push it sends for it. Nothing in this window acted.
+      await page.evaluate(async (projectId) => {
+        const handle = window as unknown as WorkflowReadWindow & {
+          electronAPI: { tasks: { move: (input: { taskId: string; targetSwimlaneId: string; targetPosition: number }, projectId: string) => Promise<unknown> } };
+        };
+        await handle.electronAPI.tasks.move({ taskId: 't414', targetSwimlaneId: 'lane-3', targetPosition: 0 }, projectId);
+        handle.__mockFireWorkflowChanged({ projectId, workflowId: 'wf-usage' });
+      }, PROJECT_ID);
+
+      await expect(currentStep).toContainText('Code Review');
+      await expect(currentStep).toHaveCount(1);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a move the workflow refuses from a task window says why, and the task stays where it is', async () => {
+    const { browser, page } = await launchTaskWindow(414);
+    try {
+      await page.evaluate(() => {
+        const handle = window as unknown as { electronAPI: { tasks: { move: () => Promise<never> } } };
+        handle.electronAPI.tasks.move = () => Promise.reject(new Error("Error invoking remote method 'task:move': RefusalError: Pause the workflow to move tasks."));
+      });
+      await page.keyboard.press('Alt+Shift+ArrowRight');
+      const toasts = byTestId(page, 'toast');
+      await expect(toasts).toContainText("Couldn't move task");
+      await expect(toasts).toContainText('Pause the workflow to move tasks.');
+      await expect(toasts).toHaveCount(1);
+      await expect(byTestId(page, 'task-detail-dialog')).toBeVisible();
     } finally {
       await browser.close();
     }

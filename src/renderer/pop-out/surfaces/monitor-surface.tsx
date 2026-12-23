@@ -4,6 +4,7 @@ import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
 import { handleArtifactsChanged } from '../../components/artifacts/artifacts-first-save';
 import { useMonitorStore } from '../../stores/monitor-store';
 import { useSessionStore } from '../../stores/session-store';
+import { useWorkflowStore } from '../../stores/workflow-store';
 import { PopOutMonitorRoot } from '../roots/PopOutMonitorRoot';
 import type { SurfaceDescriptor } from '../surface-registry';
 
@@ -134,6 +135,14 @@ export const monitorSurface: SurfaceDescriptor<'monitor'> = {
     });
     signal.addEventListener('abort', unsubscribeBuildEnded);
 
+    // A hosted task detail's workflow pane reads its workflow's state from the
+    // list and follows its task on this push, whoever moves it.
+    void useWorkflowStore.getState().loadAllWorkflows();
+    const unsubscribeWorkflows = window.electronAPI.workflows.onChanged((changed) => {
+      useWorkflowStore.getState().handleChanged(changed);
+    });
+    signal.addEventListener('abort', unsubscribeWorkflows);
+
     const unsubscribeConfig = useConfigStore.subscribe((state, previous) => {
       if (deepEqual(state.config.monitor, previous.config.monitor)) return;
       useMonitorStore.getState().hydrateView(state.config.monitor);
@@ -156,6 +165,8 @@ export const monitorSurface: SurfaceDescriptor<'monitor'> = {
     void useSessionStore.getState().loadBrowserCrashedTasks();
     void useConfigStore.getState().loadAgentList();
     void useLocalArtifactsStore.getState().loadKnownTasks();
+    void useWorkflowStore.getState().loadAllWorkflows();
+    void useWorkflowStore.getState().loadWatchedDetails();
   },
 
   inAppSurface: 'monitor-overlay',

@@ -160,6 +160,8 @@ interface WorkflowStore {
   watchedDetails: Record<string, { homeProjectId: string; watchers: number; detail: WorkflowDetail | null; readFailure: WatchedReadFailure | null }>;
   /** Start watching a workflow; the returned function stops. */
   watchDetail: (homeProjectId: string, workflowId: string) => () => void;
+  /** Reload every watched workflow: the re-sync after a Fast Refresh, which can miss a push. */
+  loadWatchedDetails: () => Promise<void>;
 
   /**
    * The workflow agent, in the view's left pane. Its session lives in the
@@ -743,6 +745,10 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
         if (current.watchers <= 1) workflowModuleState.watchedGenerations.delete(workflowId);
         set({ watchedDetails: current.watchers <= 1 ? rest : { ...rest, [workflowId]: { ...current, watchers: current.watchers - 1 } } });
       };
+    },
+
+    loadWatchedDetails: async () => {
+      await Promise.all(Object.keys(get().watchedDetails).map(refreshWatched));
     },
 
     selectWorkflow: (homeProjectId, workflowId, taskKey = null) => {

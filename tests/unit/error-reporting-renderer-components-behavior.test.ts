@@ -384,10 +384,11 @@ describe('saving the Browser pane annotations', () => {
   });
 });
 
-describe('a task action that fails after its window closed', () => {
+describe('a task action no store toasts for', () => {
   it.each([
     ['archive', "Couldn't archive task"],
     ['send_to_backlog', "Couldn't send to backlog"],
+    ['move', "Couldn't move task"],
   ] as const)('reports %s as task_detail and keeps the task title in the toast alone', (operation, toastTitle) => {
     const failure = new Error(`could not move "${USER_TITLE}"`);
 

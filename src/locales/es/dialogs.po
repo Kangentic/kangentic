@@ -1422,6 +1422,11 @@ msgstr "No se pudo habilitar el árbol de trabajo"
 msgid "Couldn't fetch {baseBranch}"
 msgstr "No se pudo obtener {baseBranch}"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't move task"
+msgstr "No se pudo mover la tarea"
+
 #: src/renderer/components/dialogs/attachment-utils.ts
 #, fuzzy
 msgid "Couldn't open \"{filename}\""

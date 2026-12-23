@@ -19,7 +19,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
-import type { ArtifactPublishEndedEvent, BrowserOffscreenSurface } from '../../src/shared/types';
+import type { ArtifactPublishEndedEvent, BrowserOffscreenSurface, WorkflowChangedEvent } from '../../src/shared/types';
 
 const monitorSubscribeMock = vi.fn();
 const monitorUnsubscribeMock = vi.fn();
@@ -70,10 +70,16 @@ const localArtifactsListMock = vi.fn();
 const localArtifactsOnPublishEndedMock = vi.fn();
 const localArtifactsOnBuildEndedMock = vi.fn(() => () => {});
 const localArtifactsPublishingMock = vi.fn();
+// A hosted task detail's workflow pane follows its task on the workflow push, which
+// this window hears itself (#1351).
+const workflowsOnChangedMock = vi.fn((_callback: (event: WorkflowChangedEvent) => void) => () => {});
+const workflowsListAllMock = vi.fn(async () => []);
+const workflowsGetMock = vi.fn(async () => ({ workflow: { id: 'workflow-1' }, tasks: [] }));
 
 (globalThis as Record<string, unknown>).window = {
   electronAPI: {
     localArtifacts: { onChanged: localArtifactsOnChangedMock, list: localArtifactsListMock, onPublishEnded: localArtifactsOnPublishEndedMock, onBuildEnded: localArtifactsOnBuildEndedMock, publishing: localArtifactsPublishingMock },
+    workflows: { onChanged: workflowsOnChangedMock, listAll: workflowsListAllMock, get: workflowsGetMock },
     agents: { list: agentsListMock, onListChanged: agentsOnListChangedMock },
     config: { get: configGetMock, getGlobal: configGetGlobalMock, set: configSetMock },
     monitor: {
@@ -112,6 +118,7 @@ vi.mock('../../src/renderer/pop-out/roots/PopOutMonitorRoot', () => ({
 import { useConfigStore } from '../../src/renderer/stores/config-store';
 import { useMonitorStore } from '../../src/renderer/stores/monitor-store';
 import { useLocalArtifactsStore } from '../../src/renderer/stores/local-artifacts-store';
+import { useWorkflowStore } from '../../src/renderer/stores/workflow-store';
 import { monitorSurface } from '../../src/renderer/pop-out/surfaces/monitor-surface';
 import { POP_OUT_SURFACES } from '../../src/shared/pop-out/pop-out';
 import { IPC } from '../../src/shared/ipc-channels';
@@ -483,6 +490,58 @@ describe('monitorSurface bootstrap: queue snapshot wiring', () => {
  * Red-green: drop the channel, the subscription or the hmrResync read, and the
  * matching test reads red.
  */
+describe('monitorSurface bootstrap: workflow wiring', () => {
+  let controller: AbortController;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    monitorSubscribeMock.mockResolvedValue({ rows: [], generatedAt: 'boot' });
+    monitorGetSnapshotMock.mockResolvedValue({ rows: [], generatedAt: 'boot' });
+    agentsListMock.mockResolvedValue([]);
+    localArtifactsPublishingMock.mockResolvedValue([]);
+    for (const subscribe of [
+      monitorOnChangedMock, sessionsOnActivityMock, sessionsOnFirstOutputMock, sessionsOnQueueChangedMock,
+      onOffscreenSurfacesMock, localArtifactsOnChangedMock, localArtifactsOnPublishEndedMock, agentsOnListChangedMock,
+    ]) subscribe.mockReturnValue(() => {});
+    resetStores();
+    useWorkflowStore.setState({ watchedDetails: {} });
+    controller = new AbortController();
+  });
+
+  afterEach(() => {
+    controller.abort();
+  });
+
+  it('reads the workflows on mount, and reads a watched one again on the push until abort', () => {
+    const unsubscribe = vi.fn();
+    workflowsOnChangedMock.mockReturnValueOnce(unsubscribe);
+    monitorSurface.bootstrap({}, { signal: controller.signal });
+    expect(workflowsListAllMock).toHaveBeenCalledTimes(1);
+    useWorkflowStore.getState().watchDetail('project-a', 'workflow-1');
+    expect(workflowsGetMock).toHaveBeenCalledTimes(1);
+
+    const [push] = workflowsOnChangedMock.mock.calls[0];
+    push({ projectId: 'project-a', workflowId: 'workflow-1' });
+    expect(workflowsGetMock).toHaveBeenCalledTimes(2);
+    expect(workflowsGetMock).toHaveBeenLastCalledWith('project-a', 'workflow-1');
+
+    expect(unsubscribe).not.toHaveBeenCalled();
+    controller.abort();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  // A push sent while a Fast Refresh applies reaches no listener.
+  it('hmrResync reads every watched workflow again', () => {
+    useWorkflowStore.getState().watchDetail('project-a', 'workflow-1');
+    useWorkflowStore.getState().watchDetail('project-b', 'workflow-2');
+    workflowsGetMock.mockClear();
+
+    monitorSurface.hmrResync?.();
+
+    expect(workflowsGetMock.mock.calls).toEqual([['project-a', 'workflow-1'], ['project-b', 'workflow-2']]);
+  });
+});
+
 describe('monitorSurface bootstrap: local artifacts wiring', () => {
   let controller: AbortController;
 
