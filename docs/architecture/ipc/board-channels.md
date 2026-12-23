@@ -280,6 +280,9 @@ The Workflows page and the board's workflow cards. Every call but `workflow:list
 | `workflow:changed` | on | A workflow or its tasks changed, whoever changed it, or a member task's session changed status or pauser, or went away (`workflow-session-refresh.ts`); an open view reloads it |
 
 ## Swimlanes (6 channels)
+
+The four column writes act on the open project. An optional `projectId` names the board the edit was made on, and the write is refused once another project is open.
+
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `swimlane:list` | invoke | Fetch all swimlanes. An optional `projectId` reads another registered project's board (a workflow's planned task on it) |
@@ -295,8 +298,8 @@ Replaced the `action:*` and `transition:*` channels, which had no renderer calle
 
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
-| `automation:list` | invoke | Fetch every column's automations |
-| `automation:replaceForColumn` | invoke | Replace one column's whole list (the Column Manager's Save) |
+| `automation:list` | invoke | Fetch every column's automations. An optional `projectId` reads another registered project's board, and an unregistered one reads as empty |
+| `automation:replaceForColumn` | invoke | Replace one column's whole list (the Column Manager's Save). An optional `projectId` names the board, whose `kangentic.json` is written back |
 | `automation:runsForTask` | invoke | Run history for a task, newest first |
 | `automation:runAgain` | invoke | Re-run ONE automation against the task's current state, writing a fresh run row |
 | `automation:runFailed` | on | Push event when a run failed or was interrupted, rationed per automation |
@@ -312,7 +315,7 @@ Replaced the `action:*` and `transition:*` channels, which had no renderer calle
 | `boardConfig:warnings` | on | Event: the project-open reconcile's warnings for the board's warning banner, sent on every open (an empty list clears it) |
 | `boardConfig:getLastWarnings` | invoke | The warnings of a project's last apply. The renderer fetches them each time a project becomes current, for the push it drops when it lands first (a launch restore, an open by folder path) |
 | `boardConfig:getBoardProfiles` | invoke | Get the board's Board Profiles (see [Board config files](../../settings/board-config.md#board-profiles)). An optional `projectId` reads another registered project's board |
-| `boardConfig:setBoardProfiles` | invoke | Replace a board's whole list of Board Profiles (team-scoped). An optional `projectId` names the board the list was edited for, and an unknown one is refused; omitted, the open project's |
+| `boardConfig:setBoardProfiles` | invoke | Replace a board's whole list of Board Profiles (team-scoped). An optional `projectId` names the board the list was edited for, and an unknown one is refused; omitted, the open project's. A board that is not open gets the file write and a plan approval refresh, with no change to its live sessions. A failed write rejects |
 | `boardConfig:boardProfilesChanged` | on | Event: an agent (MCP) rewrote this project's Board Profiles |
 | `boardConfig:getShortcuts` | invoke | Get task detail dialog shortcuts |
 | `boardConfig:setShortcuts` | invoke | Update task detail dialog shortcuts |

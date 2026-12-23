@@ -227,7 +227,7 @@ path when you want a column retired without first emptying it.
 `kangentic_delete_column` also prunes that column out of every profile: the uuid-keyed entry in
 `profiles[].columns`, and any `planExitTarget` naming it. (If `kangentic.json` cannot be read, the
 delete still succeeds and the prune is skipped and logged, so the entries stay until the file is
-fixed.) Removing the column by hand-editing the
+fixed. A prune whose write fails on disk is reported, and the delete succeeds too.) Removing the column by hand-editing the
 file (or letting an emptied ghost be reaped) does not - those entries are left pointing at a
 column that no longer exists. They are inert rather than harmful - strategy resolution looks an
 entry up by the *live* column's uuid, so a key no column has is simply never read - but they
@@ -625,8 +625,8 @@ overwritten. The board loads from the local database with a warning, and nothing
 file until it is fixed. The open-time export and the write-back after a board edit are skipped and
 logged. A profile, shortcut, or base branch save is refused with an error the user sees (a toast,
 or an MCP command's error), so a save refused for an unreadable file is never reported as saved. A
-write that fails on disk is a different case: a profile, shortcut or base branch save only logs it
-(`console.warn`), and only the Stop script save rethrows it. Board edits made meanwhile
+write that fails on disk is a different case: a profile or Stop script save rethrows it to the
+caller, and a shortcut or base branch save only logs it (`console.warn`). Board edits made meanwhile
 stay in the local database, and the fixed file applies over them when it changes on disk. An
 unreadable `kangentic.local.json` is reported the same way and the team file applies without it.
 
