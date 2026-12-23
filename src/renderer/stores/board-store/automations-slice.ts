@@ -6,7 +6,8 @@ import type {
   ColumnAutomation,
 } from '../../../shared/types';
 import { runnableAutomationCounts, toDraft } from '../../components/dialogs/board-manager/automation-drafts';
-import { useProjectStore } from '../project-store';
+import { invalidateProject } from '../project-cache';
+import { currentProjectId } from './current-project-id';
 import { keepIfSameJson } from './structural-sharing';
 import type { BoardStore } from './types';
 
@@ -22,7 +23,12 @@ export interface AutomationsSlice {
   automations: ColumnAutomation[];
   automationsLoaded: boolean;
   loadAutomations: () => Promise<void>;
-  replaceAutomationsForColumn: (columnId: string, automations: AutomationWriteInput[]) => Promise<void>;
+  /**
+   * `projectId` is the board the rows were edited for, captured when the edit
+   * began (project-scoped-ipc.md). A switch while Save runs would otherwise
+   * write them into the wrong project's database. Omitted, the open project.
+   */
+  replaceAutomationsForColumn: (columnId: string, automations: AutomationWriteInput[], projectId?: string | null) => Promise<void>;
   /**
    * Re-run ONE automation against the task's CURRENT state. The result is the
    * whole answer: nothing in the renderer holds run history any more (the
@@ -41,12 +47,12 @@ export const createAutomationsSlice: StateCreator<BoardStore, [], [], Automation
   automationsLoaded: false,
 
   loadAutomations: async () => {
-    // Asked for by id and checked again, as the board profiles loader does: an
+    // Asked for by id and checked again, as the board profiles loader does. An
     // answer that lands after a switch is another board's.
-    const projectId = useProjectStore.getState().currentProject?.id ?? null;
+    const projectId = currentProjectId();
     try {
       const automations = await window.electronAPI.automations.list(projectId);
-      if ((useProjectStore.getState().currentProject?.id ?? null) !== projectId) return;
+      if (currentProjectId() !== projectId) return;
       // Reloaded with every board load: an unchanged list keeps its identity so the
       // column headers' automation glyphs do not re-render each time.
       set((state) => ({ automations: keepIfSameJson(state.automations, automations), automationsLoaded: true }));
@@ -58,16 +64,14 @@ export const createAutomationsSlice: StateCreator<BoardStore, [], [], Automation
     }
   },
 
-  replaceAutomationsForColumn: async (columnId, automations) => {
-    // The project id is stamped at interaction time, per project-scoped-ipc.md:
-    // Save can take a moment, and a project switch in that window would
-    // otherwise write this column's rows into the wrong project's database.
-    const projectId = useProjectStore.getState().currentProject?.id ?? null;
+  replaceAutomationsForColumn: async (columnId, automations, projectId = currentProjectId()) => {
     // Awaited, then re-read from main rather than merged locally: the write
     // assigns each row its position per trigger and mints ids for the new ones,
     // so main's answer is the only correct picture of what was saved.
     await window.electronAPI.automations.replaceForColumn(columnId, automations, projectId);
-    await get().loadAutomations();
+    // The user has left that board, so its cached copy holds the old rows.
+    if (projectId && projectId !== currentProjectId()) invalidateProject(projectId);
+    else await get().loadAutomations();
   },
 
   runAutomationAgain: async (automationId, taskId, projectId) => {

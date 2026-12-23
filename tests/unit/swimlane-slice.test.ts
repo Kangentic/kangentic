@@ -135,7 +135,7 @@ describe('deleteSwimlane', () => {
 
     await getState().deleteSwimlane('lane-doomed');
 
-    expect(swimlanesApi.delete).toHaveBeenCalledWith('lane-doomed');
+    expect(swimlanesApi.delete).toHaveBeenCalledWith('lane-doomed', 'project-open');
     expect(getState().swimlanes).toEqual([survivor]);
   });
 
@@ -254,7 +254,24 @@ describe('saveBoardProfiles', () => {
 
     expect(boardConfigApi.getBoardProfiles).not.toHaveBeenCalled();
     expect(getState().boardProfiles).toBe(openBoardProfiles);
+    expect(storeMocks.invalidateProject).toHaveBeenCalledWith('project-other');
     expect(addToast).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['lands', true],
+    ['fails', false],
+  ])('drops the cached copy of the project it saved when the user switches before the write %s', async (_label, succeeds) => {
+    boardConfigApi.setBoardProfiles.mockImplementationOnce(async () => {
+      storeMocks.openProjectId = 'project-other';
+      if (!succeeds) throw new Error('disk full');
+    });
+    const { getState } = buildHarness({ boardProfiles: [] });
+
+    expect(await getState().saveBoardProfiles(openBoardProfiles)).toBe(succeeds);
+
+    expect(storeMocks.invalidateProject).toHaveBeenCalledWith('project-open');
+    expect(boardConfigApi.getBoardProfiles).not.toHaveBeenCalled();
   });
 
   it('resolves true and keeps the optimistic boardProfiles on a successful write', async () => {
@@ -297,5 +314,76 @@ describe('saveBoardProfiles', () => {
     const toastArgument = addToast.mock.calls[0][0] as { message: string; variant: string };
     expect(toastArgument.variant).toBe('error');
     expect(toastArgument.message).toBe('Disk full.');
+  });
+});
+
+describe('column writes and a project switch', () => {
+  const firstLane = makeSwimlane({ id: 'lane-1', name: 'Doing' });
+  const secondLane = makeSwimlane({ id: 'lane-2', name: 'Review', position: 1 });
+
+  function switchProject(): void {
+    storeMocks.openProjectId = 'project-other';
+  }
+
+  it.each([
+    ['create', async (slice: SwimlaneSlice) => {
+      swimlanesApi.create.mockImplementationOnce(async () => {
+        switchProject();
+        return makeSwimlane({ id: 'lane-new', name: 'New' });
+      });
+      await slice.createSwimlane({ name: 'New' });
+    }],
+    ['update', async (slice: SwimlaneSlice) => {
+      swimlanesApi.update.mockImplementationOnce(async () => {
+        switchProject();
+        return makeSwimlane({ id: 'lane-1', name: 'Renamed' });
+      });
+      await slice.updateSwimlane({ id: 'lane-1', name: 'Renamed' });
+    }],
+    ['delete', async (slice: SwimlaneSlice) => {
+      swimlanesApi.delete.mockImplementationOnce(async () => switchProject());
+      await slice.deleteSwimlane('lane-1');
+    }],
+  ])('a %s that lands after a switch leaves the store alone and drops the written project cache', async (_label, write) => {
+    const lanes = [firstLane, secondLane];
+    const { getState } = buildHarness({ swimlanes: lanes });
+
+    await write(getState());
+
+    expect(getState().swimlanes).toBe(lanes);
+    expect(storeMocks.invalidateProject).toHaveBeenCalledWith('project-open');
+    // A delete that stays on its board re-reads the profiles. This one must not.
+    expect(boardConfigApi.getBoardProfiles).not.toHaveBeenCalled();
+  });
+
+  it('a reorder that lands after a switch drops the written project cache and leaves the new columns', async () => {
+    const newBoardLanes = [makeSwimlane({ id: 'lane-other', name: 'Other board' })];
+    const { getState } = buildHarness({ swimlanes: [firstLane, secondLane] });
+    swimlanesApi.reorder.mockImplementationOnce(async () => {
+      switchProject();
+      getState().swimlanes = newBoardLanes;
+    });
+
+    await getState().reorderSwimlanes(['lane-2', 'lane-1']);
+
+    expect(swimlanesApi.reorder).toHaveBeenCalledWith(['lane-2', 'lane-1'], 'project-open');
+    expect(getState().swimlanes).toBe(newBoardLanes);
+    expect(storeMocks.invalidateProject).toHaveBeenCalledWith('project-open');
+  });
+
+  it('a reorder for a project that is not open moves nothing in the store and toasts the refusal', async () => {
+    swimlanesApi.reorder.mockRejectedValueOnce(new Error('Another project was opened'));
+    const lanes = [firstLane];
+    const loadBoard = vi.fn(async () => undefined);
+    const { getState } = buildHarness({ swimlanes: lanes, loadBoard } as Partial<SwimlaneSlice>);
+
+    // Ids the open board does not hold, which the optimistic move cannot place.
+    await getState().reorderSwimlanes(['lane-far-b', 'lane-far-a'], 'project-other');
+
+    expect(swimlanesApi.reorder).toHaveBeenCalledWith(['lane-far-b', 'lane-far-a'], 'project-other');
+    expect(getState().swimlanes).toBe(lanes);
+    expect(storeMocks.invalidateProject).toHaveBeenCalledWith('project-other');
+    expect(loadBoard).not.toHaveBeenCalled();
+    expect(addToast).toHaveBeenCalledOnce();
   });
 });

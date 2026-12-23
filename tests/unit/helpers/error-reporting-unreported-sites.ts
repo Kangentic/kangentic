@@ -277,7 +277,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/browser/jar-seeder.ts': 3,
   'src/main/browser/viewport-override.ts': 8,
   'src/main/browser/webview-download-policy.ts': 1,
-  'src/main/config/board-config-manager.ts': 8,
+  'src/main/config/board-config-manager.ts': 7,
   'src/main/config/board-config/atomic-write.ts': 3,
   'src/main/config/config-manager.ts': 3,
   'src/main/config/data-dir-failure.ts': 2,

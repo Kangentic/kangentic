@@ -11435,10 +11435,14 @@ export interface ElectronAPI {
      * workflow's planned task on it); omitted, the open project's.
      */
     list: (projectId?: string | null) => Promise<Swimlane[]>;
-    create: (input: SwimlaneCreateInput) => Promise<Swimlane>;
-    update: (input: SwimlaneUpdateInput) => Promise<Swimlane>;
-    delete: (id: string) => Promise<void>;
-    reorder: (ids: string[]) => Promise<void>;
+    /**
+     * The four column writes act on the open project. `projectId` names the board
+     * the edit was for, and main refuses the write once another board is open.
+     */
+    create: (input: SwimlaneCreateInput, projectId?: string | null) => Promise<Swimlane>;
+    update: (input: SwimlaneUpdateInput, projectId?: string | null) => Promise<Swimlane>;
+    delete: (id: string, projectId?: string | null) => Promise<void>;
+    reorder: (ids: string[], projectId?: string | null) => Promise<void>;
     onUpdatedByAgent: (callback: (swimlaneId: string, swimlaneName: string, projectId?: string) => void) => () => void;
   };
 

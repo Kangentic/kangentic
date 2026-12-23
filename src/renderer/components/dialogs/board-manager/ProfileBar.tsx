@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import type { BoardProfile } from '../../../../shared/types';
 import { Tooltip } from '../../Tooltip';
 import { Select } from '../../settings/shared';
+import { tipLabel } from '../../../utils/tooltip';
 
 /**
  * Board Profile switcher, hosted in the Column Manager's left rail.
@@ -56,9 +57,12 @@ export function ProfileBar({
   // ColumnRail. Keep the three in step: they are peer affordances and any drift
   // between them reads as a misalignment down the rail.
   const ACTION_ROW_HEIGHT = 'h-8';
-  const disabledLook = 'disabled:opacity-40 disabled:pointer-events-none';
+  // Never `pointer-events-none`: the tip that says why a control is off has to
+  // open over it. So the hover looks are `enabled:` only.
+  const disabledLook = 'disabled:opacity-40 disabled:cursor-default';
+  const disabledReason = t`Profiles haven't loaded yet`;
   const action = `flex-1 flex items-center justify-center rounded text-fg-muted ${disabledLook}
-    hover:text-fg hover:bg-surface-hover/60 transition-colors
+    enabled:hover:text-fg enabled:hover:bg-surface-hover/60 transition-colors
     focus-visible:outline focus-visible:outline-2 focus-visible:outline-fg-faint focus-visible:-outline-offset-2`;
 
   return (
@@ -71,23 +75,25 @@ export function ProfileBar({
       <div className="px-1">
         {/* Flat like the rows below rather than a heavy form input: the rail is
             a list, and a bordered control read as a foreign element in it. */}
-        <Select
-          value={activeProfileId ?? ''}
-          onChange={(event) => onSelect(event.target.value || null)}
-          disabled={disabled}
-          wrapperClassName="relative"
-          chevronSize={14}
-          chevronClassName="right-2"
-          className="appearance-none w-full bg-transparent hover:bg-surface-hover/60 border border-edge/40
-            rounded pl-2 pr-8 py-1.5 text-sm text-fg focus:outline-none focus:border-accent transition-colors
-            disabled:opacity-40 disabled:pointer-events-none"
-          data-testid="board-manager-profile-select"
-        >
-          <option value="">{t({ message: 'Default', context: 'board profile' })}</option>
-          {profiles.map((profile) => (
-            <option key={profile.id} value={profile.id}>{profile.name}</option>
-          ))}
-        </Select>
+        <Tooltip label={tipLabel({ disabled, disabledReason })}>
+          <Select
+            value={activeProfileId ?? ''}
+            onChange={(event) => onSelect(event.target.value || null)}
+            disabled={disabled}
+            wrapperClassName="relative"
+            chevronSize={14}
+            chevronClassName="right-2"
+            className="appearance-none w-full bg-transparent enabled:hover:bg-surface-hover/60 border border-edge/40
+              rounded pl-2 pr-8 py-1.5 text-sm text-fg focus:outline-none focus:border-accent transition-colors
+              disabled:cursor-default"
+            data-testid="board-manager-profile-select"
+          >
+            <option value="">{t({ message: 'Default', context: 'board profile' })}</option>
+            {profiles.map((profile) => (
+              <option key={profile.id} value={profile.id}>{profile.name}</option>
+            ))}
+          </Select>
+        </Tooltip>
       </div>
 
       {/* Under Default there is exactly one action, so it gets the same labelled
@@ -96,20 +102,22 @@ export function ProfileBar({
           rows are the same height, so switching never shifts the sections below. */}
       <div className="px-1 pt-1">
         {activeProfileId === null ? (
-          <button
-            type="button"
-            onClick={onNew}
-            disabled={disabled}
-            data-testid="board-manager-profile-new"
-            className={`flex items-center gap-2 w-full ${ACTION_ROW_HEIGHT} px-2 rounded border border-dashed border-edge/70
-              text-xs text-fg-faint hover:text-fg-secondary hover:border-edge hover:bg-surface-hover/40 transition-colors ${disabledLook}`}
-          >
-            <Plus size={13} className="flex-shrink-0" />
-            <Trans>New profile</Trans>
-          </button>
+          <Tooltip label={tipLabel({ disabled, disabledReason })}>
+            <button
+              type="button"
+              onClick={onNew}
+              disabled={disabled}
+              data-testid="board-manager-profile-new"
+              className={`flex items-center gap-2 w-full ${ACTION_ROW_HEIGHT} px-2 rounded border border-dashed border-edge/70
+                text-xs text-fg-faint enabled:hover:text-fg-secondary enabled:hover:border-edge enabled:hover:bg-surface-hover/40 transition-colors ${disabledLook}`}
+            >
+              <Plus size={13} className="flex-shrink-0" />
+              <Trans>New profile</Trans>
+            </button>
+          </Tooltip>
         ) : (
           <div className={`flex items-stretch ${ACTION_ROW_HEIGHT} rounded border border-edge/40 divide-x divide-edge/40 overflow-hidden`}>
-            <Tooltip label={t`New profile`}>
+            <Tooltip label={tipLabel({ disabled, disabledReason, tip: t`New profile` })}>
               <button
                 type="button"
                 onClick={onNew}
@@ -121,7 +129,7 @@ export function ProfileBar({
                 <Plus size={14} />
               </button>
             </Tooltip>
-            <Tooltip label={t`Duplicate this profile`}>
+            <Tooltip label={tipLabel({ disabled, disabledReason, tip: t`Duplicate this profile` })}>
               <button
                 type="button"
                 onClick={onDuplicate}
@@ -133,7 +141,7 @@ export function ProfileBar({
                 <Copy size={14} />
               </button>
             </Tooltip>
-            <Tooltip label={t`Rename this profile`}>
+            <Tooltip label={tipLabel({ disabled, disabledReason, tip: t`Rename this profile` })}>
               <button
                 type="button"
                 onClick={onRename}
@@ -145,12 +153,12 @@ export function ProfileBar({
                 <Pencil size={14} />
               </button>
             </Tooltip>
-            <Tooltip label={t`Delete this profile`}>
+            <Tooltip label={tipLabel({ disabled, disabledReason, tip: t`Delete this profile` })}>
               <button
                 type="button"
                 onClick={onDelete}
                 disabled={disabled}
-                className={`${action} hover:text-red-400 hover:bg-red-500/10`}
+                className={`${action} enabled:hover:text-red-400 enabled:hover:bg-red-500/10`}
                 aria-label={t`Delete this profile`}
                 data-testid="board-manager-profile-delete"
               >

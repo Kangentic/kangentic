@@ -176,6 +176,19 @@ describe('BoardConfigManager Board Profiles', () => {
       expect(internals.isWritingBack).toBe(false);
     });
 
+    it('rethrows when the team file write fails, so no caller reports the profiles as saved', () => {
+      fs.writeFileSync(path.join(projectADir, TEAM_FILE), JSON.stringify(baseTeamConfig()));
+      const manager = new BoardConfigManager({ ephemeral: false });
+      const failure = new Error('disk full');
+      vi.spyOn(manager as unknown as { writeTeamConfig: () => string }, 'writeTeamConfig').mockImplementation(() => {
+        throw failure;
+      });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      expect(() => manager.setBoardProfiles([{ name: 'Heavy', columns: {} }], projectADir)).toThrow(failure);
+      warn.mockRestore();
+    });
+
     it('is a no-op when there is no active project and no explicit projectPath', () => {
       const manager = new BoardConfigManager({ ephemeral: false });
 

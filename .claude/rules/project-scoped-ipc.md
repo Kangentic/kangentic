@@ -5,7 +5,7 @@ paths:
   - "src/main/ipc/handlers/**"
   - "src/renderer/stores/**"
 ---
-# Rule: renderer-driven task/session mutations carry an explicit projectId
+# Rule: renderer-driven task, session and board mutations carry an explicit projectId
 
 The main process resolves which project's database a task-scoped or session mutation hits from
 the ambient `context.currentProjectId`, set on the last `project:open`. That value can change
@@ -41,7 +41,9 @@ The mutation set today: tasks `create`/`update`/`delete`/`move`/`unarchive`/`bul
 whose checkout it runs in) and `stageFiles`/`discardFile` (each writes the checkout of the project it names); backlog `demote` (it deletes a board task, and the Agent Monitor demotes a
 task of a project the board is not on); board config `setBoardProfiles` (it replaces the whole list in the
 project's `kangentic.json`, so the Column Manager stamps the project it opened on, and main refuses
-an unknown id); sessions `spawn`/`suspend`/`resume`/`resumeOnOpen`/`reset`/`reconcile`. Reads (`list`, `listArchived`, `listPrChecks`, the `get*` probes) and
+an unknown id); automations `replaceForColumn` (it replaces a column's whole list, on the project
+the Column Manager opened on); columns `create`/`update`/`delete`/`reorder` (their id is the board
+the edit was made on, and main refuses the write once another board is open); sessions `spawn`/`suspend`/`resume`/`resumeOnOpen`/`reset`/`reconcile`. Reads (`list`, `listArchived`, `listPrChecks`, the `get*` probes) and
 by-session-id / project-agnostic channels (`kill`, `write`, `resize`, `resetTerminal`,
 `openHistoryView`, `closeHistoryView`, the transient session channels) are NOT stamped: a read against the wrong project shows stale data for a frame
 (reconciled by the warm cache), it does not corrupt the wrong project.
@@ -54,7 +56,9 @@ when a new channel is created. The CI test below is the backstop: it classifies 
 actions, claimed by name) in
 `preload.ts` as either a stamped mutation or
 an explicit allowlist entry, and FAILS on an unclassified channel. A new mutation therefore cannot
-ship without a deliberate decision: forward `projectId`, or justify an allowlist entry. When the
+ship without a deliberate decision: forward `projectId`, or justify an allowlist entry. The scan
+does not read board config, column or automation channels, so a new write there joins the test's
+list by hand. When the
 mutation set grows, update both `PROJECT_SCOPED_MUTATION_CHANNELS`
 (`tests/unit/helpers/project-scoped-mutation-channels.ts`) and the prose list above.
 
@@ -63,15 +67,17 @@ mutation set grows, update both `PROJECT_SCOPED_MUTATION_CHANNELS`
 - **Test:** `tests/unit/project-scoped-ipc.test.ts` parses `preload.ts`, asserts every
   mutation-set channel forwards a `projectId` argument, and asserts every task/session invoke
   channel is classified (mutation or allowlist) so a new unclassified channel fails. The board
-  profiles write is asserted on its own, since every channel in the shared set is a task write.
-  Runs in CI via `npm run test:unit`.
+  writes (profiles, columns, a column's automations) are not in the shared mutation set, which the
+  preload scan fills only from task, session, backlog demote and git channels. The test asserts
+  each of them by name. Runs in CI via `npm run test:unit`.
 - **Review:** the `ipc-auditor` agent cross-references the 7 IPC layers (see
   [[ipc-7-layer-parity]]); `/code-review` flags a renderer mutation that resolves ambient
   `currentProjectId` instead of an explicit id.
 
 ## Scope
 
-The renderer-to-main IPC bridge for task-scoped and session state. Main-process internal callers
+The renderer-to-main IPC bridge for task-scoped and session state, and for the board writes named
+above. Main-process internal callers
 that legitimately operate on the current project (and pass no id) keep the ambient fallback. Reads
 and by-session-id channels are out of scope, as is the separate transient (Command Terminal)
 session lifecycle.

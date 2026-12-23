@@ -369,10 +369,10 @@ const api: ElectronAPI = {
 
   swimlanes: {
     list: (projectId) => ipcRenderer.invoke(IPC.SWIMLANE_LIST, projectId ?? null),
-    create: (input) => ipcRenderer.invoke(IPC.SWIMLANE_CREATE, input),
-    update: (input) => ipcRenderer.invoke(IPC.SWIMLANE_UPDATE, input),
-    delete: (id) => ipcRenderer.invoke(IPC.SWIMLANE_DELETE, id),
-    reorder: (ids) => ipcRenderer.invoke(IPC.SWIMLANE_REORDER, ids),
+    create: (input, projectId) => ipcRenderer.invoke(IPC.SWIMLANE_CREATE, input, projectId ?? null),
+    update: (input, projectId) => ipcRenderer.invoke(IPC.SWIMLANE_UPDATE, input, projectId ?? null),
+    delete: (id, projectId) => ipcRenderer.invoke(IPC.SWIMLANE_DELETE, id, projectId ?? null),
+    reorder: (ids, projectId) => ipcRenderer.invoke(IPC.SWIMLANE_REORDER, ids, projectId ?? null),
     onUpdatedByAgent: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, swimlaneId: string, swimlaneName: string, projectId?: string) =>
         callback(swimlaneId, swimlaneName, projectId);

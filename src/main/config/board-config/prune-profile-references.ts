@@ -3,12 +3,16 @@
  *
  * The pure function lives in `src/shared/board/board-profile-references.ts` because
  * the renderer's Column Manager needs it too (it holds its own in-memory
- * `profileDrafts` snapshot). This file only adds the read-modify-write against
- * whichever profile accessors the caller has.
+ * `profileDrafts`, which follow the store until the user edits them). This file
+ * only adds the read-modify-write against whichever profile accessors the
+ * caller has.
  */
 import { pruneProfileReferencesForColumn } from '../../../shared/board/board-profile-references';
 import type { BoardProfile } from '../../../shared/types';
+import { createChokepointReporter } from '../../analytics/handled-report';
 import { BoardConfigUnreadableError } from './config-helpers';
+
+const pruneReporter = createChokepointReporter('board_config');
 
 /**
  * Read the board's profiles, prune a deleted column out of them, and write them
@@ -41,11 +45,12 @@ export function pruneDeletedColumnFromProfiles(
   try {
     accessors.setBoardProfiles(pruned);
   } catch (error) {
-    // The column is already gone from the database, so a refused write must
-    // not fail the delete. The profiles keep a reference to a column that no
-    // longer exists, which resolves to nothing, until the file is fixed.
-    if (!(error instanceof BoardConfigUnreadableError)) throw error;
-    console.warn('[BOARD_CONFIG] Deleted column left in Board Profiles:', error.message);
+    // The column is already gone from the database, so a write that did not
+    // land must not fail the delete. The profiles keep a reference to a column
+    // that no longer exists, which resolves to nothing, until a later write.
+    // report-warning: the delete itself succeeded and the user saw nothing fail.
+    if (!(error instanceof BoardConfigUnreadableError)) pruneReporter.report(error, { tags: { stage: 'profile_prune' }, level: 'warning' });
+    console.warn('[BOARD_CONFIG] Deleted column left in Board Profiles:', error instanceof Error ? error.message : error);
     return { removedEntries: 0, clearedPlanExitTargets: 0 };
   }
   return { removedEntries, clearedPlanExitTargets };

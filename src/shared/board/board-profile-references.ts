@@ -15,9 +15,10 @@
  *   - main prunes the on-disk profiles when a column is deleted (the IPC handler
  *     and the MCP `delete_column` handler, via `pruneDeletedColumnFromProfiles`);
  *   - the renderer's Column Manager prunes its in-memory `profileDrafts`, which
- *     it snapshots at mount and writes back WHOLE at save time. Without that,
- *     saving a staged column delete together with any profile edit would write
- *     the stale snapshot straight back over main's pruning.
+ *     stop following the store at the user's first profile edit and are written
+ *     back WHOLE at save time. Without that, saving a staged column delete
+ *     together with a profile edit would write the stale list straight back over
+ *     main's pruning.
  *
  * Pure: returns a new array and never mutates its input, so a caller can compare
  * against the original to decide whether a write is needed. Name matching is

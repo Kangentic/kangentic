@@ -9,6 +9,7 @@ import { pruneProfileReferencesForColumn } from '../../src/shared/board/board-pr
 import { pruneDeletedColumnFromProfiles } from '../../src/main/config/board-config/prune-profile-references';
 import type { BoardProfile } from '../../src/shared/types';
 import { BoardConfigUnreadableError } from '../../src/main/config/board-config/config-helpers';
+import { isReported } from '../../src/main/analytics/handled-report';
 
 function makeProfile(overrides: Partial<BoardProfile> = {}): BoardProfile {
   return {
@@ -219,17 +220,25 @@ describe('pruneDeletedColumnFromProfiles', () => {
     warnSpy.mockRestore();
   });
 
-  it('still throws any other write failure', () => {
+  // Any other failure must not fail the delete either, but it is a defect, so it is reported.
+  it('reports any other write failure as a warning, and still does not throw', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const profiles = [makeProfile({ columns: { 'lane-doomed': { modelOverride: 'opus' } } })];
 
-    expect(() => pruneDeletedColumnFromProfiles(
+    const failure = new Error('disk full');
+
+    const result = pruneDeletedColumnFromProfiles(
       {
         getBoardProfiles: () => profiles,
         setBoardProfiles: () => {
-          throw new Error('disk full');
+          throw failure;
         },
       },
       { columnId: 'lane-doomed', columnName: 'Brand Review' },
-    )).toThrow('disk full');
+    );
+
+    expect(result).toEqual({ removedEntries: 0, clearedPlanExitTargets: 0 });
+    expect(isReported(failure)).toBe(true);
+    warnSpy.mockRestore();
   });
 });

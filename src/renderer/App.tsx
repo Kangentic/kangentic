@@ -1031,9 +1031,9 @@ export function App() {
       // while its profiles are unedited, so an external write cannot clobber
       // in-progress edits.
       //
-      // Filtered by project: the store holds the open board's list, so a write
-      // to a BACKGROUND project has nothing to reload here. A warm switch to
-      // that project re-reads its profiles.
+      // Filtered by project, because the store holds the open board's list and a
+      // write to a BACKGROUND project has nothing to reload here. A warm switch
+      // to that project re-reads its profiles.
       cleanups.push(boardConfig.onBoardProfilesChanged((changedProjectId) => {
         if (changedProjectId !== useProjectStore.getState().currentProject?.id) return;
         useBoardStore.getState().loadBoardProfiles();

@@ -188,10 +188,18 @@ describe('project-scoped IPC parity', () => {
     ).toEqual([]);
   });
 
-  // Not in the shared mutation set, whose every channel is a task write. This one replaces a
-  // board's whole profile list, so sent to the wrong project it erases that board's profiles.
-  it('the board profiles write forwards an explicit projectId', () => {
-    const call = /ipcRenderer\.invoke\(\s*IPC\.BOARD_CONFIG_SET_BOARD_PROFILES\b([^)]*)\)/.exec(source);
+  // Not in the shared mutation set, which the preload scan fills only from task, session,
+  // backlog demote and git channels. The profiles write replaces a board's whole list, and a
+  // column write that lands after a project switch edits another board.
+  it.each([
+    'BOARD_CONFIG_SET_BOARD_PROFILES',
+    'SWIMLANE_CREATE',
+    'SWIMLANE_UPDATE',
+    'SWIMLANE_DELETE',
+    'SWIMLANE_REORDER',
+    'AUTOMATION_REPLACE_FOR_COLUMN',
+  ])('the board write %s forwards an explicit projectId', (channel) => {
+    const call = new RegExp(`ipcRenderer\\.invoke\\(\\s*IPC\\.${channel}\\b([^)]*)\\)`).exec(source);
     expect(call?.[1]).toMatch(/\bprojectId\b/);
   });
 
