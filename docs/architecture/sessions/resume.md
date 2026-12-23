@@ -410,8 +410,9 @@ session manager announces it (`'transcript-path'`) and `persistHookTranscriptPat
     the adapter's `runningHomeMayHoldConversation` does not say one may exist. Claude answers that last
     one from the home it runs in, which an inherited `CLAUDE_CONFIG_DIR` moves away from the
     `~/.claude` the other two read. A `CLAUDE_CONFIG_DIR` set only in the shell's own startup, or
-    inside a WSL distro, is not known to Kangentic, so a transcript there is still missed. An error
-    marks nothing. The event needs an adapter that reports its start, hooks that had a `node` to
+    inside a WSL distro, is not known to Kangentic, so a transcript there is still missed. The listener
+    runs under the task lock, so the look waits for a pause to see the agent exit, and a queued
+    Resume reads the record after the mark. An error marks nothing. The event needs an adapter that reports its start, hooks that had a `node` to
     run, no typing by a person, and an end inside the start bound
     (`SessionManager.agentUnseenAfterLineRan`). A quit does not make this check, because it has no time
     to read the disk.
