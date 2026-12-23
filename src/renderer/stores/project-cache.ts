@@ -4,9 +4,10 @@
  * Today every `currentProject` change in App.tsx fires a coordinated
  * 5-IPC fan-out (board, backlog, config, sessions x 2) and hard-resets
  * per-project UI state. This cache makes a round-trip (A -> B -> A
- * within the same process lifetime) a pointer swap: zero IPC traffic
- * and the dialog the user had open in A is still open when they
- * return.
+ * within the same process lifetime) a pointer swap. The board paints
+ * from memory, and the dialog the user had open in A is still open when
+ * they return. The profiles, automations and shortcuts are read again in
+ * the background.
  *
  * Lifecycle:
  *  - Switch away from project X: `snapshotProject(X)` captures the
@@ -73,8 +74,8 @@ interface ProjectSnapshot {
     /**
      * Per-project Board Profiles, from the project's kangentic.json. The Column
      * Manager writes the whole list back on Save, so a warm restore without
-     * these let a save replace this board's profiles with the previous board's.
-     * The warm path re-reads them too: they load in the background, so a quick
+     * these lets a save replace this board's profiles with the previous board's.
+     * The warm path re-reads them too. They load in the background, so a quick
      * switch away can snapshot the list before it arrived, and an agent can
      * change a background project's.
      */

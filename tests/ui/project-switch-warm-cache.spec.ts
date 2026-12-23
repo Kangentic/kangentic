@@ -2,9 +2,10 @@
  * UI tests for the warm project-switch cache.
  *
  * Acceptance criteria for the perf(project-switch) change:
- *  - Round-tripping A -> B -> A within the same process lifetime fires
- *    zero board / backlog / config / sessions IPC traffic on the second
- *    visit to A. All slices restore from the in-memory snapshot.
+ *  - Round-tripping A -> B -> A within the same process lifetime re-lists
+ *    no tasks, columns, backlog, config or sessions on the second visit
+ *    to A. Those slices restore from the in-memory snapshot. The profiles,
+ *    automations and shortcuts paint from it too, then are read again.
  *  - Per-project view state survives the round-trip: detailTaskId set
  *    in A is restored when the user returns to A, and the dialog
  *    re-renders bound to the live session (no Resume button).
@@ -13,7 +14,7 @@
  *    over one that has not loaded yet.
  *
  * The first switch to a project (cold) is allowed to fire the normal
- * fan-out. Only the warm re-entry must be zero-IPC.
+ * fan-out. Only the warm re-entry must skip it.
  *
  * Coverage gap before this spec: project-session-scope.spec.ts asserts
  * that the sidebar / status bar update on switch, but never asserts
@@ -189,6 +190,95 @@ function savedProfileNames(page: Page, projectId: string): Promise<string[]> {
   }, projectId);
 }
 
+/** Switches with no sidebar click, as a notification click or a folder open does. */
+function openProjectFromOutside(page: Page, projectId: string): Promise<void> {
+  return page.evaluate((id) => {
+    (window as unknown as { __mockFireProjectAutoOpened: (id: string) => void })
+      .__mockFireProjectAutoOpened(id);
+  }, projectId);
+}
+
+type BoardStore = {
+  getState: () => {
+    boardProfiles: { name: string }[];
+    boardProfilesLoaded: boolean;
+    automations: { name: string }[];
+    shortcuts: { label: string }[];
+    loadBoardProfiles: () => Promise<void>;
+    loadShortcuts: () => Promise<void>;
+  };
+};
+
+/** The three per-board lists as the renderer holds them now, by name. */
+function boardLists(page: Page): Promise<{ profiles: string[]; automations: string[]; shortcuts: string[] }> {
+  return page.evaluate(() => {
+    const board = (window as unknown as { __zustandStores: { board: BoardStore } })
+      .__zustandStores.board.getState();
+    return {
+      profiles: board.boardProfiles.map((profile) => profile.name),
+      automations: board.automations.map((automation) => automation.name),
+      shortcuts: board.shortcuts.map((shortcut) => shortcut.label),
+    };
+  });
+}
+
+type ShortcutRead = typeof window.electronAPI.boardConfig.getShortcuts;
+
+/** The mock's board has no shortcuts, so this gives the next read one. */
+function serveShortcut(page: Page, label: string): Promise<void> {
+  return page.evaluate((shortcutLabel) => {
+    const getShortcuts: ShortcutRead = async () => [
+      { id: 'shortcut-warm', label: shortcutLabel, command: 'echo ready', source: 'local' },
+    ];
+    window.electronAPI.boardConfig.getShortcuts = getShortcuts;
+  }, label);
+}
+
+type ColumnSaveProbe = {
+  __columnUpdateHeld: boolean;
+  __releaseColumnUpdate: () => void;
+};
+
+/**
+ * Lets the next column update land, then holds its answer, so a Save stays
+ * running while the project changes under it.
+ */
+function holdNextColumnUpdate(page: Page): Promise<void> {
+  return page.evaluate(() => {
+    const probe = window as unknown as ColumnSaveProbe;
+    const swimlanes = window.electronAPI.swimlanes;
+    const originalUpdate = swimlanes.update;
+    probe.__columnUpdateHeld = false;
+    swimlanes.update = async (input, projectId) => {
+      swimlanes.update = originalUpdate;
+      const saved = await originalUpdate(input, projectId);
+      await new Promise<void>((resolve) => {
+        probe.__releaseColumnUpdate = resolve;
+        probe.__columnUpdateHeld = true;
+      });
+      return saved;
+    };
+  });
+}
+
+async function waitForHeldColumnUpdate(page: Page): Promise<void> {
+  await expect.poll(() => page.evaluate(() => (window as unknown as ColumnSaveProbe).__columnUpdateHeld)).toBe(true);
+}
+
+function releaseColumnUpdate(page: Page): Promise<void> {
+  return page.evaluate(() => (window as unknown as ColumnSaveProbe).__releaseColumnUpdate());
+}
+
+/** Opens one column's tab in the Column Manager, looked up by id so no name is assumed. */
+async function openColumnTab(page: Page, columnId: string): Promise<void> {
+  const name = await page.evaluate(async (id) => {
+    const lanes = await window.electronAPI.swimlanes.list();
+    return lanes.find((lane) => lane.id === id)?.name ?? '';
+  }, columnId);
+  expect(name).not.toBe('');
+  await page.locator('[data-testid="board-manager-tab"]').filter({ hasText: name }).click();
+}
+
 async function launch(extraInitScript?: string): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
@@ -207,7 +297,7 @@ async function launch(extraInitScript?: string): Promise<{ browser: Browser; pag
 }
 
 test.describe('Project switch warm cache', () => {
-  test('A -> B -> A round-trip does zero board/backlog/config IPC on return', async () => {
+  test('A -> B -> A round-trip re-lists no tasks, backlog or config on return', async () => {
     const { browser, page } = await launch();
 
     try {
@@ -362,6 +452,20 @@ test.describe('Project switch warm cache', () => {
         expect(counts['tasks.list'] ?? 0).toBe(0);
       });
 
+      await test.step('until the read answers, the profile controls are off and say why', async () => {
+        const reason = "Profiles haven't loaded yet";
+        for (const selector of [PROFILE_SELECT, NEW_PROFILE]) {
+          const control = page.locator(selector);
+          await expect(control).toBeDisabled();
+          await expect(control).toHaveAccessibleDescription(reason);
+          // The description is there without a hover, so the tip is checked too.
+          await control.hover();
+          await expect(page.getByRole('tooltip')).toHaveText(reason);
+          await page.mouse.move(0, 0);
+          await expect(page.getByRole('tooltip')).toHaveCount(0);
+        }
+      });
+
       await test.step('a profile added after the switch back joins the others', async () => {
         await page.evaluate(() => { window.__mockReleaseBoardProfileReads?.(); });
         await addProfileAndSave(page, 'Nightly');
@@ -381,6 +485,30 @@ test.describe('Project switch warm cache', () => {
           (window as unknown as { __zustandStores: { board: AutomationsStore } })
             .__zustandStores.board.getState().automations.map((automation) => automation.name),
         )).toEqual(['Greet']);
+      });
+
+      // Asserted from the store, because opening the Column Manager reads the
+      // profiles itself and would hide a switch that does not.
+      await test.step('a change made while the board was in the background shows after the switch back', async () => {
+        await switchTo(page, 'Beta');
+        await page.evaluate(async (projectId) => {
+          await window.electronAPI.boardConfig.setBoardProfiles(
+            [{ id: 'profile-agent', name: 'Added by an agent', columns: {} }],
+            projectId,
+          );
+          (window as unknown as { __resetIpcCallCounts: () => void }).__resetIpcCallCounts();
+        }, PROJECT_A_ID);
+        await serveShortcut(page, 'Alpha editor');
+        await switchTo(page, 'Alpha');
+        await expect.poll(() => boardLists(page)).toEqual({
+          profiles: ['Added by an agent'],
+          automations: ['Greet'],
+          shortcuts: ['Alpha editor'],
+        });
+        const counts = await page.evaluate(() =>
+          (window as unknown as { __getIpcCallCounts: () => Record<string, number> }).__getIpcCallCounts(),
+        );
+        expect(counts['tasks.list'] ?? 0).toBe(0);
       });
     } finally {
       await browser.close();
@@ -407,22 +535,218 @@ test.describe('Project switch warm cache', () => {
     }
   });
 
-  test('an open Column Manager closes when the project changes under it', async () => {
+  test('the Column Manager closes on a project change, and reads and follows the profile list when reopened', async () => {
     const { browser, page } = await launch(PROFILES_PRE_CONFIG);
 
     try {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-      await openColumnManager(page);
+      const dialog = page.locator('[data-testid="board-manager-dialog"]');
+      const options = page.locator(`${PROFILE_SELECT} option`);
 
-      // A notification click or a folder open switches with no sidebar click,
-      // so the dialog is still up when the board changes.
-      await page.evaluate((id) => {
-        (window as unknown as { __mockFireProjectAutoOpened: (id: string) => void })
-          .__mockFireProjectAutoOpened(id);
-      }, PROJECT_B_ID);
+      await test.step('an open Column Manager closes when the project changes under it', async () => {
+        await openColumnManager(page);
+        await openProjectFromOutside(page, PROJECT_B_ID);
+        await expect(page.locator('button:has-text("beta-task")')).toBeVisible({ timeout: 3000 });
+        await expect(dialog).toHaveCount(0);
+      });
 
-      await expect(page.locator('button:has-text("beta-task")')).toBeVisible({ timeout: 3000 });
-      await expect(page.locator('[data-testid="board-manager-dialog"]')).toHaveCount(0);
+      await test.step('opening it reads again after a profile read that failed', async () => {
+        await page.evaluate(() => {
+          const probe = window as unknown as { __failedProfileReads: number; __restoreProfileReads: () => void };
+          const boardConfig = window.electronAPI.boardConfig;
+          const originalRead = boardConfig.getBoardProfiles;
+          probe.__failedProfileReads = 0;
+          probe.__restoreProfileReads = () => { boardConfig.getBoardProfiles = originalRead; };
+          boardConfig.getBoardProfiles = async () => {
+            probe.__failedProfileReads += 1;
+            throw new Error('profile read failed');
+          };
+        });
+        await openProjectFromOutside(page, PROJECT_A_ID);
+        await expect(page.locator('button:has-text("alpha-task")')).toBeVisible({ timeout: 3000 });
+        await expect.poll(() => page.evaluate(() =>
+          (window as unknown as { __failedProfileReads: number }).__failedProfileReads,
+        )).toBeGreaterThan(0);
+        expect(await page.evaluate(() =>
+          (window as unknown as { __zustandStores: { board: BoardStore } })
+            .__zustandStores.board.getState().boardProfilesLoaded,
+        )).toBe(false);
+
+        await page.evaluate(() => (window as unknown as { __restoreProfileReads: () => void }).__restoreProfileReads());
+        await openColumnManager(page);
+        await expect(page.locator(PROFILE_SELECT)).toBeEnabled();
+        await expect(options).toHaveText(['Default', 'Upgrade', 'Fable']);
+      });
+
+      await test.step('a selected profile that a refresh removes falls back to Default', async () => {
+        await page.locator(PROFILE_SELECT).selectOption('profile-fable');
+        const deleteProfile = page.locator('[data-testid="board-manager-profile-delete"]');
+        await expect(deleteProfile).toBeVisible();
+
+        await page.evaluate(async (projectId) => {
+          await window.electronAPI.boardConfig.setBoardProfiles(
+            [{ id: 'profile-upgrade', name: 'Upgrade', columns: {} }],
+            projectId,
+          );
+          await (window as unknown as { __zustandStores: { board: BoardStore } })
+            .__zustandStores.board.getState().loadBoardProfiles();
+        }, PROJECT_A_ID);
+
+        // The select's own value proves nothing here: with no matching option the
+        // browser shows the first one. The action row follows the selection.
+        await expect(options).toHaveText(['Default', 'Upgrade']);
+        await expect(deleteProfile).toHaveCount(0);
+        await expect(page.locator(NEW_PROFILE)).toHaveText('New profile');
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a Save still running when the project changes writes to the board it was made on', async () => {
+    const automationOnColumn = `
+      window.__mockAutomations = [
+        { swimlane_id: 'lane-warm-2', name: 'Greet', type: 'send_message', config: { message: 'Hello' } },
+      ];
+    `;
+    const { browser, page } = await launch(`${PROFILES_PRE_CONFIG} ${automationOnColumn}`);
+
+    try {
+      await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+      const dialog = page.locator('[data-testid="board-manager-dialog"]');
+      const description = page.locator('[data-testid="board-manager-description"]');
+      const save = page.locator('[data-testid="board-manager-save"]');
+
+      await test.step('profiles and automations follow it, and the next board keeps its Column Manager', async () => {
+        await page.evaluate(() => {
+          const probe = window as unknown as { __automationWriteProjects: (string | null | undefined)[] };
+          const automations = window.electronAPI.automations;
+          const originalReplace = automations.replaceForColumn;
+          probe.__automationWriteProjects = [];
+          automations.replaceForColumn = async (columnId, rows, projectId) => {
+            probe.__automationWriteProjects.push(projectId);
+            return originalReplace(columnId, rows, projectId);
+          };
+        });
+        await openColumnManager(page);
+        await openColumnTab(page, 'lane-warm-2');
+        await description.fill('Edited before the switch');
+        const automationSwitch = page.locator('[data-testid="column-automation-enabled"]');
+        await automationSwitch.click();
+        await expect(automationSwitch).toHaveAttribute('aria-checked', 'false');
+        await page.locator(NEW_PROFILE).click();
+        await page.locator('[data-testid="profile-name-input"]').fill('Nightly');
+        await page.locator('[data-testid="profile-name-confirm"]').click();
+
+        await holdNextColumnUpdate(page);
+        await save.click();
+        await waitForHeldColumnUpdate(page);
+
+        await openProjectFromOutside(page, PROJECT_B_ID);
+        await expect(page.locator('button:has-text("beta-task")')).toBeVisible({ timeout: 3000 });
+        await expect(dialog).toHaveCount(0);
+        await openColumnManager(page);
+
+        await releaseColumnUpdate(page);
+        // The toast is raised in the same turn as the old dialog's close would be.
+        await expect(page.getByText('Board saved')).toBeVisible();
+        await expect(dialog).toBeVisible();
+        expect(await savedProfileNames(page, PROJECT_A_ID)).toEqual(['Upgrade', 'Fable', 'Nightly']);
+        expect(await savedProfileNames(page, PROJECT_B_ID)).toEqual([]);
+        expect(await page.evaluate(() =>
+          (window as unknown as { __automationWriteProjects: string[] }).__automationWriteProjects,
+        )).toEqual([PROJECT_A_ID]);
+
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'detached', timeout: 3000 });
+      });
+
+      await test.step('a column write left after the switch is refused, not made on the new board', async () => {
+        await switchTo(page, 'Alpha');
+        await openColumnManager(page);
+        await openColumnTab(page, 'lane-warm-2');
+        await description.fill('Edited again');
+        await page.locator('[data-testid="board-manager-add-column"]').click();
+        await expect(page.locator('[data-testid="board-manager-name"]')).toHaveValue('New column');
+
+        await holdNextColumnUpdate(page);
+        await save.click();
+        await waitForHeldColumnUpdate(page);
+
+        await openProjectFromOutside(page, PROJECT_B_ID);
+        await expect(page.locator('button:has-text("beta-task")')).toBeVisible({ timeout: 3000 });
+        await releaseColumnUpdate(page);
+
+        await expect(page.getByText('Another project was opened before this column change was saved')).toBeVisible();
+        const columnNames = await page.evaluate(async () =>
+          (await window.electronAPI.swimlanes.list()).map((lane) => lane.name),
+        );
+        expect(columnNames).not.toContain('New column');
+        await expect(page.locator('[data-swimlane-name="New column"]')).toHaveCount(0);
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a board never shows another board profiles, automations or shortcuts', async () => {
+    const { browser, page } = await launch(`${PROFILES_PRE_CONFIG} ${AUTOMATIONS_PRE_CONFIG}`);
+
+    try {
+      await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+      const alphaLists = { profiles: ['Upgrade', 'Fable'], automations: ['Greet'], shortcuts: ['Alpha editor'] };
+      const noLists = { profiles: [], automations: [], shortcuts: [] };
+      await serveShortcut(page, 'Alpha editor');
+      await page.evaluate(() =>
+        (window as unknown as { __zustandStores: { board: BoardStore } })
+          .__zustandStores.board.getState().loadShortcuts(),
+      );
+      await expect.poll(() => boardLists(page)).toEqual(alphaLists);
+
+      await test.step('a first switch shows none of them before the new board has answered', async () => {
+        // All three reads are held, so only the switch itself can empty the lists.
+        await page.evaluate(() => {
+          const probe = window as unknown as { __restoreBoardReads: () => void; __resetIpcCallCounts: () => void };
+          const { automations, boardConfig } = window.electronAPI;
+          const originalList = automations.list;
+          const originalShortcuts = boardConfig.getShortcuts;
+          probe.__restoreBoardReads = () => {
+            automations.list = originalList;
+            boardConfig.getShortcuts = originalShortcuts;
+          };
+          automations.list = () => new Promise(() => {});
+          boardConfig.getShortcuts = () => new Promise(() => {});
+          window.__mockHoldBoardProfileReads = true;
+          probe.__resetIpcCallCounts();
+        });
+        await switchTo(page, 'Beta');
+        expect(await boardLists(page)).toEqual(noLists);
+        const counts = await page.evaluate(() =>
+          (window as unknown as { __getIpcCallCounts: () => Record<string, number> }).__getIpcCallCounts(),
+        );
+        // Proves this was the cold path, which lists the board.
+        expect(counts['tasks.list'] ?? 0).toBeGreaterThan(0);
+      });
+
+      await test.step('with no project open, the lists are empty', async () => {
+        await page.evaluate(() => {
+          (window as unknown as { __restoreBoardReads: () => void }).__restoreBoardReads();
+          window.__mockReleaseBoardProfileReads?.();
+        });
+        await switchTo(page, 'Alpha');
+        await expect.poll(() => boardLists(page)).toEqual(alphaLists);
+
+        // The other project goes first, so deleting the open one has no next to open.
+        await page.evaluate(async (projectIds) => {
+          const projectStore = (window as unknown as {
+            __zustandStores: { project: { getState: () => { deleteProject: (id: string) => Promise<unknown> } } };
+          }).__zustandStores.project;
+          for (const projectId of projectIds) await projectStore.getState().deleteProject(projectId);
+        }, [PROJECT_B_ID, PROJECT_A_ID]);
+
+        await expect(page.locator('button:has-text("alpha-task")')).toHaveCount(0);
+        await expect.poll(() => boardLists(page)).toEqual(noLists);
+      });
     } finally {
       await browser.close();
     }

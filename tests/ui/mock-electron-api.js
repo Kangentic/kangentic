@@ -1107,19 +1107,28 @@
   // IIFEs that have already closed by that point.
   //
   // One list per project, as each project has its own file. A project
-  // window.__mockBoardProfilesByProject names starts from that list, the open one
-  // otherwise starts from window.__mockBoardProfiles, and any other has none.
+  // window.__mockBoardProfilesByProject names starts from that list, the first one
+  // opened otherwise starts from window.__mockBoardProfiles, and any other has none.
   const mockBoardProfileSeed = window.__mockBoardProfiles
     ? JSON.parse(JSON.stringify(window.__mockBoardProfiles))
     : [];
   const mockBoardProfilesByProjectId = {};
+  let mockBoardProfileSeedOwner = null;
 
   function mockBoardProfilesFor(projectId) {
     const targetId = projectId || currentProjectId || '';
+    if (!mockBoardProfileSeedOwner) mockBoardProfileSeedOwner = currentProjectId;
     if (mockBoardProfilesByProjectId[targetId]) return mockBoardProfilesByProjectId[targetId];
     const seededByProject = (window.__mockBoardProfilesByProject || {})[targetId];
     if (seededByProject) return seededByProject;
-    return targetId === (currentProjectId || '') ? mockBoardProfileSeed : [];
+    return targetId === (mockBoardProfileSeedOwner || '') ? mockBoardProfileSeed : [];
+  }
+
+  // Main's refuseUnlessOpen: a column write for a board that is no longer the open one.
+  function mockRefuseUnlessOpen(projectId) {
+    if (projectId && projectId !== currentProjectId) {
+      throw new Error('Another project was opened before this column change was saved');
+    }
   }
 
   function mockSetBoardProfiles(projectId, profiles) {
@@ -3476,7 +3485,8 @@
           return a.position - b.position;
         });
       },
-      create: async function (input) {
+      create: async function (input, projectId) {
+        mockRefuseUnlessOpen(projectId);
         var swimlane = {
           id: uuid(),
           name: input.name,
@@ -3506,10 +3516,13 @@
           position: swimlanes.length,
           created_at: now(),
         };
+        // On a board whose rows carry a projectId, a new column belongs to the open one.
+        if (swimlanes.some(function (s) { return s.projectId; })) swimlane.projectId = currentProjectId;
         swimlanes.push(swimlane);
         return swimlane;
       },
-      update: async function (input) {
+      update: async function (input, projectId) {
+        mockRefuseUnlessOpen(projectId);
         var idx = swimlanes.findIndex(function (s) {
           return s.id === input.id;
         });
@@ -3527,7 +3540,8 @@
         }
         throw new Error('Swimlane not found: ' + input.id);
       },
-      delete: async function (id) {
+      delete: async function (id, projectId) {
+        mockRefuseUnlessOpen(projectId);
         var doomed = swimlanes.find(function (s) {
           return s.id === id;
         });
@@ -3562,7 +3576,8 @@
           }));
         }
       },
-      reorder: async function (ids) {
+      reorder: async function (ids, projectId) {
+        mockRefuseUnlessOpen(projectId);
         ids.forEach(function (id, i) {
           var idx = swimlanes.findIndex(function (s) {
             return s.id === id;
@@ -3589,12 +3604,18 @@
     },
 
     automations: {
-      list: async function () {
+      list: async function (projectId) {
         hydrateSeededAutomations();
+        // A row belongs to its column's board. A column with no projectId is
+        // global, as in swimlanes.list, and so are its rows.
+        var boardProjectId = projectId || currentProjectId;
         // A sorted COPY: the store holds what this returns, and handing out the
         // live array would let a renderer mutation reach the mock's state.
         return automations
-          .slice()
+          .filter(function (row) {
+            var column = swimlanes.find(function (s) { return s.id === row.swimlane_id; });
+            return !column || !column.projectId || column.projectId === boardProjectId;
+          })
           .sort(function (left, right) {
             if (left.swimlane_id !== right.swimlane_id) return left.swimlane_id < right.swimlane_id ? -1 : 1;
             // The triggers in the order a task meets them (AUTOMATION_TRIGGERS),
@@ -8170,6 +8191,9 @@
       setBoardProfiles: async function (profiles, projectId) {
         if (window.__mockBoardProfilesSaveError) {
           throw new Error(String(window.__mockBoardProfilesSaveError));
+        }
+        if (projectId && projectId !== currentProjectId && !projects.some(function (project) { return project.id === projectId; })) {
+          throw new Error('Project ' + projectId + ' is not registered');
         }
         mockSetBoardProfiles(projectId, profiles);
       },

@@ -11,7 +11,8 @@
  *     watcher fires it for the project that changed, which may not be the one
  *     in focus, so the refresh names THAT project (its workflows reload too).
  *   - BOARD_CONFIG_SET_BOARD_PROFILES: a profile can re-point a column's mode,
- *     agent or plan exit target. It names the open project.
+ *     agent or plan exit target. It names the project whose profiles were
+ *     written, which may not be the open one.
  *   - CONFIG_SET: the saved global config has an `agent` key (the permission
  *     mode an approved plan continues in).
  *   - CONFIG_SET_PROJECT and CONFIG_SET_PROJECT_BY_PATH: the overrides carry an
@@ -170,6 +171,17 @@ describe('board handlers that refresh plan approvals', () => {
     expect(boardConfigManager.setBoardProfiles).toHaveBeenCalledWith(profiles);
     expect(refreshPlanApprovals).toHaveBeenCalledTimes(1);
     expect(refreshPlanApprovals).toHaveBeenCalledWith(focusedProject.id);
+  });
+
+  it('BOARD_CONFIG_SET_BOARD_PROFILES refreshes for the project it wrote, not the open one', () => {
+    const { boardConfigManager } = registerBoard();
+    const profiles = [{ id: 'profile-fast', name: 'Fast', entries: [] }];
+
+    invokeHandler(IPC.BOARD_CONFIG_SET_BOARD_PROFILES, profiles, namedProject.id);
+
+    expect(boardConfigManager.setBoardProfiles).toHaveBeenCalledWith(profiles, namedProject.path);
+    expect(refreshPlanApprovals).toHaveBeenCalledTimes(1);
+    expect(refreshPlanApprovals).toHaveBeenCalledWith(namedProject.id);
   });
 });
 

@@ -1339,7 +1339,10 @@ export class BoardConfigManager {
     try {
       this.writeTeamConfig(targetPath, existing, isActive);
     } catch (error) {
+      // Rethrown, or the Column Manager and the MCP profile tools say the
+      // profiles were saved when the file never changed.
       console.warn('[BOARD_CONFIG] setBoardProfiles failed:', error);
+      throw error;
     } finally {
       if (isActive) {
         setTimeout(() => {

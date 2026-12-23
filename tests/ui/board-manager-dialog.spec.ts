@@ -708,10 +708,11 @@ test.describe('BoardManagerDialog', () => {
   });
 
   test('saving a staged delete alongside a profile edit does not restore the profile entry', async () => {
-    // `profileDrafts` is snapshotted at mount and written back WHOLE at the end
-    // of handleSave. The main process prunes the deleted column out of the
-    // on-disk profiles during the delete IPC, so without pruning that snapshot
-    // too, this trailing write puts the dangling entry straight back.
+    // `profileDrafts` stops following the store at the first profile edit and is
+    // written back WHOLE at the end of handleSave. The main process prunes the
+    // deleted column out of the on-disk profiles during the delete IPC, so
+    // without pruning the drafts too, this trailing write puts the dangling
+    // entry straight back.
     //
     // The profile edit is load-bearing: with no profile change there is no
     // trailing write at all, and main's own pruning stands unopposed. This is

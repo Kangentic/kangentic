@@ -2553,6 +2553,10 @@ msgstr "優先級"
 msgid "Profile"
 msgstr "設定檔"
 
+#: src/renderer/components/dialogs/board-manager/ProfileBar.tsx
+msgid "Profiles haven't loaded yet"
+msgstr ""
+
 #: src/renderer/components/dialogs/WorktreePlacementControl.tsx
 msgctxt "placement option"
 msgid "Project"

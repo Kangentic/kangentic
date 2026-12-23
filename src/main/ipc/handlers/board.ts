@@ -24,6 +24,17 @@ function triggerWriteBack(context: IpcContext): void {
   }
 }
 
+/**
+ * Refuse a column write meant for a board that is no longer the open one. Column
+ * writes act on the open project, and the Column Manager's Save awaits several in
+ * a row, long enough for a project switch to put the rest on the wrong board.
+ */
+function refuseUnlessOpen(context: IpcContext, projectId?: string | null): void {
+  if (projectId && projectId !== context.currentProjectId) {
+    throw new RefusalError('Another project was opened before this column change was saved');
+  }
+}
+
 export function registerBoardHandlers(context: IpcContext): void {
   // === Attachments ===
   ipcMain.handle(IPC.ATTACHMENT_LIST, (_, taskId: string) => {
@@ -79,13 +90,13 @@ export function registerBoardHandlers(context: IpcContext): void {
     return swimlanes.list();
   });
 
-  ipcMain.handle(IPC.SWIMLANE_CREATE, (_, input) => {
-    // The ambient projectId, not a renderer-forwarded one: project-scoped-ipc.md
-    // enumerates its mutation set as task and session channels only, and a
-    // column edit is neither. The `if (projectId)` below narrows `string | null`
-    // for the event payload rather than guarding a reachable no-project path:
-    // with no project open, the getProjectRepos call on the next line throws
-    // first.
+  ipcMain.handle(IPC.SWIMLANE_CREATE, (_, input, expectedProjectId?: string | null) => {
+    // A column write acts on the open project only. The renderer's id says which
+    // board the edit was for, and a mismatch is refused rather than routed. The
+    // `if (projectId)` below narrows `string | null` for the event payload
+    // rather than guarding a reachable no-project path: with no project open,
+    // the getProjectRepos call throws first.
+    refuseUnlessOpen(context, expectedProjectId);
     const projectId = context.currentProjectId;
     const { swimlanes } = getProjectRepos(context, projectId);
     const result = swimlanes.create(input);
@@ -98,7 +109,8 @@ export function registerBoardHandlers(context: IpcContext): void {
     return result;
   });
 
-  ipcMain.handle(IPC.SWIMLANE_UPDATE, (_, input) => {
+  ipcMain.handle(IPC.SWIMLANE_UPDATE, (_, input, expectedProjectId?: string | null) => {
+    refuseUnlessOpen(context, expectedProjectId);
     // Captured once, up front, and threaded down: the propagation below now
     // SPAWNS and SUSPENDS as well as injecting, so it must not re-resolve the
     // project from ambient state part-way through.
@@ -146,8 +158,8 @@ export function registerBoardHandlers(context: IpcContext): void {
     return result;
   });
 
-  ipcMain.handle(IPC.SWIMLANE_DELETE, (_, id) => {
-    // Ambient projectId: see the SWIMLANE_CREATE comment above.
+  ipcMain.handle(IPC.SWIMLANE_DELETE, (_, id, expectedProjectId?: string | null) => {
+    refuseUnlessOpen(context, expectedProjectId);
     const projectId = context.currentProjectId;
     const { swimlanes } = getProjectRepos(context, projectId);
     // Snapshot before the delete: pruning profiles needs the name, which is gone
@@ -180,8 +192,8 @@ export function registerBoardHandlers(context: IpcContext): void {
     if (projectId) context.boardEvents.emitBoardChanged({ projectId, change: 'swimlane-updated', ids: [id] });
   });
 
-  ipcMain.handle(IPC.SWIMLANE_REORDER, (_, ids) => {
-    // Ambient projectId: see the SWIMLANE_CREATE comment above.
+  ipcMain.handle(IPC.SWIMLANE_REORDER, (_, ids, expectedProjectId?: string | null) => {
+    refuseUnlessOpen(context, expectedProjectId);
     const projectId = context.currentProjectId;
     const { swimlanes } = getProjectRepos(context, projectId);
     swimlanes.reorder(ids);
@@ -197,7 +209,10 @@ export function registerBoardHandlers(context: IpcContext): void {
   // whole-column: the dialog edits a draft list and saves it, and applying a
   // reorder, a delete and an insert as separate statements would make the
   // unique name index reject an intermediate state the final one does not have.
+  // An unregistered id reads as empty, as SWIMLANE_LIST does: opening a database
+  // for one would create it.
   ipcMain.handle(IPC.AUTOMATION_LIST, (_, projectId?: string | null) => {
+    if (projectId && projectId !== context.currentProjectId && !context.projectRepo.getById(projectId)) return [];
     const { automations } = getProjectRepos(context, projectId);
     return automations.listAll();
   });
@@ -205,7 +220,11 @@ export function registerBoardHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.AUTOMATION_REPLACE_FOR_COLUMN, (_, swimlaneId: string, rows, projectId?: string | null) => {
     const { automations } = getProjectRepos(context, projectId);
     const result = automations.replaceForColumn(swimlaneId, rows);
-    triggerWriteBack(context);
+    // The rows go to the board the edit was for, so its file does too. The plain
+    // write-back knows only the open project.
+    const otherProject = projectId && projectId !== context.currentProjectId ? context.projectRepo.getById(projectId) : undefined;
+    if (otherProject) context.boardConfigManager.writeBackForProject(otherProject.id, otherProject.path);
+    else triggerWriteBack(context);
     return result;
   });
 
@@ -265,24 +284,25 @@ export function registerBoardHandlers(context: IpcContext): void {
 
   ipcMain.handle(IPC.BOARD_CONFIG_SET_BOARD_PROFILES, (_, profiles: BoardProfile[], requestedProjectId?: string | null) => {
     // The list replaces the whole file entry, so it goes to the board it was
-    // edited for. An id that is not registered is refused: falling back to the
-    // open board would overwrite that board's profiles with another's.
-    const projectId = requestedProjectId ?? context.currentProjectId;
-    let projectPath: string | undefined;
-    if (projectId && projectId !== context.currentProjectId) {
-      projectPath = context.projectRepo.getById(projectId)?.path;
-      if (!projectPath) throw new RefusalError(`Project ${projectId} not found`);
+    // edited for. An id that is not registered is refused, because falling back
+    // to the open board would overwrite that board's profiles with another's.
+    if (requestedProjectId && requestedProjectId !== context.currentProjectId) {
+      const projectPath = context.projectRepo.getById(requestedProjectId)?.path;
+      if (!projectPath) throw new RefusalError(`Project ${requestedProjectId} not found`);
+      context.boardConfigManager.setBoardProfiles(profiles, projectPath);
+      // No propagation to live sessions: it can spawn or suspend an agent, and
+      // the MCP profile write leaves a board that is not open alone too.
+      refreshPlanApprovals(requestedProjectId);
+      return;
     }
+    const projectId = context.currentProjectId;
     // Snapshot BEFORE the write: retuning a profile has to reach the live
     // sessions of the tasks riding it, exactly as editing a column reaches the
     // sessions in that column. Without this a task on an edited profile kept its
     // old model until the user moved it out and back - the settings-edit path
     // silently applied to one authoring surface and not the other.
-    const previousProfiles = projectPath
-      ? context.boardConfigManager.getBoardProfiles(projectPath)
-      : context.boardConfigManager.getBoardProfiles();
-    if (projectPath) context.boardConfigManager.setBoardProfiles(profiles, projectPath);
-    else context.boardConfigManager.setBoardProfiles(profiles);
+    const previousProfiles = context.boardConfigManager.getBoardProfiles();
+    context.boardConfigManager.setBoardProfiles(profiles);
     propagateBoardProfileChange(context, previousProfiles, profiles, projectId);
     // A profile can re-point a column's mode, agent or plan exit target, each
     // of which decides who approves the next plan. The board bus carries none.
