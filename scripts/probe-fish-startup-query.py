@@ -6,11 +6,12 @@ Kangentic starts it with --features=no-query-term (src/main/pty/spawn/fish-start
 Run this again on a new fish, since fish calls that opt-out temporary. It takes about 10 s,
 and needs a Linux or macOS machine with fish on PATH, or a container:
 
-  docker run --rm -v "$PWD/scripts:/scripts:ro" alpine sh -c \
-    'apk add --no-cache fish python3 >/dev/null; python3 -I /scripts/probe-fish-startup-query.py'
+  docker run --rm -v "$PWD/scripts:/scripts:ro" python:3.13-alpine sh -c \
+    'apk add --no-cache fish >/dev/null; python3 -I /scripts/probe-fish-startup-query.py'
 
 Add `-e PROBE_FISH_ARGS=--features=no-query-term` to `docker run` for the fixed start. `ran` is
-the time in seconds. Check the printed version: a fish before 4.1 passes either way.
+the time in seconds. Check the printed version: a fish before 4.1 passes either way, and
+alpine:3.22 installs 4.0.2.
 """
 import json
 import os

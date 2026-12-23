@@ -76,10 +76,11 @@ answering, `scripts/probe-fish-startup-query.py` measured a typed line at 10.1 s
 query, so CI shows only that an older fish accepts the flag.
 
 - **What it costs.** fish cannot read the background color, so `fish_terminal_color_theme` is
-  `unknown` and a theme no longer picks its light or dark variant. Ctrl+L, history and Ctrl+C behaved
-  the same with the flag as without. fish's docs also name two more, neither measured: cutting a long
-  multi-line suggestion at the bottom of the screen, and moving the cursor with a mouse click. The
-  user's own `fish_features` stay on, and a fish started inside the shell does not get the flag.
+  `unknown` and a theme no longer picks its light or dark variant. Nothing else changed on fish 4.8.1
+  with a headless xterm answering: Ctrl+L, history, and a ten-line suggestion on the screen's last row
+  were the same with the flag as without. fish's docs also name moving the cursor with a mouse click,
+  which never worked here, since fish turns on no mouse tracking in xterm. The user's own
+  `fish_features` stay on, and a fish started inside the shell does not get the flag.
 - **WSL needs no flag.** ConPTY answers the query itself: fish 4.10.1 in WSL on Windows 11 build 26300,
   started without the flag and with nothing answering on our side, ran a typed line in 0.4 s.
 - **The opt-out is temporary, by fish's own word.** A version that ignores the flag brings the wait
