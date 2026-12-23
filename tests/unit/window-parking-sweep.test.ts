@@ -11,6 +11,7 @@ import { monitorDetailAnchor } from '../../src/renderer/window-manager/store/mon
 import { useSessionStore } from '../../src/renderer/stores/session-store';
 import { useProjectStore } from '../../src/renderer/stores/project-store';
 import { monitorMountsDetail, startParkedWindowReaper, sweepHiddenPanes } from '../../src/renderer/window-manager/bridge/window-parking';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 import type { Project, Session } from '../../src/shared/types';
 
 const PROJECT = 'project-a';
@@ -86,6 +87,39 @@ describe('sweepHiddenPanes', () => {
     openParked(NOW + 300);
 
     expect(sweepHiddenPanes(NOW)).toBe(NOW + 300);
+  });
+});
+
+describe('a held pane whose key names no task', () => {
+  // A Command Terminal's Browser pane rides the task-keyed sets under its owner
+  // key. No task session ever answers for that key, and main closes the pane when
+  // the terminal ends, so the sweep must leave its hold alone.
+  const TERMINAL_OWNER = commandTerminalBrowserOwner(PROJECT, 'slot-1');
+  let stopReaper: (() => void) | null = null;
+
+  afterEach(() => {
+    stopReaper?.();
+    stopReaper = null;
+  });
+
+  it('keeps a Command Terminal hold, and still releases a task hold with no running session', () => {
+    useSessionStore.setState({ browserHeldTasks: new Set([TERMINAL_OWNER, 'task-stopped', TASK]) });
+
+    sweepHiddenPanes(NOW);
+
+    // `TASK` has a running session, so its hold stays too: the release is for a
+    // task whose agent is gone, and for nothing else.
+    expect([...useSessionStore.getState().browserHeldTasks].sort()).toEqual([TERMINAL_OWNER, TASK].sort());
+  });
+
+  it('keeps the hold an own-work open sets, through the wake that write causes', () => {
+    stopReaper = startParkedWindowReaper();
+
+    // What `applyAgentPaneOpen` does for an own-work call. The write changes the
+    // held set, which wakes the reaper before this line returns.
+    useSessionStore.getState().setBrowserOpen(TERMINAL_OWNER, false, { hold: true });
+
+    expect(useSessionStore.getState().browserHeldTasks.has(TERMINAL_OWNER)).toBe(true);
   });
 });
 

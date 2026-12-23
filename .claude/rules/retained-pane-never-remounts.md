@@ -39,6 +39,16 @@ same name) call `setBrowserOpen(taskId, false)` without `hold` and DISCARD. A us
 (`closePaneByUser`, reason `user-closed`) so the hand-off stands no lane up for it. A held pane counts as mounted for
 parking and retention, and the park reaper releases the hold when the session stops.
 
+**The reaper releases a TASK's hold only.** A Command Terminal's pane is held in the same set under
+its owner key (`command-terminal::<projectId>::<slot>`), and that key names no task. The sweep used
+to ask whether a task with that key had a running session, found none, and released the hold in the
+tick it was set: an agent's own-work `open_pane` mounted nothing and timed out, and the Globe pill
+or Changes lost the page it hid. `sweepHiddenPanes` skips a key `isCommandTerminalBrowserOwner`
+matches. Main ends that hold when the terminal ends for good (`command-terminal.md`). Never answer
+it with `findLiveCommandTerminalSession` instead: a branch switch leaves the slot with no session
+for a moment, and the page would go in that gap. Any new key kind that joins `browserHeldTasks`
+needs the same decision before it ships.
+
 A fourth case hides the whole BODY inside a visible window: the task's edit form. The form used to
 replace `TaskDetailBody`, which unmounted a live pane and destroyed its guest, once on opening the
 form and again on leaving it. While a guest is registered for the task (`browserGuestTasks`),
@@ -145,6 +155,10 @@ Two more causes were found by live testing, neither visible to any DOM-presence 
 - **Test:** `tests/unit/window-parking-close-paths.test.ts` pins that every direct `closeWindow`
   caller is a listed deliberate drop, that `WindowFrame` consults `shouldParkOnClose`, and that the
   board layer supplies the policy and mounts the reaper.
+- **Test (hold release):** `tests/unit/window-parking-sweep.test.ts` pins that a held Command
+  Terminal key survives the sweep and the reaper's own wake, and that a held task key with no
+  running session is still released beside it. `tests/ui/command-terminal-browser.spec.ts` drives
+  it in the main window, the one renderer that mounts the reaper.
 - **Test:** `tests/unit/browser-screenshot-timeout.test.ts` bounds the non-composited capture, so
   a mis-hidden pane degrades to an actionable error instead of a hung tool call.
 - **Review:** `/code-review` should flag any new conditional ABOVE `BrowserPane` in the
@@ -162,4 +176,5 @@ park policy and reaper. Command Terminal and Monitor layers never set `retainedP
 `parked`; retention and parking are board-layer only. A Command Terminal's Browser pane is kept
 another way: it never mounts inside the panel, but in `CommandTerminalBrowserHost`, which outlives
 the panel and hides a pane no slot shows at `opacity: 0` (`command-terminal.md`). The same physics
-holds there: never `visibility: hidden`, never offscreen, never a remount.
+holds there: never `visibility: hidden`, never offscreen, never a remount. Its hold shares
+`browserHeldTasks` with the tasks, and the board's reaper leaves it alone (above).

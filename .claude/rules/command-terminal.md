@@ -397,7 +397,15 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   green `BrowserAliveGlobe` after a Running row's name and on a strip mark's corner, the Monitor
   row's globe, and pop out. An agent's `open_pane` never shows the panel
   (`useCommandTerminalBrowserBridge`, [[agent-driven-focus]]): with it hidden the pane mounts out of
-  sight in the host, and the user opening the panel shows it. The browser ends with
+  sight in the host, and the user opening the panel shows it. An `own-work` open mounts it
+  HELD, behind the terminal even with the panel showing, and the Globe pill, its shortcut and
+  Changes or the shell opening over it hold it the same way. That hold shares `browserHeldTasks`
+  with the tasks, and the board's parked window reaper must skip a Command Terminal's key
+  ([[retained-pane-never-remounts]]): it once released the hold in the tick it was set, so an
+  own-work open timed out with no page requested and a hidden pane lost its page. Only the
+  terminal's end, an agent's `close_pane` and Close browser end a hold. A first start that fails
+  has no end to follow, so the window drops the flags a pill press left
+  (`dropBrowserOfFailedStart`). The browser ends with
   the terminal: main's `command-terminal-browser.ts` listens on `session-removed` and closes the
   pane, its pop-out and any lane, and clears the saved URL and layout. A branch switch and a
   resume in place kill with `{ respawn: true }`, which keeps it while the slot's next start runs;
@@ -608,7 +616,10 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   to its slot, never a task), `tests/unit/command-terminal-browser-cleanup.test.ts` (a final end
   closes the pane, lanes, pop-out, URL and layout; a respawn keeps them), and
   `tests/ui/command-terminal-browser.spec.ts` (the pill, the split, exclusivity with Changes, the
-  same registered guest across a hide, an agent's open with no focus moved, the Running row
+  same registered guest across a hide, an agent's open with no focus moved, an own-work open
+  mounting the pane held with the panel hidden and with it showing, the same guest kept through a
+  pill hide and through Changes opening over it, Stop ending a held pane, a failed start dropping
+  a pill press, the Running row
   globe, a saved layout reopening the pane, a closing detached window that keeps its pane
   mounted and saves nothing, whether its guest dies first or main's close push lands late, and a
   closing main window that does the same when its guest dies first, with the converse that a guest

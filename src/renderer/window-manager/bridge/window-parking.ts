@@ -38,6 +38,7 @@ import { isLayerMounted, subscribeLayerMounts } from '../store/layer-mount-regis
 import { monitorDetailAnchor } from '../store/monitor-anchor';
 import { isWindowDormant } from '../store/types';
 import type { ManagedWindow } from '../store/types';
+import { isCommandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
 import type { Task } from '../../../shared/types';
 
 /**
@@ -149,8 +150,12 @@ export function shouldParkTaskDetailWindowOnClose(managedWindow: ManagedWindow):
  */
 export function sweepHiddenPanes(now: number): number | null {
   const session = useSessionStore.getState();
-  for (const taskId of session.browserHeldTasks) {
-    if (!taskHasLiveSession(taskId)) session.releaseBrowserHold(taskId);
+  for (const ownerKey of session.browserHeldTasks) {
+    // A Command Terminal's pane rides this set under its owner key, which names
+    // no task, so no task session ever answers for it. Main closes that pane when
+    // its terminal ends for good, and keeps it through a respawn's gap.
+    if (isCommandTerminalBrowserOwner(ownerKey)) continue;
+    if (!taskHasLiveSession(ownerKey)) session.releaseBrowserHold(ownerKey);
   }
   const currentProjectId = useProjectStore.getState().currentProject?.id ?? null;
   let nextGraceEnd: number | null = null;
@@ -189,6 +194,11 @@ export function sweepHiddenPanes(now: number): number | null {
  *   the pane unmounts inside its still-visible window (nothing to keep) and,
  *   more importantly, never re-mounts invisibly under a LATER session of the
  *   same task: the hold is not persisted, but the store outlives sessions.
+ *   A Command Terminal's hold is not this reaper's to release. Its key is in the
+ *   same set and names no task, so the release ended it in the tick it was set:
+ *   an agent's own-work `open_pane` mounted nothing and timed out, and the Globe
+ *   pill lost the page it hid. Main ends that pane with the terminal
+ *   (`ipc/helpers/command-terminal-browser.ts`).
  *
  * A window BORN parked has no guest until the page's `dom-ready`, so the sweep
  * leaves it alone until `guestPendingUntil`. Nothing writes to a store when that

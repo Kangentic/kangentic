@@ -30,6 +30,7 @@ import { noteAgentInputArmed } from '../../browser/agent-input-signal';
 import { onReported } from '../../analytics/ipc-handler-report';
 import { clearBrowserPaneReason } from '../../browser/browser-pane-reason';
 import { setBrowserPaneOpenerHost, offscreenSurfaceUrl } from '../../browser/browser-pane-opener';
+import { hasUnregisteredGuest } from '../../browser/unregistered-guest';
 import { installLaneHandoff } from '../../browser/browser-lane-handoff';
 import { servedBuildFor } from '../../design-serve/design-serve';
 import {
@@ -133,6 +134,7 @@ export function registerBrowserHandlers(context: IpcContext): void {
       }
     },
     commandTerminalLive: (projectId, slot) => isCommandTerminalSlotLive(context, projectId, slot),
+    guestAttached: (projectId, ownerKey) => hasUnregisteredGuest(projectId, ownerKey),
     designServedUrl: (taskId) => {
       const build = servedBuildFor(taskId);
       return build?.state === 'ready' ? build.url : null;

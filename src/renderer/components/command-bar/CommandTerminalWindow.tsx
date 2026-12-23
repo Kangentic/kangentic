@@ -80,6 +80,7 @@ import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-own
 import {
   COMMAND_TERMINAL_BROWSER_SLOT_ATTRIBUTE,
   announceCommandTerminalBrowserSlot,
+  dropBrowserOfFailedStart,
   hydrateCommandTerminalBrowser,
   showCommandTerminalBrowser,
   toggleCommandTerminalBrowser,
@@ -462,6 +463,8 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
           ...ipcFailureToastFields(error, String(error)),
           variant: 'error',
         });
+        // A pill pressed while this was starting goes with the window.
+        dropBrowserOfFailedStart(currentProjectId, slot);
         // Drop just this window; the layer's count bridge hides the layer if it
         // was the last one. The count changes, so the panel moves to its place.
         changeLayout(() => closeWindow(windowId));
