@@ -36,6 +36,7 @@ import { checkClaudeShell } from './claude-shell-check';
 import { translateText } from '../../i18n/main-i18n';
 import { escapeHtml } from '../../shared/escape-html';
 import { wrapperPage } from './file-originals';
+import { imagePng } from './image-png';
 import { savedFrame } from './page-serializer';
 import { convertFileAtReporting, convertFileReporting } from './convert-file-reporting';
 
@@ -283,7 +284,7 @@ export async function originalFromFigma(input: { projectId: string; taskId: stri
     if (await judgePage(guest, input.url) === 'unopened') return { outcome: 'unopened' };
     await delay(FIGMA_SETTLE_MS - SNAPSHOT_SETTLE_MS);
     const image = await guest.capturePage();
-    const picture = image.isEmpty() ? null : image.toPNG();
+    const picture = image.isEmpty() ? null : await imagePng(image);
     // Asked again: Figma's own scripts may send the person to its sign-in only once they run.
     const page = await judgePage(guest, input.url);
     if (page === 'unopened') return { outcome: 'unopened' };

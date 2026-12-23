@@ -28,6 +28,11 @@ separate from the MCP server. It shares no token and no origin with it.
   memory for this launch and keyed by project, task and artifact. A path is
   `/a/<token>/<v3|original>/<file>`. Nothing answers without a token but the viewer page itself
   (`/viewer/...`). A delete drops the token and its cached files.
+- `/d/<token>/<v3>` answers a version's digest: `{ "files": { "<path>": "<SHA-256>" } }`, with
+  `null` for a file that could not be read. The viewer page reads it to tell which boards a version
+  change left alone ([Artifact tools](mcp-server/artifact-tools.md)). It names files and hashes and
+  no content, needs the same token, never answers for the Original, and is sent `no-store` with no
+  CORS header. A board cannot read it: its origin is opaque and its policy allows no `fetch`.
 - `parseArtifactRequestPath` decodes the path once and answers an unsafe file with a 404:
   `isSafeRelativeFile` (`src/shared/artifacts/canvas-manifest.ts`) refuses a `.` or `..` segment, a leading
   slash, a backslash or colon, and a Windows device name. A malformed path or a bad percent escape

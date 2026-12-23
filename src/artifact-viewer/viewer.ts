@@ -19,7 +19,8 @@
  */
 
 import { CANVAS_MANIFEST_FILE, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, pickedOption, type CanvasBoard } from '../shared/artifacts/canvas-manifest';
-import { ORIGINAL_FOLDER, versionUrlSegment } from '../shared/artifacts/local-artifacts';
+import { ORIGINAL_FOLDER, VERSION_DIGEST_ROUTE, parseVersionDigest, versionUrlSegment, type VersionDigest } from '../shared/artifacts/local-artifacts';
+import { boardsToKeep } from './board-reuse';
 import {
   MOUSE_BACK_BUTTON,
   VIEWER_GLOBAL,
@@ -113,6 +114,13 @@ interface MountedBoard {
   /** The `translate` and visibility last written on the side tab, compared on each pan as `headerStyle` is. */
   sideTabStyle: { translate: string; hidden: boolean };
   sizing: BoardSizing;
+  /**
+   * Where `layoutBoards` put the board on the layer. Kept apart from the element's own style: a
+   * board kept across a version change stays drawn where it was until the new version is (#1527).
+   */
+  origin: { left: number; top: number };
+  /** Made live since its page loaded, so the page may hold what the user did in it. */
+  played: boolean;
 }
 
 const NEXT_POLL_MS = 20000;
@@ -560,10 +568,7 @@ function announceView(): void {
 
 /** Where a board's page sits on the layer, under its header, as `layoutBoards` placed the board. */
 function pageOrigin(entry: MountedBoard): { left: number; top: number } {
-  return {
-    left: Number.parseFloat(entry.element.style.left) || 0,
-    top: (Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT,
-  };
+  return { left: entry.origin.left, top: entry.origin.top + BOARD_HEADER_HEIGHT };
 }
 
 /** The first board's page, its top left at the corner, scaled to the page's width. */
@@ -644,6 +649,8 @@ function holdHeaderInView(): void {
   const tabSizes = mounted.map((entry) => ({ width: entry.actions.offsetWidth, height: entry.actions.offsetHeight }));
   const bandTop = insets.top + HEADER_TOP_ROOM;
   mounted.forEach((entry, index) => {
+    // A kept board is drawn where the version before has it, and that version's headers stay put (#1527).
+    if (showsVersionBefore(entry)) return;
     const onSide = entry.tabSide === 'side';
     const origin = pageOrigin(entry);
     const held = heldHeader({
@@ -715,9 +722,13 @@ function layoutBoards(): void {
   const tops = boardTops(mounted.map((entry) => entry.sizing.height));
   const width = columnWidth(mounted.map((entry) => entry.board.width));
   mounted.forEach((entry, index) => {
-    entry.element.style.top = `${tops[index]}px`;
     // One left edge, so a narrow board lines up with the options over and under it.
-    entry.element.style.left = `${CANVAS_PADDING}px`;
+    entry.origin = { left: CANVAS_PADDING, top: tops[index] };
+    // A kept board is still the version before on screen, so it moves when that version goes.
+    if (!showsVersionBefore(entry)) {
+      entry.element.style.top = `${entry.origin.top}px`;
+      entry.element.style.left = `${entry.origin.left}px`;
+    }
     entry.frame.style.height = `${entry.sizing.height}px`;
   });
   const lastIndex = mounted.length - 1;
@@ -749,6 +760,7 @@ function setLive(index: number | null): void {
   liveBoard = target;
   mounted.forEach((entry, entryIndex) => {
     const live = entryIndex === target;
+    if (live) entry.played = true;
     entry.element.dataset.live = String(live);
     renderAction(entry, live);
   });
@@ -944,7 +956,7 @@ function mountBeside(folderUrl: string): BesideBoard {
   return { element, frame, frameBox, width, sizing: { height: startingBoardHeight(width), changes: 0, lastChange: 0 } };
 }
 
-function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanvas: boolean): MountedBoard {
+function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): MountedBoard {
   const element = document.createElement('section');
   element.className = 'board';
   element.dataset.live = 'false';
@@ -976,9 +988,11 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
   const action = document.createElement('button');
   action.type = 'button';
   action.className = 'board-action';
+  // The board's place is read at the press: a board kept across a version change may have moved (#1527).
   action.addEventListener('click', (event) => {
     event.stopPropagation();
-    setLive(liveBoard === index ? null : index);
+    const index = mounted.indexOf(entry);
+    if (index !== -1) setLive(liveBoard === index ? null : index);
   });
   watchPlayTip(action);
   // Copy copies the whole board as an image, drawn at its own width with no marks (#1370 [80]).
@@ -988,7 +1002,8 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
   copy.append(copyIcon(), document.createTextNode(labels.copy));
   copy.addEventListener('click', (event) => {
     event.stopPropagation();
-    emit({ type: 'copyBoard', board: index });
+    const index = mounted.indexOf(entry);
+    if (index !== -1) emit({ type: 'copyBoard', board: index });
   });
   const actions = document.createElement('div');
   actions.className = 'board-actions';
@@ -1030,6 +1045,8 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
     tabSide: 'top',
     sideTabStyle: { translate: '', hidden: true },
     sizing: { height: startingBoardHeight(board.width), changes: 0, lastChange: 0 },
+    origin: { left: 0, top: 0 },
+    played: false,
   };
   renderAction(entry, false);
   return entry;
@@ -1039,6 +1056,24 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
 let leaving: HTMLElement[] = [];
 let leavingSize = { width: 0, height: 0 };
 let leavingTimer: number | null = null;
+/**
+ * What the boards on screen are, for the next version to keep the ones it does not change (#1527):
+ * each board, the digest of the version they were loaded from, and whether they are a canvas.
+ * `leavingBoards` is the same for the version before while the next one loads.
+ */
+let mountedDigest: VersionDigest | null = null;
+let mountedOnCanvas = false;
+let leavingBoards: MountedBoard[] = [];
+let leavingDigest: VersionDigest | null = null;
+let leavingOnCanvas = false;
+
+/**
+ * Whether a mounted board is one kept from the version before, which is still what the screen
+ * shows: it stays where that version drew it, with that version's marks, until the next is drawn.
+ */
+function showsVersionBefore(entry: MountedBoard): boolean {
+  return leaving.includes(entry.element);
+}
 /** Counts the shows that mounted boards, so a page that loads late ends only its own. */
 let mountGeneration = 0;
 /** A page that never says it loaded holds the last version no longer than this. */
@@ -1070,9 +1105,32 @@ const paintedFrames = new WeakSet<HTMLIFrameElement>();
  */
 let onFramePainted: (() => void) | null = null;
 
+/** Let go of the version before. A board the mounted version kept stays, as that version's own. */
 function dropLeaving(): void {
-  for (const element of leaving) element.remove();
+  const kept = new Set(mounted.map((entry) => entry.element));
+  for (const element of leaving) {
+    if (kept.has(element)) delete element.dataset.leaving;
+    else element.remove();
+  }
   leaving = [];
+  leavingBoards = [];
+  leavingDigest = null;
+  putBoardsInOrder();
+}
+
+/**
+ * Put the boards' elements in the boards' order, which is the order Tab walks Copy and Play in. A
+ * kept board is older in the page than the boards loaded around it. `moveBefore` moves a frame
+ * without loading it again, where `insertBefore` would; without it the order is left as it is.
+ */
+function putBoardsInOrder(): void {
+  if (!('moveBefore' in layer) || typeof layer.moveBefore !== 'function') return;
+  if (mounted.every((entry, index) => index === 0 || mounted[index - 1].element.nextElementSibling === entry.element)) return;
+  let before: Element | null = layer.firstElementChild;
+  for (const entry of mounted) {
+    if (before === entry.element) before = entry.element.nextElementSibling;
+    else layer.moveBefore(entry.element, before);
+  }
 }
 
 /** Keep what is on screen over the version about to load. It is never moved: a frame put elsewhere in the page loads again. */
@@ -1084,6 +1142,9 @@ function keepShownBoards(): void {
   if (leaving.length > 0) return;
   leaving = [...mounted.map((entry) => entry.element), ...(beside ? [beside.element] : [])];
   leavingSize = { ...contentSize };
+  leavingBoards = mounted;
+  leavingDigest = mountedDigest;
+  leavingOnCanvas = mountedOnCanvas;
   for (const element of leaving) element.dataset.leaving = '';
 }
 
@@ -1124,7 +1185,9 @@ function dropLeavingOnceDrawn(): void {
     }
   };
   const frames = [...mounted.map((entry) => entry.frame), ...(beside ? [beside.frame] : [])];
-  let loading = frames.length;
+  // A kept board's page loaded with the version before, so it fires no load to wait on (#1527).
+  const loadingFrames = [...mounted.filter((entry) => !showsVersionBefore(entry)).map((entry) => entry.frame), ...(beside ? [beside.frame] : [])];
+  let loading = loadingFrames.length;
   // Drawn once every page has loaded and each one in view has said it drew, and its frame has had
   // time to reach the screen. A time after `load` was a guess, and a board seen before its loaded
   // frame showed the one before, pale or white (#1507). A board out of view draws nothing until it
@@ -1139,17 +1202,22 @@ function dropLeavingOnceDrawn(): void {
     onFramePainted = null;
     leavingTimer = window.setTimeout(drawn, BOARDS_SETTLE_MS);
   };
-  for (const frame of frames) {
+  const onceAllLoaded = (): void => {
+    if (leavingTimer !== null) window.clearTimeout(leavingTimer);
+    leavingTimer = window.setTimeout(drawn, LEAVING_PAINT_MAX_MS);
+    onFramePainted = settleOncePainted;
+    settleOncePainted();
+  };
+  for (const frame of loadingFrames) {
     frame.addEventListener('load', () => {
       loading -= 1;
       if (loading > 0 || generation !== mountGeneration) return;
-      if (leavingTimer !== null) window.clearTimeout(leavingTimer);
-      leavingTimer = window.setTimeout(drawn, LEAVING_PAINT_MAX_MS);
-      onFramePainted = settleOncePainted;
-      settleOncePainted();
+      onceAllLoaded();
     }, { once: true });
   }
-  leavingTimer = window.setTimeout(drawn, LEAVING_MAX_MS);
+  // Every board kept: nothing loads. The settle still runs, so the renderer's marks for this
+  // version are here when the version before's go, as they are after a load.
+  leavingTimer = window.setTimeout(drawn, loading === 0 ? BOARDS_SETTLE_MS : LEAVING_MAX_MS);
 }
 
 /** Whether any part of a board's frame is inside the page's view, where the canvas has put it. */
@@ -1449,7 +1517,10 @@ function renderBoardMarks(entry: MountedBoard, index: number): void {
 }
 
 function renderAllMarks(): void {
-  mounted.forEach((entry, index) => renderBoardMarks(entry, index));
+  mounted.forEach((entry, index) => {
+    // A kept board wears the version before's marks while that version is what shows (#1527).
+    if (!showsVersionBefore(entry)) renderBoardMarks(entry, index);
+  });
 }
 
 /** Where each drawn mark is on the page now. */
@@ -1878,6 +1949,28 @@ async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] 
   return { boards: parsed.manifest.boards };
 }
 
+/**
+ * A version's digest, or null when there is none to ask for or the ask failed: every board then
+ * loads, as each version change did before (#1527). Asked only where the address says the server
+ * answers it (`keep=1`), so the web demo's static files are never asked.
+ */
+async function readDigest(version: number, revision: string | null): Promise<VersionDigest | null> {
+  if (!token || initialQuery.get('keep') !== '1') return null;
+  try {
+    const response = await fetch(new URL(`../${VERSION_DIGEST_ROUTE}/${token}/${versionUrlSegment(version, revision)}`, location.href).href, { cache: 'no-store' });
+    if (!response.ok) return null;
+    return parseVersionDigest(await response.json());
+  } catch { // report-ok: a page in a guest cannot report, and with no digest every board loads as it did before
+    return null;
+  }
+}
+
+/** A board the next version did not change, kept with its page as it is and its place read again. */
+function keepBoard(entry: MountedBoard, board: CanvasBoard): MountedBoard {
+  entry.board = board;
+  return entry;
+}
+
 async function show(request: unknown): Promise<ViewerShowResult> {
   const generation = ++showGeneration;
   const fail = (version: ViewerVersionRef | null, reason: ViewerShowFailure, detail: string | null): ViewerShowResult => {
@@ -1896,6 +1989,8 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   const revision = typeof request.revision === 'string' && /^[0-9a-z]{1,12}$/.test(request.revision) ? request.revision : null;
   const folderUrl = `${baseUrl}${version === 'original' ? ORIGINAL_FOLDER : versionUrlSegment(version, revision)}/`;
 
+  // Asked for beside the manifest. A picture loads one board once, and the Original can change in place.
+  const digestRead = version === 'original' || stillMode ? Promise.resolve(null) : readDigest(version, revision);
   let boards: CanvasBoard[] | null = null;
   if (request.kind !== 'page') {
     const manifest = await readManifest(folderUrl);
@@ -1904,6 +1999,8 @@ async function show(request: unknown): Promise<ViewerShowResult> {
     if ('boards' in manifest) boards = manifest.boards;
     else if (request.kind === 'canvas') return fail(version, 'not_found', null);
   }
+  const digest = await digestRead;
+  if (generation !== showGeneration) return { ok: false, reason: 'load_failed', detail: null };
 
   hearMotion(request.reduceMotion);
   // Where the canvas is, read before the boards go. While a send's picture has it moved, that is
@@ -1920,6 +2017,7 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   keepShownBoards();
   clearArtifact();
   if (!boards && isViewerPdfFile(request.pdf)) {
+    mountedDigest = null;
     dropLeaving();
     showPicture(null);
     // Chromium's PDF viewer is a plugin, which a sandboxed board frame cannot run.
@@ -1939,7 +2037,19 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   }
   document.documentElement.dataset.viewerState = 'loading';
   framesLoaded = false;
-  mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, kind === 'canvas'));
+  // A board whose page and linked files did not change keeps its frame, so only a changed board
+  // loads (#1527). What is on screen is the version before, which a show still waiting left there.
+  const onCanvas = kind === 'canvas';
+  const shown = leavingBoards;
+  const keep = stillMode || leavingOnCanvas !== onCanvas
+    ? boards.map(() => null)
+    : boardsToKeep({ boards: shown, digest: leavingDigest }, { boards, digest });
+  mounted = boards.map((board, index) => {
+    const keptIndex = keep[index];
+    return keptIndex === null ? mountBoard(board, folderUrl, onCanvas) : keepBoard(shown[keptIndex], board);
+  });
+  mountedDigest = digest;
+  mountedOnCanvas = onCanvas;
   if (request.beside === 'original' && version !== 'original') beside = mountBeside(`${baseUrl}${ORIGINAL_FOLDER}/`);
   dropLeavingOnceDrawn();
   if (leaving.length === 0 && !stillMode) hideBoardsUntilDrawn();

@@ -10,9 +10,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { decodeHeic, encodePng, fittedSize, pictureToPng, pngThatFits, scaleDown, type RgbaPicture } from '../../src/main/artifacts/local/picture/picture-decode';
+import { bitmapPicture, decodeHeic, encodePng, fittedSize, pictureToPng, pngThatFits, scaleDown, type RgbaPicture } from '../../src/main/artifacts/local/picture/picture-decode';
 import { MAX_PICTURE_FILE_BYTES, PictureFileError, type PictureDecoder } from '../../src/main/artifacts/local/picture/picture-formats';
-import { PictureThreadError, createPictureDecoder, type PictureThread } from '../../src/main/artifacts/local/picture/picture-thread-client';
+import { PictureThreadError, createPictureDecoder, createPictureThreads, type PictureThread } from '../../src/main/artifacts/local/picture/picture-thread-client';
 import type { PictureThreadRequest } from '../../src/main/artifacts/local/picture/picture-thread-protocol';
 import { convertFile, convertFileAt, convertFileWithPictures } from '../../src/main/artifacts/local/file-originals';
 
@@ -254,6 +254,61 @@ describe('the picture thread client', () => {
     expect(Buffer.from(threads[1].request.bytes).toString()).toBe('second');
     threads[1].emit('message', { type: 'picture', png: new Uint8Array([9]), width: 1, height: 1 });
     await expect(second).resolves.toMatchObject({ width: 1 });
+  });
+
+  it('encodes a bitmap main holds on the same threads, in the same line as a decode (#1527)', async () => {
+    const threads: FakeThread[] = [];
+    const { decode, encode } = createPictureThreads((request) => {
+      const thread = new FakeThread(request);
+      threads.push(thread);
+      return thread;
+    }, 1_000);
+    const decoding = decode(Buffer.from('heic bytes'));
+    const encoding = encode(Buffer.from([1, 2, 3, 255]), { width: 1, height: 1, order: 'bgra' });
+    await vi.waitFor(() => expect(threads).toHaveLength(1));
+    expect(threads[0].request.bitmap).toBeUndefined();
+    threads[0].emit('message', { type: 'picture', png: new Uint8Array([7]), width: 2, height: 2 });
+    await expect(decoding).resolves.toMatchObject({ width: 2 });
+    await vi.waitFor(() => expect(threads).toHaveLength(2));
+    expect(threads[1].request).toEqual({ bytes: new Uint8Array([1, 2, 3, 255]), bitmap: { width: 1, height: 1, order: 'bgra' } });
+    threads[1].emit('message', { type: 'picture', png: new Uint8Array([8, 9]), width: 1, height: 1 });
+    await expect(encoding).resolves.toEqual(Buffer.from([8, 9]));
+
+    const failed = encode(Buffer.from([0, 0, 0, 0]), { width: 1, height: 1, order: 'rgba' });
+    await vi.waitFor(() => expect(threads).toHaveLength(3));
+    threads[2].emit('message', { type: 'failed', errorName: 'RangeError' });
+    await expect(failed).rejects.toMatchObject({ outcome: 'failed', threadErrorName: 'RangeError' });
+  });
+});
+
+describe('a bitmap as the picture the encoder takes', () => {
+  it('puts red and blue in their places, and takes each color back out of its alpha', () => {
+    // Chromium holds a pixel with its colors already multiplied by its alpha.
+    const half = (value: number) => Math.round((value * 128) / 255);
+    const bgra = new Uint8Array([
+      30, 20, 10, 255,
+      half(30), half(20), half(10), 128,
+      0, 0, 0, 0,
+    ]);
+    const picture = bitmapPicture(bgra, { width: 3, height: 1, order: 'bgra' });
+    expect([...picture.rgba.subarray(0, 4)]).toEqual([10, 20, 30, 255]);
+    expect([...picture.rgba.subarray(4, 8)]).toEqual([10, 20, 30, 128]);
+    expect([...picture.rgba.subarray(8, 12)]).toEqual([0, 0, 0, 0]);
+    const rgba = bitmapPicture(new Uint8Array([10, 20, 30, 255]), { width: 1, height: 1, order: 'rgba' });
+    expect([...rgba.rgba]).toEqual([10, 20, 30, 255]);
+  });
+
+  it('is the picture the PNG decodes back to', () => {
+    const bitmap = new Uint8Array(4 * 4 * 4);
+    for (let pixel = 0; pixel < 16; pixel += 1) bitmap.set([pixel * 3, pixel * 7, pixel * 11, 255], pixel * 4);
+    const read = readPng(encodePng(bitmapPicture(Uint8Array.from(bitmap), { width: 4, height: 4, order: 'bgra' })));
+    for (let pixel = 0; pixel < 16; pixel += 1) {
+      expect([...read.rgba.subarray(pixel * 4, pixel * 4 + 4)]).toEqual([pixel * 11, pixel * 7, pixel * 3, 255]);
+    }
+  });
+
+  it('refuses pixels that do not match their size, so a wrong size never becomes a wrong picture', () => {
+    expect(() => bitmapPicture(new Uint8Array(12), { width: 2, height: 2, order: 'rgba' })).toThrow('does not match');
   });
 });
 

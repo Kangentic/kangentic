@@ -118,9 +118,16 @@ export function boardHeightReporter(origin: string, options: { gestures: boolean
   // repeats for good, follows a scroll or has a playback rate of 0 is not waited for. They are
   // looked for again every `ARRIVAL_CHECK_MS`, since one a script pauses on its way never ends. A
   // transition is left out: it is how a hover moves a card, and that must not resize the board.
+  //
+  // One measure reads every element, so the starts of one frame share one (#1527). A board with 29
+  // spinners measured 30 times at its load, 656 ms in one burst, each start reading the same page.
+  // The measure runs in a task after the last start of the frame, so it sees what all of them
+  // changed. A timer and not an animation frame: a frame out of view runs timers and no frames. At
+  // the load, a page with nothing arriving was measured by the load's own post one listener
+  // earlier, so only a wait measures again.
   const settled = 'const arriving=(animation)=>!(animation instanceof CSSTransition)&&animation.playState===\'running\'&&animation.playbackRate!==0&&animation.timeline===document.timeline&&animation.effect?.getComputedTiming().endTime!==Infinity;'
-    + `let resting=false;const atRest=async()=>{if(resting)return;resting=true;for(let moving;(moving=document.getAnimations().filter(arriving)).length>0;)await Promise.race([Promise.allSettled(moving.map((animation)=>animation.finished)),new Promise((resolve)=>setTimeout(resolve,${ARRIVAL_CHECK_MS}))]);resting=false;post();};`
-    + 'addEventListener(\'load\',atRest);addEventListener(\'animationstart\',atRest);';
+    + `let resting=false;const atRest=async(measured)=>{if(resting)return;resting=true;let waited=false;for(let moving;(moving=document.getAnimations().filter(arriving)).length>0;waited=true)await Promise.race([Promise.allSettled(moving.map((animation)=>animation.finished)),new Promise((resolve)=>setTimeout(resolve,${ARRIVAL_CHECK_MS}))]);resting=false;if(waited||!measured)post();};`
+    + 'let started=false;addEventListener(\'load\',()=>atRest(true));addEventListener(\'animationstart\',()=>{if(started)return;started=true;setTimeout(()=>{started=false;atRest(false);},0);});';
   // The board says once when it has drawn what it loaded: two frames after `load`, the first one
   // after it has run. The viewer keeps its boards out of sight until each one says so. A page whose
   // script sets its colors at load (a dark theme a kit applies on `DOMContentLoaded`) paints its

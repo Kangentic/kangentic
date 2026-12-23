@@ -835,7 +835,7 @@ describe('artifact picture thread gate', () => {
   it('runs the probe under the given Electron binary as Node, and throws with its stderr on failure', () => {
     const spawn = vi.fn(() => {
       const error: SpawnError = new Error('Command failed');
-      error.stderr = 'Error: Cannot find module \'libheif-js/wasm-bundle\'';
+      error.stderr = 'Error: Cannot find module \'libheif-js/wasm-bundle.js\'';
       throw error;
     });
     const binary = path.join(path.sep, 'mock', 'Kangentic.exe');
@@ -876,7 +876,7 @@ describe('artifact picture thread gate', () => {
       // main's own process, so nothing else stays external: no native module, no Electron.
       expect(Object.keys(result.metafile.inputs).some((input) => input.includes('libheif-js'))).toBe(false);
       const leftExternal = Object.values(result.metafile.outputs).flatMap((output) => output.imports.filter((entry) => entry.external).map((entry) => entry.path));
-      expect(leftExternal.filter((entry) => !entry.startsWith('node:'))).toEqual(['libheif-js/wasm-bundle']);
+      expect(leftExternal.filter((entry) => !entry.startsWith('node:'))).toEqual(['libheif-js/wasm-bundle.js']);
       fs.mkdirSync(path.join(unpackedRoot, 'node_modules'));
       fs.symlinkSync(path.join(REPO_ROOT, 'node_modules', 'libheif-js'), linkPath, 'junction');
       const electronBinary = require('electron') as unknown as string;

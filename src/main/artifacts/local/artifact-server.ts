@@ -15,14 +15,14 @@
  * server: open keep-alive sockets would otherwise hold the process past exit.
  */
 
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { beforeBodyEnd, boardHeightReporter } from '../../../artifact-viewer/board-height-reporter';
 import { isSafeRelativeFile } from '../../../shared/artifacts/canvas-manifest';
-import { MAX_ARTIFACT_FILE_BYTES, versionOfUrlSegment, ORIGINAL_FOLDER } from '../../../shared/artifacts/local-artifacts';
+import { MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_FILES, VERSION_DIGEST_ROUTE, versionOfUrlSegment, ORIGINAL_FOLDER, type VersionDigest } from '../../../shared/artifacts/local-artifacts';
 import { isInsideRoot, type ArtifactReadHandle } from './artifact-fs';
 
 /** Reads one file of one version (or the Original) of a registered artifact; null when it is not there. */
@@ -34,6 +34,12 @@ export type ArtifactFileReader = (version: number | 'original', relativePath: st
  * the spans the browser asks for, never read whole.
  */
 export type ArtifactFileOpener = (version: number | 'original', relativePath: string) => Promise<ArtifactReadHandle | null>;
+
+/**
+ * Lists one version's files, each by its path in the version with its size; null when the version
+ * is not there. With one registered, the server answers for the version's digest.
+ */
+export type ArtifactFileLister = (version: number) => Promise<{ path: string; size: number }[] | null>;
 
 /** A file at or under this size is read whole, kept in the cache, and sent at once. */
 export const STREAM_THRESHOLD_BYTES = 4 * 1024 * 1024;
@@ -167,6 +173,7 @@ const MAX_CACHE_BYTES = 64 * 1024 * 1024;
 interface Registration {
   read: ArtifactFileReader;
   open: ArtifactFileOpener | null;
+  list: ArtifactFileLister | null;
 }
 
 /** A file sent as the spans asked for, read through its handle. */
@@ -185,10 +192,14 @@ export function entityTagOf(size: number, modifiedMs: number | null): string | n
 /** What a request path names. Exported for its unit test. */
 export type ArtifactRequest =
   | { kind: 'artifact'; token: string; version: number | 'original'; file: string }
+  | { kind: 'digest'; token: string; version: number }
   | { kind: 'viewer'; file: string }
   | null;
 
-/** `/a/<token>/<v3|v3.r<revision>|original>/<file>` or `/viewer/<file>`; anything else, or an unsafe file, is null. */
+/**
+ * `/a/<token>/<v3|v3.r<revision>|original>/<file>`, `/d/<token>/<v3|v3.r<revision>>` or
+ * `/viewer/<file>`; anything else, or an unsafe file, is null.
+ */
 export function parseArtifactRequestPath(rawUrl: string): ArtifactRequest {
   let pathname: string;
   try {
@@ -206,6 +217,11 @@ export function parseArtifactRequestPath(rawUrl: string): ArtifactRequest {
   if (decoded[0] === 'viewer') {
     const file = decoded.slice(1).join('/') || 'index.html';
     return isSafeRelativeFile(file) ? { kind: 'viewer', file } : null;
+  }
+  if (decoded[0] === VERSION_DIGEST_ROUTE) {
+    if (decoded.length !== 3 || !/^[a-f0-9]{48}$/.test(decoded[1])) return null;
+    const digestVersion = versionOfUrlSegment(decoded[2]);
+    return digestVersion === null ? null : { kind: 'digest', token: decoded[1], version: digestVersion };
   }
   if (decoded[0] !== 'a' || decoded.length < 4) return null;
   const token = decoded[1];
@@ -259,6 +275,8 @@ export class ArtifactServer {
   private readonly tokensByKey = new Map<string, string>();
   private readonly cache = new Map<string, Buffer>();
   private cacheBytes = 0;
+  /** Each version's digest once every file of it was read, by `<token>/<version>`. A version's files never change. */
+  private readonly digests = new Map<string, VersionDigest>();
   /**
    * Counts each token's forgets. A read that began before a delete finishes after
    * it, and must not put the deleted bytes back in the cache.
@@ -316,15 +334,15 @@ export class ArtifactServer {
    * The token for one artifact, the same for the rest of this launch. `key`
    * names the artifact (project, task, artifact); `read` is asked for its files.
    */
-  register(key: string, read: ArtifactFileReader, open: ArtifactFileOpener | null = null): string {
+  register(key: string, read: ArtifactFileReader, open: ArtifactFileOpener | null = null, list: ArtifactFileLister | null = null): string {
     const existing = this.tokensByKey.get(key);
     if (existing) {
-      this.registrations.set(existing, { read, open });
+      this.registrations.set(existing, { read, open, list });
       return existing;
     }
     const token = randomBytes(24).toString('hex');
     this.tokensByKey.set(key, token);
-    this.registrations.set(token, { read, open });
+    this.registrations.set(token, { read, open, list });
     return token;
   }
 
@@ -336,6 +354,9 @@ export class ArtifactServer {
     this.registrations.delete(token);
     this.generations.delete(token);
     this.evictPrefix(`${token}/`);
+    for (const digestKey of [...this.digests.keys()]) {
+      if (digestKey.startsWith(`${token}/`)) this.digests.delete(digestKey);
+    }
   }
 
   /** Drop cached files of one version, after that version is deleted or a build replaced it. */
@@ -344,6 +365,62 @@ export class ArtifactServer {
     if (!token) return;
     this.generations.set(token, (this.generations.get(token) ?? 0) + 1);
     this.evictPrefix(`${token}/${version}/`);
+    this.digests.delete(`${token}/${version}`);
+  }
+
+  /**
+   * A version's digest (#1527): every file's path with the SHA-256 of its bytes. The viewer asks
+   * for it at each version change and keeps the boards whose page and linked files hash the same,
+   * so only a changed board loads. Null when the artifact lists no files or the version is gone.
+   * One file is hashed per turn, a large one in pieces, so main never holds a version whole.
+   */
+  private async digestOf(token: string, registration: Registration, version: number): Promise<VersionDigest | null> {
+    const digestKey = `${token}/${version}`;
+    const kept = this.digests.get(digestKey);
+    if (kept) return kept;
+    if (!registration.list) return null;
+    const generation = this.generations.get(token) ?? 0;
+    const listed = await registration.list(version);
+    if (!listed || listed.length > MAX_ARTIFACT_FILES) return null;
+    const files: Record<string, string | null> = {};
+    for (const file of listed) {
+      files[file.path] = await this.hashOf(token, registration, version, file, generation);
+    }
+    const digest: VersionDigest = { files };
+    // Kept only when whole, and when no delete or replace came while the files were read.
+    const unchanged = this.registrations.get(token) === registration && (this.generations.get(token) ?? 0) === generation;
+    if (unchanged && Object.values(files).every((hash) => hash !== null)) this.digests.set(digestKey, digest);
+    return digest;
+  }
+
+  /** The SHA-256 of one file of a version, or null when it cannot be read. */
+  private async hashOf(token: string, registration: Registration, version: number, file: { path: string; size: number }, generation: number): Promise<string | null> {
+    const hash = createHash('sha256');
+    if (file.size <= STREAM_THRESHOLD_BYTES) {
+      const cacheKey = `${token}/${version}/${file.path}`;
+      let bytes = this.cache.get(cacheKey) ?? null;
+      if (!bytes) {
+        bytes = await registration.read(version, file.path);
+        // The board asks for the same file next, so it is kept as a request would keep it.
+        const unchanged = this.registrations.get(token) === registration && (this.generations.get(token) ?? 0) === generation;
+        if (bytes && unchanged) this.remember(cacheKey, bytes);
+      }
+      return bytes ? hash.update(bytes).digest('hex') : null;
+    }
+    const handle = registration.open ? await registration.open(version, file.path) : null;
+    if (!handle) return null;
+    try {
+      let offset = 0;
+      while (offset < handle.size) {
+        const piece = await handle.read(offset, Math.min(STREAM_PIECE_BYTES, handle.size - offset));
+        if (piece.length === 0) return null;
+        hash.update(piece);
+        offset += piece.length;
+      }
+    } finally {
+      await handle.close();
+    }
+    return hash.digest('hex');
   }
 
   /** Drop every cached file whose key starts with `prefix`. */
@@ -424,6 +501,17 @@ export class ArtifactServer {
     if (!registration) {
       response.statusCode = 404;
       response.end();
+      return;
+    }
+    if (parsed.kind === 'digest') {
+      // Only the viewer page reads it: no board's origin is allowed, and it is asked for again at each show.
+      const digest = await this.digestOf(parsed.token, registration, parsed.version);
+      if (!digest) {
+        response.statusCode = 404;
+        response.end();
+        return;
+      }
+      this.send(request, response, { bytes: Buffer.from(JSON.stringify(digest), 'utf8'), contentType: contentTypeOf('digest.json'), csp: this.fileCsp, cacheControl: 'no-store', sameOriginOnly: true });
       return;
     }
     // A sandboxed board's origin is opaque, and Chromium loads a web font or a module script only

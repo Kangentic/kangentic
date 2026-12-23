@@ -43,6 +43,7 @@ import { artifactServerKey, runningArtifactServer } from '../../artifacts/local/
 import { removeArtifactParts, servedViewerUrl, withOneOffViewerUrl, type ArtifactRemoval } from '../../artifacts/local/artifact-actions';
 import { artifactPicture, draftPicture, motionStrip, type DrawnPicture, type LabeledFrame, PictureCaptureFailed, PictureSelectorMiss, type PictureTarget } from '../../artifacts/local/artifact-still';
 import { MotionStepMiss, motionStepsOf, type MotionStep } from '../../artifacts/local/motion-steps';
+import { imagePng } from '../../artifacts/local/image-png';
 import { shownPicture } from '../../artifacts/local/shown-picture';
 import { withCanvasSheet, writeTaskCanvasSheet } from '../../artifacts/local/canvas-sheet';
 import { DESIGN_SEND_REFUSALS, artifactRoutingLine, notesRelayReply, readRoutingLine, routesDesigns } from '../../artifacts/design-roles';
@@ -880,10 +881,10 @@ async function pictured(context: CommandContext, subject: PictureSubject, target
   }
   if (drawn.frames) return picturedMotion(context, subject, target, drawn.frames, drawn.failedFrames, savePicture);
   const { image, failedFrames } = drawn;
-  const png = image.toPNG();
+  const png = await imagePng(image);
   const delivered = await savePicture(png);
   const size = image.getSize();
-  const shown = routesDesigns(context.designRole) ? null : shownPicture(image, png, agentPathsOf(context).hostId !== null);
+  const shown = routesDesigns(context.designRole) ? null : await shownPicture(image, png, agentPathsOf(context).hostId !== null);
   const look = !shown
     ? 'Read it with your own Read tool, or copy it where you need it.'
     : shown.width === size.width
@@ -921,12 +922,12 @@ async function picturedMotion(
 ): Promise<CommandResponse> {
   const saved: Array<{ label: string; filePath: string; location: string; localFilePath?: string; width: number; height: number }> = [];
   for (const frame of frames) {
-    const delivered = await savePicture(frame.image.toPNG());
+    const delivered = await savePicture(await imagePng(frame.image));
     const size = frame.image.getSize();
     saved.push({ label: frame.label, filePath: delivered.filePath, location: delivered.location, ...(delivered.localFilePath ? { localFilePath: delivered.localFilePath } : {}), width: size.width, height: size.height });
   }
   const strip = routesDesigns(context.designRole) ? null : motionStrip(frames);
-  const shown = strip ? shownPicture(strip, strip.toPNG(), agentPathsOf(context).hostId !== null) : null;
+  const shown = strip ? await shownPicture(strip, await imagePng(strip), agentPathsOf(context).hostId !== null) : null;
   const look = shown
     ? 'They are shown below side by side, in step order.'
     : 'Read each with your own Read tool.';
