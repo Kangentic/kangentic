@@ -119,8 +119,11 @@ interface MountedBoard {
    * board kept across a version change stays drawn where it was until the new version is (#1527).
    */
   origin: { left: number; top: number };
-  /** Its page has loaded. A frame still loading may yet fail, so the next version does not keep it. */
-  loaded: boolean;
+  /**
+   * Its page has loaded and said its height. A frame fires `load` for a page the server could not
+   * give too, and only a board's own page says a height, so the next version keeps no blank frame.
+   */
+  readonly loaded: boolean;
   /** Made live since its page loaded, so the page may hold what the user did in it. */
   played: boolean;
 }
@@ -1048,10 +1051,11 @@ function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): M
     sideTabStyle: { translate: '', hidden: true },
     sizing: { height: startingBoardHeight(board.width), changes: 0, lastChange: 0 },
     origin: { left: 0, top: 0 },
-    loaded: false,
+    get loaded() { return frameLoaded && heardFrames.has(frame); },
     played: false,
   };
-  frame.addEventListener('load', () => { entry.loaded = true; }, { once: true });
+  let frameLoaded = false;
+  frame.addEventListener('load', () => { frameLoaded = true; }, { once: true });
   renderAction(entry, false);
   return entry;
 }

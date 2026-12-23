@@ -247,11 +247,11 @@ the version's digest, a SHA-256 of every file in it (`/d/<token>/<version>`,
 the same, its page hashes the same, and every file that is not a board page or `canvas.json` hashes
 the same in both versions. A changed stylesheet or image therefore reloads every board, since any
 board may link it. A board that was made live since it loaded reloads too, so a page the user
-played with still resets, and so does one that had not finished loading. Beside the Original the
-boards are kept and only the Original's own frame loads again. Nothing is kept in a card's still,
-when the app's language changed the labels, or when a digest cannot be read. A show waits for the
-two digests only when a board on screen could be kept, and for 500 ms at most, so a first open waits
-for none. On a remote project the host hashes the version's files in one command
+played with still resets, and so does one whose page had not finished loading or never came. Beside
+the Original the boards are kept and only the Original's own frame loads again. Nothing is kept in a
+card's still, when the app's language changed the labels, or when a digest cannot be read. A show
+waits for the two digests only when a board on screen could be kept, and for 500 ms at most, so a
+first open waits for none. On a remote project the host hashes the version's files in one command
 (`ArtifactFs.hashTree`), and only the hashes cross the link. A kept board stays where the version
 before drew it, with that version's marks and header, until the new boards have drawn, so the screen
 shows one version whole and then the next. It then takes its new place, and `Element.moveBefore`

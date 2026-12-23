@@ -1501,6 +1501,8 @@ test.describe('Canvas viewer page', () => {
       2: { boards: [KEPT_ONE, KEPT_TWO], files: KEPT_PAGES, digest: true },
       3: { boards: [KEPT_ONE, KEPT_TWO], files: changed, digest: true },
       4: { boards: [KEPT_TWO, KEPT_ONE], files: movedPages, digest: true },
+      5: { boards: [KEPT_ONE, KEPT_TWO], files: KEPT_PAGES, digest: true },
+      6: { boards: [KEPT_ONE, KEPT_TWO], files: KEPT_PAGES, digest: true },
     });
     const holdPage = (file: string, answer: (route: Route) => Promise<void> = async () => {}) =>
       page.route((url) => isArtifactHost(url) && url.pathname === `/a/${TOKEN}/${file}`, answer);
@@ -1520,8 +1522,14 @@ test.describe('Canvas viewer page', () => {
         const viewerWindow = window as unknown as ViewerPageWindow;
         await viewerWindow.__kngViewer.show({ version: 1, kind: 'canvas' });
         viewerWindow.savedFrames = [...document.querySelectorAll('section.board iframe')];
-        // Added after the viewer's own listener, so the viewer has heard this load too.
-        await new Promise((resolve) => viewerWindow.savedFrames[0].addEventListener('load', resolve, { once: true }));
+        // Added after the viewer's own listeners, so the viewer has heard this load and height too.
+        const boardOne = viewerWindow.savedFrames[0] as HTMLIFrameElement;
+        await Promise.all([
+          new Promise((resolve) => boardOne.addEventListener('load', resolve, { once: true })),
+          new Promise<void>((resolve) => window.addEventListener('message', (event) => {
+            if (event.source === boardOne.contentWindow && typeof event.data?.kngBoardHeight === 'number') resolve();
+          })),
+        ]);
       });
       expect(await showSettled(page, loaded, 2)).toEqual(['v2/board-two.html']);
       expect(await framesAgainstSaved(page)).toEqual([{ title: 'Board one', same: true }, { title: 'Board two', same: false }]);
@@ -1582,6 +1590,16 @@ test.describe('Canvas viewer page', () => {
         copies.push(...(await takeEvents(page)).filter((event) => event.type === 'copyBoard'));
         return copies;
       }).toEqual([{ type: 'copyBoard', board: 1 }]);
+    });
+
+    // A frame fires `load` for a refused page too, so a blank one would stay through every later version.
+    await test.step('a board whose page the server could not give loads again', async () => {
+      await holdPage('v5/board-two.html', (route) => route.fulfill({ status: 404, body: '' }));
+      const refused = page.waitForResponse((response) => response.url().endsWith('/v5/board-two.html'));
+      expect((await showVersion(page, { version: 5, kind: 'canvas' })).ok).toBe(true);
+      expect((await refused).status()).toBe(404);
+      await expect(leaving).toHaveCount(0);
+      expect(await showSettled(page, loaded, 6)).toEqual(['v6/board-two.html']);
     });
   });
 

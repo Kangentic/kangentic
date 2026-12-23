@@ -13,7 +13,7 @@ import type { VersionDigest } from '../shared/artifacts/local-artifacts';
 /** A board on screen, as the reuse rule reads it. */
 export interface ShownBoard {
   board: CanvasBoard;
-  /** Its page has loaded. One still loading may fail, and nothing would load it again. */
+  /** Its own page has loaded. One still loading or that failed is not kept, since nothing would load it again. */
   loaded: boolean;
   /** Made live since its page loaded: the page may hold what the user did, and a version change resets it. */
   played: boolean;
