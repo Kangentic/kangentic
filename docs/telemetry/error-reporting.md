@@ -1761,11 +1761,20 @@ in one Sentry org, one triage surface.
     and reports.
     DESKTOP-56 on 0.66.0 was the same case for Antigravity: an agy 1.5.20 Command Terminal with
     `opening_prompt` `none`, `user_input` `no` and `prompt_seen` `no`, still running at the ceiling.
-    agy has no store check, so its `id_store` reads `unknown`. Measured on 1.5.20 in a Command
+    agy had no store check then, so its `id_store` read `unknown`. Measured on 1.5.20 in a Command
     Terminal with no opening prompt: untouched for 116 s, agy fired no hook and its status line's
     `conversation_id` stayed empty. The first prompt brought SessionStart, with the id, and the
     status line's id within a second. So Antigravity declares it too, and an untouched agy terminal
     sends nothing.
+    DESKTOP-56 came back on 0.74.0 from a board agy 1.6.2 under PowerShell that nobody typed into,
+    suspended after one to five minutes with `hook_load` `setup` and no hook line. `id_store` and
+    `login` read `unknown` and the screen had no name, so the report could not say whether agy
+    stopped at its sign-in screen, at folder trust, or in a session whose hooks were lost. The
+    adapter now answers all three from what 1.6.3 was recorded doing
+    ([Antigravity](../integrations/agents/antigravity.md#startup-login-and-storage-on-163)).
+    A sign-in screen is the user's wait, so a session behind one is counted and sends nothing.
+    What held that session is not known: on 1.6.3 the hooks of a board start fired, with one
+    session in the folder and with two.
     Filtering the rollouts by their `session_meta.source` was weighed and not shipped. Codex writes
     `cli`, `vscode` (the serde default), `exec`, `mcp`, and object forms for custom, internal and
     subagent sources (`SessionSource`, codex-rs `protocol.rs`). Measured on one machine's
@@ -1829,7 +1838,9 @@ in one Sentry org, one triage surface.
     of `opencode.db` made since the spawn in the session's cwd, which until DESKTOP-3A was only
     whether the file existed, and for Kimi a `session_index.jsonl` session of the session's cwd
     whose folder was made since the spawn and whose id no other session of this run captured,
-    which until DESKTOP-6Z it did not answer at all), `node_on_path` (`yes`, `login_shell`, `no`,
+    which until DESKTOP-6Z it did not answer at all. For Antigravity it is a conversation file made
+    since the spawn, unclaimed, that agy's folder map ties to the session's cwd. It reads `absent`
+    when none was made and `unknown` when a new one has no folder yet), `node_on_path` (`yes`, `login_shell`, `no`,
     `unknown`: where a bare `node` came from for the session's hooks, the same answer the launch
     reports send, below. A session stamped at its spawn answers with that stamp; one with none, or
     one stamped `unknown`, falls back to a lookup on main's PATH at the window. A session in a WSL distro or on a host, a
@@ -1846,7 +1857,9 @@ in one Sentry org, one triage surface.
     it) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
     login, from the adapter's `sessionId.loginEvidence`, asked at the window about the home the
     session ran in, its account's folder or the agent's own. Codex reads `auth.json` there and
-    runs `codex login status` only when there is none; every other agent, a CLI in a distro or on
+    runs `codex login status` only when there is none. Antigravity runs `agy login --status` when
+    its `--help` lists `login`, and reads `signed_out` only on agy's own sentence. The command
+    prints the account's email, which is never logged or sent. Every other agent, a CLI in a distro or on
     a host, a session whose account is no longer known, and a check that gave no answer within
     25 s read `unknown`), and `hook_load` (`events`, `setup`, `none`, `replaced`, `unknown`: whether the
     agent's hook layer loaded in this session, from the adapter's `sessionId.hookLoadEvidence`,
@@ -2327,7 +2340,8 @@ in one Sentry org, one triage surface.
   is counted in the usage analytics event `spawn_failed` and never sent (`AgentUserSetupError`, below).
   `startup_screen` is a screen the CLI drew before it started and waited on, named by its adapter
   (`AgentParser.namesStartupScreen`), and it adds `startup_screen`: `bypass_warning` or
-  `trust_prompt` for Claude Code, and `trust_prompt`, `hooks_review` or `model_migration` for Codex. Such a screen holds the agent before its hooks, status line and
+  `trust_prompt` for Claude Code, `trust_prompt`, `hooks_review` or `model_migration` for Codex,
+  and `trust_prompt` or `sign_in` for Antigravity. Such a screen holds the agent before its hooks, status line and
   alt screen, so the launch shows no sign it ran. It names no failure (`isIdentifiedFailureClass`
   is false for it): a person watching can answer it, so the sweep still judges the launch, and it
   keeps its retry. Output that is `other` adds `other_from`:

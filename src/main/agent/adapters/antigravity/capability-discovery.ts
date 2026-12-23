@@ -41,6 +41,8 @@ export interface AntigravityHelpFeatures {
   sessionSettings: boolean;
   /** The values `--mode` lists (`accept-edits`, `auto`, `plan` on 1.4.12). */
   modes: readonly string[];
+  /** The `login` subcommand (1.5.28), whose `--status` says whether agy is signed in. */
+  loginCommand?: boolean;
 }
 
 /**
@@ -75,7 +77,7 @@ const DOCUMENTED_EFFORT_LEVELS = ['low', 'medium', 'high'];
  * `  --flag   Description`), empty when the line has none, or null when the
  * help does not list the flag. The match stays on one line, so a flag with no
  * description never reads the next flag's text, and a CRLF help reads the same.
- * `flag` is a plain `--name`, which needs no regex escaping.
+ * `flag` is a plain `--name`, or a subcommand's name, which needs no regex escaping.
  */
 function helpLineOf(helpText: string, flag: string): string | null {
   const match = helpText.match(new RegExp(`^[ \\t]*${flag}(?:[ \\t]+(.*?))?\\r?$`, 'm'));
@@ -93,18 +95,19 @@ export function parseEffortLevels(helpText: string): string[] | null {
   return listed ? listed[1].split('|') : [...DOCUMENTED_EFFORT_LEVELS];
 }
 
-/** `--settings` presence and the `--mode` values, read off the help text. */
+/** `--settings` presence, the `--mode` values and the `login` subcommand, read off the help text. */
 export function parseHelpFeatures(helpText: string): AntigravityHelpFeatures {
   const modeLine = helpLineOf(helpText, '--mode');
   const modeList = modeLine?.match(/\(([a-z-]+(?:,\s*[a-z-]+)+)\)/);
   return {
     sessionSettings: helpLineOf(helpText, '--settings') !== null,
     modes: modeList ? modeList[1].split(/,\s*/) : [],
+    ...(helpLineOf(helpText, 'login') !== null ? { loginCommand: true } : {}),
   };
 }
 
 /** Run agy and return both streams. An agy installed in a WSL distro (`target`) runs there, through `wsl.exe`. */
-async function runCliStreams(cliPath: string, args: string[], timeoutMs: number, target: CliTarget | null): Promise<{ stdout: string; stderr: string }> {
+export async function runCliStreams(cliPath: string, args: string[], timeoutMs: number, target: CliTarget | null): Promise<{ stdout: string; stderr: string }> {
   if (target) return execCliForTarget(target, args, { timeout: timeoutMs, maxBuffer: 1024 * 1024 });
   if (process.platform === 'win32') {
     return execAsync(`${quoteCmdExecutable(cliPath)} ${args.join(' ')}`, {

@@ -15,6 +15,9 @@ sources:
   - resource: src/main/agent/adapters/antigravity/capability-discovery.ts
   - resource: src/main/agent/adapters/antigravity/answer-stream.ts
   - resource: src/main/agent/adapters/antigravity/print-runner.ts
+  - resource: src/main/agent/adapters/antigravity/startup-failure.ts
+  - resource: src/main/agent/adapters/antigravity/store-evidence.ts
+  - resource: src/main/agent/adapters/antigravity/login-evidence.ts
   - resource: src/main/agent/shared/git-exclude.ts
   - resource: src/main/agent/shared/kangentic-mcp-server.ts
 ---
@@ -22,7 +25,7 @@ sources:
 
 Antigravity CLI (`agy`, https://antigravity.google/docs/cli/getting-started) is Google's terminal TUI coding agent, Gemini-family models by default with optional Claude and open-source backends. It shares the `~/.gemini` home directory with the Gemini CLI but keeps everything of its own under the `~/.gemini/antigravity-cli/` subtree, with its own trust store, hook schema, and MCP config format - hence a sibling adapter rather than a Gemini variant.
 
-The adapter was first verified against a real agy 1.1.13 install (2026-08-16). A later pass (2026-11-03) built more of it from agy's own documentation and the 1.4.12 `--help`, without a signed-in agy to run it against. Those parts are listed in [Built from documentation](#built-from-documentation), each with its source. The hooks were run again on agy 1.5.13 (2026-11-20, Sentry DESKTOP-4J): see [Hooks on 1.5.13](#hooks-on-1513). The MCP tools, background work and subagents were run on 1.5.28 (2026-12-10): see [Tools and turn ends on 1.5.28](#tools-and-turn-ends-on-1528).
+The adapter was first verified against a real agy 1.1.13 install (2026-08-16). A later pass (2026-11-03) built more of it from agy's own documentation and the 1.4.12 `--help`, without a signed-in agy to run it against. Those parts are listed in [Built from documentation](#built-from-documentation), each with its source. The hooks were run again on agy 1.5.13 (2026-11-20, Sentry DESKTOP-4J): see [Hooks on 1.5.13](#hooks-on-1513). The MCP tools, background work and subagents were run on 1.5.28 (2026-12-10): see [Tools and turn ends on 1.5.28](#tools-and-turn-ends-on-1528). The startup screens, the login check and the conversation store were recorded on 1.6.3 (2026-12-23): see [Startup, login and storage on 1.6.3](#startup-login-and-storage-on-163).
 
 ## CLI Detection
 
@@ -141,6 +144,19 @@ Run on 2026-12-10 on Windows, outside the app, in a scratch folder with a stand-
 - **A command killed from `/tasks`** fires no hook. `task_count` goes from the status payload at once.
 - **A command the model starts as a daemon never holds**, whatever it is: asked to leave a ping running after its turn, the model set `IsDaemon` on one run in four.
 
+### Startup, login and storage on 1.6.3
+
+Run on 2026-12-23 after Sentry DESKTOP-56, whose report could not say what an untouched agy 1.6.2 was doing. The signed-in runs were on Windows in scratch folders, outside the app. The signed-out ones were in a Linux container that never had a login.
+
+- **A conversation reaches disk at the first prompt.** With a prompt on the command line, `conversations/<uuid>.db` appeared 1.3 to 1.8 s after the spawn, and `last_conversations.json` named the folder's conversation within 0.3 s of it. 1.1.13 wrote that map only at its exit. An agy nobody typed into made no conversation in 30 s. It did write a file under `implicit/`, which is no conversation. `storeEvidence` reads the first two (`store-evidence.ts`).
+- **An older conversation can be written to by another agy.** A second launch touched the first one's files as it started. So the check goes by when a file was made, not when it was written.
+- **`agy login --status` answers without a prompt.** It exits 0 signed in and prints the account's email. Signed out it exits 1 with `Error: not signed in; run 'antigravity login' to sign in`. On a Gemini API key (`modelProvider: "gemini"` in agy's settings) it exits 0. In every case it agreed with the TUI. The command came with 1.5.28, so `loginEvidence` runs it only when `--help` lists `login`, and it never logs or sends what agy printed (`login-evidence.ts`).
+- **The sign-in screen** is "Select login method:" over two choices. It comes before folder trust, with or without a prompt on the command line. The line above it, "You are currently not signed in.", names nothing: a signed-in agy draws it for a moment while its saved login loads.
+- **The folder trust screen** asks "Do you trust the contents of this project?" and holds a prompt given on the command line. Nothing fires a hook behind it.
+- **Two sessions in one folder each reached their own events file.** They ran together from one `.agents/hooks.json`, and SessionStart, PreInvocation and Stop of each went to its own.
+
+The screens are pinned in `tests/fixtures/antigravity-1.6.3-*.txt`.
+
 ## Live telemetry
 
 agy's custom status line (https://antigravity.google/docs/cli/statusline) pipes a JSON state payload to a command on stdin whenever the agent state changes, at most every 300 ms. The payload carries the model (`id`, `display_name`, `effort`), the context window (`used_percentage`, `context_window_size`, the input and output totals, `current_usage`), `cost.total_usd`, `conversation_id` and `quota`.
@@ -245,7 +261,7 @@ An agy on a remote host over SSH (#913) runs as `agy`, found by the host's login
 - **No plan exit or plan auto-approval.** agy documents no plan approval tool or hook.
 - **No transcript usage.** Neither `transcript.jsonl` nor the hook payloads carry token counts; per-run usage reaches the board only through the status line.
 - **Effort levels are the CLI's, not the model's.** The picker offers every level `--effort` lists, `xhigh` and `max` included, and only some models have those. What `--effort max` does at launch on a model without it is not documented.
-- No `probeAuth` / `loginCommand`: sign-in is keyring + Google Sign-In completed inside the TUI (works through the PTY); there is no login subcommand and no reliable non-quota probe. To change the signed-in account, use the TUI's `/logout` (since 1.1.26) and then `/login` (named in the 1.2.4 changelog); `agy changelog` prints both entries. With `GEMINI_API_KEY` set, `/logout` only explains that the key comes from the environment. The keyring holds one login per machine, so agy has no card in Settings > Accounts yet (`docs/integrations/accounts.md`).
+- No `probeAuth` / `loginCommand`: sign-in is keyring + Google Sign-In completed inside the TUI (works through the PTY). agy has had `agy login` and `agy login --status` since 1.5.28. Only the session-id report uses the second (`loginEvidence`, above). To change the signed-in account, use the TUI's `/logout` (since 1.1.26) and then `/login` (named in the 1.2.4 changelog); `agy changelog` prints both entries. With `GEMINI_API_KEY` set, `/logout` only explains that the key comes from the environment. The keyring holds one login per machine, so agy has no card in Settings > Accounts yet (`docs/integrations/accounts.md`).
 - Slash auto_commands are `verify: 'none'`: the TUI rejects an unregistered `/command` client-side ("Unknown command") and records nothing (`canVerifySlashSubmission` is false).
 - Handoff transcript cleanup captures the last turn only (no response marker glyph; same limitation as Gemini).
 - **Pasted images are unprobed since 1.4.9.** A 2026-09-18 probe on 1.1.13 inserted a pasted path as text. CHANGELOG 1.4.9 says a dragged image file now attaches, so `pastedImageNativeExtensions` waits on a new probe.
