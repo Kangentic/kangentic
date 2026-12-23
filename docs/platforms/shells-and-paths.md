@@ -77,11 +77,11 @@ query, so CI shows only that an older fish accepts the flag.
 
 - **What it costs.** fish cannot read the background color, so `fish_terminal_color_theme` is
   `unknown` and a theme no longer picks its light or dark variant. Ctrl+L, history and Ctrl+C behaved
-  the same with the flag as without. fish's docs also name cutting a long multi-line suggestion at the
-  bottom of the screen, which was not measured. The user's own `fish_features` stay on, and a fish
-  started inside the shell does not get the flag.
-- **WSL needs no flag.** ConPTY answers the query itself: fish 4.10.1 in WSL, started without the flag
-  and with nothing answering on our side, ran a typed line in 0.4 s.
+  the same with the flag as without. fish's docs also name two more, neither measured: cutting a long
+  multi-line suggestion at the bottom of the screen, and moving the cursor with a mouse click. The
+  user's own `fish_features` stay on, and a fish started inside the shell does not get the flag.
+- **WSL needs no flag.** ConPTY answers the query itself: fish 4.10.1 in WSL on Windows 11 build 26300,
+  started without the flag and with nothing answering on our side, ran a typed line in 0.4 s.
 - **The opt-out is temporary, by fish's own word.** A version that ignores the flag brings the wait
   back, with no error. Run the probe again on a new fish.
 

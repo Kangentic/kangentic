@@ -44,7 +44,7 @@ const RESUME_ID = '535cf65a-0000-4000-8000-000000000000';
 
 interface ProbeShell {
   program: string;
-  /** What `resolveShellArgs` starts it with. Copied rather than imported: that module reaches electron, whose binary the macOS job does not install. */
+  /** What `resolveShellArgs` starts it with. Copied rather than imported, except fish's: that module reaches electron, whose binary the macOS job does not install. */
   args: readonly string[];
   /** Write the startup file that holds the shell in its startup for `delayMs`. */
   writeStartup(root: string, delayMs: number): void;
