@@ -466,7 +466,11 @@ export class CodexAdapter implements AgentAdapter {
         }
       },
       fromOutput(data) {
-        const headerMatch = data.match(/session id:\s+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+        // The banner's line, in the banner's own case. "Session ID: <uuid>" with capitals is what
+        // Codex prints as it leaves with no saved rollout to resume (`resumable_thread` in
+        // codex-rs/tui/src/app.rs at rust-v0.180.0). Taken as the id, the next Resume ran
+        // `codex resume` on it and died with "No saved session found".
+        const headerMatch = data.match(/session id:\s+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/);
         if (headerMatch) return headerMatch[1];
         // The exit summary. Since the id became a UUID the command sits on the
         // line under its lead-in ("To continue this session, run:", then
