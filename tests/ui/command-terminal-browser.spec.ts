@@ -251,11 +251,7 @@ test.describe('Command Terminal Browser pane', () => {
     await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'showing', { timeout: 5000 });
     await expect(page.getByTestId('command-bar-browser-slot')).toBeVisible();
 
-    const log = await page.evaluate(() => window.__mockBrowser?.getPaneCalls() ?? []);
-    const registeredIds = new Set(
-      log.filter((call) => call.type === 'register').map((call) => (call.type === 'register' ? call.input.webContentsId : -1)),
-    );
-    expect([...registeredIds]).toEqual([GUEST_ID]);
+    expect(await registeredGuestIds(page)).toEqual([GUEST_ID]);
     // Scoped to this guest's id on purpose: StrictMode's throwaway first mount
     // unregisters `undefined`. What must never appear is an unregister for the live id.
     expect(await unregisterCountForGuest(page)).toBe(0);
@@ -283,7 +279,7 @@ test.describe('Command Terminal Browser pane', () => {
     await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'showing', { timeout: 5000 });
   });
 
-  // The four tests below run in the main window on purpose. The parked window
+  // The held-pane tests below run in the main window on purpose. The parked window
   // reaper is mounted with the board's bridges, so the detached Command Terminal
   // window has none, and the reaper is what used to release a Command Terminal's
   // hold the moment it was set: its sweep asked whether a TASK with that key had
@@ -544,11 +540,7 @@ test.describe('Command Terminal Browser pane', () => {
     expect(Math.max(...samples.map((sample) => sample.unregisters))).toBe(0);
 
     // A re-register under the new session is fine; a different guest is not.
-    const log = await page.evaluate(() => window.__mockBrowser?.getPaneCalls() ?? []);
-    const registeredIds = new Set(
-      log.filter((call) => call.type === 'register').map((call) => (call.type === 'register' ? call.input.webContentsId : -1)),
-    );
-    expect([...registeredIds]).toEqual([GUEST_ID]);
+    expect(await registeredGuestIds(page)).toEqual([GUEST_ID]);
     expect(await unregisterCountForGuest(page)).toBe(0);
     await expect(page.locator('[data-testid="browser-webview"]')).toHaveCount(1);
   });
@@ -734,9 +726,7 @@ test.describe('Command Terminal Browser pane', () => {
     await expect(page.getByTestId('command-bar-browser-slot')).toHaveCount(0);
     await expect(hostedPane(page)).toHaveCount(0);
 
-    await page.evaluate(({ projectId, ownerKey }) => {
-      window.__mockBrowser?.emitPaneOpenRequest(projectId, ownerKey);
-    }, { projectId: PROJECT_ID, ownerKey: OWNER_KEY });
+    await emitAgentOpen(page);
 
     await expect(page.getByTestId('command-bar-browser-slot')).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('command-terminal-browser-host').locator(`[data-owner-key="${OWNER_KEY}"]`))
@@ -749,9 +739,7 @@ test.describe('Command Terminal Browser pane', () => {
     const page = await openDetachedWindow();
     await expect(hostedPane(page)).toHaveCount(0);
 
-    await page.evaluate(({ projectId, ownerKey }) => {
-      window.__mockBrowser?.emitPaneOpenRequest(projectId, ownerKey, 'own-work');
-    }, { projectId: PROJECT_ID, ownerKey: OWNER_KEY });
+    await emitAgentOpen(page, 'own-work');
 
     await expect(page.getByTestId('command-terminal-browser-host').locator(`[data-owner-key="${OWNER_KEY}"]`))
       .toHaveAttribute('data-visibility', 'hidden', { timeout: 10000 });

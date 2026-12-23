@@ -169,7 +169,7 @@ function installHost(overrides: Partial<BrowserPaneOpenerHost> = {}): void {
       return true;
     },
     detailIsOpen: () => false,
-    guestAttached: () => false,
+    hasUnregisteredGuest: () => false,
     designServedUrl: () => null,
     designServeIsStarting: () => false,
     hasDetachedWindow: () => false,
@@ -492,31 +492,31 @@ describe('openPaneForCallerTask', () => {
       expect(result).toMatchObject({ ok: false, error: { kind: 'pane-open-timeout' } });
     });
 
-    // The timeout once blamed the page in every case, which sent a pane that
-    // never mounted looking for a fault in the address.
-    it('says the pane never mounted when the timeout finds no guest', async () => {
-      const guestAttached = vi.fn(() => false);
-      installHost({ guestAttached });
+    // The timeout once blamed the page in every case, so an agent whose pane never
+    // mounted looked for a fault in the address.
+    it('says the pane probably did not mount when the timeout finds no guest', async () => {
+      const hasUnregisteredGuest = vi.fn(() => false);
+      installHost({ hasUnregisteredGuest });
       vi.mocked(browserPaneRegistry.waitForLivePane).mockResolvedValue(null as never);
 
       const result = await openPaneForCallerTask(openInput('http://localhost:5173'));
 
-      expect(guestAttached).toHaveBeenCalledWith(PROJECT, CALLER_TASK);
+      expect(hasUnregisteredGuest).toHaveBeenCalledWith(PROJECT, CALLER_TASK);
       if (result.ok) throw new Error('expected the open to time out');
-      expect(result.error.detail).toContain('did not mount');
-      expect(result.error.detail).toContain('no page was requested');
+      expect(result.error.detail).toContain('No loading page was found');
+      expect(result.error.detail).toContain('probably did not mount');
       expect(result.error.detail).not.toContain('slow');
     });
 
     it('says the page is still loading when the timeout finds its guest', async () => {
-      installHost({ guestAttached: () => true });
+      installHost({ hasUnregisteredGuest: () => true });
       vi.mocked(browserPaneRegistry.waitForLivePane).mockResolvedValue(null as never);
 
       const result = await openPaneForCallerTask(openInput('http://localhost:5173'));
 
       if (result.ok) throw new Error('expected the open to time out');
       expect(result.error.kind).toBe('pane-open-timeout');
-      expect(result.error.detail).toContain('did not finish loading');
+      expect(result.error.detail).toContain('still loading');
       expect(result.error.detail).not.toContain('did not mount');
     });
 

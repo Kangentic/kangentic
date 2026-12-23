@@ -107,7 +107,7 @@ describe('a held pane whose key names no task', () => {
 
     sweepHiddenPanes(NOW);
 
-    // `TASK` has a running session, so its hold stays too: the release is for a
+    // `TASK` has a running session, so its hold stays too. The release is for a
     // task whose agent is gone, and for nothing else.
     expect([...useSessionStore.getState().browserHeldTasks].sort()).toEqual([TERMINAL_OWNER, TASK].sort());
   });

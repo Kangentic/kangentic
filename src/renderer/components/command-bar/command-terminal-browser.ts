@@ -84,8 +84,8 @@ function toggleCommandTerminalSide(projectId: string, slot: string, side: 'brows
  * Drop the pane flags of a slot whose terminal never started. Main closes a
  * slot's pane when its terminal ends, and a start that failed has no end to
  * close on, so a pill pressed while it was starting would wait in the store for
- * the next terminal in the slot. A slot another terminal holds keeps its flags:
- * they are that terminal's.
+ * the next terminal in the slot. A slot another terminal holds keeps its flags,
+ * since they are that terminal's.
  */
 export function dropBrowserOfFailedStart(projectId: string, slot: string): void {
   const state = useSessionStore.getState();

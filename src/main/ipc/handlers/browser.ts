@@ -134,7 +134,7 @@ export function registerBrowserHandlers(context: IpcContext): void {
       }
     },
     commandTerminalLive: (projectId, slot) => isCommandTerminalSlotLive(context, projectId, slot),
-    guestAttached: (projectId, ownerKey) => hasUnregisteredGuest(projectId, ownerKey),
+    hasUnregisteredGuest: (projectId, ownerKey) => hasUnregisteredGuest(projectId, ownerKey),
     designServedUrl: (taskId) => {
       const build = servedBuildFor(taskId);
       return build?.state === 'ready' ? build.url : null;
@@ -578,6 +578,13 @@ export function registerBrowserHandlers(context: IpcContext): void {
     const ownerKey = browserPaneRegistry.ownerKeyForWebContents(webContentsId);
     if (ownerKey) clearBrowserPaneReason(ownerKey);
     browserPaneRegistry.unregisterByWebContentsId(webContentsId, 'user-closed');
+    // Two windows can hold flags for one Command Terminal's pane: the main window
+    // keeps its own while the panel is in a window of its own. A close in one left
+    // the other's, and the pane came back when that window closed.
+    const commandTerminal = ownerKey ? parseCommandTerminalBrowserOwner(ownerKey) : null;
+    if (commandTerminal) {
+      broadcast(context.mainWindow, IPC.BROWSER_PANE_CLOSE_REQUEST, commandTerminal.projectId, [ownerKey]);
+    }
   });
 
   // Where a registered pane is on the user's screen, for list_panes. Validated

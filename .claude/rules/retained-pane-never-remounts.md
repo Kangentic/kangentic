@@ -32,7 +32,8 @@ A third case hides the PANE inside a visible window: HELD (`browserHeldTasks` in
 store) when the user puts the pane away with the Browser pill, its shortcut, or by opening Changes /
 the Description peek over it while the agent is live. The pane stays mounted in its own fixed slot
 of the split row (`browserSlot`), absolutely positioned at zero opacity behind the full-width
-terminal, and showing it again is a style change. Only `toggleBrowserOpen` holds; an agent's
+terminal, and showing it again is a style change. Two callers hold: `toggleBrowserOpen`, and
+an agent's own-work `open_pane` (`applyAgentPaneOpen`), which mounts the pane that way. An agent's
 `close_pane`, hydration, and the user's own Close browser (`components/browser/close-browser.ts`:
 the red-tinted "Close browser" button leading the pane's navigation bar and the kebab item of the
 same name) call `setBrowserOpen(taskId, false)` without `hold` and DISCARD. A user close tells main FIRST
@@ -44,9 +45,9 @@ its owner key (`command-terminal::<projectId>::<slot>`), and that key names no t
 to ask whether a task with that key had a running session, found none, and released the hold in the
 tick it was set: an agent's own-work `open_pane` mounted nothing and timed out, and the Globe pill
 or Changes lost the page it hid. `sweepHiddenPanes` skips a key `isCommandTerminalBrowserOwner`
-matches. Main ends that hold when the terminal ends for good (`command-terminal.md`). Never answer
-it with `findLiveCommandTerminalSession` instead: a branch switch leaves the slot with no session
-for a moment, and the page would go in that gap. Any new key kind that joins `browserHeldTasks`
+matches. Main ends that hold when the terminal ends for good (`command-terminal.md`). Never decide
+the release by calling `findLiveCommandTerminalSession`. A branch switch leaves the slot with no
+session for a moment, and the page would go in that gap. Any new key kind that joins `browserHeldTasks`
 needs the same decision before it ships.
 
 A fourth case hides the whole BODY inside a visible window: the task's edit form. The form used to

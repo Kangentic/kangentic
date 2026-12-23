@@ -1095,13 +1095,16 @@ set a task's hold uses, under the slot's owner key. The parked window reaper
 names no task, so until 2026-12-23 it released every Command Terminal hold in the tick it was set.
 The host then mounted nothing. An agent's own-work `open_pane` waited out its 10 s and answered
 `pane-open-timeout` with no page requested (3 of 3 calls), and hiding a pane with the pill
-unmounted it and lost the page. The detached window never showed it, because the reaper mounts
-with the board's bridges and that window has none, which is also why the one own-work test, in
-the detached window, passed. `sweepHiddenPanes` now skips a Command Terminal's key. It does not
+unmounted it and lost the page. The detached window never showed the bug. The reaper mounts with the
+board's bridges, and that window has none. The one own-work test ran in that window, so it passed.
+`sweepHiddenPanes` now skips a Command Terminal's key. It does not
 ask whether the slot has a live terminal: a branch switch and a resume in place leave the slot
-empty for a moment, and the host keeps the page through that gap. The hold ends with the
-terminal (below), on an agent's `close_pane`, and on Close browser. A first start that fails is
-the one end main never sees, so the window drops the slot's flags as it closes
+empty for a moment, and the host keeps the page through that gap. The hold ends when
+the pane is shown, and when anything closes it: the terminal's end (below), an agent's
+`close_pane`, Close browser, a page that closes itself, and the idle sweep. Close browser reaches
+every window. The main window keeps its own hold while the panel is detached, and a page closed in
+the detached window used to come back when that window closed, so main now sends the close to both.
+A first start that fails is the one end main never sees, so the window drops the slot's flags as it closes
 (`dropBrowserOfFailedStart`), unless another terminal holds the slot.
 
 **It ends with the terminal, and its layout survives a restart.** Main's
