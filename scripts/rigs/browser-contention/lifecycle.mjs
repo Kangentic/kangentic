@@ -5,7 +5,8 @@
  * above it calls that "the GUARANTEE that lanes cannot leak". Each lane is an
  * offscreen BrowserWindow, so a leak is a renderer process held for the life of
  * the app - worth proving rather than assuming, especially since this branch
- * already shipped `destroyLanesForSession` and `touchLane` uncalled once each.
+ * already shipped `destroyLanesForSession` and the last-used mark uncalled once
+ * each.
  *
  * ## Why this spawns through the BOARD, not sessions.spawn
  *

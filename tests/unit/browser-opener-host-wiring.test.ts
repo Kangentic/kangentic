@@ -82,7 +82,7 @@ vi.mock('../../src/main/browser/browser-pane-registry', () => ({
 vi.mock('../../src/main/browser/browser-lane-handoff', () => ({ installLaneHandoff: vi.fn() }));
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({
   destroyLane: vi.fn(),
-  laneTaskIds: vi.fn(() => []),
+  offscreenSurfaces: vi.fn(() => []),
   setLaneChangeListener: vi.fn(),
   setLaneClosedItselfListener: vi.fn(),
 }));
@@ -198,6 +198,26 @@ describe('opener host detached-window wiring', () => {
       host.forgetSavedUrl(PROJECT_ID, TASK_ID);
 
       expect(browserUrlStore.clear).not.toHaveBeenCalled();
+    });
+  });
+
+  // An offscreen page closed for being idle leaves its address where the next open reads it (#1518).
+  describe('saveUrl', () => {
+    beforeEach(() => {
+      vi.mocked(browserUrlStore.set).mockClear();
+    });
+
+    it("saves under the page's own project, not the open one", () => {
+      const host = installedHost({ projectRepo: { getById: vi.fn(() => ({ path: '/mock/other-project' })) } });
+      host.saveUrl(PROJECT_ID, TASK_ID, 'http://localhost:4200/');
+      expect(browserUrlStore.set).toHaveBeenCalledTimes(1);
+      expect(browserUrlStore.set).toHaveBeenCalledWith('/mock/other-project', TASK_ID, 'http://localhost:4200/');
+    });
+
+    it('saves nothing when the project does not resolve', () => {
+      const host = installedHost({ projectRepo: { getById: vi.fn(() => null) } });
+      host.saveUrl(PROJECT_ID, TASK_ID, 'http://localhost:4200/');
+      expect(browserUrlStore.set).not.toHaveBeenCalled();
     });
   });
 

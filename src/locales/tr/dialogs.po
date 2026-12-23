@@ -2208,11 +2208,6 @@ msgstr "Jupyter Notebook"
 msgid "Keep editing"
 msgstr "Düzenlemeye devam et"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Siz kapatana kadar açık tutulur"
-
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgid "Knowledge Graph indexing is off"

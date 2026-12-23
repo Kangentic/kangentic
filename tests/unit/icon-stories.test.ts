@@ -86,6 +86,7 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
   Clock: {
     story: 'waiting, or a point in time',
     files: [
+      'components/IconBadge.tsx',
       'components/board/ActivityCellContent.tsx',
       'components/board/task-card-view.tsx',
       'components/dialogs/board-manager/automation-icons.tsx',

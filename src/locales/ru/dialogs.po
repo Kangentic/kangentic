@@ -2208,11 +2208,6 @@ msgstr "Блокнот Jupyter"
 msgid "Keep editing"
 msgstr "Продолжить редактирование"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Остаётся активным, пока вы его не закроете"
-
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgid "Knowledge Graph indexing is off"

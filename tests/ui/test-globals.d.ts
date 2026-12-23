@@ -78,10 +78,10 @@ declare global {
       ) => void;
       /** Fire main's "these tasks hold their browser surface offscreen" push.
        *  Takes the WHOLE set, as main does. */
-      emitOffscreenSurfaces: (taskIds: string[]) => void;
+      emitOffscreenSurfaces: (surfaces: import('../../src/shared/types').BrowserOffscreenSurface[]) => void;
       /** Seed the set a renderer reads on mount, for a surface that already
        *  existed before this renderer did. */
-      seedOffscreenSurfaces: (taskIds: string[]) => void;
+      seedOffscreenSurfaces: (surfaces: import('../../src/shared/types').BrowserOffscreenSurface[]) => void;
       /** Fire main's "these owners' pages have stopped" push. Takes the WHOLE map, as main does. */
       emitCrashedSurfaces: (surfaces: Record<string, 'out-of-memory' | 'crashed'>) => void;
     };

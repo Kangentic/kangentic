@@ -268,7 +268,13 @@ test.describe('Command Terminal Browser pane', () => {
     await page.getByTestId('command-bar-browser-toggle').click();
     await registerGuest(page);
     await expect(runningGlobe).toBeVisible({ timeout: 5000 });
-    await expect(aliveDot).toBeVisible();
+
+    // The task window's badge rule: a still clock, Play while the agent drives, then the clock.
+    await expect(aliveDot).toHaveAttribute('data-badge', 'idle');
+    await page.evaluate((guestId: number) => { window.__mockBrowser?.emitAgentInput(guestId, true); }, GUEST_ID);
+    await expect(aliveDot).toHaveAttribute('data-badge', 'running');
+    await page.evaluate((guestId: number) => { window.__mockBrowser?.emitAgentInput(guestId, false); }, GUEST_ID);
+    await expect(aliveDot).toHaveAttribute('data-badge', 'idle', { timeout: 10000 });
 
     // Close browser from the kebab discards the guest.
     await page.getByTestId('command-terminal-window').getByRole('button', { name: 'Actions' }).click();

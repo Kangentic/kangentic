@@ -234,11 +234,6 @@ msgstr "「以前」から消え、検索できなくなります。エージェ
 msgid "Its process may still be running."
 msgstr "プロセスがまだ実行中の可能性があります。"
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "閉じるまで保持されます"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"

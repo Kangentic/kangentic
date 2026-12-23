@@ -182,7 +182,7 @@ function subscribeCommandTerminalBrowserSaves(): () => void {
 /**
  * Whether a page is alive for a terminal: a mounted guest (showing or held),
  * the offscreen form main reports, or a Browser window of its own. What the
- * globe on its Running row and the alive dot on its Globe pill read, as a task
+ * globe on its Running row and the badge on its Globe pill read, as a task
  * card's globe reads `browserGuestTasks` and `browserOffscreenTasks`.
  */
 export function useCommandTerminalBrowserAlive(projectId: string | null, slot: string): boolean {
@@ -197,7 +197,7 @@ export function useCommandTerminalBrowserAlive(projectId: string | null, slot: s
 
 /**
  * Whether that page has stopped (out of memory, or a crash), and why: its Globe
- * pill's dot and its Running row's globe turn red, as a task's do (task #1226).
+ * pill's badge and its Running row's globe turn red, as a task's do (task #1226).
  */
 export function useCommandTerminalBrowserCrash(projectId: string | null, slot: string): BrowserCrashKind | undefined {
   const ownerKey = projectId ? commandTerminalBrowserOwner(projectId, slot) : null;

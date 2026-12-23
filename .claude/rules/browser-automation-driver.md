@@ -133,7 +133,7 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
     `openLane` is still seeding the jar cancels that open (`openingLanes`), and a cancelled open
     keeps the address. There is no control that closes it, by the owner's decision: the
     Artifacts badge is the sign that the Designer works.
-  - **Indicators and passkeys.** `laneTaskIds()` leaves Designer keys out of the offscreen push
+  - **Indicators and passkeys.** `offscreenSurfaces()` leaves Designer keys out of the offscreen push
     and `crashedSurfaces()` out of the crashed one, so the card globe and the Browser button mean
     the task's own browser. The page uses the task's cookie jar ([[cookie-jar-sharing]]), so
     `markAgentControl` skips a Designer key: a mark would arm the pane the user opens to sign in. The lane itself is still armed directly, at its
@@ -173,12 +173,20 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
 
   Three things keep the remaining fallback honest, and a change that drops any of them puts the bug
   back: main pushes the offscreen set to the renderer (`BROWSER_OFFSCREEN_SURFACES`, the whole set
-  per change) and the card globe and Browser pill read it alongside `browserGuestTasks`; the task
+  per change, each with whether an agent is driving it) and the card globe and Browser pill read it
+  alongside `browserGuestTasks`; the task
   menu's Close destroys it (`BROWSER_OFFSCREEN_CLOSE`, since the ordinary close path retires a guest
   id and clears a pane flag and an offscreen surface has neither); and a pane registering for the
   task reclaims it. The reclaim's URL comes from the LIVE guest, never `browserUrlStore` - that
   sidecar is written by the pane on its own `did-navigate`, and main's guest-side bridge is gated on
   `getType() === 'webview'`, so nothing writes it for an offscreen surface.
+- **A page nobody can see closes after 30 idle minutes, and "used" is decided in one place.**
+  `idle-browser-sweep.ts` closes a hidden, parked or offscreen page once its registry entry's
+  `lastUsedAt` is that old and no drive is running or queued (decision 57). `withGuest` marks every
+  drive with `browserPaneRegistry.touch`, so a tool that drove a guest any other way would have its
+  page closed under it. The close reason is `idle-closed`, which stays out of `HANDOFF_REASONS`, or the
+  page would come straight back offscreen. An offscreen page's live address is saved before it is
+  destroyed, and a Design agent's page closes only through `closeDesignBrowser`.
 - **A capture works with Kangentic out of sight, and a capture that cannot must fail fast, never
   hang.** Chromium stops compositing a window that is minimized, hidden or fully occluded, and
   `Page.captureScreenshot` then never resolves. Two layers:
@@ -363,13 +371,16 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   may not be loaded when it is written. Run in CI via `npm run test:unit`.
 - **Test (one surface per task):** `tests/unit/browser-lane-manager.test.ts` pins that `openLane`
   refuses a second surface for a task and names the one that exists, that a pane's return reclaims
-  it, and that every change announces the offscreen set.
+  it, and that every change announces the offscreen set, a drive's two edges included.
   `tests/unit/browser-pane-opener.test.ts` pins the routing either side of it: a task's own
   agent never starts an offscreen surface while the project is open, an existing one is returned
   rather than duplicated, stays put with no open detail, gives way to a pane with one, and the
   reclaim resolves the LIVE guest's URL over the saved sidecar (red-green: deleting that preference fails the case).
   `tests/unit/mcp-server-instructions-browser.test.ts` fails if `isolated: true` reappears in the
   server instructions, where it would send an agent to a zod schema error instead of a browser.
+- **Test (idle pages):** `tests/unit/idle-browser-sweep.test.ts` pins which pages the sweep closes and
+  which it leaves. `browser-pane-opener.test.ts` ("closeIdleBrowser") pins that the address is kept,
+  that no lane replaces the page, and that a Designer's address never reaches the saved URLs.
 - **Test (passkeys):** `tests/unit/browser-passkey-guard.test.ts` drives the real `cdp.ts` and pins
   that `attachDebugger` sends no `WebAuthn.*`, the install's exact commands once per session, the
   re-arm after a detach, and that a press outside a drive disarms while one during a drive does not.
@@ -467,7 +478,7 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   stay out of the latch key. The required `surface` field makes a new call site
   decide at typecheck.
 - **Test (visible in the UI):** `tests/ui/browser-offscreen-surface.spec.ts` drives the real board
-  and task detail: the card globe and the pill's alive dot light for an offscreen surface and go
+  and task detail: the card globe and the Browser button's badge light for an offscreen surface and go
   dark when it closes, only the holding task lights, the set is read on mount as well as pushed,
   and the task menu's Close reaches it with this task's project. Each case carries its converse,
   because both indicators render on a boolean OR and a one-sided test passes against a component

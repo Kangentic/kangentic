@@ -234,11 +234,6 @@ msgstr "Kikerül a Korábbiak közül, és többé nem kereshető. Az ügynök m
 msgid "Its process may still be running."
 msgstr "Lehet, hogy a folyamata még fut."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Bezárásig aktív marad"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"

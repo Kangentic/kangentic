@@ -1,8 +1,10 @@
 import { BrowserWindow, screen, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { browserPaneRegistry } from './browser-pane-registry';
+import { browserPaneRegistry, type PaneUnregisterReason } from './browser-pane-registry';
 import { browserPartitionForOwner } from '../../shared/browser/browser-partition';
 import { isDesignAgentBrowserOwner } from '../../shared/browser/browser-owner';
+import type { BrowserOffscreenSurface } from '../../shared/types';
+import { isAgentDriving } from './agent-input-signal';
 import { ARTIFACT_VIEWER_PARTITION } from '../../shared/artifacts/artifact-viewer-protocol';
 import { syncJarFromIdentity } from './jar-seeder';
 import { applyBrowserUserAgent } from './browser-user-agent';
@@ -24,7 +26,7 @@ import { RefusalError } from '../../shared/error-reporting/refusal';
  * One owner's surface is ALWAYS a lane: a task's Design agent (#1517, decision
  * 56). It draws in the background under a key of its own, so its lane stands
  * beside the task's surface and is never that surface's offscreen form. It is
- * not pushed to the renderer (`laneTaskIds`), it is never reclaimed by a pane,
+ * not pushed to the renderer (`offscreenSurfaces`), it is never reclaimed by a pane,
  * and `design-browser.ts` closes it when the Designer's turn ends.
  *
  * ## Why an agent cannot ask for one
@@ -134,15 +136,6 @@ export const LANE_FRAME_RATE = 10;
 export const DEFAULT_LANE_WIDTH = 1280;
 export const DEFAULT_LANE_HEIGHT = 800;
 
-/**
- * How long a lane may go untouched before it is reclaimed.
- *
- * Generous, because reclaiming a lane an agent is merely pausing on would be
- * worse than holding a renderer process: the agent would come back to a page
- * that silently no longer exists. A drive of any kind refreshes it.
- */
-export const LANE_IDLE_RECLAIM_MS = 30 * 60 * 1000;
-
 interface LaneRecord {
   laneId: string;
   taskId: string;
@@ -150,7 +143,6 @@ interface LaneRecord {
   /** The session that owns this lane. Its end is what guarantees cleanup. */
   ownerSessionId: string | null;
   window: BrowserWindow;
-  lastUsedAt: number;
 }
 
 const lanes = new Map<string, LaneRecord>();
@@ -212,12 +204,15 @@ export function hasLaneForTask(taskId: string): boolean {
 }
 
 /**
- * Every task currently holding an offscreen surface.
+ * Every task currently holding an offscreen surface, and whether an agent is
+ * driving it right now.
  *
  * Read by the renderer push, which is what makes a lane VISIBLE in the UI: the
  * card globe and the task-detail Browser pill light up from it. Without that
  * push a lane is unseeable and unclosable, which is the bug that ended isolated
- * lanes (see the module docblock).
+ * lanes (see the module docblock). `driving` is what turns the pill's badge to
+ * Play, since the drive signal itself goes to the window hosting the page, and
+ * a lane's window has nobody to show it (`announceLaneDrive`).
  *
  * A Design agent's hidden page is left out (#1517, decision 56). The globe and
  * the Browser button mean the task's own browser, and the Designer's page is
@@ -225,9 +220,14 @@ export function hasLaneForTask(taskId: string): boolean {
  * page closes itself when its turn ends (`design-browser.ts`). Leaving it out
  * here also means no renderer set ever holds a Designer's key.
  */
-export function laneTaskIds(): string[] {
-  return [...new Set([...lanes.values()].map((lane) => lane.taskId))]
-    .filter((ownerKey) => !isDesignAgentBrowserOwner(ownerKey));
+export function offscreenSurfaces(): BrowserOffscreenSurface[] {
+  const surfaces: BrowserOffscreenSurface[] = [];
+  for (const lane of lanes.values()) {
+    // A destroyed window's `webContents` cannot be read, and its lane is on its way out.
+    if (isDesignAgentBrowserOwner(lane.taskId) || lane.window.isDestroyed()) continue;
+    surfaces.push({ taskId: lane.taskId, driving: isAgentDriving(lane.window.webContents.id) });
+  }
+  return surfaces;
 }
 
 /**
@@ -266,6 +266,15 @@ function announceLaneChange(): void {
 }
 
 /**
+ * An agent started or stopped driving this guest: announce the set again when the
+ * guest is a lane it lists. Called on every drive edge, so any other guest is a no-op.
+ */
+export function announceLaneDrive(guestId: number): void {
+  const drivenLane = [...lanes.values()].find((lane) => !lane.window.isDestroyed() && lane.window.webContents.id === guestId);
+  if (drivenLane && !isDesignAgentBrowserOwner(drivenLane.taskId)) announceLaneChange();
+}
+
+/**
  * How long a lane's initial load may take before it is abandoned.
  *
  * Matches NAVIGATE_TIMEOUT_MS in `browser-pane-driver.ts` for the same reason:
@@ -275,9 +284,8 @@ function announceLaneChange(): void {
  * `kangentic_browser_open_pane`'s offscreen fallback with no way for the agent
  * to recover, and strand the fire-and-forget hand-off path silently.
  *
- * Not imported from the driver: `browser-pane-driver.ts` imports `touchLane`
- * from this module, so reaching back for `navigateGuest` would close an import
- * cycle.
+ * Not imported from the driver: this module owns windows, and nothing else in
+ * it needs the driver's queue and capability gates.
  */
 const LANE_LOAD_TIMEOUT_MS = 20_000;
 
@@ -337,11 +345,6 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
   // this function is suspended must not be outlived by the window it is about to
   // build.
   const sweepGenerationAtEntry = laneSweepGeneration;
-
-  // Reclaim abandoned lanes before counting, so a long-lived session that opened
-  // and forgot lanes an hour ago is not refused a new one over renderer
-  // processes nothing is using. Opportunistic on purpose - see destroyIdleLanes.
-  destroyIdleLanes(LANE_IDLE_RECLAIM_MS);
 
   // ONE surface per task, enforced here rather than trusted to callers.
   //
@@ -478,7 +481,6 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
     projectId: input.projectId,
     ownerSessionId: input.ownerSessionId ?? null,
     window,
-    lastUsedAt: Date.now(),
   };
   lanes.set(laneId, record);
 
@@ -543,11 +545,6 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
   return { ok: true, laneId, webContents: guest };
 }
 
-export function touchLane(sessionId: string): void {
-  const lane = lanes.get(sessionId);
-  if (lane) lane.lastUsedAt = Date.now();
-}
-
 /**
  * The offscreen window backing a lane, for the one caller that must resize it.
  *
@@ -563,13 +560,13 @@ export function laneWindow(laneId: string): BrowserWindow | null {
   return lane.window;
 }
 
-export function destroyLane(laneId: string): boolean {
+export function destroyLane(laneId: string, reason: PaneUnregisterReason = 'lane-destroyed'): boolean {
   const lane = lanes.get(laneId);
   if (!lane) return false;
   lanes.delete(laneId);
   // Say it was a lane teardown, not a renderer unmount. A lane has no renderer,
   // so the default reason would point an investigation at the wrong process.
-  browserPaneRegistry.unregister(laneId, 'lane-destroyed');
+  browserPaneRegistry.unregister(laneId, reason);
   if (!lane.window.isDestroyed()) lane.window.destroy();
   announceLaneChange();
   return true;
@@ -620,25 +617,6 @@ export function destroyLanesForTask(taskId: string): number {
   let destroyed = 0;
   for (const lane of [...lanes.values()]) {
     if (lane.taskId !== taskId) continue;
-    if (destroyLane(lane.laneId)) destroyed += 1;
-  }
-  return destroyed;
-}
-
-/**
- * Reclaim lanes no drive has touched for `idleMs`.
- *
- * Swept OPPORTUNISTICALLY, from `openLane`, rather than on an interval. A timer
- * would run for the life of the app to serve a subsystem most sessions never
- * touch, and the moment reclaim actually matters is the moment a new lane is
- * wanted - which is exactly when this runs. Sessions ending and app shutdown
- * remain the guarantees; this only stops a long-lived session that churns lanes
- * from holding renderer processes it stopped using.
- */
-export function destroyIdleLanes(idleMs: number, now: number = Date.now()): number {
-  let destroyed = 0;
-  for (const lane of [...lanes.values()]) {
-    if (now - lane.lastUsedAt < idleMs) continue;
     if (destroyLane(lane.laneId)) destroyed += 1;
   }
   return destroyed;

@@ -102,14 +102,14 @@ export const monitorSurface: SurfaceDescriptor<'monitor'> = {
     // stale base. Value equality re-hydrates only when the monitor view truly
     // changed on disk (i.e. the main window wrote it).
     // Which tasks hold their one browser surface OFFSCREEN. A task detail hosted
-    // in this window renders the Browser pill, whose alive dot reads that set,
+    // in this window renders the Browser pill, whose badge reads that set,
     // and this renderer never mounts App.tsx - so without seeding and
     // subscribing here the pill reads dark for a browser that exists. Read once
     // (the set can predate this window by hours), then live on the push, which
     // this surface declares in its `channels`.
     void useSessionStore.getState().loadBrowserOffscreenTasks();
-    const unsubscribeOffscreen = window.electronAPI.browser?.onOffscreenSurfaces?.((taskIds) => {
-      useSessionStore.getState().setBrowserOffscreenTasks(taskIds);
+    const unsubscribeOffscreen = window.electronAPI.browser?.onOffscreenSurfaces?.((surfaces) => {
+      useSessionStore.getState().setBrowserOffscreenTasks(surfaces);
     });
     if (unsubscribeOffscreen) signal.addEventListener('abort', unsubscribeOffscreen);
     // Which owners' pages have stopped (task #1226): the hosted pill's badge and

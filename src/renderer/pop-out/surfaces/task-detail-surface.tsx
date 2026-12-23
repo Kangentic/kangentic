@@ -72,7 +72,7 @@ export const taskDetailSurface: SurfaceDescriptor<'task-detail'> = {
       tasks.onSpawnProgress((progressTaskId, label) => {
         enqueueSessionUpdate(() => useSessionStore.getState().setSpawnProgress(progressTaskId, label));
       }),
-      browser.onOffscreenSurfaces?.((taskIds) => useSessionStore.getState().setBrowserOffscreenTasks(taskIds)),
+      browser.onOffscreenSurfaces?.((surfaces) => useSessionStore.getState().setBrowserOffscreenTasks(surfaces)),
       browser.onCrashedSurfaces?.((surfaces) => useSessionStore.getState().setBrowserCrashedTasks(surfaces)),
       // The agent's own Browser pane. The main window leaves this task's requests to this one
       // (useBrowserPaneRequestBridge), and the pane needs no host made for it: the task is here.

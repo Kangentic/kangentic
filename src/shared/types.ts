@@ -6325,6 +6325,11 @@ export interface AppConfig {
    *  session does not count. A closed lid, the Sleep command and critical battery
    *  still sleep the computer. Settings > Performance. Default true. Global-only. */
   stayAwake: boolean;
+  /** Close a Browser page nobody can see (behind a terminal, in a closed task
+   *  window, or offscreen) once 30 minutes pass with no use. Its address is kept,
+   *  so Browser opens it again. A page on screen never closes. Off: no page closes
+   *  for being idle. Settings > Performance. Default true. Global-only. */
+  closeIdleBrowsers: boolean;
   /** Automatic updates. On: Kangentic restarts into a downloaded update by itself
    *  once no agent is working and the computer has had no input for 15 minutes,
    *  except where the install asks for a password (Linux, a Mac app folder the user
@@ -6775,6 +6780,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   autoFocusIdleSession: false,
   stopLeftoverProcesses: true,
   stayAwake: true,
+  closeIdleBrowsers: true,
   autoUpdate: true,
   windowLightDismiss: 'focused',
   linkClickTarget: 'default',
@@ -12736,18 +12742,19 @@ export interface ElectronAPI {
      *  user's escape hatch when the agent that set it has finished. */
     clearViewportOverride: (webContentsId: number) => Promise<boolean>;
     /**
-     * Which tasks currently hold their one browser surface OFFSCREEN.
+     * Which tasks currently hold their one browser surface OFFSCREEN, and
+     * whether an agent is driving each.
      *
      * The whole set on every change, never a delta: a renderer that missed one
      * push would otherwise stay wrong for the rest of the session. The card
      * globe and the Browser pill light up from this exactly as they do from
      * `browserGuestTasks`, which only a real `<webview>` can write.
      */
-    onOffscreenSurfaces: (callback: (taskIds: string[]) => void) => () => void;
+    onOffscreenSurfaces: (callback: (surfaces: BrowserOffscreenSurface[]) => void) => () => void;
     /** The same set, asked for on mount and after an HMR update, since an
      *  offscreen surface can sit unchanged for a whole session and a
      *  push-only channel would leave a reloaded renderer blank. */
-    getOffscreenSurfaces: () => Promise<string[]>;
+    getOffscreenSurfaces: () => Promise<BrowserOffscreenSurface[]>;
     /**
      * Which browser owners' pages have stopped (out of memory, or a crash), keyed
      * by owner key (a task id, or a Command Terminal owner key) with why. The
@@ -13122,6 +13129,14 @@ export interface BrowserViewportOverride {
   deviceScaleFactor: number;
   /** ISO 8601 UTC. */
   appliedAt: string;
+}
+
+/** One owner's browser page running offscreen, as main reports it to every window. */
+export interface BrowserOffscreenSurface {
+  /** A task id, or a Command Terminal owner key. Never a Design agent's. */
+  taskId: string;
+  /** An agent is driving the page. No pane hosts it, so no pane can report the drive. */
+  driving: boolean;
 }
 
 /** A finished Browser-pane download, reported to the renderer so it can toast. */

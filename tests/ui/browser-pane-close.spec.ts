@@ -224,23 +224,22 @@ test.describe('Close browser', () => {
     expect(await taskWindow(sharedPage)).toMatchObject({ parked: false });
   });
 
-  test('hiding with the pill shows the alive dot and reports hidden; the kebab closes a pane the user cannot see', async () => {
+  test('hiding with the pill keeps the badge and reports hidden; the kebab closes a pane the user cannot see', async () => {
     await openRegisteredPane(sharedPage);
 
-    // The pill's tip says what a hide does to the page. Open, the page outlives the hide; hidden
-    // with a guest behind it, the page is kept. The detail is the tip's second line, which the
-    // accessible description joins to the first with a space.
+    // The pill's tip says a hide keeps the page, whether the pane shows or is already hidden. The
+    // detail is the tip's second line, which the accessible description joins to the first with a
+    // space.
     const toggle = sharedPage.locator('[data-testid="browser-toggle"]');
-    await expect(toggle).toHaveAccessibleDescription(/^Hide browser.*Kept alive until you close it$/);
+    await expect(toggle).toHaveAccessibleDescription(/^Hide browser.*Page kept$/);
 
     await toggle.click();
     await sharedPage.locator('[data-testid="task-detail-browser-held"]').waitFor({ state: 'attached', timeout: 5000 });
     await expect(toggle).toHaveAccessibleDescription(/^Show browser.*Page kept$/);
-    // The running badge stays while the guest is kept behind the toggle; no
-    // agent is driving it in this fixture.
+    // The badge stays while the guest is kept behind the toggle, on the clock:
+    // no agent is driving it in this fixture.
     const dot = sharedPage.locator('[data-testid="browser-toggle-alive"]');
-    await expect(dot).toHaveCount(1);
-    expect(await dot.getAttribute('data-driving')).toBeNull();
+    await expect(dot).toHaveAttribute('data-badge', 'idle');
     await expect.poll(() => visibilityReports(sharedPage, MOCK_WEB_CONTENTS_ID), { timeout: 5000 }).toEqual(['showing', 'hidden']);
 
     // The pane's own control is unreachable now; the kebab is the reach.
@@ -264,7 +263,7 @@ test.describe('Close browser', () => {
     await expect.poll(() => visibilityReports(sharedPage, MOCK_WEB_CONTENTS_ID), { timeout: 5000 }).toEqual(['showing', 'hidden', 'showing']);
     expect((await callsOfType(sharedPage, 'register', MOCK_WEB_CONTENTS_ID)).length).toBe(1);
     expect((await callsOfType(sharedPage, 'unregister', MOCK_WEB_CONTENTS_ID)).length).toBe(0);
-    // Still the same running guest, so the dot stays.
+    // Still the same running guest, so the badge stays.
     await expect(sharedPage.locator('[data-testid="browser-toggle-alive"]')).toHaveCount(1);
   });
 
@@ -281,11 +280,11 @@ test.describe('Close browser', () => {
     expect((await callsOfType(sharedPage, 'user-close', MOCK_WEB_CONTENTS_ID)).length).toBe(0);
   });
 
-  test('the card carries a solid green globe; only the always-rendered pill needs a running badge', async () => {
+  test('the card carries a solid green globe; the pill badge is a still clock until an agent drives', async () => {
     await openRegisteredPane(sharedPage);
     // The card's globe renders ONLY while a guest is running, so its presence
-    // is the signal and it needs no dot (a smudge at 12px). The pill is always
-    // rendered, so it carries the green dot to say a guest is behind it.
+    // is the signal and it needs no badge (a smudge at 12px). The pill is always
+    // rendered, so it carries a green badge to say a guest is behind it.
     const globe = sharedPage.locator('[data-testid="task-card-browser-alive"]');
     const pillDot = sharedPage.locator('[data-testid="browser-toggle-alive"]');
     await expect(globe).toHaveCount(1);
@@ -295,15 +294,41 @@ test.describe('Close browser', () => {
     // Solid, never pulsing: a running guest is a steady fact, and a pulse on
     // every such card is motion the board does not need.
     await expect(globe).not.toHaveClass(/animate-pulse/);
+    // The same rule as the Artifacts badge (#1518): a page nobody works on stands still.
+    await expect(pillDot).toHaveAttribute('data-badge', 'idle');
+    await expect(pillDot).not.toHaveClass(/animate-pulse/);
 
-    // A drive changes neither mark (the pane shows driving); nor does its end.
-    await sharedPage.evaluate((webContentsId: number) => {
-      window.__mockBrowser?.emitAgentInput(webContentsId, true);
+    // Two calls with a gap between them, as an agent makes them, with every badge the pill
+    // draws recorded: sampling it afterwards would miss a flip that came and went.
+    await sharedPage.evaluate(async (webContentsId: number) => {
+      const badge = document.querySelector('[data-testid="browser-toggle-alive"]');
+      if (!badge) throw new Error('browser-toggle-alive not found');
+      const drawn: string[] = [];
+      (window as unknown as { __badgesDrawn: string[] }).__badgesDrawn = drawn;
+      new MutationObserver(() => drawn.push(badge.getAttribute('data-badge') ?? ''))
+        .observe(badge, { attributes: true, attributeFilter: ['data-badge'] });
+      const emit = (active: boolean) => window.__mockBrowser?.emitAgentInput(webContentsId, active);
+      const pause = () => new Promise((resolve) => setTimeout(resolve, 600));
+      emit(true);
+      await pause();
+      emit(false);
+      await pause();
+      emit(true);
     }, MOCK_WEB_CONTENTS_ID);
+    await expect(pillDot).toHaveAttribute('data-badge', 'running');
+    await expect(pillDot).toHaveClass(/animate-pulse/);
+    // The card's globe says a page runs, and a drive does not change that.
     await expect(globe).toHaveClass(/text-active/);
+    await expect(globe).not.toHaveClass(/animate-pulse/);
+
     await sharedPage.evaluate((webContentsId: number) => {
       window.__mockBrowser?.emitAgentInput(webContentsId, false);
     }, MOCK_WEB_CONTENTS_ID);
+    // The run closes 5s after its last call, past the default timeout.
+    await expect(pillDot).toHaveAttribute('data-badge', 'idle', { timeout: 10000 });
+    await expect(pillDot).not.toHaveClass(/animate-pulse/);
     await expect(globe).toHaveCount(1);
+    expect(await sharedPage.evaluate(() => (window as unknown as { __badgesDrawn: string[] }).__badgesDrawn))
+      .toEqual(['running', 'idle']);
   });
 });

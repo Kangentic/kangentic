@@ -19,7 +19,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
-import type { ArtifactPublishEndedEvent } from '../../src/shared/types';
+import type { ArtifactPublishEndedEvent, BrowserOffscreenSurface } from '../../src/shared/types';
 
 const monitorSubscribeMock = vi.fn();
 const monitorUnsubscribeMock = vi.fn();
@@ -242,8 +242,8 @@ describe('monitorSurface bootstrap: offscreen-surfaces wiring', () => {
   });
 
   it('subscribes to the push and forwards every update to setBrowserOffscreenTasks', () => {
-    let pushedCallback: ((taskIds: string[]) => void) | undefined;
-    onOffscreenSurfacesMock.mockImplementation((callback: (taskIds: string[]) => void) => {
+    let pushedCallback: ((surfaces: BrowserOffscreenSurface[]) => void) | undefined;
+    onOffscreenSurfacesMock.mockImplementation((callback: (surfaces: BrowserOffscreenSurface[]) => void) => {
       pushedCallback = callback;
       return vi.fn();
     });
@@ -253,8 +253,9 @@ describe('monitorSurface bootstrap: offscreen-surfaces wiring', () => {
     expect(onOffscreenSurfacesMock).toHaveBeenCalledTimes(1);
     expect(pushedCallback).toBeTypeOf('function');
 
-    pushedCallback?.(['task-a', 'task-b']);
-    expect(setBrowserOffscreenTasksMock).toHaveBeenCalledWith(['task-a', 'task-b']);
+    const surfaces = [{ taskId: 'task-a', driving: true }, { taskId: 'task-b', driving: false }];
+    pushedCallback?.(surfaces);
+    expect(setBrowserOffscreenTasksMock).toHaveBeenCalledWith(surfaces);
   });
 
   it('unsubscribes from the push when the bootstrap signal aborts', () => {

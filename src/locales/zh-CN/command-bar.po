@@ -209,10 +209,6 @@ msgstr "它将从「更早的对话」中移除，且无法再被搜索。代理
 msgid "Its process may still be running."
 msgstr "其进程可能仍在运行。"
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-msgid "Kept alive until you close it"
-msgstr "保持运行，直到你关闭它"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 msgid "Maximize panel"
 msgstr "最大化面板"

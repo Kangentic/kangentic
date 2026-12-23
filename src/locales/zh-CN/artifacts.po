@@ -698,11 +698,6 @@ msgstr "这不是链接。请粘贴以 http 或 https 开头的地址。"
 msgid "The agent's bar slides it up."
 msgstr "点击智能体栏即可向上滑出。"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "The agent's turn ended without saving a version."
-msgstr "智能体的轮次已结束，但未保存版本。"
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "The Artifacts view"

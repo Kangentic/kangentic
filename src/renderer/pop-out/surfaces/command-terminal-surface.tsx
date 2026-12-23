@@ -54,11 +54,11 @@ export const commandTerminalSurface: SurfaceDescriptor<'command-terminal'> = {
     ];
     for (const unsubscribe of unsubscribers) signal.addEventListener('abort', unsubscribe);
     // Which terminals hold their page OFFSCREEN: the Running row's globe and the
-    // Globe pill's dot read it, and only main can see one. Read once, then live
+    // Globe pill's badge read it, and only main can see one. Read once, then live
     // on the push, as the detached Agent Monitor does.
     void useSessionStore.getState().loadBrowserOffscreenTasks();
-    const unsubscribeOffscreen = window.electronAPI.browser?.onOffscreenSurfaces?.((ownerKeys) => {
-      useSessionStore.getState().setBrowserOffscreenTasks(ownerKeys);
+    const unsubscribeOffscreen = window.electronAPI.browser?.onOffscreenSurfaces?.((surfaces) => {
+      useSessionStore.getState().setBrowserOffscreenTasks(surfaces);
     });
     if (unsubscribeOffscreen) signal.addEventListener('abort', unsubscribeOffscreen);
     // Which terminals' pages have stopped (task #1226): the Globe pill's badge and

@@ -234,11 +234,6 @@ msgstr "Ela sai de Anteriores e não poderá mais ser pesquisada. O agente mant�
 msgid "Its process may still be running."
 msgstr "O processo dele ainda pode estar em execução."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Mantida ativa até você fechá-la"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"

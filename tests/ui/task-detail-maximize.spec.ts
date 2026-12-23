@@ -1398,23 +1398,20 @@ test.describe('Task Detail: maximize / restore', () => {
     // Browser pane is closed initially - the pill's tip reads "Show browser", suffixed with the
     // live hotkey combo, as its accessible description.
     await expect(browserToggle).toHaveAccessibleDescription(/^Show browser/);
-    // Nothing to keep yet, so the tip has no second line (its detail is "Kept alive until you
-    // close it" while the pane is open and "Page kept" while a hidden pane still has a guest).
-    await expect(browserToggle).not.toHaveAccessibleDescription(/Kept alive|Page kept/);
+    // Nothing to keep yet, so the tip has no second line ("Page kept" once a page is on).
+    await expect(browserToggle).not.toHaveAccessibleDescription(/Page kept/);
 
     // Ctrl+Shift+B opens the browser pane.
     await page.keyboard.press('Control+Shift+B');
     await expect(browserToggle).toHaveAccessibleDescription(/^Hide browser/);
-    // Hiding is not closing: the open pane's tip says the page outlives the hide. The detail is
-    // a second line of the tip, which the accessible description joins with a space.
-    await expect(browserToggle).toHaveAccessibleDescription(/^Hide browser.*Kept alive until you close it$/);
+    // No URL was seeded, so the open pane is still empty and there is no page to keep. The
+    // "Page kept" case is in browser-pane-close.spec.ts.
+    await expect(browserToggle).not.toHaveAccessibleDescription(/Page kept/);
 
     // Ctrl+Shift+B again closes the browser pane.
     await page.keyboard.press('Control+Shift+B');
     await expect(browserToggle).toHaveAccessibleDescription(/^Show browser/);
-    // No guest was ever attached here (no URL was seeded), so the hidden pane has nothing to keep
-    // and the detail is gone with the pane. The "Page kept" case is in browser-pane-close.spec.ts.
-    await expect(browserToggle).not.toHaveAccessibleDescription(/Kept alive|Page kept/);
+    await expect(browserToggle).not.toHaveAccessibleDescription(/Page kept/);
 
     // Close the dialog so subsequent tests start clean.
     //

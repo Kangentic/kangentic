@@ -34,7 +34,7 @@ import { installLaneHandoff } from '../../browser/browser-lane-handoff';
 import { servedBuildFor } from '../../design-serve/design-serve';
 import {
   destroyLane,
-  laneTaskIds,
+  offscreenSurfaces,
   setLaneChangeListener,
   setLaneClosedItselfListener,
 } from '../../browser/browser-lane-manager';
@@ -158,6 +158,10 @@ export function registerBrowserHandlers(context: IpcContext): void {
       const { projectPath } = resolveProjectContext(context, projectId);
       if (projectPath) browserUrlStore.clear(projectPath, ownerKey);
     },
+    saveUrl: (projectId, ownerKey, url) => {
+      const { projectPath } = resolveProjectContext(context, projectId);
+      if (projectPath) browserUrlStore.set(projectPath, ownerKey, url);
+    },
   }));
 
   // A browser an agent is using belongs to the AGENT, not to a piece of UI. The
@@ -212,7 +216,7 @@ export function registerBrowserHandlers(context: IpcContext): void {
   // pop-out only if its surface declares the channel, so the monitor surface
   // lists `BROWSER_OFFSCREEN_SURFACES` and seeds the set in its own bootstrap.
   setLaneChangeListener(() => {
-    broadcast(context.mainWindow, IPC.BROWSER_OFFSCREEN_SURFACES, laneTaskIds());
+    broadcast(context.mainWindow, IPC.BROWSER_OFFSCREEN_SURFACES, offscreenSurfaces());
   });
 
   // A Designer's page that closed itself is not opened again at that address,
@@ -626,7 +630,7 @@ export function registerBrowserHandlers(context: IpcContext): void {
   // initial read, because a surface can sit unchanged for a whole session and
   // a reloaded renderer would otherwise show no browser for a task that has
   // one.
-  ipcMain.handle(IPC.BROWSER_OFFSCREEN_SURFACES_GET, () => laneTaskIds());
+  ipcMain.handle(IPC.BROWSER_OFFSCREEN_SURFACES_GET, () => offscreenSurfaces());
 
   // The stopped-page map, asked for on mount and after an HMR update, since a
   // page can stay stopped across a reload of the window showing its badge.

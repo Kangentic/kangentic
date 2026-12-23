@@ -954,6 +954,11 @@ msgstr "열려 있는 모든 작업 창을 닫습니다"
 msgid "Closes the focused task window"
 msgstr "포커스된 작업 창을 닫습니다"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Closes unused browsers after 30 minutes."
+msgstr "사용하지 않는 브라우저를 30분 후에 닫습니다."
+
 #: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the design guide."
@@ -2025,6 +2030,11 @@ msgstr "작업이 있는 열의 너비입니다. 채우기를 선택하면 창 �
 #, fuzzy
 msgid "How you hear about each event."
 msgstr "각 이벤트를 알리는 방식입니다."
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Idle browsers"
+msgstr "유휴 브라우저"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

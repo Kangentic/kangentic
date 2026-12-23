@@ -66,17 +66,19 @@ same loop passed once each round killed its agent. A pane mounts only on a termi
 surface, which fits a queued session, though nobody read the session's status.
 
 `idle-reclaim.mjs` covers the other half of that guarantee: the 30-minute idle
-sweep must reap a lane nobody is using WITHOUT reaping one that is. It is
-separate because it is the only probe that has to control the clock, and because
-a sweep only ever finds another task's lane, so it runs three agents: one lane
-left idle, one kept warm, and one more that opens last and runs the sweep.
+sweep must close a lane nobody is using WITHOUT closing one that is. It is
+separate because it is the only probe that has to control the clock. It runs two
+agents: one lane left idle and one kept warm.
 
-Edit `LANE_IDLE_RECLAIM_MS` in `browser-lane-manager.ts` to match the window and
-restart the preview, then set the window with the `IDLE_MS` environment variable.
-It defaults to 15000. In PowerShell that is two statements, so set it first:
+Edit `IDLE_BROWSER_LIMIT_MS` and `SWEEP_INTERVAL_MS` in `idle-browser-sweep.ts` to
+match the window and restart the preview, then set the same two values with the
+`IDLE_MS` and `SWEEP_MS` environment variables. They default to 15000 and 5000.
+Settings > Performance > Idle browsers has to be on, which is the default. In
+PowerShell the variables are statements of their own, so set them first:
 
 ```
 $env:IDLE_MS = 15000
+$env:SWEEP_MS = 5000
 ```
 
 ```

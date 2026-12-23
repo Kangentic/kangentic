@@ -72,7 +72,6 @@ import { ipcErrorClassName, ipcFailureToastFields } from '../../lib/ipc-error';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { useTaskSplitResize } from '../../hooks/useTaskSplitResize';
 import { useAgentDriveVeil } from '../../hooks/useAgentDriveVeil';
-import { useIsAgentDrivingSession } from '../../stores/agent-drive-store';
 import { useKeybinding } from '../../hooks/useKeybinding';
 import { usePopOut } from '../../pop-out/usePopOut';
 import { closeBrowserForTask } from '../browser/close-browser';
@@ -248,10 +247,13 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
   const browserCrash = useCommandTerminalBrowserCrash(browserProjectId, slot);
   const browserPopOut = usePopOut('browser', { taskId: browserOwnerKey ?? '', projectId: browserProjectId ?? '' });
   const showBrowser = browserOpen && !browserPopOut.isOpen;
-  // Whether this terminal's agent is driving its page right now (the pill's
-  // dot), and the shaped envelope the pane's veil reads (the slot's accent edge).
-  const browserDriving = useIsAgentDrivingSession(sessionId);
-  const agentDrivingBrowser = useAgentDriveVeil(sessionId).visible && showBrowser;
+  // Whether this terminal's agent is driving its page: the run the pane's veil
+  // reads, held across the gaps between calls. The pill's badge shows it wherever
+  // the page is, an offscreen one included, and the slot's accent edge only
+  // beside a showing pane.
+  const offscreenDriving = useSessionStore((s) => browserOwnerKey !== null && s.browserOffscreenDrivenTasks.has(browserOwnerKey));
+  const browserDriving = useAgentDriveVeil(sessionId, offscreenDriving).visible;
+  const agentDrivingBrowser = browserDriving && showBrowser;
   // Browser and Changes share the terminal's side, as in a task window: the
   // toggles put the other away, and Changes never shows beside a showing pane.
   const showChanges = changesOpen && !showBrowser;
@@ -938,7 +940,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
           )}
 
           {/* The task window's Browser pill: the same control, tip, shortcut and
-              running badge, for this terminal's own pane. */}
+              badge, for this terminal's own pane. */}
           {showPill('browser') && (
             <div data-pill-id="browser" className="relative flex-shrink-0">
               <HeaderActionButton
@@ -953,15 +955,13 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
                   ? t`Page ran out of memory`
                   : browserCrash === 'crashed'
                     ? t`Page crashed`
-                    : browserOpen ? t`Kept alive until you close it` : browserAlive ? t`Page kept` : undefined}
+                    : browserAlive ? t`Page kept` : undefined}
                 ariaLabel={t`Toggle browser`}
                 testId="command-bar-browser-toggle"
               />
               {browserAlive && (
                 <IconBadge
-                  kind={browserCrash ? 'problems' : 'running'}
-                  pulse={!browserCrash}
-                  driving={!browserCrash && browserDriving}
+                  kind={browserCrash ? 'problems' : browserDriving ? 'running' : 'idle'}
                   testId="command-bar-browser-toggle-alive"
                 />
               )}

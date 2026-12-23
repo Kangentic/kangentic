@@ -5,9 +5,9 @@
  * #188 (UTC 2026-12-17), read off its transcript. At 04:45:48.671 the notes went in
  * while the turn wrote its final text: no tool ran after, the turn stopped, and Claude
  * ran the notes as the next turn. At 04:50:03 the notes went in between tool calls and
- * the tool result at 04:50:11 carried them into the running turn. A user loses the
- * "turn ended without saving" line shown while the agent still works (the first) and a
- * build that never ends (the second).
+ * the tool result at 04:50:11 carried them into the running turn. A user gets a build
+ * that ends while the agent still works on it (the first) and one that never ends (the
+ * second).
  */
 
 import { describe, expect, it, vi } from 'vitest';

@@ -827,6 +827,11 @@ msgstr "關閉所有開啟的任務視窗"
 msgid "Closes the focused task window"
 msgstr "關閉目前聚焦的任務視窗"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Closes unused browsers after 30 minutes."
+msgstr "閒置 30 分鐘後關閉未使用的瀏覽器。"
+
 #: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the design guide."
@@ -1757,6 +1762,11 @@ msgstr "有任務的欄寬。選「鋪滿」則各欄均分視窗。"
 #, fuzzy
 msgid "How you hear about each event."
 msgstr "各事件的通知方式。"
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Idle browsers"
+msgstr "閒置瀏覽器"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Ignore whitespace"

@@ -234,11 +234,6 @@ msgstr "Она исчезнет из раздела «Ранее» и стане
 msgid "Its process may still be running."
 msgstr "Его процесс может быть ещё запущен."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Остаётся активным, пока вы его не закроете"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"

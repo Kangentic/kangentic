@@ -954,6 +954,11 @@ msgstr "Zavře všechna otevřená okna úloh"
 msgid "Closes the focused task window"
 msgstr "Zavře aktivní okno úlohy"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Closes unused browsers after 30 minutes."
+msgstr "Zavře nepoužívané prohlížeče po 30 minutách."
+
 #: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the design guide."
@@ -2025,6 +2030,11 @@ msgstr "Šířka sloupce s úlohami, nebo Vyplnit pro rozdělení šířky okna 
 #, fuzzy
 msgid "How you hear about each event."
 msgstr "Jak se o jednotlivých událostech dozvíte."
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Idle browsers"
+msgstr "Nečinné prohlížeče"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

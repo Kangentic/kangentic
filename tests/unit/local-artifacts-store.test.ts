@@ -176,26 +176,18 @@ describe('local artifacts store bookkeeping', () => {
       expect(useLocalArtifactsStore.getState().building[key]).toBeUndefined();
     });
 
-    it('ends a build whose end arrived before the send answered, after one render', async () => {
-      vi.useFakeTimers();
-      try {
-        let answer: (result: ArtifactSendResult) => void = () => {};
-        stubApi({ send: vi.fn(() => new Promise<ArtifactSendResult>((resolve) => { answer = resolve; })) });
-        const key = localArtifactsKey('p1', 't1');
-        const sending = useLocalArtifactsStore.getState().send('p1', 't1', input);
+    it('ends a build whose end arrived before the send answered', async () => {
+      let answer: (result: ArtifactSendResult) => void = () => {};
+      stubApi({ send: vi.fn(() => new Promise<ArtifactSendResult>((resolve) => { answer = resolve; })) });
+      const key = localArtifactsKey('p1', 't1');
+      const sending = useLocalArtifactsStore.getState().send('p1', 't1', input);
 
-        // A short turn: main's end comes before the paste's proof it submitted, so before the reply.
-        useLocalArtifactsStore.getState().applyBuildEnded({ projectId: 'p1', taskId: 't1', artifactId: 'a1', sessionId: 's1' });
-        answer({ outcome: 'sent', sessionId: 's1' });
-        await sending;
-        expect(useLocalArtifactsStore.getState().building[key]).toMatchObject({ sessionId: 's1', artifactId: 'a1' });
-
-        await vi.runAllTimersAsync();
-        expect(useLocalArtifactsStore.getState().building[key]).toBeUndefined();
-        expect(useLocalArtifactsStore.getState().buildEndsAhead[key]).toBeUndefined();
-      } finally {
-        vi.useRealTimers();
-      }
+      // A short turn: main's end comes before the paste's proof it submitted, so before the reply.
+      useLocalArtifactsStore.getState().applyBuildEnded({ projectId: 'p1', taskId: 't1', artifactId: 'a1', sessionId: 's1' });
+      answer({ outcome: 'sent', sessionId: 's1' });
+      await sending;
+      expect(useLocalArtifactsStore.getState().building[key]).toBeUndefined();
+      expect(useLocalArtifactsStore.getState().buildEndsAhead[key]).toBeUndefined();
     });
 
     it('keeps a build when the end that came first was another session\'s, or before the send began', async () => {
@@ -208,7 +200,6 @@ describe('local artifacts store bookkeeping', () => {
       useLocalArtifactsStore.getState().applyBuildEnded({ projectId: 'p1', taskId: 't1', artifactId: 'a1', sessionId: 's2' });
       answer({ outcome: 'sent', sessionId: 's1' });
       await sending;
-      await new Promise((resolve) => setTimeout(resolve, 0));
       expect(useLocalArtifactsStore.getState().building[key]).toMatchObject({ sessionId: 's1', artifactId: 'a1' });
     });
 

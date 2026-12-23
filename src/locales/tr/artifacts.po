@@ -714,11 +714,6 @@ msgstr "Bu bir bağlantı değil. http veya https ile başlayan bir bağlantı y
 msgid "The agent's bar slides it up."
 msgstr "Ajanın çubuğu onu yukarı kaydırarak açar."
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "The agent's turn ended without saving a version."
-msgstr "Ajanın turu bir sürüm kaydedilmeden sona erdi."
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "The Artifacts view"

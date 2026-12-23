@@ -373,9 +373,8 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
       const endAhead = get().buildEndsAhead[key];
       if (endAhead && endAhead.sessionId === sessionId && endAhead.artifactId === input.artifactId) {
         set((state) => ({ buildEndsAhead: withoutKey(state.buildEndsAhead, key) }));
-        // The turn that read it already ended. The build still shows for a render first: the view
-        // says "ended without saving a version" only when a build it drew goes away.
-        setTimeout(() => get().applyBuildEnded(endAhead), 0);
+        // The turn that read it already ended.
+        get().applyBuildEnded(endAhead);
       }
     }
     return result;

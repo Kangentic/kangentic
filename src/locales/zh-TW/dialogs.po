@@ -1882,10 +1882,6 @@ msgstr "Jupyter Notebook"
 msgid "Keep editing"
 msgstr "繼續編輯"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-msgid "Kept alive until you close it"
-msgstr "保持運作，直到你關閉為止"
-
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 msgid "Knowledge Graph indexing is off"
 msgstr "知識圖譜索引已關閉"

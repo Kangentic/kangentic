@@ -1,36 +1,35 @@
 /**
- * Scenario G: the idle-lane reclaim, and the thing it must NOT do.
+ * Scenario G: the idle browser sweep, and the thing it must NOT do.
  *
- * `openLane` sweeps abandoned lanes before it opens one, so a lane nobody has
- * used for the whole window does not hold a renderer process for the life of the
- * app. Opportunistic, not on a timer.
+ * `idle-browser-sweep.ts` runs on a timer and closes a page nobody can see once
+ * it has gone the whole window unused, so it does not hold a renderer process
+ * for the life of the app.
  *
- * TWO assertions, and the second is the important one. `touchLane` shipped
- * UNCALLED at one point on this branch, which would have made the sweep reap
- * lanes an agent was actively driving - a far worse failure than never
- * reclaiming at all. So this checks both that an idle lane goes AND that a
- * driven one stays.
+ * TWO assertions, and the second is the important one. The call that marks a
+ * lane as used shipped with no caller once, which would have made the sweep
+ * close lanes an agent was actively driving, a far worse failure than never
+ * closing one. So this checks both that an idle lane goes AND that a driven one
+ * stays.
  *
- * A task has one surface, so a sweep only ever finds another task's lane. This
- * therefore runs three agents: one lane left idle, one kept warm, and one more
- * that opens last and runs the sweep. Each lane is a real hand-off, since an
- * agent cannot ask for one.
+ * It runs two agents: one lane left idle and one kept warm. Each lane is a real
+ * hand-off, since an agent cannot ask for one.
  *
- * Requires LANE_IDLE_RECLAIM_MS to be temporarily shortened, since the real
- * value is 30 minutes:
+ * Requires IDLE_BROWSER_LIMIT_MS and SWEEP_INTERVAL_MS in idle-browser-sweep.ts
+ * to be temporarily shortened, since the real values are 30 minutes and one:
  *
- *   IDLE_MS=15000 node scripts/rigs/browser-contention/idle-reclaim.mjs
+ *   IDLE_MS=15000 SWEEP_MS=5000 node scripts/rigs/browser-contention/idle-reclaim.mjs
  *
- * and the constant in browser-lane-manager.ts edited to match, with the preview
- * restarted. The script reports the value it was told to expect so a mismatch
- * is obvious rather than silent. Keep the window well above the time one hand-off
- * takes (several seconds), or the second lane's open sweeps the first.
+ * with the preview restarted. The script reports the values it was told to
+ * expect so a mismatch is obvious rather than silent. Keep the window well above
+ * the time one hand-off takes (several seconds), or the first lane goes while
+ * the second is still opening.
  */
 import { evalInPreview, runCommand, McpClient, startPageServer, dropTaskWindow, ok, fail, info, WORKTREE } from './lib.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const IDLE_MS = Number(process.env.IDLE_MS ?? 15000);
+const SWEEP_MS = Number(process.env.SWEEP_MS ?? 5000);
 const SPAWN_COLUMN = 'Executing';
 const MOCK_CLI = `${WORKTREE}/tests/fixtures/mock-claude.cmd`;
 
@@ -93,10 +92,9 @@ async function standUpLane(agent, pageUrl) {
 
 let pageServer = null;
 try {
-  console.log(`\n=== G. idle reclaim (expecting LANE_IDLE_RECLAIM_MS = ${IDLE_MS}ms) ===`);
+  console.log(`\n=== G. idle sweep (expecting IDLE_BROWSER_LIMIT_MS = ${IDLE_MS}ms, SWEEP_INTERVAL_MS = ${SWEEP_MS}ms) ===`);
   const idleAgent = await startAgent('idle reclaim: idle');
   const busyAgent = await startAgent('idle reclaim: busy');
-  const sweepAgent = await startAgent('idle reclaim: sweep');
 
   const reserved = await runCommand('reserve_dev_ports', { taskId: idleAgent.taskId, count: 1 });
   const port = reserved.data.ports[0];
@@ -110,22 +108,20 @@ try {
   // The idle window starts here for the idle lane, whatever the hand-offs took.
   await idleAgent.client.call('kangentic_browser_query_dom', { sessionId: idleLane, selector: '#lane' });
 
-  // Keep the busy lane warm across the window by driving it.
-  const deadline = Date.now() + IDLE_MS + 2000;
+  // Keep the busy lane warm across the window, and one whole sweep past it.
+  const deadline = Date.now() + IDLE_MS + SWEEP_MS + 2000;
   while (Date.now() < deadline) {
     await busyAgent.client.call('kangentic_browser_query_dom', { sessionId: busyLane, selector: '#lane' });
     await new Promise((resolve) => setTimeout(resolve, Math.max(500, IDLE_MS / 4)));
   }
 
-  // Opening another lane is what runs the sweep.
-  await standUpLane(sweepAgent, pageUrl);
-  const remaining = (await lanes(sweepAgent.client)).map((pane) => pane.sessionId);
+  const remaining = (await lanes(busyAgent.client)).map((pane) => pane.sessionId);
 
-  if (!remaining.includes(idleLane)) ok('an untouched lane was reclaimed once it went idle');
-  else fail('an untouched lane was reclaimed', `${idleLane} is still registered after ${IDLE_MS}ms idle`);
+  if (!remaining.includes(idleLane)) ok('an untouched lane was closed once it went idle');
+  else fail('an untouched lane was closed', `${idleLane} is still registered after ${IDLE_MS}ms idle`);
 
-  // The regression that matters: touchLane shipped uncalled once, which would
-  // have reaped lanes an agent was mid-verification on.
+  // The regression that matters: the last-used mark shipped uncalled once, which
+  // would have closed lanes an agent was mid-verification on.
   if (remaining.includes(busyLane)) ok('a lane being DRIVEN survived the sweep');
   else fail('a lane being driven survived the sweep', `${busyLane} was reaped while in active use`);
 } catch (error) {

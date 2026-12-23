@@ -190,10 +190,6 @@ msgstr "It leaves Earlier and can no longer be searched. The agent keeps its tra
 msgid "Its process may still be running."
 msgstr "Its process may still be running."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-msgid "Kept alive until you close it"
-msgstr "Kept alive until you close it"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 msgid "Maximize panel"
 msgstr "Maximize panel"

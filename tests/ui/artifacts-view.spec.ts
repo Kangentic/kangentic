@@ -1899,9 +1899,12 @@ test.describe('Artifacts view', () => {
       await expect(badge).toHaveAttribute('data-badge', 'running');
       await expect(toggle).toHaveAccessibleName('Toggle artifacts, Designer working');
       await expect(toggle).toHaveAccessibleDescription(tip);
-      expect(await badge.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+      // Motion means something works, on this badge as on the Browser button's (#1518).
+      const runningAnimations = () => badge.evaluate((element) => element.getAnimations({ subtree: true }).length);
+      await expect.poll(runningAnimations).toBe(1);
       await setActivity('sess-design', 'idle');
       await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await expect.poll(runningAnimations).toBe(0);
       await patchDesignSession({ status: 'exited' });
       await expect(badge).toHaveCount(0);
       await expect(toggle).toHaveAccessibleName('Toggle artifacts');
@@ -2753,12 +2756,11 @@ test.describe('Artifacts view', () => {
     });
   });
 
-  test('a turn that ends with no save says so, until a version is saved', async () => {
+  test('a turn that ends with no save returns the chip to the newest version and says nothing', async () => {
     const page = await openTaskWindow(LOCAL_ARTIFACTS);
     await page.getByTestId('artifacts-view-toggle').click();
     await page.getByTestId('artifacts-view-card').click();
     const chip = page.getByTestId('artifact-version-chip');
-    const line = page.getByTestId('artifacts-view-no-version');
     await expect(chip).toHaveText('v3');
 
     const setActivity = (activity: string) => page.evaluate((value) => {
@@ -2773,25 +2775,25 @@ test.describe('Artifacts view', () => {
     await page.getByTestId('artifact-notes-input').fill('Bigger title');
     await page.getByTestId('artifact-notes-input').press('Enter');
     await expect(chip).toContainText('v4');
-    await expect(line).toHaveCount(0);
 
-    await test.step('the end of the turn that was running when the notes arrived says nothing', async () => {
+    await test.step('the end of the turn that was running when the notes arrived ends no build', async () => {
       // kangentic.com #188, 04:45: the notes landed as the turn wrote its last text, it stopped,
       // and Claude ran them as the next turn. Main sends no build end for that Stop.
       await setActivity('idle');
       await setActivity('thinking');
-      await expect(line).toHaveCount(0);
       await expect(chip).toContainText('v4');
     });
 
-    await test.step('the end of the turn that read them, with no save, says so', async () => {
+    await test.step('the end of the turn that read them, with no save, ends the build quietly', async () => {
+      // The agent may have been asked a question, so no save is no failure (#1518).
       await setActivity('idle');
       await page.evaluate(() => {
         (window as unknown as { __mockEndArtifactBuild: (event: object) => void }).__mockEndArtifactBuild({
           projectId: 'proj-artifacts-view', taskId: 'task-art', artifactId: 'art-pricing', sessionId: 'sess-art',
         });
       });
-      await expect(line).toBeVisible();
+      await expect(chip).toHaveText('v3');
+      await expect(page.getByTestId('artifacts-view').getByText('without saving')).toHaveCount(0);
     });
 
     // An agent's save, played as the push test above plays it.
@@ -2806,7 +2808,6 @@ test.describe('Artifacts view', () => {
       return api.deleteVersion('task-art', 'art-pricing', 2, 'proj-artifacts-view');
     });
     await expect(chip).toHaveText('v4');
-    await expect(line).toHaveCount(0);
   });
 
   const agentSavesFirst = (page: Page) => page.evaluate(({ projectId, artifact }) => {

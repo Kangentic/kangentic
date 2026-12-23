@@ -40,7 +40,7 @@ import { popOutInstanceKey } from '../../../shared/pop-out/pop-out';
 import type { TerminalLinkBrowser } from '../../utils/terminal-links/link-targets';
 import { registerTaskLinkBrowser } from '../../utils/task-link-browser';
 import { popOutLinkBrowser } from '../../utils/pop-out-link-browser';
-import { useIsAgentDrivingSession } from '../../stores/agent-drive-store';
+import { useAgentDriveVeil } from '../../hooks/useAgentDriveVeil';
 import { closeBrowserForTask } from '../../components/browser/close-browser';
 import { useConfigStore } from '../../stores/config-store';
 import { resolveShortcutCommand } from '../../utils/template-vars';
@@ -305,13 +305,13 @@ export function TaskDetailWindow({
   const artifactsOpen = useSessionStore((state) => state.artifactsOpenTasks.has(task.id));
   const toggleArtifactsOpen = useSessionStore((state) => state.toggleArtifactsOpen);
   // A browser exists for this task (showing, hidden, parked, or offscreen), and
-  // whether an agent is driving it right now: the pill's alive dot and the
+  // whether an agent is driving it (the run, not one call): the pill's badge and the
   // kebab's "Close browser" read these. Close is the user's discard, distinct
   // from the pill's hide; see components/browser/close-browser.ts.
   const browserAlive = useSessionStore(
     (s) => s.browserGuestTasks.has(task.id) || s.browserOffscreenTasks.has(task.id),
   );
-  // That browser's page stopped: the pill's dot turns red (task #1226).
+  // That browser's page stopped: the pill's badge turns red (task #1226).
   const browserCrash = useSessionStore((state) => state.browserCrashedTasks.get(task.id));
   // The edit form used to replace the body outright, which unmounted a live
   // Browser pane and destroyed its guest: the page's `sessionStorage` and
@@ -325,7 +325,8 @@ export function TaskDetailWindow({
   const paneGuestLive = useSessionStore((state) => state.browserGuestTasks.has(task.id));
   const bodyConcealed = isEditing && paneGuestLive;
   const browserSessionId = useSessionStore((s) => s._sessionByTaskId.get(task.id)?.id ?? null);
-  const browserDriving = useIsAgentDrivingSession(browserSessionId);
+  const offscreenDriving = useSessionStore((s) => s.browserOffscreenDrivenTasks.has(task.id));
+  const browserDriving = useAgentDriveVeil(browserSessionId, offscreenDriving).visible;
   // The TASK's project, not the open board's, for the same reason
   // `TaskDetailBody` derives `paneProjectId` that way: a retained window's
   // project is backgrounded while the host context reports whatever board is

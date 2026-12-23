@@ -228,6 +228,9 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'agent.idleTimeoutEnabled', tabId: 'performance', label: msg`When idle`, description: msg`Pause an agent waiting on you this long, unless its task is open.`, scope: 'global', section: msg`Pausing agents`, keywords: ['idle', 'timeout', 'pause', 'suspend', 'agents', 'minutes', 'inactive'] },
   { id: 'agent.idleTimeoutMinutes', tabId: 'performance', label: msg`Minutes idle`, description: msg`How long an agent waits on you before the idle timer pauses it.`, scope: 'global', section: msg`Pausing agents`, keywords: ['idle timeout', 'minutes', 'pause', 'suspend', 'timeout'] },
 
+  // ── Performance > Idle browsers ──
+  { id: 'closeIdleBrowsers', tabId: 'performance', label: msg`Idle browsers`, description: msg`Closes unused browsers after 30 minutes.`, scope: 'global', keywords: ['browser', 'idle', 'unused', 'close', 'memory', 'tab', 'page', 'hidden', 'minutes', 'inactive'] },
+
   // ── Performance > Stay awake ──
   // The card shows its own one-line description; this longer one is what search
   // and the docs show, and the only place the switch's limits are said.

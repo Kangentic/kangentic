@@ -1,6 +1,7 @@
 import { closeAll, getProjectDb } from './db/database';
 import { browserPaneRegistry } from './browser/browser-pane-registry';
 import { destroyAllLanes } from './browser/browser-lane-manager';
+import { stopIdleBrowserSweep } from './browser/idle-browser-sweep';
 import { popOutWindowManager } from './pop-out/pop-out-window-manager';
 import { answerSessionPool } from './retrieval/answer-session-pool';
 import { stopAllCliRuns } from './agent/shared/cli-print';
@@ -114,6 +115,7 @@ export function syncShutdownCleanup(dependencies: ShutdownDependencies): PtyKill
   runCleanupStep('stopAnnouncementTimers', () => dependencies.stopAnnouncementTimers());
   // Stop the periodic metrics snapshot so no tick races the sync shutdown writes.
   runCleanupStep('stopMetricsSnapshotTimer', () => stopMetricsSnapshotTimer());
+  runCleanupStep('stopIdleBrowserSweep', () => stopIdleBrowserSweep());
   // The usage timers, and any account sign-in still open in its terminal.
   runCleanupStep('stopAccounts', () => stopAccounts());
 

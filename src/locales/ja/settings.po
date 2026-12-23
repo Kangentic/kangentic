@@ -954,6 +954,11 @@ msgstr "開いているタスクウィンドウをすべて閉じます"
 msgid "Closes the focused task window"
 msgstr "フォーカス中のタスクウィンドウを閉じます"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Closes unused browsers after 30 minutes."
+msgstr "未使用のブラウザーを30分後に閉じます。"
+
 #: src/renderer/components/settings/tabs/DesignGuideDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the design guide."
@@ -2025,6 +2030,11 @@ msgstr "タスクのある列の幅。「全幅」を選ぶと、ウィンドウ
 #, fuzzy
 msgid "How you hear about each event."
 msgstr "各イベントの通知方法。"
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Idle browsers"
+msgstr "アイドル状態のブラウザー"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

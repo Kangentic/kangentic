@@ -69,10 +69,10 @@ import { requiresUserInteraction } from '../../shared/activity-engine/activity-s
  *
  * ## One envelope, every consumer
  *
- * The pane's veil and the split row's accent border both read this. Shaping
- * only the veil would leave the border flipping at the raw cadence underneath
- * a veil that no longer does, which is the same flicker wearing a different
- * element.
+ * The pane's veil, the split row's accent border and the Browser button's badge
+ * all read this. Shaping only the veil would leave the others flipping at the
+ * raw cadence beside a veil that no longer does, which is the same flicker
+ * wearing a different element.
  */
 
 /**
@@ -146,8 +146,14 @@ export interface AgentDriveVeilState {
   stopped: boolean;
 }
 
-export function useAgentDriveVeil(sessionId: string | null | undefined): AgentDriveVeilState {
-  const driving = useIsAgentDrivingSession(sessionId);
+/**
+ * `offscreenDriving` is main's report that an agent drives the owner's OFFSCREEN page
+ * (`browserOffscreenDrivenTasks`), which no pane here can signal. Only the Browser button's badge
+ * passes it: a pane's own veil has nothing to say about a page it does not show.
+ */
+export function useAgentDriveVeil(sessionId: string | null | undefined, offscreenDriving = false): AgentDriveVeilState {
+  const paneDriving = useIsAgentDrivingSession(sessionId);
+  const driving = paneDriving || offscreenDriving;
   const [visible, setVisible] = useState(false);
 
   /**

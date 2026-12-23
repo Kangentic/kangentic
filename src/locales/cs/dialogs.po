@@ -2208,11 +2208,6 @@ msgstr "Poznámkový blok Jupyter"
 msgid "Keep editing"
 msgstr "Pokračovat v úpravách"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Zůstane aktivní, dokud ho nezavřete"
-
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgid "Knowledge Graph indexing is off"

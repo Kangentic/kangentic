@@ -1,5 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import type { WebContents } from 'electron';
+import type { BrowserOffscreenSurface } from '../../src/shared/types';
 import { browserPartitionForTask } from '../../src/shared/browser/browser-partition';
+import {
+  AGENT_INPUT_BURST_QUIET_MS,
+  beginAgentInput,
+  endAgentInput,
+  resetAgentInputSignalForTests,
+  setAgentInputSender,
+} from '../../src/main/browser/agent-input-signal';
 import {
   ARTIFACT_VIEWER_RENDERER_NAME,
   BROWSER_GUEST_RENDERER_NAME,
@@ -152,14 +161,12 @@ const {
   openLane,
   destroyLane,
   destroyLanesForSession,
-  destroyIdleLanes,
   destroyLanesForTask,
   hasLaneForTask,
-  touchLane,
-  LANE_IDLE_RECLAIM_MS,
   destroyAllLanes,
   laneIdForTask,
-  laneTaskIds,
+  announceLaneDrive,
+  offscreenSurfaces,
   setLaneChangeListener,
   setLaneClosedItselfListener,
   isLaneId,
@@ -168,6 +175,9 @@ const {
   withSnapshotPage,
   withArtifactStillPage,
 } = await import('../../src/main/browser/browser-lane-manager');
+
+/** The owners the push lists, for a case that is not about the drive. */
+const offscreenTaskIds = () => offscreenSurfaces().map((surface) => surface.taskId);
 
 /** How many surfaces a task holds. One, always - see `laneIdForTask`. */
 const laneCountForTask = (taskId: string) => (laneIdForTask(taskId) ? 1 : 0);
@@ -689,7 +699,7 @@ describe('lane cleanup backstops', () => {
     // pill read `browserGuestTasks`, which only a real <webview> writes. An
     // agent ran a whole verification in one with nothing on screen saying so.
     const seen: string[][] = [];
-    setLaneChangeListener(() => { seen.push(laneTaskIds()); });
+    setLaneChangeListener(() => { seen.push(offscreenTaskIds()); });
 
     const lane = await openLane(input());
     if (!lane.ok) throw new Error('expected a lane');
@@ -697,6 +707,64 @@ describe('lane cleanup backstops', () => {
 
     destroyLane(lane.laneId);
     expect(seen.at(-1), 'and the close announces it going away').toEqual([]);
+  });
+
+  describe('an agent driving an offscreen page', () => {
+    const guestOf = (index: number) => created[index].window.webContents as unknown as WebContents;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      // What `src/main/index.ts` wires: every edge asks the lanes whether it is theirs.
+      setAgentInputSender((guest) => announceLaneDrive(guest.id));
+    });
+
+    afterEach(() => {
+      resetAgentInputSignalForTests();
+      vi.useRealTimers();
+    });
+
+    it('is announced at both edges, on that page alone', async () => {
+      // No pane hosts the page, so the pane's own drive signal reaches nobody.
+      // Without these two pushes the Browser button drew a clock while an agent clicked.
+      await openLane(input());
+      await openLane(input({ taskId: 'task-2' }));
+      const seen: BrowserOffscreenSurface[][] = [];
+      setLaneChangeListener(() => { seen.push(offscreenSurfaces()); });
+
+      beginAgentInput(guestOf(0));
+      expect(seen).toEqual([[{ taskId: 'task-1', driving: true }, { taskId: 'task-2', driving: false }]]);
+
+      endAgentInput(guestOf(0));
+      expect(seen, 'the burst is still open').toHaveLength(1);
+      vi.advanceTimersByTime(AGENT_INPUT_BURST_QUIET_MS);
+      expect(seen.at(-1)).toEqual([{ taskId: 'task-1', driving: false }, { taskId: 'task-2', driving: false }]);
+      expect(seen).toHaveLength(2);
+    });
+
+    it('leaves the set with a page that closes mid-drive', async () => {
+      const lane = await openLane(input());
+      if (!lane.ok) throw new Error('expected a lane');
+      beginAgentInput(guestOf(0));
+      destroyLane(lane.laneId);
+      expect(offscreenSurfaces()).toEqual([]);
+    });
+
+    it("announces nothing for a visible pane, or for a Design agent's page", async () => {
+      await openLane(input({ taskId: 'design-agent::task-1' }));
+      const announced = vi.fn();
+      setLaneChangeListener(announced);
+      beginAgentInput(guestOf(0));
+      announceLaneDrive(999_999);
+      expect(announced).not.toHaveBeenCalled();
+    });
+
+    it('skips a lane whose window is already gone, whose guest cannot be read', async () => {
+      await openLane(input());
+      created[0].window.destroyed = true;
+      Object.defineProperty(created[0].window, 'webContents', { get: () => { throw new Error('Object has been destroyed'); } });
+      expect(offscreenSurfaces()).toEqual([]);
+      expect(() => announceLaneDrive(1)).not.toThrow();
+    });
   });
 
   /**
@@ -734,7 +802,7 @@ describe('lane cleanup backstops', () => {
       // Red before: the Designer's lane was pushed under the task's id, so the
       // globe and the button lit for a browser the task itself did not have.
       const seen: string[][] = [];
-      setLaneChangeListener(() => { seen.push(laneTaskIds()); });
+      setLaneChangeListener(() => { seen.push(offscreenTaskIds()); });
 
       const designerLane = await openLane(input({ taskId: DESIGNER, ownerSessionId: 'session-design' }));
       if (!designerLane.ok) throw new Error('expected a lane');
@@ -748,53 +816,12 @@ describe('lane cleanup backstops', () => {
     });
   });
 
-  it('reclaims only lanes idle past the threshold', async () => {
+  it('retires a lane with the reason its closer gives, so the agent reads why it is gone', async () => {
     const lane = await openLane(input());
     if (!lane.ok) throw new Error('expected a lane');
-    expect(destroyIdleLanes(60_000, Date.now())).toBe(0);
-    expect(destroyIdleLanes(60_000, Date.now() + 61_000)).toBe(1);
-  });
-
-  it('spares a lane a drive has touched', async () => {
-    // Without touchLane, `lastUsedAt` would be frozen at creation and the
-    // reclaim would close lanes an agent is actively working in. withGuest
-    // calls it on every drive, which is what makes the threshold mean "idle"
-    // rather than "old".
-    const lane = await openLane(input());
-    if (!lane.ok) throw new Error('expected a lane');
-
-    // Age it past the threshold, then drive it. The touch has to move the clock
-    // forward WITH the lane, which is why the system time advances before it
-    // rather than the check being handed a future timestamp.
-    vi.setSystemTime(Date.now() + 61_000);
-    expect(destroyIdleLanes(60_000)).toBe(1);
-
-    const second = await openLane(input());
-    if (!second.ok) throw new Error('expected a second lane');
-    vi.setSystemTime(Date.now() + 61_000);
-    touchLane(second.laneId);
-    expect(destroyIdleLanes(60_000)).toBe(0);
-  });
-
-  it('touching an unknown session is a harmless no-op', () => {
-    // Every drive calls this, and most drives are against ordinary panes.
-    expect(() => touchLane('session-that-is-not-a-lane')).not.toThrow();
-  });
-
-  it('reclaims an abandoned surface rather than refusing the task a new one', async () => {
-    // A long-lived session that opened a surface an hour ago and forgot it must
-    // not leave the task unable to open another. The sweep runs on the way in,
-    // so the stale one is gone before the one-per-task check.
-    const stale = await openLane(input());
-    if (!stale.ok) throw new Error('expected a lane');
-
-    vi.setSystemTime(Date.now() + LANE_IDLE_RECLAIM_MS + 1_000);
-
-    const fresh = await openLane(input());
-    expect(fresh.ok, 'a surface nothing has touched for an hour must not block a new one').toBe(true);
-    if (!fresh.ok) throw new Error('expected a lane');
-    expect(fresh.laneId).not.toBe(stale.laneId);
-    expect(laneCountForTask('task-1')).toBe(1);
+    destroyLane(lane.laneId, 'idle-closed');
+    expect(unregistered.at(-1)).toEqual({ sessionId: lane.laneId, reason: 'idle-closed' });
+    expect(created[0].window.destroyed).toBe(true);
   });
 
   it('destroys everything synchronously on shutdown', async () => {

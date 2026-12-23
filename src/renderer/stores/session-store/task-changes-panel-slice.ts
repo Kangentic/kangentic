@@ -1,7 +1,7 @@
 import { type StateCreator } from 'zustand';
 import { isTaskPoppedOut } from '../../pop-out/task-popped-out';
 import { useProjectStore } from '../project-store';
-import type { ArtifactsPlace, ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
+import type { ArtifactsPlace, BrowserOffscreenSurface, ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
 import type { SessionStore } from './types';
 import { isViewerFit, type ViewerVersionRef } from '../../../shared/artifacts/artifact-viewer-protocol';
 import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
@@ -103,7 +103,7 @@ export interface TaskChangesPanelSlice {
    * task ID; published by `BrowserPane` when the guest registers and cleared
    * when it unmounts. This is the renderer's "a browser is alive for this task"
    * fact, whichever state the pane is in (showing, hidden, or parked): the
-   * Browser pill's alive dot, the task card's globe, and the kebab's "Close
+   * Browser button's badge, the task card's globe, and the kebab's "Close
    * browser" all read it, and the Close control needs the id to retire the
    * guest's handle in main. An empty-state pane has no guest and so no entry.
    * Never persisted.
@@ -137,6 +137,12 @@ export interface TaskChangesPanelSlice {
    * missed push self-corrects on the next one. Never persisted.
    */
   browserOffscreenTasks: Set<string>;
+  /**
+   * The members of `browserOffscreenTasks` an agent is driving right now. The Browser button's
+   * badge reads it, through `useAgentDriveVeil`. A set of its own, because it changes twice per
+   * tool call and every card on the board subscribes to the other. Never persisted.
+   */
+  browserOffscreenDrivenTasks: Set<string>;
   /**
    * Per-task counter that forces `useBrowserUrl` to refetch, keyed by task ID.
    *
@@ -308,11 +314,12 @@ export interface TaskChangesPanelSlice {
   /** Read the stopped-page map from main, on mount and from the HMR resync (Pattern B). */
   loadBrowserCrashedTasks: () => Promise<void>;
   /**
-   * Replace the offscreen-surface set from main's push (or the mount-time
-   * read). Takes the WHOLE set, never a delta: main is the only authority, and
-   * a renderer applying deltas would stay wrong forever after one missed push.
+   * Replace the offscreen-surface set, and which of its pages an agent drives,
+   * from main's push (or the mount-time read). Takes the WHOLE set, never a
+   * delta: main is the only authority, and a renderer applying deltas would
+   * stay wrong forever after one missed push.
    */
-  setBrowserOffscreenTasks: (taskIds: string[]) => void;
+  setBrowserOffscreenTasks: (surfaces: BrowserOffscreenSurface[]) => void;
   /**
    * Read the offscreen-surface set from main. Called on mount and from the
    * HMR `vite:afterUpdate` resync (Pattern B), because the push alone leaves a
@@ -541,6 +548,11 @@ function scheduleDetailViewSave(taskId: string, get: () => SessionStore, project
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 import.meta.hot?.dispose(flushAllDetailViewSaves);
 
+/** Whether a set holds these ids and no others. An owner has one page, so the ids never repeat. */
+function hasExactly(held: Set<string>, taskIds: string[]): boolean {
+  return held.size === taskIds.length && taskIds.every((taskId) => held.has(taskId));
+}
+
 function withoutTask(taskIds: Set<string>, taskId: string): Set<string> {
   if (!taskIds.has(taskId)) return taskIds;
   const rest = new Set(taskIds);
@@ -585,6 +597,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   browserGuestTasks: new Map<string, number>(),
   browserCrashedTasks: new Map<string, BrowserCrashKind>(),
   browserOffscreenTasks: new Set<string>(),
+  browserOffscreenDrivenTasks: new Set<string>(),
   browserUrlRefreshTokens: {},
   browserNavigateRequests: {},
   changesSelectedCommit: {},
@@ -786,13 +799,15 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     get().setBrowserCrashedTasks(surfaces);
   },
 
-  setBrowserOffscreenTasks: (taskIds) => {
-    // Replace only on a real membership change. Every card on the board
-    // subscribes to this set, so a new Set on each push would re-render the
-    // whole board every time a lane is touched.
-    const current = get().browserOffscreenTasks;
-    if (current.size === taskIds.length && taskIds.every((taskId) => current.has(taskId))) return;
-    set({ browserOffscreenTasks: new Set(taskIds) });
+  setBrowserOffscreenTasks: (surfaces) => {
+    // Each set is replaced only on a real membership change, and the two apart.
+    // Every card on the board subscribes to the first, and a push arrives on both
+    // edges of every tool call.
+    const { browserOffscreenTasks, browserOffscreenDrivenTasks } = get();
+    const taskIds = surfaces.map((surface) => surface.taskId);
+    const drivenTaskIds = surfaces.filter((surface) => surface.driving).map((surface) => surface.taskId);
+    if (!hasExactly(browserOffscreenTasks, taskIds)) set({ browserOffscreenTasks: new Set(taskIds) });
+    if (!hasExactly(browserOffscreenDrivenTasks, drivenTaskIds)) set({ browserOffscreenDrivenTasks: new Set(drivenTaskIds) });
   },
 
   loadBrowserOffscreenTasks: async () => {
@@ -800,9 +815,9 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     // Vite full reload can run this before the preload bridge is re-injected.
     // report-ok: main's IPC wrap reports a handler's rejection, and the set stays as the
     // last push left it.
-    const taskIds = await window.electronAPI.browser?.getOffscreenSurfaces?.().catch(() => null);
-    if (!taskIds) return;
-    get().setBrowserOffscreenTasks(taskIds);
+    const surfaces = await window.electronAPI.browser?.getOffscreenSurfaces?.().catch(() => null);
+    if (!surfaces) return;
+    get().setBrowserOffscreenTasks(surfaces);
   },
 
   refreshBrowserUrl: (taskId) => {

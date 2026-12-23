@@ -110,7 +110,7 @@ test('a crashed page is covered, says why, reloads, and turns the marks outside 
       element.reload = () => { tracker.__guestReloads += 1; };
       element.dispatchEvent(new Event('dom-ready'));
     }, GUEST_ID);
-    await expect(page.locator('[data-testid="browser-toggle-alive"]')).toHaveAttribute('data-badge', 'running');
+    await expect(page.locator('[data-testid="browser-toggle-alive"]')).toHaveAttribute('data-badge', 'idle');
     await expect(page.locator('[data-testid="browser-pane-crashed"]')).toHaveCount(0);
   });
 
@@ -132,7 +132,7 @@ test('a crashed page is covered, says why, reloads, and turns the marks outside 
     // A guest captures its own events past a cover, so the page itself goes inert.
     await expect(page.locator('[data-testid="browser-webview"]')).toHaveCSS('pointer-events', 'none');
     // The pane writes no mark outside itself: main's push is the one writer.
-    await expect(page.locator('[data-testid="browser-toggle-alive"]')).toHaveAttribute('data-badge', 'running');
+    await expect(page.locator('[data-testid="browser-toggle-alive"]')).toHaveAttribute('data-badge', 'idle');
     await crashedSurfaces({ [TASK_ID]: 'out-of-memory' });
     await expect(page.locator('[data-testid="browser-toggle-alive"]')).toHaveAttribute('data-badge', 'problems');
   });
@@ -143,7 +143,7 @@ test('a crashed page is covered, says why, reloads, and turns the marks outside 
     await guestEvent('dom-ready');
     await crashedSurfaces({});
     await expect(page.locator('[data-testid="browser-pane-crashed"]')).toHaveCount(0);
-    await expect(page.locator('[data-testid="browser-toggle-alive"]')).toHaveAttribute('data-badge', 'running');
+    await expect(page.locator('[data-testid="browser-toggle-alive"]')).toHaveAttribute('data-badge', 'idle');
     // The next load hands the page its pointer back.
     await expect(page.locator('[data-testid="browser-webview"]')).toHaveCSS('pointer-events', 'auto');
   });

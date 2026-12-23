@@ -234,11 +234,6 @@ msgstr "Elle quitte Historique et ne peut plus être recherchée. L'agent conser
 msgid "Its process may still be running."
 msgstr "Son processus est peut-être toujours en cours d'exécution."
 
-#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
-#, fuzzy
-msgid "Kept alive until you close it"
-msgstr "Maintenu actif jusqu'à sa fermeture"
-
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Maximize panel"
