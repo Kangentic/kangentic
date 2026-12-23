@@ -1609,7 +1609,25 @@ in one Sentry org, one triage surface.
     can type the agent's exit sequence, and the shell's prompt then follows it. Its launch report
     carries that print and its `output_read`. DESKTOP-36 on 0.69.0 was a Codex 0.171.0 under PowerShell that drew its alt
     screen and was gone before the 30 s window read, with its row removed minutes later, so the
-    ceiling rule never saw it. Known gap: this route runs only while the agent's never-captured
+    ceiling rule never saw it.
+    A session whose own records prove it had no conversation takes both routes whoever typed into
+    it and however long it ran (`neverHadConversation`). All five must hold: its status records
+    prove no turn ran (`status_working` `no`, or `no_records` from a CLI version known to write one
+    for every turn, `streamOutput.recordsEveryTurn`: Codex from 0.171.0), `id_store` `absent`, `fs_scan` `empty`, `prompt_seen` `no`, and an `opening_prompt`
+    that is not `none`. A session given nothing to do that someone types `/quit` into is no failed
+    launch, and sends nothing (below). DESKTOP-36 on 0.74.0
+    was a board Codex 0.179.0 under PowerShell 7 with its prompt on the command line. Someone typed
+    into it, it ran one to five minutes, and it exited 0 by itself with no rollout and no
+    conversation. The keys kept it a missed id. Which screen it left from is not known, and
+    `screen_before_exit` is there to name it. Three exits with no turn were measured. A Codex
+    0.180.0 left from its composer writes `idle` and then `clear`, and prints a `Session ID:` line
+    0.74.0 would have taken as the id, so the event was probably not that one. A Codex 0.179.0
+    quit at its first paint, before it had loaded, writes no record, prints no id, runs no hook and
+    saves nothing, which is what the event showed. A startup dialog writes its own record and no
+    `working`. A Codex that takes its prompt writes `working` (0.171.0, 0.179.0, 0.180.0). The other way round, `status_working` `yes` means a turn ran, so no route
+    sends that session to the launch report, under the minute or not. `unknown`, and
+    `no_records` from any other CLI or version, prove nothing and change nothing. A session Kangentic stopped takes neither route.
+    Known gap: the untouched route runs only while the agent's never-captured
     report is unspent this run. Once it is spent, a later such session is dropped before its print
     is read, as it was before this route existed.
     A launch whose shell never ran the typed line goes to the launch report too, as stage
@@ -1776,7 +1794,14 @@ in one Sentry org, one triage surface.
     line to the session's events file that main read, as of the outcome. It was read at the window
     until DESKTOP-4C on 0.73.1, so a hook that spoke after 30 s read as one that never did. It no
     longer counts PTY output or the engine's watchdog standing in for an event, which set it for
-    DESKTOP-4J), `hook_finding` (`trusted_never_spoke`, sent only when it holds: `hook_trust` is
+    DESKTOP-4J), `status_working` and `screen_before_exit` (sent for a never-captured id only, both
+    read off the status records the agent writes to its own terminal, for a CLI that writes them:
+    Codex from 0.171.0, and Goose. `status_working` is `yes` once a record said a turn was running,
+    `no` when records came and none did, a startup dialog's included, `no_records` when none came, and `unknown` for an agent
+    that writes none or a host whose helper predates the field. `screen_before_exit` is the newest
+    screen a record named: `idle`, `working`, `blocked`, `done` or `error`, a startup dialog as
+    `trust_prompt`, `hooks_review` or `startup_dialog`, or `unknown`. The `clear` an agent writes
+    as it exits is not one), `hook_finding` (`trusted_never_spoke`, sent only when it holds: `hook_trust` is
     `confirmed`, `hook_seen` is `no`, `hook_load` is not `events`, and the session had a
     conversation, so its id came late or `id_store` is `present`. Such a session's activity rests
     on the silence timer. Why the hooks said nothing is not known), `prompt_seen` (`yes`, `no`: whether the agent's own Prompt event

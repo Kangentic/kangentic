@@ -2091,14 +2091,51 @@ function mayHaveDiedAtStart(
   return endedOnItsOwn(session) && typeof session.promptObservedAt !== 'number';
 }
 
-/** `mayHaveExitedWithNoConversation`, with the store read: one that is `present` had a conversation. */
+/** Whether the agent's own status record ever read `working`: a turn ran, so there was a conversation to capture. */
+function ranATurn(session: ManagedSession): boolean {
+  return session.programStatus?.working === 'yes';
+}
+
+/**
+ * Whether the agent's own status records prove no turn ran: some were read and none said `working`,
+ * or none came from a CLI version known to write one for every turn (`recordsEveryTurn`). A Codex
+ * quit while it still loads writes none. `unknown` proves nothing.
+ */
+function recordsProveNoTurn(session: ManagedSession): boolean {
+  const working = session.programStatus?.working;
+  if (working === 'no') return true;
+  return working === 'no_records'
+    && session.agentParser?.runtime?.streamOutput?.recordsEveryTurn?.(session.agentCliVersion) === true;
+}
+
+/**
+ * Positive evidence that there was no conversation: the agent's store holds none for this session
+ * (`absent`), the scan of its files found none (`empty`), no prompt was seen, and its own status
+ * records prove no turn ran (`recordsProveNoTurn`). It stands whoever typed into the session and
+ * however long it ran (Sentry DESKTOP-36 on 0.74.0: a Codex 0.179.0 typed into, up for minutes, that
+ * exited 0 by itself). Any other answer leaves the missed id reported. A session started with no opening prompt is left to `explainedByUnusedSession`: someone
+ * opened it, asked nothing and left, which is no failed launch. The caller checks that the agent
+ * ended by itself. Read off the tags the report carries, so the route and the report agree.
+ */
+function neverHadConversation(session: ManagedSession, captureTags: Record<string, string>): boolean {
+  return recordsProveNoTurn(session)
+    && captureTags.opening_prompt !== 'none'
+    && captureTags.id_store === 'absent'
+    && captureTags.fs_scan === 'empty'
+    && captureTags.prompt_seen === 'no';
+}
+
+/**
+ * `mayHaveExitedWithNoConversation`, with the store read: one that is `present` had a conversation,
+ * and so did one whose status record says a turn ran.
+ */
 function exitedWithNoConversation(
   session: ManagedSession,
   outcome: SessionIdCaptureOutcome,
   sessionStatus: string | null,
   idStore: SessionIdStoreEvidence | 'unknown',
 ): boolean {
-  return idStore !== 'present' && mayHaveExitedWithNoConversation(session, outcome, sessionStatus);
+  return idStore !== 'present' && !ranATurn(session) && mayHaveExitedWithNoConversation(session, outcome, sessionStatus);
 }
 
 /**
@@ -2106,10 +2143,13 @@ function exitedWithNoConversation(
  * (`other_from` `agent_exited`), read before Kangentic stopped it, with a store not `present`: its
  * agent exited before that read with no conversation, however the outcome settled (Sentry
  * DESKTOP-36 on 0.69.0: a Codex gone before the 30 s window read, its row removed minutes later).
- * It also needs no prompt seen and nothing typed into it by anyone. Those facts come off the tags
- * the report carries, so the route and the report agree.
+ * It also needs no prompt seen and nothing typed into it by anyone, unless the agent's own records
+ * prove there was no conversation (`neverHadConversation`). One whose status record says a turn ran
+ * had a conversation, so its id was missed. Those facts come off the tags the report carries, so the
+ * route and the report agree.
  */
 function exitedAtPrintWithNoConversation(
+  session: ManagedSession,
   outcome: SessionIdCaptureOutcome,
   print: SessionIdPrint,
   idStore: SessionIdStoreEvidence | 'unknown',
@@ -2117,9 +2157,8 @@ function exitedAtPrintWithNoConversation(
 ): boolean {
   const untouched = captureTags.prompt_seen === 'no' && captureTags.user_input === 'no' && captureTags.system_submit === 'no';
   return outcome.kind === 'never'
-    && untouched
+    && (neverHadConversation(session, captureTags) || (untouched && idStore !== 'present' && !ranATurn(session)))
     && !print.stoppedAtRead
-    && idStore !== 'present'
     && print.outputClass === 'other'
     && print.readTags.other_from === 'agent_exited';
 }
@@ -2259,8 +2298,11 @@ function classifiedPrintOf(session: ManagedSession, output: PrintedOutput): Clas
  * A death at start the minute missed (`mayHaveDiedAtStart`, DESKTOP-36) has its
  * output read too, and its report waits for that read: output that names a
  * failure (`isIdentifiedFailureClass`) with a store not `present` sends it to the
- * launch report the same way, and anything else files the capture report with
- * `output_class` and the exit facts.
+ * launch report the same way, and so does one whose own records prove it had no
+ * conversation, typed into or not (`neverHadConversation`). Anything else files
+ * the capture report with `output_class` and the exit facts. A session whose
+ * status record says a turn ran (`ranATurn`) had a conversation, so no route sends
+ * it to the launch report.
  *
  * Every other session, late or never captured, files with what it had printed as
  * `output_class`, and when that was read as `output_read`: at the window
@@ -2269,9 +2311,10 @@ function classifiedPrintOf(session: ManagedSession, output: PrintedOutput): Clas
  * (`settledSessionIdPrint`). It sends nothing when that was
  * a screen waiting on its user (`screenWaitingOnUser`) that, for a never-captured
  * one, no key and no command of Kangentic's reached. A never-captured one whose
- * read saw its agent exit before Kangentic stopped it, with no prompt, nothing
- * typed and a store not `present` (`exitedAtPrintWithNoConversation`), goes to
- * the launch report as a death at start, whatever settled it. A never-captured
+ * read saw its agent exit before Kangentic stopped it, with no prompt, a store
+ * not `present`, and nothing typed or that same proof
+ * (`exitedAtPrintWithNoConversation`), goes to the launch report as a death at
+ * start, whatever settled it. A never-captured
  * one whose shell never ran the typed line and whose agent showed no sign of its
  * own is read again at the outcome, and one still running at the ceiling with no
  * clear in that print (`neverRanAtCeiling`) goes to the launch report as
@@ -2395,6 +2438,10 @@ export function reportSessionIdCaptureOutcome(
         session_status: sessionStatus ?? 'removed',
         agent_ran_for_s: agentRanForTag(session, outcome),
         agent_life_s: agentLifeTag(session),
+        // What the agent's own status records said, which tells an exit with no conversation from a
+        // missed id, and which screen was up before it (DESKTOP-36 on 0.74.0 could say neither).
+        status_working: session.programStatus?.working ?? 'unknown',
+        screen_before_exit: session.programStatus?.lastScreen ?? 'unknown',
       };
     const captureTags: Record<string, string> = {
       agent: pending.agent,
@@ -2443,7 +2490,7 @@ export function reportSessionIdCaptureOutcome(
         // An agent the read saw exit on its own, with no prompt, nothing typed and no store,
         // had no conversation whatever settled it, so it is a death at start, not a missed id
         // (DESKTOP-36 on 0.69.0).
-        if (exitedAtPrintWithNoConversation(outcome, print, idStore, captureTags)) {
+        if (exitedAtPrintWithNoConversation(session, outcome, print, idStore, captureTags)) {
           reportExitedWithNoConversation(session, { ...captureTags, output_read: print.outputRead }, Promise.resolve(print));
           return;
         }
@@ -2474,10 +2521,12 @@ export function reportSessionIdCaptureOutcome(
       return;
     }
     // One the minute missed waits for what it printed: output that names a
-    // failure is a death at start whatever the clock said (DESKTOP-36).
+    // failure is a death at start whatever the clock said (DESKTOP-36), and so is an agent
+    // whose own records prove there was no conversation, whoever typed into it.
     void classified.then((print) => {
       if (isShuttingDown() || !print) return;
-      if (idStore !== 'present' && isIdentifiedFailureClass(print.outputClass)) {
+      const namedFailure = idStore !== 'present' && !ranATurn(session) && isIdentifiedFailureClass(print.outputClass);
+      if (namedFailure || neverHadConversation(session, captureTags)) {
         reportExitedWithNoConversation(session, captureTags, Promise.resolve(print));
         return;
       }

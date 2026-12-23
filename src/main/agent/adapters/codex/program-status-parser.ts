@@ -1,4 +1,6 @@
 import type { AgentStartupScreen, PermissionWaitKind } from '../../../../shared/types';
+import { compareVersions } from '../../../../shared/release/version-compare';
+import { cliVersionTag } from '../../shared/cli-version-tag';
 import { ProgramStatusParser, programStatusRecords } from '../../shared/program-status-parser';
 
 /**
@@ -23,6 +25,11 @@ import { ProgramStatusParser, programStatusRecords } from '../../shared/program-
  * record is `idle` with no `done`. No capture went from `blocked` straight to
  * a settled state, which leaves the shared parser's `interrupted` for the
  * cases nobody answered (Codex exiting, or an error, with the prompt open).
+ * Measured on 0.180.0 the same way: a Codex left from its composer with no turn
+ * writes `idle` and then `clear` as it exits, and never `working`, while a
+ * prompt on the command line writes `working` every time, keys typed before
+ * Codex finished loading included. A Codex 0.179.0 quit at its first paint, before it had loaded,
+ * writes no record at all, prints no id, runs no hook and saves no rollout.
  *
  * What it adds beside Codex's hooks: the wait ends at the answer. The hooks
  * report an approval's end only when its command finishes, and a dismissed
@@ -40,12 +47,6 @@ const WAIT_KIND_BY_CODEX_KIND = new Map<string, PermissionWaitKind>([
 /** States that end a wait without Codex saying it went back to work. */
 const SETTLED_STATES = new Set(['idle', 'done', 'error', 'clear']);
 
-export class CodexProgramStatusParser extends ProgramStatusParser {
-  constructor() {
-    super({ waitKinds: WAIT_KIND_BY_CODEX_KIND, settledStates: SETTLED_STATES, ignoresRecordsWithId: true });
-  }
-}
-
 /**
  * The startup dialogs Codex gives a record, as the screens Kangentic names.
  * `startup/update` is left out: every session passes
@@ -55,6 +56,31 @@ const SCREEN_BY_DIALOG_ID = new Map<string, AgentStartupScreen>([
   ['startup/trust', 'trust_prompt'],
   ['startup/hooks', 'hooks_review'],
 ]);
+
+export class CodexProgramStatusParser extends ProgramStatusParser {
+  constructor() {
+    super({
+      waitKinds: WAIT_KIND_BY_CODEX_KIND,
+      settledStates: SETTLED_STATES,
+      ignoresRecordsWithId: true,
+      dialogScreens: SCREEN_BY_DIALOG_ID,
+    });
+  }
+}
+
+/** The first release that writes the records. A turn on it, on 0.179.0 and on 0.180.0 each wrote `working`. */
+const RECORDS_SINCE = '0.171.0';
+
+/**
+ * Whether this Codex writes `working` for every turn, so a session with no record at all ran none.
+ * False for a version that is unknown or not `major.minor.patch`, which `compareVersions` would
+ * read as 0. One terminal is not covered: Codex writes no record under a VTE too old for the
+ * escape, which it reads from `VTE_VERSION`. The caller also needs no rollout for that reason.
+ */
+export function codexRecordsEveryTurn(cliVersion: string | null | undefined): boolean {
+  const version = cliVersionTag(cliVersion);
+  return /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version) && compareVersions(version, RECORDS_SINCE) >= 0;
+}
 
 /**
  * The startup dialog `rawOutput` leaves open, or null: the newest dialog

@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { CodexProgramStatusParser } from '../../src/main/agent/adapters/codex/program-status-parser';
+import { CodexProgramStatusParser, codexRecordsEveryTurn } from '../../src/main/agent/adapters/codex/program-status-parser';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import { programStatusRecords } from '../../src/main/agent/shared/program-status-parser';
 import { ActivityEngine } from '../../src/main/activity-engine/engine';
@@ -66,6 +66,56 @@ describe('the captured rings hold the records the parser is written for', () => 
   it('reads none from text with no record, or with one never ended', () => {
     expect(programStatusRecords('plain output \x1b[32mcolored\x1b[0m')).toEqual([]);
     expect(programStatusRecords('\x1b]7501;state=blocked:app=codex')).toEqual([]);
+  });
+});
+
+/**
+ * What the launch report reads of a Codex that left with no conversation (Sentry DESKTOP-36).
+ * `exit-without-turn` is codex-cli 0.180.0 on Windows through ConPTY, started with no prompt: a
+ * draft typed into the composer, never sent, then Ctrl+C until it exited 0.
+ */
+describe('what the status records said over the session', () => {
+  const exitWithoutTurnRing = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-0.180.0-status-exit-without-turn.txt'), 'utf-8');
+  function factsAfter(...chunks: string[]) {
+    const parser = new CodexProgramStatusParser();
+    for (const chunk of chunks) parser.parseTelemetry(chunk);
+    return parser.statusFacts();
+  }
+
+  it('reads a Codex that exited without a turn as never working, last on its composer', () => {
+    // The capture ends on Codex's own `clear`, which must not erase the screen before it.
+    expect(programStatusRecords(exitWithoutTurnRing).map((fields) => fields.get('state'))).toEqual(['idle', 'clear']);
+    for (const size of [1, 7, 1000, exitWithoutTurnRing.length]) {
+      expect(factsAfter(...inChunksOf(exitWithoutTurnRing, size)), `chunks of ${size}`).toEqual({ working: 'no', lastScreen: 'idle' });
+    }
+  });
+
+  it('keeps that a turn ran once one did', () => {
+    expect(factsAfter(approvalRing)).toEqual({ working: 'yes', lastScreen: 'idle' });
+    expect(factsAfter(status('state=idle:app=codex'), status('state=working:app=codex'))).toEqual({ working: 'yes', lastScreen: 'working' });
+  });
+
+  // A Codex that writes a dialog's record writes its turns' too, so one that left there ran none.
+  it('names an open startup dialog, and reads a Codex that got no further as never working', () => {
+    expect(factsAfter(hooksReviewRing)).toEqual({ working: 'no', lastScreen: 'hooks_review' });
+    expect(factsAfter(hooksReviewRing, status('state=clear:id=startup/hooks'))).toEqual({ working: 'no', lastScreen: 'hooks_review' });
+    expect(factsAfter(status('state=blocked:app=codex:kind=permission:id=startup/trust')).lastScreen).toBe('trust_prompt');
+    expect(factsAfter(status('state=blocked:app=codex:id=startup/update')).lastScreen).toBe('startup_dialog');
+    expect(factsAfter(hooksReviewSkippedRing)).toEqual({ working: 'no', lastScreen: 'idle' });
+  });
+
+  it('says it saw no records, and never repeats a word from the terminal it does not know', () => {
+    expect(factsAfter('plain \x1b[32moutput\x1b[0m')).toEqual({ working: 'no_records', lastScreen: 'unknown' });
+    expect(factsAfter(status('state=clear'))).toEqual({ working: 'no_records', lastScreen: 'unknown' });
+    expect(factsAfter(status('state=something-new:app=codex'))).toEqual({ working: 'no', lastScreen: 'unknown' });
+  });
+
+  it('returns the same object until a fact changes, which is how the host knows to say nothing', () => {
+    const parser = new CodexProgramStatusParser();
+    parser.parseTelemetry(status('state=idle:app=codex'));
+    const first = parser.statusFacts();
+    parser.parseTelemetry(`more output${status('state=idle:app=codex')}`);
+    expect(parser.statusFacts()).toBe(first);
   });
 });
 
@@ -218,5 +268,20 @@ describe('the records and the hook events together', () => {
     expect(session.activity()).toBe('idle');
     expect(session.turnEnds).toEqual([]);
     session.dispose();
+  });
+});
+
+describe('codexRecordsEveryTurn', () => {
+  it.each<[string | null, boolean]>([
+    ['0.171.0', true],
+    ['0.176.0-alpha.30', true],
+    ['0.179.0 (Codex CLI)', true],
+    ['0.170.9', false],
+    ['0.171.0-alpha.1', false],
+    ['nightly', false],
+    ['', false],
+    [null, false],
+  ])('answers for version %s: %s', (version, expected) => {
+    expect(codexRecordsEveryTurn(version)).toBe(expected);
   });
 });

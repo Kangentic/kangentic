@@ -17,7 +17,7 @@
 
 import type { spawn } from 'node:child_process';
 import * as nodePty from 'node-pty';
-import type { ActivityState, AgentParser, ExitSequenceStep, StreamOutputParser } from '../../../shared/types';
+import type { ActivityState, AgentParser, ExitSequenceStep, ProgramStatusFacts, StreamOutputParser } from '../../../shared/types';
 import type { FromPtyHostPortMessage, ScrollbackInvokeResult, ToPtyHostPortMessage } from '../../../shared/pty/pty-port-protocol';
 import { createWriteQueue, type WriteQueue } from '../write-queue';
 import { PromptDraftLedger, type WriteOrigin } from '../prompt-draft-ledger';
@@ -232,6 +232,8 @@ interface HostSession {
   agent: AgentParser | undefined;
   agentResolved: boolean;
   streamParser?: StreamOutputParser;
+  /** The parser's status facts main was last sent, compared by identity. */
+  programStatusSent?: ProgramStatusFacts;
   agentSessionIdKnown: boolean;
   scanner: SessionIdScanner | null;
   activity: ActivityState | undefined;
@@ -1768,6 +1770,11 @@ export class PtyHostCore {
           ...(result.usage ? { usage: result.usage } : {}),
           ...(result.events && result.events.length > 0 ? { events: result.events } : {}),
         });
+      }
+      const statusFacts = session.streamParser.statusFacts?.();
+      if (statusFacts && statusFacts !== session.programStatusSent) {
+        session.programStatusSent = statusFacts;
+        this.deps.emit({ type: 'programStatus', sessionId, facts: statusFacts });
       }
     }
 

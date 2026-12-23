@@ -1,8 +1,12 @@
 import {
   EventType,
   IdleReason,
+  PROGRAM_STATUS_STATES,
   PromptReason,
+  type AgentStartupScreen,
   type PermissionWaitKind,
+  type ProgramStatusFacts,
+  type ProgramStatusState,
   type SessionEvent,
   type SessionUsage,
   type StreamOutputParser,
@@ -76,6 +80,11 @@ export function programStatusRecords(text: string): ProgramStatusFields[] {
   return text.includes(OSC_PROGRAM_STATUS_PREFIX) ? scan(text).records : [];
 }
 
+/** Whether `state`, text from the terminal, is a state named here. */
+function isProgramStatusState(state: string): state is ProgramStatusState {
+  return (PROGRAM_STATUS_STATES as readonly string[]).includes(state);
+}
+
 export interface ProgramStatusParserOptions {
   /**
    * The CLI's `kind` values as Kangentic's wait kinds. A Map, not an object
@@ -91,6 +100,8 @@ export interface ProgramStatusParserOptions {
    * than the session's own turn (Codex's startup dialogs) and is skipped.
    */
   readonly ignoresRecordsWithId?: boolean;
+  /** The dialogs those records' `id` names, as the screens Kangentic names. A Map for the reason `waitKinds` is one. */
+  readonly dialogScreens?: ReadonlyMap<string, AgentStartupScreen>;
   /** Longest unterminated sequence kept across chunks. Default 4096. */
   readonly maxCarry?: number;
 }
@@ -109,13 +120,20 @@ export interface ProgramStatusParserOptions {
  *   the agent's own turn end: the CLI's Stop hook reports that, and a second
  *   one here would run the column's turn-end automations twice, or for a turn
  *   the user cut short.
- * Every other sequence writes nothing.
+ * Every other sequence writes no event.
+ *
+ * It also keeps what the records said over the session's life (`statusFacts`):
+ * whether a turn ever ran and which screen was up last, which is what tells an
+ * agent that left with no conversation from one whose id was missed (Sentry
+ * DESKTOP-36).
  */
 export class ProgramStatusParser implements StreamOutputParser {
   /** An unterminated sequence carried into the next chunk, or ''. */
   private carry = '';
   /** Whether the last status the CLI reported for the session was `blocked`. */
   private waiting = false;
+  /** Replaced whole when a fact changes, never written to (`StreamOutputParser.statusFacts`). */
+  private facts: ProgramStatusFacts = { working: 'no_records', lastScreen: 'unknown' };
 
   constructor(private readonly options: ProgramStatusParserOptions) {}
 
@@ -134,10 +152,34 @@ export class ProgramStatusParser implements StreamOutputParser {
     const now = Date.now();
     const events: SessionEvent[] = [];
     for (const fields of records) {
+      this.noteFacts(fields);
       const event = this.eventFor(fields, now);
       if (event) events.push(event);
     }
     return events.length > 0 ? { events } : null;
+  }
+
+  statusFacts(): ProgramStatusFacts {
+    return this.facts;
+  }
+
+  private noteFacts(fields: ProgramStatusFields): void {
+    const state = fields.get('state');
+    // A CLI clears its record as it exits, so a `clear` must not hide the screen before it.
+    if (!state || state === 'clear') return;
+    const dialogId = this.options.ignoresRecordsWithId ? fields.get('id') : undefined;
+    if (dialogId !== undefined) {
+      // A CLI that writes its dialogs' records writes its turns' too, so this is a record with no turn.
+      if (state === 'blocked') this.setFacts(this.facts.working === 'yes' ? 'yes' : 'no', this.options.dialogScreens?.get(dialogId) ?? 'startup_dialog');
+      return;
+    }
+    const working = state === 'working' || this.facts.working === 'yes' ? 'yes' : 'no';
+    this.setFacts(working, isProgramStatusState(state) ? state : 'unknown');
+  }
+
+  private setFacts(working: ProgramStatusFacts['working'], lastScreen: ProgramStatusFacts['lastScreen']): void {
+    if (this.facts.working === working && this.facts.lastScreen === lastScreen) return;
+    this.facts = { working, lastScreen };
   }
 
   private eventFor(fields: ProgramStatusFields, now: number): SessionEvent | null {

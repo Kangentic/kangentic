@@ -1682,6 +1682,12 @@ export class SessionManager extends EventEmitter {
           });
         }
         return;
+      case 'programStatus': {
+        // Kept for the launch and session-id reports only. It is no sign of work and moves nothing else.
+        const session = this.registry.get(event.sessionId);
+        if (session) session.programStatus = event.facts;
+        return;
+      }
       case 'trace':
         recordTerminalTrace(event.sessionId, event.event, event.detail, event.ts, 'pty-host');
         return;
