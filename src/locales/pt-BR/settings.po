@@ -1754,8 +1754,8 @@ msgstr "Para uma automação que falhou, o seu gatilho e, para uma mensagem cola
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
-msgstr "Para uma etapa do git que falhou, códigos fixos de qual comando do git falhou, o que o git recusou, o motivo informado pelo sistema e o tipo de arquivo do git encontrado (nunca o texto do próprio git nem seu caminho)"
+msgid "For a failed git step, fixed codes for which git command failed, its exit code, what git refused, the reason the system gave, the kind of git file found and whether a task folder was left (never git's own text or its path)"
+msgstr "Para uma etapa do git que falhou, códigos fixos de qual comando do git falhou, seu código de saída, o que o git recusou, o motivo informado pelo sistema, o tipo de arquivo do git encontrado e se restou uma pasta de tarefa (nunca o texto do próprio git nem seu caminho)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

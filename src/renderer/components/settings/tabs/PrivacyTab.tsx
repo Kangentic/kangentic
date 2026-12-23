@@ -91,7 +91,7 @@ export function PrivacyTab() {
             <li><Trans>App launches, operating system and version, architecture, and app language</Trans></li>
             <li><Trans>App crashes and errors (stack traces with machine-specific paths removed from app code)</Trans></li>
             <li><Trans>For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error&apos;s own text)</Trans></li>
-            <li><Trans>For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git&apos;s own text or its path)</Trans></li>
+            <li><Trans>For a failed git step, fixed codes for which git command failed, its exit code, what git refused, the reason the system gave, the kind of git file found and whether a task folder was left (never git&apos;s own text or its path)</Trans></li>
             <li><Trans>For a task folder that could not be removed, whether the app had just stopped a process there and whether what held it was the app&apos;s own (never which program)</Trans></li>
             <li><Trans>For a deleted project&apos;s folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app&apos;s own (never which program)</Trans></li>
             <li><Trans>When a cleanup of leftover task folders stops itself, how many folders and tasks it counted and a range for the newest folder&apos;s age (never their names)</Trans></li>

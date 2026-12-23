@@ -101,6 +101,20 @@ describe('making a worktree on the host', () => {
     expect(fs.existsSync(path.join(shellFolder, '.kangentic', 'worktrees', '7'))).toBe(false);
   });
 
+  it('logs an add that finished and exited non-zero, on this computer only, and keeps the worktree', async () => {
+    const lines: string[] = [];
+    const backend = new HostWorktrees({
+      hostRepoPath: HOST_REPO,
+      shellFolder,
+      runCommand: async () => answer('KG:created\nKG:folder:7\nKG:branch:b\nKG:add-exit:3\nKG:add-said:hook says no\n'),
+      log: (line) => { lines.push(line); },
+    });
+
+    expect(await backend.ensureWorktree(task, gitConfig)).toMatchObject({ worktreeFolder: '7' });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[WORKTREE\].*exited 3.*hook says no/s);
+  });
+
   it.each(['8', '../7', ''])('records nothing for a folder it did not offer (%j)', async (folder) => {
     const { backend } = backendWith(async () => answer(`KG:created\nKG:folder:${folder}\nKG:branch:b\n`));
 
@@ -559,15 +573,25 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
     return result.stdout.trim();
   }
 
+  let logLines: string[];
+
   function hostBackend(): HostWorktrees {
     return new HostWorktrees({
       hostRepoPath: repo,
       shellFolder: shell,
       runCommand: (request) => runHostCommand(request, { shellPath: '/bin/sh', cwd: request.cwd ?? repo, baseEnv: process.env }),
+      log: (line) => { logLines.push(line); },
     });
   }
 
+  function installPostCheckoutHook(body: string): void {
+    const hook = path.join(repo, '.git', 'hooks', 'post-checkout');
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, `#!/bin/sh\n${body}`, { mode: 0o755 });
+  }
+
   beforeEach(() => {
+    logLines = [];
     repo = path.join(scratch, 'host-repo');
     shell = path.join(scratch, 'real-shell');
     fs.mkdirSync(repo, { recursive: true });
@@ -627,6 +651,7 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
           { shellPath: '/bin/sh', cwd: request.cwd ?? repo, baseEnv: { ...process.env, ADD_LOST: path.join(scratch, 'add-lost') } },
         );
       },
+      log: (line) => { logLines.push(line); },
     });
   }
 
@@ -644,6 +669,72 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
     expect(created).toMatchObject({ worktreeFolder: '7', baseBranch: 'main', forkPointSha: git('rev-parse', 'main') });
     expect(git('-C', path.join(repo, '.kangentic', 'worktrees', '7'), 'symbolic-ref', '--short', 'HEAD')).toBe(AUTO_BRANCH);
     expect(await backend.worktreeOwnership(created.worktreePath, { ...owner, branch: null })).toBe('ours');
+  });
+
+  // git runs the hook after the worktree is finished and exits with the hook's code, so a hook that
+  // exits non-zero failed every start of the project on this host.
+  describe('with a post-checkout hook that exits non-zero', () => {
+    const FAILING_HOOK = 'echo "hook says no" >&2\nexit 3\n';
+    const hostWorktree = (): string => path.join(repo, '.kangentic', 'worktrees', '7');
+
+    it('makes the worktree on a new branch, marks it, and logs the exit code and the hook\'s words here', async () => {
+      installPostCheckoutHook(FAILING_HOOK);
+      const backend = hostBackend();
+
+      const created = await backend.ensureWorktree(task, gitConfig);
+      if ('skipped' in created) throw new Error(`skipped: ${created.reason}`);
+
+      expect(created).toMatchObject({ worktreeFolder: '7', branchName: AUTO_BRANCH, baseBranch: 'main', forkPointSha: git('rev-parse', 'main') });
+      expect(fs.readFileSync(path.join(hostWorktree(), 'a.txt'), 'utf8')).toBe('one\n');
+      expect(await backend.worktreeOwnership(created.worktreePath, { ...owner, branch: null })).toBe('ours');
+      expect(logLines).toHaveLength(1);
+      expect(logLines[0]).toMatch(/exited 3.*hook says no/s);
+    });
+
+    it('makes the worktree on a branch the task already has', async () => {
+      git('branch', 'own-work');
+      installPostCheckoutHook(FAILING_HOOK);
+
+      expect(await hostBackend().ensureWorktree({ ...task, branch_name: 'own-work' }, gitConfig)).toMatchObject({ worktreeFolder: '7', branchName: 'own-work', baseBranch: null });
+      expect(git('-C', hostWorktree(), 'symbolic-ref', '--short', 'HEAD')).toBe('own-work');
+    });
+
+    it('makes the worktree when only the second try reaches the hook', async () => {
+      installPostCheckoutHook(FAILING_HOOK);
+      const backend = backendLosingTheFirstAdd('if [ "$3" = -b ]; then command git branch "$4" "$6"; rmdir "$5"; fi; return 128');
+
+      expect(await backend.ensureWorktree(task, gitConfig)).toMatchObject({ worktreeFolder: '7', branchName: AUTO_BRANCH });
+      expect(logLines).toHaveLength(1);
+      expect(logLines[0]).toContain('exited 3');
+    });
+
+    it.each([
+      ['changed a tracked file', 'echo changed > a.txt\nexit 1\n'],
+      ['left a file git does not ignore', 'echo new > left-behind.txt\nexit 1\n'],
+      ['moved the worktree to another branch', 'git symbolic-ref HEAD refs/heads/elsewhere\nexit 1\n'],
+      ['deleted the worktree\'s git file, so git answers for the repository around it', 'rm -f .git\nexit 1\n'],
+    ])('still fails when the hook %s', async (_what, body) => {
+      git('branch', 'elsewhere');
+      installPostCheckoutHook(body);
+
+      await expect(hostBackend().ensureWorktree(task, gitConfig)).rejects.toThrow('Could not make the worktree on the host');
+      expect(logLines).toEqual([]);
+      expect(fs.existsSync(path.join(shell, '.kangentic', 'worktrees', '7'))).toBe(false);
+    });
+  });
+
+  it('still fails when a smudge filter stops the checkout', async () => {
+    fs.writeFileSync(path.join(repo, '.gitattributes'), '*.big filter=big\n');
+    fs.writeFileSync(path.join(repo, 'x.big'), 'x\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'filtered');
+    git('config', 'filter.big.required', 'true');
+    git('config', 'filter.big.clean', 'cat');
+    git('config', 'filter.big.smudge', 'false');
+
+    await expect(hostBackend().ensureWorktree(task, gitConfig)).rejects.toThrow('smudge filter big failed');
+    expect(fs.existsSync(path.join(repo, '.kangentic', 'worktrees', '7'))).toBe(false);
+    expect(logLines).toEqual([]);
   });
 
   it('says why git refused, and leaves no folder', async () => {

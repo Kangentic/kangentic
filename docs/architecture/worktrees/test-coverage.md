@@ -238,6 +238,15 @@ read, and refuses one a millisecond off. The `task-reap-real-processes` workflow
 Linux (with a display), macOS on Apple silicon and Intel, and Windows, and on Windows it also
 reruns the taskkill probe (`taskkill-stale-parent.test.ts`, see [Parent pids Windows reuses](process-reaping.md#parent-pids-windows-reuses)).
 
+## A failing post-checkout hook (`worktree-post-checkout-hook.test.ts`)
+
+Runs real git in a repository whose `post-checkout` hook exits non-zero. A new branch, an existing
+branch, a spare's build and a spare's claim all succeed. A detached worktree on another commit, a
+spare that never reached its branch and a worktree that was there before the add still fail. A hook
+that changed files fails in `worktree-failure-cause-real-git.test.ts`, which also reads the report's
+tags. A `git checkout` in the project folder is covered the same way: a local branch, a remote-only
+one and a tag succeed, and a checkout git refused, a HEAD left detached and a changed file fail. The SSH script's cases are in `remote-worktrees.test.ts`, whose script tests skip on Windows.
+
 ## Base Branch Resolution (`worktree-base-branch.test.ts`)
 
 Runs the real `git` binary against temp directories (mirroring `ensure-git-repo.test.ts`) rather

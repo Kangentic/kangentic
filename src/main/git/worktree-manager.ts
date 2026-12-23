@@ -26,6 +26,7 @@ import {
 } from './rm-with-retry';
 import { runGitWithTimeout as runGitWithTimeoutShared } from './git-spawn';
 import { gitAt, type GitClient } from './git-client';
+import { addWorktree, checkOutRef, longPathsCommandConfig, switchToNewBranch } from './worktree-add';
 import { remoteWorktreeBackendFor, WorktreeNotOursError, type RemoteWorktreeBackend, type WorktreeOwner } from './remote-worktree';
 import { isMarkedForAnotherTask } from './worktree-task-mark';
 import { runInitScript, INIT_SCRIPT_TIMEOUT_MS } from './run-init-script';
@@ -589,18 +590,6 @@ export function worktreeSkipBeforeBase(
   if (!isGitRepo(projectPath)) return 'not-a-repo';
   if (isInsideWorktree(projectPath)) return 'nested-worktree';
   return null;
-}
-
-/**
- * The per-command `-c core.longpaths=true` a checkout passes on Windows, to
- * prevent "Filename too long" errors when the project contains deeply nested
- * files (e.g. .NET migrations). It does not modify the project's git config.
- * Windows-only (uses the \\?\ extended-length path prefix); macOS/Linux have
- * a 1024-4096 byte PATH_MAX and are unaffected. Read per call, not at module
- * load, so a test that stubs `process.platform` sees its own platform.
- */
-function longPathsCommandConfig(): string[] {
-  return process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
 }
 
 /**
@@ -1407,15 +1396,19 @@ export class WorktreeManager {
     // already checked out in another worktree" error.
     const forceFlag = reuseEmptyHusk ? ['--force'] : [];
     const commandConfig = [...longPathsConfig, ...await checkoutWorkersConfigPromise];
+    const addTarget = branchExists ? [worktreePath, branchName] : ['-b', branchName, worktreePath, startPoint];
     const addStartedAt = Date.now();
     try {
-      if (branchExists) {
-        await this.git.raw([...commandConfig, 'worktree', 'add', ...forceFlag, worktreePath, branchName]);
-        console.log(`[WORKTREE] Created worktree (existing branch): ${branchName}`);
-      } else {
-        await this.git.raw([...commandConfig, 'worktree', 'add', ...forceFlag, '-b', branchName, worktreePath, startPoint]);
-        console.log(`[WORKTREE] Created worktree (new branch): ${branchName} from ${startPoint}`);
-      }
+      await addWorktree(this.git, {
+        worktreePath,
+        args: [...commandConfig, 'worktree', 'add', ...forceFlag, ...addTarget],
+        expected: { branch: branchName },
+        reusesEmptyFolder: reuseEmptyHusk,
+        signal: options?.signal,
+      });
+      console.log(branchExists
+        ? `[WORKTREE] Created worktree (existing branch): ${branchName}`
+        : `[WORKTREE] Created worktree (new branch): ${branchName} from ${startPoint}`);
     } catch (error) {
       throw withPathLengthCause(error, worktreePath);
     }
@@ -1570,7 +1563,13 @@ export class WorktreeManager {
     const commandConfig = [...longPathsCommandConfig(), ...await checkoutWorkersConfigPromise];
     const addStartedAt = Date.now();
     try {
-      await this.git.raw([...commandConfig, 'worktree', 'add', '--detach', worktreePath, startPoint]);
+      await addWorktree(this.git, {
+        worktreePath,
+        args: [...commandConfig, 'worktree', 'add', '--detach', worktreePath, startPoint],
+        expected: { detachedAt: startPoint },
+        reusesEmptyFolder: false,
+        signal: options?.signal,
+      });
     } catch (error) {
       throw withPathLengthCause(error, worktreePath);
     }
@@ -1617,7 +1616,9 @@ export class WorktreeManager {
     const spareGit = gitAt(sparePath);
     const commandConfig = [...longPathsCommandConfig(), ...await parallelCheckoutConfig(spareGit)];
     const switchStartedAt = Date.now();
-    await spareGit.raw([...commandConfig, 'switch', '-c', branchName, startPoint]);
+    await switchToNewBranch(spareGit, {
+      worktreePath: sparePath, args: [...commandConfig, 'switch', '-c', branchName, startPoint], branchName, startPoint,
+    });
     logCreateStep('switch', switchStartedAt, ` (spare, ${branchName} at ${startPoint})`);
     try {
       await writeWorktreeBaseBranch(spareGit, baseBranch);
@@ -2331,7 +2332,7 @@ export class WorktreeManager {
 
     if (currentBranch === branchName) return;
 
-    await this.git.checkout(branchName);
+    await checkOutRef(this.git, { directory: this.projectPath, ref: branchName, mustBeClean: true });
   }
 
   async pruneWorktrees(): Promise<void> {

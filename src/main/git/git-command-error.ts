@@ -32,9 +32,18 @@ export const GIT_REF_LOCK = /^fatal: cannot lock ref\b/m;
  */
 export const GIT_PERMISSION_DENIED = /^(?:fatal|error): .*: Permission denied$/m;
 export const GIT_NO_SPACE = /No space left on device/;
+/**
+ * A required filter driver (Git LFS, a secrets filter) failed on a file git was writing. The
+ * line names the file and the filter, both from the repository, so nothing here captures them.
+ */
+export const GIT_SMUDGE_FILTER = /^fatal: .*: smudge filter .* failed$/m;
+/** A file name in the commit that git refuses to write on this computer, such as `aux.txt` on Windows. */
+export const GIT_INVALID_PATH = /^(?:error|fatal): invalid path '/m;
 
 /** The fixed cause a report sends for a failed git command. */
 export type GitFailureCause =
+  | 'smudge_filter'
+  | 'invalid_path'
   /** A revision that names nothing: an unborn HEAD, a branch that is gone. */
   | 'unknown_revision'
   /** A full hash whose object the repository no longer holds. */
@@ -78,8 +87,11 @@ export type GitFailureCause =
 /**
  * git's lines for each cause, most of them `fatal:`, in the order they are tried. Each was
  * read off real git (`tests/unit/git-failure-cause-real-git.test.ts` produces
- * it), except two. `no_space` is the OS's ENOSPC text git passes on, since no test can fill a
+ * it, and `worktree-failure-cause-real-git.test.ts` the filter's and the unstorable name's),
+ * except two. `no_space` is the OS's ENOSPC text git passes on, since no test can fill a
  * disk. `launcher_failed` is the launcher's own line, captured from Git for Windows 2.51.0. A
+ * smudge filter writes to the same stderr as git, in words that can be any other cause's, so
+ * git's line for it is tried first, and the unstorable name beside it. A
  * ref lock's line also says `Unable to create '...lock': File exists`, so it comes before the
  * index lock, and the two phrases the OS wrote come last.
  *
@@ -88,6 +100,8 @@ export type GitFailureCause =
  * a cause. The tests pin `LC_ALL=C` for that reason.
  */
 const GIT_REFUSALS: ReadonlyArray<readonly [GitFailureCause, RegExp]> = [
+  ['smudge_filter', GIT_SMUDGE_FILTER],
+  ['invalid_path', GIT_INVALID_PATH],
   ['unknown_revision', /^fatal: (?:ambiguous argument '.*': unknown revision or path not in the working tree|invalid object name '|Not a valid (?:object|commit) name |Needed a single revision)/m],
   ['missing_object', /^fatal: bad object /m],
   // `for-each-ref --points-at` says the first; a peeled field such as
@@ -182,6 +196,15 @@ export function gitOsReason(stderr: string): GitOsReason {
   return 'other';
 }
 
+/**
+ * What a failed `git worktree add` left at the worktree's path, read before any cleanup
+ * (`worktree-add.ts`), for a report's `worktree_left` tag. `none`: no folder, or an empty
+ * one. `partial`: a folder git does not list as a worktree, or still holds locked.
+ * `modified`: a checkout git finished, with changed or new files or another HEAD than the one
+ * asked for. `unknown`: it could not be read, or something was there before the add.
+ */
+export type WorktreeLeft = 'none' | 'partial' | 'modified' | 'unknown';
+
 /** Global git options (before the subcommand) that take a separate value. */
 export const GIT_GLOBAL_VALUE_OPTIONS: ReadonlySet<string> = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path']);
 
@@ -243,6 +266,8 @@ export class GitCommandError extends Error {
    * a local log line only, never a report: it names paths and branches.
    */
   readonly stderr: string;
+  /** Set by `addWorktree` on a failed `worktree add` only. */
+  worktreeLeft?: WorktreeLeft;
 
   constructor(failure: GitCommandFailure, options?: ErrorOptions) {
     super(`${failure.stdout}${failure.stderr}`, options);

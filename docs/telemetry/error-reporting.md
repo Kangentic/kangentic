@@ -2961,7 +2961,9 @@ in one Sentry org, one triage surface.
   Git writes branch names into its errors, and branches are named after tasks, so a worktree or
   checkout report sends a fixed message and a `cause`. A checkout sends `checkout`. A worktree sends
   what it failed on, read in main from git's own `fatal:` line (`worktreeFailureCause`,
-  `src/main/git/worktree-errors.ts`): `worktree_branch_checked_out`, `worktree_branch_exists`,
+  `src/main/git/worktree-errors.ts`): `worktree_smudge_filter` (a required filter such as Git LFS
+  failed on a file), `worktree_invalid_path` (a file name this computer cannot store),
+  `worktree_branch_checked_out`, `worktree_branch_exists`,
   `worktree_path_registered`, `worktree_path_exists`, `worktree_invalid_reference`,
   `worktree_invalid_branch_name`, `worktree_ref_lock`, `worktree_not_a_repository`,
   `worktree_permission`, `worktree_no_space`, or `worktree_other`. Three come from a type instead:
@@ -2974,7 +2976,8 @@ in one Sentry org, one triage surface.
   `tests/unit/worktree-failure-cause-real-git.test.ts` produces each one, except the full disk,
   which no test can make. Every other failed git command the git client runs (`runGitCommand`,
   local or on an SSH host) throws a `GitCommandError` (`src/main/git/git-command-error.ts`), whose
-  `gitCause` any handled report sends as the `git_cause` tag: `unknown_revision` (a revision that
+  `gitCause` any handled report sends as the `git_cause` tag: `smudge_filter` and `invalid_path`
+  (as above), `unknown_revision` (a revision that
   names nothing, such as the HEAD of a repository with no commits), `missing_object` (a full hash
   the repository no longer holds), `broken_ref` (a ref that names an object the repository does
   not hold, which fails a read that parses every listed ref's object, Sentry DESKTOP-6B),
@@ -2985,8 +2988,10 @@ in one Sentry org, one triage surface.
   know, or `fatal: Expected git repo version <= 1, found 2`), `dubious_ownership`, `ref_lock`,
   `index_lock`, `corrupt_index`, `permission`, `no_space`, `launcher_failed`, or `other`. It is read
   from git's stderr only, since a failed `show` can print file text first, and
-  `tests/unit/git-failure-cause-real-git.test.ts` produces each phrase but the full disk and the
-  launcher's.
+  `tests/unit/git-failure-cause-real-git.test.ts` produces each phrase but the full disk, the
+  launcher's, and the filter's and unstorable name's, which the worktree test above produces.
+  A filter writes to the same stderr as git and can say any other cause's words, so git's line for
+  it is tried first. That line names the file and the filter, and neither is captured or sent.
 
   `launcher_failed` is `error launching git:` from Git for Windows' `cmd\git.exe`, the small launcher
   on PATH that starts the real git beside it. Only that prefix is matched, because Windows writes the
@@ -3041,8 +3046,17 @@ in one Sentry org, one triage surface.
   after it. Its values are `filename_too_long`, `no_such_file`, `not_a_directory`,
   `is_a_directory`, `file_exists`, `directory_not_empty`, `invalid_argument`, `read_only`, `busy`,
   `too_many_open_files`, `io_error`, or `other`. A Windows `git worktree add` that read
-  `worktree_other` with nothing else (Sentry DESKTOP-4N) now says which. Both tags stay out of a
-  launch report's latch key and of every fingerprint.
+  `worktree_other` with nothing else (Sentry DESKTOP-4N) now says which.
+  A launch report also sends `git_subcommand`, `git_exit_code` (`exit_code` is the agent's own exit
+  there) and, for a local `worktree add` that failed, `worktree_left`: what was at the worktree's path when git
+  exited, read before any cleanup (`src/main/git/worktree-add.ts`). `none` is no folder or an empty
+  one, `partial` a folder git does not list as a finished worktree, `modified` a listed worktree on
+  another branch or with changed files, and `unknown` a check that failed or a folder that was there
+  before the add. All five tags stay out of a launch report's latch key and of every fingerprint.
+  A `worktree add`, `switch -c` or `checkout` that exits non-zero after it finished, which is what a
+  failing `post-checkout` hook makes it do, is no failure: the start goes on and nothing is sent.
+  Main logs one `[WORKTREE] git <command> exited` line with the end of git's output, on this computer only,
+  because a hook's output is the project's text.
   `permission` and `worktree_permission` match git's own `fatal:` or `error:` line ending in the
   OS's "Permission denied", so ssh's refused login and a `warning:` about a file git skipped read
   `other`. A git

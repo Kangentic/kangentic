@@ -16,6 +16,7 @@ import {
 } from '../../../shared/command-terminal/command-terminal-name';
 import { fetchIfStale } from '../../git/fetch-throttle';
 import { gitAt, type GitClient } from '../../git/git-client';
+import { checkOutRef } from '../../git/worktree-add';
 import { resolveProjectDefaultBaseBranch } from '../helpers/default-base-branch';
 import { trackFeatureUsed } from '../../analytics/usage';
 import { agentRegistry } from '../../agent/agent-registry';
@@ -1016,7 +1017,7 @@ async function checkOutStartBranch(
     }
     if (currentBranch !== targetBranch) {
       if (pastDeadline()) return gitTookTooLong(currentBranch, targetBranch);
-      await git.checkout(targetBranch);
+      await checkOutRef(git, { directory: projectRoot, ref: targetBranch });
     }
 
     // Fast-forward merge to incorporate fetched remote changes. Skipped on

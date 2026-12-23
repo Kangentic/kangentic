@@ -1518,8 +1518,8 @@ msgstr "失敗的自動化的觸發方式；對於貼上的訊息，還包括描
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
-msgstr "git 步驟失敗時，表示哪個 git 命令失敗、git 拒絕了什麼、系統所給原因，以及找到的 git 檔案類型的固定代碼（絕不包含 git 的原文或其路徑）"
+msgid "For a failed git step, fixed codes for which git command failed, its exit code, what git refused, the reason the system gave, the kind of git file found and whether a task folder was left (never git's own text or its path)"
+msgstr "git 步驟失敗時，表示哪個 git 命令失敗、其結束代碼、git 拒絕了什麼、系統所給原因、找到的 git 檔案類型，以及是否留下任務資料夾的固定代碼（絕不包含 git 的原文或其路徑）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error's own text)"

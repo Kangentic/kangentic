@@ -1754,8 +1754,8 @@ msgstr "Для неудавшейся автоматизации: её триг�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
-msgstr "Для неудавшегося шага git: фиксированные коды того, какая команда git завершилась ошибкой, в чём отказал git, какую причину сообщила система и какой тип файла git был найден (но не текст самого git и не его путь)"
+msgid "For a failed git step, fixed codes for which git command failed, its exit code, what git refused, the reason the system gave, the kind of git file found and whether a task folder was left (never git's own text or its path)"
+msgstr "Для неудавшегося шага git: фиксированные коды того, какая команда git завершилась ошибкой, её код выхода, в чём отказал git, какую причину сообщила система, какой тип файла git был найден и осталась ли папка задачи (но не текст самого git и не его путь)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

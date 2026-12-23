@@ -441,6 +441,14 @@ describe('git text no run here can produce', () => {
     expect(gitFailureCause("fatal: couldn't find remote ref error launching git: acme\n")).toBe('other');
   });
 
+  it('reads a failed smudge filter and an unstorable name ahead of anything a filter printed', () => {
+    const filterWords = "fatal: not a git repository (or any of the parent directories): .git\nerror: open x: Permission denied\nNo space left on device\n";
+    expect(gitFailureCause(`${filterWords}error: external filter 'x' failed 1\nfatal: a.bin: smudge filter lfs failed\n`)).toBe('smudge_filter');
+    expect(gitFailureCause("error: invalid path 'aux.txt'\nfatal: Could not reset index file to revision 'HEAD'.\n")).toBe('invalid_path');
+    // Only git's own whole line counts, never the words in the middle of one.
+    expect(gitFailureCause('hint: the smudge filter lfs failed\nhint: invalid path here\n')).toBe('other');
+  });
+
   it('reads other for a refusal it has no phrase for, and for a git that prints another language', () => {
     expect(gitFailureCause('fatal: refusing to merge unrelated histories\n')).toBe('other');
     expect(gitFailureCause("fatal: argument 'HEAD' ambigu : revision inconnue ou chemin inexistant.\n")).toBe('other');
