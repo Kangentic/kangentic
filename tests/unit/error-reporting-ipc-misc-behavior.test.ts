@@ -363,7 +363,7 @@ describe('Command Terminal browser cleanup', () => {
     };
     installMocks({
       '../../src/main/shell-pane/shell-pane-service': () => ({ endCommandTerminalShellPane: harness.endShellPane }),
-      '../../src/main/browser/browser-pane-registry': () => ({ browserPaneRegistry: { getByTaskId: harness.getByTaskId, markDeliberateClose: vi.fn() } }),
+      '../../src/main/browser/browser-pane-registry': () => ({ browserPaneRegistry: { getByTaskId: harness.getByTaskId, markDeliberateClose: vi.fn(), forgetIdleClose: vi.fn() } }),
       '../../src/main/browser/browser-lane-manager': () => ({ destroyLanesForTask: harness.destroyLanesForTask }),
       '../../src/main/browser/browser-url-store': () => ({ browserUrlStore: { clear: harness.clearUrl } }),
       '../../src/main/browser/command-terminal-browser-store': () => ({ commandTerminalBrowserStore: { clear: vi.fn() } }),
