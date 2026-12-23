@@ -183,9 +183,8 @@ export function SettingsPanelShell({ onClose, children, projectSwitcher, tabs, a
           <div className="flex-1 flex overflow-hidden">
             {/* Tab sidebar */}
             {/* Sized to its longest label, so no tab name wraps in any language.
-                `pb-2`, not `pb-3`: the 4px keep the list from scrolling in a maximized
-                2560x1440 window. Any less and the drawer's rounded corner cuts into the
-                last tab's highlight. */}
+                With `pb-3` the list scrolls by 1px in a maximized 2560x1440 window. With less
+                than `pb-2` the drawer's rounded corner cuts into the last tab's highlight. */}
             <div data-testid="settings-tab-list" className="min-w-44 flex-shrink-0 border-r border-edge pt-3 pb-2 space-y-0.5 overflow-y-auto">
               {tabs.map((tab, index) => {
                 const Icon = tab.icon;
