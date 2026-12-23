@@ -27,7 +27,7 @@ When spawning a PTY session, the shell type determines command construction:
 |-------|-----------|--------|
 | PowerShell (pwsh/powershell) | Prefix executable with `& ` call operator | `adaptCommandForShell` (`src/main/shared/paths.ts`) |
 | WSL (`wsl -d <distro>`) | Split into exe (`wsl.exe`) + args (`-d`, distro) only - the `.exe` is appended because node-pty's ConPTY resolver cannot find an extension-less bare name; the agent command is NOT in argv, it is written into the PTY afterwards through `adaptCommandForShell`, which converts the leading exe path to `/mnt/c/...` | `resolveShellArgs` (`src/main/pty/spawn/pty-spawn.ts`), `adaptCommandForShell` (`src/main/shared/paths.ts`) |
-| Fish | Skip `--login` flag | `resolveShellArgs` (`src/main/pty/spawn/pty-spawn.ts`) |
+| Fish | Skip `--login` flag; start with `FISH_START_ARGS` (`--features=no-query-term`), or fish 4.1+ runs nothing for 10 s when no terminal answers its query | `resolveShellArgs` (`src/main/pty/spawn/pty-spawn.ts`), `FISH_START_ARGS` (`src/main/pty/spawn/fish-start-args.ts`) |
 | Nushell | Skip `--login` flag | `resolveShellArgs` (`src/main/pty/spawn/pty-spawn.ts`) |
 | Git Bash | Convert the leading Windows exe path to `/c/Users/...` format | `convertWindowsExePath` (`src/main/shared/paths.ts`) |
 

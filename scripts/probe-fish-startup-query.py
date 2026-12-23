@@ -10,7 +10,7 @@ and needs a Linux or macOS machine with fish on PATH, or a container:
     'apk add --no-cache fish >/dev/null; python3 -I /scripts/probe-fish-startup-query.py'
 
 Add `-e PROBE_FISH_ARGS=--features=no-query-term` to `docker run` for the fixed start. `ran` is
-the time in seconds. Check the printed version: a fish before 4.1 passes either way, and
+the time in seconds. Check the printed version. A fish before 4.1 passes either way, and
 alpine:3.22 installs 4.0.2.
 """
 import json
@@ -48,9 +48,12 @@ def run(answer_from, replay_missed):
         now = time.time() - started
         if ready:
             try:
-                output += os.read(master, 65536)
+                chunk = os.read(master, 65536)
             except OSError:
                 break
+            if not chunk:
+                break  # fish exited: Linux raises above, macOS can return nothing
+            output += chunk
         arrives = not present and answer_from is not None and now >= answer_from
         if arrives and answer_from > 0 and not replay_missed:
             # A terminal that was sent only the parsed screen never sees the queries.

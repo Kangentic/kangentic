@@ -1,14 +1,14 @@
 /**
  * What fish is started with, on this computer (`resolveShellArgs`) and on an SSH
- * host (`loginFlagsFor` in the host program). It has its own module because the
- * host program cannot load `pty-spawn.ts`, which reaches electron.
+ * host (`loginShellArgsFor` in the host program). It has its own module because
+ * the host program cannot load `pty-spawn.ts`, which reaches electron.
  *
  * fish 4.1 and later asks the terminal what it supports as it starts, and runs
  * nothing until an answer comes or 10 s pass. Only a terminal on screen answers
  * here (`.claude/rules/xterm-query-replies.md`), so an agent whose terminal was
- * not open started 10 s late (Sentry DESKTOP-2J). Measured with
- * `scripts/probe-fish-startup-query.py` on fish 4.6.0, 4.8.1 and 4.10.1: a typed
- * line ran after 10.1 s with nothing answering, and after 0.04 s with this.
+ * not open started 10 s late (Sentry DESKTOP-2J).
+ * `scripts/probe-fish-startup-query.py` measured fish 4.6.0, 4.8.1 and 4.10.1. A
+ * typed line ran after 10.1 s with nothing answering, and after 0.04 s with this.
  *
  * - An argument, not `fish_features` in the environment, which would replace the
  *   user's own value and reach every fish started inside. fish adds the argument
