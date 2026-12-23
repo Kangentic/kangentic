@@ -406,6 +406,8 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   pane ends a hold, and so does anything that closes it: the terminal's end, an agent's
   `close_pane`, Close browser, a page that closes itself and the idle sweep. Main sends a Close
   browser to every window, since the main window and the detached one each keep flags for the pane.
+  Main hears of it only for a registered guest, so closing a page that is still loading reaches the
+  one window.
   A first start that fails has no end to follow, so the window drops the flags a pill press left
   (`dropBrowserOfFailedStart`). The browser ends with
   the terminal: main's `command-terminal-browser.ts` listens on `session-removed` and closes the

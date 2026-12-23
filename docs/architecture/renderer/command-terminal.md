@@ -1102,8 +1102,10 @@ ask whether the slot has a live terminal: a branch switch and a resume in place 
 empty for a moment, and the host keeps the page through that gap. The hold ends when
 the pane is shown, and when anything closes it: the terminal's end (below), an agent's
 `close_pane`, Close browser, a page that closes itself, and the idle sweep. Close browser reaches
-every window. The main window keeps its own hold while the panel is detached, and a page closed in
-the detached window used to come back when that window closed, so main now sends the close to both.
+every window once the page has loaded. The main window keeps its own hold while the panel is
+detached, and a page closed in the detached window used to come back when that window closed, so
+main now sends the close to both. A page still loading has no registered guest to name, so closing
+it then sends main nothing, and it closes in that window alone.
 A first start that fails is the one end main never sees, so the window drops the slot's flags as it closes
 (`dropBrowserOfFailedStart`), unless another terminal holds the slot.
 
