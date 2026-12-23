@@ -230,8 +230,12 @@ describe('resolveBackgroundRunAccount', () => {
     vi.spyOn(accountService, 'resolveForSpawn').mockRejectedValue(failure);
 
     expect(await resolveBackgroundRunAccount(AGENT, CLI_PATH)).toBeNull();
+    // A session's spawn reports the same way. The reason keys the report's once-per-run latch, so
+    // without it this would hide the later report that carries each account's status.
+    expect(await resolveSpawnAccount(AGENT)).toBeNull();
 
-    expect(reports).toEqual([['spawn-account-unresolved', AGENT, { threw: true, reason: 'resolve-threw' }, failure, undefined]]);
+    const report = ['spawn-account-unresolved', AGENT, { threw: true, reason: 'resolve-threw' }, failure, undefined];
+    expect(reports).toEqual([report, report]);
   });
 });
 

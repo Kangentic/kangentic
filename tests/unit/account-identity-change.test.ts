@@ -1374,6 +1374,18 @@ describe('a home that takes a login listed on a row that cannot run', () => {
     expect(facts[1]).toMatchObject({ status_replaced: 1, status_signed_out: 1, status_ok: 0 });
   });
 
+  // The shared run is dropped when it throws. Kept, every later check of the same question would
+  // get the same rejection and the row would stay set aside.
+  it('asks again at once after a check that threw, and takes the login then', async () => {
+    const { own, folder } = storedEndState();
+    const accountService = service();
+    identifyDefect = new Error('adapter defect');
+    await expect(accountService.checkHomeIdentity(own.id)).rejects.toThrow('adapter defect');
+    identifyDefect = null;
+    await accountService.checkHomeIdentity(own.id);
+    await expectOwnRunsB(accountService, own, folder);
+  });
+
   it('keeps one row for the login when the folder signs back in to it', async () => {
     const { own, folder } = storedEndState();
     const accountService = service();
