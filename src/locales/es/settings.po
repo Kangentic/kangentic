@@ -1759,6 +1759,11 @@ msgstr "En un error controlado, su tipo, un código de fallo fijo y, en un bloqu
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a page screenshot that timed out, whether the page was still loading, whether it answered the app, and whether it loaded again meanwhile (never which page)"
+msgstr "En una captura de página que agotó el tiempo, si la página seguía cargando, si respondía a la app y si se volvió a cargar entretanto (nunca qué página)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
 msgstr "En una lectura de pull request cuya salida no se pudo leer, un código fijo de su forma, un rango de tamaño, qué la solicitó y un rango de cuánto tiempo se ejecutó (nunca la salida)"
 

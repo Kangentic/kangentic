@@ -1759,6 +1759,11 @@ msgstr "Для обработанной ошибки: её тип, фиксир�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a page screenshot that timed out, whether the page was still loading, whether it answered the app, and whether it loaded again meanwhile (never which page)"
+msgstr "Для снимка страницы, который не успел создаться: загружалась ли ещё страница, отвечала ли она приложению и перезагружалась ли она за это время (но не какая страница)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
 msgstr "Для чтения pull request, вывод которого не удалось прочитать: фиксированный код его структуры, диапазон размера, что его запросило, и диапазон времени выполнения (но не сам вывод)"
 

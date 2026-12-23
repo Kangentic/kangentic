@@ -1759,6 +1759,11 @@ msgstr "İşlenen bir hata için türü, sabit bir hata kodu ve arayüz çökmes
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a page screenshot that timed out, whether the page was still loading, whether it answered the app, and whether it loaded again meanwhile (never which page)"
+msgstr "Zaman aşımına uğrayan bir sayfa ekran görüntüsü için sayfanın hâlâ yüklenip yüklenmediği, uygulamaya yanıt verip vermediği ve bu arada yeniden yüklenip yüklenmediği (hangi sayfa olduğu asla)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
 msgstr "Çıktısı okunamayan bir pull request okuması için biçimine dair sabit bir kod, bir boyut aralığı, onu neyin istediği ve ne kadar sürdüğüne dair bir aralık (çıktının kendisi asla)"
 

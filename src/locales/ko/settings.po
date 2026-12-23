@@ -1759,6 +1759,11 @@ msgstr "처리된 오류의 경우 오류 유형, 고정 실패 코드, 그리�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a page screenshot that timed out, whether the page was still loading, whether it answered the app, and whether it loaded again meanwhile (never which page)"
+msgstr "시간 초과된 페이지 스크린샷의 경우 페이지가 아직 로드 중이었는지 여부, 앱에 응답했는지 여부, 그동안 다시 로드되었는지 여부(어떤 페이지인지는 포함하지 않음)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
 msgstr "출력을 읽을 수 없었던 끌어오기 요청 읽기의 경우 출력 형태를 나타내는 고정 코드, 크기 범위, 요청한 주체, 실행 시간 범위(출력 내용은 포함하지 않음)"
 

@@ -15,7 +15,13 @@ vi.mock('electron', () => ({
 
 import { BrowserWindow, type WebContents } from 'electron';
 import { holdGuestRendering } from '../../src/main/browser/cdp/guest-capture-hold';
-import { captureScreenshot, MAX_CAPTURE_RESTARTS, SCREENSHOT_TIMEOUT_MS, ScreenshotNotComposited } from '../../src/main/browser/cdp/cdp';
+import {
+  captureScreenshot,
+  MAX_CAPTURE_RESTARTS,
+  PAGE_ANSWER_MIN_WAIT_MS,
+  SCREENSHOT_TIMEOUT_MS,
+  ScreenshotNotComposited,
+} from '../../src/main/browser/cdp/cdp';
 
 interface HostState {
   minimized?: boolean;
@@ -31,13 +37,17 @@ function hostWindow({ minimized = false, visible = true }: HostState = {}): void
 
 /**
  * A guest whose `capturePage` calls settle as the test decides. The host's calls
- * behave like the guest's unless `hostCapturePage` says otherwise.
+ * behave like the guest's unless `hostCapturePage` says otherwise. The question a
+ * capture asks the page goes to `page.answer`, never to `sendCommand`, so a test's
+ * count of `sendCommand` is a count of captures.
  */
 function fakeGuest(
   capturePage: () => Promise<unknown>,
   sendCommand: () => Promise<unknown> = async () => ({ data: 'PNG' }),
   hostCapturePage: () => Promise<unknown> = capturePage,
+  page: { answer?: () => Promise<unknown>; isLoading?: () => boolean } = {},
 ) {
+  const answer = page.answer ?? (async () => ({ result: { value: 1 } }));
   const capturePageSpy = vi.fn(capturePage);
   const hostCapturePageSpy = vi.fn(hostCapturePage);
   // An emitter, so a test can commit a new document (`did-navigate`) mid-capture.
@@ -46,7 +56,8 @@ function fakeGuest(
     hostWebContents: { isDestroyed: () => false, capturePage: hostCapturePageSpy },
     isDestroyed: () => false,
     capturePage: capturePageSpy,
-    debugger: { sendCommand },
+    isLoadingMainFrame: page.isLoading ?? (() => false),
+    debugger: { sendCommand: (method: string) => (method === 'Runtime.evaluate' ? answer() : sendCommand()) },
   }) as unknown as WebContents;
   return { guest, events, capturePageSpy, hostCapturePageSpy };
 }
@@ -447,6 +458,8 @@ describe('a timeout after a document committed blames the loading page first', (
       guestHold: 'none',
       cpuSpeedLimit,
       documentCommits: 'restarted',
+      pageLoading: 'no',
+      pageAnswered: 'yes',
     });
 
     expect(error.message).toMatch(/kept loading new documents/);
@@ -467,10 +480,101 @@ describe('a timeout under a CPU limit below half names the processor only where 
       guestHold: 'none',
       cpuSpeedLimit: '<50',
       documentCommits: 'none',
+      pageLoading: 'no',
+      pageAnswered: 'yes',
     });
 
     expect(error.message).toMatch(expected);
     expect(error.message).not.toMatch(/Kangentic is showing again/);
+  });
+});
+
+describe('a capture that timed out says what the page was doing (DESKTOP-8A)', () => {
+  const ANSWERS = async (): Promise<unknown> => ({ result: { value: 1 } });
+  const TORN_DOWN = (): never => { throw new Error('Object has been destroyed'); };
+
+  /** Answers the question a capture starts with, and nothing after it. */
+  function answersOnlyAtTheStart(): () => Promise<unknown> {
+    return vi.fn<() => Promise<unknown>>().mockImplementationOnce(ANSWERS).mockImplementation(NEVER);
+  }
+
+  it.each([
+    { label: 'an idle page', page: {}, pageLoading: 'no', pageAnswered: 'yes' },
+    { label: 'a page still loading', page: { isLoading: () => true }, pageLoading: 'yes', pageAnswered: 'yes' },
+    { label: 'a page that never answers', page: { answer: NEVER }, pageLoading: 'no', pageAnswered: 'no' },
+    // Measured: the reads before a capture hang on a blocked page, so a capture
+    // starts on one that has just answered. The question halfway catches the rest.
+    { label: 'a page that stops answering during the wait', page: { answer: answersOnlyAtTheStart() }, pageLoading: 'no', pageAnswered: 'no' },
+    { label: 'a question that fails', page: { answer: () => Promise.reject(new Error('target closed')) }, pageLoading: 'no', pageAnswered: 'unknown' },
+    { label: 'a guest torn down', page: { answer: TORN_DOWN, isLoading: TORN_DOWN }, pageLoading: 'unknown', pageAnswered: 'unknown' },
+  ])('reads $label, at the bound and with nothing left running', async ({ page, pageLoading, pageAnswered }) => {
+    vi.useFakeTimers();
+    hostWindow();
+    const { guest, events } = fakeGuest(async () => ({}), NEVER, undefined, page);
+
+    let settled = false;
+    const settledError = captureScreenshot(guest).catch((error: unknown) => {
+      settled = true;
+      return error;
+    });
+    await vi.advanceTimersByTimeAsync(SCREENSHOT_TIMEOUT_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    await expect(settledError).resolves.toMatchObject({ name: 'ScreenshotNotComposited', pageLoading, pageAnswered });
+    expect(events.listenerCount('did-navigate')).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    { label: 'too new to say', beforeBoundMs: PAGE_ANSWER_MIN_WAIT_MS - 1, expected: 'unknown' },
+    { label: 'old enough to count', beforeBoundMs: PAGE_ANSWER_MIN_WAIT_MS, expected: 'no' },
+  ])('asks a document that commits mid-wait again, and its silence is $label', async ({ beforeBoundMs, expected }) => {
+    vi.useFakeTimers();
+    hostWindow();
+    // The document it replaced answered both times; the new one never does.
+    let committed = false;
+    const answer = (): Promise<unknown> => (committed ? NEVER() : ANSWERS());
+    const { guest, events } = fakeGuest(async () => ({}), NEVER, undefined, { answer });
+
+    const settledError = captureScreenshot(guest).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(SCREENSHOT_TIMEOUT_MS - beforeBoundMs);
+    committed = true;
+    events.emit('did-navigate');
+    await vi.advanceTimersByTimeAsync(beforeBoundMs);
+
+    await expect(settledError).resolves.toMatchObject({ documentCommits: 'restarted', pageAnswered: expected });
+  });
+
+  const IDLE = { hold: 'armed', hostState: 'visible', hostHold: 'none', guestHold: 'none', cpuSpeedLimit: 'unknown', documentCommits: 'none', pageLoading: 'no', pageAnswered: 'yes' } as const;
+
+  it.each([
+    { label: 'not answering over loading', fields: { pageAnswered: 'no', pageLoading: 'yes' }, expected: /did not answer/ },
+    { label: 'loading over document commits', fields: { pageLoading: 'yes', documentCommits: 'restarted' }, expected: /still loading/ },
+    { label: 'loading over the CPU limit', fields: { pageLoading: 'yes', cpuSpeedLimit: '<50' }, expected: /still loading/ },
+    { label: 'loading over a minimized window', fields: { pageLoading: 'yes', hostState: 'minimized' }, expected: /still loading/ },
+  ] as const)('names $label, and points at the wait tool', ({ fields, expected }) => {
+    const { message } = new ScreenshotNotComposited({ ...IDLE, ...fields });
+
+    expect(message).toMatch(expected);
+    expect(message).toMatch(/kangentic_browser_wait/);
+    expect(message).not.toMatch(/Kangentic is showing again/);
+  });
+
+  it.each([
+    { label: 'a page that does not answer', fields: { pageAnswered: 'no' } },
+    { label: 'a page still loading', fields: { pageLoading: 'yes' } },
+  ] as const)('keeps the window message for $label behind a host hidden outright, where waiting cannot help', ({ fields }) => {
+    const { message } = new ScreenshotNotComposited({ ...IDLE, hold: 'skipped_hidden', hostState: 'hidden', ...fields });
+
+    expect(message).toMatch(/Kangentic is showing again/);
+    expect(message).not.toMatch(/kangentic_browser_wait/);
+  });
+
+  it('does not tell the agent a tool that reads the page still works when the page does not answer', () => {
+    const { message } = new ScreenshotNotComposited({ ...IDLE, pageAnswered: 'no' });
+
+    expect(message).not.toMatch(/still work/);
   });
 });
 

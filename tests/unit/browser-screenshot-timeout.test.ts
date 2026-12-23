@@ -20,9 +20,17 @@ import { BrowserWindow, type WebContents } from 'electron';
 // never-settling race until vitest's own timeout instead of failing clearly.
 import { captureScreenshot, ScreenshotNotComposited, SCREENSHOT_TIMEOUT_MS } from '../../src/main/browser/cdp/cdp';
 
-/** A guest whose `sendCommand` behaves as configured. */
+/** An idle page: it answers the capture's question at once, so a timeout is the window's or the machine's. */
+const IDLE_PAGE_ANSWER = async (): Promise<unknown> => ({ result: { value: 1 } });
+
+/** A guest showing an idle page, whose other commands behave as configured. */
 function fakeGuest(sendCommand: (method: string) => Promise<unknown>): WebContents {
-  return { on: () => undefined, off: () => undefined, debugger: { sendCommand } } as unknown as WebContents;
+  return {
+    on: () => undefined,
+    off: () => undefined,
+    isLoadingMainFrame: () => false,
+    debugger: { sendCommand: (method: string) => (method === 'Runtime.evaluate' ? IDLE_PAGE_ANSWER() : sendCommand(method)) },
+  } as unknown as WebContents;
 }
 
 /**
@@ -40,7 +48,8 @@ function guestInHost(hostWindowState: { minimized: boolean; visible: boolean }):
     capturePage: async () => ({}),
     on: () => undefined,
     off: () => undefined,
-    debugger: { sendCommand: () => new Promise<never>(() => {}) },
+    isLoadingMainFrame: () => false,
+    debugger: { sendCommand: (method: string) => (method === 'Runtime.evaluate' ? IDLE_PAGE_ANSWER() : new Promise<never>(() => {})) },
   } as unknown as WebContents;
 }
 

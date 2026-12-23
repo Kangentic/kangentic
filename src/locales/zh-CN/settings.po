@@ -1522,6 +1522,11 @@ msgstr "已处理错误的类型、固定失败码；界面崩溃时还会有所
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a page screenshot that timed out, whether the page was still loading, whether it answered the app, and whether it loaded again meanwhile (never which page)"
+msgstr "页面截图超时时，页面是否仍在加载、是否响应了应用，以及期间是否重新加载（绝不包含具体页面）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
 msgstr "无法读取输出的拉取请求读取操作，其输出形态的固定代码、大小范围、发起请求的来源以及运行时长范围（绝不包含输出内容）"
 

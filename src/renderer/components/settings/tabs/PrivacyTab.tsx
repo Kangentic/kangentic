@@ -108,6 +108,7 @@ export function PrivacyTab() {
             <li><Trans>For an agent whose start failed or ran late, whether its CLI trusted Kangentic&apos;s hooks</Trans></li>
             <li><Trans>For an agent whose start failed or ran late, whether Kangentic marked its folder trusted for its CLI (never which folder)</Trans></li>
             <li><Trans>For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)</Trans></li>
+            <li><Trans>For a page screenshot that timed out, whether the page was still loading, whether it answered the app, and whether it loaded again meanwhile (never which page)</Trans></li>
             <li><Trans>With an error, the app&apos;s state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed</Trans></li>
             <li><Trans>With an error on a Mac, whether App Nap was held off and how hot the computer ran</Trans></li>
             <li><Trans>A random id for each mobile relay connection attempt, which the relay&apos;s own log also keeps for about a week</Trans></li>

@@ -909,6 +909,8 @@ describe('inspection-server handler behaviors', () => {
       guestHold: 'none',
       cpuSpeedLimit: 'unknown',
       documentCommits: 'none',
+      pageLoading: 'no',
+      pageAnswered: 'yes',
     });
     const captured: ScreenshotResponse = {
       mode: 'file',
