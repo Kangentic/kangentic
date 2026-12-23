@@ -22,6 +22,7 @@ import { useBoardStore } from '../../src/renderer/stores/board-store';
 import { usePopOutStore } from '../../src/renderer/stores/pop-out-store';
 import { useProjectStore } from '../../src/renderer/stores/project-store';
 import { useSessionStore } from '../../src/renderer/stores/session-store';
+import { flushDetailViewSave } from '../../src/renderer/stores/session-store/task-changes-panel-slice';
 import { taskDetailPopOutKey } from '../../src/shared/pop-out/pop-out';
 import type { LocalArtifactsChangedEvent, Project, Task } from '../../src/shared/types';
 
@@ -140,5 +141,18 @@ describe('a close request for the panes of a project', () => {
     closeHandler?.(PROJECT, [TASK, 'task-b']);
     expect(useSessionStore.getState().browserOpenTasks.has(TASK)).toBe(true);
     expect(useSessionStore.getState().browserOpenTasks.has('task-b')).toBe(false);
+  });
+
+  // The idle sweep closes pages of projects the user has switched away from (#1518). Saved into
+  // the open project instead, the pane's own project still reads it open and loads it again.
+  it('saves the closed pane under the project the request names, not the open one', async () => {
+    const setDetailViewState = vi.fn(async () => undefined);
+    vi.stubGlobal('window', { electronAPI: { tasks: { setDetailViewState } } });
+    useSessionStore.setState({ browserOpenTasks: new Set([TASK]) });
+
+    closeHandler?.('project-b', [TASK]);
+    await flushDetailViewSave(TASK);
+
+    expect(setDetailViewState.mock.calls).toEqual([[TASK, expect.anything(), 'project-b']]);
   });
 });
