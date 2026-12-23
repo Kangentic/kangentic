@@ -1118,7 +1118,7 @@ const api: ElectronAPI = {
       return () => ipcRenderer.removeListener(IPC.BOARD_CONFIG_LOCAL_APPLIED, handler);
     },
     getBoardProfiles: (projectId) => ipcRenderer.invoke(IPC.BOARD_CONFIG_GET_BOARD_PROFILES, projectId ?? null),
-    setBoardProfiles: (profiles) => ipcRenderer.invoke(IPC.BOARD_CONFIG_SET_BOARD_PROFILES, profiles),
+    setBoardProfiles: (profiles, projectId) => ipcRenderer.invoke(IPC.BOARD_CONFIG_SET_BOARD_PROFILES, profiles, projectId ?? null),
     onBoardProfilesChanged: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, projectId: string) => callback(projectId);
       ipcRenderer.on(IPC.BOARD_CONFIG_BOARD_PROFILES_CHANGED, handler);

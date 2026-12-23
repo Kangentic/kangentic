@@ -42,7 +42,7 @@
  *    the existing reconcileCache merge in `syncSessions` handles them.
  */
 
-import type { Task, Swimlane, BacklogTask, BoardArchivedPreview, AppConfig, ShortcutConfig, ColumnAutomation } from '../../shared/types';
+import type { Task, Swimlane, BacklogTask, BoardArchivedPreview, BoardProfile, AppConfig, ShortcutConfig, ColumnAutomation } from '../../shared/types';
 
 interface ProjectSnapshot {
   board: {
@@ -70,6 +70,15 @@ interface ProjectSnapshot {
      * project B's automation counts until the background load lands.
      */
     automations: ColumnAutomation[];
+    /**
+     * Per-project Board Profiles, from the project's kangentic.json. The Column
+     * Manager writes the whole list back on Save, so a warm restore without
+     * these let a save replace this board's profiles with the previous board's.
+     * The warm path re-reads them too: they load in the background, so a quick
+     * switch away can snapshot the list before it arrived, and an agent can
+     * change a background project's.
+     */
+    boardProfiles: BoardProfile[];
   };
   backlog: BacklogTask[];
   config: AppConfig;

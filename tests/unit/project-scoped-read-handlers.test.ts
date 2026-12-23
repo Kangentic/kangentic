@@ -7,6 +7,9 @@
  * routes by that project's path or database; naming an unknown one, it never
  * opens or creates a database.
  *
+ * `boardConfig:setBoardProfiles` is the one write here. It replaces a board's
+ * whole list, so an unknown project is refused, never sent to the open board.
+ *
  * Pattern: capture the functions registered via ipcMain.handle and invoke them
  * directly (as board-config-last-warnings-handler.test.ts and
  * config-handler-wiring.test.ts do). The modules both handler files import for
@@ -85,6 +88,7 @@ vi.mock('../../src/main/retrieval/retrieval-service', () => ({
 
 import { registerBoardHandlers } from '../../src/main/ipc/handlers/board';
 import { registerSystemHandlers } from '../../src/main/ipc/handlers/system';
+import { propagateBoardProfileChange } from '../../src/main/ipc/handlers/strategy-propagation';
 import { getProjectRepos } from '../../src/main/ipc/helpers';
 import { resolveRefForDisplay } from '../../src/main/git/base-ref';
 import { IPC } from '../../src/shared/ipc-channels';
@@ -110,6 +114,7 @@ function makeContext() {
     },
     boardConfigManager: {
       getBoardProfiles: vi.fn((projectPath?: string) => (projectPath === '/repo/other' ? [{ id: 'profile-phone', name: 'Phone' }] : [{ id: 'profile-heavy', name: 'Heavy' }])),
+      setBoardProfiles: vi.fn(),
       getDefaultBaseBranch: vi.fn(() => 'develop'),
       getDefaultBaseBranchForPath: vi.fn((projectPath: string) => (projectPath === '/repo/other' ? 'trunk' : undefined)),
       getStopScriptForPath: vi.fn((projectPath: string) => (projectPath === '/repo/other' ? 'npm run stop:other' : null)),
@@ -159,6 +164,22 @@ describe('the read channels a planned task on another board reads through', () =
     context.boardConfigManager.getBoardProfiles.mockClear();
     expect(invoke(IPC.BOARD_CONFIG_GET_BOARD_PROFILES, 'unregistered')).toEqual([]);
     expect(context.boardConfigManager.getBoardProfiles).not.toHaveBeenCalled();
+  });
+
+  it('boardConfig:setBoardProfiles writes the named board, and refuses an unknown one', () => {
+    const profiles = [{ id: 'profile-new', name: 'New', columns: {} }];
+
+    invoke(IPC.BOARD_CONFIG_SET_BOARD_PROFILES, profiles, 'other');
+    expect(context.boardConfigManager.setBoardProfiles).toHaveBeenLastCalledWith(profiles, '/repo/other');
+    expect(propagateBoardProfileChange).toHaveBeenLastCalledWith(context, [{ id: 'profile-phone', name: 'Phone' }], profiles, 'other');
+
+    invoke(IPC.BOARD_CONFIG_SET_BOARD_PROFILES, profiles, 'current');
+    expect(context.boardConfigManager.setBoardProfiles.mock.lastCall?.[1]).toBeUndefined();
+    expect(propagateBoardProfileChange).toHaveBeenLastCalledWith(context, [{ id: 'profile-heavy', name: 'Heavy' }], profiles, 'current');
+
+    context.boardConfigManager.setBoardProfiles.mockClear();
+    expect(() => invoke(IPC.BOARD_CONFIG_SET_BOARD_PROFILES, profiles, 'unregistered')).toThrow('not found');
+    expect(context.boardConfigManager.setBoardProfiles).not.toHaveBeenCalled();
   });
 
   it('config:get overlays each board\'s own team-shared base branch and Stop script, and refuses an unknown project', () => {

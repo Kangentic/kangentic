@@ -139,6 +139,7 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
           archivedFullyLoaded: boardState.archivedFullyLoaded,
           shortcuts: boardState.shortcuts,
           automations: boardState.automations,
+          boardProfiles: boardState.boardProfiles,
         },
         backlog: backlogState.items,
         config: configState.config,
@@ -149,6 +150,11 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
           // config.lastActiveTaskByProject below.
         },
       });
+
+      // The Column Manager edits one board. Left open across a switch (a
+      // notification click or a folder open needs no sidebar click), it would
+      // save the outgoing board's drafts into the incoming one.
+      boardState.closeBoardManager();
     }
 
     previousProjectIdRef.current = currentProject?.id ?? null;
@@ -210,6 +216,10 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
           archivedFullyLoaded: snapshot.board.archivedFullyLoaded,
           shortcuts: snapshot.board.shortcuts,
           automations: snapshot.board.automations,
+          boardProfiles: snapshot.board.boardProfiles,
+          // Not loaded until the read below confirms it: the snapshot may have
+          // been taken before the list arrived, or an agent may have changed it.
+          boardProfilesLoaded: false,
           // A lane pin is transient in-flight state for THIS project's board and
           // must never survive a switch. The cold path self-heals (loadBoard's
           // reconcile sees the pinned task absent from the new project's
@@ -221,6 +231,10 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
           hydrated: true,
           loading: false,
         });
+        // Both load in the background behind a cold board, so a quick switch away
+        // can have cached either list before it arrived.
+        void useBoardStore.getState().loadBoardProfiles();
+        void useBoardStore.getState().loadAutomations();
         useBacklogStore.setState({
           items: snapshot.backlog,
           hydrated: true,
@@ -327,10 +341,13 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
         // the OUTGOING project's rows until that read lands. Ids are per
         // project, so the visible effect is a column header counting zero, not
         // one project's automations shown under another's column.
+        // `boardProfiles` rides loadBoard() the same way, and there the outgoing
+        // project's list would show in every profile picker.
         useBoardStore.setState({
           archivedTasks: [], archivedTotalCount: 0, olderLabelCounts: [], archivedFullyLoaded: false,
           lanePins: EMPTY_LANE_PINS,
           automations: [], automationsLoaded: false,
+          boardProfiles: [], boardProfilesLoaded: false,
         });
         const coldLoads = Promise.all([
           useBoardStore.getState().loadBoard(),
@@ -465,6 +482,7 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
       useBoardStore.setState({
         tasks: [], swimlanes: [], archivedTasks: [], archivedTotalCount: 0, olderLabelCounts: [], archivedFullyLoaded: false,
         lanePins: EMPTY_LANE_PINS,
+        boardProfiles: [], boardProfilesLoaded: false,
         configWarnings: [],
       });
       useSessionStore.setState({

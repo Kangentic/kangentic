@@ -178,8 +178,14 @@ declare global {
     /** Makes `boardConfig.applyPromptChange` REJECT with this message, the board file that could not be written. Read per call. */
     __mockPromptChangeRejects?: string;
 
-    /** Pre-seeds the Board Profiles the mock serves from `boardConfig.getBoardProfiles()`. Set in addInitScript. */
+    /** Pre-seeds the Board Profiles the mock serves from `boardConfig.getBoardProfiles()` for the open board. Set in addInitScript. */
     __mockBoardProfiles?: import('../../src/shared/types').BoardProfile[];
+    /** Pre-seeds Board Profiles by project id, for a spec with more than one board. Set in addInitScript. */
+    __mockBoardProfilesByProject?: Record<string, import('../../src/shared/types').BoardProfile[]>;
+    /** While true, every `boardConfig.getBoardProfiles()` waits for `__mockReleaseBoardProfileReads`. Read per call. */
+    __mockHoldBoardProfileReads?: boolean;
+    /** Answers every held profile read and ends the hold. Defined once a read is held. */
+    __mockReleaseBoardProfileReads?: () => void;
     /** Makes `boardConfig.setBoardProfiles()` reject with this message, leaving the seeded list intact so the store's reload still answers. Set in addInitScript or at runtime. */
     __mockBoardProfilesSaveError?: string;
 

@@ -1027,13 +1027,13 @@ export function App() {
       // An agent (MCP) rewrote the profiles. Unlike a column edit this raises no
       // BOARD_CONFIG_CHANGED, so without this the live profile pickers
       // (ProfilePicker, AdvancedOverridesSection) would keep showing the
-      // pre-edit list. An already-open Column Manager deliberately does NOT
-      // adopt the change - it snapshots its profile drafts once on mount so an
-      // external write cannot clobber in-progress edits.
+      // pre-edit list. An already-open Column Manager adopts the change only
+      // while its profiles are unedited, so an external write cannot clobber
+      // in-progress edits.
       //
-      // Filtered by project: an agent can retune a BACKGROUND project's
-      // profiles, and `getBoardProfiles()` always reads the ACTIVE board, so an
-      // unfiltered reload would refetch the wrong project's list for no reason.
+      // Filtered by project: the store holds the open board's list, so a write
+      // to a BACKGROUND project has nothing to reload here. A warm switch to
+      // that project re-reads its profiles.
       cleanups.push(boardConfig.onBoardProfilesChanged((changedProjectId) => {
         if (changedProjectId !== useProjectStore.getState().currentProject?.id) return;
         useBoardStore.getState().loadBoardProfiles();

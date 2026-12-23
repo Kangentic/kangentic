@@ -312,7 +312,7 @@ Replaced the `action:*` and `transition:*` channels, which had no renderer calle
 | `boardConfig:warnings` | on | Event: the project-open reconcile's warnings for the board's warning banner, sent on every open (an empty list clears it) |
 | `boardConfig:getLastWarnings` | invoke | The warnings of a project's last apply. The renderer fetches them each time a project becomes current, for the push it drops when it lands first (a launch restore, an open by folder path) |
 | `boardConfig:getBoardProfiles` | invoke | Get the board's Board Profiles (see [Board config files](../../settings/board-config.md#board-profiles)). An optional `projectId` reads another registered project's board |
-| `boardConfig:setBoardProfiles` | invoke | Replace the board's Board Profiles (team-scoped) |
+| `boardConfig:setBoardProfiles` | invoke | Replace a board's whole list of Board Profiles (team-scoped). An optional `projectId` names the board the list was edited for, and an unknown one is refused; omitted, the open project's |
 | `boardConfig:boardProfilesChanged` | on | Event: an agent (MCP) rewrote this project's Board Profiles |
 | `boardConfig:getShortcuts` | invoke | Get task detail dialog shortcuts |
 | `boardConfig:setShortcuts` | invoke | Update task detail dialog shortcuts |

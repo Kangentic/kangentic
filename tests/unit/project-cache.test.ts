@@ -88,7 +88,7 @@ function makeMinimalConfig(): AppConfig {
 
 function makeSnapshot(overrides: { detailTaskId?: string | null } = {}) {
   return {
-    board: { tasks: [], swimlanes: [], archivedTasks: [], shortcuts: [] },
+    board: { tasks: [], swimlanes: [], archivedTasks: [], shortcuts: [], boardProfiles: [] },
     backlog: [],
     config: makeMinimalConfig(),
     view: { detailTaskId: overrides.detailTaskId ?? null },

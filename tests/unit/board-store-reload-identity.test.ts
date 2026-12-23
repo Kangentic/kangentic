@@ -26,9 +26,11 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createBoardStore } from '../../src/renderer/stores/board-store';
+import { useProjectStore } from '../../src/renderer/stores/project-store';
 import type {
   BoardProfile,
   ColumnAutomation,
+  Project,
   ShortcutConfig,
   Swimlane,
   Task,
@@ -394,6 +396,22 @@ describe('board store reload identity', () => {
       // field of the same write, and a project with no automations needs it to flip.
       expect(store.getState().automations).toEqual([]);
       expect(store.getState().automationsLoaded).toBe(true);
+    });
+
+    it('drops an answer that lands after the project changed', async () => {
+      const { store } = harness();
+      const openProject = (id: string) => useProjectStore.setState({ currentProject: { id } as Project });
+      openProject('project-a');
+      try {
+        const load = store.getState().loadAutomations();
+        openProject('project-b');
+        await load;
+
+        expect(store.getState().automations).toEqual([]);
+        expect(store.getState().automationsLoaded).toBe(false);
+      } finally {
+        useProjectStore.setState({ currentProject: null });
+      }
     });
   });
 

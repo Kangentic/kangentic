@@ -2,10 +2,17 @@ import { type StateCreator } from 'zustand';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import type { BoardProfile, Swimlane, SwimlaneCreateInput, SwimlaneUpdateInput } from '../../../shared/types';
+import { invalidateProject } from '../project-cache';
+import { useProjectStore } from '../project-store';
 import { useToastStore } from '../toast-store';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
 import { keepIfSameJson } from './structural-sharing';
 import type { BoardStore } from './types';
+
+/** The open project's id, read when a load or a save starts and again before it publishes. */
+function currentProjectId(): string | null {
+  return useProjectStore.getState().currentProject?.id ?? null;
+}
 
 export interface SwimlaneSlice {
   swimlanes: Swimlane[];
@@ -15,6 +22,12 @@ export interface SwimlaneSlice {
    * "Default" profile, which is deliberately not stored.
    */
   boardProfiles: BoardProfile[];
+  /**
+   * Whether `boardProfiles` was read for the open board. False from a project
+   * switch until its read lands, and after a read that failed. The Column
+   * Manager saves the whole list, so it takes no profile edit while this is false.
+   */
+  boardProfilesLoaded: boolean;
   createSwimlane: (input: SwimlaneCreateInput) => Promise<Swimlane>;
   updateSwimlane: (input: SwimlaneUpdateInput) => Promise<Swimlane>;
   deleteSwimlane: (id: string) => Promise<void>;
@@ -22,19 +35,30 @@ export interface SwimlaneSlice {
   loadBoardProfiles: () => Promise<void>;
   /** Resolves `false` when the write failed (it has already reloaded and toasted).
    *  The caller decides what a failure means for its own flow; the Column Manager
-   *  folds it into the same error path as a failed column save. */
-  saveBoardProfiles: (profiles: BoardProfile[]) => Promise<boolean>;
+   *  folds it into the same error path as a failed column save.
+   *
+   *  `projectId` is the project the list was edited for, captured when the edit
+   *  began. Omitted, the open project. */
+  saveBoardProfiles: (profiles: BoardProfile[], projectId?: string | null) => Promise<boolean>;
 }
 
 export const createSwimlaneSlice: StateCreator<BoardStore, [], [], SwimlaneSlice> = (set, get) => ({
   swimlanes: [],
   boardProfiles: [],
+  boardProfilesLoaded: false,
 
   loadBoardProfiles: async () => {
+    // Asked for by id: main's open project changes before the renderer's does, so
+    // an unnamed read during a switch can answer for the board being opened.
+    const projectId = currentProjectId();
     try {
+      const boardProfiles = await window.electronAPI.boardConfig.getBoardProfiles(projectId);
+      if (currentProjectId() !== projectId) return;
       // Reloaded with every board load: an unchanged list keeps its identity.
-      const boardProfiles = await window.electronAPI.boardConfig.getBoardProfiles();
-      set((state) => ({ boardProfiles: keepIfSameJson(state.boardProfiles, boardProfiles) }));
+      set((state) => ({
+        boardProfiles: keepIfSameJson(state.boardProfiles, boardProfiles),
+        boardProfilesLoaded: true,
+      }));
     } catch (error) {
       // report-ok: main's IPC wrap reports a handler's rejection, and the last known list stays.
       // A project with no kangentic.json resolves to an empty list on the main
@@ -47,16 +71,24 @@ export const createSwimlaneSlice: StateCreator<BoardStore, [], [], SwimlaneSlice
     }
   },
 
-  saveBoardProfiles: async (profiles) => {
+  saveBoardProfiles: async (profiles, projectId = currentProjectId()) => {
+    // The store holds the open board's list only. A save for a board the user
+    // has left writes to that board and drops its cached copy instead.
+    const isOpenProject = () => currentProjectId() === projectId;
+    const dropCachedCopy = () => {
+      if (projectId && !isOpenProject()) invalidateProject(projectId);
+    };
     // Optimistic: the picker and Column Manager both read from the store, and a
     // failed write surfaces as a toast rather than a silently reverted edit.
-    set({ boardProfiles: profiles });
+    if (isOpenProject()) set({ boardProfiles: profiles });
     try {
-      await window.electronAPI.boardConfig.setBoardProfiles(profiles);
+      await window.electronAPI.boardConfig.setBoardProfiles(profiles, projectId);
+      dropCachedCopy();
       return true;
     } catch (error) {
       // report-ok: main's IPC wrap reports a handler's rejection, and the toast shows the reason.
-      await get().loadBoardProfiles();
+      if (isOpenProject()) await get().loadBoardProfiles();
+      dropCachedCopy();
       useToastStore.getState().addToast({
         title: i18n._(msg`Couldn't save profiles`),
         ...ipcFailureToastFields(error),
@@ -87,8 +119,8 @@ export const createSwimlaneSlice: StateCreator<BoardStore, [], [], SwimlaneSlice
     set((s) => ({ swimlanes: s.swimlanes.filter((l) => l.id !== id) }));
     // The main-process delete also PRUNES this column out of the on-disk Board
     // Profiles, so our cached copy is stale the moment the IPC resolves. Re-read
-    // it: the Column Manager snapshots `boardProfiles` at mount and writes the
-    // whole array back on save, so a stale snapshot would restore the dangling
+    // it: the Column Manager edits a copy of `boardProfiles` and writes the
+    // whole array back on save, so a stale copy would restore the dangling
     // entry the delete just removed. The agent-driven path self-heals via
     // loadBoard(); this direct path had nothing refreshing it.
     await get().loadBoardProfiles();

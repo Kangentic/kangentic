@@ -27,7 +27,7 @@ All stores in `src/renderer/stores/`. They call `window.electronAPI.*` for IPC a
 
 ## BoardStore (`board-store.ts`)
 
-State: `tasks`, `swimlanes`, `automations`, `automationsLoaded`, `archivedTasks`, `archivedTotalCount`, `olderLabelCounts`, `archivedFullyLoaded`, `loading`, `completingTask`, `completingTaskIds`, `completionGates`, `recentlyArchivedId`, `lanePins`, `pendingMoveConfirms` (with `pendingMoveConfirm` as its head)
+State: `tasks`, `swimlanes`, `automations`, `automationsLoaded`, `boardProfiles`, `boardProfilesLoaded`, `archivedTasks`, `archivedTotalCount`, `olderLabelCounts`, `archivedFullyLoaded`, `loading`, `completingTask`, `completingTaskIds`, `completionGates`, `recentlyArchivedId`, `lanePins`, `pendingMoveConfirms` (with `pendingMoveConfirm` as its head)
 
 - **Optimistic updates** -- all mutations update UI immediately, then sync via IPC. Errors revert via full `loadBoard()`.
 - **Stale move protection** - per-task `moveGenerations` counters prevent older async reloads from clobbering newer moves of the same task.
@@ -37,6 +37,7 @@ State: `tasks`, `swimlanes`, `automations`, `automationsLoaded`, `archivedTasks`
 - **Icon loading** - `loadBoard()` and `loadShortcuts()` await `ensureIcons()` before they publish swimlanes or shortcuts. The wait happens only when a persisted icon name is outside the core set (`CORE_ICONS` in `src/renderer/utils/icon-registry.ts`), so a stock board never loads lucide's full icon map and a project switch still paints each icon on its first frame.
 - **Completion animation** -- `setCompletingTask()` mounts the FlyingCard with the captured drop rect; a per-task completion gate joins the fly finishing (`markCompletionAnimationDone`) and the move being approved (`approveCompletion`, after a clean worktree probe or a confirmed dialog), and `persistCompletion` runs the actual move once both signals land.
 - **Automations** (`board-store/automations-slice.ts`) -- `loadAutomations()` fetches every column's list, `replaceAutomationsForColumn()` writes one column's whole list and re-reads, and `runAutomationAgain()` re-runs one row for the failure toast's Run again, in the failure's project rather than the one open at the click, and returns the result. `selectAutomationCounts(swimlaneId, reportsTurnEnd?)` derives the runnable enter, turn-end and exit counts the rail, the board glyph and the overview all read, so the same number cannot mean three things.
+- **Board Profiles across a project switch** - The Column Manager saves the whole profile list, so a list from another board would overwrite the open one's. The switch snapshot (`project-cache.ts`) carries `boardProfiles`: a switch back shows them at once and re-reads them (and the automations), and a first visit clears them. `boardProfilesLoaded` is false until that read lands, and the Column Manager's profile controls are disabled while it is. `loadBoardProfiles` and `loadAutomations` ask for a project by id and drop an answer that lands after another switch. `saveBoardProfiles` takes the id the Column Manager opened on. A switch closes the Column Manager, and its unsaved edits go with it.
 
 ## SessionStore (`session-store.ts`)
 
