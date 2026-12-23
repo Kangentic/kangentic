@@ -14,8 +14,7 @@ import { useKeybinding } from './useKeybinding';
 import { closeCrossProjectPages, isCrossProjectPageShowing } from './useCrossProjectPage';
 import { reconcileCommandTerminalWindows } from '../components/command-bar/CommandTerminalLayer';
 import { clearPanelEnterSkip } from '../components/command-bar/reopen-panel';
-import { toastBoardPromptFailed, toastBoardPromptStartWarnings, toastNoTerminalForBoardPrompt } from '../utils/board-prompt-start';
-import { reportRendererFailure } from '../utils/renderer-failure';
+import { startBoardPromptInBackground, toastNoTerminalForBoardPrompt } from '../utils/board-prompt-start';
 
 /** How long an open waits on main's restore before the panel's buttons show it. */
 const OPEN_WAIT_INDICATOR_DELAY_MS = 150;
@@ -46,57 +45,24 @@ export function useCommandBar() {
     useSessionStore.getState().setCommandBarOpening(false);
   }, []);
 
-  // Projects with a picked prompt starting in the background, one at a time each.
-  const backgroundPrompts = useRef(new Set<string>());
-  const openPanelRef = useRef<(promptSessionId?: string) => void>(() => {});
-  // Start a picked prompt with no panel to start it in: the terminals have a window
-  // of their own, or the panel went before it could take the prompt. `showPanelAfter`
-  // opens the panel on the terminal. A panel the user closed or left stays that way.
-  const startPromptInBackground = useCallback((projectId: string, promptId: string, showPanelAfter: boolean) => {
-    backgroundPrompts.current.add(projectId);
-    void (async () => {
-      try {
-        // Main reserves a fresh slot, including slots reserved by the mobile bridge.
-        const result = await window.electronAPI.sessions.spawnTransient({ projectId, boardPromptId: promptId });
-        toastBoardPromptStartWarnings(projectId, result);
-        // A project or a page opened after the prompt click takes priority over its delayed reveal.
-        let project = useProjectStore.getState().currentProject;
-        if (project?.id !== projectId || isCrossProjectPageShowing()) return;
-        const params = { projectId, projectName: project.name };
-        if (usePopOutStore.getState().openInstanceKeys[popOutInstanceKey('command-terminal', params)]) {
-          const focused = await window.electronAPI.popOut.focus('command-terminal', {
-            ...params,
-            focusSessionId: result.session.id,
-          });
-          if (focused) return;
-          project = useProjectStore.getState().currentProject;
-          if (project?.id !== projectId || isCrossProjectPageShowing()) return;
-        }
-        if (!showPanelAfter && !useSessionStore.getState().commandBarVisible) return;
-        useSessionStore.getState().requestCommandTerminalReveal(result.session);
-        openPanelRef.current(result.session.id);
-      } catch (error) {
-        reportRendererFailure('command_terminal', 'launch_board_prompt', error);
-        toastBoardPromptFailed(projectId, error);
-      } finally {
-        backgroundPrompts.current.delete(projectId);
-      }
-    })();
+  // The panel is not coming up, so the prompts still waiting for it start here, each in
+  // the project it was picked in. Taking one is what keeps it from running twice.
+  const reclaimPromptLaunches = useCallback(() => {
+    const sessions = useSessionStore.getState();
+    let launch = sessions.takeCommandTerminalPromptLaunch();
+    while (launch) {
+      void startBoardPromptInBackground(launch.projectId, launch.promptId);
+      launch = sessions.takeCommandTerminalPromptLaunch();
+    }
   }, []);
-  // The panel is not coming up, so a prompt still waiting for it starts here, in the
-  // project it was picked in. Taking it is what keeps it from running twice.
-  const reclaimPromptLaunch = useCallback(() => {
-    const launch = useSessionStore.getState().takeCommandTerminalPromptLaunch();
-    if (launch) startPromptInBackground(launch.projectId, launch.promptId, false);
-  }, [startPromptInBackground]);
 
   // The open is off, so the panel a restart's reopen asked for will not mount.
   // The next open is a user's, and fades in.
   const dropWaitingOpen = useCallback(() => {
     endOpenWait();
     clearPanelEnterSkip();
-    reclaimPromptLaunch();
-  }, [endOpenWait, reclaimPromptLaunch]);
+    reclaimPromptLaunches();
+  }, [endOpenWait, reclaimPromptLaunches]);
 
   // Close command bar when project changes - it will reattach on next open.
   // Skipping the initial value keeps a mount from closing a layer that HMR
@@ -124,8 +90,8 @@ export function useCommandBar() {
     const openProjectId = isOpen ? useProjectStore.getState().currentProject?.id ?? null : null;
     useConfigStore.getState().saveCommandTerminalOpenProject(openProjectId);
     // Hidden without `close()`: the terminals moved to a window of their own.
-    if (!isOpen && !openWaiting.current) reclaimPromptLaunch();
-  }, [isOpen, reclaimPromptLaunch]);
+    if (!isOpen && !openWaiting.current) reclaimPromptLaunches();
+  }, [isOpen, reclaimPromptLaunches]);
 
   const open = useCallback((promptSessionId?: string) => {
     const currentProject = useProjectStore.getState().currentProject;
@@ -165,7 +131,7 @@ export function useCommandBar() {
       clearTimeout(showWaiting);
       if (openWaiting.current !== request) return;
       const isForPrompt = promptSessionId !== undefined
-        || useSessionStore.getState().commandTerminalPromptLaunch?.projectId === projectId;
+        || useSessionStore.getState().commandTerminalPromptLaunches.some((launch) => launch.projectId === projectId);
       if (
         useProjectStore.getState().currentProject?.id !== projectId
         || usePopOutStore.getState().openInstanceKeys[detachedKey]
@@ -211,33 +177,31 @@ export function useCommandBar() {
     sessions.setCommandBarVisible(false);
   }, [dropWaitingOpen]);
 
-  useEffect(() => {
-    openPanelRef.current = open;
-  }, [open]);
-
   // Run a prompt picked in the toolbar's menu, in a terminal of its own. The panel
   // opens at once and its layer starts the terminal (`CommandTerminalLayer`), so the
   // user sees the start instead of waiting for it. A picked prompt runs exactly once:
-  // the layer takes the launch, or `reclaimPromptLaunch` does.
+  // the layer takes the launch, or `reclaimPromptLaunches` does.
   const launchBoardPrompt = useCallback((projectId: string, promptId: string) => {
     const project = useProjectStore.getState().currentProject;
     const sessions = useSessionStore.getState();
-    if (project?.id !== projectId || backgroundPrompts.current.has(projectId)) return;
-    if (sessions.commandTerminalPromptLaunch) return;
-    // The live terminals, never the panel's windows: hidden, it can still hold another project's.
-    if (selectLiveCommandTerminalSlots(sessions.sessions, projectId).size >= MAX_COMMAND_TERMINALS) {
+    if (project?.id !== projectId) return;
+    // The live terminals and the prompts still to get one, never the panel's windows:
+    // hidden, it can still hold another project's.
+    const waitingPrompts = sessions.commandTerminalPromptLaunches.filter((launch) => launch.projectId === projectId);
+    const liveSlots = selectLiveCommandTerminalSlots(sessions.sessions, projectId);
+    if (liveSlots.size + waitingPrompts.length >= MAX_COMMAND_TERMINALS) {
       toastNoTerminalForBoardPrompt();
       return;
     }
     const params = { projectId, projectName: project.name };
     if (usePopOutStore.getState().openInstanceKeys[popOutInstanceKey('command-terminal', params)]) {
       void window.electronAPI.popOut.focus('command-terminal', params);
-      startPromptInBackground(projectId, promptId, true);
+      void startBoardPromptInBackground(projectId, promptId, open);
       return;
     }
     sessions.requestCommandTerminalPromptLaunch(projectId, promptId);
     open();
-  }, [open, startPromptInBackground]);
+  }, [open]);
 
   // Consume pending-open flag set by notification clicks for transient sessions.
   // Runs after currentProjectId settles, so cross-project notification clicks

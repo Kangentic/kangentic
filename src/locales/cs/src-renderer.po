@@ -2110,8 +2110,8 @@ msgstr "Stále běží: {tasks}."
 
 #: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
-msgid "Stop one of the four terminals first."
-msgstr "Nejprve zastavte jeden ze čtyř terminálů."
+msgid "Stop a terminal first."
+msgstr "Nejprve zastavte některý terminál."
 
 #: src/renderer/App.tsx
 #, fuzzy

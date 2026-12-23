@@ -52,6 +52,30 @@ export interface TransientSessionEntry {
  */
 export type TransientKillOutcome = 'killed' | 'no-session' | 'failed';
 
+/** How a slot's terminal starts. With none of these it is a fresh terminal at the default size. */
+export interface TransientSpawnOptions {
+  branch?: string;
+  /** The new PTY's dimensions, such as those of the xterm a branch respawn is still showing. */
+  grid?: { cols: number; rows: number };
+  /** The earlier conversation the terminal resumes. */
+  resumeAgentSessionId?: string;
+  /** The saved prompt the terminal opens with, as its first message. */
+  boardPromptId?: string;
+  /**
+   * Asked as main answers. A prompt that has to be typed in is answered long after its
+   * terminal came up, and by then that terminal may have ended or another may run in the
+   * slot. True leaves the store as it is, so the late answer neither brings back an ended
+   * terminal's row nor takes the slot from the newer one.
+   */
+  hasMovedOn?: () => boolean;
+}
+
+/** A prompt picked in the toolbar's Prompts menu, in the project it was picked in. */
+export interface CommandTerminalPromptLaunch {
+  projectId: string;
+  promptId: string;
+}
+
 /** What a rail row's menu can ask a terminal's window to open once it is expanded. */
 export type CommandTerminalWindowAction = 'commands' | 'switch-branch' | 'toggle-changes' | 'toggle-browser' | 'toggle-shell' | 'rename';
 
@@ -101,6 +125,19 @@ export function selectLiveCommandTerminalSlots(sessions: readonly Session[], pro
     if (session.commandTerminalSlot) slots.add(session.commandTerminalSlot);
   }
   return slots;
+}
+
+/** A map of per-slot requests without the project's requests for slots that have no
+ *  window, or null when every one of them has a window to take it. */
+function withoutOrphanedSlots<Request>(
+  pending: Record<string, Request>,
+  projectId: string,
+  windowSlots: ReadonlySet<string>,
+): Record<string, Request> | null {
+  const projectPrefix = transientKey(projectId, '');
+  const kept = Object.entries(pending).filter(([key]) =>
+    !key.startsWith(projectPrefix) || windowSlots.has(key.slice(projectPrefix.length)));
+  return kept.length === Object.keys(pending).length ? null : Object.fromEntries(kept);
 }
 
 /** Every transient session id for a project, in map order. Drives the focused-set
@@ -193,17 +230,11 @@ export interface TransientSessionSlice {
    *  Each Command Terminal window owns one entry. */
   transientSessions: Record<string, TransientSessionEntry>;
 
-  /** Spawn a transient session for `slot` in the current project (optionally on a
-   *  branch). Records it in the map under `transientKey(projectId, slot)`. `grid`
-   *  seeds the new PTY's dimensions (e.g. a branch respawn reusing the still-mounted
-   *  xterm's current size); omit to spawn at the defaults. `boardPromptId` opens the
-   *  terminal with that prompt as its first message. */
+  /** Spawn a transient session for `slot` in the current project, and record it in
+   *  the map under `transientKey(projectId, slot)`. */
   spawnTransientSession: (
     slot: string,
-    branch?: string,
-    grid?: { cols: number; rows: number },
-    resumeAgentSessionId?: string,
-    boardPromptId?: string,
+    options?: TransientSpawnOptions,
   ) => Promise<{ session: Session; branch: string; checkoutError?: string; promptDeliveryError?: true }>;
   /**
    * Earlier conversations a slot is to resume, keyed by `transientKey()`, each
@@ -220,17 +251,17 @@ export interface TransientSessionSlice {
    *  a closed window never took cannot resume in the next terminal there. */
   dropCommandTerminalResumesExcept: (projectId: string, windowSlots: ReadonlySet<string>) => void;
   /**
-   * A prompt picked in the toolbar's Prompts menu, waiting for the panel to open
-   * a terminal for it. The panel's layer takes it once its windows are in place
-   * (`CommandTerminalLayer`). When the panel never comes up, `useCommandBar`
-   * takes it back and starts the terminal itself. Only one of the two can take
-   * it, so a picked prompt runs once.
+   * The prompts picked in the toolbar's Prompts menu, in the order they were picked,
+   * waiting for the panel to open a terminal for each. The panel's layer takes them
+   * once its windows are in place (`CommandTerminalLayer`). When the panel never comes
+   * up, `useCommandBar` takes them back and starts the terminals itself. Only one of
+   * the two can take a launch, so a picked prompt runs once.
    */
-  commandTerminalPromptLaunch: { projectId: string; promptId: string } | null;
+  commandTerminalPromptLaunches: readonly CommandTerminalPromptLaunch[];
   requestCommandTerminalPromptLaunch: (projectId: string, promptId: string) => void;
-  /** Take (and clear) the project's waiting prompt, or null when there is none.
-   *  With no project, takes whichever project's is waiting. */
-  takeCommandTerminalPromptLaunch: (projectId?: string) => { projectId: string; promptId: string } | null;
+  /** Take the project's oldest waiting prompt out of the queue, or null when it has none.
+   *  With no project, takes the oldest of any project. */
+  takeCommandTerminalPromptLaunch: (projectId?: string) => CommandTerminalPromptLaunch | null;
   /** The prompt each slot's new terminal opens with, keyed by `transientKey()`.
    *  Left as the layer opens the slot's window, and taken by that window as it
    *  starts its terminal. */
@@ -330,7 +361,8 @@ export function createTransientSessionSlice(preserved: {
 
     transientSessions: preserved?.transientSessions ?? {},
 
-    spawnTransientSession: async (slot, branch?, grid?, resumeAgentSessionId?, boardPromptId?) => {
+    spawnTransientSession: async (slot, options = {}) => {
+      const { branch, grid, resumeAgentSessionId, boardPromptId, hasMovedOn } = options;
       const currentProject = useProjectStore.getState().currentProject;
       // Translated: the window's catch toasts this message, and a project that
       // closes during a branch switch's stop (an await before this read) reaches it.
@@ -349,6 +381,7 @@ export function createTransientSessionSlice(preserved: {
         ...(resumeAgentSessionId ? { resumeAgentSessionId } : {}),
         ...(boardPromptId ? { boardPromptId } : {}),
       });
+      if (hasMovedOn?.()) return result;
       // Insert the session synchronously so anything that filters
       // state.sessions for `projectId === current && status === 'running'`
       // (Activity Engine Debugger overlay, syncSessions recovery's liveness
@@ -400,31 +433,26 @@ export function createTransientSessionSlice(preserved: {
     },
 
     dropCommandTerminalResumesExcept: (projectId, windowSlots) => {
-      const pending = get().pendingCommandTerminalResumes;
-      const projectPrefix = transientKey(projectId, '');
-      const orphanedKeys = Object.keys(pending).filter((key) =>
-        key.startsWith(projectPrefix) && !windowSlots.has(key.slice(projectPrefix.length)));
-      if (orphanedKeys.length === 0) return;
-      set((state) => {
-        const pendingCommandTerminalResumes = { ...state.pendingCommandTerminalResumes };
-        for (const key of orphanedKeys) delete pendingCommandTerminalResumes[key];
-        return { pendingCommandTerminalResumes };
-      });
+      const pendingCommandTerminalResumes = withoutOrphanedSlots(get().pendingCommandTerminalResumes, projectId, windowSlots);
+      if (pendingCommandTerminalResumes) set({ pendingCommandTerminalResumes });
     },
 
     // Neither prompt request is carried through the HMR stash, for the same
     // reason as the resumes.
-    commandTerminalPromptLaunch: null,
+    commandTerminalPromptLaunches: [],
 
     requestCommandTerminalPromptLaunch: (projectId, promptId) => {
-      set({ commandTerminalPromptLaunch: { projectId, promptId } });
+      set((state) => ({
+        commandTerminalPromptLaunches: [...state.commandTerminalPromptLaunches, { projectId, promptId }],
+      }));
     },
 
     takeCommandTerminalPromptLaunch: (projectId?) => {
-      const launch = get().commandTerminalPromptLaunch;
-      if (!launch || (projectId !== undefined && launch.projectId !== projectId)) return null;
-      set({ commandTerminalPromptLaunch: null });
-      return launch;
+      const launches = get().commandTerminalPromptLaunches;
+      const taken = launches.find((launch) => projectId === undefined || launch.projectId === projectId);
+      if (!taken) return null;
+      set({ commandTerminalPromptLaunches: launches.filter((launch) => launch !== taken) });
+      return taken;
     },
 
     pendingCommandTerminalPrompts: {},
@@ -451,16 +479,8 @@ export function createTransientSessionSlice(preserved: {
     },
 
     dropCommandTerminalPromptsExcept: (projectId, windowSlots) => {
-      const pending = get().pendingCommandTerminalPrompts;
-      const projectPrefix = transientKey(projectId, '');
-      const orphanedKeys = Object.keys(pending).filter((key) =>
-        key.startsWith(projectPrefix) && !windowSlots.has(key.slice(projectPrefix.length)));
-      if (orphanedKeys.length === 0) return;
-      set((state) => {
-        const pendingCommandTerminalPrompts = { ...state.pendingCommandTerminalPrompts };
-        for (const key of orphanedKeys) delete pendingCommandTerminalPrompts[key];
-        return { pendingCommandTerminalPrompts };
-      });
+      const pendingCommandTerminalPrompts = withoutOrphanedSlots(get().pendingCommandTerminalPrompts, projectId, windowSlots);
+      if (pendingCommandTerminalPrompts) set({ pendingCommandTerminalPrompts });
     },
 
     // Not carried through the HMR stash, for the same reason as the resumes.

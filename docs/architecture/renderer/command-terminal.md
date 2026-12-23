@@ -1241,15 +1241,19 @@ instead. Main resolves the saved prompt by project and ID when it reserves the C
 
 The panel opens on the pick, not on the answer. `launchBoardPrompt` used to await the whole start
 behind a spinner on the button, and a prompt that has to be typed in answers only once it is
-delivered, so a slow start left the board looking idle. Now it leaves a one-shot launch in the
+delivered, so a slow start left the board looking idle. Now it queues a one-shot launch in the
 session store and opens the panel. The layer takes the launch once the running terminals have their
 windows, hands the prompt to the next free slot, and that slot's window makes the start under the
-launch overlay. The window pairs with its terminal from the status push while the start is still
+launch overlay. A prompt picked while another still waits for the panel queues behind it, and each
+gets a terminal of its own. The window pairs with its terminal from the status push while the start is still
 unanswered, so the overlay lifts when the agent is on screen. A start whose slot was taken moves to
-the next one with its prompt.
+the next one with its prompt, or runs in the background when the panel has gone meanwhile.
+
+The answer to a typed prompt can come long after its terminal ended or a branch switch replaced it.
+The window then tells the store to leave its rows alone, so the late answer brings nothing back.
 
 A picked prompt runs exactly once. If the panel does not come up (a project switch, a page that
-spans projects, a hide), `useCommandBar` takes the launch back and starts it in the background, in
+spans projects, a hide), `useCommandBar` takes every waiting launch back and starts it in the background, in
 the project it was picked in. A panel in its own window starts it in the background too: the window
 comes forward on the pick, and again on the new terminal.
 

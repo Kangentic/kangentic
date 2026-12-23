@@ -320,6 +320,47 @@ describe('startCommandTerminal: SSH slots and saved prompt starts', () => {
     });
   });
 
+  describe('the slot of a start still typing its prompt in', () => {
+    /** A start in slot-1 whose terminal is up and whose prompt is still being typed in. */
+    async function startHeldAtDelivery(context: TestContext) {
+      agent.freshPromptDelivery = 'typed';
+      let finishDelivery = (): void => {};
+      context.terminalSubmit.submitContent.mockImplementationOnce(() => new Promise<void>((resolve) => { finishDelivery = resolve; }));
+      const start = startWith(context, { slot: 'slot-1', boardPromptId: 'saved' });
+      await vi.waitFor(() => expect(context.terminalSubmit.submitContent).toHaveBeenCalledTimes(1));
+      return { start, finishDelivery: () => finishDelivery() };
+    }
+
+    it('is free for the next start once that terminal has ended', async () => {
+      const context = createContext();
+      const held = await startHeldAtDelivery(context);
+
+      // Its terminal is gone (listSessions holds no row), as after a branch switch's kill.
+      await expect(startWith(context, { slot: 'slot-1' })).resolves.toMatchObject({ slot: 'slot-1' });
+
+      held.finishDelivery();
+      await held.start;
+    });
+
+    it('stays with the next start when the first one settles', async () => {
+      const context = createContext();
+      const held = await startHeldAtDelivery(context);
+      let finishSpawn = (): void => {};
+      context.sessionManager.spawn.mockImplementationOnce(() => new Promise((resolve) => {
+        finishSpawn = () => resolve({ id: 'session-2', status: 'running' });
+      }));
+      const next = startWith(context, { slot: 'slot-1' });
+      await vi.waitFor(() => expect(context.sessionManager.spawn).toHaveBeenCalledTimes(2));
+
+      held.finishDelivery();
+      await held.start;
+
+      await expect(startWith(context, { slot: 'slot-1' })).rejects.toMatchObject({ code: 'slot-taken' });
+      finishSpawn();
+      await next;
+    });
+  });
+
   describe('saved prompt refusals', () => {
     it('refuses a prompt that is no longer saved, naming it, with nothing launched', async () => {
       const context = createContext();

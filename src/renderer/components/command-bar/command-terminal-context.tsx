@@ -19,13 +19,16 @@ export interface CommandTerminalLayerContextValue {
   /** Resume an earlier conversation in a new terminal beside the others. */
   resumeBeside: (agentSessionId: string) => void;
   /** Move a window's start, refused because another terminal took its slot, to the
-   *  next free slot. False when no slot is left or the panel is gone, and the
-   *  window then says why its start failed. */
-  startInNextSlot: (start: RefusedCommandTerminalStart) => boolean;
+   *  next free slot. */
+  startInNextSlot: (start: RefusedCommandTerminalStart) => NextSlotOutcome;
   /** Give a start that landed its window, when a reopen closed the one it began in
    *  and the panel shows other terminals. Nothing to do while it still has one. */
   showLandedStart: (projectId: string, slot: string) => void;
 }
+
+/** Whether a refused start moved, or why it could not: every slot is taken, or the panel
+ *  went (hidden, or showing another project), which has no window to move the start to. */
+export type NextSlotOutcome = 'moved' | 'no-slot' | 'panel-gone';
 
 /** A start main refused because another terminal holds the slot it asked for. */
 export interface RefusedCommandTerminalStart {
@@ -48,7 +51,7 @@ export function CommandTerminalLayerProvider({
 }: {
   hideLayer: () => void;
   resumeBeside: (agentSessionId: string) => void;
-  startInNextSlot: (start: RefusedCommandTerminalStart) => boolean;
+  startInNextSlot: (start: RefusedCommandTerminalStart) => NextSlotOutcome;
   showLandedStart: (projectId: string, slot: string) => void;
   children: ReactNode;
 }) {

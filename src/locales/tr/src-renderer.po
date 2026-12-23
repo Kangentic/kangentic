@@ -2110,8 +2110,8 @@ msgstr "Hâlâ çalışıyor: {tasks}."
 
 #: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
-msgid "Stop one of the four terminals first."
-msgstr "Önce dört terminalden birini durdurun."
+msgid "Stop a terminal first."
+msgstr "Önce bir terminali durdurun."
 
 #: src/renderer/App.tsx
 #, fuzzy

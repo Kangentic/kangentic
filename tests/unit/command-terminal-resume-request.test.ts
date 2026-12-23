@@ -98,7 +98,18 @@ describe('Command Terminal prompt requests', () => {
     const { slice, getState } = makeSliceStore();
     slice.requestCommandTerminalPromptLaunch('proj-1', 'prompt-a');
     expect(getState().takeCommandTerminalPromptLaunch()).toEqual({ projectId: 'proj-1', promptId: 'prompt-a' });
-    expect(getState().commandTerminalPromptLaunch).toBeNull();
+    expect(getState().commandTerminalPromptLaunches).toEqual([]);
+  });
+
+  it('queues a prompt picked while another waits, and gives them back in the order picked', () => {
+    const { slice, getState } = makeSliceStore();
+    slice.requestCommandTerminalPromptLaunch('proj-1', 'prompt-a');
+    slice.requestCommandTerminalPromptLaunch('proj-2', 'prompt-b');
+    slice.requestCommandTerminalPromptLaunch('proj-1', 'prompt-c');
+    expect(getState().takeCommandTerminalPromptLaunch('proj-1')?.promptId).toBe('prompt-a');
+    expect(getState().takeCommandTerminalPromptLaunch('proj-1')?.promptId).toBe('prompt-c');
+    expect(getState().takeCommandTerminalPromptLaunch('proj-1')).toBeNull();
+    expect(getState().takeCommandTerminalPromptLaunch()).toEqual({ projectId: 'proj-2', promptId: 'prompt-b' });
   });
 
   it('hands a slot its prompt once, and drops one whose slot has no window', () => {

@@ -8,9 +8,9 @@
  * row gets `964 - 64 (rail) - 400 = 500px`. The ladder below was sized against
  * 495, from when a 4px drag handle sat beside the panel, so it has 5px to spare.
  * The floor was 900 before the rail and grew by the rail's width. With every label
- * showing, the controls beside the search take about 955px on the board branch and 1045
- * on the backlog branch in English, and more in German or Russian, so the row has to give up
- * half its width or more and still leave a usable search field.
+ * showing, the controls beside the search take far more than the whole of that row in
+ * English, on the board and the backlog alike, and more again in German or Russian. So
+ * the row has to shed its labels and still leave a usable search field.
  *
  * The ladder, widest to floor:
  *

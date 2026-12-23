@@ -1976,8 +1976,14 @@ let pan: {
 
 const VIEW_KEYS: ReadonlyMap<string, ViewerViewKey> = new Map([['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['Enter', 'enter'], ['Escape', 'escape']]);
 
-/** The tools' hotkeys, as the renderer last sent them. None until it does. */
+/** The hotkeys the canvas answers to, as the renderer last sent them: the tools', the zoom
+ *  control's, and the view's own toggle. None until it does. */
 let toolKeys: ViewerToolKeys = { combos: {}, isMac: false };
+
+/** Whether a value the renderer sent could be a combo. */
+function isCombo(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 40;
+}
 
 /** The combos sent for these names, dropping any that could not be one. */
 function takeCombos<Name extends string>(names: readonly Name[], value: unknown): Partial<Record<Name, string>> {
@@ -1985,7 +1991,7 @@ function takeCombos<Name extends string>(names: readonly Name[], value: unknown)
   if (!isRecord(value)) return combos;
   for (const name of names) {
     const combo = value[name];
-    if (typeof combo === 'string' && combo.length > 0 && combo.length <= 40) combos[name] = combo;
+    if (isCombo(combo)) combos[name] = combo;
   }
   return combos;
 }
@@ -1994,8 +2000,16 @@ function takeToolKeys(value: unknown): void {
   if (!isRecord(value) || !isRecord(value.combos)) return;
   const combos = takeCombos(VIEWER_PRESSED_TOOLS, value.combos);
   const zoom = takeCombos(VIEWER_ZOOM_KEYS, value.zoom);
-  const toggleView = typeof value.toggleView === 'string' && value.toggleView.length > 0 && value.toggleView.length <= 40 ? value.toggleView : undefined;
+  const toggleView = isCombo(value.toggleView) ? value.toggleView : undefined;
   toolKeys = { combos, zoom, toggleView, isMac: value.isMac === true };
+}
+
+/** Which of these names this press is the hotkey of, or null. */
+function matchingKey<Name extends string>(names: readonly Name[], combos: Partial<Record<Name, string>>, event: KeyboardEvent): Name | null {
+  return names.find((name) => {
+    const combo = combos[name];
+    return combo !== undefined && keyStateMatchesCombo(event, combo, toolKeys.isMac);
+  }) ?? null;
 }
 
 /** Whether this press is the view's own toggle, which the canvas passes on whether or not it takes marks. */
@@ -2006,19 +2020,13 @@ function isToggleViewKey(event: KeyboardEvent): boolean {
 /** The tool whose hotkey this press is, while the canvas takes marks, or null. */
 function activeToolKey(event: KeyboardEvent): ViewerPressedTool | null {
   if (!marking || viewOnly || pageShowing()) return null;
-  return VIEWER_PRESSED_TOOLS.find((candidate) => {
-    const combo = toolKeys.combos[candidate];
-    return combo !== undefined && keyStateMatchesCombo(event, combo, toolKeys.isMac);
-  }) ?? null;
+  return matchingKey(VIEWER_PRESSED_TOOLS, toolKeys.combos, event);
 }
 
-/** The part of the zoom control this press works, or null. It works in view only, and with nothing to mark. */
+/** The part of the zoom control this press works, or null. It works whether or not the canvas takes marks. */
 function activeZoomKey(event: KeyboardEvent): ViewerZoomKey | null {
   if (pageShowing()) return null;
-  return VIEWER_ZOOM_KEYS.find((candidate) => {
-    const combo = toolKeys.zoom?.[candidate];
-    return combo !== undefined && keyStateMatchesCombo(event, combo, toolKeys.isMac);
-  }) ?? null;
+  return matchingKey(VIEWER_ZOOM_KEYS, toolKeys.zoom ?? {}, event);
 }
 
 function updatePanCursor(): void {

@@ -2110,8 +2110,8 @@ msgstr "Még fut: {tasks}."
 
 #: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
-msgid "Stop one of the four terminals first."
-msgstr "Előbb állítsd le a négy terminál egyikét."
+msgid "Stop a terminal first."
+msgstr "Előbb állítson le egy terminált."
 
 #: src/renderer/App.tsx
 #, fuzzy
