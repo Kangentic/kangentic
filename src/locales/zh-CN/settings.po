@@ -1537,6 +1537,11 @@ msgstr "任务文件夹无法移除时，应用是否刚在其中停止过进程
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "无法读取登录状态的智能体账户，其响应形态的固定代码和大小范围（绝不包含响应内容）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "智能体在 SSH 主机上启动失败时，连接中断是否导致主机的答复丢失，以及主机是否已收到请求（绝不包含具体主机）"
 

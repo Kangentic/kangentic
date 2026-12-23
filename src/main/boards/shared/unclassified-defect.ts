@@ -29,72 +29,10 @@
 import { isRuntimeDefect } from '../../../shared/error-reporting/handled-error-copy';
 import { prReporter } from '../../pr/pr-report';
 import { ranForBucket } from '../../analytics/handled-report';
+import { classifyCliOutputShape, cliOutputLengthBucket } from '../../shared/cli-output-shape';
 import type { PRLookupCaller } from '../../pr/shared/pr-connector';
 
 export type PrReadProvider = 'github' | 'azure_devops' | 'gitlab' | 'bitbucket';
-
-/** Why a CLI's output did not parse, as one fixed word. */
-export type CliOutputShape =
-  | 'empty'
-  | 'ansi_escape'
-  | 'leading_text'
-  | 'truncated_json'
-  | 'trailing_text'
-  | 'other';
-
-export type CliOutputLengthBucket = '0' | '<100' | '<10k' | '10k+';
-
-/**
- * Where a JSON value that opens at `start` closes: the index just past its closing bracket,
- * or -1 when the output ends first. Reads strings so a bracket inside one does not count.
- */
-function jsonValueEnd(output: string, start: number): number {
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let index = start; index < output.length; index += 1) {
-    const character = output[index];
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (character === '\\') escaped = true;
-      else if (character === '"') inString = false;
-      continue;
-    }
-    if (character === '"') inString = true;
-    else if (character === '[' || character === '{') depth += 1;
-    else if (character === ']' || character === '}') {
-      depth -= 1;
-      if (depth === 0) return index + 1;
-    }
-  }
-  return -1;
-}
-
-/**
- * The shape of output that `JSON.parse` refused. Read on this machine; only the word leaves.
- * `ansi_escape` comes first because gh colors its `--json` output when it believes it writes
- * to a terminal (`GH_FORCE_TTY`, `CLICOLOR_FORCE`), and that output opens with an escape.
- */
-export function classifyCliOutputShape(output: string): CliOutputShape {
-  const trimmed = output.trim();
-  if (trimmed === '') return 'empty';
-  if (output.includes('\u001b[')) return 'ansi_escape';
-  const start = output.search(/\S/);
-  const opening = output[start];
-  if (opening !== '[' && opening !== '{') return 'leading_text';
-  const end = jsonValueEnd(output, start);
-  if (end === -1) return 'truncated_json';
-  if (output.slice(end).trim() !== '') return 'trailing_text';
-  return 'other';
-}
-
-/** The length of output that `JSON.parse` refused, as a range: never the length itself. */
-export function cliOutputLengthBucket(output: string): CliOutputLengthBucket {
-  if (output.length === 0) return '0';
-  if (output.length < 100) return '<100';
-  if (output.length < 10_000) return '<10k';
-  return '10k+';
-}
 
 /**
  * A failed exec with its message cut to the CLI's own stderr, for a classifier

@@ -1,6 +1,7 @@
 import { reportHandledError, type ErrorReportContexts, type HandledReportLevel } from '../analytics/error-reporting';
 import { createChokepointReporter, errorCodeOf, errorNameOf, markReported } from '../analytics/handled-report';
 import { trackEvent } from '../analytics/analytics';
+import { CLI_OUTPUT_LENGTH_BUCKETS } from '../shared/cli-output-shape';
 
 /**
  * Reports an account problem to Sentry (task #1057). Most agents' account support was built from
@@ -87,7 +88,7 @@ export type AccountProblemFacts = Record<string, string | number | boolean | nul
 
 /**
  * Fixed words a caller wants searchable on the event, beside the three every report carries: how a
- * CLI run failed, its exit code, the CLI's version. Facts go in a context, which Sentry cannot
+ * CLI run failed, its exit code, the shape of an answer it could not read, the CLI's version. Facts go in a context, which Sentry cannot
  * filter by.
  */
 export type AccountProblemTags = Record<string, string>;
@@ -111,11 +112,18 @@ const TAG_NAME = /^[a-z][a-z_]{0,31}$/;
 /** One short token: a fixed word, a number, a version. No space, slash or backslash, so no path or sentence. */
 const TAG_VALUE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,47}$/;
 
+/** `output_length`'s own fixed words, two of which open with a `<` that `TAG_VALUE` refuses. */
+const OUTPUT_LENGTHS: ReadonlySet<string> = new Set(CLI_OUTPUT_LENGTH_BUCKETS);
+
+function isSendableTagValue(name: string, value: string): boolean {
+  return name === 'output_length' ? OUTPUT_LENGTHS.has(value) : TAG_VALUE.test(value);
+}
+
 /** The caller's tags that are safe to send: a plain name and one short token each. */
 function sendableTags(tags: AccountProblemTags): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(tags)) {
-    if (TAG_NAME.test(name) && TAG_VALUE.test(value)) kept[name] = value;
+    if (TAG_NAME.test(name) && isSendableTagValue(name, value)) kept[name] = value;
   }
   return kept;
 }

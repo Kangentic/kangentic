@@ -1774,6 +1774,11 @@ msgstr "W przypadku folderu zadania, którego nie udało się usunąć, informac
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "W przypadku konta agenta, którego logowania nie udało się odczytać, stały kod struktury odpowiedzi i przedział rozmiaru (nigdy sama odpowiedź)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "W przypadku agenta, którego nie udało się uruchomić na hoście SSH, informacja, czy zerwane połączenie spowodowało utratę odpowiedzi hosta i czy host otrzymał żądanie (nigdy który host)"
 

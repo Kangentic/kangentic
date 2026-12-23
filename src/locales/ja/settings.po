@@ -1774,6 +1774,11 @@ msgstr "削除できなかったタスクフォルダーについて、アプリ
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "サインイン状態を読み取れなかったエージェントアカウントについて、応答の形式を示す固定コードとサイズの範囲 (応答そのものは含みません)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "SSH ホストで起動に失敗したエージェントについて、接続の切断でホストの応答が失われたかどうかと、ホストが要求を受け取っていたかどうか (どのホストかは含みません)"
 

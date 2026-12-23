@@ -1774,6 +1774,11 @@ msgstr "Para uma pasta de tarefa que não pôde ser removida, se o app tinha aca
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "Para uma conta de agente cujo login não pôde ser lido, um código fixo do formato da resposta e uma faixa de tamanho (nunca a resposta)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "Para um agente que não conseguiu iniciar em um host SSH, se uma conexão interrompida perdeu a resposta do host e se o host havia recebido a solicitação (nunca qual host)"
 

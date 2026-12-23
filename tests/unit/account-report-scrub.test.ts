@@ -112,6 +112,21 @@ describe('reportAccountProblem', () => {
     });
   });
 
+  // The length buckets open with "<", which no free value may: only the fixed words pass.
+  it.each(['0', '<100', '<10k', '10k+'])('sends the output length bucket %s', (bucket) => {
+    reportAccountProblem('identity-read-failed', 'test-agent', { reason: 'unreadable' }, undefined, { output_length: bucket });
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_length: bucket });
+  });
+
+  it('drops an output length that is no bucket, and a bucket under another name', () => {
+    reportAccountProblem('identity-read-failed', 'test-agent', { reason: 'unreadable' }, undefined, { output_length: '<101', output_shape: '<100' });
+    expect(reportHandledError.mock.calls[0][1]).toEqual({
+      subsystem: 'agent_accounts',
+      account_problem: 'identity-read-failed',
+      agent: 'test-agent',
+    });
+  });
+
   it('marks the error of a repeat report too, so a chokepoint it is rethrown into skips it', () => {
     const firstError = new Error('first');
     const secondError = new Error('second');

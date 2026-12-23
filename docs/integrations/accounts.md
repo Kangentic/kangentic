@@ -803,7 +803,9 @@ before its usage. `refreshUsage` skips an account that is signed out, so without
 nothing but the tab set one back. A sign-in read that gives no answer (a timeout, a CLI
 mid-update, JSON with no `loggedIn`) throws `IdentityReadError` from the adapter: the account keeps
 the status it had. An answer the adapter cannot read (`unreadable`) is reported as
-`identity-read-failed` on the first read, since it means the CLI changed what it prints. A failed
+`identity-read-failed` on the first read, since it means the CLI changed what it prints. The report
+says the answer's shape and a size range (`describeUnreadableCliOutput`) and the CLI's version, never
+any of the answer, which holds an email. A failed
 run (`run-failed`) is reported from the second in a row for the account, as a usage read's failed
 run is, because one timeout on a host out of memory is not a defect (Sentry DESKTOP-60). Two reads
 of one account that run at once count as one: the tab reads outside the scheduler's queue, and

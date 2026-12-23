@@ -20,6 +20,7 @@ import { withoutByteOrderMark } from '../../../accounts/byte-order-mark';
 import type { RateLimitWindow } from '../../../../shared/types';
 import { readFileTracked } from '../../../open-reads';
 import { execRunFailureOf } from '../../../utility-process/off-main-exec';
+import { describeUnreadableCliOutput } from '../../../shared/cli-output-shape';
 import { isKangenticMadeFolder } from '../../shared/kangentic-made-folder';
 import { isPlainRecord } from '../../shared/plain-record';
 import { builtinClaudeHomeDir, claudeHomeDir, claudeStatePathForHome, isDefaultClaudeHome, withClaudeJsonFileLock } from './claude-json-lock';
@@ -677,7 +678,8 @@ async function identifyClaudeAccount(cliPath: string, home: string | null): Prom
     // CLI that would not start all read `run-failed`, and the report could not tell them apart.
     throw new IdentityReadError('run-failed', { cause: runError, runFailure: execRunFailureOf(runError) });
   }
-  if (!identity) throw new IdentityReadError('unreadable');
+  // The run exited 0, so only what it printed can say why. Its shape and length go on, never the text.
+  if (!identity) throw new IdentityReadError('unreadable', { output: describeUnreadableCliOutput(output) });
   if (!identity.signedIn) return identity;
   // The name the user knows their plan by, when Claude has recorded one; the tier otherwise.
   const displayName = await readClaudePlanDisplayName(home);

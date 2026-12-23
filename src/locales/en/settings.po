@@ -1436,6 +1436,10 @@ msgid "For a task folder that could not be removed, whether the app had just sto
 msgstr "For a task folder that could not be removed, whether the app had just stopped a process there and whether what held it was the app's own (never which program)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 

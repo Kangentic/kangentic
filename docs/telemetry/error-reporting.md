@@ -108,6 +108,7 @@ sources:
     title: reportFailedCall's retrieval_call report
   - resource: src/main/db/write-lock-probe.ts
   - resource: src/main/boards/shared/unclassified-defect.ts
+  - resource: src/main/shared/cli-output-shape.ts
   - resource: src/main/config/board-config-manager.ts
     title: doWriteBack's board_config report
   - resource: src/main/pty/readers/wsl-transport-report.ts
@@ -928,7 +929,7 @@ in one Sentry org, one triage surface.
     refresh). The throw rests on the error's class, never on whether the report was sent, so a
     repeat the latch keeps silent keeps the link too. The CLI's own refusal stays an expected
     outcome. A `SyntaxError` report adds two detail tags read from the output it could not parse,
-    and never the output itself: `output_shape` (`empty`, `ansi_escape`, `leading_text`,
+    and never the output itself (`src/main/shared/cli-output-shape.ts`): `output_shape` (`empty`, `ansi_escape`, `leading_text`,
     `truncated_json`, `trailing_text`, `other`) and `output_length` (`0`, `<100`, `<10k`,
     `10k+`). They describe what the CLI printed, not anything the user wrote, and Settings >
     Privacy lists them. They say whether skipping text before the first bracket would read the
@@ -1932,7 +1933,11 @@ in one Sentry org, one triage surface.
     An `identity-read-failed` whose sign-in run failed carries the same tags, `host_gap` and its
     count included, and the same `cause` context. It also waits for a second failed run in a row, counted apart from usage
     reads, because Sentry DESKTOP-60 was one `claude auth status` that timed out on a host out of
-    memory. An `unreadable` sign-in answer is sent on the first read.
+    memory. An `unreadable` sign-in answer is sent on the first read, since its run exited 0. It
+    carries `agent_cli_version`, `output_shape` and `output_length`, the words a pull request read's
+    `SyntaxError` sends (`src/main/shared/cli-output-shape.ts`), with one more shape,
+    `json_without_answer`: JSON that parsed and has no `loggedIn`. DESKTOP-60 came back on 0.74.0 as
+    such an answer and could not say which it was. The answer holds an email, so none of it is sent.
     A `cache-stale` read waits for a second in a row the same way, counted apart from failed runs.
     Its run exited 0 and its own usage fetch refreshed nothing, which a network drop, a refused fetch
     and a sign-in that needs renewing all look like. DESKTOP-4E's one on 0.62.0 was a first read, and
