@@ -2578,7 +2578,8 @@ export function noteTypedLineRan(session: ManagedSession): void {
  * has taken to run one in this run. Its shell was still loading, so nobody gave
  * up on a launch that did nothing. False with no earlier launch of this shell to
  * compare against, which keeps reporting. Only a pause or a kill asks: a launch
- * nobody stops still reaches `never_started` at `AGENT_START_CEILING_MS`.
+ * nobody stops still reaches `never_started` at its start bound
+ * (`launchStartBoundMs` in `session-manager.ts`).
  */
 export function stoppedBeforeShellsUsualLine(session: ManagedSession, now: number = Date.now()): boolean {
   if (typeof session.agentOutputAt === 'number') return false;

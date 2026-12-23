@@ -1292,7 +1292,7 @@ function readPageLoading(webContents: WebContents): CapturePageFact {
   try {
     return webContents.isLoadingMainFrame() ? 'yes' : 'no';
   } catch {
-    // report-ok: a guest being torn down cannot say, and the timeout that asked is reported by the driver.
+    // report-ok: a guest being torn down cannot say, so the fact reads `unknown` and the caller still gets the timeout.
     return 'unknown';
   }
 }

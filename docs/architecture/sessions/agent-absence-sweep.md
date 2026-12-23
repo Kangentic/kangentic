@@ -87,10 +87,10 @@ undelivered. A later retry on the same install ran its agent 14s after spawn.
 So every launch now waits the same way. Past the grace, a session is a candidate when it has
 evidence its agent ran (`hasAgentRunEvidence`: its SessionStart, its first alt-screen entry, any
 hook line or event, including the first-frame stand-in Kangentic makes for shell output, an id it
-reported), or `AGENT_START_CEILING_MS` (2 minutes, declared in
-`agent-output-tracker.ts`) has passed, or its output already names a cause
-(`launchFailureIdentifiedAt`). A launch that failed in words the classifier knows is still judged at
-the grace: a conversation the CLI could not find, a line the shell refused as too long, a missing
+reported), or its start bound has passed (`AGENT_START_CEILING_MS`, 2 minutes, declared in
+`agent-output-tracker.ts`, or later for a line that ran late, below), or its output already names a
+cause (`launchFailureIdentifiedAt`). A launch that failed in words the classifier knows is still
+judged at the grace: a conversation the CLI could not find, a line the shell refused as too long, a missing
 command path. `checkPendingLaunchOutput` reads the launch's own output once at the grace (a timer
 armed at spawn) and again on new output after it, one read at a time. After each read it waits 2s,
 or half the time the launch has spent past the grace if that is longer, so an agent with no hooks
@@ -101,7 +101,7 @@ failure line never judges this one. The launch report reads the same. It classif
 with `classifiedOutputOf` (the launch report's own classifier), and on an identified class stamps
 the session and calls `requestAgentAbsenceCheck`, so the sweep looks within seconds instead of at
 its 60s cadence. That also judges a failure such as DESKTOP-2H's `no_such_file`, which sat until
-the person paused it at 47s. At the ceiling the same timer asks the sweep to look once more. The
+the person paused it at 47s. At the start bound the same timer asks the sweep to look once more. The
 read reports nothing; the sweep reports once, when it judges. A retry gets the same bound. Each read
 keeps the class it found on the session (`launchOutputSeen`, with the tags that class adds from
 the same read: who wrote it for `other`, the screen for `startup_screen`),
@@ -109,8 +109,8 @@ because a quit cannot read the host's ring and `abandonedLaunchTags` records tha
 (Sentry DESKTOP-2N, whose quit events all said `not_read`).
 
 The cost is an adapter that shows nothing (no hooks, no alt screen): its agent exiting inside the
-first two minutes is counted until the ceiling, as a Command Terminal's always was. A launch that
-failed with no words the classifier knows waits the ceiling before its retry.
+first two minutes is counted until the start bound, as a Command Terminal's always was. A launch that
+failed with no words the classifier knows waits for that bound before its retry.
 
 **A line the shell ran late gets a grace of its own.** On 0.74.0 a Windows PowerShell under a CPU
 limit of 50 to 74% ran the typed line 100s after the spawn (Sentry DESKTOP-2E). The launch was
@@ -126,9 +126,10 @@ timer was armed, so each timer asks again as it fires and waits out what is left
 The grace is 60s and not the 30s spawn grace for two reasons. The launch above had already been
 silent for 24s, so 30s would have given it 6s more, where 60s is over 6 times what its retry took.
 And the wait between output reads reaches 45s by the ceiling, so a shorter grace could end before
-anything read what a late line printed. A line that ran in the first minute is judged at the ceiling
-as before, as is a line that never ran, and no launch waits past 3 minutes. The tracker stops
-looking for the line at the ceiling, so a line that runs later than that moves nothing. The cost is
+a read owed at the ceiling was made. A read made after the ceiling waits longer still, so a cause
+printed late in the grace may be read only by the launch report. A line that ran in the first minute
+is judged at the ceiling as before, as is a line that never ran, and no launch waits past 3 minutes.
+The tracker stops looking for the line at the ceiling, so a line that runs later than that moves nothing. The cost is
 a late launch that failed in words nobody classified: its bare shell stays up to 60s longer.
 
 **Measured: the line is late, never lost.** `scripts/probe-powershell-slow-shell-typed-line.js`
@@ -434,7 +435,7 @@ the unjudged-launch timer below, which also skips its report while the host's li
 hooks are held on the host, so a healthy agent looks evidence-less).
 
 A host launch of an adapter that reports its start is also judged on its output alone, from the
-grace on and up to the start ceiling, at the first read that finds a cause. The start bound still
+grace on and up to its start bound, at the first read that finds a cause. The start bound still
 reads its output (`judgesByIdentifiedOutput`), and when that output
 names a cause (`launchFailureIdentifiedAt`), `checkPendingLaunchOutput` calls
 `retireAgentlessSession` itself instead of asking the sweep. The sweep's own path runs from there:

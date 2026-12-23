@@ -73,6 +73,8 @@ describe('isExpectedFailure', () => {
       new (await import('../../src/main/remote/link/host-request-unanswered-error')).HostRequestUnansweredError('the host did not answer watchFiles within 15 s'),
       // A model file the host did not serve in time is the network or the host, never a defect.
       new (await import('../../src/main/transcription/models/download-model')).ModelDownloadUnavailableError('Timed out downloading https://models.example.test/model.onnx'),
+      // A page busy in its own code is the page, not a defect of the Browser pane driver.
+      new (await import('../../src/main/browser/cdp/page-read')).PageNotAnsweringError(),
     ];
     for (const error of constructed) {
       expect(EXPECTED_FAILURE_NAMES.has(error.name), error.name).toBe(true);

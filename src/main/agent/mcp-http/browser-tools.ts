@@ -20,7 +20,7 @@ import { popOutPaneForCallerTask, dockPaneForCallerTask } from '../../browser/br
 import type { ResolvedBrowserAutomationConfig } from '../../browser/browser-automation-config';
 import { GUEST_DRIVE_WAIT_TIMEOUT_MS } from '../../browser/guest-drive-queue';
 import { detectDevServerError, describeDevServerError, type DevServerError } from '../../browser/dev-server-error';
-import { answeredBefore, pageReadDeadline } from '../../browser/cdp/page-read';
+import { answeredBefore, answerOrNullBefore, pageReadDeadline } from '../../browser/cdp/page-read';
 import {
   clickAtCenterOfSelector,
   pressAndRelease,
@@ -325,19 +325,6 @@ function saveFailedResult(subject: string, error: unknown): McpToolResult {
 
 function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-/** The read's answer, or null once `deadline` passes. Abandons rather than cancels: CDP cannot cancel a read. */
-async function readBefore<Value>(deadline: number, read: Promise<Value | null>): Promise<Value | null> {
-  let timer: NodeJS.Timeout | undefined;
-  const expired = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), Math.max(1, deadline - Date.now()));
-  });
-  try {
-    return await Promise.race([read, expired]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
 }
 
 function clampNumber(value: number | undefined, defaultValue: number, max: number): number {
@@ -846,14 +833,17 @@ export function registerBrowserTools(
       for (;;) {
         // Queued no longer than the time left, so a poll stuck behind a slow
         // call on the same guest cannot carry the wait past its deadline.
-        const lockWaitMs = Math.min(GUEST_DRIVE_WAIT_TIMEOUT_MS, Math.max(1, deadline - Date.now()));
+        const pollRequestedAt = Date.now();
+        const lockWaitMs = Math.min(GUEST_DRIVE_WAIT_TIMEOUT_MS, Math.max(1, deadline - pollRequestedAt));
+        const pollDeadline = pollRequestedAt + lockWaitMs;
         let pollStarted = false;
         result = await drive('observe', { sessionId, taskId }, async (webContents) => {
           pollStarted = true;
           const target = selector ?? 'body';
           // Bounded, because a page busy in its own code answers no read until it
-          // is done. Letting the read go also frees the guest for the next call.
-          const html = await readBefore(deadline, getOuterHtml(webContents, target));
+          // is done. By this poll's own bound and not the wait's, which can be 15 s
+          // later: a read still held then would keep the next poll queued.
+          const html = await answerOrNullBefore(pollDeadline, getOuterHtml(webContents, target));
           const hit = selector
             ? html !== null && (!domText || html.includes(domText))
             : html !== null && !!domText && html.includes(domText);
@@ -863,12 +853,12 @@ export function registerBrowserTools(
         }, undefined, lockWaitMs);
 
         // The guest's queue times the poll it is running as well as one still
-        // queued, so at the deadline it can answer `pane-busy` for this wait's
+        // queued, so at the poll's bound it can answer `pane-busy` for this wait's
         // own read. A poll that had started was not queued: the page did not
-        // answer in time, which is a timeout.
+        // answer it, so it is an unmatched poll, and the wait goes on while it
+        // has time left.
         if (!result.ok && result.error.kind === 'pane-busy' && pollStarted) {
-          result = { ok: true, data: { matched: false, timedOutAfterMs: timeout } };
-          break;
+          result = { ok: true, data: { matched: false } };
         }
         // Any other refusal (pane gone, busy, policy) ends the wait immediately
         // rather than being retried until the deadline: re-polling a pane that has
