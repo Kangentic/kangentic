@@ -465,6 +465,13 @@ describe('launchTagsOf', () => {
     expect(launchTagsOf(session({ resumeEvidence }), NOW)).not.toHaveProperty('resume_account');
   });
 
+  it('sends how the resumed session ended, only once the check read it', () => {
+    const resumeEvidence = { turns: 'no', agentReport: 'none', transcript: 'not_reported', cwd: 'same' } as const;
+
+    expect(launchTagsOf(session({ resuming: true, resumeEvidence: { ...resumeEvidence, previousEnd: 'paused_user' } }), NOW).resume_previous_end).toBe('paused_user');
+    expect(launchTagsOf(session({ resuming: true, resumeEvidence }), NOW)).not.toHaveProperty('resume_previous_end');
+  });
+
   // DESKTOP-7D: a resume refused with its transcript on disk, and every tag saying it should have worked.
   it('sends where the transcript is and whether it holds a message, only once the check read them', () => {
     const resumeEvidence = { turns: 'yes', agentReport: 'none', transcript: 'on_disk', cwd: 'same' } as const;

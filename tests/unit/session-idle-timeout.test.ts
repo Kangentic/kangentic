@@ -218,6 +218,8 @@ afterEach(() => {
 // Shared fixture factory
 // ---------------------------------------------------------------------------
 
+const noteRetryOutcome = vi.fn((_outcome: string): void => undefined);
+
 function createMockContext() {
   return {
     currentProjectId: 'proj-1',
@@ -248,6 +250,8 @@ function createMockContext() {
       // Read when a pause settles a queued record.
       // Whether the launch gets its one retry. No, unless a test says so.
       mayRetryLaunch: vi.fn((_sessionId?: string) => false),
+      // Says what became of the retry. The word is what these tests read.
+      launchRetryReporter: vi.fn((_sessionId?: string) => noteRetryOutcome),
       // A shell that died before its typed line ran. No, unless a test says so.
       shellDiedBeforeLaunch: vi.fn((_sessionId?: string) => false),
       parkFailedLaunch: vi.fn((_sessionId?: string) => true),
@@ -614,6 +618,130 @@ describe('agent-never-started listener', () => {
     });
   });
 
+  // Sentry DESKTOP-7D: a skipped retry said nothing, so a report could not tell
+  // a retry that never ran from one that ran and was not seen.
+  describe('says what became of the retry, once', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function arrangeRetryAllowed(): ReturnType<typeof createMockContext> {
+      const context = registerWithLiveSession('sess-never');
+      context.sessionManager.mayRetryLaunch.mockReturnValue(true);
+      mockTaskRepositoryGetById.mockReturnValue({ id: 'task-never', title: 'Never started' });
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      return context;
+    }
+
+    async function expectOnlyWord(word: string): Promise<void> {
+      await vi.waitFor(() => expect(noteRetryOutcome).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(noteRetryOutcome.mock.calls).toEqual([[word]]);
+    }
+
+    it('made, once the retry has a session', async () => {
+      arrangeRetryAllowed();
+      mockResumeTaskSession.mockResolvedValue({ id: 'sess-retry' });
+      await fireNeverStarted();
+      await expectOnlyWord('made');
+    });
+
+    it('overtaken, for a retry another start took over', async () => {
+      arrangeRetryAllowed();
+      mockResumeTaskSession.mockResolvedValue(null);
+      await fireNeverStarted();
+      await expectOnlyWord('overtaken');
+    });
+
+    it('start_failed, for a retry that could not start', async () => {
+      arrangeRetryAllowed();
+      mockResumeTaskSession.mockImplementation(async (_context: unknown, _taskId: string, options: { onFailed?: () => void }) => {
+        options.onFailed?.();
+        throw new Error('Worktree setup failed');
+      });
+      await fireNeverStarted();
+      await expectOnlyWord('start_failed');
+    });
+
+    it('refused, for a task moved where no agent runs', async () => {
+      arrangeRetryAllowed();
+      mockResumeTaskSession.mockRejectedValue(new Error('Task is in To Do'));
+      await fireNeverStarted();
+      await expectOnlyWord('refused');
+    });
+
+    it('pause_declined, said before the row is retired', async () => {
+      const context = arrangeRetryAllowed();
+      context.sessionManager.getSession.mockReturnValue(null);
+      await fireNeverStarted();
+      await expectOnlyWord('pause_declined');
+      expect(noteRetryOutcome.mock.invocationCallOrder[0])
+        .toBeLessThan(context.sessionManager.retireAgentlessSession.mock.invocationCallOrder[0]);
+    });
+
+    it('pause_failed, for a pause that threw', async () => {
+      const context = arrangeRetryAllowed();
+      context.sessionManager.suspend.mockRejectedValue(new Error('pause failed'));
+      await fireNeverStarted();
+      await expectOnlyWord('pause_failed');
+    });
+
+    it('resume_miss, for a resume whose lost conversation was left unmarked', async () => {
+      const context = arrangeRetryAllowed();
+      vi.spyOn(agentRegistry, 'get').mockReturnValue({ runtime: {} } as never);
+      context.sessionManager.getSessionAgentName.mockReturnValue('test-agent');
+      context.sessionManager.launchOutputClass.mockResolvedValue('conversation_missing');
+      mockGetLatestForTask.mockReturnValue({
+        id: 'sess-never', task_id: 'task-never', agent_session_id: null, status: 'running', suspended_by: null,
+      } as unknown as SessionRecord);
+      capturedSessionEventHandlers.get('agent-never-started')?.('sess-never', { ...NEVER_STARTED_SESSION, resuming: true });
+      await expectOnlyWord('resume_miss');
+      expect(context.sessionManager.mayRetryLaunch).not.toHaveBeenCalled();
+    });
+
+    it('not_allowed, for a launch the manager will not retry', async () => {
+      const context = arrangeRetryAllowed();
+      context.sessionManager.mayRetryLaunch.mockReturnValue(false);
+      await fireNeverStarted();
+      await expectOnlyWord('not_allowed');
+    });
+
+    it('stopped, for a person\'s Pause in the retry window', async () => {
+      const context = arrangeRetryAllowed();
+      context.sessionManager.mayRetryLaunch.mockImplementation(async () => {
+        abortInFlightResume('task-never');
+        return true;
+      });
+      await fireNeverStarted();
+      await expectOnlyWord('stopped');
+    });
+
+    it('other_start, while another start owns the task', async () => {
+      const context = arrangeRetryAllowed();
+      const otherStart = new AbortController();
+      context.sessionManager.mayRetryLaunch.mockImplementation(async () => {
+        registerResumeController('task-never', otherStart);
+        return true;
+      });
+      try {
+        await fireNeverStarted();
+        await expectOnlyWord('other_start');
+      } finally {
+        releaseResumeController('task-never', otherStart);
+      }
+    });
+
+    it('asks for the reporter before the pause, while the row still holds the launch', async () => {
+      const context = arrangeRetryAllowed();
+      mockResumeTaskSession.mockResolvedValue({ id: 'sess-retry' });
+      await fireNeverStarted();
+      await expectOnlyWord('made');
+      expect(context.sessionManager.launchRetryReporter).toHaveBeenCalledWith('sess-never');
+      expect(context.sessionManager.launchRetryReporter.mock.invocationCallOrder[0])
+        .toBeLessThan(context.sessionManager.suspend.mock.invocationCallOrder[0]);
+    });
+  });
+
   describe('the controller the listener registers is released', () => {
     async function fireAndExpectReleased(): Promise<void> {
       capturedSessionEventHandlers.get('agent-never-started')?.('sess-never', NEVER_STARTED_SESSION);
@@ -935,6 +1063,12 @@ describe('exit listener - a shell that died before its typed line ran', () => {
     await vi.waitFor(() => expect(context.sessionManager.markStartBlocked).toHaveBeenCalledWith('sess-died', 'never-started'));
     await vi.waitFor(() => expect(notifySpawnBlocked).toHaveBeenCalledTimes(1));
     expect(mockResumeTaskSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('says its park was declined when a newer start owns the task', async () => {
+    register({ liveSessionId: 'sess-newer' });
+    await fireExit();
+    await vi.waitFor(() => expect(noteRetryOutcome.mock.calls).toEqual([['pause_declined']]));
   });
 
   it('goes straight to the notice when no retry is allowed (a retry that died the same way)', async () => {

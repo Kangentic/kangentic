@@ -272,7 +272,7 @@ describe('a Claude session whose status line never ran', () => {
     // Red before the fix: `unknown`, with `transcript: 'not_reported'`.
     expect(assessment.verdict).toBe('never-started');
     expect(assessment.promptOwed).toBe(true);
-    expect(assessment.evidence).toEqual({ turns: 'no', agentReport: 'none', transcript: 'missing', cwd: 'unknown' });
+    expect(assessment.evidence).toEqual({ turns: 'no', agentReport: 'none', transcript: 'missing', cwd: 'unknown', previousEnd: 'running' });
   });
 
   it('keeps the path for a record written after the hook: a hidden early agent tells no listener, and its record asks at insert', async () => {

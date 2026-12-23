@@ -259,6 +259,30 @@ describe('assessResumeConversationWithEvidence - the summary', () => {
     expect(result.evidence).toEqual({ turns: 'no', agentReport: 'none', transcript: 'not_reported', cwd: 'unknown' });
   });
 
+  // Sentry DESKTOP-7D: a conversation nobody spoke in was resumed, and nothing said how its session ended.
+  it.each([
+    [{ status: 'suspended', suspended_by: 'user' }, 'paused_user'],
+    [{ status: 'suspended', suspended_by: 'system' }, 'paused_system'],
+    [{ status: 'suspended', suspended_by: 'auto' }, 'paused_auto'],
+    [{ status: 'suspended', suspended_by: 'low_memory' }, 'paused_low_memory'],
+    [{ status: 'suspended', suspended_by: null }, 'paused'],
+    [{ status: 'exited', exit_code: 0 }, 'exited_ok'],
+    [{ status: 'exited', exit_code: 1 }, 'exited_error'],
+    [{ status: 'exited', exit_code: null }, 'exited'],
+    [{ status: 'orphaned' }, 'orphaned'],
+    [{ status: 'running' }, 'running'],
+    [{ status: 'queued' }, 'queued'],
+    // Any process can write the database, so a word off the row is never sent as it is.
+    [{ status: 'suspended', suspended_by: 'C:\\Users\\dev' }, 'paused'],
+    [{ status: 'C:\\Users\\dev' }, undefined],
+    [{}, undefined],
+  ])('says how the session being resumed ended: %j reads %s', async (fields, previousEnd) => {
+    const newest = rowWithoutTurns(fields as never);
+    const older = rowWithoutTurns({ id: 'record-older', status: 'exited', exit_code: 1 } as never);
+    const result = await assessWithEvidence(adapterWithProof(neverAsked()), [newest, older]);
+    expect(result.evidence?.previousEnd).toBe(previousEnd);
+  });
+
   it('no turns, and the status line named a transcript that is not on disk', async () => {
     writeZeroTurnStatusFile(transcriptPath);
 

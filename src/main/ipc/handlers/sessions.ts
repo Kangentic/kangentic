@@ -48,7 +48,7 @@ import { isSessionInOwnCall } from './own-call-turn-wait';
 import type { ActivityReason, ActivityState, AssistantMessageTrailEntry, PtyResizeOrigin, Session, StartBlockedReason, TaskResolvePrResult, PRChecks, PrChecksSendResult, BoardPromptSendResult, ChangesCommentInput, ChangesCommentResult } from '../../../shared/types';
 import type { AgentStartRefusedError } from '../../pty/spawn/pty-spawn';
 import { agentRegistry } from '../../agent/agent-registry';
-import { parseStoredCliTarget } from '../../agent/shared/cli-target';
+import { parseStoredCliTarget, placeOfRecord } from '../../agent/shared/cli-target';
 import { resolveExecutionTarget } from '../../agent/shared/execution-target';
 import { presentLinkPaths, revealLinkPath } from '../../terminal-links/link-path-service';
 import type { SessionLinkFacts } from '../../terminal-links/resolve-link-path';
@@ -929,6 +929,35 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
     }
   });
 
+  // A fresh launch ended with its typed line run and its agent never seen. Its
+  // CLI may have been stopped while it booted, or have run with silent hooks. Only
+  // the second leaves a transcript, so the record is marked when there is none
+  // (Sentry DESKTOP-7D). The task lock makes the look wait for a pause, which
+  // holds it until the agent itself has exited, and puts the mark before a queued
+  // Resume reads the record. A resume that beat this holds the same id, which
+  // the mark's own row check refuses.
+  context.sessionManager.on('launch-ended-agent-unseen', (sessionId: string, projectId: string, taskId: string) => {
+    void withTaskLock(taskId, async () => {
+      if (isShuttingDown()) return;
+      const record = new SessionRepository(getProjectDb(projectId)).findByAnyId(sessionId);
+      if (!record?.agent_session_id || record.id !== sessionId) return;
+      const adapter = agentRegistry.getBySessionType(record.session_type);
+      if (!adapter) return;
+      const place = placeOfRecord(record);
+      if (await adapter.locateSessionHistoryFile(record.agent_session_id, record.cwd, place, record.transcript_path) !== null) return;
+      // Claude's wide search can answer from a miss it remembers. The CLI's own
+      // resume lookup remembers nothing and follows a symlinked cwd.
+      if (await adapter.locateResumeHistoryFile?.(record.agent_session_id, record.cwd, place)) return;
+      if (isShuttingDown()) return;
+      if (new SessionRepository(getProjectDb(projectId)).markAgentNeverRan(sessionId)) {
+        console.log(`[AGENT-LAUNCH] session=${sessionId.slice(0, 8)} task=${taskId.slice(0, 8)} ended before its agent showed and left no transcript, so a resume of it starts fresh`);
+      }
+    }).catch((error: unknown) => {
+      // The record resumes as before.
+      sessionHandlersReporter.report(error, { tags: { stage: 'agent_never_ran_mark' } });
+    });
+  });
+
   // The agent-absence sweep found a running session whose CLI is gone and is
   // about to retire it through kill(). That kill is intentional by design, so
   // this is the only moment the CLI's own account of its end can be read.
@@ -970,6 +999,9 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
   // nothing, takes the same path from the `exit` listener below. Its row has
   // already exited, so there is nothing to pause: `parkExitedLaunch` marks it
   // paused in place instead (Sentry DESKTOP-3X).
+  //
+  // Every way out says what became of the retry (`LaunchRetryOutcome`). The
+  // launch's own report went before any of it was decided (Sentry DESKTOP-7D).
   const recoverFailedLaunch = (launch: {
     sessionId: string;
     session: Session;
@@ -986,10 +1018,12 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
       recordStartBlocked(sessionId, projectId, 'never-started');
       notifyStartupFailureIfNamed(session, 0, projectId, 'The agent never reported that it started.');
     };
+    const noteRetry = context.sessionManager.launchRetryReporter(sessionId);
     const retryWindow = new AbortController();
     registerResumeController(session.taskId, retryWindow);
     void park().then(async (outcome) => {
       if (outcome !== 'paused') {
+        noteRetry('pause_declined');
         onNotParked?.();
         return;
       }
@@ -1001,22 +1035,35 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
       releaseResumeController(session.taskId, retryWindow);
       // Another start owns the task now, so it has no failure to show, and a retry
       // would cancel that start.
-      if (isResumeInFlight(session.taskId)) return;
+      if (isResumeInFlight(session.taskId)) {
+        noteRetry('other_start');
+        return;
+      }
       if (!mayRetry || retryWindow.signal.aborted) {
+        noteRetry(unmarkedResumeMiss ? 'resume_miss' : mayRetry ? 'stopped' : 'not_allowed');
         notifyFailure();
         return;
       }
       console.warn(`[AGENT-LAUNCH] session=${sessionId.slice(0, 8)} retrying on a fresh PTY`);
       // `onFailed`, not the rejection: a task the user moved to To Do or Done since
       // is refused, and a refusal is their answer rather than a failure to show.
-      void resumeTaskSession(context, session.taskId, { projectId, startPath: 'retry', onFailed: notifyFailure }).catch((error: unknown) => {
+      let startFailed = false;
+      const onFailed = (): void => {
+        startFailed = true;
+        notifyFailure();
+      };
+      void resumeTaskSession(context, session.taskId, { projectId, startPath: 'retry', onFailed }).then((retrySession) => {
+        noteRetry(startFailed ? 'start_failed' : retrySession ? 'made' : 'overtaken');
+      }, (error: unknown) => {
         // report-ok: resumeTaskSession reports a failed worktree or agent start itself
         // (reportPreflightFailure) and runs onFailed. A refusal is the user's answer.
         console.warn('[AGENT-LAUNCH] The retry could not start:', error);
+        noteRetry(startFailed ? 'start_failed' : 'refused');
       });
     }).catch((error: unknown) => {
       console.warn('[AGENT-LAUNCH] Pause after a failed launch failed:', error);
       sessionHandlersReporter.report(error, { tags: { stage: failureStage } });
+      noteRetry('pause_failed');
       onNotParked?.();
     }).finally(() => {
       releaseResumeController(session.taskId, retryWindow);

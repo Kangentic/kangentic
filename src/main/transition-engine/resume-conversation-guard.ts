@@ -4,7 +4,7 @@ import type { AgentAdapter } from '../agent/agent-adapter';
 import { fileStateOf, isConfirmedMissing, namesAFileHere } from '../agent/shared/confirmed-missing';
 import { hostPathForTarget, isSameCliPlace, placeOfRecord, type CliPlace, type SshCliPlace } from '../agent/shared/cli-target';
 import { isSamePath } from '../shared/paths';
-import type { ConversationGoneAnswer, ConversationGoneRefusal, ResumeEvidenceSummary, ResumeTranscriptFacts, SessionRecord, SessionUsage } from '../../shared/types';
+import type { ConversationGoneAnswer, ConversationGoneRefusal, ResumedSessionEnd, ResumeEvidenceSummary, ResumeTranscriptFacts, SessionRecord, SessionUsage } from '../../shared/types';
 import { sessionOutputPaths } from './session-paths';
 
 /**
@@ -29,7 +29,7 @@ export type StartOverReason = Exclude<ResumeConversationVerdict, 'unknown'>;
 export type ResumeLineageRecord = Pick<
   SessionRecord,
   'id' | 'transcript_path' | 'total_input_tokens' | 'total_output_tokens' | 'total_cost_usd'
-> & Partial<Pick<SessionRecord, 'cli_target' | 'launch_failed_at' | 'prompt' | 'agent_session_id' | 'agent_never_ran_at' | 'conversation_missing_at' | 'started_at'>>;
+> & Partial<Pick<SessionRecord, 'cli_target' | 'launch_failed_at' | 'prompt' | 'agent_session_id' | 'agent_never_ran_at' | 'conversation_missing_at' | 'started_at' | 'status' | 'suspended_by' | 'exit_code'>>;
 
 /**
  * A transcript path an agent reported, as Kangentic can open it: a Linux path
@@ -192,11 +192,13 @@ export async function assessResumeConversationWithEvidence(params: ResumeConvers
 
   const { hadTurns, firstAgentReport, firstAgentReportSource, reportedPaths, reportedHostPaths, newestPlace } = readLineageEvidence({ adapter, agentSessionId, records, projectPath });
   const checkedTranscript = firstAgentReport?.transcriptPath || reportedPaths[0] || null;
+  const previousEnd = previousEndOf(records.find(Boolean));
   const summaryWith = (transcript: ResumeEvidenceSummary['transcript']): ResumeEvidenceSummary => ({
     turns: hadTurns ? 'yes' : 'no',
     agentReport: firstAgentReportSource ?? 'none',
     transcript: checkedTranscript ? transcript : 'not_reported',
     cwd: params.resumeFromCwd ? (isSamePath(params.resumeFromCwd, cwd) ? 'same' : 'moved') : 'unknown',
+    ...(previousEnd ? { previousEnd } : {}),
   });
 
   // A record read by its folder alone keeps no `cli_target`, so it decides
@@ -555,6 +557,35 @@ function mintingRecordOf(
     if (minting === null || startedNoLater) minting = record;
   }
   return minting;
+}
+
+/** Who paused a record, as a word. A value the column should not hold reads as a pause that names nobody. */
+const PAUSED_BY_WORDS: ReadonlyMap<string, ResumedSessionEnd> = new Map([
+  ['user', 'paused_user'],
+  ['system', 'paused_system'],
+  ['auto', 'paused_auto'],
+  ['low_memory', 'paused_low_memory'],
+]);
+
+/**
+ * How the session being resumed ended, off its own record, which both spawn chokepoints read before
+ * they retire it. For the report of a resume that fails: it decides nothing. A record known only by
+ * its folder says nothing, and a status that is not one of ours is never passed on.
+ */
+function previousEndOf(record: ResumeLineageRecord | null | undefined): ResumedSessionEnd | undefined {
+  switch (record?.status) {
+    case 'suspended':
+      return PAUSED_BY_WORDS.get(record.suspended_by ?? '') ?? 'paused';
+    case 'exited':
+      if (typeof record.exit_code !== 'number') return 'exited';
+      return record.exit_code === 0 ? 'exited_ok' : 'exited_error';
+    case 'orphaned':
+    case 'running':
+    case 'queued':
+      return record.status;
+    default:
+      return undefined;
+  }
 }
 
 function rowHadTurns(record: ResumeLineageRecord): boolean {

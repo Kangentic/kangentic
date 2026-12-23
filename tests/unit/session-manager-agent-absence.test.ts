@@ -1317,6 +1317,54 @@ describe('SessionManager agent-absence wiring', () => {
       expect(manager.agentNeverRan('session-1')).toBe(false);
     });
 
+    // Sentry DESKTOP-7D: the line ran, the launch ended, and its agent never
+    // showed. The launch alone cannot say no conversation exists, so it asks.
+    describe('whose line ran and whose agent never showed', () => {
+      const LINE_RAN = {
+        ...MINTED, firstOutputAt: Date.now(), agentOutputAt: Date.now(), reportsAgentStart: true, hooksRunNode: true, nodeOnPathAtSpawn: 'yes' as const,
+        startedAt: new Date(Date.now() - 39_000).toISOString(),
+      };
+
+      function unseen(): ReturnType<typeof vi.fn> {
+        const listener = vi.fn();
+        manager.on('launch-ended-agent-unseen', listener);
+        return listener;
+      }
+
+      it.each([{ intentional: true }, { intentional: false }])('is announced apart, to be checked on disk (intentional $intentional)', ({ intentional }) => {
+        const neverRan = announced();
+        const listener = unseen();
+        ended(seedSession(LINE_RAN), { intentional });
+        expect(listener.mock.calls).toEqual([['session-1', 'project-1', 'task-1']]);
+        expect(neverRan).not.toHaveBeenCalled();
+        // The quit's own test does not widen: it has no time to look at the disk.
+        expect(manager.agentNeverRan('session-1')).toBe(false);
+      });
+
+      it.each([
+        { label: 'a resume', overrides: { mintedAgentSessionId: false } },
+        { label: 'an agent that started', overrides: { agentStartObservedAt: Date.now() } },
+        { label: 'an adapter whose silence proves nothing', overrides: { reportsAgentStart: false } },
+        { label: 'a session a person typed into', overrides: { hasUserInput: true } },
+        { label: 'hooks that had no node to run', overrides: { nodeOnPathAtSpawn: 'no' as const } },
+        { label: 'hooks whose node is not known', overrides: { nodeOnPathAtSpawn: 'unknown' as const } },
+        { label: 'a launch past its start bound', overrides: { startedAt: new Date(Date.now() - 60 * 60_000).toISOString() } },
+        { label: 'a launch on an SSH host', overrides: { hostId: 'host-1' } },
+        { label: 'a Command Terminal', overrides: { transient: true } },
+      ])('is not announced for $label', ({ overrides }) => {
+        const listener = unseen();
+        ended(seedSession({ ...LINE_RAN, ...overrides }), { intentional: true });
+        expect(listener).not.toHaveBeenCalled();
+      });
+
+      it('is not announced during a quit', () => {
+        shutdown.active = true;
+        const listener = unseen();
+        ended(seedSession(LINE_RAN), { intentional: true });
+        expect(listener).not.toHaveBeenCalled();
+      });
+    });
+
     it('is not announced for a session hidden until adopted', () => {
       const listener = announced();
       const session = seedSession(MINTED);
@@ -1431,6 +1479,73 @@ describe('SessionManager agent-absence wiring', () => {
       sendAgentEvent('session_end');
       expect(session.agentHookObservedAt).toBeUndefined();
       expect(reportHandledError).not.toHaveBeenCalled();
+    });
+  });
+
+  // Sentry DESKTOP-7D: a skipped retry sent nothing.
+  describe('what became of a retry', () => {
+    beforeEach(() => {
+      reportHandledError.mockClear();
+    });
+
+    async function sent(): Promise<unknown[][]> {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return reportHandledError.mock.calls as unknown[][];
+    }
+
+    it('goes as a warning of its own, with the launch\'s tags and what its output read', async () => {
+      seedSession({ reportsAgentStart: true, launchOutputRead: Promise.resolve('conversation_missing') });
+      manager.launchRetryReporter('session-1')('resume_miss');
+
+      const calls = await sent();
+      expect(calls).toHaveLength(1);
+      const [error, tags, , fingerprint, level] = calls[0];
+      expect((error as Error).name).toBe('AgentLaunchRetryOutcomeError');
+      expect(tags).toMatchObject({ stage: 'retry_outcome', retry: 'resume_miss', output_class: 'conversation_missing', attempt: '1', shell: 'pwsh' });
+      expect(fingerprint).toEqual(['agent-launch', 'retry_outcome', 'resume_miss']);
+      expect(level).toBe('warning');
+    });
+
+    it('still goes once the row has left the registry, and after the launch\'s own report', async () => {
+      const session = seedSession({ reportsAgentStart: true, launchFailureNoted: true });
+      const note = manager.launchRetryReporter('session-1');
+      (manager as unknown as { registry: { delete(id: string): void } }).registry.delete('session-1');
+      note('made');
+      expect(await sent()).toHaveLength(1);
+      expect(session.launchFailureNoted).toBe(true);
+    });
+
+    it('sends each word once a run, so one word never hides another', async () => {
+      seedSession({ reportsAgentStart: true });
+      const note = manager.launchRetryReporter('session-1');
+      note('not_allowed');
+      note('not_allowed');
+      note('made');
+      expect((await sent()).map(([, tags]) => (tags as Record<string, string>).retry)).toEqual(['not_allowed', 'made']);
+    });
+
+    it.each(['login_required', 'bad_configuration'] as const)('sends nothing for the user\'s own setup (%s), as its launch report does not', async (outputClass) => {
+      seedSession({ reportsAgentStart: true, launchOutputRead: Promise.resolve(outputClass) });
+      manager.launchRetryReporter('session-1')('not_allowed');
+      expect(await sent()).toHaveLength(0);
+    });
+
+    it('sends nothing during a quit, or for a session it does not know', async () => {
+      seedSession({ reportsAgentStart: true });
+      manager.launchRetryReporter('no-such-session')('made');
+      const note = manager.launchRetryReporter('session-1');
+      shutdown.active = true;
+      note('made');
+      expect(await sent()).toHaveLength(0);
+    });
+
+    // DESKTOP-7D itself: the CLI ran and said why it ended, so no retry was ever weighed.
+    it('reads not_considered on a CLI that named its own failure', async () => {
+      seedSession({ reportsAgentStart: true, agentStartObservedAt: Date.now() });
+      manager.noteAgentExitedAtStart('session-1');
+      const calls = await sent();
+      expect(calls).toHaveLength(1);
+      expect(calls[0][1]).toMatchObject({ stage: 'agent_exited', retry: 'not_considered' });
     });
   });
 

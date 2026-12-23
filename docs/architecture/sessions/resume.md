@@ -400,6 +400,16 @@ session manager announces it (`'transcript-path'`) and `persistHookTranscriptPat
     not a pause or a park lands after: those decline when a person's start overtook them. The
     0.63.0 Ubuntu event fits that shape, a session that spawned and exited in one second with no
     output, then the resume. Its breadcrumbs do not say which record that resume retired.
+  - **At its end, once no transcript is on disk.** A launch whose typed line ran and whose agent
+    never showed used to leave no mark, so the next start ran `--resume` on an id no conversation was
+    written under (a lead from Sentry DESKTOP-7D, shown in a test and not in that event). A Claude
+    whose hooks were silent looks the same from here and holds a real conversation. So
+    `noteLaunchEnded` emits `'launch-ended-agent-unseen'` instead, and its listener marks the record
+    only when neither `locateSessionHistoryFile` nor `locateResumeHistoryFile` finds a transcript. An
+    error marks nothing. The event needs an adapter that reports its start, hooks that had a `node` to
+    run, no typing by a person, and an end inside the start bound
+    (`SessionManager.agentUnseenAfterLineRan`). A quit does not make this check, because it has no time
+    to read the disk.
   - **At a quit.** `markSessionsSuspended` marks a running record by the same test, since no exit
     listener runs during a quit.
   - **At its insert.** A spawn that queued, or whose terminal failed to start, is marked as it is
@@ -426,8 +436,9 @@ session manager announces it (`'transcript-path'`) and `persistHookTranscriptPat
   pause and changes no held-message commit.
 
   A row with no path and no mark proves nothing and still resumes, and the post-failure heal is its
-  only way out: a CLI that ran its typed line and died before its SessionStart hook, a hook payload
-  the event bridge cut short, or an agent whose adapter reports no hook path.
+  only way out: a CLI a quit stopped after its typed line ran and before its SessionStart hook, one a
+  person had typed into by then, a hook payload the event bridge cut short, or an agent whose adapter
+  reports no hook path.
 
   The last two cases end where `markResumeMiss` and its retry used to end, without the dead launch.
   The verdict carries `promptOwed`, and two starts read it. Both rest on the same rows-only turn

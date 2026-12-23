@@ -115,6 +115,7 @@ import {
   isIdentifiedFailureClass,
   isLaunchRetryPointless,
   launchNeverStarted,
+  launchRetryReporterOf,
   launchTagsOf,
   logLaunchStep,
   noteSessionIdCaptureWindowPassed,
@@ -129,6 +130,7 @@ import {
   type LaunchEndedBy,
   type LaunchOutputClass,
   type LaunchOutputReader,
+  type LaunchRetryOutcome,
   type LaunchStage,
   type LaunchTags,
   type SessionLaunchFailure,
@@ -2191,12 +2193,37 @@ export class SessionManager extends EventEmitter {
   }
 
   private agentNeverRanIn(session: ManagedSession): boolean {
-    if (session.mintedAgentSessionId !== true || !session.agentSessionId) return false;
-    if (session.transient || session.workflowId || this.isHiddenUntilAdopted(session.id)) return false;
-    if (isOnSshHost(session)) return false;
-    if (hasAgentRunEvidence(session)) return false;
+    if (!this.isMintedLaunchWithNoSign(session)) return false;
     if (typeof session.firstOutputAt !== 'number') return true;
     return session.reportsAgentStart === true && typeof session.agentOutputAt !== 'number';
+  }
+
+  /** A task's fresh launch on this computer that minted its agent session id and showed no sign its agent ran. */
+  private isMintedLaunchWithNoSign(session: ManagedSession): boolean {
+    if (session.mintedAgentSessionId !== true || !session.agentSessionId) return false;
+    if (session.transient || session.workflowId || this.isHiddenUntilAdopted(session.id)) return false;
+    return !isOnSshHost(session) && !hasAgentRunEvidence(session);
+  }
+
+  /**
+   * Whether a fresh launch ended with its typed line run and its agent never seen: a CLI stopped
+   * while it still booted (the unproven lead of Sentry DESKTOP-7D). Its record names an id no
+   * conversation may exist under.
+   *
+   * That is not proof, so `agentNeverRan` stays false and the listener looks for a transcript before
+   * it marks anything. A Claude whose hooks were silent looks the same from here and holds a real
+   * conversation, so this also asks for what makes that unlikely: an adapter that reports its start,
+   * hooks that had a `node` to run, no person at the keys, and an end inside the start bound, past
+   * which a launch still up is more likely a working agent than a slow one.
+   */
+  private agentUnseenAfterLineRan(session: ManagedSession): boolean {
+    if (!this.isMintedLaunchWithNoSign(session)) return false;
+    if (session.reportsAgentStart !== true || typeof session.agentOutputAt !== 'number') return false;
+    if (session.hasUserInput === true) return false;
+    const hooksCouldRun = session.hooksRunNode !== true
+      || session.nodeOnPathAtSpawn === 'yes' || session.nodeOnPathAtSpawn === 'login_shell';
+    const elapsedMs = launchElapsedMs(session);
+    return hooksCouldRun && elapsedMs !== null && elapsedMs <= launchStartBoundMs(session);
   }
 
   /** True for a task's session whose shell exited on its own before its typed line ran (`noteLaunchEnded`). */
@@ -2230,10 +2257,23 @@ export class SessionManager extends EventEmitter {
     return session !== undefined && launchNeverStarted(session);
   }
 
-  /** The CLI ran and named its own startup failure, which the user is shown. */
+  /**
+   * The CLI ran and named its own startup failure, which the user is shown. Only a launch with no
+   * sign its agent ran is weighed for a retry, so this one never was, and the report says so
+   * (Sentry DESKTOP-7D). A launch that was weighed already sent its report, which leaves this silent.
+   */
   noteAgentExitedAtStart(sessionId: string): void {
     const session = this.registry.get(sessionId);
-    if (session) this.reportLaunchOf(session, 'agent_exited');
+    if (session) this.reportLaunchOf(session, 'agent_exited', { extraTags: { retry: 'not_considered' } });
+  }
+
+  /**
+   * What the recovery of a failed launch calls with the word for its retry. Asked for before the
+   * pause: the row can be gone by the time the retry settles. Says nothing for an unknown id.
+   */
+  launchRetryReporter(sessionId: string): (outcome: LaunchRetryOutcome) => void {
+    const session = this.registry.get(sessionId);
+    return session ? launchRetryReporterOf(session) : () => undefined;
   }
 
   /**
@@ -2421,6 +2461,8 @@ export class SessionManager extends EventEmitter {
     // ids come off the session itself, since its row may already be gone.
     if (this.agentNeverRanIn(session)) {
       this.emit('launch-ended-before-agent-ran', session.id, session.projectId, session.taskId);
+    } else if (this.agentUnseenAfterLineRan(session)) {
+      this.emit('launch-ended-agent-unseen', session.id, session.projectId, session.taskId);
     }
     const typedLineNeverRan = typeof session.agentOutputAt !== 'number';
     // Only a task's session: a Command Terminal and a workflow agent are both
