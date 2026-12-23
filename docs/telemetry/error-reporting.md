@@ -2577,6 +2577,11 @@ in one Sentry org, one triage surface.
   and ran SessionStart and its status line within 2.1 s. A proxy cannot stand in for a system
   resolver that stalls inside getaddrinfo, or for a signed-in account's startup, so what held
   2E's launch is not yet known.
+  `never_started`, and the `recovered` report of its retry, carry `typed_line_s`, the time from the
+  spawn to the shell running the typed line (`agent_session_id` above has its buckets, `not_run` for
+  a line that never ran). It says whether a launch was judged at the ceiling or a minute after a late
+  line, and needed because DESKTOP-2E on 0.74.0 could only be read off its breadcrumbs. Its
+  `60-300` bucket does not tell a line that ran at 72 s from one at 100 s.
   `never_started` adds `judge` (`sweep`, `timer`, `prompt_back`, `id_ceiling`). `id_ceiling` is a launch the session-id report found still running at its ceiling with its typed line never run, which also carries that report's tags and `host_gap` (`agent_session_id` above, Sentry DESKTOP-36 on 0.69.0). A launch on an SSH host judged on its output sends `sweep` though no sweep ran, with no `agent_process` tag and a `typed_line_bytes` of 0. One judged because its output read `other` and the shell's prompt came back after the typed line (`other_from=agent_exited`, Sentry DESKTOP-2E) sends `prompt_back`. An `agent_exited` report with cause
   `no_conversation` carries this list, read when the report is made and before its output is read, with the `agent_session_id` report's
   tags over it, which win where both name a fact (`agent`, `agent_cli_version`, `start_path`,

@@ -31,7 +31,8 @@ export const AGENT_READY_CEILING_MS = 15_000;
  * whole at 23.4 s and 43.5 s. A launch judged at the 30 s grace was paused and
  * retried while its line was still waiting (Sentry DESKTOP-2E). Two minutes
  * leaves a profile that slow room, and a launch that really failed with no
- * words for it waits that long before its retry.
+ * words for it waits that long before its retry. A line the shell ran late in
+ * that time gets a grace of its own past it (`launchStartBoundMs`).
  *
  * Declared here because both processes read it: the session manager bounds
  * the sweep's wait with it, and the tracker its scan.

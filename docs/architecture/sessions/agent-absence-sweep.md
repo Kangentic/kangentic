@@ -112,6 +112,25 @@ The cost is an adapter that shows nothing (no hooks, no alt screen): its agent e
 first two minutes is counted until the ceiling, as a Command Terminal's always was. A launch that
 failed with no words the classifier knows waits the ceiling before its retry.
 
+**A line the shell ran late gets a grace of its own.** On 0.74.0 a Windows PowerShell under a CPU
+limit of 50 to 74% ran the typed line 100s after the spawn (Sentry DESKTOP-2E). The launch was
+judged at 124s with nothing shown yet, because the ceiling counted from the spawn alone, and was
+paused and started again. The retry's line ran at 72s and its agent showed 9s later. Whether the
+first launch's Claude was still starting is not known: PowerShell runs a `.ps1` shim in its own
+process, so the tree is empty until the shim starts something. So the bound is now the later of the
+ceiling and `LATE_LINE_START_GRACE_MS` (60s) after the shell ran the line (`agentOutputAt`).
+`launchStartBoundMs` in `session-manager.ts` is the one place that works it out. The candidate test,
+the output read, the look at the ceiling and the timer below all ask it. The bound can move after a
+timer was armed, so each timer asks again as it fires and waits out what is left.
+
+The grace is 60s and not the 30s spawn grace for two reasons. The launch above had already been
+silent for 24s, so 30s would have given it 6s more, where 60s is over 6 times what its retry took.
+And the wait between output reads reaches 45s by the ceiling, so a shorter grace could end before
+anything read what a late line printed. A line that ran in the first minute is judged at the ceiling
+as before, as is a line that never ran, and no launch waits past 3 minutes. The tracker stops
+looking for the line at the ceiling, so a line that runs later than that moves nothing. The cost is
+a late launch that failed in words nobody classified: its bare shell stays up to 60s longer.
+
 **Measured: the line is late, never lost.** `scripts/probe-powershell-slow-shell-typed-line.js`
 spawns `powershell.exe -NoLogo` through a real ConPTY with the app's console-list patch, types a
 line built by the app's own `buildTypedLaunch` (Clear-Host prelude, `& `, PowerShell quoting) at
@@ -155,7 +174,7 @@ Because a terminal is ended rather than kept, being judged too early costs it ev
 start bound above is what protects it: with no evidence its agent ran (its first SessionStart,
 `agentStartObservedAt`, sticky across `/clear`, or its first alt-screen entry, which no shell
 emits) and no cause named, the sweep judges a tree-judged terminal only once
-`AGENT_START_CEILING_MS` has passed. The first-output latch is not evidence, because a pwsh preamble trips it. The bound began as
+its start bound (`launchStartBoundMs`) has passed. The first-output latch is not evidence, because a pwsh preamble trips it. The bound began as
 the Command Terminal's alone and now covers every launch, a task's and a workflow's own agent
 included. A workflow agent's retirement keeps an exited row, which the Workflows pane reads to
 start it over.
@@ -563,8 +582,8 @@ in usage analytics ([Error reporting](../../telemetry/error-reporting.md)). A ta
 way still pauses, so it keeps its Resume for after the user signs in.
 
 **A shell the sweep cannot judge gets a timer.** Where `canTreeJudgeAgent` is false (a WSL shell, a
-session on an SSH host, or the watcher off), a one-shot timer at the start ceiling, 120 s, reports
-`never_started` with `judge: timer` for a launch with no evidence, from an adapter that reports its
+session on an SSH host, or the watcher off), a timer at the start ceiling, 120 s, or at the
+later bound of a line the shell ran late, reports `never_started` with `judge: timer` for a launch with no evidence, from an adapter that reports its
 start. It only reports. Nothing here saw
 the agent gone, so it pauses nothing. It reports nothing for a host session whose link is down.
 

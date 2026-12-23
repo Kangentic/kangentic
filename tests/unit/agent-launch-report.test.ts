@@ -2443,6 +2443,28 @@ describe('reportLaunchRecovered', () => {
     // The retry started the agent: the user saw a working start, so it sends as a warning.
     expect(reportHandledError.mock.calls[0][4]).toBe('warning');
   });
+
+  it('says when the shell ran the retry\'s own typed line', () => {
+    const startedAtMs = Date.now() - 90_000;
+    reportLaunchRecovered(session({ startPath: 'retry', startedAt: new Date(startedAtMs).toISOString(), agentOutputAt: startedAtMs + 72_000 }));
+
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ retry: 'recovered', typed_line_s: '60-300' });
+  });
+});
+
+describe('typed_line_s on a launch report (DESKTOP-2E on 0.74.0)', () => {
+  const startedAtMs = Date.now() - 200_000;
+  const startedAt = new Date(startedAtMs).toISOString();
+
+  it.each([
+    { label: 'ran late', agentOutputAt: startedAtMs + 100_000, expected: '60-300' },
+    { label: 'ran at once', agentOutputAt: startedAtMs + 3_000, expected: '1-5' },
+    { label: 'never ran', agentOutputAt: undefined, expected: 'not_run' },
+  ])('says a never_started launch whose line $label', ({ agentOutputAt, expected }) => {
+    reportSessionLaunchFailure({ session: session({ startedAt, agentOutputAt }), stage: 'never_started', readOutput: null });
+
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ stage: 'never_started', typed_line_s: expected });
+  });
 });
 
 describe('reportPtyPortFailure', () => {

@@ -1497,6 +1497,20 @@ describe('SessionManager agent-absence wiring', () => {
       expect(reportHandledError).toHaveBeenCalledTimes(1);
     });
 
+    // Red-green: report at the ceiling whatever `agentOutputAt` says and this fails.
+    it('waits out the grace of a line the shell ran late, then reports once', () => {
+      sweep.available = false;
+      const session = seedSession({ reportsAgentStart: true, startedAt: new Date().toISOString() });
+      armCheck();
+      vi.advanceTimersByTime(100_000);
+      session.agentOutputAt = Date.now();
+      vi.advanceTimersByTime(59_999);
+      expect(reportHandledError).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ stage: 'never_started', judge: 'timer' });
+    });
+
     it('reports a WSL shell, which the sweep never judges', () => {
       seedSession({ reportsAgentStart: true, shell: 'wsl -d Ubuntu' });
       armCheck();

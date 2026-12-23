@@ -325,7 +325,7 @@ export interface ManagedSession {
    * `SessionManager.checkPendingLaunchOutput`. On an SSH host it is also stamped
    * when an unclassified read shows the shell's prompt back after the typed line
    * (`isHostPromptBack`), the agent's exit at start. Until then, or until
-   * `AGENT_START_CEILING_MS`, the agent-absence sweep does not judge such a
+   * its start bound (`launchStartBoundMs`), the agent-absence sweep does not judge such a
    * launch: a shell still starting it looks the same as one whose agent left.
    */
   launchFailureIdentifiedAt?: number | null;
