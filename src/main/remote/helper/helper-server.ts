@@ -31,6 +31,7 @@ import { HookWatcher } from './hook-watcher';
 import { patchJsonFile, type JsonPatchRequest, type JsonPatchResult } from './json-patch';
 import { listInstalledVersions, pruneOldVersions } from './program-versions';
 import { PtyHostCore, type PtyHostCoreDeps } from '../../pty/host/pty-host-core';
+import { FISH_START_ARGS } from '../../pty/spawn/fish-start-args';
 import {
   toPtyHostError,
   type PtyHostCommand,
@@ -111,13 +112,16 @@ function hasEntry(target: string): boolean {
 }
 
 /**
- * How each shell is asked to be a login shell, as `resolveShellArgs` asks it on this computer:
- * bash and zsh take --login, fish and nushell take nothing (they read their startup files anyway),
- * and sh, dash and ksh take only -l (dash rejects --login outright).
+ * What each login shell is started with, as `resolveShellArgs` starts it on this computer:
+ * bash and zsh take --login, and sh, dash and ksh take only -l (dash rejects --login outright).
+ * fish and nushell take no login flag, since they read their startup files anyway. fish is started
+ * with its terminal query off, or it runs nothing for 10 s when no terminal on screen answers
+ * (`FISH_START_ARGS`).
  */
 function loginFlagsFor(shellPath: string): string[] {
   const name = path.basename(shellPath).toLowerCase();
-  if (isFishShell(name) || isNushellShell(name)) return [];
+  if (isFishShell(name)) return [...FISH_START_ARGS];
+  if (isNushellShell(name)) return [];
   if (name === 'bash' || name === 'zsh') return ['--login'];
   return ['-l'];
 }

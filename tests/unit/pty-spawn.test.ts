@@ -111,11 +111,16 @@ describe('resolveShellArgs', () => {
     expect(resolveShellArgs('pwsh')).toEqual({ exe: 'pwsh', args: ['-NoLogo'] });
   });
 
-  it('passes nothing to fish and nushell', () => {
-    expect(resolveShellArgs('/usr/bin/fish')).toEqual({ exe: '/usr/bin/fish', args: [] });
-    expect(resolveShellArgs('/usr/bin/nu')).toEqual({ exe: '/usr/bin/nu', args: [] });
+  // fish 4.1+ runs nothing for 10 s when its startup query gets no answer, and a
+  // session whose terminal is not on screen has nobody to answer (Sentry DESKTOP-2J).
+  it('starts fish with its terminal query off', () => {
+    expect(resolveShellArgs('/usr/bin/fish')).toEqual({ exe: '/usr/bin/fish', args: ['--features=no-query-term'] });
     // By program name, ahead of the cmd and PowerShell substring gates.
-    expect(resolveShellArgs('/opt/cmd/bin/fish')).toEqual({ exe: '/opt/cmd/bin/fish', args: [] });
+    expect(resolveShellArgs('/opt/cmd/bin/fish')).toEqual({ exe: '/opt/cmd/bin/fish', args: ['--features=no-query-term'] });
+  });
+
+  it('passes nothing to nushell', () => {
+    expect(resolveShellArgs('/usr/bin/nu')).toEqual({ exe: '/usr/bin/nu', args: [] });
     expect(resolveShellArgs('/home/dev/pwsh-tools/bin/nu')).toEqual({ exe: '/home/dev/pwsh-tools/bin/nu', args: [] });
   });
 

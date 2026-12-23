@@ -1443,10 +1443,10 @@ describe('Shell arguments', () => {
     expect(call[1]).toEqual(['-NoLogo']);
   });
 
-  it('fish → args=[]', async () => {
+  it('fish → args=["--features=no-query-term"]', async () => {
     const call = await spawnWithShell('fish');
     expect(call[0]).toBe('fish');
-    expect(call[1]).toEqual([]);
+    expect(call[1]).toEqual(['--features=no-query-term']);
   });
 
   it('nushell (nu) → args=[]', async () => {
