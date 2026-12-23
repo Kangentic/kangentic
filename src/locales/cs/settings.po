@@ -4487,6 +4487,11 @@ msgstr "Při přesunu do Hotovo"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When no agent account could run a start, how many accounts had each sign-in status (never which accounts)"
+msgstr "Když spuštění nemohl provést žádný účet agenta, kolik účtů mělo jednotlivé stavy přihlášení (nikdy které účty)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "Když aplikace drží mnoho popisovačů souborů, rozsahy toho, kolik jich držela, jakých druhů a jak dlouho běžela"
 

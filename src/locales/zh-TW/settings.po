@@ -3906,6 +3906,11 @@ msgstr "移至「完成」時"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When no agent account could run a start, how many accounts had each sign-in status (never which accounts)"
+msgstr "沒有任何代理帳戶能執行啟動時，處於各登入狀態的帳戶數量（絕不包含是哪些帳戶）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "應用程式持有大量檔案控制代碼時，其持有數量與種類的範圍及已執行時間"
 

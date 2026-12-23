@@ -35,6 +35,7 @@ import { computeAutoBranchName, slugify } from '../../shared/utils/slugify';
 import { storedWorktreeChoice, taskUsesWorktree } from '../../shared/git/worktree-choice';
 import { isSafeBranchName } from '../git/push-command';
 import { numberTakenFolderFor, taskWorktreeFolderFor, taskWorktreePathFor, worktreesRootFor } from '../git/task-worktree-folder';
+import { HOOK_OUTPUT_LOG_CHARS } from '../git/worktree-add';
 import { TASK_MARK_FILE } from '../git/worktree-task-mark';
 import { WorktreeNotOursError } from '../git/remote-worktree';
 import type { RemoteWorktreeBackend, RemoteWorktreeOwnership, RemoteWorktreeRemoval, RemoteWorktreeResolver, RemoteWorktreeTask, WorktreeOwner } from '../git/remote-worktree';
@@ -205,7 +206,7 @@ add_and_mark() {
   add_exit=$?
   if [ "$add_exit" != 0 ]; then finished || { printf '%s\\n' "$added"; return 1; }; fi
   if mark_worktree "$worktree" "$id"; then
-    [ "$add_exit" = 0 ] || printf 'KG:add-exit:%s\\nKG:add-said:%s\\n' "$add_exit" "$(printf '%s' "$added" | tail -c 2000 | tr '\\n\\r' '  ')"
+    [ "$add_exit" = 0 ] || printf 'KG:add-exit:%s\\nKG:add-said:%s\\n' "$add_exit" "$(printf '%s' "$added" | tail -c ${HOOK_OUTPUT_LOG_CHARS} | tr '\\n\\r' '  ')"
     return 0
   fi
   clear_worktree "$worktree"

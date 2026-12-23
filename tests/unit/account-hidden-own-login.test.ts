@@ -304,6 +304,22 @@ describe('a hidden own login whose home reads another login', () => {
   });
 });
 
+describe('the first read of a hidden own login never read before', () => {
+  // The row names no email and is `ok`, so the login found may be the very one the user removed.
+  it('stores the login and keeps the row off the list', async () => {
+    const own = ownRow(null);
+    folderRow('b@example.com');
+    const accountService = service();
+    expect(accountService.remove(own.id)).toBe(true);
+    homes.set('own', loginOf('l@example.com'));
+
+    await accountService.refreshIdentity(own.id);
+
+    expect(repository.getById(own.id)?.email).toBe('l@example.com');
+    expect(repository.getById(own.id)?.hiddenAt).toEqual(expect.any(String));
+  });
+});
+
 describe('Add account with the own login hidden and no email on its row', () => {
   it('deletes the new row, names the own row as the duplicate and lists it again when the home holds the login signed in', async () => {
     const own = ownRow(null);

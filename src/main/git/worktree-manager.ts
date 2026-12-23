@@ -26,7 +26,8 @@ import {
 } from './rm-with-retry';
 import { runGitWithTimeout as runGitWithTimeoutShared } from './git-spawn';
 import { gitAt, type GitClient } from './git-client';
-import { addWorktree, checkOutRef, longPathsCommandConfig, switchToNewBranch } from './worktree-add';
+import { addWorktree, checkOutRef, longPathsCommandConfig, startCommitOf, switchToNewBranch } from './worktree-add';
+import { parseWorktreePorcelain } from './worktree-porcelain';
 import { remoteWorktreeBackendFor, WorktreeNotOursError, type RemoteWorktreeBackend, type WorktreeOwner } from './remote-worktree';
 import { isMarkedForAnotherTask } from './worktree-task-mark';
 import { runInitScript, INIT_SCRIPT_TIMEOUT_MS } from './run-init-script';
@@ -1560,13 +1561,14 @@ export class WorktreeManager {
     await fs.promises.mkdir(worktreesDir, { recursive: true });
     const checkoutWorkersConfigPromise = parallelCheckoutConfig(this.git);
     const startPoint = await this.resolveCreationStartPoint(baseBranch, options);
-    const commandConfig = [...longPathsCommandConfig(), ...await checkoutWorkersConfigPromise];
+    const [checkoutWorkersConfig, startCommit] = await Promise.all([checkoutWorkersConfigPromise, startCommitOf(this.git, startPoint)]);
+    const commandConfig = [...longPathsCommandConfig(), ...checkoutWorkersConfig];
     const addStartedAt = Date.now();
     try {
       await addWorktree(this.git, {
         worktreePath,
         args: [...commandConfig, 'worktree', 'add', '--detach', worktreePath, startPoint],
-        expected: { detachedAt: startPoint },
+        expected: { detachedAt: startCommit },
         reusesEmptyFolder: false,
         signal: options?.signal,
       });
@@ -1614,10 +1616,11 @@ export class WorktreeManager {
     baseBranch: string,
   ): Promise<string | null> {
     const spareGit = gitAt(sparePath);
-    const commandConfig = [...longPathsCommandConfig(), ...await parallelCheckoutConfig(spareGit)];
+    const [checkoutWorkersConfig, startCommit] = await Promise.all([parallelCheckoutConfig(spareGit), startCommitOf(spareGit, startPoint)]);
+    const commandConfig = [...longPathsCommandConfig(), ...checkoutWorkersConfig];
     const switchStartedAt = Date.now();
     await switchToNewBranch(spareGit, {
-      worktreePath: sparePath, args: [...commandConfig, 'switch', '-c', branchName, startPoint], branchName, startPoint,
+      worktreePath: sparePath, args: [...commandConfig, 'switch', '-c', branchName, startPoint], branchName, startCommit,
     });
     logCreateStep('switch', switchStartedAt, ` (spare, ${branchName} at ${startPoint})`);
     try {
@@ -2365,14 +2368,7 @@ export class WorktreeManager {
   }
 
   async listWorktrees(): Promise<string[]> {
-    const result = await this.git.raw(['worktree', 'list', '--porcelain']);
-    const worktrees: string[] = [];
-    for (const line of result.split('\n')) {
-      if (line.startsWith('worktree ')) {
-        worktrees.push(line.replace('worktree ', ''));
-      }
-    }
-    return worktrees;
+    return parseWorktreePorcelain(await this.git.raw(['worktree', 'list', '--porcelain'])).map((worktree) => worktree.path);
   }
 
   /**
@@ -2397,48 +2393,15 @@ export class WorktreeManager {
 
 /**
  * Map each branch checked out in one of this repository's worktrees to the path
- * holding it, from `git worktree list --porcelain` output.
- *
- * Parsed as RECORDS, not lines, because three things bite a line-wise parse:
- *
- * 1. A record is `worktree <path>`, then optionally `HEAD <sha>`, then exactly
- *    ONE of `branch refs/heads/<name>` / `detached` / `bare`. Not every record
- *    names a branch, so a branch line must be paired with the path from its own
- *    record (records are separated by a blank line).
- * 2. The ref is stripped by PREFIX. Splitting on '/' would mangle a branch name
- *    that legitimately contains slashes, e.g. `feature/login`.
- * 3. `listWorktrees` above cannot be reused: it keeps only the `worktree` paths
- *    and drops the `branch` lines, which are exactly what this needs.
- *
- * The trailing-`\r` strip below is defensive only. git writes porcelain output
- * LF-terminated on every platform, Windows included, so it is belt-and-braces
- * against a future caller piping this through something that does not - the
- * same reason every other git-output parser in this file calls `.trim()`.
- *
- * Exported for direct unit testing; the three cases above are silent when wrong.
+ * holding it, from `git worktree list --porcelain` output. A detached or bare
+ * worktree has no entry. Exported for direct unit testing, since a branch paired
+ * with another record's path is silent when wrong.
  */
 export function parseWorktreeBranches(porcelain: string): Map<string, string> {
-  const REF_PREFIX = 'refs/heads/';
   const branchToWorktreePath = new Map<string, string>();
-  let currentWorktreePath: string | null = null;
-
-  for (const rawLine of porcelain.split('\n')) {
-    const line = rawLine.replace(/\r$/, '');
-    if (line === '') {
-      currentWorktreePath = null;
-      continue;
-    }
-    if (line.startsWith('worktree ')) {
-      currentWorktreePath = line.slice('worktree '.length);
-      continue;
-    }
-    if (line.startsWith('branch ') && currentWorktreePath) {
-      const ref = line.slice('branch '.length);
-      const branchName = ref.startsWith(REF_PREFIX) ? ref.slice(REF_PREFIX.length) : ref;
-      if (branchName) branchToWorktreePath.set(branchName, currentWorktreePath);
-    }
+  for (const worktree of parseWorktreePorcelain(porcelain)) {
+    if (worktree.branch) branchToWorktreePath.set(worktree.branch, worktree.path);
   }
-
   return branchToWorktreePath;
 }
 

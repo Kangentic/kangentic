@@ -4487,6 +4487,11 @@ msgstr "Lors du passage à Done"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When no agent account could run a start, how many accounts had each sign-in status (never which accounts)"
+msgstr "Lorsqu'aucun compte d'agent n'a pu exécuter un démarrage, le nombre de comptes dans chaque état de connexion (jamais lesquels)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "Lorsque l'application détient de nombreux descripteurs de fichiers, des plages indiquant combien elle en détenait, de quels types, et depuis combien de temps elle tournait"
 

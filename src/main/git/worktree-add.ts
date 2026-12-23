@@ -27,8 +27,11 @@ export function longPathsCommandConfig(): string[] {
   return process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
 }
 
-/** Where the new worktree's HEAD has to be. */
-export type ExpectedHead = { branch: string } | { detachedAt: string };
+/**
+ * Where the new worktree's HEAD has to be. `detachedAt` is the commit `startCommitOf` read before
+ * the add, or null when there was none to read, which leaves a failed add a failure.
+ */
+export type ExpectedHead = { branch: string } | { detachedAt: string | null };
 
 export interface WorktreeAdd {
   worktreePath: string;
@@ -43,8 +46,22 @@ export interface WorktreeAdd {
 /** What a failed add left, or `finished` when the worktree is whole and only the exit code was not. */
 type AfterFailedAdd = WorktreeLeft | 'finished';
 
-/** The last of a hook's output a log line keeps. */
-const HOOK_OUTPUT_LOG_CHARS = 2_000;
+/** The last of a hook's output a log line keeps. A host's script cuts its copy to the same length. */
+export const HOOK_OUTPUT_LOG_CHARS = 2_000;
+
+/**
+ * The commit `startPoint` names now, or null when git cannot say. Read before the checkout runs: a
+ * start point is often `origin/<base>`, and a fetch that lands during the checkout moves it, so
+ * reading it after a failed one would compare the new HEAD with a commit git was never asked for.
+ */
+export async function startCommitOf(git: GitClient, startPoint: string): Promise<string | null> {
+  try {
+    return (await commitOf(git, startPoint)) || null;
+  } catch {
+    // report-ok: the checkout that follows names the same start point, and its error is thrown.
+    return null;
+  }
+}
 
 /**
  * Run a `worktree add`. Resolves when git made the worktree, a non-zero exit after it
@@ -70,23 +87,24 @@ export async function addWorktree(git: GitClient, add: WorktreeAdd): Promise<voi
 /**
  * Run a spare worktree's `switch -c <branchName> <startPoint>`, the claim's one mutation.
  * Only HEAD is read after a failure: git moves it once the files are written, and the
- * spare's setup script may have changed files long before the claim.
+ * spare's setup script may have changed files long before the claim. `startCommit` is what
+ * `startCommitOf` read before the claim.
  */
 export async function switchToNewBranch(
   worktreeGit: GitClient,
-  claim: { worktreePath: string; args: string[]; branchName: string; startPoint: string },
+  claim: { worktreePath: string; args: string[]; branchName: string; startCommit: string | null },
 ): Promise<void> {
   try {
     await worktreeGit.raw(claim.args);
   } catch (error) {
-    if (!(error instanceof GitCommandError) || !await isOnNewBranch(worktreeGit, claim.branchName, claim.startPoint)) throw error;
+    if (!(error instanceof GitCommandError) || !await isOnNewBranch(worktreeGit, claim.branchName, claim.startCommit)) throw error;
     logFinishedAnyway('switch', claim.worktreePath, error);
   }
 }
 
 /**
  * Run `git checkout <ref>` in a folder that is checked out already. A failed one counts when HEAD
- * is where the ref asked for: git moves it last, after the files, and a checkout it refuses leaves
+ * is where the ref asked for. Git moves it last, after the files, and a checkout it refuses leaves
  * it alone. `mustBeClean` also asks for no changed tracked file, for a caller that promises it.
  */
 export async function checkOutRef(git: GitClient, checkout: { directory: string; ref: string; mustBeClean?: boolean }): Promise<void> {
@@ -120,12 +138,12 @@ async function isLocalBranch(git: GitClient, name: string): Promise<boolean> {
   return (await git.raw(['for-each-ref', '--format=%(refname)', `refs/heads/${name}`])).split('\n').includes(`refs/heads/${name}`);
 }
 
-async function isOnNewBranch(worktreeGit: GitClient, branchName: string, startPoint: string): Promise<boolean> {
+async function isOnNewBranch(worktreeGit: GitClient, branchName: string, startCommit: string | null): Promise<boolean> {
+  if (startCommit === null) return false;
   try {
     const head = (await worktreeGit.raw(['symbolic-ref', '-q', 'HEAD'])).trim();
     if (head !== `refs/heads/${branchName}`) return false;
-    const headCommit = await commitOf(worktreeGit, 'HEAD');
-    return headCommit !== '' && headCommit === await commitOf(worktreeGit, startPoint);
+    return await commitOf(worktreeGit, 'HEAD') === startCommit;
   } catch {
     // report-ok: an unreadable HEAD leaves the switch a failure, and its own error is thrown.
     return false;
@@ -139,7 +157,7 @@ async function stateAfterFailedAdd(git: GitClient, add: WorktreeAdd): Promise<Af
     if (!listed || listed.locked) return 'partial';
     const onExpectedHead = 'branch' in add.expected
       ? listed.branch === add.expected.branch
-      : listed.branch === null && listed.head === await commitOf(git, add.expected.detachedAt);
+      : listed.branch === null && listed.head !== null && listed.head === add.expected.detachedAt;
     if (!onExpectedHead) return 'modified';
     // The add's own long path option again: the worktree's config gets it only later, and git
     // without it reads every file past 260 characters as deleted.

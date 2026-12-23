@@ -18,7 +18,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/mock', isPackaged: false } 
 import { WorktreeManager } from '../../src/main/git/worktree-manager';
 import { addWorktree, checkOutRef } from '../../src/main/git/worktree-add';
 import { GitCommandError } from '../../src/main/git/git-command-error';
-import { gitAt } from '../../src/main/git/git-client';
+import { gitAt, type GitClient } from '../../src/main/git/git-client';
 import { clearFetchCache } from '../../src/main/git/fetch-throttle';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -158,6 +158,62 @@ describe('a post-checkout hook that exits non-zero', () => {
     expect(fs.existsSync(path.join(created.worktreePath, deepFile))).toBe(true);
   });
 
+  /** An `origin` holding main, and a commit of main's own tree for a hook to move `origin/main` to. */
+  function withOrigin(): { start: string; other: string } {
+    const remotePath = path.join(workspace, 'origin.git');
+    run(workspace, ['clone', '-q', '--bare', projectPath, remotePath]);
+    run(projectPath, ['remote', 'add', 'origin', remotePath]);
+    run(projectPath, ['fetch', '-q', 'origin']);
+    const start = run(projectPath, ['rev-parse', 'origin/main']);
+    const other = run(projectPath, ['commit-tree', run(projectPath, ['rev-parse', 'main^{tree}']), '-p', 'main', '-m', 'other']);
+    return { start, other };
+  }
+
+  it('builds a spare at the commit origin had before git ran, when the hook moves origin', async () => {
+    const { start, other } = withOrigin();
+    installHook(`git update-ref refs/remotes/origin/main ${other}\nexit 1\n`);
+    const manager = new WorktreeManager(projectPath);
+
+    const sparePath = await manager.withLock(() => manager.createSpareCheckout('spare-0d0d0d0d', 'main'));
+
+    expect(run(projectPath, ['rev-parse', 'origin/main'])).toBe(other);
+    expect(run(sparePath, ['rev-parse', 'HEAD'])).toBe(start);
+  });
+
+  it('claims a spare at the commit origin had before git ran, when the hook moves origin', async () => {
+    const { start, other } = withOrigin();
+    const manager = new WorktreeManager(projectPath);
+    const sparePath = await manager.withLock(() => manager.createSpareCheckout('spare-0e0e0e0e', 'main'));
+    installHook(`git update-ref refs/remotes/origin/main ${other}\nexit 1\n`);
+
+    const tip = await manager.withLock(() => manager.switchSpareToNewBranch(sparePath, 'claimed-branch', 'origin/main', 'main'));
+
+    expect(run(projectPath, ['rev-parse', 'origin/main'])).toBe(other);
+    expect(tip).toBe(start);
+    expect(run(sparePath, ['symbolic-ref', '--short', 'HEAD'])).toBe('claimed-branch');
+  });
+
+  /** An empty folder at the task's path that the manager cannot delete, so it adds into it. */
+  function managerReusingAnEmptyFolder(displayId: number): WorktreeManager {
+    fs.mkdirSync(worktreeAt(String(displayId)), { recursive: true });
+    const manager = new WorktreeManager(projectPath);
+    vi.spyOn(
+      manager as unknown as { removeWorktreeInternal: () => Promise<{ removed: boolean; timedOut: boolean; holders: never[] }> },
+      'removeWorktreeInternal',
+    ).mockResolvedValue({ removed: false, timedOut: false, holders: [] });
+    return manager;
+  }
+
+  it('keeps a start that added into an empty folder it could not delete', async () => {
+    installHook(FAILING_HOOK);
+    const manager = managerReusingAnEmptyFolder(14);
+
+    const created = await manager.withLock(() => manager.createWorktree(taskNumbered(14), 'main'));
+
+    expect(created.worktreePath).toBe(worktreeAt('14'));
+    expect(run(created.worktreePath, ['symbolic-ref', '--short', 'HEAD'])).toBe(created.branchName);
+  });
+
   it('takes an empty folder the caller chose to reuse', async () => {
     installHook(FAILING_HOOK);
     fs.mkdirSync(worktreeAt('8'), { recursive: true });
@@ -223,6 +279,25 @@ describe('a checkout in the project folder under a post-checkout hook that exits
     await rejectionOf(checkOutHere('own-work'));
   });
 
+  it('still fails a refused tag checkout when HEAD is on a branch at the tag\'s commit', async () => {
+    run(projectPath, ['tag', 'v1']);
+    fs.writeFileSync(path.join(projectPath, '.git', 'index.lock'), '');
+
+    await rejectionOf(checkOutHere('v1'));
+    expect(run(projectPath, ['symbolic-ref', '--short', 'HEAD'])).toBe('main');
+  });
+
+  it('still fails a refused tag checkout when HEAD is detached at another commit', async () => {
+    run(projectPath, ['tag', 'v1']);
+    fs.writeFileSync(path.join(projectPath, 'later.txt'), 'later\n');
+    run(projectPath, ['add', '-A']);
+    run(projectPath, ['commit', '-q', '-m', 'later']);
+    run(projectPath, ['checkout', '-q', '--detach']);
+    fs.writeFileSync(path.join(projectPath, '.git', 'index.lock'), '');
+
+    await rejectionOf(checkOutHere('v1'));
+  });
+
   it('still fails a task\'s checkout when the hook left a tracked file changed', async () => {
     run(projectPath, ['branch', 'own-work']);
     installHook('echo changed > README.md\nexit 1\n');
@@ -245,6 +320,46 @@ describe('a failed add whose worktree is in doubt still fails', () => {
 
     expect(error.exitCode).toBe(1);
     expect(error.worktreeLeft).toBe('modified');
+  });
+
+  it('when the hook locked the worktree', async () => {
+    installHook('git worktree lock .\nexit 1\n');
+    const manager = new WorktreeManager(projectPath);
+
+    const error = await rejectionOf(manager.withLock(() => manager.createWorktree(taskNumbered(15), 'main')));
+
+    expect(run(projectPath, ['worktree', 'list', '--porcelain'])).toContain('\nlocked');
+    expect(error.worktreeLeft).toBe('partial');
+  });
+
+  it('when the start was called off during an add that the hook then failed', async () => {
+    installHook(FAILING_HOOK);
+    const manager = new WorktreeManager(projectPath);
+    const controller = new AbortController();
+    const { git } = manager as unknown as { git: GitClient };
+    const runGit = git.raw.bind(git);
+    vi.spyOn(git, 'raw').mockImplementation(async (args) => {
+      try {
+        return await runGit(args);
+      } catch (error) {
+        if (args.includes('add')) controller.abort();
+        throw error;
+      }
+    });
+
+    await rejectionOf(manager.withLock(() => manager.createWorktree(taskNumbered(16), 'main', null, { signal: controller.signal })));
+    expect(controller.signal.aborted).toBe(true);
+  });
+
+  it('when a claimed spare is on the new branch but not at the start point', async () => {
+    const manager = new WorktreeManager(projectPath);
+    const sparePath = await manager.withLock(() => manager.createSpareCheckout('spare-0f0f0f0f', 'main'));
+    installHook('git commit -q --allow-empty -m moved\nexit 1\n');
+
+    await rejectionOf(manager.withLock(() => manager.switchSpareToNewBranch(sparePath, 'claimed-branch', 'main', 'main')));
+
+    expect(run(sparePath, ['symbolic-ref', '--short', 'HEAD'])).toBe('claimed-branch');
+    expect(run(sparePath, ['rev-parse', 'HEAD'])).not.toBe(run(projectPath, ['rev-parse', 'main']));
   });
 
   it('when the hook deleted the worktree\'s own git file, whose folder git can no longer read', async () => {

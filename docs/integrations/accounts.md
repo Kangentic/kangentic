@@ -409,11 +409,11 @@ trust entries from the home (`tests/unit/account-spawn-order.test.ts`).
 
 Each candidate account is tried once, in order. One whose folder cannot be prepared is passed
 over, and a refresh that throws does not stop the rest. When an agent has accounts and none can be
-prepared, the spawn runs on the agent's own login and `spawn-account-unresolved` is reported. Before
-that, when the agent's own row is `replaced`, its home is checked once (`checkHomeIdentity`) and the
-list ranked again, because the first spawn after a launch can come before the first sign-in read. The
+prepared, the spawn runs on the agent's own login and `spawn-account-unresolved` is reported. The
 same holds for an account a continuation or a Switch to named: it is taken only while its status
-is `ok`. Switch to refuses an account that is not, and one at its usage limit (task #1247), since
+is `ok`. Before that fallback, when the agent's own row is `replaced`, its home is checked once
+(`recoverOwnRow`) and the list ranked again, because the first spawn after a launch can come before
+the first sign-in read. Switch to refuses an account that is not, and one at its usage limit (task #1247), since
 each moved session's next turn would hit the limit and move away again. `kangentic_switch_account`
 refuses a full account the same way.
 
@@ -956,7 +956,11 @@ watches each home's login file (`account-login-watch.ts`, debounced two seconds,
 after registration by the usage refresher, since registration reads no database), and checks a
 session's home at each turn end and when the session ends. Every scheduled pass checks every `ok`
 row the same way. A check runs `claude auth status` only when the state file names another login
-than the row. Startup and the tab opening read every row through the CLI, as before. The state file
+than the row. A `replaced` row whose home names a login listed on a row that cannot run is asked at
+most once a minute while the answer leaves it set aside (`checkSetAsideRow`), and spawns that
+overlap share the run. A new login in the home or a new status on the listed row asks at once.
+Signing in again to the same login inside that minute is noticed at the next check after it.
+Startup and the tab opening read every row through the CLI, as before. The state file
 is parsed again only when its size or time changed. A CLI in a WSL distro keeps its login in the
 distro, so its homes get no cheap check and its own home no Sign in from this side.
 
@@ -1344,7 +1348,7 @@ exception is `spawn-account-unresolved`, whose `all-signed-out` reason has its o
 |---|---|
 | `folder-link-failed`, `folder-entry-user-owned`, `folder-entries-kept-aside` | An account folder's link or copy could not be made, an entry there was not Kangentic's to replace, or what the folder held was the account's own and was kept aside (a clashing entry, a `CLAUDE.md` a person wrote). With the entry's name, `blocksAccount` and `default_home`. A `folder-entry-user-owned` also carries `shape` (`link-elsewhere`, `file`, `link` or `not-a-file`, sent as its `reason` too) and, for a link, `link_target`: where the link points by the path it names, as `builtin-home`, `kangentic-account`, `recorded-home` or `other`. |
 | `folder-change-replaced` | A setting, server or approval changed from a session on an account was replaced by the home's at that account's next spawn. For `settings.json`, only a part the home changed too. With the entry's name (`settings.json`, `keybindings.json`, `.claude.json`), never what changed. |
-| `spawn-account-unresolved` | An agent had accounts and none could be prepared, so the spawn ran on the agent's own login. With `accounts` (the listed ones), `named`, and how many of the agent's rows read each status (`status_ok`, `status_signed_out`, `status_no_subscription`, `status_not_found`, `status_link_failed`, `status_replaced`). When every row is signed out or has no plan, its reason is `all-signed-out` and it is a `warning` in an issue of its own: the agent starts and asks for its sign-in, and nothing of ours failed. Any other mix is an `error`. A report for an account that threw carries `threw` in place of the counts. |
+| `spawn-account-unresolved` | An agent had accounts and none could be prepared, so the spawn ran on the agent's own login. With `accounts` (the listed ones), `named`, and how many of the agent's rows read each status (`status_ok`, `status_signed_out`, `status_no_subscription`, `status_not_found`, `status_link_failed`, `status_replaced`). When every row is signed out or has no plan, its reason is `all-signed-out` and it is a `warning` in an issue of its own: the agent starts and says so itself, and nothing of ours failed. Any other mix is an `error`. A report for a step that threw carries `threw` in place of the counts, and a `reason` of its own (`folder-refresh-threw`, `own-home-check-threw`, `resolve-threw`), so it never uses up the report with the counts. |
 | `sign-in-not-recognized` | A sign-in's terminal ended by itself and no login read back. Unproven agents only. |
 | `session-not-signed-in` | A session on an account read as signed in started signed out. Unproven agents only. |
 | `turn-failed-after-move` | A turn failed within ten minutes of its session being moved to another account. |
