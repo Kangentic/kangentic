@@ -131,6 +131,7 @@ import {
   type LaunchOutputClass,
   type LaunchOutputReader,
   type LaunchRetryOutcome,
+  type LaunchRetryTag,
   type LaunchStage,
   type LaunchTags,
   type SessionLaunchFailure,
@@ -2264,7 +2265,7 @@ export class SessionManager extends EventEmitter {
    */
   noteAgentExitedAtStart(sessionId: string): void {
     const session = this.registry.get(sessionId);
-    if (session) this.reportLaunchOf(session, 'agent_exited', { extraTags: { retry: 'not_considered' } });
+    if (session) this.reportLaunchOf(session, 'agent_exited', { extraTags: { retry: 'not_considered' satisfies LaunchRetryTag } });
   }
 
   /**

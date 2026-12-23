@@ -1,8 +1,9 @@
 /**
  * What the Antigravity adapter can tell a session-id report (Sentry DESKTOP-56: every fact it was
  * asked for read `unknown`): whether agy's store holds a conversation for the session, whether the
- * CLI is signed in, and which startup screen was up. The screens and the login answers are agy
- * 1.6.3's own, recorded on 2026-12-23. No test runs an agy or reads the real `~/.gemini`.
+ * CLI is signed in, and which startup screen was up. The login answers and every screen but the
+ * Application Default Credentials one are agy 1.6.3's own, recorded on 2026-12-23. No test runs an
+ * agy or reads the real `~/.gemini`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
@@ -52,6 +53,8 @@ describe('Antigravity id store evidence', () => {
   const store = () => path.join(sandbox.home, '.gemini', 'antigravity-cli');
   const workspace = () => path.join(sandbox.home, 'project');
   const longAgo = () => new Date(Date.now() - 60_000);
+
+  afterEach(() => vi.restoreAllMocks());
 
   function addConversation(id: string): string {
     const file = path.join(store(), 'conversations', `${id}.db`);
@@ -115,6 +118,69 @@ describe('Antigravity id store evidence', () => {
     fs.writeFileSync(path.join(store(), 'conversations'), 'a file where the folder should be');
     await expect(evidence()).resolves.toBe('unknown');
   });
+
+  /** Makes the stat of one conversation fail with `code`, and leaves every other stat real. */
+  function failStatOf(file: string, code: string): void {
+    const realStat = fs.promises.stat.bind(fs.promises) as (...args: unknown[]) => Promise<unknown>;
+    vi.spyOn(fs.promises, 'stat').mockImplementation((async (...args: unknown[]) => {
+      if (String(args[0]) === file) throw Object.assign(new Error(`${code}: stubbed by the test`), { code });
+      return realStat(...args);
+    }) as unknown as typeof fs.promises.stat);
+  }
+
+  it('leaves out a conversation deleted while it looked, and still finds this session\'s', async () => {
+    const deleted = addConversation(FIRST);
+    addConversation(SECOND);
+    mapFolders({ [workspace()]: SECOND });
+    failStatOf(deleted, 'ENOENT');
+    await expect(evidence()).resolves.toBe('present');
+  });
+
+  it('reads unknown when a conversation cannot be read for another reason', async () => {
+    const locked = addConversation(FIRST);
+    // Mapped elsewhere: skipped, it would read absent.
+    mapFolders({ [path.join(sandbox.home, 'elsewhere')]: FIRST });
+    failStatOf(locked, 'EACCES');
+    await expect(evidence()).resolves.toBe('unknown');
+  });
+
+  it('allows a WSL distro\'s clock to trail by more than this computer\'s may', async () => {
+    addConversation(FIRST);
+    const cwd = 'C:\\Users\\dev\\project';
+    // Made about 10 s before the spawn, as the two clocks read it.
+    const spawnedAt = new Date(Date.now() + 10_000);
+    const cliTarget = { kind: 'wsl' as const, distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: sandbox.home, uncRoot: sandbox.home };
+    mapFolders({ '/mnt/c/Users/dev/project': FIRST });
+    await expect(evidence({ cwd, spawnedAt, cliTarget })).resolves.toBe('present');
+
+    mapFolders({ [workspace()]: FIRST });
+    await expect(evidence({ spawnedAt })).resolves.toBe('absent');
+  });
+
+  it('ties a conversation agy filed under the real path to a session in a linked folder', async () => {
+    const target = path.join(sandbox.home, 'real-project');
+    const link = path.join(sandbox.home, 'linked-project');
+    fs.mkdirSync(target);
+    // 'junction' needs no privilege on Windows and is ignored on POSIX.
+    fs.symlinkSync(target, link, 'junction');
+    addConversation(FIRST);
+    mapFolders({ [await fs.promises.realpath(target)]: FIRST });
+    await expect(evidence({ cwd: link })).resolves.toBe('present');
+  });
+
+  it('compares a folder that cannot be resolved as it was given', async () => {
+    expect(fs.existsSync(workspace())).toBe(false);
+    addConversation(FIRST);
+    mapFolders({ [workspace()]: FIRST });
+    await expect(evidence()).resolves.toBe('present');
+  });
+
+  it('reads unknown while any new conversation has no folder, though another is filed elsewhere', async () => {
+    addConversation(FIRST);
+    addConversation(SECOND);
+    mapFolders({ [path.join(sandbox.home, 'elsewhere')]: FIRST });
+    await expect(evidence()).resolves.toBe('unknown');
+  });
 });
 
 describe('Antigravity login evidence', () => {
@@ -176,6 +242,15 @@ describe('Antigravity startup screens (agy 1.6.3)', () => {
   it('names the sign-in screen, which waits on the user', () => {
     expect(adapter.namesStartupScreen?.(recorded('sign-in'))).toBe('sign_in');
     expect(adapter.startupScreenWaitsOnUser?.('sign_in', { hookTrust: null })).toBe(true);
+  });
+
+  // Never recorded: these are the words the 1.6.3 binary holds for it, laid out as its other screens are.
+  it('names the sign-in screen of an agy that found no Application Default Credentials', () => {
+    const words = ['No authentication methods available.', 'ADC authentication failed.', 'Press ctrl+c or ctrl+d twice to exit.'];
+    expect(adapter.namesStartupScreen?.(words.join('\r\n\r\n'))).toBe('sign_in');
+    for (const missing of words) {
+      expect(adapter.namesStartupScreen?.(words.filter((word) => word !== missing).join('\r\n\r\n'))).toBeNull();
+    }
   });
 
   it('names the folder trust screen, which Kangentic writes trust to prevent', () => {

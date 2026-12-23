@@ -4441,6 +4441,14 @@ describe('the session id capture reports', () => {
         });
       });
 
+      // A turn that ran made a conversation, so a failure's words on screen do not end it at start.
+      it('keeps the capture report, with the identified class, when its status record read working', async () => {
+        await settleAtCeiling({ ...sweptLate, programStatus: { working: 'yes', lastScreen: 'done' } }, { readOutput: async () => cmdCannotFindThePath });
+
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'no_such_file', status_working: 'yes' });
+      });
+
       it('still reads the output of an agent whose capture report is spent', async () => {
         await settleAtCeiling({ id: 'session-2-long-id' }, { store: 'present' });
         expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);

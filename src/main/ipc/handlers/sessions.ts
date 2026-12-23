@@ -40,7 +40,7 @@ import { reconcileTaskSessionRef } from './session-reconcile';
 import { persistPtyGrid } from './session-grid-persistence';
 import { forgetTranscriptPath, persistHookTranscriptPath, persistTranscriptPath } from './session-transcript-path';
 import { abortInFlightResume, isResumeInFlight, registerResumeController, releaseResumeController } from './session-resume-controllers';
-import { resumeTaskSession } from './session-resume';
+import { resumeTaskSession, type ResumeWithoutStart } from './session-resume';
 import { resumeTaskOnOpen } from './session-resume-on-open';
 import { pauseTaskSession, type PauseTaskSessionOutcome } from './session-pause';
 import { startParkedStop } from '../../stop-script/parked-stop-service';
@@ -948,6 +948,8 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
       // Claude's wide search can answer from a miss it remembers. The CLI's own
       // resume lookup remembers nothing and follows a symlinked cwd.
       if (await adapter.locateResumeHistoryFile?.(record.agent_session_id, record.cwd, place)) return;
+      // The CLI's environment can move its home away from the one both looked in.
+      if (await adapter.runningHomeMayHoldConversation?.(record.agent_session_id, place)) return;
       if (isShuttingDown()) return;
       if (new SessionRepository(getProjectDb(projectId)).markAgentNeverRan(sessionId)) {
         console.log(`[AGENT-LAUNCH] session=${sessionId.slice(0, 8)} task=${taskId.slice(0, 8)} ended before its agent showed and left no transcript, so a resume of it starts fresh`);
@@ -1052,13 +1054,28 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
         startFailed = true;
         notifyFailure();
       };
-      void resumeTaskSession(context, session.taskId, { projectId, startPath: 'retry', onFailed }).then((retrySession) => {
-        noteRetry(startFailed ? 'start_failed' : retrySession ? 'made' : 'overtaken');
+      let withoutStart: ResumeWithoutStart | null = null;
+      const onNothingStarted = (reason: ResumeWithoutStart): void => {
+        withoutStart = reason;
+      };
+      void resumeTaskSession(context, session.taskId, { projectId, startPath: 'retry', onFailed, onNothingStarted }).then((retrySession) => {
+        if (withoutStart === 'live') noteRetry('other_start');
+        else if (startFailed || withoutStart === 'start_failed') noteRetry('start_failed');
+        else noteRetry(retrySession ? 'made' : 'overtaken');
       }, (error: unknown) => {
-        // report-ok: resumeTaskSession reports a failed worktree or agent start itself
-        // (reportPreflightFailure) and runs onFailed. A refusal is the user's answer.
         console.warn('[AGENT-LAUNCH] The retry could not start:', error);
-        noteRetry(startFailed ? 'start_failed' : 'refused');
+        // A refusal is the user's answer, and shows nothing.
+        if (!startFailed && error instanceof RefusalError) {
+          noteRetry('refused');
+          return;
+        }
+        // resumeTaskSession reports a failed worktree or agent start itself
+        // (reportPreflightFailure) and runs onFailed. Anything else threw on the way there.
+        if (!startFailed) {
+          sessionHandlersReporter.report(error, { tags: { stage: 'launch_retry' } });
+          notifyFailure();
+        }
+        noteRetry('start_failed');
       });
     }).catch((error: unknown) => {
       console.warn('[AGENT-LAUNCH] Pause after a failed launch failed:', error);

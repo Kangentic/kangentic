@@ -111,10 +111,12 @@ export function resolveResumeLineage(params: {
  *    fails with ENOENT; a launch check's mark (`launch_failed_at`), since that
  *    check saw no agent, no start and no turn; a mark on the record that
  *    minted the id (`agent_never_ran_at`), since Kangentic saw its launch end
- *    with no typed line run and no sign of the agent; or, when no report is
- *    left, the row's path failing with ENOENT AND the adapter's proof.
- *  - The two marks are Kangentic's own launch observations, never a path it
- *    computed or a file it failed to find. `agent_never_ran_at` is read only on
+ *    with no sign of the agent; or, when no report is left, the row's path
+ *    failing with ENOENT AND the adapter's proof.
+ *  - The two marks start from Kangentic's own launch observations, never from a
+ *    file it failed to find alone. A launch whose typed line ran is marked
+ *    `agent_never_ran_at` only when its agent never showed AND the adapter
+ *    found no transcript of it. `agent_never_ran_at` is read only on
  *    the record that minted the id: a fresh `--session-id` launch that never
  *    ran leaves no conversation under that id, and no `--resume` can make one.
  *    A resume that never ran proves nothing, so it is never marked.

@@ -1739,6 +1739,11 @@ msgstr "Rozmiar czcionki"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a crash while the app was closing, whether you, an update or the system closed it"
+msgstr "W przypadku awarii podczas zamykania aplikacji informacja, czy zamknął ją użytkownik, aktualizacja czy system"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
 msgstr "W przypadku folderu usuniętego projektu, którego nie udało się usunąć, przedział czasu, przez jaki aplikacja próbowała, czy pozostał w nim działający proces i czy to, co go blokowało, należało do aplikacji (nigdy jaki to program)"
 
@@ -1786,6 +1791,11 @@ msgstr "W przypadku agenta, którego nie udało się uruchomić na hoście SSH, 
 #, fuzzy
 msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
 msgstr "W przypadku agenta, którego nie udało się uruchomić, stałe kody polecenia, którego powłoka nie mogła wykonać podczas własnego uruchamiania, oraz tego, co powłoka pokazała jako ostatnie (nigdy sam tekst)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, fixed codes for its last status and screen, how its previous run ended, and what became of the retry (never the text)"
+msgstr "W przypadku agenta, którego nie udało się uruchomić, stałe kody jego ostatniego stanu i ekranu, sposobu zakończenia poprzedniego uruchomienia oraz wyniku ponownej próby (nigdy sam tekst)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

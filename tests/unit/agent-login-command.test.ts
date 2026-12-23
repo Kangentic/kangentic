@@ -53,7 +53,7 @@ describe('agentLoginCommand', () => {
     expect(agentLoginCommand('grok')).toBe('grok login');
   });
 
-  it('returns undefined for antigravity (keyring sign-in inside the TUI, no login subcommand)', () => {
+  it('returns undefined for antigravity (keyring sign-in inside the TUI, Kangentic runs no agy login)', () => {
     expect(agentLoginCommand('antigravity')).toBeUndefined();
   });
 

@@ -1342,6 +1342,15 @@ describe('SessionManager agent-absence wiring', () => {
       });
 
       it.each([
+        { label: 'a node only the login shell finds', overrides: { nodeOnPathAtSpawn: 'login_shell' as const } },
+        { label: 'an adapter whose hooks need no node', overrides: { hooksRunNode: undefined, nodeOnPathAtSpawn: 'no' as const } },
+      ])('is announced for $label', ({ overrides }) => {
+        const listener = unseen();
+        ended(seedSession({ ...LINE_RAN, ...overrides }), { intentional: true });
+        expect(listener.mock.calls).toEqual([['session-1', 'project-1', 'task-1']]);
+      });
+
+      it.each([
         { label: 'a resume', overrides: { mintedAgentSessionId: false } },
         { label: 'an agent that started', overrides: { agentStartObservedAt: Date.now() } },
         { label: 'an adapter whose silence proves nothing', overrides: { reportsAgentStart: false } },

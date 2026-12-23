@@ -223,6 +223,43 @@ describe('resumeTaskSession refuses before the task lock', () => {
     expect(engine.resumeSuspendedSession).toHaveBeenCalledTimes(1);
   });
 
+  it('says nothing started when a live session is there at the first check', async () => {
+    inColumn(TESTING, null);
+    liveSession = { id: 'sess-live', taskId: TASK_ID, status: 'running' } as Session;
+    const onNothingStarted = vi.fn();
+
+    const session = await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID, onNothingStarted });
+
+    expect(session?.id).toBe('sess-live');
+    expect(onNothingStarted.mock.calls).toEqual([['live']]);
+    expect(mockEnsureTaskWorktree).not.toHaveBeenCalled();
+  });
+
+  it('says nothing started when a live session appears during the unlocked worktree step', async () => {
+    inColumn(TESTING, null);
+    mockEnsureTaskWorktree.mockImplementationOnce(async () => {
+      liveSession = { id: 'sess-live', taskId: TASK_ID, status: 'running' } as Session;
+    });
+    const onNothingStarted = vi.fn();
+
+    const session = await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID, onNothingStarted });
+
+    expect(session?.id).toBe('sess-live');
+    expect(onNothingStarted.mock.calls).toEqual([['live']]);
+    expect(mockEnsureTaskWorktree).toHaveBeenCalledTimes(1);
+    expect(engine.resumeSuspendedSession).not.toHaveBeenCalled();
+  });
+
+  it('does not say nothing started on an ordinary resume', async () => {
+    inColumn(TESTING, null);
+    const onNothingStarted = vi.fn();
+
+    const session = await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID, onNothingStarted });
+
+    expect(session?.id).toBe('sess-resumed');
+    expect(onNothingStarted).not.toHaveBeenCalled();
+  });
+
   it('refuses nothing before the lock for a task whose row is gone, and the locked path reports it', async () => {
     taskRowMissing = true;
     const release = await holdTaskLock();

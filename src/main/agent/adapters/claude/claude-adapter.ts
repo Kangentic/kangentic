@@ -61,7 +61,7 @@ import {
   identifyClaudeUserSetupFailure,
 } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
-import { proveClaudeConversationGone, proveClaudeConversationGoneOnHost } from './conversation-gone';
+import { claudeRunningHomeMayHold, proveClaudeConversationGone, proveClaudeConversationGoneOnHost } from './conversation-gone';
 import { describeClaudeResumeTranscript } from './resume-transcript';
 import { claudeBackgroundSessionOf, claudeConfirmsBackgroundMove, resolveClaudeResumableSessionId, stopClaudeBackgroundSession } from './background-sessions';
 import { configuredModelFromClaudeCommand, buildModelCapabilityFields, humanizeClaudeModelId, toClaudeModelArgument } from './model-display-name';
@@ -740,6 +740,10 @@ export class ClaudeAdapter implements AgentAdapter {
    */
   locateResumeHistoryFile(agentSessionId: string, cwd: string, place?: CliPlace | null): Promise<string | null> {
     return findClaudeResumeTranscriptFile({ agentSessionId, cwd, place });
+  }
+
+  runningHomeMayHoldConversation(agentSessionId: string, place?: CliPlace | null): Promise<boolean> {
+    return claudeRunningHomeMayHold(agentSessionId, place ?? null);
   }
 
   proveConversationGone(params: {

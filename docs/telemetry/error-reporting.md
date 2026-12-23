@@ -1205,7 +1205,8 @@ in one Sentry org, one triage surface.
     `settle_announce` and `on_committed` (phones miss the move). `session_handlers` gained
     `message_trail_facts`, `session_db_write`, `queue_snapshot`, `idle_pause`,
     `stale_session_id`, `startup_failure_notice`, `startup_failure_read`,
-    `start_blocked_record`, `agent_never_ran_mark`, `refused_start_pause`,
+    `start_blocked_record`, `agent_never_ran_mark`, `refused_start_pause`, `launch_retry` (a
+    failed launch's retry threw before its worktree or agent start),
     `pushed_branch_record` and `plan_exit_move`. A PR candidate that failed to link reports as
     `pr` with `stage: link`. `accounts` gained `usage_record`, `turn_failure_report`,
     `login_start` and `login_complete`.
@@ -1625,9 +1626,10 @@ in one Sentry org, one triage surface.
     0.74.0 would have taken as the id, so the event was probably not that one. A Codex 0.179.0
     quit at its first paint, before it had loaded, writes no record, prints no id, runs no hook and
     saves nothing, which is what the event showed. A startup dialog writes its own record and no
-    `working`. A Codex that takes its prompt writes `working` (0.171.0, 0.179.0, 0.180.0). The other way round, `status_working` `yes` means a turn ran, so no route
-    sends that session to the launch report, under the minute or not. `unknown`, and
-    `no_records` from any other CLI or version, prove nothing and change nothing. A session Kangentic stopped takes neither route.
+    `working`. A Codex that takes its prompt writes `working` (0.171.0, 0.179.0, 0.180.0). The
+    other way round, `status_working` `yes` means a turn ran, so no route sends that session to the
+    launch report, under the minute or not. `unknown`, and `no_records` from any other CLI or
+    version, prove nothing and change nothing. A session Kangentic stopped takes neither route.
     Known gap: the untouched route runs only while the agent's never-captured
     report is unspent this run. Once it is spent, a later such session is dropped before its print
     is read, as it was before this route existed.
@@ -2295,7 +2297,7 @@ in one Sentry org, one triage surface.
   | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, `PtyHostTimeoutError`, `PtyHostExitedError`, `RemoteSpawnRefusedLiveError`, `RemoteSpawnRefusedRetiringError` or `RemoteHostNoAnswerError` (below), or the plain `Error` every earlier issue was grouped on |
   | `shell_exit` | The shell exited on its own with no sign the agent ran | `AgentLaunchShellExitError` |
   | `never_started` | The sweep, or a timer where the sweep cannot judge, found no agent and no sign one ran; or a launch on an SSH host whose adapter reports its start and whose output named its cause; or a never-captured launch whose shell never ran the typed line, whose agent showed no sign of its own and that is still running at the ceiling (`judge` `id_ceiling`, sent from the `agent_session_id` report) | `AgentLaunchNeverStartedError` |
-  | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure, with no prompt, no session store and no deliberate kill, or a never-captured session's settled print, read before any stop, showed its agent exited (`other_from` `agent_exited`) with no prompt, nothing typed into it and no session store (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
+  | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure or with records of its own that prove it had no conversation, with no prompt, no session store and no deliberate kill, or a never-captured session's settled print, read before any stop, showed its agent exited (`other_from` `agent_exited`) with no prompt and no session store, and with nothing typed into it or records of its own that prove it had no conversation. A session whose record says `working` takes none of these capture routes (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
   | `abandoned` | A person, or a quit an update or the OS began, ended a launch that had shown nothing for 15 s | `AgentLaunchAbandonedError` |
   | `start_stalled` | A Design agent did not reach its input box in its start's wait and its output named no screen its user answers. Sent at the stall, with `resumed` (`yes`, `no`), so its later kill or exit sends nothing. A stall on a screen the user answers (a trust prompt, a bypass warning) is counted in usage analytics instead (`agent_launch`, `start_stalled_on_user_screen`). Before this, DESKTOP-2J reported only at a kill minutes later, as `abandoned (other)` | `AgentLaunchStartStalledError` |
   | `retry_outcome` | The one retry of a failed launch was made or skipped (`retry`, below). A second event, always a `warning` | `AgentLaunchRetryOutcomeError` |
@@ -2313,15 +2315,15 @@ in one Sentry org, one triage surface.
 
   | `retry` | What happened |
   |---|---|
-  | `made` | The retry has a session. `retry: recovered` or a report with `attempt=2` can follow |
-  | `start_failed` | The retry was tried, and its worktree, checkout or agent start failed |
+  | `made` | The retry started a session. `retry: recovered` or a report with `attempt=2` can follow |
+  | `start_failed` | The retry was tried, and its worktree, checkout or agent start failed, or a step before them threw (reported as `session_handlers`, `stage` `launch_retry`) |
   | `refused` | The retry was tried where no agent may start, such as a task moved to To Do |
   | `overtaken` | The retry was tried, and a newer action on the task took over |
   | `pause_declined` | The failed launch was not parked, because the task had moved on |
   | `pause_failed` | Parking it, or a step before the retry was decided, threw |
   | `resume_miss` | A resume whose CLI found no conversation was left unmarked, so a retry would get the same answer |
   | `not_allowed` | `mayRetryLaunch` said no. `attempt` and `output_class` say why |
-  | `other_start` | Another start owned the task by then |
+  | `other_start` | Another start owned the task by then, or the retry found its session running |
   | `stopped` | A person's own action on the task ended the retry before it was made |
 
   A cause that is the user's own setup sends none, as its launch report does not. An `agent_exited`

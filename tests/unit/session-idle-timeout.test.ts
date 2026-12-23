@@ -200,6 +200,7 @@ vi.mock('../../src/main/ipc/helpers/resume-miss', async (importOriginal) => {
 // Import under test AFTER all mocks are registered.
 import { registerSessionHandlers } from '../../src/main/ipc/handlers/sessions';
 import { AgentCwdMissingError } from '../../src/main/pty/spawn/pty-spawn';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { IPC } from '../../src/shared/ipc-channels';
 import { markRecordSuspended } from '../../src/main/transition-engine/session-lifecycle';
 import { notifySpawnBlocked } from '../../src/main/ipc/helpers';
@@ -365,7 +366,7 @@ describe('agent-never-started listener', () => {
     await fireNeverStarted();
 
     await vi.waitFor(() => expect(mockResumeTaskSession).toHaveBeenCalledTimes(1));
-    expect(mockResumeTaskSession).toHaveBeenCalledWith(context, 'task-never', { projectId: 'proj-1', startPath: 'retry', onFailed: expect.any(Function) });
+    expect(mockResumeTaskSession).toHaveBeenCalledWith(context, 'task-never', { projectId: 'proj-1', startPath: 'retry', onFailed: expect.any(Function), onNothingStarted: expect.any(Function) });
     expect(context.sessionManager.suspend).toHaveBeenCalledWith('sess-never', { suspendedBy: 'system' });
     expect(notifySpawnBlocked).not.toHaveBeenCalled();
   });
@@ -440,7 +441,7 @@ describe('agent-never-started listener', () => {
     const context = registerWithLiveSession('sess-never');
     context.sessionManager.mayRetryLaunch.mockReturnValue(true);
     // A task moved to To Do or Done is refused: the user's answer, not a failure.
-    mockResumeTaskSession.mockRejectedValue(new Error('Task is in To Do'));
+    mockResumeTaskSession.mockRejectedValue(new RefusalError('Task is in To Do'));
     mockTaskRepositoryGetById.mockReturnValue({ id: 'task-never', title: 'Never started' });
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
@@ -665,9 +666,47 @@ describe('agent-never-started listener', () => {
 
     it('refused, for a task moved where no agent runs', async () => {
       arrangeRetryAllowed();
-      mockResumeTaskSession.mockRejectedValue(new Error('Task is in To Do'));
+      mockResumeTaskSession.mockRejectedValue(new RefusalError('Task is in To Do'));
       await fireNeverStarted();
       await expectOnlyWord('refused');
+      expect(reportHandledError).not.toHaveBeenCalled();
+      expect(notifySpawnBlocked).not.toHaveBeenCalled();
+    });
+
+    type NothingStartedHook = { onNothingStarted?: (reason: 'live' | 'start_failed') => void };
+
+    it('other_start, when the retry resolves with a session another start already had running', async () => {
+      arrangeRetryAllowed();
+      mockResumeTaskSession.mockImplementation(async (_context: unknown, _taskId: string, options: NothingStartedHook) => {
+        options.onNothingStarted?.('live');
+        return { id: 'sess-other' };
+      });
+      await fireNeverStarted();
+      await expectOnlyWord('other_start');
+    });
+
+    it('start_failed, when the column\'s start left no agent and the retry resolves null', async () => {
+      arrangeRetryAllowed();
+      mockResumeTaskSession.mockImplementation(async (_context: unknown, _taskId: string, options: NothingStartedHook) => {
+        options.onNothingStarted?.('start_failed');
+        return null;
+      });
+      await fireNeverStarted();
+      await expectOnlyWord('start_failed');
+    });
+
+    // The reporter latches per error name, so each case needs a name of its own.
+    it.each([
+      { errorClass: Error },
+      { errorClass: TypeError },
+    ])('start_failed, reported and noticed, for a $errorClass.name thrown before onFailed could run', async ({ errorClass }) => {
+      arrangeRetryAllowed();
+      mockResumeTaskSession.mockRejectedValue(new errorClass('the task row could not be read'));
+      await fireNeverStarted();
+      await expectOnlyWord('start_failed');
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ stage: 'launch_retry' });
+      await vi.waitFor(() => expect(notifySpawnBlocked).toHaveBeenCalledTimes(1));
     });
 
     it('pause_declined, said before the row is retired', async () => {
@@ -1043,7 +1082,7 @@ describe('exit listener - a shell that died before its typed line ran', () => {
     await fireExit();
 
     await vi.waitFor(() => expect(mockResumeTaskSession).toHaveBeenCalledTimes(1));
-    expect(mockResumeTaskSession).toHaveBeenCalledWith(context, 'task-died', { projectId: 'proj-1', startPath: 'retry', onFailed: expect.any(Function) });
+    expect(mockResumeTaskSession).toHaveBeenCalledWith(context, 'task-died', { projectId: 'proj-1', startPath: 'retry', onFailed: expect.any(Function), onNothingStarted: expect.any(Function) });
     expect(markRecordSuspended).toHaveBeenCalledWith(expect.anything(), 'sess-died', 'system');
     expect(mockMarkLaunchFailed).toHaveBeenCalledWith('sess-died');
     expect(context.sessionManager.parkFailedLaunch).toHaveBeenCalledWith('sess-died');
@@ -1062,6 +1101,8 @@ describe('exit listener - a shell that died before its typed line ran', () => {
 
     await vi.waitFor(() => expect(context.sessionManager.markStartBlocked).toHaveBeenCalledWith('sess-died', 'never-started'));
     await vi.waitFor(() => expect(notifySpawnBlocked).toHaveBeenCalledTimes(1));
+    // The retry resolved null after onFailed ran: it failed, nothing overtook it.
+    await vi.waitFor(() => expect(noteRetryOutcome.mock.calls).toEqual([['start_failed']]));
     expect(mockResumeTaskSession).toHaveBeenCalledTimes(1);
   });
 

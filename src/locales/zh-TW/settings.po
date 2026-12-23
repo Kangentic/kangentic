@@ -1503,6 +1503,11 @@ msgstr "字型大小"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a crash while the app was closing, whether you, an update or the system closed it"
+msgstr "應用程式關閉過程中發生當機時，關閉應用程式的是您、更新還是系統"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
 msgstr "已刪除專案的資料夾無法移除時，應用程式嘗試的時間範圍、該處是否仍有處理程序在執行，以及佔用該資料夾的是否為應用程式本身（絕不包含是哪個程式）"
 
@@ -1549,6 +1554,11 @@ msgstr "代理在 SSH 主機上啟動失敗時，連線中斷是否導致主機�
 #, fuzzy
 msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
 msgstr "代理啟動失敗時，表示 shell 自身啟動時無法執行的命令以及 shell 最後顯示內容形式的固定代碼（絕不包含文字）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, fixed codes for its last status and screen, how its previous run ended, and what became of the retry (never the text)"
+msgstr "代理啟動失敗時，表示其最後狀態和畫面、上次執行如何結束以及重試結果的固定代碼（絕不包含文字）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

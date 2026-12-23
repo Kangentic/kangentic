@@ -1408,6 +1408,10 @@ msgid "Font size"
 msgstr "Font size"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For a crash while the app was closing, whether you, an update or the system closed it"
+msgstr "For a crash while the app was closing, whether you, an update or the system closed it"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
 msgstr "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
 
@@ -1446,6 +1450,10 @@ msgstr "For an agent that failed to start on an SSH host, whether a dropped conn
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
 msgstr "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start, fixed codes for its last status and screen, how its previous run ended, and what became of the retry (never the text)"
+msgstr "For an agent that failed to start, fixed codes for its last status and screen, how its previous run ended, and what became of the retry (never the text)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and a fixed code for a program the shell could not start (never its name)"

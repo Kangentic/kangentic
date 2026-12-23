@@ -1257,6 +1257,16 @@ export interface AgentAdapter {
   locateResumeHistoryFile?(agentSessionId: string, cwd: string, place?: CliPlace | null): Promise<string | null>;
 
   /**
+   * Optional: whether the home the agent CLI runs in holds the conversation, or
+   * could not be searched for it, for an adapter whose
+   * `locateSessionHistoryFile` looks in a default home the CLI's environment can
+   * move. Asked after both locators missed, before a launch whose agent was
+   * never seen is marked as having made no conversation. Absent: their miss
+   * stands.
+   */
+  runningHomeMayHoldConversation?(agentSessionId: string, place?: CliPlace | null): Promise<boolean>;
+
+  /**
    * Optional: stop the agent CLI's own background session that holds the
    * conversation `agentSessionId`, when one is running. An agent CLI can move a
    * terminal's conversation into a background session of its own (Claude

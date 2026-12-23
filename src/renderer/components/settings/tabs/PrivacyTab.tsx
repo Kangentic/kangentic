@@ -108,6 +108,8 @@ export function PrivacyTab() {
             <li><Trans>For an agent that failed to start, fixed codes for a command its shell&apos;s own startup could not run and for what the shell showed last (never the text)</Trans></li>
             <li><Trans>For an agent whose start failed or ran late, whether its CLI trusted Kangentic&apos;s hooks</Trans></li>
             <li><Trans>For an agent whose start failed or ran late, whether Kangentic marked its folder trusted for its CLI (never which folder)</Trans></li>
+            <li><Trans>For an agent that failed to start, fixed codes for its last status and screen, how its previous run ended, and what became of the retry (never the text)</Trans></li>
+            <li><Trans>For a crash while the app was closing, whether you, an update or the system closed it</Trans></li>
             <li><Trans>For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)</Trans></li>
             <li><Trans>For a page screenshot that timed out, whether the page was still loading, whether it answered the app, and whether it loaded again meanwhile (never which page)</Trans></li>
             <li><Trans>With an error, the app&apos;s state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed</Trans></li>
