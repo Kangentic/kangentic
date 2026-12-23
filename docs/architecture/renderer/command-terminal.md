@@ -1238,7 +1238,7 @@ stays, because nothing else on screen opens the prompts, and the search gives up
 
 A saved prompt starts a fresh session in the current project from the chevron's **Prompts** menu
 (`PromptsButton`). A running terminal's own menu has a Prompts flyout that sends to its agent
-instead. Main resolves the saved prompt by project and ID when it reserves the Command Terminal slot.
+instead. Main resolves the saved prompt by project and ID inside the start, after it reserves the slot.
 
 The panel opens on the pick, not on the answer. `launchBoardPrompt` used to await the whole start
 behind a spinner on the button, and a prompt that has to be typed in answers only once it is
