@@ -31,12 +31,20 @@ function opensTask(projectId: string | null, taskId: string): { onOpen?: () => v
   return projectId ? { onOpen: () => openTaskFromNotification(projectId, taskId) } : {};
 }
 
+const TASK_ACTION_FAILURE_TITLES = {
+  archive: msg`Couldn't archive task`,
+  send_to_backlog: msg`Couldn't send to backlog`,
+  move: msg`Couldn't move task`,
+};
+
 /**
- * Surface a send-to-backlog or archive that failed. Both close the window first
- * and then write straight to the host or the IPC, so no store rolls back and
- * toasts for them. Without this the rejection reached only the global
- * `unhandledrejection` listener, and the user saw the window close with no word
- * that nothing happened. The task is still on the board, so the card opens it.
+ * Surface a send-to-backlog, archive or move that failed. The first two write
+ * straight to the host or the IPC, and so does a move from a window that is not
+ * the board (a task in its own window, the Agent Monitor, the Workflows page), so
+ * no store rolls back and toasts for them. Without this the rejection reached only
+ * the global `unhandledrejection` listener, and the user got no word that nothing
+ * happened: a move a running workflow refuses looked like a dead key. The task is
+ * still on the board, so the card opens it.
  *
  * It reports before it toasts. `operation` is a fixed word and the task's title
  * goes to the toast alone. A rejection main's handler wrap saw is dropped by the
@@ -44,13 +52,13 @@ function opensTask(projectId: string | null, taskId: string): { onOpen?: () => v
  * the unit test that drives it.
  */
 export function reportTaskActionFailure(
-  operation: 'archive' | 'send_to_backlog',
+  operation: 'archive' | 'send_to_backlog' | 'move',
   task: { id: string; title: string; projectId: string | null },
   error: unknown,
 ): void {
   reportRendererFailure('task_detail', operation, error);
   useToastStore.getState().addToast({
-    title: operation === 'archive' ? i18n._(msg`Couldn't archive task`) : i18n._(msg`Couldn't send to backlog`),
+    title: translateText(TASK_ACTION_FAILURE_TITLES[operation]),
     message: `"${task.title}": ${asSentence(describeIpcError(error, ''))}`,
     reported: ipcErrorWasReported(error),
     variant: 'warning',
@@ -310,11 +318,20 @@ export function useTaskActions(input: {
   const handleMoveTo = async (targetSwimlaneId: string, options: { keepOpen?: boolean } = {}) => {
     const columnName = input.swimlanes.find((candidate) => candidate.id === targetSwimlaneId)?.name ?? i18n._(msg({ message: 'column', context: 'unnamed column fallback' }));
     const taskTitle = input.task.title;
-    if (input.isArchived) {
-      input.onClose();
-      await host.unarchiveTask({ id: input.task.id, targetSwimlaneId });
-    } else {
-      const result = await host.moveTask({ taskId: input.task.id, targetSwimlaneId }, false);
+    // The board toasts its own failed move or restore and does not reject. Every other host rejects.
+    let result: { ok: boolean } = { ok: true };
+    try {
+      if (input.isArchived) {
+        input.onClose();
+        await host.unarchiveTask({ id: input.task.id, targetSwimlaneId });
+      } else {
+        result = await host.moveTask({ taskId: input.task.id, targetSwimlaneId }, false);
+      }
+    } catch (error) {
+      reportTaskActionFailure('move', { id: input.task.id, title: taskTitle, projectId: taskProjectId }, error);
+      return;
+    }
+    if (!input.isArchived) {
       // If a confirmation dialog was triggered, moveTask returns early without
       // moving. Don't close the detail dialog or show a toast in that case.
       if (host.isMoveConfirmPending()) return;

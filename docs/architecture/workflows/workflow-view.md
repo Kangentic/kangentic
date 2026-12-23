@@ -220,7 +220,10 @@ src/renderer/utils/
   selected workflow's detail, task panels' watched details, and the links overlay. Edits address a
   workflow by home project and id (`setRouteIn`, `setWaitIn`, `setLinkIn`, `removeTaskIn`), so task
   detail acts on the task's own workflow whatever the view shows. A reload keeps unchanged objects
-  (`shareUnchanged`, `shareSummaries`), so a move re-renders only the cards it changed.
+  (`shareUnchanged`, `shareSummaries`), so a move re-renders only the cards it changed. A window
+  that shows a workflow has its own store and follows `workflow:changed` itself: the detached
+  Workflows page, Agent Monitor and task windows each declare the channel, subscribe `handleChanged`
+  at bootstrap, and reload the watched details after a Fast Refresh (`loadWatchedDetails`).
 - **The inspector's route has a Run column and a Wait column** (#1333). One header row
   (`workflow-route-columns`) carries the section's ROUTE heading on its left
   (`workflow-route-heading`; #1352 moved it there, so the section has no heading line of its own)

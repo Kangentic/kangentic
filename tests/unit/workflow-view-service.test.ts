@@ -17,8 +17,9 @@ vi.mock('../../src/main/db/database', () => ({
 }));
 vi.mock('../../src/main/ipc/handlers/task-move', () => ({ handleTaskMove: vi.fn() }));
 vi.mock('../../src/main/ipc/handlers/session-pause', () => ({ pauseTaskSession: vi.fn() }));
-vi.mock('../../src/main/ipc/send-to-renderer', () => ({
-  sendToRenderer: (_window: unknown, channel: string, payload: unknown) => harness.sent.push({ channel, payload }),
+vi.mock('../../src/main/ipc/send-to-renderer', () => ({ sendToRenderer: vi.fn() }));
+vi.mock('../../src/main/pop-out/window-broadcast', () => ({
+  broadcast: (_window: unknown, channel: string, payload: unknown) => harness.sent.push({ channel, payload }),
 }));
 
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');

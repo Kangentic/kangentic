@@ -1156,6 +1156,10 @@ msgstr "Couldn't enable worktree"
 msgid "Couldn't fetch {baseBranch}"
 msgstr "Couldn't fetch {baseBranch}"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+msgid "Couldn't move task"
+msgstr "Couldn't move task"
+
 #: src/renderer/components/dialogs/attachment-utils.ts
 msgid "Couldn't open \"{filename}\""
 msgstr "Couldn't open \"{filename}\""

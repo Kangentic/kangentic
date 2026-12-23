@@ -1422,6 +1422,11 @@ msgstr "Nem sikerült engedélyezni a worktree-t"
 msgid "Couldn't fetch {baseBranch}"
 msgstr "Nem sikerült lekérni: {baseBranch}"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't move task"
+msgstr "Nem sikerült áthelyezni a feladatot"
+
 #: src/renderer/components/dialogs/attachment-utils.ts
 #, fuzzy
 msgid "Couldn't open \"{filename}\""

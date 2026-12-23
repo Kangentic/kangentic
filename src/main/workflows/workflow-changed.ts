@@ -1,12 +1,14 @@
 import type { BrowserWindow } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
 import type { Task, WorkflowChangedEvent } from '../../shared/types';
-import { sendToRenderer } from '../ipc/send-to-renderer';
+import { broadcast } from '../pop-out/window-broadcast';
 import { workflowEngineReporter } from './workflow-report';
 
 /**
- * Tell an open Workflows view that a workflow changed, whoever changed it: the
- * view itself, an agent over MCP, or the engine moving a task on.
+ * Tell every window that shows a workflow that it changed, whoever changed it:
+ * the view itself, an agent over MCP, or the engine moving a task on. The main
+ * window always hears it, and so does each pop-out whose kind declares the
+ * channel (a detached Workflows page, Agent Monitor or task).
  *
  * Coalesced per workflow: a burst (a Start that creates nine tasks, a move that
  * commits and then settles) is one push after `COALESCE_MS`, and the view
@@ -76,5 +78,5 @@ function flush(): void {
     }
   }
   if (!window) return;
-  for (const event of events) sendToRenderer(window, IPC.WORKFLOW_CHANGED, event);
+  for (const event of events) broadcast(window, IPC.WORKFLOW_CHANGED, event);
 }

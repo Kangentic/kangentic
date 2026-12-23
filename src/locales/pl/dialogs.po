@@ -1422,6 +1422,11 @@ msgstr "Nie udało się włączyć drzewa roboczego"
 msgid "Couldn't fetch {baseBranch}"
 msgstr "Nie udało się pobrać {baseBranch}"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't move task"
+msgstr "Nie udało się przenieść zadania"
+
 #: src/renderer/components/dialogs/attachment-utils.ts
 #, fuzzy
 msgid "Couldn't open \"{filename}\""

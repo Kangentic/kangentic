@@ -1422,6 +1422,11 @@ msgstr "Worktree konnte nicht aktiviert werden"
 msgid "Couldn't fetch {baseBranch}"
 msgstr "{baseBranch} konnte nicht abgerufen werden"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't move task"
+msgstr "Aufgabe konnte nicht verschoben werden"
+
 #: src/renderer/components/dialogs/attachment-utils.ts
 #, fuzzy
 msgid "Couldn't open \"{filename}\""

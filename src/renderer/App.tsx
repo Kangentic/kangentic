@@ -1723,6 +1723,7 @@ if (import.meta.hot) {
       useWorkflowStore.getState().loadAllWorkflows();
       useWorkflowStore.getState().loadSupersessions();
       useWorkflowStore.getState().loadDetail();
+      useWorkflowStore.getState().loadWatchedDetails();
       useWorkflowStore.getState().loadHomeSummaries(Object.keys(useWorkflowStore.getState().homeSummaries));
       useMobileStore.getState().loadStatus();
       useMobileStore.getState().loadDevices();
