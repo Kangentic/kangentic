@@ -546,7 +546,11 @@ settled at the ceiling with its PTY exited on its own and no prompt seen, whatev
 Output that names a failure (`isIdentifiedFailureClass`), with no store `present`, goes to the same
 `no_conversation` report. Output that names nothing keeps the minute. A removed row skips the
 ceiling, but its window read can still show the shell's prompt back after the typed line, and that
-untouched, store-less exit goes to the same report (Sentry DESKTOP-36 on 0.69.0). A session whose launch
+untouched, store-less exit goes to the same report (Sentry DESKTOP-36 on 0.69.0). So does one someone
+typed into, or one up for minutes, when its own records prove it had no conversation: no store, no
+file found, no prompt seen, an opening prompt it was given, and status records that prove no turn ran
+(`neverHadConversation`, DESKTOP-36 on 0.74.0). A session whose records did read `working` keeps its capture report on every
+route. A session whose launch
 already reported a failure sends no capture report when its outcome is "never" and no id store
 holds an id. See
 [Error reporting](../../telemetry/error-reporting.md).

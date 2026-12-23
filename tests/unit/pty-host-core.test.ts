@@ -37,7 +37,7 @@ import { setMainExecutable } from '../../src/main/pty/host/host-exec';
 import { InProcessPtyHostTransport, PtyHostClient, RemotePty, type PtyHostTransport } from '../../src/main/pty/host/pty-host-client';
 import type { PtyHostCommand, PtyHostEvent, PtyHostRawSpawnParams, PtyHostSpawnParams } from '../../src/main/pty/host/protocol';
 import { HostUnavailableError } from '../../src/main/utility-process/off-main-pty';
-import type { AgentParser } from '../../src/shared/types';
+import type { AgentParser, ProgramStatusFacts } from '../../src/shared/types';
 import { CLAUDE_HISTORY_VIEW } from '../../src/main/agent/adapters/claude/history-view';
 import type { FromPtyHostPortMessage } from '../../src/shared/pty/pty-port-protocol';
 import { createFakeRendererPort, type FakeRendererPort } from './helpers/fake-renderer-port';
@@ -212,6 +212,29 @@ describe('PtyHostCore', () => {
     // 'unwatched' + 'focused' + 'tapped' is 22.
     expect(events).toContainEqual({ type: 'tap', sessionId: 'session-1', data: 'tapped', endOffset: 22 });
     expect(events).not.toContainEqual({ type: 'data', sessionId: 'session-1', data: 'tapped' });
+  });
+
+  it('reports what the status records said only when it changes, and never as telemetry', async () => {
+    let facts: ProgramStatusFacts = { working: 'no_records', lastScreen: 'unknown' };
+    const agent = {
+      detectFirstOutput: () => false,
+      runtime: { streamOutput: { createParser: () => ({ parseTelemetry: () => null, statusFacts: () => facts }) } },
+    } as unknown as AgentParser;
+    const { core, events, fake } = makeCore({ agent });
+    core.spawn(spawnParams({ agentName: 'fake' }));
+
+    fake.feed('first chunk');
+    fake.feed('second chunk');
+    facts = { working: 'yes', lastScreen: 'working' };
+    fake.feed('third chunk');
+    fake.feed('fourth chunk');
+    await flush();
+
+    expect(events.filter((event) => event.type === 'programStatus')).toEqual([
+      { type: 'programStatus', sessionId: 'session-1', facts: { working: 'no_records', lastScreen: 'unknown' } },
+      { type: 'programStatus', sessionId: 'session-1', facts: { working: 'yes', lastScreen: 'working' } },
+    ]);
+    expect(events.filter((event) => event.type === 'streamTelemetry')).toEqual([]);
   });
 
   it('forwards a bracketed paste mode change as a pasteMode event, and nothing for output that leaves it alone', async () => {

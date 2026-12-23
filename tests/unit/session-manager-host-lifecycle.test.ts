@@ -387,6 +387,21 @@ describe('SessionManager: host events for a session no longer in the registry', 
     expect(registryRow(manager, live.id)?.altScreenEnteredAt).toBeTypeOf('number');
   });
 
+  // The launch report reads these off the row. They are no sign of work, so nothing else may move.
+  it('keeps what the agent\'s status records said on the session\'s row, and starts a respawned id with none', async () => {
+    const { manager, transport } = makeManager();
+    const live = await spawnSession(manager, 'task-live', 341);
+    expect(registryRow(manager, live.id)?.programStatus).toBeUndefined();
+
+    transport.emitHostEvent({ type: 'programStatus', sessionId: live.id, facts: { working: 'no', lastScreen: 'idle' } });
+    expect(registryRow(manager, live.id)?.programStatus).toEqual({ working: 'no', lastScreen: 'idle' });
+    expect(registryRow(manager, live.id)?.agentRanAt).toBeUndefined();
+
+    vi.mocked(pty.spawn).mockReturnValue(createMockPty(342) as unknown as pty.IPty);
+    await manager.spawn({ id: live.id, taskId: 'task-second', command: '', cwd: tmpDir });
+    expect(registryRow(manager, live.id)?.programStatus).toBeUndefined();
+  });
+
   it('mirrors bracketed paste for a session main holds, unknown until the host reports it, and forgets it on removal', async () => {
     const { manager, transport } = makeManager();
     const live = await spawnSession(manager, 'task-live', 321);

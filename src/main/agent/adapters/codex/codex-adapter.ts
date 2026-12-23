@@ -25,7 +25,7 @@ import { codexPermissions } from './permissions';
 import { CodexModelCatalogCache, CATALOG_DISCOVERY_WAIT_MS, CATALOG_TTL_MS, FAILED_READ_RETRY_MS, catalogAcceptsEffort } from './model-catalog';
 import { codexEffortExecArgs } from './command-builder';
 import { codexModelCommand, takesModelCommandArguments } from './model-command';
-import { CodexProgramStatusParser } from './program-status-parser';
+import { CodexProgramStatusParser, codexRecordsEveryTurn } from './program-status-parser';
 import { CODEX_SUBAGENT_SPAWN_TOOL, parseCodexSubagentUsage, statCodexSubagentTranscripts } from './subagent-usage';
 import { codexTranscriptToolCounts, codexTranscriptToolResultTokens, codexTranscriptUsage } from './transcript-usage';
 import { runCliPrintSummarize, buildSummarizePrompt } from '../../shared/auto-name';
@@ -522,6 +522,7 @@ export class CodexAdapter implements AgentAdapter {
     streamOutput: {
       createParser: () => new CodexProgramStatusParser(),
       suppressesPtyFallback: false,
+      recordsEveryTurn: codexRecordsEveryTurn,
     },
   };
 

@@ -785,6 +785,9 @@ describe('session id not captured', () => {
       session_status: 'running',
       agent_ran_for_s: 'not_run',
       agent_life_s: 'not_run',
+      // No status parser reported here.
+      status_working: 'unknown',
+      screen_before_exit: 'unknown',
       agent_ran_by: 'not_run',
       typed_line_s: 'not_run',
       user_input: 'no',

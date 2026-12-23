@@ -2560,6 +2560,8 @@ describe('the session id capture reports', () => {
       session_status: 'running',
       agent_ran_for_s: 'not_run',
       agent_life_s: 'not_run',
+      status_working: 'unknown',
+      screen_before_exit: 'unknown',
       agent_ran_by: 'not_run',
       typed_line_s: 'not_run',
       user_input: 'no',
@@ -3609,6 +3611,8 @@ describe('the session id capture reports', () => {
         session_status: 'exited',
         agent_ran_for_s: '15-30',
         agent_life_s: '15-30',
+        status_working: 'unknown',
+        screen_before_exit: 'unknown',
         // The DESKTOP-4Z shape: the PTY's stand-in for shell output is what said it ran.
         agent_ran_by: 'synthetic_event',
         user_input: 'no',
@@ -3980,6 +3984,21 @@ describe('the session id capture reports', () => {
         expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
       });
 
+      it('sends the launch report for one typed into whose status record never read working', async () => {
+        await settleRemovedAfterWindowExit({ hasUserInput: true, programStatus: { working: 'no', lastScreen: 'idle' } });
+        expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+      });
+
+      it('keeps the capture report for an untouched one whose status record read working', async () => {
+        await settleRemovedAfterWindowExit({ programStatus: { working: 'yes', lastScreen: 'done' } });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+      });
+
+      it('keeps the capture report for one that never worked but was stopped before the read', async () => {
+        await settleRemovedAfterWindowExit({ intentionalExit: true, programStatus: { working: 'no', lastScreen: 'idle' } });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+      });
+
       it('sends no launch report for a late id behind the same exited screen', async () => {
         // Its prompt is never seen, so the outcome waits 2 s for one.
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -4277,6 +4296,107 @@ describe('the session id capture reports', () => {
     ])('keeps the capture report for a session that %s', async (_label, overrides) => {
       await settleAtCeiling({ agentRanAt: STARTED_AT_MS + 6_000, exitedAt: STARTED_AT_MS + 122_000, ...overrides });
       expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+    });
+
+    // Sentry DESKTOP-36 on 0.74.0: a board Codex 0.179.0 under PowerShell 7 with its prompt on the
+    // command line, typed into, that ran for minutes and exited 0 by itself. It wrote no rollout and
+    // its own status record never read `working`, so no turn ran and there was no conversation.
+    describe('an agent that left without ever working (Sentry DESKTOP-36 on 0.74.0)', () => {
+      const leftUnused = {
+        agentCliVersion: '0.179.0 (Codex CLI)',
+        hasUserInput: true,
+        agentOutputAt: STARTED_AT_MS + 2_000,
+        agentRanBy: 'alt_screen',
+        exitedAt: STARTED_AT_MS + 185_000,
+        exitCode: 0,
+        programStatus: { working: 'no', lastScreen: 'idle' },
+      } satisfies Partial<ManagedSession>;
+      const printed = { readOutput: async () => 'something Codex printed before it left\r\n' };
+
+      it('goes to the launch report, and says what screen was up', async () => {
+        await settleAtCeiling(leftUnused, printed);
+        expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+          stage: 'agent_exited',
+          cause: 'no_conversation',
+          user_input: 'yes',
+          agent_life_s: '60-300',
+          exit_code: '0',
+          output_class: 'other',
+          status_working: 'no',
+          screen_before_exit: 'idle',
+        });
+      });
+
+      // The sweep retires a shell whose agent is gone, and masks its exit code to 0.
+      it('goes there when the sweep retired its shell', async () => {
+        await settleAtCeiling({ ...leftUnused, intentionalExit: true, overrideExitCode: 0 }, printed);
+        expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+      });
+
+      it('names the startup dialog it left from', async () => {
+        await settleAtCeiling({ ...leftUnused, programStatus: { working: 'no', lastScreen: 'trust_prompt' } }, printed);
+        expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ status_working: 'no', screen_before_exit: 'trust_prompt' });
+      });
+
+      // Quit while it still loads, Codex 0.179.0 writes no record at all. A version known to write one
+      // for every turn ran none, so its silence is the same proof.
+      const quitWhileLoading = {
+        ...leftUnused,
+        agentParser: new CodexAdapter() as unknown as AgentParser,
+        programStatus: { working: 'no_records', lastScreen: 'unknown' },
+      } satisfies Partial<ManagedSession>;
+
+      it('goes there with no record at all from a version that writes one for every turn', async () => {
+        await settleAtCeiling(quitWhileLoading, printed);
+        expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ status_working: 'no_records', screen_before_exit: 'unknown' });
+      });
+
+      it.each<[string, string | null]>([
+        ['too old to write them', '0.170.0'],
+        ['with no known version', null],
+      ])('keeps the capture report when no record came from a Codex %s', async (_label, agentCliVersion) => {
+        await settleAtCeiling({ ...quitWhileLoading, agentCliVersion }, printed);
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+      });
+
+      // Every other answer is a missed id, or not proof that there was nothing to miss.
+      it.each<[string, Partial<ManagedSession>, SessionIdStoreEvidence | 'unknown']>([
+        ['its record did read working', { programStatus: { working: 'yes', lastScreen: 'idle' } }, 'absent'],
+        ['no record came and its adapter does not promise any', { programStatus: { working: 'no_records', lastScreen: 'unknown' } }, 'absent'],
+        ['nothing read its records', { programStatus: undefined }, 'absent'],
+        ['its store holds a conversation', {}, 'present'],
+        ['its store could not be read', {}, 'unknown'],
+        ['a prompt was seen', { promptObservedAt: STARTED_AT_MS + 20_000 }, 'absent'],
+        ['Kangentic suspended it', { intentionalExit: true }, 'absent'],
+      ])('keeps the capture report as an error when %s', async (_label, overrides, store) => {
+        await settleAtCeiling({ ...leftUnused, ...overrides }, { ...printed, store });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][4]).toBe('error');
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+          status_working: (overrides.programStatus ?? ('programStatus' in overrides ? { working: 'unknown' } : leftUnused.programStatus)).working,
+        });
+      });
+
+      // Someone opened it, typed /quit and left. Nothing was asked of it, so nothing went wrong.
+      it('sends nothing for one started with no opening prompt', async () => {
+        await settleAtCeiling({ ...leftUnused, openingPrompt: 'none' }, printed);
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      it('keeps the capture report when no filesystem scan looked', async () => {
+        await settleAtCeiling(leftUnused, { ...printed, outcome: { ...atCeiling, filesystemScan: 'none' } });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+      });
+
+      // A turn that ran made a conversation, so an exit seconds later still lost its id.
+      it('keeps the capture report for a session that worked and was gone inside a minute', async () => {
+        await settleAtCeiling({ programStatus: { working: 'yes', lastScreen: 'done' } }, printed);
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ status_working: 'yes', screen_before_exit: 'done' });
+      });
     });
 
     // Sentry DESKTOP-36 on 0.64.0: a Codex dead at start whose shell the sweep retired

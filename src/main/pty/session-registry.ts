@@ -9,6 +9,7 @@ import type {
   SessionRecord,
   SessionStatus,
   StoredCliTarget,
+  ProgramStatusFacts,
   StreamOutputParser,
 } from '../../shared/types';
 import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
@@ -407,6 +408,12 @@ export interface ManagedSession {
    * `hook` and `session_id` each come from the agent itself.
    */
   agentRanBy?: AgentRanSignal | null;
+  /**
+   * What the agent's own status records said so far, for an agent that writes them (the pty host's
+   * `programStatus`). Unset for any other agent and on an older SSH helper. Read by the launch and
+   * session-id reports, which tell an agent that never ran a turn from a missed id (Sentry DESKTOP-36).
+   */
+  programStatus?: ProgramStatusFacts;
   /** Epoch ms this session's PTY exited, however it ended. Unset while it runs, and for a row that never had one. */
   exitedAt?: number | null;
   /** A retry that worked has been reported, once. */

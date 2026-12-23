@@ -8910,6 +8910,30 @@ export type HistoryViewOpenResult =
 export const AGENT_STARTUP_SCREENS = ['bypass_warning', 'trust_prompt', 'hooks_review', 'model_migration'] as const;
 export type AgentStartupScreen = typeof AGENT_STARTUP_SCREENS[number];
 
+/** The states a CLI's program status record can name, beside `clear`, which only takes a record back. */
+export const PROGRAM_STATUS_STATES = ['idle', 'working', 'blocked', 'done', 'error'] as const;
+export type ProgramStatusState = typeof PROGRAM_STATUS_STATES[number];
+
+/**
+ * What a CLI's own status records said over a session's whole life
+ * (`StreamOutputParser.statusFacts`). Fixed words only: the launch and session-id
+ * reports send both as tags (`status_working`, `screen_before_exit`).
+ */
+export interface ProgramStatusFacts {
+  /**
+   * Whether a turn ever ran, by the session's own records: `yes` once one read `working`, `no`
+   * when some were read and none did, a startup dialog's included, and `no_records` when none was
+   * read, which proves nothing unless the CLI writes one for every turn (`streamOutput.recordsEveryTurn`).
+   */
+  readonly working: 'yes' | 'no' | 'no_records';
+  /**
+   * The newest screen a record named: a startup dialog (`startup_dialog` for one with no name
+   * here), or the session's own state. A `clear` changes nothing, since a CLI writes one as it
+   * exits. `unknown` when no record named one, or named it with a word not listed here.
+   */
+  readonly lastScreen: AgentStartupScreen | 'startup_dialog' | ProgramStatusState | 'unknown';
+}
+
 /** Minimal parsing interface for agent-specific runtime behavior. */
 export interface AgentParser {
   /**
@@ -9559,6 +9583,14 @@ export interface AdapterRuntimeStrategy {
      * tracker.
      */
     readonly suppressesPtyFallback?: boolean;
+
+    /**
+     * Whether the CLI at this version is known to write a `working` status record for every turn
+     * (`ProgramStatusFacts`), so a session that wrote none ran no turn. Answer true only for
+     * versions measured. Without it, a session with no records proves nothing. Read by the
+     * session-id report.
+     */
+    recordsEveryTurn?(cliVersion: string | null | undefined): boolean;
   };
 
   /**
@@ -9720,6 +9752,12 @@ export interface StreamOutputParser {
     usage?: SessionUsagePatch;
     events?: SessionEvent[];
   } | null;
+  /**
+   * What the CLI's own status records said so far, for a CLI that writes them. The same object
+   * until a fact changes, so the pty host compares it by identity after each chunk. It is kept
+   * here because the scrollback can be trimmed, and a `working` missing there proves nothing.
+   */
+  statusFacts?(): ProgramStatusFacts;
 }
 
 /**
