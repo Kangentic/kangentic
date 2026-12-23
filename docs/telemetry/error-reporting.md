@@ -1904,7 +1904,10 @@ in one Sentry org, one triage surface.
     `reportAccountProblem` (`src/main/accounts/account-report.ts`), sent as `Agent account problem:
     <problem> (<agent>)` with the tags `subsystem`, `account_problem` and `agent`, fingerprinted
     `['agent-accounts', problem, agent]`. A usage or identity problem and entries kept aside go out as
-    `warning`, the rest as `error`. The problems, their facts (a context, never a tag) and
+    `warning`, the rest as `error`. A `spawn-account-unresolved` with every row signed out or without
+    a plan (`reason: all-signed-out`) is a `warning` too, with that reason and `warning` added to its
+    fingerprint. Its facts count the agent's rows by status, because Sentry DESKTOP-8D could not say
+    which state left nothing to run. The problems, their facts (a context, never a tag) and
     what is never sent are in [Agent accounts](../integrations/accounts.md#what-is-reported). It
     reports once per problem, agent and fixed `reason` per run, so a usage read's `cache-stale`
     cannot spend the report a later `run-failed` needs. A `usage-read-empty` whose CLI run failed

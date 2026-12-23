@@ -108,8 +108,37 @@ describe('what the account service reports', () => {
     repository.updateStatus(own.id, 'signed-out');
     // The spawn still runs, on the agent's own login, and is recorded against that row.
     expect(await accountService.resolveForSpawn('test-agent')).toEqual({ id: own.id, agent: 'test-agent', kind: 'default', env: {} });
-    expect(reports.map((report) => report.problem)).toEqual(['spawn-account-unresolved']);
     expect(repository.getById(second.id)?.status).toBe('signed-out');
+    // The counts say which state left nothing to run (Sentry DESKTOP-8D could not say). Every
+    // account really signed out is the user's to fix, so it carries the reason sent as a warning.
+    expect(reports).toEqual([{
+      problem: 'spawn-account-unresolved',
+      agent: 'test-agent',
+      facts: {
+        accounts: 2,
+        named: false,
+        status_ok: 0,
+        status_signed_out: 2,
+        status_no_subscription: 0,
+        status_not_found: 0,
+        status_link_failed: 0,
+        status_replaced: 0,
+        reason: 'all-signed-out',
+      },
+    }]);
+  });
+
+  it('counts a lapsed plan as signed out, and gives no such reason once a row reads replaced', async () => {
+    const accountService = service(folderSupport());
+    accountService.ensureDefaultAccount('test-agent');
+    const second = repository.insert({ agent: 'test-agent', kind: 'folder', folderPath: path.join(root, 'gone', '2'), status: 'no-subscription' });
+    const own = repository.listForAgent('test-agent')[0];
+    repository.updateStatus(own.id, 'signed-out');
+    await accountService.resolveForSpawn('test-agent');
+    repository.updateStatus(second.id, 'replaced');
+    await accountService.resolveForSpawn('test-agent');
+    expect(reports.map(({ facts }) => facts?.reason)).toEqual(['all-signed-out', undefined]);
+    expect(reports[1].facts).toMatchObject({ status_signed_out: 1, status_replaced: 1, status_no_subscription: 0 });
   });
 
   it('reports a usage answer the adapter could not read, by its field names, and keeps the last values', async () => {

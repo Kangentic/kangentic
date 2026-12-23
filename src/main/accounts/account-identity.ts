@@ -41,9 +41,14 @@ export function loginFromRead(read: { email: string | null; orgId?: string | nul
 /** No login: what a row set aside with no email names. */
 export const NO_LOGIN: LoginIdentity = { email: null, orgId: null };
 
-/** A row that names a login it can run on, as opposed to one whose home moved to another. */
+/** A row whose home was not found holding another login. It may still be unable to run (`isSignedIn`). */
 function isLive(account: AgentAccount): boolean {
   return account.status !== 'replaced';
+}
+
+/** A row whose own home was last read signed in, on a plan or not: its login is in that home. */
+export function isSignedIn(account: AgentAccount): boolean {
+  return account.status === 'ok' || account.status === 'no-subscription';
 }
 
 /**
@@ -59,8 +64,10 @@ function isLive(account: AgentAccount): boolean {
  *   login. Nothing changes and nothing is reported again.
  * - `to-new`: the home now holds a login no row names. The row takes it, and its old login moves
  *   to a new row of its own, set aside, with a folder of its own to sign in to.
- * - `merged`: as `to-new`, but a set-aside row (`replacedId`) already names the new login: it takes
- *   the old login instead, so no row is added and none names a login twice.
+ * - `merged`: as `to-new`, but a row that cannot run (`replacedId`) already names the new login: it
+ *   takes the old login instead, so no row is added and none names a login twice. That row was set
+ *   aside, or the read found a login that runs here while the row is signed out, not found or
+ *   without its links (Sentry DESKTOP-8D: setting this row aside for that one left nothing to run).
  */
 export type IdentityDecision =
   | { kind: 'unchanged' }
@@ -73,16 +80,24 @@ export type IdentityDecision =
 
 /**
  * Decides what a read of `account`'s home means. `others` are the rest of the agent's rows.
+ * `foundRuns` says the found login can run in this home (the read would store `ok`): only then does
+ * it leave a listed row that cannot run, so two homes that both cannot run never trade it.
  * Idempotent: reading the same answer again gives `unchanged` or `still-replaced`.
  */
-export function decideIdentity(account: AgentAccount, others: readonly AgentAccount[], found: LoginIdentity): IdentityDecision {
+export function decideIdentity(account: AgentAccount, others: readonly AgentAccount[], found: LoginIdentity, foundRuns: boolean): IdentityDecision {
   const otherRows = others.filter((other) => other.id !== account.id);
-  const live = otherRows.find((other) => isLive(other) && sameLogin(loginOf(other), found));
+  const listed = otherRows.filter((other) => isLive(other) && sameLogin(loginOf(other), found));
+  const live = listed.find(isSignedIn) ?? listed[0];
+  const takesListed = live !== undefined && foundRuns && !isSignedIn(live);
   if (!account.email) {
     if (!live) return { kind: 'first-read' };
+    // Not a folder row in the middle of its sign-in, whose end decides which row keeps the login.
+    // Such a row reads `signed-out`; one that was set aside is past that.
+    if (takesListed && (account.kind === 'default' || account.status === 'replaced')) return { kind: 'merged', replacedId: live.id };
     return account.status === 'replaced' ? { kind: 'still-replaced', listedId: live.id } : { kind: 'already-listed', listedId: live.id };
   }
   if (sameLogin(loginOf(account), found)) return { kind: 'unchanged' };
+  if (takesListed) return { kind: 'merged', replacedId: live.id };
   if (live) return account.status === 'replaced' ? { kind: 'still-replaced', listedId: live.id } : { kind: 'to-listed', listedId: live.id };
   const setAside = otherRows.find((other) => !isLive(other) && sameLogin(loginOf(other), found));
   return setAside ? { kind: 'merged', replacedId: setAside.id } : { kind: 'to-new' };

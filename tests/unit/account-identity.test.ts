@@ -57,46 +57,73 @@ describe('decideIdentity', () => {
   const listed = row('listed', 'b@example.com');
 
   it('reads the row\'s own login as unchanged', () => {
-    expect(decideIdentity(own, [own, listed], { email: 'A@example.com', orgId: 'org-a' })).toEqual({ kind: 'unchanged' });
+    expect(decideIdentity(own, [own, listed], { email: 'A@example.com', orgId: 'org-a' }, true)).toEqual({ kind: 'unchanged' });
   });
 
   // The incident: the agent's own home now holds a login a folder account holds.
   it('sets the row aside when its home now holds a listed login', () => {
-    expect(decideIdentity(own, [own, listed], { email: 'b@example.com', orgId: null })).toEqual({ kind: 'to-listed', listedId: 'listed' });
+    expect(decideIdentity(own, [own, listed], { email: 'b@example.com', orgId: null }, true)).toEqual({ kind: 'to-listed', listedId: 'listed' });
   });
 
   it('decides nothing new on a repeated read of the same replaced home', () => {
     const replaced = { ...own, status: 'replaced' as const };
-    expect(decideIdentity(replaced, [replaced, listed], { email: 'b@example.com', orgId: null })).toEqual({ kind: 'still-replaced', listedId: 'listed' });
+    expect(decideIdentity(replaced, [replaced, listed], { email: 'b@example.com', orgId: null }, true)).toEqual({ kind: 'still-replaced', listedId: 'listed' });
   });
 
   it('brings a replaced row back when its home holds its own login again', () => {
     const replaced = { ...own, status: 'replaced' as const };
-    expect(decideIdentity(replaced, [replaced, listed], { email: 'a@example.com', orgId: null })).toEqual({ kind: 'unchanged' });
+    expect(decideIdentity(replaced, [replaced, listed], { email: 'a@example.com', orgId: null }, true)).toEqual({ kind: 'unchanged' });
   });
 
   it('moves the old login out when the home now holds a login no row names', () => {
-    expect(decideIdentity(own, [own, listed], { email: 'c@example.com', orgId: null })).toEqual({ kind: 'to-new' });
+    expect(decideIdentity(own, [own, listed], { email: 'c@example.com', orgId: null }, true)).toEqual({ kind: 'to-new' });
   });
 
   it('reuses a set-aside row that already names the new login', () => {
     const setAside = row('aside', 'c@example.com', { status: 'replaced' });
-    expect(decideIdentity(own, [own, listed, setAside], { email: 'c@example.com', orgId: null })).toEqual({ kind: 'merged', replacedId: 'aside' });
+    expect(decideIdentity(own, [own, listed, setAside], { email: 'c@example.com', orgId: null }, true)).toEqual({ kind: 'merged', replacedId: 'aside' });
   });
 
   it('sets aside a row with no login yet whose home holds a listed one', () => {
     const fresh = row('fresh', null, { kind: 'default' });
-    expect(decideIdentity(fresh, [fresh, listed], { email: 'b@example.com', orgId: null })).toEqual({ kind: 'already-listed', listedId: 'listed' });
+    expect(decideIdentity(fresh, [fresh, listed], { email: 'b@example.com', orgId: null }, true)).toEqual({ kind: 'already-listed', listedId: 'listed' });
   });
 
   it('lets a row with no login yet take one no row names', () => {
     const fresh = row('fresh', null, { kind: 'default' });
-    expect(decideIdentity(fresh, [fresh, listed], { email: 'c@example.com', orgId: null })).toEqual({ kind: 'first-read' });
+    expect(decideIdentity(fresh, [fresh, listed], { email: 'c@example.com', orgId: null }, true)).toEqual({ kind: 'first-read' });
   });
 
   it('treats the same email in another organization as a new login', () => {
     const orgA = row('org-a', 'a@example.com', { orgId: 'org-a' });
-    expect(decideIdentity(orgA, [orgA], { email: 'a@example.com', orgId: 'org-b' })).toEqual({ kind: 'to-new' });
+    expect(decideIdentity(orgA, [orgA], { email: 'a@example.com', orgId: 'org-b' }, true)).toEqual({ kind: 'to-new' });
+  });
+
+  // Sentry DESKTOP-8D: the row was set aside for one that could not run either.
+  it.each(['signed-out', 'link-failed', 'not-found'] as const)('takes a login that runs here from a row that reads %s, set aside already or not', (status) => {
+    const stuck = row('stuck', 'b@example.com', { status });
+    const found = { email: 'b@example.com', orgId: null };
+    expect(decideIdentity(own, [own, stuck], found, true)).toEqual({ kind: 'merged', replacedId: 'stuck' });
+    const replaced = { ...own, status: 'replaced' as const };
+    expect(decideIdentity(replaced, [replaced, stuck], found, true)).toEqual({ kind: 'merged', replacedId: 'stuck' });
+    // A login that does not run here either stays where it is listed.
+    expect(decideIdentity(own, [own, stuck], found, false)).toEqual({ kind: 'to-listed', listedId: 'stuck' });
+    expect(decideIdentity(replaced, [replaced, stuck], found, false)).toEqual({ kind: 'still-replaced', listedId: 'stuck' });
+  });
+
+  it('takes such a login onto a folder row with no email once it was set aside, never in the middle of its sign-in', () => {
+    const stuck = row('stuck', 'b@example.com', { status: 'signed-out' });
+    const found = { email: 'b@example.com', orgId: null };
+    const signingIn = row('new', null, { status: 'signed-out' });
+    expect(decideIdentity(signingIn, [signingIn, stuck], found, true)).toEqual({ kind: 'already-listed', listedId: 'stuck' });
+    const setAside = { ...signingIn, status: 'replaced' as const };
+    expect(decideIdentity(setAside, [setAside, stuck], found, true)).toEqual({ kind: 'merged', replacedId: 'stuck' });
+    expect(decideIdentity(setAside, [setAside, stuck], found, false)).toEqual({ kind: 'still-replaced', listedId: 'stuck' });
+  });
+
+  it('leaves the login on the listed row that is signed in when two rows name it', () => {
+    const stuck = row('stuck', 'b@example.com', { status: 'signed-out' });
+    expect(decideIdentity(own, [own, stuck, listed], { email: 'b@example.com', orgId: null }, true)).toEqual({ kind: 'to-listed', listedId: 'listed' });
   });
 });
 

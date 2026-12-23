@@ -60,6 +60,17 @@ describe('reportAccountProblem', () => {
     expect(reportHandledError.mock.calls[0][4]).toBe(expectedLevel);
   });
 
+  // Every account signed out is the user's own state: the agent starts, on its own login's sign-in
+  // page. It must not share an issue with a spawn no account could be prepared for.
+  it('sends a spawn with every account signed out as a warning, in an issue apart from the error', () => {
+    reportAccountProblem('spawn-account-unresolved', 'test-agent', { reason: 'all-signed-out' });
+    reportAccountProblem('spawn-account-unresolved', 'test-agent', { status_replaced: 1 });
+    expect(reportHandledError.mock.calls.map((call) => [call[3], call[4]])).toEqual([
+      [['agent-accounts', 'spawn-account-unresolved', 'test-agent', 'all-signed-out', 'warning'], 'warning'],
+      [['agent-accounts', 'spawn-account-unresolved', 'test-agent'], 'error'],
+    ]);
+  });
+
   it('latches on the problem and agent, whatever the facts, and sends again after a reset', () => {
     reportAccountProblem('usage-read-unreadable', 'test-agent', { keys: 'a,b' });
     reportAccountProblem('usage-read-unreadable', 'test-agent', { keys: 'c' });

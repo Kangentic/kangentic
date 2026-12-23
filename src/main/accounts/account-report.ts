@@ -86,6 +86,18 @@ const ACCOUNT_PROBLEM_LEVELS: Record<AccountProblem, { level: HandledReportLevel
 
 export type AccountProblemFacts = Record<string, string | number | boolean | null>;
 
+/** The `reason` of a `spawn-account-unresolved` with every row signed out or without a plan. */
+export const ALL_SIGNED_OUT = 'all-signed-out';
+
+/**
+ * A reason whose level differs from its problem's. It gets an issue of its own, since an issue's
+ * priority is its first event's.
+ */
+const REASON_LEVELS: Partial<Record<AccountProblem, Record<string, { level: HandledReportLevel }>>> = {
+  // report-warning: every account really is signed out, so the agent starts and shows its own sign-in; nothing of ours failed.
+  'spawn-account-unresolved': { [ALL_SIGNED_OUT]: { level: 'warning' } },
+};
+
 /**
  * Fixed words a caller wants searchable on the event, beside the three every report carries: how a
  * CLI run failed, its exit code, the shape of an answer it could not read, the CLI's version. Facts
@@ -163,7 +175,9 @@ export function reportAccountProblem(
   // Mark the caller's error first, so a chokepoint it is rethrown into skips it even
   // when this problem already reported and the latch below returns early.
   if (error !== undefined) markReported(error);
-  const key = `${problem}:${agent}:${reasonOf(facts)}`;
+  const reason = reasonOf(facts);
+  const reasonLevel = REASON_LEVELS[problem]?.[reason]?.level;
+  const key = `${problem}:${agent}:${reason}`;
   if (reported.has(key)) return;
   reported.add(key);
   console.warn(`[ACCOUNTS] ${problem} (${agent})`, facts);
@@ -179,9 +193,10 @@ export function reportAccountProblem(
     { ...sendableTags(tags), subsystem: 'agent_accounts', account_problem: problem, agent },
     { account: sendableFacts(facts), ...causeContext },
     // One issue per problem and agent, whatever call path or reason found it. The problem in it
-    // keeps a warning problem's issue apart from an error problem's.
-    ['agent-accounts', problem, agent],
-    ACCOUNT_PROBLEM_LEVELS[problem].level,
+    // keeps a warning problem's issue apart from an error problem's, and a reason with a level of
+    // its own is named beside it.
+    ['agent-accounts', problem, agent, ...(reasonLevel ? [reason, reasonLevel] : [])],
+    reasonLevel ?? ACCOUNT_PROBLEM_LEVELS[problem].level,
   );
 }
 
