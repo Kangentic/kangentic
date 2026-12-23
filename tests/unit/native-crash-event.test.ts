@@ -794,6 +794,23 @@ describe('correctNativeCrashEvent: whether the crashed run had begun quitting', 
     expect(nativeCrash?.previous_run_exit).toBe('clean');
   });
 
+  it.each(['update', 'os', 'user'] as const)('names what began the quit the run crashed in: %s', (quitBy) => {
+    const clean = nativeCrashContextOf({ exit: 'clean', uptimeSeconds: 600, lastAliveAt: '2026-09-08T14:46:40.000Z', quitBy });
+    expect(clean).toMatchObject({ quit_begun: true, quit_by: quitBy });
+    const failsafe = nativeCrashContextOf({ exit: 'failsafe', uptimeSeconds: 600, lastAliveAt: '2026-09-08T14:46:45.000Z', quitBy });
+    expect(failsafe).toMatchObject({ quit_begun: true, quit_by: quitBy });
+  });
+
+  it.each([
+    { label: 'a record from an older build', previousRun: { exit: 'clean' as const, uptimeSeconds: 600, lastAliveAt: '2026-09-08T14:46:40.000Z' }, quitBegun: true },
+    { label: 'a crash before the quit began', previousRun: { exit: 'clean' as const, uptimeSeconds: 3600, lastAliveAt: '2026-09-08T14:50:00.000Z', quitBy: 'os' as const }, quitBegun: false },
+    { label: 'a crash the failsafe record cannot place', previousRun: { exit: 'failsafe' as const, uptimeSeconds: 600, lastAliveAt: '2026-09-08T14:46:50.000Z', quitBy: 'os' as const }, quitBegun: undefined },
+  ])('names no cause for $label', ({ previousRun, quitBegun }) => {
+    const nativeCrash = nativeCrashContextOf(previousRun);
+    expect(nativeCrash).not.toHaveProperty('quit_by');
+    expect(nativeCrash?.quit_begun).toBe(quitBegun);
+  });
+
   it('marks a crash inside the second the quit began, which the dump stamp truncates', () => {
     const nativeCrash = nativeCrashContextOf({
       exit: 'clean',

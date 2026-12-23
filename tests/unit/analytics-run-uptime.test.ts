@@ -15,6 +15,7 @@ import {
   resetRunUptimeForTests,
   RUN_UPTIME_CHECKPOINT_INTERVAL_MS,
 } from '../../src/main/analytics/run-uptime';
+import { noteQuitBy, resetQuitBy } from '../../src/main/quit-cause';
 
 /**
  * run-uptime.ts replaces the app_close event, which was fired from the quit
@@ -32,6 +33,7 @@ interface RunRecordOnDisk {
   uptimeSeconds?: unknown;
   exit?: unknown;
   at?: unknown;
+  quitBy?: unknown;
 }
 
 function readRecord(): RunRecordOnDisk {
@@ -46,6 +48,7 @@ function relaunch(startedAtMs = START_MS + 86_400_000): void {
 
 beforeEach(() => {
   resetRunUptimeForTests();
+  resetQuitBy();
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-run-uptime-'));
   runPath = path.join(tempDir, 'analytics-run.json');
 });
@@ -125,6 +128,7 @@ describe('checkpointRunUptime', () => {
       uptimeSeconds: 10,
       exit: 'clean',
       at: new Date(START_MS + 10_000).toISOString(),
+      quitBy: 'user',
     });
   });
 });
@@ -213,7 +217,35 @@ describe('peekPreviousRun', () => {
       uptimeSeconds: 3600,
       exit: 'clean',
       lastAliveAt: new Date(START_MS + 3_600_000).toISOString(),
+      quitBy: 'user',
     });
+  });
+
+  // Sentry DESKTOP-8C: a crash while quitting could not say whether an OS shutdown had skipped
+  // the exit drain or a user's quit had run it out.
+  it.each(['update', 'os', 'user'] as const)('says a quit begun by %s, on a clean exit and on a failsafe one', (quitBy) => {
+    if (quitBy !== 'user') noteQuitBy(quitBy);
+    initRunUptimeTracking(runPath, START_MS);
+    recordRunExit('clean', START_MS + 60_000);
+    expect(peekPreviousRun(runPath)).toMatchObject({ exit: 'clean', quitBy });
+
+    recordRunExit('failsafe', START_MS + 66_000);
+    expect(peekPreviousRun(runPath)).toMatchObject({ exit: 'failsafe', quitBy });
+
+    // A local fact for the crash report, never a property of the usage event.
+    relaunch();
+    expect(Object.keys(previousRunLaunchProps()).sort()).toEqual(['lastRunExit', 'lastRunUptime', 'lastRunUptimeSeconds']);
+  });
+
+  it('names no cause for a run that recorded no quit, an older build\'s record, or a word it does not know', () => {
+    initRunUptimeTracking(runPath, START_MS);
+    checkpointRunUptime(START_MS + 60_000);
+    expect(peekPreviousRun(runPath)).not.toHaveProperty('quitBy');
+    for (const quitBy of [undefined, 'signal', 7, null]) {
+      fs.writeFileSync(runPath, JSON.stringify({ uptimeSeconds: 42, exit: 'clean', at: new Date(START_MS).toISOString(), quitBy }));
+      expect(peekPreviousRun(runPath)).toMatchObject({ exit: 'clean' });
+      expect(peekPreviousRun(runPath)).not.toHaveProperty('quitBy');
+    }
   });
 
   it('reads a pre-upgrade record with no at key as lastAliveAt: null, without invalidating the rest of the record', () => {

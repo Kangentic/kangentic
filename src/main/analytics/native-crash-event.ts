@@ -2,6 +2,7 @@ import type { ErrorEvent } from '@sentry/electron/main';
 import { moduleBasename, reportableModuleName } from './reportable-module-name';
 import { ARTIFACT_VIEWER_RENDERER_NAME, BROWSER_GUEST_RENDERER_NAME } from './renderer-classification';
 import type { PreviousRun, RunExit } from './run-uptime';
+import type { QuitBy } from '../quit-cause';
 import { HARD_SHUTDOWN_DEADLINE_MS } from '../shutdown-deadline';
 
 /**
@@ -508,6 +509,8 @@ interface QuitState {
   quitBegun?: boolean;
   /** How the run the dump belongs to ended. Only for a dump found at startup. */
   previousRunExit?: RunExit;
+  /** What began the quit the run crashed in. Only beside a `quitBegun` of `true` read from its record. */
+  quitBy?: QuitBy;
 }
 
 /**
@@ -547,23 +550,23 @@ function resolveQuitState(
   const runStartedAt = lastAliveAt - previousRun.uptimeSeconds * 1000;
   const crashedAt = crashTime.getTime();
   if (crashedAt < runStartedAt - RUN_START_SLACK_MS) return {};
+  // DESKTOP-8C: an OS shutdown skips the exit drain on purpose and a user's quit can run it out,
+  // and the two crash the same way. A crash before the quit began has no use for its cause.
+  const begunBy = previousRun.quitBy ? { quitBy: previousRun.quitBy } : {};
 
   if (previousRun.exit === 'abrupt') return { quitBegun: false, previousRunExit: 'abrupt' };
   if (previousRun.exit === 'failsafe') {
     const quitBeganByInSecond = secondOf(lastAliveAt - HARD_SHUTDOWN_DEADLINE_MS);
     const teardownEndsInSecond = secondOf(lastAliveAt) + FAILSAFE_TEARDOWN_SLACK_MS;
     if (crashedAt >= quitBeganByInSecond && crashedAt <= teardownEndsInSecond) {
-      return { quitBegun: true, previousRunExit: 'failsafe' };
+      return { quitBegun: true, previousRunExit: 'failsafe', ...begunBy };
     }
     return { previousRunExit: 'failsafe' };
   }
   // The dump's stamp is whole seconds, so compare it with the second the quit
   // began in. A crash in that same second counts as quitting.
-  const quitBeganInSecond = secondOf(lastAliveAt);
-  return {
-    quitBegun: crashedAt >= quitBeganInSecond,
-    previousRunExit: 'clean',
-  };
+  const quitBegun = crashedAt >= secondOf(lastAliveAt);
+  return { quitBegun, previousRunExit: 'clean', ...(quitBegun ? begunBy : {}) };
 }
 
 function startedAfterCrash(appStartTime: unknown, crashTime: Date | undefined): boolean {
@@ -813,6 +816,7 @@ export function correctNativeCrashEvent(
       // differently from `false` when triaging.
       ...(quitState.quitBegun !== undefined ? { quit_begun: quitState.quitBegun } : {}),
       ...(quitState.previousRunExit !== undefined ? { previous_run_exit: quitState.previousRunExit } : {}),
+      ...(quitState.quitBy !== undefined ? { quit_by: quitState.quitBy } : {}),
     },
   };
 

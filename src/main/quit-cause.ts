@@ -6,7 +6,8 @@
  * DESKTOP-2N was a person installing an update, and only a timestamp match
  * against another issue showed it. The quit path knows: the updater's install
  * calls `quitAndInstall`, and the OS shutdown routes run their own flush. Each
- * says so here just before it quits, and `syncShutdownCleanup` reads it.
+ * says so here just before it quits, and `syncShutdownCleanup` reads it. The run
+ * record keeps it too (`recordRunExit`), for a native crash the next start finds.
  *
  * A fixed set of three values, never text. Anything that notes nothing is a
  * quit the user asked for, which is also what a signal's exit reads as: a
@@ -16,7 +17,14 @@
  * (`synchronous-shutdown.md`).
  */
 
-export type QuitBy = 'update' | 'os' | 'user';
+const QUIT_CAUSES = ['update', 'os', 'user'] as const;
+
+export type QuitBy = (typeof QUIT_CAUSES)[number];
+
+/** True for one of the three words, read back from the run record. */
+export function isQuitBy(value: unknown): value is QuitBy {
+  return (QUIT_CAUSES as readonly unknown[]).includes(value);
+}
 
 let notedQuitBy: QuitBy = 'user';
 
