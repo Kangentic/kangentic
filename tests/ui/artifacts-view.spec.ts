@@ -2272,6 +2272,13 @@ test.describe('Artifacts view', () => {
       await expect(fitWidth).toHaveAttribute('aria-pressed', 'false');
       await page.getByTestId('artifacts-view').press('4');
       await expect(fitWidth).toHaveAttribute('aria-pressed', 'true');
+      // With the keyboard in the canvas they work too: it is sent the zoom combos and no tool's.
+      await expect.poll(() => page.evaluate(() => {
+        const sent = (window as unknown as ViewerStubWindow).__viewerStub.toolKeys.at(-1);
+        if (sent === undefined) return 'none sent';
+        const { combos, zoom } = JSON.parse(sent) as { combos: object; zoom: object };
+        return { combos, zoom };
+      })).toEqual({ combos: {}, zoom: { reset: '3', width: '4', view: '5' } });
       await page.getByTestId('artifact-choose-agent').click();
       await expect.poll(() => page.evaluate(() => {
         const stores = (window as unknown as { __zustandStores: { config: { getState: () => { settingsOpen: boolean; lastSettingsTab: string | null } } } }).__zustandStores;
@@ -3598,7 +3605,7 @@ test.describe('Artifacts view', () => {
     });
   });
 
-  test('the canvas is sent the toggle combo: the effective one, and none when the window does not hold the keys (#1489)', async () => {
+  test('the canvas is sent the toggle and zoom combos: the effective ones, and none when the window does not hold the keys (#1489, #1523)', async () => {
     test.setTimeout(45_000);
     const page = await openTaskWindow(true);
     await page.getByTestId('task-detail-dialog').click({ position: { x: 20, y: 10 } });
@@ -3609,15 +3616,22 @@ test.describe('Artifacts view', () => {
       const sent = (window as unknown as ViewerStubWindow).__viewerStub.toolKeys;
       return sent.length === 0 ? 'none sent' : (JSON.parse(sent[sent.length - 1]) as { toggleView?: string }).toggleView ?? null;
     });
+    // A zoom key pressed in the canvas's own page works only when the canvas was sent its combo.
+    const sentZoom = () => page.evaluate(() => {
+      const sent = (window as unknown as ViewerStubWindow).__viewerStub.toolKeys;
+      return sent.length === 0 ? 'none sent' : (JSON.parse(sent[sent.length - 1]) as { zoom?: object }).zoom ?? null;
+    });
 
     await expect.poll(sentToggle).toBe('Mod+Shift+O');
+    await expect.poll(sentZoom).toEqual({ reset: '3', width: '4', view: '5' });
 
     await page.evaluate(() => {
       (window as unknown as { __zustandStores: { config: { setState: (update: (state: { globalConfig: { hotkeyOverrides?: object } }) => object) => void } } }).__zustandStores.config.setState((state) => ({
-        globalConfig: { ...state.globalConfig, hotkeyOverrides: { ...state.globalConfig.hotkeyOverrides, 'taskDetail.toggleArtifacts': 'Mod+Shift+K' } },
+        globalConfig: { ...state.globalConfig, hotkeyOverrides: { ...state.globalConfig.hotkeyOverrides, 'taskDetail.toggleArtifacts': 'Mod+Shift+K', 'artifacts.fitView': '7' } },
       }));
     });
     await expect.poll(sentToggle).toBe('Mod+Shift+K');
+    await expect.poll(sentZoom).toEqual({ reset: '3', width: '4', view: '7' });
 
     // Another window takes the keyboard, so this one no longer owns the keys and the canvas is sent none.
     await page.evaluate(() => {
@@ -3625,6 +3639,7 @@ test.describe('Artifacts view', () => {
     });
     await expect(page.getByTestId('task-detail-dialog')).toHaveCount(2);
     await expect.poll(sentToggle).toBeNull();
+    await expect.poll(sentZoom).toEqual({});
   });
 
   test('the person\'s open from under the edit form slides in, and an agent\'s first-save open does not (#1489)', async () => {
