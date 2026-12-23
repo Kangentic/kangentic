@@ -4487,6 +4487,11 @@ msgstr "Done への移動時"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When no agent account could run a start, how many accounts had each sign-in status (never which accounts)"
+msgstr "どのエージェントアカウントでも起動を実行できなかった場合、各サインイン状態のアカウント数 (どのアカウントかは含みません)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "アプリが多数のファイルハンドルを保持しているとき、保持していた数と種類の範囲と、それまでの稼働時間"
 

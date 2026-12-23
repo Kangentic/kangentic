@@ -1428,7 +1428,8 @@ describe('AccountService.resolveForSpawn', () => {
 
     const resolved = await accountService.resolveForSpawn(AGENT);
     expect(resolved).toEqual({ id: good.id, agent: AGENT, kind: 'folder', env: { TEST_AGENT_HOME: good.folderPath } });
-    expect(reports.map((entry) => entry.slice(0, 3))).toEqual([['spawn-account-unresolved', AGENT, { threw: true, kind: 'folder' }]]);
+    // Its own `reason`, so it never latches out a later report that no account could run.
+    expect(reports.map((entry) => entry.slice(0, 3))).toEqual([['spawn-account-unresolved', AGENT, { threw: true, kind: 'folder', reason: 'folder-refresh-threw' }]]);
   });
 
   // Task #1070: a resume's plan file can sit in any account's own `plans` folder.
@@ -1539,6 +1540,18 @@ describe('AccountService.resolveForSpawn', () => {
     // The own login still runs, so this is no account problem of the user's: no `reason`.
     expect(reports.map((entry) => entry.slice(0, 3))).toEqual([['spawn-account-unresolved', AGENT, {
       accounts: 2, named: true, status_ok: 1, status_signed_out: 1, status_no_subscription: 0, status_not_found: 0, status_link_failed: 0, status_replaced: 0,
+    }]]);
+  });
+
+  it('counts a removed own login among the rows, so it does not read as every account signed out', async () => {
+    const accountService = folderService();
+    const own = accountService.ensureDefaultAccount(AGENT)!;
+    const signedOut = insertFolderAccount('signed-out');
+    expect(accountService.remove(own.id)).toBe(true);
+    const resolved = await accountService.resolveForSpawn(AGENT, signedOut.id);
+    expect(resolved).toEqual({ id: own.id, agent: AGENT, kind: 'default', env: {} });
+    expect(reports.map((entry) => entry.slice(0, 3))).toEqual([['spawn-account-unresolved', AGENT, {
+      accounts: 1, named: true, status_ok: 1, status_signed_out: 1, status_no_subscription: 0, status_not_found: 0, status_link_failed: 0, status_replaced: 0,
     }]]);
   });
 

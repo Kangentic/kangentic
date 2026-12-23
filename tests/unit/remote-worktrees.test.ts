@@ -587,6 +587,8 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
   function installPostCheckoutHook(body: string): void {
     const hook = path.join(repo, '.git', 'hooks', 'post-checkout');
     fs.mkdirSync(path.dirname(hook), { recursive: true });
+    // A developer's own global `core.hooksPath` would otherwise be read instead of this folder.
+    git('config', 'core.hooksPath', path.dirname(hook));
     fs.writeFileSync(hook, `#!/bin/sh\n${body}`, { mode: 0o755 });
   }
 
@@ -712,6 +714,7 @@ describe.runIf(hasShellAndGit)('on a real repository', () => {
       ['changed a tracked file', 'echo changed > a.txt\nexit 1\n'],
       ['left a file git does not ignore', 'echo new > left-behind.txt\nexit 1\n'],
       ['moved the worktree to another branch', 'git symbolic-ref HEAD refs/heads/elsewhere\nexit 1\n'],
+      ['locked the worktree', 'git worktree lock .\nexit 1\n'],
       ['deleted the worktree\'s git file, so git answers for the repository around it', 'rm -f .git\nexit 1\n'],
     ])('still fails when the hook %s', async (_what, body) => {
       git('branch', 'elsewhere');

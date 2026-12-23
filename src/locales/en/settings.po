@@ -3628,6 +3628,10 @@ msgid "When moved to Done"
 msgstr "When moved to Done"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "When no agent account could run a start, how many accounts had each sign-in status (never which accounts)"
+msgstr "When no agent account could run a start, how many accounts had each sign-in status (never which accounts)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 

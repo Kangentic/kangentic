@@ -4487,6 +4487,11 @@ msgstr "Kész oszlopba helyezéskor"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When no agent account could run a start, how many accounts had each sign-in status (never which accounts)"
+msgstr "Ha egyetlen ágensfiók sem tudott végrehajtani egy indítást, hány fiók volt az egyes bejelentkezési állapotokban (soha nem az, hogy melyik fiókok)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "Ha az alkalmazás sok fájlleírót tart nyitva, tartományok arról, hányat tartott nyitva, milyen fajtákat, és mióta futott"
 

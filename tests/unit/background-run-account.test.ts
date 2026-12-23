@@ -231,7 +231,7 @@ describe('resolveBackgroundRunAccount', () => {
 
     expect(await resolveBackgroundRunAccount(AGENT, CLI_PATH)).toBeNull();
 
-    expect(reports).toEqual([['spawn-account-unresolved', AGENT, { threw: true }, failure, undefined]]);
+    expect(reports).toEqual([['spawn-account-unresolved', AGENT, { threw: true, reason: 'resolve-threw' }, failure, undefined]]);
   });
 });
 

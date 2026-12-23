@@ -102,6 +102,7 @@ export function PrivacyTab() {
             <li><Trans>For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)</Trans></li>
             <li><Trans>For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)</Trans></li>
             <li><Trans>For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)</Trans></li>
+            <li><Trans>When no agent account could run a start, how many accounts had each sign-in status (never which accounts)</Trans></li>
             <li><Trans>For an agent that failed to start, whether the computer was online and could look up names (never which network)</Trans></li>
             <li><Trans>For an agent that failed to start on an SSH host, whether a dropped connection lost the host&apos;s answer and whether the host had the request (never which host)</Trans></li>
             <li><Trans>For an agent that failed to start, where its hooks found Node.js, the file type of its command, and a fixed code for a program the shell could not start (never its name)</Trans></li>

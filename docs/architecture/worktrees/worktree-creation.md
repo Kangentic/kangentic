@@ -106,10 +106,11 @@ The git phase, steps 1 to 9, is one `create-worktree:<id8>` job on the per-proje
    (or the start commit, for a spare), and `git status` there is clean. The hook's output goes to
    the local log. Any doubt leaves it a failure, so a hook that changes files still fails the
    creation. A spare's claim (`git switch -c`) runs the same hook and is kept when HEAD is the new
-   branch at its start point. An SSH host's creation script makes the same check. So does a
-   `git checkout` in the project folder (`checkOutRef`), for a task with no worktree and for a
-   Command Terminal: it is kept when HEAD is where it was asked to go, and a task's checkout also
-   needs its tracked files unchanged.
+   branch at its start point. Both spare steps read the start commit before git runs
+   (`startCommitOf`), because a fetch can move `origin/<base>` during the checkout. An SSH host's
+   creation script makes the same check. A `git checkout` in the project folder (`checkOutRef`) is
+   checked too, for a task with no worktree and for a Command Terminal. It is kept when HEAD is
+   where it was asked to go, and a task's checkout also needs its tracked files unchanged.
 7. On Windows: enable `core.longpaths` (see below)
 8. Set up sparse-checkout (see below)
 9. `git config --worktree kangentic.baseBranch <baseBranch>`, after sparse-checkout because that

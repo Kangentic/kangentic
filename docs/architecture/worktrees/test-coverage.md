@@ -241,10 +241,11 @@ reruns the taskkill probe (`taskkill-stale-parent.test.ts`, see [Parent pids Win
 ## A failing post-checkout hook (`worktree-post-checkout-hook.test.ts`)
 
 Runs real git in a repository whose `post-checkout` hook exits non-zero. A new branch, an existing
-branch, a spare's build and a spare's claim all succeed. A detached worktree on another commit, a
-spare that never reached its branch and a worktree that was there before the add still fail. A hook
-that changed files fails in `worktree-failure-cause-real-git.test.ts`, which also reads the report's
-tags. A `git checkout` in the project folder is covered the same way: a local branch, a remote-only
+branch, a spare's build and a spare's claim all succeed, the last two also when the hook moves the
+start ref. A detached worktree on another commit, a spare that never reached its branch and a
+worktree that was there before the add still fail. So does an add whose hook changed a tracked file,
+left an untracked one, moved the branch, deleted `.git` or locked the worktree. The report's tags
+for a failed add are read in `worktree-failure-cause-real-git.test.ts`. A `git checkout` in the project folder is covered the same way: a local branch, a remote-only
 one and a tag succeed, and a checkout git refused, a HEAD left detached and a changed file fail. The SSH script's cases are in `remote-worktrees.test.ts`, whose script tests skip on Windows.
 
 ## Base Branch Resolution (`worktree-base-branch.test.ts`)

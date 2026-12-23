@@ -4487,6 +4487,11 @@ msgstr "Ao mover para Concluído"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When no agent account could run a start, how many accounts had each sign-in status (never which accounts)"
+msgstr "Quando nenhuma conta de agente pôde executar um início, quantas contas tinham cada status de login (nunca quais contas)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "Quando o app mantém muitos identificadores de arquivo, faixas de quantos ele mantinha, de quais tipos e há quanto tempo estava em execução"
 

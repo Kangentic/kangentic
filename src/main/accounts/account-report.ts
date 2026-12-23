@@ -94,7 +94,7 @@ export const ALL_SIGNED_OUT = 'all-signed-out';
  * priority is its first event's.
  */
 const REASON_LEVELS: Partial<Record<AccountProblem, Record<string, { level: HandledReportLevel }>>> = {
-  // report-warning: every account really is signed out, so the agent starts and shows its own sign-in; nothing of ours failed.
+  // report-warning: every account is signed out or has no plan, so the agent starts and says so itself; nothing of ours failed.
   'spawn-account-unresolved': { [ALL_SIGNED_OUT]: { level: 'warning' } },
 };
 

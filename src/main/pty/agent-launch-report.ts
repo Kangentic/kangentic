@@ -56,6 +56,7 @@ import {
 import { cliIdentitySinceDetection, type CliIdentitySinceDetection } from '../agent/shared/cli-identity';
 import { cliVersionTag } from '../agent/shared/cli-version-tag';
 import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, batchShimProgramsOf, isNpmShimCandidate, isWindowsBatchShim, shimProgramStateOf, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
+import type { WorktreeLeft } from '../git/git-command-error';
 import { isPlainSetupScriptExit, WorktreeSetupScriptError } from '../git/worktree-errors';
 import { isAgentAccountKind } from '../../shared/agent/agent-accounts';
 import { isPermissionMode } from '../../shared/workflows/workflow-run-settings';
@@ -756,8 +757,8 @@ const ERROR_TYPE = /^[A-Za-z_$][\w$]{0,63}$/;
 /** An errno, or a number. A code shaped like a branch name is left out. */
 const ERROR_CODE = /^(?:[A-Z][A-Z0-9_]{0,63}|-?\d{1,10})$/;
 
-/** The words `WorktreeLeft` (`git/git-command-error.ts`) can take, so no path can ride the tag. */
-const WORKTREE_LEFT = /^(?:none|partial|modified|unknown)$/;
+/** Every word `WorktreeLeft` can take, so no path can ride the tag. A new word fails typecheck until it is here. */
+const WORKTREE_LEFT: Record<WorktreeLeft, true> = { none: true, partial: true, modified: true, unknown: true };
 
 function errorShapeTags(error: unknown): Record<string, string> {
   if (!(error instanceof Error)) return {};
@@ -809,7 +810,7 @@ function gitFactTags(error: unknown): Record<string, string> {
   if (subcommand) tags.git_subcommand = subcommand;
   const { exitCode, worktreeLeft } = (gitError ?? {}) as { exitCode?: unknown; worktreeLeft?: unknown };
   if (Number.isSafeInteger(exitCode)) tags.git_exit_code = String(exitCode);
-  if (typeof worktreeLeft === 'string' && WORKTREE_LEFT.test(worktreeLeft)) tags.worktree_left = worktreeLeft;
+  if (typeof worktreeLeft === 'string' && Object.hasOwn(WORKTREE_LEFT, worktreeLeft)) tags.worktree_left = worktreeLeft;
   return tags;
 }
 

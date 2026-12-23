@@ -4487,6 +4487,11 @@ msgstr "완료로 이동 시"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When no agent account could run a start, how many accounts had each sign-in status (never which accounts)"
+msgstr "어떤 에이전트 계정으로도 시작을 실행할 수 없었던 경우 로그인 상태별 계정 수(어떤 계정인지는 포함하지 않음)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "앱이 파일 핸들을 많이 보유할 때, 보유하던 핸들 수와 종류의 범위 및 실행 시간"
 

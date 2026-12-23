@@ -41,14 +41,24 @@ export function loginFromRead(read: { email: string | null; orgId?: string | nul
 /** No login: what a row set aside with no email names. */
 export const NO_LOGIN: LoginIdentity = { email: null, orgId: null };
 
-/** A row whose home was not found holding another login. It may still be unable to run (`isSignedIn`). */
+/**
+ * A row not set aside: every status but `replaced`. It may still be unable to run (`isSignedIn`).
+ */
 function isLive(account: AgentAccount): boolean {
   return account.status !== 'replaced';
 }
 
-/** A row whose own home was last read signed in, on a plan or not: its login is in that home. */
+/**
+ * A row whose own home was last read signed in, on a plan or not: `ok` or `no-subscription`. A
+ * `signed-out`, `not-found`, `link-failed` or `replaced` row has no login of its own to run.
+ */
 export function isSignedIn(account: AgentAccount): boolean {
   return account.status === 'ok' || account.status === 'no-subscription';
+}
+
+/** Of rows that name one login, the one that is signed in, else the first. Undefined for none. */
+export function preferSignedIn(rows: readonly AgentAccount[]): AgentAccount | undefined {
+  return rows.find(isSignedIn) ?? rows[0];
 }
 
 /**
@@ -80,20 +90,21 @@ export type IdentityDecision =
 
 /**
  * Decides what a read of `account`'s home means. `others` are the rest of the agent's rows.
- * `foundRuns` says the found login can run in this home (the read would store `ok`): only then does
- * it leave a listed row that cannot run, so two homes that both cannot run never trade it.
+ * `mayTakeListed` says this row may take the found login from a listed row that cannot run. A CLI
+ * read passes false in two cases. The login cannot run in this home either, so two homes that both
+ * cannot run never trade it. Or the row's own sign-in is still open. The check with no CLI run
+ * cannot know whether the login runs, so it passes true to learn if the CLI is worth asking.
  * Idempotent: reading the same answer again gives `unchanged` or `still-replaced`.
  */
-export function decideIdentity(account: AgentAccount, others: readonly AgentAccount[], found: LoginIdentity, foundRuns: boolean): IdentityDecision {
+export function decideIdentity(account: AgentAccount, others: readonly AgentAccount[], found: LoginIdentity, mayTakeListed: boolean): IdentityDecision {
   const otherRows = others.filter((other) => other.id !== account.id);
-  const listed = otherRows.filter((other) => isLive(other) && sameLogin(loginOf(other), found));
-  const live = listed.find(isSignedIn) ?? listed[0];
-  const takesListed = live !== undefined && foundRuns && !isSignedIn(live);
+  const live = preferSignedIn(otherRows.filter((other) => isLive(other) && sameLogin(loginOf(other), found)));
+  const takesListed = live !== undefined && mayTakeListed && !isSignedIn(live);
   if (!account.email) {
     if (!live) return { kind: 'first-read' };
     // Not a folder row in the middle of its sign-in, whose end decides which row keeps the login.
     // Such a row reads `signed-out`. One a read set aside while its sign-in is still open is the
-    // caller's to know, and it passes `foundRuns` false.
+    // caller's to know, and it passes `mayTakeListed` false.
     if (takesListed && (account.kind === 'default' || account.status === 'replaced')) return { kind: 'merged', replacedId: live.id };
     return account.status === 'replaced' ? { kind: 'still-replaced', listedId: live.id } : { kind: 'already-listed', listedId: live.id };
   }

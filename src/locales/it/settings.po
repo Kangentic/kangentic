@@ -4487,6 +4487,11 @@ msgstr "Allo spostamento in Done"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "When no agent account could run a start, how many accounts had each sign-in status (never which accounts)"
+msgstr "Quando nessun account dell'agente ha potuto eseguire un avvio, quanti account avevano ciascuno stato di accesso (mai quali account)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
 msgstr "Quando l'app tiene aperti molti handle di file, intervalli di quanti ne teneva aperti, di quali tipi e da quanto tempo era in esecuzione"
 
