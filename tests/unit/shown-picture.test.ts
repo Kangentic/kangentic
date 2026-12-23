@@ -19,13 +19,19 @@ function image(width: number, height: number): NativeImage {
   } as unknown as NativeImage;
 }
 
-/** Each sized copy handed to the encoder, by its size. */
+/** Each sized copy handed to the encoder, by its size, and each ask for the full one. */
 let encoded: string[] = [];
+let fullAsks = 0;
 
 const shown = (width: number, height: number, bytes: { png: number; jpeg?: number }, overLink = false) => {
   Object.assign(sizes, { jpeg: 1_000, ...bytes });
   encoded = [];
-  return shownPicture(image(width, height), Buffer.alloc(bytes.png, 'p'), overLink, async (sized) => {
+  fullAsks = 0;
+  const fullPng = async () => {
+    fullAsks += 1;
+    return Buffer.alloc(bytes.png, 'p');
+  };
+  return shownPicture(image(width, height), fullPng, overLink, async (sized) => {
     const size = sized.getSize();
     encoded.push(`${size.width}x${size.height}`);
     return sized.toPNG();
@@ -39,6 +45,8 @@ describe('shownPicture', () => {
     expect(encoded).toEqual([]);
     expect(await shown(3840, 900, { png: 1_000 })).toMatchObject({ width: 2000, height: 469 });
     expect(encoded).toEqual(['2000x469']);
+    // The full size of a picture that is scaled down is never encoded for it.
+    expect(fullAsks).toBe(0);
     expect(await shown(1280, 6400, { png: 1_000 })).toMatchObject({ width: 400, height: 2000 });
   });
 

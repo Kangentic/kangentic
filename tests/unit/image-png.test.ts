@@ -42,39 +42,39 @@ describe('imagePng', () => {
   it('hands the thread the pixels with their size and the order this platform holds them in', async () => {
     const encode = vi.fn<BitmapEncoder>(async () => THREAD_PNG);
     const { image, toPng } = picture(3, 2);
-    expect(await imagePng(image, encode)).toBe(THREAD_PNG);
+    expect(await imagePng(image, 'agent', encode)).toBe(THREAD_PNG);
     expect(encode).toHaveBeenCalledWith(Buffer.alloc(24, 7), { width: 3, height: 2, order: 'bgra' });
     expect(toPng).not.toHaveBeenCalled();
 
     redPixel.bytes = [255, 0, 0, 255];
     resetBitmapOrder();
-    await imagePng(picture(1, 1).image, encode);
+    await imagePng(picture(1, 1).image, 'agent', encode);
     expect(encode).toHaveBeenLastCalledWith(Buffer.alloc(4, 7), { width: 1, height: 1, order: 'rgba' });
   });
 
   it('still makes the picture when the thread fails, and reports how it failed', async () => {
     const encode: BitmapEncoder = () => Promise.reject(new PictureThreadError('crash'));
     const { image, toPng } = picture(3, 2);
-    expect(await imagePng(image, encode)).toBe(CHROMIUM_PNG);
+    expect(await imagePng(image, 'agent', encode)).toBe(CHROMIUM_PNG);
     expect(toPng).toHaveBeenCalledTimes(1);
     expect(reportMock).toHaveBeenCalledTimes(1);
-    expect(reportMock.mock.calls[0][1]).toEqual({ tags: { stage: 'encode', thread_outcome: 'crash' }, level: 'warning' });
+    expect(reportMock.mock.calls[0][1]).toEqual({ tags: { stage: 'encode', thread_outcome: 'crash' }, detailTags: { caller: 'agent', ran_for: '<1s' }, level: 'warning' });
 
     reportMock.mockReset();
     const named: BitmapEncoder = () => Promise.reject(new PictureThreadError('failed', 'RangeError'));
-    expect(await imagePng(picture(1, 1).image, named)).toBe(CHROMIUM_PNG);
-    expect(reportMock.mock.calls[0][1]).toEqual({ tags: { stage: 'encode', thread_outcome: 'failed', thread_error: 'RangeError' }, level: 'warning' });
+    expect(await imagePng(picture(1, 1).image, 'copy', named)).toBe(CHROMIUM_PNG);
+    expect(reportMock.mock.calls[0][1]).toEqual({ tags: { stage: 'encode', thread_outcome: 'failed', thread_error: 'RangeError' }, detailTags: { caller: 'copy', ran_for: '<1s' }, level: 'warning' });
   });
 
   it('leaves a picture to Chromium when its pixels are not its size, or red reads as neither order', async () => {
     const encode = vi.fn<BitmapEncoder>(async () => THREAD_PNG);
-    // A capture on a scaled display holds more pixels than its size says.
-    expect(await imagePng(picture(3, 2, 54).image, encode)).toBe(CHROMIUM_PNG);
-    expect(await imagePng(picture(0, 0, 0).image, encode)).toBe(CHROMIUM_PNG);
+    // An image with a second scale of its own. A capture's size counts its pixels, at every display scale.
+    expect(await imagePng(picture(3, 2, 54).image, 'agent', encode)).toBe(CHROMIUM_PNG);
+    expect(await imagePng(picture(0, 0, 0).image, 'agent', encode)).toBe(CHROMIUM_PNG);
 
     redPixel.bytes = [0, 255, 0, 255];
     resetBitmapOrder();
-    expect(await imagePng(picture(3, 2).image, encode)).toBe(CHROMIUM_PNG);
+    expect(await imagePng(picture(3, 2).image, 'agent', encode)).toBe(CHROMIUM_PNG);
     expect(encode).not.toHaveBeenCalled();
     expect(reportMock).not.toHaveBeenCalled();
   });

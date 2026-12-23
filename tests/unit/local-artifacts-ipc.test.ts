@@ -75,7 +75,9 @@ vi.mock('../../src/main/pop-out/window-broadcast', () => ({ broadcast: vi.fn() }
 
 const { registerLocalArtifactHandlers } = await import('../../src/main/ipc/handlers/local-artifacts');
 const { localArtifactEvents, artifactPlaceFor, artifactStoreFor } = await import('../../src/main/artifacts/local/local-artifact-service');
-const { closeArtifactServer } = await import('../../src/main/artifacts/local/artifact-server');
+const { ArtifactServer, closeArtifactServer } = await import('../../src/main/artifacts/local/artifact-server');
+const { servedViewerUrl } = await import('../../src/main/artifacts/local/artifact-actions');
+const { LocalArtifactStore, LocalArtifactRefusal } = await import('../../src/main/artifacts/local/local-artifact-store');
 const { runProjectMigrations } = await import('../../src/main/db/migrations');
 const { isLiveLinkGuest } = await import('../../src/main/artifacts/local/live-link-guests');
 const { setHostAccessLookup } = await import('../../src/main/remote/host-transfer');
@@ -322,6 +324,32 @@ describe('ARTIFACTS_URLS', () => {
     expect(served.body).toContain('<p>1</p>');
     // A version the artifact does not hold is not served.
     expect((await get(`${baseUrl}v9/index.html`)).status).toBe(404);
+  });
+
+  it('tells the viewer it can ask for digests, and lists a version as the store lists it, with its hashes', async () => {
+    const artifactId = await seedArtifact(2);
+    // A hash no file has, so a lister that lists the files itself cannot give it.
+    const listing = [{ path: 'index.html', size: 8, hash: 'a'.repeat(64) }];
+    const register = vi.spyOn(ArtifactServer.prototype, 'register');
+    const versionListing = vi.spyOn(LocalArtifactStore.prototype, 'versionListing').mockResolvedValue(listing);
+    try {
+      const urlFor = await servedViewerUrl({ projectId: PROJECT_ID, taskId: TASK_ID, place: artifactPlaceFor(projectDirectory) }, artifactId);
+      expect(new URL(urlFor({ v: '2' })).searchParams.get('keep')).toBe('1');
+      const list = register.mock.calls.at(-1)?.[3];
+      if (!list) throw new Error('no lister was registered');
+      expect(await list(2)).toEqual(listing);
+      expect(versionListing).toHaveBeenCalledWith(TASK_ID, artifactId, 2);
+
+      // A version deleted since the view asked has no digest; any other failure is the server's to report.
+      versionListing.mockRejectedValueOnce(new LocalArtifactRefusal('That version is gone.'));
+      expect(await list(2)).toBeNull();
+      const failure = new Error('the host could not be reached');
+      versionListing.mockRejectedValueOnce(failure);
+      await expect(list(2)).rejects.toBe(failure);
+    } finally {
+      versionListing.mockRestore();
+      register.mockRestore();
+    }
   });
 
   it('refuses an id that is not an artifact id, an unknown project and a task not on the board', async () => {

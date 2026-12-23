@@ -436,7 +436,7 @@ describe('ArtifactServer', () => {
         return Object.hasOwn(files, file) ? Buffer.from(files[file]) : null;
       },
       null,
-      async (version) => (version === 4 ? Object.keys(files).map((file) => ({ path: file, size: files[file].length })) : null),
+      async (version) => (version === 4 ? Object.keys(files).map((file) => ({ path: file, size: files[file].length, hash: null })) : null),
     );
 
     beforeEach(() => {
@@ -477,11 +477,120 @@ describe('ArtifactServer', () => {
     it('gives a file it could not read no hash, and asks again the next time', async () => {
       const kept = files['board.html'];
       delete files['board.html'];
-      const missing = async (): Promise<{ path: string; size: number }[]> => [{ path: 'board.html', size: kept.length }, { path: 'canvas.json', size: 2 }];
+      const missing = async (): Promise<{ path: string; size: number; hash: null }[]> => [{ path: 'board.html', size: kept.length, hash: null }, { path: 'canvas.json', size: 2, hash: null }];
       server.register(key, async (_version, file) => (Object.hasOwn(files, file) ? Buffer.from(files[file]) : null), null, missing);
       expect(JSON.parse((await request(server.port, `/d/${digestToken}/v4`)).body).files['board.html']).toBeNull();
       files['board.html'] = kept;
       expect(JSON.parse((await request(server.port, `/d/${digestToken}/v4`)).body).files['board.html']).toBe(sha256(kept));
+    });
+
+    it('hashes a file too large to hold in pieces, to the hash of its whole bytes', async () => {
+      // Each word holds its own offset, so a piece read twice, skipped or out of order changes the hash.
+      const large = Buffer.alloc(STREAM_THRESHOLD_BYTES + 1024 * 1024 + 8);
+      for (let offset = 0; offset < large.length; offset += 4) large.writeUInt32LE(offset, offset);
+      const spans: { start: number; length: number }[] = [];
+      let closes = 0;
+      server.register(
+        key,
+        () => { throw new Error('a large file is never read whole'); },
+        async () => ({
+          size: large.length,
+          modifiedMs: null,
+          read: async (start: number, length: number) => {
+            spans.push({ start, length });
+            return large.subarray(start, start + length);
+          },
+          close: async () => { closes += 1; },
+        }),
+        async () => [{ path: 'clip.mp4', size: large.length, hash: null }],
+      );
+      const answer = await request(server.port, `/d/${digestToken}/v4`);
+      expect(JSON.parse(answer.body).files['clip.mp4']).toBe(createHash('sha256').update(large).digest('hex'));
+      expect(spans.length).toBeGreaterThan(1);
+      let next = 0;
+      for (const span of spans) {
+        expect(span.start).toBe(next);
+        expect(span.length).toBeLessThan(large.length);
+        next += span.length;
+      }
+      expect(next).toBe(large.length);
+      expect(closes).toBe(1);
+    });
+
+    it('keeps neither the digest nor the bytes of a file read when its version was replaced', async () => {
+      const gate = deferred();
+      let listings = 0;
+      let reads = 0;
+      let current = 'p{color:red}';
+      server.register(
+        key,
+        async () => {
+          reads += 1;
+          return reads === 1 ? gate.promise : Buffer.from(current);
+        },
+        null,
+        async () => {
+          listings += 1;
+          return [{ path: 'style.css', size: current.length, hash: null }];
+        },
+      );
+      const pending = request(server.port, `/d/${digestToken}/v4`);
+      await waitUntil(() => reads === 1);
+      current = 'p{color:tan}';
+      server.forgetVersion(key, 4);
+      gate.resolve(Buffer.from('p{color:red}'));
+      await pending;
+
+      const again = await request(server.port, `/d/${digestToken}/v4`);
+      expect(listings).toBe(2);
+      expect(JSON.parse(again.body).files['style.css']).toBe(sha256(current));
+      expect((await request(server.port, `/a/${digestToken}/v4/style.css`)).body).toBe(current);
+    });
+
+    it('lists again when its version was replaced while the files were being listed', async () => {
+      let releaseListing: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => { releaseListing = resolve; });
+      let listings = 0;
+      server.register(
+        key,
+        async () => Buffer.from('p{}'),
+        null,
+        async () => {
+          listings += 1;
+          if (listings === 1) await gate;
+          return [{ path: 'style.css', size: 3, hash: null }];
+        },
+      );
+      const pending = request(server.port, `/d/${digestToken}/v4`);
+      await waitUntil(() => listings === 1);
+      server.forgetVersion(key, 4);
+      releaseListing();
+      await pending;
+      await request(server.port, `/d/${digestToken}/v4`);
+      expect(listings).toBe(2);
+    });
+
+    it('takes a hash the listing gives as it is, and reads only the files listed without one', async () => {
+      const asked: string[] = [];
+      server.register(
+        key,
+        async (_version, file) => {
+          asked.push(`read ${file}`);
+          return Buffer.from('p{}');
+        },
+        async (_version, file) => {
+          asked.push(`open ${file}`);
+          return null;
+        },
+        async () => [
+          { path: 'canvas.json', size: 2, hash: 'a'.repeat(64) },
+          { path: 'clip.mp4', size: STREAM_THRESHOLD_BYTES + 1, hash: 'b'.repeat(64) },
+          { path: 'style.css', size: 3, hash: null },
+        ],
+      );
+      const answer = await request(server.port, `/d/${digestToken}/v4`);
+      expect(JSON.parse(answer.body)).toEqual({ files: { 'canvas.json': 'a'.repeat(64), 'clip.mp4': 'b'.repeat(64), 'style.css': sha256('p{}') } });
+      expect(asked).toEqual(['read style.css']);
     });
 
     it('has none for a version that is gone, the Original, or an artifact that lists no files', async () => {

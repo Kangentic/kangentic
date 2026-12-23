@@ -82,6 +82,21 @@ describe('hostArtifactFs folder operations', () => {
     expect(await hostArtifactFs(scriptedHost({ stdout: 'KG:bytes:abc\nKG:ok' }), PROJECT).treeBytes(`${ROOT}/task`)).toBe(0);
   });
 
+  it('reads each file\'s size, hash and path from one ask, with no hash for a file the host could not read', async () => {
+    const first = 'a'.repeat(64);
+    const second = '0123456789abcdef'.repeat(4);
+    const host = scriptedHost({ stdout: `KG:hash:12:${first}:boards/a b.html\r\nKG:hash:7::locked.css\nKG:hash:3:${second}:shots/10:30.png\nKG:ok\n` });
+    const folder = `${ROOT}/task/artifact/v2`;
+    expect(await hostArtifactFs(host, PROJECT).hashTree?.(folder)).toEqual([
+      { path: 'boards/a b.html', size: 12, hash: first },
+      { path: 'locked.css', size: 7, hash: null },
+      { path: 'shots/10:30.png', size: 3, hash: second },
+    ]);
+    expect(host.requests).toHaveLength(1);
+    expect(host.requests[0].args.slice(3)).toEqual(['hash', ROOT, folder]);
+    expect(await hostArtifactFs(scriptedHost({ stdout: 'KG:missing\n' }), PROJECT).hashTree?.(folder)).toBeNull();
+  });
+
   it('passes the op, root and paths as separate arguments, never in the script text', async () => {
     const hostile = `${ROOT}/task/$(touch pwned);'x`;
     const host = scriptedHost({ stdout: 'KG:ok\n' });

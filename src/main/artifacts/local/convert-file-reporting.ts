@@ -9,18 +9,13 @@
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { convertFileAt, convertFileWithPictures, type ConvertedFile, type FileAtPath } from './file-originals';
 import type { PictureDecoder } from './picture/picture-formats';
-import { PictureThreadError, decodePictureInThread } from './picture/picture-thread-client';
+import { decodePictureInThread, pictureThreadTags } from './picture/picture-thread-client';
 
 const fileConversionReporter = createChokepointReporter('artifact_file_conversion');
 
 function reported({ defect, ...converted }: ConvertedFile): Omit<ConvertedFile, 'defect'> {
   if (defect) {
-    const tags: Record<string, string> = { file_kind: defect.format };
-    if (defect.error instanceof PictureThreadError) {
-      tags.thread_outcome = defect.error.outcome;
-      if (defect.error.threadErrorName) tags.thread_error = defect.error.threadErrorName;
-    }
-    fileConversionReporter.report(defect.error, { tags });
+    fileConversionReporter.report(defect.error, { tags: { file_kind: defect.format, ...pictureThreadTags(defect.error) } });
   }
   return converted;
 }

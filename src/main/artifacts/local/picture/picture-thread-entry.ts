@@ -1,8 +1,8 @@
 /**
- * The picture thread: a `worker_threads` Worker that turns one HEIC
- * into the PNG the viewer shows, or one bitmap main holds into a PNG, then ends. Main starts one per picture
- * (`picture-thread-client.ts`), so a decode never holds main's event loop and
- * libheif's WebAssembly heap is gone with the thread.
+ * The picture thread: a `worker_threads` Worker that turns one HEIC into the
+ * PNG the viewer shows, or one bitmap main holds into a PNG, then ends. Main
+ * starts one per picture (`picture-thread-client.ts`), so neither holds main's
+ * event loop and libheif's WebAssembly heap is gone with the thread.
  *
  * Bundled by esbuild as its own entry (`.vite/build/artifact-picture-thread.js`,
  * unpacked in a packaged build). libheif-js stays external and loads from the

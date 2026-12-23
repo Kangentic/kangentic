@@ -119,6 +119,8 @@ interface MountedBoard {
    * board kept across a version change stays drawn where it was until the new version is (#1527).
    */
   origin: { left: number; top: number };
+  /** Its page has loaded. A frame still loading may yet fail, so the next version does not keep it. */
+  loaded: boolean;
   /** Made live since its page loaded, so the page may hold what the user did in it. */
   played: boolean;
 }
@@ -1046,8 +1048,10 @@ function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): M
     sideTabStyle: { translate: '', hidden: true },
     sizing: { height: startingBoardHeight(board.width), changes: 0, lastChange: 0 },
     origin: { left: 0, top: 0 },
+    loaded: false,
     played: false,
   };
+  frame.addEventListener('load', () => { entry.loaded = true; }, { once: true });
   renderAction(entry, false);
   return entry;
 }
@@ -1056,16 +1060,23 @@ function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): M
 let leaving: HTMLElement[] = [];
 let leavingSize = { width: 0, height: 0 };
 let leavingTimer: number | null = null;
-/**
- * What the boards on screen are, for the next version to keep the ones it does not change (#1527):
- * each board, the digest of the version they were loaded from, and whether they are a canvas.
- * `leavingBoards` is the same for the version before while the next one loads.
- */
-let mountedDigest: VersionDigest | null = null;
-let mountedOnCanvas = false;
-let leavingBoards: MountedBoard[] = [];
-let leavingDigest: VersionDigest | null = null;
-let leavingOnCanvas = false;
+/** A version's digest as it is read. `value` is null until the read lands, and after one that failed. */
+interface DigestRead {
+  value: VersionDigest | null;
+  landed: Promise<void>;
+}
+/** A version that was mounted, as the next one reads it to keep the boards it does not change (#1527). */
+interface ShownVersion {
+  boards: readonly MountedBoard[];
+  onCanvas: boolean;
+  /** The labels its boards were drawn with. A board draws its own once, so new ones load it again. */
+  labels: string;
+  /** Null when no digest was asked for. One that lands late still belongs to its own version. */
+  digest: DigestRead | null;
+}
+let mountedVersion: ShownVersion | null = null;
+/** The version whose elements are in `leaving`. */
+let leavingVersion: ShownVersion | null = null;
 
 /**
  * Whether a mounted board is one kept from the version before, which is still what the screen
@@ -1113,8 +1124,7 @@ function dropLeaving(): void {
     else element.remove();
   }
   leaving = [];
-  leavingBoards = [];
-  leavingDigest = null;
+  leavingVersion = null;
   putBoardsInOrder();
 }
 
@@ -1133,7 +1143,10 @@ function putBoardsInOrder(): void {
   }
 }
 
-/** Keep what is on screen over the version about to load. It is never moved: a frame put elsewhere in the page loads again. */
+/**
+ * Keep what is on screen over the version about to load. Nothing here moves in the page: a frame
+ * put elsewhere by `insertBefore` loads again. `putBoardsInOrder` reorders with `moveBefore` later.
+ */
 function keepShownBoards(): void {
   mountGeneration += 1;
   if (leavingTimer !== null) window.clearTimeout(leavingTimer);
@@ -1142,9 +1155,7 @@ function keepShownBoards(): void {
   if (leaving.length > 0) return;
   leaving = [...mounted.map((entry) => entry.element), ...(beside ? [beside.element] : [])];
   leavingSize = { ...contentSize };
-  leavingBoards = mounted;
-  leavingDigest = mountedDigest;
-  leavingOnCanvas = mountedOnCanvas;
+  leavingVersion = mountedVersion;
   for (const element of leaving) element.dataset.leaving = '';
 }
 
@@ -1172,6 +1183,8 @@ function dropLeavingOnceDrawn(): void {
     if (leaving.length > 0) {
       dropLeaving();
       layoutBoards();
+      // A kept board moves only now, and with nothing loading no height report says so.
+      announceView();
     }
     opening = false;
     // The canvas has opened: a later version keeps its place and never picks a fit of its own.
@@ -1192,8 +1205,8 @@ function dropLeavingOnceDrawn(): void {
   // time to reach the screen. A time after `load` was a guess, and a board seen before its loaded
   // frame showed the one before, pale or white (#1507). A board out of view draws nothing until it
   // comes into view, so it is never waited on.
-  // `leavingTimer` holds one wait at a time, each replacing the one before: the 1500 ms cap set
-  // last below, then the wait once every page has loaded, then the settle once the boards in view
+  // `leavingTimer` holds one wait at a time, each replacing the one before: the 1500 ms cap while a
+  // page loads, then the wait once every page has loaded, then the settle once the boards in view
   // said they drew.
   const settleOncePainted = (): void => {
     if (loading > 0 || generation !== mountGeneration) return;
@@ -1215,9 +1228,10 @@ function dropLeavingOnceDrawn(): void {
       onceAllLoaded();
     }, { once: true });
   }
-  // Every board kept: nothing loads. The settle still runs, so the renderer's marks for this
-  // version are here when the version before's go, as they are after a load.
-  leavingTimer = window.setTimeout(drawn, loading === 0 ? BOARDS_SETTLE_MS : LEAVING_MAX_MS);
+  // Every board kept: nothing loads, so the wait starts where it does once every page has loaded.
+  // The settle still gives the renderer's marks for this version time to come.
+  if (loading === 0) onceAllLoaded();
+  else leavingTimer = window.setTimeout(drawn, LEAVING_MAX_MS);
 }
 
 /** Whether any part of a board's frame is inside the page's view, where the canvas has put it. */
@@ -1287,6 +1301,7 @@ function clearArtifact(): void {
     if (child !== picture && !leaving.some((element) => element === child)) child.remove();
   }
   mounted = [];
+  mountedVersion = null;
   beside = null;
   liveBoard = null;
   contentSize = { width: 0, height: 0 };
@@ -1389,9 +1404,14 @@ function colorFrameBox(frameBox: HTMLElement, color: unknown): void {
   frameBox.style.backgroundColor = color ?? '';
 }
 
-/** The board, the Original beside it included, whose own frame sent a message, if any did. */
+/** The board of the version before only, whose own frame sent a message, if any did. A later show may keep it. */
+function leavingBoardForSource(source: MessageEventSource | null): MountedBoard | undefined {
+  return leavingVersion?.boards.find((candidate) => candidate.frame.contentWindow === source && !mounted.includes(candidate));
+}
+
+/** The board, the Original beside it and the version before's included, whose own frame sent a message, if any did. */
 function boardForSource(source: MessageEventSource | null): MountedBoard | BesideBoard | undefined {
-  return [...mounted, ...(beside ? [beside] : [])].find((candidate) => candidate.frame.contentWindow === source);
+  return [...mounted, ...(beside ? [beside] : [])].find((candidate) => candidate.frame.contentWindow === source) ?? leavingBoardForSource(source);
 }
 
 window.addEventListener('message', (event) => {
@@ -1420,6 +1440,14 @@ window.addEventListener('message', (event) => {
       layoutBoards();
     }
     markLaidOut();
+    return;
+  }
+  // A page says its height when it changes, not again: one kept later needs what it said here. It is
+  // not laid out, since it goes with the version before.
+  const leavingBoard = leavingBoardForSource(event.source);
+  if (leavingBoard && isRecord(event.data) && typeof event.data.kngBoardHeight === 'number') {
+    heardFrames.add(leavingBoard.frame);
+    leavingBoard.sizing = acceptBoardHeight(leavingBoard.sizing, event.data.kngBoardHeight, event.data.kngOwnChange === true) ?? leavingBoard.sizing;
     return;
   }
   const entry = mounted.find((candidate) => candidate.frame.contentWindow === event.source);
@@ -1965,10 +1993,34 @@ async function readDigest(version: number, revision: string | null): Promise<Ver
   }
 }
 
-/** A board the next version did not change, kept with its page as it is and its place read again. */
-function keepBoard(entry: MountedBoard, board: CanvasBoard): MountedBoard {
-  entry.board = board;
-  return entry;
+/** Start reading a version's digest, for this show to compare and for the next one. */
+function startDigest(version: number, revision: string | null): DigestRead {
+  const read: DigestRead = { value: null, landed: Promise.resolve() };
+  read.landed = readDigest(version, revision).then((value) => { read.value = value; });
+  return read;
+}
+
+/**
+ * The longest a show waits for digests. Loading every board of a large canvas takes about a second
+ * (docs/integrations/mcp-server/artifact-tools.md), so a wait past half of that saves little.
+ */
+const DIGEST_WAIT_MAX_MS = 500;
+
+/** The version on screen when it may hold a board the next one can keep, else null. */
+function versionToKeepFrom(onCanvas: boolean): ShownVersion | null {
+  const shown = leaving.length > 0 ? leavingVersion : mountedVersion;
+  if (stillMode || !shown?.digest || shown.onCanvas !== onCanvas || shown.labels !== JSON.stringify(labels)) return null;
+  return shown.boards.some((entry) => entry.loaded && !entry.played) ? shown : null;
+}
+
+/** Wait for the digests that decide which boards stay, or not at all when no board could. */
+async function digestsToCompare(digest: DigestRead | null, onCanvas: boolean): Promise<void> {
+  const shown = versionToKeepFrom(onCanvas);
+  if (!digest || !shown?.digest) return;
+  let timer = 0;
+  const longest = new Promise<void>((resolve) => { timer = window.setTimeout(resolve, DIGEST_WAIT_MAX_MS); });
+  await Promise.race([Promise.all([digest.landed, shown.digest.landed]), longest]);
+  window.clearTimeout(timer);
 }
 
 async function show(request: unknown): Promise<ViewerShowResult> {
@@ -1989,8 +2041,9 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   const revision = typeof request.revision === 'string' && /^[0-9a-z]{1,12}$/.test(request.revision) ? request.revision : null;
   const folderUrl = `${baseUrl}${version === 'original' ? ORIGINAL_FOLDER : versionUrlSegment(version, revision)}/`;
 
-  // Asked for beside the manifest. A picture loads one board once, and the Original can change in place.
-  const digestRead = version === 'original' || stillMode ? Promise.resolve(null) : readDigest(version, revision);
+  // Asked for beside the manifest. A picture loads one board once, the Original can change in place,
+  // and a PDF is drawn in no board.
+  const digest = version === 'original' || stillMode || isViewerPdfFile(request.pdf) ? null : startDigest(version, revision);
   let boards: CanvasBoard[] | null = null;
   if (request.kind !== 'page') {
     const manifest = await readManifest(folderUrl);
@@ -1999,7 +2052,7 @@ async function show(request: unknown): Promise<ViewerShowResult> {
     if ('boards' in manifest) boards = manifest.boards;
     else if (request.kind === 'canvas') return fail(version, 'not_found', null);
   }
-  const digest = await digestRead;
+  await digestsToCompare(digest, boards !== null);
   if (generation !== showGeneration) return { ok: false, reason: 'load_failed', detail: null };
 
   hearMotion(request.reduceMotion);
@@ -2017,7 +2070,6 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   keepShownBoards();
   clearArtifact();
   if (!boards && isViewerPdfFile(request.pdf)) {
-    mountedDigest = null;
     dropLeaving();
     showPicture(null);
     // Chromium's PDF viewer is a plugin, which a sandboxed board frame cannot run.
@@ -2040,16 +2092,13 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   // A board whose page and linked files did not change keeps its frame, so only a changed board
   // loads (#1527). What is on screen is the version before, which a show still waiting left there.
   const onCanvas = kind === 'canvas';
-  const shown = leavingBoards;
-  const keep = stillMode || leavingOnCanvas !== onCanvas
-    ? boards.map(() => null)
-    : boardsToKeep({ boards: shown, digest: leavingDigest }, { boards, digest });
+  const shown = versionToKeepFrom(onCanvas);
+  const keep = shown ? boardsToKeep({ boards: shown.boards, digest: shown.digest?.value ?? null }, { boards, digest: digest?.value ?? null }) : [];
   mounted = boards.map((board, index) => {
-    const keptIndex = keep[index];
-    return keptIndex === null ? mountBoard(board, folderUrl, onCanvas) : keepBoard(shown[keptIndex], board);
+    const keptBoard = shown?.boards[keep[index] ?? -1];
+    return keptBoard ?? mountBoard(board, folderUrl, onCanvas);
   });
-  mountedDigest = digest;
-  mountedOnCanvas = onCanvas;
+  mountedVersion = { boards: mounted, onCanvas, labels: JSON.stringify(labels), digest };
   if (request.beside === 'original' && version !== 'original') beside = mountBeside(`${baseUrl}${ORIGINAL_FOLDER}/`);
   dropLeavingOnceDrawn();
   if (leaving.length === 0 && !stillMode) hideBoardsUntilDrawn();

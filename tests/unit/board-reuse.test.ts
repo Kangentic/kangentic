@@ -8,7 +8,7 @@ import type { CanvasBoard } from '../../src/shared/artifacts/canvas-manifest';
 import type { VersionDigest } from '../../src/shared/artifacts/local-artifacts';
 
 const board = (file: string, extra: Partial<CanvasBoard> = {}): CanvasBoard => ({ file, title: file, width: 900, ...extra });
-const shown = (boards: CanvasBoard[], played: number[] = []): ShownBoard[] => boards.map((entry, index) => ({ board: entry, played: played.includes(index) }));
+const shown = (boards: CanvasBoard[], played: number[] = []): ShownBoard[] => boards.map((entry, index) => ({ board: entry, played: played.includes(index), loaded: true }));
 const digest = (files: Record<string, string | null>): VersionDigest => ({ files: { 'canvas.json': 'manifest', ...files } });
 
 describe('boardsToKeep', () => {
@@ -50,6 +50,11 @@ describe('boardsToKeep', () => {
 
   it('loads a board that was played, so what the user did in it is gone as it was before', () => {
     expect(boardsToKeep({ boards: shown(before, [1]), digest: beforeDigest }, { boards: before, digest: beforeDigest })).toEqual([0, null, 2]);
+  });
+
+  it('never keeps a board still loading, since a load that fails is never tried again, and keeps its neighbours', () => {
+    const loading = shown(before).map((entry, index) => ({ ...entry, loaded: index !== 1 }));
+    expect(boardsToKeep({ boards: loading, digest: beforeDigest }, { boards: before, digest: beforeDigest })).toEqual([0, null, 2]);
   });
 
   it('keeps a shown board once, when two boards of the next version are the same page', () => {

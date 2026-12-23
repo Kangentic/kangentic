@@ -23,7 +23,7 @@ const path = require('path');
 const { Worker } = require('worker_threads');
 const esbuild = require('esbuild');
 
-const options = Object.fromEntries(process.argv.slice(2).filter((arg) => /^--[a-z]+=/.test(arg)).map((arg) => [arg.slice(2, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)]));
+const options = Object.fromEntries(process.argv.slice(2).filter((argument) => /^--[a-z]+=/.test(argument)).map((argument) => [argument.slice(2, argument.indexOf('=')), argument.slice(argument.indexOf('=') + 1)]));
 const repoRoot = path.join(__dirname, '..');
 const canvasDir = path.resolve(options.canvas || '');
 const viewerDir = path.resolve(options.viewer || path.join(repoRoot, '.vite', 'build', 'artifact-viewer'));
@@ -55,9 +55,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const round = (value, places = 0) => Math.round(value * 10 ** places) / 10 ** places;
 const elapsed = (startedAt) => Number(process.hrtime.bigint() - startedAt) / 1e6;
 const bundle = (entry, extra) => esbuild.buildSync({ entryPoints: [path.join(repoRoot, entry)], bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent', ...extra });
+/** A page that never loads or a guest that never attaches would hold the run open for good. */
+const RUN_MAX_MS = 5 * 60 * 1000;
+setTimeout(() => done(1, `gave up after ${RUN_MAX_MS / 60000} minutes`), RUN_MAX_MS);
 function done(code, reason) {
   if (reason) console.log(reason);
-  // Chromium still holds files in the profile here, so what cannot go yet is left to the OS.
+  // Chromium still holds files in the profile here, so a later run clears what cannot go yet.
   try {
     fs.rmSync(workDir, { recursive: true, force: true });
   } catch {
@@ -232,7 +235,7 @@ async function pictureCosts(origin, version, file) {
   const scale = Math.min(1, 2000 / Math.max(size.width, size.height));
   const sized = (image) => image.resize({ width: Math.round(size.width * scale), height: Math.round(size.height * scale), quality: 'best' });
   console.log(`picture of ${file}: ${size.width} x ${size.height}`);
-  for (let round = 0; round < 3; round += 1) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     const onMain = await stall(async () => {
       const image = fresh();
       return [image.toPNG(), sized(image).toPNG()];

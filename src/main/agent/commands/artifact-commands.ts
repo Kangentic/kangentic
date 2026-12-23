@@ -881,10 +881,10 @@ async function pictured(context: CommandContext, subject: PictureSubject, target
   }
   if (drawn.frames) return picturedMotion(context, subject, target, drawn.frames, drawn.failedFrames, savePicture);
   const { image, failedFrames } = drawn;
-  const png = await imagePng(image);
+  const png = await imagePng(image, 'agent');
   const delivered = await savePicture(png);
   const size = image.getSize();
-  const shown = routesDesigns(context.designRole) ? null : await shownPicture(image, png, agentPathsOf(context).hostId !== null);
+  const shown = routesDesigns(context.designRole) ? null : await shownPicture(image, async () => png, agentPathsOf(context).hostId !== null);
   const look = !shown
     ? 'Read it with your own Read tool, or copy it where you need it.'
     : shown.width === size.width
@@ -922,12 +922,12 @@ async function picturedMotion(
 ): Promise<CommandResponse> {
   const saved: Array<{ label: string; filePath: string; location: string; localFilePath?: string; width: number; height: number }> = [];
   for (const frame of frames) {
-    const delivered = await savePicture(await imagePng(frame.image));
+    const delivered = await savePicture(await imagePng(frame.image, 'motion_step'));
     const size = frame.image.getSize();
     saved.push({ label: frame.label, filePath: delivered.filePath, location: delivered.location, ...(delivered.localFilePath ? { localFilePath: delivered.localFilePath } : {}), width: size.width, height: size.height });
   }
   const strip = routesDesigns(context.designRole) ? null : motionStrip(frames);
-  const shown = strip ? await shownPicture(strip, await imagePng(strip), agentPathsOf(context).hostId !== null) : null;
+  const shown = strip ? await shownPicture(strip, () => imagePng(strip, 'motion_strip'), agentPathsOf(context).hostId !== null) : null;
   const look = shown
     ? 'They are shown below side by side, in step order.'
     : 'Read each with your own Read tool.';

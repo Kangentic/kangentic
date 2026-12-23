@@ -4,7 +4,7 @@
  * Bytes cross through `remote/host-transfer.ts`, which refuses a path outside
  * the host's home and a symlink, and here also one a link leads out of the
  * artifacts folder. The folder work the store also needs (list,
- * size, rename, remove) is one fixed `sh` script run over `runCommand`, every
+ * size, hash, rename, remove) is one fixed `sh` script run over `runCommand`, every
  * value an argument. The script refuses any path that is not strictly inside
  * the project's `.kangentic/artifacts` folder (or `.kangentic/drawings`, which a
  * task's delete clears, or `.kangentic/design-kit`), whose real path must itself lie
@@ -17,14 +17,14 @@ import { ARTIFACTS_FOLDER } from '../../../shared/artifacts/local-artifacts';
 import type { HostCommandRequest } from '../../remote/protocol/messages';
 import { HostTransferError, copyHostFile, readHostBytes, readHostRange, writeHostBytes, writeHostFileFrom, type HostCommandAccess } from '../../remote/host-transfer';
 import { DRAWINGS_FOLDER } from '../drawing-folder';
-import { isInsideRoot, type ArtifactFs, type ArtifactDirEntry } from './artifact-fs';
+import { isInsideRoot, type ArtifactFs, type ArtifactDirEntry, type ArtifactFileHash } from './artifact-fs';
 import { DESIGN_KIT_FOLDER } from './kit-folders';
 
 const HOST_SCRIPT_TIMEOUT_MS = 60_000;
 
 /**
  * Arguments: `op root path [path2]`. Prints `KG:` lines. `op` is one of
- * `list`, `size`, `rename`, `remove`.
+ * `list`, `size`, `hash`, `rename`, `remove`.
  */
 const FOLDER_SCRIPT = `
 op=$1; root=$2; target=$3; second=$4; realroot=
@@ -72,6 +72,18 @@ case "$op" in
     else
       echo KG:bytes:0
     fi
+    ;;
+  hash)
+    [ -d "$target/" ] && [ ! -L "$target" ] || { echo KG:missing; exit 0; }
+    # One line a file: size, SHA-256 (empty when it could not be read), path under the folder.
+    find "$target" -type f -exec sh -c '
+      base=$1; shift
+      for f; do
+        bytes=$(wc -c < "$f" 2>/dev/null) || continue
+        sum=$(sha256sum < "$f" 2>/dev/null) || sum=
+        printf "KG:hash:%s:%s:%s\\n" "$((bytes))" "\${sum%% *}" "\${f#"$base"/}"
+      done
+    ' sh "$target" {} + || { echo KG:error:hash; exit 3; }
     ;;
   rename)
     [ -n "$second" ] || { echo KG:error:no-target; exit 3; }
@@ -191,6 +203,17 @@ export function hostArtifactFs(access: HostCommandAccess, hostProjectFolder: str
       const lines = await runFolderScript(access, ['size', root, folderPath], 'measure an artifact folder');
       const value = lines.find((line) => line.startsWith('bytes:'))?.slice('bytes:'.length) ?? '0';
       return /^\d+$/.test(value) ? Number(value) : 0;
+    },
+    async hashTree(folderPath) {
+      guard(folderPath);
+      const lines = await runFolderScript(access, ['hash', root, folderPath], 'hash an artifact folder');
+      if (lines.includes('missing')) return null;
+      const files: ArtifactFileHash[] = [];
+      for (const line of lines) {
+        const match = /^hash:(\d+):([0-9a-f]{64})?:(.+)$/.exec(line);
+        if (match) files.push({ path: match[3], size: Number(match[1]), hash: match[2] ?? null });
+      }
+      return files;
     },
     async renameFolder(fromPath, toPath) {
       guard(fromPath);
