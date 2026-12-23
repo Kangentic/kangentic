@@ -3,7 +3,9 @@
  * which list names it, what its footer says in To Do, and why a person may not
  * move it, in main's own words through main's own predicate.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
+import { i18n, type MessageDescriptor } from '@lingui/core';
+import { compileMessage } from '@lingui/message-utils/compileMessage';
 import type { Workflow, WorkflowSummary } from '../../src/shared/types';
 import {
   boardMoveRefusal,
@@ -12,8 +14,10 @@ import {
   isLockedOnBoard,
   isWorkflowLockMessage,
   sendAwayRefusal,
+  translatedWorkflowRefusal,
   type BoardWorkflow,
 } from '../../src/renderer/utils/board-workflow';
+import { WORKFLOW_REFUSALS, WORKFLOW_REFUSAL_MESSAGES } from '../../src/shared/workflows/workflow-refusals';
 
 function workflowRow(id: string, state: Workflow['state']): Workflow {
   return {
@@ -125,5 +129,48 @@ describe('the lock on the board', () => {
     expect(isWorkflowLockMessage('#414 is in Usage budgets, which is paused. Resume it to move its tasks.', TASK, workflow)).toBe(true);
     expect(isWorkflowLockMessage('Worktree is dirty', TASK, workflow)).toBe(false);
     expect(isWorkflowLockMessage(PAUSE_TO_MOVE, TASK, null)).toBe(false);
+  });
+});
+
+// Main refuses a move in English. The window that shows it may hold no board,
+// so the sentence alone has to give back the translated one.
+describe('translatedWorkflowRefusal', () => {
+  function activateFrench(): void {
+    const entries: [MessageDescriptor, string][] = [
+      [WORKFLOW_REFUSAL_MESSAGES.pauseToMove, 'Mettez le workflow en pause.'],
+      [WORKFLOW_REFUSAL_MESSAGES.removeFirst('', ''), "Retirez d'abord {label} de {workflowTitle}."],
+    ];
+    const messages: Record<string, ReturnType<typeof compileMessage>> = {};
+    for (const [descriptor, translation] of entries) {
+      if (!descriptor.id) throw new Error('A descriptor with no id cannot key a translation');
+      messages[descriptor.id] = compileMessage(translation);
+    }
+    i18n.loadAndActivate({ locale: 'fr', messages });
+  }
+
+  afterEach(() => {
+    i18n.activate('en');
+  });
+
+  it('translates the pause-to-move refusal', () => {
+    activateFrench();
+    expect(translatedWorkflowRefusal(WORKFLOW_REFUSALS.pauseToMove, 414)).toBe('Mettez le workflow en pause.');
+  });
+
+  it.each(['Usage budgets', 'Move from A first. Then from B first.'])(
+    'translates the remove-first refusal and keeps the title "%s"',
+    (title) => {
+      activateFrench();
+      expect(translatedWorkflowRefusal(WORKFLOW_REFUSALS.removeFirst('#414', title), 414))
+        .toBe(`Retirez d'abord #414 de ${title}.`);
+    },
+  );
+
+  it("returns null for another task's refusal and for any other error", () => {
+    expect(translatedWorkflowRefusal(WORKFLOW_REFUSALS.removeFirst('#12', 'Usage budgets'), 1)).toBeNull();
+    expect(translatedWorkflowRefusal(WORKFLOW_REFUSALS.removeFirst('#1', 'Usage budgets'), 12)).toBeNull();
+    expect(translatedWorkflowRefusal('Remove #414 from the list', 414)).toBeNull();
+    expect(translatedWorkflowRefusal('database is locked', 414)).toBeNull();
+    expect(translatedWorkflowRefusal('', 414)).toBeNull();
   });
 });

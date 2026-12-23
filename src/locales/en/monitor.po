@@ -83,6 +83,7 @@ msgid "Couldn't archive task"
 msgstr "Couldn't archive task"
 
 #: src/renderer/components/monitor/MonitorRowContextMenu.tsx
+#: src/renderer/components/monitor/MonitorTaskDetailHost.tsx
 msgid "Couldn't delete task"
 msgstr "Couldn't delete task"
 

@@ -42,8 +42,12 @@ export const taskDetailSurface: SurfaceDescriptor<'task-detail'> = {
     const unsubscribers = [
       agents.onListChanged(() => void useConfigStore.getState().loadAgentList()),
       monitor.onChanged((snapshot) => useMonitorStore.getState().applySnapshot(snapshot)),
-      // The workflow pane follows the task, whoever moves it.
-      workflows.onChanged((changed) => useWorkflowStore.getState().handleChanged(changed)),
+      // The workflow pane follows the task, whoever moves it. Only for a workflow a pane shows:
+      // the store reads every project's workflows on a push, and nothing else here draws one.
+      workflows.onChanged((changed) => {
+        const workflowStore = useWorkflowStore.getState();
+        if (workflowStore.watchedDetails[changed.workflowId]) workflowStore.handleChanged(changed);
+      }),
       localArtifacts.onChanged((changed) => {
         if (changed.taskId === taskId) handleArtifactsChanged(changed);
       }),
@@ -104,8 +108,8 @@ export const taskDetailSurface: SurfaceDescriptor<'task-detail'> = {
     void useSessionStore.getState().loadBrowserCrashedTasks();
     // A save pushed while an update applied would otherwise stay missing until the next one.
     void useLocalArtifactsStore.getState().loadKnownTasks();
-    // The workflow pane reads its workflow's state from the list, and the task's steps from its own read.
-    void useWorkflowStore.getState().loadAllWorkflows();
+    // An open workflow pane reads its workflow's state from the list, and the task's steps from its own read.
+    if (Object.keys(useWorkflowStore.getState().watchedDetails).length > 0) void useWorkflowStore.getState().loadAllWorkflows();
     void useWorkflowStore.getState().loadWatchedDetails();
   },
 

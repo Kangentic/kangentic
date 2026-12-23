@@ -84,6 +84,7 @@ msgid "Couldn't archive task"
 msgstr "无法归档任务"
 
 #: src/renderer/components/monitor/MonitorRowContextMenu.tsx
+#: src/renderer/components/monitor/MonitorTaskDetailHost.tsx
 msgid "Couldn't delete task"
 msgstr "无法删除任务"
 

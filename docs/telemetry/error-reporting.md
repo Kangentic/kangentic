@@ -1952,7 +1952,7 @@ in one Sentry org, one triage surface.
     `annotations_save`, `annotations_load`, `stroke_end`), `board_manager` (`save`, `reorder`,
     `profiles`), `command_terminal` (`spawn`, `branch_switch`, `resume_in_place`,
     `start_after_refused_resume`, `stop`), `task_detail` (`toggle_session`, `archive`,
-    `send_to_backlog`), `new_task` (`create`), `changes` (`pixel_diff_worker`,
+    `send_to_backlog`, `move`), `new_task` (`create`), `changes` (`pixel_diff_worker`,
     `pixel_diff_compare`), `conversation` (`live_poll`), `description` (`paste_markdown`),
     `markdown` (`pipeline_load`, `code_colorize`, `image_load`), `language` (`suggestion`),
     `knowledge_graph` (`scene_build`), `icon_picker` (`catalog_load`), `settings` (`write`) and

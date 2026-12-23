@@ -61,7 +61,7 @@ describe('workflow-changed', () => {
     expect(popOut.send).not.toHaveBeenCalled();
   });
 
-  it('still pushes each workflow to the view when a main listener throws', async () => {
+  it('still pushes each workflow to the window when a main listener throws', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     releases.push(onWorkflowChanged(() => { throw new Error('[test] listener failure'); }));
     const main = fakeWindow();

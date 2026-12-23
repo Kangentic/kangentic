@@ -64,6 +64,7 @@ const tasksApi = {
   unarchive: vi.fn(),
   list: vi.fn(),
   listArchived: vi.fn(),
+  listArchivedPreview: vi.fn(),
   onBulkDeleteProgress: vi.fn(),
 };
 
@@ -76,6 +77,8 @@ const tasksApi = {
 import { createArchivedTasksSlice } from '../../src/renderer/stores/board-store/archived-tasks-slice';
 import type { ArchivedTasksSlice } from '../../src/renderer/stores/board-store/archived-tasks-slice';
 import { EMPTY_LANE_PINS, type LanePin } from '../../src/renderer/stores/board-store/lane-pins';
+import { useWorkflowStore } from '../../src/renderer/stores/workflow-store';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals';
 
 // ---------------------------------------------------------------------------
 // Fixture builders
@@ -578,5 +581,100 @@ describe('unarchiveTask - optimistic placement', () => {
     const state = getState();
     expect(positionsById(state.tasks, 'lane-planning')).toEqual({ first: 0, second: 1, third: 2, restored: 3 });
     expect(laneOrder(state.tasks, 'lane-planning')).toEqual(['first', 'second', 'third', 'restored']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// unarchiveTask's answer. The task detail closes its window only on a restore
+// that landed, so every way a restore can fail has to resolve `ok: false`.
+// ---------------------------------------------------------------------------
+
+describe('unarchiveTask - result', () => {
+  const addToast = vi.fn();
+  const inWorkflow = { workflow_id: 'workflow-1', workflow_project_id: 'home' };
+
+  beforeEach(() => {
+    useToastStore.getState.mockReturnValue({ addToast });
+    useSessionStore.getState.mockReturnValue({ setSpawnProgress: vi.fn(), syncSessions: vi.fn() });
+    useProjectStore.getState.mockReturnValue({ currentProject: { id: 'home' } });
+    useWorkflowStore.setState({ summaries: [], homeSummaries: {}, showLinks: vi.fn(async () => {}) });
+  });
+
+  function runningWorkflow(): void {
+    useWorkflowStore.setState({
+      summaries: [{
+        workflow: {
+          id: 'workflow-1', title: 'Ship it', brief: null, source_task_id: null, state: 'running', draft: null,
+          color_slot: 0, revision: 1, created_at: '', started_at: null, finished_at: null,
+        },
+        taskCount: 1, doneCount: 1, inProgressCount: 0, queuedCount: 0, blockedCount: 0, boardTasks: {},
+      }],
+    });
+  }
+
+  function restoreHarness(overrides: Partial<Task> = {}) {
+    return buildHarness({
+      archivedTasks: [makeTask({ id: 'held', ...overrides })],
+      archivedTotalCount: 1,
+      swimlanes: [makeSwimlane('lane-todo', 'todo'), makeSwimlane('lane-executing', null)],
+      // A sibling slice's action, called when a restore is rolled back.
+      loadBoard: vi.fn(async () => {}),
+    } as never);
+  }
+
+  it('resolves ok: true on a restore that lands', async () => {
+    tasksApi.unarchive.mockResolvedValueOnce(undefined);
+    tasksApi.list.mockResolvedValueOnce([]);
+    tasksApi.listArchivedPreview.mockResolvedValueOnce({ tasks: [], totalCount: 0, olderLabelCounts: [] });
+    const { getState } = restoreHarness();
+
+    const result = await getState().unarchiveTask({ id: 'held', targetSwimlaneId: 'lane-executing' });
+
+    expect(result).toEqual({ ok: true });
+  });
+
+  it('resolves ok: false when the IPC rejects', async () => {
+    tasksApi.unarchive.mockRejectedValueOnce(new Error('unarchive failed'));
+    const { getState } = restoreHarness();
+
+    const result = await getState().unarchiveTask({ id: 'held', targetSwimlaneId: 'lane-executing' });
+
+    expect(result).toEqual({ ok: false });
+    expect(addToast.mock.calls.map(([toast]) => toast.title)).toEqual(["Couldn't restore task"]);
+  });
+
+  it('resolves ok: false with no IPC call when the workflow lock refuses', async () => {
+    runningWorkflow();
+    const { getState } = restoreHarness(inWorkflow);
+
+    const result = await getState().unarchiveTask({ id: 'held', targetSwimlaneId: 'lane-todo' });
+
+    expect(result).toEqual({ ok: false });
+    expect(tasksApi.unarchive).not.toHaveBeenCalled();
+  });
+
+  it("resolves ok: false when main refuses with the lock's message", async () => {
+    runningWorkflow();
+    tasksApi.unarchive.mockRejectedValueOnce(
+      new Error(`Error invoking remote method 'task:unarchive': Error: ${WORKFLOW_REFUSALS.pauseToMove}`),
+    );
+    const { getState } = restoreHarness(inWorkflow);
+
+    const result = await getState().unarchiveTask({ id: 'held', targetSwimlaneId: 'lane-executing' });
+
+    expect(tasksApi.unarchive).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ ok: false });
+    expect(addToast.mock.calls.map(([toast]) => toast.title)).toEqual(['Workflow running']);
+  });
+
+  it('says why and resolves ok: false, with no IPC call, when the archived record is gone', async () => {
+    const { getState } = restoreHarness();
+
+    const result = await getState().unarchiveTask({ id: 'restored-elsewhere', targetSwimlaneId: 'lane-executing' });
+
+    expect(result).toEqual({ ok: false });
+    expect(addToast).toHaveBeenCalledTimes(1);
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't restore task", variant: 'error' }));
+    expect(tasksApi.unarchive).not.toHaveBeenCalled();
   });
 });

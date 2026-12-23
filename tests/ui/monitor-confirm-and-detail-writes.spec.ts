@@ -50,6 +50,8 @@ import {
   backlogTitles,
   moveProjectIds,
   demoteCalls,
+  resetIpcCallCounts,
+  tasksListCalls,
 } from './monitor-writes-seed';
 
 test.describe.configure({ mode: 'parallel' });
@@ -309,6 +311,96 @@ test.describe('Writes from a task detail', () => {
       await expect(boardCard(page, taskId)).toHaveCount(0);
       await closeMonitor(page);
       await expect(boardCard(page, taskId)).toHaveCount(0);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // Red: `MonitorTaskDetailHost.unarchiveTask` refreshes only after a restore that
+  // succeeded (no `finally`). A restore that commits and then rejects leaves the
+  // bundle unread and the card off the board under the monitor.
+  test('a restore from a monitor-hosted detail that rejects after committing still refreshes the detail and the board', async () => {
+    const taskId = 'task-mc-detail-restore-reject';
+    const failure = 'Agent failed to resume after the restore';
+    // The seed leaves an archived row in the task list; main keeps it in the archive.
+    const moveToArchive = `
+      window.__mockPreConfigure(function (state) {
+        for (var index = state.tasks.length - 1; index >= 0; index -= 1) {
+          if (state.tasks[index].archived_at) state.archivedTasks.push(state.tasks.splice(index, 1)[0]);
+        }
+      });
+    `;
+    const { browser, page } = await launch({
+      tasks: [{
+        id: taskId, displayId: 71, title: 'Restored, then failed', lane: 'Done',
+        session: true, sessionStatus: 'suspended', archived: true,
+      }],
+    }, moveToArchive);
+    try {
+      await openMonitor(page);
+      const detail = await openMonitorDetail(page, taskId);
+      await expect(cardInLane(page, 'Executing', taskId)).toHaveCount(0);
+
+      await page.evaluate((message) => {
+        const tasksApi = window.electronAPI.tasks;
+        const unarchive = tasksApi.unarchive;
+        tasksApi.unarchive = async (input, projectId) => {
+          await unarchive(input, projectId);
+          throw new Error(message);
+        };
+      }, failure);
+      await detail.getByRole('button', { name: 'Actions' }).click();
+      const menu = page.getByRole('menu');
+      await menu.locator('button', { hasText: 'Move to' }).hover();
+      const target = menu.locator('button', { hasText: 'Executing' });
+      await target.waitFor({ state: 'visible' });
+
+      const detailReads = () => page.evaluate(() => (window as unknown as {
+        electronAPI: { monitor: { __getTaskDetailCalls: number } };
+      }).electronAPI.monitor.__getTaskDetailCalls);
+      const detailReadsBefore = await detailReads();
+      await resetIpcCallCounts(page);
+      await target.click();
+
+      const toast = byTestId(page, 'toast').filter({ hasText: "Couldn't move task" });
+      await expect(toast).toBeVisible();
+      await expect.poll(detailReads).toBeGreaterThan(detailReadsBefore);
+      await expect.poll(() => tasksListCalls(page)).toBeGreaterThan(0);
+      // The board under the overlay learned the committed half.
+      await expect(cardInLane(page, 'Executing', taskId)).toHaveCount(1);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // Red: `MonitorTaskDetailHost.deleteTask` stops toasting its failure. The
+  // rejection then reaches no one who says anything.
+  test('a rejected Delete from a monitor-hosted detail says so once', async () => {
+    const taskId = 'task-mc-detail-delete-reject';
+    const { browser, page } = await launch({
+      tasks: [{ id: taskId, displayId: 72, title: 'Delete refused from a monitor detail', lane: 'Executing', session: true }],
+    });
+    try {
+      await openMonitor(page);
+      const detail = await openMonitorDetail(page, taskId);
+      await page.evaluate(() => {
+        (window as unknown as { __mockTaskDeleteThrow: string }).__mockTaskDeleteThrow = 'delete refused by the mock';
+      });
+
+      await detail.getByRole('button', { name: 'Actions' }).click();
+      await page.getByRole('menu').getByText('Delete', { exact: true }).click();
+      const dialog = detailDeleteDialog(page);
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+
+      const toast = byTestId(page, 'toast').filter({ hasText: "Couldn't delete task" });
+      await expect(toast).toHaveCount(1);
+      await expect(toast.getByTestId('toast-title')).toHaveText("Couldn't delete task");
+      await expect(toast).toContainText('elete refused by the mock');
+      expect(await byTestId(page, 'toast').filter({ hasText: 'Task deleted' }).count()).toBe(0);
+      expect(await deleteCallCount(page, taskId)).toBe(1);
+      // The refused task is still on the board under the monitor.
+      await expect(cardInLane(page, 'Executing', taskId)).toHaveCount(1);
     } finally {
       await browser.close();
     }

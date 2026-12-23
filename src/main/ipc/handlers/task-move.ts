@@ -755,7 +755,7 @@ export async function handleTaskMove(
       // what corrects a committed-then-rolled-back move. Same row, same shape,
       // two emits.
       emitBoardChanged();
-      // An open Workflows view shows where each of its tasks is.
+      // Every window that shows the workflow shows where each of its tasks is.
       notifyWorkflowOfTask(task, announceProjectId);
       // Every move but the renderer's own has no optimistic renderer write
       // behind it, so without this the card sat in its old column until the

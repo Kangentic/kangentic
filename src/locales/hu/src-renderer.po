@@ -2323,6 +2323,7 @@ msgstr "Ezt a gazdagépet egy másik Kangentic-telepítés használja ({ownerNam
 msgid "This project is no longer in Kangentic."
 msgstr "Ez a projekt már nem szerepel a Kangenticben."
 
+#: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/window-manager/components/WindowContent.tsx
 #, fuzzy
 msgid "This task is no longer available."

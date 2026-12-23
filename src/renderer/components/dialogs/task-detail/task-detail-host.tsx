@@ -75,7 +75,7 @@ export interface TaskDetailHostValue {
   updateTask: (input: TaskUpdateInput) => Promise<Task>;
   deleteTask: (id: string) => Promise<void>;
   moveTask: (input: TaskMoveInput, skipConfirmation?: boolean) => Promise<MoveTaskResult>;
-  unarchiveTask: (input: TaskUnarchiveInput) => Promise<void>;
+  unarchiveTask: (input: TaskUnarchiveInput) => Promise<MoveTaskResult>;
   /** Send the task to its project's backlog (the backlog demote). */
   sendToBacklog: (taskId: string) => Promise<void>;
   archiveTask: (id: string) => void;

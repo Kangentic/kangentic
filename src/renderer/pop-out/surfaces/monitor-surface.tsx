@@ -135,11 +135,12 @@ export const monitorSurface: SurfaceDescriptor<'monitor'> = {
     });
     signal.addEventListener('abort', unsubscribeBuildEnded);
 
-    // A hosted task detail's workflow pane reads its workflow's state from the
-    // list and follows its task on this push, whoever moves it.
-    void useWorkflowStore.getState().loadAllWorkflows();
+    // A hosted task detail's workflow pane follows its task on this push, whoever
+    // moves it. Only for a workflow a pane shows: the store reads every project's
+    // workflows on a push, and nothing else in this window draws one.
     const unsubscribeWorkflows = window.electronAPI.workflows.onChanged((changed) => {
-      useWorkflowStore.getState().handleChanged(changed);
+      const workflows = useWorkflowStore.getState();
+      if (workflows.watchedDetails[changed.workflowId]) workflows.handleChanged(changed);
     });
     signal.addEventListener('abort', unsubscribeWorkflows);
 
@@ -165,7 +166,7 @@ export const monitorSurface: SurfaceDescriptor<'monitor'> = {
     void useSessionStore.getState().loadBrowserCrashedTasks();
     void useConfigStore.getState().loadAgentList();
     void useLocalArtifactsStore.getState().loadKnownTasks();
-    void useWorkflowStore.getState().loadAllWorkflows();
+    if (Object.keys(useWorkflowStore.getState().watchedDetails).length > 0) void useWorkflowStore.getState().loadAllWorkflows();
     void useWorkflowStore.getState().loadWatchedDetails();
   },
 

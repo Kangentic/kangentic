@@ -101,6 +101,7 @@ msgid "Couldn't archive task"
 msgstr "Не удалось архивировать задачу"
 
 #: src/renderer/components/monitor/MonitorRowContextMenu.tsx
+#: src/renderer/components/monitor/MonitorTaskDetailHost.tsx
 #, fuzzy
 msgid "Couldn't delete task"
 msgstr "Не удалось удалить задачу"
