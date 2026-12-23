@@ -124,7 +124,7 @@ export function hostPaneWhenBoardHasTask(projectId: string, taskId: string, onEn
     stopWaiting();
     // Main has already answered `pane-open-timeout`, so a flag left set would mount
     // a pane the agent stopped waiting for the next time the user opens this task.
-    useSessionStore.getState().setBrowserOpen(taskId, false);
+    useSessionStore.getState().setBrowserOpen(taskId, false, { projectId });
   }, BROWSER_PANE_OPEN_TIMEOUT_MS);
   return stopWaiting;
 }
