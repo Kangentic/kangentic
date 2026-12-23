@@ -15,6 +15,11 @@ sources:
   - resource: src/main/artifacts/local/board-frames.ts
   - resource: src/main/artifacts/local/shown-picture.ts
   - resource: src/main/artifacts/local/image-png.ts
+  - resource: src/main/artifacts/local/picture/picture-thread-client.ts
+  - resource: src/main/artifacts/local/picture/picture-thread-entry.ts
+  - resource: src/main/artifacts/local/picture/picture-decode.ts
+  - resource: src/main/artifacts/local/artifact-fs.ts
+  - resource: src/shared/artifacts/local-artifacts.ts
   - resource: src/main/artifacts/local/motion-steps.ts
   - resource: src/main/artifacts/local/flat-board.ts
   - resource: src/main/artifacts/local/stacked-page.ts
@@ -262,16 +267,20 @@ puts the boards in `canvas.json` order without reloading a frame.
 Measured with `scripts/probe-artifact-canvas.js` on a canvas of 17 versions, seven boards and about
 26,600 elements, in a 1400 by 900 view on a 144 Hz display, Electron 45. The window is off every
 display with native occlusion switched off, because a hidden or parked pane throttles frames and
-its timings mean nothing. Before is the viewer and reporter of the commit before these changes.
+its timings mean nothing. Before is the viewer and reporter of the commit before these changes, shown
+by the same probe with `--keep=0` in the same session. Its picture figure is Chromium's encoder on
+main. The counts and timings in the text below the table that the probe does not print were read once
+while the work was done.
 
 | Measure | Before | After |
 |---------|--------|-------|
-| Open the newest version, mean of three | 1.51 s | 1.11 s |
-| Step between two versions that differ in one board, mean of six | 1.00 s, 7 board loads | 0.17 s, 1 board load |
+| Open the newest version until it is drawn, mean of six | 1.04 s | 0.97 s |
+| Boards process CPU for an open, to 2.5 s after it is drawn, mean of three | 1.98 s | 1.45 s |
+| Step between two versions that differ in one board, mean of six | 0.79 s, 7 board loads | 0.17 s, 1 board load |
 | Board frames alive during that step | 14 | 8 |
-| Boards process CPU for that step | 1.2 to 1.8 s | 0.05 to 0.2 s |
-| Boards process memory, peak over eight steps | 606 MB | 329 MB |
-| Main held by one picture of a 2954 by 2089 board | 220 to 258 ms | 29 to 41 ms |
+| Boards process CPU to draw that step | 0.9 to 1.4 s | 0.04 to 0.16 s |
+| Boards process memory, peak over eight steps | 669 MB | 213 MB |
+| Main held by one picture of a 2954 by 2089 board | 202 to 207 ms | 27 to 38 ms |
 
 Three changes made the difference, each chosen by what the numbers gave:
 
@@ -280,12 +289,14 @@ Three changes made the difference, each chosen by what the numbers gave:
 - **The height reporter measures once for the animations that start together.** A board with 29
   looping animations measured itself 35 times as it loaded, 30 of them from `animationstart`, 656 ms
   in one burst. It now measures once per burst, and not a second time at `load` when no animation
-  arrived. Every board's height, place and fill color came out the same on all 17 versions.
+  arrived. An open costs the boards about half a second less CPU, most of it after they are drawn,
+  so the time until they are drawn barely moves. Every board's height, place and fill color came out
+  the same on all 17 versions.
 - **A picture's PNG is encoded off main's thread** (`imagePng`,
   `src/main/artifacts/local/image-png.ts`). `nativeImage` does not load in a worker thread, where
   `require('electron')` is a path string, but `toBitmap()` takes 2.6 ms, so main hands the pixels to
   the picture thread and awaits the PNG. The pixels come back the same as Chromium's own encoder
-  gives. The picture itself arrives about 60 ms later than it did, since each PNG starts a thread.
+  gives. The picture itself arrives about 50 ms later than it did, since each PNG starts a thread.
   The thread loads the HEIC decoder only when it decodes one, which is 30 ms a thread it no longer
   pays to encode.
 

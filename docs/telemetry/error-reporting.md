@@ -8,6 +8,7 @@ sources:
   - resource: src/main/artifacts/artifact-domain-report.ts
   - resource: src/main/artifacts/local/artifact-publish-report.ts
   - resource: src/main/artifacts/local/artifact-picture-report.ts
+  - resource: src/main/artifacts/local/image-png.ts
   - resource: src/main/artifacts/local/claude-layout-report.ts
   - resource: src/main/artifacts/local/claude-shell-check.ts
   - resource: src/main/artifacts/design-agent-resume-report.ts

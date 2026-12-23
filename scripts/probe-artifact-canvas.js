@@ -313,8 +313,9 @@ app.whenReady().then(async () => {
   };
   const show = async (version) => {
     const { value, cpu, peak } = await measured(() => evaluate(`window.__probe.show(${version})`));
-    console.log(`show v${version}: ${value.ms} ms (${value.state}), ${value.loads} board loads, ${value.kept} of ${value.frames} frames kept, ${value.peakFrames} frames at the peak, boards process ${cpu} s of CPU and ${peak} MB at the peak`);
-    await sleep(2500);
+    // A board goes on working after it is drawn: its arriving animations each asked for a measure.
+    const { cpu: after } = await measured(() => sleep(2500));
+    console.log(`show v${version}: ${value.ms} ms (${value.state}), ${value.loads} board loads, ${value.kept} of ${value.frames} frames kept, ${value.peakFrames} frames at the peak, boards process ${cpu} s of CPU to draw and ${after} s in the 2.5 s after, ${peak} MB at the peak`);
   };
   const gesture = async (name, count, deltaY, modifiers) => {
     await evaluate('window.__probe.start()');
