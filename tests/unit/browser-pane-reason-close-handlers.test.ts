@@ -10,6 +10,10 @@
  * - BROWSER_OFFSCREEN_CLOSE (the task menu's Close of an offscreen surface)
  *   clears it only when a lane was actually destroyed.
  *
+ * A user close of a Command Terminal's pane is also pushed to the windows: the
+ * main window keeps its own flags while the panel is detached, so without the
+ * push the closed page came back when that window closed.
+ *
  * Harness mirrors browser-offscreen-close-handler.test.ts: capture the
  * ipcMain.handle registrations and call them directly. The reason store is the
  * real module.
@@ -22,6 +26,12 @@ const hoisted = vi.hoisted(() => ({
   unregisterByWebContentsId: vi.fn(),
   getByTaskId: vi.fn(),
   destroyLane: vi.fn(),
+  broadcast: vi.fn(),
+}));
+
+vi.mock('../../src/main/pop-out/window-broadcast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/pop-out/window-broadcast')>()),
+  broadcast: hoisted.broadcast,
 }));
 
 vi.mock('electron', () => ({
@@ -66,6 +76,7 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
 
 import { registerBrowserHandlers } from '../../src/main/ipc/handlers/browser';
 import { IPC } from '../../src/shared/ipc-channels';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 import {
   setBrowserPaneReason,
   getBrowserPaneReason,
@@ -150,6 +161,41 @@ describe('closing a Browser surface forgets the agent\'s reason', () => {
       expect(hoisted.ownerKeyForWebContents).not.toHaveBeenCalled();
       expect(hoisted.unregisterByWebContentsId).not.toHaveBeenCalled();
       expect(getBrowserPaneReason(OWNER)).not.toBeNull();
+    });
+  });
+
+  describe('BROWSER_PANE_USER_CLOSE, telling the windows', () => {
+    function closeRequests(): unknown[][] {
+      return hoisted.broadcast.mock.calls.filter((call) => call[1] === IPC.BROWSER_PANE_CLOSE_REQUEST);
+    }
+
+    it("pushes a Command Terminal's close under the key's own project, after the guest is unregistered", () => {
+      // Deliberately not the open project: the key names the owner.
+      const ownerKey = commandTerminalBrowserOwner('proj-detached', 'slot-1');
+      hoisted.ownerKeyForWebContents.mockReturnValue(ownerKey);
+
+      invoke(IPC.BROWSER_PANE_USER_CLOSE, 42);
+
+      expect(hoisted.unregisterByWebContentsId).toHaveBeenCalledWith(42, 'user-closed');
+      expect(closeRequests()).toEqual([
+        [expect.anything(), IPC.BROWSER_PANE_CLOSE_REQUEST, 'proj-detached', [ownerKey]],
+      ]);
+      const pushOrder = hoisted.broadcast.mock.invocationCallOrder[
+        hoisted.broadcast.mock.calls.findIndex((call) => call[1] === IPC.BROWSER_PANE_CLOSE_REQUEST)
+      ];
+      expect(hoisted.unregisterByWebContentsId.mock.invocationCallOrder[0]).toBeLessThan(pushOrder);
+    });
+
+    it.each([
+      ["a task's guest", OWNER],
+      ['a guest nobody registered', null],
+    ])('pushes nothing for %s', (_name, ownerKey) => {
+      hoisted.ownerKeyForWebContents.mockReturnValue(ownerKey);
+
+      invoke(IPC.BROWSER_PANE_USER_CLOSE, 42);
+
+      expect(hoisted.unregisterByWebContentsId).toHaveBeenCalledWith(42, 'user-closed');
+      expect(closeRequests()).toEqual([]);
     });
   });
 

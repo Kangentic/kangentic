@@ -1,6 +1,7 @@
 /**
- * The detached-window half of the pane opener host that `registerBrowserHandlers`
- * installs in src/main/ipc/handlers/browser.ts.
+ * The pane opener host that `registerBrowserHandlers` installs in
+ * src/main/ipc/handlers/browser.ts: detached windows, saved URLs, served builds
+ * and the unregistered-guest check.
  *
  * `closePanes` (and through it `kangentic_browser_close_pane`) reaches a task's
  * detached Browser window only through two host callbacks, and
@@ -22,13 +23,15 @@ import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { BrowserPaneOpenerHost } from '../../src/main/browser/browser-pane-opener';
 
-const { openerHost, popOutHas, popOutClose, forgetDesignBrowserMock, servedBuildForMock } = vi.hoisted(() => ({
+const { openerHost, popOutHas, popOutClose, forgetDesignBrowserMock, servedBuildForMock, hasUnregisteredGuestMock } = vi.hoisted(() => ({
   openerHost: { read: null as (() => BrowserPaneOpenerHost | null) | null },
   popOutHas: vi.fn(),
   popOutClose: vi.fn(),
   forgetDesignBrowserMock: vi.fn(),
   servedBuildForMock: vi.fn(),
+  hasUnregisteredGuestMock: vi.fn(),
 }));
+vi.mock('../../src/main/browser/unregistered-guest', () => ({ hasUnregisteredGuest: hasUnregisteredGuestMock }));
 
 vi.mock('../../src/main/browser/design-browser', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/browser/design-browser')>()),
@@ -162,6 +165,23 @@ describe('opener host detached-window wiring', () => {
 
       expect(popOutHas).toHaveBeenCalledWith('browser', { projectId: PROJECT_ID, taskId: TASK_ID });
       expect(popOutClose).not.toHaveBeenCalled();
+    });
+  });
+
+  // The real check reads Electron's guests; the host only has to hand it the right owner.
+  describe('hasUnregisteredGuest', () => {
+    beforeEach(() => {
+      hasUnregisteredGuestMock.mockReset();
+    });
+
+    it.each([true, false])('asks with the project then the owner key and relays %s', (answer) => {
+      hasUnregisteredGuestMock.mockReturnValue(answer);
+      const host = installedHost();
+
+      expect(host.hasUnregisteredGuest(PROJECT_ID, TASK_ID)).toBe(answer);
+
+      expect(hasUnregisteredGuestMock).toHaveBeenCalledTimes(1);
+      expect(hasUnregisteredGuestMock).toHaveBeenCalledWith(PROJECT_ID, TASK_ID);
     });
   });
 

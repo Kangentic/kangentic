@@ -402,9 +402,11 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   Changes or the shell opening over it hold it the same way. That hold shares `browserHeldTasks`
   with the tasks, and the board's parked window reaper must skip a Command Terminal's key
   ([[retained-pane-never-remounts]]): it once released the hold in the tick it was set, so an
-  own-work open timed out with no page requested and a hidden pane lost its page. Only the
-  terminal's end, an agent's `close_pane` and Close browser end a hold. A first start that fails
-  has no end to follow, so the window drops the flags a pill press left
+  own-work open timed out with no page requested and a hidden pane lost its page. Showing the
+  pane ends a hold, and so does anything that closes it: the terminal's end, an agent's
+  `close_pane`, Close browser, a page that closes itself and the idle sweep. Main sends a Close
+  browser to every window, since the main window and the detached one each keep flags for the pane.
+  A first start that fails has no end to follow, so the window drops the flags a pill press left
   (`dropBrowserOfFailedStart`). The browser ends with
   the terminal: main's `command-terminal-browser.ts` listens on `session-removed` and closes the
   pane, its pop-out and any lane, and clears the saved URL and layout. A branch switch and a

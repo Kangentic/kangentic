@@ -89,7 +89,8 @@ export interface TaskChangesPanelSlice {
    * document). Held, the same guest stays composited at zero opacity behind the
    * full-width terminal, and showing the pane again is a style change.
    *
-   * Only a UI hide holds. An agent's `close_pane` (the request bridge calling
+   * A UI hide holds, and so does an agent's own-work open (`applyAgentPaneOpen`),
+   * which mounts the pane behind the terminal. An agent's `close_pane` (the request bridge calling
    * `setBrowserOpen(taskId, false)`) and a hydration DISCARD: the agent asked for
    * the tab to go. The hold ends when the pane is shown again, when the agent
    * discards it, or when the task's session stops running (the reaper in
@@ -99,7 +100,7 @@ export interface TaskChangesPanelSlice {
    *
    * A Command Terminal's pane is held here too, under its owner key
    * (`shared/browser/browser-owner.ts`). The reaper skips that key, which names
-   * no task: main's close push ends the hold when the terminal ends for good.
+   * no task. Main's close push ends the hold when the terminal ends for good.
    */
   browserHeldTasks: Set<string>;
   /**
@@ -297,7 +298,8 @@ export interface TaskChangesPanelSlice {
    *
    * Closing here DISCARDS the pane unless `options.hold` is set: this is the
    * agent's `close_pane` and the hydration path, neither of which is a user
-   * putting a pane out of the way. Only `toggleBrowserOpen` passes `hold`.
+   * putting a pane out of the way. Only `toggleBrowserOpen` and an
+   * agent's own-work open (`applyAgentPaneOpen`) pass `hold`.
    *
    * `options.projectId` is the task's own project, for a close main pushes: it
    * can name a task of a project the user has switched away from, and the ambient
