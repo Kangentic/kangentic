@@ -322,8 +322,12 @@ describe('a failed add whose worktree is in doubt still fails', () => {
     expect(error.worktreeLeft).toBe('modified');
   });
 
-  it('when the hook locked the worktree', async () => {
-    installHook('git worktree lock .\nexit 1\n');
+  // git locks a worktree it is still making with a reason, which the list prints on the same line.
+  it.each([
+    ['with no reason', 'git worktree lock .\nexit 1\n'],
+    ['with a reason', 'git worktree lock --reason initializing .\nexit 1\n'],
+  ])('when the hook locked the worktree %s', async (_what, body) => {
+    installHook(body);
     const manager = new WorktreeManager(projectPath);
 
     const error = await rejectionOf(manager.withLock(() => manager.createWorktree(taskNumbered(15), 'main')));
@@ -403,6 +407,25 @@ describe('a failed add whose worktree is in doubt still fails', () => {
     await rejectionOf(addWorktree(gitAt(projectPath), {
       worktreePath: worktreeAt('13'), args: ['worktree', 'add', '-b', 'stopped', worktreeAt('13'), 'main'], expected: { branch: 'stopped' }, reusesEmptyFolder: false, signal: controller.signal,
     }));
+  });
+
+  // The git client resolves a failed or killed command that wrote nothing to stderr with what it
+  // printed. For a status that is nothing at all, which must not read as a clean tree.
+  it('when git status answered with nothing, after an add and after a task\'s checkout', async () => {
+    run(projectPath, ['branch', 'own-work']);
+    installHook(FAILING_HOOK);
+    // On the client's prototype: the add reads its status with a client of the new worktree's own.
+    const client = Object.getPrototypeOf(gitAt(projectPath)) as GitClient;
+    const runGit = client.raw;
+    vi.spyOn(client, 'raw').mockImplementation(function (this: GitClient, args: string[]) {
+      return args.includes('status') && args.includes('--branch') ? Promise.resolve('') : runGit.call(this, args);
+    });
+    const manager = new WorktreeManager(projectPath);
+
+    const error = await rejectionOf(manager.withLock(() => manager.createWorktree(taskNumbered(17), 'main')));
+    expect(error.worktreeLeft).toBe('unknown');
+
+    await rejectionOf(manager.checkoutBranch('own-work'));
   });
 
   it('when a claimed spare is not on the new branch', async () => {
