@@ -47,7 +47,7 @@ src/main/workflows/
   workflow-never-started.ts  # a task in To Do with no session, worktree or move out, which a delete may take along
   workflow-limits.ts         # MAX_WORKFLOW_TASKS, imported by the service and the MCP save tool's schema
   workflow-view-service.ts   # the view's read model (detail, summaries) and planned-workflow edits by key
-  workflow-changed.ts        # the coalesced workflow:changed push and the onWorkflowChanged listener
+  workflow-changed.ts        # the coalesced workflow:changed push, to every window that shows a workflow, and the onWorkflowChanged listener
   workflow-complete.ts       # the workflow:completed push, and the phone's workflow-complete push
   workflow-prompt-facts.ts   # what {{workflow_xml}} tells a workflow task's agent
   workflow-tasks.ts          # every created task of a workflow, across projects (a plain read), the other boards
