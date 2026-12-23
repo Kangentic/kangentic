@@ -76,6 +76,58 @@ function watchErrorCode(error: unknown): string {
   return (error as NodeJS.ErrnoException | null | undefined)?.code ?? '';
 }
 
+/** The errnos of an entry this user may not read. A missing entry is not one: its deletion is a change. */
+const UNREADABLE_CODES: ReadonlySet<string> = new Set(['EACCES', 'EPERM']);
+
+/** True for an entry this user may not read. A link answers for what it points at, as the watch does. */
+function isUnreadableEntry(entryPath: string): boolean {
+  try {
+    fs.accessSync(entryPath, fs.constants.R_OK);
+    return false;
+  } catch (error) {
+    // report-ok: being refused is the answer this asks for, and anything else (an entry that
+    // went) is left to the watch.
+    return UNREADABLE_CODES.has(watchErrorCode(error));
+  }
+}
+
+/**
+ * The recursive watch of a worktree, which skips the folders this user may not read.
+ *
+ * Node's Linux watcher walks the tree itself and throws `EACCES` at the first folder it may not
+ * read, so one such folder lost the watch of the whole tree (Sentry DESKTOP-8B). One that appears
+ * under a running watch throws from Node's own event callback, which is an uncaught exception.
+ * `ignore` is asked about every entry before Node opens it, in both places.
+ *
+ * Checking every entry in the first walk made it 78% longer on Node 24.24 for Linux (13.6 to
+ * 24.2 ms over 5,000 files, 125 to 221 ms over 45,000), and almost no tree has such a folder. So
+ * the first walk runs without the check, and only a walk that was refused runs again with it. The
+ * check is on once the watch is up, when Node asks only about entries that appear.
+ *
+ * Windows and macOS watch a tree natively and open no folder of their own.
+ */
+function openRecursiveWatch(
+  worktreePath: string,
+  listener: (eventType: string, filename: string | Buffer | null) => void,
+): fs.FSWatcher {
+  let skipsUnreadable = false;
+  const options: WatchOptionsWithIgnore = {
+    recursive: true,
+    ignore: (filename) => isIgnoredWatchPath(filename)
+      || (skipsUnreadable && isUnreadableEntry(path.join(worktreePath, filename))),
+  };
+  if (process.platform !== 'linux') return fs.watch(worktreePath, options, listener);
+  try {
+    const watcher = fs.watch(worktreePath, options, listener);
+    skipsUnreadable = true;
+    return watcher;
+  } catch (error) {
+    if (!UNREADABLE_CODES.has(watchErrorCode(error))) throw error;
+    skipsUnreadable = true;
+    return fs.watch(worktreePath, options, listener);
+  }
+}
+
 /**
  * The first-arm failures that are the machine's and not a defect. Each one falls back to the
  * poll (see `failFirstArm`), so the panel stays live; these are only the ones not reported.
@@ -253,14 +305,12 @@ export class DiffWatcher {
     // 1. Working tree (recursive), ignoring .git/, node_modules/, .kangentic/.
     //    `ignore` keeps Linux's walk out of those trees (WatchOptionsWithIgnore);
     //    the callback's own check stays for a runtime that only filters events.
-    const openTreeWatch = (): fs.FSWatcher => {
-      const treeWatchOptions: WatchOptionsWithIgnore = { recursive: true, ignore: isIgnoredWatchPath };
-      return fs.watch(worktreePath, treeWatchOptions, (_eventType, filename) => {
+    const openTreeWatch = (): fs.FSWatcher =>
+      openRecursiveWatch(worktreePath, (_eventType, filename) => {
         if (!filename) return;
         if (isIgnoredWatchPath(filename.toString())) return;
         fire();
       });
-    };
     // fs.watch may fail on some platforms or if the path doesn't exist. A folder that is
     // gone is left alone. Anything else hands the panel to the fallback poll, so it stays
     // live on a file system that cannot be watched (`failFirstArm`).
@@ -463,8 +513,9 @@ export class DiffWatcher {
    * again each tick, and reports it unless the machine caused it
    * (`isExpectedWatchFailure`). Before the poll, a file system that could not be
    * watched left the Changes panel with no live updates and nothing on screen
-   * to say so (Sentry DESKTOP-68). A watch that fails after it armed goes
-   * through `diffWatchReporter` instead.
+   * to say so (Sentry DESKTOP-68). A folder inside the tree that may not be read
+   * never gets here (`openRecursiveWatch`); a tree whose own root may not be does.
+   * A watch that fails after it armed goes through `diffWatchReporter` instead.
    */
   private failFirstArm(
     worktreePath: string,
@@ -477,7 +528,9 @@ export class DiffWatcher {
     if (watchErrorCode(error) === 'ENOENT') return;
     entry.failedWatches.set(kind, openWatch);
     this.startFallbackPoll(worktreePath, entry, fire);
-    if (!isExpectedWatchFailure(error)) gitWorktreeReporter.report(error, { tags: { stage: 'diff_watch' } });
+    if (isExpectedWatchFailure(error)) return;
+    // report-warning: the poll started above keeps the panel live, so the user saw nothing fail.
+    gitWorktreeReporter.report(error, { tags: { stage: 'diff_watch' }, level: 'warning' });
   }
 
   /**

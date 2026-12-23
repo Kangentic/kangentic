@@ -1109,7 +1109,13 @@ in one Sentry org, one triage surface.
     one folder). A `diff_watch` first arm that fails for any reason but a missing folder,
     reported or not, hands the panel to the 10 s fallback poll (`FALLBACK_POLL_MS`), which
     tries the watch again on each tick. Before the poll, a watch that could not open left the
-    Changes panel with no live updates and nothing on screen to say so.
+    Changes panel with no live updates and nothing on screen to say so. The poll is also why
+    `diff_watch` is a `warning`: the panel stays live. A folder inside the tree that this user may
+    not read is skipped and not reported (`openRecursiveWatch`). Node's Linux watcher walks the
+    tree itself and throws `EACCES` at the first such folder, which put the whole panel on the
+    poll, and one that appeared under a running watch threw an uncaught exception (Sentry
+    DESKTOP-8B). So `errno=EACCES` here now means the checkout's own folder, its git folder, or a
+    folder that lost its permission between the check and the watch.
     `zombie-reaper.ts` takes its reporter as an argument, since
     the E2E janitor imports that file in the Playwright process.
 
