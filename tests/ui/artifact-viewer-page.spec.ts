@@ -257,7 +257,7 @@ async function showSettled(page: Page, loaded: string[], version: number, labels
 
 /** What a script inside the page reads and keeps across one `evaluate` and the next. */
 interface ViewerPageWindow {
-  __kngViewer: { show(request: unknown): Promise<unknown>; setMarks(marks: unknown): void };
+  __kngViewer: { show(request: unknown): Promise<unknown>; setMarks(marks: unknown): void; next(): Promise<unknown> };
   savedFrames: Element[];
 }
 
@@ -1425,7 +1425,20 @@ test.describe('Canvas viewer page', () => {
 
     await test.step('boards that changed places keep their pages, in the new order on the canvas and in the page', async () => {
       await markPages();
-      expect(await step(3)).toEqual([]);
+      loaded.length = 0;
+      const stillLeaving = await page.evaluate(async () => {
+        const viewerWindow = window as unknown as ViewerPageWindow;
+        await viewerWindow.__kngViewer.show({ version: 3, kind: 'canvas' });
+        // Read what the show itself queued. The boards have not moved yet.
+        await viewerWindow.__kngViewer.next();
+        return document.querySelectorAll('section.board[data-leaving]').length;
+      });
+      expect(stillLeaving).toBe(2);
+      // Nothing loads, so no height report follows. The view is said once more as the boards move,
+      // which is when the renderer reads again where its marks are.
+      await expect.poll(async () => (await takeEvents(page)).map((event) => event.type)).toContain('view');
+      await expect(page.locator('section.board[data-leaving]')).toHaveCount(0);
+      expect(loaded).toEqual([]);
       expect(await boardsShown()).toEqual([{ title: 'Board two', kept: true }, { title: 'Board one', kept: true }]);
       const tops = await page.locator('section.board').evaluateAll((boards) => boards.map((board) => Number.parseFloat((board as HTMLElement).style.top)));
       expect(tops[0]).toBeLessThan(tops[1]);
@@ -1496,6 +1509,7 @@ test.describe('Canvas viewer page', () => {
     test.setTimeout(60_000);
     const changed = { ...KEPT_PAGES, 'board-two.html': boardPage('two, redrawn') };
     const movedPages = { ...KEPT_PAGES, 'board-two.html': boardPage('two, moved') };
+    const pageVersion = (text: string): ServedVersion => ({ boards: [], files: { 'index.html': boardPage(text) }, digest: true });
     const loaded = await openKeepingViewer(page, {
       1: { boards: [KEPT_ONE, KEPT_TWO], files: KEPT_PAGES, digest: true },
       2: { boards: [KEPT_ONE, KEPT_TWO], files: KEPT_PAGES, digest: true },
@@ -1503,6 +1517,9 @@ test.describe('Canvas viewer page', () => {
       4: { boards: [KEPT_TWO, KEPT_ONE], files: movedPages, digest: true },
       5: { boards: [KEPT_ONE, KEPT_TWO], files: KEPT_PAGES, digest: true },
       6: { boards: [KEPT_ONE, KEPT_TWO], files: KEPT_PAGES, digest: true },
+      7: pageVersion('seven'),
+      8: pageVersion('eight'),
+      9: pageVersion('nine'),
     });
     const holdPage = (file: string, answer: (route: Route) => Promise<void> = async () => {}) =>
       page.route((url) => isArtifactHost(url) && url.pathname === `/a/${TOKEN}/${file}`, answer);
@@ -1555,6 +1572,23 @@ test.describe('Canvas viewer page', () => {
       expect(await boardTop('Board one')).toBeLessThan(await boardTop('Board two'));
     });
 
+    // A page says its height when it changes and not again, so one said while it leaves is the only one.
+    await test.step('a height said by a board of the version before is its height when a later show keeps it', async () => {
+      await page.evaluate(async () => {
+        const viewerWindow = window as unknown as ViewerPageWindow;
+        viewerWindow.savedFrames = [...document.querySelectorAll('section.board iframe')];
+        // In one turn, as above. Version 3 keeps Board one, so only Board two is of the version before alone.
+        await viewerWindow.__kngViewer.show({ version: 3, kind: 'canvas' });
+        const before = document.querySelector<HTMLIFrameElement>('section.board[data-leaving] iframe[title="Board two"]');
+        if (!before) throw new Error('Board two of version 2 is not leaving');
+        window.dispatchEvent(new MessageEvent('message', { data: { kngBoardHeight: 600, kngOwnChange: true }, source: before.contentWindow }));
+        await viewerWindow.__kngViewer.show({ version: 2, kind: 'canvas' });
+      });
+      await expectAllSeen();
+      expect(await framesAgainstSaved(page)).toEqual([{ title: 'Board one', same: true }, { title: 'Board two', same: true }]);
+      await expect(page.locator('section.board iframe[title="Board two"]')).toHaveJSProperty('style.height', '600px');
+    });
+
     await test.step('a kept board holds its place and marks until the next version is drawn, then copies as its new number', async () => {
       let release = () => {};
       const released = new Promise<void>((resolve) => { release = resolve; });
@@ -1600,6 +1634,24 @@ test.describe('Canvas viewer page', () => {
       expect((await refused).status()).toBe(404);
       await expect(leaving).toHaveCount(0);
       expect(await showSettled(page, loaded, 6)).toEqual(['v6/board-two.html']);
+    });
+
+    // A page version has no manifest to read, so the wait for digests is all that stands between
+    // the two shows.
+    await test.step('a show still waiting for its digests gives way to a newer one, and never mounts over it', async () => {
+      expect((await showVersion(page, { version: 7, kind: 'page' })).ok).toBe(true);
+      await expect(page.locator('html')).toHaveAttribute('data-viewer-state', 'laid-out');
+      await expectAllSeen();
+      await page.route((url) => isArtifactHost(url) && url.pathname === `/d/${TOKEN}/v8`, () => {});
+      const results = await page.evaluate(async () => {
+        const viewerWindow = window as unknown as ViewerPageWindow;
+        const older = viewerWindow.__kngViewer.show({ version: 8, kind: 'page' });
+        const newer = viewerWindow.__kngViewer.show({ version: 9, kind: 'page' });
+        return { newer: await newer, older: await older };
+      });
+      expect(results).toMatchObject({ newer: { ok: true }, older: { ok: false } });
+      await expectAllSeen();
+      await expect(page.locator('section.board iframe')).toHaveAttribute('src', /\/v9\/index\.html$/);
     });
   });
 

@@ -517,6 +517,29 @@ describe('ArtifactServer', () => {
       expect(closes).toBe(1);
     });
 
+    it('gives a large file that ends before its size no hash, never the hash of the part it read', async () => {
+      const size = STREAM_THRESHOLD_BYTES + 1;
+      let reads = 0;
+      let closes = 0;
+      server.register(
+        key,
+        () => { throw new Error('a large file is never read whole'); },
+        async () => ({
+          size,
+          modifiedMs: null,
+          read: async () => {
+            reads += 1;
+            return reads === 1 ? Buffer.alloc(1024, 1) : Buffer.alloc(0);
+          },
+          close: async () => { closes += 1; },
+        }),
+        async () => [{ path: 'clip.mp4', size, hash: null }],
+      );
+      const answer = await request(server.port, `/d/${digestToken}/v4`);
+      expect(JSON.parse(answer.body).files['clip.mp4']).toBeNull();
+      expect(closes).toBe(1);
+    });
+
     it('keeps neither the digest nor the bytes of a file read when its version was replaced', async () => {
       const gate = deferred();
       let listings = 0;
