@@ -38,6 +38,7 @@ import { CLAUDE_ARTIFACT_PUBLISHING } from './artifact-publishing';
 import { removeHooks as removeClaudeHooks } from './hook-manager';
 import { mayApproveClaudePlanTool } from './plan-tool-approval';
 import { runWithSubscriptionFallback } from './subscription-fallback';
+import { noteClaudeCliVersion } from './safe-mode';
 import { runCliPrintSummarize, buildSummarizePrompt, SUMMARIZE_JSON_OUTPUT_BUDGET } from '../../shared/auto-name';
 import {
   runCliPrintAnswer,
@@ -452,7 +453,10 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   async detect(overridePath?: string | null, options?: DetectOptions): Promise<AgentInfo> {
-    return this.detector.detect(overridePath, options);
+    const info = await this.detector.detect(overridePath, options);
+    // A remembered answer is from an earlier launch, and an update may have replaced that CLI since.
+    if (info.found && info.path && !info.remembered) noteClaudeCliVersion(info.path, info.version);
+    return info;
   }
 
   invalidateDetectionCache(): void {

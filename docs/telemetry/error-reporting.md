@@ -1913,7 +1913,10 @@ in one Sentry org, one triage surface.
     CLI runs through cmd, so a missing CLI reads `exit_code`, and the version reading `unknown`
     is what tells it. The caught error goes as its class and errno in the `cause` context. A
     failed run is sent from the second read in a row that fails for one account: one failed run
-    during a network drop is not a defect, and a flag the CLI does not know fails every time.
+    during a network drop is not a defect. A CLI too old for a flag the read passes is not run: the
+    read is counted once per streak as `app_error` (`reason: cli_too_old`) and never reported.
+    DESKTOP-4E on 0.74.0 was a Claude Code 2.1.138, whose `--safe-mode` came in 2.1.169, and no
+    release of ours could have fixed it.
     A `timeout` adds `host_gap` (`yes`, `no`, `unknown`): whether the pty host, which runs the CLI
     on its spawn worker, wrote a `process not scheduled` line during the run. It is read
     `HOST_STDERR_SETTLE_MS` after the timeout, since on a hidden Mac the watchdog is held too and

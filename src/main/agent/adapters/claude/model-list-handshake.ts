@@ -3,6 +3,7 @@ import { spawnCli, stopCli } from '../../shared/cli-print';
 import type { CliTarget } from '../../shared/cli-target';
 import type { CliChildProcess } from '../../../utility-process/off-main-cli';
 import type { ModelAliasOption } from '../../../../shared/types';
+import { SAFE_MODE_FLAG } from './safe-mode';
 import { CLAUDE_ALIAS_ID_PATTERN, CLAUDE_MODEL_ID_PATTERN, claudeCoreOf } from './model-display-name';
 
 /**
@@ -31,7 +32,7 @@ const HANDSHAKE_ARGS = [
   '--output-format', 'stream-json',
   '--verbose',
   '--no-session-persistence',
-  '--safe-mode',
+  SAFE_MODE_FLAG,
 ];
 
 const INITIALIZE_REQUEST_ID = 'kangentic-model-list';

@@ -24,6 +24,7 @@ import { isKangenticMadeFolder } from '../../shared/kangentic-made-folder';
 import { isPlainRecord } from '../../shared/plain-record';
 import { builtinClaudeHomeDir, claudeHomeDir, claudeStatePathForHome, isDefaultClaudeHome, withClaudeJsonFileLock } from './claude-json-lock';
 import { runClaudeCli } from './cli-run';
+import { claudeTakesSafeMode, SAFE_MODE_FLAG } from './safe-mode';
 import { carryClaudeConversation } from './transcript-carry';
 import { RATE_LIMIT_WINDOWS } from './status-parser';
 
@@ -601,13 +602,14 @@ export function readClaudeCachedUsage(
  * The run refreshes the account's cached usage once it is stale, and the cache is what is read:
  * the printed text carries the same numbers as prose in the machine's time zone. Throws
  * `EmptyUsageReadError` naming why when the read gives no current windows, and
- * `UnreadableUsageError` for a cache that names none of the known windows. `--safe-mode` was
- * measured on 2.1.319 only: a CLI too old to know it fails every run, which is why a failed run
- * carries its exit kind and the service reports one that repeats.
+ * `UnreadableUsageError` for a cache that names none of the known windows. A CLI too old for
+ * `--safe-mode` is not run at all (`safe-mode.ts`): the read says `cli-too-old`, which the service
+ * counts and does not report.
  */
 async function readClaudeIdleUsage(cliPath: string, home: string | null): Promise<IdleUsageReading> {
+  if (!claudeTakesSafeMode(cliPath)) throw new EmptyUsageReadError('cli-too-old');
   try {
-    await runClaudeCli(cliPath, ['-p', '/usage', '--no-session-persistence', '--safe-mode'], 30_000, homeEnv(home));
+    await runClaudeCli(cliPath, ['-p', '/usage', '--no-session-persistence', SAFE_MODE_FLAG], 30_000, homeEnv(home));
   } catch (error) {
     // The run's own text can name a folder, so only its first line stays here, in the local log.
     console.warn('[ACCOUNTS] Claude usage run failed:', error instanceof Error ? error.message.split('\n')[0] : String(error));
@@ -738,13 +740,15 @@ export function parseClaudePlanCheck(output: string): PlanCheck | null {
  * on 2.1.333: a refused run takes under a second and costs nothing; `--no-session-persistence`
  * keeps the turn out of the conversations and the shared history. A refused run exits non-zero
  * and still prints its JSON, which is read the same way. Every argument stays a plain word:
- * `runClaudeCli` refuses any other, which would read as a check with no answer.
+ * `runClaudeCli` refuses any other, which would read as a check with no answer. A CLI too old for
+ * `--safe-mode` gives no answer either, without a run (`safe-mode.ts`).
  */
 async function checkClaudePlan(cliPath: string, home: string | null): Promise<PlanCheck> {
+  if (!claudeTakesSafeMode(cliPath)) throw new PlanCheckError({ cause: undefined });
   let output: string;
   let runError: unknown;
   try {
-    output = await runClaudeCli(cliPath, ['-p', 'hi', '--output-format', 'json', '--no-session-persistence', '--safe-mode'], 60_000, homeEnv(home));
+    output = await runClaudeCli(cliPath, ['-p', 'hi', '--output-format', 'json', '--no-session-persistence', SAFE_MODE_FLAG], 60_000, homeEnv(home));
   } catch (error) {
     // report-ok: a refused run exits non-zero with its answer on stdout, read below; a run with
     // no answer throws `PlanCheckError` carrying this error, and the caller decides.

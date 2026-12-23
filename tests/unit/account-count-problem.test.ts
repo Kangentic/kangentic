@@ -33,6 +33,7 @@ describe('countAccountProblem', () => {
   });
 
   it.each([
+    ['cli_too_old', 'A usage read was skipped on an agent CLI too old for the flags it needs'],
     ['cache_stale_plan_refused', 'A stale usage read on an account whose plan check found it refused'],
     ['outside_sign_in_while_away', 'An agent home took a listed login while the app was away and no Kangentic sign-in ran'],
     ['run_timed_out_host_not_scheduled', 'An agent account read timed out while the OS did not run the pty host'],
