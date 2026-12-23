@@ -15,10 +15,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // (session-store's create() runs before this slice's export is defined). The app
 // is unaffected (it enters via session-store, which defines all slices before
 // create()); mocking project-store here keeps the slice a leaf for the test.
+const openProject = vi.hoisted(() => ({ value: null as { id: string } | null }));
 vi.mock('../../src/renderer/stores/project-store', () => ({
-  useProjectStore: { getState: () => ({ currentProject: null }) },
+  useProjectStore: { getState: () => ({ currentProject: openProject.value }) },
 }));
-import { createTaskChangesPanelSlice, commandTerminalChangesEntityId } from '../../src/renderer/stores/session-store/task-changes-panel-slice';
+import { createTaskChangesPanelSlice, commandTerminalChangesEntityId, flushDetailViewSave } from '../../src/renderer/stores/session-store/task-changes-panel-slice';
 import type { TaskChangesPanelSlice } from '../../src/renderer/stores/session-store/task-changes-panel-slice';
 import type { BrowserOffscreenSurface } from '../../src/shared/types';
 
@@ -209,7 +210,7 @@ describe('toggleBrowserOpen', () => {
   });
 
   // The renderer's "a browser guest is alive for this task" fact, published by
-  // the pane on register / unregister. The pill dot, the card globe, and the
+  // the pane on register / unregister. The pill's badge, the card globe, and the
   // kebab's Close all read it, and Close needs the id to retire the handle.
   describe('browser guest map', () => {
     it('starts empty and records a guest per task', () => {
@@ -290,6 +291,40 @@ describe('toggleBrowserOpen', () => {
       expect(getState().changesOpenTasks).toBe(afterClose);
 
       setTimeoutSpy.mockRestore();
+    });
+  });
+
+  // A close main pushes can name a task of a project the user has switched away from (#1518).
+  describe("setBrowserOpen's project for the saved view", () => {
+    const setDetailViewState = vi.fn(async () => undefined);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      setDetailViewState.mockClear();
+      openProject.value = { id: 'open-project' };
+      vi.stubGlobal('window', { electronAPI: { tasks: { setDetailViewState } } });
+    });
+
+    afterEach(() => {
+      openProject.value = null;
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    it.each([
+      ['the project it is given', { projectId: 'other-project' }, 'other-project'],
+      ['the open project when given none', undefined, 'open-project'],
+    ])('saves under %s', async (_label, options, projectId) => {
+      const taskId = `task-save-${projectId}`;
+      const { actions } = createTestStore();
+      actions.setBrowserOpen(taskId, true);
+      await flushDetailViewSave(taskId);
+      setDetailViewState.mockClear();
+
+      actions.setBrowserOpen(taskId, false, options);
+      await flushDetailViewSave(taskId);
+
+      expect(setDetailViewState.mock.calls).toEqual([[taskId, expect.anything(), projectId]]);
     });
   });
 

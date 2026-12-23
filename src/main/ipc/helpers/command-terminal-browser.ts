@@ -191,6 +191,7 @@ function endCommandTerminalBrowser(context: IpcContext, projectId: string, slot:
     popOutWindowManager.close('browser', { projectId, taskId: ownerKey });
   }
   destroyLanesForTask(ownerKey);
+  browserPaneRegistry.forgetIdleClose(ownerKey);
   clearBrowserPaneReason(ownerKey);
   void Promise.all([
     releaseViewportOverridesForSession(sessionId),

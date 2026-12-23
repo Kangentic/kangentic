@@ -288,6 +288,23 @@ describe('BrowserPaneRegistry', () => {
    * different tab. A handle now names ONE guest for its whole life.
    */
   describe('surface handles', () => {
+    // A pane that registers again is back in front of someone, so the idle sweep counts from now (#1518).
+    it('counts a rebind as a use', () => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date('2026-12-22T09:00:00.000Z'));
+        registry.register(REGISTER_A);
+        const reboundAt = Date.now() + 60_000;
+        vi.setSystemTime(reboundAt);
+
+        registry.register({ ...REGISTER_A, handle: undefined });
+
+        expect(registry.get('pane_aaaaaaaa')?.lastUsedAt).toBe(reboundAt);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('mints a pane_ handle for a registration that brings none', () => {
       const entry = registry.register({ ownerSessionId: 'sess-a', taskId: 'task-1', projectId: 'proj-1', webContentsId: 11, url: null });
       expect(entry.sessionId).toMatch(/^pane_[0-9a-f]{8}$/);
@@ -771,6 +788,33 @@ describe('BrowserPaneRegistry', () => {
       const reopened = registry.register({ ...REGISTER_A, webContentsId: 77 });
       registry.unregister(reopened.sessionId, 'user-closed');
       expect(refusal('task-1')).not.toContain('unused');
+    });
+
+    it("forgets only one owner's idle closes, keeping its other closes and other owners' (#1518)", () => {
+      const refusal = (callerTaskId: string) => {
+        const result = registry.resolveTarget({ projectId: 'proj-1', callerTaskId });
+        return result.ok === false ? result.detail : '';
+      };
+      const byHandle = (sessionId: string) => registry.resolveTarget({ sessionId, projectId: 'proj-1' });
+      const retire = (input: RegisterSurfaceInput, reason: 'idle-closed' | 'user-closed') => {
+        const { sessionId } = registry.register(input);
+        registry.unregister(sessionId, reason);
+        return sessionId;
+      };
+      const userClosed = retire({ ...REGISTER_A, handle: 'pane_a0000001', webContentsId: 71 }, 'user-closed');
+      const firstIdle = retire({ ...REGISTER_A, handle: 'pane_a0000002', webContentsId: 72 }, 'idle-closed');
+      const secondIdle = retire({ ...REGISTER_A, handle: 'pane_a0000003', webContentsId: 73 }, 'idle-closed');
+      const otherOwnerIdle = retire(REGISTER_B, 'idle-closed');
+      expect(refusal('task-1')).toContain('closed after 30 minutes unused');
+
+      registry.forgetIdleClose('task-1');
+
+      expect(refusal('task-1')).not.toContain('unused');
+      expect(byHandle(firstIdle)).toMatchObject({ ok: false, kind: 'no-pane-open' });
+      expect(byHandle(secondIdle)).toMatchObject({ ok: false, kind: 'no-pane-open' });
+      expect(byHandle(userClosed)).toMatchObject({ ok: false, kind: 'surface-gone' });
+      expect(byHandle(otherOwnerIdle)).toMatchObject({ ok: false, kind: 'surface-gone' });
+      expect(refusal('task-2')).toContain('closed after 30 minutes unused');
     });
 
     it('names an own-task pane that registered with no project, since a scoped caller cannot reach it', () => {

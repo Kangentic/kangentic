@@ -83,7 +83,8 @@ const HANDOFF_REASONS: ReadonlySet<PaneUnregisterReason> = new Set([
 // So is `page-closed`: the page ended itself, like a tab closing, and loading
 // its URL again can rebuild a form it already sent (a mail compose link holds
 // the recipient, subject and body, so the lane showed the sent email with a
-// live Send button).
+// live Send button). And so is `idle-closed`: the sweep closed the page to free
+// its memory, and a lane would bring it straight back.
 
 function onPaneClosed(entry: BrowserPaneEntry, reason: PaneUnregisterReason, deliberate: boolean): void {
   if (!dependencies) return;

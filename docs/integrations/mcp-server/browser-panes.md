@@ -118,7 +118,7 @@ Behavior worth knowing:
 - **It names the pane's engine.** A successful response carries `engine`, the same object [`kangentic_browser_list_panes`](#kangentic_browser_list_panes) returns. See [The pane's engine](#the-panes-engine).
 - **It carries the `navigate` capability tier**, since it always loads a URL. Turning off "Allow navigation" in the Browser automation settings therefore disables this tool too. The tier is checked before anything happens, so a gated-off call never mounts a pane or seeds a URL first.
 - **A backgrounded project gets the surface OFFSCREEN rather than a refusal.** The board window layer renders only the open project's tasks, so no pane can mount for a backgrounded one. The response then carries `offscreen: true` and a `laneId`; the surface is fully driveable, the user sees it exists on the task card, and it becomes a real pane the moment one can mount. This replaced a `project-not-open` refusal that composed with the `no-pane-open` hint into a loop.
-- Refusals it can return besides the shared ones: `no-caller-task` (the connection names no Kangentic session, a manually configured client; its text tells the agent to say so to the user and names no other browser), `command-terminal-not-running` (the caller's Command Terminal has ended), `browser-pane-disabled` (the project has the Browser pane turned off), `task-not-found`, `no-url` (no `url` passed and no fallback readable - for a backgrounded project neither fallback can be read at all, so pass one), `surface-opening` (the task's surface is still loading its first page; retry), `surface-exists` (a second surface for one task, which the callers prevent), `app-not-ready` (Kangentic is still starting, or its window is gone - also reachable from `close_pane`), and `url-seed-failed` (the URL could not be persisted before the pane was opened).
+- Refusals it can return besides the shared ones: `no-caller-task` (the connection names no Kangentic session, a manually configured client; its text tells the agent to say so to the user and names no other browser), `command-terminal-not-running` (the caller's Command Terminal has ended), `browser-pane-disabled` (the project has the Browser pane turned off), `task-not-found`, `no-url` (no `url` passed and no fallback readable - for a backgrounded project only the saved URL can be read, not the project default, so pass one), `surface-opening` (the task's surface is still loading its first page; retry), `surface-exists` (a second surface for one task, which the callers prevent), `app-not-ready` (Kangentic is still starting, or its window is gone - also reachable from `close_pane`), and `url-seed-failed` (the URL could not be persisted before the pane was opened).
 
 ### kangentic_browser_close_pane
 
@@ -280,7 +280,7 @@ What replaces it:
   renderer, so the task card's globe and the task-detail Browser pill light up for it exactly as
   they do for a pane, and the task menu's "Close browser" destroys it.
 - **Opening the Browser pill RECLAIMS it.** The pane mounts at the offscreen surface's current URL
-  (read from the live guest, not from the saved sidecar, which only a pane ever writes), and the
+  (read from the live guest, not from the saved sidecar, which an offscreen page writes only when it closes for being idle), and the
   pane's registration destroys the offscreen one. Mechanically a re-create rather than a move: a
   `webContents` cannot migrate from a `BrowserWindow` into a `<webview>` tag, so the page reloads
   and `sessionStorage` is lost. Cookies and localStorage survive (same partition). The agent's old
@@ -302,7 +302,10 @@ backlog demote, an unarchive into To Do, a delete, a move to another project, or
 when it goes 30 minutes unused, when the app's main window closes, and on app quit, so forgetting about
 one leaks nothing. A pane the user cannot see (hidden behind the terminal, or in a closed task window) closes
 after 30 minutes unused too. The agent's next call then says so, as `surface-gone` on the old handle or
-`no-pane-open` with none, and `open_pane` opens the page again. Both follow the user's Idle browsers setting, which is on by default. One of those ends that lands while the surface is still opening cancels it. The task's-work-ends case is there because a Done move suspends the session
+`no-pane-open` with none, and `open_pane` opens the page again. With no `url` it goes
+back to the address the page was on, in a backgrounded project too. Both follow the user's Idle
+browsers setting, which is on by default. A teardown from the list above that lands while the offscreen
+surface is still opening cancels it. The task's-work-ends case is there because a Done move suspends the session
 rather than ending it, and only an ending session destroys its lanes. A hand-off lane whose agent
 is paused while the lane is still opening is destroyed as soon as it opens, because a pause ends
 neither the session nor the task's work. An `open_pane` that races one of those teardowns, or whose

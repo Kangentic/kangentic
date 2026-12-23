@@ -265,6 +265,29 @@ test.describe('Command Terminal Browser pane', () => {
     await expect(runningGlobe).toHaveCount(0);
     await expect(aliveDot).toHaveCount(0);
 
+    await test.step('an offscreen page shows its drive on the badge and in the button description', async () => {
+      const toggle = page.getByTestId('command-bar-browser-toggle');
+      const pushOffscreenSurfaces = (surfaces: Array<{ taskId: string; driving: boolean }>) =>
+        page.evaluate((pushed) => { window.__mockBrowser?.emitOffscreenSurfaces(pushed); }, surfaces);
+
+      // No pane is mounted, so main's push is the only source of the drive.
+      await pushOffscreenSurfaces([{ taskId: OWNER_KEY, driving: false }]);
+      await expect(aliveDot).toHaveAttribute('data-badge', 'idle');
+      await expect(toggle).toHaveAccessibleDescription(/Page kept/);
+
+      await pushOffscreenSurfaces([{ taskId: OWNER_KEY, driving: true }]);
+      await expect(aliveDot).toHaveAttribute('data-badge', 'running');
+      await expect(toggle).toHaveAccessibleDescription(/Agent is driving/);
+
+      // The run is held for about 5 s after the drive ends.
+      await pushOffscreenSurfaces([{ taskId: OWNER_KEY, driving: false }]);
+      await expect(aliveDot).toHaveAttribute('data-badge', 'idle', { timeout: 10000 });
+      await expect(toggle).toHaveAccessibleDescription(/Page kept/);
+
+      await pushOffscreenSurfaces([]);
+      await expect(aliveDot).toHaveCount(0);
+    });
+
     await page.getByTestId('command-bar-browser-toggle').click();
     await registerGuest(page);
     await expect(runningGlobe).toBeVisible({ timeout: 5000 });

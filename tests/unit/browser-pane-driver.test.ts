@@ -146,6 +146,17 @@ describe('withGuest - agent input signalling', () => {
     vi.useRealTimers();
   });
 
+  // The idle sweep closes a page whose `lastUsedAt` is 30 minutes old (#1518), so a page an
+  // agent only reads has to count as used too.
+  it.each(['observe', 'interact', 'navigate', 'eval'] as const)('marks the page used on a %s call', async (capability) => {
+    const calledAt = Date.now() + 60_000;
+    vi.setSystemTime(calledAt);
+
+    await withGuest({ selector: { projectId: 'p' }, capability, config: config({ allowEval: true }) }, async () => 'ran');
+
+    expect(browserPaneRegistry.get('pane_s')?.lastUsedAt).toBe(calledAt);
+  });
+
   /**
    * The driver NEVER takes the guest's keyboard focus.
    *
@@ -890,6 +901,22 @@ describe('withGuest - a crashed page', () => {
     // Revived: the next drive at any tier runs normally.
     const after = await withGuest({ selector: { projectId: 'p' }, capability: 'observe', config: config() }, async () => 'observed');
     expect(after).toEqual({ ok: true, data: 'observed' });
+  });
+
+  it('marks the page used before it waits on the restart, so the idle sweep cannot close it meanwhile (#1518)', async () => {
+    const guest = crashableGuest(11, { reloadRevives: false });
+    guest.crash('oom');
+    const calledAt = Date.now() + 60_000;
+    vi.setSystemTime(calledAt);
+
+    const pending = withGuest({ selector: { projectId: 'p' }, capability: 'navigate', config: config() }, async () => 'navigated');
+
+    // The restart is still waiting for its dom-ready here.
+    expect(guest.reloads).toBe(1);
+    expect(browserPaneRegistry.get('pane_c')?.lastUsedAt).toBe(calledAt);
+
+    await vi.advanceTimersByTimeAsync(NAVIGATE_TIMEOUT_MS);
+    await pending;
   });
 
   it('a navigate whose page never comes back answers page-crashed at the navigation bound', async () => {

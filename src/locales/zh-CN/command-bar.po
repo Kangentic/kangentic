@@ -41,6 +41,10 @@ msgstr "有终端正在打开此对话。"
 msgid "Add terminal"
 msgstr "添加终端"
 
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+msgid "Agent is driving"
+msgstr "智能体正在操作"
+
 #: src/renderer/components/command-bar/useCommandTerminalRename.ts
 #, fuzzy
 msgid "Available once the terminal starts"

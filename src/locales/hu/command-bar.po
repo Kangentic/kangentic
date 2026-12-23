@@ -42,6 +42,11 @@ msgstr "Ez a beszélgetés meg van nyitva egy terminálban."
 msgid "Add terminal"
 msgstr "Terminál hozzáadása"
 
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Agent is driving"
+msgstr "Az ügynök vezérel"
+
 #: src/renderer/components/command-bar/useCommandTerminalRename.ts
 #, fuzzy
 msgid "Available once the terminal starts"

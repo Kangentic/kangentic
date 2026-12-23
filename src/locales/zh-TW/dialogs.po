@@ -575,6 +575,10 @@ msgstr "代理"
 msgid "Agent default"
 msgstr "代理預設值"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Agent is driving"
+msgstr "代理正在操控"
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 msgid "Agent Override"
 msgstr "代理覆寫"

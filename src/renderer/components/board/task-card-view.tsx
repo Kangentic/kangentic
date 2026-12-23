@@ -419,14 +419,13 @@ function DisplayIdBadge({ task, view, hidden }: { task: Task; view: TaskCardView
  *     every title's start. Placement is also what makes green safe here - green
  *     next to the ring's green lost its identity, but past the title and the
  *     ticket number it reads as its own thing.
- *   - NO running badge, unlike the pill: the pill is persistent chrome (always
- *     rendered, so it needs a marker to say whether a guest is behind it), while
- *     this globe renders ONLY while a guest is running - its presence IS the
- *     signal, and at 12px the dot was a smudge on the glyph rather than a second
- *     reading.
+ *   - NO badge, unlike the pill: the pill is persistent chrome (always rendered,
+ *     so it needs a marker to say whether a page is behind it), while this globe
+ *     renders ONLY while a page is on - its presence IS the signal, and at 12px a
+ *     badge was a smudge on the glyph rather than a second reading.
  * Solid, not pulsing: a running guest is a steady fact, and a pulse on every such
  * card is motion the board does not need. Whether the agent is DRIVING the page is
- * shown in the pane. Not a click target: the card's own click opens the task,
+ * shown in the pane and on the Browser button. Not a click target: the card's own click opens the task,
  * where the kebab's "Close browser" is. Shared with the Agent Monitor's card.
  */
 export function BrowserAliveGlobe({ testId, tip, crash, host = 'task' }: {

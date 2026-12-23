@@ -655,6 +655,11 @@ msgstr "Ügynök"
 msgid "Agent default"
 msgstr "Ügynök alapértelmezése"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Agent is driving"
+msgstr "Az ügynök vezérel"
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "Agent Override"

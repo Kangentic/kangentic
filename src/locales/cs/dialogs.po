@@ -655,6 +655,11 @@ msgstr "Agent"
 msgid "Agent default"
 msgstr "Výchozí agent"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Agent is driving"
+msgstr "Agent ovládá prohlížeč"
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "Agent Override"

@@ -655,6 +655,11 @@ msgstr "Agente"
 msgid "Agent default"
 msgstr "Agente predeterminado"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Agent is driving"
+msgstr "El agente tiene el control"
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "Agent Override"

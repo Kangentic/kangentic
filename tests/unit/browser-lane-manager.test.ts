@@ -824,6 +824,20 @@ describe('lane cleanup backstops', () => {
     expect(created[0].window.destroyed).toBe(true);
   });
 
+  it("retires every lane of a task with the closer's reason, and as destroyed with none given", async () => {
+    const idle = await openLane(input());
+    const ended = await openLane(input({ taskId: 'task-2' }));
+    if (!idle.ok || !ended.ok) throw new Error('expected two lanes');
+
+    destroyLanesForTask('task-1', 'idle-closed');
+    destroyLanesForTask('task-2');
+
+    expect(unregistered).toEqual([
+      { sessionId: idle.laneId, reason: 'idle-closed' },
+      { sessionId: ended.laneId, reason: 'lane-destroyed' },
+    ]);
+  });
+
   it('destroys everything synchronously on shutdown', async () => {
     await openLane(input());
     await openLane(input({ taskId: 'task-2' }));
@@ -1040,9 +1054,8 @@ describe('a lane page that closes itself', () => {
 // Jar seeding: openLane syncs the task's cookie jar from the project identity
 // jar BEFORE the offscreen guest attaches, bounded by JAR_SEED_TIMEOUT_MS so a
 // stalled sync degrades to an unseeded lane rather than hanging
-// kangentic_browser_open_pane. Appended last (fake-timer block) so it cannot
-// interact with the vi.setSystemTime drift the idle-reclaim tests above rely
-// on; vi.useRealTimers() at the end restores real timers for any later file.
+// kangentic_browser_open_pane. Runs on fake timers; vi.useRealTimers() at the
+// end restores real ones.
 // ---------------------------------------------------------------------------
 
 describe('openLane jar seeding', () => {

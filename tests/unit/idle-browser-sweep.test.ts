@@ -26,6 +26,10 @@ const { closeIdleBrowser, guestDriveDepth, isAgentDriving } = vi.hoisted(() => (
 vi.mock('../../src/main/browser/browser-pane-opener', () => ({ closeIdleBrowser }));
 vi.mock('../../src/main/browser/guest-drive-queue', () => ({ guestDriveDepth }));
 vi.mock('../../src/main/browser/agent-input-signal', () => ({ isAgentDriving }));
+const { report } = vi.hoisted(() => ({ report: vi.fn() }));
+vi.mock('../../src/main/analytics/handled-report', () => ({
+  createChokepointReporter: () => ({ report }),
+}));
 
 import { browserPaneRegistry } from '../../src/main/browser/browser-pane-registry';
 import type { BrowserPaneVisibility } from '../../src/main/browser/browser-pane-registry';
@@ -135,8 +139,11 @@ describe('sweepIdleBrowsers', () => {
     register(1, 'hidden');
     register(2, 'hidden');
     vi.advanceTimersByTime(IDLE_BROWSER_LIMIT_MS);
-    closeIdleBrowser.mockImplementationOnce(() => { throw new Error('window destroy failed'); });
+    const failure = new Error('window destroy failed');
+    closeIdleBrowser.mockImplementationOnce(() => { throw failure; });
     expect(sweepIdleBrowsers()).toBe(1);
+    // A warning: the user saw nothing fail, and the next pass tries again.
+    expect(report.mock.calls).toEqual([[failure, { tags: { stage: 'close', surface: 'pane' }, level: 'warning' }]]);
   });
 });
 
@@ -158,6 +165,22 @@ describe('startIdleBrowserSweepOnce', () => {
 
     stopIdleBrowserSweep();
     vi.advanceTimersByTime(IDLE_BROWSER_LIMIT_MS);
+    expect(closeIdleBrowser).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a pass whose switch cannot be read, and runs the next one', () => {
+    const failure = new Error('config read failed');
+    const isEnabled = vi.fn(() => true);
+    register(1, 'hidden');
+    vi.advanceTimersByTime(IDLE_BROWSER_LIMIT_MS);
+    startIdleBrowserSweepOnce({ isEnabled });
+    isEnabled.mockImplementationOnce(() => { throw failure; });
+
+    vi.advanceTimersByTime(MINUTE_MS);
+    expect(closeIdleBrowser).not.toHaveBeenCalled();
+    expect(report.mock.calls).toEqual([[failure, { tags: { stage: 'pass' }, level: 'warning' }]]);
+
+    vi.advanceTimersByTime(MINUTE_MS);
     expect(closeIdleBrowser).toHaveBeenCalledTimes(1);
   });
 });

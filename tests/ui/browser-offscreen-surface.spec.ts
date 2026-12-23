@@ -210,26 +210,31 @@ test.describe('the task-detail Browser pill', () => {
     await expect(aliveDot).toHaveCount(0);
   });
 
-  test('shows Play while an agent drives an offscreen surface, and a page closed mid-drive leaves none behind', async () => {
+  test('shows Play while an agent drives an offscreen surface, and goes dark when the page closes mid-drive', async () => {
     // No pane is mounted, so no pane can report the drive: main's push is the only source.
     await card(sharedPage, 'Offscreen Surface Task').click();
     const dialog = sharedPage.locator('[data-testid="task-detail-dialog"]');
     await dialog.waitFor({ state: 'visible', timeout: 5000 });
     const badge = dialog.locator('[data-testid="browser-toggle-alive"]');
+    // The badge is aria-hidden, so the button's description says the same state in words.
+    const toggle = dialog.locator('[data-testid="browser-toggle"]');
 
     await pushOffscreenSurfaces(sharedPage, [TASK_ID]);
     await expect(badge).toHaveAttribute('data-badge', 'idle');
+    await expect(toggle).toHaveAccessibleDescription(/Page kept/);
 
     await pushOffscreenSurfaces(sharedPage, [TASK_ID], [TASK_ID]);
     await expect(badge).toHaveAttribute('data-badge', 'running');
+    await expect(toggle).toHaveAccessibleDescription(/Agent is driving/);
 
     // Closed mid-drive: no end edge follows, only a set without the page.
     await pushOffscreenSurfaces(sharedPage, []);
     await expect(badge).toHaveCount(0);
 
-    // A page opened later is nobody's drive. The run's 5s hold may still be up, hence the wait.
+    // Another page, with no drive, reads idle once the run's 5s hold is over.
     await pushOffscreenSurfaces(sharedPage, [TASK_ID]);
     await expect(badge).toHaveAttribute('data-badge', 'idle', { timeout: 10000 });
+    await expect(toggle).toHaveAccessibleDescription(/Page kept/);
   });
 
   test("stays dark, with the card globe, for the hidden page of the task's Design agent", async () => {

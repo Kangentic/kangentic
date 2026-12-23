@@ -575,6 +575,10 @@ msgstr "智能体"
 msgid "Agent default"
 msgstr "智能体默认值"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Agent is driving"
+msgstr "智能体正在操作"
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 msgid "Agent Override"
 msgstr "智能体覆盖"

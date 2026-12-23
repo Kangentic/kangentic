@@ -24,7 +24,7 @@ vi.mock('../../src/main/analytics/usage', () => ({ trackFeatureUsed: vi.fn() }))
 vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: { getOrThrow: vi.fn() } }));
 
 vi.mock('../../src/main/browser/browser-pane-registry', () => ({
-  browserPaneRegistry: { getByTaskId: vi.fn(() => []), markDeliberateClose: vi.fn() },
+  browserPaneRegistry: { getByTaskId: vi.fn(() => []), markDeliberateClose: vi.fn(), forgetIdleClose: vi.fn() },
 }));
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ destroyLanesForTask: vi.fn(() => 0) }));
 vi.mock('../../src/main/browser/browser-url-store', () => ({ browserUrlStore: { clear: vi.fn() } }));

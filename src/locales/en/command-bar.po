@@ -35,6 +35,10 @@ msgstr "A terminal has this conversation open."
 msgid "Add terminal"
 msgstr "Add terminal"
 
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+msgid "Agent is driving"
+msgstr "Agent is driving"
+
 #: src/renderer/components/command-bar/useCommandTerminalRename.ts
 msgid "Available once the terminal starts"
 msgstr "Available once the terminal starts"

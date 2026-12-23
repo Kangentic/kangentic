@@ -294,8 +294,12 @@ export interface TaskChangesPanelSlice {
    * Closing here DISCARDS the pane unless `options.hold` is set: this is the
    * agent's `close_pane` and the hydration path, neither of which is a user
    * putting a pane out of the way. Only `toggleBrowserOpen` passes `hold`.
+   *
+   * `options.projectId` is the task's own project, for a close main pushes: it
+   * can name a task of a project the user has switched away from, and the ambient
+   * one would save the change into the open project's database.
    */
-  setBrowserOpen: (taskId: string, open: boolean, options?: { hold?: boolean }) => void;
+  setBrowserOpen: (taskId: string, open: boolean, options?: { hold?: boolean; projectId?: string }) => void;
   /** End a hold without touching the open flag: the reaper's call when the task's session stops. */
   releaseBrowserHold: (taskId: string) => void;
   /** A pane's guest registered: record its id for the task. */
@@ -753,7 +757,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     }
     set(patch);
     // The hold is never persisted, so only an open-flag change is worth a save.
-    if (openChanges) scheduleDetailViewSave(taskId, get);
+    if (openChanges) scheduleDetailViewSave(taskId, get, options?.projectId);
   },
 
   releaseBrowserHold: (taskId) => {

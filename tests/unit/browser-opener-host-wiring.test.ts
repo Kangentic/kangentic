@@ -16,7 +16,10 @@
  * collaborators, register the handlers against a fake context, and read the host
  * back out through the opener's `setBrowserPaneOpenerHost` seam.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { BrowserPaneOpenerHost } from '../../src/main/browser/browser-pane-opener';
 
 const { openerHost, popOutHas, popOutClose, forgetDesignBrowserMock, servedBuildForMock } = vi.hoisted(() => ({
@@ -203,21 +206,45 @@ describe('opener host detached-window wiring', () => {
 
   // An offscreen page closed for being idle leaves its address where the next open reads it (#1518).
   describe('saveUrl', () => {
+    let otherProjectPath: string;
+
     beforeEach(() => {
       vi.mocked(browserUrlStore.set).mockClear();
+      otherProjectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-opener-host-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(otherProjectPath, { recursive: true, force: true });
     });
 
     it("saves under the page's own project, not the open one", () => {
-      const host = installedHost({ projectRepo: { getById: vi.fn(() => ({ path: '/mock/other-project' })) } });
+      const host = installedHost({ projectRepo: { getById: vi.fn(() => ({ path: otherProjectPath })) } });
       host.saveUrl(PROJECT_ID, TASK_ID, 'http://localhost:4200/');
       expect(browserUrlStore.set).toHaveBeenCalledTimes(1);
-      expect(browserUrlStore.set).toHaveBeenCalledWith('/mock/other-project', TASK_ID, 'http://localhost:4200/');
+      expect(browserUrlStore.set).toHaveBeenCalledWith(otherProjectPath, TASK_ID, 'http://localhost:4200/');
+    });
+
+    // The store makes the folders it writes into, so a save would bring a deleted project's folder back.
+    it('saves nothing for a project whose folder is gone', () => {
+      const missing = path.join(otherProjectPath, 'moved-away');
+      const host = installedHost({ projectRepo: { getById: vi.fn(() => ({ path: missing })) } });
+      host.saveUrl(PROJECT_ID, TASK_ID, 'http://localhost:4200/');
+      expect(browserUrlStore.set).not.toHaveBeenCalled();
     });
 
     it('saves nothing when the project does not resolve', () => {
       const host = installedHost({ projectRepo: { getById: vi.fn(() => null) } });
       host.saveUrl(PROJECT_ID, TASK_ID, 'http://localhost:4200/');
       expect(browserUrlStore.set).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('savedUrl', () => {
+    it("reads the named project's store, not the open one's", () => {
+      vi.mocked(browserUrlStore.get).mockReturnValueOnce('http://localhost:4200/');
+      const host = installedHost({ projectRepo: { getById: vi.fn(() => ({ path: '/mock/other-project' })) } });
+      expect(host.savedUrl(PROJECT_ID, TASK_ID)).toBe('http://localhost:4200/');
+      expect(browserUrlStore.get).toHaveBeenLastCalledWith('/mock/other-project', TASK_ID);
     });
   });
 

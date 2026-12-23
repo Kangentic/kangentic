@@ -221,6 +221,14 @@ describe('pane hand-off', () => {
     expect(openLane).not.toHaveBeenCalled();
   });
 
+  it('does not hand off a pane the idle sweep closed', async () => {
+    // The sweep closed it to free its memory (#1518); a lane would bring the page straight back.
+    browserPaneRegistry.register(pane());
+    browserPaneRegistry.unregisterByWebContentsId(7, 'idle-closed');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(openLane).not.toHaveBeenCalled();
+  });
+
   it('does not hand off a self-healed entry whose guest was already gone', async () => {
     // `self-heal-dead-guest` means the registry noticed a stale entry, not that
     // a live page just went away - there is nothing to carry over.

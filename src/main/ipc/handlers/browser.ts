@@ -158,9 +158,15 @@ export function registerBrowserHandlers(context: IpcContext): void {
       const { projectPath } = resolveProjectContext(context, projectId);
       if (projectPath) browserUrlStore.clear(projectPath, ownerKey);
     },
+    savedUrl: (projectId, ownerKey) => {
+      const { projectPath } = resolveProjectContext(context, projectId);
+      return projectPath ? browserUrlStore.get(projectPath, ownerKey) : null;
+    },
     saveUrl: (projectId, ownerKey, url) => {
       const { projectPath } = resolveProjectContext(context, projectId);
-      if (projectPath) browserUrlStore.set(projectPath, ownerKey, url);
+      // The store makes the folders it writes into, and a background close must not bring back a
+      // project folder the user moved or deleted.
+      if (projectPath && fs.existsSync(projectPath)) browserUrlStore.set(projectPath, ownerKey, url);
     },
   }));
 

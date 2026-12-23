@@ -379,8 +379,10 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   `tests/unit/mcp-server-instructions-browser.test.ts` fails if `isolated: true` reappears in the
   server instructions, where it would send an agent to a zod schema error instead of a browser.
 - **Test (idle pages):** `tests/unit/idle-browser-sweep.test.ts` pins which pages the sweep closes and
-  which it leaves. `browser-pane-opener.test.ts` ("closeIdleBrowser") pins that the address is kept,
-  that no lane replaces the page, and that a Designer's address never reaches the saved URLs.
+  which it leaves. `browser-pane-opener.test.ts` ("closeIdleBrowser") pins that the address is kept
+  and that a Designer's never reaches the saved URLs, and ("openPaneForCallerTask") that a url-less
+  open reads it back in a backgrounded project. `browser-lane-handoff.test.ts` pins that no lane
+  replaces the page, and `idle-browser-wiring.test.ts` that the app starts the sweep.
 - **Test (passkeys):** `tests/unit/browser-passkey-guard.test.ts` drives the real `cdp.ts` and pins
   that `attachDebugger` sends no `WebAuthn.*`, the install's exact commands once per session, the
   re-arm after a detach, and that a press outside a drive disarms while one during a drive does not.
