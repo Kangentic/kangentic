@@ -82,6 +82,23 @@ describe('CLAUDE_ACCOUNT_SUPPORT.identify', () => {
     expect((failure as IdentityReadError).reason).toBe('unreadable');
   });
 
+  // Sentry DESKTOP-60: the report could not say whether the answer was empty, had text around the
+  // JSON, or was JSON with other fields. The answer holds an email, so only two words leave.
+  it.each([
+    ['an empty answer', '', { shape: 'empty', length: '0' }],
+    ['text before the JSON', 'Update available\n{"loggedIn":true,"email":"dev@example.com"}', { shape: 'leading_text', length: '<100' }],
+    ['text after the JSON', '{"loggedIn":true,"email":"dev@example.com"}\nUpdate available', { shape: 'trailing_text', length: '<100' }],
+    ['JSON with no loggedIn', '{"status":"active","email":"dev@example.com"}', { shape: 'json_without_answer', length: '<100' }],
+    ['a bare JSON value', 'null', { shape: 'json_without_answer', length: '<100' }],
+  ])('says what shape %s had, and carries none of it', async (_label, output, expected) => {
+    runClaudeCli.mockResolvedValue(output);
+    const failure = await CLAUDE_ACCOUNT_SUPPORT.identify('claude', accountFolder).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(IdentityReadError);
+    expect((failure as IdentityReadError).reason).toBe('unreadable');
+    expect((failure as IdentityReadError).output).toEqual(expected);
+    expect(JSON.stringify([failure, (failure as Error).message, (failure as Error).cause])).not.toMatch(/dev@example|active|Update/);
+  });
+
   it('reads a signed-in answer with the plan name the state file keeps', async () => {
     runClaudeCli.mockResolvedValue(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'dev@example.com', planTier: 'max_20x' }));
     writeState({ oauthAccount: { planDisplayName: 'Ultra' } });

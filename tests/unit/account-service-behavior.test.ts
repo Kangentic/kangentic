@@ -383,7 +383,18 @@ describe('AccountService.refreshIdentity', () => {
       expect(reports.map((entry) => entry.slice(0, 3))).toEqual([['identity-read-failed', AGENT, { kind: 'default', reason: 'unreadable' }]]);
       // A format change has no run to describe: no error and no run tags.
       expect(reports[0][3]).toBeUndefined();
-      expect(reports[0][4]).toBeUndefined();
+      expect(reports[0][4]).toEqual({ agent_cli_version: '2.1.300' });
+    });
+
+    it('names the shape and length of an unreadable answer, with the CLI version', async () => {
+      const accountService = serviceWith(async () => {
+        throw new IdentityReadError('unreadable', { output: { shape: 'json_without_answer', length: '<100' } });
+      });
+      const own = accountService.ensureDefaultAccount(AGENT)!;
+      await accountService.refreshIdentity(own.id);
+      expect(reports.map((entry) => entry[4])).toEqual([
+        { output_shape: 'json_without_answer', output_length: '<100', agent_cli_version: '2.1.300' },
+      ]);
     });
 
     it('starts the count again after an unreadable read between two failed runs', async () => {

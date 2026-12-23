@@ -1774,6 +1774,11 @@ msgstr "El nem távolítható feladatmappánál az, hogy az alkalmazás közvetl
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "Olyan ágensfióknál, amelynek bejelentkezése nem volt olvasható, egy rögzített kód a válasz formájáról és egy mérettartomány (soha nem maga a válasz)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "SSH-gazdagépen nem induló ágensnél az, hogy egy megszakadt kapcsolat miatt elveszett-e a gazdagép válasza, és hogy a gazdagép megkapta-e a kérést (soha nem az, hogy melyik gazdagép)"
 

@@ -1537,6 +1537,11 @@ msgstr "任務資料夾無法移除時，應用程式是否剛在該處停止某
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "無法讀取登入狀態的代理帳戶，其回應形式的固定代碼與大小範圍（絕不包含回應內容）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "代理在 SSH 主機上啟動失敗時，連線中斷是否導致主機的回覆遺失，以及主機是否已收到要求（絕不包含是哪一台主機）"
 

@@ -917,7 +917,8 @@ export class AccountService {
 
   /**
    * Reports a sign-in read that gave no answer. An answer the adapter cannot read is a CLI format
-   * change, reported on the first read. A failed run waits for the second in a row, as a usage
+   * change, reported on the first read with the answer's shape and length and the CLI's version, never
+   * its text (Sentry DESKTOP-60). A failed run waits for the second in a row, as a usage
    * read's does, and carries the same tags saying how it ended. A failed read that started before
    * the last counted one ended is not counted again: both failed at the same moment.
    */
@@ -930,7 +931,10 @@ export class AccountService {
     const facts = { kind: account.kind, reason: error.reason };
     if (error.reason !== 'run-failed') {
       this.identityRunFailures.delete(account.id);
-      this.reportProblem('identity-read-failed', account.agent, facts);
+      this.reportProblem('identity-read-failed', account.agent, facts, undefined, {
+        ...(error.output ? { output_shape: error.output.shape, output_length: error.output.length } : {}),
+        agent_cli_version: await this.cliVersionTagOf(account.agent),
+      });
       return;
     }
     const previous = this.identityRunFailures.get(account.id);

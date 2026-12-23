@@ -7,6 +7,7 @@
 import type { RateLimitWindow } from '../../shared/types';
 import type { AgentUsageWindowShape } from '../../shared/agent/agent-accounts';
 import type { ExecRunFailure } from '../utility-process/off-main-exec';
+import type { UnreadableCliOutput } from '../shared/cli-output-shape';
 
 /**
  * How one entry of an account folder relates to the default home. `name` is the entry's path
@@ -242,12 +243,20 @@ export class EmptyUsageReadError extends Error {
  */
 export type IdentityReadReason = 'run-failed' | 'unreadable';
 
-/** What an adapter knows about a `run-failed` sign-in read: the error it caught and how the run ended. */
+/**
+ * What an adapter knows about a sign-in read with no answer: for `run-failed`, the error it caught
+ * and how the run ended; for `unreadable`, what the CLI printed, in fixed words.
+ */
 export interface IdentityReadDetail {
   /** The error the CLI run rejected with. The service reports its class and errno, never its text. */
   cause?: unknown;
   /** How the run ended (`execRunFailureOf`), as fixed words. */
   runFailure?: ExecRunFailure;
+  /**
+   * The shape and length of an `unreadable` answer (`describeUnreadableCliOutput`), never any of
+   * its text: a sign-in answer holds an email.
+   */
+  output?: UnreadableCliOutput;
 }
 
 /**
@@ -255,15 +264,18 @@ export interface IdentityReadDetail {
  * nothing the adapter can read. Different from an answer that says signed out, which `identify`
  * returns: an account is marked signed out only on the CLI's word, never because a run failed.
  * For a failed run the adapter hands on what it caught, because the service's report could not
- * otherwise tell a timeout from an exit or a CLI that would not start (Sentry DESKTOP-60).
+ * otherwise tell a timeout from an exit or a CLI that would not start. For an unreadable answer it
+ * hands on the answer's shape, since one that exited 0 has no run to describe (Sentry DESKTOP-60).
  */
 export class IdentityReadError extends Error {
   readonly runFailure: ExecRunFailure | null;
+  readonly output: UnreadableCliOutput | null;
 
   constructor(readonly reason: IdentityReadReason, detail: IdentityReadDetail = {}) {
     super(`The CLI gave no answer about the login (${reason})`, detail.cause === undefined ? undefined : { cause: detail.cause });
     this.name = 'IdentityReadError';
     this.runFailure = detail.runFailure ?? null;
+    this.output = detail.output ?? null;
   }
 }
 

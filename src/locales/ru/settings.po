@@ -1774,6 +1774,11 @@ msgstr "Для папки задачи, которую не удалось уд�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "Для аккаунта агента, данные о входе которого не удалось прочитать: фиксированный код структуры ответа и диапазон размера (но не сам ответ)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "Для агента, который не запустился на хосте SSH: был ли ответ хоста потерян из-за обрыва соединения и получил ли хост запрос (но не какой хост)"
 

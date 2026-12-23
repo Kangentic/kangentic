@@ -47,7 +47,8 @@ vi.mock('node:child_process', async (importOriginal) => {
 const { GitHubImporter, GhTransientError } = await import('../../src/main/boards/adapters/github-common/gh-client');
 const { AzureDevOpsImporter, AzTransientError } = await import('../../src/main/boards/adapters/azure-devops/client');
 const { prReporter } = await import('../../src/main/pr/pr-report');
-const { classifyCliOutputShape, cliOutputLengthBucket, reportUnclassifiedDefect, startPrReadRun } = await import('../../src/main/boards/shared/unclassified-defect');
+const { reportUnclassifiedDefect, startPrReadRun } = await import('../../src/main/boards/shared/unclassified-defect');
+const { classifyCliOutputShape, cliOutputLengthBucket } = await import('../../src/main/shared/cli-output-shape');
 
 /** Output cut off mid-object, holding a title a report must never carry. */
 const TRUNCATED_OUTPUT = '[{"number": 12, "title": "Fix Acme billing", ';

@@ -1774,6 +1774,11 @@ msgstr "U složky úkolu, kterou nešlo odebrat, zda v ní aplikace právě ukon
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "U účtu agenta, jehož přihlášení nešlo přečíst, pevný kód podoby odpovědi a rozsah velikosti (nikdy samotná odpověď)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "U agenta, jehož spuštění na hostiteli SSH selhalo, zda přerušené spojení ztratilo odpověď hostitele a zda hostitel požadavek obdržel (nikdy který hostitel)"
 

@@ -1774,6 +1774,11 @@ msgstr "Per una cartella di un task che non è stato possibile rimuovere, se l'a
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "Per un account dell'agente il cui accesso non è stato leggibile, un codice fisso per la struttura della risposta e un intervallo di dimensioni (mai la risposta)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "Per un agente che non è riuscito ad avviarsi su un host SSH, se una connessione interrotta ha fatto perdere la risposta dell'host e se l'host aveva ricevuto la richiesta (mai quale host)"
 

@@ -1774,6 +1774,11 @@ msgstr "Pour un dossier de tâche qui n'a pas pu être supprimé, si l'app venai
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "Pour un compte d'agent dont la connexion n'a pas pu être lue, un code fixe pour la forme de la réponse et une plage de taille (jamais la réponse elle-même)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "Pour un agent qui n'a pas démarré sur un hôte SSH, si une connexion interrompue a fait perdre la réponse de l'hôte et si l'hôte avait reçu la requête (jamais l'hôte concerné)"
 

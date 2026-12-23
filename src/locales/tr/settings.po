@@ -1774,6 +1774,11 @@ msgstr "Kaldırılamayan bir görev klasörü için uygulamanın orada az önce 
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent account whose sign-in could not be read, a fixed code for the shape of the answer and a size range (never the answer)"
+msgstr "Oturum bilgisi okunamayan bir ajan hesabı için yanıtın biçimine dair sabit bir kod ve bir boyut aralığı (yanıtın kendisi asla)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
 msgstr "Bir SSH ana bilgisayarında başlatılamayan bir ajan için kopan bir bağlantının ana bilgisayarın yanıtını kaybettirip kaybettirmediği ve ana bilgisayarın isteği alıp almadığı (hangi ana bilgisayar olduğu asla)"
 
