@@ -1102,6 +1102,27 @@ describe('the life of a row made by Add account', () => {
     expect(repository.getById(created.id)).toBeNull();
   });
 
+  // The closing read ends the sign-in even with no answer. The row then recovers with no Sign in,
+  // and the listed row, which could not run, is left set aside with no login.
+  it('takes the listed login at the next check when its closing read had no answer', async () => {
+    const { folder } = ownAndFolder('a@example.com', 'b@example.com');
+    repository.updateStatus(folder.id, 'signed-out');
+    homes.delete(folder.folderPath!);
+    const accountService = service();
+    const created = (await accountService.createFolderAccount(AGENT))!;
+    homes.set(created.folderPath!, loginOf('b@example.com'));
+    homeFiles.set(created.folderPath!, { email: 'b@example.com', orgId: null });
+    await accountService.refreshIdentity(created.id);
+    homes.set(created.folderPath!, 'no-answer');
+    await accountService.completeLogin(created.id);
+    expect(repository.getById(created.id)).toMatchObject({ email: null, status: 'replaced' });
+
+    homes.set(created.folderPath!, loginOf('b@example.com'));
+    await accountService.checkHomeIdentity(created.id);
+    expect(repository.getById(created.id)).toMatchObject({ email: 'b@example.com', status: 'ok' });
+    expect(repository.getById(folder.id)).toMatchObject({ email: null, status: 'replaced' });
+  });
+
   it('is no longer new once its sign-in ended, so a later signed-out Sign in keeps it', async () => {
     ownAndFolder('a@example.com', 'b@example.com');
     const accountService = service();
