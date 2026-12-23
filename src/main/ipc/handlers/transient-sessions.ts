@@ -199,7 +199,8 @@ function gitTookTooLong(currentBranch: string, targetBranch: string): { branch: 
  * cap counts the same set, so a crashed terminal never holds a phone at the cap,
  * and a start whose row has registered but whose reservation is not yet
  * released counts once. Returns the claimed slot and the function that releases
- * the reservation.
+ * the reservation. It releases once: a start frees the slot as soon as its row
+ * holds it and again as it settles, and by then the slot may be another start's.
  */
 function reserveCommandTerminalSlot(
   context: IpcContext,
@@ -246,9 +247,12 @@ function reserveCommandTerminalSlot(
   reserved.add(slot);
   reservedSlotsByProject.set(projectId, reserved);
   const claimedSlot = slot;
+  let released = false;
   return {
     slot: claimedSlot,
     release: () => {
+      if (released) return;
+      released = true;
       const current = reservedSlotsByProject.get(projectId);
       if (!current) return;
       current.delete(claimedSlot);
@@ -616,6 +620,11 @@ export async function startCommandTerminal(
       );
     }
 
+    // The row in the registry holds the slot now. A prompt that has to be typed in keeps this
+    // start open long after that, and a Stop or a branch switch meanwhile frees the slot for
+    // the next start.
+    reservation.release();
+
     resumedSessionId = session.id;
     // A resumed terminal keeps the name it had. Seeded before any prompt, so
     // the namer (first write wins) leaves it alone. A name a user chose or
@@ -680,8 +689,7 @@ export async function startCommandTerminal(
     }
     throw error;
   } finally {
-    // The spawned row now holds the slot itself (it is in the registry), and a
-    // failed start must free it.
+    // A start that failed before its row held the slot must free it. After that this is a no-op.
     reservation.release();
     releaseRemoteStart?.();
     if (claimedConversation) context.commandTerminalHistory?.settleResume(input.projectId, claimedConversation, resumedSessionId);

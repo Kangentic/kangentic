@@ -1697,8 +1697,8 @@ msgid "Still running: {tasks}."
 msgstr "Still running: {tasks}."
 
 #: src/renderer/utils/board-prompt-start.ts
-msgid "Stop one of the four terminals first."
-msgstr "Stop one of the four terminals first."
+msgid "Stop a terminal first."
+msgstr "Stop a terminal first."
 
 #: src/renderer/App.tsx
 msgid "Stop script failed"

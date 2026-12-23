@@ -2633,6 +2633,28 @@ test.describe('Canvas viewer page', () => {
         seen.push(...(await takeEvents(page)).filter((event) => event.type === 'zoomKey'));
         return seen;
       }).toEqual([{ type: 'zoomKey', zoom: 'view' }, { type: 'zoomKey', zoom: 'width' }, { type: 'zoomKey', zoom: 'reset' }]);
+
+      // A PDF has nothing to zoom, so the same keys are left alone while one shows.
+      expect((await showVersion(page, { version: 'original', kind: 'page', pdf: 'Brief.pdf' })).ok).toBe(true);
+      await page.keyboard.press('5');
+      await page.keyboard.press('4');
+      await page.keyboard.press('3');
+      await page.keyboard.press('ArrowLeft');
+      // The arrow key's event arrives after the zoom keys', so reading it proves they were ignored.
+      const onPdf: string[] = [];
+      await expect.poll(async () => {
+        onPdf.push(...(await takeEvents(page)).map((event) => event.type).filter((type) => type === 'zoomKey' || type === 'viewKey'));
+        return onPdf;
+      }).toEqual(['viewKey']);
+
+      // Back on the canvas, the same key is passed on again.
+      expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+      await page.keyboard.press('5');
+      const onCanvas: ViewerEvent[] = [];
+      await expect.poll(async () => {
+        onCanvas.push(...(await takeEvents(page)).filter((event) => event.type === 'zoomKey'));
+        return onCanvas;
+      }).toEqual([{ type: 'zoomKey', zoom: 'view' }]);
     });
 
     await test.step('the view\'s own toggle is passed on once per press, view only or not (#1489)', async () => {

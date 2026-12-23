@@ -132,6 +132,8 @@ for its command line, or one a `.cmd` shim would refuse, is typed in where the a
 ([A prompt too long for its command line](spawn-flow.md#a-prompt-too-long-for-its-command-line)). A typed opening
 waits through queue promotion and for the agent's input to accept bracketed paste. It submits
 once. If the app cannot confirm delivery, it leaves the terminal open and reports uncertainty.
+The start answers only then, but it stops holding the slot once its terminal registers, so a branch
+switch meanwhile can start the next terminal there.
 Reattachment and restart carry the conversation ID. Only a new saved prompt selection carries
 the saved text.
 

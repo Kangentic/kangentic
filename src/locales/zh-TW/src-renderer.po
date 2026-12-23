@@ -1788,8 +1788,8 @@ msgstr "仍在執行：{tasks}。"
 
 #: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
-msgid "Stop one of the four terminals first."
-msgstr "請先停止四個終端機中的一個。"
+msgid "Stop a terminal first."
+msgstr "請先停止一個終端機。"
 
 #: src/renderer/App.tsx
 #, fuzzy

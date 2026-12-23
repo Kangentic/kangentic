@@ -1904,6 +1904,16 @@ test.describe('Artifacts view', () => {
       await expect(zoomValue).toHaveText('120%');
       await page.keyboard.press('3');
       await expect(zoomValue).toHaveText('100%');
+      // A held 5 acts once: the second keydown is a repeat. One repeat, since a second would flip the fit back.
+      await page.keyboard.down('5');
+      await expect(canvas).toHaveAttribute('data-fitted', 'true');
+      await page.keyboard.down('5');
+      await page.keyboard.up('5');
+      // Read once: the canvas writes this as it handles the key.
+      expect(await canvas.getAttribute('data-fitted')).toBe('true');
+      await page.keyboard.press('5');
+      await expect(canvas).toHaveAttribute('data-fitted', 'false');
+      await expect(zoomValue).toHaveText('100%');
     });
 
     await test.step('a click opens the card', async () => {
@@ -3041,7 +3051,7 @@ test.describe('Artifacts view', () => {
   test('a version that is a PDF is handed to the PDF viewer, with nothing to mark it with', async () => {
     const [pricing] = LOCAL_ARTIFACTS['task-art'];
     const page = await openTaskWindow({
-      'task-art': [{ ...pricing, versions: [{ ...pricing.versions[0], pdf: 'Project brief.pdf' }] }],
+      'task-art': [{ ...pricing, versions: pricing.versions.map((version) => (version.number === 3 ? { ...version, pdf: 'Project brief.pdf' } : version)) }],
     });
     await page.getByTestId('artifacts-view-toggle').click();
     await page.getByTestId('artifacts-view-card').first().click();
@@ -3050,6 +3060,25 @@ test.describe('Artifacts view', () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { __viewerStub: { shown: string } }).__viewerStub.shown)).toContain('"pdf":"Project brief.pdf"');
     await expect(page.getByTestId('artifact-notes-input')).toBeVisible();
     await expect(page.getByTestId('artifact-tool-draw')).toHaveCount(0);
+
+    await test.step('the zoom keys do nothing on a PDF, and work again on a version that is not one (#1523)', async () => {
+      const view = page.getByTestId('artifacts-view');
+      const pressCounts = () => page.evaluate(() => {
+        const { resets, widthFits, fits } = (window as unknown as ViewerStubWindow).__viewerStub;
+        return { resets, widthFits, fits };
+      });
+      for (const key of ['3', '4', '5', 'ControlOrMeta+0']) await view.press(key);
+      // A handled key calls the viewer before its press returns, so one read is enough.
+      expect(await pressCounts()).toEqual({ resets: 0, widthFits: 0, fits: 0 });
+
+      await page.getByTestId('artifact-version-chip').click();
+      await page.getByTestId('artifact-version-row').filter({ hasText: 'v2' }).click();
+      await expect(page.getByTestId('artifact-version-row')).toHaveCount(0);
+      await expect(page.getByTestId('artifact-fit-width')).toBeVisible();
+      await view.press('4');
+      await expect(page.getByTestId('artifact-fit-width')).toHaveAttribute('aria-pressed', 'true');
+      expect(await pressCounts()).toEqual({ resets: 0, widthFits: 1, fits: 0 });
+    });
   });
 
   test('the Timeline: the keys step through versions, Escape goes back, Enter and the canvas keep, and a new save waits', async () => {

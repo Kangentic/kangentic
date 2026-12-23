@@ -63,7 +63,7 @@ import { getIsHmrReload } from '../../utils/hmr-flag';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
 import { claimArrivalFocus } from '../../utils/terminal-arrival-focus';
 import { toastNoTerminalForBoardPrompt } from '../../utils/board-prompt-start';
-import { CommandTerminalLayerProvider, type RefusedCommandTerminalStart } from './command-terminal-context';
+import { CommandTerminalLayerProvider, type NextSlotOutcome, type RefusedCommandTerminalStart } from './command-terminal-context';
 import { COMMAND_TERMINAL_FLOOR, commandTerminalAreaMinWidth, commandTerminalGridMinimum } from './command-terminal-grid-fit';
 import { PanelWidthContext, type PanelWidthChange } from './panel-edge-push';
 import { planCommandWindowReconciliation } from './command-window-reconcile';
@@ -721,12 +721,13 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
   const handleResumeBeside = useCallback((agentSessionId: string) => {
     changeLayout(() => resumeCommandTerminalBeside(agentSessionId));
   }, [changeLayout]);
-  const handleStartInNextSlot = useCallback(({ windowId, slot, resumeAgentSessionId, boardPromptId }: RefusedCommandTerminalStart): boolean => {
+  const handleStartInNextSlot = useCallback(({ windowId, slot, resumeAgentSessionId, boardPromptId }: RefusedCommandTerminalStart): NextSlotOutcome => {
     // Hidden meanwhile: a window opened now would start nothing until the next open,
     // and the reconcile closes it then.
-    if (!terminalArea?.isConnected || !projectId) return false;
+    if (!terminalArea?.isConnected || !projectId) return 'panel-gone';
+    if (useProjectStore.getState().currentProject?.id !== projectId) return 'panel-gone';
     const nextSlot = nextSlotAfterRefusal(slot);
-    if (!nextSlot) return false;
+    if (!nextSlot) return 'no-slot';
     // An Earlier row clicked while this start was in flight is waiting on the refused
     // slot, and would go with its window. It is the later choice, so it wins over
     // another conversation. A prompt has already been sent off, so it keeps the
@@ -742,7 +743,7 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
       openCommandTerminalWindowInSlot(nextSlot);
       commandWindowManager.store.getState().closeWindow(windowId);
     });
-    return true;
+    return 'moved';
   }, [changeLayout, projectId, terminalArea]);
   const { terminals: railTerminals, frontWindowId } = useRailTerminals();
   // A rail entry's click: expanded over the others while one is expanded, else
@@ -770,25 +771,32 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
     claimArrivalFocus(session.id);
   }, [changeLayout, handleBringToFront, projectId, reveal]);
   // A prompt picked in the toolbar's menu opened this panel, and runs in a new
-  // terminal of its own. It waits for the running terminals' windows, so neither
-  // the saved layout nor the reconcile can drop the new one. Taken once: a panel
-  // that goes before this runs leaves it for `useCommandBar` to start.
-  const promptLaunch = useSessionStore((state) => state.commandTerminalPromptLaunch);
-  const isPromptWaiting = promptLaunch !== null && promptLaunch.projectId === projectId;
+  // terminal of its own, as does each one picked before the panel came up. They wait
+  // for the running terminals' windows, so neither the saved layout nor the reconcile
+  // can drop a new one. Each is taken once: a panel that goes before this runs leaves
+  // them for `useCommandBar` to start.
+  const isPromptWaiting = useSessionStore((state) =>
+    state.commandTerminalPromptLaunches.some((launch) => launch.projectId === projectId));
   useEffect(() => {
     if (!populationReady || !isPromptWaiting || !projectId) return;
     if (useProjectStore.getState().currentProject?.id !== projectId) return;
     changeLayout(() => {
       const sessions = useSessionStore.getState();
-      const launch = sessions.takeCommandTerminalPromptLaunch(projectId);
-      if (!launch) return;
-      const slot = nextFreeSlot(occupiedCommandTerminalSlots());
-      if (!slot) {
-        toastNoTerminalForBoardPrompt();
-        return;
+      let launch = sessions.takeCommandTerminalPromptLaunch(projectId);
+      let hasUnplacedPrompt = false;
+      while (launch) {
+        const slot = nextFreeSlot(occupiedCommandTerminalSlots());
+        if (slot) {
+          // Its window opens before the next prompt is left: a window change drops the
+          // prompt of any slot without one (`useArrangeOnPopulationChange`).
+          sessions.requestCommandTerminalPrompt(projectId, slot, launch.promptId);
+          handleBringToFront(openCommandTerminalWindowInSlot(slot));
+        } else {
+          hasUnplacedPrompt = true;
+        }
+        launch = sessions.takeCommandTerminalPromptLaunch(projectId);
       }
-      sessions.requestCommandTerminalPrompt(projectId, slot, launch.promptId);
-      handleBringToFront(openCommandTerminalWindowInSlot(slot));
+      if (hasUnplacedPrompt) toastNoTerminalForBoardPrompt();
     });
   }, [changeLayout, handleBringToFront, isPromptWaiting, populationReady, projectId]);
   const handleStopRunning = useCallback(async (terminal: RailCommandTerminal) => {

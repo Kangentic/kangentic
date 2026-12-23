@@ -71,7 +71,7 @@ import { startCommandTerminalSwapDrag } from './swap-drag';
 import { PanelErrorBoundary } from '../PanelErrorBoundary';
 import { ipcErrorClassName, ipcFailureToastFields } from '../../lib/ipc-error';
 import { reportRendererFailure } from '../../utils/renderer-failure';
-import { toastBoardPromptFailed, toastBoardPromptStartWarnings } from '../../utils/board-prompt-start';
+import { startBoardPromptInBackground, toastBoardPromptFailed, toastBoardPromptStartWarnings } from '../../utils/board-prompt-start';
 import { useTaskSplitResize } from '../../hooks/useTaskSplitResize';
 import { useAgentDriveVeil } from '../../hooks/useAgentDriveVeil';
 import { useKeybinding } from '../../hooks/useKeybinding';
@@ -449,21 +449,29 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
     // hide a working agent, and the terminal would fit late. It runs until the start
     // settles, not until this window unmounts: a panel hidden meanwhile still pairs.
     let earlyPairedSessionId: string | null = null;
-    const pairWithStartedTerminal = (sessions: ReturnType<typeof useSessionStore.getState>): void => {
+    type SessionState = ReturnType<typeof useSessionStore.getState>;
+    const pairWithStartedTerminal = (sessionState: SessionState, previousState: SessionState): void => {
       if (earlyPairedSessionId !== null) return;
-      const started = findAdoptableTransientSession(sessions.sessions, sessions.transientSessions, currentProjectId, slot);
+      // Every store write lands here, a working agent's activity and usage included.
+      if (sessionState.sessions === previousState.sessions
+        && sessionState.transientSessions === previousState.transientSessions) return;
+      const started = findAdoptableTransientSession(sessionState.sessions, sessionState.transientSessions, currentProjectId, slot);
       if (!started) return;
       earlyPairedSessionId = started.id;
       liveSessionIdRef.current = started.id;
-      sessions.adoptTransientSession(currentProjectId, slot, started);
+      sessionState.adoptTransientSession(currentProjectId, slot, started);
       setSessionId(started.id);
     };
+    // The terminal this window paired with is no longer the slot's: it ended (a Stop, its
+    // agent exiting), or a branch switch runs another one here. Every end drops or replaces
+    // the slot's entry, and a hidden panel leaves it alone.
+    const hasMovedOn = (): boolean => earlyPairedSessionId !== null
+      && useSessionStore.getState().transientSessions[transientKey(currentProjectId, slot)]?.sessionId !== earlyPairedSessionId;
     const stopPairing = boardPromptId ? useSessionStore.subscribe(pairWithStartedTerminal) : null;
 
-    state.spawnTransientSession(slot, undefined, undefined, resumeAgentSessionId, boardPromptId)
+    state.spawnTransientSession(slot, { resumeAgentSessionId, boardPromptId, hasMovedOn })
       .then((result) => {
-        // The user moved this window on since it paired: a branch switch runs another terminal here.
-        if (earlyPairedSessionId !== null && liveSessionIdRef.current !== earlyPairedSessionId) return;
+        if (hasMovedOn()) return;
         liveSessionIdRef.current = result.session.id;
         setSessionId(result.session.id);
         // The panel may have been hidden and reopened meanwhile, which closed this window.
@@ -479,15 +487,21 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
       .catch((error) => {
         // Another terminal took this slot first. The user asked for a terminal, not for a
         // slot, so the start moves to the next free one and there is nothing to report.
-        if (ipcErrorClassName(error) === COMMAND_TERMINAL_SLOT_TAKEN_ERROR_NAME
-          && startInNextSlot({ windowId, slot, resumeAgentSessionId, boardPromptId })) return;
+        if (ipcErrorClassName(error) === COMMAND_TERMINAL_SLOT_TAKEN_ERROR_NAME) {
+          const outcome = startInNextSlot({ windowId, slot, resumeAgentSessionId, boardPromptId });
+          if (outcome === 'moved') return;
+          // A picked prompt runs even when the panel it was to show in is gone. The next
+          // open reconciles this window away.
+          if (outcome === 'panel-gone' && boardPromptId) {
+            void startBoardPromptInBackground(currentProjectId, boardPromptId);
+            return;
+          }
+        }
         if (boardPromptId) {
           reportRendererFailure('command_terminal', 'launch_board_prompt', error);
-          // Its terminal was on screen and has ended (a Stop, a branch switch, its agent
-          // exiting), which is no more news than any other terminal's end. The window
-          // closed with it, or runs another terminal now.
-          const pairedSessionId = useSessionStore.getState().transientSessions[transientKey(currentProjectId, slot)]?.sessionId;
-          if (earlyPairedSessionId !== null && pairedSessionId !== earlyPairedSessionId) return;
+          // Its terminal was on screen and has ended, which is no more news than any other
+          // terminal's end. The window closed with it, or runs another terminal now.
+          if (hasMovedOn()) return;
           toastBoardPromptFailed(currentProjectId, error);
           changeLayout(() => closeWindow(windowId));
           return;
@@ -613,7 +627,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
     branch?: string,
     resumeAgentSessionId?: string,
   ) => {
-    const result = await useSessionStore.getState().spawnTransientSession(slot, branch, grid, resumeAgentSessionId);
+    const result = await useSessionStore.getState().spawnTransientSession(slot, { branch, grid, resumeAgentSessionId });
     liveSessionIdRef.current = result.session.id;
     setSessionId(result.session.id);
     // A row clicked while this terminal started opens beside it.

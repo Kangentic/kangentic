@@ -2110,8 +2110,8 @@ msgstr "Nadal w toku: {tasks}."
 
 #: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
-msgid "Stop one of the four terminals first."
-msgstr "Najpierw zatrzymaj jeden z czterech terminali."
+msgid "Stop a terminal first."
+msgstr "Najpierw zatrzymaj terminal."
 
 #: src/renderer/App.tsx
 #, fuzzy

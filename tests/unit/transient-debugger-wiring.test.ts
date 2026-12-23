@@ -191,6 +191,19 @@ describe('spawnTransientSession — debugger overlay wiring', () => {
     });
   });
 
+  it('leaves the store alone when its slot has moved on before main answers', async () => {
+    const newerEntry: TransientSessionEntry = { projectId: FAKE_PROJECT_ID, slot: 'slot-1', sessionId: 'sess-newer', branch: 'feature' };
+    const key = transientKey(FAKE_PROJECT_ID, 'slot-1');
+    const { slice, getState } = makeSliceStore([], { [key]: newerEntry });
+    const answer = { session: buildFakeSession(), branch: 'main' };
+    spawnTransientMock.mockResolvedValueOnce(answer);
+
+    await expect(slice.spawnTransientSession('slot-1', { hasMovedOn: () => true })).resolves.toEqual(answer);
+
+    expect(getState().sessions).toEqual([]);
+    expect(getState().transientSessions[key]).toEqual(newerEntry);
+  });
+
   it('clearTransientSessionById removes the session row and its map entry', async () => {
     const session = buildFakeSession();
     spawnTransientMock.mockResolvedValueOnce({ session, branch: 'main' });

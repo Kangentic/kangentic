@@ -4,6 +4,9 @@ paths:
   - "src/renderer/stores/session-store/transient-session-slice.ts"
   - "src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx"
   - "src/renderer/components/board/CommandTerminalButton.tsx"
+  - "src/renderer/components/board/CommandTerminalSplitButton.tsx"
+  - "src/renderer/components/board/PromptsButton.tsx"
+  - "src/renderer/utils/board-prompt-start.ts"
   - "src/renderer/components/board/ViewToggle.tsx"
   - "src/renderer/components/layout/AppRail.tsx"
   - "src/renderer/hooks/useCrossProjectPage.ts"
@@ -426,14 +429,19 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
 - **A picked prompt runs exactly once, in a terminal the panel shows at once.** A pick in the
   toolbar's Prompts menu is the user's own start, so it is not a breach of "Opening the panel starts
   nothing": it starts the one terminal it was picked for.
-  `launchBoardPrompt` (`useCommandBar.ts`) leaves a one-shot launch and opens the panel. The layer
-  takes it once `populationReady`, gives the next free slot its prompt, and that slot's window makes
-  the start under the launch overlay, so the pick shows before main answers. The New conversation
+  `launchBoardPrompt` (`useCommandBar.ts`) queues a one-shot launch and opens the panel. The layer
+  takes every launch once `populationReady`, gives each the next free slot, and that slot's window
+  makes the start under the launch overlay, so the pick shows before main answers. A second pick
+  queues behind the first and runs too; never drop one because another waits. The New conversation
   target stays hidden while a prompt waits. Whoever takes a hand-off first owns it: when the panel
-  does not come up (a project switch, a page that spans projects, a hide), `reclaimPromptLaunch`
-  takes the launch back and starts it in the background, in the project it was picked in. A prompt
+  does not come up (a project switch, a page that spans projects, a hide), `reclaimPromptLaunches`
+  takes the launches back and starts them in the background (`startBoardPromptInBackground`), in the
+  project each was picked in. A window whose slot was taken after its panel went does the same. A prompt
   that has to be typed in answers its start only once delivered, so the window pairs with its
-  terminal from the status push and does not wait for that answer. A full project opens nothing and
+  terminal from the status push and does not wait for that answer. Main frees the slot's reservation
+  as the terminal registers, not at that answer, or a branch switch would be refused its own slot.
+  A late answer for a terminal that ended, or that another replaced, writes nothing (`hasMovedOn`).
+  A full project, waiting prompts counted, opens nothing and
   says so in a toast. A detached window is focused on the pick and again on its new terminal.
 - **Two controls open and hide the panel, and neither spawns.** The board and Backlog toolbars hold
   a labeled Command Terminal button (`CommandTerminalButton`, `board-command-terminal`) at their far
@@ -607,8 +615,12 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
 - **Test (a picked prompt):** `tests/ui/board-prompts.spec.ts` pins that the panel and the overlay
   show while the start is held, that the New conversation target never appears, that a prompt still
   being delivered shows its terminal, that a taken slot moves the prompt to the next one, that a
-  switch runs it once in its own project, and that a failed start and a full project say so.
-  `tests/unit/command-terminal-resume-request.test.ts` pins that each hand-off is taken once.
+  switch, a hide, a page that spans projects and a detached window each run it once in its own
+  project, that a second pick runs too and counts toward the cap, that a late answer after a branch
+  switch changes nothing, and that a failed start and a full project say so.
+  `tests/unit/command-terminal-resume-request.test.ts` pins that each hand-off is taken once, and
+  `transient-session-board-prompt-and-remote-slots.test.ts` that main frees the slot of a prompt
+  still being typed in once, never the next start's.
 - **Test (pages that span projects):** `tests/ui/workflows-page.spec.ts` ("the page has no
   Command Terminal") and `tests/ui/cross-project-pages-command-terminal.spec.ts` (Usage, Monitor,
   Graph) assert the title bar shows no project name on the page and one on the board, that the page

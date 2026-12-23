@@ -2110,8 +2110,8 @@ msgstr "実行中: {tasks}。"
 
 #: src/renderer/utils/board-prompt-start.ts
 #, fuzzy
-msgid "Stop one of the four terminals first."
-msgstr "先に 4 つのターミナルのいずれかを停止してください。"
+msgid "Stop a terminal first."
+msgstr "先にターミナルを 1 つ停止してください。"
 
 #: src/renderer/App.tsx
 #, fuzzy
