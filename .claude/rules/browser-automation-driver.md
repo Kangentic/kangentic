@@ -446,7 +446,10 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   returned (`host_hold`, `guest_hold`), the time since the last wake, the display server
   (`display_server`, from `--ozone-platform`, never an env value), and the latest CPU speed limit
   (`cpu_speed_limit`, bucketed, `unknown` with none recorded), and whether a document committed
-  while it waited (`document_commits`). It also pins that a visible host or a lane under a limit
+  while it waited (`document_commits`), whether the page was still loading (`page_loading`) and
+  whether it answered the capture's newest question (`page_answered`, asked after each attempt and
+  again halfway, since the reads before a capture mean the page has just answered when it starts).
+  It also pins that a visible host or a lane under a limit
   below half is counted once per surface per run and not reported, that a minimized host and one
   whose window cannot be read still report under the same limit, that an armed timeout in a
   background app with App Nap activity held counts as `not_scheduled` whichever hold sides settled

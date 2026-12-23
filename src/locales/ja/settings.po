@@ -1759,6 +1759,11 @@ msgstr "処理されたエラーについて、その種類、固定の失敗コ
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a page screenshot that timed out, whether the page was still loading, whether it answered the app, and whether it loaded again meanwhile (never which page)"
+msgstr "タイムアウトしたページのスクリーンショットについて、ページがまだ読み込み中だったかどうか、アプリに応答したかどうか、その間に再読み込みされたかどうか (どのページかは含みません)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
 msgstr "出力を読み取れなかった pull request の読み取りについて、その形式を示す固定コード、サイズの範囲、読み取りを求めたもの、実行時間の範囲 (出力そのものは含みません)"
 

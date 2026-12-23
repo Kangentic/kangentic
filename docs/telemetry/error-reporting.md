@@ -809,7 +809,7 @@ in one Sentry org, one triage surface.
     classes and the attach, capture and composite failures only), `browser_passkey_guard` (tag
     `surface`: `lane`, `drive` or `created`, for a virtual passkey authenticator a guest refused;
     `src/main/browser/passkey-guard.ts`, no new data class). A `ScreenshotNotComposited`
-    report also carries nine fixed tags, so it can say why the capture got no frame (Sentry
+    report also carries eleven fixed tags, so it can say why the capture got no frame (Sentry
     DESKTOP-46, a timeout 18 s after an unlock that could not say whether the capture hold armed):
     `surface` (`pane`, `hidden`, `parked`, `popout`, `lane`), `host_window` (`visible`,
     `minimized`, `hidden`, `none`) and `hold` (`armed`, `skipped_hidden`, `no_host`), both read
@@ -866,15 +866,26 @@ in one Sentry org, one triage surface.
     `MAX_CAPTURE_RESTARTS`, so a timeout reading `restarted` or `over_cap` is a page that kept
     navigating, and one reading `none` is another cause. A lane's timeout no longer tells the agent
     to wait for Kangentic to show again, since a lane has no window to show.
+    The tenth and eleventh, `page_loading` and `page_answered` (`yes`, `no`, `unknown`), say what
+    the page was doing. They came after Sentry DESKTOP-8A, a Linux X11 timeout on a page whose first
+    `dom-ready` took 44 s, where neither the report nor the agent's answer could say the page was
+    loading. `page_loading` is `isLoadingMainFrame()` when the capture times out. `page_answered` is
+    whether the page answered a constant `Runtime.evaluate`, sent after each capture attempt and
+    again halfway through the wait. Only the newest one counts, and one that has waited under a
+    second (`PAGE_ANSWER_MIN_WAIT_MS`) or that failed reads `unknown`. A timeout reading
+    `page_loading: yes` is still sent, not counted: one install is not a pattern (decision 44).
     Every timeout that is still sent carries `host_gap` (`yes`, `no`, or `unknown` with no host
-    stderr to read) as a detail tag, outside the latch key. None is a new data class: the `electron`
-    breadcrumbs already carry power events and window focus with their timestamps (the
-    speed-limit crumb included, until this change), the two hold tags describe Kangentic's own
-    calls, the display server and the speed-limit bucket are few-value facts about the
-    machine, the same class as `host_window`, and `document_commits` is a count of the page's
-    own loads, bucketed to three values. A `CaptureExceedsSurface` report carries five, so it
-    can say what the refused request looked like (Sentry DESKTOP-48, a refusal that could not say which of the
-    bound's inputs was wrong): `surface` as above, `target` (`viewport`, `full_page`, `element`),
+    stderr to read) as a detail tag, outside the latch key. Settings > Privacy lists the three facts
+    about the page (`document_commits`, `page_loading`, `page_answered`). The rest are not a new
+    data class: the `electron` breadcrumbs already carry power events and window focus with their
+    timestamps (the speed-limit crumb included, until this change), the two hold tags describe
+    Kangentic's own calls, the display server and the speed-limit bucket are few-value facts about
+    the machine, the same class as `host_window`. `document_commits` is a count of the page's own
+    loads, bucketed to three values, and the two page facts are three-value answers about that same
+    load. None of the three holds anything from the page or its address. A `CaptureExceedsSurface`
+    report carries five, so it can say what the refused request looked like (Sentry DESKTOP-48, a
+    refusal that could not say which of the bound's inputs was wrong): `surface` as above, `target`
+    (`viewport`, `full_page`, `element`),
     `clipped` (`yes`, `no`), `emulated` (`yes`, `no`, and `unknown` when no CDP session was
     attached to say) and `widget_size` (`reported`, or `fallback` when the host window stood in
     for a pane that had not reported its size). `widget_size` names where the recorded size came
@@ -3396,7 +3407,7 @@ this".
   `not_scheduled` is a timeout inside which the pty host's watchdog wrote a `process not scheduled`
   line, read once the host runs again, or any armed hold or lane in a background app with main's
   App Nap activity held (the `browser_driver` bullet above). Every other timeout still reports with its
-  nine tags and `host_gap`. The agent gets the error's own message either way.
+  eleven tags and `host_gap`. The agent gets the error's own message either way.
   Decision 44 in `docs/architecture/embedded-browser/decision-log.md` holds the measurement.
 - **User-configuration errors are a deliberate exclusion.** `reportHandledError`
   early-returns on a `UserConfigurationError` (`src/shared/error-reporting/user-configuration-error.ts`). A

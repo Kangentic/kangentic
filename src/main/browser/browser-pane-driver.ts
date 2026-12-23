@@ -14,6 +14,7 @@ import {
   waitForDialogInterception,
   type CaptureHoldDiagnostics,
   type CaptureDocumentCommits,
+  type CapturePageFact,
 } from './cdp/cdp';
 import type { CaptureEmulation, CaptureRefusalDiagnostics } from './cdp/screenshot';
 import type { HoldSettlement } from './cdp/guest-capture-hold';
@@ -127,6 +128,8 @@ const HOLD_SETTLEMENTS: Record<HoldSettlement, true> = { settled: true, none: tr
 const CPU_SPEED_LIMITS: Record<CpuSpeedLimitBucket, true> = { '100': true, '75-99': true, '50-74': true, '<50': true, unknown: true };
 /** Every value a timeout's document-commit field may hold, for the same reason. */
 const DOCUMENT_COMMITS: Record<CaptureDocumentCommits, true> = { none: true, restarted: true, over_cap: true };
+/** Every value a timeout's two page facts may hold, for the same reason. */
+const PAGE_FACTS: Record<CapturePageFact, true> = { yes: true, no: true, unknown: true };
 
 /** Read structurally, not with `instanceof`: a test may stand in for the whole `cdp` module. */
 function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
@@ -137,7 +140,9 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
     && isOwnKey(HOLD_SETTLEMENTS, fields.hostHold)
     && isOwnKey(HOLD_SETTLEMENTS, fields.guestHold)
     && isOwnKey(CPU_SPEED_LIMITS, fields.cpuSpeedLimit)
-    && isOwnKey(DOCUMENT_COMMITS, fields.documentCommits);
+    && isOwnKey(DOCUMENT_COMMITS, fields.documentCommits)
+    && isOwnKey(PAGE_FACTS, fields.pageLoading)
+    && isOwnKey(PAGE_FACTS, fields.pageAnswered);
 }
 
 /**
@@ -151,10 +156,11 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
  * says the OS did not run it, which is known only once the host runs again,
  * after the agent has its answer.
  *
- * `documentCommits` is not read here, on purpose. A timeout whose page committed
- * a new document on a machine that held the work back is still counted: the
- * agent's message names the page, the step it can take, and the count names the
- * machine, which a restarted capture under the same limit would hit again.
+ * `documentCommits`, `pageLoading` and `pageAnswered` are not read here, on
+ * purpose. A timeout whose page was loading, or committed a new document, on a
+ * machine that held the work back is still counted: the agent's message names the
+ * page, the step it can take, and the count names the machine, which a restarted
+ * capture under the same limit would hit again.
  */
 type UnavailableCaptureShape = 'cpu_limited' | 'not_scheduled';
 
@@ -345,7 +351,10 @@ function captureRefusalDetailTags(error: unknown): Record<string, string> {
  * which display server Chromium draws to (`display-server.ts`), the latest CPU
  * speed limit the OS advertised, bucketed (`cpu-speed-limit.ts`), and whether a new
  * document committed in the page while the capture waited (`document_commits`:
- * `none`, `restarted`, `over_cap`; see `MAX_CAPTURE_RESTARTS`). A host side at
+ * `none`, `restarted`, `over_cap`; see `MAX_CAPTURE_RESTARTS`). Two more say what
+ * the page was doing (DESKTOP-8A), each `yes`, `no` or `unknown`: `page_loading`,
+ * whether its main frame was still loading, and `page_answered`, whether it answered
+ * the newest constant question the capture asked it. A host side at
  * `none` with `hold: armed` means its compositor stopped. On Wayland
  * `host_window: visible` also covers a minimized app, which Electron cannot see.
  *
@@ -365,9 +374,10 @@ function captureRefusalDetailTags(error: unknown): Record<string, string> {
  * follows from the host window, so the two make 5 pairs. Only the 2 armed pairs
  * (a visible or minimized host) can carry a settled side, and each takes 4 settlement
  * pairs, so the hold tags make 11 combinations. 5 surfaces x 11 x 5 wake buckets x
- * 5 speed-limit buckets x 3 document-commit values is the bound in principle for a
- * timeout, a handful in practice: a capture a commit restarted answers, so
- * `document_commits` other than `none` should be rare. On a CPU the OS keeps
+ * 5 speed-limit buckets x 3 document-commit values x 3 x 3 page facts is the bound in
+ * principle for a timeout, a handful in practice: a capture a commit restarted answers,
+ * so `document_commits` other than `none` should be rare, and a page fact reads
+ * `unknown` only for a page being torn down or replaced. On a CPU the OS keeps
  * throttling the speed limit moves often, so it is the tag most likely to spend new
  * keys. The display server is fixed for a run, so it adds no key within one.
  *
@@ -390,6 +400,8 @@ function captureFailureTags(error: unknown, entry: BrowserPaneEntry): Record<str
       display_server: readDisplayServer(),
       cpu_speed_limit: error.cpuSpeedLimit,
       document_commits: error.documentCommits,
+      page_loading: error.pageLoading,
+      page_answered: error.pageAnswered,
     };
   }
   if (isCaptureRefusal(error)) {

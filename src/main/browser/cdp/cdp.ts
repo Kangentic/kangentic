@@ -1276,6 +1276,56 @@ function documentCommitsOutcome(commitCount: number): CaptureDocumentCommits {
   return commitCount <= MAX_CAPTURE_RESTARTS ? 'restarted' : 'over_cap';
 }
 
+/** A fact about the page a timed-out capture was of. `unknown` when nothing could say. */
+export type CapturePageFact = 'yes' | 'no' | 'unknown';
+
+/**
+ * How long the newest question to the page must have waited before its silence
+ * counts as "not answering". A document that committed just before the bound gets
+ * its question then, and a slow computer may need longer than that to answer one.
+ */
+export const PAGE_ANSWER_MIN_WAIT_MS = 1000;
+
+/** Whether the main frame is still loading. Guarded: a throw in the capture's timer would leave it unsettled. */
+function readPageLoading(webContents: WebContents): CapturePageFact {
+  try {
+    return webContents.isLoadingMainFrame() ? 'yes' : 'no';
+  } catch {
+    // report-ok: a guest being torn down cannot say, and the timeout that asked is reported by the driver.
+    return 'unknown';
+  }
+}
+
+/**
+ * Asks the page a constant question and remembers whether the newest one came
+ * back. A capture never waits on it, and it changes nothing in the page.
+ */
+function createPageAnswerProbe(webContents: WebContents): { ask: () => void; read: () => CapturePageFact } {
+  let newest: { askedAt: number; outcome: 'pending' | 'answered' | 'failed' } | null = null;
+  return {
+    ask: () => {
+      const question: NonNullable<typeof newest> = { askedAt: Date.now(), outcome: 'pending' };
+      newest = question;
+      try {
+        const answer = webContents.debugger.sendCommand('Runtime.evaluate', { expression: '1', returnByValue: true }) as Promise<unknown>;
+        answer.then(
+          () => { question.outcome = 'answered'; },
+          // report-ok: the document it was sent to is gone or the debugger detached, which the capture itself answers for.
+          () => { question.outcome = 'failed'; },
+        );
+      } catch {
+        // report-ok: a detached debugger fails the capture's own send too, and that is the error the agent gets.
+        question.outcome = 'failed';
+      }
+    },
+    read: () => {
+      if (!newest || newest.outcome === 'failed') return 'unknown';
+      if (newest.outcome === 'answered') return 'yes';
+      return Date.now() - newest.askedAt >= PAGE_ANSWER_MIN_WAIT_MS ? 'no' : 'unknown';
+    },
+  };
+}
+
 /** What the capture hold did, carried to the driver's report (never to the agent). */
 export interface CaptureHoldDiagnostics {
   hold: CaptureHoldOutcome;
@@ -1288,10 +1338,17 @@ export interface CaptureHoldDiagnostics {
   cpuSpeedLimit: CpuSpeedLimitBucket;
   /** Whether a new document committed in the page while the capture waited. */
   documentCommits: CaptureDocumentCommits;
+  /** Whether the page's main frame was still loading when the capture timed out. */
+  pageLoading: CapturePageFact;
+  /** Whether the page answered the newest question the capture asked it. */
+  pageAnswered: CapturePageFact;
 }
 
 /** The agent's pointer to the tools a timed-out capture leaves working. */
 const NON_PIXEL_TOOLS = 'Tools that do not need pixels, such as query_dom, query_all and click, still work, so verify through them instead.';
+
+/** The agent's next step when the page itself is why no frame came. */
+const WAIT_THEN_RETRY = 'Use kangentic_browser_wait for an element the finished page shows, then take the screenshot again.';
 
 /**
  * A visible host, or a lane, whose OS holds the CPU under half speed. Seven
@@ -1326,6 +1383,8 @@ export class ScreenshotNotComposited extends Error {
   readonly guestHold: HoldSettlement;
   readonly cpuSpeedLimit: CpuSpeedLimitBucket;
   readonly documentCommits: CaptureDocumentCommits;
+  readonly pageLoading: CapturePageFact;
+  readonly pageAnswered: CapturePageFact;
   /**
    * The pty host's not-scheduled line count when the capture started, so the
    * driver can ask whether the OS left the host unrun inside the capture's
@@ -1338,9 +1397,20 @@ export class ScreenshotNotComposited extends Error {
     // timer in `captureScreenshot`, and the test all have to move together when it changes.
     const seconds = SCREENSHOT_TIMEOUT_MS / 1000;
     let message: string;
-    // Checked first: a page that kept loading new documents is the cause the
-    // capture saw, whatever the window or the CPU were doing.
-    if (diagnostics.documentCommits !== 'none') {
+    // The page's own state comes first, ahead of the navigations, the window and
+    // the CPU. A page still waiting on a stylesheet draws nothing in a window that
+    // is on screen, and the agent was told to bring the window back (measured,
+    // decision 44). DESKTOP-8A's slow page was reported only as one that kept
+    // navigating. Not for a host hidden outright, where no page can draw.
+    const pageCanDraw = diagnostics.hostState !== 'hidden';
+    if (pageCanDraw && diagnostics.pageAnswered === 'no') {
+      // Names no tool as still working: every one that reads the page waits on it too.
+      message = `The page did not answer while the screenshot waited, so its own code is probably still running, and no frame came within ${seconds}s. ${WAIT_THEN_RETRY}`;
+    } else if (pageCanDraw && diagnostics.pageLoading === 'yes') {
+      message = `The page was still loading, and no frame came within ${seconds}s. ${WAIT_THEN_RETRY} ${NON_PIXEL_TOOLS}`;
+    } else if (diagnostics.documentCommits !== 'none') {
+      // A page that kept loading new documents is the cause the capture saw,
+      // whatever the window or the CPU were doing.
       message = `The page kept loading new documents while the screenshot waited, and no frame came within ${seconds}s. Retry once the page has finished navigating. ${NON_PIXEL_TOOLS}`;
     } else if (isCpuLimitedTimeout(diagnostics)) {
       // Checked before the plain branch below, since a CPU-limited timeout is
@@ -1364,6 +1434,8 @@ export class ScreenshotNotComposited extends Error {
     this.guestHold = diagnostics.guestHold;
     this.cpuSpeedLimit = diagnostics.cpuSpeedLimit;
     this.documentCommits = diagnostics.documentCommits;
+    this.pageLoading = diagnostics.pageLoading;
+    this.pageAnswered = diagnostics.pageAnswered;
     Object.defineProperty(this, 'hostGapMark', { value: hostGapMark, enumerable: false });
   }
 }
@@ -1373,11 +1445,13 @@ export async function captureScreenshot(
   options: ScreenshotOptions = {},
 ): Promise<string | null> {
   let timer: NodeJS.Timeout | undefined;
+  let halfwayTimer: NodeJS.Timeout | undefined;
   let documentCommits = 0;
   let onDocumentCommit: (() => void) | undefined;
   // Taken as the capture starts, so a timeout asks only about a gap inside it.
   const hostGapMark = hostSchedulingGap.mark();
   const captureHold = holdGuestRendering(webContents);
+  const pageAnswer = createPageAnswerProbe(webContents);
   const params = {
     format: options.format ?? 'png',
     quality: options.quality,
@@ -1409,6 +1483,8 @@ export async function captureScreenshot(
           if (thisAttempt !== latestAttempt) return;
           reject(error);
         });
+        // After the capture, so the question never delays it.
+        pageAnswer.ask();
       };
       // `did-navigate` fires for a main-frame document commit only, never for a
       // same-document navigation, which never hung a capture.
@@ -1419,6 +1495,10 @@ export async function captureScreenshot(
       };
       webContents.on('did-navigate', onDocumentCommit);
       send();
+      // Asked again halfway. The reads before a capture mean the page has just
+      // answered when it starts, so the first question alone reads `yes` for a
+      // page that stops answering during the wait (measured, decision 44).
+      halfwayTimer = setTimeout(() => pageAnswer.ask(), SCREENSHOT_TIMEOUT_MS / 2);
       timer = setTimeout(() => {
         // Read the settlement now, while the hold is still running: at its start
         // nothing had had time to return.
@@ -1430,6 +1510,8 @@ export async function captureScreenshot(
           guestHold: settlement.guest,
           cpuSpeedLimit: cpuSpeedLimitBucket(),
           documentCommits: documentCommitsOutcome(documentCommits),
+          pageLoading: readPageLoading(webContents),
+          pageAnswered: pageAnswer.read(),
         }, hostGapMark));
       }, SCREENSHOT_TIMEOUT_MS);
     });
@@ -1438,6 +1520,7 @@ export async function captureScreenshot(
     if (onDocumentCommit) webContents.off('did-navigate', onDocumentCommit);
     captureHold.end();
     if (timer) clearTimeout(timer);
+    if (halfwayTimer) clearTimeout(halfwayTimer);
   }
 }
 

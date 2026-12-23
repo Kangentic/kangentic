@@ -437,6 +437,20 @@ So a capture in flight when the main frame commits a new document is lost for go
 
 *A lane under a limit below half is counted as `cpu_limited` too (2026-12-16).* Two events had this shape, one on 0.65.0 and one on 0.72.0 at 2026-12-16 14:55Z, which is not the full-speed 0.72.0 lane event above. The second was Windows 10.0.26300, `surface=lane`, `hold=no_host`, `host_window=none`, `cpu_speed_limit=<50`, `host_gap=no`, the app in the background under a minute and more than 8 h into its run. `isCpuLimitedTimeout` asked for `host_window=visible`, which a lane never reads, so both events were sent and the agent got the answer that names no cause. The limit is machine-wide, so a lane having no window is no reason to report it. The check now also takes `hold=no_host`, which inside `withGuest` only a lane has. `host_window=none` alone would not do: a host whose window cannot be read says it too, with `hold=skipped_hidden`, and that one still reports, as a minimized host under the same limit does. A lane on a Mac in the background that meets both rules counts as `cpu_limited`, as a pane already did.
 
+*A timeout says when the page was loading or did not answer (2026-12-23, Sentry DESKTOP-8A).* A capture on Linux X11 (0.74.0) timed out on a page whose first `dom-ready` took 44 s. The report could not say the page was loading, and the agent was told only that the page kept navigating. Measured in a minimized `/preview` on Windows 11, through the real MCP tools, on local pages: one that goes to a page held by a stylesheet for 15 to 45 s, one that blocks its own main thread for 15 s, and one that does both. That shows the mechanism. It does not reproduce the X11 event, which has not been measured.
+
+| Case | Before | Now |
+|---|---|---|
+| Plain page, held or showing pane | answered, 39 to 189 ms | answered, 119 to 197 ms |
+| Held by a stylesheet, held pane | timed out; blamed the window and said a retry will not help | timed out; "still loading" |
+| The same, showing pane | the same wrong answer | timed out; "still loading" |
+| The stylesheet page commits during the capture | timed out; "kept loading new documents" | timed out; "still loading" |
+| Page blocked before the capture | the call took 13.0 s, then answered | unchanged |
+| Held by a stylesheet, then blocks 1 s into the capture | not run | timed out; "did not answer" |
+| `kangentic_browser_wait` on the blocked page, 8 s limit | `pane-busy`, "Another agent has been driving" | `timedOutAfterMs: 8000` |
+
+The blocked page never reached the 5 s bound. A screenshot reads the page before it captures, and those reads have no limit of their own, so the call sat in them until the page came back. It follows that a page has just answered whenever a capture starts, and a question asked only then would read `yes` for a page that blocks a second later. So `captureScreenshot` asks after each attempt and again halfway, and counts the newest question only (`page_answered`). `page_loading` is read at the bound. A page not answering is named first, then a page still loading, ahead of the commits, the CPU limit and the window. A host hidden outright keeps its own message, because waiting on the page cannot help there. Both answers send the agent to `kangentic_browser_wait`, which now limits each read to the time it has left. An element can be in the DOM before a held stylesheet lets the page draw, so a retry can still time out. What is counted instead of reported did not change.
+
 ## 45. Annotations are layers drawn into the page, saved as they are made
 
 Task #1042. A user who saw five problems on a page made five round trips to the agent, because Inspect held one pick and Draw one set of strokes under one note. The design was signed off on a canvas over several rounds of review; these are the parts that constrain the code.

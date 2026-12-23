@@ -1759,6 +1759,11 @@ msgstr "W przypadku obsłużonego błędu jego typ, stały kod niepowodzenia ora
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a page screenshot that timed out, whether the page was still loading, whether it answered the app, and whether it loaded again meanwhile (never which page)"
+msgstr "W przypadku zrzutu ekranu strony, który przekroczył limit czasu, informacja, czy strona nadal się ładowała, czy odpowiadała aplikacji oraz czy w międzyczasie załadowała się ponownie (nigdy która strona)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
 msgstr "W przypadku odczytu pull requesta, którego danych wyjściowych nie udało się odczytać, stały kod ich struktury, przedział rozmiaru, co go zleciło i przedział czasu jego trwania (nigdy same dane)"
 

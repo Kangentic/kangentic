@@ -1759,6 +1759,11 @@ msgstr "U ošetřené chyby její typ, pevný kód selhání a u pádu rozhraní
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a page screenshot that timed out, whether the page was still loading, whether it answered the app, and whether it loaded again meanwhile (never which page)"
+msgstr "U snímku obrazovky stránky, u kterého vypršel časový limit, zda se stránka ještě načítala, zda aplikaci odpověděla a zda se mezitím znovu načetla (nikdy jaká stránka)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
 msgstr "U načtení pull requestu, jehož výstup nešlo přečíst, pevný kód jeho podoby, rozsah velikosti, co o něj požádalo, a rozsah toho, jak dlouho běželo (nikdy samotný výstup)"
 

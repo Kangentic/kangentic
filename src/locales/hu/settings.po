@@ -1759,6 +1759,11 @@ msgstr "Kezelt hibánál annak típusa, egy rögzített hibakód, felületi öss
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a page screenshot that timed out, whether the page was still loading, whether it answered the app, and whether it loaded again meanwhile (never which page)"
+msgstr "Időtúllépéses oldalképernyőképnél az, hogy az oldal még töltődött-e, válaszolt-e az alkalmazásnak, és újratöltődött-e közben (soha nem az, hogy melyik oldal)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
 msgstr "Olyan pull request-lekérdezésnél, amelynek kimenete nem volt olvasható, egy rögzített kód a formájáról, egy mérettartomány, hogy mi kérte, és egy tartomány arról, mennyi ideig futott (soha nem maga a kimenet)"
 
