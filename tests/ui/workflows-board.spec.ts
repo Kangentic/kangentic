@@ -215,12 +215,26 @@ async function launch(options: Options = {}): Promise<{ browser: Browser; page: 
 }
 
 /** Boot the page as a board task's own window, which mounts no App.tsx and follows main's pushes itself. */
-async function launchTaskWindow(displayId: number): Promise<{ browser: Browser; page: Page }> {
+async function launchTaskWindow(displayId: number, options: Options = {}): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
   const page = await (await browser.newContext({ viewport: { width: 1200, height: 820 } })).newPage();
   await page.addInitScript({ path: MOCK_SCRIPT });
-  await page.addInitScript(seedScript({}));
+  await page.addInitScript(seedScript(options));
+  // Count the workflow list reads from the first one the window makes.
+  await page.addInitScript(() => {
+    const handle = window as unknown as {
+      __workflowListReads: number;
+      electronAPI: { workflows: { listAll: () => Promise<unknown> } };
+    };
+    handle.__workflowListReads = 0;
+    const workflows = handle.electronAPI.workflows;
+    const listAll = workflows.listAll;
+    workflows.listAll = () => {
+      handle.__workflowListReads += 1;
+      return listAll();
+    };
+  });
   const params = { taskId: `t${displayId}`, projectId: PROJECT_ID, taskDisplayId: displayId, taskTitle: 'Budget task' };
   await page.addInitScript(`window.electronAPI.popOut.descriptor = ${JSON.stringify({ kind: 'task-detail', params })};`);
   await gotoVite(page, VITE_URL);
@@ -1636,6 +1650,26 @@ test.describe('Workflow tasks on the board', () => {
       await expect(toasts).toContainText('Pause the workflow to move tasks.');
       await expect(toasts).toHaveCount(1);
       await expect(byTestId(page, 'task-detail-dialog')).toBeVisible();
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a task window reads the workflow list only once its Workflow panel opens, and the panel chip shows that list\'s state', async () => {
+    // Both of the workflow's in-progress tasks are paused, so the list reads it as
+    // Paused while the workflow's own detail still says running.
+    const { browser, page } = await launchTaskWindow(414, { pausedWhileIdle: [413, 414] });
+    try {
+      const listReads = () => page.evaluate(() => (window as unknown as { __workflowListReads: number }).__workflowListReads);
+      // The window's boot reads are all asked for before its task draws.
+      await expect(byTestId(page, 'workflow-toggle')).toBeVisible();
+      expect(await listReads()).toBe(0);
+
+      await byTestId(page, 'workflow-toggle').click();
+      const chip = byTestId(page, 'task-workflow-panel').locator('[data-testid="workflow-state-chip"]');
+      await expect(chip).toHaveAttribute('data-state', 'paused');
+      // Not an exact count: StrictMode runs the panel's effect twice on mount.
+      expect(await listReads()).toBeGreaterThan(0);
     } finally {
       await browser.close();
     }

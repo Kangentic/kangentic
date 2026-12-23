@@ -57,8 +57,12 @@ export function TaskWorkflowPanel({ task, taskProjectId, onClose }: TaskWorkflow
 
   useEffect(() => {
     if (!workflowId || !homeProjectId) return undefined;
-    return useWorkflowStore.getState().watchDetail(homeProjectId, workflowId);
-  }, [workflowId, homeProjectId]);
+    const stopWatching = useWorkflowStore.getState().watchDetail(homeProjectId, workflowId);
+    // The state chip reads the workflow's row in the list. The main window keeps the list
+    // current, and an Agent Monitor or task window reads it only while a panel is open.
+    if (inPopOut) void useWorkflowStore.getState().loadAllWorkflows();
+    return stopWatching;
+  }, [workflowId, homeProjectId, inPopOut]);
 
   const viewTask = useMemo(() => findTask(detail, task.id), [detail, task.id]);
 

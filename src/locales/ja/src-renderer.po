@@ -2323,6 +2323,7 @@ msgstr "このホストは別の Kangentic インストール ({ownerName}) が�
 msgid "This project is no longer in Kangentic."
 msgstr "このプロジェクトは Kangentic に存在しません。"
 
+#: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/window-manager/components/WindowContent.tsx
 #, fuzzy
 msgid "This task is no longer available."

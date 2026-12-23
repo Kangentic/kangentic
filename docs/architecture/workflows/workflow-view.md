@@ -223,7 +223,10 @@ src/renderer/utils/
   (`shareUnchanged`, `shareSummaries`), so a move re-renders only the cards it changed. A window
   that shows a workflow has its own store and follows `workflow:changed` itself: the detached
   Workflows page, Agent Monitor and task windows each declare the channel, subscribe `handleChanged`
-  at bootstrap, and reload the watched details after a Fast Refresh (`loadWatchedDetails`).
+  at bootstrap, and reload the watched details after a Fast Refresh (`loadWatchedDetails`). The
+  Agent Monitor and task windows show a workflow only in a task's workflow panel, so they act on a
+  push only for a workflow a panel watches, and the panel reads the list (`loadAllWorkflows`) when it
+  opens there. That read covers every project, on main's thread.
 - **The inspector's route has a Run column and a Wait column** (#1333). One header row
   (`workflow-route-columns`) carries the section's ROUTE heading on its left
   (`workflow-route-heading`; #1352 moved it there, so the section has no heading line of its own)

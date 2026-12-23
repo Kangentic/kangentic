@@ -609,7 +609,7 @@ export const IPC = {
   WORKFLOW_AGENT_RESUME: 'workflow:agentResume',
   WORKFLOW_AGENT_PAUSE: 'workflow:agentPause',
   // A workflow or its tasks changed (any source: the view, an agent, the
-  // engine), so an open Workflows view reloads it (`WorkflowChangedEvent`).
+  // engine), so every window that shows it reloads it (`WorkflowChangedEvent`).
   WORKFLOW_CHANGED: 'workflow:changed',
 
   // Clipboard (and the pasted-image temp directory it shares with the drop path)

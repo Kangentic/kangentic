@@ -18,6 +18,8 @@
  * driven from this tier.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '@lingui/core';
+import { compileMessage } from '@lingui/message-utils/compileMessage';
 
 const hoisted = vi.hoisted(() => {
   const electronApi = {
@@ -59,6 +61,7 @@ import { useSessionStore } from '../../src/renderer/stores/session-store';
 import { transientKey } from '../../src/renderer/stores/session-store/transient-session-slice';
 import { useToastStore } from '../../src/renderer/stores/toast-store';
 import type { Project } from '../../src/shared/types';
+import { WORKFLOW_REFUSALS, WORKFLOW_REFUSAL_MESSAGES } from '../../src/shared/workflows/workflow-refusals';
 
 const reportMock = hoisted.reportRendererFailure;
 const electronApi = hoisted.electronApi;
@@ -392,7 +395,7 @@ describe('a task action no store toasts for', () => {
   ] as const)('reports %s as task_detail and keeps the task title in the toast alone', (operation, toastTitle) => {
     const failure = new Error(`could not move "${USER_TITLE}"`);
 
-    reportTaskActionFailure(operation, { id: 'task-a', title: USER_TITLE, projectId: 'project-a' }, failure);
+    reportTaskActionFailure(operation, { id: 'task-a', displayId: 7, title: USER_TITLE, projectId: 'project-a' }, failure);
 
     expect(reportMock).toHaveBeenCalledWith('task_detail', operation, failure);
     expect(reportMock.mock.calls[0]).toHaveLength(3);
@@ -401,6 +404,23 @@ describe('a task action no store toasts for', () => {
     expect(toasts).toHaveLength(1);
     expect(toasts[0].title).toBe(toastTitle);
     expect(toasts[0].message).toContain(USER_TITLE);
+  });
+
+  // Main refuses in English; the toast shows the session's language.
+  it('shows a workflow refusal in the session language', () => {
+    const descriptorId = WORKFLOW_REFUSAL_MESSAGES.pauseToMove.id;
+    if (!descriptorId) throw new Error('A descriptor with no id cannot key a translation');
+    i18n.loadAndActivate({ locale: 'fr', messages: { [descriptorId]: compileMessage('Mettez le workflow en pause.') } });
+    const failure = new Error(`Error invoking remote method 'task:move': Error: ${WORKFLOW_REFUSALS.pauseToMove}`);
+
+    try {
+      reportTaskActionFailure('move', { id: 'task-a', displayId: 7, title: USER_TITLE, projectId: 'project-a' }, failure);
+    } finally {
+      i18n.activate('en');
+    }
+
+    expect(useToastStore.getState().toasts.map((toast) => toast.message))
+      .toEqual([`"${USER_TITLE}": Mettez le workflow en pause.`]);
   });
 });
 

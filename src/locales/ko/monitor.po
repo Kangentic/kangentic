@@ -101,6 +101,7 @@ msgid "Couldn't archive task"
 msgstr "작업을 보관할 수 없음"
 
 #: src/renderer/components/monitor/MonitorRowContextMenu.tsx
+#: src/renderer/components/monitor/MonitorTaskDetailHost.tsx
 #, fuzzy
 msgid "Couldn't delete task"
 msgstr "작업을 삭제할 수 없음"

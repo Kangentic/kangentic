@@ -1113,7 +1113,7 @@ function TaskDetailKebabItems({
               {moveTargets.map((swimlane) => (
                 <button
                   key={swimlane.id}
-                  onClick={() => onMoveTo(swimlane.id)}
+                  onClick={() => { closeAll(); onMoveTo(swimlane.id); }}
                   className="w-full text-left px-3 py-1.5 text-xs text-fg-tertiary hover:bg-surface-hover hover:text-fg transition-colors flex items-center gap-2"
                 >
                   <span className="flex-shrink-0" style={{ color: swimlane.color }}>

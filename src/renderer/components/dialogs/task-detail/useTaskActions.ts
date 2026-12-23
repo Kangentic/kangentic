@@ -21,6 +21,8 @@ import { openTaskFromNotification } from '../../../utils/open-task-from-notifica
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 import { WORKTREE_REFUSAL_MESSAGES, worktreeRefusalReasonOf } from '../../../../shared/git/worktree-refusals';
 import { translateText } from '../../../i18n/translate';
+import { translatedWorkflowRefusal } from '../../../utils/board-workflow';
+import type { MoveTaskResult } from '../../../stores/board-store/task-slice';
 
 // agent-focus-ok: this file takes no main-process push. The scan reads the
 // window's own `onClose()` callback as one. The task a toast card opens here is
@@ -44,7 +46,8 @@ const TASK_ACTION_FAILURE_TITLES = {
  * no store rolls back and toasts for them. Without this the rejection reached only
  * the global `unhandledrejection` listener, and the user got no word that nothing
  * happened: a move a running workflow refuses looked like a dead key. The task is
- * still on the board, so the card opens it.
+ * still on the board, so the card opens it. Main refuses in English, so a
+ * workflow's refusal is matched and shown in the session language.
  *
  * It reports before it toasts. `operation` is a fixed word and the task's title
  * goes to the toast alone. A rejection main's handler wrap saw is dropped by the
@@ -53,13 +56,14 @@ const TASK_ACTION_FAILURE_TITLES = {
  */
 export function reportTaskActionFailure(
   operation: 'archive' | 'send_to_backlog' | 'move',
-  task: { id: string; title: string; projectId: string | null },
+  task: { id: string; displayId: number; title: string; projectId: string | null },
   error: unknown,
 ): void {
   reportRendererFailure('task_detail', operation, error);
+  const reason = describeIpcError(error, '');
   useToastStore.getState().addToast({
     title: translateText(TASK_ACTION_FAILURE_TITLES[operation]),
-    message: `"${task.title}": ${asSentence(describeIpcError(error, ''))}`,
+    message: `"${task.title}": ${translatedWorkflowRefusal(reason, task.displayId) ?? asSentence(reason)}`,
     reported: ipcErrorWasReported(error),
     variant: 'warning',
     ...opensTask(task.projectId, task.id),
@@ -102,6 +106,13 @@ interface SaveOptions {
 export function useTaskActions(input: {
   task: Task;
   onClose: () => void;
+  /**
+   * The task is in an OS window of its own, so `onClose` ends this page. An action that
+   * closes the window over the app before it awaits its write waits here instead, and
+   * closes once the write lands. Closing first would lose a failure's toast, and a call
+   * made after another await (a delete, after the session ends) might never be sent.
+   */
+  ownsOsWindow: boolean;
   initialEdit: boolean | undefined;
 
   // Form state (read + some writers for cancel to reset)
@@ -319,33 +330,31 @@ export function useTaskActions(input: {
     const columnName = input.swimlanes.find((candidate) => candidate.id === targetSwimlaneId)?.name ?? i18n._(msg({ message: 'column', context: 'unnamed column fallback' }));
     const taskTitle = input.task.title;
     // The board toasts its own failed move or restore and does not reject. Every other host rejects.
-    let result: { ok: boolean } = { ok: true };
+    let result: MoveTaskResult;
     try {
       if (input.isArchived) {
-        input.onClose();
-        await host.unarchiveTask({ id: input.task.id, targetSwimlaneId });
+        if (!input.ownsOsWindow) input.onClose();
+        result = await host.unarchiveTask({ id: input.task.id, targetSwimlaneId });
       } else {
         result = await host.moveTask({ taskId: input.task.id, targetSwimlaneId }, false);
       }
     } catch (error) {
-      reportTaskActionFailure('move', { id: input.task.id, title: taskTitle, projectId: taskProjectId }, error);
+      reportTaskActionFailure('move', { id: input.task.id, displayId: input.task.display_id, title: taskTitle, projectId: taskProjectId }, error);
       return;
     }
-    if (!input.isArchived) {
+    if (input.isArchived) {
+      if (!result.ok) return;
+      if (input.ownsOsWindow) input.onClose();
+    } else {
       // If a confirmation dialog was triggered, moveTask returns early without
       // moving. Don't close the detail dialog or show a toast in that case.
       if (host.isMoveConfirmPending()) return;
-      if (options.keepOpen) {
-        // The window stays open on this path (the taskDetail.moveColumnLeft/
-        // Right hotkeys), so a failed move - moveTask has already toasted the
-        // error and rolled back - must not also report success underneath it.
-        // The kebab's "Move to" (keepOpen unset) always closes the window
-        // first and keeps its own toast unconditional, matching its
-        // pre-existing behavior.
-        if (!result.ok) return;
-      } else {
-        input.onClose();
-      }
+      // The taskDetail.moveColumnLeft/Right hotkeys keep the window open. The
+      // kebab's "Move to" closes it even when the board refused the move, so the
+      // links the refusal lights up on the card are in view.
+      if (!options.keepOpen) input.onClose();
+      // The board has already toasted the failure and rolled back.
+      if (!result.ok) return;
     }
     useToastStore.getState().addToast({
       title: i18n._(msg`Task moved`),
@@ -602,15 +611,16 @@ export function useTaskActions(input: {
   const executeSendToBacklog = async () => {
     setConfirmSendToBacklog(false);
     const taskTitle = input.task.title;
-    input.onClose();
+    if (!input.ownsOsWindow) input.onClose();
     // Through the host: the task's own project, which for a monitor-hosted
     // detail is not necessarily the open board's.
     try {
       await host.sendToBacklog(input.task.id);
     } catch (error) {
-      reportTaskActionFailure('send_to_backlog', { id: input.task.id, title: taskTitle, projectId: taskProjectId }, error);
+      reportTaskActionFailure('send_to_backlog', { id: input.task.id, displayId: input.task.display_id, title: taskTitle, projectId: taskProjectId }, error);
       return;
     }
+    if (input.ownsOsWindow) input.onClose();
     useToastStore.getState().addToast({
       title: i18n._(msg`Sent to backlog`),
       message: `"${taskTitle}"`,
@@ -631,14 +641,16 @@ export function useTaskActions(input: {
     if (!doneLane) return;
     const taskTitle = input.task.title;
     const taskId = input.task.id;
-    flushSync(() => {
-      input.onClose();
-    });
+    if (!input.ownsOsWindow) {
+      flushSync(() => {
+        input.onClose();
+      });
+    }
     host.archiveTask(taskId);
     try {
       await window.electronAPI.tasks.move({ taskId, targetSwimlaneId: doneLane.id }, host.projectId || null);
     } catch (error) {
-      reportTaskActionFailure('archive', { id: taskId, title: taskTitle, projectId: taskProjectId }, error);
+      reportTaskActionFailure('archive', { id: taskId, displayId: input.task.display_id, title: taskTitle, projectId: taskProjectId }, error);
       return;
     } finally {
       // The board host archived optimistically, and this reconciles it either
@@ -649,6 +661,7 @@ export function useTaskActions(input: {
       // whose refresh one day does.
       void host.refresh().catch(() => {});
     }
+    if (input.ownsOsWindow) input.onClose();
     useToastStore.getState().addToast({
       title: i18n._(msg`Task archived`),
       message: `"${taskTitle}"`,
@@ -658,12 +671,15 @@ export function useTaskActions(input: {
 
   const handleDelete = async (dontAskAgain: boolean) => {
     if (dontAskAgain) input.updateConfig({ skipDeleteConfirm: true });
+    setConfirmDelete(false);
     const taskTitle = input.task.title;
-    input.onClose();
+    if (!input.ownsOsWindow) input.onClose();
     if (input.session) {
       await input.killSession(input.session.id);
     }
+    // Each host toasts its own failed delete and rejects, which skips the success toast.
     await host.deleteTask(input.task.id);
+    if (input.ownsOsWindow) input.onClose();
     useToastStore.getState().addToast({
       title: i18n._(msg`Task deleted`),
       message: `"${taskTitle}"`,

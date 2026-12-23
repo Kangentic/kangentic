@@ -14,6 +14,7 @@ import { reportRendererFailure } from '../../utils/renderer-failure';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
 import { applyStructuralSharing, keepIfSameJson } from './structural-sharing';
 import { applyTaskListPayload } from './lane-pins';
+import type { MoveTaskResult } from './task-slice';
 import type { BoardStore } from './types';
 import { sharedModuleState } from '../hmr-store-pin';
 
@@ -145,7 +146,8 @@ export interface ArchivedTasksSlice {
   acquireArchiveView: () => void;
   releaseArchiveView: () => void;
   archiveTask: (id: string) => void;
-  unarchiveTask: (input: TaskUnarchiveInput) => Promise<void>;
+  /** `ok: false` when the restore was refused or did not finish. The store has already said why. */
+  unarchiveTask: (input: TaskUnarchiveInput) => Promise<MoveTaskResult>;
   deleteArchivedTask: (id: string) => Promise<void>;
   bulkDeleteArchivedTasks: (ids: string[]) => Promise<void>;
   bulkUnarchiveTasks: (ids: string[], targetSwimlaneId: string) => Promise<void>;
@@ -216,13 +218,21 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
     const previousTasks = get().tasks;
     const previousArchive = snapshotArchive(get());
     const archivedRecord = previousArchive.archivedTasks.find((t) => t.id === input.id);
-    if (!archivedRecord) return;
+    if (!archivedRecord) {
+      // Restored or deleted somewhere else while the control that asked was still on screen.
+      useToastStore.getState().addToast({
+        title: i18n._(msg`Couldn't restore task`),
+        message: i18n._(msg`This task is no longer available.`),
+        variant: 'error',
+      });
+      return { ok: false };
+    }
 
     const targetLane = get().swimlanes.find((lane) => lane.id === input.targetSwimlaneId);
     // A restore is a move out of Done: a running workflow's card reopens
     // anywhere but To Do. Every restore path (drop, menu, Completed dialog,
     // task detail) asks here, before anything moves.
-    if (refuseRestoreIfLocked(archivedRecord, targetLane)) return;
+    if (refuseRestoreIfLocked(archivedRecord, targetLane)) return { ok: false };
     const targetLaneTasks = previousTasks
       .filter((task) => task.swimlane_id === input.targetSwimlaneId)
       .sort((firstTask, secondTask) => firstTask.position - secondTask.position);
@@ -318,6 +328,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
           onOpen: openRestoredTask,
         });
       }
+      return { ok: true };
     } catch (err) {
       // Reports a throw from this function's own work after the restore landed
       // (the list apply, the toasts); a rejection main saw is dropped there.
@@ -339,13 +350,14 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
       const message = describeIpcError(err);
       if (isWorkflowLockMessage(message, archivedRecord, boardWorkflowNow(archivedRecord))) {
         showWorkflowRefusal(archivedRecord, message);
-        return;
+        return { ok: false };
       }
       useToastStore.getState().addToast({
         title: i18n._(msg`Couldn't restore task`),
         ...ipcFailureToastFields(err),
         variant: 'error',
       });
+      return { ok: false };
     } finally {
       // Backend unarchive handler awaits the full spawn flow before returning,
       // so by the time we're here the session is either attached or isn't -

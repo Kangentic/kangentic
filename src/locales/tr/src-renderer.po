@@ -2323,6 +2323,7 @@ msgstr "Bu ana bilgisayar başka bir Kangentic kurulumu tarafından kullanılıy
 msgid "This project is no longer in Kangentic."
 msgstr "Bu proje artık Kangentic'te değil."
 
+#: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/window-manager/components/WindowContent.tsx
 #, fuzzy
 msgid "This task is no longer available."

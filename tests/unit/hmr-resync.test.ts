@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hasOptOutMarker } from './helpers/opt-out-marker';
+import { IPC } from '../../src/shared/ipc-channels';
+import { POP_OUT_SURFACES } from '../../src/shared/pop-out/pop-out';
 
 // Ensures every IPC-backed Zustand store is re-synced in the HMR handler.
 //
@@ -162,6 +164,31 @@ describe('HMR store re-sync', () => {
     // The scan reads the surfaces' text: with no push found, it would pass for nothing.
     expect(surfacesWithPushes).toBeGreaterThan(2);
     expect(missing, `A pop-out surface writes these stores from pushes but its hmrResync never loads them:\n${missing.join('\n')}`).toEqual([]);
+  });
+
+  // The store-write scan above cannot see this one: the workflow push goes to
+  // handleChanged, and an open workflow pane reads its detail through its own call.
+  it('each pop-out surface that hears workflow changes reads its watched workflows again', () => {
+    const surfacesDir = path.resolve(__dirname, '../../src/renderer/pop-out/surfaces');
+    const readSurface = (fileName: string) => fs.readFileSync(path.join(surfacesDir, fileName), 'utf-8');
+    const subscribing = fs.readdirSync(surfacesDir)
+      .filter((name) => name.endsWith('-surface.tsx'))
+      .filter((name) => /\bworkflows\.onChanged\(/.test(readSurface(name)))
+      .sort();
+    // The registry names the same surfaces, so a scan that stopped matching fails here.
+    const declaring = Object.values(POP_OUT_SURFACES)
+      .filter((surface) => surface.channels.includes(IPC.WORKFLOW_CHANGED))
+      .map((surface) => `${surface.kind}-surface.tsx`)
+      .sort();
+    expect(declaring.length).toBeGreaterThan(0);
+    expect(subscribing).toEqual(declaring);
+
+    const missing = subscribing.filter((fileName) => {
+      const resyncMatch = readSurface(fileName).match(/hmrResync:\s*\(\)\s*=>\s*\{([\s\S]*?)\n {2}\},/);
+      expect(resyncMatch, `Could not find hmrResync in ${fileName}`).toBeTruthy();
+      return !/\.loadWatchedDetails\(/.test(resyncMatch![1].replace(/\/\/.*$/gm, ''));
+    });
+    expect(missing).toEqual([]);
   });
 
   // The handler only runs under a Vite dev server, so this reads App.tsx's text.

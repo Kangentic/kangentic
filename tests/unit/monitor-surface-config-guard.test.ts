@@ -483,12 +483,9 @@ describe('monitorSurface bootstrap: queue snapshot wiring', () => {
 });
 
 /**
- * A task detail hosted in this window shows its Artifacts view from this
- * window's own local artifacts store. App.tsx does this for the main window and
- * this window has no App.tsx, so without this wiring a save or delete never
- * reaches a hosted view, and a Fast Refresh leaves it with an old list.
- * Red-green: drop the channel, the subscription or the hmrResync read, and the
- * matching test reads red.
+ * A task detail hosted in this window follows its workflow from this window's own
+ * workflow store, and only while a workflow pane watches one: a list read covers
+ * every project's workflows on main's thread.
  */
 describe('monitorSurface bootstrap: workflow wiring', () => {
   let controller: AbortController;
@@ -512,36 +509,95 @@ describe('monitorSurface bootstrap: workflow wiring', () => {
     controller.abort();
   });
 
-  it('reads the workflows on mount, and reads a watched one again on the push until abort', () => {
+  // Lets a list read finish, so the next one is not folded into it.
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  function bootstrapAndTakePush(): (changed: WorkflowChangedEvent) => void {
+    monitorSurface.bootstrap({}, { signal: controller.signal });
+    const [push] = workflowsOnChangedMock.mock.calls[0];
+    return push;
+  }
+
+  async function watch(homeProjectId: string, workflowId: string): Promise<void> {
+    useWorkflowStore.getState().watchDetail(homeProjectId, workflowId);
+    await settle();
+    workflowsGetMock.mockClear();
+  }
+
+  it('declares WORKFLOW_CHANGED, so main broadcasts it to this window', () => {
+    expect(POP_OUT_SURFACES.monitor.channels).toContain(IPC.WORKFLOW_CHANGED);
+  });
+
+  it('reads no workflow list on mount', () => {
+    monitorSurface.bootstrap({}, { signal: controller.signal });
+
+    expect(workflowsListAllMock).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing on a push for a workflow no pane watches, even while another is watched', async () => {
+    const push = bootstrapAndTakePush();
+
+    push({ projectId: 'project-a', workflowId: 'workflow-1' });
+    expect(workflowsListAllMock).not.toHaveBeenCalled();
+    expect(workflowsGetMock).not.toHaveBeenCalled();
+
+    await watch('project-a', 'workflow-1');
+    push({ projectId: 'project-b', workflowId: 'workflow-2' });
+
+    expect(workflowsListAllMock).not.toHaveBeenCalled();
+    expect(workflowsGetMock).not.toHaveBeenCalled();
+  });
+
+  it('reads a watched workflow and the list on its push', async () => {
+    const push = bootstrapAndTakePush();
+    await watch('project-a', 'workflow-1');
+
+    push({ projectId: 'project-a', workflowId: 'workflow-1' });
+
+    expect(workflowsGetMock.mock.calls).toEqual([['project-a', 'workflow-1']]);
+    expect(workflowsListAllMock).toHaveBeenCalledTimes(1);
+    await settle();
+  });
+
+  it('unsubscribes from the push when the bootstrap signal aborts', () => {
     const unsubscribe = vi.fn();
     workflowsOnChangedMock.mockReturnValueOnce(unsubscribe);
+
     monitorSurface.bootstrap({}, { signal: controller.signal });
-    expect(workflowsListAllMock).toHaveBeenCalledTimes(1);
-    useWorkflowStore.getState().watchDetail('project-a', 'workflow-1');
-    expect(workflowsGetMock).toHaveBeenCalledTimes(1);
-
-    const [push] = workflowsOnChangedMock.mock.calls[0];
-    push({ projectId: 'project-a', workflowId: 'workflow-1' });
-    expect(workflowsGetMock).toHaveBeenCalledTimes(2);
-    expect(workflowsGetMock).toHaveBeenLastCalledWith('project-a', 'workflow-1');
-
     expect(unsubscribe).not.toHaveBeenCalled();
     controller.abort();
+
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 
   // A push sent while a Fast Refresh applies reaches no listener.
-  it('hmrResync reads every watched workflow again', () => {
-    useWorkflowStore.getState().watchDetail('project-a', 'workflow-1');
-    useWorkflowStore.getState().watchDetail('project-b', 'workflow-2');
-    workflowsGetMock.mockClear();
+  it('hmrResync reads the list and every watched workflow again', async () => {
+    await watch('project-a', 'workflow-1');
+    await watch('project-b', 'workflow-2');
 
     monitorSurface.hmrResync?.();
 
     expect(workflowsGetMock.mock.calls).toEqual([['project-a', 'workflow-1'], ['project-b', 'workflow-2']]);
+    expect(workflowsListAllMock).toHaveBeenCalledTimes(1);
+    await settle();
+  });
+
+  it('hmrResync reads no workflow list while nothing is watched', () => {
+    monitorSurface.hmrResync?.();
+
+    expect(workflowsListAllMock).not.toHaveBeenCalled();
+    expect(workflowsGetMock).not.toHaveBeenCalled();
   });
 });
 
+/**
+ * A task detail hosted in this window shows its Artifacts view from this
+ * window's own local artifacts store. App.tsx does this for the main window and
+ * this window has no App.tsx, so without this wiring a save or delete never
+ * reaches a hosted view, and a Fast Refresh leaves it with an old list.
+ * Red-green: drop the channel, the subscription or the hmrResync read, and the
+ * matching test reads red.
+ */
 describe('monitorSurface bootstrap: local artifacts wiring', () => {
   let controller: AbortController;
 

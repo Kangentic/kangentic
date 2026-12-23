@@ -24,9 +24,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useLingui } from '@lingui/react/macro';
 import { useBoardStore } from '../../stores/board-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useMonitorStore } from '../../stores/monitor-store';
+import { useToastStore } from '../../stores/toast-store';
+import { ipcFailureToastFields } from '../../lib/ipc-error';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { TaskDetailHostProvider } from '../dialogs/task-detail';
 import type { TaskDetailHostValue } from '../dialogs/task-detail';
@@ -157,6 +160,7 @@ function MonitorTaskDetailHostValue({
   shortcutsSuppressed: boolean;
   children: (task: Task) => ReactNode;
 }) {
+  const { t } = useLingui();
   const value = useMemo<TaskDetailHostValue>(() => {
     return {
       projectId: bundle.projectId,
@@ -180,6 +184,14 @@ function MonitorTaskDetailHostValue({
       deleteTask: async (id) => {
         try {
           await window.electronAPI.tasks.delete(id, bundle.projectId);
+        } catch (error) {
+          // Toasted here and thrown on, as the board store's delete does.
+          useToastStore.getState().addToast({
+            title: t`Couldn't delete task`,
+            ...ipcFailureToastFields(error),
+            variant: 'error',
+          });
+          throw error;
         } finally {
           resyncBoardAfterMonitorWrite(bundle.projectId);
         }
@@ -191,8 +203,8 @@ function MonitorTaskDetailHostValue({
           resyncBoardAfterMonitorWrite(bundle.projectId);
         }
       },
-      // Refreshed whichever way the move settles: a move can commit and then
-      // fail, and the board must still learn the committed half.
+      // Refreshed whichever way the move or restore settles: either can commit and
+      // then fail, and the board must still learn the committed half.
       moveTask: async (input) => {
         try {
           await window.electronAPI.tasks.move(input, bundle.projectId);
@@ -202,8 +214,12 @@ function MonitorTaskDetailHostValue({
         return { ok: true };
       },
       unarchiveTask: async (input) => {
-        await window.electronAPI.tasks.unarchive(input, bundle.projectId);
-        await refresh();
+        try {
+          await window.electronAPI.tasks.unarchive(input, bundle.projectId);
+        } finally {
+          await refresh();
+        }
+        return { ok: true };
       },
       // No optimistic archive echo: there is no local list to remove it from.
       archiveTask: () => {},
@@ -220,7 +236,7 @@ function MonitorTaskDetailHostValue({
       // The bundle holds this one task, so no row has a live title to prefer.
       useLiveTaskTitle: useNoLiveTaskTitle,
     };
-  }, [bundle, refresh, shortcutsSuppressed]);
+  }, [bundle, refresh, shortcutsSuppressed, t]);
 
   return <TaskDetailHostProvider value={value}>{children(bundle.task)}</TaskDetailHostProvider>;
 }

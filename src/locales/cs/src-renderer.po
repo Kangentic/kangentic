@@ -2323,6 +2323,7 @@ msgstr "Tohoto hostitele používá jiná instalace Kangentic ({ownerName})."
 msgid "This project is no longer in Kangentic."
 msgstr "Tento projekt už v Kangentic není."
 
+#: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/window-manager/components/WindowContent.tsx
 #, fuzzy
 msgid "This task is no longer available."

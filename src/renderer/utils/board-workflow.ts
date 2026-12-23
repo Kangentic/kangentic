@@ -125,6 +125,23 @@ export function isWorkflowLockMessage(message: string, task: Pick<Task, 'display
     || message === WORKFLOW_REFUSALS.pausedForAgents(label, workflow.title);
 }
 
+/** Stands in for a title while a refusal's own words are read. No title holds it. */
+const TITLE_SLOT = '\u0000';
+
+/**
+ * A refusal main threw at a person's own move or Send to Backlog, in the
+ * session's language, or null for any other error text. It reads the workflow's
+ * title out of the sentence, so a window that holds no board can show it too.
+ */
+export function translatedWorkflowRefusal(message: string, displayId: number): string | null {
+  if (message === WORKFLOW_REFUSALS.pauseToMove) return translateText(WORKFLOW_REFUSAL_MESSAGES.pauseToMove);
+  const label = `#${displayId}`;
+  const [beforeTitle, afterTitle] = WORKFLOW_REFUSALS.removeFirst(label, TITLE_SLOT).split(TITLE_SLOT);
+  if (!message.startsWith(beforeTitle) || !message.endsWith(afterTitle)) return null;
+  const workflowTitle = message.slice(beforeTitle.length, message.length - afterTitle.length);
+  return translateText(WORKFLOW_REFUSAL_MESSAGES.removeFirst(label, workflowTitle));
+}
+
 /**
  * Why Backlog and Archive are not offered: each takes the task out of its
  * workflow, which only Remove does. While the workflow runs a card in motion is

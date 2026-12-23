@@ -1,6 +1,6 @@
 /**
  * The plan approval a STARTED workflow task gets (`readTaskPlanApproval`) and
- * the push that tells open Workflows views to re-read it
+ * the push that tells every window that shows it to re-read it
  * (`notifyWorkflowsReadingBoard`), over real, migrated SQLite.
  *
  * workflow-view-service.test.ts pins the value as the inspector draws it for a

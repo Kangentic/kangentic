@@ -869,7 +869,7 @@ function notifyOpenWorkflows(projectId: string): void {
       notifyWorkflowChanged(projectId, workflow.id);
     }
   } catch (error) {
-    // An open Workflows view then keeps showing a task that was deleted, since this push
+    // A window that shows it then keeps showing a task that was deleted, since this push
     // is the only thing that reloads it.
     workflowEngineReporter.report(error, { tags: { stage: 'open_workflows_read' } });
   }

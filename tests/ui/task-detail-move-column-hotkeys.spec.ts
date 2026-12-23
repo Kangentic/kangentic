@@ -117,6 +117,13 @@ const ARCHIVED_TASK_ID = 'task-move-column-archived';
 const ARCHIVED_SESSION_ID = 'sess-move-column-archived';
 const ARCHIVED_TASK_TITLE = 'Move Column Archived Task';
 
+// Fixture 11: Executing lane, running session. Used for the kebab's "Move to"
+// when the board's move fails: the window still closes, and only the failure is
+// reported.
+const KEBAB_FAIL_TASK_ID = 'task-move-column-kebab-fail';
+const KEBAB_FAIL_SESSION_ID = 'sess-move-column-kebab-fail';
+const KEBAB_FAIL_TASK_TITLE = 'Move Column Kebab Refused Task';
+
 const preConfig = `
   window.__mockPreConfigure(function (state) {
     var ts = new Date().toISOString();
@@ -400,6 +407,35 @@ const preConfig = `
     });
 
     state.sessions.push({
+      id: '${KEBAB_FAIL_SESSION_ID}',
+      taskId: '${KEBAB_FAIL_TASK_ID}',
+      projectId: '${PROJECT_ID}',
+      pid: 9011,
+      status: 'running',
+      shell: 'bash',
+      cwd: '/mock/move-column-hotkeys-test',
+      startedAt: ts,
+      exitCode: null,
+    });
+    state.tasks.push({
+      id: '${KEBAB_FAIL_TASK_ID}',
+      title: '${KEBAB_FAIL_TASK_TITLE}',
+      description: '',
+      swimlane_id: laneIds['Executing'],
+      position: 7,
+      agent: 'claude',
+      session_id: '${KEBAB_FAIL_SESSION_ID}',
+      worktree_path: '/mock/worktrees/move-column-kebab-fail',
+      branch_name: 'feature/move-column-kebab-fail',
+      pr_number: null,
+      pr_url: null,
+      base_branch: 'main',
+      archived_at: null,
+      created_at: ts,
+      updated_at: ts,
+    });
+
+    state.sessions.push({
       id: '${ARCHIVED_SESSION_ID}',
       taskId: '${ARCHIVED_TASK_ID}',
       projectId: '${PROJECT_ID}',
@@ -476,6 +512,18 @@ async function openArchivedDetailWindow(currentPage: Page, taskId: string): Prom
     }).__zustandStores;
     stores?.session?.getState().setDetailTaskId(detailTaskId);
   }, taskId);
+}
+
+/** Pick a column from the open detail window's kebab "Move to" flyout. */
+async function moveFromKebab(currentPage: Page, columnName: string): Promise<void> {
+  await currentPage.locator('[data-testid="task-detail-dialog"] [aria-label="Actions"]').click();
+  const menu = currentPage.locator('[role="menu"]');
+  const moveToTrigger = menu.locator('button', { hasText: 'Move to' });
+  await moveToTrigger.waitFor({ state: 'visible', timeout: 5000 });
+  await moveToTrigger.hover();
+  const moveTarget = menu.locator('button', { hasText: columnName });
+  await moveTarget.waitFor({ state: 'visible', timeout: 5000 });
+  await moveTarget.click();
 }
 
 test.beforeAll(async () => {
@@ -987,5 +1035,56 @@ test.describe('Task Detail move-column hotkeys', () => {
 
     await dialog.locator('[data-testid="task-detail-close"]').click();
     await expect(dialog).not.toBeVisible({ timeout: 5000 });
+  });
+
+  test("the kebab's Move to whose move fails still closes the window and reports only the failure", async () => {
+    const card = page
+      .locator('[data-swimlane-name="Executing"]')
+      .locator(`text=${KEBAB_FAIL_TASK_TITLE}`)
+      .first();
+    await card.click();
+
+    const dialog = page.locator('[data-testid="task-detail-dialog"]');
+    await dialog.waitFor({ state: 'visible', timeout: 5000 });
+    await page.evaluate(() => {
+      (window as unknown as { __mockTaskMoveThrow?: string }).__mockTaskMoveThrow = 'kebab move refused by the mock';
+    });
+
+    await moveFromKebab(page, 'Code Review');
+
+    const moveFailure = page.locator('[data-testid="toast"]').filter({ hasText: 'Kebab move refused by the mock' });
+    await expect(moveFailure).toBeVisible({ timeout: 5000 });
+    await expect(moveFailure.getByTestId('toast-title')).toHaveText("Couldn't move task");
+    // The window closes after moveTask returns, which is where a success toast
+    // would be added, so the hidden window is the signal the absence check needs.
+    await expect(dialog).not.toBeVisible({ timeout: 5000 });
+    expect(await toastCountRightNow(page, `"${KEBAB_FAIL_TASK_TITLE}" is now in`)).toBe(0);
+    await expect.poll(
+      () => readSwimlaneId(page, KEBAB_FAIL_TASK_ID),
+      { timeout: 5000 },
+    ).toBe('lane-executing');
+  });
+
+  test("an archived task's Move to whose restore fails reports the failure and no move", async () => {
+    await openArchivedDetailWindow(page, ARCHIVED_TASK_ID);
+    const dialog = page.locator('[data-testid="task-detail-dialog"]');
+    await dialog.waitFor({ state: 'visible', timeout: 5000 });
+    await expect(dialog.locator('[data-testid="task-title-text"]')).toHaveText(ARCHIVED_TASK_TITLE);
+
+    const unarchiveCountBefore = await readUnarchiveCount(page);
+    await page.evaluate(() => {
+      (window as unknown as { __mockTaskUnarchiveThrow?: string }).__mockTaskUnarchiveThrow = 'restore refused by the mock';
+    });
+
+    await moveFromKebab(page, 'Code Review');
+
+    // The body carries the mock's own reason: the store shows the same title
+    // without ever calling main when it no longer holds the record.
+    const restoreFailure = page.locator('[data-testid="toast"]').filter({ hasText: "Couldn't restore task" });
+    await expect(restoreFailure).toContainText('estore refused by the mock', { timeout: 5000 });
+    await expect(restoreFailure).toHaveCount(1);
+    await expect(dialog).not.toBeVisible({ timeout: 5000 });
+    expect(await readUnarchiveCount(page)).toBe(unarchiveCountBefore + 1);
+    expect(await toastCountRightNow(page, `"${ARCHIVED_TASK_TITLE}" is now in`)).toBe(0);
   });
 });

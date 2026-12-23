@@ -8565,7 +8565,7 @@ export interface WorkflowSupersession {
   colorSlot: number;
 }
 
-/** Pushed when a workflow or its tasks change, so an open Workflows view reloads it. */
+/** Pushed when a workflow or its tasks change, so every window that shows it reloads it. */
 export interface WorkflowChangedEvent {
   /** The workflow's home project. */
   projectId: string;

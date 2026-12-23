@@ -1974,6 +1974,7 @@ msgstr "這台主機正在被另一份 Kangentic（{ownerName}）使用。"
 msgid "This project is no longer in Kangentic."
 msgstr "此專案已不在 Kangentic 中。"
 
+#: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/window-manager/components/WindowContent.tsx
 msgid "This task is no longer available."
 msgstr "此任務已無法使用。"

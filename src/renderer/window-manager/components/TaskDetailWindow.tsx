@@ -448,6 +448,7 @@ export function TaskDetailWindow({
   const actions = useTaskActions({
     task,
     onClose: requestCloseFrozen,
+    ownsOsWindow,
     // A window that opened on its form closes on Cancel, however it was opened.
     initialEdit: openedOnForm,
     title,
@@ -1060,10 +1061,10 @@ export function TaskDetailWindow({
   useKeybinding('taskDetail.toggleShell', handleToggleShell, { capture: true, enabled: windowOwnsKeys && canShowShell && !isEditing });
   useKeybinding('taskDetail.toggleDescription', handleToggleDescription, { capture: true, enabled: windowOwnsKeys && canShowDescription && !isEditing });
   // Gated on `!isArchived`: `handleMoveTo`'s archived branch closes the window
-  // before unarchiving, which fights keeping it open, and an archived task is
-  // off the board anyway. `when` refuses a text field OTHER than xterm's
-  // helper textarea, so the field keeps the key (macOS Option+Shift+Arrow is
-  // word selection in the Browser URL bar / Changes search / note input).
+  // whatever `keepOpen` asks, and an archived task is off the board anyway.
+  // `when` refuses a text field OTHER than xterm's helper textarea, so the
+  // field keeps the key (macOS Option+Shift+Arrow is word selection in the
+  // Browser URL bar / Changes search / note input).
   const columnStepEnabled = windowOwnsKeys && !isEditing && !isArchived;
   const columnStepAllowed = (event: KeyboardEvent | PointerEvent) => !isTextFieldTarget(event.target);
   useKeybinding('taskDetail.moveColumnLeft', (event) => void stepColumn(event, 'left'), { capture: true, enabled: columnStepEnabled, when: columnStepAllowed });
