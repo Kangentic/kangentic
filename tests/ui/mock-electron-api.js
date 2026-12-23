@@ -1105,9 +1105,26 @@
   // in a plain module-scope array. Declared here (alongside noop) rather than
   // beside the boardConfig object, whose neighbouring `state` bindings belong to
   // IIFEs that have already closed by that point.
-  let mockBoardProfiles = window.__mockBoardProfiles
+  //
+  // One list per project, as each project has its own file. A project
+  // window.__mockBoardProfilesByProject names starts from that list, the open one
+  // otherwise starts from window.__mockBoardProfiles, and any other has none.
+  const mockBoardProfileSeed = window.__mockBoardProfiles
     ? JSON.parse(JSON.stringify(window.__mockBoardProfiles))
     : [];
+  const mockBoardProfilesByProjectId = {};
+
+  function mockBoardProfilesFor(projectId) {
+    const targetId = projectId || currentProjectId || '';
+    if (mockBoardProfilesByProjectId[targetId]) return mockBoardProfilesByProjectId[targetId];
+    const seededByProject = (window.__mockBoardProfilesByProject || {})[targetId];
+    if (seededByProject) return seededByProject;
+    return targetId === (currentProjectId || '') ? mockBoardProfileSeed : [];
+  }
+
+  function mockSetBoardProfiles(projectId, profiles) {
+    mockBoardProfilesByProjectId[projectId || currentProjectId || ''] = JSON.parse(JSON.stringify(profiles));
+  }
 
   // Saved prompts live in the two board files, as main keeps them (#1403):
   // { [projectPath]: { team: BoardPromptEntry[], local: BoardPromptEntry[] } }.
@@ -1496,7 +1513,8 @@
   //   - window.__mockLocalArtifacts: local artifacts by task id, served by localArtifacts.list
   //   - window.__mockArtifactViewers: the served viewer page and token per artifact id, which
   //     localArtifacts.urls answers with (the web demo's build writes it)
-  //   - window.__mockBoardProfiles: pre-seeded BoardProfile[] for boardConfig.getBoardProfiles()
+  //   - window.__mockBoardProfiles: pre-seeded BoardProfile[] for the open board
+  //   - window.__mockBoardProfilesByProject: pre-seeded BoardProfile[] by project id
   //   - window.__mockAgentListOverrides: per-agent override of agents.list() entries
   //   - window.__mockAutomations: pre-seeded automation rows, hydrated on first automations.list()
   //   - window.__mockSwimlanePatches: per-column field overrides, applied on first swimlanes.list()
@@ -3525,7 +3543,7 @@
         // this file is plain JS evaluated in the page, with no bundler.
         if (doomed) {
           var doomedName = String(doomed.name || '').trim().toLowerCase();
-          mockBoardProfiles = mockBoardProfiles.map(function (profile) {
+          mockSetBoardProfiles(null, mockBoardProfilesFor(null).map(function (profile) {
             var nextColumns = {};
             Object.keys(profile.columns || {}).forEach(function (swimlaneId) {
               if (swimlaneId === id) return;
@@ -3541,7 +3559,7 @@
               nextColumns[swimlaneId] = entry;
             });
             return Object.assign({}, profile, { columns: nextColumns });
-          });
+          }));
         }
       },
       reorder: async function (ids) {
@@ -8125,22 +8143,35 @@
       // window.__mockBoardProfilesByProject = { [projectId]: BoardProfile[] }.
       // An unseeded other board has none.
       getBoardProfiles: async function (projectId) {
-        if (projectId && projectId !== currentProjectId) {
-          var byProject = window.__mockBoardProfilesByProject || {};
-          return JSON.parse(JSON.stringify(byProject[projectId] || []));
+        // A snapshot AT CALL TIME, as the file main reads is.
+        var payload = JSON.parse(JSON.stringify(mockBoardProfilesFor(projectId)));
+        // Test hook: while window.__mockHoldBoardProfileReads is true, every read
+        // waits for window.__mockReleaseBoardProfileReads(), which also ends the hold.
+        if (window.__mockHoldBoardProfileReads) {
+          return new Promise(function (resolve) {
+            var releaseEarlier = window.__mockReleaseBoardProfileReads;
+            window.__mockReleaseBoardProfileReads = function () {
+              window.__mockHoldBoardProfileReads = false;
+              window.__mockReleaseBoardProfileReads = undefined;
+              if (releaseEarlier) releaseEarlier();
+              resolve(payload);
+            };
+          });
         }
-        return mockBoardProfiles;
+        return payload;
       },
       // window.__mockBoardProfilesSaveError makes the write reject, for a spec
       // covering the failure path. It throws BEFORE assigning, deliberately:
       // board-store's catch reloads via getBoardProfiles() before it toasts, so
       // the last good array has to survive or the spec fails on a second,
       // different error instead of the one under test.
-      setBoardProfiles: async function (profiles) {
+      // `projectId` names the board the profiles belong to, as in main; omitted,
+      // the open one.
+      setBoardProfiles: async function (profiles, projectId) {
         if (window.__mockBoardProfilesSaveError) {
           throw new Error(String(window.__mockBoardProfilesSaveError));
         }
-        mockBoardProfiles = profiles;
+        mockSetBoardProfiles(projectId, profiles);
       },
       onBoardProfilesChanged: function (/* callback(projectId) */) { return noop; },
       getShortcuts: async function () { return []; },

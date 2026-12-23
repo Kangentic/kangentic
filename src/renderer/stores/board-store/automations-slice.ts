@@ -41,8 +41,12 @@ export const createAutomationsSlice: StateCreator<BoardStore, [], [], Automation
   automationsLoaded: false,
 
   loadAutomations: async () => {
+    // Asked for by id and checked again, as the board profiles loader does: an
+    // answer that lands after a switch is another board's.
+    const projectId = useProjectStore.getState().currentProject?.id ?? null;
     try {
-      const automations = await window.electronAPI.automations.list();
+      const automations = await window.electronAPI.automations.list(projectId);
+      if ((useProjectStore.getState().currentProject?.id ?? null) !== projectId) return;
       // Reloaded with every board load: an unchanged list keeps its identity so the
       // column headers' automation glyphs do not re-render each time.
       set((state) => ({ automations: keepIfSameJson(state.automations, automations), automationsLoaded: true }));

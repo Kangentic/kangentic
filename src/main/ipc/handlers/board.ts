@@ -263,15 +263,26 @@ export function registerBoardHandlers(context: IpcContext): void {
     return projectPath ? context.boardConfigManager.getBoardProfiles(projectPath) : [];
   });
 
-  ipcMain.handle(IPC.BOARD_CONFIG_SET_BOARD_PROFILES, (_, profiles: BoardProfile[]) => {
+  ipcMain.handle(IPC.BOARD_CONFIG_SET_BOARD_PROFILES, (_, profiles: BoardProfile[], requestedProjectId?: string | null) => {
+    // The list replaces the whole file entry, so it goes to the board it was
+    // edited for. An id that is not registered is refused: falling back to the
+    // open board would overwrite that board's profiles with another's.
+    const projectId = requestedProjectId ?? context.currentProjectId;
+    let projectPath: string | undefined;
+    if (projectId && projectId !== context.currentProjectId) {
+      projectPath = context.projectRepo.getById(projectId)?.path;
+      if (!projectPath) throw new RefusalError(`Project ${projectId} not found`);
+    }
     // Snapshot BEFORE the write: retuning a profile has to reach the live
     // sessions of the tasks riding it, exactly as editing a column reaches the
     // sessions in that column. Without this a task on an edited profile kept its
     // old model until the user moved it out and back - the settings-edit path
     // silently applied to one authoring surface and not the other.
-    const projectId = context.currentProjectId;
-    const previousProfiles = context.boardConfigManager.getBoardProfiles();
-    context.boardConfigManager.setBoardProfiles(profiles);
+    const previousProfiles = projectPath
+      ? context.boardConfigManager.getBoardProfiles(projectPath)
+      : context.boardConfigManager.getBoardProfiles();
+    if (projectPath) context.boardConfigManager.setBoardProfiles(profiles, projectPath);
+    else context.boardConfigManager.setBoardProfiles(profiles);
     propagateBoardProfileChange(context, previousProfiles, profiles, projectId);
     // A profile can re-point a column's mode, agent or plan exit target, each
     // of which decides who approves the next plan. The board bus carries none.

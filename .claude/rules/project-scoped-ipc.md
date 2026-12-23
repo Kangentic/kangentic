@@ -39,7 +39,9 @@ The mutation set today: tasks `create`/`update`/`delete`/`move`/`unarchive`/`bul
 `bulkUnarchive`/`switchBranch`/`updateFromBase`/`setRuntimeOverride`/`resolvePr`/`sendPrChecks`/
 `setDetailViewState`/`sendChangesComment`/`sendBoardPrompt`; git `commit`/`push`/`pullPullRequest`/`createPullRequest` (each can write the row of the task
 whose checkout it runs in) and `stageFiles`/`discardFile` (each writes the checkout of the project it names); backlog `demote` (it deletes a board task, and the Agent Monitor demotes a
-task of a project the board is not on); sessions `spawn`/`suspend`/`resume`/`resumeOnOpen`/`reset`/`reconcile`. Reads (`list`, `listArchived`, `listPrChecks`, the `get*` probes) and
+task of a project the board is not on); board config `setBoardProfiles` (it replaces the whole list in the
+project's `kangentic.json`, so the Column Manager stamps the project it opened on, and main refuses
+an unknown id); sessions `spawn`/`suspend`/`resume`/`resumeOnOpen`/`reset`/`reconcile`. Reads (`list`, `listArchived`, `listPrChecks`, the `get*` probes) and
 by-session-id / project-agnostic channels (`kill`, `write`, `resize`, `resetTerminal`,
 `openHistoryView`, `closeHistoryView`, the transient session channels) are NOT stamped: a read against the wrong project shows stale data for a frame
 (reconciled by the warm cache), it does not corrupt the wrong project.
@@ -60,8 +62,9 @@ mutation set grows, update both `PROJECT_SCOPED_MUTATION_CHANNELS`
 
 - **Test:** `tests/unit/project-scoped-ipc.test.ts` parses `preload.ts`, asserts every
   mutation-set channel forwards a `projectId` argument, and asserts every task/session invoke
-  channel is classified (mutation or allowlist) so a new unclassified channel fails. Runs in CI
-  via `npm run test:unit`.
+  channel is classified (mutation or allowlist) so a new unclassified channel fails. The board
+  profiles write is asserted on its own, since every channel in the shared set is a task write.
+  Runs in CI via `npm run test:unit`.
 - **Review:** the `ipc-auditor` agent cross-references the 7 IPC layers (see
   [[ipc-7-layer-parity]]); `/code-review` flags a renderer mutation that resolves ambient
   `currentProjectId` instead of an explicit id.

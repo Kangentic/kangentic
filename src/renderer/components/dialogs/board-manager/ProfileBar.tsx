@@ -21,10 +21,15 @@ import { Select } from '../../settings/shared';
  * appear once a profile is selected. A permanently-disabled row of controls
  * reads as broken, and "Delete profile" is spelled out rather than left as a
  * bare trash glyph so it can never be mistaken for deleting the column.
+ *
+ * `disabled` holds every control until the board's profiles have loaded. Each
+ * profile edit starts here and Save writes the whole list, so an edit on a list
+ * that has not arrived would erase the board's own profiles.
  */
 export function ProfileBar({
   profiles,
   activeProfileId,
+  disabled,
   onSelect,
   onNew,
   onDuplicate,
@@ -33,6 +38,7 @@ export function ProfileBar({
 }: {
   profiles: BoardProfile[];
   activeProfileId: string | null;
+  disabled: boolean;
   onSelect: (profileId: string | null) => void;
   onNew: () => void;
   onDuplicate: () => void;
@@ -50,7 +56,8 @@ export function ProfileBar({
   // ColumnRail. Keep the three in step: they are peer affordances and any drift
   // between them reads as a misalignment down the rail.
   const ACTION_ROW_HEIGHT = 'h-8';
-  const action = `flex-1 flex items-center justify-center rounded text-fg-muted
+  const disabledLook = 'disabled:opacity-40 disabled:pointer-events-none';
+  const action = `flex-1 flex items-center justify-center rounded text-fg-muted ${disabledLook}
     hover:text-fg hover:bg-surface-hover/60 transition-colors
     focus-visible:outline focus-visible:outline-2 focus-visible:outline-fg-faint focus-visible:-outline-offset-2`;
 
@@ -67,11 +74,13 @@ export function ProfileBar({
         <Select
           value={activeProfileId ?? ''}
           onChange={(event) => onSelect(event.target.value || null)}
+          disabled={disabled}
           wrapperClassName="relative"
           chevronSize={14}
           chevronClassName="right-2"
           className="appearance-none w-full bg-transparent hover:bg-surface-hover/60 border border-edge/40
-            rounded pl-2 pr-8 py-1.5 text-sm text-fg focus:outline-none focus:border-accent transition-colors"
+            rounded pl-2 pr-8 py-1.5 text-sm text-fg focus:outline-none focus:border-accent transition-colors
+            disabled:opacity-40 disabled:pointer-events-none"
           data-testid="board-manager-profile-select"
         >
           <option value="">{t({ message: 'Default', context: 'board profile' })}</option>
@@ -90,9 +99,10 @@ export function ProfileBar({
           <button
             type="button"
             onClick={onNew}
+            disabled={disabled}
             data-testid="board-manager-profile-new"
             className={`flex items-center gap-2 w-full ${ACTION_ROW_HEIGHT} px-2 rounded border border-dashed border-edge/70
-              text-xs text-fg-faint hover:text-fg-secondary hover:border-edge hover:bg-surface-hover/40 transition-colors`}
+              text-xs text-fg-faint hover:text-fg-secondary hover:border-edge hover:bg-surface-hover/40 transition-colors ${disabledLook}`}
           >
             <Plus size={13} className="flex-shrink-0" />
             <Trans>New profile</Trans>
@@ -103,6 +113,7 @@ export function ProfileBar({
               <button
                 type="button"
                 onClick={onNew}
+                disabled={disabled}
                 className={action}
                 aria-label={t`New profile`}
                 data-testid="board-manager-profile-new"
@@ -114,6 +125,7 @@ export function ProfileBar({
               <button
                 type="button"
                 onClick={onDuplicate}
+                disabled={disabled}
                 className={action}
                 aria-label={t`Duplicate this profile`}
                 data-testid="board-manager-profile-duplicate"
@@ -125,6 +137,7 @@ export function ProfileBar({
               <button
                 type="button"
                 onClick={onRename}
+                disabled={disabled}
                 className={action}
                 aria-label={t`Rename this profile`}
                 data-testid="board-manager-profile-rename"
@@ -136,6 +149,7 @@ export function ProfileBar({
               <button
                 type="button"
                 onClick={onDelete}
+                disabled={disabled}
                 className={`${action} hover:text-red-400 hover:bg-red-500/10`}
                 aria-label={t`Delete this profile`}
                 data-testid="board-manager-profile-delete"

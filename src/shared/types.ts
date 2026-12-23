@@ -12550,8 +12550,12 @@ export interface ElectronAPI {
      * open project's.
      */
     getBoardProfiles: (projectId?: string | null) => Promise<BoardProfile[]>;
-    /** Replace the board's Board Profiles. Team-scoped: `tasks.profile_id` is resolved on every machine that opens the board. */
-    setBoardProfiles: (profiles: BoardProfile[]) => Promise<void>;
+    /**
+     * Replace a board's Board Profiles. Team-scoped: `tasks.profile_id` is
+     * resolved on every machine that opens the board. `projectId` names the
+     * board the list was edited for; omitted, the open project's.
+     */
+    setBoardProfiles: (profiles: BoardProfile[], projectId?: string | null) => Promise<void>;
     /** An agent (MCP) rewrote this project's Board Profiles; re-read them. */
     onBoardProfilesChanged: (callback: (projectId: string) => void) => () => void;
     getShortcuts: () => Promise<(ShortcutConfig & { source: 'team' | 'local' })[]>;

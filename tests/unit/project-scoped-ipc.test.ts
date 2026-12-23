@@ -188,6 +188,13 @@ describe('project-scoped IPC parity', () => {
     ).toEqual([]);
   });
 
+  // Not in the shared mutation set, whose every channel is a task write. This one replaces a
+  // board's whole profile list, so sent to the wrong project it erases that board's profiles.
+  it('the board profiles write forwards an explicit projectId', () => {
+    const call = /ipcRenderer\.invoke\(\s*IPC\.BOARD_CONFIG_SET_BOARD_PROFILES\b([^)]*)\)/.exec(source);
+    expect(call?.[1]).toMatch(/\bprojectId\b/);
+  });
+
   // A task's artifacts live in its project's folder, and a send or a warm-up starts that task's
   // Design agent, so each ARTIFACTS_* call routes by the project the view showed when it was
   // made. These act on a window, a guest page or a global setting instead, and name no task.
