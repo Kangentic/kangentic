@@ -110,10 +110,13 @@ function resolveShellArgs(shell) {
     const executable = parts[0].toLowerCase().endsWith('.exe') ? parts[0] : `${parts[0]}.exe`;
     return { exe: executable, args: parts.slice(1) };
   }
+  // Mirror shellProgramName (shell-quote.ts): by program name, so a zsh under
+  // /opt/fisheye/ is not started with fish's argument.
+  const programName = lower.trim().split(/[\\/]/).pop().replace(/\.exe$/, '');
+  if (programName === 'fish') return { exe: shell, args: ['--features=no-query-term'] };
+  if (programName === 'nu') return { exe: shell, args: [] };
   if (lower.includes('cmd')) return { exe: shell, args: [] };
   if (lower.includes('powershell') || lower.includes('pwsh')) return { exe: shell, args: ['-NoLogo'] };
-  if (lower.includes('fish')) return { exe: shell, args: ['--features=no-query-term'] };
-  if (lower.includes('nu')) return { exe: shell, args: [] };
   return { exe: shell, args: ['--login'] };
 }
 

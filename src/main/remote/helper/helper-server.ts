@@ -118,7 +118,7 @@ function hasEntry(target: string): boolean {
  * with its terminal query off, or it runs nothing for 10 s when no terminal on screen answers
  * (`FISH_START_ARGS`).
  */
-function loginFlagsFor(shellPath: string): string[] {
+function loginShellArgsFor(shellPath: string): string[] {
   const name = path.basename(shellPath).toLowerCase();
   if (isFishShell(name)) return [...FISH_START_ARGS];
   if (isNushellShell(name)) return [];
@@ -710,7 +710,7 @@ export class HelperServer {
     return {
       ...params,
       file: wantsLoginShell ? shell : params.file,
-      args: wantsLoginShell ? [...loginFlagsFor(shell), ...params.args] : params.args,
+      args: wantsLoginShell ? [...loginShellArgsFor(shell), ...params.args] : params.args,
       env: { ...env, ...params.env },
     };
   }
