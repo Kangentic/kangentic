@@ -52,7 +52,7 @@ import type {
 import { isViewerPdfFile } from '../../../shared/artifacts/artifact-viewer-protocol';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { savedPdf } from './file-originals';
-import { isAbandonedStaging, mapInBatches, stagingName, type ArtifactCopySource, type ArtifactFs, type ArtifactReadHandle } from './artifact-fs';
+import { isAbandonedStaging, mapInBatches, stagingName, type ArtifactCopySource, type ArtifactFileHash, type ArtifactFs, type ArtifactReadHandle } from './artifact-fs';
 
 export type { ArtifactCopySource, ArtifactReadHandle };
 
@@ -443,6 +443,20 @@ export class LocalArtifactStore {
   /** Every file of a version, by its path in it, to copy from where it is. Refused when the version's folder is gone. */
   async versionFiles(taskId: string, artifactId: string, version: number): Promise<{ path: string; source: ArtifactCopySource }[]> {
     return this.filesUnder(this.contentFolder(taskId, artifactId, version));
+  }
+
+  /**
+   * Every file of a version with its size, and its SHA-256 where the machine that holds it hashes it
+   * in the same ask (a host). A null hash is the caller's to work out. Refused when the version's folder is gone.
+   */
+  async versionListing(taskId: string, artifactId: string, version: number): Promise<ArtifactFileHash[]> {
+    if (!this.fileSystem.hashTree) {
+      const files = await this.versionFiles(taskId, artifactId, version);
+      return files.map((file) => ({ path: file.path, size: file.source.size, hash: null }));
+    }
+    const listed = await this.fileSystem.hashTree(this.contentFolder(taskId, artifactId, version));
+    if (listed === null) throw new LocalArtifactRefusal('That version is gone.');
+    return listed;
   }
 
   private async filesUnder(root: string): Promise<{ path: string; source: ArtifactCopySource }[]> {

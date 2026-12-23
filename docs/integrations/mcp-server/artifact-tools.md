@@ -247,11 +247,15 @@ the version's digest, a SHA-256 of every file in it (`/d/<token>/<version>`,
 the same, its page hashes the same, and every file that is not a board page or `canvas.json` hashes
 the same in both versions. A changed stylesheet or image therefore reloads every board, since any
 board may link it. A board that was made live since it loaded reloads too, so a page the user
-played with still resets, and nothing is kept in a card's still, beside the Original, or when the
-digest cannot be read. A kept board stays where the version before drew it, with that version's
-marks and header, until the new boards have drawn, so the screen shows one version whole and then
-the next. It then takes its new place, and `Element.moveBefore` puts the boards in `canvas.json`
-order without reloading a frame.
+played with still resets, and so does one that had not finished loading. Beside the Original the
+boards are kept and only the Original's own frame loads again. Nothing is kept in a card's still,
+when the app's language changed the labels, or when a digest cannot be read. A show waits for the
+two digests only when a board on screen could be kept, and for 500 ms at most, so a first open waits
+for none. On a remote project the host hashes the version's files in one command
+(`ArtifactFs.hashTree`), and only the hashes cross the link. A kept board stays where the version
+before drew it, with that version's marks and header, until the new boards have drawn, so the screen
+shows one version whole and then the next. It then takes its new place, and `Element.moveBefore`
+puts the boards in `canvas.json` order without reloading a frame.
 
 ### What a large canvas costs
 
@@ -634,7 +638,8 @@ names them and says to put the frame's markup in the board itself. `data.failedF
 agent does not spend a second call reading the file. A task's own agent whose Design agent draws gets
 the path alone, since it only passes the picture on. Both PNGs, the file's and the scaled one's, are
 encoded on the picture thread (`imagePng`), so a picture holds main for the resize and the pixel
-copies only. If the thread fails, Chromium encodes it on main and the failure is reported
+copies only. Encodes wait in a line of their own, never behind an HEIC decode. If the thread fails or
+takes over 5 s, Chromium encodes the picture on main and the failure is reported
 (`artifact_picture_png`), so no picture is lost to the thread.
 
 **Taken as soon as the board is drawn.** The hidden page loads only the board it pictures. Main asks

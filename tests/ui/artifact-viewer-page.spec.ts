@@ -199,6 +199,76 @@ async function postFromFrame(frame: Frame, message: unknown): Promise<void> {
   await frame.evaluate((payload) => { window.parent.postMessage(payload, '*'); }, message);
 }
 
+/** A board page that says its height, so a version of them lays out. */
+function boardPage(text: string): string {
+  return `<!doctype html><html><body style="margin:0"><p>${text}</p>${boardHeightReporter('*')}</body></html>`;
+}
+
+const KEPT_ONE = { file: 'board-one.html', title: 'Board one', width: BOARD_WIDTH };
+const KEPT_TWO = { file: 'board-two.html', title: 'Board two', width: BOARD_WIDTH };
+const KEPT_PAGES = { 'board-one.html': boardPage('one'), 'board-two.html': boardPage('two'), 'kit/styles.css': 'p{margin:0}' };
+
+/** One version's manifest and files, and whether the server answers for its digest. */
+interface ServedVersion {
+  boards: object[];
+  files: Record<string, string>;
+  digest: boolean;
+}
+
+/**
+ * Open the viewer over `versions`, asking for digests (`keep=1`). The returned list takes every board
+ * page the server answers. A route a test adds later wins over this one, to hold a single file back.
+ */
+async function openKeepingViewer(page: Page, versions: Record<number, ServedVersion>): Promise<string[]> {
+  const loaded: string[] = [];
+  await page.route(isArtifactHost, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.startsWith('/viewer/')) {
+      const file = path.join(viewerDir, path.basename(pathname));
+      return route.fulfill({ status: 200, contentType: CONTENT_TYPES[path.extname(file)] ?? 'application/octet-stream', body: fs.readFileSync(file) });
+    }
+    const digest = new RegExp(`^/d/${TOKEN}/v(\\d+)$`).exec(pathname);
+    if (digest) {
+      const version = versions[Number(digest[1])];
+      if (!version.digest) return route.fulfill({ status: 404, body: '' });
+      const files: Record<string, string> = { 'canvas.json': createHash('sha256').update(JSON.stringify(version.boards)).digest('hex') };
+      for (const [file, text] of Object.entries(version.files)) files[file] = createHash('sha256').update(text).digest('hex');
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ files }) });
+    }
+    const artifactFile = new RegExp(`^/a/${TOKEN}/v(\\d+)/(.+)$`).exec(pathname);
+    if (!artifactFile) return route.fulfill({ status: 404, body: '' });
+    const version = versions[Number(artifactFile[1])];
+    if (artifactFile[2] === 'canvas.json') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ boards: version.boards }) });
+    if (artifactFile[2].endsWith('.html')) loaded.push(`v${artifactFile[1]}/${artifactFile[2]}`);
+    return route.fulfill({ status: 200, contentType: CONTENT_TYPES[path.extname(artifactFile[2])] ?? 'text/plain', body: version.files[artifactFile[2]] });
+  });
+  await gotoViewer(page, `?a=${TOKEN}&keep=1`);
+  return loaded;
+}
+
+/** Show a version, wait until it is the only one on screen, and say which board pages it loaded. */
+async function showSettled(page: Page, loaded: string[], version: number, labels?: Record<string, string>): Promise<string[]> {
+  loaded.length = 0;
+  expect((await showVersion(page, { version, kind: 'canvas', labels })).ok).toBe(true);
+  await expect(page.locator('html')).toHaveAttribute('data-viewer-state', 'laid-out');
+  await expect(page.locator('section.board[data-leaving]')).toHaveCount(0);
+  return [...loaded].sort();
+}
+
+/** What a script inside the page reads and keeps across one `evaluate` and the next. */
+interface ViewerPageWindow {
+  __kngViewer: { show(request: unknown): Promise<unknown>; setMarks(marks: unknown): void };
+  savedFrames: Element[];
+}
+
+/** Each board's frame in the page's order: its title, and whether it is one saved before. */
+async function framesAgainstSaved(page: Page): Promise<Array<{ title: string; same: boolean }>> {
+  return page.evaluate(() => {
+    const { savedFrames } = window as unknown as ViewerPageWindow;
+    return [...document.querySelectorAll<HTMLIFrameElement>('section.board iframe')].map((frame) => ({ title: frame.title, same: savedFrames.includes(frame) }));
+  });
+}
+
 test.describe('Canvas viewer page', () => {
   test('a version shown at a revision loads its boards from that revision\'s address', async ({ page }) => {
     test.setTimeout(30_000);
@@ -1318,51 +1388,17 @@ test.describe('Canvas viewer page', () => {
 
   test('a version change keeps the boards it did not change, and loads the rest (#1527)', async ({ page }) => {
     test.setTimeout(60_000);
-    const boardPage = (text: string): string => `<!doctype html><html><body style="margin:0"><p>${text}</p>${boardHeightReporter('*')}</body></html>`;
-    const one = { file: 'board-one.html', title: 'Board one', width: BOARD_WIDTH };
-    const two = { file: 'board-two.html', title: 'Board two', width: BOARD_WIDTH };
-    const pages = { 'board-one.html': boardPage('one'), 'board-two.html': boardPage('two'), 'kit/styles.css': 'p{margin:0}' };
-    // Each version's files, and whether the server answers for its digest.
-    const versions: Record<number, { boards: object[]; files: Record<string, string>; digest: boolean }> = {
-      1: { boards: [one, two], files: pages, digest: true },
-      2: { boards: [one, two], files: { ...pages, 'board-two.html': boardPage('two, redrawn') }, digest: true },
-      3: { boards: [two, one], files: { ...pages, 'board-two.html': boardPage('two, redrawn') }, digest: true },
-      4: { boards: [two, one], files: { ...pages, 'board-two.html': boardPage('two, redrawn') }, digest: true },
-      5: { boards: [two, one], files: { ...pages, 'board-two.html': boardPage('two, redrawn'), 'kit/styles.css': 'p{margin:1px}' }, digest: true },
-      6: { boards: [two, one], files: { ...pages, 'board-two.html': boardPage('two, redrawn'), 'kit/styles.css': 'p{margin:1px}' }, digest: false },
-    };
-    const loaded: string[] = [];
-    await page.route(isArtifactHost, async (route) => {
-      const { pathname } = new URL(route.request().url());
-      if (pathname.startsWith('/viewer/')) {
-        const file = path.join(viewerDir, path.basename(pathname));
-        return route.fulfill({ status: 200, contentType: CONTENT_TYPES[path.extname(file)] ?? 'application/octet-stream', body: fs.readFileSync(file) });
-      }
-      const digest = new RegExp(`^/d/${TOKEN}/v(\\d+)$`).exec(pathname);
-      if (digest) {
-        const version = versions[Number(digest[1])];
-        if (!version.digest) return route.fulfill({ status: 404, body: '' });
-        const files: Record<string, string> = { 'canvas.json': createHash('sha256').update(JSON.stringify(version.boards)).digest('hex') };
-        for (const [file, text] of Object.entries(version.files)) files[file] = createHash('sha256').update(text).digest('hex');
-        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ files }) });
-      }
-      const artifactFile = new RegExp(`^/a/${TOKEN}/v(\\d+)/(.+)$`).exec(pathname);
-      if (!artifactFile) return route.fulfill({ status: 404, body: '' });
-      const version = versions[Number(artifactFile[1])];
-      if (artifactFile[2] === 'canvas.json') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ boards: version.boards }) });
-      if (artifactFile[2].endsWith('.html')) loaded.push(`v${artifactFile[1]}/${artifactFile[2]}`);
-      return route.fulfill({ status: 200, contentType: CONTENT_TYPES[path.extname(artifactFile[2])] ?? 'text/plain', body: version.files[artifactFile[2]] });
+    const redrawn = { ...KEPT_PAGES, 'board-two.html': boardPage('two, redrawn') };
+    const relinked = { ...redrawn, 'kit/styles.css': 'p{margin:1px}' };
+    const loaded = await openKeepingViewer(page, {
+      1: { boards: [KEPT_ONE, KEPT_TWO], files: KEPT_PAGES, digest: true },
+      2: { boards: [KEPT_ONE, KEPT_TWO], files: redrawn, digest: true },
+      3: { boards: [KEPT_TWO, KEPT_ONE], files: redrawn, digest: true },
+      4: { boards: [KEPT_TWO, KEPT_ONE], files: redrawn, digest: true },
+      5: { boards: [KEPT_TWO, KEPT_ONE], files: relinked, digest: true },
+      6: { boards: [KEPT_TWO, KEPT_ONE], files: relinked, digest: false },
     });
-    await gotoViewer(page, `?a=${TOKEN}&keep=1`);
-
-    /** Show a version and wait until it is the only one on screen. */
-    const step = async (version: number): Promise<string[]> => {
-      loaded.length = 0;
-      expect((await showVersion(page, { version, kind: 'canvas' })).ok).toBe(true);
-      await expect(page.locator('html')).toHaveAttribute('data-viewer-state', 'laid-out');
-      await expect(page.locator('section.board[data-leaving]')).toHaveCount(0);
-      return [...loaded].sort();
-    };
+    const step = (version: number, labels?: Record<string, string>): Promise<string[]> => showSettled(page, loaded, version, labels);
     /** Mark every board's page, so a page that loaded again is one without its mark. */
     const markPages = async (): Promise<void> => {
       for (const frame of page.frames().filter((candidate) => candidate.url().endsWith('.html') && candidate.url().includes('/a/'))) {
@@ -1415,6 +1451,137 @@ test.describe('Canvas viewer page', () => {
       await markPages();
       expect(await step(5)).toEqual(['v5/board-one.html', 'v5/board-two.html']);
       expect(await boardsShown()).toEqual([{ title: 'Board two', kept: false }, { title: 'Board one', kept: false }]);
+    });
+
+    // Last, since the labels stay with the page. A board draws its own once, so new ones need a new board.
+    await test.step('a changed label set loads every board of an unchanged version', async () => {
+      expect(await step(5)).toEqual([]);
+      await markPages();
+      expect(await step(5, { play: 'Abspielen' })).toEqual(['v5/board-one.html', 'v5/board-two.html']);
+      expect(await boardsShown()).toEqual([{ title: 'Board two', kept: false }, { title: 'Board one', kept: false }]);
+      await expect(page.locator('section.board .board-action:not(.board-copy)')).toHaveText(['Abspielen', 'Abspielen']);
+    });
+  });
+
+  test('a digest that never answers does not hold a first show, and holds a version change only for its bound (#1527)', async ({ page }) => {
+    test.setTimeout(30_000);
+    // Paused below, so a first show that set any wait on the digest would never come back.
+    await page.clock.install();
+    const unchanged = { boards: [KEPT_ONE, KEPT_TWO], files: KEPT_PAGES, digest: true };
+    const loaded = await openKeepingViewer(page, { 1: unchanged, 2: unchanged });
+    const digestsAsked: string[] = [];
+    await page.route((url) => isArtifactHost(url) && url.pathname.startsWith('/d/'), (route) => {
+      digestsAsked.push(new URL(route.request().url()).pathname);
+    });
+    await page.clock.pauseAt(Date.now() + 60_000);
+
+    await test.step('a first open mounts and draws its boards', async () => {
+      expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+      await expect(page.locator('section.board')).toHaveCount(2);
+      await page.clock.resume();
+      await expect(page.locator('html')).toHaveAttribute('data-viewer-state', 'laid-out');
+      expect([...loaded].sort()).toEqual(['v1/board-one.html', 'v1/board-two.html']);
+    });
+
+    await test.step('a version change waits for the digests a while, then loads every board', async () => {
+      const startedAt = Date.now();
+      expect(await showSettled(page, loaded, 2)).toEqual(['v2/board-one.html', 'v2/board-two.html']);
+      // The bound is 500 ms. Only a floor is timed, which a slow runner cannot break.
+      expect(Date.now() - startedAt).toBeGreaterThan(450);
+      expect(digestsAsked).toEqual([`/d/${TOKEN}/v1`, `/d/${TOKEN}/v2`]);
+    });
+  });
+
+  test('a version change over boards still loading or still showing keeps only what loaded, where it was drawn (#1527)', async ({ page }) => {
+    test.setTimeout(60_000);
+    const changed = { ...KEPT_PAGES, 'board-two.html': boardPage('two, redrawn') };
+    const movedPages = { ...KEPT_PAGES, 'board-two.html': boardPage('two, moved') };
+    const loaded = await openKeepingViewer(page, {
+      1: { boards: [KEPT_ONE, KEPT_TWO], files: KEPT_PAGES, digest: true },
+      2: { boards: [KEPT_ONE, KEPT_TWO], files: KEPT_PAGES, digest: true },
+      3: { boards: [KEPT_ONE, KEPT_TWO], files: changed, digest: true },
+      4: { boards: [KEPT_TWO, KEPT_ONE], files: movedPages, digest: true },
+    });
+    const holdPage = (file: string, answer: (route: Route) => Promise<void> = async () => {}) =>
+      page.route((url) => isArtifactHost(url) && url.pathname === `/a/${TOKEN}/${file}`, answer);
+    const boards = page.locator('section.board');
+    const leaving = page.locator('section.board[data-leaving]');
+    const expectAllSeen = async (): Promise<void> => {
+      await expect(leaving).toHaveCount(0);
+      await expect(page.locator('#layer')).toHaveJSProperty('style.opacity', '');
+      for (const board of await boards.all()) await expect(board).toHaveCSS('opacity', '1');
+    };
+    const boardTop = (title: string): Promise<number> =>
+      boards.filter({ hasText: title }).evaluate((board) => Number.parseFloat((board as HTMLElement).style.top));
+
+    await test.step('a board that had not finished loading loads again, and the loaded one beside it stays', async () => {
+      await holdPage('v1/board-two.html');
+      await page.evaluate(async () => {
+        const viewerWindow = window as unknown as ViewerPageWindow;
+        await viewerWindow.__kngViewer.show({ version: 1, kind: 'canvas' });
+        viewerWindow.savedFrames = [...document.querySelectorAll('section.board iframe')];
+        // Added after the viewer's own listener, so the viewer has heard this load too.
+        await new Promise((resolve) => viewerWindow.savedFrames[0].addEventListener('load', resolve, { once: true }));
+      });
+      expect(await showSettled(page, loaded, 2)).toEqual(['v2/board-two.html']);
+      expect(await framesAgainstSaved(page)).toEqual([{ title: 'Board one', same: true }, { title: 'Board two', same: false }]);
+    });
+
+    await test.step('back to the version on screen while the next one loads keeps its frames', async () => {
+      await holdPage('v3/board-two.html');
+      loaded.length = 0;
+      // In one turn: the viewer holds the version before for 1.5 s at most.
+      const during = await page.evaluate(async () => {
+        const viewerWindow = window as unknown as ViewerPageWindow;
+        viewerWindow.savedFrames = [...document.querySelectorAll('section.board iframe')];
+        await viewerWindow.__kngViewer.show({ version: 3, kind: 'canvas' });
+        const arriving = [...document.querySelectorAll('section.board:not([data-leaving]) iframe')].map((frame) => frame.getAttribute('title'));
+        const held = document.querySelectorAll('section.board[data-leaving]').length;
+        await viewerWindow.__kngViewer.show({ version: 2, kind: 'canvas' });
+        return { arriving, held };
+      });
+      expect(during).toEqual({ arriving: ['Board two'], held: 2 });
+      await expectAllSeen();
+      expect(await framesAgainstSaved(page)).toEqual([{ title: 'Board one', same: true }, { title: 'Board two', same: true }]);
+      expect(loaded).toEqual([]);
+      expect(await boardTop('Board one')).toBeLessThan(await boardTop('Board two'));
+    });
+
+    await test.step('a kept board holds its place and marks until the next version is drawn, then copies as its new number', async () => {
+      let release = () => {};
+      const released = new Promise<void>((resolve) => { release = resolve; });
+      await holdPage('v4/board-two.html', async (route) => {
+        await released;
+        await route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: movedPages['board-two.html'] });
+      });
+      const topBefore = await boardTop('Board one');
+      await callViewer(page, 'setMarks', [[{ number: 1, board: 0, rects: [{ x: 10, y: 10, width: 80, height: 20 }] }]]);
+      const during = await page.evaluate(async () => {
+        const viewerWindow = window as unknown as ViewerPageWindow;
+        await viewerWindow.__kngViewer.show({ version: 4, kind: 'canvas' });
+        // The next version's marks, where its boards are: Board one is its second.
+        viewerWindow.__kngViewer.setMarks([{ number: 2, board: 1, rects: [{ x: 10, y: 10, width: 80, height: 20 }] }]);
+        const kept = [...document.querySelectorAll<HTMLElement>('section.board[data-leaving]')]
+          .find((board) => board.querySelector('.board-title')?.textContent === 'Board one');
+        return {
+          top: Number.parseFloat(kept?.style.top ?? ''),
+          title: kept?.querySelector('.board-title')?.textContent,
+          marks: [...(kept?.querySelectorAll('.mark-badge') ?? [])].map((badge) => badge.textContent),
+        };
+      });
+      expect(during).toEqual({ top: topBefore, title: 'Board one', marks: ['1'] });
+      release();
+      await expectAllSeen();
+      await expect.poll(() => boardTop('Board one')).toBeGreaterThan(await boardTop('Board two'));
+      await expect(boards.filter({ hasText: 'Board one' }).locator('.mark-badge')).toHaveText(['2']);
+
+      await takeEvents(page);
+      await boards.filter({ hasText: 'Board one' }).locator('.board-copy').click();
+      const copies: ViewerEvent[] = [];
+      await expect.poll(async () => {
+        copies.push(...(await takeEvents(page)).filter((event) => event.type === 'copyBoard'));
+        return copies;
+      }).toEqual([{ type: 'copyBoard', board: 1 }]);
     });
   });
 

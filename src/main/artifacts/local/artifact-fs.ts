@@ -47,6 +47,13 @@ export interface ArtifactReadHandle {
   close(): Promise<void>;
 }
 
+/** A file under a folder, by its path in it with `/` between names. `hash` is its SHA-256, or null when it was not worked out. */
+export interface ArtifactFileHash {
+  path: string;
+  size: number;
+  hash: string | null;
+}
+
 export interface ArtifactFs {
   location: ValueLocation;
   /** `<project>/.kangentic/<folder>` on the machine the files live on: `artifacts`, or `drawings` for a cleanup. */
@@ -68,6 +75,11 @@ export interface ArtifactFs {
   listDir(folderPath: string): Promise<ArtifactDirEntry[] | null>;
   /** Bytes under a folder, links not followed. 0 when it is not there. */
   treeBytes(folderPath: string): Promise<number>;
+  /**
+   * Every plain file under a folder with its hash, in one ask, or null when the folder is not there.
+   * Only a host has it, where reading each file to hash it here would cross the link.
+   */
+  hashTree?(folderPath: string): Promise<ArtifactFileHash[] | null>;
   /** Rename a folder within `root`. The target must not exist. */
   renameFolder(fromPath: string, toPath: string): Promise<void>;
   /** Remove a folder and everything in it, links removed as links. A missing folder is fine. */

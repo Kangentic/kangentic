@@ -6,6 +6,7 @@
  * artifacts folder.
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -72,6 +73,15 @@ describe('LocalArtifactStore', () => {
 
   afterEach(() => {
     fs.rmSync(projectPath, { recursive: true, force: true, maxRetries: 3 });
+  });
+
+  it('lists a version on this computer by path and size, and leaves its hashes to the caller', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: canvas() });
+    const listed = await store.versionListing(TASK_ID, artifact.id, 1);
+    expect(listed.sort((left, right) => left.path.localeCompare(right.path))).toEqual([
+      { path: 'boards/a.html', size: canvas()[1].bytes.length, hash: null },
+      { path: 'canvas.json', size: canvas()[0].bytes.length, hash: null },
+    ]);
   });
 
   // A board's frame runs no plugin, so a PDF drawn as a page is an empty board.
@@ -574,6 +584,9 @@ const hasPosixShell = process.platform !== 'win32'
   && spawnSync('sh', ['-c', 'exit 0'], { stdio: 'ignore' }).status === 0
   && spawnSync('base64', ['--version'], { stdio: 'ignore' }).status !== null;
 
+// GNU coreutils, and recent macOS. A host without it lists a file with no hash, which the server then reads.
+const hasSha256sum = hasPosixShell && spawnSync('sha256sum', ['--version'], { stdio: 'ignore' }).status !== null;
+
 describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real scripts', () => {
   let scratch: string;
   let home: string;
@@ -606,6 +619,51 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
     expect(fs.existsSync(path.join(hostProject, '.kangentic', 'artifacts', TASK_ID, artifact.id, 'v1'))).toBe(false);
     await store.deleteTask(TASK_ID);
     expect(fs.existsSync(path.join(hostProject, '.kangentic', 'artifacts', TASK_ID))).toBe(false);
+  });
+
+  it.runIf(hasSha256sum)('hashes every plain file under a folder on the host, whatever its name, and no link (#1527)', async () => {
+    const files = hostArtifactFs(host, hostProject);
+    const folder = path.join(files.root, TASK_ID, 'artifact', 'v1');
+    const contents: Record<string, string> = {
+      'canvas.json': '{}',
+      'boards/a b.html': '<p>spaced</p>',
+      'boards/deep/100% "quoted" \'one\'.css': 'p{}',
+      'boards/deep/10:30.txt': '',
+    };
+    for (const [name, text] of Object.entries(contents)) {
+      fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+      fs.writeFileSync(path.join(folder, name), text);
+    }
+    const elsewhere = path.join(home, 'elsewhere');
+    fs.mkdirSync(elsewhere);
+    fs.writeFileSync(path.join(elsewhere, 'secret.txt'), 'secret');
+    fs.symlinkSync(path.join(elsewhere, 'secret.txt'), path.join(folder, 'linked.txt'));
+    fs.symlinkSync(elsewhere, path.join(folder, 'linked-folder'));
+
+    const byPath = (left: { path: string }, right: { path: string }) => left.path.localeCompare(right.path);
+    const expected = Object.entries(contents).map(([name, text]) => ({
+      path: name,
+      size: Buffer.byteLength(text),
+      hash: createHash('sha256').update(text).digest('hex'),
+    }));
+    const listed = await files.hashTree?.(folder);
+    expect(listed?.sort(byPath)).toEqual(expected.sort(byPath));
+    expect(await files.hashTree?.(path.join(files.root, TASK_ID, 'artifact', 'v9'))).toBeNull();
+  });
+
+  it.runIf(hasSha256sum)('lists a version on the host with its hashes, and refuses one that is gone (#1527)', async () => {
+    const store = new LocalArtifactStore(hostArtifactFs(host, hostProject));
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: canvas() });
+    await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: canvas() });
+    const listed = await store.versionListing(TASK_ID, artifact.id, 1);
+    const [manifest, boardPage] = canvas();
+    expect(listed.sort((left, right) => left.path.localeCompare(right.path))).toEqual([boardPage, manifest].map((file) => ({
+      path: file.path,
+      size: file.bytes.length,
+      hash: createHash('sha256').update(file.bytes).digest('hex'),
+    })));
+    await store.deleteVersions(TASK_ID, artifact.id, [1]);
+    await expect(store.versionListing(TASK_ID, artifact.id, 1)).rejects.toBeInstanceOf(LocalArtifactRefusal);
   });
 
   it('writes a design kit on the host and copies it into a task\'s drawing folder there (#1488)', async () => {

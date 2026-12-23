@@ -39,7 +39,7 @@ export type ArtifactFileOpener = (version: number | 'original', relativePath: st
  * Lists one version's files, each by its path in the version with its size; null when the version
  * is not there. With one registered, the server answers for the version's digest.
  */
-export type ArtifactFileLister = (version: number) => Promise<{ path: string; size: number }[] | null>;
+export type ArtifactFileLister = (version: number) => Promise<{ path: string; size: number; hash: string | null }[] | null>;
 
 /** A file at or under this size is read whole, kept in the cache, and sent at once. */
 export const STREAM_THRESHOLD_BYTES = 4 * 1024 * 1024;
@@ -275,7 +275,7 @@ export class ArtifactServer {
   private readonly tokensByKey = new Map<string, string>();
   private readonly cache = new Map<string, Buffer>();
   private cacheBytes = 0;
-  /** Each version's digest once every file of it was read, by `<token>/<version>`. A version's files never change. */
+  /** Each version's digest once every file of it was read, by `<token>/<version>`. Dropped by `forgetVersion` when a build replaces the version. */
   private readonly digests = new Map<string, VersionDigest>();
   /**
    * Counts each token's forgets. A read that began before a delete finishes after
@@ -368,11 +368,17 @@ export class ArtifactServer {
     this.digests.delete(`${token}/${version}`);
   }
 
+  /** Whether the artifact is still registered as it was, with no delete or replace, since `generation` was read. */
+  private unchangedSince(token: string, registration: Registration, generation: number): boolean {
+    return this.registrations.get(token) === registration && (this.generations.get(token) ?? 0) === generation;
+  }
+
   /**
    * A version's digest (#1527): every file's path with the SHA-256 of its bytes. The viewer asks
    * for it at each version change and keeps the boards whose page and linked files hash the same,
    * so only a changed board loads. Null when the artifact lists no files or the version is gone.
-   * One file is hashed per turn, a large one in pieces, so main never holds a version whole.
+   * A host hashes its own files and lists them with their hashes, so no byte crosses the link. Here
+   * one file is read and hashed at a time, a large one in pieces. A small one stays in the file cache.
    */
   private async digestOf(token: string, registration: Registration, version: number): Promise<VersionDigest | null> {
     const digestKey = `${token}/${version}`;
@@ -384,12 +390,11 @@ export class ArtifactServer {
     if (!listed || listed.length > MAX_ARTIFACT_FILES) return null;
     const files: Record<string, string | null> = {};
     for (const file of listed) {
-      files[file.path] = await this.hashOf(token, registration, version, file, generation);
+      files[file.path] = file.hash ?? await this.hashOf(token, registration, version, file, generation);
     }
     const digest: VersionDigest = { files };
     // Kept only when whole, and when no delete or replace came while the files were read.
-    const unchanged = this.registrations.get(token) === registration && (this.generations.get(token) ?? 0) === generation;
-    if (unchanged && Object.values(files).every((hash) => hash !== null)) this.digests.set(digestKey, digest);
+    if (this.unchangedSince(token, registration, generation) && Object.values(files).every((hash) => hash !== null)) this.digests.set(digestKey, digest);
     return digest;
   }
 
@@ -402,8 +407,7 @@ export class ArtifactServer {
       if (!bytes) {
         bytes = await registration.read(version, file.path);
         // The board asks for the same file next, so it is kept as a request would keep it.
-        const unchanged = this.registrations.get(token) === registration && (this.generations.get(token) ?? 0) === generation;
-        if (bytes && unchanged) this.remember(cacheKey, bytes);
+        if (bytes && this.unchangedSince(token, registration, generation)) this.remember(cacheKey, bytes);
       }
       return bytes ? hash.update(bytes).digest('hex') : null;
     }
@@ -562,8 +566,7 @@ export class ArtifactServer {
         bytes = await registration.read(parsed.version, parsed.file);
       }
       // Kept only when no delete or unregister came while the read ran.
-      const unchanged = this.registrations.get(parsed.token) === registration && (this.generations.get(parsed.token) ?? 0) === generation;
-      if (bytes && cacheable && unchanged) this.remember(cacheKey, bytes);
+      if (bytes && cacheable && this.unchangedSince(parsed.token, registration, generation)) this.remember(cacheKey, bytes);
     }
     if (!bytes) {
       response.statusCode = 404;

@@ -7,12 +7,14 @@
 
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { Worker } from 'node:worker_threads';
 import zlib from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bitmapPicture, decodeHeic, encodePng, fittedSize, pictureToPng, pngThatFits, scaleDown, type RgbaPicture } from '../../src/main/artifacts/local/picture/picture-decode';
 import { MAX_PICTURE_FILE_BYTES, PictureFileError, type PictureDecoder } from '../../src/main/artifacts/local/picture/picture-formats';
-import { PictureThreadError, createPictureDecoder, createPictureThreads, type PictureThread } from '../../src/main/artifacts/local/picture/picture-thread-client';
+import { PictureThreadError, createPictureThreads, type PictureThread } from '../../src/main/artifacts/local/picture/picture-thread-client';
 import type { PictureThreadRequest } from '../../src/main/artifacts/local/picture/picture-thread-protocol';
 import { convertFile, convertFileAt, convertFileWithPictures } from '../../src/main/artifacts/local/file-originals';
 
@@ -192,12 +194,12 @@ describe('the picture thread client', () => {
 
   function clientWithThreads() {
     const threads: FakeThread[] = [];
-    const decode = createPictureDecoder((request) => {
+    const { decode, encode } = createPictureThreads((request) => {
       const thread = new FakeThread(request);
       threads.push(thread);
       return thread;
-    }, 1_000);
-    return { decode, threads };
+    }, { decodeTimeoutMs: 60_000, encodeTimeoutMs: 1_000 });
+    return { decode, encode, threads };
   }
 
   it('hands the thread the bytes, resolves its PNG and ends the thread', async () => {
@@ -236,7 +238,7 @@ describe('the picture thread client', () => {
     const outcome = expect(pending).rejects.toMatchObject({ outcome: 'timeout' });
     await vi.advanceTimersByTimeAsync(0);
     expect(threads).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     await outcome;
     expect(threads[0].terminate).toHaveBeenCalledTimes(1);
   });
@@ -256,28 +258,37 @@ describe('the picture thread client', () => {
     await expect(second).resolves.toMatchObject({ width: 1 });
   });
 
-  it('encodes a bitmap main holds on the same threads, in the same line as a decode (#1527)', async () => {
-    const threads: FakeThread[] = [];
-    const { decode, encode } = createPictureThreads((request) => {
-      const thread = new FakeThread(request);
-      threads.push(thread);
-      return thread;
-    }, 1_000);
+  it('encodes a bitmap main holds while a decode still runs, one encode at a time (#1527)', async () => {
+    const { decode, encode, threads } = clientWithThreads();
     const decoding = decode(Buffer.from('heic bytes'));
     const encoding = encode(Buffer.from([1, 2, 3, 255]), { width: 1, height: 1, order: 'bgra' });
-    await vi.waitFor(() => expect(threads).toHaveLength(1));
-    expect(threads[0].request.bitmap).toBeUndefined();
-    threads[0].emit('message', { type: 'picture', png: new Uint8Array([7]), width: 2, height: 2 });
-    await expect(decoding).resolves.toMatchObject({ width: 2 });
+    const failed = encode(Buffer.from([0, 0, 0, 0]), { width: 1, height: 1, order: 'rgba' });
     await vi.waitFor(() => expect(threads).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(threads).toHaveLength(2);
+    expect(threads[0].request.bitmap).toBeUndefined();
     expect(threads[1].request).toEqual({ bytes: new Uint8Array([1, 2, 3, 255]), bitmap: { width: 1, height: 1, order: 'bgra' } });
     threads[1].emit('message', { type: 'picture', png: new Uint8Array([8, 9]), width: 1, height: 1 });
     await expect(encoding).resolves.toEqual(Buffer.from([8, 9]));
 
-    const failed = encode(Buffer.from([0, 0, 0, 0]), { width: 1, height: 1, order: 'rgba' });
     await vi.waitFor(() => expect(threads).toHaveLength(3));
     threads[2].emit('message', { type: 'failed', errorName: 'RangeError' });
     await expect(failed).rejects.toMatchObject({ outcome: 'failed', threadErrorName: 'RangeError' });
+    threads[0].emit('message', { type: 'picture', png: new Uint8Array([7]), width: 2, height: 2 });
+    await expect(decoding).resolves.toMatchObject({ width: 2 });
+  });
+
+  it('gives an encode up long before a decode, so the caller falls back to Chromium (#1527)', async () => {
+    vi.useFakeTimers();
+    const { decode, encode, threads } = clientWithThreads();
+    const decoding = decode(Buffer.from('heic bytes'));
+    const encoding = expect(encode(Buffer.from([1, 2, 3, 255]), { width: 1, height: 1, order: 'bgra' })).rejects.toMatchObject({ outcome: 'timeout' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await encoding;
+    expect(threads[1].terminate).toHaveBeenCalledTimes(1);
+    expect(threads[0].terminate).not.toHaveBeenCalled();
+    threads[0].emit('message', { type: 'picture', png: new Uint8Array([7]), width: 2, height: 2 });
+    await expect(decoding).resolves.toMatchObject({ width: 2 });
   });
 });
 
@@ -310,6 +321,34 @@ describe('a bitmap as the picture the encoder takes', () => {
   it('refuses pixels that do not match their size, so a wrong size never becomes a wrong picture', () => {
     expect(() => bitmapPicture(new Uint8Array(12), { width: 2, height: 2, order: 'rgba' })).toThrow('does not match');
   });
+});
+
+describe('the real picture thread', () => {
+  it('encodes a bitmap main holds into a PNG of the same pixels (#1527)', async () => {
+    const esbuild = await import('esbuild');
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-picture-thread-encode-'));
+    try {
+      const bundle = path.join(folder, 'artifact-picture-thread.js');
+      await esbuild.build({
+        bundle: true,
+        platform: 'node',
+        format: 'cjs',
+        // Loaded only to decode an HEIC, which an encode never does.
+        external: ['libheif-js'],
+        entryPoints: [path.join(__dirname, '..', '..', 'src', 'main', 'artifacts', 'local', 'picture', 'picture-thread-entry.ts')],
+        outfile: bundle,
+        logLevel: 'silent',
+      });
+      // A loaded CI runner may take well past the app's 5 s to start a thread.
+      const { encode } = createPictureThreads((request) => new Worker(bundle, { workerData: request }), { encodeTimeoutMs: 30_000 });
+      const bitmap = Buffer.from([30, 20, 10, 255, 200, 100, 50, 255, 0, 0, 255, 255, 255, 0, 0, 255]);
+      const read = readPng(await encode(bitmap, { width: 2, height: 2, order: 'bgra' }));
+      expect([read.width, read.height]).toEqual([2, 2]);
+      expect([...read.rgba]).toEqual([10, 20, 30, 255, 50, 100, 200, 255, 255, 0, 0, 255, 0, 0, 255, 255]);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }, 60_000);
 });
 
 describe('an HEIC as an artifact', () => {

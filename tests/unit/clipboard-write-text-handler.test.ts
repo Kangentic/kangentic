@@ -674,6 +674,16 @@ describe('writeClipboardImage', () => {
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 
+  it('puts on the clipboard what the given encoder makes, and never runs the one on main', async () => {
+    const image = makeImage(false);
+    const { createClipboardItem, clipboardTarget } = makeClipboardTarget();
+
+    await writeClipboardImage(image as unknown as CopiedImage, clipboardTarget, createClipboardItem, async () => Buffer.from([5, 6]));
+
+    expect([...new Uint8Array(await createClipboardItem.mock.calls[0][0]['image/png'].arrayBuffer())]).toEqual([5, 6]);
+    expect(image.toPNG).not.toHaveBeenCalled();
+  });
+
   it('resolves instead of rejecting when the clipboard write fails, and logs the failure', async () => {
     const image = makeImage(false);
     const { write, createClipboardItem, clipboardTarget } = makeClipboardTarget();

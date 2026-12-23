@@ -284,7 +284,7 @@ export async function originalFromFigma(input: { projectId: string; taskId: stri
     if (await judgePage(guest, input.url) === 'unopened') return { outcome: 'unopened' };
     await delay(FIGMA_SETTLE_MS - SNAPSHOT_SETTLE_MS);
     const image = await guest.capturePage();
-    const picture = image.isEmpty() ? null : await imagePng(image);
+    const picture = image.isEmpty() ? null : await imagePng(image, 'link_original');
     // Asked again: Figma's own scripts may send the person to its sign-in only once they run.
     const page = await judgePage(guest, input.url);
     if (page === 'unopened') return { outcome: 'unopened' };

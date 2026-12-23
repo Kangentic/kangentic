@@ -13,6 +13,8 @@ import type { VersionDigest } from '../shared/artifacts/local-artifacts';
 /** A board on screen, as the reuse rule reads it. */
 export interface ShownBoard {
   board: CanvasBoard;
+  /** Its page has loaded. One still loading may fail, and nothing would load it again. */
+  loaded: boolean;
   /** Made live since its page loaded: the page may hold what the user did, and a version change resets it. */
   played: boolean;
 }
@@ -38,8 +40,9 @@ export function linkedFilesKey(digest: VersionDigest, boards: readonly CanvasBoa
 /**
  * For each board of the version about to show, the index of the shown board that stays as it, or
  * null to load it. A board stays when its manifest entry is the same (file, title, width, options,
- * fidelity), its page hashes the same, the linked files of both versions hash the same, and it was
- * never played. Each shown board is kept at most once. With either digest missing, nothing stays.
+ * fidelity), its page hashes the same, the linked files of both versions hash the same, it has loaded
+ * and it was never played. Each shown board is kept at most once. With either digest missing, nothing
+ * stays.
  */
 export function boardsToKeep(
   shown: { boards: readonly ShownBoard[]; digest: VersionDigest | null },
@@ -58,6 +61,7 @@ export function boardsToKeep(
     if (typeof hash !== 'string') return null;
     const entry = JSON.stringify(board);
     const index = shown.boards.findIndex((candidate, candidateIndex) => !taken.has(candidateIndex)
+      && candidate.loaded
       && !candidate.played
       && described[candidateIndex] === entry
       && Object.hasOwn(shownDigest.files, candidate.board.file)

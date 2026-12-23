@@ -106,7 +106,7 @@ export async function readClipboardImage(
 }
 
 /**
- * Put `image` on the clipboard as a PNG, for the Copy Image context menu.
+ * Put `image` on the clipboard as a PNG, for the Copy Image context menu and a board's Copy.
  *
  * Electron 44 removed `clipboard.writeImage()`, so the image goes on as a PNG
  * Blob inside a ClipboardItem. An empty image (a data URL that did not decode)
@@ -117,17 +117,19 @@ export async function readClipboardImage(
  * write is logged instead.
  *
  * The clipboard and the ClipboardItem constructor are passed in so this stays
- * testable without Electron, like `readClipboardImage`.
+ * testable without Electron, like `readClipboardImage`. So is `toPng`: a board's Copy passes one
+ * that encodes off main, where a tall board would hold it for over 100 ms.
  */
 export async function writeClipboardImage(
   image: NativeImage,
   clipboardTarget: Pick<typeof ElectronClipboard, 'write'>,
   createClipboardItem: (payloads: Record<string, Blob>) => ClipboardItem,
+  toPng: (image: NativeImage) => Buffer | Promise<Buffer> = (picture) => picture.toPNG(),
 ): Promise<void> {
   if (image.isEmpty()) return;
   try {
     // Copied into a Uint8Array because a Buffer's ArrayBufferLike backing is not a BlobPart.
-    const png = new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' });
+    const png = new Blob([new Uint8Array(await toPng(image))], { type: 'image/png' });
     await clipboardTarget.write([createClipboardItem({ 'image/png': png })]);
   } catch (error) {
     // report-ok: a clipboard another app is holding open refuses the write, and what it

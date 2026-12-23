@@ -32,6 +32,7 @@ import { agentPathsForProject } from '../../remote/host-paths';
 import { announceArtifactsChanged } from '../../artifacts/artifact-linking';
 import { artifactServerKey as serverKey } from '../../artifacts/local/artifact-server';
 import { artifactPicture, artifactStill } from '../../artifacts/local/artifact-still';
+import { imagePng } from '../../artifacts/local/image-png';
 import type { PictureCrop } from '../../artifacts/local/picture-size';
 import { BLANK_CANVAS_NAME, blankCanvasFiles } from '../../artifacts/local/blank-canvas';
 import { artifactPlaceFor, artifactStoreFor, drawingsFsFor, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
@@ -146,7 +147,7 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     const artifact = await recordedArtifact(scope, validArtifactId, drawn === 'original' ? undefined : drawn);
     const picture = await artifactPicture(artifact, () => servedViewerUrl(scope, validArtifactId), drawn, board, 'copy', validCrop);
     if (!picture) return false;
-    await writeClipboardImage(picture.image, clipboard, (payloads) => new ClipboardItem(payloads));
+    await writeClipboardImage(picture.image, clipboard, (payloads) => new ClipboardItem(payloads), (image) => imagePng(image, 'copy'));
     return true;
   });
 
