@@ -1509,6 +1509,15 @@ describe('Codex Adapter', () => {
       expect(scanner.scanScrollback(ring, adapter.runtime.sessionId!.fromOutput!)).toBe('00000000-0000-4000-8000-000000000174');
     });
 
+    // Codex prints this line only when the session has no rollout to resume. Taken as the id, the
+    // next Resume ran `codex resume` on it and died with "No saved session found".
+    it('does not take the id 0.180.0 prints when it leaves with no conversation', () => {
+      const ring = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-0.180.0-status-exit-without-turn.txt'), 'utf-8');
+      expect(ring).toMatch(/Session ID: [0-9a-f-]{36}/);
+      const scanner = new SessionIdScanner();
+      expect(scanner.scanScrollback(ring, adapter.runtime.sessionId!.fromOutput!)).toBeNull();
+    });
+
     it('does not take a codex resume typed at the shell for this session', () => {
       const output = 'PS C:\\Users\\dev\\repo> codex resume 019d60ac-b67c-7a22-bcbb-af55c8295c38 -C C:\\Users\\dev\\repo';
       expect(adapter.runtime.sessionId!.fromOutput!(output)).toBeNull();
