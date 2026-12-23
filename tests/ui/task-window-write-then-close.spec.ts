@@ -37,14 +37,17 @@ interface HeldWindow {
   __heldWrites?: Partial<Record<HeldWrite, (failure?: string) => void>>;
 }
 
-async function launchTaskWindow(task: TaskSeed): Promise<{ browser: Browser; page: Page }> {
+async function launchTaskWindow(
+  task: TaskSeed,
+  { skipDeleteConfirm = true }: { skipDeleteConfirm?: boolean } = {},
+): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await (await browser.newContext({ viewport: { width: 1200, height: 820 } })).newPage();
     await page.addInitScript({ path: MOCK_SCRIPT });
-    // Delete and Backlog run without their confirm, so each is one menu click.
-    await page.addInitScript(seedScript({ tasks: [task], skipDeleteConfirm: true }));
+    // By default Delete and Backlog run without their confirm, so each is one menu click.
+    await page.addInitScript(seedScript({ tasks: [task], skipDeleteConfirm }));
     // The seed leaves an archived row in the task list; main keeps it in the archive.
     await page.addInitScript(`
       window.__mockPreConfigure(function (state) {
@@ -219,8 +222,8 @@ test.describe('A write from a task\'s own window', () => {
     }
   });
 
-  test('Delete ends the session, sends the delete, and closes the window only once it lands', async () => {
-    const { browser, page } = await launchTaskWindow(LIVE_TASK);
+  test('a confirmed Delete puts its confirm away, ends the session, then closes the window once the delete lands', async () => {
+    const { browser, page } = await launchTaskWindow(LIVE_TASK, { skipDeleteConfirm: false });
     try {
       // The window has read the task's session, so the delete has one to end first.
       await expect.poll(() => page.evaluate((sessionId) => {
@@ -233,7 +236,11 @@ test.describe('A write from a task\'s own window', () => {
       await holdNextWrite(page, 'sessions.kill');
       await holdNextWrite(page, 'tasks.delete');
       await chooseMenuItem(page, 'Delete');
+      const confirm = page.locator('[data-base-dialog]').filter({ has: page.getByRole('heading', { name: 'Delete task' }) });
+      await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
       await expectWriteHeld(page, 'sessions.kill');
+      // The window stays through both writes, so a confirm left up would take a second Delete.
+      await expect(confirm).toHaveCount(0);
       expect(await closeCount(page)).toBe(0);
       expect(await deleteCallCount(page, TASK_ID)).toBe(0);
 
