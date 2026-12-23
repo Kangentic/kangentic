@@ -1,0 +1,59 @@
+[?9001h[?1004h[?25l[2J[m[H[?25h[>4m[?1049h[?2004h[>4;2m[>5u[?u[2J[33m[1mAccessing workspace:[m[K
+[K[1m
+C:\Users\dev\project[22m[K
+[K
+Do you trust the contents of this project?[K
+[K[38;5;69m
+Antigravity CLI [mrequires permission to read, edit, and execute files here.[K
+[K[94m
+> Yes, I trust this folder[K[m
+  [90mNo, exit[K[m
+[K
+  [94m[1m↑/↓[90m[22m Navigate · [94m[1menter[90m[22m Confirm[K[m
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[?25l[120C[2J[33m[1m[HAccessing workspace:[m[K
+[K[1m
+C:\Users\dev\project[22m[K
+[K
+Do you trust the contents of this project?[K
+[K[38;5;69m
+Antigravity CLI [mrequires permission to read, edit, and execute files here.[K
+[K[94m
+> Yes, I trust this folder[K[m
+  [90mNo, exit[K[m
+[K
+  [94m[1m↑/↓[90m[22m Navigate · [94m[1menter[90m[22m Confirm[K[m
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[120C[2m[13;101HGemini Helium · high[22m[33m[13;94Hauto[m[2m · [22m[90m

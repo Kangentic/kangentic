@@ -8903,11 +8903,13 @@ export type HistoryViewOpenResult =
  *
  *  - `bypass_warning`: Claude Code's "running in Bypass Permissions mode" warning.
  *  - `trust_prompt`: a folder trust prompt, Claude Code's "Is this a project you
- *    created or one you trust?" or Codex's "Trust this folder?".
+ *    created or one you trust?", Codex's "Trust this folder?" or Antigravity's "Do
+ *    you trust the contents of this project?".
  *  - `hooks_review`: Codex's "Hooks need review" for hooks new or changed since trusted.
  *  - `model_migration`: Codex's "Codex just got an upgrade. Introducing ...".
+ *  - `sign_in`: a sign-in screen, Antigravity's "Select login method:".
  */
-export const AGENT_STARTUP_SCREENS = ['bypass_warning', 'trust_prompt', 'hooks_review', 'model_migration'] as const;
+export const AGENT_STARTUP_SCREENS = ['bypass_warning', 'trust_prompt', 'hooks_review', 'model_migration', 'sign_in'] as const;
 export type AgentStartupScreen = typeof AGENT_STARTUP_SCREENS[number];
 
 /** The states a CLI's program status record can name, beside `clear`, which only takes a record back. */

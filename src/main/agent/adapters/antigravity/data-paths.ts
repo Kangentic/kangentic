@@ -13,8 +13,9 @@ import { cliHomeDir, type CliPlace } from '../../shared/cli-target';
  *     conversations/<uuid>.db            SQLite, protobuf-blob steps (NOT parseable)
  *     brain/<uuid>/.system_generated/logs/transcript.jsonl   parseable JSONL steps
  *
- * `last_conversations.json` is written only at CLI exit; the transcript is
- * appended while the conversation runs.
+ * `last_conversations.json` was written only at CLI exit on 1.1.13, and as the
+ * conversation starts on 1.6.3 (measured 2026-12-23). The transcript is appended
+ * while the conversation runs.
  *
  * An agy installed in a WSL distro (`place`) keeps the same tree in the
  * distro's home, reached through the distro's share.
@@ -26,6 +27,11 @@ export function antigravityDataRoot(place: CliPlace | null = null): string {
 /** The CLI's own settings file, which carries the `trustedWorkspaces` trust store. */
 export function antigravitySettingsPath(place: CliPlace | null = null): string {
   return path.join(antigravityDataRoot(place), 'settings.json');
+}
+
+/** One SQLite file per conversation, named by its id and made at the first prompt. */
+export function antigravityConversationsDir(place: CliPlace | null = null): string {
+  return path.join(antigravityDataRoot(place), 'conversations');
 }
 
 /** Workspace-path -> most-recent-conversation-id map (what `agy -c` resumes). */

@@ -1,6 +1,8 @@
 import { msg } from '@lingui/core/runtime-macro';
 import { translateText } from '../../../i18n/main-i18n';
-import { identifyAntigravityUserSetupFailure } from './startup-failure';
+import { antigravityNamesStartupScreen, antigravityStartupScreenWaitsOnUser, identifyAntigravityUserSetupFailure } from './startup-failure';
+import { antigravityLoginEvidence } from './login-evidence';
+import { antigravityStoreEvidence } from './store-evidence';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import fs from 'node:fs';
 import { AntigravityDetector } from './detector';
@@ -51,6 +53,7 @@ import type {
   AgentCapabilities,
   AgentLiveTelemetryUnsupported,
   AgentPermissionEntry,
+  AgentStartupScreen,
   AdapterRuntimeStrategy,
   PermissionMode,
   PerToolStat,
@@ -199,6 +202,16 @@ export class AntigravityAdapter implements AgentAdapter {
   /** See `startup-failure.ts`. */
   identifyUserSetupFailure(finalOutput: string): UserSetupMatch | null {
     return identifyAntigravityUserSetupFailure(finalOutput);
+  }
+
+  /** See `startup-failure.ts`. */
+  namesStartupScreen(finalOutput: string): AgentStartupScreen | null {
+    return antigravityNamesStartupScreen(finalOutput);
+  }
+
+  /** See `startup-failure.ts`. */
+  startupScreenWaitsOnUser(screen: AgentStartupScreen): boolean {
+    return antigravityStartupScreenWaitsOnUser(screen);
   }
 
   async detect(overridePath?: string | null, options?: DetectOptions): Promise<AgentInfo> {
@@ -636,8 +649,12 @@ export class AntigravityAdapter implements AgentAdapter {
    *   `agy --conversation=<uuid>`, and a print-mode run emits
    *   `"conversation_id":"<uuid>"` in its JSON result. The suspend-time
    *   scrollback scan reads the former even when hooks never fired.
-   * - No fromFilesystem: `last_conversations.json` is written only at CLI
-   *   exit (verified), after the spawn-time polling window has closed.
+   * - No fromFilesystem: `last_conversations.json` was written only at CLI
+   *   exit (verified on 1.1.13), after the spawn-time polling window has closed.
+   *   1.6.3 writes it as the conversation starts (measured), but it holds one id
+   *   per folder, so two sessions there could take each other's.
+   * - sessionId.storeEvidence and loginEvidence: what a report with no id says
+   *   about agy's store and its login (Sentry DESKTOP-56).
    */
   readonly runtime: AdapterRuntimeStrategy = {
     statusFile: {
@@ -690,6 +707,8 @@ export class AntigravityAdapter implements AgentAdapter {
         const printMatch = data.match(PRINT_CONVERSATION_RE);
         return printMatch ? printMatch[1] : null;
       },
+      storeEvidence: antigravityStoreEvidence,
+      loginEvidence: antigravityLoginEvidence,
       // Whether `.agents/hooks.json` carried this session's wiring, for a report whose hooks
       // were silent (Sentry DESKTOP-4J: agy 1.5.19, node on PATH, no hook line all run).
       hookLoadEvidence: (options) => readAgyHookLoadEvidence({
