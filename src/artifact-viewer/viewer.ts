@@ -1148,6 +1148,8 @@ interface TipText {
 let tip: HTMLElement | null = null;
 /** The button the tip is for, shown or waiting out its dwell. */
 let tipFor: HTMLButtonElement | null = null;
+/** What the shown tip says, read again when the tool changes under it. */
+let tipContent: (() => TipText | null) | null = null;
 let tipTimer: number | null = null;
 
 function hideTip(): void {
@@ -1156,10 +1158,12 @@ function hideTip(): void {
   tip?.remove();
   tip = null;
   tipFor = null;
+  tipContent = null;
 }
 
-function showTip(action: HTMLButtonElement, content: TipText | null): void {
+function showTip(action: HTMLButtonElement, readContent: () => TipText | null): void {
   hideTip();
+  const content = readContent();
   if (stillMode || !content || !action.isConnected) return;
   const shown = document.createElement('div');
   shown.className = 'viewer-tip';
@@ -1184,6 +1188,12 @@ function showTip(action: HTMLButtonElement, content: TipText | null): void {
   shown.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   tip = shown;
   tipFor = action;
+  tipContent = readContent;
+}
+
+/** A tool turned on or off changes what Esc does, and so what a tip that is showing says. */
+function refreshTip(): void {
+  if (tip !== null && tipFor !== null && tipContent !== null) showTip(tipFor, tipContent);
 }
 
 /** Give a button a tip. `content` is read as it opens, and null opens none. */
@@ -1191,19 +1201,19 @@ function watchTip(action: HTMLButtonElement, content: () => TipText | null): voi
   action.addEventListener('pointerenter', () => {
     hideTip();
     tipFor = action;
-    tipTimer = window.setTimeout(() => showTip(action, content()), TIP_DWELL_MS);
+    tipTimer = window.setTimeout(() => showTip(action, content), TIP_DWELL_MS);
   });
   action.addEventListener('pointerleave', () => { if (tipFor === action) hideTip(); });
   action.addEventListener('pointerdown', hideTip);
   // Only a keyboard focus: a click focuses the button too.
-  action.addEventListener('focus', () => { if (action.matches(':focus-visible')) showTip(action, content()); });
+  action.addEventListener('focus', () => { if (action.matches(':focus-visible')) showTip(action, content); });
   action.addEventListener('blur', () => { if (tipFor === action) hideTip(); });
-  // One press undoes one thing: an open tip closes, and the key goes no further. With a board live
-  // it goes on to leave that board, which is what the tip says Esc does.
+  // One press undoes one thing: an open tip closes, and the key goes no further. When Escape leaves
+  // the live board it goes on to do that, which is what the tip says Esc does.
   action.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || tip === null) return;
     hideTip();
-    if (liveBoard !== null) return;
+    if (escapeLeavesLive()) return;
     event.preventDefault();
     event.stopPropagation();
   });
@@ -1318,7 +1328,11 @@ function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): M
   // Its word says it all, so it has a tip only once the word is gone.
   watchTip(copy, () => (entry.step.icons ? { text: labels.copy } : null));
   const playButton = tabButton('board-play', playIcon(), labels.play, pressed((index) => setLive(liveBoard === index ? null : index)));
-  watchTip(playButton, () => (liveBoard !== null && mounted[liveBoard] === entry ? { text: labels.leaveTip, key: 'Esc' } : { text: labels.playTip }));
+  watchTip(playButton, () => {
+    if (liveBoard === null || mounted[liveBoard] !== entry) return { text: labels.playTip };
+    // With a tool lit, Esc turns the tool off and the board plays on, so the tip names no key (#1539 B1).
+    return escapeLeavesLive() ? { text: labels.leaveTip, key: 'Esc' } : { text: labels.leaveTip };
+  });
   const actions = document.createElement('div');
   actions.className = 'board-actions';
   actions.append(fitButton, copy, playButton);
@@ -2030,6 +2044,12 @@ function activeTool(): ViewerTool | null {
   return marking && !viewOnly ? tool : null;
 }
 
+/** Whether Escape puts the live board back to a still. The Timeline and a lit tool take the press first. */
+function escapeLeavesLive(): boolean {
+  const active = activeTool();
+  return liveBoard !== null && !viewOnly && active !== 'draw' && active !== 'select';
+}
+
 /** Every board's page on the screen, in `mounted` order. */
 function boardRects(): ViewerRect[] {
   return mounted.map((entry) => {
@@ -2063,6 +2083,7 @@ function updateMarking(): void {
   }
   cancelPendingPick();
   dropLiveMisses();
+  refreshTip();
 }
 
 function startMarkGesture(event: PointerEvent, index: number, pressedOnBoard: boolean): void {
@@ -2784,10 +2805,11 @@ canvas.addEventListener('pointercancel', (event) => {
  * view decides: only it knows whether a note is typed at the waiting mark.
  */
 function pressEscape(): void {
+  // A click the live board has not answered yet would otherwise pick after this.
+  dropLiveMisses();
   if (dropMarkGesture() || dropBoxGesture()) return;
-  const active = activeTool();
   if (viewOnly) emit({ type: 'viewKey', key: 'escape' });
-  else if (liveBoard !== null && active !== 'draw' && active !== 'select') setLive(null);
+  else if (escapeLeavesLive()) setLive(null);
   else emit({ type: 'escape' });
 }
 

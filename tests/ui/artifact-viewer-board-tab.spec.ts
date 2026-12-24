@@ -150,10 +150,48 @@ test.describe('A canvas board\'s tab', () => {
       await expect(first).toHaveAttribute('aria-pressed', 'false');
     });
 
+    const tip = page.locator('.viewer-tip');
+    await test.step('live with a tool lit, its tip names no key, and Escape closes the tip alone (#1539)', async () => {
+      await callViewer(page, 'setTool', ['draw']);
+      await boardNamed(page, 'Second').locator('.board-copy').focus();
+      await page.keyboard.press('Tab');
+      await expect(tip).toHaveText('Leave this board');
+      await expect(tip.locator('kbd')).toHaveCount(0);
+      // The chip comes and goes with the tool while the tip shows.
+      await callViewer(page, 'setTool', ['none']);
+      await expect(tip.locator('kbd')).toHaveText('Esc');
+      await callViewer(page, 'setTool', ['select']);
+      await expect(tip).toHaveText('Leave this board');
+      await expect(tip.locator('kbd')).toHaveCount(0);
+
+      await takeEvents(page);
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+      await expect(second).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+      // One event for two presses: the first closed the tip and went no further.
+      expect((await takeEvents(page)).map((event) => event.type)).toEqual(['escape']);
+      await expect(second).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    await test.step('live under the Timeline, its tip names no key either, and Escape closes the tip before the Timeline (#1539)', async () => {
+      await callViewer(page, 'setTool', ['none']);
+      await callViewer(page, 'setViewOnly', [true]);
+      await boardNamed(page, 'Second').locator('.board-copy').focus();
+      await page.keyboard.press('Tab');
+      await expect(tip).toHaveText('Leave this board');
+      await expect(tip.locator('kbd')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      expect(await takeEvents(page)).toEqual([{ type: 'viewKey', key: 'escape' }]);
+      await expect(second).toHaveAttribute('aria-pressed', 'true');
+      await callViewer(page, 'setViewOnly', [false]);
+    });
+
     await test.step('live, its tip says how to leave, and one Escape closes the tip and leaves', async () => {
       await boardNamed(page, 'Second').locator('.board-copy').focus();
       await page.keyboard.press('Tab');
-      const tip = page.locator('.viewer-tip');
       await expect(tip).toContainText('Leave this board');
       await expect(tip.locator('kbd')).toHaveText('Esc');
       await page.keyboard.press('Escape');
@@ -765,6 +803,16 @@ test.describe('A live board while a tool is on', () => {
       await live.click(300, 400);
       await expect.poll(async () => (await live.picks()).some((pick) => pick.x === 300)).toBe(true);
       expect(live.seen.filter((event) => event.type === 'pick')).toHaveLength(1);
+    });
+
+    await test.step('Escape before the board answers leaves no pick behind (#1539)', async () => {
+      live.seen.length = 0;
+      await live.click(100, 350);
+      await page.keyboard.press('Escape');
+      await live.click(300, 400);
+      await expect.poll(async () => (await live.picks()).some((pick) => pick.x === 300)).toBe(true);
+      expect(live.seen.filter((event) => event.type === 'pick')).toHaveLength(1);
+      expect(live.seen.filter((event) => event.type === 'escape')).toHaveLength(1);
     });
   });
 });
