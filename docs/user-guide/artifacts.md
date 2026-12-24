@@ -200,8 +200,8 @@ installed on that host. Pick **Task's agent** there to have the task's own agent
 
 While it works, the canvas has a line in your theme's accent color all the way around it, its dots take
 that color too, and the message box says "Designer is working. Send a message". The bar shows a green
-ring beside its name. The line and the dots breathe slowly, and stand still with Animations off. You
-can draw, pan and send as usual.
+ring beside its name. The line and the dots breathe slowly, and stand still with Animations off. A
+PDF shows the line alone. You can draw, pan and send as usual.
 
 When its turn ends the line goes, and the mark in the bar turns amber: an envelope when it is done, and
 a speech bubble or a shield when it asks something. None of this follows the task's own agent. With the
