@@ -4277,7 +4277,7 @@ msgstr "Használat"
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country and region, and is never stored. An analytics ID, not linked to your name, email or account, is sent with each event."
-msgstr "A használati analitika a Kangentic saját szerverére kerül, amelyen az Umami nyílt forráskódú analitikai platform fut. Sütik nincsenek. Az IP-címéből ország és régió állapítható meg, és soha nem kerül tárolásra. Minden eseménnyel egy analitikai azonosító kerül elküldésre, amely nincs összekapcsolva a nevével, e-mail-címével vagy fiókjával."
+msgstr "A használati analitika a Kangentic saját szerverére kerül, amelyen az Umami nyílt forráskódú analitikai platform fut. Sütik nincsenek. Az IP-címéből ország és régió állapítható meg, maga az IP-cím pedig soha nem kerül tárolásra. Minden eseménnyel egy analitikai azonosító kerül elküldésre, amely nincs összekapcsolva a nevével, e-mail-címével vagy fiókjával."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
