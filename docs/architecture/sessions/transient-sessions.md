@@ -38,9 +38,9 @@ its PTY exits. `isCommandTerminalSession` excludes it. See
 ## Identity survives a renderer reload
 
 Which Command Terminal window owns which PTY is a `(projectId, slot)` pairing held in the
-renderer's `transientSessions` map. That map is renderer-only memory: HMR preserves it via
-`import.meta.hot.data`, a full page reload does not. Main keeps every transient PTY running
-regardless, so without recovery a reload left a live conversation with nothing pointing at it,
+renderer's `transientSessions` map. That map is renderer-only memory, held in the session store
+whose instance is pinned in `import.meta.hot.data`. A hot update keeps it, a full page reload does
+not. Main keeps every transient PTY running regardless, so without recovery a reload left a live conversation with nothing pointing at it,
 and the window came back as an empty fresh boot.
 
 Main is the authority for the pairing. `ManagedSession` retains `commandTerminalSlot`,

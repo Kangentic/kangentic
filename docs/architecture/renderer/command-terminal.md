@@ -296,9 +296,10 @@ pop-out and footprint resizers still serve them.
 Each window owns a durable slot id (`slot-1`, `slot-2`, ...) as its `anchor`. The
 `transientSessions` map in `transient-session-slice.ts` tracks them keyed by
 `transientKey(projectId, slot)` (`${projectId}::${slot}`), and the value carries `projectId` and
-`slot` so consumers can filter by project. There is no singleton pointer. The map is preserved
-across HMR via `import.meta.hot.data`; on a hard reload `syncSessions()` re-pairs surviving
-transient PTYs to their slots, read off each row's `commandTerminalSlot`.
+`slot` so consumers can filter by project. There is no singleton pointer. The map is part of the
+session store, whose instance is pinned in `import.meta.hot.data`, so it survives a hot update. On a
+hard reload `syncSessions()` re-pairs surviving transient PTYs to their slots, read off each row's
+`commandTerminalSlot`.
 
 ### Main owns the cap and the slots
 

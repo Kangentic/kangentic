@@ -23,6 +23,7 @@ sources:
   - resource: src/renderer/hooks/useTerminal.ts
   - resource: src/renderer/utils/terminal-find.ts
   - resource: src/renderer/utils/focused-terminals.ts
+  - resource: src/renderer/utils/terminal-focus-release.ts
   - resource: src/renderer/components/ErrorBoundary.tsx
   - resource: src/renderer/utils/terminal-layout-transition.ts
   - resource: src/renderer/utils/terminal-repaint-wait.ts
