@@ -1551,9 +1551,16 @@ test.describe('Canvas viewer page', () => {
     await test.step('a changed label set loads every board of an unchanged version', async () => {
       expect(await step(5)).toEqual([]);
       await markPages();
-      expect(await step(5, { play: 'Abspielen' })).toEqual(['v5/board-one.html', 'v5/board-two.html']);
+      const labels = { play: 'Abspielen', fit: 'Einpassen', fitTip: 'Auf dieses Board zoomen', leaveTip: 'Board verlassen' };
+      expect(await step(5, labels)).toEqual(['v5/board-one.html', 'v5/board-two.html']);
       expect(await boardsShown()).toEqual([{ title: 'Board two', kept: false }, { title: 'Board one', kept: false }]);
       await expect(page.locator('section.board .board-play')).toHaveText(['Abspielen', 'Abspielen']);
+      // Every label the app translates has to be taken, or it stays in English.
+      await expect(page.locator('section.board .board-fit')).toHaveText(['Einpassen', 'Einpassen']);
+      const first = page.locator('section.board').first();
+      await expect(first.locator('.board-fit')).toHaveAccessibleDescription(labels.fitTip);
+      await first.locator('.board-play').click();
+      await expect(first.locator('.board-play')).toHaveAccessibleDescription(labels.leaveTip);
     });
   });
 

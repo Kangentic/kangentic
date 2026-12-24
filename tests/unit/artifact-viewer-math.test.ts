@@ -34,6 +34,7 @@ import {
   heldHeader,
   heldSideTab,
   insetsAtZoom,
+  leastBesideTitle,
   initialView,
   openFit,
   sanitizeView,
@@ -605,5 +606,16 @@ describe('what gives way in a narrow header (#1538 G1)', () => {
     const sideTabbed = { ...parts, tabWords: 0, tabIcons: 0 };
     expect(headerStep(HEADER_TITLE_ROOM + 60 + 8, sideTabbed)).toEqual({ icons: false, chipMark: false });
     expect(headerStep(HEADER_TITLE_ROOM + 60 + 7, sideTabbed)).toEqual({ icons: false, chipMark: true });
+  });
+
+  // A header held on a board panned mostly away is never narrower than this plus the short title.
+  it('keeps room beside the title for exactly the chip marks and the icons', () => {
+    const wireframe = { ...parts, fidelity: 70 };
+    const least = leastBesideTitle(wireframe) + HEADER_TITLE_ROOM;
+    const marked = { ...wireframe, chip: wireframe.chipMark };
+    expect(headerStep(least, marked)).toEqual({ icons: true, chipMark: false });
+    expect(headerStep(least - 1, marked)).toEqual({ icons: true, chipMark: true });
+    // A tall board with no chips keeps nothing there, not even a gap.
+    expect(leastBesideTitle({ ...parts, chip: 0, chipMark: 0, tabWords: 0, tabIcons: 0 })).toBe(0);
   });
 });
