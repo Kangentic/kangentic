@@ -119,9 +119,9 @@ interface MountedBoard {
   /** The board's marks: over every board, never cut at their own board's edge, taking no pointer. */
   marks: HTMLElement;
   /** Zooms to this board, and lit while the view is fitted to it (#1538). */
-  fit: HTMLButtonElement;
+  fitButton: HTMLButtonElement;
   /** Makes the board live, and lit while it is. */
-  play: HTMLButtonElement;
+  playButton: HTMLButtonElement;
   title: HTMLElement | null;
   /** The Open or Resolved chip, on a decision's board. */
   status: HTMLElement | null;
@@ -274,7 +274,8 @@ let boardFit: BoardFit | null = null;
 let litFit: string | null = null;
 /**
  * The board last fitted, by its file. A fit can put a board past the edge the canvas's boards set, so
- * the pan limit reaches out to where it put this one, and ending the fit moves nothing.
+ * the pan limit reaches out to where it put this one, and ending the fit moves nothing. The renderer
+ * keeps it with the view, so a canvas reopened after the fit ended is not pulled back either.
  */
 let restBoard: string | null = null;
 /** Nobody has moved the view yet, so a version opens where `openView` puts it. */
@@ -421,6 +422,11 @@ function setBoardFit(next: BoardFit | null): void {
   for (const entry of mounted) renderFit(entry);
 }
 
+/** The files of the mounted boards that are settled. */
+function settledFiles(): string[] {
+  return mounted.filter((entry) => pickedOption(entry.board) !== null).map((entry) => entry.board.file);
+}
+
 /** The mounted board `index` as an anchor, for a view whose y is `y`. */
 function anchorOn(index: number, y: number): BoardAnchor | null {
   const entry = mounted[index];
@@ -430,7 +436,7 @@ function anchorOn(index: number, y: number): BoardAnchor | null {
     top: boardTops(mounted.map((candidate) => candidate.sizing.height))[index],
     y,
     files: mounted.map((candidate) => candidate.board.file),
-    settled: mounted.filter((candidate) => pickedOption(candidate.board) !== null).map((candidate) => candidate.board.file),
+    settled: settledFiles(),
   };
 }
 
@@ -443,9 +449,7 @@ function anchorAt(place: ViewState): BoardAnchor | null {
 
 /** The mounted board an anchor holds on now: its own, or the one that took its spot. */
 function boardHeldBy(anchor: BoardAnchor): { index: number; same: boolean } | null {
-  const settled = mounted
-    .filter((entry) => pickedOption(entry.board) !== null && !anchor.settled.includes(entry.board.file))
-    .map((entry) => entry.board.file);
+  const settled = settledFiles().filter((file) => !anchor.settled.includes(file));
   return boardToHold(anchor.files, mounted.map((entry) => entry.board.file), anchor.file, settled);
 }
 
@@ -510,7 +514,7 @@ function sameView(first: ViewState, second: ViewState): boolean {
 
 /** The view as the renderer keeps it. */
 function shownView(): ViewState {
-  return { x: view.x, y: view.y, zoom: view.zoom, ...(fit ? { fit } : {}), ...(boardFit ? { fitBoard: boardFit.file } : {}) };
+  return { x: view.x, y: view.y, zoom: view.zoom, ...(fit ? { fit } : {}), ...(boardFit ? { fitBoard: boardFit.file } : restBoard !== null ? { restBoard } : {}) };
 }
 
 function emitView(): void {
@@ -598,7 +602,10 @@ function shownSize(): { width: number; height: number } {
   return leaving.length > 0 ? leavingSize : contentSize;
 }
 
-/** Fit the boards again after they or the view changed size. What is at the top of the view stays there. */
+/**
+ * Fit again after the boards or the view changed size. A board's own Fit fits that board. Otherwise
+ * what is at the top of the view stays there.
+ */
 function refit(): void {
   const next = boardFit ? boardFitView(boardFit.file) : fit ? viewFor(fit, undefined, 'top') : null;
   if (next && !sameView(next, view)) applyView(next, 'placed');
@@ -690,6 +697,7 @@ function toggleBoardFit(file: string): void {
   const lit = boardFit?.file === file ? boardFit : null;
   const target = lit ? null : boardFitView(file);
   if (!lit && !target) return;
+  const alreadyHeld = restoreAnchor;
   opens = false;
   fit = null;
   beforeMarks = null;
@@ -697,7 +705,10 @@ function toggleBoardFit(file: string): void {
   if (target) {
     // Pressed while the view still glides, the place before is where that glide was going.
     const place = { ...(glideTarget ?? view) };
-    const before: PlaceBeforeFit = { view: place, centered, restBoard, anchor: anchorAt(place) };
+    // While the version before still shows, the next one's boards say nothing about this place. The
+    // anchor a show kept is where the shown ones are.
+    const anchor = leaving.length > 0 ? alreadyHeld && { ...alreadyHeld, y: place.y } : anchorAt(place);
+    const before: PlaceBeforeFit = { view: place, centered, restBoard, anchor };
     centered = false;
     restBoard = file;
     setBoardFit({ file, before });
@@ -748,11 +759,14 @@ function restoreView(value: unknown): boolean {
   if (!nextView) return false;
   const keptFit = isRecord(value) && isViewerFit(value.fit) ? value.fit : null;
   centered = keptFit !== null;
-  // The renderer's place is in pixels: it names no board.
+  // The renderer's place is in pixels: it names no board to hold on.
   restoreAnchor = null;
+  const mountedFile = (file: unknown): string | null => mounted.find((entry) => entry.board.file === file)?.board.file ?? null;
+  const fittedFile = isRecord(value) ? mountedFile(value.fitBoard) : null;
+  // Before the view is held to the pan limit, which reaches out to this board.
+  restBoard = fittedFile ?? (isRecord(value) ? mountedFile(value.restBoard) : null);
   applyView(nextView, 'restore');
-  const fitted = isRecord(value) ? mounted.find((entry) => entry.board.file === value.fitBoard) : undefined;
-  turnKeptFitOn(keptFit, fitted ? { file: fitted.board.file, before: null } : null);
+  turnKeptFitOn(keptFit, fittedFile !== null ? { file: fittedFile, before: null } : null);
   return true;
 }
 
@@ -903,7 +917,7 @@ function holdHeaderInView(): void {
       tabWords: onSide ? 0 : top?.words ?? 0,
       tabIcons: onSide ? 0 : top?.icons ?? 0,
     };
-    const held = heldHeader({ view, viewportWidth, origin, boardWidth: entry.board.width, tabWidth: leastBesideTitle(parts) });
+    const held = heldHeader({ view, viewportWidth, origin, boardWidth: entry.board.width, besideTitleWidth: leastBesideTitle(parts) });
     const step = headerStep(held.headerWidth ?? entry.board.width / scale, parts);
     applyStep(entry, step);
     const tabWidth = step.icons ? parts.tabIcons : parts.tabWords;
@@ -1103,13 +1117,13 @@ function boardStatus(board: CanvasBoard): HTMLElement | null {
 
 /** Play always says Play, and is lit on the live board (#1538 A1). */
 function renderPlay(entry: MountedBoard, live: boolean): void {
-  entry.play.setAttribute('aria-pressed', String(live));
-  entry.play.setAttribute('aria-description', live ? labels.leaveTip : labels.playTip);
+  entry.playButton.setAttribute('aria-pressed', String(live));
+  entry.playButton.setAttribute('aria-description', live ? labels.leaveTip : labels.playTip);
 }
 
 /** Fit is lit while the view is fitted to its board (#1538 E1). */
 function renderFit(entry: MountedBoard): void {
-  entry.fit.setAttribute('aria-pressed', String(entry.board.file === litFit));
+  entry.fitButton.setAttribute('aria-pressed', String(entry.board.file === litFit));
 }
 
 // ---------------------------------------------------------------------------
@@ -1303,11 +1317,11 @@ function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): M
   const copy = tabButton('board-copy', copyIcon(), labels.copy, pressed((index) => emit({ type: 'copyBoard', board: index })));
   // Its word says it all, so it has a tip only once the word is gone.
   watchTip(copy, () => (entry.step.icons ? { text: labels.copy } : null));
-  const play = tabButton('board-play', playIcon(), labels.play, pressed((index) => setLive(liveBoard === index ? null : index)));
-  watchTip(play, () => (liveBoard !== null && mounted[liveBoard] === entry ? { text: labels.leaveTip, key: 'Esc' } : { text: labels.playTip }));
+  const playButton = tabButton('board-play', playIcon(), labels.play, pressed((index) => setLive(liveBoard === index ? null : index)));
+  watchTip(playButton, () => (liveBoard !== null && mounted[liveBoard] === entry ? { text: labels.leaveTip, key: 'Esc' } : { text: labels.playTip }));
   const actions = document.createElement('div');
   actions.className = 'board-actions';
-  actions.append(fitButton, copy, play);
+  actions.append(fitButton, copy, playButton);
   header.append(actions);
 
   const frameBox = document.createElement('div');
@@ -1337,8 +1351,8 @@ function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): M
     frame,
     frameBox,
     marks: marksLayer,
-    fit: fitButton,
-    play,
+    fitButton,
+    playButton,
     title,
     status,
     fidelity,
@@ -1783,9 +1797,13 @@ window.addEventListener('message', (event) => {
 // Clicks on a live page while a tool is on (#1538 J1)
 // ---------------------------------------------------------------------------
 
-/** How long a board has to take a click handed to it, and then to say what it was. */
-const LIVE_PRESS_MS = 150;
-const LIVE_PRESS_ANSWER_MS = 100;
+/**
+ * How long a board has to take a click handed to it, and then to say what it was. A board answers at
+ * once unless its page is busy, and a busy page takes a real click late too, so the wait is long. Only
+ * a page that never answers makes a pick wait it out.
+ */
+const LIVE_PRESS_MS = 1000;
+const LIVE_PRESS_ANSWER_MS = 250;
 
 /** The clicks handed to a live board that it has not answered. `miss` runs when nothing there took one. */
 const livePresses = new Map<number, { entry: MountedBoard; timer: number; miss: () => void; focusAndPress: (() => number) | null }>();
@@ -1796,23 +1814,28 @@ function forgetLivePresses(): void {
   livePresses.clear();
 }
 
+/** Let the clicks still waiting work the page, and mark nothing when they find nothing there. */
+function dropLiveMisses(): void {
+  for (const press of livePresses.values()) press.miss = () => {};
+}
+
 /**
  * Hand a click to the live board's page, which its shield covers while a tool is on. The board
  * presses the button, link or field there itself and answers what it found
  * (board-height-reporter.ts). The board gives up on a click it reads after `until`, so one that was
  * already counted as a miss is never pressed late.
  */
-function pressLivePage(entry: MountedBoard, clientX: number, clientY: number, count: number, miss: () => void): void {
+function pressLivePage(entry: MountedBoard, point: ViewerPoint, count: number, miss: () => void): void {
   livePressSequence += 1;
   const id = livePressSequence;
-  const point = boardPoint(entry, clientX, clientY);
   // Each ask has its own time: a slow board that found a field still gets the press that focuses it.
   const ask = (focused: boolean): number => {
     // A sandboxed board has no origin to name. The message holds a place on its own page.
     entry.frame.contentWindow?.postMessage({ kngPress: { id, x: point.x, y: point.y, count, until: Date.now() + LIVE_PRESS_MS, focused } }, '*');
     return window.setTimeout(() => {
+      const unanswered = livePresses.get(id);
       livePresses.delete(id);
-      miss();
+      unanswered?.miss();
     }, LIVE_PRESS_MS + LIVE_PRESS_ANSWER_MS);
   };
   const focusAndPress = (): number => {
@@ -1824,7 +1847,9 @@ function pressLivePage(entry: MountedBoard, clientX: number, clientY: number, co
 
 /** A board's answer, taken only for a click it was handed. */
 function hearLivePress(entry: MountedBoard, answer: Record<string, unknown>): void {
-  const press = typeof answer.id === 'number' ? livePresses.get(answer.id) : undefined;
+  const { id } = answer;
+  if (typeof id !== 'number') return;
+  const press = livePresses.get(id);
   if (!press || press.entry !== entry) return;
   window.clearTimeout(press.timer);
   // A field takes the keyboard, so its frame is focused first and the board is asked once more.
@@ -1834,7 +1859,7 @@ function hearLivePress(entry: MountedBoard, answer: Record<string, unknown>): vo
     press.timer = focusAndPress();
     return;
   }
-  livePresses.delete(answer.id as number);
+  livePresses.delete(id);
   if (answer.found !== true) press.miss();
 }
 
@@ -2037,6 +2062,7 @@ function updateMarking(): void {
     canvas.dataset.tool = active;
   }
   cancelPendingPick();
+  dropLiveMisses();
 }
 
 function startMarkGesture(event: PointerEvent, index: number, pressedOnBoard: boolean): void {
@@ -2064,12 +2090,12 @@ let lastPickId: number | null = null;
 /**
  * A click on a still board picks the element under it at once. Waiting out
  * the double-click window made every pick feel slow; a double click takes the
- * pick back instead (`pickWithdrawn`), as it makes the board live.
+ * pick back instead (`pickWithdrawn`), as it makes the board live. `point` is in the board's CSS
+ * pixels, read at the click: a live board answers later, when the view may have moved.
  */
-function sendPick(index: number, clientX: number, clientY: number): void {
+function sendPick(index: number, point: ViewerPoint): void {
   const entry = mounted[index];
   if (!entry) return;
-  const point = boardPoint(entry, clientX, clientY);
   cancelPendingPick();
   pickSequence += 1;
   lastPickId = pickSequence;
@@ -2679,6 +2705,8 @@ canvas.addEventListener('dblclick', (event) => {
   // The double click's first click picked an element. The second takes it back.
   if (lastPickId !== null) emit({ type: 'pickWithdrawn', pickId: lastPickId });
   lastPickId = null;
+  // A live board that has not answered the first click yet would pick after this.
+  dropLiveMisses();
   if ((event.target as Element).closest('.mark-badge')) return;
   // Fit moves the boards under a still pointer, so a fast second press can land on a page.
   if (tabPresses.includes(true)) return;
@@ -2721,11 +2749,12 @@ canvas.addEventListener('click', (event) => {
   const first = event.detail < 2;
   // Only this click's pick can be taken back by a double click.
   if (first) lastPickId = null;
-  if (!clicked) return;
-  const pick = (): void => { if (clicked.picks && first) sendPick(clicked.board, clicked.clientX, clicked.clientY); };
-  const live = clicked.board === liveBoard ? mounted[clicked.board] : undefined;
+  const entry = clicked ? mounted[clicked.board] : undefined;
+  if (!clicked || !entry) return;
+  const point = boardPoint(entry, clicked.clientX, clicked.clientY);
+  const pick = (): void => { if (clicked.picks && first) sendPick(clicked.board, point); };
   // Every click of a fast run reaches a live page, so a stepper counts each one.
-  if (live) pressLivePage(live, clicked.clientX, clicked.clientY, Math.max(1, event.detail), pick);
+  if (clicked.board === liveBoard) pressLivePage(entry, point, Math.max(1, event.detail), pick);
   else pick();
 });
 canvas.addEventListener('pointercancel', (event) => {

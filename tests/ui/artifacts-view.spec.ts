@@ -2705,17 +2705,20 @@ test.describe('Artifacts view', () => {
     await stubViewer(page);
     await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.shown)).toContain('"view":{"x":12,"y":-340,"zoom":0.7}');
 
-    // Fitted to one board, it comes back fitted to that board (#1538).
-    await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'view', x: 5, y: -90, zoom: 1.5, fitBoard: 'boards/cart.html' }));
-    await expect.poll(() => page.evaluate(() => {
-      const stores = (window as unknown as { __zustandStores: { session: { getState: () => { artifactsPlace: Record<string, { fitBoard?: string }> } } } }).__zustandStores;
-      return stores.session.getState().artifactsPlace['task-art']?.fitBoard ?? null;
-    })).toBe('boards/cart.html');
-    await retain(['task-art']);
-    await expect(page.getByTestId('artifact-viewer-webview')).toHaveCount(0);
-    await retain([]);
-    await stubViewer(page);
-    await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.shown)).toContain('"fitBoard":"boards/cart.html"');
+    // Fitted to one board, it comes back fitted to that board, and once that fit is off it still names
+    // the board, or a place past the canvas's edge would be pulled back (#1538).
+    for (const [index, field] of (['fitBoard', 'restBoard'] as const).entries()) {
+      await page.evaluate(({ name, x }) => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'view', x, y: -90, zoom: 1.5, [name]: 'boards/cart.html' }), { name: field, x: 5 + index });
+      await expect.poll(() => page.evaluate((name) => {
+        const stores = (window as unknown as { __zustandStores: { session: { getState: () => { artifactsPlace: Record<string, { fitBoard?: string; restBoard?: string }> } } } }).__zustandStores;
+        return stores.session.getState().artifactsPlace['task-art']?.[name] ?? null;
+      }, field)).toBe('boards/cart.html');
+      await retain(['task-art']);
+      await expect(page.getByTestId('artifact-viewer-webview')).toHaveCount(0);
+      await retain([]);
+      await stubViewer(page);
+      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.shown)).toContain(`"${field}":"boards/cart.html"`);
+    }
   });
 
   test('only the first show and a reload of the viewer page carry a place, a later save or Timeline pick carries none', async () => {

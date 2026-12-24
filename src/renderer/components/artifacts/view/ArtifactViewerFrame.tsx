@@ -581,7 +581,7 @@ export function ArtifactViewerFrame({
         });
       }
       else if (event.type === 'view') {
-        keepView({ x: event.x, y: event.y, zoom: event.zoom, ...(event.fit ? { fit: event.fit } : {}), ...(event.fitBoard ? { fitBoard: event.fitBoard } : {}) });
+        keepView({ x: event.x, y: event.y, zoom: event.zoom, ...(event.fit ? { fit: event.fit } : {}), ...(event.fitBoard ? { fitBoard: event.fitBoard } : {}), ...(event.restBoard ? { restBoard: event.restBoard } : {}) });
         refreshPlaces();
       }
     };

@@ -354,13 +354,13 @@ describe('acceptBoardHeight', () => {
 });
 
 describe('holding a board header in view', () => {
-  const tabWidth = 120;
+  const besideTitleWidth = 120;
   const origin = { left: 48, top: 98 };
 
   it('never shifts left of the board, and ends 12px in from the right of the view', () => {
     const held = heldHeader({
       view: { x: 0, y: 0, zoom: 1 }, viewportWidth: 800,
-      origin: { left: 48, top: 84 }, boardWidth: 1280, tabWidth,
+      origin: { left: 48, top: 84 }, boardWidth: 1280, besideTitleWidth,
     });
     expect(held.shiftX).toBe(0);
     expect(held.headerWidth).toBe(800 - HEADER_RIGHT_ROOM - 48);
@@ -369,42 +369,42 @@ describe('holding a board header in view', () => {
 
   it('starts the title 24px in from the left of the view when the board is panned off screen', () => {
     const view = { x: -500, y: 0, zoom: 1 };
-    const held = heldHeader({ view, viewportWidth: 800, origin, boardWidth: 1280, tabWidth });
+    const held = heldHeader({ view, viewportWidth: 800, origin, boardWidth: 1280, besideTitleWidth });
     expect(held.shiftX).toBe((HEADER_LEFT_ROOM - view.x) / view.zoom - origin.left);
   });
 
   it('keeps the tab and 96 of title however far the board is panned', () => {
     const far = heldHeader({
       view: { x: -1200, y: 0, zoom: 1 }, viewportWidth: 800,
-      origin, boardWidth: 1280, tabWidth,
+      origin, boardWidth: 1280, besideTitleWidth,
     });
-    expect(far.shiftX).toBe(1280 - (tabWidth + HEADER_TITLE_ROOM));
-    expect(far.headerWidth).toBe(tabWidth + HEADER_TITLE_ROOM);
+    expect(far.shiftX).toBe(1280 - (besideTitleWidth + HEADER_TITLE_ROOM));
+    expect(far.headerWidth).toBe(besideTitleWidth + HEADER_TITLE_ROOM);
     // Zoomed out the header is drawn up by 2, so the floor and the cap scale with it.
     const farOut = heldHeader({
       view: { x: -2000, y: 0, zoom: 0.5 }, viewportWidth: 800,
-      origin, boardWidth: 1280, tabWidth,
+      origin, boardWidth: 1280, besideTitleWidth,
     });
-    expect(farOut.shiftX).toBe(1280 - (tabWidth + HEADER_TITLE_ROOM) * 2);
-    expect(farOut.headerWidth).toBe(tabWidth + HEADER_TITLE_ROOM);
+    expect(farOut.shiftX).toBe(1280 - (besideTitleWidth + HEADER_TITLE_ROOM) * 2);
+    expect(farOut.headerWidth).toBe(besideTitleWidth + HEADER_TITLE_ROOM);
   });
 
   it('draws the full width, with no clip, on a board that fits in the view', () => {
     const held = heldHeader({
       view: { x: 0, y: 0, zoom: 1 }, viewportWidth: 800,
-      origin: { left: 48, top: 84 }, boardWidth: 600, tabWidth,
+      origin: { left: 48, top: 84 }, boardWidth: 600, besideTitleWidth,
     });
     expect(held.headerWidth).toBeNull();
     expect(held.shiftX).toBe(0);
   });
 
   it('never follows the view down a board taller than the view (#1508 B7)', () => {
-    const held = heldHeader({ view: { x: 0, y: -5000, zoom: 1 }, viewportWidth: 800, origin, boardWidth: 600, tabWidth });
+    const held = heldHeader({ view: { x: 0, y: -5000, zoom: 1 }, viewportWidth: 800, origin, boardWidth: 600, besideTitleWidth });
     expect(held).toEqual({ shiftX: 0, headerWidth: null });
   });
 });
 
-describe('where a board keeps Copy and Play (#1508 B7)', () => {
+describe('where a board keeps its tab of buttons (#1508 B7)', () => {
   it('turns the tab on its side only for a board taller than it is wide', () => {
     expect(boardTabSide(330, 715)).toBe('side');
     expect(boardTabSide(1084, 1500)).toBe('side');
@@ -566,7 +566,7 @@ describe('the board a kept place holds on (#1538 K1)', () => {
   it('gives the spot to the next board that kept its place, else to the one before', () => {
     expect(held('ABCD', 'ACDB', 'B')).toBe('C takes the spot');
     expect(held('ABCD', 'ACD', 'B')).toBe('C takes the spot');
-    // B and C settled at once.
+    // D is opened again and comes forward past C.
     expect(held('ABCD', 'ADBC', 'C')).toBe('C');
     expect(held('ABCDE', 'ADEBC', 'B')).toBe('D takes the spot');
     expect(held('AB', 'BA', 'A')).toBe('B takes the spot');
@@ -598,5 +598,12 @@ describe('what gives way in a narrow header (#1538 G1)', () => {
 
   it('counts no gap for a part the header does not have', () => {
     expect(headerStep(200, { ...parts, title: 0, chip: 0, chipMark: 0 })).toEqual({ icons: false, chipMark: false });
+  });
+
+  // A tall board's side tab has nothing to give the header back, so losing its words buys nothing.
+  it('keeps the words of a tab on the side, and still shortens the chip', () => {
+    const sideTabbed = { ...parts, tabWords: 0, tabIcons: 0 };
+    expect(headerStep(HEADER_TITLE_ROOM + 60 + 8, sideTabbed)).toEqual({ icons: false, chipMark: false });
+    expect(headerStep(HEADER_TITLE_ROOM + 60 + 7, sideTabbed)).toEqual({ icons: false, chipMark: true });
   });
 });

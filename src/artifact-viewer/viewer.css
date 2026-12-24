@@ -152,6 +152,7 @@ body {
   box-sizing: border-box;
   display: flex;
   align-items: flex-end;
+  /* HEADER_PART_GAP in view-math.ts. */
   gap: 8px;
   height: 28px;
   margin-bottom: 8px;
@@ -162,7 +163,7 @@ body {
 }
 
 /* The board's title. Plain text, like a heading, since a chip or a box beside Play reads as a
-   button. It gives way before Play does: a long title ends in an ellipsis, and Play keeps its
+   button. Once the tab's words are gone, a long title ends in an ellipsis, and the tab keeps its
    place at the right. */
 .board-title {
   /* Sized to its text, so a chip sits right after it. The tab hangs over the header's right end,
@@ -181,7 +182,7 @@ body {
 }
 
 /* A wireframe board's fidelity (#1488), in the view's chrome and never in the drawing. Muted,
-   small and dashed, so it reads as a label of the title and not as a button like Copy and Play. */
+   small and dashed, so it reads as a label of the title and not as a button like the tab's. */
 .board-fidelity {
   flex: none;
   margin-bottom: calc(-6px / var(--header-scale, 1));
@@ -263,7 +264,7 @@ body {
   border-radius: 6px 6px 0 0;
   background: var(--viewer-background);
   overflow: hidden;
-  /* Whatever tool is on: the tab's own edges and hairlines too. */
+  /* The tab's edges and hairlines keep this cursor too, whatever tool is on. */
   cursor: pointer;
 }
 
@@ -344,7 +345,7 @@ body {
   font-weight: 600;
 }
 
-/* A narrow header: all three words go together (#1538 G1). Unseen, each still names its button. */
+/* In a narrow header all three words go together (#1538 G1). Unseen, each still names its button. */
 .board-actions[data-icons] .board-action {
   position: relative;
   padding: 0 8px;

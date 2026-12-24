@@ -1214,6 +1214,8 @@ export interface ArtifactsPlace {
   fit?: ViewerFit;
   /** The file of the board whose own Fit was on, so the canvas reopens on that board. */
   fitBoard?: string;
+  /** The file of the board last fitted, once that Fit is off, so a place past the canvas's edge reopens there. */
+  restBoard?: string;
 }
 
 /** A local artifact was saved or deleted. `version` is the one saved, or null for a change that saved none. */
