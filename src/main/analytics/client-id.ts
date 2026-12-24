@@ -20,9 +20,9 @@ const MACHINE_ID_TIMEOUT_MS = 3000;
  * The install id is the first 32 characters of whatever was derived or cached.
  * Umami keeps only the first 50 characters of a visitor id, so the whole
  * 64-character digest never matched what the server stored, and an id a user
- * quoted from Settings > Privacy for deletion matched nothing. The relay's
- * `delete-install.sh` and the Aptabase history import key on these same 32,
- * so changing the length would split every install into two visitors.
+ * quoted from Settings > Privacy for deletion matched nothing. The analytics
+ * repository's `delete-install.sh` and the Aptabase history import key on these
+ * same 32, so changing the length would split every install into two visitors.
  */
 export const CLIENT_ID_LENGTH = 32;
 

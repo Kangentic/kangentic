@@ -264,8 +264,8 @@ describe('trackUpdateOutcome', () => {
   });
 });
 
-// first_launch is what the analytics boards count new users by, so a second send from one
-// install, or any send from an install that ran before, inflates that count for good.
+// first_launch marks a new install, so a second send from one install, or any send from an
+// install that ran before, inflates its count for good.
 describe('first_launch', () => {
   function firstLaunchCalls(): unknown[][] {
     return mocks.trackEvent.mock.calls.filter((call) => call[0] === 'first_launch');

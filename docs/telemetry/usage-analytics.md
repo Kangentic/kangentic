@@ -146,8 +146,10 @@ counts only a search whose query actually embedded (a lexical fallback is not a 
 `board_integration` counts an import fetch or execute through any provider, and `pull_request`
 counts a PR actually linked to a task, never the automatic sweeps that find nothing.
 
-`first_launch` is what the analytics boards count new users by, as a Goal: each install sends it
-at most once, so the session split described under "Unique Installs" cannot inflate it. A launch is an
+`first_launch` marks a new install: each install sends it at most once, so the session split
+described under "Unique Installs" cannot inflate it. The analytics dashboard does not count new
+users by it. It counts installs whose first event ever falls in the range, because `first_launch`
+starts with 0.71.0 and a first run that is offline never sends it. A launch is an
 install's first when nothing an earlier run writes was on disk: no `analytics-usage.json` and no
 global `index.db`. The flags file alone is not enough, because it and its `lastRunVersion` only
 exist since 2026-08-29, while every release has opened `index.db` on every boot. A flags file that
@@ -302,9 +304,9 @@ request's user agent and a country and region from the IP address, which it does
 
 ### Unique Installs
 
-Kangentic generates its own pseudonymous `clientId` and sends it with every event as Umami's distinct id (see "Our Umami server" below). That does not make Umami's visitor count an install count. Umami 3.5.1 derives its session id from the website, the IP address, the User-Agent, a salt and the distinct id, so an install that changes network, or whose User-Agent carries a new Chrome version after an update, starts another session. Umami's own docs say so: "Setting a Distinct ID does not merge sessions together" ([Distinct IDs](https://docs.umami.is/docs/distinct-ids)). Measured on 6 Dec 2026, live 0.70.0 traffic ran 43 sessions for 31 installs over the week. New installs are counted by the once-per-install `first_launch` event instead (above).
+Kangentic generates its own pseudonymous `clientId` and sends it with every event as Umami's distinct id (see "Our Umami server" below). That does not make Umami's visitor count an install count. Umami 3.5.1 derives its session id from the website, the IP address, the User-Agent, a salt and the distinct id, so an install that changes network, or whose User-Agent carries a new Chrome version after an update, starts another session. Umami's own docs say so: "Setting a Distinct ID does not merge sessions together" ([Distinct IDs](https://docs.umami.is/docs/distinct-ids)). Measured on 6 Dec 2026, live 0.70.0 traffic ran 43 sessions for 31 installs over the week. The analytics dashboard counts new installs by distinct id instead, from each one's first event (see `first_launch` above).
 
-The id is 32 characters everywhere: what Umami receives, what Settings > Privacy shows and copies, the Sentry user, and every event property. `resolveClientId` cuts it to `CLIENT_ID_LENGTH` (32), cached and fresh values alike, so a cache written by an older release with the full 64-character digest reads back as its first 32. An older release's random fallback id was a UUID with dashes, and it reads back as its first 32 characters, dashes included, because those are the 32 the deletion script and the history import key on for that install. Umami keeps only the first 50 characters of an id, so a 64-character id a user quoted for deletion matched nothing on the server; the relay's `delete-install.sh` and the import of the Aptabase history both key on the first 32.
+The id is 32 characters everywhere: what Umami receives, what Settings > Privacy shows and copies, the Sentry user, and every event property. `resolveClientId` cuts it to `CLIENT_ID_LENGTH` (32), cached and fresh values alike, so a cache written by an older release with the full 64-character digest reads back as its first 32. An older release's random fallback id was a UUID with dashes, and it reads back as its first 32 characters, dashes included, because those are the 32 the deletion script and the history import key on for that install. Umami keeps only the first 50 characters of an id, so a 64-character id a user quoted for deletion matched nothing on the server; the analytics repository's `delete-install.sh` and the import of the Aptabase history both key on the first 32.
 
 - **Derivation:** `clientId` is the first 32 characters of an HMAC-SHA256 digest of the OS machine id (SHA-256-hashed first, in `src/main/analytics/machine-id.ts`) and a hash of the OS home directory, keyed with a fixed Kangentic salt. It is a one-way, non-reversible digest containing no raw machine identifiers, paths, or usernames.
 - **Stability:** stable across app updates and a clean uninstall/reinstall, because it is derived from the OS install itself rather than data Kangentic's own uninstaller would remove. It is unique per OS user, so two accounts on a shared machine get distinct ids.
@@ -340,7 +342,7 @@ Kangentic sends usage analytics to its own server, which runs [Umami](https://um
 open-source analytics platform:
 
 - No cookies
-- IP addresses are used only to record a country and region, and never stored
+- IP addresses give a country and region and feed Umami's session id, and are never stored
 - No name, email or account is collected or stored
 
 The distinct id is Kangentic's own pseudonymous, non-reversible `clientId` (see "Unique Installs"
@@ -350,13 +352,13 @@ says so.
 
 ### Our Umami server
 
-Every event `trackEvent` sends goes to `https://analytics.kangentic.com`, which runs Umami and is
-deployed from the kangentic-relay repository. `src/main/analytics/umami.ts` is the client.
+Every event `trackEvent` sends goes to `https://analytics.kangentic.com`, which runs our fork of
+Umami and is deployed from the [Kangentic/analytics](https://github.com/Kangentic/analytics)
+repository. `src/main/analytics/umami.ts` is the client.
 
 - **Shape.** Each event is a `POST /api/send` with Umami's web payload: the fixed Desktop website
   id, hostname `desktop.kangentic.com`, the app version as the path (`/0.70.0`) and as the bare
-  page title (`0.70.0`, which the boards' Versions panels list), the app's locale, the event name
-  and its properties as `data`.
+  page title (`0.70.0`), the app's locale, the event name and its properties as `data`.
 - **The install is the distinct id.** Every payload carries `clientId` as Umami's distinct `id`,
   on every event rather than only `app_launch`. It is taken out of `data`, so it is stored once and
   the server's 13-month id replacement leaves no copy behind. Events tracked before the id
@@ -370,8 +372,8 @@ deployed from the kangentic-relay repository. `src/main/analytics/umami.ts` is t
   `Electron/`, which Umami would read as a bot. The OS version and Linux distro travel on
   `app_launch` instead (above).
 - **IP addresses.** Umami records a country and region from the IP address and stores no IP. Since
-  analytics release 8.0.0 (23 Dec 2026) it records no city. Cities recorded before that release are
-  still stored.
+  release 8.0.0 of the analytics repository (23 Dec 2026) the server records no city. It still
+  stores the cities it recorded before that release.
 - **No crash on a dropped response.** `postToUmami` listens for `error` on the request and on the
   response. A response that fails after its headers throws from `IncomingMessage.destroy`, and
   with no listener it reads as a fatal: an earlier analytics SDK that left the response bare did
