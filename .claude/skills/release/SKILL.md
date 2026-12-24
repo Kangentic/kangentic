@@ -200,7 +200,10 @@ PREVIOUS version. That is why Step 2 reads all three files back.
    `gh run rerun <runId> --repo Kangentic/kangentic --failed` runs just that leg again under the same
    run, so the `--event schedule` read above sees it once it completes. v0.66.0's `macos-latest`
    leg was cancelled this way while the other four passed, and its rerun passed. A rerun can be
-   cancelled the same way: rerun it again. v0.68.0's took three reruns to find a runner.
+   cancelled the same way: rerun it again. v0.68.0's took three reruns to find a runner, and v0.75.0's
+   took four, the cancelled ones after about 15 minutes in the queue. Read the job's step count before each
+   rerun: a cancelled leg with steps is a real failure. Steps 1 to 4 may go on while the leg waits, since
+   nothing in them leaves this machine. Step 5's tag waits for the green run.
 
    Then check the daily sign-in and distribution checks, which a pull request runs only when it
    changes a value one of them reads: `gh run list --repo Kangentic/kangentic --workflow=integrations.yml --event schedule
@@ -250,7 +253,7 @@ PREVIOUS version. That is why Step 2 reads all three files back.
    conversation and a resume. A red run means a vendor's release changed what an adapter reads, or
    a vendor's installer was down that night. A tag makes neither worse, so name the run's
    conclusion and its URL in the pre-flight report and go on. Its step summary names the CLI and
-   the version.
+   the version. v0.75.0's was red because Kimi's installer answered 504.
 
    A green conclusion already rules out a flaky test. CI runs the UI, E2E and web demo tiers with
    `retries: 1` and `--fail-on-flaky-tests`, so a test that passes only on its retry fails its
@@ -287,8 +290,8 @@ Run these checks sequentially.
 
 1. Run `npm run typecheck`. If it fails, report type errors and stop.
 2. Run the whole UI tier as three shards at once. One run takes about forty minutes (v0.73.0: 3,901
-   tests in 38), and v0.74.0's three shards ran 3,944 in 16, at three workers each on 32 logical
-   processors. No smaller machine has been measured: if shards time out there, run
+   tests in 38). At three workers each on 32 logical processors, v0.74.0's three shards ran 3,944 in
+   16, and v0.75.0's ran 4,011 in 21. No smaller machine has been measured: if shards time out there, run
    `npx playwright test --project=ui` as one. Either way it passes the 10-minute cap on one tool
    call, so start it in the background with its output in a file. A pipe into another stage, such as
    `Select-Object -Last 40`, keeps that file empty until the run ends.
@@ -350,13 +353,18 @@ examples, not the rule:
 - `worker process exited unexpectedly (code=3221226505)`, which is `0xC0000409`. Chromium died of
   resource exhaustion (v0.32.1), and again on one test each in v0.70.0, v0.71.0
   (`edit-automation-condition-list.spec.ts`), v0.72.0 (`label-input.spec.ts`) and v0.73.1
-  (`display-language.spec.ts`). The last three wrote no `error-context.md`, and each of the four
-  passed when its file ran alone.
+  (`display-language.spec.ts`). v0.75.0 had two (`command-terminal-rename.spec.ts` and
+  `model-picker-aliases.spec.ts`). None since v0.71.0 wrote an `error-context.md`, and each of the
+  six passed when its file ran alone.
 - A run whose log holds only the two `npm notice` lines and then `exit -1073740791`, the same
   `0xC0000409` before any test started (v0.70.0). It ran nothing, so it is not a result: start the
   same background command again, unchanged.
 - `"beforeAll" hook timeout of 15000ms exceeded` inside `launchPage()` (v0.42.0).
-- A bare `Test timeout of 15000ms exceeded` with no Expected/Received block (v0.43.0).
+- A bare `Test timeout of 15000ms exceeded` with no Expected/Received block (v0.43.0, v0.75.0). It
+  names no line, so check 2 has to be inferred: an interrupted `expect` or page call prints itself,
+  which leaves the browser's launch or close. Check that the range left the launch helpers alone, and
+  repeat the one test under load (`-g "<title>" --repeat-each=20 --workers=6`, 27 seconds on
+  v0.75.0). Say in the report that the place was inferred.
 - `page.goto: Navigation ... is interrupted by another navigation to` the same URL, inside
   `launchPage` (v0.48.0) and on three gotos in a row in a `beforeAll` (v0.50.0). `navigateToVite`
   in `tests/ui/vite-navigation-retry.ts` now adopts the navigation that took the goto's place
@@ -432,7 +440,10 @@ unapplied.
    integrations slice named 19 `commands/` files "missing" from `how-it-works.md`'s components
    table, whose Command Handlers row already names each handler by its domain. On v0.74.0 four were:
    the `agent` column entry in `migrations.md`, the agent state `kangentic_list_tasks` prints, the
-   ownership check in crash recovery, and the `held.total` wording. Say which in the Step 7 report.
+   ownership check in crash recovery, and the `held.total` wording. On v0.75.0 four were: the
+   swimlane `projectId` (`board-channels.md`), three rows of `optional-properties.md`, the unread
+   `.cmd` shim's exception (`shells-and-paths.md`), and the cleanup that leaves another task's marked
+   folder alone (`worktree-lifecycle.md`). Say which in the Step 7 report.
 
    A report that names anchors it did not check is not a pass, whether it ran out, skipped them, or
    left groups "not verified". The auditor lists them on its Summary's `Not checked:` line. A
@@ -451,7 +462,11 @@ unapplied.
    let its follow-ups finish was the range's diff: the auditor has no Bash to read one, so write one
    with `git -C <main> diff --output=<scratchpad file> <previousTag>..HEAD -- <sources>` and give it
    the path. Do that for the six slices too, before spawning them: v0.73.0 did, and needed six
-   follow-ups.
+   follow-ups. Better, cut the slices to the range before the first spawn. v0.75.0 gave eleven
+   auditors one diff each, of 4 to 31 files (types and IPC, handlers and database, settings,
+   transition engine, pty, git and remote, platform, adapters, accounts and MCP, browser, artifacts),
+   and all eleven finished in one round with no follow-up. What their reports left open was a list
+   short enough to check by hand.
 
    Keep one list of the anchors still unchecked after the follow-ups, and empty it before Step 4:
    check each by hand or name it in the Step 7 report as not checked. v0.73.0 reached its commit with
@@ -716,7 +731,8 @@ Summarize the release:
 Kangentic/kangentic --workflow=release.yml --limit 1 --json databaseId,headBranch`, and check that
 `headBranch` is the new tag: right after the push the newest run listed can still be the previous
 release's, so ask again until it is not. Then wait on it with `gh run watch <runId>
---repo Kangentic/kangentic --exit-status` (run it in the background; it takes 30 to 45 minutes,
+--repo Kangentic/kangentic --exit-status` (run it in the background; it takes 30 to 45 minutes, or
+about an hour when a macOS leg waits for a runner,
 the last part the `demo-posters` job shooting the docs poster set after the release is already
 published, then the `poster-gate` job comparing every poster to its live frame on Windows, macOS
 and Linux). `deploy-demo` also waits for the shoot, because the web demo's site serves the
@@ -735,6 +751,15 @@ different wrap and nothing else, is a `fractional-wraps` known difference. Its f
 scene, the scales, the OS and the run in the report. `settings-workflows` failed that way on v0.70.0
 on every OS, and on Linux again on v0.71.0, before it was named. `settings-artifacts` did on
 v0.73.0 and again on v0.73.1, on Linux, at both scales.
+
+A pixel count at a whole scale is a different failure. `artifacts-canvas` and `artifacts-timeline`
+failed that way at 2x, in both themes, on Windows and macOS on v0.74.0 and on Windows again on
+v0.75.0 with the same counts (1,867 and 1,978 `outside-text` pixels, budget 60). Linux passed both
+times. The board is a sandboxed frame, and the gate's text mask probably misses the text in it. Until
+a PR settles that, the same scenes, scale and counts are this difference and not a new one. `gh run download <runId> --repo
+Kangentic/kangentic -n poster-gate-windows-latest-1 -D <new folder>` works while the run still goes,
+and its `.diff.png` showed glyph edges only, all in the text inside the canvas's board. Open the
+diff before you say what a red gate means. A gate leg that no runner took compared nothing.
 
 **Then** verify the end state rather than trusting the exit code, and only after that give the
 user the link `https://github.com/Kangentic/kangentic/releases`. Never open it with `start`: a
