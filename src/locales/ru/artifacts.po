@@ -336,6 +336,11 @@ msgstr "Изменить"
 msgid "Edit artifacts"
 msgstr "Изменить артефакты"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "button that zooms to one board"
+msgid "Fit"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Fit view"
@@ -402,12 +407,15 @@ msgstr "Последний ход"
 msgid "Leave the live page"
 msgstr "Покинуть живую страницу"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Leave this board"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Link to bring in"
 msgstr "Ссылка для добавления"
 
-#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #: src/renderer/components/artifacts/view/LiveLinkPage.tsx
 #, fuzzy
 msgid "Live"
@@ -844,3 +852,7 @@ msgstr "Ваши изображения ждут в поле сообщения,
 #, fuzzy
 msgid "Zoom and pan"
 msgstr "Масштабирование и панорамирование"
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Zoom to this board"
+msgstr ""

@@ -234,7 +234,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent,
           ownsKeys={ownsKeys}
           themeName={themeName}
           building={building && building.artifactId === selected.id ? building : null}
-          initialView={savedPlace && savedPlace.artifactId === selected.id ? { x: savedPlace.x, y: savedPlace.y, zoom: savedPlace.zoom, ...(savedPlace.fit ? { fit: savedPlace.fit } : {}) } : null}
+          initialView={savedPlace && savedPlace.artifactId === selected.id ? { x: savedPlace.x, y: savedPlace.y, zoom: savedPlace.zoom, ...(savedPlace.fit ? { fit: savedPlace.fit } : {}), ...(savedPlace.fitBoard ? { fitBoard: savedPlace.fitBoard } : {}) } : null}
           onView={(view) => setPlace(task.id, { artifactId: selected.id, ...view })}
           onBack={goBack}
           agent={artifactAgent}

@@ -223,7 +223,12 @@ together. It is read when the script measures the height, so a live board that c
 without changing size keeps the first one. A card's picture and Copy always draw on white.
 
 A board is a still the pointer pans across until Play or a double click makes it live; Esc, a click
-outside it, or its Live button puts it back. The canvas has an edge: a pan stops where the boards
+outside it, or a second press on its lit Play puts it back. While Draw or Select is on, a shield over
+the live board keeps drags for marks. The viewer hands a click to the board's own script
+(`board-height-reporter.ts`), which presses the button, link or field there and answers what it found.
+For a field the viewer focuses the board first, so text from an IME or the emoji panel reaches it.
+With no answer or nothing to press, Select picks and Draw does nothing. A script's press opens no
+native dropdown list and starts no sound, since Chromium does not count it as the user's. The canvas has an edge: a pan stops where the boards
 and their padding end (`clampPan` in `view-math.ts`), so no empty space opens past them. Along an
 axis where the boards fit, the view does not move at all: centered across, at the top, and centered
 when only the padding is cut off, so no pan shows padding alone. Every board starts at the canvas's
@@ -231,14 +236,18 @@ one left edge, whatever its width. Fit width zooms the widest board to the view,
 view zooms until every board shows, under the usual 10% floor when that takes it, and that zoom is
 then the lowest the canvas goes. A view the renderer restores is taken again as the boards grow, so
 it lands where the user left it once the boards are tall enough, unless the user moves the view
-first.
+first. Fit on a board's tab zooms to that board alone (`fitBoard` in `view-math.ts`), up to 400%, and
+is saved with the view by the board's file. It can place a board past the edge, so the pan limit
+reaches out to where the last fitted board was put.
 
 A canvas opens in a fit once, for its first version. After that only the user moves it. Every later
 show (a new version, a revision, the end of v1's build beside the Original) keeps x, y and zoom, and
 the renderer sends a view only with the first show and after a reload of the page. The viewer keeps
 the place the same way it keeps a restored one, so it waits for the new boards to grow into it. It
-holds on the board at the top of the view, by its file, so a board added, removed or resized above
-it does not move what the user was reading, and it keeps x and y when that board is gone. A fit that
+holds on the board that fills most of the view, by its file, so a board added, removed or resized above
+it does not move what the user was reading. When that board was settled and went to the end, or is gone,
+the next board takes its spot (`boardToHold`), and x and y are kept when none of the boards is left. A
+board's own Fit ends when its board moved that way. A fit that
 is on fits the new version again from the kept place, holding its top: Fit width keeps its spot,
 and Fit view still shows every board. Before a send's picture, `showMarks` moves the view so every
 mark shows whole, and `returnFromMarks` puts it back once the picture is taken, unless the user

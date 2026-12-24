@@ -60,36 +60,56 @@ import {
   KEYBOARD_ZOOM_STEP,
   NO_INSETS,
   acceptBoardHeight,
-  boardAtViewTop,
+  HEADER_PART_GAP,
   boardTabSide,
+  boardToHold,
   boardTops,
   centeredTop,
   clampPan,
   clampZoom,
   columnWidth,
+  fitBoard,
   fitView,
   fitWidth,
   headerScale,
+  headerStep,
+  heldBoard,
   heldHeader,
   heldSideTab,
   insetsAtZoom,
   initialView,
+  leastBesideTitle,
   openFit,
   sanitizeView,
   startingBoardHeight,
+  topUnderControls,
   viewBetween,
   wheelPan,
   wheelZoom,
   yHeldOnBoard,
   zoomAt,
   zoomFloor,
+  type BoardFrame,
   type BoardSizing,
   type BoardTabSide,
+  type HeaderParts,
+  type HeaderStep,
   type ViewState,
 } from './view-math';
 import { GLIDE_MS } from '../shared/artifacts/view-zoom';
 import { DESIGNER_FADE_OUT_MS, anchorDesignerBreath } from '../shared/artifacts/designer-sign';
 import { keyStateMatchesCombo } from '../shared/keybindings/keyboard-combo-match';
+
+/**
+ * What a board's header and tab measure, each part once: a board is drawn with one set of labels, so
+ * none of them changes. Measured, never read off the tab as it is: a tab showing its icons alone
+ * says nothing about the room its words need, and the step chosen from it would go back and forth.
+ */
+interface ChromeSizes {
+  row: Pick<HeaderParts, 'title' | 'chip' | 'chipMark' | 'fidelity'> | null;
+  top: { words: number; icons: number } | null;
+  side: { width: number; height: number } | null;
+}
 
 interface MountedBoard {
   board: CanvasBoard;
@@ -98,17 +118,27 @@ interface MountedBoard {
   frameBox: HTMLElement;
   /** The board's marks: over every board, never cut at their own board's edge, taking no pointer. */
   marks: HTMLElement;
-  action: HTMLButtonElement;
+  /** Zooms to this board, and lit while the view is fitted to it (#1538). */
+  fit: HTMLButtonElement;
+  /** Makes the board live, and lit while it is. */
+  play: HTMLButtonElement;
+  title: HTMLElement | null;
+  /** The Open or Resolved chip, on a decision's board. */
+  status: HTMLElement | null;
+  fidelity: HTMLElement | null;
+  sizes: ChromeSizes;
+  /** What gave way in the header, as last written on it (#1538 G1). */
+  step: HeaderStep;
   /** The board's title row, held across a board wider than the view (#1505 B7). */
   header: HTMLElement;
   /**
    * The `translate` and `width` last written on the header. A pan compares with these, not with
    * what the style reads back, since the browser rounds a written width when it reads it back.
    */
-  headerStyle: { translate: string; width: string };
-  /** Copy and Play: the tab at the header's right, or turned on its side in `sideTab` (#1508 B7). */
+  headerStyle: { translate: string; width: string; paddingRight: string };
+  /** Fit, Copy and Play: the tab at the header's right, or turned on its side in `sideTab` (#1508 B7). */
   actions: HTMLElement;
-  /** Where a board taller than it is wide holds Copy and Play: right of its frame, following the view down. */
+  /** Where a board taller than it is wide holds them: right of its frame, following the view down. */
   sideTab: HTMLElement;
   /** Which of the two holds `actions` now. */
   tabSide: BoardTabSide;
@@ -179,13 +209,15 @@ const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? new URL(`../a/${token}/`
 
 let labels: ViewerLabels = {
   play: 'Play',
-  live: 'Live',
+  fit: 'Fit',
   original: 'Original',
   copy: 'Copy',
   wireframe: 'Wireframe',
   open: 'Open',
   resolved: 'Resolved',
   playTip: 'Click and type in this board',
+  leaveTip: 'Leave this board',
+  fitTip: 'Zoom to this board',
 };
 /** Room the Artifacts view's floating controls take. None in the default browser. */
 let insets: ViewerInsets = NO_INSETS;
@@ -212,12 +244,39 @@ let moving = false;
 let view: ViewState = { x: 0, y: 0, zoom: 1 };
 /** The next frame of a glide, while one runs. Any other move ends it where it is. */
 let glideFrame: number | null = null;
+/** Where that glide ends. */
+let glideTarget: ViewState | null = null;
 /** Motion is off. The app says so; opened on its own, the browser's own preference does. */
 let reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** The fit that is on. A drag or a zoom turns it off. */
 let fit: ViewerFit | null = null;
 /** Boards that fit hold still where a fit centered them, so turning it off moves nothing. A reset ends it. */
 let centered = false;
+
+/** Where the view was when a board's Fit was pressed, for a second press to go back to. */
+interface PlaceBeforeFit {
+  view: ViewState;
+  centered: boolean;
+  restBoard: string | null;
+  /** The board it holds on, so it is still that place after a version that moved the boards. */
+  anchor: BoardAnchor | null;
+}
+
+/** The board whose own Fit is on, by its file (#1538). `before` is null when the canvas reopened fitted. */
+interface BoardFit {
+  file: string;
+  before: PlaceBeforeFit | null;
+}
+
+/** On until a drag, a zoom or another fit, as `fit` is. The two are never on together. */
+let boardFit: BoardFit | null = null;
+/** The board whose Fit button is drawn lit. */
+let litFit: string | null = null;
+/**
+ * The board last fitted, by its file. A fit can put a board past the edge the canvas's boards set, so
+ * the pan limit reaches out to where it put this one, and ending the fit moves nothing.
+ */
+let restBoard: string | null = null;
 /** Nobody has moved the view yet, so a version opens where `openView` puts it. */
 let opens = true;
 /** The pages shown last are still loading, so their heights, and where they open, may change. */
@@ -313,6 +372,9 @@ interface BoardAnchor {
   file: string;
   top: number;
   y: number;
+  /** Every board's file then, in order, and the ones settled then, to tell which moved since. */
+  files: string[];
+  settled: string[];
 }
 
 /**
@@ -345,30 +407,89 @@ function endRestore(): void {
 function leaveKeptPlace(): void {
   opens = false;
   fit = null;
+  setBoardFit(null);
   beforeMarks = null;
   endRestore();
 }
 
-/** The board at the top of the view and where it is, to hold the place on it across a show. */
-function anchorAt(place: ViewState): BoardAnchor | null {
-  const heights = mounted.map((entry) => entry.sizing.height);
-  const tops = boardTops(heights);
-  const index = boardAtViewTop(place, tops, heights);
+/** Turn a board's own Fit on or off, and draw the buttons so. Every pan calls it, so it writes only a change. */
+function setBoardFit(next: BoardFit | null): void {
+  boardFit = next;
+  const file = next?.file ?? null;
+  if (file === litFit) return;
+  litFit = file;
+  for (const entry of mounted) renderFit(entry);
+}
+
+/** The mounted board `index` as an anchor, for a view whose y is `y`. */
+function anchorOn(index: number, y: number): BoardAnchor | null {
   const entry = mounted[index];
-  return entry ? { file: entry.board.file, top: tops[index], y: place.y } : null;
+  if (!entry) return null;
+  return {
+    file: entry.board.file,
+    top: boardTops(mounted.map((candidate) => candidate.sizing.height))[index],
+    y,
+    files: mounted.map((candidate) => candidate.board.file),
+    settled: mounted.filter((candidate) => pickedOption(candidate.board) !== null).map((candidate) => candidate.board.file),
+  };
+}
+
+/** The board filling most of the view and where it is, to hold the place on it across a show (#1538 K1). */
+function anchorAt(place: ViewState): BoardAnchor | null {
+  const tops = boardTops(mounted.map((entry) => entry.sizing.height));
+  const frames = mounted.map((entry, index) => ({ left: CANVAS_PADDING, top: tops[index] + BOARD_HEADER_HEIGHT, width: entry.board.width, height: entry.sizing.height }));
+  return anchorOn(heldBoard(place, frames, canvas.clientWidth, canvas.clientHeight, insets), place.y);
+}
+
+/** The mounted board an anchor holds on now: its own, or the one that took its spot. */
+function boardHeldBy(anchor: BoardAnchor): { index: number; same: boolean } | null {
+  const settled = mounted
+    .filter((entry) => pickedOption(entry.board) !== null && !anchor.settled.includes(entry.board.file))
+    .map((entry) => entry.board.file);
+  return boardToHold(anchor.files, mounted.map((entry) => entry.board.file), anchor.file, settled);
 }
 
 /**
- * `target` with its y moved so the anchored board stays where it was on screen. It comes back
- * unchanged while the version before still shows, and when the anchored board is gone.
+ * `target` with its y moved so the anchored board stays where it was on screen. A board that was
+ * settled, or is gone, leaves its spot to the next one, which starts where that one did, or under the
+ * top controls when that was scrolled past. It comes back unchanged while the version before still
+ * shows, and when no board is left to hold on.
  */
+function heldOnAnchor(target: ViewState, anchor: BoardAnchor | null): ViewState {
+  if (!anchor || leaving.length > 0) return target;
+  const held = boardHeldBy(anchor);
+  if (!held) return target;
+  const top = boardTops(mounted.map((entry) => entry.sizing.height))[held.index];
+  const y = yHeldOnBoard(anchor.y, target.zoom, anchor.top, top);
+  return { x: target.x, y: held.same ? y : Math.max(y, topUnderControls(top, target.zoom, insets)), zoom: target.zoom };
+}
+
+/** The place kept across the last show, held on its board. */
 function anchoredTarget(target: ViewState): ViewState {
-  if (!restoreAnchor || leaving.length > 0) return target;
-  const { file, top, y } = restoreAnchor;
-  const index = mounted.findIndex((entry) => entry.board.file === file);
-  if (index === -1) return target;
-  const tops = boardTops(mounted.map((entry) => entry.sizing.height));
-  return { x: target.x, y: yHeldOnBoard(y, target.zoom, top, tops[index]), zoom: target.zoom };
+  return heldOnAnchor(target, restoreAnchor);
+}
+
+/** Where a board's frame is on screen now, in canvas pixels, or null when no board shown has this file. */
+function shownFrame(file: string): (BoardFrame & { tabWidth: number }) | null {
+  const boards = leaving.length > 0 ? leavingVersion?.boards ?? [] : mounted;
+  const entry = boards.find((candidate) => candidate.board.file === file);
+  if (!entry) return null;
+  // Its own place on the layer: a board kept from the version before is still where that one drew it.
+  return {
+    left: parseFloat(entry.element.style.left) || 0,
+    top: (parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT,
+    width: entry.board.width,
+    height: entry.sizing.height,
+    tabWidth: entry.sizes.side?.width ?? 0,
+  };
+}
+
+/** Where a board's own Fit puts the view, or null when the board is not shown. */
+function boardFitView(file: string): ViewState | null {
+  const shown = shownFrame(file);
+  if (!shown) return null;
+  const { tabWidth, ...frame } = shown;
+  return fitBoard({ frame, viewportWidth: canvas.clientWidth, viewportHeight: canvas.clientHeight, insets, tabWidth });
 }
 
 /** The least this canvas zooms to, which Fit view on a tall one sets. */
@@ -380,7 +501,7 @@ function leastZoom(): number {
 function heldView(nextView: ViewState): ViewState {
   const zoom = clampZoom(nextView.zoom, leastZoom());
   const restTop = centered ? centeredTop(contentSize.height, canvas.clientHeight, zoom, insets) : null;
-  return clampPan({ x: nextView.x, y: nextView.y, zoom }, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insetsAtZoom(insets, zoom), restTop);
+  return clampPan({ x: nextView.x, y: nextView.y, zoom }, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insetsAtZoom(insets, zoom), restTop, restBoard === null ? null : boardFitView(restBoard));
 }
 
 function sameView(first: ViewState, second: ViewState): boolean {
@@ -389,7 +510,7 @@ function sameView(first: ViewState, second: ViewState): boolean {
 
 /** The view as the renderer keeps it. */
 function shownView(): ViewState {
-  return { x: view.x, y: view.y, zoom: view.zoom, ...(fit ? { fit } : {}) };
+  return { x: view.x, y: view.y, zoom: view.zoom, ...(fit ? { fit } : {}), ...(boardFit ? { fitBoard: boardFit.file } : {}) };
 }
 
 function emitView(): void {
@@ -408,6 +529,7 @@ function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'placed' = 
   if (!placed) {
     opens = false;
     fit = null;
+    setBoardFit(null);
     beforeMarks = null;
     if (origin === 'restore') restoreTarget = { x: nextView.x, y: nextView.y, zoom: nextView.zoom };
     else endRestore();
@@ -419,8 +541,8 @@ function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'placed' = 
   // A canvas has an edge: the view stops where the boards end.
   const before = view;
   view = placed ? { x: nextView.x, y: nextView.y, zoom: nextView.zoom } : heldView(nextView);
-  // Play's tip is placed where Play was, so a move leaves it behind.
-  if (!sameView(before, view)) hidePlayTip();
+  // A tip is placed where its button was, so a move leaves it behind.
+  if (!sameView(before, view)) hideTip();
   // The dots are the canvas's own, so they pan with it.
   if (waiting) dotsFrom = { x: view.x, y: view.y };
   canvas.style.backgroundPosition = `${view.x - dotsFrom.x}px ${view.y - dotsFrom.y}px`;
@@ -433,6 +555,7 @@ function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'placed' = 
 function stopGlide(): void {
   if (glideFrame !== null) window.cancelAnimationFrame(glideFrame);
   glideFrame = null;
+  glideTarget = null;
 }
 
 /** Move the view to `target` over GLIDE_MS, or at once with motion off. `whenThere` runs only if nothing ends it first. */
@@ -448,10 +571,15 @@ function glideView(target: ViewState, whenThere?: () => void): void {
   const step = (now: number) => {
     const progress = easeOutCubic((now - startedAt) / GLIDE_MS);
     applyView(progress < 1 ? viewBetween(from, target, progress) : target, 'placed');
-    if (progress < 1) glideFrame = window.requestAnimationFrame(step);
+    if (progress < 1) nextStep();
     else whenThere?.();
   };
-  glideFrame = window.requestAnimationFrame(step);
+  // Drawing a step ends the glide as any move does, so each step says again that it goes on.
+  const nextStep = () => {
+    glideFrame = window.requestAnimationFrame(step);
+    glideTarget = target;
+  };
+  nextStep();
 }
 
 /**
@@ -472,7 +600,7 @@ function shownSize(): { width: number; height: number } {
 
 /** Fit the boards again after they or the view changed size. What is at the top of the view stays there. */
 function refit(): void {
-  const next = fit ? viewFor(fit, undefined, 'top') : null;
+  const next = boardFit ? boardFitView(boardFit.file) : fit ? viewFor(fit, undefined, 'top') : null;
   if (next && !sameView(next, view)) applyView(next, 'placed');
 }
 
@@ -480,6 +608,7 @@ function refit(): void {
 interface KeptPlace {
   view: ViewState;
   fit: ViewerFit | null;
+  boardFit: BoardFit | null;
   centered: boolean;
   anchor: BoardAnchor | null;
 }
@@ -492,12 +621,26 @@ function keepPlace(kept: KeptPlace): void {
   centered = kept.centered;
   restoreAnchor = kept.anchor;
   applyView(anchoredTarget(kept.view), 'restore');
-  if (!kept.fit || stillMode || pageShowing()) return;
-  fit = kept.fit;
+  if (stillMode || pageShowing()) return;
+  // A board that was settled or is gone takes its own Fit with it. The zoom stays (#1538 K1).
+  const fitted = kept.boardFit;
+  // A Fit pressed while a version was still loading has no anchor to say whether its board moved.
+  const staysFitted = fitted !== null && (kept.anchor?.file === fitted.file
+    ? boardHeldBy(kept.anchor)?.same === true
+    : mounted.some((entry) => entry.board.file === fitted.file));
+  turnKeptFitOn(kept.fit, staysFitted ? fitted : null);
+}
+
+/** Turn on the fit a kept or restored place had, if it had one, and fit the boards as they are now. */
+function turnKeptFitOn(keptFit: ViewerFit | null, keptBoardFit: BoardFit | null): void {
+  if (!keptFit && !keptBoardFit) return;
+  fit = keptBoardFit ? null : keptFit;
+  setBoardFit(keptBoardFit);
+  if (keptBoardFit) restBoard = keptBoardFit.file;
   refit();
-  // Fit view shows every board wherever the place was: nothing is left for them to grow into, and
-  // a Fit width chosen later starts from what is on screen.
-  if (fit === 'view') endRestore();
+  // Fit view and one board's Fit show the same wherever the place was: nothing is left for the
+  // boards to grow into, and a Fit width chosen later starts from what is on screen.
+  if (fit !== 'width') endRestore();
   emitView();
 }
 
@@ -509,6 +652,8 @@ function openView(): void {
   // Beside the Original, home already shows both.
   const opened = beside ? null : viewFor(mode, home);
   fit = opened ? mode : null;
+  setBoardFit(null);
+  restBoard = null;
   centered = opened !== null;
   applyView(opened ?? heldView(home), 'placed');
 }
@@ -528,15 +673,63 @@ function glideToFit(mode: ViewerFit): ViewState {
     restoreAnchor = null;
   }
   fit = mode;
+  setBoardFit(null);
+  restBoard = null;
   centered = true;
   glideView(target);
   return { ...target, fit };
+}
+
+/**
+ * A press on a board's Fit (#1538): glide to that board, and fit it again whenever it or the view
+ * changes size. Pressed again while it is lit, back to the zoom and place before the first press,
+ * with no fit on. A canvas that reopened fitted has no place before, so it goes to 100% where it is.
+ */
+function toggleBoardFit(file: string): void {
+  if (stillMode || pageShowing()) return;
+  const lit = boardFit?.file === file ? boardFit : null;
+  const target = lit ? null : boardFitView(file);
+  if (!lit && !target) return;
+  opens = false;
+  fit = null;
+  beforeMarks = null;
+  endRestore();
+  if (target) {
+    // Pressed while the view still glides, the place before is where that glide was going.
+    const place = { ...(glideTarget ?? view) };
+    const before: PlaceBeforeFit = { view: place, centered, restBoard, anchor: anchorAt(place) };
+    centered = false;
+    restBoard = file;
+    setBoardFit({ file, before });
+    startFitGlide(target);
+    return;
+  }
+  const before = lit?.before ?? null;
+  setBoardFit(null);
+  if (before) {
+    centered = before.centered;
+    restBoard = before.restBoard;
+  }
+  const back = before
+    ? heldOnAnchor(before.view, before.anchor)
+    : zoomAt(view, 1, canvas.clientWidth / 2, canvas.clientHeight / 2, leastZoom());
+  startFitGlide(heldView(back));
+}
+
+/** Glide there, and say so at once, so the zoom control changes with the press and not after the glide. */
+function startFitGlide(target: ViewState): void {
+  if (!waiting) {
+    emit({ type: 'view', ...shownView(), x: target.x, y: target.y, zoom: target.zoom });
+    sendRestedView();
+  }
+  glideView(target);
 }
 
 /** Glide back to 100%, at the top. The view it ends at. */
 function resetView(): ViewState {
   if (stillMode || pageShowing()) return shownView();
   centered = false;
+  restBoard = null;
   leaveKeptPlace();
   const target = heldView(homeView());
   glideView(target);
@@ -545,7 +738,7 @@ function resetView(): ViewState {
 
 /** Move the view by a scroll. One that moves nothing leaves a fit on. */
 function scrollView(nextView: ViewState): void {
-  if (fit && sameView(heldView(nextView), view)) return;
+  if ((fit || boardFit) && sameView(heldView(nextView), view)) return;
   applyView(nextView);
 }
 
@@ -558,12 +751,8 @@ function restoreView(value: unknown): boolean {
   // The renderer's place is in pixels: it names no board.
   restoreAnchor = null;
   applyView(nextView, 'restore');
-  if (keptFit) {
-    fit = keptFit;
-    refit();
-    if (fit === 'view') endRestore();
-    emitView();
-  }
+  const fitted = isRecord(value) ? mounted.find((entry) => entry.board.file === value.fitBoard) : undefined;
+  turnKeptFitOn(keptFit, fitted ? { file: fitted.board.file, before: null } : null);
   return true;
 }
 
@@ -614,7 +803,7 @@ function reclampView(): void {
   }
   // A kept place follows its board as the boards above it change size.
   if (restoreTarget) restoreTarget = anchoredTarget(restoreTarget);
-  if (fit) {
+  if (fit || boardFit) {
     refit();
     return;
   }
@@ -626,22 +815,16 @@ function reclampView(): void {
   if (!sameView(clamped, view)) applyView(clamped, 'placed');
 }
 
+/** A button whose tab just moved, and lost its focus to the move, until `holdHeaderInView` settles it. */
+let movedFocus: HTMLElement | null = null;
+
 /**
- * Put each board's Copy and Play where its shape calls for, and hold it in view (#1508 B7). A
- * board taller than it is wide carries them in a tab turned on its side at its frame's right,
- * held under the keep-out band (#1489 C1) as the view pans down the page, so Play is never a pan
- * back to the top away, and hidden when the view does not reach the canvas beside the board. Any
- * other board keeps the tab on its header's right. A board wider than the view opens at 100% with
- * its right edge past the canvas (a link's page is 1280 wide), so its header spans only the part
- * on screen: the title at the view's left, the tab at its right (#1505 B7). A header never moves
- * down: on a board taller than the view it scrolls away with the board's top, and nothing hangs
- * over the page. The geometry is `heldHeader` and `heldSideTab` in view-math.ts.
+ * Put each board's Fit, Copy and Play where its shape calls for, and measure what was not yet. A
+ * board whose shape changed takes its tab across before anything reads the tab's size or a fit makes
+ * room for it. Moving a node drops its focus, so a keyboard user's button is focused again once the
+ * tab's visibility is settled (`holdHeaderInView`).
  */
-function holdHeaderInView(): void {
-  // A board whose shape changed takes its tab across first, so the sizes read below are the
-  // tab's own where it now sits. Moving a node drops its focus, so a keyboard user's Copy or Play
-  // is focused again once the tab's visibility below is settled.
-  let movedFocus: HTMLElement | null = null;
+function placeTabs(): void {
   for (const entry of mounted) {
     const tabSide = boardTabSide(entry.board.width, entry.sizing.height);
     if (tabSide === entry.tabSide) continue;
@@ -650,25 +833,84 @@ function holdHeaderInView(): void {
     (tabSide === 'side' ? entry.sideTab : entry.header).append(entry.actions);
     entry.element.dataset.tab = tabSide;
   }
-  // Every read comes before any write, so one header's new width never makes the next board's
-  // tab measure lay the page out again.
+  measureChrome();
+}
+
+/** Measure the headers and tabs not measured yet, all of them in two layouts: with their words, and without. */
+function measureChrome(): void {
+  const due = mounted.filter((entry) => {
+    const tab = entry.tabSide === 'side' ? entry.sizes.side : entry.sizes.top;
+    return (!entry.sizes.row || !tab) && !showsVersionBefore(entry);
+  });
+  if (due.length === 0) return;
+  for (const entry of due) {
+    entry.element.dataset.measure = '';
+    applyStep(entry, { icons: false, chipMark: false });
+  }
+  const words = due.map((entry) => ({
+    // One pixel more than it reads, since a width reads back rounded and a title cut by less than one ends in dots.
+    title: entry.title ? entry.title.offsetWidth + 1 : 0,
+    chip: entry.status?.offsetWidth ?? 0,
+    fidelity: entry.fidelity?.offsetWidth ?? 0,
+    tab: { width: entry.actions.offsetWidth, height: entry.actions.offsetHeight },
+  }));
+  for (const entry of due) applyStep(entry, { icons: true, chipMark: true });
+  const icons = due.map((entry) => ({ chipMark: entry.status?.offsetWidth ?? 0, tab: entry.actions.offsetWidth }));
+  due.forEach((entry, index) => {
+    delete entry.element.dataset.measure;
+    applyStep(entry, { icons: false, chipMark: false });
+    // A page that is not laid out has no sizes: measured again at the next layout.
+    if (words[index].tab.width === 0) return;
+    const { title, chip, fidelity, tab } = words[index];
+    entry.sizes.row = { title, chip, chipMark: icons[index].chipMark, fidelity };
+    if (entry.tabSide === 'side') entry.sizes.side = tab;
+    else entry.sizes.top = { words: tab.width, icons: icons[index].tab };
+  });
+}
+
+/** Write what gives way in a header. A tab on the side always has room for its words. */
+function applyStep(entry: MountedBoard, step: HeaderStep): void {
+  if (entry.step.icons !== step.icons) entry.actions.toggleAttribute('data-icons', step.icons);
+  if (entry.step.chipMark !== step.chipMark) entry.status?.toggleAttribute('data-icon-only', step.chipMark);
+  entry.step = step;
+}
+
+/**
+ * Hold each board's header and tab in view (#1508 B7). A board taller than it is wide carries Fit,
+ * Copy and Play in a tab turned on its side at its frame's right, held under the keep-out band
+ * (#1489 C1) as the view pans down the page, so Play is never a pan back to the top away, and hidden
+ * when the view does not reach the canvas beside the board. Any other board keeps the tab on its
+ * header's right. A board wider than the view opens at 100% with its right edge past the canvas (a
+ * link's page is 1280 wide), so its header spans only the part on screen: the title at the view's
+ * left, the tab at its right (#1505 B7). In a header too narrow for all of it, the buttons' words go
+ * first, then the title shortens, then the chip keeps its mark alone (#1538 G1). A header never moves
+ * down: on a board taller than the view it scrolls away with the board's top, and nothing hangs
+ * over the page. The geometry is `heldHeader`, `headerStep` and `heldSideTab` in view-math.ts.
+ */
+function holdHeaderInView(): void {
+  placeTabs();
   const viewportWidth = canvas.clientWidth;
-  const tabSizes = mounted.map((entry) => ({ width: entry.actions.offsetWidth, height: entry.actions.offsetHeight }));
   const bandTop = insets.top + HEADER_TOP_ROOM;
-  mounted.forEach((entry, index) => {
+  const scale = headerScale(view.zoom);
+  for (const entry of mounted) {
     // A kept board is drawn where the version before has it, and that version's headers stay put (#1527).
-    if (showsVersionBefore(entry)) return;
+    if (showsVersionBefore(entry)) continue;
     const onSide = entry.tabSide === 'side';
     const origin = pageOrigin(entry);
-    const held = heldHeader({
-      view,
-      viewportWidth,
-      origin,
-      boardWidth: entry.board.width,
-      tabWidth: onSide ? 0 : tabSizes[index].width,
-    });
+    const { row, top, side } = entry.sizes;
+    const parts: HeaderParts = {
+      ...(row ?? { title: 0, chip: 0, chipMark: 0, fidelity: 0 }),
+      tabWords: onSide ? 0 : top?.words ?? 0,
+      tabIcons: onSide ? 0 : top?.icons ?? 0,
+    };
+    const held = heldHeader({ view, viewportWidth, origin, boardWidth: entry.board.width, tabWidth: leastBesideTitle(parts) });
+    const step = headerStep(held.headerWidth ?? entry.board.width / scale, parts);
+    applyStep(entry, step);
+    const tabWidth = step.icons ? parts.tabIcons : parts.tabWords;
     const translate = held.shiftX > 0 ? `${held.shiftX}px 0px` : '';
     const width = held.headerWidth === null ? '' : `${held.headerWidth}px`;
+    // The tab hangs over the header's right end, so the title stops short of it.
+    const paddingRight = tabWidth > 0 ? `${tabWidth + HEADER_PART_GAP}px` : '';
     // A pan runs this every frame, so a header already where it belongs is left alone.
     const { header, headerStyle } = entry;
     if (headerStyle.translate !== translate) {
@@ -679,7 +921,11 @@ function holdHeaderInView(): void {
       header.style.width = width;
       headerStyle.width = width;
     }
-    const heldSide = onSide
+    if (headerStyle.paddingRight !== paddingRight) {
+      header.style.paddingRight = paddingRight;
+      headerStyle.paddingRight = paddingRight;
+    }
+    const heldSide = onSide && side
       ? heldSideTab({
         view,
         viewportWidth,
@@ -687,8 +933,8 @@ function holdHeaderInView(): void {
         origin,
         boardWidth: entry.board.width,
         boardHeight: entry.sizing.height,
-        tabWidth: tabSizes[index].width,
-        tabHeight: tabSizes[index].height,
+        tabWidth: side.width,
+        tabHeight: side.height,
       })
       : null;
     const sideTranslate = heldSide && heldSide.shiftY > 0 ? `0px ${heldSide.shiftY}px` : '';
@@ -699,16 +945,17 @@ function holdHeaderInView(): void {
       sideTabStyle.translate = sideTranslate;
     }
     if (sideTabStyle.hidden !== sideHidden) {
-      // Hidden by visibility, not display, so the tab keeps the size the next pan measures.
       sideTab.dataset.hidden = String(sideHidden);
       sideTabStyle.hidden = sideHidden;
       if (sideHidden && sideTab.contains(document.activeElement)) canvas.focus({ preventScroll: true });
     }
-  });
-  if (movedFocus) {
+  }
+  const refocus = movedFocus;
+  movedFocus = null;
+  if (refocus) {
     // A tab that moved to the side but is hidden takes no focus, so the canvas does, as on a hide.
-    movedFocus.focus({ preventScroll: true });
-    if (document.activeElement !== movedFocus) canvas.focus({ preventScroll: true });
+    refocus.focus({ preventScroll: true });
+    if (document.activeElement !== refocus) canvas.focus({ preventScroll: true });
   }
 }
 
@@ -754,6 +1001,8 @@ function layoutBoards(): void {
   if (leaving.length > 0) contentSize.height = Math.max(contentSize.height, leavingSize.height);
   layer.style.width = `${contentSize.width}px`;
   layer.style.height = `${contentSize.height}px`;
+  // Before the view is held: a fit leaves room for a side tab, so the tab has to be where it goes.
+  placeTabs();
   // The version before is what shows, so the view moves for the new boards once, when they do.
   if (leaving.length === 0) reclampView();
   holdHeaderInView();
@@ -765,14 +1014,15 @@ function setLive(index: number | null): void {
   const target = index !== null && index >= 0 && index < mounted.length ? index : null;
   if (target === liveBoard) return;
   liveBoard = target;
+  forgetLivePresses();
+  // Play's tip says what a press does, which just changed.
+  hideTip();
   mounted.forEach((entry, entryIndex) => {
     const live = entryIndex === target;
     if (live) entry.played = true;
     entry.element.dataset.live = String(live);
-    renderAction(entry, live);
+    renderPlay(entry, live);
   });
-  // Live and Play are not the same width, and the least a held header keeps counts the tab.
-  holdHeaderInView();
   if (target === null) canvas.focus({ preventScroll: true });
   emit({ type: 'live', board: target });
 }
@@ -790,6 +1040,20 @@ function playIcon(): SVGSVGElement {
   const path = document.createElementNS(SVG_NAMESPACE, 'path');
   path.setAttribute('d', 'M3 1.5v9l7.5-4.5z');
   svg.append(path);
+  return svg;
+}
+
+/** Lucide's Maximize2, the arrows the zoom control's Fit view shows, drawn here for the reason Copy's is. */
+function fitIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'board-action-stroke');
+  for (const data of ['M15 3h6v6', 'm21 3-7 7', 'm3 21 7-7', 'M9 21H3v-6']) {
+    const path = document.createElementNS(SVG_NAMESPACE, 'path');
+    path.setAttribute('d', data);
+    svg.append(path);
+  }
   return svg;
 }
 
@@ -830,43 +1094,49 @@ function boardStatus(board: CanvasBoard): HTMLElement | null {
   status.className = 'board-status';
   status.dataset.state = resolved ? 'resolved' : 'open';
   if (resolved) status.append(checkIcon());
-  status.append(document.createTextNode(resolved ? labels.resolved : labels.open));
+  const word = document.createElement('span');
+  word.className = 'board-word';
+  word.textContent = resolved ? labels.resolved : labels.open;
+  status.append(word);
   return status;
 }
 
-function renderAction(entry: MountedBoard, live: boolean): void {
-  entry.action.replaceChildren();
-  if (live) {
-    const key = document.createElement('kbd');
-    key.textContent = 'Esc';
-    entry.action.append(document.createTextNode(labels.live), key);
-    // Live says how to leave on the button itself, so it has no tip.
-    entry.action.removeAttribute('aria-description');
-    if (tipFor === entry.action) hidePlayTip();
-  } else {
-    entry.action.append(playIcon(), document.createTextNode(labels.play));
-    entry.action.setAttribute('aria-description', labels.playTip);
-  }
+/** Play always says Play, and is lit on the live board (#1538 A1). */
+function renderPlay(entry: MountedBoard, live: boolean): void {
+  entry.play.setAttribute('aria-pressed', String(live));
+  entry.play.setAttribute('aria-description', live ? labels.leaveTip : labels.playTip);
+}
+
+/** Fit is lit while the view is fitted to its board (#1538 E1). */
+function renderFit(entry: MountedBoard): void {
+  entry.fit.setAttribute('aria-pressed', String(entry.board.file === litFit));
 }
 
 // ---------------------------------------------------------------------------
-// Play's tip
+// The tips of a board's tab
 // ---------------------------------------------------------------------------
 
 /**
- * The page cannot use the app's Tooltip, so it draws Play's tip itself, in the same shape: inverted,
- * above Play or under it when there is no room, kept inside the view and clear of the floating
- * controls. It opens after a hover's dwell or at once on keyboard focus, and never on a live board.
+ * The page cannot use the app's Tooltip, so it draws the tab's tips itself, in the same shape:
+ * inverted, above the button or under it when there is no room, kept inside the view and clear of the
+ * floating controls. One opens after a hover's dwell or at once on keyboard focus.
  */
 const TIP_DWELL_MS = 400;
 const TIP_OFFSET = 8;
 const TIP_EDGE = 8;
+
+interface TipText {
+  text: string;
+  /** The key that does the same, drawn as a chip. */
+  key?: string;
+}
+
 let tip: HTMLElement | null = null;
-/** The Play the tip is for, shown or waiting out its dwell. */
+/** The button the tip is for, shown or waiting out its dwell. */
 let tipFor: HTMLButtonElement | null = null;
 let tipTimer: number | null = null;
 
-function hidePlayTip(): void {
+function hideTip(): void {
   if (tipTimer !== null) window.clearTimeout(tipTimer);
   tipTimer = null;
   tip?.remove();
@@ -874,13 +1144,18 @@ function hidePlayTip(): void {
   tipFor = null;
 }
 
-function showPlayTip(action: HTMLButtonElement): void {
-  hidePlayTip();
-  if (stillMode || !action.isConnected || action.closest('.board')?.getAttribute('data-live') === 'true') return;
+function showTip(action: HTMLButtonElement, content: TipText | null): void {
+  hideTip();
+  if (stillMode || !content || !action.isConnected) return;
   const shown = document.createElement('div');
   shown.className = 'viewer-tip';
   shown.setAttribute('role', 'tooltip');
-  shown.textContent = labels.playTip;
+  shown.textContent = content.text;
+  if (content.key) {
+    const key = document.createElement('kbd');
+    key.textContent = content.key;
+    shown.append(key);
+  }
   document.body.append(shown);
   const anchor = action.getBoundingClientRect();
   const width = shown.offsetWidth;
@@ -897,24 +1172,45 @@ function showPlayTip(action: HTMLButtonElement): void {
   tipFor = action;
 }
 
-function watchPlayTip(action: HTMLButtonElement): void {
+/** Give a button a tip. `content` is read as it opens, and null opens none. */
+function watchTip(action: HTMLButtonElement, content: () => TipText | null): void {
   action.addEventListener('pointerenter', () => {
-    hidePlayTip();
+    hideTip();
     tipFor = action;
-    tipTimer = window.setTimeout(() => showPlayTip(action), TIP_DWELL_MS);
+    tipTimer = window.setTimeout(() => showTip(action, content()), TIP_DWELL_MS);
   });
-  action.addEventListener('pointerleave', () => { if (tipFor === action) hidePlayTip(); });
-  action.addEventListener('pointerdown', hidePlayTip);
-  // Only a keyboard focus: a click focuses Play too, and makes the board live.
-  action.addEventListener('focus', () => { if (action.matches(':focus-visible')) showPlayTip(action); });
-  action.addEventListener('blur', () => { if (tipFor === action) hidePlayTip(); });
-  // One press undoes one thing: an open tip closes, and the key goes no further.
+  action.addEventListener('pointerleave', () => { if (tipFor === action) hideTip(); });
+  action.addEventListener('pointerdown', hideTip);
+  // Only a keyboard focus: a click focuses the button too.
+  action.addEventListener('focus', () => { if (action.matches(':focus-visible')) showTip(action, content()); });
+  action.addEventListener('blur', () => { if (tipFor === action) hideTip(); });
+  // One press undoes one thing: an open tip closes, and the key goes no further. With a board live
+  // it goes on to leave that board, which is what the tip says Esc does.
   action.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || tip === null) return;
-    hidePlayTip();
+    hideTip();
+    if (liveBoard !== null) return;
     event.preventDefault();
     event.stopPropagation();
   });
+}
+
+/** One button of a board's tab: its icon and its word. */
+function tabButton(className: string, icon: SVGSVGElement, label: string, press: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `board-action ${className}`;
+  const word = document.createElement('span');
+  word.className = 'board-word';
+  word.textContent = label;
+  // Drawn bold and unseen under the word, so lighting the button never changes its width.
+  word.dataset.word = label;
+  button.append(icon, word);
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    press();
+  });
+  return button;
 }
 
 /** A board's page: sandboxed with no origin of its own. */
@@ -971,20 +1267,23 @@ function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): M
 
   const header = document.createElement('div');
   header.className = 'board-header';
+  let title: HTMLElement | null = null;
+  let status: HTMLElement | null = null;
+  let fidelity: HTMLElement | null = null;
   // Every canvas board, one board too, is named over it by its title, which says
   // what the decision is. Its letter is not drawn: the board's own column headings
   // carry it, in each option's code (A1, A2). A page is no decision, so it has no title.
   if (onCanvas) {
-    const title = document.createElement('h2');
+    title = document.createElement('h2');
     title.className = 'board-title';
     title.textContent = board.title;
     header.append(title);
-    const status = boardStatus(board);
+    status = boardStatus(board);
     if (status) header.append(status);
     // A wireframe board says so in the view's own chrome, never in the drawing (#1488), so
     // the owner reads its gray boxes as a shape decision and not as the app.
     if (board.fidelity === 'wireframe') {
-      const fidelity = document.createElement('span');
+      fidelity = document.createElement('span');
       fidelity.className = 'board-fidelity';
       fidelity.textContent = labels.wireframe;
       header.append(fidelity);
@@ -992,29 +1291,23 @@ function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): M
   }
   // The options are not repeated here: the board heads each column with its code
   // (A1, A2) and badge, and chips beside Play read as buttons.
-  const action = document.createElement('button');
-  action.type = 'button';
-  action.className = 'board-action';
-  // The board's place is read at the press: a board kept across a version change may have moved (#1527).
-  action.addEventListener('click', (event) => {
-    event.stopPropagation();
+  // The board's place is read at each press: a board kept across a version change may have moved (#1527).
+  const pressed = (press: (index: number) => void) => () => {
     const index = mounted.indexOf(entry);
-    if (index !== -1) setLive(liveBoard === index ? null : index);
-  });
-  watchPlayTip(action);
+    if (index !== -1) press(index);
+  };
+  const fitButton = tabButton('board-fit', fitIcon(), labels.fit, pressed(() => toggleBoardFit(board.file)));
+  fitButton.setAttribute('aria-description', labels.fitTip);
+  watchTip(fitButton, () => ({ text: labels.fitTip }));
   // Copy copies the whole board as an image, drawn at its own width with no marks (#1370 [80]).
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.className = 'board-action board-copy';
-  copy.append(copyIcon(), document.createTextNode(labels.copy));
-  copy.addEventListener('click', (event) => {
-    event.stopPropagation();
-    const index = mounted.indexOf(entry);
-    if (index !== -1) emit({ type: 'copyBoard', board: index });
-  });
+  const copy = tabButton('board-copy', copyIcon(), labels.copy, pressed((index) => emit({ type: 'copyBoard', board: index })));
+  // Its word says it all, so it has a tip only once the word is gone.
+  watchTip(copy, () => (entry.step.icons ? { text: labels.copy } : null));
+  const play = tabButton('board-play', playIcon(), labels.play, pressed((index) => setLive(liveBoard === index ? null : index)));
+  watchTip(play, () => (liveBoard !== null && mounted[liveBoard] === entry ? { text: labels.leaveTip, key: 'Esc' } : { text: labels.playTip }));
   const actions = document.createElement('div');
   actions.className = 'board-actions';
-  actions.append(copy, action);
+  actions.append(fitButton, copy, play);
   header.append(actions);
 
   const frameBox = document.createElement('div');
@@ -1029,7 +1322,7 @@ function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): M
   marksLayer.className = 'board-marks';
   frameBox.append(frame, shield);
 
-  // Copy and Play's other place, for a board taller than it is wide (#1508 B7). Empty and hidden
+  // The tab's other place, for a board taller than it is wide (#1508 B7). Empty and hidden
   // until `holdHeaderInView` moves the tab in.
   const sideTab = document.createElement('div');
   sideTab.className = 'board-side-tab';
@@ -1044,9 +1337,15 @@ function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): M
     frame,
     frameBox,
     marks: marksLayer,
-    action,
+    fit: fitButton,
+    play,
+    title,
+    status,
+    fidelity,
+    sizes: { row: null, top: null, side: null },
+    step: { icons: false, chipMark: false },
     header,
-    headerStyle: { translate: '', width: '' },
+    headerStyle: { translate: '', width: '', paddingRight: '' },
     actions,
     sideTab,
     tabSide: 'top',
@@ -1058,7 +1357,8 @@ function mountBoard(board: CanvasBoard, folderUrl: string, onCanvas: boolean): M
   };
   let frameLoaded = false;
   frame.addEventListener('load', () => { frameLoaded = true; }, { once: true });
-  renderAction(entry, false);
+  renderPlay(entry, false);
+  renderFit(entry);
   return entry;
 }
 
@@ -1135,7 +1435,7 @@ function dropLeaving(): void {
 }
 
 /**
- * Put the boards' elements in the boards' order, which is the order Tab walks Copy and Play in. A
+ * Put the boards' elements in the boards' order, which is the order Tab walks their buttons in. A
  * kept board is older in the page than the boards loaded around it. `moveBefore` moves a frame
  * without loading it again, where `insertBefore` would; without it the order is left as it is.
  */
@@ -1302,7 +1602,8 @@ function showPicture(value: unknown): void {
 
 function clearArtifact(): void {
   stopGlide();
-  hidePlayTip();
+  hideTip();
+  forgetLivePresses();
   for (const child of [...layer.children]) {
     if (child !== picture && !leaving.some((element) => element === child)) child.remove();
   }
@@ -1463,6 +1764,10 @@ window.addEventListener('message', (event) => {
     if (mounted.indexOf(entry) === liveBoard) applyBoardGesture(entry, event.data.kngGesture);
     return;
   }
+  if (isRecord(event.data.kngPressed)) {
+    hearLivePress(entry, event.data.kngPressed);
+    return;
+  }
   if (typeof event.data.kngBoardHeight === 'number') heardFrames.add(entry.frame);
   const resized = acceptBoardHeight(entry.sizing, event.data.kngBoardHeight, event.data.kngOwnChange === true);
   if (resized) {
@@ -1473,6 +1778,65 @@ window.addEventListener('message', (event) => {
   if (stillMode && entry === mounted[0]) reportStill(heardFrames.has(entry.frame));
   markLaidOut();
 });
+
+// ---------------------------------------------------------------------------
+// Clicks on a live page while a tool is on (#1538 J1)
+// ---------------------------------------------------------------------------
+
+/** How long a board has to take a click handed to it, and then to say what it was. */
+const LIVE_PRESS_MS = 150;
+const LIVE_PRESS_ANSWER_MS = 100;
+
+/** The clicks handed to a live board that it has not answered. `miss` runs when nothing there took one. */
+const livePresses = new Map<number, { entry: MountedBoard; timer: number; miss: () => void; focusAndPress: (() => number) | null }>();
+let livePressSequence = 0;
+
+function forgetLivePresses(): void {
+  for (const press of livePresses.values()) window.clearTimeout(press.timer);
+  livePresses.clear();
+}
+
+/**
+ * Hand a click to the live board's page, which its shield covers while a tool is on. The board
+ * presses the button, link or field there itself and answers what it found
+ * (board-height-reporter.ts). The board gives up on a click it reads after `until`, so one that was
+ * already counted as a miss is never pressed late.
+ */
+function pressLivePage(entry: MountedBoard, clientX: number, clientY: number, count: number, miss: () => void): void {
+  livePressSequence += 1;
+  const id = livePressSequence;
+  const point = boardPoint(entry, clientX, clientY);
+  // Each ask has its own time: a slow board that found a field still gets the press that focuses it.
+  const ask = (focused: boolean): number => {
+    // A sandboxed board has no origin to name. The message holds a place on its own page.
+    entry.frame.contentWindow?.postMessage({ kngPress: { id, x: point.x, y: point.y, count, until: Date.now() + LIVE_PRESS_MS, focused } }, '*');
+    return window.setTimeout(() => {
+      livePresses.delete(id);
+      miss();
+    }, LIVE_PRESS_MS + LIVE_PRESS_ANSWER_MS);
+  };
+  const focusAndPress = (): number => {
+    entry.frame.focus({ preventScroll: true });
+    return ask(true);
+  };
+  livePresses.set(id, { entry, timer: ask(false), miss, focusAndPress });
+}
+
+/** A board's answer, taken only for a click it was handed. */
+function hearLivePress(entry: MountedBoard, answer: Record<string, unknown>): void {
+  const press = typeof answer.id === 'number' ? livePresses.get(answer.id) : undefined;
+  if (!press || press.entry !== entry) return;
+  window.clearTimeout(press.timer);
+  // A field takes the keyboard, so its frame is focused first and the board is asked once more.
+  if (answer.field === true && press.focusAndPress) {
+    const { focusAndPress } = press;
+    press.focusAndPress = null;
+    press.timer = focusAndPress();
+    return;
+  }
+  livePresses.delete(answer.id as number);
+  if (answer.found !== true) press.miss();
+}
 
 // ---------------------------------------------------------------------------
 // Marks (#1370 [17]): in Draw a drag draws; in Select a click picks and a drag boxes
@@ -1616,6 +1980,8 @@ interface MarkGesture {
   pointerId: number;
   /** The board it draws on while it is drawn: the one under the press, or the nearest. */
   board: number;
+  /** Whether the press was on that board, and not beside it. */
+  pressedOnBoard: boolean;
   startX: number;
   startY: number;
   /** In that board's CSS pixels. */
@@ -1673,12 +2039,13 @@ function updateMarking(): void {
   cancelPendingPick();
 }
 
-function startMarkGesture(event: PointerEvent, index: number): void {
+function startMarkGesture(event: PointerEvent, index: number, pressedOnBoard: boolean): void {
   const entry = mounted[index];
   cancelPendingPick();
   markGesture = {
     pointerId: event.pointerId,
     board: index,
+    pressedOnBoard,
     startX: event.clientX,
     startY: event.clientY,
     points: [boardPoint(entry, event.clientX, event.clientY)],
@@ -1689,8 +2056,8 @@ function startMarkGesture(event: PointerEvent, index: number): void {
 }
 
 let pickSequence = 0;
-/** A Select click on a still board, held from its pointerup to its click event. */
-let clickPick: { board: number; clientX: number; clientY: number } | null = null;
+/** A click on a board, held from its pointerup to its click event. In Select it picks; in Draw only a live board's page can take it. */
+let boardClick: { board: number; clientX: number; clientY: number; picks: boolean } | null = null;
 /** The pick a single click sent. If that click turns into a double click, the pick is taken back. */
 let lastPickId: number | null = null;
 
@@ -1791,7 +2158,7 @@ function endBoxGesture(event: PointerEvent, cancelled: boolean): boolean {
       return true;
     }
     // The click event that follows says whether this is a double click's second click.
-    clickPick = { board: gesture.board, clientX: event.clientX, clientY: event.clientY };
+    boardClick = { board: gesture.board, clientX: event.clientX, clientY: event.clientY, picks: true };
     return true;
   }
   const rect = gesture.rect;
@@ -1829,7 +2196,7 @@ function pointsOnBoard(points: readonly ViewerPoint[], from: MountedBoard, to: M
   return points.map((point) => ({ x: Math.round((point.x + shiftX) * 10) / 10, y: Math.round((point.y + shiftY) * 10) / 10 }));
 }
 
-/** A drag in Draw is a stroke. A click draws nothing: Select is the tool that picks. */
+/** A drag in Draw is a stroke. A click draws nothing: Select is the tool that picks, and a live page can take it. */
 function endMarkGesture(event: PointerEvent, cancelled: boolean): boolean {
   const gesture = markGesture;
   if (!gesture || event.pointerId !== gesture.pointerId) return false;
@@ -1837,6 +2204,7 @@ function endMarkGesture(event: PointerEvent, cancelled: boolean): boolean {
   const entry = mounted[gesture.board];
   if (!entry || cancelled || !gesture.drawing) {
     gesture.path?.remove();
+    if (entry && !cancelled && gesture.pressedOnBoard) boardClick = { board: gesture.board, clientX: event.clientX, clientY: event.clientY, picks: false };
     return true;
   }
   const touched = strokeBoard(gesture.screenPoints, boardRects());
@@ -1885,9 +2253,11 @@ async function showMarks(): Promise<boolean> {
   const box = marksBox();
   const target = box ? viewShowing(view, box, canvas.clientWidth, canvas.clientHeight, insets) : null;
   if (!target) return false;
-  const saved: PlaceBeforeMarks = { view: { ...view }, fit, centered, anchor: restoreAnchor, opens, restoreTarget };
+  const saved: PlaceBeforeMarks = { view: { ...view }, fit, boardFit, centered, anchor: restoreAnchor, opens, restoreTarget };
   opens = false;
   fit = null;
+  // Set aside and still drawn lit: the view comes straight back to it.
+  boardFit = null;
   endRestore();
   applyView(target, 'placed');
   beforeMarks = saved;
@@ -1902,6 +2272,7 @@ function returnFromMarks(): ViewState | null {
   if (!saved || stillMode || pageShowing()) return null;
   opens = saved.opens;
   fit = saved.fit;
+  setBoardFit(saved.boardFit);
   centered = saved.centered;
   restoreTarget = saved.restoreTarget;
   restoreAnchor = saved.anchor;
@@ -1936,7 +2307,7 @@ function isVersionRef(value: unknown): value is ViewerVersionRef {
 function takeLabels(value: unknown): void {
   if (!isRecord(value)) return;
   const nextLabels = { ...labels };
-  for (const key of ['play', 'live', 'original', 'copy', 'wireframe', 'open', 'resolved', 'playTip'] as const) {
+  for (const key of ['play', 'fit', 'original', 'copy', 'wireframe', 'open', 'resolved', 'playTip', 'leaveTip', 'fitTip'] as const) {
     const label = value[key];
     if (typeof label === 'string' && label.trim() !== '' && label.length <= 60) nextLabels[key] = label;
   }
@@ -2029,6 +2400,23 @@ async function digestsToCompare(digest: DigestRead | null, onCanvas: boolean): P
   window.clearTimeout(timer);
 }
 
+/**
+ * The board the place `keptView` holds on in the next version, read before the boards go. A board
+ * with its own Fit on is that board. A place already held on one stays on it, or on the board that
+ * took its spot: that one may have been settled since, and its order is what the next version moves.
+ */
+function anchorToKeep(keptView: ViewState, already: BoardAnchor | null, waitingToGrow: boolean, fitted: BoardFit | null): BoardAnchor | null {
+  if (leaving.length > 0) return already;
+  if (fitted) return anchorOn(mounted.findIndex((entry) => entry.board.file === fitted.file), keptView.y);
+  if (!waitingToGrow) return anchorAt(keptView);
+  if (opening) return already;
+  // A place the renderer sent in pixels has no board yet. Its boards are drawn now, so it takes one.
+  if (!already) return anchorAt(keptView);
+  // With none of its boards here, it goes on waiting for a version that has one.
+  const held = boardHeldBy(already);
+  return held ? anchorOn(held.index, keptView.y) : already;
+}
+
 async function show(request: unknown): Promise<ViewerShowResult> {
   const generation = ++showGeneration;
   const fail = (version: ViewerVersionRef | null, reason: ViewerShowFailure, detail: string | null): ViewerShowResult => {
@@ -2068,11 +2456,15 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   // before's still on screen, would put the anchor somewhere the user never was.
   const marked = beforeMarks;
   if (marked) opens = marked.opens;
-  const from = marked ?? { view, fit, centered, anchor: restoreAnchor, restoreTarget };
+  const from = marked ?? { view, fit, boardFit, centered, anchor: restoreAnchor, restoreTarget };
   const keptView = from.restoreTarget ?? from.view;
-  const anchorAlreadyKept = from.restoreTarget !== null || leaving.length > 0;
-  const anchor = anchorAlreadyKept ? from.anchor : anchorAt(keptView);
-  const kept: KeptPlace = { view: { x: keptView.x, y: keptView.y, zoom: keptView.zoom }, fit: from.fit, centered: from.centered, anchor };
+  const kept: KeptPlace = {
+    view: { x: keptView.x, y: keptView.y, zoom: keptView.zoom },
+    fit: from.fit,
+    boardFit: from.boardFit,
+    centered: from.centered,
+    anchor: anchorToKeep(keptView, from.anchor, from.restoreTarget !== null, from.boardFit),
+  };
   keepShownBoards();
   clearArtifact();
   if (!boards && isViewerPdfFile(request.pdf)) {
@@ -2125,6 +2517,8 @@ async function show(request: unknown): Promise<ViewerShowResult> {
 // ---------------------------------------------------------------------------
 
 let spaceHeld = false;
+/** Whether each of the last two presses began on a board's tab, for the double click they may make. */
+let tabPresses = [false, false];
 let pan: {
   pointerId: number;
   startX: number;
@@ -2218,7 +2612,12 @@ canvas.addEventListener('pointerdown', (event) => {
     && target.closest('.board-shield') === null;
   // Anywhere on the live board's frame, shield included: a press there leaves it playing.
   const onLiveFrame = liveBoard !== null && (mounted[liveBoard]?.frameBox.contains(target) ?? false);
-  if (event.button === 0 && target.closest('.board-action')) return;
+  // The tab takes a press that starts on it, its edges and hairlines included.
+  const onTab = target.closest('.board-actions') !== null;
+  if (event.button === 0) tabPresses = [tabPresses[1], onTab];
+  if (event.button === 0 && onTab) return;
+  // A press beside a field clicked in a live page takes the keyboard back from that page.
+  if (document.activeElement instanceof HTMLIFrameElement && !onLiveBoard) canvas.focus({ preventScroll: true });
   // A note's own mark opens that note. A press on it starts no new one.
   const badge = event.button === 0 && !spaceHeld && !viewOnly ? target.closest<HTMLElement>('.mark-badge:not([data-pending])') : null;
   if (badge) {
@@ -2241,7 +2640,7 @@ canvas.addEventListener('pointerdown', (event) => {
     if (board !== -1) {
       event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
-      if (active === 'draw') startMarkGesture(event, board);
+      if (active === 'draw') startMarkGesture(event, board, under !== -1);
       else startBoxGesture(event, board, under !== -1);
       return;
     }
@@ -2281,6 +2680,8 @@ canvas.addEventListener('dblclick', (event) => {
   if (lastPickId !== null) emit({ type: 'pickWithdrawn', pickId: lastPickId });
   lastPickId = null;
   if ((event.target as Element).closest('.mark-badge')) return;
+  // Fit moves the boards under a still pointer, so a fast second press can land on a page.
+  if (tabPresses.includes(true)) return;
   const index = mounted.findIndex((entry) => {
     const bounds = entry.frameBox.getBoundingClientRect();
     return event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
@@ -2306,7 +2707,7 @@ canvas.addEventListener('pointerup', (event) => {
     }, PICK_DELAY_MS);
   } else if (clicked && pan?.pick != null) {
     // The click event that follows says whether this is a double click's second click.
-    clickPick = { board: pan.pick, clientX: event.clientX, clientY: event.clientY };
+    boardClick = { board: pan.pick, clientX: event.clientX, clientY: event.clientY, picks: true };
   } else if (clicked && pan?.missed) {
     cancelPendingPick();
     emit({ type: 'pickMissed' });
@@ -2315,12 +2716,17 @@ canvas.addEventListener('pointerup', (event) => {
 });
 // A pointer event's `detail` is always 0 in Chromium, so the click count is read here.
 canvas.addEventListener('click', (event) => {
-  const picked = clickPick;
-  clickPick = null;
-  if (event.detail >= 2) return;
+  const clicked = boardClick;
+  boardClick = null;
+  const first = event.detail < 2;
   // Only this click's pick can be taken back by a double click.
-  lastPickId = null;
-  if (picked) sendPick(picked.board, picked.clientX, picked.clientY);
+  if (first) lastPickId = null;
+  if (!clicked) return;
+  const pick = (): void => { if (clicked.picks && first) sendPick(clicked.board, clicked.clientX, clicked.clientY); };
+  const live = clicked.board === liveBoard ? mounted[clicked.board] : undefined;
+  // Every click of a fast run reaches a live page, so a stepper counts each one.
+  if (live) pressLivePage(live, clicked.clientX, clicked.clientY, Math.max(1, event.detail), pick);
+  else pick();
 });
 canvas.addEventListener('pointercancel', (event) => {
   if (endMarkGesture(event, true)) return;

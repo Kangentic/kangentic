@@ -67,6 +67,16 @@ describe('a saved Artifacts place', () => {
     expect(useSessionStore.getState().artifactsPlace['task-fit']).toEqual(saved);
   });
 
+  it('keeps the board whose own Fit was on, and is dropped when that is not a file name', () => {
+    useSessionStore.getState().hydrateDetailViewStateForTasks([
+      taskWithBlob('task-board-fit', { artifactsPlace: { ...place, fitBoard: 'boards/cart.html' } }),
+      taskWithBlob('task-bad-board', { artifactsPlace: { ...place, fitBoard: 3 } }),
+    ]);
+    const { artifactsPlace } = useSessionStore.getState();
+    expect(artifactsPlace['task-board-fit']).toEqual({ ...place, fitBoard: 'boards/cart.html' });
+    expect(artifactsPlace['task-bad-board']).toBeUndefined();
+  });
+
   it('keeps a place that was in no fit', () => {
     useSessionStore.getState().hydrateDetailViewStateForTasks([taskWithBlob('task-nofit', { artifactsPlace: place })]);
     expect(useSessionStore.getState().artifactsPlace['task-nofit']).toEqual(place);

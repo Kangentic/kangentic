@@ -373,7 +373,7 @@ test.describe('Canvas viewer page', () => {
     const boards = page.locator('section.board');
     const motion = page.frames().find((frame) => frame.url().endsWith('/motion.html'));
     if (!motion) throw new Error('no motion board');
-    const play = boards.nth(0).locator('.board-action:not(.board-copy)');
+    const play = boards.nth(0).locator('.board-play');
 
     await test.step('a decision with a pick reads Resolved, one without reads Open, and a board with no options reads neither', async () => {
       await expect(boards.nth(0).locator('.board-status')).toHaveCount(0);
@@ -482,8 +482,7 @@ test.describe('Canvas viewer page', () => {
     await test.step('after Play, everything still moves, and a hover reaches the board', async () => {
       await play.click();
       await expect(boards.nth(0)).toHaveAttribute('data-live', 'true');
-      // Live, Play shows how to leave, so it has no tip.
-      await expect(play).not.toHaveAttribute('aria-description', /./);
+      await expect(play).toHaveAccessibleDescription('Leave this board');
       // With Draw lit, the shield is back over a playing page, so the pointer goes to the canvas. A hover needs the tool off.
       await callViewer(page, 'setTool', ['none']);
       await expect(boards.nth(0).locator('.board-shield')).toBeHidden();
@@ -780,8 +779,7 @@ test.describe('Canvas viewer page', () => {
     await gotoViewer(page, `?a=${TOKEN}`);
     expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
     await takeEvents(page);
-    // Copy shares the class and sits beside Play, so Play is the one that is not Copy.
-    const play = page.locator('.board-action:not(.board-copy)');
+    const play = page.locator('.board-play');
     await expect(play).toBeVisible();
 
     const inView = async () => {
@@ -880,7 +878,7 @@ test.describe('Canvas viewer page', () => {
       const { header: headerBox } = await boxes();
       expect(headerBox.y + headerBox.height).toBeLessThan(0);
       // Still pressable where it is held.
-      await sideTab.locator('.board-action:not(.board-copy)').click();
+      await sideTab.locator('.board-play').click();
       await expect.poll(() => takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
     });
 
@@ -980,7 +978,7 @@ test.describe('Canvas viewer page', () => {
     const board = page.locator('section.board').first();
     const header = board.locator('.board-header');
     const sideTab = board.locator('.board-side-tab');
-    const playInTab = (tab: Locator) => tab.locator('.board-action:not(.board-copy)');
+    const playInTab = (tab: Locator) => tab.locator('.board-play');
     const focusedInside = (selector: string) => page.evaluate((scope) => document.activeElement?.closest(scope) !== null && document.activeElement?.closest(scope) !== undefined, selector);
 
     await expect(board).toHaveAttribute('data-tab', 'top');
@@ -1029,7 +1027,7 @@ test.describe('Canvas viewer page', () => {
     }, scope);
 
     await callViewer(page, 'setView', [{ x: 40, y: 38, zoom: 1 }]);
-    await board.locator('.board-header .board-action:not(.board-copy)').focus();
+    await board.locator('.board-header .board-play').focus();
     await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 4000 });
     await expect(board).toHaveAttribute('data-tab', 'side');
     await expect.poll(() => activeIsPlayWithin('.board-side-tab')).toBe(true);
@@ -1526,13 +1524,13 @@ test.describe('Canvas viewer page', () => {
       const tops = await page.locator('section.board').evaluateAll((boards) => boards.map((board) => Number.parseFloat((board as HTMLElement).style.top)));
       expect(tops[0]).toBeLessThan(tops[1]);
       // Play still acts on the board it sits on, at its new place.
-      await page.locator('section.board').nth(1).locator('.board-action:not(.board-copy)').click();
+      await page.locator('section.board').nth(1).locator('.board-play').click();
       await expect(page.locator('section.board').nth(1)).toHaveAttribute('data-live', 'true');
       await expect(page.locator('section.board').nth(0)).toHaveAttribute('data-live', 'false');
     });
 
     await test.step('a board that was played loads again, so nothing done in it carries over', async () => {
-      await page.locator('section.board').nth(1).locator('.board-action:not(.board-copy)').click();
+      await page.locator('section.board').nth(1).locator('.board-play').click();
       await expect(page.locator('section.board').nth(1)).toHaveAttribute('data-live', 'false');
       expect(await step(4)).toEqual(['v4/board-one.html']);
       expect(await boardsShown()).toEqual([{ title: 'Board two', kept: true }, { title: 'Board one', kept: false }]);
@@ -1555,7 +1553,7 @@ test.describe('Canvas viewer page', () => {
       await markPages();
       expect(await step(5, { play: 'Abspielen' })).toEqual(['v5/board-one.html', 'v5/board-two.html']);
       expect(await boardsShown()).toEqual([{ title: 'Board two', kept: false }, { title: 'Board one', kept: false }]);
-      await expect(page.locator('section.board .board-action:not(.board-copy)')).toHaveText(['Abspielen', 'Abspielen']);
+      await expect(page.locator('section.board .board-play')).toHaveText(['Abspielen', 'Abspielen']);
     });
   });
 

@@ -273,6 +273,11 @@ msgstr "Edit"
 msgid "Edit artifacts"
 msgstr "Edit artifacts"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "button that zooms to one board"
+msgid "Fit"
+msgstr "Fit"
+
 #: src/renderer/components/artifacts/view/ZoomControl.tsx
 msgid "Fit view"
 msgstr "Fit view"
@@ -326,11 +331,14 @@ msgstr "Last turn"
 msgid "Leave the live page"
 msgstr "Leave the live page"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Leave this board"
+msgstr "Leave this board"
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Link to bring in"
 msgstr "Link to bring in"
 
-#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #: src/renderer/components/artifacts/view/LiveLinkPage.tsx
 msgid "Live"
 msgstr "Live"
@@ -683,3 +691,7 @@ msgstr "Your images wait in the message box until an agent runs."
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Zoom and pan"
 msgstr "Zoom and pan"
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Zoom to this board"
+msgstr "Zoom to this board"

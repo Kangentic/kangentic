@@ -1212,6 +1212,8 @@ export interface ArtifactsPlace {
   zoom: number;
   /** This fit was on, so the canvas reopens in it. */
   fit?: ViewerFit;
+  /** The file of the board whose own Fit was on, so the canvas reopens on that board. */
+  fitBoard?: string;
 }
 
 /** A local artifact was saved or deleted. `version` is the one saved, or null for a change that saved none. */
