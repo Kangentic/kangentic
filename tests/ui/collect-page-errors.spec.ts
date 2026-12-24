@@ -13,7 +13,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import { collectPageErrors } from './helpers';
-import { MONACO_HANDLED_ERROR_LOG_TAG } from '../../src/renderer/monaco-error-funnel';
+import { MONACO_HANDLED_ERROR_LOG_TAG } from '../../src/renderer/monaco-error-log-tag';
 
 let browser: Browser;
 let page: Page;

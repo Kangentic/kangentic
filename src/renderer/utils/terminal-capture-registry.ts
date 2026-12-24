@@ -1,3 +1,5 @@
+import { sharedModuleState } from '../stores/hmr-store-pin';
+
 /**
  * Module-scope registry mapping a live session id to a reader that captures
  * ITS terminal's currently visible scrollback lines (not the full buffer).
@@ -5,7 +7,7 @@
  * transcript turn the terminal was showing (see `tui-anchor.ts`) - this is
  * NOT a general-purpose terminal-content API.
  *
- * Preserved across HMR (Pattern A, mirroring `useTerminal.ts`'s
+ * Shared across HMR (Pattern A, mirroring `useTerminal.ts`'s
  * `savedScrollPositions`) so a Fast Refresh of `useTerminal.ts` does not drop
  * a capture reader for a session whose terminal instance survives the reload.
  */
@@ -63,15 +65,10 @@ export function readViewportLines(terminal: ViewportReadableTerminal): string[] 
 }
 
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const readers: Map<string, TerminalCaptureReader> = import.meta.hot?.data?.terminalCaptureReaders ?? new Map();
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.terminalCaptureReaders = readers;
-  });
-}
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { readers } = sharedModuleState(hotData, 'terminalCaptureRegistry', () => ({
+  readers: new Map<string, TerminalCaptureReader>(),
+}));
 
 export function registerTerminalCapture(sessionId: string, reader: TerminalCaptureReader): void {
   readers.set(sessionId, reader);

@@ -149,8 +149,8 @@ export function usePopOutBootstrap(descriptor: PopOutDescriptor): void {
       surface.hmrResync();
     };
     return () => {
-      // A pending ask is kept: Fast Refresh re-runs this effect after the update
-      // that asked, and the next run's re-sync answers it.
+      // A pending ask is kept: when a Fast Refresh re-runs this effect, the next
+      // run's re-sync answers it. When it does not, this cleanup never ran.
       popOutHmrModuleState.resync = null;
     };
   }, [surface]);

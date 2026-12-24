@@ -46,18 +46,15 @@ class SidePairMap<Value> {
   }
 }
 
-// hmr-safe: the dispose at the bottom of this file terminates this worker and
-// fails every pending request, so the next module instance starts clean.
+// hmr-safe: each evaluation has its own worker, and the bottom of this file ends the last one's.
 let worker: Worker | null = null;
 // hmr-safe: ids only pair a reply with its request inside one worker's life.
 let nextRequestId = 1;
-// hmr-safe: emptied by the dispose at the bottom of this file.
+// hmr-safe: a request settles in the copy of this module that posted it.
 const pendingRequests = new Map<number, (outcome: PixelDiffOutcome) => void>();
-// hmr-safe: set by the Fast Refresh dispose below. A comparison still running
-// when the module is replaced resumes here afterwards: it must not build a
-// worker that nothing would ever terminate, and the failure the dispose hands
-// it is not a real outcome, so usePixelDiff does not show it.
-let disposed = false;
+// hmr-safe: set once a newer evaluation replaces this one. A comparison still running then finishes
+// here, because the view waiting on it keeps this copy's effect, and the worker goes with the last.
+let replaced = false;
 
 /**
  * Results by side pair. A DiffContent's side objects stay the same for as
@@ -74,7 +71,7 @@ const outcomeCache = new SidePairMap<PixelDiffOutcome>();
  * it in the single worker. An entry leaves when its comparison settles,
  * failure included, so a failed pair is tried afresh.
  */
-// hmr-safe: the comparisons it holds fail with the disposed worker anyway.
+// hmr-safe: a refresh at most compares a running pair a second time.
 const runningComparisons = new SidePairMap<Promise<PixelDiffOutcome>>();
 
 function failAllPending(): void {
@@ -82,14 +79,21 @@ function failAllPending(): void {
   pendingRequests.clear();
 }
 
+/** End a replaced copy's worker once nothing waits on it. */
+function endWorkerIfReplaced(): void {
+  if (!replaced || pendingRequests.size > 0) return;
+  worker?.terminate();
+  worker = null;
+}
+
 function getWorker(): Worker {
-  if (disposed) throw new Error('Pixel diff client was replaced by a Fast Refresh');
   if (worker !== null) return worker;
   const created = new PixelDiffWorker();
   created.onmessage = (event: MessageEvent<PixelDiffResponse>) => {
     const response = event.data;
     const resolve = pendingRequests.get(response.id);
     pendingRequests.delete(response.id);
+    endWorkerIfReplaced();
     if (!resolve) return;
     if (!response.ok) {
       // The worker cannot report, so it relays the class name of what its comparison threw.
@@ -105,11 +109,9 @@ function getWorker(): Worker {
   created.onerror = () => {
     // The worker's script did not load, or the worker died, so every comparison waiting on
     // it fails and Diff mode cannot compare any image. The event carries no error object.
-    if (!disposed) {
-      const workerFailure = new Error('The pixel diff worker raised an error event.');
-      workerFailure.name = 'PixelDiffWorkerError';
-      reportRendererFailure('changes', 'pixel_diff_worker', workerFailure);
-    }
+    const workerFailure = new Error('The pixel diff worker raised an error event.');
+    workerFailure.name = 'PixelDiffWorkerError';
+    reportRendererFailure('changes', 'pixel_diff_worker', workerFailure);
     failAllPending();
     created.terminate();
     if (worker === created) worker = null;
@@ -186,8 +188,8 @@ async function runPixelDiff(before: DecodedImageSide, after: DecodedImageSide, s
     });
   } catch (error) {
     // The worker could not be built or posted to, so Diff mode says it could not compare
-    // for every image. A Fast Refresh fails the comparison on purpose, which is not a defect.
-    if (!disposed) reportRendererFailure('changes', 'pixel_diff_worker', error);
+    // for every image.
+    reportRendererFailure('changes', 'pixel_diff_worker', error);
     outcome = { status: 'failed' };
   }
   if (outcome.status === 'done') outcomeCache.set(before, after, outcome);
@@ -209,9 +211,7 @@ export function usePixelDiff(
     if (!enabled || before === null || after === null) return;
     let cancelled = false;
     void computePixelDiff(before, after, scalable).then((outcome) => {
-      // `disposed` is this module instance's: a Fast Refresh failed the
-      // comparison, and the replacement module's effect compares again.
-      if (!cancelled && !disposed) setSettled({ before, after, outcome });
+      if (!cancelled) setSettled({ before, after, outcome });
     });
     return () => {
       cancelled = true;
@@ -225,15 +225,14 @@ export function usePixelDiff(
   return { status: 'pending' };
 }
 
-// A Fast Refresh of this module builds a fresh worker; end the old one and
-// settle anything still waiting on it so no caller hangs.
+// Each evaluation of this module builds its own worker, so it tells the one before it to end its
+// own once idle. Not in a dispose, which Vite calls only for a module that accepts the update.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose(() => {
-    disposed = true;
-    failAllPending();
-    worker?.terminate();
-    worker = null;
-  });
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+(hotData?.retirePixelDiffClient as (() => void) | undefined)?.();
+if (hotData) {
+  hotData.retirePixelDiffClient = (): void => {
+    replaced = true;
+    endWorkerIfReplaced();
+  };
 }

@@ -1,5 +1,7 @@
 /** Module-scoped HMR detection flag.
- *  Returns false on cold start, true after any HMR cycle completes.
+ *  False from a cold start, true once a hot update has re-evaluated THIS module.
+ *  It imports nothing, so an update to any other module leaves it false, and an
+ *  overlay the user opens keeps its entrance.
  *  Used to skip destructive re-initialization (shimmer overlays, scroll
  *  resets) when Vite hot-replaces a module during development. */
 
@@ -8,10 +10,9 @@ const isHmrReload: boolean = import.meta.hot?.data?.isHmrReload ?? false;
 
 // @ts-expect-error -- Vite handles import.meta.hot
 if (import.meta.hot) {
+  // Written here and not in a dispose, which Vite calls only for a module that accepts the update.
   // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.isHmrReload = true;
-  });
+  import.meta.hot.data.isHmrReload = true;
 }
 
 export function getIsHmrReload(): boolean {

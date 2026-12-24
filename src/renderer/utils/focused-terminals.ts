@@ -28,6 +28,8 @@
  * nothing, so the steady-state cost is one Set comparison per publish.
  */
 
+import { sharedModuleState } from '../stores/hmr-store-pin';
+import { registerTerminalFocusRelease } from './terminal-focus-release';
 import { traceTerminalRenderer } from './terminal-grid-registry';
 
 // Preserved across HMR (Pattern A), for exactly the reason parked-terminals.ts
@@ -35,18 +37,11 @@ import { traceTerminalRenderer } from './terminal-grid-registry';
 // useTerminal, so resetting these would orphan every registered listener in the
 // discarded module instance and silently disable the catch-up.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const focusedSessionIds: Set<string> = import.meta.hot?.data?.focusedSessionIds ?? new Set<string>();
-// @ts-expect-error -- Vite handles import.meta.hot
-const refocusListenersBySession: Map<string, Set<() => void>> = import.meta.hot?.data?.refocusListenersBySession ?? new Map();
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.focusedSessionIds = focusedSessionIds;
-    data.refocusListenersBySession = refocusListenersBySession;
-  });
-}
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { focusedSessionIds, refocusListenersBySession } = sharedModuleState(hotData, 'focusedTerminals', () => ({
+  focusedSessionIds: new Set<string>(),
+  refocusListenersBySession: new Map<string, Set<() => void>>(),
+}));
 
 /** True while `sessionId` was in the last published focused set. */
 export function isTerminalFocused(sessionId: string): boolean {
@@ -110,6 +105,10 @@ export function syncFocusedTerminals(focused: ReadonlySet<string>): void {
     }
   }
 }
+
+// The whole-window ErrorBoundary empties the set through this, since importing this
+// module would remount the window on every edit to it (terminal-focus-release.ts).
+registerTerminalFocusRelease(() => syncFocusedTerminals(new Set()));
 
 /** Subscribe to `sessionId`'s unfocused -> focused edge. Returns an unsubscribe. */
 export function onTerminalRefocus(sessionId: string, listener: () => void): () => void {

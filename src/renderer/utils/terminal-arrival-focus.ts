@@ -46,6 +46,7 @@
 import { allWindowManagers } from '../window-manager/store/window-store';
 import { resolveFocusedWindowTerminal, type FocusedWindowTerminal } from './dictation-target';
 import { traceTerminalRenderer } from './terminal-grid-registry';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 
 /**
  * Backstop only. The fingerprint below is what actually supersedes a claim; this
@@ -205,20 +206,14 @@ export function resolveArrivalFocus(input: ArrivalFocusInput): ArrivalFocusDecis
 }
 
 // hmr-safe is NOT enough here: a Fast Refresh mid-gesture would drop a live claim
-// and let the wrong terminal win, so both are preserved (hmr-patterns Pattern A).
+// and let the wrong terminal win, and a claim made through one copy of this module
+// has to be read by the other. So both live in one shared object (Pattern A).
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-let arrivalClaim: ArrivalFocusClaim | null = import.meta.hot?.data?.arrivalClaim ?? null;
-// @ts-expect-error -- Vite handles import.meta.hot
-let lastArrivalGrant: { sessionId: string; at: number } | null = import.meta.hot?.data?.lastArrivalGrant ?? null;
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.arrivalClaim = arrivalClaim;
-    data.lastArrivalGrant = lastArrivalGrant;
-  });
-}
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const arrivalFocusState = sharedModuleState<{
+  claim: ArrivalFocusClaim | null;
+  lastGrant: { sessionId: string; at: number } | null;
+}>(hotData, 'terminalArrivalFocus', () => ({ claim: null, lastGrant: null }));
 
 /**
  * Window-layer focus identity across every layer. Opening, focusing, or closing
@@ -247,15 +242,16 @@ export function windowFocusFingerprint(): string {
  */
 export function claimArrivalFocus(sessionId: string | null): void {
   if (!sessionId) {
-    arrivalClaim = null;
+    arrivalFocusState.claim = null;
     // Traced so "no claim was standing" reads as a POSITIVE fact in the ring.
     // Inferring it from a missing entry cannot separate a gesture that cleared
     // the claim from a gesture that never ran at all.
     traceTerminalRenderer(null, 'arrival-claim-clear', {});
     return;
   }
-  arrivalClaim = { sessionId, fingerprint: windowFocusFingerprint(), at: Date.now() };
-  traceTerminalRenderer(sessionId, 'arrival-claim', { fingerprint: arrivalClaim.fingerprint });
+  const claim: ArrivalFocusClaim = { sessionId, fingerprint: windowFocusFingerprint(), at: Date.now() };
+  arrivalFocusState.claim = claim;
+  traceTerminalRenderer(sessionId, 'arrival-claim', { fingerprint: claim.fingerprint });
 }
 
 function claimIsLive(claim: NonNullable<ArrivalFocusInput['claim']>, fingerprint: string, now: number): boolean {
@@ -264,7 +260,8 @@ function claimIsLive(claim: NonNullable<ArrivalFocusInput['claim']>, fingerprint
 
 /** Whether a gesture's claim on this session's terminal still holds, for a host that shows the terminal only then. */
 export function isArrivalClaimed(sessionId: string): boolean {
-  return arrivalClaim?.sessionId === sessionId && claimIsLive(arrivalClaim, windowFocusFingerprint(), Date.now());
+  const { claim } = arrivalFocusState;
+  return claim?.sessionId === sessionId && claimIsLive(claim, windowFocusFingerprint(), Date.now());
 }
 
 /**
@@ -331,7 +328,7 @@ export function mayTakeArrivalFocus(
 ): boolean {
   if (!sessionId) return true;
   const now = Date.now();
-  const claim = arrivalClaim;
+  const { claim } = arrivalFocusState;
   const liveFingerprint = windowFocusFingerprint();
   const focusedWindowTerminal = resolveFocusedWindowTerminal();
   const terminalVisible = terminalElement ? isArrivingTerminalVisible(terminalElement) : true;
@@ -343,7 +340,7 @@ export function mayTakeArrivalFocus(
     windowFocusFingerprint: liveFingerprint,
     focusedWindowTerminal,
     focusIsInTypingSurface: focusIsInTypingSurface(),
-    lastGrant: lastArrivalGrant,
+    lastGrant: arrivalFocusState.lastGrant,
   });
   // Dev-only ring (see traceTerminalRenderer), so this costs nothing shipped. The
   // decision is the only record of WHY a terminal did or did not take focus, and
@@ -371,7 +368,7 @@ export function mayTakeArrivalFocus(
   // would leave an unrelated tier-3 arrival denied as `burst-taken` for up to
   // ARRIVAL_BURST_MS with nothing actually contending for focus.
   if (decision.allow && decision.reason === 'unclaimed') {
-    lastArrivalGrant = { sessionId, at: now };
+    arrivalFocusState.lastGrant = { sessionId, at: now };
   }
   return decision.allow;
 }

@@ -16,7 +16,7 @@ export const APP_WINDOW_FLOOR = { width: 964, height: 600 } as const;
 // rarely sees them, but the filter stays as a belt-and-suspenders for any path
 // that reaches window despite the funnel wrapper.
 import { BENIGN_RENDERER_ERRORS, isBenignRendererError } from '../../src/shared/error-reporting/benign-renderer-errors';
-import { MONACO_HANDLED_ERROR_LOG_TAG } from '../../src/renderer/monaco-error-funnel';
+import { MONACO_HANDLED_ERROR_LOG_TAG } from '../../src/renderer/monaco-error-log-tag';
 import { navigateToVite } from './vite-navigation-retry';
 export { BENIGN_RENDERER_ERRORS, isBenignRendererError };
 

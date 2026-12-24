@@ -10,6 +10,7 @@ import { withoutSessionsForTasks } from '../session-store/session-index';
 import { useToastStore } from '../toast-store';
 import { useProjectStore } from '../project-store';
 import { invalidateProject } from '../project-cache';
+import { sharedModuleState } from '../hmr-store-pin';
 import { describeIpcError, asSentence, ipcErrorWasReported, ipcFailureToastFields } from '../../lib/ipc-error';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { isWorkflowLockMessage } from '../../utils/board-workflow';
@@ -69,11 +70,15 @@ export interface TaskSlice {
  * Keyed per task, a cancelled confirmation only ever burns its own task's
  * generation, so the claim can stay where it is.
  *
- * Persisted across HMR via import.meta.hot.data (Pattern A) so the counters
- * don't reset to 0 under a new module instance and mis-apply a stale reload.
+ * One map for every evaluation of this module: the pinned board store keeps the
+ * actions an edit left unchanged, so an old action and a new one must claim from
+ * the same counters.
  */
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const moveGenerations: Map<string, number> = import.meta.hot?.data?.moveGenerations ?? new Map<string, number>();
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { moveGenerations } = sharedModuleState(hotData, 'taskSlice', () => ({
+  moveGenerations: new Map<string, number>(),
+}));
 
 /** Claim the next generation for a task and return it. */
 function claimMoveGeneration(taskId: string): number {
@@ -85,14 +90,6 @@ function claimMoveGeneration(taskId: string): number {
 /** True when a newer move of this same task has started since `generation`. */
 function isSupersededMove(taskId: string, generation: number): boolean {
   return moveGenerations.get(taskId) !== generation;
-}
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.moveGenerations = moveGenerations;
-  });
 }
 
 /** The position after a column's last card, where a move that names no position lands, as main takes it. */

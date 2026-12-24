@@ -2,6 +2,7 @@ import type { Terminal, ITerminalAddon } from '@xterm/xterm';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { traceTerminalRenderer } from './terminal-grid-registry';
 import { reportRendererFailure } from './renderer-failure';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 import type { GpuGraphicsStatus } from '../../shared/types';
 
 /**
@@ -168,20 +169,48 @@ interface TerminalGraphicsSupport {
   webglFeatureStatus: string;
 }
 
+interface WebglAttachmentController {
+  suspend(): void;
+  resume(): boolean;
+  clearTextureAtlas(): void;
+}
+
 /**
- * Module state rather than a store because this module is the only consumer
- * and the value does not change within a launch. Preserved across Fast
- * Refresh (HMR Pattern A) by this module's one dispose block, below the
- * registries: the boot pull is what sets it, and that effect does not re-run
- * on every module update, so a reset here would put a session with no WebGL
- * back to retrying it forever.
- *
- * One object for the module's life, written in place, so the closures of a
- * terminal attached before a Fast Refresh read the same value the setter of
- * the re-evaluated module writes.
+ * Module state rather than a store because this module is the only consumer.
+ * One object for every evaluation of the module (HMR Pattern A), because its
+ * parts have to agree: `countLiveWebgl` reads `rendererStatusByKey` for budget
+ * headroom while `applyWebglAttachmentPlan` looks up mounted terminals in
+ * `attachmentControllersByKey`, and a terminal attached before a hot update keeps
+ * the old module's closures. A second copy of either would leave a live terminal
+ * outside the budget count, or out of the coordinator's reach.
  */
+interface TerminalWebglState {
+  /** Set by the boot pull, which does not run again on a hot update, so a reset
+   *  would put a session with no WebGL back to retrying it forever. */
+  graphicsSupport: TerminalGraphicsSupport;
+  rendererStatusByKey: Map<string, TerminalRendererStatus>;
+  attachmentControllersByKey: Map<string, WebglAttachmentController>;
+  webglAttachmentListeners: Set<() => void>;
+  /** Contexts held by NON-terminal consumers (today: the Knowledge Graph's
+   *  three.js canvas). See `reserveWebglContext`. */
+  reservedWebglKeys: Set<string>;
+}
+
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const graphicsSupport: TerminalGraphicsSupport = import.meta.hot?.data?.graphicsSupport ?? { webglUnavailable: false, webglFeatureStatus: 'unknown' };
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const {
+  graphicsSupport,
+  rendererStatusByKey,
+  attachmentControllersByKey,
+  webglAttachmentListeners,
+  reservedWebglKeys,
+} = sharedModuleState<TerminalWebglState>(hotData, 'terminalWebgl', () => ({
+  graphicsSupport: { webglUnavailable: false, webglFeatureStatus: 'unknown' },
+  rendererStatusByKey: new Map(),
+  attachmentControllersByKey: new Map(),
+  webglAttachmentListeners: new Set(),
+  reservedWebglKeys: new Set(),
+}));
 
 /** Called once at boot with main's graphics status. Exported for tests, which
  *  reset it between cases. A status that does not say WebGL is unavailable
@@ -193,12 +222,6 @@ export function setTerminalGraphicsSupport(
   graphicsSupport.webglFeatureStatus = status.webglFeatureStatus;
 }
 
-interface WebglAttachmentController {
-  suspend(): void;
-  resume(): boolean;
-  clearTextureAtlas(): void;
-}
-
 export interface WebglAttachmentPlan {
   /** Keys that should hold a live WebGL context (top-K by focus recency). */
   attachKeys: ReadonlySet<string>;
@@ -207,42 +230,6 @@ export interface WebglAttachmentPlan {
 }
 
 type AcquisitionFailure = 'context-loss' | 're-init-failed' | 'unavailable';
-
-// Preserved across HMR (Pattern A, mirroring terminal-capture-registry.ts).
-// These three must round-trip as a UNIT: countLiveWebgl() reads
-// rendererStatusByKey for budget headroom while applyWebglAttachmentPlan looks
-// up already-mounted terminals in attachmentControllersByKey, so resetting one
-// independently would desync them (a live terminal invisible to the budget
-// count, or uncontrollable by the coordinator) after a components-only Fast
-// Refresh that does not remount already-mounted terminals.
-// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const rendererStatusByKey: Map<string, TerminalRendererStatus> = import.meta.hot?.data?.rendererStatusByKey ?? new Map();
-// @ts-expect-error -- Vite handles import.meta.hot
-const attachmentControllersByKey: Map<string, WebglAttachmentController> = import.meta.hot?.data?.attachmentControllersByKey ?? new Map();
-// @ts-expect-error -- Vite handles import.meta.hot
-const webglAttachmentListeners: Set<() => void> = import.meta.hot?.data?.webglAttachmentListeners ?? new Set();
-/**
- * Contexts held by NON-terminal consumers (today: the Knowledge Graph's three.js
- * canvas). See `reserveWebglContext`.
- */
-// @ts-expect-error -- Vite handles import.meta.hot
-const reservedWebglKeys: Set<string> = import.meta.hot?.data?.reservedWebglKeys ?? new Set();
-
-// The module's ONLY dispose registration. Vite keeps one callback per module
-// (`disposeMap.set`), so a second `hot.dispose` call silently replaces the
-// first. So every value this module preserves, `graphicsSupport` included, is
-// stashed in this one block, or a Fast Refresh resets the no-WebGL skip.
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.graphicsSupport = graphicsSupport;
-    data.rendererStatusByKey = rendererStatusByKey;
-    data.attachmentControllersByKey = attachmentControllersByKey;
-    data.webglAttachmentListeners = webglAttachmentListeners;
-    data.reservedWebglKeys = reservedWebglKeys;
-  });
-}
 
 /** Live terminal attachments PLUS non-terminal reservations - the true count of
  *  contexts this page holds, which is what the cap is about. */

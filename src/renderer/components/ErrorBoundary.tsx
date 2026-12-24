@@ -2,7 +2,7 @@ import React from 'react';
 import { Power, RefreshCw, RotateCcw } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import type { BoundaryReportTags } from '../error-reporting';
-import { syncFocusedTerminals } from '../utils/focused-terminals';
+import { releaseTerminalFocus } from '../utils/terminal-focus-release';
 // This module's imports are kept few on purpose, and tests/unit/hmr-resync.test.ts
 // lists them. The boundary is a class, and Fast Refresh remounts a class whenever
 // its module is re-evaluated, so an edit to any plain module imported here
@@ -59,12 +59,12 @@ export class ErrorBoundary extends React.Component<Props, State> {
     // the agent sat paused at the backpressure high water (task #912). Main
     // gets an empty set and the registry matches it, so Try again's remount
     // publishes the way a cold boot does. The publishers have no cleanup of
-    // their own on purpose: Fast Refresh re-runs every effect, so an unmount
-    // cleanup would drop and restore the set on every dev save. Main's copy
+    // their own on purpose: they re-run on every focus change, so a cleanup
+    // would drop and restore the set each time. Main's copy
     // goes first: the registry's module is part of the graph a hot update
     // may have just broken.
     void window.electronAPI?.sessions?.setFocused([]);
-    syncFocusedTerminals(new Set());
+    releaseTerminalFocus();
     console.error('ErrorBoundary caught:', error, info.componentStack);
     // Boundary-caught errors never reach Sentry's global handlers (React
     // swallows them). The root's onCaughtError (index.tsx) reports every

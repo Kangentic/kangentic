@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Swimlane, Task } from '../../src/shared/types';
 import { reportedFailures, reportedText, type ReportedFailure } from './helpers/reported-failures';
 
@@ -337,6 +337,12 @@ function resumeArguments(deps: ReturnType<typeof makeSpawnDeps>): { prompt: unkn
 }
 
 describe('spawnAgent: the reads and steps around the agent start', () => {
+  // The first import transforms the whole spawn graph. Inside a case, that ran past the 5 s limit on a
+  // loaded machine, and the late report then failed the next case too.
+  beforeAll(async () => {
+    await import('../../src/main/ipc/helpers/agent-spawn');
+  }, 60_000);
+
   it('reports a recap read that throws and starts the conversation with the column\'s message alone', async () => {
     const spawnAgent = await loadSpawnAgent();
     const deps = makeSpawnDeps({

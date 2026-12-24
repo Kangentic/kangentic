@@ -17,13 +17,13 @@
  * This lets us exercise the subscribe/notify contract without a browser or DOM.
  *
  * Import.meta.hot is undefined in vitest node mode (no Vite HMR runtime).
- * The module handles this via `?? 0` fallback on the initializer and an
- * `if (import.meta.hot)` guard on the dispose block, so the module loads
- * cleanly. Each describe block uses vi.resetModules() + dynamic import to get
- * a fresh, zero-initialized module instance.
+ * `sharedModuleState` then hands the module a plain object, so it loads
+ * cleanly. The first describe block uses vi.resetModules() + dynamic import to
+ * get a fresh, zero-initialized module instance.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { loadHotModule } from './helpers/hot-module';
 
 // ---------------------------------------------------------------------------
 // Capture the subscribe/getSnapshot functions that the module registers with
@@ -150,5 +150,21 @@ describe('hmr-generation module', () => {
 
     expect(listenerA).not.toHaveBeenCalled();
     expect(listenerB).toHaveBeenCalledTimes(1);
+  });
+});
+
+// App.tsx bumps the newest copy, while a mounted board may listen through an older one.
+describe('across a hot update with no dispose call', () => {
+  it('a bump in the second copy reaches a listener of the first', async () => {
+    const hotModule = await loadHotModule<typeof import('../../src/renderer/utils/hmr-generation')>('src/renderer/utils/hmr-generation.ts');
+    hotModule.evaluate().useHmrGeneration();
+    const listener = vi.fn();
+    capturedSubscribe.current!(listener);
+    const firstCopySnapshot = capturedGetSnapshot.current!;
+
+    hotModule.evaluate().bumpHmrGeneration();
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(firstCopySnapshot()).toBe(1);
   });
 });

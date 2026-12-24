@@ -25,6 +25,7 @@ import {
   Brush, CircleCheckBig, Code, FlaskConical, FolderOpen, GitBranch, GitCommitHorizontal, GitFork, Hammer, Layers,
   Map as MapGlyph, Merge, SquareTerminal, Terminal, Zap,
 } from 'lucide-react';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 
 /** Generic icon component type, not tied to any icon library. */
 export type IconComponent = React.ComponentType<{
@@ -147,41 +148,42 @@ export function canonicalIconName(name: string): string {
 
 type IconCatalogModule = typeof import('./icon-catalog');
 
-// The loaded map outlives a Fast Refresh of this module (Pattern A), so an edit here does not drop
-// it and make every non-core icon paint its fallback again until something reloads it.
-// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-let catalogModule: IconCatalogModule | null = import.meta.hot?.data?.iconCatalogModule ?? null;
-// hmr-safe: an in-flight import; the preserved module above is what a refreshed copy needs
-let catalogPromise: Promise<IconCatalogModule> | null = null;
-// @ts-expect-error -- Vite handles import.meta.hot
-let catalogVersion: number = import.meta.hot?.data?.iconCatalogVersion ?? 0;
-// hmr-safe: starts empty on purpose; every subscriber re-subscribes through the refreshed module's subscribeIconCatalog
-const listeners = new Set<() => void>();
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.iconCatalogModule = catalogModule;
-    data.iconCatalogVersion = catalogVersion;
-  });
+interface IconCatalogState {
+  /** The loaded map, or null until something loads it. */
+  module: IconCatalogModule | null;
+  /** An import in flight. */
+  promise: Promise<IconCatalogModule> | null;
+  version: number;
+  listeners: Set<() => void>;
 }
+
+// Shared by every evaluation of this module (HMR Pattern A), so an edit here neither drops the loaded
+// map (every non-core icon would paint its fallback again) nor splits the listeners: an icon that
+// subscribed through an earlier copy still hears a load this one starts.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const iconCatalog = sharedModuleState<IconCatalogState>(hotData, 'iconCatalog', () => ({
+  module: null,
+  promise: null,
+  version: 0,
+  listeners: new Set(),
+}));
 
 /** The component for a name, or undefined when the name is pending or unknown. */
 export function resolveIcon(name: string | null | undefined): IconComponent | undefined {
   if (!name) return undefined;
   const canonicalName = canonicalIconName(name);
-  return CORE_ICONS.get(canonicalName) ?? catalogModule?.CATALOG.get(canonicalName);
+  return CORE_ICONS.get(canonicalName) ?? iconCatalog.module?.CATALOG.get(canonicalName);
 }
 
 /** The full map when it has already loaded, so a picker reopened later paints its grid at once. */
 export function getLoadedIconCatalog(): IconCatalogModule | null {
-  return catalogModule;
+  return iconCatalog.module;
 }
 
 /** True while a name cannot be answered without the full map. */
 export function isIconPending(name: string | null | undefined): boolean {
-  return Boolean(name) && catalogModule === null && !CORE_ICONS.has(canonicalIconName(name as string));
+  return Boolean(name) && iconCatalog.module === null && !CORE_ICONS.has(canonicalIconName(name as string));
 }
 
 /**
@@ -191,23 +193,23 @@ export function isIconPending(name: string | null | undefined): boolean {
  * to restart rather than to reopen it.
  */
 export function loadIconCatalog(): Promise<IconCatalogModule> {
-  if (catalogModule) return Promise.resolve(catalogModule);
-  if (!catalogPromise) {
-    catalogPromise = import('./icon-catalog').then(
+  if (iconCatalog.module) return Promise.resolve(iconCatalog.module);
+  if (!iconCatalog.promise) {
+    iconCatalog.promise = import('./icon-catalog').then(
       (loaded) => {
-        catalogModule = loaded;
-        catalogPromise = null;
-        catalogVersion += 1;
-        for (const listener of listeners) listener();
+        iconCatalog.module = loaded;
+        iconCatalog.promise = null;
+        iconCatalog.version += 1;
+        for (const listener of iconCatalog.listeners) listener();
         return loaded;
       },
       (error: unknown) => {
-        catalogPromise = null;
+        iconCatalog.promise = null;
         throw error;
       },
     );
   }
-  return catalogPromise;
+  return iconCatalog.promise;
 }
 
 /** Starts the full map's load ahead of a picker opening (a hover or focus on its button). */
@@ -233,12 +235,12 @@ export function ensureIcons(names: Iterable<string | null | undefined>): Promise
 
 /** For `useSyncExternalStore`: notified once, when the full map lands. */
 export function subscribeIconCatalog(listener: () => void): () => void {
-  listeners.add(listener);
+  iconCatalog.listeners.add(listener);
   return () => {
-    listeners.delete(listener);
+    iconCatalog.listeners.delete(listener);
   };
 }
 
 export function getIconCatalogVersion(): number {
-  return catalogVersion;
+  return iconCatalog.version;
 }

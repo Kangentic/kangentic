@@ -4,12 +4,12 @@ import { reportRendererFailure } from '../utils/renderer-failure';
 import { useProjectStore } from './project-store';
 import { useUpdaterStore } from './updater-store';
 import { useConfigStore } from './config-store';
-import type { SessionStore, PendingTuiAnchor } from './session-store/types';
+import type { SessionStore } from './session-store/types';
 import { buildSessionByTaskId, hasSessionState, withSessionUpserted, withoutSessionsIndexed } from './session-store/session-index';
 import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { createTaskChangesPanelSlice } from './session-store/task-changes-panel-slice';
-import { createTransientSessionSlice, type TransientSessionEntry } from './session-store/transient-session-slice';
-import { createShellPaneSlice, type PreservedShellPaneState } from './session-store/shell-pane-slice';
+import { createTransientSessionSlice } from './session-store/transient-session-slice';
+import { createShellPaneSlice } from './session-store/shell-pane-slice';
 import { planTransientRecovery } from './session-store/transient-recovery';
 import { registerSessionLifecycleHooks } from './session-lifecycle-hooks';
 import { mergeRateLimitSnapshot } from '../utils/rate-limit-window';
@@ -196,62 +196,6 @@ const sessionModuleState = sharedModuleState<SessionModuleState>(
   () => ({ syncController: null }),
 );
 
-/** Transient session state preserved across HMR. Without this, the
- *  transientSessions map resets to {} on module re-evaluation, orphaning
- *  live PTY processes in the main process and causing duplicate spawns. */
-// @ts-expect-error -- Vite handles import.meta.hot
-const hmrTransientData: Record<string, unknown> | undefined = import.meta.hot?.data?.transientState;
-const preservedTransientState = hmrTransientData as {
-  transientSessions: Record<string, TransientSessionEntry>;
-} | undefined;
-
-/** Spawn progress labels preserved across HMR. Without this, a main-process
- *  emitSpawnProgress push that arrives pre-reload is dropped when the store
- *  re-initializes to defaults - leaving a stale "Initializing..." state on
- *  the task card that the user can't clear without a full app restart. */
-// @ts-expect-error -- Vite handles import.meta.hot
-const preservedSpawnProgress: Record<string, string> = import.meta.hot?.data?.spawnProgress ?? {};
-// @ts-expect-error -- Vite handles import.meta.hot
-const preservedPendingCommandLabel: Record<string, string> = import.meta.hot?.data?.pendingCommandLabel ?? {};
-
-/** Conversation-viewer nav signals preserved across HMR. Without this, an HMR
- *  that re-evaluates this module resets conversationSessionId to null;
- *  useConversationWindowBridge keys on that field and treats null as "the user
- *  closed it," silently closing an open Conversation window mid-edit. */
-// @ts-expect-error -- Vite handles import.meta.hot
-const preservedConversationSessionId: string | null = import.meta.hot?.data?.conversationSessionId ?? null;
-// @ts-expect-error -- Vite handles import.meta.hot
-const preservedScrollToTurnUuid: string | null = import.meta.hot?.data?.scrollToTurnUuid ?? null;
-// @ts-expect-error -- Vite handles import.meta.hot
-const preservedPendingTuiAnchor: PendingTuiAnchor | null = import.meta.hot?.data?.pendingTuiAnchor ?? null;
-
-/** The shell pane's wanted flags, view modes and mount counts, preserved across
- *  HMR. Without the mount counts, a store rebuilt with no pinned instance drops
- *  a mounted shell from the focused set and its terminal stops receiving output. */
-// @ts-expect-error -- Vite handles import.meta.hot
-const preservedShellPaneState: PreservedShellPaneState | undefined = import.meta.hot?.data?.shellPaneState;
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    const state = useSessionStore.getState();
-    data.transientState = {
-      transientSessions: state.transientSessions,
-    };
-    data.spawnProgress = state.spawnProgress;
-    data.pendingCommandLabel = state.pendingCommandLabel;
-    data.conversationSessionId = state.conversationSessionId;
-    data.scrollToTurnUuid = state.scrollToTurnUuid;
-    data.pendingTuiAnchor = state.pendingTuiAnchor;
-    data.shellPaneState = {
-      shellOpenEntities: state.shellOpenEntities,
-      shellViewMode: state.shellViewMode,
-      mountedShellPanes: state.mountedShellPanes,
-    };
-  });
-}
-
 /** Cancel any in-flight syncSessions() call. Called on project switch. */
 export function cancelSync(): void {
   sessionModuleState.syncController?.abort();
@@ -265,9 +209,10 @@ export function cancelSync(): void {
  * UI hints, derived helpers) stays inline here because it's tightly
  * coupled and hard to split cleanly.
  *
- * HMR, in two layers. The PRIMARY one is the Pattern E instance pin at the
- * bottom of this file: the whole store survives a re-eval, so none of the state
- * below resets. That is load-bearing beyond convenience. A slice edit used to
+ * HMR: the Pattern E instance pin at the bottom of this file. The whole store
+ * survives a re-eval, so none of the state below resets: not the transient
+ * sessions, the spawn labels, an open conversation, or the shell panes. That is
+ * load-bearing beyond convenience. A slice edit used to
  * hand the mounted tree a second, empty store, and `browserOpenTasks` /
  * `browserHeldTasks` reading empty unmounted every live Browser pane - an
  * Electron `<webview>` guest dies with its DOM node, so the agent lost the
@@ -275,16 +220,10 @@ export function cancelSync(): void {
  *
  * The pin also REFRESHES the preserved store (`refreshPinnedStore`): a re-eval
  * runs this initializer once more and copies only its new or changed actions and
- * any key the live store lacks. The live data is never touched, so the values
- * the initializer reads back from the stash above only matter on the first
- * evaluation after a cold boot or a full reload. Module state that actions share
- * lives in `sessionModuleState`, never in a `let`.
- *
- * The FALLBACK layer is the `import.meta.hot.dispose` stash above: the
- * transient-session pointers, spawnProgress, pendingCommandLabel and the
- * conversation-viewer nav signals. It is the pre-pin protection, kept for a
- * path with no pinned instance to inherit. Do not add a new value here
- * expecting it to survive a re-eval. Pin it instead.
+ * any key the live store lacks. The live data is never touched. Module state that
+ * actions share lives in `sessionModuleState`, never in a `let`, and never in an
+ * `import.meta.hot.dispose` stash: this module does not self-accept, so Vite
+ * calls no disposer here.
  *
  * HMR re-sync: the `vite:afterUpdate` handler in App.tsx calls
  * `syncSessions()` after hot reload. Renaming syncSessions would
@@ -304,15 +243,15 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   pendingDetailWindowsProjectId: null,
   sessionsHydrated: false,
   scrollToEventKey: null,
-  conversationSessionId: preservedConversationSessionId,
+  conversationSessionId: null,
   conversationTab: null,
   conversationRequestId: 0,
-  scrollToTurnUuid: preservedScrollToTurnUuid,
+  scrollToTurnUuid: null,
   // hmr-safe: one-shot cross-project handoff, alive only during an async project
   // switch; dropping it on a coincident HMR only skips an auto-open, no visible close.
   _pendingOpenConversation: null,
   _pendingScrollToTurnUuid: null,
-  pendingTuiAnchor: preservedPendingTuiAnchor,
+  pendingTuiAnchor: null,
   sessionUsage: {},
   latestRateLimits: null,
   sessionFirstOutput: {},
@@ -321,8 +260,8 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   sessionMessageTrails: {},
   sessionEvents: {},
   queueSnapshot: { columns: [], global: [] },
-  pendingCommandLabel: preservedPendingCommandLabel,
-  spawnProgress: preservedSpawnProgress,
+  pendingCommandLabel: {},
+  spawnProgress: {},
   _pendingOpenTaskId: null,
   // hmr-safe: one-shot handoff, armed only across an async project switch; dropping
   // it on a coincident HMR just skips an auto-open (re-click the indicator), no
@@ -984,8 +923,8 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   },
 
   ...createTaskChangesPanelSlice(set, get, api),
-  ...createTransientSessionSlice(preservedTransientState)(set, get, api),
-  ...createShellPaneSlice(preservedShellPaneState, claimArrivalFocus)(set, get, api),
+  ...createTransientSessionSlice()(set, get, api),
+  ...createShellPaneSlice(claimArrivalFocus)(set, get, api),
 });
 
 const createSessionStore = () => create<SessionStore>(sessionStoreInitializer);
@@ -1017,10 +956,7 @@ registerSessionLifecycleHooks({
     useSessionStore.getState().killTransientSessionForProject(projectId),
 });
 
-// Must stay BELOW the declaration above, in its own block: the dispose block
-// near the top of this file runs its callback later (so its forward reference to
-// useSessionStore is safe), but this assignment executes immediately and would
-// hit the temporal dead zone if it were folded in there.
+// Must stay BELOW the declaration above: this assignment executes immediately.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 if (import.meta.hot) {
   // @ts-expect-error -- Vite handles import.meta.hot

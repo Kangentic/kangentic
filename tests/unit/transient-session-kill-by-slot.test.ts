@@ -48,7 +48,7 @@ function makeSliceStore(initial: Record<string, TransientSessionEntry>) {
     const partial = typeof updater === 'function' ? updater(state as unknown as SessionStore) : updater;
     if (partial !== (state as unknown)) state = { ...state, ...partial };
   };
-  const sliceCreator = createTransientSessionSlice(undefined);
+  const sliceCreator = createTransientSessionSlice();
   const slice = sliceCreator(set as unknown as Parameters<typeof sliceCreator>[0], get, {} as unknown as Parameters<typeof sliceCreator>[2]);
   // The kill calls the slice's own clearTransientSessionById through get().
   state = { ...state, ...slice, transientSessions: initial };

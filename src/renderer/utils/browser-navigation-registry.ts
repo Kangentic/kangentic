@@ -19,6 +19,8 @@
  * navigates instead.
  */
 
+import { sharedModuleState } from '../stores/hmr-store-pin';
+
 export interface BrowserNavigationTarget {
   /** True when this pane is the one the gesture should act on: the pointer is
    *  over it, or focus is inside it. */
@@ -31,9 +33,14 @@ export interface BrowserNavigationTarget {
   goForward: () => void;
 }
 
-// hmr-safe: rebuilt by each pane's own registration effect on the next render,
-// and a stale entry here would navigate a pane that no longer exists.
-const panes = new Set<BrowserNavigationTarget>();
+// Shared across HMR (Pattern A). A pane registers in an effect React does not re-run
+// on a Fast Refresh, so a set of its own would leave the mouse back button dead in
+// every open pane. An unmount still removes its entry, whichever copy it came from.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { panes } = sharedModuleState(hotData, 'browserNavigation', () => ({
+  panes: new Set<BrowserNavigationTarget>(),
+}));
 
 /** Register a pane as a mouse-navigation target. Returns its unregister. */
 export function registerBrowserNavigationTarget(target: BrowserNavigationTarget): () => void {

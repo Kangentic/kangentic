@@ -25,12 +25,14 @@
  *  - PROJECT_DELETE on main calls `dropProject(id)` here via the
  *    delete handler echo so we don't leak entries.
  *
- * HMR preservation mirrors the `transientSessions` pattern in
- * session-store.ts: the cache map is stashed in `import.meta.hot.data`
- * during `dispose` and restored on module re-evaluation. Without this,
- * every renderer HMR cycle would blow the cache and force a refetch on
- * the next switch, breaking dogfooding when the user is iterating on
- * App.tsx itself.
+ * Across a hot update the three collections are ONE object in
+ * `import.meta.hot.data` (`sharedModuleState`), never a dispose stash. This
+ * module does not accept its own updates, so Vite calls no disposer for it,
+ * and two copies of it then run at once: the agent-push listener is an effect
+ * React does not re-run on a Fast Refresh, so it keeps the first copy, while
+ * the project switch reads the newest. With a collection each, a push marked
+ * a project dirty in one copy and the switch asked the other, and a board
+ * came back with the cards it had before the push.
  *
  * Not cached deliberately:
  *  - Cross-project `sessions` list, `sessionActivity`, and
@@ -44,6 +46,7 @@
  */
 
 import type { Task, Swimlane, BacklogTask, BoardArchivedPreview, BoardProfile, AppConfig, ShortcutConfig, ColumnAutomation } from '../../shared/types';
+import { sharedModuleState } from './hmr-store-pin';
 
 interface ProjectSnapshot {
   board: {
@@ -100,25 +103,13 @@ interface ProjectSnapshot {
 }
 
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const preservedCache: Map<string, ProjectSnapshot> | undefined = import.meta.hot?.data?.projectCache;
-// @ts-expect-error -- Vite handles import.meta.hot
-const preservedSeen: Set<string> | undefined = import.meta.hot?.data?.seenProjects;
-// @ts-expect-error -- Vite handles import.meta.hot
-const preservedDirty: Set<string> | undefined = import.meta.hot?.data?.dirtyProjects;
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
 
-const cache: Map<string, ProjectSnapshot> = preservedCache ?? new Map();
-const seenProjects: Set<string> = preservedSeen ?? new Set();
-const dirtyProjects: Set<string> = preservedDirty ?? new Set();
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.projectCache = cache;
-    data.seenProjects = seenProjects;
-    data.dirtyProjects = dirtyProjects;
-  });
-}
+const { cache, seenProjects, dirtyProjects } = sharedModuleState(hotData, 'projectCache', () => ({
+  cache: new Map<string, ProjectSnapshot>(),
+  seenProjects: new Set<string>(),
+  dirtyProjects: new Set<string>(),
+}));
 
 /**
  * Predicate the project-switch effect uses to decide whether to take

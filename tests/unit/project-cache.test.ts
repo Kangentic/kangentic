@@ -27,6 +27,7 @@
 // in node mode, which matches what the module already handles.
 import { describe, it, expect, afterEach } from 'vitest';
 import type { AppConfig } from '../../src/shared/types';
+import { loadHotModule } from './helpers/hot-module';
 
 // ---------------------------------------------------------------------------
 // Import the functions under test AFTER vitest has resolved the module graph.
@@ -350,6 +351,53 @@ describe('getProjectSnapshot', () => {
 
     expect(getProjectSnapshot(projectId)).toBeDefined();
     expect(getProjectSnapshot(projectId)!.view.detailTaskId).toBe('stale-task');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A hot update to this module (or to anything it imports) runs it again on the
+// way to App.tsx's boundary, so Vite calls no disposer here. Two copies then
+// run: the push listener keeps the first, the project switch reads the second.
+// ---------------------------------------------------------------------------
+describe('across a hot update with no dispose call', () => {
+  type ProjectCacheModule = typeof import('../../src/renderer/stores/project-cache');
+
+  async function evaluateTwice(): Promise<{ first: ProjectCacheModule; second: ProjectCacheModule }> {
+    const hotModule = await loadHotModule<ProjectCacheModule>('src/renderer/stores/project-cache.ts');
+    return { first: hotModule.evaluate(), second: hotModule.evaluate() };
+  }
+
+  it('a push the first copy handled makes the second copy say the project is not warm', async () => {
+    const { first, second } = await evaluateTwice();
+    second.snapshotProject('hot-push', makeSnapshot() as never);
+    second.markProjectSeen('hot-push');
+    expect(second.isWarmProject('hot-push')).toBe(true);
+
+    first.invalidateProject('hot-push');
+
+    expect(second.isWarmProject('hot-push')).toBe(false);
+  });
+
+  it('invalidateAllProjects in the first copy reaches a project only the second copy saw', async () => {
+    const { first, second } = await evaluateTwice();
+    second.snapshotProject('hot-all', makeSnapshot() as never);
+    second.markProjectSeen('hot-all');
+
+    first.invalidateAllProjects();
+
+    expect(second.isWarmProject('hot-all')).toBe(false);
+  });
+
+  it('a board warmed before the update is still warm after it', async () => {
+    const hotModule = await loadHotModule<ProjectCacheModule>('src/renderer/stores/project-cache.ts');
+    const first = hotModule.evaluate();
+    first.snapshotProject('hot-warm', makeSnapshot({ detailTaskId: 'task-kept' }) as never);
+    first.markProjectSeen('hot-warm');
+
+    const second = hotModule.evaluate();
+
+    expect(second.isWarmProject('hot-warm')).toBe(true);
+    expect(second.getProjectSnapshot('hot-warm')?.view.detailTaskId).toBe('task-kept');
   });
 });
 

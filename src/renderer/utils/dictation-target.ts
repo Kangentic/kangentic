@@ -5,6 +5,7 @@
 // whole component tree in the store's import graph - and neither module
 // self-accepts, so a Fast Refresh anywhere in it would re-evaluate the store and
 // hand a second instance to a mounted tree (hmr-patterns Pattern E).
+import { sharedModuleState } from '../stores/hmr-store-pin';
 import { boardWindowManager, commandWindowManager, knowledgeGraphWindowManager, monitorWindowManager, workflowsWindowManager } from '../window-manager/store/window-store';
 import { isLayerMounted } from '../window-manager/store/layer-mount-registry';
 import { isWindowDormant } from '../window-manager/store/types';
@@ -46,13 +47,19 @@ import { isPopOutWindow as rendererIsPopOutWindow } from '../pop-out/read-descri
 
 // Last terminal whose xterm gained focus, across all layers. The window-manager
 // focus only covers windowed terminals; this catches the bottom-panel terminal
-// and a terminal the user clicked without opening a window. Preserved across a
-// Fast Refresh so a reload mid-dictation keeps the target.
+// and a terminal the user clicked without opening a window. Shared across a
+// Fast Refresh (Pattern A): a mounted terminal keeps reporting its focus to the
+// copy of this module it mounted with.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-let lastFocusedTerminalSessionId: string | null = import.meta.hot?.data?.lastFocusedTerminalSessionId ?? null;
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const dictationTargetState = sharedModuleState<{ lastFocusedTerminalSessionId: string | null }>(
+  hotData,
+  'dictationTarget',
+  () => ({ lastFocusedTerminalSessionId: null }),
+);
 
 export function noteTerminalFocus(sessionId: string | null): void {
-  if (sessionId) lastFocusedTerminalSessionId = sessionId;
+  if (sessionId) dictationTargetState.lastFocusedTerminalSessionId = sessionId;
 }
 
 /**
@@ -67,15 +74,7 @@ export function noteTerminalFocus(sessionId: string | null): void {
  * holding DOM focus. See `.claude/rules/agent-driven-focus.md`.
  */
 export function getLastFocusedTerminalSessionId(): string | null {
-  return lastFocusedTerminalSessionId;
-}
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.lastFocusedTerminalSessionId = lastFocusedTerminalSessionId;
-  });
+  return dictationTargetState.lastFocusedTerminalSessionId;
 }
 
 /** True only when the id names a session the manager currently has running. */
@@ -254,6 +253,7 @@ export function resolveDictationTarget(): DictationTarget | null {
   if (isRunningSession(focusedWindowSessionId)) return { kind: 'terminal', sessionId: focusedWindowSessionId };
 
   // 2. The last terminal the user focused anywhere.
+  const { lastFocusedTerminalSessionId } = dictationTargetState;
   if (isRunningSession(lastFocusedTerminalSessionId)) {
     return { kind: 'terminal', sessionId: lastFocusedTerminalSessionId };
   }

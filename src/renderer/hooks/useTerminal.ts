@@ -4,6 +4,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { FitAddon, CONFORM_FONT_STEP_PX, CONFORM_MIN_FONT_PX, type CellSize, type FitOutcome } from '../addons/fit-addon';
 import { attachWebglRenderer, notifyFontChanged } from '../utils/terminal-webgl';
 import { reportRendererFailure } from '../utils/renderer-failure';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 import { createTerminalRepaintWait, type TerminalRepaintWait } from '../utils/terminal-repaint-wait';
 import { countHiddenFrames, isTerminalLayoutLandingFor, nextFrame, noteTerminalFitInLanding } from '../utils/terminal-layout-transition';
 import { motionReduced } from '../utils/motion-reduced';
@@ -233,18 +234,13 @@ const TERMINAL_SCROLLBACK_LINES = 5000;
 const HISTORY_VIEW_SCROLLBACK_LINES = 50_000;
 
 /** Scroll positions saved before xterm dispose, keyed by session ID.
- *  Preserved across HMR via import.meta.hot.data so terminals restore
- *  the user's viewport position instead of jumping to the bottom. */
+ *  Shared across HMR (Pattern A) so terminals restore the user's viewport
+ *  position instead of jumping to the bottom. */
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const savedScrollPositions: Map<string, number> = import.meta.hot?.data?.savedScrollPositions ?? new Map();
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.savedScrollPositions = savedScrollPositions;
-  });
-}
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { savedScrollPositions } = sharedModuleState(hotData, 'useTerminal', () => ({
+  savedScrollPositions: new Map<string, number>(),
+}));
 
 // hmr-safe: a monotonic counter only used to mint a unique renderer-report key
 // for a session-less (transient) terminal; resetting it on HMR at worst reuses

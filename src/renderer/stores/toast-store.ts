@@ -1,5 +1,6 @@
-import { create } from 'zustand';
+import { create, type StateCreator } from 'zustand';
 import { useConfigStore } from './config-store';
+import { refreshPinnedStore } from './hmr-store-pin';
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
 
@@ -21,7 +22,7 @@ export interface ToastAction {
  * the user reaches for it.
  *
  * The countdown lives here rather than in the component so a Fast Refresh
- * does not restart it (see the HMR stash at the bottom).
+ * does not restart it (see the instance pin at the bottom).
  */
 export interface Toast {
   id: string;
@@ -131,13 +132,6 @@ export function resolveToast(input: ToastInput, id: string, defaultDurationMs: n
   };
 }
 
-/** Preserve visible toasts across Vite HMR cycles so a Fast Refresh during
- *  a toast's display window doesn't vanish it mid-display. Production has no
- *  `import.meta.hot`, so this is a no-op there. Mirrors the pattern in
- *  src/renderer/stores/board-store/task-slice.ts. */
-// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const initialToasts: Toast[] = import.meta.hot?.data?.toasts ?? [];
-
 /**
  * Hold the stack to `maxCount`, dropping the oldest timed toasts first. A
  * persistent toast is waiting for the user, and its button can be the only
@@ -173,8 +167,8 @@ function mapToast(toasts: Toast[], id: string, change: (toast: Toast) => Toast):
   return changed ? next : toasts;
 }
 
-export const useToastStore = create<ToastStore>((set) => ({
-  toasts: initialToasts,
+const toastStoreInitializer: StateCreator<ToastStore> = (set) => ({
+  toasts: [],
 
   addToast: (input) => {
     const id = crypto.randomUUID();
@@ -211,12 +205,27 @@ export const useToastStore = create<ToastStore>((set) => ({
         : { ...toast, runningSince: now })),
     }));
   },
-}));
+});
 
-// @ts-expect-error -- Vite handles import.meta.hot
+const createToastStore = () => create<ToastStore>(toastStoreInitializer);
+
+// HMR instance pinning (Pattern E, see .claude/rules/hmr-patterns.md). Every
+// other pinned store raises toasts through the copy of this module it was built
+// with, so a second store would take those toasts where nothing draws them. The
+// pin also keeps the toasts on screen, and their countdowns, across an update.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const preservedToastStore: ReturnType<typeof createToastStore> | undefined = import.meta.hot?.data?.toastStore;
+if (preservedToastStore) refreshPinnedStore(preservedToastStore, toastStoreInitializer);
+
+export const useToastStore = preservedToastStore ?? createToastStore();
+
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 if (import.meta.hot) {
   // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.toasts = useToastStore.getState().toasts;
-  });
+  import.meta.hot.data.toastStore = useToastStore;
+  // Self-accept: Vite re-runs this module (the refresh above then hands over any
+  // new actions), then invalidate() hands the update on to the importers. It
+  // does not reload the page.
+  // @ts-expect-error -- Vite handles import.meta.hot
+  import.meta.hot.accept(() => import.meta.hot.invalidate());
 }

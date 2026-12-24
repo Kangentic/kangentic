@@ -8,11 +8,9 @@ import { reportRendererFailure } from './renderer-failure';
 
 type ResizeCallback = (entry: ResizeObserverEntry) => void;
 
-// hmr-safe: a re-evaluation starts a fresh observer and map. Every caller
-// subscribes from a React effect with a cleanup, and Fast Refresh re-runs those
-// effects: the old cleanup empties the old observer, and the new effect
-// subscribes through the new one. A subscription made at module scope would
-// stay on the old observer, so do not make one.
+// hmr-safe: a re-evaluation starts a fresh observer and map, and the two copies
+// share nothing. A caller whose effect did not re-run stays on the old copy's
+// observer, which still calls it, and its unsubscribe closes over that same copy.
 const callbacksByElement = new Map<Element, Set<ResizeCallback>>();
 // hmr-safe: created lazily with the map above, for the same reason.
 let observer: ResizeObserver | null = null;

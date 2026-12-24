@@ -270,20 +270,20 @@ export function createManagerResizeGate(
   };
 }
 
-// hmr-safe: a re-evaluation builds a fresh gate with no open gesture, and the
-// dispose below takes the old one's window listeners with it; the next size
-// change asks again.
+// Each evaluation builds its own gate, so an edit to the factory takes effect, and first takes the
+// previous evaluation's window listeners down. That happens here and not in a dispose, which Vite
+// calls only for a module that accepts the update. A gesture open across the edit ends with its old
+// gate, and the next size change asks again.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+(hotData?.managerResizeGate as ReturnType<typeof createManagerResizeGate> | undefined)?.dispose();
+
 const gate = createManagerResizeGate(
   typeof window === 'undefined' ? null : window,
   (event, detail) => traceTerminalRenderer(null, event, detail),
   { onWindowResizeEnd: () => window.dispatchEvent(new Event('terminal-panel-resize')) },
 );
-
-// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose(() => gate.dispose());
-}
+if (hotData) hotData.managerResizeGate = gate;
 
 export function beginManagerResize(owner: string, pointerId: number, onAbandoned: () => void): ManagerResizeGesture {
   return gate.begin(owner, pointerId, onAbandoned);

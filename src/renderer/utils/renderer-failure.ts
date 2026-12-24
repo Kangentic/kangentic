@@ -39,17 +39,17 @@ interface RendererFailureState {
 
 // Pattern A (hmr-patterns.md): the sink and the latch survive a Fast Refresh, or
 // every dev save would drop the sink and re-arm each failure. The state goes
-// into hot.data when it is made, not only in the dispose: this module accepts no
+// into hot.data when it is made, not in a dispose: this module accepts no
 // update, so an edit that re-evaluates it on the way to an importer's boundary
-// calls no disposer, and nothing registers the sink a second time.
+// calls no disposer, and nothing registers the sink a second time. It does that
+// itself instead of through `sharedModuleState`, because the renderer entry
+// reaches this module and an edit to anything the entry imports reloads the page.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 const state: RendererFailureState = import.meta.hot?.data?.rendererFailureState ?? { sink: null, reported: new Set<string>() };
 // @ts-expect-error -- Vite handles import.meta.hot
 if (import.meta.hot) {
   // @ts-expect-error -- Vite handles import.meta.hot
   if (import.meta.hot.data) import.meta.hot.data.rendererFailureState = state;
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => { data.rendererFailureState = state; });
 }
 
 /** Set by `initRendererErrorReporting` once the SDK is up. */
