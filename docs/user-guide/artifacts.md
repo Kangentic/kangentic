@@ -135,8 +135,8 @@ tab stay inside the part you can see. Scrolled past a board's top, its title scr
 nothing covers the page. When a title row is too narrow for everything, the buttons drop their words
 first, then the title is cut short, then the Open or Resolved chip keeps its mark alone.
 
-Play is lit on the board that is playing, and that board has an outline. Press it again, press Escape
-or click outside the board to stop. A board keeps its own motion, a spinner or a pulse, before and
+Play is lit on the board that is playing, and that board has an outline. Press it again or click
+outside the board to stop. Escape stops it too, once no tool is on. A board keeps its own motion, a spinner or a pulse, before and
 after Play.
 
 Every board with options says **Open** or **Resolved** beside its title, at the same size at any
@@ -156,7 +156,7 @@ The toolbar at the bottom left has two tools. Press 1 or 2 to switch between the
   spot.
 
 Each mark gets a number and a field beside it. Type the note and press Enter to add it. Shift+Enter
-starts a new line, and Escape drops the mark. Click a number to open its note again. Click the lit
+starts a new line, and Escape in that field drops the mark and the text typed in it. Click a number to open its note again. Click the lit
 tool or press Escape to turn it off, and dragging moves the canvas. Turning a tool off, or switching to
 the other one, drops a mark you have not typed a note for. A mark with a note typed stays.
 
