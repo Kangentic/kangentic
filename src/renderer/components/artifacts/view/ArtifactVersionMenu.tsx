@@ -95,7 +95,7 @@ function useMenuDismissal(
  * then it scrolls, each with its own delete; the Original under them; then a
  * red "Delete previous versions" (the artifact's own delete is in the name
  * menu). A version being drawn shows its number on the chip, which still opens. The
- * Designer's state is on the header's Artifacts button, not here too. A share icon
+ * canvas's edge and the Designer's bar show its state, not this menu. A share icon
  * marks the version that is on the web, the one the Publish button reads Published
  * for. Every delete is confirmed by the view, which owns the dialog. The menu stays
  * open behind that dialog, below its layer and inert, so a cancel lands back here.

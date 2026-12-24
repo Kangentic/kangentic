@@ -19,7 +19,7 @@ import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewer
 import { ArtifactsOverview } from './ArtifactsOverview';
 import { ArtifactSourceIcon } from './ArtifactCard';
 import { ArtifactAgentDrawer } from './ArtifactAgentDrawer';
-import { DesignerEdge } from './DesignerSign';
+import { DesignerDots, DesignerEdge } from './DesignerSign';
 import { useDesignerState } from '../artifact-agent-state';
 import { ArtifactNotesPanel } from './ArtifactNotesPanel';
 import { ArtifactTimeline } from './ArtifactTimeline';
@@ -184,8 +184,9 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent,
 
   const agentButton = <AgentBackButton taskId={task.id} onShowAgent={onShowAgent} />;
   const designerWorking = useDesignerState(projectId, task.id) === 'working';
-  // Mounted only on screen, so a window shown again has the sign at once.
+  // Mounted only on screen, so a window shown again has the sign at once, and a hidden one moves nothing.
   const designerEdge = showing ? <DesignerEdge working={designerWorking} /> : null;
+  const designerDots = showing ? <DesignerDots working={designerWorking} /> : null;
 
   return (
     <div
@@ -220,7 +221,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent,
           copy={openingLink.copy}
           onBack={goBack}
           agentButton={agentButton}
-          designerWorking={designerWorking}
+          designerDots={designerDots}
           designerEdge={designerEdge}
         />
       ) : selected ? (
@@ -252,7 +253,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent,
             artifacts={artifacts}
             failed={entry?.failed ?? false}
             onOpen={select}
-            designerWorking={designerWorking}
+            designerDots={designerDots}
           />
           {designerEdge}
           {/* The overview has no pills of its own; the way back to the agent stays on screen. */}

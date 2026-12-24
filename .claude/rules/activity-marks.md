@@ -90,7 +90,8 @@ measurements, and the upstream geometry history live in
   (`WorkflowBreadcrumb`), beside the crumb's 15px word. Indicators render at 16
   (`TaskCard`, a card's Paused footer, and the sidebar's three indicator components), 14 in
   `TerminalPanel`'s session tabs, where the mark sits beside 12px text (its ring is 10.5px against
-  the label's 9px capitals), and 12 in an activity reason's tip. Move
+  the label's 9px capitals), 14 too in the Designer's bar (`ArtifactAgentDrawer`), beside its 12px
+  name, and 12 in an activity reason's tip. Move
   the sidebar's three indicator components together or the row goes ragged.
 - **lucide stays everywhere else** (140+ files). Column icon names are persisted as kebab-case
   strings in the DB, so `utils/icon-registry.ts` resolves them, loading lucide's whole glyph map
@@ -123,7 +124,7 @@ measurements, and the upstream geometry history live in
 ## Scope
 
 Renderer code that renders an activity mark. `IconSlot` has been adopted at `StopButtonIcon`,
-`PauseButtonIcon`, `MonitorCard`'s `StateGlyph` and `ActivityCellContent`, the Activity cell the
+`PauseButtonIcon`, the mark in the Designer's bar (`ArtifactAgentDrawer`), `MonitorCard`'s `StateGlyph` and `ActivityCellContent`, the Activity cell the
 Agent Monitor's table and a Workflows row share (a finished session's lucide check swaps with the
 mark inside a clickable row). That is what has been ADOPTED; a new branching icon is the hazard.
 The app rail's Workflows item is a mark flip only (`workflow-idle` and `workflow-working`, toned by

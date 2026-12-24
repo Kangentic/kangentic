@@ -25,8 +25,8 @@ export interface ActivityReasonTip {
 
 /**
  * What an agent's activity mark says on hover and to a screen reader. The
- * board card's title row and the bottom panel's session tab both ask it, so
- * the two describe one session the same way.
+ * board card's title row, the bottom panel's session tab and the Designer's
+ * bar in the Artifacts view all ask it, so they describe one session the same way.
  *
  * A mark that waits on the user (a finished turn, a question, an approval)
  * says how long it has waited, so it re-reads the clock every second, in the

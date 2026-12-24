@@ -8,7 +8,6 @@ import { focusIsInTypingSurface } from '../../../utils/terminal-arrival-focus';
 import { CenteredSpinner } from '../../CenteredSpinner';
 import { ArtifactSourceIcon } from './ArtifactCard';
 import { ArtifactPill, FloatingRow } from './FloatingPill';
-import { DesignerDots } from './DesignerSign';
 import { LiveLinkPage } from './LiveLinkPage';
 import { copyArtifactLink } from './open-artifact-link';
 
@@ -21,8 +20,8 @@ interface LinkOpeningViewProps {
   onBack: () => void;
   /** The way back to the task's agent, in the top-right pill. */
   agentButton: ReactNode;
-  designerWorking: boolean;
-  /** The sign that the Designer works, around the view. */
+  /** The sign that the Designer works: the view's dots, and the edge around it or its live page. */
+  designerDots: ReactNode;
   designerEdge: ReactNode;
 }
 
@@ -32,7 +31,7 @@ interface LinkOpeningViewProps {
  * person can't open the link, where a sign-in or another account works. There is no artifact
  * yet, so nothing here edits, marks, sends, zooms or publishes.
  */
-export function LinkOpeningView({ projectId, taskId, url, name, copy, onBack, agentButton, designerWorking, designerEdge }: LinkOpeningViewProps) {
+export function LinkOpeningView({ projectId, taskId, url, name, copy, onBack, agentButton, designerDots, designerEdge }: LinkOpeningViewProps) {
   const { t } = useLingui();
   const rootRef = useRef<HTMLDivElement>(null);
   // Where the keyboard was once the click had landed. The card it was on is gone by then.
@@ -67,7 +66,7 @@ export function LinkOpeningView({ projectId, taskId, url, name, copy, onBack, ag
   return (
     <div ref={rootRef} className="relative flex min-h-0 flex-1 flex-col" data-testid="artifact-link-opening" data-artifact-url={url}>
       {/* Over the view's own dots, which show here until a live page covers them. */}
-      <DesignerDots working={designerWorking} />
+      {designerDots}
       {designerEdge}
       <FloatingRow
         left={(
@@ -104,7 +103,7 @@ export function LinkOpeningView({ projectId, taskId, url, name, copy, onBack, ag
           mayTakeFocus={mayTakeFocus}
           onLeave={leaveLive}
           onClosed={onLiveClosed}
-          designerWorking={designerWorking}
+          designerEdge={designerEdge}
         />
       ) : (
         <CenteredSpinner testId="artifact-link-spinner" className="min-h-0 flex-1" />

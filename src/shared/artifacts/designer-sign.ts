@@ -1,6 +1,7 @@
 /**
  * The timing of the sign the Artifacts view draws while its Designer works (#1526). Two pages draw
- * it, the app's (the edge) and the canvas viewer's (the dots), so both take it from here.
+ * it, the app's (the edge, and the overview's dots) and the canvas viewer's (an open canvas's dots),
+ * so both take it from here.
  */
 
 /** One breath. `index.css` and `viewer.css` hold the same number. */

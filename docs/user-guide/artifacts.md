@@ -36,8 +36,8 @@ title bar.
 While the task's Designer runs and the view is closed, the button has a small badge. A pulsing green
 play mark means the Designer is working. A still amber clock means it waits for you: its turn is done,
 it asks something, its start stopped at a sign-in or trust prompt, or nobody has sent it a message
-yet. No badge means none is running. With the view open, the canvas and the bar under it say the same
-([The Design agent](#the-design-agent)).
+yet. No badge means none is running. With the view open, the canvas shows when the Designer works, and
+the bar under it shows both states once the Designer has had a message ([The Design agent](#the-design-agent)).
 
 The first time you open the view on a computer, a card names its six features. **Got it**, Escape or
 a click outside puts it away for good.
@@ -204,10 +204,10 @@ ring beside its name. The line and the dots breathe slowly, and stand still with
 can draw, pan and send as usual.
 
 When its turn ends the line goes, and the mark in the bar turns amber: an envelope when it is done, and
-a speech bubble or a shield when it asks something. None of this follows the task's own agent. The
-task's card shows the Designer working too, and with the view closed the badge on the **Artifacts**
-button is green. The window's Pause button stops the task's agent, so it stays gray while only the
-Designer is busy.
+a speech bubble or a shield when it asks something. None of this follows the task's own agent. With the
+view closed, the badge on the **Artifacts** button is green while the Designer works. The task's card
+shows the Designer working once the task's own agent has ended its turn. The window's Pause button
+stops the task's agent, so it stays gray while only the Designer is busy.
 
 ### A served build for the Design agent
 

@@ -8,6 +8,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DESIGNER_FADE_OUT_MS, anchorDesignerBreath } from '../../../../shared/artifacts/designer-sign';
+import { useConfigStore } from '../../../stores/config-store';
 
 interface DesignerSignProps {
   working: boolean;
@@ -28,9 +29,11 @@ function SignLayer({ working, className, testId }: DesignerSignProps & { classNa
     return () => window.clearTimeout(timer);
   }, [fadingOut]);
   const breathes = working || fadingOut;
+  // Again when Animations is switched on: with it off there was no breath to put in step.
+  const animationsEnabled = useConfigStore((state) => state.config.animationsEnabled);
   useLayoutEffect(() => {
     if (breathes && layerRef.current) anchorDesignerBreath(layerRef.current);
-  }, [breathes]);
+  }, [breathes, animationsEnabled]);
   return (
     <div
       ref={layerRef}
