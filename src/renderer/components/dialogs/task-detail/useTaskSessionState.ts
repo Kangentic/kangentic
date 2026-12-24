@@ -6,6 +6,7 @@ import { isActive, requiresUserInteraction } from '../../../../shared/activity-e
 import { isLiveSessionStatus } from '../../../../shared/sessions/session-liveness';
 import { isSessionToggleLive, sessionToggleOffer } from '../../../../shared/sessions/session-resume-eligibility';
 import type { Task, Session, SwimlaneRole } from '../../../../shared/types';
+import { agentWaitKind } from '../../board/agent-wait';
 import { useTaskDetailHost } from './task-detail-host';
 
 interface TaskSessionState {
@@ -15,10 +16,12 @@ interface TaskSessionState {
   isSessionActive: boolean;
   isQueued: boolean;
   isSuspended: boolean;
-  /** Running and the agent is working on its own (`ActivityState` `'thinking'`). */
+  /** Running and the task's own agent is working (`ActivityState` `'thinking'`). */
   isThinking: boolean;
-  /** Running and the agent needs the user (`ActivityState` `'idle'`/`'permission'`). */
+  /** Running and the task's own agent needs the user (`ActivityState` `'idle'`/`'permission'`). */
   isIdle: boolean;
+  /** `isIdle` because its turn ended, not because it asks something. */
+  turnEnded: boolean;
   /**
    * Whether the task has a non-terminal session state (running/queued/
    * initializing/preparing/suspended). Does NOT factor in a pending
@@ -108,11 +111,16 @@ export function useTaskSessionState(input: {
   }));
   const isQueued = displayState.kind === 'queued';
   const isSuspended = displayState.kind === 'suspended';
-  // Activity-while-running, classified the same way the board card does
-  // (TaskCard). Gated on the running kind so initializing/preparing/queued/
-  // suspended fall through to the lifecycle icons in the header.
-  const isThinking = displayState.kind === 'running' && isActive(displayState.activity);
-  const isIdle = displayState.kind === 'running' && requiresUserInteraction(displayState.activity);
+  // Activity-while-running, of the task's own agent alone: the session control
+  // pauses that agent, so it never shows the Designer's work as its own (#1526).
+  // `displayState` mixes the two for the board card. With no activity reported
+  // yet it is idle, as `getTaskProgress` reads it. Gated on the running kind so
+  // initializing/preparing/queued/suspended fall through to the lifecycle icons
+  // in the header.
+  const ownActivity = useSessionStore((state) => (session ? state.sessionActivity[session.id] : undefined)) ?? 'idle';
+  const isThinking = displayState.kind === 'running' && isActive(ownActivity);
+  const isIdle = displayState.kind === 'running' && requiresUserInteraction(ownActivity);
+  const turnEnded = isIdle && agentWaitKind(ownActivity, undefined) === null;
   const isInDone = input.currentSwimlaneRole === 'done';
 
   // Base session-context flag - excludes the "during-toggle transition"
@@ -195,6 +203,7 @@ export function useTaskSessionState(input: {
     isSuspended,
     isThinking,
     isIdle,
+    turnEnded,
     hasSessionContext,
     isInDone,
     canShowChanges,

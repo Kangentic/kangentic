@@ -88,6 +88,7 @@ import {
   type ViewState,
 } from './view-math';
 import { GLIDE_MS } from '../shared/artifacts/view-zoom';
+import { DESIGNER_FADE_OUT_MS, anchorDesignerBreath } from '../shared/artifacts/designer-sign';
 import { keyStateMatchesCombo } from '../shared/keybindings/keyboard-combo-match';
 
 interface MountedBoard {
@@ -134,6 +135,7 @@ const STILL_HEIGHT_WAIT_MS = 700;
 
 const canvas = document.getElementById('canvas') as HTMLDivElement;
 const layer = document.getElementById('layer') as HTMLDivElement;
+const designerDots = document.getElementById('designer-dots') as HTMLDivElement;
 const documentFrame = document.getElementById('document') as HTMLIFrameElement;
 
 // A narrower view (Split, a smaller window) moves the right edge a held header ends at.
@@ -2415,6 +2417,7 @@ function setTheme(theme: unknown, colors?: unknown): void {
     ['--viewer-dot', colors.dot],
     ['--viewer-muted', colors.muted],
     ['--viewer-border', colors.border],
+    ['--viewer-working', colors.accent],
   ] as const;
   for (const [property, color] of pairs) {
     if (isColor(color)) root.style.setProperty(property, color);
@@ -2431,7 +2434,33 @@ setTheme(initialQuery.get('theme'), {
   dot: initialQuery.get('dot'),
   muted: initialQuery.get('muted'),
   border: initialQuery.get('border'),
+  accent: initialQuery.get('accent'),
 });
+
+/** Whether the app has said yet, since this page loaded, whether the Designer works. */
+let heardDesigner = false;
+let designerFadeTimer: number | null = null;
+
+/**
+ * Draw the dots in the accent while the Designer works (#1526). The first word after a load shows at
+ * once, since a page reloaded by a project switch is no news. They breathe until they have faded out.
+ */
+function setDesignerWorking(value: unknown, motionOff: unknown): void {
+  hearMotion(motionOff);
+  const working = value === true;
+  if (designerFadeTimer !== null) window.clearTimeout(designerFadeTimer);
+  designerFadeTimer = null;
+  designerDots.toggleAttribute('data-at-once', reduceMotion || !heardDesigner);
+  const fadesOut = heardDesigner && !working && designerDots.hasAttribute('data-breathes');
+  heardDesigner = true;
+  designerDots.toggleAttribute('data-working', working);
+  designerDots.toggleAttribute('data-breathes', !reduceMotion && (working || fadesOut));
+  // Read here, so the style lands before a later call can ask for a fade.
+  anchorDesignerBreath(designerDots);
+  if (fadesOut) {
+    designerFadeTimer = window.setTimeout(() => designerDots.removeAttribute('data-breathes'), DESIGNER_FADE_OUT_MS);
+  }
+}
 
 const viewerApi: ViewerCommands = Object.freeze({
   show,
@@ -2473,6 +2502,7 @@ const viewerApi: ViewerCommands = Object.freeze({
     viewOnly = value === true;
     updateMarking();
   },
+  setDesignerWorking,
   showPicture,
   setMarks: (value: unknown): void => {
     marks = takeMarks(value);

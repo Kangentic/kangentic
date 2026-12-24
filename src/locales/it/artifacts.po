@@ -164,8 +164,9 @@ msgid "Choose agent"
 msgstr "Scegli agente"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Click and type in this board"
-msgstr ""
+msgstr "Fai clic e scrivi in questa lavagna"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
@@ -299,6 +300,11 @@ msgstr "Guida di design aggiornata"
 msgid "Designer"
 msgstr "Designer"
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
+msgid "Designer is working. Send a message"
+msgstr "Il Designer è al lavoro. Invia un messaggio"
+
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy
 msgctxt "canvas tool"
@@ -351,6 +357,7 @@ msgid "Held for the next agent"
 msgstr "In attesa del prossimo agente"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
 msgstr "Inattivo"
@@ -412,6 +419,7 @@ msgid "Message about {artifactName}"
 msgstr "Messaggio su {artifactName}"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
 msgstr "Richiede attenzione"
@@ -457,9 +465,10 @@ msgid "Notes"
 msgstr "Note"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgctxt "design decision not yet settled"
 msgid "Open"
-msgstr ""
+msgstr "Aperta"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -615,9 +624,10 @@ msgid "Resize the agent drawer"
 msgstr "Ridimensiona il pannello dell'agente"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgctxt "design decision settled"
 msgid "Resolved"
-msgstr ""
+msgstr "Risolta"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
@@ -656,8 +666,9 @@ msgid "Sending"
 msgstr "Invio in corso"
 
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+#, fuzzy
 msgid "Sent by the task's agent"
-msgstr ""
+msgstr "Inviato dall'agente dell'attività"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -819,6 +830,7 @@ msgid "Without leaving the canvas."
 msgstr "Senza uscire dal canvas."
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "In corso"

@@ -19,6 +19,8 @@ import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewer
 import { ArtifactsOverview } from './ArtifactsOverview';
 import { ArtifactSourceIcon } from './ArtifactCard';
 import { ArtifactAgentDrawer } from './ArtifactAgentDrawer';
+import { DesignerEdge } from './DesignerSign';
+import { useDesignerState } from '../artifact-agent-state';
 import { ArtifactNotesPanel } from './ArtifactNotesPanel';
 import { ArtifactTimeline } from './ArtifactTimeline';
 import { useArtifactTimeline } from './use-artifact-timeline';
@@ -181,6 +183,9 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent,
   }, [select, selectedId]);
 
   const agentButton = <AgentBackButton taskId={task.id} onShowAgent={onShowAgent} />;
+  const designerWorking = useDesignerState(projectId, task.id) === 'working';
+  // Mounted only on screen, so a window shown again has the sign at once.
+  const designerEdge = showing ? <DesignerEdge working={designerWorking} /> : null;
 
   return (
     <div
@@ -215,6 +220,8 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent,
           copy={openingLink.copy}
           onBack={goBack}
           agentButton={agentButton}
+          designerWorking={designerWorking}
+          designerEdge={designerEdge}
         />
       ) : selected ? (
         <ArtifactDetail
@@ -232,9 +239,11 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent,
           agent={artifactAgent}
           agentButton={agentButton}
           onShowAgent={onShowAgent}
+          designerWorking={designerWorking}
+          designerEdge={designerEdge}
         />
       ) : (
-        <>
+        <div className="relative flex min-h-0 flex-1 flex-col">
           <ArtifactsOverview
             task={task}
             projectId={projectId}
@@ -243,10 +252,12 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent,
             artifacts={artifacts}
             failed={entry?.failed ?? false}
             onOpen={select}
+            designerWorking={designerWorking}
           />
+          {designerEdge}
           {/* The overview has no pills of its own; the way back to the agent stays on screen. */}
           <FloatingRow left={null} right={agentButton} />
-        </>
+        </div>
       )}
       <ArtifactAgentDrawer
         projectId={projectId}
@@ -276,9 +287,12 @@ interface ArtifactDetailProps {
   agentButton: ReactNode;
   /** The same way back, for the shortcut the canvas passes on. */
   onShowAgent: () => void;
+  designerWorking: boolean;
+  /** The sign that the Designer works, around the canvas. */
+  designerEdge: ReactNode;
 }
 
-function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, agent, agentButton, onShowAgent }: ArtifactDetailProps) {
+function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, agent, agentButton, onShowAgent, designerWorking, designerEdge }: ArtifactDetailProps) {
   const { t } = useLingui();
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
   // The task header's pop-out opens on this version too.
@@ -794,6 +808,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
 
   return (
     <div ref={detailRef} className="@container relative flex min-h-0 flex-1 flex-col" data-artifact-detail>
+      {designerEdge}
       <FloatingRow
         left={pill}
         right={(
@@ -822,6 +837,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           theme={THEME_BASES[themeName]}
           themeName={themeName}
           besideOriginal={besideOriginal}
+          designerWorking={designerWorking}
           insets={insets}
           // The place the canvas last came to rest at. The frame reads it once, as it mounts, so a
           // window shown again opens where the user left it and a later save of the place re-shows nothing.
@@ -924,6 +940,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
                 onText={setMessage}
                 onImages={(files) => void onImages(files)}
                 toDesignAgent={agent.designAgent !== null}
+                designerWorking={designerWorking}
                 sending={sending}
                 sendable={sendable}
                 onRemove={(noteId) => {

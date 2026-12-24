@@ -20,6 +20,8 @@ interface ArtifactNotesPanelProps {
   onImages: (files: File[]) => void;
   /** Messages go to the Design agent, rather than the task's own. */
   toDesignAgent: boolean;
+  /** The Designer works, which the empty field says (#1526). It still takes the next message. */
+  designerWorking: boolean;
   /** A send is on its way to the agent. The field takes the next message meanwhile. */
   sending: boolean;
   /** Whether Send has anything to carry. */
@@ -63,7 +65,7 @@ function WholeImage({ image }: { image: ArtifactNoteImage }) {
  * moves the canvas to its mark. An image pasted into the field or dropped on the
  * box becomes a row of its own (#1457).
  */
-export function ArtifactNotesPanel({ artifactName, notes, shown, text, onText, onImages, toDesignAgent, sending, sendable, onRemove, onGlide, onSend }: ArtifactNotesPanelProps) {
+export function ArtifactNotesPanel({ artifactName, notes, shown, text, onText, onImages, toDesignAgent, designerWorking, sending, sendable, onRemove, onGlide, onSend }: ArtifactNotesPanelProps) {
   const { t } = useLingui();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -125,7 +127,8 @@ export function ArtifactNotesPanel({ artifactName, notes, shown, text, onText, o
   };
 
   const empty = toDesignAgent ? t`Send a message to the Designer` : t`Send a message to the task's agent`;
-  const placeholder = noteCount > 0 ? t`Add a message` : sending ? t`Sending` : empty;
+  const working = toDesignAgent && designerWorking;
+  const placeholder = noteCount > 0 ? t`Add a message` : sending ? t`Sending` : working ? t`Designer is working. Send a message` : empty;
   return (
     <div
       onDragEnter={handleDragOver}

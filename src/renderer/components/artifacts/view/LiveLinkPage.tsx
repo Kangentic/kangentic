@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Ref } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { CenteredSpinner } from '../../CenteredSpinner';
 import { Tooltip } from '../../Tooltip';
+import { DesignerEdge } from './DesignerSign';
 import { ALLOW_POPUPS_ATTRIBUTE, type WebviewElement } from '../../browser/webview-types';
 import { browserPartitionForOwner } from '../../../../shared/browser/browser-partition';
 import { registerBrowserNavigationTarget } from '../../../utils/browser-navigation-registry';
@@ -29,6 +30,8 @@ interface LiveLinkPageProps {
   onLeave: (moved: boolean) => void;
   /** The page went away, however it went. */
   onClosed: () => void;
+  /** This page covers the canvas and the sign on it, so it draws the edge itself. */
+  designerWorking: boolean;
 }
 
 /**
@@ -42,7 +45,7 @@ interface LiveLinkPageProps {
  * Leaving live (Esc, the chip, a click outside, back from its first page) closes it, and its host
  * decides whether to copy the link again, since the person may have signed in or moved the page.
  */
-export function LiveLinkPage({ projectId, taskId, url, leaveTip, mayTakeFocus, onLeave, onClosed }: LiveLinkPageProps) {
+export function LiveLinkPage({ projectId, taskId, url, leaveTip, mayTakeFocus, onLeave, onClosed, designerWorking }: LiveLinkPageProps) {
   const { t } = useLingui();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -236,6 +239,7 @@ export function LiveLinkPage({ projectId, taskId, url, leaveTip, mayTakeFocus, o
           />
         )}
         {!loaded && <CenteredSpinner testId="artifact-live-link-loading" className="absolute inset-0 bg-surface" />}
+        <DesignerEdge working={designerWorking} />
       </div>
     </div>
   );

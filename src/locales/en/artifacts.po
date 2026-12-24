@@ -244,6 +244,10 @@ msgstr "Design guide updated"
 msgid "Designer"
 msgstr "Designer"
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Designer is working. Send a message"
+msgstr "Designer is working. Send a message"
+
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 msgctxt "canvas tool"
 msgid "Draw"
@@ -286,6 +290,7 @@ msgid "Held for the next agent"
 msgstr "Held for the next agent"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Idle"
 msgstr "Idle"
 
@@ -335,6 +340,7 @@ msgid "Message about {artifactName}"
 msgstr "Message about {artifactName}"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Needs you"
 msgstr "Needs you"
 
@@ -666,6 +672,7 @@ msgid "Without leaving the canvas."
 msgstr "Without leaving the canvas."
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Working"
 msgstr "Working"
 

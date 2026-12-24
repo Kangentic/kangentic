@@ -44,6 +44,45 @@ body {
   background-size: 22px 22px;
 }
 
+/* The dots in the accent while the Designer works (#1526), over the gray ones and behind the boards.
+   The app draws the edge around this page, and its own overview's dots, with the same numbers
+   (`.kng-designer-sign` in index.css). They take the canvas's place, so they pan with it. */
+.designer-dots {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+  background-position: inherit;
+}
+
+.designer-dots[data-working] {
+  opacity: 1;
+  transition-duration: 200ms;
+}
+
+.designer-dots[data-at-once] {
+  transition: none;
+}
+
+.designer-dots::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--viewer-working, var(--viewer-accent)) 60%, transparent) 1px, transparent 1.5px);
+  background-size: 22px 22px;
+  background-position: inherit;
+}
+
+.designer-dots[data-breathes]::before {
+  animation: designer-breathe 5000ms ease-in-out infinite;
+}
+
+@keyframes designer-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
+
 /* A card's picture is its page and nothing else. */
 :root[data-still] .board-frame {
   border: 0;

@@ -62,6 +62,8 @@ export interface ViewerThemeColors {
   muted?: string;
   /** A board tab's edge. */
   border?: string;
+  /** The dots while the Designer works (#1526). */
+  accent?: string;
 }
 
 export interface ViewerShowRequest {
@@ -275,6 +277,8 @@ export interface ViewerCommands {
   setToolKeys(keys: ViewerToolKeys): void;
   /** While the Timeline is open: a drag moves the canvas and nothing marks it. */
   setViewOnly(on: boolean): void;
+  /** Whether the Designer works, which the canvas's dots say (#1526). The first after a load shows at once; later ones fade. */
+  setDesignerWorking(on: boolean, reduceMotion: boolean): void;
   /** A saved picture over the first board until the next version is drawn, or null to take it away. */
   showPicture(dataUrl: string | null): void;
   markPlaces(): ViewerMarkPlaces;

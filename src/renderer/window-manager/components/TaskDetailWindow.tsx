@@ -1164,6 +1164,7 @@ export function TaskDetailWindow({
       isQueued={sessionState.isQueued}
       isThinking={sessionState.isThinking}
       isIdle={sessionState.isIdle}
+      turnEnded={sessionState.turnEnded}
       isArchived={isArchived}
       isIsolated={currentSwimlane?.session_target === 'isolated'}
       toggling={actions.toggling}

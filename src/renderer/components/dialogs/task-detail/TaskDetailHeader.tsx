@@ -47,6 +47,8 @@ import type { Task, AgentCommand, ShortcutConfig, Swimlane } from '../../../../s
  * running session; activity is encoded by the surrounding ring (the button
  * itself never changes its icon on hover). Branches in evaluation order:
  *   - toggling: a muted grey spinner (brief, sub-5s).
+ *   - quiet: a still, muted ring. The agent it pauses has ended its turn and the
+ *     task's Designer is busy, so nothing here needs the user yet (#1526).
  *   - active (thinking): a spinning active ring around the pause.
  *   - idle/permission:   a static attention ring around the pause.
  *   - queued: the clock.
@@ -61,18 +63,21 @@ export function PauseButtonIcon({
   isThinking,
   isIdle,
   isSessionActive,
+  isQuiet = false,
 }: {
   toggling: boolean;
   isQueued: boolean;
   isThinking: boolean;
   isIdle: boolean;
   isSessionActive: boolean;
+  /** Only the task's Designer is busy. */
+  isQuiet?: boolean;
 }): ReactNode {
   // One IconSlot wraps whatever the branching produces: these branches return different
   // element types, so a state change mid-press would otherwise destroy the node the press
   // landed on and Chromium would drop the click (see IconSlot). Clicking here also flips
   // `toggling`, so this button swaps its own icon by design.
-  return <IconSlot size={20}>{pauseGlyph({ toggling, isThinking, isQueued, isIdle, isSessionActive })}</IconSlot>;
+  return <IconSlot size={20}>{pauseGlyph({ toggling, isThinking, isQueued, isIdle, isSessionActive, isQuiet })}</IconSlot>;
 }
 
 function pauseGlyph({
@@ -81,12 +86,14 @@ function pauseGlyph({
   isQueued,
   isIdle,
   isSessionActive,
+  isQuiet,
 }: {
   toggling: boolean;
   isThinking: boolean;
   isQueued: boolean;
   isIdle: boolean;
   isSessionActive: boolean;
+  isQuiet: boolean;
 }): ReactNode {
   if (toggling) return <LoaderCircle size={18} className="animate-spin" />;
 
@@ -103,7 +110,7 @@ function pauseGlyph({
       <ActivityMark
         mark={isThinking ? 'control-pause-working' : 'control-pause-idle'}
         size={20}
-        className={isThinking ? 'text-active' : 'text-attention'}
+        className={isThinking ? 'text-active' : isQuiet ? 'text-fg-muted' : 'text-attention'}
       />
     );
   }
@@ -130,6 +137,8 @@ interface TaskDetailHeaderProps {
   isThinking: boolean;
   /** Running and the agent needs the user - attention envelope rest face. */
   isIdle: boolean;
+  /** Its own turn ended, rather than stopping to ask something. */
+  turnEnded: boolean;
   isArchived: boolean;
   isIsolated: boolean;
   toggling: boolean;
@@ -197,6 +206,7 @@ export function TaskDetailHeader({
   isQueued,
   isThinking,
   isIdle,
+  turnEnded,
   isArchived,
   isIsolated,
   toggling,
@@ -342,8 +352,9 @@ export function TaskDetailHeader({
     // and canvases show, where a person starts one, and where the task's links
     // are listed. It replaced the header's link menu. It folds after Conversation
     // and before Browser: on every task, a higher rank takes the room of a button
-    // the task already had. While a Designer runs it folds last, because its badge
-    // is the task window's only sign of what the Designer is doing (#1509).
+    // the task already had. While a Designer runs it folds last, because with the
+    // view closed its badge is the task window's only sign of what the Designer is
+    // doing (#1509). With the view open too, so opening it never moves the header.
     specs.push({ id: 'artifacts-view', priority: designerRuns ? 45 : 19 });
     if (terminalFind.available) specs.push({ id: 'find', priority: 22 });
     if (task.worktree_path || projectPath) specs.push({ id: 'folder', priority: 40 });
@@ -399,6 +410,7 @@ export function TaskDetailHeader({
               isThinking={isThinking}
               isIdle={isIdle}
               isSessionActive={isSessionActive}
+              isQuiet={turnEnded && (designerState === 'working' || designerState === 'asking')}
             />
           </button>
         </Tooltip>
