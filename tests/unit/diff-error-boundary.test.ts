@@ -27,6 +27,7 @@ import { DiffErrorBoundary } from '../../src/renderer/components/dialogs/task-de
 import { PanelErrorBoundary } from '../../src/renderer/components/PanelErrorBoundary';
 import { ErrorBoundary } from '../../src/renderer/components/ErrorBoundary';
 import { reportCaughtRenderError } from '../../src/renderer/error-reporting';
+import { isTerminalFocused, onTerminalRefocus, syncFocusedTerminals } from '../../src/renderer/utils/focused-terminals';
 
 const children = React.createElement('span', null, 'child content');
 
@@ -61,5 +62,36 @@ describe('a boundary reports once, through the root onCaughtError', () => {
     const source = fs.readFileSync(path.join(__dirname, '../../src/renderer/index.tsx'), 'utf8');
     expect(source.match(/createRoot\(/g)).toHaveLength(1);
     expect(source).toMatch(/createRoot\(document\.getElementById\('root'\)!, \{[\s\S]*?onCaughtError:[\s\S]*?reportCaughtRenderError\(error, errorInfo\)/);
+  });
+});
+
+// The boundary does not import the focus registry, which registers its release for the boundary
+// to call. A missing half is silent, and after Try again no terminal would get its catch-up
+// repaint, since the registry would still count it as focused.
+describe('the root boundary releases this window\'s terminal focus', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('window', { electronAPI: { analytics: { trackRendererError: vi.fn() }, sessions: { setFocused: vi.fn() } } });
+  });
+
+  afterEach(() => {
+    syncFocusedTerminals(new Set());
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('empties the registry, so the same session is new to it after Try again', () => {
+    const repaint = vi.fn();
+    const unsubscribe = onTerminalRefocus('session-released', repaint);
+    syncFocusedTerminals(new Set(['session-released']));
+    expect(isTerminalFocused('session-released')).toBe(true);
+    expect(repaint).toHaveBeenCalledTimes(1);
+
+    new ErrorBoundary({ children }).componentDidCatch(new Error('render failed'), { componentStack: '' });
+    expect(isTerminalFocused('session-released')).toBe(false);
+
+    syncFocusedTerminals(new Set(['session-released']));
+    expect(repaint).toHaveBeenCalledTimes(2);
+    unsubscribe();
   });
 });
