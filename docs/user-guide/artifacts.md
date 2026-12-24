@@ -33,10 +33,11 @@ view without the slide. The artifacts pill on a board card opens a page or a can
 a link in your default browser. A To Do task opens on its form, and the same button is in the form's
 title bar.
 
-While the task's Designer runs, the button has a small badge, with the view open or closed. A pulsing
-green play mark means the Designer is working. A still amber clock means it waits for you: its turn is
-done, it asks something, its start stopped at a sign-in or trust prompt, or nobody has sent it a
-message yet. No badge means none is running.
+While the task's Designer runs and the view is closed, the button has a small badge. A pulsing green
+play mark means the Designer is working. A still amber clock means it waits for you: its turn is done,
+it asks something, its start stopped at a sign-in or trust prompt, or nobody has sent it a message
+yet. No badge means none is running. With the view open, the canvas and the bar under it say the same
+([The Design agent](#the-design-agent)).
 
 The first time you open the view on a computer, a card names its six features. **Got it**, Escape or
 a click outside puts it away for good.
@@ -197,7 +198,16 @@ installed on that host. Pick **Task's agent** there to have the task's own agent
 - A task in To Do or Done takes no notes for it. The send is refused and your notes stay, so move the
   task first.
 
-While it works, the task's card shows it working, and the badge on the **Artifacts** button is green.
+While it works, the canvas has a line in your theme's accent color all the way around it, its dots take
+that color too, and the message box says "Designer is working. Send a message". The bar shows a green
+ring beside its name. The line and the dots breathe slowly, and stand still with Animations off. You
+can draw, pan and send as usual.
+
+When its turn ends the line goes, and the mark in the bar turns amber: an envelope when it is done, and
+a speech bubble or a shield when it asks something. None of this follows the task's own agent. The
+task's card shows the Designer working too, and with the view closed the badge on the **Artifacts**
+button is green. The window's Pause button stops the task's agent, so it stays gray while only the
+Designer is busy.
 
 ### A served build for the Design agent
 
@@ -318,7 +328,7 @@ and the agent. Closing that window closes the task.
 | A copied page shows a sign-in page | Press Play, sign in, and press Escape |
 | claude.ai did not show its boards in time | The earlier copy stays. Open the overview to copy it again |
 | A Markdown artifact from claude.ai opens the real page and saves no copy | That kind cannot be copied. Save its text as a `.md` file and drop the file in |
-| The Designer has stopped to ask something | Click the bar under the message field and answer in its terminal |
+| The Designer has stopped to ask something (a speech bubble or a shield in its bar) | Click the bar under the message field and answer in its terminal |
 
 ## More
 

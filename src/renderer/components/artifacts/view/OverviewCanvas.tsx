@@ -7,6 +7,7 @@ import { movedPastSlop } from '../../../../shared/artifacts/artifact-marks';
 import type { ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { GLIDE_MS, KEYBOARD_ZOOM_STEP, wheelPan, wheelZoom, zoomAt } from '../../../../shared/artifacts/view-zoom';
 import { CANVAS_DOTS } from './canvas-dots';
+import { DesignerDots } from './DesignerSign';
 import { OVERVIEW_EDGE, ZOOM_CONTROL_ROOM, fitLayout, fullSizeLayout, heldOverview, roomUnder, shiftIntoView, type OverviewLayout } from './overview-layout';
 import { ARTIFACT_ZOOM_KEYS } from './artifact-tool-choice';
 import { ZoomControl } from './ZoomControl';
@@ -17,6 +18,8 @@ const GLIDE_EASING = 'cubic-bezier(0.33, 1, 0.68, 1)';
 interface OverviewCanvasProps {
   /** Takes the zoom keys: on screen, in the focused window. */
   ownsKeys: boolean;
+  /** The Designer works, so the canvas's dots say it. */
+  designerWorking: boolean;
   /** The cards, one element each. */
   children: ReactNode;
 }
@@ -29,7 +32,7 @@ interface OverviewCanvasProps {
  * Where the cards sit is written straight to the elements, so a pan renders
  * nothing; only the zoom control's number and light are state.
  */
-export function OverviewCanvas({ ownsKeys, children }: OverviewCanvasProps) {
+export function OverviewCanvas({ ownsKeys, designerWorking, children }: OverviewCanvasProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
@@ -259,7 +262,7 @@ export function OverviewCanvas({ ownsKeys, children }: OverviewCanvasProps) {
       {/* Clipped, not hidden: focus scrolls a hidden box, which would leave the cards out of place. */}
       <div
         ref={surfaceRef}
-        className="absolute inset-0 select-none overflow-clip bg-surface data-[panning]:cursor-grabbing"
+        className="absolute inset-0 isolate select-none overflow-clip bg-surface data-[panning]:cursor-grabbing"
         style={CANVAS_DOTS}
         data-testid="artifacts-overview-canvas"
         data-fitted={shown.fitted ? 'true' : 'false'}
@@ -268,6 +271,7 @@ export function OverviewCanvas({ ownsKeys, children }: OverviewCanvasProps) {
         <div ref={layerRef} className="absolute left-0 top-0 grid origin-top-left auto-rows-fr gap-3">
           {children}
         </div>
+        <DesignerDots working={designerWorking} />
       </div>
       <div className="pointer-events-none absolute bottom-3 right-3 z-20">
         <ZoomControl zoom={shown.zoom} fit={shown.fitted ? 'view' : null} onReset={glideToReset} onFitView={glideToFit} />

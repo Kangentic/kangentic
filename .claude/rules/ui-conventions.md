@@ -106,7 +106,8 @@ chrome unless these are stated.
   the user. A stopped page is a still red X. Only Play moves, and the kind decides that, never a
   prop. Every overlay is `aria-hidden`, with what it says in the control's tooltip. The Artifacts
   button is the one exception, by the owner's decision (#1509): its tip keeps to the action and the
-  hotkey, and the button's `aria-label` says the state. A count
+  hotkey, and the button's `aria-label` says the state. Its badge also shows only while the view is
+  closed (#1526): open, the canvas's edge and the mark in the Designer's bar say it. A count
   in parentheses ("Completed (7)") or a bare number aside stays text.
 - **Confirmations:** use `ConfirmDialog` for all yes/no prompts; set `showDontAskAgain` when the
   confirmation should be suppressible. Never build a one-off modal for a simple confirmation.

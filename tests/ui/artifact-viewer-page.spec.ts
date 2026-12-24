@@ -1148,6 +1148,44 @@ test.describe('Canvas viewer page', () => {
     expect(await rootValue('--viewer-muted')).toBe('rgb(110, 120, 130)');
   });
 
+  test('the canvas\'s dots take the accent while the Designer works, pan with the canvas, and rest once it stops (#1526)', async ({ page }) => {
+    await page.setViewportSize({ width: 600, height: 400 });
+    await openViewer(page);
+    await callViewer(page, 'reset', [true]);
+    await callViewer(page, 'setTheme', ['dark', { accent: 'rgb(1, 2, 3)' }]);
+    const dots = page.locator('#designer-dots');
+    const look = () => dots.evaluate((element) => ({
+      opacity: Number(getComputedStyle(element).opacity),
+      moving: element.getAnimations({ subtree: true }).map((animation) => animation.constructor.name),
+    }));
+    expect(await look()).toEqual({ opacity: 0, moving: [] });
+
+    // The first word after a load is what the page was reloaded into, not news.
+    await callViewer(page, 'setDesignerWorking', [true, false]);
+    expect(await look()).toEqual({ opacity: 1, moving: ['CSSAnimation'] });
+    expect(await dots.evaluate((element) => getComputedStyle(element, '::before').backgroundImage)).toContain('0.0039');
+
+    // Until its boards are seen, a canvas holds its dots still.
+    await expect(page.locator('#layer')).toHaveCSS('opacity', '1');
+    const places = () => page.evaluate(() => ({
+      gray: getComputedStyle(document.getElementById('canvas') as HTMLElement).backgroundPosition,
+      accent: getComputedStyle(document.getElementById('designer-dots') as HTMLElement, '::before').backgroundPosition,
+    }));
+    const before = await places();
+    await callViewer(page, 'zoomBy', [1.3]);
+    await callViewer(page, 'setView', [{ x: -37, y: -53, zoom: 1.3 }]);
+    await expect.poll(async () => (await places()).gray).not.toBe(before.gray);
+    const after = await places();
+    expect(after.accent).toBe(after.gray);
+
+    await callViewer(page, 'setDesignerWorking', [false, false]);
+    await expect.poll(look).toEqual({ opacity: 0, moving: [] });
+    await callViewer(page, 'setDesignerWorking', [true, true]);
+    expect(await look()).toEqual({ opacity: 1, moving: [] });
+    await callViewer(page, 'setDesignerWorking', [false, true]);
+    expect(await look()).toEqual({ opacity: 0, moving: [] });
+  });
+
   test('an Escape sent by the live board leaves live, and one from a still board does nothing', async ({ page }) => {
     test.setTimeout(30_000);
     await openViewer(page);

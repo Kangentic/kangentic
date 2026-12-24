@@ -903,6 +903,73 @@
   50%      { opacity: 0.35; }
 }
 
+/* The sign on the Artifacts canvas while its Designer works (#1526, `DesignerSign.tsx`): an edge
+   around the canvas and its dots, in the accent. The element fades the sign in and out, and its
+   ::before breathes, so both are opacity and composited. 5000ms and never under 65%: it is on
+   screen for minutes at a time, beside what the user is reading. `viewer.css` draws the open
+   canvas's own dots the same way. With motion off it is the same sign, still. */
+.kng-designer-sign {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+}
+
+.kng-designer-sign[data-working='true'] {
+  opacity: 1;
+  transition-duration: 200ms;
+}
+
+.kng-designer-sign::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.kng-designer-sign[data-breathes='true']::before {
+  animation: designer-breathe 5000ms ease-in-out infinite;
+}
+
+@keyframes designer-breathe {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.65; }
+}
+
+.kng-designer-edge {
+  --designer-edge-deep: color-mix(in srgb, var(--color-accent) 62%, black);
+}
+
+.kng-designer-edge::before {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent),
+    inset 0 0 0 2px var(--designer-edge-deep),
+    inset 0 0 28px color-mix(in srgb, var(--color-accent) 42%, transparent);
+}
+
+/* Over a light canvas the line is 3px and its glow stronger. `darken` keeps the darker of the two
+   colors, so over a dark canvas this layer all but goes. */
+.kng-designer-edge-over-light {
+  mix-blend-mode: darken;
+}
+
+.kng-designer-edge-over-light::before {
+  inset: 2px;
+  box-shadow:
+    inset 0 0 0 1px var(--designer-edge-deep),
+    inset 0 0 26px color-mix(in srgb, var(--color-accent) 31%, transparent);
+}
+
+.kng-designer-dots,
+.kng-designer-dots::before {
+  background-position: inherit;
+}
+
+.kng-designer-dots::before {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-accent) 60%, transparent) 1px, transparent 1.5px);
+  background-size: 22px 22px;
+}
+
 
 /* Brief brightness + scale pulse for live-updating values */
 @keyframes value-update {
@@ -1090,6 +1157,10 @@
   transition: none;
 }
 
+.no-motion .kng-designer-sign {
+  transition: none;
+}
+
 /* The OS reduced-motion preference, for the WEB BUILD ONLY. The desktop app
    never matches this query: main appends Chromium's
    `force-prefers-no-reduced-motion` switch (src/main/index.ts), because a stale
@@ -1136,6 +1207,15 @@
   /* A workflow's working dots rest at full strength; their color and the pill's
      tip say they are working. */
   .kng-pill-breathe {
+    animation: none;
+  }
+
+  /* The Designer's sign rests at full strength, and comes and goes at once. */
+  .kng-designer-sign {
+    transition: none;
+  }
+
+  .kng-designer-sign[data-breathes='true']::before {
     animation: none;
   }
 

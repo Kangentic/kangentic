@@ -5,6 +5,7 @@ import { CircleAlert } from 'lucide-react';
 import { PLUGINS_ATTRIBUTE, type WebviewElement } from '../../browser/webview-types';
 import { captureGuestFrame } from '../../browser/guest-capture';
 import { motionReduced } from '../../../utils/motion-reduced';
+import { useConfigStore } from '../../../stores/config-store';
 import { describeIpcError } from '../../../lib/ipc-error';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 import {
@@ -45,6 +46,8 @@ interface ArtifactViewerFrameProps {
   themeName: string;
   /** Show the Original, faded, beside the version: v1 is being drawn from it (#1370 [33]). */
   besideOriginal?: boolean;
+  /** The Designer works, so the canvas's dots say it (#1526). */
+  designerWorking: boolean;
   /** Room the view's floating controls take over the canvas. */
   insets: ViewerInsets;
   /** Where the canvas opens: the place the user left it, restored flat. Read once per load. */
@@ -134,6 +137,7 @@ function themeColors(): ViewerThemeColors {
     dot: edge,
     muted: style.getPropertyValue('--color-fg-muted').trim(),
     border: edge,
+    accent: style.getPropertyValue('--color-accent').trim(),
   };
 }
 
@@ -198,7 +202,7 @@ const MAX_FAILED_POLLS = 3;
  * A guest cannot post to its embedder, so the poll is the only way back.
  */
 export function ArtifactViewerFrame({
-  projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
+  projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, designerWorking, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
   marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onPickWithdrawn, onMark, onMoving, onPlaces, onBack, onSend, onBoardMenu, onBoardMenuDismiss, onCopyBoard, onBox, onToolKey, onZoomKey, toolKeys, onLiveChange, onToggleView, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
@@ -473,6 +477,16 @@ export function ArtifactViewerFrame({
     });
   }, [readyGeneration, viewOnly]);
 
+  // Again when Animations is switched, which the page cannot see for itself.
+  const animationsEnabled = useConfigStore((state) => state.config.animationsEnabled);
+  useEffect(() => {
+    const webview = webviewRef.current;
+    if (!webview || readyGeneration === 0) return;
+    webview.executeJavaScript(`window.${VIEWER_GLOBAL}.setDesignerWorking(${designerWorking}, ${motionReduced()})`).catch(() => {
+      // report-ok: the webview detached; the next load sends it again.
+    });
+  }, [readyGeneration, designerWorking, animationsEnabled]);
+
   // The version that was loaded when a picture went over it. The next one takes the picture away
   // itself once it is drawn, so only going back to this one does.
   const picturedVersionRef = useRef<ViewerVersionRef | null>(null);
@@ -625,6 +639,7 @@ export function ArtifactViewerFrame({
           leaveTip={t`Back to the saved copy`}
           onLeave={leaveLive}
           onClosed={onLiveLinkPageClosed}
+          designerWorking={designerWorking}
         />
       )}
       {failure && (

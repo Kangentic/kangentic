@@ -164,8 +164,9 @@ msgid "Choose agent"
 msgstr "Vybrat agenta"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Click and type in this board"
-msgstr ""
+msgstr "Klikněte a pište na této tabuli"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
@@ -299,6 +300,11 @@ msgstr "Pokyny pro návrh byly aktualizovány"
 msgid "Designer"
 msgstr "Návrhář"
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
+msgid "Designer is working. Send a message"
+msgstr "Návrhář pracuje. Odeslat zprávu"
+
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy
 msgctxt "canvas tool"
@@ -351,6 +357,7 @@ msgid "Held for the next agent"
 msgstr "Uloženo pro dalšího agenta"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
 msgstr "Nečinný"
@@ -412,6 +419,7 @@ msgid "Message about {artifactName}"
 msgstr "Zpráva k {artifactName}"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
 msgstr "Vyžaduje pozornost"
@@ -457,9 +465,10 @@ msgid "Notes"
 msgstr "Poznámky"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgctxt "design decision not yet settled"
 msgid "Open"
-msgstr ""
+msgstr "Otevřené"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -615,9 +624,10 @@ msgid "Resize the agent drawer"
 msgstr "Změnit velikost panelu agenta"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgctxt "design decision settled"
 msgid "Resolved"
-msgstr ""
+msgstr "Vyřešené"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
@@ -656,8 +666,9 @@ msgid "Sending"
 msgstr "Odesílání"
 
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+#, fuzzy
 msgid "Sent by the task's agent"
-msgstr ""
+msgstr "Odesláno agentem úlohy"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -819,6 +830,7 @@ msgid "Without leaving the canvas."
 msgstr "Bez opuštění plátna."
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "Pracuje"

@@ -15,15 +15,17 @@ interface ArtifactsHeaderButtonProps {
  * The Artifacts view's button (#1370), in a task's session title bar and in its
  * edit form's: every task has it, and one still in To Do opens on the form.
  *
- * Its badge is the one place in the task window that shows the Designer's state, with the view
- * open or closed (#1509): a green Play that pulses while it works, a still amber clock while it waits
- * on you. The Browser button's badge follows the same rule (#1518). The tip does not explain it, by
- * the owner's decision, so the button's name says it instead.
+ * With the view closed, its badge is the task window's sign of the Designer (#1509): a green Play
+ * that pulses while it works, a still amber clock while it waits on you. The Browser button's badge
+ * follows the same rule (#1518). With the view open there is no badge, since the canvas and the
+ * Designer's bar say it (#1526). The tip does not explain it, by the owner's decision, so the
+ * button's name says it instead, open or closed.
  */
 export function ArtifactsHeaderButton({ open, onToggle, designerState }: ArtifactsHeaderButtonProps) {
   const { t } = useLingui();
   const designerBadges: Record<DesignerState, { kind: IconBadgeKind; buttonName: string }> = {
     working: { kind: 'running', buttonName: t`Toggle artifacts, Designer working` },
+    asking: { kind: 'attention', buttonName: t`Toggle artifacts, Designer waiting` },
     waiting: { kind: 'attention', buttonName: t`Toggle artifacts, Designer waiting` },
   };
   const badge = designerState === null ? null : designerBadges[designerState];
@@ -38,7 +40,7 @@ export function ArtifactsHeaderButton({ open, onToggle, designerState }: Artifac
         ariaLabel={badge ? badge.buttonName : t`Toggle artifacts`}
         testId="artifacts-view-toggle"
       />
-      {badge && <IconBadge kind={badge.kind} testId="artifacts-designer-state" />}
+      {badge && !open && <IconBadge kind={badge.kind} testId="artifacts-designer-state" />}
     </div>
   );
 }

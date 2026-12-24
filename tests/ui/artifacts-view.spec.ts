@@ -128,6 +128,22 @@ async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>, 
   return page;
 }
 
+/** A running Design agent for the first task: transient, its own task id, named by designAgentFor. */
+function designAgentSeed(activity = 'idle', messaged = false): string {
+  return `
+    window.__mockPreConfigure(function (state) {
+      state.sessions.push({
+        id: 'sess-design', taskId: 'design-agent-1', projectId: '${PROJECT_ID}', pid: 9200, status: 'running',
+        shell: 'bash', cwd: '/mock/artifacts-view', startedAt: new Date().toISOString(), exitCode: null,
+        resuming: false, transient: true, designAgentFor: 'task-art', permissionMode: 'bypassPermissions',
+        hasUserInput: ${messaged},
+      });
+      state.activityCache['sess-design'] = '${activity}';
+      return {};
+    });
+  `;
+}
+
 interface ViewerStub { setLiveCalls: number; shows: number; shown: string; shownAll: string[]; returnedView: { x: number; y: number; zoom: number } | null; marksMoved: boolean; picture: string[]; resets: number; widthFits: number; fits: number; focuses: number; glides: string[]; tools: string[]; toolKeys: string[]; marks: { number: number; pending?: boolean; rects?: unknown[] }[] }
 type ViewerStubWindow = Window & { __viewerStub: ViewerStub; __pushViewerEvent: (event: unknown) => void; __mockArtifactPick: unknown };
 
@@ -1923,21 +1939,9 @@ test.describe('Artifacts view', () => {
     });
   });
 
-  test('the agent bar and the button\'s Designer badge: its state with the view closed and open, a slide open, a drag that every task remembers, then the task agent, then no agent', async () => {
+  test('the agent bar and the button\'s Designer badge: its state on the button with the view closed and in the bar with it open, a slide open, a drag that every task remembers, then the task agent, then no agent', async () => {
     test.setTimeout(60_000);
-    // A running Design agent for this task: transient, its own task id, named by designAgentFor.
-    const designAgentSeed = `
-      window.__mockPreConfigure(function (state) {
-        state.sessions.push({
-          id: 'sess-design', taskId: 'design-agent-1', projectId: '${PROJECT_ID}', pid: 9200, status: 'running',
-          shell: 'bash', cwd: '/mock/artifacts-view', startedAt: new Date().toISOString(), exitCode: null,
-          resuming: false, transient: true, designAgentFor: 'task-art', permissionMode: 'bypassPermissions',
-        });
-        state.activityCache['sess-design'] = 'idle';
-        return {};
-      });
-    `;
-    const page = await openTaskWindow(true, designAgentSeed);
+    const page = await openTaskWindow(true, designAgentSeed());
     const endSession = (sessionId: string) => page.evaluate((endedId) => {
       const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessions: Array<{ id: string; status: string }> }) => object) => void } } }).__zustandStores;
       stores.session.setState((state) => ({
@@ -2010,6 +2014,8 @@ test.describe('Artifacts view', () => {
       await expect(badge).toHaveAttribute('data-badge', 'attention');
     });
 
+    const mark = handle.locator('[data-mark]');
+    const designerSays = (state: 'waiting' | 'working') => expect(toggle).toHaveAccessibleName(`Toggle artifacts, Designer ${state}`);
     await toggle.click();
     await page.getByTestId('artifacts-view-card').first().click();
 
@@ -2017,7 +2023,7 @@ test.describe('Artifacts view', () => {
       await setDesignAgent({ agent: 'claude', model: 'haiku', effort: 'low' });
       await expect(page.getByTestId('artifact-notes-input')).toHaveAttribute('placeholder', 'Send a message to the Designer');
       await expect(handle).toHaveCount(0);
-      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await designerSays('waiting');
       // It was asked for as the canvas opened, before any message, and again once the task has its worktree.
       const warmsAskedFor = () => page.evaluate(() => (window as unknown as { __mockArtifactWarms?: string[] }).__mockArtifactWarms);
       await expect.poll(warmsAskedFor).toEqual(['task-art']);
@@ -2030,7 +2036,7 @@ test.describe('Artifacts view', () => {
       await expect.poll(warmsAskedFor).toEqual(['task-art', 'task-art']);
       await setActivity('sess-design', 'permission');
       await expect(handle).toBeVisible();
-      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await designerSays('waiting');
       await setActivity('sess-design', 'idle');
       await expect(handle).toHaveCount(0);
       await patchDesignSession({ startStalled: true });
@@ -2039,13 +2045,22 @@ test.describe('Artifacts view', () => {
       await expect(handle).toHaveCount(0);
     });
 
-    await test.step('once messaged, the handle names the agent, and its state stays on the button alone', async () => {
+    await test.step('once messaged, the handle names the agent behind its mark, and the button has no badge while the view is open', async () => {
       await patchDesignSession({ hasUserInput: true });
       await setActivity('sess-design', 'thinking');
       await expect(handle).toContainText('Designer');
       await expect(handle).toHaveAttribute('aria-expanded', 'false');
-      await expect(badge).toHaveAttribute('data-badge', 'running');
-      await expect(handle.locator('[data-mark]')).toHaveCount(0);
+      await designerSays('working');
+      await expect(badge).toHaveCount(0);
+      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
+      await expect(mark).toHaveClass(/text-active/);
+      await setActivity('sess-design', 'permission');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-question');
+      await expect(mark).toHaveClass(/text-attention/);
+      await setActivity('sess-design', 'idle');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-idle');
+      await setActivity('sess-design', 'thinking');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
       await expect(body).toHaveCount(0);
     });
 
@@ -2106,7 +2121,7 @@ test.describe('Artifacts view', () => {
 
     await test.step('it works from the moment the first message is sent, with no wait on the person before it starts', async () => {
       await setActivity('sess-design', 'idle');
-      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await designerSays('waiting');
       await patchDesignSession({ hasUserInput: false });
       await expect(handle).toHaveCount(0);
       await page.evaluate(() => {
@@ -2121,12 +2136,15 @@ test.describe('Artifacts view', () => {
       await page.getByTestId('artifact-notes-input').fill('Bigger title');
       await page.getByTestId('artifact-notes-input').press('Enter');
       await expect(handle).toBeVisible();
-      await expect(badge).toHaveAttribute('data-badge', 'running');
+      await designerSays('working');
+      // Its activity still reads as idle here, and the mark says it works all the same.
+      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
+      await expect(mark).toHaveAccessibleName('Working');
       // A question of its own still shows.
       await setActivity('sess-design', 'permission');
-      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await designerSays('waiting');
       await setActivity('sess-design', 'idle');
-      await expect(badge).toHaveAttribute('data-badge', 'running');
+      await designerSays('working');
       // Every state it draws from here, so one frame of amber between the send landing and the turn starting fails.
       // The button's name is watched, since it stays when the badge is taken down and drawn again.
       await toggle.evaluate((element) => {
@@ -2139,7 +2157,7 @@ test.describe('Artifacts view', () => {
       await page.evaluate(() => (window as unknown as { __openSendGate: () => void }).__openSendGate());
       await expect(page.getByTestId('artifact-notes-sending')).toHaveCount(0);
       await setActivity('sess-design', 'thinking');
-      await expect(badge).toHaveAttribute('data-badge', 'running');
+      await designerSays('working');
       expect(await page.evaluate(() => (window as unknown as { __namesSeen: string[] }).__namesSeen)).toEqual([]);
       await setActivity('sess-design', 'idle');
       // Main says the turn that read the message ended, so nothing is on its way to the agent.
@@ -2150,14 +2168,14 @@ test.describe('Artifacts view', () => {
         };
         target.__mockEndArtifactBuild({ ...target.__sentArtifact, taskId: 'task-art', sessionId: 'sess-design' });
       });
-      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await designerSays('waiting');
       await setActivity('sess-design', 'thinking');
       await setDesignAgent(null);
     });
 
     await test.step('with the setting cleared, a message goes to the task\'s agent and the Designer still waits', async () => {
       await setActivity('sess-design', 'idle');
-      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await designerSays('waiting');
       await page.evaluate(() => {
         const target = window as unknown as { __openSendGate: () => void; __sentArtifact: { artifactId: string; projectId: string } | null; __namesSeen: string[] };
         const gate = new Promise<void>((resolve) => { target.__openSendGate = resolve; });
@@ -2175,12 +2193,12 @@ test.describe('Artifacts view', () => {
       // In flight, so the badge below is read while a message is on its way.
       await expect(page.getByTestId('artifact-notes-sending')).toBeVisible();
       await expect.poll(() => page.evaluate(() => (window as unknown as { __sentArtifact: object | null }).__sentArtifact)).not.toBeNull();
-      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await designerSays('waiting');
       await expect(toggle).toHaveAccessibleName('Toggle artifacts, Designer waiting');
       await expect(page.getByTestId('artifact-notes-sending')).toBeVisible();
       await page.evaluate(() => (window as unknown as { __openSendGate: () => void }).__openSendGate());
       await expect(page.getByTestId('artifact-notes-sending')).toHaveCount(0);
-      await expect(badge).toHaveAttribute('data-badge', 'attention');
+      await designerSays('waiting');
       expect(await page.evaluate(() => (window as unknown as { __namesSeen: string[] }).__namesSeen)).toEqual([]);
       await page.evaluate(() => {
         const target = window as unknown as {
@@ -2190,7 +2208,7 @@ test.describe('Artifacts view', () => {
         target.__mockEndArtifactBuild({ ...target.__sentArtifact, taskId: 'task-art', sessionId: 'sess-art' });
       });
       await setActivity('sess-design', 'thinking');
-      await expect(badge).toHaveAttribute('data-badge', 'running');
+      await designerSays('working');
     });
 
     const bodyHeight = () => body.evaluate((element) => Math.round(element.getBoundingClientRect().height));
@@ -2250,10 +2268,11 @@ test.describe('Artifacts view', () => {
       await expect(page.getByTestId('artifact-timeline')).toHaveCount(0);
     });
 
-    await test.step('when the Design agent ends, the bar is the task agent, closed, and the button has no badge', async () => {
-      await expect(badge).toHaveAttribute('data-badge', 'running');
+    await test.step('when the Design agent ends, the bar is the task agent, closed and with no mark, and the button names no Designer', async () => {
+      await designerSays('working');
       await endSession('sess-design');
-      await expect(badge).toHaveCount(0);
+      await expect(toggle).toHaveAccessibleName('Toggle artifacts');
+      await expect(mark).toHaveCount(0);
       await expect(handle).toContainText("Task's agent");
       await expect(turnTime).toHaveCount(0);
       await expect(runsOn).toHaveText(['Claude']);
@@ -2286,6 +2305,217 @@ test.describe('Artifacts view', () => {
         return { settingsOpen, lastSettingsTab };
       })).toEqual({ settingsOpen: true, lastSettingsTab: 'artifacts' });
     });
+  });
+
+  test('while the Designer works the canvas has an edge and accent dots, and nothing of it is left once its turn ends (#1526)', async () => {
+    test.setTimeout(60_000);
+    const page = await openTaskWindow(TWO_ARTIFACTS, designAgentSeed('thinking', true));
+    const edge = page.getByTestId('artifacts-designer-edge');
+    const dots = page.getByTestId('artifacts-designer-dots');
+    const field = page.getByTestId('artifact-notes-input');
+    const pauseMark = page.getByTestId('header-toggle-session-btn').locator('[data-mark]');
+    const setActivity = (sessionId: string, activity: string) => page.evaluate(([id, value]) => {
+      const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionActivity: Record<string, string> }) => object) => void } } }).__zustandStores;
+      stores.session.setState((state) => ({ sessionActivity: { ...state.sessionActivity, [id]: value } }));
+    }, [sessionId, activity]);
+    /** Every layer of the sign on screen: how opaque it is, and what moves in it. */
+    const sign = () => page.evaluate(() => [...document.querySelectorAll('.kng-designer-sign')].map((element) => ({
+      opacity: Number(getComputedStyle(element).opacity),
+      moving: element.getAnimations({ subtree: true }).map((animation) => animation.constructor.name),
+    })));
+    const layers = (count: number, opacity: number, moving: string[]) => Array.from({ length: count }, () => ({ opacity, moving }));
+    await page.evaluate(() => {
+      const stores = (window as unknown as { __zustandStores: { config: { setState: (update: (state: { config: { artifacts?: object } }) => object) => void } } }).__zustandStores;
+      stores.config.setState((state) => ({ config: { ...state.config, artifacts: { ...state.config.artifacts, designAgent: { agent: 'claude', model: null, effort: null } } } }));
+    });
+    await setActivity('sess-art', 'idle');
+
+    await test.step('a view opened with the Designer at work has the sign at once, on the overview too, with no fade in', async () => {
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(edge).toBeAttached();
+      await expect(dots).toBeAttached();
+      // The breath moves in its ::before, so the layers themselves stay at 1.
+      expect(await sign()).toEqual(layers(3, 1, ['CSSAnimation']));
+    });
+
+    await test.step('the overview\'s accent dots move with its gray ones', async () => {
+      const placeOf = (pseudo?: string) => dots.evaluate((element, name) => getComputedStyle(element, name).backgroundPosition, pseudo);
+      const before = await placeOf('::before');
+      await page.getByTestId('artifacts-overview-canvas').hover({ position: { x: 400, y: 400 } });
+      // The cards fit at 100%, so there is nowhere to pan to until they are bigger than the view.
+      await page.keyboard.down('Control');
+      await page.mouse.wheel(0, -200);
+      await page.keyboard.up('Control');
+      await expect.poll(() => placeOf('::before')).not.toBe(before);
+      const surface = await page.getByTestId('artifacts-overview-canvas').evaluate((element) => getComputedStyle(element).backgroundPosition);
+      expect(await placeOf('::before')).toBe(surface);
+    });
+
+    await test.step('an open artifact has the edge, and the message box says it in words', async () => {
+      await page.getByTestId('artifacts-view-card').first().click();
+      await expect(field).toHaveAttribute('placeholder', 'Designer is working. Send a message');
+      expect(await sign()).toEqual(layers(2, 1, ['CSSAnimation']));
+    });
+
+    await test.step('the edge covers the canvas and takes no pointer, and the floating controls are over it', async () => {
+      const hits = await edge.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const at = (x: number, y: number) => document.elementFromPoint(x, y);
+        const isSign = (hit: Element | null) => hit === null || hit.closest('.kng-designer-sign') !== null;
+        const frame = document.querySelector('[data-testid="artifact-viewer-frame"]')?.getBoundingClientRect();
+        const drawer = document.querySelector('[data-testid="artifact-agent-drawer-handle"]')?.getBoundingClientRect();
+        return {
+          onSign: [at(box.left + 1, box.top + box.height / 2), at(box.left + box.width / 2, box.top + box.height / 2)].some(isSign),
+          coversCanvas: frame !== undefined && Math.abs(frame.width - box.width) < 1 && Math.abs(frame.height - box.height) < 1,
+          abovesDrawer: drawer !== undefined && box.bottom <= drawer.top + 1,
+        };
+      });
+      expect(hits).toEqual({ onSign: false, coversCanvas: true, abovesDrawer: true });
+      await field.click();
+      await expect(field).toBeFocused();
+    });
+
+    await test.step('the edge ends above the open terminal, and the Timeline sits inside it, on top', async () => {
+      const handle = page.getByTestId('artifact-agent-drawer-handle');
+      const boxOf = async (testId: string) => {
+        const box = await page.getByTestId(testId).boundingBox();
+        if (!box) throw new Error(`no box for ${testId}`);
+        return box;
+      };
+      await handle.click();
+      await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      // How far the edge's bottom is from the bar's top, once the slide has ended.
+      const gapToBar = async () => {
+        const around = await boxOf('artifacts-designer-edge');
+        return Math.abs(around.y + around.height - (await boxOf('artifact-agent-drawer-handle')).y);
+      };
+      await expect.poll(gapToBar).toBeLessThan(6);
+      await handle.click();
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      await expect.poll(gapToBar).toBeLessThan(6);
+      // The one with three versions to step through.
+      await page.evaluate(() => (window as unknown as { __zustandStores: { session: { getState: () => { setArtifactsSelected: (taskId: string, artifactId: string) => void } } } })
+        .__zustandStores.session.getState().setArtifactsSelected('task-art', 'art-pricing'));
+      await stubViewer(page);
+      await page.getByTestId('artifacts-view-timeline').click();
+      await expect(page.getByTestId('artifact-timeline')).toBeVisible();
+      const around = await boxOf('artifacts-designer-edge');
+      const timeline = await boxOf('artifact-timeline');
+      expect(timeline.y + timeline.height).toBeLessThan(around.y + around.height);
+      expect(timeline.x).toBeGreaterThan(around.x);
+      const onTop = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-testid="artifact-timeline"]') !== null, [timeline.x + timeline.width / 2, timeline.y + timeline.height / 2]);
+      expect(onTop).toBe(true);
+      expect(await sign()).toEqual(layers(2, 1, ['CSSAnimation']));
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('artifact-timeline')).toHaveCount(0);
+    });
+
+    await test.step('the Pause button is quiet while only the Designer works, and amber for the task agent\'s own prompt', async () => {
+      await expect(pauseMark).toHaveAttribute('data-mark', 'control-pause-idle');
+      await expect(pauseMark).toHaveClass(/text-fg-muted/);
+      await setActivity('sess-design', 'permission');
+      await expect(pauseMark).toHaveClass(/text-fg-muted/);
+      await setActivity('sess-design', 'thinking');
+      await setActivity('sess-art', 'permission');
+      await expect(pauseMark).toHaveClass(/text-attention/);
+      await setActivity('sess-art', 'thinking');
+      await expect(pauseMark).toHaveClass(/text-active/);
+      await setActivity('sess-art', 'idle');
+      await expect(pauseMark).toHaveClass(/text-fg-muted/);
+    });
+
+    await test.step('Animations off: the same sign, still', async () => {
+      await page.evaluate(() => document.documentElement.classList.add('no-motion'));
+      await expect.poll(sign).toEqual(layers(2, 1, []));
+      await page.evaluate(() => document.documentElement.classList.remove('no-motion'));
+    });
+
+    await test.step('a question ends it, as a finished turn does, and then nothing moves', async () => {
+      for (const activity of ['permission', 'idle']) {
+        await setActivity('sess-design', 'thinking');
+        await expect(field).toHaveAttribute('placeholder', 'Designer is working. Send a message');
+        await expect.poll(async () => (await sign()).map((layer) => layer.opacity)).toEqual([1, 1]);
+        await setActivity('sess-design', activity);
+        await expect(field).toHaveAttribute('placeholder', 'Send a message to the Designer');
+        await expect.poll(sign, { message: activity }).toEqual(layers(2, 0, []));
+      }
+      await expect(pauseMark).toHaveClass(/text-attention/);
+    });
+
+    await test.step('the task\'s own agent never draws it', async () => {
+      await setActivity('sess-art', 'thinking');
+      await expect(pauseMark).toHaveClass(/text-active/);
+      expect(await sign()).toEqual(layers(2, 0, []));
+      await expect(field).toHaveAttribute('placeholder', 'Send a message to the Designer');
+    });
+  });
+
+  test('a task in a window of its own has the sign too (#1526)', async () => {
+    await waitForViteReady(VITE_URL);
+    const browser = await chromium.launch({ headless: true });
+    browsers.push(browser);
+    const page = await (await browser.newContext({ viewport: { width: 1200, height: 820 } })).newPage();
+    await page.addInitScript({ path: MOCK_SCRIPT });
+    await page.addInitScript(preConfigScript(TWO_ARTIFACTS));
+    await page.addInitScript(designAgentSeed('thinking', true));
+    await page.addInitScript(`
+      window.electronAPI.popOut.descriptor = { kind: 'task-detail', params: {
+        taskId: 'task-art', projectId: '${PROJECT_ID}', taskDisplayId: 1, taskTitle: 'Artifacts task', artifactsView: true,
+      } };
+    `);
+    await gotoVite(page, VITE_URL);
+    await expect(page.getByTestId('artifacts-designer-edge')).toHaveAttribute('data-working', 'true');
+    await expect(page.getByTestId('artifact-agent-drawer-handle').locator('[data-mark]')).toHaveAttribute('data-mark', 'agent-working');
+    await expect(page.getByTestId('artifacts-designer-state')).toHaveCount(0);
+  });
+
+  test('an empty overview has the sign too (#1526)', async () => {
+    const page = await openTaskWindow(false, designAgentSeed('thinking', true));
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view-empty')).toBeVisible();
+    await expect(page.getByTestId('artifacts-designer-dots')).toHaveAttribute('data-working', 'true');
+    await expect(page.getByTestId('artifacts-designer-edge')).toHaveAttribute('data-working', 'true');
+  });
+
+  test('a project switched away from and back to mid-turn has the sign at once, and never fades it in (#1526)', async () => {
+    const otherProject = `
+      window.__mockPreConfigure(function (state) {
+        var timestamp = new Date().toISOString();
+        // A task with no project shows on every board of the mock.
+        state.tasks.forEach(function (task) { task.projectId = '${PROJECT_ID}'; });
+        state.projects.push({ id: 'proj-other', name: 'Other', path: '/mock/other', github_url: null, default_agent: 'claude', last_opened: timestamp, created_at: timestamp });
+        return { currentProjectId: '${PROJECT_ID}' };
+      });
+    `;
+    const page = await openTaskWindow(true, designAgentSeed('thinking', true) + otherProject);
+    const switchTo = (projectId: string) => page.evaluate((id) =>
+      (window as unknown as { __zustandStores: { project: { getState: () => { openProject: (project: string) => Promise<void> } } } }).__zustandStores.project.getState().openProject(id), projectId);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+    const edge = page.getByTestId('artifacts-designer-edge');
+    await expect(edge).toHaveAttribute('data-working', 'true');
+    await switchTo('proj-other');
+    await expect(edge).toHaveCount(0);
+    // Every frame from here on, since a 200ms fade would be over before a check could look.
+    await page.evaluate(() => {
+      const seen: { frames: number; below: number[]; transitions: number } = { frames: 0, below: [], transitions: 0 };
+      (window as unknown as { __signSeen: typeof seen }).__signSeen = seen;
+      const look = () => {
+        for (const element of document.querySelectorAll('.kng-designer-sign')) {
+          seen.frames += 1;
+          const opacity = Number(getComputedStyle(element).opacity);
+          if (opacity < 1) seen.below.push(opacity);
+          seen.transitions += element.getAnimations().filter((animation) => animation instanceof CSSTransition).length;
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await switchTo(PROJECT_ID);
+    await expect(edge).toHaveAttribute('data-working', 'true');
+    const seen = () => page.evaluate(() => (window as unknown as { __signSeen: { frames: number; below: number[]; transitions: number } }).__signSeen);
+    await expect.poll(async () => (await seen()).frames).toBeGreaterThan(40);
+    expect(await seen()).toMatchObject({ below: [], transitions: 0 });
   });
 
   test('a window kept out of sight and shown again opens its canvas at the last place, not where the artifact was opened', async () => {

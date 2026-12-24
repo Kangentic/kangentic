@@ -157,8 +157,9 @@ msgid "Choose agent"
 msgstr "選擇代理"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Click and type in this board"
-msgstr ""
+msgstr "在此看板中點選並輸入"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
@@ -292,6 +293,11 @@ msgstr "設計指南已更新"
 msgid "Designer"
 msgstr "設計師"
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
+msgid "Designer is working. Send a message"
+msgstr "設計師正在工作中。傳送訊息"
+
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy
 msgctxt "canvas tool"
@@ -342,6 +348,7 @@ msgid "Held for the next agent"
 msgstr "留給下一個代理"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Idle"
 msgstr "閒置"
@@ -403,6 +410,7 @@ msgid "Message about {artifactName}"
 msgstr "關於 {artifactName} 的訊息"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
 msgstr "需要你處理"
@@ -448,9 +456,10 @@ msgid "Notes"
 msgstr "備註"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgctxt "design decision not yet settled"
 msgid "Open"
-msgstr ""
+msgstr "未決定"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -601,9 +610,10 @@ msgid "Resize the agent drawer"
 msgstr "調整代理抽屜大小"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgctxt "design decision settled"
 msgid "Resolved"
-msgstr ""
+msgstr "已決定"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 msgid "Retry"
@@ -641,8 +651,9 @@ msgid "Sending"
 msgstr "傳送中"
 
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+#, fuzzy
 msgid "Sent by the task's agent"
-msgstr ""
+msgstr "由任務的代理程式傳送"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -800,6 +811,7 @@ msgid "Without leaving the canvas."
 msgstr "無需離開畫布。"
 
 #: src/renderer/components/artifacts/view/AgentBackButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "執行中"

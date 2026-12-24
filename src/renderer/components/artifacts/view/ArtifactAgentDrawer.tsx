@@ -3,9 +3,9 @@
  * terminal one press away. A handle under the message field names it and says
  * what it runs on in pills, and a Designer's then says how long its turn took
  * (#1516). A click slides the drawer up, the handle on its top edge and the
- * terminal under it, to read the output and answer the agent. Its state is not
- * here (#1509): the header's Artifacts button shows a Designer's, and the
- * session control and the view's Agent button show the task agent's.
+ * terminal under it, to read the output and answer the agent. A Designer's mark
+ * leads its name (#1526): the working ring, or why it waits. The task's agent
+ * has none here: the session control and the view's Agent button show its state.
  *
  * It shows only while that agent runs, and a Design agent's only once there is
  * something to see in it: a message was sent to it, or it waits on a person
@@ -39,8 +39,11 @@ import { modelRowLabel } from '../../../utils/format-tokens';
 import { findSessionForTask } from '../../../stores/session-store/session-index';
 import { pill } from '../../terminal/context-bar-pill';
 import { ElapsedTime } from '../../terminal/ElapsedTime';
+import { ActivityMark } from '../../ActivityMark';
+import { IconSlot } from '../../IconSlot';
 import { Tooltip } from '../../Tooltip';
-import { selectArtifactAgentSession, useArtifactAgentSession } from '../artifact-agent-state';
+import { useActivityReasonTip } from '../../board/useActivityReasonTip';
+import { designerMark, designerStateOf, selectArtifactAgentSession, useArtifactAgentSession, type DesignerState } from '../artifact-agent-state';
 
 /** The drawer's height when none was ever set: about fifteen terminal rows. */
 export const AGENT_DRAWER_DEFAULT_HEIGHT = 280;
@@ -118,9 +121,29 @@ function TurnTime({ startedAt, lastTurnMs }: { startedAt: string | undefined; la
   );
 }
 
+/** What the Designer is doing: a mark with no words beside it, so its name and its tip say it. */
+function DesignerBarMark({ state, sessionId }: { state: DesignerState; sessionId: string }) {
+  const { t } = useLingui();
+  const activity = useSessionStore((store) => store.sessionActivity[sessionId]);
+  const activityReason = useSessionStore((store) => store.sessionActivityReason[sessionId]);
+  const { mark, toneClass, reason } = designerMark(state, activity, activityReason);
+  const working = state === 'working';
+  const { tipText, accessibleName } = useActivityReasonTip({ activityReason: reason, isIdle: !working, isThinking: working });
+  const stateNames: Record<DesignerState, string> = { working: t`Working`, asking: t`Needs you`, waiting: t`Idle` };
+  return (
+    <Tooltip label={reason ? tipText : stateNames[state]} describe={false}>
+      <IconSlot size={14} className="flex-shrink-0" data-testid="artifact-agent-drawer-mark">
+        <ActivityMark mark={mark} size={14} className={toneClass} aria-label={reason ? accessibleName : stateNames[state]} />
+      </IconSlot>
+    </Tooltip>
+  );
+}
+
 export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent }: ArtifactAgentDrawerProps) {
   const { t } = useLingui();
-  const { session, messageOnItsWay, waitsOnPerson } = useArtifactAgentSession(projectId, taskId, designAgent);
+  const agentSession = useArtifactAgentSession(projectId, taskId, designAgent);
+  const { session, messageOnItsWay, waitsOnPerson } = agentSession;
+  const designerState = designerStateOf(agentSession);
   const agentName = session?.designAgentFor ? session.designAgentName ?? designAgent : taskAgent;
   const runsOn = useRunsOn(session, agentName);
   const storedHeight = useConfigStore((state) => state.config.artifacts?.drawerHeight);
@@ -240,6 +263,7 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent 
           className="flex h-8 flex-shrink-0 items-center gap-2 px-3 text-xs text-fg-secondary transition-colors hover:bg-surface-hover/50 hover:text-fg-tertiary"
           data-testid="artifact-agent-drawer-handle"
         >
+          {designerState && <DesignerBarMark state={designerState} sessionId={session.id} />}
           <span className="whitespace-nowrap text-fg-muted">{session.designAgentFor ? t`Designer` : t`Task's agent`}</span>
           <span className="mx-1 h-4 w-px flex-shrink-0 bg-edge" aria-hidden="true" />
           <span className="flex min-w-0 items-center gap-1.5 overflow-hidden" data-testid="artifact-agent-drawer-runs-on">
