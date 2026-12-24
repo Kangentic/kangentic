@@ -1146,6 +1146,11 @@ test.describe('Canvas viewer page', () => {
     await callViewer(page, 'setTheme', ['dark', { muted: 'not a color', border: 'rgb(1, 2, 3)' }]);
     await expect.poll(() => rootValue('--viewer-border')).toBe('rgb(1, 2, 3)');
     expect(await rootValue('--viewer-muted')).toBe('rgb(110, 120, 130)');
+
+    await test.step('the accent in the page\'s address is there from its first paint (#1526)', async () => {
+      await gotoViewer(page, `?a=${TOKEN}&accent=${encodeURIComponent('rgb(4, 5, 6)')}`);
+      await expect.poll(() => rootValue('--viewer-working')).toBe('rgb(4, 5, 6)');
+    });
   });
 
   test('the canvas\'s dots take the accent while the Designer works, pan with the canvas, and rest once it stops (#1526)', async ({ page }) => {
@@ -1178,8 +1183,26 @@ test.describe('Canvas viewer page', () => {
     const after = await places();
     expect(after.accent).toBe(after.gray);
 
-    await callViewer(page, 'setDesignerWorking', [false, false]);
+    // The breath runs on under the fade out, or the fade would jump. Read in the page, inside the 500ms.
+    const goingOut = await page.evaluate(async () => {
+      const viewer = (window as unknown as { __kngViewer: { setDesignerWorking: (working: boolean, motionOff: boolean) => void } }).__kngViewer;
+      viewer.setDesignerWorking(false, false);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const animations = document.getElementById('designer-dots')?.getAnimations({ subtree: true }) ?? [];
+      return animations.map((animation) => animation.constructor.name).sort();
+    });
+    expect(goingOut).toEqual(['CSSAnimation', 'CSSTransition']);
     await expect.poll(look).toEqual({ opacity: 0, moving: [] });
+
+    // The web build's reduced motion, which the page hears from its own stylesheet.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await callViewer(page, 'setDesignerWorking', [true, false]);
+    await expect(dots).toHaveAttribute('data-breathes', '');
+    expect(await look()).toEqual({ opacity: 1, moving: [] });
+    await callViewer(page, 'setDesignerWorking', [false, false]);
+    expect(await look()).toEqual({ opacity: 0, moving: [] });
+    await page.emulateMedia({ reducedMotion: null });
+    // The app's Animations off, which it sends with each word.
     await callViewer(page, 'setDesignerWorking', [true, true]);
     expect(await look()).toEqual({ opacity: 1, moving: [] });
     await callViewer(page, 'setDesignerWorking', [false, true]);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { DesignerEdge } from './DesignerSign';
 import { LiveLinkPage } from './LiveLinkPage';
 import { useLingui } from '@lingui/react/macro';
 import { CircleAlert } from 'lucide-react';
@@ -639,7 +640,7 @@ export function ArtifactViewerFrame({
           leaveTip={t`Back to the saved copy`}
           onLeave={leaveLive}
           onClosed={onLiveLinkPageClosed}
-          designerWorking={designerWorking}
+          designerEdge={<DesignerEdge working={designerWorking} />}
         />
       )}
       {failure && (

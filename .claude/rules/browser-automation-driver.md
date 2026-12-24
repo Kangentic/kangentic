@@ -132,7 +132,8 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
     `setLaneClosedItselfListener`, wired in `ipc/handlers/browser.ts`. An end that lands while
     `openLane` is still seeding the jar cancels that open (`openingLanes`), and a cancelled open
     keeps the address. There is no control that closes it, by the owner's decision: the
-    Artifacts badge is the sign that the Designer works.
+    Artifacts badge is the sign that the Designer works, and with the view open the canvas's edge and
+    the mark in its bar are.
   - **Indicators and passkeys.** `offscreenSurfaces()` leaves Designer keys out of the offscreen push
     and `crashedSurfaces()` out of the crashed one, so the card globe and the Browser button mean
     the task's own browser. The page uses the task's cookie jar ([[cookie-jar-sharing]]), so

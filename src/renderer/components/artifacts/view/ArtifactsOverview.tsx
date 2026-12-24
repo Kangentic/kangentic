@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { FileText, FileUp, Globe, Image as ImageIcon, LoaderCircle, Plus, Wallpaper } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArtifactImportCanceled, artifactLinkCopyKey, localArtifactsKey, useLocalArtifactsStore } from '../../../stores/local-artifacts-store';
@@ -17,7 +17,6 @@ import { MAX_ARTIFACT_FILE_BYTES, neverCopied } from '../../../../shared/artifac
 import type { LocalArtifact, Task } from '../../../../shared/types';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 import { ArtifactCard } from './ArtifactCard';
-import { DesignerDots } from './DesignerSign';
 import { OverviewCanvas } from './OverviewCanvas';
 import { pairLinksWithLocalCopies } from './artifacts-view-model';
 import { openInDefaultBrowser } from './open-in-default-browser';
@@ -29,8 +28,8 @@ import { useArtifactStills } from './use-artifact-stills';
 const PASTE_COMBO = 'Mod+V';
 
 interface ArtifactsOverviewProps {
-  /** The Designer works, so the canvas's dots say it (#1526). */
-  designerWorking: boolean;
+  /** The canvas's dots in the accent while the Designer works (#1526). */
+  designerDots: ReactNode;
   task: Task;
   projectId: string;
   /** The view is on screen; each time it comes back, link Originals are copied again. */
@@ -94,7 +93,7 @@ function ImportProgress({ projectId, taskId, className = '' }: { projectId: stri
  * and a drop or a paste anywhere to bring something in. With no artifacts, the
  * empty view [24].
  */
-export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifacts, failed, onOpen, designerWorking }: ArtifactsOverviewProps) {
+export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifacts, failed, onOpen, designerDots }: ArtifactsOverviewProps) {
   const { t } = useLingui();
   const rootRef = useRef<HTMLDivElement>(null);
   const accountNameOf = useArtifactAccountNames(task.artifacts);
@@ -250,7 +249,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
     return (
       <>
       {/* No canvas here: these are over the view's own dots, and beside the scroller so they stay with them. */}
-      <DesignerDots working={designerWorking} />
+      {designerDots}
       <div ref={rootRef} className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto p-6" data-testid="artifacts-view-empty" {...dropProps}>
         <div className="my-auto flex w-full max-w-[420px] flex-col items-center gap-4 text-center">
           <Wallpaper size={32} className="text-fg-faint" aria-hidden="true" />
@@ -322,7 +321,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
       <div className="px-3 pt-3 empty:hidden">
         <ImportProgress projectId={projectId} taskId={task.id} className="max-w-md" />
       </div>
-      <OverviewCanvas ownsKeys={showing && ownsKeys} designerWorking={designerWorking}>
+      <OverviewCanvas ownsKeys={showing && ownsKeys} designerDots={designerDots}>
         <button
           type="button"
           onClick={() => void newCanvas()}

@@ -653,7 +653,7 @@ msgstr "傳送中"
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
 #, fuzzy
 msgid "Sent by the task's agent"
-msgstr "由任務的代理程式傳送"
+msgstr "由任務的代理傳送"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy

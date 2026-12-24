@@ -1,7 +1,7 @@
 /**
  * The way back to the task's own agent (#1489 D1): the first button in the view's top-right pill.
  * It wears the task agent's activity mark, whose shape and motion follow the agent, always in muted
- * grey, so only the title bar's mark has color. A click puts the view away, as the title bar's
+ * grey, so only the title bar gives this agent a color. A click puts the view away, as the title bar's
  * Artifacts button and its shortcut do, so the three cannot differ.
  *
  * It reads the task's own session only, never the Designer's: the two agents never share a

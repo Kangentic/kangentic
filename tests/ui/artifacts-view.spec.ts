@@ -16,7 +16,7 @@
  * The mock has no loopback server, so the viewer frame loads about:blank and
  * nothing here reads the canvas.
  */
-import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
+import { test, expect, chromium, type Browser, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite, toastCountRightNow } from './helpers';
 
@@ -144,7 +144,7 @@ function designAgentSeed(activity = 'idle', messaged = false): string {
   `;
 }
 
-interface ViewerStub { setLiveCalls: number; shows: number; shown: string; shownAll: string[]; returnedView: { x: number; y: number; zoom: number } | null; marksMoved: boolean; picture: string[]; resets: number; widthFits: number; fits: number; focuses: number; glides: string[]; tools: string[]; toolKeys: string[]; marks: { number: number; pending?: boolean; rects?: unknown[] }[] }
+interface ViewerStub { setLiveCalls: number; shows: number; shown: string; shownAll: string[]; returnedView: { x: number; y: number; zoom: number } | null; marksMoved: boolean; picture: string[]; resets: number; widthFits: number; fits: number; focuses: number; glides: string[]; tools: string[]; toolKeys: string[]; marks: { number: number; pending?: boolean; rects?: unknown[] }[]; designerCalls: string[]; themeCalls: string[] }
 type ViewerStubWindow = Window & { __viewerStub: ViewerStub; __pushViewerEvent: (event: unknown) => void; __mockArtifactPick: unknown };
 
 /** The mock has no viewer page: stand in for its commands, its event queue, and where its marks are. */
@@ -152,7 +152,7 @@ async function stubViewer(page: Page): Promise<void> {
   await page.getByTestId('artifact-viewer-webview').waitFor({ state: 'attached' });
   await page.evaluate(() => {
     const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown>; getWebContentsId: () => number };
-    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, shown: '', shownAll: [] as string[], returnedView: null as { x: number; y: number; zoom: number } | null, marksMoved: true, resets: 0, widthFits: 0, fits: 0, focuses: 0, glides: [] as string[], tools: [] as string[], toolKeys: [] as string[], picture: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
+    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, shown: '', shownAll: [] as string[], returnedView: null as { x: number; y: number; zoom: number } | null, marksMoved: true, resets: 0, widthFits: 0, fits: 0, focuses: 0, glides: [] as string[], tools: [] as string[], toolKeys: [] as string[], picture: [] as string[], designerCalls: [] as string[], themeCalls: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
     const host = window as unknown as { __viewerStub: typeof state; __pushViewerEvent: (event: unknown) => void };
     host.__viewerStub = state;
     host.__pushViewerEvent = (event) => {
@@ -172,6 +172,9 @@ async function stubViewer(page: Page): Promise<void> {
         return Promise.resolve({ ok: true });
       }
       if (code.includes('.setLive(null)')) state.setLiveCalls += 1;
+      const designer = /\.setDesignerWorking\((.*)\)$/.exec(code);
+      if (designer) state.designerCalls.push(designer[1]);
+      if (code.includes('.setTheme(')) state.themeCalls.push(code);
       if (code.includes('.reset(')) {
         state.resets += 1;
         return Promise.resolve({ x: 0, y: 0, zoom: 1 });
@@ -215,6 +218,61 @@ async function stubViewer(page: Page): Promise<void> {
     };
     element.dispatchEvent(new Event('dom-ready'));
   });
+}
+
+/** A second project to switch to. */
+const OTHER_PROJECT = `
+  window.__mockPreConfigure(function (state) {
+    var timestamp = new Date().toISOString();
+    // A task with no project shows on every board of the mock.
+    state.tasks.forEach(function (task) { task.projectId = '${PROJECT_ID}'; });
+    state.projects.push({ id: 'proj-other', name: 'Other', path: '/mock/other', github_url: null, default_agent: 'claude', last_opened: timestamp, created_at: timestamp });
+    return { currentProjectId: '${PROJECT_ID}' };
+  });
+`;
+
+async function switchProject(page: Page, projectId: string): Promise<void> {
+  await page.evaluate((id) =>
+    (window as unknown as { __zustandStores: { project: { getState: () => { openProject: (project: string) => Promise<void> } } } }).__zustandStores.project.getState().openProject(id), projectId);
+}
+
+/** An open Browser pane is what makes a project switch keep the task window mounted, out of sight. */
+async function keepWindowOnSwitch(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const stores = (window as unknown as { __zustandStores: { session: { getState: () => { setBrowserOpen: (taskId: string, open: boolean) => void } } } }).__zustandStores;
+    stores.session.getState().setBrowserOpen('task-art', true);
+  });
+}
+
+type SignWindow = Window & { __signSeen?: { frames: number; below: number[]; transitions: number } };
+
+/** Note every frame of the sign from here on, since a 200ms fade would be over before a check could look. */
+async function watchSign(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const host = window as unknown as SignWindow;
+    const watching = host.__signSeen !== undefined;
+    host.__signSeen = { frames: 0, below: [], transitions: 0 };
+    if (watching) return;
+    const look = () => {
+      const seen = host.__signSeen;
+      if (!seen) return;
+      for (const element of document.querySelectorAll('.kng-designer-sign')) {
+        seen.frames += 1;
+        const opacity = Number(getComputedStyle(element).opacity);
+        if (opacity < 1) seen.below.push(opacity);
+        seen.transitions += element.getAnimations().filter((animation) => animation instanceof CSSTransition).length;
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+}
+
+/** The sign was drawn at full strength in every frame watched: no fade in. */
+async function expectSignAtOnce(page: Page): Promise<void> {
+  const seen = () => page.evaluate(() => (window as unknown as SignWindow).__signSeen);
+  await expect.poll(async () => (await seen())?.frames ?? 0).toBeGreaterThan(40);
+  expect(await seen()).toMatchObject({ below: [], transitions: 0 });
 }
 
 /** A move made by something other than a drag, as an automation or an agent makes one. */
@@ -349,7 +407,8 @@ test.describe('Artifacts view', () => {
         original: { kind: 'web', url: 'https://example.com/checkout', file: 'index.html', bytes: 10, savedAt: '2026-12-01T10:00:00.000Z' },
         versions: [], nextVersion: 1, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z',
       }],
-    });
+      // A Designer at work, for the edge a live page has to draw for itself (#1526).
+    }, designAgentSeed('thinking', true));
     const retakes = () => page.evaluate(() => ((window as unknown as { __mockRetakeOriginalCalls?: unknown[] }).__mockRetakeOriginalCalls ?? []).length);
     const GUEST_ID = 4242;
 
@@ -389,6 +448,8 @@ test.describe('Artifacts view', () => {
 
     await test.step('the Live chip leaves live', async () => {
       await goLive();
+      // The live page covers the canvas's edge, so it draws one of its own.
+      await expect(overlay.getByTestId('artifacts-designer-edge')).toHaveAttribute('data-working', 'true');
       await page.getByTestId('artifact-live-link-chip').click();
       await expect(overlay).toHaveCount(0);
       await expect.poll(retakes).toBe(3);
@@ -579,8 +640,8 @@ test.describe('Artifacts view', () => {
       ])};
     });`;
 
-    async function openLinkedTask(seed: Record<string, unknown> = {}): Promise<Page> {
-      const page = await openTaskWindow(seed, LINKS_SCRIPT);
+    async function openLinkedTask(seed: Record<string, unknown> = {}, extraScript = ''): Promise<Page> {
+      const page = await openTaskWindow(seed, LINKS_SCRIPT + extraScript);
       await page.getByTestId('artifacts-view-toggle').click();
       await expect(overview(page)).toBeVisible();
       return page;
@@ -588,7 +649,7 @@ test.describe('Artifacts view', () => {
 
     test('a click opens the link at once, and a copy that ends late moves nothing on screen', async () => {
       test.setTimeout(45_000);
-      const page = await openLinkedTask();
+      const page = await openLinkedTask({}, designAgentSeed('thinking', true));
 
       await test.step('the link shows its name, the way back and a spinner, and nothing that needs a copy', async () => {
         await hold(page, FIRST);
@@ -600,6 +661,9 @@ test.describe('Artifacts view', () => {
         }
         // The way back to the agent needs no copy, so it shows while the link loads (#1489).
         await expect(page.getByTestId('artifacts-view-agent')).toBeVisible();
+        // The Designer works while the link opens, and the sign says so (#1526).
+        await expect(opening(page).getByTestId('artifacts-designer-dots')).toHaveAttribute('data-working', 'true');
+        await expect(opening(page).getByTestId('artifacts-designer-edge')).toHaveAttribute('data-working', 'true');
       });
 
       await test.step('Back works while it loads, its card spins, and New canvas stays usable', async () => {
@@ -646,7 +710,7 @@ test.describe('Artifacts view', () => {
 
     test('a link that can\'t be opened shows its live page, and leaving it copies again only once the page has moved', async () => {
       test.setTimeout(45_000);
-      const page = await openLinkedTask();
+      const page = await openLinkedTask({}, designAgentSeed('thinking', true));
       await plan(page, FIRST, { unopened: true });
       // The cover's 3 s cap is held back, so only the page's own events can lift the cover until a step lets it run.
       await holdCoverCap(page);
@@ -657,6 +721,8 @@ test.describe('Artifacts view', () => {
         await expect(page.getByTestId('artifact-live-link-webview')).toHaveAttribute('src', FIRST);
         await expect(page.getByTestId('artifact-live-link-webview')).toHaveAttribute('partition', 'persist:kng-projartifactsview-taskart');
         expect(await listed(page)).toBe(0);
+        // The live page covers the view's edge, so it draws one of its own (#1526).
+        await expect(live(page).getByTestId('artifacts-designer-edge')).toHaveAttribute('data-working', 'true');
       });
 
       await test.step('the app\'s own surface covers the page until it has loaded, so no white box shows', async () => {
@@ -2209,6 +2275,8 @@ test.describe('Artifacts view', () => {
       });
       await setActivity('sess-design', 'thinking');
       await designerSays('working');
+      // The box names who takes the message, so a Designer at work that does not take it is not in it.
+      await expect(page.getByTestId('artifact-notes-input')).toHaveAttribute('placeholder', 'Send a message to the task\'s agent');
     });
 
     const bodyHeight = () => body.evaluate((element) => Math.round(element.getBoundingClientRect().height));
@@ -2392,6 +2460,8 @@ test.describe('Artifacts view', () => {
       await expect.poll(gapToBar).toBeLessThan(6);
       await handle.click();
       await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      // The gap is as small before the slide starts, so wait for the drawer to be gone.
+      await expect(page.getByTestId('artifact-agent-drawer-body')).toHaveCount(0);
       await expect.poll(gapToBar).toBeLessThan(6);
       // The one with three versions to step through.
       await page.evaluate(() => (window as unknown as { __zustandStores: { session: { getState: () => { setArtifactsSelected: (taskId: string, artifactId: string) => void } } } })
@@ -2424,10 +2494,95 @@ test.describe('Artifacts view', () => {
       await expect(pauseMark).toHaveClass(/text-fg-muted/);
     });
 
-    await test.step('Animations off: the same sign, still', async () => {
-      await page.evaluate(() => document.documentElement.classList.add('no-motion'));
+    /** What the viewer page was told each time, as `<working>, <motion reduced>`. */
+    const told = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.designerCalls);
+    const lastTold = async () => (await told()).at(-1);
+    const setAnimations = (enabled: boolean) => page.evaluate((value) => {
+      const stores = (window as unknown as { __zustandStores: { config: { setState: (update: (state: { config: object }) => object) => void } } }).__zustandStores;
+      stores.config.setState((state) => ({ config: { ...state.config, animationsEnabled: value } }));
+    }, enabled);
+
+    await test.step('the viewer page is told when the Designer stops or starts, and again after it loads again', async () => {
+      await expect.poll(lastTold).toBe('true, false');
+      await setActivity('sess-design', 'idle');
+      await expect.poll(lastTold).toBe('false, false');
+      await setActivity('sess-design', 'thinking');
+      await expect.poll(lastTold).toBe('true, false');
+      // Nothing changes but the page itself, as after a crash.
+      const before = (await told()).length;
+      await page.getByTestId('artifact-viewer-webview').evaluate((element) => element.dispatchEvent(new Event('dom-ready')));
+      await expect.poll(async () => (await told()).slice(before)).toEqual(['true, false']);
+    });
+
+    await test.step('the app\'s accent reaches the viewer page, in its address and with its theme', async () => {
+      const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim());
+      expect(accent).not.toBe('');
+      const address = await page.getByTestId('artifact-viewer-webview').getAttribute('src');
+      expect(new URL(address ?? '').searchParams.get('accent')).toBe(accent);
+      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.themeCalls.at(-1) ?? ''))
+        .toContain(`"accent":${JSON.stringify(accent)}`);
+    });
+
+    /** Set the Designer's activity and read what moves as soon as the sign has heard, all in the page. */
+    const flipAndRead = (activity: string) => page.evaluate(async (value) => {
+      const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionActivity: Record<string, string> }) => object) => void } } }).__zustandStores;
+      stores.session.setState((state) => ({ sessionActivity: { ...state.sessionActivity, 'sess-design': value } }));
+      const signLayers = () => [...document.querySelectorAll('.kng-designer-sign')];
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const expected = value === 'thinking' ? 'true' : 'false';
+      for (let frame = 0; frame < 20 && signLayers().some((layer) => layer.getAttribute('data-working') !== expected); frame += 1) await nextFrame();
+      await nextFrame();
+      return signLayers().map((layer) => {
+        const animations = layer.getAnimations({ subtree: true });
+        return {
+          working: layer.getAttribute('data-working'),
+          breathing: animations.some((animation) => animation instanceof CSSAnimation),
+          fading: animations.some((animation) => animation instanceof CSSTransition),
+        };
+      });
+    }, activity);
+
+    await test.step('the breath runs on under the fade out, then stops', async () => {
+      const goingOut = { working: 'false', breathing: true, fading: true };
+      expect(await flipAndRead('idle')).toEqual([goingOut, goingOut]);
+      await expect.poll(sign).toEqual(layers(2, 0, []));
+      await setActivity('sess-design', 'thinking');
+      await expect.poll(sign).toEqual(layers(2, 1, ['CSSAnimation']));
+    });
+
+    await test.step('Animations off: the same sign, still, and the viewer page is told', async () => {
+      await setAnimations(false);
       await expect.poll(sign).toEqual(layers(2, 1, []));
-      await page.evaluate(() => document.documentElement.classList.remove('no-motion'));
+      await expect.poll(lastTold).toBe('true, true');
+    });
+
+    await test.step('a Designer that started with Animations off breathes in step once they are on', async () => {
+      await setActivity('sess-design', 'idle');
+      // Gone altogether, so the breath below is a new one that nothing has put in step yet.
+      await expect(page.locator('.kng-designer-sign[data-breathes]')).toHaveCount(0);
+      await setActivity('sess-design', 'thinking');
+      await expect.poll(sign).toEqual(layers(2, 1, []));
+      await setAnimations(true);
+      await expect.poll(lastTold).toBe('true, false');
+      // How far each layer's breath starts from a whole number of 5000ms breaths on the wall clock.
+      const offBeat = () => page.evaluate(() => [...document.querySelectorAll('.kng-designer-sign')].map((layer) => {
+        const startTime = layer.getAnimations({ subtree: true }).find((animation) => animation instanceof CSSAnimation)?.startTime;
+        if (typeof startTime !== 'number') return Number.POSITIVE_INFINITY;
+        const past = (performance.timeOrigin + startTime) % 5000;
+        return Math.min(past, 5000 - past);
+      }));
+      await expect.poll(async () => Math.max(...await offBeat())).toBeLessThan(5);
+      expect(await offBeat()).toHaveLength(2);
+    });
+
+    await test.step('reduced motion, as the web build hears it: still, and it goes at once', async () => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect.poll(sign).toEqual(layers(2, 1, []));
+      const gone = { working: 'false', breathing: false, fading: false };
+      expect(await flipAndRead('idle')).toEqual([gone, gone]);
+      await setActivity('sess-design', 'thinking');
+      await page.emulateMedia({ reducedMotion: null });
+      await expect.poll(sign).toEqual(layers(2, 1, ['CSSAnimation']));
     });
 
     await test.step('a question ends it, as a finished turn does, and then nothing moves', async () => {
@@ -2478,44 +2633,38 @@ test.describe('Artifacts view', () => {
   });
 
   test('a project switched away from and back to mid-turn has the sign at once, and never fades it in (#1526)', async () => {
-    const otherProject = `
-      window.__mockPreConfigure(function (state) {
-        var timestamp = new Date().toISOString();
-        // A task with no project shows on every board of the mock.
-        state.tasks.forEach(function (task) { task.projectId = '${PROJECT_ID}'; });
-        state.projects.push({ id: 'proj-other', name: 'Other', path: '/mock/other', github_url: null, default_agent: 'claude', last_opened: timestamp, created_at: timestamp });
-        return { currentProjectId: '${PROJECT_ID}' };
-      });
-    `;
-    const page = await openTaskWindow(true, designAgentSeed('thinking', true) + otherProject);
-    const switchTo = (projectId: string) => page.evaluate((id) =>
-      (window as unknown as { __zustandStores: { project: { getState: () => { openProject: (project: string) => Promise<void> } } } }).__zustandStores.project.getState().openProject(id), projectId);
+    const page = await openTaskWindow(true, designAgentSeed('thinking', true) + OTHER_PROJECT);
+    const switchTo = (projectId: string) => switchProject(page, projectId);
     await page.getByTestId('artifacts-view-toggle').click();
     await page.getByTestId('artifacts-view-card').first().click();
     const edge = page.getByTestId('artifacts-designer-edge');
     await expect(edge).toHaveAttribute('data-working', 'true');
     await switchTo('proj-other');
     await expect(edge).toHaveCount(0);
-    // Every frame from here on, since a 200ms fade would be over before a check could look.
-    await page.evaluate(() => {
-      const seen: { frames: number; below: number[]; transitions: number } = { frames: 0, below: [], transitions: 0 };
-      (window as unknown as { __signSeen: typeof seen }).__signSeen = seen;
-      const look = () => {
-        for (const element of document.querySelectorAll('.kng-designer-sign')) {
-          seen.frames += 1;
-          const opacity = Number(getComputedStyle(element).opacity);
-          if (opacity < 1) seen.below.push(opacity);
-          seen.transitions += element.getAnimations().filter((animation) => animation instanceof CSSTransition).length;
-        }
-        requestAnimationFrame(look);
-      };
-      requestAnimationFrame(look);
-    });
+    await watchSign(page);
     await switchTo(PROJECT_ID);
     await expect(edge).toHaveAttribute('data-working', 'true');
-    const seen = () => page.evaluate(() => (window as unknown as { __signSeen: { frames: number; below: number[]; transitions: number } }).__signSeen);
-    await expect.poll(async () => (await seen()).frames).toBeGreaterThan(40);
-    expect(await seen()).toMatchObject({ below: [], transitions: 0 });
+    await expectSignAtOnce(page);
+
+    await test.step('a window kept mounted out of sight has neither the edge nor the dots, and both are back at once', async () => {
+      const dots = page.getByTestId('artifacts-designer-dots');
+      await keepWindowOnSwitch(page);
+      const hideAndShow = async (shown: Locator[]) => {
+        await switchTo('proj-other');
+        await expect(page.getByTestId('artifacts-view')).toBeAttached();
+        await expect(edge).toHaveCount(0);
+        await expect(dots).toHaveCount(0);
+        await watchSign(page);
+        await switchTo(PROJECT_ID);
+        for (const layer of shown) await expect(layer).toHaveAttribute('data-working', 'true');
+        await expectSignAtOnce(page);
+      };
+      // An open artifact has the edge alone. The overview has the dots as well.
+      await hideAndShow([edge]);
+      await page.getByTestId('artifacts-view-back').click();
+      await expect(dots).toHaveAttribute('data-working', 'true');
+      await hideAndShow([edge, dots]);
+    });
   });
 
   test('a window kept out of sight and shown again opens its canvas at the last place, not where the artifact was opened', async () => {
@@ -2529,14 +2678,21 @@ test.describe('Artifacts view', () => {
       const stores = (window as unknown as { __zustandStores: { session: { getState: () => { artifactsPlace: Record<string, { zoom: number }> } } } }).__zustandStores;
       return stores.session.getState().artifactsPlace['task-art']?.zoom ?? null;
     })).toBe(0.7);
-    /** Retained the way a project switch keeps a window whose Browser pane is open: mounted, hidden, and its canvas taken down. */
-    const retain = (anchors: string[]) => page.evaluate(([projectId, taskIds]) => {
-      const stores = (window as unknown as { __zustandStores: { window: { getState: () => { retainWindows: (project: string, anchors: readonly string[]) => void } } } }).__zustandStores;
-      stores.window.getState().retainWindows(projectId, taskIds);
-    }, [PROJECT_ID, anchors] as const);
-    await retain(['task-art']);
+    /** Closed the way a window with a live Browser pane closes: mounted, hidden, and its canvas taken down. */
+    const setParked = (parked: boolean) => page.evaluate((value) => {
+      type WindowStore = { windows: Record<string, { id: string }>; parkWindow: (id: string) => void; unparkWindow: (id: string) => void };
+      const store = (window as unknown as { __zustandStores: { window: { getState: () => WindowStore } } }).__zustandStores.window.getState();
+      for (const id of Object.keys(store.windows)) (value ? store.parkWindow : store.unparkWindow)(id);
+    }, parked);
+    await keepWindowOnSwitch(page);
+    // A window is only kept for a page that has loaded in its Browser pane.
+    await page.evaluate(() => (window as unknown as { __zustandStores: { session: { setState: (state: object) => void } } }).__zustandStores.session.setState({ browserGuestTasks: new Map([['task-art', 4242]]) }));
+    // The mark is gone if the artifact mounts again, which would read the last place by itself.
+    await page.locator('[data-artifact-detail]').evaluate((element) => element.setAttribute('data-kept', ''));
+    await setParked(true);
     await expect(page.getByTestId('artifact-viewer-webview')).toHaveCount(0);
-    await retain([]);
+    await setParked(false);
+    await expect(page.locator('[data-artifact-detail][data-kept]')).toBeAttached();
     await stubViewer(page);
     await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.shown)).toContain('"view":{"x":12,"y":-340,"zoom":0.7}');
   });
