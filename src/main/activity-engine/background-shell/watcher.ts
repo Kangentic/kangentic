@@ -275,6 +275,12 @@ interface SessionWatchState {
    */
   heldBackHelperPids: Set<number>;
   /**
+   * PIDs seen for the first time on the last surplus cycle, with no shell
+   * waiting for one. A shell runs a moment before its start hook is read, so a
+   * PID is folded only when a second cycle still finds it unexplained.
+   */
+  unsettledHelperPids: Set<number>;
+  /**
    * Named bg shells (from `noteBackgroundShellStarted`) awaiting OS-PID
    * capture, mapped to remaining retry cycles. Resolved by tree-diff: when
    * exactly one topmost shell-like descendant is neither a helper nor
@@ -525,6 +531,7 @@ export class BgShellWatcher {
       trackedShellPids: new Map(),
       helperPids: new Set(),
       heldBackHelperPids: new Set(),
+      unsettledHelperPids: new Set(),
       pendingCaptures: new Map(),
       candidateForegroundShellPid: null,
       consecutiveDeficitCycles: 0,
@@ -816,6 +823,7 @@ export class BgShellWatcher {
    *   false-fire a natural exit. Only a zero baseline (no shell-like helpers to
    *   lose) is safe to skip - a deficit is then impossible and a new helper is a
    *   benign surplus reconciled when the tree is next walked.
+   * - `unsettledHelperPids`: the second look that files a new helper.
    * - tracked bg shells / in-flight PID captures: Tier A and the count
    *   heuristic need the tree to confirm liveness and detect exits.
    * - `pendingToolCount > 0`: the surplus branch memoizes a foreground bash PID
@@ -826,6 +834,7 @@ export class BgShellWatcher {
   private sessionNeedsTree(sessionId: string, state: SessionWatchState): boolean {
     return (
       state.preExistingHelpers !== 0
+      || state.unsettledHelperPids.size > 0
       || state.pendingCaptures.size > 0
       || state.trackedShellPids.size > 0
       || this.callbacks.getActiveShellCount(sessionId) > 0
@@ -1159,6 +1168,9 @@ export class BgShellWatcher {
       state.shellOutputFiles.clear();
     }
 
+    const seenLastCycle = state.unsettledHelperPids;
+    state.unsettledHelperPids = new Set();
+
     if (shellLikeCount > expected) {
       // Symmetric counterpart to the deficit-side rebase below: a
       // helper process appeared after the first-cycle anchor (MCP
@@ -1200,8 +1212,18 @@ export class BgShellWatcher {
       // on one run ended on that shell's exit, 4 to 8 s into commands that ran
       // for minutes. An anonymous slot counts too: the shell has started and
       // its id has not arrived.
-      state.preExistingHelpers += surplus;
       const shellAwaitsItsPid = state.pendingCaptures.size > 0 || anonCount > 0;
+      // LAG TOLERANCE, the counterpart of GUARD 1 below: a poll can land after
+      // a shell starts and before its start hook is read. Folded on that first
+      // look, the shell is a helper for good. A foreground call started beside
+      // it is then the only capture candidate, and its exit ended the hold and
+      // the ledger entry of a watch that ran ten minutes more.
+      if (!shellAwaitsItsPid && newPids.some((pid) => !seenLastCycle.has(pid))) {
+        state.unsettledHelperPids = new Set(newPids);
+        state.consecutiveDeficitCycles = 0;
+        return;
+      }
+      state.preExistingHelpers += surplus;
       const destination = shellAwaitsItsPid ? state.heldBackHelperPids : state.helperPids;
       for (const pid of newPids) destination.add(pid);
       state.consecutiveDeficitCycles = 0;
