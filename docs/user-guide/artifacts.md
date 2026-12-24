@@ -111,6 +111,7 @@ A canvas is a column of boards that share one left edge.
 | Go to 100% | Press 3 or Ctrl+0, or click the percentage |
 | Fill the view with the widest board | Press 4, or click **Fit width** |
 | See every board at once | Press 5, or click **Fit view** |
+| Zoom to one board | **Fit** on the board's tab |
 | Use a board: click its buttons, play its video | **Play** on the board's tab, or double-click it |
 | Go back to the overview | The button at the left of the artifact's name, or the mouse's back button |
 
@@ -119,14 +120,22 @@ Press the key of the one that is on to go back to 100%. The overview pans and zo
 has no Fit width. You can change the keys in Settings > Hotkeys. A fitted canvas keeps clear of the controls at the top and bottom, which
 have a thin edge in the faint text color so they stand off any board.
 
-Where Copy and Play sit depends on the board's shape. A board taller than it is wide keeps them in a
+**Fit** shows the whole board, grown up to 400%. A board taller than it is wide that would show under
+50% fills the view's width from its top instead, up to 100%. Fit stays lit, and fits again as the
+window or the board changes size, until you pan or zoom. Press it again to go back to the zoom and
+place you came from. A board that is playing keeps playing.
+
+Where Fit, Copy and Play sit depends on the board's shape. A board taller than it is wide keeps them in a
 tab at its right edge, which follows you down as you scroll the board and stops at its bottom. Zoom in
 until the canvas beside the board is out of view and the tab hides; zoom back out and it returns. Any
 other board keeps them on a tab above its top right. On a board wider than the view, its title and that
 tab stay inside the part you can see. Scrolled past a board's top, its title scrolls away with it and
-nothing covers the page.
-Hovering Play, or tabbing to it, shows what it does: Click and type in this board. A board keeps its
-own motion, a spinner or a pulse, before and after Play.
+nothing covers the page. When a title row is too narrow for everything, the buttons drop their words
+first, then the title is cut short, then the Open or Resolved chip keeps its mark alone.
+
+Play is lit on the board that is playing, and that board has an outline. Press it again, press Escape
+or click outside the board to stop. A board keeps its own motion, a spinner or a pulse, before and
+after Play.
 
 Every board with options says **Open** or **Resolved** beside its title, at the same size at any
 zoom. Resolved, with a check, means you picked one of its options and the agent marked the pick; Open
@@ -151,8 +160,11 @@ drops a mark you have not typed a note for. A mark with a note typed stays.
 
 Play turns the lit tool off, so the board takes your clicks, and drops a mark you have not typed a
 note for. Turn Draw or Select back on to mark the
-playing board where it is, without leaving it, and turn the tool off again to go on using it. Escape
-stops the board.
+playing board where it is, without leaving it. A click on the page's own button, link or field still
+works, and you can type in a field you clicked. A drag marks, and in Select a click on anything else
+picks it. Turn the tool off to hover, scroll or drag inside the page, to open a dropdown list, or
+to start sound.
+Escape stops the board.
 
 The field at the bottom is for the artifact as a whole. Paste or drop pictures into it, and each
 becomes a note of its own. Your notes stack above the field, and a click on one moves the view to its
@@ -266,8 +278,10 @@ the first drawing, with `{{design_guide}}` in the column's message.
 ## Versions
 
 Each turn of the agent makes one version. Its first save in a turn makes v3, and its later saves that
-turn replace v3. A new save shows in place of the one before, and the canvas stays where you left it:
-only you move it. With Fit width or Fit view on, the new version is fitted again from the same spot.
+turn replace v3. A new save shows in place of the one before, and the board that fills most of the view
+stays where it is on screen. If that board was settled and moved to the end, or is gone, the next board
+takes its spot at the same zoom. With Fit width or Fit view on, the new version is fitted again from the
+same spot. A board's own Fit stays on unless that board moved or is gone.
 
 Click the version beside the name to pick another one, or to delete one. **Delete previous versions**
 removes every version older than the one showing. A share icon marks the version that is on the web.

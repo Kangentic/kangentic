@@ -336,6 +336,11 @@ msgstr "Modifica"
 msgid "Edit artifacts"
 msgstr "Modifica artefatti"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "button that zooms to one board"
+msgid "Fit"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Fit view"
@@ -402,12 +407,15 @@ msgstr "Ultimo turno"
 msgid "Leave the live page"
 msgstr "Esci dalla pagina live"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Leave this board"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Link to bring in"
 msgstr "Link da importare"
 
-#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #: src/renderer/components/artifacts/view/LiveLinkPage.tsx
 #, fuzzy
 msgid "Live"
@@ -844,3 +852,7 @@ msgstr "Le tue immagini restano nella casella del messaggio finché non è in es
 #, fuzzy
 msgid "Zoom and pan"
 msgstr "Zoom e spostamento"
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Zoom to this board"
+msgstr ""

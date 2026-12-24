@@ -17,6 +17,50 @@ const WHEEL_LINE_PIXELS = 16;
 /** The longest a board waits for what is arriving before it looks again at what still is. */
 const ARRIVAL_CHECK_MS = 1000;
 
+/** What a click on a live page works, and what takes typing once clicked. */
+const CONTROLS = 'a[href],button,input,select,textarea,summary,label,option,[contenteditable]:not([contenteditable=false]),'
+  + ['button', 'link', 'tab', 'switch', 'checkbox', 'radio', 'option', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'treeitem', 'slider', 'spinbutton', 'textbox', 'searchbox', 'combobox']
+    .map((role) => `[role=${role}]`).join(',');
+const FIELDS = `textarea,select,[contenteditable]:not([contenteditable=false]),input${['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'].map((type) => `:not([type=${type}])`).join('')}`;
+
+/**
+ * With Draw or Select on, the live board's shield keeps drags for marks, so the viewer hands the board
+ * a click instead (#1538 J1). The board presses what is there as a mouse would, in the order
+ * `clickScript` (src/main/artifacts/local/motion-steps.ts) uses, and answers whether it found a
+ * control. When it did not, the viewer marks or drops the click. A disabled control takes no click, so
+ * it counts as none. Only the page around the board can ask: another frame's message has another
+ * source.
+ *
+ * Only a field, or the label of one, brings the keyboard into the board. After a button, 1 and 2 still
+ * switch tools. A field is answered before it is pressed, and the viewer focuses the frame and asks
+ * again. A sandboxed frame that focuses its own field gets keys, but Chromium drops what an IME or the
+ * emoji panel commits, and a frame focused after its field blurs that field.
+ * A script's focus leaves the caret at a field's start, so it is put where the click was. A script's
+ * press is not the user's to Chromium: it opens no native dropdown list and starts no sound.
+ */
+function livePress(target: string): string {
+  return 'const under=(x,y)=>{let found=document.elementFromPoint(x,y);while(found?.shadowRoot){const inner=found.shadowRoot.elementFromPoint(x,y);if(!inner||inner===found)break;found=inner;}return found;};'
+    + 'const focused=()=>{let found=document.activeElement;while(found?.shadowRoot?.activeElement)found=found.shadowRoot.activeElement;return found;};'
+    + 'const caretTo=(field,x,y)=>{const caret=document.caretPositionFromPoint?.(x,y);if(!caret)return;'
+    + 'if(\'selectionStart\' in field){if(caret.offsetNode===field&&field.selectionStart!==null)field.setSelectionRange(caret.offset,caret.offset);}'
+    + 'else if(field.isContentEditable&&field.contains(caret.offsetNode))getSelection().collapse(caret.offsetNode,caret.offset);};'
+    + 'const press=({x,y,count,focused:framed})=>{const element=under(x,y);if(!element)return false;'
+    + `const control=element.closest(${JSON.stringify(CONTROLS)})||(getComputedStyle(element).cursor==='pointer'?element:null);`
+    + 'if(!control||control.matches(\':disabled,[aria-disabled=true]\'))return false;'
+    + `const fields=${JSON.stringify(FIELDS)};const labelled=control.matches('label')&&!control.control?.disabled?control.control:null;`
+    + 'const field=element.closest(fields)||(labelled?.matches(fields)?labelled:null);if(field&&!framed)return \'field\';'
+    + 'const at={bubbles:true,cancelable:true,composed:true,view:window,clientX:x,clientY:y,button:0,detail:count};'
+    + 'const pointer={...at,detail:0,pointerId:1,pointerType:\'mouse\',isPrimary:true};'
+    + 'const mouse=element.dispatchEvent(new PointerEvent(\'pointerdown\',{...pointer,buttons:1}));'
+    + 'if(!mouse||element.dispatchEvent(new MouseEvent(\'mousedown\',{...at,buttons:1}))){'
+    + 'if(field){field.focus({preventScroll:true});caretTo(field,x,y);}else focused()?.blur?.();}'
+    + 'element.dispatchEvent(new PointerEvent(\'pointerup\',pointer));if(mouse)element.dispatchEvent(new MouseEvent(\'mouseup\',at));'
+    + 'element.dispatchEvent(new MouseEvent(\'click\',at));if(count===2)element.dispatchEvent(new MouseEvent(\'dblclick\',at));'
+    + 'return true;};'
+    + 'addEventListener(\'message\',(event)=>{const asked=event.source===window.parent&&event.data?.kngPress;if(!asked)return;event.stopImmediatePropagation();'
+    + `if(Date.now()>asked.until)return;const found=press(asked);window.parent.postMessage({kngPressed:{id:asked.id,found:found!==false,field:found==='field'}},${target});});`;
+}
+
 /**
  * The characters that matter inside an inline script. After JSON.stringify only `<` and `>`
  * (a `</script>` would end the script) and the two line separators can still match. The
@@ -45,7 +89,7 @@ export function boardHeightReporter(origin: string, options: { gestures: boolean
     + `addEventListener('wheel',(event)=>{if(!(event.ctrlKey||event.metaKey))return;event.preventDefault();send({kind:'zoom',deltaY:event.deltaY*(event.deltaMode===${WHEEL_DELTA_LINE}?${WHEEL_LINE_PIXELS}:1),x:event.clientX,y:event.clientY});},{passive:false});`
     + `let panning=false;addEventListener('pointerdown',(event)=>{if(event.button!==${MOUSE_MIDDLE_BUTTON})return;event.preventDefault();panning=true;try{event.target.setPointerCapture(event.pointerId);}catch{}});`
     + `addEventListener('pointermove',(event)=>{if(!panning)return;send({kind:'pan',dx:event.movementX,dy:event.movementY});});`
-    + `const stop=()=>{panning=false;};addEventListener('pointerup',stop);addEventListener('pointercancel',stop);`;
+    + `const stop=()=>{panning=false;};addEventListener('pointerup',stop);addEventListener('pointercancel',stop);${livePress(target)}`;
   // The height is the lowest bottom of the content, never `scrollHeight`: that
   // is never less than the frame, so a short drawing kept the frame's empty
   // space under it. Every element in the body is read, since an absolutely

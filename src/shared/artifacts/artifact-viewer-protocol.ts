@@ -28,12 +28,15 @@ export interface ViewerViewState {
   zoom: number;
   /** This fit is on: the boards are fitted again whenever they or the view change size. */
   fit?: ViewerFit;
+  /** The file of the board whose own Fit is on (#1538), which is fitted again the same way. Never beside `fit`. */
+  fitBoard?: string;
 }
 
 /** Text the viewer draws, translated by the renderer. */
 export interface ViewerLabels {
   play: string;
-  live: string;
+  /** The button on a board's tab that zooms to that board (#1538). */
+  fit: string;
   /** The title over the Original while v1 draws itself beside it. */
   original: string;
   /** The button beside Play that copies the board as an image. */
@@ -46,6 +49,10 @@ export interface ViewerLabels {
   resolved: string;
   /** Play's tip, which says what Play does: the board takes clicks and keys. */
   playTip: string;
+  /** Its tip on the live board, before the Esc chip. */
+  leaveTip: string;
+  /** Fit's tip. */
+  fitTip: string;
 }
 
 /** Room the view's own floating controls take, so a board opens and stops clear of them. */
@@ -164,7 +171,7 @@ export type ViewerEvent =
   /** Enter, or Ctrl+Enter (Cmd on a Mac), was pressed with the canvas focused: send every note. */
   | { type: 'send' }
   | { type: 'failed'; version: ViewerVersionRef | null; reason: ViewerShowFailure; detail: string | null }
-  | { type: 'view'; x: number; y: number; zoom: number; fit?: ViewerFit }
+  | { type: 'view'; x: number; y: number; zoom: number; fit?: ViewerFit; fitBoard?: string }
   /** A pan, a zoom or a glide began. A `view` follows once it rests. */
   | { type: 'moving' }
   /** A note's mark was clicked. */

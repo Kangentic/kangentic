@@ -336,6 +336,11 @@ msgstr "Szerkesztés"
 msgid "Edit artifacts"
 msgstr "Artefaktumok szerkesztése"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "button that zooms to one board"
+msgid "Fit"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Fit view"
@@ -402,12 +407,15 @@ msgstr "Utolsó kör"
 msgid "Leave the live page"
 msgstr "Kilépés az élő oldalról"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Leave this board"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Link to bring in"
 msgstr "Behozandó hivatkozás"
 
-#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #: src/renderer/components/artifacts/view/LiveLinkPage.tsx
 #, fuzzy
 msgid "Live"
@@ -844,3 +852,7 @@ msgstr "A képek az üzenetmezőben várnak, amíg egy ügynök el nem indul."
 #, fuzzy
 msgid "Zoom and pan"
 msgstr "Nagyítás és mozgatás"
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Zoom to this board"
+msgstr ""

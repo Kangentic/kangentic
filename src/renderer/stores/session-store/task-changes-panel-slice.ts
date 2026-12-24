@@ -518,6 +518,7 @@ function isArtifactsPlace(value: unknown): value is ArtifactsPlace {
   return typeof place.artifactId === 'string'
     && place.fitted !== true
     && (place.fit === undefined || isViewerFit(place.fit))
+    && (place.fitBoard === undefined || typeof place.fitBoard === 'string')
     && [place.x, place.y, place.zoom].every((part) => typeof part === 'number' && Number.isFinite(part));
 }
 
@@ -714,7 +715,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
 
   setArtifactsPlace: (taskId, place) => {
     const previous = get().artifactsPlace[taskId];
-    if (previous && previous.artifactId === place.artifactId && previous.x === place.x && previous.y === place.y && previous.zoom === place.zoom && previous.fit === place.fit) return;
+    if (previous && previous.artifactId === place.artifactId && previous.x === place.x && previous.y === place.y && previous.zoom === place.zoom && previous.fit === place.fit && previous.fitBoard === place.fitBoard) return;
     set({ artifactsPlace: { ...get().artifactsPlace, [taskId]: place } });
     scheduleDetailViewSave(taskId, get);
   },

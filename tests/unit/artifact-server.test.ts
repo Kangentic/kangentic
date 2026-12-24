@@ -88,6 +88,32 @@ describe('withBoardHeightReporter', () => {
     expect(prevented).toBe(1);
   });
 
+  it('presses the page only for the view around the board, and only while the click is still waited for (#1538)', () => {
+    const body = /^<script>([\s\S]*)<\/script>$/.exec(boardHeightReporter(origin))?.[1];
+    if (!body) throw new Error('the reporter is not one script');
+    const posted: unknown[] = [];
+    const listeners = new Map<string, (event: Record<string, unknown>) => void>();
+    const parent = { postMessage: (message: unknown) => posted.push(message) };
+    let looked = 0;
+    const run = new Function('window', 'addEventListener', 'ResizeObserver', 'document', body);
+    run(
+      { parent },
+      (type: string, listener: (event: Record<string, unknown>) => void) => listeners.set(type, listener),
+      class { observe(): void { /* the height is not under test */ } },
+      { documentElement: { scrollHeight: 100, getBoundingClientRect: () => ({ width: 900 }) }, elementFromPoint: () => { looked += 1; return null; } },
+    );
+    posted.length = 0;
+    const ask = (source: unknown, until: number) => listeners.get('message')?.({
+      source, data: { kngPress: { id: 4, x: 1, y: 1, count: 1, until } }, stopImmediatePropagation: () => undefined,
+    });
+    ask({}, Date.now() + 60_000);
+    ask(parent, Date.now() - 1);
+    expect(looked).toBe(0);
+    expect(posted).toEqual([]);
+    ask(parent, Date.now() + 60_000);
+    expect(posted).toEqual([{ kngPressed: { id: 4, found: false, field: false } }]);
+  });
+
   describe('the height it reports', () => {
     const box = (bottom: number, height: number) => ({ getBoundingClientRect: () => ({ bottom, height }) });
     const style = { paddingBottom: '28px', borderBottomWidth: '0px', marginBottom: '0px' };

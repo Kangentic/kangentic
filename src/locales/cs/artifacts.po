@@ -336,6 +336,11 @@ msgstr "Upravit"
 msgid "Edit artifacts"
 msgstr "Upravit artefakty"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgctxt "button that zooms to one board"
+msgid "Fit"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Fit view"
@@ -402,12 +407,15 @@ msgstr "Poslední tah"
 msgid "Leave the live page"
 msgstr "Opustit živou stránku"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Leave this board"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Link to bring in"
 msgstr "Odkaz k přenesení"
 
-#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #: src/renderer/components/artifacts/view/LiveLinkPage.tsx
 #, fuzzy
 msgid "Live"
@@ -844,3 +852,7 @@ msgstr "Vaše obrázky čekají v poli zprávy, dokud nepoběží agent."
 #, fuzzy
 msgid "Zoom and pan"
 msgstr "Přiblížení a posouvání"
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Zoom to this board"
+msgstr ""

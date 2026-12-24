@@ -6,7 +6,7 @@
  */
 
 import type { ViewerFit, ViewerInsets, ViewerViewState } from '../shared/artifacts/artifact-viewer-protocol';
-import { MIN_FIT_VIEW_ZOOM, MIN_ZOOM, clampZoom, zoomAt } from '../shared/artifacts/view-zoom';
+import { MAX_ZOOM, MIN_FIT_VIEW_ZOOM, MIN_ZOOM, clampZoom, zoomAt } from '../shared/artifacts/view-zoom';
 
 export { KEYBOARD_ZOOM_STEP, MAX_ZOOM, MIN_ZOOM, clampZoom, wheelPan, wheelZoom, zoomAt } from '../shared/artifacts/view-zoom';
 
@@ -62,20 +62,32 @@ function clampAxis(offset: number, contentSize: number, viewportSize: number, pa
  * the top. `insets` is the room the view's floating controls take, which the
  * boards open and stop clear of. A view or content with no size yet is left
  * where it is. `restTop`, when it is given, is where boards that fit top to
- * bottom hold still instead of at the top.
+ * bottom hold still instead of at the top. `rest`, when it is given, is where a
+ * fit put one board, which can be past the edge the other boards set: the limit
+ * reaches out to it, so the end of that fit moves nothing (#1538).
  */
-export function clampPan(view: ViewState, contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, insets: ViewerInsets = NO_INSETS, restTop: number | null = null): ViewState {
+export function clampPan(view: ViewState, contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, insets: ViewerInsets = NO_INSETS, restTop: number | null = null, rest: ViewState | null = null): ViewState {
   if (contentWidth <= 0 || contentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return view;
   const scaledWidth = contentWidth * view.zoom;
   const scaledHeight = contentHeight * view.zoom;
   const padding = CANVAS_PADDING * view.zoom;
   const room = viewportHeight - insets.top - insets.bottom;
   const boardsFit = scaledHeight - padding * 2 <= room;
-  return {
+  const held = {
     x: clampAxis(view.x, scaledWidth, viewportWidth, padding, Math.round((viewportWidth - scaledWidth) / 2)),
     y: restTop !== null && boardsFit ? restTop : insets.top + clampAxis(view.y - insets.top, scaledHeight, room, padding, 0),
     zoom: view.zoom,
   };
+  if (!rest) return held;
+  // Zoomed since, the place moves with the middle of the view, as a zoom there would move it.
+  const place = rest.zoom === view.zoom ? rest : zoomAt(rest, view.zoom, viewportWidth / 2, viewportHeight / 2, view.zoom);
+  return { x: reachTo(view.x, held.x, place.x), y: reachTo(view.y, held.y, place.y), zoom: view.zoom };
+}
+
+/** `held` let out toward `offset` as far as `place`, when that is the way the limit pulled it back. */
+function reachTo(offset: number, held: number, place: number): number {
+  if (offset > held) return Math.max(held, Math.min(offset, place));
+  return Math.min(held, Math.max(offset, place));
 }
 
 /** The most a board's header grows against the zoom, where it fills the gap above its board. */
@@ -143,7 +155,8 @@ export interface HeldHeader {
  * HEADER_TITLE_ROOM of title. It never moves down: on a board taller than the view the header
  * scrolls away with the board's top (#1508 B7), and a board taller than it is wide keeps Copy and
  * Play in reach in its side tab (`heldSideTab`). `origin` is the frame's top left on the canvas,
- * and `tabWidth` the top tab's width in header pixels, 0 when the tab is on the side.
+ * and `tabWidth` the width of what the header keeps beside its title, in header pixels
+ * (`leastBesideTitle`), 0 when that is nothing.
  */
 export function heldHeader(input: {
   view: ViewState;
@@ -286,6 +299,70 @@ export function openFit(contentWidth: number, contentHeight: number, viewportWid
   return Math.min(width, height) >= MIN_FIT_ZOOM || width <= height ? 'view' : 'width';
 }
 
+/** A board on the canvas: its frame, under its header, in canvas pixels. */
+export interface BoardFrame {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The zoom that fits a board and its side tab across the view, with FIT_SIDE_ROOM at the left. The
+ * tab keeps its size on screen while the header grows against the zoom (`headerScale`), so the
+ * room it takes is solved in the same three steps as the header in `fitZooms`.
+ */
+function sideTabWidthZoom(boardWidth: number, viewportWidth: number, tabWidth: number): number {
+  const room = viewportWidth - FIT_SIDE_ROOM;
+  const enlarged = room / (boardWidth + tabWidth);
+  if (enlarged > 1) return enlarged;
+  const kept = (room - tabWidth) / boardWidth;
+  if (kept * MAX_HEADER_SCALE >= 1) return kept;
+  return room / (boardWidth + tabWidth * MAX_HEADER_SCALE);
+}
+
+/**
+ * Fit one board (#1538): all of it, its header included, centered between the floating controls and
+ * as large as MAX_ZOOM. A board taller than it is wide that would come out under MIN_FIT_ZOOM is as
+ * wide as the view from its top instead, never past 100%. Such a board carries its tab at its
+ * right, so the room there is the tab's own and the tab always shows beside it. `tabWidth` is
+ * that tab's width in its own pixels. Null while nothing has a size.
+ */
+export function fitBoard(input: {
+  frame: BoardFrame;
+  viewportWidth: number;
+  viewportHeight: number;
+  insets: ViewerInsets;
+  tabWidth: number;
+}): ViewState | null {
+  const { frame, viewportWidth, viewportHeight, insets, tabWidth } = input;
+  if (frame.width <= 0 || frame.height <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return null;
+  // The board as a canvas of its own, which the canvas's fits already know how to fit.
+  const contentWidth = frame.width + CANVAS_PADDING * 2;
+  const contentHeight = frame.height + CANVAS_PADDING * 2 + BOARD_HEADER_HEIGHT;
+  const zooms = fitZooms(contentWidth, contentHeight, viewportWidth, viewportHeight, insets);
+  const onSide = boardTabSide(frame.width, frame.height) === 'side';
+  const widthZoom = onSide ? sideTabWidthZoom(frame.width, viewportWidth, tabWidth) : zooms.width;
+  const fromTop = onSide && zooms.height < widthZoom && zooms.height < MIN_FIT_ZOOM;
+  const zoom = clampZoom(fromTop ? Math.min(1, widthZoom) : Math.min(widthZoom, zooms.height, MAX_ZOOM), MIN_FIT_VIEW_ZOOM);
+  const centeredLeft = (viewportWidth - frame.width * zoom) / 2;
+  const tabRoom = onSide ? tabWidth * headerScale(zoom) * zoom : 0;
+  const left = Math.min(centeredLeft, viewportWidth - tabRoom - frame.width * zoom);
+  // Rounded down beside a tab, so half a pixel never hides it.
+  const x = onSide ? Math.floor(left - frame.left * zoom) : Math.round(left - frame.left * zoom);
+  const y = fromTop
+    ? topUnderControls(frame.top - BOARD_HEADER_HEIGHT, zoom, insets)
+    // Its own canvas starts CANVAS_PADDING over its header.
+    : centeredTop(contentHeight, viewportHeight, zoom, insets) - (frame.top - BOARD_HEADER_HEIGHT - CANVAS_PADDING) * zoom;
+  return { x, y: Math.round(y), zoom };
+}
+
+/** The view's y that puts a board's header right under the floating controls. `top` is the board's own, as `boardTops` gives it. */
+export function topUnderControls(top: number, zoom: number, insets: ViewerInsets): number {
+  const headerTop = (top + HEADER_ROW_HEIGHT - HEADER_ROW_HEIGHT * headerScale(zoom)) * zoom;
+  return Math.round(insets.top + HEADER_TOP_ROOM - headerTop);
+}
+
 /** The least this canvas zooms to: MIN_ZOOM, or its Fit view when that is smaller. */
 export function zoomFloor(contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, insets: ViewerInsets = NO_INSETS): number {
   const whole = fitView(contentWidth, contentHeight, viewportWidth, viewportHeight, insets);
@@ -318,9 +395,9 @@ export function boardTops(frameHeights: readonly number[]): number[] {
 }
 
 /**
- * The board a kept place holds on: the one the view's top edge is on, or the first one under it when
- * the edge is in the padding or a gap. The last board when the edge is past them all, and -1 with
- * none. `tops` and `frameHeights` are in canvas pixels, as `boardTops` lays them out.
+ * The board the view's top edge is on, or the first one under it when the edge is in the padding or
+ * a gap. The last board when the edge is past them all, and -1 with none. `tops` and
+ * `frameHeights` are in canvas pixels, as `boardTops` lays them out.
  */
 export function boardAtViewTop(view: ViewState, tops: readonly number[], frameHeights: readonly number[]): number {
   const edge = -view.y / view.zoom;
@@ -328,6 +405,123 @@ export function boardAtViewTop(view: ViewState, tops: readonly number[], frameHe
     if (tops[index] + BOARD_HEADER_HEIGHT + (frameHeights[index] ?? 0) > edge) return index;
   }
   return tops.length - 1;
+}
+
+/**
+ * The board a kept place holds on (#1538 K1): the one filling most of the view between the floating
+ * controls. With none in it, the one `boardAtViewTop` names. -1 with no boards.
+ */
+export function heldBoard(view: ViewState, frames: readonly BoardFrame[], viewportWidth: number, viewportHeight: number, insets: ViewerInsets): number {
+  let held = -1;
+  let mostArea = 0;
+  frames.forEach((frame, index) => {
+    const left = Math.max(0, view.x + frame.left * view.zoom);
+    const right = Math.min(viewportWidth, view.x + (frame.left + frame.width) * view.zoom);
+    const top = Math.max(insets.top, view.y + frame.top * view.zoom);
+    const bottom = Math.min(viewportHeight - insets.bottom, view.y + (frame.top + frame.height) * view.zoom);
+    const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+    if (area <= mostArea) return;
+    mostArea = area;
+    held = index;
+  });
+  if (held !== -1) return held;
+  return boardAtViewTop(view, frames.map((frame) => frame.top - BOARD_HEADER_HEIGHT), frames.map((frame) => frame.height));
+}
+
+/** The board to hold on to in the next version. */
+export interface BoardToHold {
+  /** Its place in the next version. */
+  index: number;
+  /** Whether it is the board held before. When not, it takes that board's spot. */
+  same: boolean;
+}
+
+/**
+ * Which board of `after` the view holds on to once `file` was held in `before` (#1538 K1). Both
+ * list the boards' files in order, and `settled` names the ones picked since. The same board, unless
+ * it is gone or has moved: a settled board goes to the end, past the open ones that used to follow
+ * it. Then the next board that kept its place takes the spot, else the nearest one before. Null
+ * when none of them is left.
+ *
+ * A board coming forward past another looks the same from between the two. A settled one is known to
+ * be the one that moved. Of the rest, it is the one in order with fewer of the others.
+ */
+export function boardToHold(before: readonly string[], after: readonly string[], file: string, settled: readonly string[] = []): BoardToHold | null {
+  const heldBefore = before.indexOf(file);
+  if (heldBefore === -1) return null;
+  const shared = after.filter((name) => before.includes(name)).map((name) => before.indexOf(name));
+  const passed = (index: number): boolean => shared.slice(0, shared.indexOf(index)).some((earlier) => earlier > index);
+  const kept = shared.filter((index) => !(settled.includes(before[index]) && passed(index)));
+  const inOrderWith = orderedRuns(kept);
+  const moved = (index: number): boolean => {
+    const place = kept.indexOf(index);
+    return kept.slice(0, place).some((earlier, earlierPlace) => earlier > index && inOrderWith[earlierPlace] >= inOrderWith[place]);
+  };
+  const stayed = (index: number): boolean => kept.includes(index) && !moved(index);
+  const asHeld = (index: number, same: boolean): BoardToHold => ({ index: after.indexOf(before[index]), same });
+  if (stayed(heldBefore)) return asHeld(heldBefore, true);
+  for (let index = heldBefore + 1; index < before.length; index += 1) if (stayed(index)) return asHeld(index, false);
+  for (let index = heldBefore - 1; index >= 0; index -= 1) if (stayed(index)) return asHeld(index, false);
+  return null;
+}
+
+/** For each value, how many values the longest rising run through it has. */
+function orderedRuns(values: readonly number[]): number[] {
+  const upTo: number[] = [];
+  values.forEach((value, place) => {
+    upTo[place] = 1 + Math.max(0, ...upTo.slice(0, place).filter((_, earlier) => values[earlier] < value));
+  });
+  const from: number[] = [];
+  for (let place = values.length - 1; place >= 0; place -= 1) {
+    from[place] = 1 + Math.max(0, ...values.map((value, later) => (later > place && value > values[place] ? from[later] : 0)));
+  }
+  return values.map((_, place) => upTo[place] + from[place] - 1);
+}
+
+/** What a board's header holds, each part's width in header pixels. A part it does not have is 0. */
+export interface HeaderParts {
+  title: number;
+  /** The Open or Resolved chip, with its word and with its mark alone. */
+  chip: number;
+  chipMark: number;
+  /** The Wireframe chip, which keeps its word. */
+  fidelity: number;
+  /** The top tab with its words and with its icons alone, 0 when the tab is on the side. */
+  tabWords: number;
+  tabIcons: number;
+}
+
+/** What gave way in a header (#1538 G1). */
+export interface HeaderStep {
+  /** The tab shows its icons alone. */
+  icons: boolean;
+  /** The Open or Resolved chip shows its mark alone. */
+  chipMark: boolean;
+}
+
+/** Space between two parts of a header, as viewer.css draws it. */
+export const HEADER_PART_GAP = 8;
+
+/** The width of the parts a header holds in a row, with the gaps between them. */
+function partsWidth(...widths: number[]): number {
+  const shown = widths.filter((width) => width > 0);
+  return shown.reduce((total, width) => total + width, 0) + HEADER_PART_GAP * Math.max(0, shown.length - 1);
+}
+
+/**
+ * What gives way in a header `width` wide (#1538 G1): the words of the tab's buttons go first, all
+ * together, then the title shortens to HEADER_TITLE_ROOM, then the chip keeps only its mark.
+ */
+export function headerStep(width: number, parts: HeaderParts): HeaderStep {
+  if (partsWidth(parts.title, parts.chip, parts.fidelity, parts.tabWords) <= width) return { icons: false, chipMark: false };
+  const shortTitle = Math.min(parts.title, HEADER_TITLE_ROOM);
+  return { icons: true, chipMark: partsWidth(shortTitle, parts.chip, parts.fidelity, parts.tabIcons) > width };
+}
+
+/** The width of what a header never gives up beside its title: the chips at their least, and the tab's icons. */
+export function leastBesideTitle(parts: HeaderParts): number {
+  const beside = partsWidth(parts.chipMark, parts.fidelity, parts.tabIcons);
+  return beside === 0 ? 0 : beside + HEADER_PART_GAP;
 }
 
 /** The view's y that keeps a board where it was on screen once its top moved from `keptTop` to `top`, at `zoom`. */

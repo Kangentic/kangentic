@@ -133,6 +133,8 @@ describe('a canvas', () => {
       // The board's own file, and what tells the page when it grows.
       expect(written('boards/boards/2.html')).toMatch(/^<p>Payment<\/p><script>.*kngBoardHeight.*<\/script>$/s);
       expect(written('boards/boards/2.html')).not.toContain('kngGesture');
+      // Nor does it press anything for the page it is framed in.
+      expect(written('boards/boards/2.html')).not.toContain('kngPress');
     }
   });
 

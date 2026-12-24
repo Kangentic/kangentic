@@ -386,13 +386,15 @@ export function ArtifactViewerFrame({
       ...(revision ? { revision } : {}),
       labels: {
         play: t`Play`,
-        live: t`Live`,
+        fit: t({ message: 'Fit', context: 'button that zooms to one board' }),
         original: t`Original`,
         copy: t`Copy`,
         wireframe: t`Wireframe`,
         open: t({ message: 'Open', context: 'design decision not yet settled' }),
         resolved: t({ message: 'Resolved', context: 'design decision settled' }),
         playTip: t`Click and type in this board`,
+        leaveTip: t`Leave this board`,
+        fitTip: t`Zoom to this board`,
       },
       insets: insetsRef.current,
       reduceMotion: motionReduced(),
@@ -579,7 +581,7 @@ export function ArtifactViewerFrame({
         });
       }
       else if (event.type === 'view') {
-        keepView({ x: event.x, y: event.y, zoom: event.zoom, ...(event.fit ? { fit: event.fit } : {}) });
+        keepView({ x: event.x, y: event.y, zoom: event.zoom, ...(event.fit ? { fit: event.fit } : {}), ...(event.fitBoard ? { fitBoard: event.fitBoard } : {}) });
         refreshPlaces();
       }
     };
