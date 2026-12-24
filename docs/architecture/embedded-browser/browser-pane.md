@@ -395,7 +395,7 @@ src/main/
   browser/browser-user-agent.ts             drops the Electron/ token from a guest's user agent (decision 41)
   browser/guest-drive-queue.ts              per-guest FIFO so concurrent agents cannot interleave
   browser/browser-lane-manager.ts           the OFFSCREEN form of a task's one surface (decision 39)
-  browser/idle-browser-sweep.ts             once a minute, closes a page that is off screen and 30 minutes
+  browser/idle-browser-sweep.ts             once a minute, closes a page that is out of sight and 30 minutes
                                             unused (IDLE_BROWSER_LIMIT_MS, decision 57)
   browser/design-browser.ts                 closes a Design agent's hidden page at each end (decision 56)
   browser/surface-reach.ts                  who may reach a Design agent's page, and what it may reach

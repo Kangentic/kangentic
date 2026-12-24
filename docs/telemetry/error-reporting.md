@@ -111,6 +111,8 @@ sources:
   - resource: src/main/shared/cli-output-shape.ts
   - resource: src/main/config/board-config-manager.ts
     title: doWriteBack's board_config report
+  - resource: src/main/config/board-config/prune-profile-references.ts
+    title: the profile_prune stage
   - resource: src/main/pty/readers/wsl-transport-report.ts
   - resource: src/main/pty/host/host-transcript-sink.ts
   - resource: src/main/pty/host/protocol.ts
@@ -952,7 +954,9 @@ in one Sentry org, one triage surface.
     a debounce timer and the open path, drop the line it returns, so a board edit that never
     reached the shared file told nobody. The third, `writeBackForProject` (an MCP edit to a project
     that is not the active one), puts the returned reason into the tool's reply. A remote project's
-    push happens after that return, so its failure reaches Sentry as `host_write` and not the reply. A skipped write-back (a conflicted or newer file,
+    push happens after that return, so its failure reaches Sentry as `host_write` and not the reply. A
+    second stage, `profile_prune`, is a `warning`: a column was deleted and the write that takes it out
+    of the Board Profiles failed (`pruneDeletedColumnFromProfiles`). A skipped write-back (a conflicted or newer file,
     automations this build cannot read) is a decision, not a throw, and reports nothing. A remote
     project's `kangentic.json` lives on its host, and three more stages cover it: `host_read` (a
     read of the host's file failed), `host_write` (a push of the board to the host failed) and
@@ -1115,7 +1119,7 @@ in one Sentry org, one triage surface.
     not read is skipped and not reported (`openRecursiveWatch`). Node's Linux watcher walks the
     tree itself and throws `EACCES` at the first such folder, which put the whole panel on the
     poll, and one that appeared under a running watch threw an uncaught exception (Sentry
-    DESKTOP-8B). So `errno=EACCES` here now means the checkout's own folder, its git folder, or a
+    DESKTOP-8B). So `errno=EACCES` or `EPERM` here now means the checkout's own folder, its git folder, or a
     folder that lost its permission between the check and the watch.
     `zombie-reaper.ts` takes its reporter as an argument, since
     the E2E janitor imports that file in the Playwright process.
@@ -1405,7 +1409,7 @@ in one Sentry org, one triage surface.
     worker crash inside the 10 s loses it. When the file did come, the worker loads it into each
     database already open. `vec_late_load` says how that ended: `loaded`, and search by meaning works
     for the rest of the run, or one of the `load_cause` words when a database would not take it. It
-    is absent when no database was open. Nothing repairs the install. Every other load failure
+    is absent when the file did not come, or when no database was open. Nothing repairs the install. Every other load failure
     reports at once with none of the three.
     The fingerprint leaves all of these out, so the issue keeps grouping. All but `unpacked_missing`
     are fixed words of the kind Settings > Privacy already discloses ("a fixed failure code").
@@ -2314,7 +2318,7 @@ in one Sentry org, one triage surface.
 
   A launch's own report goes out before its retry is decided. Holding it for the answer would lose it
   to a quit, so what became of the retry is an event of its own (`launchRetryReporterOf`), with the
-  failed launch's tags, its `output_class` and one word in `retry`, which is its `cause` too:
+  failed launch's tags, its `output_class`, `typed_line_s` and one word in `retry`, which is its `cause` too:
 
   | `retry` | What happened |
   |---|---|
@@ -2670,7 +2674,7 @@ in one Sentry org, one triage surface.
   and ran SessionStart and its status line within 2.1 s. A proxy cannot stand in for a system
   resolver that stalls inside getaddrinfo, or for a signed-in account's startup, so what held
   2E's launch is not yet known.
-  `never_started`, and the `recovered` report of its retry, carry `typed_line_s`, the time from the
+  `never_started`, the `recovered` report of its retry and every `retry_outcome` carry `typed_line_s`, the time from the
   spawn to the shell running the typed line (`agent_session_id` above has its buckets, `not_run` for
   a line that never ran). It says whether a launch was judged at the ceiling or a minute after a late
   line. It was added because DESKTOP-2E on 0.74.0 could only be read off its breadcrumbs. Its

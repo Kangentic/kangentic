@@ -439,8 +439,8 @@ With no `path` it reads the page open in the caller's own browser
 (`src/main/artifacts/local/pane-original.ts`), through `withGuest` at the observe tier, so the page is
 not loaded again and the user keeps the pane. For a task's agent that browser is the task's Browser
 pane. For a task's Design agent it is a hidden page of its own
-([A Design agent's hidden page](browser-panes.md#a-design-agents-hidden-page)), which is closed at
-the start of every turn, so a read that finds none opens it first (`readOwnPage`): on the screen of
+([A Design agent's hidden page](browser-panes.md#a-design-agents-hidden-page)), which is closed when
+every turn ends, so a read that finds none opens it first (`readOwnPage`): on the screen of
 the task's served build its last turn left, else on the served build, else on a page its last turn
 left on another site, else on the project's default URL. While the served build is still starting it
 opens nothing and says to call the tool again. A capture that opened the page says so in its answer,
@@ -486,7 +486,7 @@ tool loaded from the start.
 
 It reads the page the way `kangentic_artifact_original` does, at the observe tier
 (`kitFromPane`, `src/main/artifacts/local/pane-original.ts`), opening a Design agent's hidden page
-first when it has none, and runs the same page script with a
+first when it has none and saying so in its answer, and runs the same page script with a
 kit's additions (`serializeKitScript`): each selector is matched in the copy before anything is
 taken out of it, two picks of one element each get it, and a `data-*` or `aria-*` attribute that no
 stylesheet names is dropped, while one a sheet names stays (Tailwind and Radix style on `data-state`

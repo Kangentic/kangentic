@@ -80,7 +80,7 @@ Three account processes start the agent CLI without being sessions at all, so no
 chokepoint: the sign-in terminal (`src/main/accounts/account-login.ts`), a raw PTY through
 `spawnOffMainPty` with no registry row, hooks or task tag; the idle usage reader
 (`readClaudeIdleUsage`), a `claude -p /usage --no-session-persistence --safe-mode` run through
-`runClaudeCli`; and the Codex signed-in check (`codexLoginStatus`), built and not enabled. See
+`runClaudeCli`, skipped for a Claude Code before 2.1.169, which lacks `--safe-mode`; and the Codex signed-in check (`codexLoginStatus`), built and not enabled. See
 [Agent accounts](../../integrations/accounts.md).
 
 ## Engine spawn (board-driven path)

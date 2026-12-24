@@ -453,10 +453,10 @@ Two behaviors worth knowing:
 - **It does not take the user's keyboard focus.** The window is shown inactive, per `.claude/rules/agent-driven-focus.md`: an agent action never moves focus.
 - **A size it applies is not saved as the user's.** Pop-out bounds persist per surface KIND rather than per task, so persisting an agent's testing viewport would overwrite the window size the user chose, for every task. A later resize by the user persists normally.
 
-Other refusals: `no-caller-task`, `pop-out-unavailable` (a Command Terminal whose panel is already in its own window), `no-pane-open` (open a pane first), `detach-failed`, and `pane-destroyed` when a detached window is already open but holds no page (call `dock` to close it and bring the pane back).
+Other refusals: `no-caller-task`, `pop-out-unavailable` (a Command Terminal whose panel is already in its own window, or a Design agent, whose hidden page is in no window), `no-pane-open` (open a pane first), `detach-failed`, and `pane-destroyed` when a detached window is already open but holds no page (call `dock` to close it and bring the pane back).
 
 ### kangentic_browser_dock
 
 Put the caller's detached Browser window back into the task, undoing `kangentic_browser_pop_out`. Capability tier: `navigate`. Takes no parameters.
 
-Returns the same shape as `pop_out`. Docking moves the page too, so it reloads and mints another new handle: use the `sessionId` this returns. Error mode beyond the shared set: `not-detached` when the pane is already in the task window.
+Returns the same shape as `pop_out`. Docking moves the page too, so it reloads and mints another new handle: use the `sessionId` this returns. Error mode beyond the shared set: `not-detached` when the pane is already in the task window, and for a Design agent, whose hidden page is in no window.
