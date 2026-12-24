@@ -5,7 +5,7 @@
  * Covers key building, the in-memory save/get round-trip, and the pure
  * `resolveDiffScrollAction` decision matrix. The HMR preservation contract
  * (Pattern A) is enforced separately by tests/unit/hmr-resync.test.ts, which
- * scans for the dispose block; here we verify the runtime behavior.
+ * fails module state that is not held in `import.meta.hot.data`. Here we verify the runtime behavior.
  */
 
 import { describe, it, expect } from 'vitest';

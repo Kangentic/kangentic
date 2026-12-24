@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { publishButtonState } from '../../src/renderer/components/artifacts/view/publish-button-state';
 import { publishEndedToast, showPublishButton } from '../../src/renderer/components/artifacts/publish-toasts';
 import type { ArtifactPublishEndedEvent } from '../../src/shared/types';
+import { evaluateTwice } from './helpers/hot-module';
 
 const PAGE = 'https://claude.ai/artifact/AbCdEf123456';
 const PUBLISHED_V4 = { url: PAGE, version: 4, accountId: 'account-1', publishedAt: '2026-12-11T10:00:00.000Z' };
@@ -112,6 +113,26 @@ describe('showPublishButton', () => {
       removeSecond();
       await Promise.resolve();
       expect(showPublishButtons.mock.calls).toEqual([[['project-1:task-1:artifact-1:4']], [[]]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+// A Publish button mounted before a hot update keeps the first copy, and main is told one set.
+describe('showPublishButton across a hot update', () => {
+  it('reports the buttons both copies show in one set', async () => {
+    const showPublishButtons = vi.fn((_keys: string[]) => Promise.resolve());
+    vi.stubGlobal('window', { electronAPI: { localArtifacts: { showPublishButtons } } });
+    try {
+      const { first, second } = await evaluateTwice<typeof import('../../src/renderer/components/artifacts/publish-toasts')>(
+        'src/renderer/components/artifacts/publish-toasts.ts',
+      );
+      first.showPublishButton('project-1', 'task-1', 'artifact-1', 4);
+      await Promise.resolve();
+      second.showPublishButton('project-1', 'task-1', 'artifact-2', 1);
+      await Promise.resolve();
+      expect(showPublishButtons).toHaveBeenLastCalledWith(['project-1:task-1:artifact-1:4', 'project-1:task-1:artifact-2:1']);
     } finally {
       vi.unstubAllGlobals();
     }

@@ -38,7 +38,7 @@ const NOW = 1_000_000;
  * Shared by EVERY block below that calls the real `mayTakeArrivalFocus`, and
  * deliberately module-scope rather than one `let` per describe.
  *
- * `lastArrivalGrant` is module state inside the arbiter with no exported reset,
+ * `arrivalFocusState.lastGrant` is module state inside the arbiter with no exported reset,
  * so the only way to neutralize a grant an earlier test armed is for every later
  * test to run at a strictly later timestamp. A per-describe clock breaks that:
  * the second block restarts at NOW, which is EARLIER than the grants the first
@@ -58,7 +58,7 @@ function advanceToFreshInstant(): void {
 /**
  * A single monotonic fake-time cursor shared by every `beforeEach` below that
  * uses `vi.useFakeTimers()` (the two "real wrapper" describe blocks further
- * down). `lastArrivalGrant` (module state in the source, no exported reset)
+ * down). `arrivalFocusState.lastGrant` (module state in the source, no exported reset)
  * persists across tests and across describe blocks within this file, so two
  * INDEPENDENT cursors that each restart at `NOW` can go backwards relative to
  * a grant a block collected earlier - which reads as a negative age, which is
@@ -367,7 +367,7 @@ describe('windowFocusFingerprint (real window stores)', () => {
  * `resolveArrivalFocus` above is the pure decision table, exercised with
  * injected inputs. These tests instead call the REAL exported wrapper -
  * `mayTakeArrivalFocus` / `claimArrivalFocus` - so a bug in the module-scope
- * `arrivalClaim` / `lastArrivalGrant` plumbing itself (not just the pure
+ * `arrivalFocusState.claim` / `arrivalFocusState.lastGrant` plumbing itself (not just the pure
  * decision table) fails red. Nothing here duplicates the pure-function tiers;
  * every case below is chosen because it can only be observed through the real
  * wrapper's module state.
@@ -380,7 +380,7 @@ describe('windowFocusFingerprint (real window stores)', () => {
  * which is all tier 1 and tier 3 below need. `vi.stubGlobal` mirrors the same
  * pattern `terminal-mount-registry.test.ts` uses for `window`.
  *
- * `lastArrivalGrant` has no exported reset, so a fixed `vi.setSystemTime(NOW)`
+ * `arrivalFocusState.lastGrant` has no exported reset, so a fixed `vi.setSystemTime(NOW)`
  * per test would let a grant armed by an earlier test still read as "0ms old"
  * in a later one. `advanceToFreshInstant()` steps the SHARED monotonic clock
  * instead, so every test starts strictly later than any grant armed anywhere in
@@ -418,7 +418,7 @@ describe('mayTakeArrivalFocus / claimArrivalFocus (the real, impure wrapper)', (
 
     // Step past the tier-3 burst window (well inside the tier-1 claim's own
     // TTL) before the second check. Without this, a wrapper that silently
-    // stopped threading the real `arrivalClaim` into tier 1 would fall
+    // stopped threading the real `arrivalFocusState.claim` into tier 1 would fall
     // through to tier 3, which would ALSO deny 'sess-b' immediately after
     // granting 'sess-a' - but for the wrong reason (a fresh burst hold, not a
     // live claim mismatch), making the assertion below pass vacuously.
@@ -428,7 +428,7 @@ describe('mayTakeArrivalFocus / claimArrivalFocus (the real, impure wrapper)', (
     expect(mayTakeArrivalFocus('sess-b', 'mount-replay')).toBe(false);
   });
 
-  it('records lastArrivalGrant only for a tier-3 (unclaimed) grant, never for a tier-1 (claim) grant', () => {
+  it('records arrivalFocusState.lastGrant only for a tier-3 (unclaimed) grant, never for a tier-1 (claim) grant', () => {
     claimArrivalFocus('sess-claimed');
     // Tier-1 grant. If this incorrectly armed the burst hold, the very next
     // check below (an unrelated session, checked at the SAME instant, well

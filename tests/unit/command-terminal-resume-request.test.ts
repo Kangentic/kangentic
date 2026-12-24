@@ -26,7 +26,7 @@ function makeSliceStore() {
     const partial = typeof updater === 'function' ? updater(state as unknown as SessionStore) : updater;
     state = { ...state, ...partial };
   };
-  const sliceCreator = createTransientSessionSlice(undefined);
+  const sliceCreator = createTransientSessionSlice();
   const slice = sliceCreator(set as unknown as Parameters<typeof sliceCreator>[0], get, {} as unknown as Parameters<typeof sliceCreator>[2]);
   state = { ...state, ...slice };
   return { slice, getState: () => state as unknown as SessionStore };

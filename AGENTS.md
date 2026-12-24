@@ -146,7 +146,7 @@ source file maps to.
   `.claude/`, `CLAUDE.md`, and commands are loaded into context
 - **HMR / dev-mode parity** - The team dogfoods Kangentic from `npm start` daily, so dev mode
   must be visually and behaviourally indistinguishable from a production boot. Patterns A
-  through D and their enforcement: `.claude/rules/hmr-patterns.md`.
+  through E and their enforcement: `.claude/rules/hmr-patterns.md`.
 - **Command Terminal** - Ctrl+Shift+P opens one panel: a rail (Add terminal, Earlier
   conversations) beside up to four auto-tiled "transient" sessions, hosted in a SECOND window-manager
   layer (`components/command-bar/`) separate from the board task-detail layer. Windows are keyed
@@ -263,7 +263,7 @@ indexes it and Cursor gets no copy.
 
 **Path-scoped rules (load with their subsystem):**
 - `task-lifecycle-lock.md` - wrap per-task async mutation in `withTaskLock`.
-- `hmr-patterns.md` - dev-mode HMR parity patterns A through D.
+- `hmr-patterns.md` - dev-mode HMR parity patterns A through E.
 - `ui-conventions.md` - shared primitives, font floor, no hover-only controls, hover never the selected look, one icon per story, the 964x600 floor, brief copy that does not wrap.
 - `one-tooltip.md` - every tooltip is `Tooltip`; no native `title` anywhere in the renderer, truncated values included; no tip that repeats a visible label, and no "Click to...".
 - `toast-shape.md` - a toast reports only what the user cannot see (no success toast for a result already on screen); every toast is a title over one line; a timed toast has no button (its card may open its subject), a toast with a button is persistent.

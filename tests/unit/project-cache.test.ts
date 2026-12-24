@@ -17,25 +17,13 @@
  *   snapshotProject - overwrites prior entries; readable via getProjectSnapshot
  *   getProjectSnapshot - returns undefined for unknown / dropped projects
  *
- * Note: import.meta.hot is undefined in the vitest environment (CommonJS /
- * node context). The module gracefully handles this by falling back to fresh
- * Map / Set instances. No ts-expect-error suppression needed here.
+ * vitest leaves import.meta.hot undefined, so the static import below gets
+ * collections of its own. The last describe gives the module a hot context.
  */
 
-// vi.mock import.meta.hot before importing the module so the HMR branch
-// does not throw. vitest replaces import.meta.hot with undefined by default
-// in node mode, which matches what the module already handles.
 import { describe, it, expect, afterEach } from 'vitest';
 import type { AppConfig } from '../../src/shared/types';
-import { loadHotModule } from './helpers/hot-module';
-
-// ---------------------------------------------------------------------------
-// Import the functions under test AFTER vitest has resolved the module graph.
-// The module uses import.meta.hot which is undefined in the test environment
-// (vitest node mode). The fallback `?? new Map()` / `?? new Set()` in the
-// module body handles this correctly.
-// ---------------------------------------------------------------------------
-
+import { evaluateTwice, loadHotModule } from './helpers/hot-module';
 import {
   isWarmProject,
   markProjectSeen,
@@ -362,14 +350,9 @@ describe('getProjectSnapshot', () => {
 describe('across a hot update with no dispose call', () => {
   type ProjectCacheModule = typeof import('../../src/renderer/stores/project-cache');
 
-  async function evaluateTwice(): Promise<{ first: ProjectCacheModule; second: ProjectCacheModule }> {
-    const hotModule = await loadHotModule<ProjectCacheModule>('src/renderer/stores/project-cache.ts');
-    return { first: hotModule.evaluate(), second: hotModule.evaluate() };
-  }
-
   it('a push the first copy handled makes the second copy say the project is not warm', async () => {
-    const { first, second } = await evaluateTwice();
-    second.snapshotProject('hot-push', makeSnapshot() as never);
+    const { first, second } = await evaluateTwice<ProjectCacheModule>('src/renderer/stores/project-cache.ts');
+    second.snapshotProject('hot-push', makeSnapshot());
     second.markProjectSeen('hot-push');
     expect(second.isWarmProject('hot-push')).toBe(true);
 
@@ -379,8 +362,8 @@ describe('across a hot update with no dispose call', () => {
   });
 
   it('invalidateAllProjects in the first copy reaches a project only the second copy saw', async () => {
-    const { first, second } = await evaluateTwice();
-    second.snapshotProject('hot-all', makeSnapshot() as never);
+    const { first, second } = await evaluateTwice<ProjectCacheModule>('src/renderer/stores/project-cache.ts');
+    second.snapshotProject('hot-all', makeSnapshot());
     second.markProjectSeen('hot-all');
 
     first.invalidateAllProjects();
@@ -391,7 +374,7 @@ describe('across a hot update with no dispose call', () => {
   it('a board warmed before the update is still warm after it', async () => {
     const hotModule = await loadHotModule<ProjectCacheModule>('src/renderer/stores/project-cache.ts');
     const first = hotModule.evaluate();
-    first.snapshotProject('hot-warm', makeSnapshot({ detailTaskId: 'task-kept' }) as never);
+    first.snapshotProject('hot-warm', makeSnapshot({ detailTaskId: 'task-kept' }));
     first.markProjectSeen('hot-warm');
 
     const second = hotModule.evaluate();

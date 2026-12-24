@@ -21,6 +21,7 @@ import {
   isManagerResizeInProgress,
   WINDOW_RESIZE_SETTLE_MS,
 } from '../../src/renderer/window-manager/terminal/manager-resize-gate';
+import { loadHotModule } from './helpers/hot-module';
 
 const MOUSE = 1;
 
@@ -311,5 +312,35 @@ describe('manager-resize gate', () => {
     gesture.end();
     expect(isManagerResizeInProgress()).toBe(false);
     expect(runs).toBe(1);
+  });
+});
+
+// A hot update builds a new gate, and the old one's window listeners would hold refits beside it.
+describe('manager-resize gate across a hot update', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('takes the previous gate\'s listeners down, an open gesture\'s included', async () => {
+    const registered: Array<{ type: string; listener: unknown; capture: unknown }> = [];
+    vi.stubGlobal('window', {
+      addEventListener: (type: string, listener: unknown, capture?: unknown) => {
+        registered.push({ type, listener, capture });
+      },
+      removeEventListener: (type: string, listener: unknown, capture?: unknown) => {
+        const index = registered.findIndex((entry) =>
+          entry.type === type && entry.listener === listener && entry.capture === capture);
+        if (index !== -1) registered.splice(index, 1);
+      },
+    });
+    const hotModule = await loadHotModule<typeof import('../../src/renderer/window-manager/terminal/manager-resize-gate')>(
+      'src/renderer/window-manager/terminal/manager-resize-gate.ts',
+    );
+    hotModule.evaluate().beginManagerResize('window-resize', MOUSE, () => {});
+    const firstListeners = registered.map(({ listener }) => listener);
+    expect(registered.length).toBeGreaterThan(1);
+
+    hotModule.evaluate();
+
+    expect(registered.map(({ type }) => type)).toEqual(['resize']);
+    expect(firstListeners).not.toContain(registered[0].listener);
   });
 });

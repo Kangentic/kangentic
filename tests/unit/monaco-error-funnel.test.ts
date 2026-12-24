@@ -38,6 +38,7 @@ import {
 } from '../../src/renderer/monaco-error-funnel';
 import { MONACO_HANDLED_ERROR_LOG_TAG } from '../../src/renderer/monaco-error-log-tag';
 import { reportHandledRendererError } from '../../src/renderer/error-reporting';
+import { evaluateTwice } from './helpers/hot-module';
 
 const LINE_NUMBER_MESSAGE = 'Illegal value for lineNumber';
 
@@ -579,5 +580,22 @@ describe('the real monaco route: Emitter._deliver catches the throw and calls th
     } finally {
       errorHandler.unexpectedErrorHandler = monacoDefault;
     }
+  });
+});
+
+// A mounted viewer registered with the first copy, and a hot update installs the second copy's handler.
+describe('the funnel across a hot update', () => {
+  it('reports the snapshot of a viewer the first copy registered', async () => {
+    const { first, second } = await evaluateTwice<typeof import('../../src/renderer/monaco-error-funnel')>(
+      'src/renderer/monaco-error-funnel.ts',
+    );
+    first.registerDiffViewerSnapshotReader(() => SNAPSHOT);
+    const reportHandled = vi.fn<ReportHandledError>();
+    const handler = second.createMonacoUnexpectedErrorHandler({ defaultHandler: vi.fn(), reportHandled });
+
+    handler(new Error(LINE_NUMBER_MESSAGE));
+
+    expect(reportHandled).toHaveBeenCalledTimes(1);
+    expect(reportHandled.mock.calls[0][2].diff_viewer_1).toEqual(SNAPSHOT);
   });
 });

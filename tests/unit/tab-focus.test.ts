@@ -2,12 +2,13 @@
  * Pins the Tab flag behind a Tooltip's focus open (src/renderer/utils/tab-focus.ts): set by a
  * capture-phase keydown for Tab, and cleared one task later, by any other key, or by a pointerdown.
  *
- * The module keeps its state at module scope (`tabKeyDownPending`, `installed`), so every test
+ * The module keeps its state at module scope (the pending flag and the installed listeners), so every test
  * resets the module registry and imports it fresh against its own stubbed `window`. The stub
  * records what is registered and delivers events to it, and its `setTimeout` hands off to the
  * faked global timer so `advanceTimersByTime` runs it.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { loadHotModule } from './helpers/hot-module';
 
 type Listener = (event: unknown) => void;
 
@@ -22,6 +23,11 @@ function stubWindow() {
   vi.stubGlobal('window', {
     addEventListener: (type: string, listener: Listener, capture?: unknown) => {
       registrations.push({ type, listener, capture });
+    },
+    removeEventListener: (type: string, listener: Listener, capture?: unknown) => {
+      const index = registrations.findIndex((registration) =>
+        registration.type === type && registration.listener === listener && registration.capture === capture);
+      if (index !== -1) registrations.splice(index, 1);
     },
     // Resolved on each call, so it reaches the fake timer the test installed.
     setTimeout: (callback: () => void, delay?: number) => setTimeout(callback, delay),
@@ -142,5 +148,42 @@ describe('tab-focus', () => {
     expect(registrations).toHaveLength(2);
     dispatch('keydown', { key: 'Tab' });
     expect(focusCameFromTab()).toBe(true);
+  });
+});
+
+describe('tab-focus across a hot update', () => {
+  type TabFocusModule = typeof import('../../src/renderer/utils/tab-focus');
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('swaps the installed listeners for the new copy\'s, and both copies see a Tab', async () => {
+    const { registrations, dispatch } = stubWindow();
+    const hotModule = await loadHotModule<TabFocusModule>('src/renderer/utils/tab-focus.ts');
+    const first = hotModule.evaluate();
+    first.installTabFocusTracker();
+    const firstListeners = registrations.map(({ listener }) => listener);
+
+    const second = hotModule.evaluate();
+
+    expect(registrations.map(({ type }) => type)).toEqual(['keydown', 'pointerdown']);
+    for (const { listener } of registrations) expect(firstListeners).not.toContain(listener);
+    dispatch('keydown', { key: 'Tab' });
+    expect(first.focusCameFromTab()).toBe(true);
+    expect(second.focusCameFromTab()).toBe(true);
+  });
+
+  it('installs nothing on load when no copy had installed', async () => {
+    const { registrations } = stubWindow();
+    const hotModule = await loadHotModule<TabFocusModule>('src/renderer/utils/tab-focus.ts');
+    hotModule.evaluate();
+    hotModule.evaluate();
+    expect(registrations).toEqual([]);
   });
 });

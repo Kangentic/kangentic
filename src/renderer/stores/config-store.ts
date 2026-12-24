@@ -890,7 +890,7 @@ const unsubscribeMotionSync = useConfigStore.subscribe((state, prevState) => {
 });
 
 // Vite keeps one dispose callback per module, and a later `hot.dispose` call replaces an
-// earlier one. So every stash and teardown in this module lives in this one callback.
+// earlier one. So every teardown in this module lives in this one callback.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 if (import.meta.hot) {
   // @ts-expect-error -- Vite handles import.meta.hot

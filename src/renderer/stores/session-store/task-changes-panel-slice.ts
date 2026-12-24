@@ -421,7 +421,7 @@ export async function flushDetailViewSave(taskId: string): Promise<void> {
   }
 }
 
-/** Write every pending blob now: as a popped-out task's window closes. A hot update needs no flush: the timers and what they save are in the shared state. */
+/** Write every pending blob now, as a popped-out task's window closes. A hot update needs no flush, because the timers and what they save are in the shared state. */
 export function flushAllDetailViewSaves(): void {
   for (const taskId of [...detailViewPendingSaves.keys()]) void flushDetailViewSave(taskId);
 }

@@ -401,9 +401,8 @@ export function createTransientSessionSlice(): StateCreator<SessionStore, [], []
       return result;
     },
 
-    // Not carried through the HMR stash, unlike `transientSessions`: a request
-    // lives for the few frames until its window takes it, and the pinned store
-    // keeps it through every update after the first.
+    // A request lives for the few frames until its window takes it. The pinned
+    // store keeps it through a hot update, as it keeps the rest of its state.
     pendingCommandTerminalResumes: {},
 
     requestCommandTerminalResume: (projectId, slot, agentSessionId) => {
@@ -435,8 +434,7 @@ export function createTransientSessionSlice(): StateCreator<SessionStore, [], []
       if (pendingCommandTerminalResumes) set({ pendingCommandTerminalResumes });
     },
 
-    // Neither prompt request is carried through the HMR stash, for the same
-    // reason as the resumes.
+    // Both prompt requests are as short-lived as the resumes.
     commandTerminalPromptLaunches: [],
 
     requestCommandTerminalPromptLaunch: (projectId, promptId) => {
@@ -481,7 +479,7 @@ export function createTransientSessionSlice(): StateCreator<SessionStore, [], []
       if (pendingCommandTerminalPrompts) set({ pendingCommandTerminalPrompts });
     },
 
-    // Not carried through the HMR stash, for the same reason as the resumes.
+    // As short-lived as the resumes.
     pendingCommandTerminalWindowActions: {},
 
     requestCommandTerminalWindowAction: (projectId, slot, action) => {
