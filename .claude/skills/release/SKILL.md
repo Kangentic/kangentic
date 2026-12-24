@@ -440,10 +440,11 @@ unapplied.
    integrations slice named 19 `commands/` files "missing" from `how-it-works.md`'s components
    table, whose Command Handlers row already names each handler by its domain. On v0.74.0 four were:
    the `agent` column entry in `migrations.md`, the agent state `kangentic_list_tasks` prints, the
-   ownership check in crash recovery, and the `held.total` wording. On v0.75.0 four were: the
+   ownership check in crash recovery, and the `held.total` wording. On v0.75.0 five were: the
    swimlane `projectId` (`board-channels.md`), three rows of `optional-properties.md`, the unread
-   `.cmd` shim's exception (`shells-and-paths.md`), and the cleanup that leaves another task's marked
-   folder alone (`worktree-lifecycle.md`). Say which in the Step 7 report.
+   `.cmd` shim's exception (`shells-and-paths.md`), the cleanup that leaves another task's marked
+   folder alone (`worktree-lifecycle.md`), and the Privacy tab's line on accounts that could not run a
+   start (`settings-panel.md`). Say which in the Step 7 report.
 
    A report that names anchors it did not check is not a pass, whether it ran out, skipped them, or
    left groups "not verified". The auditor lists them on its Summary's `Not checked:` line. A
@@ -829,7 +830,8 @@ token, the request bodies, and the traps; do not re-derive them here.
    here. Step 5 has already tagged this release, so a fresh `git describe --tags --abbrev=0
    --match "v*"` now returns the NEW tag and the range comes back empty. That is the one silent
    failure this step has, and an empty range reads exactly like a clean run. Collect every shortId
-   the commit bodies name.
+   the commit subjects and bodies name. A list may carry the prefix on its first id only
+   ("DESKTOP-3Q, 67, 6B, 4Q, 89" on v0.75.0), so read the bare ids after it too.
 2. **Sort the candidates mechanically, then act without asking.** The scan produces candidates, not
    answers, because a commit body cites shortIds it does not fix. Read each candidate's issue
    payload first, both its `status` and its newest `set_resolved_in_release` activity entry: a
