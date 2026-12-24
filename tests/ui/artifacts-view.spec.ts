@@ -2713,9 +2713,9 @@ test.describe('Artifacts view', () => {
         const stores = (window as unknown as { __zustandStores: { session: { getState: () => { artifactsPlace: Record<string, { fitBoard?: string; restBoard?: string }> } } } }).__zustandStores;
         return stores.session.getState().artifactsPlace['task-art']?.[name] ?? null;
       }, field)).toBe('boards/cart.html');
-      await retain(['task-art']);
+      await setParked(true);
       await expect(page.getByTestId('artifact-viewer-webview')).toHaveCount(0);
-      await retain([]);
+      await setParked(false);
       await stubViewer(page);
       await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.shown)).toContain(`"${field}":"boards/cart.html"`);
     }
