@@ -125,7 +125,7 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
   // One board config manager serves the app, attached to the open project. Let go
   // of it only when that is the project being deleted. Otherwise the open board
   // stops saving to its kangentic.json (#1361). Before the first await, so its
-  // watchers and any pending write-back are gone before its files and database are.
+  // watchers and debounced write-back are gone before its files and database are.
   if (context.currentProjectId === projectId) context.boardConfigManager.detach();
 
   // The MCP HTTP server is shared by every project and holds nothing for this one.
