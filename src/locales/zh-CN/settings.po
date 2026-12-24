@@ -3717,8 +3717,8 @@ msgstr "使用情况"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An analytics ID, not linked to your name, email or account, is sent with each event."
-msgstr "使用情况分析会发送至 Kangentic 自己的服务器，该服务器运行开源分析平台 Umami。不使用 Cookie。你的 IP 地址用于确定国家、地区和城市，且绝不会被存储。每个事件都会附带一个分析 ID，该 ID 不与你的姓名、电子邮件或账户关联。"
+msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country and region, and is never stored. An analytics ID, not linked to your name, email or account, is sent with each event."
+msgstr "使用情况分析会发送至 Kangentic 自己的服务器，该服务器运行开源分析平台 Umami。不使用 Cookie。你的 IP 地址用于确定国家和地区，且绝不会被存储。每个事件都会附带一个分析 ID，该 ID 不与你的姓名、电子邮件或账户关联。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Usage bar and percentage"
