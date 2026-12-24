@@ -707,6 +707,8 @@ npm run i18n:translate-readme     # Translate the README for shipped languages (
 | `NODE_ENV` | Build | `development` or `production` |
 | `MAIN_WINDOW_VITE_DEV_SERVER_URL` | Dev | Injected by esbuild, points Electron to Vite |
 | `MAIN_WINDOW_VITE_NAME` | Build | Renderer output directory name (`main_window`) |
+| `CONTEXT7_API_KEY` | Claude Code | Optional. Key for the `context7` docs server in `.mcp.json`, which also connects without one |
+| `KANGENTIC_ANALYTICS_MCP_KEY` | Claude Code | Optional. View-only key for the `kangentic-analytics` server in `.mcp.json`. Without it, only that server fails to connect, and `claude mcp list` names the missing variable |
 
 ## Further Reading
 
