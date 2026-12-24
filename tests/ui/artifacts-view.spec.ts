@@ -3537,6 +3537,8 @@ test.describe('Artifacts view', () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { __viewerStub: { shown: string } }).__viewerStub.shown)).toContain('"pdf":"Project brief.pdf"');
     await expect(page.getByTestId('artifact-notes-input')).toBeVisible();
     await expect(page.getByTestId('artifact-tool-draw')).toHaveCount(0);
+    // No tool shows here, so Escape has none to turn off (#1539). The canvas version below reads it.
+    await page.getByTestId('artifacts-view').press('Escape');
 
     await test.step('the zoom keys do nothing on a PDF, and work again on a version that is not one (#1523)', async () => {
       const view = page.getByTestId('artifacts-view');
@@ -3552,6 +3554,7 @@ test.describe('Artifacts view', () => {
       await page.getByTestId('artifact-version-row').filter({ hasText: 'v2' }).click();
       await expect(page.getByTestId('artifact-version-row')).toHaveCount(0);
       await expect(page.getByTestId('artifact-fit-width')).toBeVisible();
+      await expect(page.getByTestId('artifact-tool-draw')).toHaveAttribute('aria-pressed', 'true');
       await view.press('4');
       await expect(page.getByTestId('artifact-fit-width')).toHaveAttribute('aria-pressed', 'true');
       expect(await pressCounts()).toEqual({ resets: 0, widthFits: 1, fits: 0 });
@@ -4325,6 +4328,19 @@ test.describe('Artifacts view', () => {
       await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'escape' }));
       await expect(draw).toHaveAttribute('aria-pressed', 'false');
       expect(await setLiveCalls()).toBe(before);
+    });
+
+    await test.step('pressed in the app, Escape is the other window\'s, and that canvas keeps its lit tool (#1539)', async () => {
+      // The canvas's own tool key relights it without taking the keyboard back.
+      await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'tool', tool: 'draw' }));
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+      // A focused field or an open tip would take the key before either window.
+      await page.mouse.move(5, 5);
+      await expect(page.getByRole('tooltip')).toHaveCount(0);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('task-detail-dialog')).toHaveCount(1);
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
     });
   });
 
