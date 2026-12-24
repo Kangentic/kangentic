@@ -161,7 +161,7 @@ and writes that copy's own variables:
 - **A timer, a listener on `window`, or a promise** the old copy started.
 
 A module that starts a timer or a `window` listener shares the handle too, and the next
-evaluation clears it at the top and starts its own (`terminal-typing.ts`, `tab-focus.ts`). Otherwise
+evaluation clears it as it loads and starts its own (`terminal-typing.ts`, `tab-focus.ts`). Otherwise
 listeners stack, or an edit to the handler waits for a reload.
 
 **An object a factory built, held in a component's ref, outlives an edit of the factory's

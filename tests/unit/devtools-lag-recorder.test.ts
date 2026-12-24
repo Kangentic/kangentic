@@ -404,6 +404,7 @@ describe('renderer lag recorder across a hot update', () => {
     const hotModule = await loadCopies();
     const first = hotModule.evaluate();
     first.startRendererLagRecorder();
+    vi.setSystemTime(Date.now() + 5_000);
     const clearSpy = vi.spyOn(globalThis, 'clearInterval');
 
     const second = hotModule.evaluate();
@@ -415,6 +416,8 @@ describe('renderer lag recorder across a hot update', () => {
     tick(200);
     for (const copy of [first, second]) {
       const report = copy.getRendererLagReport();
+      // The 5 s before the update count, as the samples from then do.
+      expect(report.monitoringForMs).toBe(5_100);
       expect(report.monitoring).toBe(true);
       expect(report.samples).toBe(1);
       expect(report.recentSpikes.map((spike) => spike.lagMs)).toEqual([200]);

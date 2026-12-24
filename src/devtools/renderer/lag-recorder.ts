@@ -294,10 +294,13 @@ export function stopRendererLagRecorder(): void {
 }
 
 // The sampler and the observer outlive the copy of this module that started them. Each new
-// evaluation restarts a running recorder, so an edit to the code above takes effect.
+// evaluation restarts a running recorder, so an edit to the code above takes effect. The start time
+// stays, because the counts it is read against stay too.
 if (recorder.timer) {
+  const { startedAtMs } = recorder;
   stopRendererLagRecorder();
   startRendererLagRecorder();
+  recorder.startedAtMs = startedAtMs;
 }
 
 export function getRendererLagReport(): RendererLagReport {
