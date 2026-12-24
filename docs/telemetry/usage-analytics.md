@@ -146,9 +146,8 @@ counts only a search whose query actually embedded (a lexical fallback is not a 
 `board_integration` counts an import fetch or execute through any provider, and `pull_request`
 counts a PR actually linked to a task, never the automatic sweeps that find nothing.
 
-`first_launch` marks a new install: each install sends it at most once, so the session split
-described under "Unique Installs" cannot inflate it. The analytics dashboard does not count new
-users by it. It counts installs whose first event ever falls in the range, because `first_launch`
+`first_launch` marks a new install: each install sends it at most once. The analytics dashboard does
+not count new users by it. It counts installs whose first event ever falls in the range, because `first_launch`
 starts with 0.71.0 and a first run that is offline never sends it. A launch is an
 install's first when nothing an earlier run writes was on disk: no `analytics-usage.json` and no
 global `index.db`. The flags file alone is not enough, because it and its `lastRunVersion` only
@@ -304,7 +303,7 @@ request's user agent and a country and region from the IP address, which it does
 
 ### Unique Installs
 
-Kangentic generates its own pseudonymous `clientId` and sends it with every event as Umami's distinct id (see "Our Umami server" below). That does not make Umami's visitor count an install count. Umami 3.5.1 derives its session id from the website, the IP address, the User-Agent, a salt and the distinct id, so an install that changes network, or whose User-Agent carries a new Chrome version after an update, starts another session. Umami's own docs say so: "Setting a Distinct ID does not merge sessions together" ([Distinct IDs](https://docs.umami.is/docs/distinct-ids)). Measured on 6 Dec 2026, live 0.70.0 traffic ran 43 sessions for 31 installs over the week. The analytics dashboard counts new installs by distinct id instead, from each one's first event (see `first_launch` above).
+Kangentic generates its own pseudonymous `clientId` and sends it with every event as Umami's distinct id (see "Our Umami server" below). Our server counts one user per install: `SESSION_FROM_DISTINCT_ID`, a setting of our fork since its release 2.0.0 (6 Dec 2026), derives the session id from the app, a fixed salt and the distinct id alone. Stock Umami 3.5.1 also hashes the IP address and the User-Agent, so an install that changed network, or whose User-Agent carried a new Chrome version after an update, started another session. Measured on 6 Dec 2026, before the switch, live 0.70.0 traffic ran 43 sessions for 31 installs over the week, and sessions recorded before it stay split. The IP address and the User-Agent still go into the hash that makes a visit id. The analytics dashboard counts new installs by distinct id, from each one's first event (see `first_launch` above).
 
 The id is 32 characters everywhere: what Umami receives, what Settings > Privacy shows and copies, the Sentry user, and every event property. `resolveClientId` cuts it to `CLIENT_ID_LENGTH` (32), cached and fresh values alike, so a cache written by an older release with the full 64-character digest reads back as its first 32. An older release's random fallback id was a UUID with dashes, and it reads back as its first 32 characters, dashes included, because those are the 32 the deletion script and the history import key on for that install. Umami keeps only the first 50 characters of an id, so a 64-character id a user quoted for deletion matched nothing on the server; the analytics repository's `delete-install.sh` and the import of the Aptabase history both key on the first 32.
 
@@ -342,7 +341,8 @@ Kangentic sends usage analytics to its own server, which runs [Umami](https://um
 open-source analytics platform:
 
 - No cookies
-- IP addresses give a country and region and feed Umami's session id, and are never stored
+- IP addresses give a country and region and go into the hash that makes a visit id, and are never
+  stored
 - No name, email or account is collected or stored
 
 The distinct id is Kangentic's own pseudonymous, non-reversible `clientId` (see "Unique Installs"
@@ -363,7 +363,7 @@ repository. `src/main/analytics/umami.ts` is the client.
   on every event rather than only `app_launch`. It is taken out of `data`, so it is stored once and
   the server's 13-month id replacement leaves no copy behind. Events tracked before the id
   resolves at startup wait in a queue of at most 50; an event without an id would count a made-up
-  visitor. Umami still splits one install into several sessions (see "Unique Installs" above).
+  visitor. The server counts one user per id (see "Unique Installs" above).
 - **One page view per clock hour.** Umami counts a day's users from that day's page views only,
   so before the first event of each UTC hour the client sends a page view at `/<version>`. An
   install that only sends events on a day still counts, and Views reads as hours of use.
