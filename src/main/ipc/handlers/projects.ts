@@ -123,7 +123,7 @@ const CLAUDE_FOLDER_REMOVAL_BUDGET_MS = 2_000;
  */
 export async function cleanupProject(context: IpcContext, projectId: string, projectPath: string): Promise<RemoveProjectFolder> {
   // One board config manager serves the app, attached to the open project. Let go
-  // of it only when that is the project being deleted: otherwise the open board
+  // of it only when that is the project being deleted. Otherwise the open board
   // stops saving to its kangentic.json (#1361). Before the first await, so its
   // watchers and any pending write-back are gone before its files and database are.
   if (context.currentProjectId === projectId) context.boardConfigManager.detach();
@@ -904,10 +904,10 @@ export async function openProjectByPath(context: IpcContext, projectPath: string
   // the set (new IpcContext); PROJECT_DELETE clears the project's entry.
   const isWarmReopen = context.recoveredProjects.has(project.id);
 
-  // Open the project
+  // Open the project. The write goes first because it can throw, as in PROJECT_OPEN.
+  context.projectRepo.updateLastOpened(project.id);
   context.currentProjectId = project.id;
   context.currentProjectPath = project.path;
-  context.projectRepo.updateLastOpened(project.id);
   // Fire-and-forget: nothing downstream reads its effect, it never rejects,
   // and its file I/O must not block the open critical path.
   void ensureLocalIgnores(project.path);
@@ -1395,9 +1395,11 @@ export function registerProjectHandlers(context: IpcContext): void {
     // the set (new IpcContext); PROJECT_DELETE clears the project's entry.
     const isWarmReopen = context.recoveredProjects.has(id);
 
+    // This write can throw, so it comes before the current project changes. A failed
+    // open then leaves the current project and the attached board files on the same project.
+    context.projectRepo.updateLastOpened(id);
     context.currentProjectId = id;
     context.currentProjectPath = project.path;
-    context.projectRepo.updateLastOpened(id);
     // Fire-and-forget: nothing downstream reads its effect, it never rejects,
     // and its file I/O must not block the switch critical path.
     void ensureLocalIgnores(project.path);

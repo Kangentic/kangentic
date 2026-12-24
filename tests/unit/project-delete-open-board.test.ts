@@ -18,7 +18,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
 
 const state = vi.hoisted(() => ({
   existingPaths: new Set<string>(),
@@ -127,6 +127,7 @@ import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repo
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { BoardConfig } from '../../src/shared/types';
+import { openTestDatabase } from './helpers/test-database';
 
 const OPEN_PROJECT_ID = 'project-open';
 const OTHER_PROJECT_ID = 'project-other';
@@ -161,7 +162,7 @@ describe('deleting a project and the open board\'s files', () => {
   let context: IpcContext;
 
   function openDatabase(projectId: string): Database.Database {
-    const database = new Database(':memory:');
+    const database = openTestDatabase();
     runProjectMigrations(database);
     databases.push(database);
     state.databases.set(projectId, database);
@@ -212,7 +213,7 @@ describe('deleting a project and the open board\'s files', () => {
     state.databases.clear();
     for (const database of databases.splice(0)) database.close();
     for (const spy of consoleSpies.splice(0)) spy.mockRestore();
-    // Retried: on Windows a just-closed watcher can hold a handle briefly.
+    // Retried, because on Windows a just-closed watcher can hold a handle briefly.
     fs.rmSync(projectDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
@@ -275,7 +276,7 @@ describe('deleting a project and the open board\'s files', () => {
     beforeEach(() => {
       manager = new BoardConfigManager({ ephemeral: false });
       manager.attach(OPEN_PROJECT_ID, projectDir, mainWindow);
-      // No export: its write would open a one-second window that ignores team-file changes.
+      // No export, because its write would open a one-second window that ignores team-file changes.
       manager.applyConfigOnOpen();
       context = makeContext();
     });
@@ -312,8 +313,8 @@ describe('deleting a project and the open board\'s files', () => {
     expect(manager.exists()).toBe(true);
 
     const deletion = cleanupProject(context, OPEN_PROJECT_ID, projectDir);
-    // Before the delete first waits: the board's watchers and any pending write-back must be
-    // gone before its files and database are.
+    // Checked before the delete first waits. The board's watchers and any pending write-back
+    // must be gone before its files and database are.
     expect(manager.exists()).toBe(false);
 
     await deletion;

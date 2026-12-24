@@ -2919,3 +2919,43 @@ describe('recovering a host\'s projects once its link connects', () => {
     logged.mockRestore();
   });
 });
+
+// ---------------------------------------------------------------------------
+// An open whose last-opened write fails
+// ---------------------------------------------------------------------------
+
+describe('an open whose last-opened write throws', () => {
+  async function openThroughHandler(context: MockContext, project: Project): Promise<unknown> {
+    context.projectRepo.getById.mockReturnValue(project);
+    registerProjectHandlers(asIpcContext(context));
+    const handler = capturedHandlers.get(IPC.PROJECT_OPEN);
+    if (!handler) throw new Error('PROJECT_OPEN handler was not registered');
+    return handler(null, project.id);
+  }
+
+  async function openByPath(context: MockContext, project: Project): Promise<unknown> {
+    context.projectRepo.list.mockReturnValue([project]);
+    return openProjectByPath(asIpcContext(context), project.path);
+  }
+
+  // Red-green: set currentProjectId and currentProjectPath before updateLastOpened in
+  // projects.ts and both cases go red, because they then name project B.
+  it.each([
+    ['PROJECT_OPEN', openThroughHandler],
+    ['openProjectByPath', openByPath],
+  ])('%s keeps the current project and attaches nothing', async (_label, open) => {
+    const projectA = makeProject({ id: 'project-A', path: path.join(PROJECT_PATH, 'a') });
+    const projectB = makeProject({ id: 'project-B', path: path.join(PROJECT_PATH, 'b') });
+    const context = createMockContext({ currentProjectId: projectA.id, currentProjectPath: projectA.path });
+    state.existingPaths.add(projectB.path);
+    const failure = new Error('database is locked');
+    context.projectRepo.updateLastOpened.mockImplementationOnce(() => { throw failure; });
+
+    await expect(open(context, projectB)).rejects.toBe(failure);
+
+    expect(context.projectRepo.updateLastOpened).toHaveBeenCalledWith(projectB.id);
+    expect(context.currentProjectId).toBe(projectA.id);
+    expect(context.currentProjectPath).toBe(projectA.path);
+    expect(context.boardConfigManager.attach).not.toHaveBeenCalled();
+  });
+});
