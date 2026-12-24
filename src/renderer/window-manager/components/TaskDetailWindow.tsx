@@ -1087,8 +1087,8 @@ export function TaskDetailWindow({
       if (event.key !== 'Escape') return;
       // A dialog over this window takes the key alone.
       if (isAnyOverlayOpen()) return;
-      // Esc never closes the Artifacts view (#1370 [27]): there it cancels a
-      // mark or leaves a live board, and one press too many must not close the window.
+      // Esc never closes the Artifacts view (#1370 [27]). There it undoes one thing (a mark, the
+      // lit tool, a live board), and one press too many must not close the window.
       if (artifactsShown) return;
       closeWithGuard();
     };

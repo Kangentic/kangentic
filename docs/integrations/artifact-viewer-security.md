@@ -84,8 +84,12 @@ posts the document's height (flagged when it changed while the frame's height st
 its load has drawn (`kngBoardPainted`), and the canvas gestures a live board takes over (middle-drag
 pan, Ctrl+wheel zoom, Escape, the mouse back button), to the server's origin only. The
 viewer matches each message to the frame that sent it and takes a gesture only from the board that is
-live, so a board that forges one moves only the view. A color must be one `CSS.supports` accepts, at
-most 80 characters, and is set as the background color of that board's own box and nothing else.
+live. A board that forges a pan, a zoom or a back moves only the view. One that forges Escape can do
+what Escape does there: drop a drag, close the Timeline or an open menu or dialog, clear a note typed
+at a waiting mark, turn the lit tool off, and leave the board. An Escape the viewer passes on from a
+board is marked `fromBoard`. The view ignores that one while a field in the app has the keyboard, and
+it never closes a window. A color must be one `CSS.supports` accepts, at most 80 characters, and is
+set as the background color of that board's own box and nothing else.
 Opened on its own, with no parent, the script does nothing.
 
 The viewer sends a live board one kind of message. While Draw or Select is on, a click on the live

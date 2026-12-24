@@ -169,7 +169,7 @@ test.describe('A canvas board\'s tab', () => {
       await expect(tip).toHaveCount(0);
       await expect(second).toHaveAttribute('aria-pressed', 'true');
       await page.keyboard.press('Escape');
-      // One event for two presses: the first closed the tip and went no further.
+      // One event for two presses, because the first closed the tip and went no further.
       expect((await takeEvents(page)).map((event) => event.type)).toEqual(['escape']);
       await expect(second).toHaveAttribute('aria-pressed', 'true');
     });

@@ -1665,7 +1665,7 @@ function applyBoardGesture(entry: MountedBoard, gesture: Record<string, unknown>
     applyView(zoomAt(view, view.zoom * wheelZoom({ deltaMode: WheelEvent.DOM_DELTA_PIXEL, deltaY: gesture.deltaY }, canvas.clientHeight), pointerX, pointerY, leastZoom()));
   } else if (gesture.kind === 'escape') {
     // A key typed into the live board never reaches this document, so the board sends its Escape.
-    pressEscape();
+    pressEscape(true);
   } else if (gesture.kind === 'back') {
     emit({ type: 'back' });
   }
@@ -2802,15 +2802,16 @@ canvas.addEventListener('pointercancel', (event) => {
 /**
  * Escape undoes one thing, the first of these that applies (#1539): the drag in progress, whose tool
  * stays lit, then the Timeline, then the live board. With a tool lit, or nothing here to undo, the
- * view decides: only it knows whether a note is typed at the waiting mark.
+ * view decides. Only it knows whether a note is typed at the waiting mark. A press a board sent says so,
+ * since its page can forge one.
  */
-function pressEscape(): void {
+function pressEscape(fromBoard = false): void {
   // A click the live board has not answered yet would otherwise pick after this.
   dropLiveMisses();
   if (dropMarkGesture() || dropBoxGesture()) return;
   if (viewOnly) emit({ type: 'viewKey', key: 'escape' });
   else if (escapeLeavesLive()) setLive(null);
-  else emit({ type: 'escape' });
+  else emit(fromBoard ? { type: 'escape', fromBoard } : { type: 'escape' });
 }
 
 window.addEventListener('keydown', (event) => {
@@ -2822,7 +2823,7 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.key === 'Escape') {
     event.preventDefault();
-    // Held down, it is one press: it never runs on to the next thing.
+    // Held down, it is one press. It never runs on to the next thing.
     if (!event.repeat) pressEscape();
     return;
   }

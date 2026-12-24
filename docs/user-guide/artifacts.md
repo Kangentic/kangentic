@@ -53,8 +53,9 @@ to Planning, so you see the agent start work. Your notes and what you were typin
 open it again.
 
 Opening Changes, Browser, the description, the shell or the Workflow panel puts the view away, and
-opening the view puts those away. On the board, Escape closes neither the view nor the task window while
-it shows. In a task's own window, Escape closes that window once there is nothing left to undo.
+opening the view puts those away. In the main window, Escape closes neither the view nor the task
+window while it shows. In a task's own window, Escape closes that window once there is nothing left to
+undo.
 
 ## Start or bring something in
 

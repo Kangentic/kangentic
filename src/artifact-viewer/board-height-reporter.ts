@@ -89,7 +89,8 @@ export function boardHeightReporter(origin: string, options: { gestures: boolean
   // canvas what stays the canvas's on a live board (#1370): a middle-button
   // drag pans, Ctrl+wheel zooms, Escape turns a lit tool off or leaves live
   // (once per press, held or not), and the mouse's back button goes back to
-  // the overview. A board that forges them moves only the view.
+  // the overview. A board that forges them moves the view and undoes what
+  // Escape undoes there. It never closes a window.
   const gestures = `const send=(gesture)=>window.parent.postMessage({kngGesture:gesture},${target});`
     + `addEventListener('keydown',(event)=>{if(event.key==='Escape'&&!event.isComposing&&!event.repeat)send({kind:'escape'});});`
     + `addEventListener('mouseup',(event)=>{if(event.button!==${MOUSE_BACK_BUTTON})return;event.preventDefault();send({kind:'back'});});`

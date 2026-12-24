@@ -83,8 +83,9 @@ test.describe('PopOutWindowFrame: Escape-to-close guard chain', () => {
     await page.keyboard.down('Escape');
     await page.keyboard.down('Escape');
     await page.keyboard.up('Escape');
-    await page.waitForTimeout(300);
-    expect(await getWindowControlCalls()).toEqual([]);
+    // The close is synchronous, so one the held key leaked would show here as a second entry.
+    await page.keyboard.press('Escape');
+    expect(await getWindowControlCalls()).toEqual(['close']);
   });
 
   test('Escape is ignored while a text input is focused (in-progress edit owns it)', async () => {
