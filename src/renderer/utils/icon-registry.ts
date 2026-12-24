@@ -159,7 +159,8 @@ interface IconCatalogState {
 
 // Shared by every evaluation of this module (HMR Pattern A), so an edit here neither drops the loaded
 // map (every non-core icon would paint its fallback again) nor splits the listeners: an icon that
-// subscribed through an earlier copy still hears a load this one starts.
+// subscribed through an earlier copy still hears a load this one starts. The cost is that an edit to
+// icon-catalog.ts itself, once the map has loaded, shows only after a reload.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
 const iconCatalog = sharedModuleState<IconCatalogState>(hotData, 'iconCatalog', () => ({

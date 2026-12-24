@@ -26,7 +26,7 @@ import {
   getWebglReservationCount,
 } from '../../src/renderer/utils/terminal-webgl';
 import { reportRendererFailure } from '../../src/renderer/utils/renderer-failure';
-import { loadHotModule } from './helpers/hot-module';
+import { evaluateTwice } from './helpers/hot-module';
 
 // The reporter is wrapped so a case can assert a terminal that cannot have
 // WebGL files nothing. With no sink registered the real one is a no-op, so
@@ -661,13 +661,8 @@ describe('no-WebGL skip (software mode, or Chromium reports WebGL off)', () => {
 describe('across a hot update with no dispose call', () => {
   type TerminalWebglModule = typeof import('../../src/renderer/utils/terminal-webgl');
 
-  async function evaluateTwice(): Promise<{ first: TerminalWebglModule; second: TerminalWebglModule }> {
-    const hotModule = await loadHotModule<TerminalWebglModule>('src/renderer/utils/terminal-webgl.ts');
-    return { first: hotModule.evaluate(), second: hotModule.evaluate() };
-  }
-
   it('a launch with no WebGL stays that way, so no terminal starts retrying it', async () => {
-    const { first, second } = await evaluateTwice();
+    const { first, second } = await evaluateTwice<TerminalWebglModule>('src/renderer/utils/terminal-webgl.ts');
     first.setTerminalGraphicsSupport(WEBGL_UNAVAILABLE);
     const factory = vi.fn(makeFakeAddon);
 
@@ -678,7 +673,7 @@ describe('across a hot update with no dispose call', () => {
   });
 
   it('a terminal attached before the update still counts and still obeys the plan', async () => {
-    const { first, second } = await evaluateTwice();
+    const { first, second } = await evaluateTwice<TerminalWebglModule>('src/renderer/utils/terminal-webgl.ts');
     const { createAddon, addons } = makeAddonFactory(['ok']);
     const dispose = first.attachWebglRenderer(fakeTerminal, 'k-hot-live', { createAddon, retryDelaysMs: RETRY_DELAYS });
     expect(second.getTerminalRendererReport()['k-hot-live'].renderer).toBe('webgl');

@@ -37,8 +37,15 @@ function resolveRelative(fromFile: string, specifier: string): string {
   return found;
 }
 
-/** `repoRelativePath` is a renderer `.ts` file, such as `src/renderer/stores/project-cache.ts`. */
-export async function loadHotModule<Exports>(repoRelativePath: string): Promise<HotModule<Exports>> {
+/**
+ * `repoRelativePath` is a renderer `.ts` file, such as `src/renderer/stores/project-cache.ts`.
+ * `importStubs` stands in for an import only Vite can resolve, such as a `?worker` one. It is keyed
+ * by the specifier as the module writes it.
+ */
+export async function loadHotModule<Exports>(
+  repoRelativePath: string,
+  importStubs: Record<string, unknown> = {},
+): Promise<HotModule<Exports>> {
   const file = path.join(REPO_ROOT, repoRelativePath);
   const { code } = await transform(fs.readFileSync(file, 'utf-8'), {
     loader: 'ts',
@@ -47,7 +54,7 @@ export async function loadHotModule<Exports>(repoRelativePath: string): Promise<
     define: { 'import.meta.hot': '__hot', __KANGENTIC_DEV__: 'false' },
   });
 
-  const imports = new Map<string, unknown>();
+  const imports = new Map<string, unknown>(Object.entries(importStubs));
   for (const [, specifier] of code.matchAll(/\brequire\("([^"]+)"\)/g)) {
     if (imports.has(specifier)) continue;
     // Through vitest's own import, so a test's `vi.mock` applies here too.
@@ -74,4 +81,13 @@ export async function loadHotModule<Exports>(repoRelativePath: string): Promise<
       return moduleObject.exports as Exports;
     },
   };
+}
+
+/** Two evaluations of one module, as before and after a hot update that re-runs it. */
+export async function evaluateTwice<Exports>(
+  repoRelativePath: string,
+  importStubs?: Record<string, unknown>,
+): Promise<{ first: Exports; second: Exports }> {
+  const hotModule = await loadHotModule<Exports>(repoRelativePath, importStubs);
+  return { first: hotModule.evaluate(), second: hotModule.evaluate() };
 }

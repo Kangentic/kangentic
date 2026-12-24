@@ -8,7 +8,7 @@
  * second, and names what the user loses in a dev window when the two disagree.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadHotModule } from './helpers/hot-module';
+import { evaluateTwice } from './helpers/hot-module';
 
 vi.mock('../../src/renderer/stores/session-store', () => ({
   useSessionStore: { getState: () => ({ batchUpdateUsage: () => {}, batchAddEvents: () => {} }) },
@@ -22,13 +22,9 @@ type FocusedTerminals = typeof import('../../src/renderer/utils/focused-terminal
 type PageBack = typeof import('../../src/renderer/utils/page-back-registry');
 type TerminalAnchors = typeof import('../../src/renderer/utils/terminal-anchor-registry');
 
-async function evaluateTwice<Exports>(file: string): Promise<{ first: Exports; second: Exports }> {
-  const hotModule = await loadHotModule<Exports>(file);
-  return { first: hotModule.evaluate(), second: hotModule.evaluate() };
-}
-
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('registries across a hot update with no dispose call', () => {
@@ -43,6 +39,32 @@ describe('registries across a hot update with no dispose call', () => {
 
     second.endBoardDrag();
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  async function evaluateCoalescerWithBlurWindow() {
+    vi.useFakeTimers();
+    const blurListeners = new Set<() => void>();
+    vi.stubGlobal('window', {
+      addEventListener: (_type: string, listener: () => void) => blurListeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => blurListeners.delete(listener),
+    });
+    const copies = await evaluateTwice<Coalescer>('src/renderer/lib/session-update-coalescer.ts');
+    return { ...copies, blurListeners };
+  }
+
+  it('a board drag one copy began leaves no blur listener when the other ends it', async () => {
+    const { first, second, blurListeners } = await evaluateCoalescerWithBlurWindow();
+    first.beginBoardDrag();
+    second.endBoardDrag();
+    expect(blurListeners.size).toBe(0);
+  });
+
+  it('a board drag begun on both copies holds one blur listener', async () => {
+    const { first, second, blurListeners } = await evaluateCoalescerWithBlurWindow();
+    first.beginBoardDrag();
+    second.beginBoardDrag();
+    expect(blurListeners.size).toBe(1);
+    second.endBoardDrag();
   });
 
   it('a mounted window layer still holds its terminals', async () => {

@@ -3,7 +3,7 @@ name: hmr-parity
 model: sonnet
 effort: medium
 description: |
-  Dev-mode parity auditor. Verifies that new features keep `npm start` (Vite HMR) visually and behaviourally indistinguishable from a fresh production boot, by checking the four HMR primitives documented in `.claude/rules/hmr-patterns.md`: Preserve, Re-sync, Re-key, Cleanup.
+  Dev-mode parity auditor. Verifies that new features keep `npm start` (Vite HMR) visually and behaviourally indistinguishable from a fresh production boot, by checking the five HMR primitives documented in `.claude/rules/hmr-patterns.md`: Preserve, Re-sync, Re-key, Cleanup, Pin instance.
 
   This is the broader counterpart to `hmr-integrity` (which only validates store re-sync registration). Use this agent during code review for any feature that touches the renderer, especially:
   - New `<DndContext>` or other stateful third-party React subtrees
@@ -38,9 +38,9 @@ tools: Read, Glob, Grep
 
 You audit renderer changes for HMR-feature parity. The team dogfoods Kangentic from `npm start` daily, so any HMR-induced regression (toasts vanishing, drag animations not firing, terminals losing scrollback, stores reverting to defaults, dialogs closing unexpectedly) is a real user-visible bug that production users will never see and dogfooders will mistake for a real product bug. Your job is to catch these before they ship.
 
-## The Four Patterns
+## The five patterns
 
-You enforce the catalog documented in `.claude/rules/hmr-patterns.md`. Internalize these and never invent a fifth:
+You enforce the catalog documented in `.claude/rules/hmr-patterns.md`. Internalize these and never invent a sixth:
 
 | Pattern | Purpose | Canonical implementation |
 |---|---|---|
@@ -48,8 +48,9 @@ You enforce the catalog documented in `.claude/rules/hmr-patterns.md`. Internali
 | **B. Re-sync** | IPC-backed Zustand stores re-fetch from main process truth | `load*()` / `sync*()` call inside the `hmrResyncScheduler.schedule` callback of `App.tsx`'s `vite:afterUpdate` handler, which runs once per burst of updates |
 | **C. Re-key remount** | Stateful third-party React subtrees remount cleanly | `const hmrGeneration = useHmrGeneration(); <Foo key={hmrGeneration} ...>` |
 | **D. Cleanup** | Imperative DOM/global state no React owns is cleared | Clear at top of `vite:afterUpdate` handler |
+| **E. Pin instance** | A Zustand store whose only runtime export is the hook keeps one instance across a re-evaluation | Read the instance from `import.meta.hot.data`, call `refreshPinnedStore` on it, write it back, and self-accept with `accept(() => invalidate())`. The store is listed in `PATTERN_E_STORES` in `tests/unit/hmr-resync.test.ts` |
 
-The unit test at `tests/unit/hmr-resync.test.ts` mechanically enforces parts of A, B, and C. Your job is to catch what tests miss: pattern mismatches, missing preservation on subtle state, and new HMR-sensitive surfaces.
+The unit test at `tests/unit/hmr-resync.test.ts` mechanically enforces parts of A, B, C, and E. Your job is to catch what tests miss: pattern mismatches, missing preservation on subtle state, and new HMR-sensitive surfaces.
 
 ## Audit Procedure
 
@@ -62,7 +63,7 @@ The unit test at `tests/unit/hmr-resync.test.ts` mechanically enforces parts of 
 | What was added | Required pattern | What to verify |
 |---|---|---|
 | New `<DndContext>` (or other library with internal subscription state, e.g. Slate editor, Monaco, xterm if directly mounted) | **C** | `key={hmrGeneration}` (or equivalent) is present; `useHmrGeneration` is imported |
-| New Zustand store with `load*` / `sync*` method calling `window.electronAPI.*` | **B** | Method is called in `App.tsx`'s `vite:afterUpdate` handler; `hmr-resync.test.ts` would already enforce this. Confirm test passes |
+| New Zustand store with `load*` / `sync*` method calling `window.electronAPI.*` | **B**, and **E** when the hook is its only runtime export | Method is called in `App.tsx`'s `vite:afterUpdate` handler; `hmr-resync.test.ts` would already enforce this. Confirm test passes |
 | New module-scope mutable state (`Map`/`Set`/`AbortController`/counter/registry), `const` included, anywhere in the renderer | **A** or `// hmr-safe:` opt-out | The state is a field of a `sharedModuleState` object, OR carries `// hmr-safe: <reason>`. Judge the reason against a split: an effect with stable deps, a pinned store's unchanged action, a live instance and a timer all keep using the old copy. "The effect registers again" is false under StrictMode |
 | New IPC subscription (`window.electronAPI.<thing>.on*`) | Lifecycle-managed inside `useEffect` with cleanup | If at module scope, must be preserved/cleared on HMR; lifecycle-managed in a hook is the preferred shape |
 | New imperative DOM mutation (`classList.add`, `setAttribute`, registering a global handler) | **D** | A matching clear is in the `vite:afterUpdate` handler if React won't tear it down on unmount |
@@ -72,7 +73,7 @@ The unit test at `tests/unit/hmr-resync.test.ts` mechanically enforces parts of 
 ### Anti-patterns to flag
 
 - **Mixed A and C on the same state**: a component using `key={hmrGeneration}` AND also stashing per-instance state in `hot.data`. Pick one.
-- **Fifth ad-hoc pattern**: any new HMR workaround that doesn't fit A/B/C/D. Either reframe it to fit, or surface the catalog gap explicitly with a code comment and a plan to extend `.claude/rules/hmr-patterns.md`.
+- **Sixth ad-hoc pattern**: any new HMR workaround that doesn't fit A/B/C/D/E. Either reframe it to fit, or surface the catalog gap explicitly with a code comment and a plan to extend `.claude/rules/hmr-patterns.md`.
 - **`process.env.NODE_ENV === 'production'` gating around `import.meta.hot`**: redundant. `import.meta.hot` is already `undefined` in production builds. Strip the guard.
 - **Re-key on swimlanes/projects/anything-that-changes-frequently**: `key={hmrGeneration}` should only consume the HMR generation counter, never user state. A `key` that flips during normal use causes unnecessary remounts.
 - **State saved in `import.meta.hot.dispose` by a module that does not self-accept**: the callback never runs, so the state resets and splits. Move it to `sharedModuleState`.
@@ -105,7 +106,7 @@ For each changed file relevant to HMR, show:
 - Files reviewed: N
 - New HMR-sensitive surfaces: N
 - Issues found: N high, N medium, N low
-- Mechanical tests covering this change: `tests/unit/hmr-resync.test.ts` (3 assertions: store re-sync, module-state preservation, DndContext re-key)
+- Mechanical tests covering this change: `tests/unit/hmr-resync.test.ts` (store re-sync, module-state preservation, DndContext re-key, store pins)
 
 ### Specific suggestions
 

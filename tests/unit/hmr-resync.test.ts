@@ -305,7 +305,7 @@ describe('HMR store re-sync', () => {
       const relativePath = path.relative(repositoryRoot, file).replace(/\\/g, '/');
       const source = fs.readFileSync(file, 'utf-8');
       if (/= sharedModuleState[<(]/.test(source)) modulesSharingState += 1;
-      if (!/^let\s|import\.meta\.hot/m.test(source)) continue;
+      if (!/^(?:export\s+)?let\s|import\.meta\.hot/m.test(source)) continue;
       const flagEveryLet = relativePath.endsWith('.ts')
         && STATE_DIRECTORIES.some((directory) => relativePath.startsWith(`src/renderer/${directory}/`));
       for (const finding of findUnsharedHmrState(source, file, { flagEveryLet })) {
@@ -436,8 +436,8 @@ describe('HMR store re-sync', () => {
   // back, and self-accept, so an edit to the store's own code hands the update on
   // to its importers. See .claude/rules/hmr-patterns.md.
   // Entries name the hot.data KEY, not just the file. A wildcard `\w+` read check
-  // passes vacuously on any store that ALSO reads other hot.data values: dictation-store
-  // reads its dispose stash (`import.meta.hot?.data?.dictation`), which would satisfy a
+  // passes vacuously on any store that ALSO reads other hot.data values: ssh-store
+  // reads its request counter (`import.meta.hot?.data?.latestHostsRequestId`), which would satisfy a
   // wildcard even with the instance pin deleted outright.
   //
   // `selfAccepts` is per-store, because the self-accept is UNSAFE for a store inside

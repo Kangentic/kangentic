@@ -75,6 +75,8 @@ const coalescer = sharedModuleState(hotData, 'sessionUpdateCoalescer', () => ({
   flushScheduled: false,
   /** See `DRAG_GATE_WATCHDOG_MS`. */
   dragGateWatchdogTimer: null as ReturnType<typeof setTimeout> | null,
+  /** The `blur` listener on `window` during a drag, so whichever copy ends the drag removes it. */
+  blurListener: null as (() => void) | null,
 }));
 const { pendingUsage, pendingEvents, pendingThunks, pendingReloads, dragEndListeners } = coalescer;
 
@@ -144,6 +146,13 @@ export function flushDragGateOnWindowBlur(): void {
   if (!coalescer.dragActive) return;
   console.warn('[reload-gate] window blur during active drag; flushing gate');
   endBoardDrag();
+}
+
+function removeBlurListener(): void {
+  if (coalescer.blurListener !== null && typeof window !== 'undefined') {
+    window.removeEventListener('blur', coalescer.blurListener);
+  }
+  coalescer.blurListener = null;
 }
 
 function flush(): void {
@@ -287,11 +296,12 @@ export function beginBoardDrag(): void {
     );
     endBoardDrag();
   }, DRAG_GATE_WATCHDOG_MS);
+  // Remove before add so a stray begin without a paired end cannot stack a
+  // second listener, mirroring the clearDragGateWatchdog() re-arm above.
+  removeBlurListener();
   if (typeof window !== 'undefined') {
-    // Remove before add so a stray begin without a paired end cannot stack a
-    // second listener, mirroring the clearDragGateWatchdog() re-arm above.
-    window.removeEventListener('blur', flushDragGateOnWindowBlur);
     window.addEventListener('blur', flushDragGateOnWindowBlur);
+    coalescer.blurListener = flushDragGateOnWindowBlur;
   }
 }
 
@@ -306,9 +316,7 @@ export function endBoardDrag(): void {
     console.debug('[reload-gate] end board drag, held reloads:', pendingReloads.size);
   }
   clearDragGateWatchdog();
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('blur', flushDragGateOnWindowBlur);
-  }
+  removeBlurListener();
   coalescer.dragActive = false;
   flush();
   // Resume any consumer that deferred work for the drag.
@@ -327,9 +335,7 @@ export function resetCoalescerForHmr(): void {
   pendingThunks.length = 0;
   pendingReloads.clear();
   clearDragGateWatchdog();
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('blur', flushDragGateOnWindowBlur);
-  }
+  removeBlurListener();
   coalescer.dragActive = false;
   coalescer.flushScheduled = false;
   // Notify (do NOT clear) so a deferred consumer resumes after the HMR reset.

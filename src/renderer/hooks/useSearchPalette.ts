@@ -34,7 +34,9 @@ interface UseSearchPaletteOptions {
  */
 export function useSearchPalette(options: UseSearchPaletteOptions = {}) {
   const { onPlainFindKey } = options;
-  const [isOpen, setIsOpen] = useState(searchPaletteState.isOpen);
+  // Only a hot update's remount reopens it. A production remount (Try again on the root error
+  // boundary) starts closed.
+  const [isOpen, setIsOpen] = useState(hotData ? searchPaletteState.isOpen : false);
 
   useEffect(() => {
     searchPaletteState.isOpen = isOpen;

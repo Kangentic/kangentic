@@ -30,9 +30,7 @@ interface TypingState {
 // Shared across HMR (Pattern A) as one object. A terminal mounted before a Fast
 // Refresh keeps the old module's `noteTerminalKeydown` on its textarea, so the old
 // and the new module must stamp the clock the refreshed queue reads. They share the
-// one pointer listener too: it is installed only while `pointerListener` is null, so
-// a second evaluation never adds another, and whichever copy put it on, it writes
-// this object.
+// one pointer listener too, and each new evaluation puts its own in place of the last.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
 const typingState = sharedModuleState<TypingState>(hotData, 'terminalTyping', () => ({
@@ -64,16 +62,19 @@ export function noteTerminalKeydown(event: TerminalKeydown, now: number = perfor
     return;
   }
   typingState.lastKeyAt = now;
-  if (typingState.pointerListener === null && typeof window !== 'undefined') {
-    const listener = (): void => endTyping();
-    window.addEventListener('pointerdown', listener, { capture: true, passive: true });
-    typingState.pointerListener = listener;
-  }
+  addPointerListener();
 }
 
 /** Milliseconds since the last key; infinite before the first and after a pointer press. */
 export function msSinceTerminalKeydown(now: number = performance.now()): number {
   return now - typingState.lastKeyAt;
+}
+
+function addPointerListener(): void {
+  if (typingState.pointerListener !== null || typeof window === 'undefined') return;
+  const listener = (): void => endTyping();
+  window.addEventListener('pointerdown', listener, { capture: true, passive: true });
+  typingState.pointerListener = listener;
 }
 
 function removePointerListener(): void {
@@ -88,4 +89,10 @@ function removePointerListener(): void {
 export function resetTerminalTyping(): void {
   endTyping();
   removePointerListener();
+}
+
+// A listener an earlier evaluation left on makes way for this one, so an edit to it takes effect.
+if (typingState.pointerListener !== null) {
+  removePointerListener();
+  addPointerListener();
 }

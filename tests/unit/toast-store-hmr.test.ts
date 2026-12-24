@@ -72,7 +72,7 @@ describe('toast-store', () => {
   });
 
   it('cold-init: store starts with no toasts when import.meta.hot is undefined', () => {
-    // In vitest node mode, import.meta.hot is undefined, so initialToasts = [].
+    // In vitest node mode, import.meta.hot is undefined, so the store starts from its own initial state.
     expect(useToastStore.getState().toasts).toHaveLength(0);
   });
 

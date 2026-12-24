@@ -15,11 +15,15 @@
 
 import { sharedModuleState } from '../stores/hmr-store-pin';
 
-// Shared by every evaluation of this module (HMR Pattern A): the listeners the first one added stay
-// the only ones, and they set the flag every later one reads.
+// Shared by every evaluation of this module (HMR Pattern A). Each new one puts its own listeners in
+// place of the last, and they all set the one flag.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
-const tabFocusState = sharedModuleState(hotData, 'tabFocus', () => ({ tabKeyDownPending: false, installed: false }));
+const tabFocusState = sharedModuleState(hotData, 'tabFocus', () => ({
+  tabKeyDownPending: false,
+  /** Takes the installed listeners off, or null while none are on. */
+  removeListeners: null as (() => void) | null,
+}));
 
 function handleKeyDown(event: KeyboardEvent): void {
   if (event.key !== 'Tab') {
@@ -38,13 +42,23 @@ function handlePointerDown(): void {
 
 /** Start watching for Tab. Idempotent; the first Tooltip to mount calls it. */
 export function installTabFocusTracker(): void {
-  if (tabFocusState.installed || typeof window === 'undefined') return;
-  tabFocusState.installed = true;
+  if (tabFocusState.removeListeners !== null || typeof window === 'undefined') return;
   window.addEventListener('keydown', handleKeyDown, true);
   window.addEventListener('pointerdown', handlePointerDown, true);
+  tabFocusState.removeListeners = () => {
+    window.removeEventListener('keydown', handleKeyDown, true);
+    window.removeEventListener('pointerdown', handlePointerDown, true);
+  };
 }
 
 /** True while handling the focus that a Tab or Shift+Tab press moved. */
 export function focusCameFromTab(): boolean {
   return tabFocusState.tabKeyDownPending;
+}
+
+// Listeners an earlier evaluation left on make way for this one, so an edit to them takes effect.
+if (tabFocusState.removeListeners !== null) {
+  tabFocusState.removeListeners();
+  tabFocusState.removeListeners = null;
+  installTabFocusTracker();
 }

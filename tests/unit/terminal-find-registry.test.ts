@@ -9,16 +9,22 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const storeSubscriptions = vi.hoisted(() => [] as Array<(listener: () => void) => () => void>);
+
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
   return {
     ...actual,
     useCallback: <T>(callback: T) => callback,
-    useSyncExternalStore: <T>(_subscribe: unknown, getSnapshot: () => T) => getSnapshot(),
+    useSyncExternalStore: <T>(subscribe: (listener: () => void) => () => void, getSnapshot: () => T) => {
+      storeSubscriptions.push(subscribe);
+      return getSnapshot();
+    },
   };
 });
 
 import { registerTerminalFind, setTerminalFindOpen, useTerminalFindControl } from '../../src/renderer/utils/terminal-find-registry';
+import { evaluateTwice } from './helpers/hot-module';
 
 const cleanups: Array<() => void> = [];
 function register(sessionId: string, toggle: () => void): () => void {
@@ -69,5 +75,27 @@ describe('terminal find registry', () => {
   it('ignores an open state for a session with no bar', () => {
     setTerminalFindOpen('sess-none', true);
     expect(useTerminalFindControl('sess-none')).toMatchObject({ available: false, open: false });
+  });
+});
+
+// A bar mounted before a hot update stays registered through the first copy, while the header reads the second.
+describe('terminal find registry across a hot update', () => {
+  it('reads, toggles and hears from a bar the first copy registered', async () => {
+    const { first, second } = await evaluateTwice<typeof import('../../src/renderer/utils/terminal-find-registry')>(
+      'src/renderer/utils/terminal-find-registry.ts',
+    );
+    const toggle = vi.fn();
+    first.registerTerminalFind('sess-hot', toggle);
+
+    const control = second.useTerminalFindControl('sess-hot');
+    expect(control.available).toBe(true);
+    control.toggle();
+    expect(toggle).toHaveBeenCalledTimes(1);
+
+    const onChange = vi.fn();
+    storeSubscriptions[storeSubscriptions.length - 1](onChange);
+    first.setTerminalFindOpen('sess-hot', true);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(second.useTerminalFindControl('sess-hot').open).toBe(true);
   });
 });

@@ -9,6 +9,7 @@
  * `performance.now()`, which the test controls to simulate spikes deterministically.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { loadHotModule } from './helpers/hot-module';
 
 const docStub = { hidden: false };
 let nowValue = 0;
@@ -385,5 +386,58 @@ describe('renderer lag recorder - long animation frames', () => {
     expect(frames as Exclude<typeof frames, 'unavailable'>).toHaveLength(1);
 
     recorder.stopRendererLagRecorder();
+  });
+});
+
+/**
+ * After a hot update the inspection server and the lag journal still call the first copy's
+ * functions, which `window` holds from an effect that does not run again.
+ */
+describe('renderer lag recorder across a hot update', () => {
+  type Recorder = typeof import('../../src/devtools/renderer/lag-recorder');
+
+  async function loadCopies() {
+    return loadHotModule<Recorder>('src/devtools/renderer/lag-recorder.ts');
+  }
+
+  it('keeps one running recorder that both copies read, take from and stop', async () => {
+    const hotModule = await loadCopies();
+    const first = hotModule.evaluate();
+    first.startRendererLagRecorder();
+    const clearSpy = vi.spyOn(globalThis, 'clearInterval');
+
+    const second = hotModule.evaluate();
+
+    // Restored at once: a spy left on a fake timer would put it back after useRealTimers.
+    const clearedOnLoad = clearSpy.mock.calls.length;
+    clearSpy.mockRestore();
+    expect(vi.getTimerCount()).toBe(1);
+    tick(200);
+    for (const copy of [first, second]) {
+      const report = copy.getRendererLagReport();
+      expect(report.monitoring).toBe(true);
+      expect(report.samples).toBe(1);
+      expect(report.recentSpikes.map((spike) => spike.lagMs)).toEqual([200]);
+    }
+    expect(first.takeRendererLagRecords().spikes.map((spike) => spike.lagMs)).toEqual([200]);
+    expect(second.takeRendererLagRecords().spikes).toEqual([]);
+    // The new copy swapped the old sampler for its own.
+    expect(clearedOnLoad).toBe(1);
+
+    second.stopRendererLagRecorder();
+    expect(first.getRendererLagReport().monitoring).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('leaves a stopped recorder stopped when a new copy loads', async () => {
+    const hotModule = await loadCopies();
+    const first = hotModule.evaluate();
+    first.startRendererLagRecorder();
+    first.stopRendererLagRecorder();
+
+    const second = hotModule.evaluate();
+
+    expect(second.getRendererLagReport().monitoring).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

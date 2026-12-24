@@ -104,6 +104,6 @@ function applyCatalogUpdate(event: Event): void {
 }
 
 // Nothing removes this listener on a hot update, because none re-evaluates this
-// module: the renderer entry imports it, and an edit to it reloads the page.
+// module. The renderer entry imports it, so an edit to it reloads the page.
 // @ts-expect-error -- Vite handles import.meta.hot
 if (import.meta.hot) window.addEventListener(CATALOG_UPDATE_EVENT, applyCatalogUpdate);

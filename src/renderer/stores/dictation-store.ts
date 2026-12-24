@@ -14,9 +14,8 @@ import type { DictationModelProgress } from '../../shared/types';
  *
  * This store holds no main-process truth (nothing to re-fetch on HMR), so it
  * needs no `vite:afterUpdate` re-sync registration. Its only module-scope
- * state is the Zustand instance; the in-flight `dictationSessionId` is
- * preserved across a Fast Refresh below so a reload mid-dictation does not
- * orphan the popup.
+ * state is the Zustand instance, which is pinned below, so a hot update
+ * mid-dictation keeps the utterance and does not orphan the popup.
  */
 /**
  * `busy` is a REFUSAL, not a phase of an utterance: the press was declined
@@ -64,9 +63,7 @@ interface DictationState {
    *
    *  A DOM node in a store is unusual and bounded on purpose: it is set on
    *  `beginRecording` and cleared by `reset()`, which every path that ends a
-   *  dictation calls, so it cannot outlive the utterance. It is deliberately
-   *  absent from the HMR snapshot below - a node cannot be structured-cloned,
-   *  and a reload rebuilds the tree anyway. */
+   *  dictation calls, so it cannot outlive the utterance. */
   targetElement: HTMLInputElement | HTMLTextAreaElement | null;
   /** A rich-text target's host element. Held separately from `targetElement`
    *  because it is not an input and shares none of its accessors; the chip only
@@ -100,8 +97,7 @@ interface DictationState {
    * is a back tap rather than dictation (`NAVIGATION_TAP_MS` in `useDictation`).
    * The chip stays hidden and no partial is typed until the press outlasts it,
    * so a tap never flashes the chip. Every other status clears it, so an error
-   * or a busy notice always shows. Not in the HMR snapshot: the timer that
-   * reveals it does not survive a reload, so a reload shows the chip.
+   * or a busy notice always shows.
    */
   concealed: boolean;
 
@@ -134,34 +130,20 @@ interface DictationState {
   reset: () => void;
 }
 
-interface DictationHmrSnapshot {
-  status: DictationStatus;
-  dictationSessionId: string | null;
-  targetSessionId: string | null;
-  targetKind: DictationTargetKind | null;
-  partialText: string;
-  finalText: string;
-  error: string | null;
-  busyReason: DictationBusyReason | null;
-}
-
-// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const preserved: DictationHmrSnapshot | undefined = import.meta.hot?.data?.dictation;
-
 const dictationStoreInitializer: StateCreator<DictationState> = (set) => ({
-  status: preserved?.status ?? 'idle',
-  dictationSessionId: preserved?.dictationSessionId ?? null,
-  targetSessionId: preserved?.targetSessionId ?? null,
-  targetKind: preserved?.targetKind ?? null,
+  status: 'idle',
+  dictationSessionId: null,
+  targetSessionId: null,
+  targetKind: null,
   targetElement: null,
   contentEditableElement: null,
   guestAnchor: null,
   willSubmit: false,
   refusal: null,
-  partialText: preserved?.partialText ?? '',
-  finalText: preserved?.finalText ?? '',
-  error: preserved?.error ?? null,
-  busyReason: preserved?.busyReason ?? null,
+  partialText: '',
+  finalText: '',
+  error: null,
+  busyReason: null,
   modelProgress: null,
   concealed: false,
 
@@ -253,21 +235,4 @@ if (import.meta.hot) {
   // does not reload the page. Prod drops this block.
   // @ts-expect-error -- Vite handles import.meta.hot
   import.meta.hot.accept(() => import.meta.hot.invalidate());
-  // Pattern A snapshot: preserve the in-flight state so a cold reload mid-dictation
-  // does not strand the chip in a torn state, and keep finalText so a reload
-  // between the final transcript and commit() does not drop text already spoken.
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    const state = useDictationStore.getState();
-    data.dictation = {
-      status: state.status,
-      dictationSessionId: state.dictationSessionId,
-      targetSessionId: state.targetSessionId,
-      targetKind: state.targetKind,
-      partialText: state.partialText,
-      finalText: state.finalText,
-      error: state.error,
-      busyReason: state.busyReason,
-    } satisfies DictationHmrSnapshot;
-  });
 }

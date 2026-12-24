@@ -22,6 +22,8 @@
  * `__KANGENTIC_DEV__` guard in `App.tsx`.
  */
 
+import { sharedModuleState } from '../../renderer/stores/hmr-store-pin';
+
 export interface RendererLagSpike {
   at: string;
   lagMs: number;
@@ -116,35 +118,62 @@ const LONG_FRAME_SCRIPT_FLOOR_MS = 5;
 // Enough to name the cause without turning one frame into a wall of text.
 const LONG_FRAME_SCRIPTS_PER_FRAME = 5;
 
-let timer: ReturnType<typeof setInterval> | null = null;
-let startedAtMs: number | null = null;
-let lastFire = 0;
-let samples = 0;
-let maxLagMs = 0;
-let spikeCount = 0;
-const recentSpikes: RendererLagSpike[] = [];
-// Background-throttle artifacts are routed here instead of the ring. When
-// `document.hidden`, Chromium throttles this 100ms sampler to >=1s, so every
-// hidden sample reads as a ~900ms "spike" that would otherwise flood the ring
-// (2 minutes of background evicts all real freeze history) and dominate maxLagMs.
-let hiddenSpikeCount = 0;
-let maxHiddenLagMs = 0;
-let lastSampleHidden = false;
-
-const recentLongFrames: RendererLongFrame[] = [];
-let longFrameObserver: PerformanceObserver | null = null;
-let longFrameSupported = false;
-
-// Records main has not collected yet. Main's lag journal takes them over the
-// debugger every 30 s (`lag-journal-host.ts`) and writes them to disk, so a
-// restart does not erase them with the rings above. Bounded, because nothing
-// takes them while the inspection bridge is off or DevTools holds the debugger.
-// hmr-safe: a hot update of this module drops what main has not taken yet, at
-// most one 30 s collection, the same way it resets the rings above. The
-// frames the new observer replays are dropped by the journal as repeats.
+// Records main has not collected yet stay under this bound, because nothing takes them while
+// the inspection bridge is off or DevTools holds the debugger.
 const UNCOLLECTED_LIMIT = 200;
-let uncollectedSpikes: RendererLagSpike[] = [];
-let uncollectedLongFrames: RendererLongFrame[] = [];
+
+interface LagRecorderState {
+  timer: ReturnType<typeof setInterval> | null;
+  startedAtMs: number | null;
+  lastFire: number;
+  samples: number;
+  maxLagMs: number;
+  spikeCount: number;
+  recentSpikes: RendererLagSpike[];
+  /**
+   * Background-throttle artifacts are counted here instead of entering the ring. When
+   * `document.hidden`, Chromium throttles this 100ms sampler to >=1s, so every hidden sample
+   * reads as a ~900ms "spike" that would otherwise flood the ring (2 minutes of background
+   * evicts all real freeze history) and dominate maxLagMs.
+   */
+  hiddenSpikeCount: number;
+  maxHiddenLagMs: number;
+  lastSampleHidden: boolean;
+  recentLongFrames: RendererLongFrame[];
+  longFrameObserver: PerformanceObserver | null;
+  longFrameSupported: boolean;
+  /**
+   * What main has not collected yet. Main's lag journal takes these over the debugger every
+   * 30 s (`lag-journal-host.ts`) and writes them to disk, so a restart does not erase them
+   * with the rings above.
+   */
+  uncollectedSpikes: RendererLagSpike[];
+  uncollectedLongFrames: RendererLongFrame[];
+}
+
+// Shared by every evaluation of this module (HMR Pattern A). `DevtoolsBootstrap` puts this
+// module's functions on `window` in an effect with no dependencies (install.tsx), which a hot
+// update does not run again. So the inspection server and the lag journal go on calling the
+// first copy's functions, and those have to read what the newest copy records.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const recorder = sharedModuleState<LagRecorderState>(hotData, 'lagRecorder', () => ({
+  timer: null,
+  startedAtMs: null,
+  lastFire: 0,
+  samples: 0,
+  maxLagMs: 0,
+  spikeCount: 0,
+  recentSpikes: [],
+  hiddenSpikeCount: 0,
+  maxHiddenLagMs: 0,
+  lastSampleHidden: false,
+  recentLongFrames: [],
+  longFrameObserver: null,
+  longFrameSupported: false,
+  uncollectedSpikes: [],
+  uncollectedLongFrames: [],
+}));
 
 function keepForCollection<Entry>(list: Entry[], entry: Entry): void {
   list.push(entry);
@@ -183,15 +212,15 @@ function toLongFrame(entry: LongAnimationFrameTiming): RendererLongFrame {
 }
 
 function startLongFrameObserver(): void {
-  if (longFrameObserver) return;
+  if (recorder.longFrameObserver) return;
   const supportedTypes = PerformanceObserver.supportedEntryTypes ?? [];
   if (!supportedTypes.includes('long-animation-frame')) return;
   const observer = new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
       const longFrame = toLongFrame(entry as LongAnimationFrameTiming);
-      recentLongFrames.push(longFrame);
-      while (recentLongFrames.length > LONG_FRAME_RING_SIZE) recentLongFrames.shift();
-      keepForCollection(uncollectedLongFrames, longFrame);
+      recorder.recentLongFrames.push(longFrame);
+      while (recorder.recentLongFrames.length > LONG_FRAME_RING_SIZE) recorder.recentLongFrames.shift();
+      keepForCollection(recorder.uncollectedLongFrames, longFrame);
     }
   });
   // `buffered` replays the frames the browser already recorded before this ran, so the
@@ -202,41 +231,41 @@ function startLongFrameObserver(): void {
   // replaying it on a RE-attach (a dev remount of DevtoolsBootstrap) would push a second copy
   // of frames the ring already carries. A duplicated spike reads as a real repeat, which is
   // exactly the wrong conclusion for a tool whose whole job is attribution.
-  observer.observe({ type: 'long-animation-frame', buffered: !longFrameSupported });
+  observer.observe({ type: 'long-animation-frame', buffered: !recorder.longFrameSupported });
   // Published only once `observe` has succeeded. Assigning before it would leave a non-null
   // observer that never observed, and the guard at the top of this function would then block
   // every retry for the rest of the session.
-  longFrameObserver = observer;
-  longFrameSupported = true;
+  recorder.longFrameObserver = observer;
+  recorder.longFrameSupported = true;
 }
 
 export function startRendererLagRecorder(): void {
-  if (timer) return;
+  if (recorder.timer) return;
   startLongFrameObserver();
-  startedAtMs = Date.now();
-  lastFire = performance.now();
-  timer = setInterval(() => {
+  recorder.startedAtMs = Date.now();
+  recorder.lastFire = performance.now();
+  recorder.timer = setInterval(() => {
     const now = performance.now();
-    const lag = now - lastFire - SAMPLE_INTERVAL_MS;
-    lastFire = now;
-    samples += 1;
+    const lag = now - recorder.lastFire - SAMPLE_INTERVAL_MS;
+    recorder.lastFire = now;
+    recorder.samples += 1;
     const hidden = isDocumentHidden();
     // The first VISIBLE sample after foregrounding still carries the throttle
     // backlog, so classify it as an artifact via the previous-sample flag.
-    const throttleArtifact = hidden || lastSampleHidden;
-    lastSampleHidden = hidden;
+    const throttleArtifact = hidden || recorder.lastSampleHidden;
+    recorder.lastSampleHidden = hidden;
     if (throttleArtifact) {
-      if (lag > maxHiddenLagMs) maxHiddenLagMs = lag;
-      if (lag >= SPIKE_THRESHOLD_MS) hiddenSpikeCount += 1;
+      if (lag > recorder.maxHiddenLagMs) recorder.maxHiddenLagMs = lag;
+      if (lag >= SPIKE_THRESHOLD_MS) recorder.hiddenSpikeCount += 1;
       return;
     }
-    if (lag > maxLagMs) maxLagMs = lag;
+    if (lag > recorder.maxLagMs) recorder.maxLagMs = lag;
     if (lag >= SPIKE_THRESHOLD_MS) {
-      spikeCount += 1;
+      recorder.spikeCount += 1;
       const spike = { at: new Date().toISOString(), lagMs: Math.round(lag) };
-      recentSpikes.push(spike);
-      while (recentSpikes.length > RING_SIZE) recentSpikes.shift();
-      keepForCollection(uncollectedSpikes, spike);
+      recorder.recentSpikes.push(spike);
+      while (recorder.recentSpikes.length > RING_SIZE) recorder.recentSpikes.shift();
+      keepForCollection(recorder.uncollectedSpikes, spike);
     }
   }, SAMPLE_INTERVAL_MS);
 }
@@ -247,56 +276,43 @@ export function startRendererLagRecorder(): void {
  * between them. The rings and `getRendererLagReport` are unaffected.
  */
 export function takeRendererLagRecords(): { spikes: RendererLagSpike[]; longFrames: RendererLongFrame[] } {
-  const taken = { spikes: uncollectedSpikes, longFrames: uncollectedLongFrames };
-  uncollectedSpikes = [];
-  uncollectedLongFrames = [];
+  const taken = { spikes: recorder.uncollectedSpikes, longFrames: recorder.uncollectedLongFrames };
+  recorder.uncollectedSpikes = [];
+  recorder.uncollectedLongFrames = [];
   return taken;
 }
 
 export function stopRendererLagRecorder(): void {
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
+  if (recorder.timer) {
+    clearInterval(recorder.timer);
+    recorder.timer = null;
   }
-  if (longFrameObserver) {
-    longFrameObserver.disconnect();
-    longFrameObserver = null;
+  if (recorder.longFrameObserver) {
+    recorder.longFrameObserver.disconnect();
+    recorder.longFrameObserver = null;
   }
 }
 
-// Both handles this module owns - a setInterval and a PerformanceObserver - outlive the module
-// itself on a dev update. `DevtoolsBootstrap`'s effect has an empty dependency array
-// (install.tsx), so an edit to this file does not run it again: the OLD instance's interval and
-// observer would record forever into a discarded module, and `getRendererLagReport()` (which reads
-// the NEW instance's bindings) would say nothing is monitoring. So each evaluation stops the one
-// before it and carries on recording itself. A dispose cannot do this: Vite calls one only for a
-// module that accepts the update, and this one does not.
-// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
-const stopPreviousRecorder = hotData?.stopLagRecorder as (() => boolean) | undefined;
-if (stopPreviousRecorder?.()) startRendererLagRecorder();
-if (hotData) {
-  /** Stops this evaluation's recorder. True when it was running. */
-  hotData.stopLagRecorder = (): boolean => {
-    const wasRunning = timer !== null;
-    stopRendererLagRecorder();
-    return wasRunning;
-  };
+// The sampler and the observer outlive the copy of this module that started them. Each new
+// evaluation restarts a running recorder, so an edit to the code above takes effect.
+if (recorder.timer) {
+  stopRendererLagRecorder();
+  startRendererLagRecorder();
 }
 
 export function getRendererLagReport(): RendererLagReport {
   return {
-    monitoring: timer !== null,
-    monitoringForMs: startedAtMs !== null ? Date.now() - startedAtMs : null,
+    monitoring: recorder.timer !== null,
+    monitoringForMs: recorder.startedAtMs !== null ? Date.now() - recorder.startedAtMs : null,
     sampleIntervalMs: SAMPLE_INTERVAL_MS,
     spikeThresholdMs: SPIKE_THRESHOLD_MS,
-    samples,
-    maxLagMs: Math.round(maxLagMs),
-    spikeCount,
-    recentSpikes: [...recentSpikes],
+    samples: recorder.samples,
+    maxLagMs: Math.round(recorder.maxLagMs),
+    spikeCount: recorder.spikeCount,
+    recentSpikes: [...recorder.recentSpikes],
     documentHidden: isDocumentHidden(),
-    hiddenSpikeCount,
-    maxHiddenLagMs: Math.round(maxHiddenLagMs),
-    recentLongFrames: longFrameSupported ? [...recentLongFrames] : 'unavailable',
+    hiddenSpikeCount: recorder.hiddenSpikeCount,
+    maxHiddenLagMs: Math.round(recorder.maxHiddenLagMs),
+    recentLongFrames: recorder.longFrameSupported ? [...recorder.recentLongFrames] : 'unavailable',
   };
 }

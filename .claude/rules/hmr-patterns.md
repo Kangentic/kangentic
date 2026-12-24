@@ -14,7 +14,7 @@ front rather than reaching for ad-hoc fixes later.
 
 | Pattern | When to reach for it | How to apply | Example sites |
 |---|---|---|---|
-| **A. Preserve** | Module-scope state (timers, AbortControllers, caches, registries, counters, scroll positions) that must survive a reload | One object from `sharedModuleState(hotData, '<key>', () => ({ ... }))` (`stores/hmr-store-pin.ts`), with every scalar a field on it. Never a dispose stash, never a `let` | `project-cache.ts`, `task-slice.ts` (`moveGenerations`), `useTerminal.ts` (scroll positions), `overlay-gate.ts`, `hmr-generation.ts`, `auto-name-scheduler.ts` |
+| **A. Preserve** | Module-scope state (timers, AbortControllers, caches, registries, counters, scroll positions) that must survive a reload | One object from `sharedModuleState(hotData, '<key>', () => ({ ... }))` (`stores/hmr-store-pin.ts`), with every scalar a field on it. Never a dispose stash, and no `let` without a `// hmr-safe:` reason | `project-cache.ts`, `task-slice.ts` (`moveGenerations`), `useTerminal.ts` (scroll positions), `overlay-gate.ts`, `hmr-generation.ts`, `auto-name-scheduler.ts` |
 | **B. Re-sync** | Zustand stores whose truth lives in the main process (IPC-backed) | Add a `load*` / `sync*` call inside the `hmrResyncScheduler.schedule` callback of the `vite:afterUpdate` handler in `App.tsx` | `loadBoard()`, `loadBacklog()`, `loadConfig()`, `loadProjects()`, `syncSessions()` |
 | **C. Re-key remount** | Stateful third-party React subtrees whose subscriptions go stale across Fast Refresh (every `<DndContext>`) | `const hmrGeneration = useHmrGeneration();` then `<DndContext key={hmrGeneration}>` | All 5 `<DndContext>` sites: `KanbanBoard`, `BacklogView`, `PrioritiesPopover`, `ProjectSidebar`, `ShortcutsTab` |
 | **D. Cleanup** | Imperative DOM or global state no React component owns | Add the clear to the top of the `vite:afterUpdate` handler | `.drop-highlight` class removal and `clearDropGapDom()` (the cross-column drop gap) in `App.tsx` |
@@ -139,8 +139,8 @@ its error handler and its diff editor listener.
 
 A dispose that saves state has the same limit. Vite's client calls a disposer only for the path an
 update accepts (`fetchUpdate` in `vite/dist/client/client.mjs`), so the stash is skipped and the
-value starts again from its default. About 30 modules saved state that way, and one showed it:
-after an update to `project-cache.ts`, a push marked a project dirty in the old copy, the
+value starts again from its default. About 30 modules saved state that way, and one showed it.
+After an update to `project-cache.ts`, a push marked a project dirty in the old copy, the
 switch asked the new copy, and the board painted as it was before three automation moves. Even
 where a dispose does run, it copies a scalar instead of sharing it. So state goes in
 `sharedModuleState`, which writes the object to `import.meta.hot.data` when it is made.
@@ -160,8 +160,9 @@ and writes that copy's own variables:
 - **A live instance**: an xterm, an editor, an observer, or a class built by the old copy.
 - **A timer, a listener on `window`, or a promise** the old copy started.
 
-A module that starts a timer or a `window` listener shares the handle too, and clears it at the top
-of the next evaluation, or listeners stack (`terminal-typing.ts`).
+A module that starts a timer or a `window` listener shares the handle too, and the next
+evaluation clears it at the top and starts its own (`terminal-typing.ts`, `tab-focus.ts`). Otherwise
+listeners stack, or an edit to the handler waits for a reload.
 
 **An object a factory built, held in a component's ref, outlives an edit of the factory's
 module.** Fast Refresh keeps the ref, so the live component goes on calling the old instance,
@@ -236,7 +237,8 @@ and is not yet found. `--list-updates` on the probe prints the batch.
   `utils/`, `window-manager/` and `pop-out/`, a module-scope `let`. It drives the detector over
   known-bad source first. **Gaps, both review's:** a `const` collection in a module that never
   touches `hot.data` is not flagged, because the scan cannot tell a registry from a constant lookup
-  table, and neither is a `let` that starts as `null`, `undefined` or a boolean.
+  table, and neither is a `let` that starts as `null`, `undefined` or a boolean, a `let` with no
+  initializer, or a destructured declaration.
 - **Test (double evaluation):** `tests/unit/helpers/hot-module.ts` runs a real module twice against
   one `import.meta.hot` and calls no dispose, as Vite does for a module that is not accepted.
   `project-cache.test.ts` and `hmr-shared-registries.test.ts` write through the first copy and read
