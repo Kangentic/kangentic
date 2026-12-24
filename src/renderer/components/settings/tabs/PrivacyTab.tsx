@@ -138,7 +138,7 @@ export function PrivacyTab() {
             <Trans>
               Usage analytics go to Kangentic&apos;s own server, which runs Umami, an
               open-source analytics platform. No cookies. Your IP address gives a
-              country, region and city, and is never stored. An analytics ID, not linked
+              country and region, and is never stored. An analytics ID, not linked
               to your name, email or account, is sent with each event.
             </Trans>
           </p>

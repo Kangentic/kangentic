@@ -297,7 +297,7 @@ never carry it, and they are separate from the local crash-log system under
 `.kangentic/logs/crashes/`, which records its own JSON files and never reaches usage analytics.
 
 Every event also carries the app version and the app language, and Umami derives the OS from the
-request's user agent and a country, region and city from the IP address, which it does not store
+request's user agent and a country and region from the IP address, which it does not store
 (see "Our Umami server" below).
 
 ### Unique Installs
@@ -340,7 +340,7 @@ Kangentic sends usage analytics to its own server, which runs [Umami](https://um
 open-source analytics platform:
 
 - No cookies
-- IP addresses are used for a country, region and city lookup only, and never stored
+- IP addresses are used only to record a country and region, and never stored
 - No name, email or account is collected or stored
 
 The distinct id is Kangentic's own pseudonymous, non-reversible `clientId` (see "Unique Installs"
@@ -369,7 +369,9 @@ deployed from the kangentic-relay repository. `src/main/analytics/umami.ts` is t
   machine's platform, which Umami reads as Windows 10, Mac OS or Linux. Electron's own carries
   `Electron/`, which Umami would read as a bot. The OS version and Linux distro travel on
   `app_launch` instead (above).
-- **IP addresses.** Umami derives a country, region and city from the IP address and stores no IP.
+- **IP addresses.** Umami records a country and region from the IP address and stores no IP. Since
+  analytics release 8.0.0 (23 Dec 2026) it records no city. Cities recorded before that release are
+  still stored.
 - **No crash on a dropped response.** `postToUmami` listens for `error` on the request and on the
   response. A response that fails after its headers throws from `IncomingMessage.destroy`, and
   with no listener it reads as a fatal: an earlier analytics SDK that left the response bare did
