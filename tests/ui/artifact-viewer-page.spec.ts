@@ -1278,8 +1278,14 @@ test.describe('Canvas viewer page', () => {
         await callViewer(page, 'setTool', [tool]);
         await page.keyboard.press('Escape');
         expect(await said()).toEqual(['escape']);
+        expect(seen.filter((event) => event.type === 'escape')).toStrictEqual([{ type: 'escape' }]);
+        // The board's own is marked, since its page can forge one.
         await postFromFrame(liveFrame, { kngGesture: { kind: 'escape' } });
-        await expect.poll(async () => (await takeEvents(page)).map((event) => event.type)).toContain('escape');
+        const fromBoard: ViewerEvent[] = [];
+        await expect.poll(async () => {
+          fromBoard.push(...(await takeEvents(page)).filter((event) => event.type === 'escape'));
+          return fromBoard;
+        }).toStrictEqual([{ type: 'escape', fromBoard: true }]);
         await expect(board).toHaveAttribute('data-live', 'true');
       });
 

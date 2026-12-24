@@ -101,8 +101,8 @@ interface ArtifactViewerFrameProps {
   onBox?: (board: number, boardTitle: string, element: ArtifactPickedElement) => void;
   /** A tool's hotkey was pressed with the canvas focused. */
   onToolKey?: (tool: ViewerPressedTool) => void;
-  /** Escape was pressed with the canvas focused, with a tool lit or nothing on the canvas to undo. */
-  onEscape?: () => void;
+  /** Escape was pressed with the canvas focused, with a tool lit or nothing on the canvas to undo. `fromBoard` when a live board sent it. */
+  onEscape?: (fromBoard: boolean) => void;
   /** A zoom hotkey was pressed with the canvas focused. */
   onZoomKey?: (zoom: ViewerZoomKey) => void;
   /** The tools' and the zoom control's hotkeys, which the canvas passes on when it has the keyboard. */
@@ -550,7 +550,7 @@ export function ArtifactViewerFrame({
       } else if (event.type === 'boardMenuDismiss') handlersRef.current.onBoardMenuDismiss?.();
       else if (event.type === 'copyBoard') handlersRef.current.onCopyBoard?.(event.board);
       else if (event.type === 'tool') handlersRef.current.onToolKey?.(event.tool);
-      else if (event.type === 'escape') handlersRef.current.onEscape?.();
+      else if (event.type === 'escape') handlersRef.current.onEscape?.(event.fromBoard === true);
       else if (event.type === 'zoomKey') handlersRef.current.onZoomKey?.(event.zoom);
       else if (event.type === 'box') {
         const { board, boardTitle, rect } = event;

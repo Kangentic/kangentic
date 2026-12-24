@@ -51,7 +51,7 @@ export interface ViewerLabels {
   resolved: string;
   /** Play's tip, which says what Play does: the board takes clicks and keys. */
   playTip: string;
-  /** Its tip on the live board, before the Esc chip. */
+  /** Its tip on the live board. The Esc chip follows only when Escape would leave the board. */
   leaveTip: string;
   /** Fit's tip. */
   fitTip: string;
@@ -203,8 +203,9 @@ export type ViewerEvent =
   /**
    * Escape was pressed on the canvas or in a live board, with a tool lit or nothing on the canvas to
    * undo. The view decides what it does. A drag, the Timeline and a live board with no tool lit take it first.
+   * `fromBoard` marks one a live board sent, which its page can forge.
    */
-  | { type: 'escape' }
+  | { type: 'escape'; fromBoard?: true }
   /** A zoom hotkey was pressed with the canvas focused: the zoom control does what a press on it does. */
   | { type: 'zoomKey'; zoom: ViewerZoomKey }
   /** The view's own toggle (`taskDetail.toggleArtifacts`) was pressed with the canvas focused: put the view away. */

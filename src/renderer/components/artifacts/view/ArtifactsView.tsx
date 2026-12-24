@@ -33,6 +33,7 @@ import { EMPTY_NOTES_DRAFT, MAX_VIEW_IMAGES, addImageNote, addNote, addStroke, c
 import { escapeOwnedElsewhere } from '../../../utils/escape-ownership';
 import { motionReduced } from '../../../utils/motion-reduced';
 import { isAnyOverlayOpen } from '../../../utils/overlay-gate';
+import { focusIsInTypingSurface } from '../../../utils/terminal-arrival-focus';
 import { ArtifactPublishButton, usePublishButtonState } from './ArtifactPublishButton';
 import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
 import { LinkOpeningView } from './LinkOpeningView';
@@ -426,13 +427,16 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // The text at the waiting mark, the note its mark reopened, and the message: each its own field.
   // Kept as it is typed: a move closes the view whatever is being typed (#1458), and a quit does too.
   const [keptText] = useState(() => useSessionStore.getState().artifactsTyped[taskId]?.[artifactId]);
-  const [markText, setMarkText] = useState(keptText?.markText ?? '');
+  const [markText, setMarkTextState] = useState(keptText?.markText ?? '');
+  // The newest text at the waiting mark, as `toolRef` is the newest tool.
+  const markTextRef = useRef(markText);
+  const setMarkText = useCallback((next: string) => {
+    markTextRef.current = next;
+    setMarkTextState(next);
+  }, []);
   const [editing, setEditing] = useState(keptText?.editing ?? null);
   const [markCount, setMarkCount] = useState(0);
   const [message, setMessage] = useState(keptText?.message ?? '');
-  // The newest text at the waiting mark, as `toolRef` is the newest tool.
-  const markTextRef = useRef(markText);
-  useEffect(() => { markTextRef.current = markText; }, [markText]);
   useEffect(() => {
     useSessionStore.getState().setArtifactsTyped(taskId, artifactId, { message, markText, editing }, projectId);
   }, [taskId, artifactId, projectId, message, markText, editing]);
@@ -715,16 +719,18 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
 
   // 1 and 2 work the toolbar while the canvas is up and nothing takes text (#1370 [82]). The
   // canvas is a page of its own, so it passes on the combos it is sent, which follow a rebind.
-  const toolsUp = showing && ownsKeys && takesNotes && !pdfShowing;
+  const toolsUsable = showing && takesNotes && !pdfShowing;
+  const toolsUp = toolsUsable && ownsKeys;
   const pressTool = (pressed: ViewerPressedTool) => switchTool(nextArtifactTool(toolRef.current, pressed));
   const canvasKeyFree = (event: KeyboardEvent | PointerEvent) =>
     event instanceof KeyboardEvent && !event.repeat && !escapeOwnedElsewhere(event) && !isAnyOverlayOpen();
   // Escape turns the lit tool off, as its hotkey does (#1539). A note typed at the waiting mark goes
-  // first, on a press of its own, and its mark and the tool stay. Answers whether it did either.
+  // first, on a press of its own, and its mark and the tool stay. Answers whether it did either. It
+  // never asks `ownsKeys`: a click on the canvas does not focus its task window, and the app's own
+  // listener below is up only in the window that owns the keys.
   const escapeTool = (): boolean => {
-    if (!toolsUp || toolRef.current === 'none') return false;
+    if (!toolsUsable || toolRef.current === 'none') return false;
     if (currentDraft().pending && !editing && markTextRef.current.trim() !== '') {
-      markTextRef.current = '';
       setMarkText('');
     } else {
       switchTool('none');
@@ -732,14 +738,16 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     return true;
   };
   const undoOnCanvas = (): boolean => escapeTool() || (viewerRef.current?.leaveLive() ?? false);
-  // Escape pressed on the canvas, which the app's own listeners never hear.
-  const onCanvasEscape = () => {
+  // Escape pressed on the canvas, which the app's own listeners never hear. A live board's page can
+  // forge its own, so one never reaches past a field that has the keyboard and never closes the window.
+  const onCanvasEscape = (fromBoard: boolean) => {
+    if (fromBoard && focusIsInTypingSurface()) return;
     if (isAnyOverlayOpen() || document.querySelector('[data-dismissable-layer]')) {
       // A press on the canvas leaves an open menu up. Its own Escape closes it first.
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       return;
     }
-    if (!undoOnCanvas()) onCloseWindow?.();
+    if (!undoOnCanvas() && !fromBoard) onCloseWindow?.();
   };
   // Escape pressed in the app, after a click on the toolbar say. It is the in-gesture shape in
   // keybindings-registry.md: capture phase, so the press that turns a tool off does not also close a
@@ -751,7 +759,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     if (!escapeUp) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || escapeOwnedElsewhere(event) || isAnyOverlayOpen()) return;
-      // Held down, it is one press: it never runs on to the next thing.
+      // Held down, it is one press. It never runs on to the next thing.
       if (!event.repeat && !undoOnCanvasRef.current()) return;
       event.preventDefault();
       event.stopImmediatePropagation();

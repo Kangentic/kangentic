@@ -3094,6 +3094,43 @@ test.describe('Artifacts view', () => {
       await pressOnCanvas();
       await expect.poll(closes).toBe(2);
     });
+
+    await test.step('a board\'s forged presses never close the window, and the canvas\'s own asks about unsaved edits (#1539)', async () => {
+      const dialog = page.getByTestId('task-detail-dialog');
+      const draw = page.getByTestId('artifact-tool-draw');
+      const confirm = page.getByTestId('task-detail-unsaved-confirm');
+      await dialog.getByRole('button', { name: 'Actions', exact: true }).click();
+      await page.getByRole('menu').getByRole('button', { name: 'Edit' }).click();
+      await expect(page.getByTestId('task-detail-edit-scroll')).toBeVisible();
+      await dialog.getByRole('textbox').first().fill('Renamed task');
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(chip).toBeVisible();
+      await stubViewer(page);
+
+      // Live first, since Play turns a lit tool off.
+      await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'live', board: 0 }));
+      if (await draw.getAttribute('aria-pressed') !== 'true') await draw.click();
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      const setLiveCalls = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.setLiveCalls);
+      const stilled = await setLiveCalls();
+      const closed = await closes();
+
+      // One press for the tool, one for the board, and two more with nothing left to undo.
+      await page.evaluate(() => {
+        const host = window as unknown as ViewerStubWindow;
+        host.__pushViewerEvent({ type: 'moving' });
+        for (let press = 0; press < 4; press += 1) host.__pushViewerEvent({ type: 'escape', fromBoard: true });
+      });
+      await expect(draw).toHaveAttribute('aria-pressed', 'false');
+      await expect.poll(setLiveCalls).toBe(stilled + 1);
+      // A close that got through would ask about the edits in the same render that turned the tool off.
+      await expect(confirm).toHaveCount(0);
+
+      await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'escape' }));
+      await expect(confirm).toBeVisible();
+      expect(await closes()).toBe(closed);
+    });
   });
 
   test('Delete previous versions and Delete artifact are confirmed and update the view', async () => {
@@ -3956,6 +3993,39 @@ test.describe('Artifacts view', () => {
       });
       await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.tools.at(-1))).toBe('draw');
       await expect(draw).toHaveAttribute('aria-pressed', 'true');
+
+      // A board made live by the same batch, before any render, is stilled by the press after it.
+      await draw.click();
+      await expect(draw).toHaveAttribute('aria-pressed', 'false');
+      const before = await setLiveCalls();
+      await page.evaluate(() => {
+        const host = window as unknown as ViewerStubWindow;
+        host.__pushViewerEvent({ type: 'moving' });
+        host.__pushViewerEvent({ type: 'live', board: 0 });
+        host.__pushViewerEvent({ type: 'escape' });
+      });
+      await expect.poll(setLiveCalls).toBe(before + 1);
+    });
+
+    await test.step('a board\'s Escape leaves a note being typed alone', async () => {
+      await light(draw);
+      await stroke();
+      await markField.fill('Make this bigger');
+      await expect(markField).toBeFocused();
+      // The view event is read after the press, so its zoom in the store says the press was taken.
+      await page.evaluate(() => {
+        const host = window as unknown as ViewerStubWindow;
+        host.__pushViewerEvent({ type: 'escape', fromBoard: true });
+        host.__pushViewerEvent({ type: 'view', x: 0, y: 0, zoom: 0.42 });
+      });
+      await expect.poll(() => page.evaluate(() => (window as unknown as {
+        __zustandStores: { session: { getState: () => { artifactsPlace: Record<string, { zoom: number }> } } };
+      }).__zustandStores.session.getState().artifactsPlace['task-art']?.zoom)).toBe(0.42);
+      await expect(markField).toHaveValue('Make this bigger');
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+      expect(await pendingMarks()).toBe(1);
+      await markField.press('Escape');
+      await expect(markField).toHaveCount(0);
     });
 
     await test.step('the message box, a mark\'s field, an open menu and the Timeline keep their Escape, and the tool stays lit', async () => {
@@ -4234,6 +4304,13 @@ test.describe('Artifacts view', () => {
     await expect.poll(sentToggle).toBe('Mod+Shift+K');
     await expect.poll(sentZoom).toEqual({ reset: '3', width: '4', view: '7' });
 
+    // A live board under a lit tool, for the press below. Live first, since Play turns a tool off.
+    const draw = page.getByTestId('artifact-tool-draw');
+    await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'live', board: 0 }));
+    await expect(draw).toHaveAttribute('aria-pressed', 'false');
+    await draw.click();
+    await expect(draw).toHaveAttribute('aria-pressed', 'true');
+
     // Another window takes the keyboard, so this one no longer owns the keys and the canvas is sent none.
     await page.evaluate(() => {
       (window as unknown as { __zustandStores: { session: { getState: () => { setDetailTaskId: (id: string) => void } } } }).__zustandStores.session.getState().setDetailTaskId('task-todo');
@@ -4241,6 +4318,14 @@ test.describe('Artifacts view', () => {
     await expect(page.getByTestId('task-detail-dialog')).toHaveCount(2);
     await expect.poll(sentToggle).toBeNull();
     await expect.poll(sentZoom).toEqual({});
+
+    await test.step('Escape on that canvas still turns its lit tool off, and leaves its board playing (#1539)', async () => {
+      const setLiveCalls = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.setLiveCalls);
+      const before = await setLiveCalls();
+      await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'escape' }));
+      await expect(draw).toHaveAttribute('aria-pressed', 'false');
+      expect(await setLiveCalls()).toBe(before);
+    });
   });
 
   test('the person\'s open from under the edit form slides in, and an agent\'s first-save open does not (#1489)', async () => {
