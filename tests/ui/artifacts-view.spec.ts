@@ -2490,6 +2490,15 @@ test.describe('Artifacts view', () => {
       await expect(pauseMark).toHaveClass(/text-attention/);
       await setActivity('sess-art', 'thinking');
       await expect(pauseMark).toHaveClass(/text-active/);
+      // Before the task's agent has reported anything, it reads as a turn that ended, with its ring.
+      await page.evaluate(() => {
+        const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionActivity: Record<string, string> }) => object) => void } } }).__zustandStores;
+        stores.session.setState((state) => ({
+          sessionActivity: Object.fromEntries(Object.entries(state.sessionActivity).filter(([sessionId]) => sessionId !== 'sess-art')),
+        }));
+      });
+      await expect(pauseMark).toHaveAttribute('data-mark', 'control-pause-idle');
+      await expect(pauseMark).toHaveClass(/text-fg-muted/);
       await setActivity('sess-art', 'idle');
       await expect(pauseMark).toHaveClass(/text-fg-muted/);
     });

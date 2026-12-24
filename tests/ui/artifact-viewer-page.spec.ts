@@ -30,6 +30,7 @@ import { MOUSE_BACK_BUTTON, type ViewerEvent, type ViewerShowResult, type Viewer
 import { MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-viewer/view-math';
 import { boardHeightReporter } from '../../src/artifact-viewer/board-height-reporter';
 import { convertFile } from '../../src/main/artifacts/local/file-originals';
+import { DESIGNER_BREATH_MS, DESIGNER_FADE_OUT_MS } from '../../src/shared/artifacts/designer-sign';
 import { HOLD_LOOPS_SCRIPT } from '../../src/main/artifacts/local/board-frames';
 import { clickScript, wheelScript } from '../../src/main/artifacts/local/motion-steps';
 import { PAGE_HEIGHT, PAGE_WIDTH, pictureSize } from '../../src/main/artifacts/local/picture-size';
@@ -1169,6 +1170,14 @@ test.describe('Canvas viewer page', () => {
     await callViewer(page, 'setDesignerWorking', [true, false]);
     expect(await look()).toEqual({ opacity: 1, moving: ['CSSAnimation'] });
     expect(await dots.evaluate((element) => getComputedStyle(element, '::before').backgroundImage)).toContain('0.0039');
+    // In step with the app's edge, which is another page: both breathe from whole breaths on the wall clock.
+    const offBeat = await dots.evaluate((element, breathMs) => {
+      const startTime = element.getAnimations({ subtree: true }).find((animation) => animation instanceof CSSAnimation)?.startTime;
+      if (typeof startTime !== 'number') return Number.POSITIVE_INFINITY;
+      const past = (performance.timeOrigin + startTime) % breathMs;
+      return Math.min(past, breathMs - past);
+    }, DESIGNER_BREATH_MS);
+    expect(offBeat).toBeLessThan(5);
 
     // Until its boards are seen, a canvas holds its dots still.
     await expect(page.locator('#layer')).toHaveCSS('opacity', '1');
@@ -1193,6 +1202,19 @@ test.describe('Canvas viewer page', () => {
     });
     expect(goingOut).toEqual(['CSSAnimation', 'CSSTransition']);
     await expect.poll(look).toEqual({ opacity: 0, moving: [] });
+
+    await test.step('a turn that starts again inside the fade out keeps its breath', async () => {
+      await callViewer(page, 'setDesignerWorking', [true, false]);
+      await expect.poll(look).toEqual({ opacity: 1, moving: ['CSSAnimation'] });
+      await page.evaluate(async (fadeOutMs) => {
+        const viewer = (window as unknown as { __kngViewer: { setDesignerWorking: (working: boolean, motionOff: boolean) => void } }).__kngViewer;
+        viewer.setDesignerWorking(false, false);
+        viewer.setDesignerWorking(true, false);
+        // Nothing to poll for, since the fade's timer must not fire. A longer timer set after it fires after it.
+        await new Promise((resolve) => setTimeout(resolve, fadeOutMs + 100));
+      }, DESIGNER_FADE_OUT_MS);
+      expect(await look()).toEqual({ opacity: 1, moving: ['CSSAnimation'] });
+    });
 
     // The web build's reduced motion, which the page hears from its own stylesheet.
     await page.emulateMedia({ reducedMotion: 'reduce' });
