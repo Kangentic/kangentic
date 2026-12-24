@@ -43,6 +43,22 @@ const mocks = vi.hoisted(() => ({
   closeDesignBrowser: vi.fn(),
 }));
 
+/** The canvas sheet writes the starts have fired, which no start awaits. */
+const canvasSheetWrites = vi.hoisted((): Array<Promise<unknown>> => []);
+
+// The real write, with its promise kept for `afterEach` to wait on.
+vi.mock('../../src/main/artifacts/local/canvas-sheet', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/artifacts/local/canvas-sheet')>();
+  return {
+    ...actual,
+    writeTaskCanvasSheet: (...writeArguments: Parameters<typeof actual.writeTaskCanvasSheet>) => {
+      const write = actual.writeTaskCanvasSheet(...writeArguments);
+      canvasSheetWrites.push(write);
+      return write;
+    },
+  };
+});
+
 // The Designer's hidden page has its own suite (design-browser.test.ts); here only when it is closed.
 vi.mock('../../src/main/browser/design-browser', () => ({ closeDesignBrowser: mocks.closeDesignBrowser }));
 vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: { get: mocks.agentGet } }));
@@ -347,7 +363,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // A write still running when its folder goes fails, and its `canvas_sheet` warning
+  // reaches the shared `reportHandled` inside a later test.
+  await Promise.allSettled(canvasSheetWrites.splice(0));
   fs.rmSync(projectRoot, { recursive: true, force: true });
 });
 
