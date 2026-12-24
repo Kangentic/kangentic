@@ -37,6 +37,7 @@
  */
 
 import type { Terminal } from '@xterm/xterm';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 import { readViewportLines } from './terminal-capture-registry';
 
 /** Which surface hosts a terminal. Derived from the DOM rather than threaded
@@ -49,13 +50,18 @@ interface RegisteredTerminal {
   sessionId: string | null;
 }
 
-// hmr-safe: a registry of live terminal instances, rebuilt by each terminal's own
-// mount effect. A reset on Fast Refresh just empties a dev-only report until the
-// terminals re-register.
-const registered = new Map<string, RegisteredTerminal>();
-// A monotonic counter that only mints display handles for the dev-only report.
-// hmr-safe: a Fast Refresh reset can at worst reuse a handle string for an entry
-let nextHandle = 0;
+// Shared across HMR (Pattern A). A terminal registers once, when its xterm is built,
+// and keeps that xterm across a Fast Refresh, so a map of its own would report no
+// terminals at all until each one remounted.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const gridState = sharedModuleState(hotData, 'terminalGrids', () => ({
+  registered: new Map<string, RegisteredTerminal>(),
+  /** Mints the display handles of the dev-only report. */
+  nextHandle: 0,
+  traceRing: [] as RendererTraceEvent[],
+}));
+const { registered, traceRing } = gridState;
 
 /**
  * Renderer half of the terminal lifecycle trace. The main-process half lives in
@@ -75,9 +81,6 @@ interface RendererTraceEvent {
 }
 
 const TRACE_RING_SIZE = 300;
-// hmr-safe: a dev-only diagnostic ring; a reset on Fast Refresh just shortens the
-// visible history.
-const traceRing: RendererTraceEvent[] = [];
 
 /**
  * `detail` may be a thunk, and MUST be one when building it costs anything.
@@ -113,7 +116,7 @@ export function readTerminalRendererTrace(): RendererTraceEvent[] {
 /** Register a mounted terminal. Returns the unregister for the mount's cleanup. */
 export function registerDevtoolsTerminal(terminal: Terminal, sessionId: string | null): () => void {
   if (!__KANGENTIC_DEV__) return () => { /* nothing registered */ };
-  const handle = `term-${++nextHandle}`;
+  const handle = `term-${++gridState.nextHandle}`;
   registered.set(handle, { terminal, sessionId });
   traceTerminalRenderer(sessionId, 'mount', {
     handle,

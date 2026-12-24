@@ -1,5 +1,6 @@
 import type { Task } from '../../../shared/types';
 import type { ManagedWindow } from '../store/types';
+import { sharedModuleState } from '../../stores/hmr-store-pin';
 
 /**
  * Frozen task rows for RETAINED task-detail windows.
@@ -24,14 +25,10 @@ import type { ManagedWindow } from '../store/types';
 // unmount destroys the very guest retention exists to keep alive. Production has
 // no `import.meta.hot`, so this is a no-op there.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const snapshots: Map<string, Task> = import.meta.hot?.data?.retainedTaskSnapshots ?? new Map<string, Task>();
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.retainedTaskSnapshots = snapshots;
-  });
-}
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { snapshots } = sharedModuleState(hotData, 'retainedTaskSnapshots', () => ({
+  snapshots: new Map<string, Task>(),
+}));
 
 /** Capture the rows a project's retained windows will render from. */
 export function captureRetainedTasks(tasks: readonly Task[]): void {

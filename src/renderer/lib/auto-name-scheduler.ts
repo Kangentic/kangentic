@@ -30,10 +30,11 @@
  *   - `autoRenamesAwaitingIdle`   taskId -> a generated title waiting for the
  *                                 session's idle edge, and its store listener
  *
- * The HMR block at the bottom (a no-op in vitest, where `import.meta.hot` is
- * undefined) keeps `autoNameAsked` and the waiting titles across hot reloads, so
- * a renderer module replacement neither re-names a task nor loses a title that
- * was already generated.
+ * All three are one object for every evaluation of this module
+ * (`sharedModuleState`), so a hot update neither re-names a task nor loses a
+ * title that was already generated. A timer or a store listener an earlier
+ * evaluation started stays the only one for its task: the new copy finds it in
+ * the shared maps and starts no second.
  */
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
@@ -41,6 +42,7 @@ import type { Session, Task } from '../../shared/types';
 import { namingAgentReady } from '../../shared/retrieval/answer-agent';
 import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 import { useBoardStore } from '../stores/board-store';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 import { useConfigStore } from '../stores/config-store';
 import { useProjectStore } from '../stores/project-store';
 import { useSessionStore } from '../stores/session-store';
@@ -50,7 +52,7 @@ import { openTaskFromNotification } from '../utils/open-task-from-notification';
 import { ipcFailureToastFields } from './ipc-error';
 import { isPlaceholderTitle } from './placeholder-title';
 
-/** A generated title waiting for its session to stop working. Plain data, so it survives HMR. */
+/** A generated title waiting for its session to stop working. */
 export interface PendingAutoRename {
   taskId: string;
   sessionId: string;
@@ -58,14 +60,19 @@ export interface PendingAutoRename {
   title: string;
 }
 
-// @ts-expect-error -- Vite handles import.meta.hot
-const preservedAutoName = import.meta.hot?.data?.autoNameState as
-  | { askedTaskIds: string[]; pendingRenames?: PendingAutoRename[] }
-  | undefined;
+interface AutoNameState {
+  autoNameTimers: Map<string, ReturnType<typeof setTimeout>>;
+  autoNameAsked: Set<string>;
+  autoRenamesAwaitingIdle: Map<string, { rename: PendingAutoRename; stopWatching: () => void }>;
+}
 
-export const autoNameTimers = new Map<string, ReturnType<typeof setTimeout>>();
-export const autoNameAsked = new Set<string>(preservedAutoName?.askedTaskIds ?? []);
-export const autoRenamesAwaitingIdle = new Map<string, { rename: PendingAutoRename; stopWatching: () => void }>();
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+export const { autoNameTimers, autoNameAsked, autoRenamesAwaitingIdle } = sharedModuleState<AutoNameState>(
+  hotData,
+  'autoNameScheduler',
+  () => ({ autoNameTimers: new Map(), autoNameAsked: new Set(), autoRenamesAwaitingIdle: new Map() }),
+);
 
 /** Persist a taskId to `AppConfig.autoNameAskedTaskIds`, so the next launch does not try it again. */
 function persistAutoNameAsked(taskId: string): void {
@@ -254,39 +261,11 @@ async function applyGeneratedTitle(rename: PendingAutoRename): Promise<void> {
 }
 
 /** Cancel pending timers and idle-edge waits, and clear all in-memory state.
- *  Intended for HMR dispose and for unit tests that need a fresh module state
- *  between cases. */
+ *  For unit tests, which need a fresh module state between cases. */
 export function cancelAutoNameTimersAndClear(): void {
   for (const timer of autoNameTimers.values()) clearTimeout(timer);
   autoNameTimers.clear();
   for (const { stopWatching } of autoRenamesAwaitingIdle.values()) stopWatching();
   autoRenamesAwaitingIdle.clear();
   autoNameAsked.clear();
-}
-
-// A title generated before a hot reload waits for its idle edge again here.
-for (const rename of preservedAutoName?.pendingRenames ?? []) renameAtIdleEdge(rename);
-
-// HMR persistence: clear pending timers and store listeners on dispose, and save
-// the asked set and the waiting titles so a hot reload neither re-names a task
-// nor loses a generated title. Vitest provides no `import.meta.hot`, so this
-// block is a no-op under unit tests.
-//
-// One dev-only gap is accepted: a title still being generated when the reload
-// lands finishes in the old module, which waits for the idle edge and applies
-// the title there, outside the state stashed here.
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    for (const timer of autoNameTimers.values()) clearTimeout(timer);
-    autoNameTimers.clear();
-    const pendingRenames = [...autoRenamesAwaitingIdle.values()].map(({ rename }) => rename);
-    for (const { stopWatching } of autoRenamesAwaitingIdle.values()) stopWatching();
-    autoRenamesAwaitingIdle.clear();
-    data.autoNameState = {
-      askedTaskIds: [...autoNameAsked],
-      pendingRenames,
-    };
-  });
 }

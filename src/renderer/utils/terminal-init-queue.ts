@@ -97,23 +97,24 @@ interface PendingInit {
 // double-init, and a preserved `pumpScheduled` would reference a frame that no longer exists.
 //
 // Two branches, both safe. When Fast Refresh REMOUNTS a host, its effect cleanup cancels its
-// entry out of the OLD module's array and the re-run re-enqueues onto the NEW one. When a
-// host's effect does NOT re-run (only a non-component dependency changed), its entry stays in
-// the OLD array and is drained by the OLD module's own pump - correctly, because
-// `initTerminal`, `initializedRef`, and `element` are all still live references either way.
-// The worst case is one frame carrying two inits during the update tick, which is dev-only and
-// self-heals; no pane is ever dropped.
+// entry out of the OLD module's array and the new mount enqueues onto the NEW one. When a host's
+// effect does NOT re-run, its entry stays in the OLD array and is drained by the OLD module's own
+// pump - correctly, because `initTerminal`, `initializedRef`, and `element` are all still live
+// references either way. So the old module's typing timer and drag listener have to outlive the
+// update too, and nothing here tears them down: each re-arms its own module's pump, and over an
+// emptied array that is a no-op. The worst case is one frame carrying two inits during the update
+// tick, which is dev-only and self-heals; no pane is ever dropped.
 //
 // Do NOT "fix" this by calling `resetTerminalInitQueue()` from App.tsx's `vite:afterUpdate`
 // handler. That handler fires AFTER hosts have remounted and re-enqueued but BEFORE any pump
 // frame runs, so a reset there wipes legitimate freshly-queued entries and leaves those panes
 // permanently blank until a full reload. The reset exists for tests only.
 
-// hmr-safe: per-mount work; hosts re-enqueue on the effect re-run (see above).
+// hmr-safe: per-mount work, drained by the module copy it was queued on (see above).
 let pendingInits: PendingInit[] = [];
-// hmr-safe: tracks a frame handle that does not survive the update (see above).
+// hmr-safe: this copy's own pump, which drains this copy's own queue (see above).
 let pumpScheduled = false;
-// hmr-safe: a timer handle, cleared by the dispose below.
+// hmr-safe: re-arms this copy's own pump once the keys pause (see above).
 let typingPauseTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
@@ -187,18 +188,9 @@ function resumeAfterDrag(): void {
   requestAnimationFrame(() => schedulePump());
 }
 
-// hmr-safe: the coalescer notifies its listeners on its own HMR reset, and a listener from
-// a replaced module re-arms a pump over an emptied array, which is a no-op; the dispose
-// below drops it anyway so listeners do not accumulate across updates.
-const unsubscribeResumeAfterDrag = onBoardDragEnd(resumeAfterDrag);
-// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose(() => {
-    unsubscribeResumeAfterDrag();
-    if (typingPauseTimer !== null) clearTimeout(typingPauseTimer);
-  });
-}
+// hmr-safe: a replaced module's listener still drains what was queued on that module, and is a
+// no-op once its array is empty (see above).
+onBoardDragEnd(resumeAfterDrag);
 
 /**
  * Run `initTerminal` on a frame where no other terminal is being constructed.

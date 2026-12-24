@@ -1,3 +1,5 @@
+import { sharedModuleState } from '../stores/hmr-store-pin';
+
 /**
  * Which sessions this renderer currently has an xterm MOUNTED for, published to
  * main as a whole-set replace (`sessions.setMounted`).
@@ -32,27 +34,23 @@
  *  terminal as unheld and reshape its grid underneath it, which is the exact
  *  state this registry exists to prevent. */
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const mountedSessionCounts: Map<string, number> = import.meta.hot?.data?.mountedSessionCounts ?? new Map<string, number>();
-let publishScheduled = false;
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.mountedSessionCounts = mountedSessionCounts;
-  });
-}
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const mountRegistryState = sharedModuleState(hotData, 'terminalMountRegistry', () => ({
+  mountedSessionCounts: new Map<string, number>(),
+  publishScheduled: false,
+}));
+const { mountedSessionCounts } = mountRegistryState;
 
 function publishMountedSessions(): void {
-  publishScheduled = false;
+  mountRegistryState.publishScheduled = false;
   window.electronAPI.sessions.setMounted([...mountedSessionCounts.keys()]);
 }
 
 /** Coalesced to one message per microtask: a Backlog -> Board switch mounts N
  *  terminals in one commit, and main only cares about the settled set. */
 function scheduleMountedPublish(): void {
-  if (publishScheduled) return;
-  publishScheduled = true;
+  if (mountRegistryState.publishScheduled) return;
+  mountRegistryState.publishScheduled = true;
   queueMicrotask(publishMountedSessions);
 }
 

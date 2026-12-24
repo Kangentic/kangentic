@@ -1,3 +1,5 @@
+import { sharedModuleState } from '../stores/hmr-store-pin';
+
 /**
  * In-memory scroll-position memory for the Changes view diff editor.
  *
@@ -7,7 +9,7 @@
  * a file restores where the user left off. The first time a file is opened the
  * map has no entry, and the caller falls back to revealing the first change.
  *
- * The map is module-scope and preserved across HMR (Pattern A in
+ * The map is module-scope and shared across HMR (Pattern A in
  * `.claude/rules/hmr-patterns.md`), mirroring `savedScrollPositions` in
  * `src/renderer/hooks/useTerminal.ts`. It is intentionally NOT persisted to the
  * database: a fresh app start falls back to the first-change reveal.
@@ -30,15 +32,10 @@ export interface DiffLineChangeLike {
 }
 
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const savedDiffScrollPositions: Map<string, DiffScrollPosition> = import.meta.hot?.data?.savedDiffScrollPositions ?? new Map<string, DiffScrollPosition>();
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.savedDiffScrollPositions = savedDiffScrollPositions;
-  });
-}
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { savedDiffScrollPositions } = sharedModuleState(hotData, 'diffScrollMemory', () => ({
+  savedDiffScrollPositions: new Map<string, DiffScrollPosition>(),
+}));
 
 /** Build the map key from the task-scoped scroll key and the file path. */
 export function makeDiffScrollKey(scrollKey: string, filePath: string): string {

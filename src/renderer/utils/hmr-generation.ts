@@ -14,35 +14,32 @@
  */
 
 import { useSyncExternalStore } from 'react';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 
+// One object for every evaluation (Pattern A). App.tsx bumps the newest copy of
+// this module, while a mounted consumer may still listen through an older one, and
+// a bump that did not reach it would leave its <DndContext> on stale subscriptions.
+// `bumpHmrGeneration()` in App.tsx's vite:afterUpdate handler is the only
+// increment: a second one here would remount every DndContext twice per cycle.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-let generation: number = import.meta.hot?.data?.hmrGeneration ?? 0;
-const listeners = new Set<() => void>();
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    // Preserve only; bumpHmrGeneration() in App.tsx's vite:afterUpdate
-    // handler is the single source of increments. Adding +1 here would
-    // double-remount every DndContext per HMR cycle (once from the new
-    // module reading the pre-bumped value, again from afterUpdate).
-    data.hmrGeneration = generation;
-  });
-}
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const hmrGenerationState = sharedModuleState(hotData, 'hmrGeneration', () => ({
+  generation: 0,
+  listeners: new Set<() => void>(),
+}));
 
 export function bumpHmrGeneration(): void {
-  generation += 1;
-  for (const listener of listeners) listener();
+  hmrGenerationState.generation += 1;
+  for (const listener of hmrGenerationState.listeners) listener();
 }
 
 function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  hmrGenerationState.listeners.add(listener);
+  return () => hmrGenerationState.listeners.delete(listener);
 }
 
 function getSnapshot(): number {
-  return generation;
+  return hmrGenerationState.generation;
 }
 
 export function useHmrGeneration(): number {

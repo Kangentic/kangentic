@@ -421,7 +421,7 @@ export async function flushDetailViewSave(taskId: string): Promise<void> {
   }
 }
 
-/** Write every pending blob now: as a popped-out task's window closes, and on a hot update this module accepts. */
+/** Write every pending blob now: as a popped-out task's window closes. A hot update needs no flush: the timers and what they save are in the shared state. */
 export function flushAllDetailViewSaves(): void {
   for (const taskId of [...detailViewPendingSaves.keys()]) void flushDetailViewSave(taskId);
 }
@@ -552,11 +552,6 @@ function scheduleDetailViewSave(taskId: string, get: () => SessionStore, project
   if (existing) clearTimeout(existing);
   detailViewSaveTimers.set(taskId, setTimeout(() => void flushDetailViewSave(taskId), DETAIL_VIEW_SAVE_DEBOUNCE_MS));
 }
-
-// HMR (Pattern A flavor): flush every pending save when an update accepts this module. Vite runs
-// no dispose for a module an importer accepts, so there the old module's own timers still save.
-// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-import.meta.hot?.dispose(flushAllDetailViewSaves);
 
 /** Whether a set holds these ids and no others. An owner has one page, so the ids never repeat. */
 function hasExactly(held: Set<string>, taskIds: string[]): boolean {

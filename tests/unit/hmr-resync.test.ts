@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { findUnsharedHmrState } from './helpers/hmr-module-state-scan';
 import { hasOptOutMarker } from './helpers/opt-out-marker';
 import { IPC } from '../../src/shared/ipc-channels';
 import { POP_OUT_SURFACES } from '../../src/shared/pop-out/pop-out';
@@ -266,7 +267,7 @@ describe('HMR store re-sync', () => {
   it('the whole-window boundary imports only the modules listed for it', () => {
     const BOUNDARY_IMPORTS: Record<string, string> = {
       '../error-reporting': 'a type only, erased at build',
-      '../utils/focused-terminals': 'releases the window\'s terminal focus when the boundary catches',
+      '../utils/terminal-focus-release': 'imports nothing; focused-terminals.ts registers the release the boundary calls',
       './RootRestartFailure': 'a function component, so its module accepts its own updates',
     };
     expectOnlyListedImports({
@@ -280,124 +281,92 @@ describe('HMR store re-sync', () => {
     });
   });
 
-  // Catch new top-level mutable module state under stores/ and utils/ that
-  // would silently reset on every Fast Refresh. Each such declaration must
-  // either preserve itself via `import.meta.hot.dispose(` (the canonical
-  // pattern in task-slice.ts, session-store.ts, hmr-flag.ts, etc.) or
-  // opt out with an `// hmr-safe:` directive comment that names the reason.
-  //
-  // Per-variable invariant: a file having ANY dispose() block is not enough.
-  // The specific variable name must appear inside the dispose callback body
-  // (e.g. `data.myVar = myVar`). A blanket file-level `hasDispose` check is
-  // a false-negative: it passes files where a variable is never stashed even
-  // though a sibling variable is. We extract the dispose callback body and
-  // require the literal token for each unprotected `let` to appear there.
-  it('top-level mutable module state has HMR preservation or opt-out', () => {
-    const UTILS_DIR = path.resolve(__dirname, '../../src/renderer/utils');
-    const WINDOW_MANAGER_DIR = path.resolve(__dirname, '../../src/renderer/window-manager');
-    // src/renderer/pop-out/ holds renderer modules too (the surface registry, the
-    // popOut:changed consumer). Nothing in it needs preservation today, but it was
-    // outside this scan until a push handler landed there, so the next module-scope
-    // let/Map added would have shipped with no Pattern A guard.
-    const POP_OUT_DIR = path.resolve(__dirname, '../../src/renderer/pop-out');
+  // Pattern A. Every renderer module is read for a dispose Vite would never call
+  // and for a value built beside its hot data but not shared through it. Under the
+  // directories below, whose module state outlives any one view, a module-scope
+  // `let` is flagged too, whatever it holds. See helpers/hmr-module-state-scan.ts.
+  it('module state survives a hot update in hot.data, not in a dispose Vite never calls', () => {
+    const repositoryRoot = path.resolve(__dirname, '../..');
+    const STATE_DIRECTORIES = ['stores', 'utils', 'window-manager', 'pop-out'];
     const sourceFiles: string[] = [];
-    const collect = (dir: string) => {
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
+    const collect = (directory: string) => {
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const full = path.join(directory, entry.name);
         if (entry.isDirectory()) collect(full);
-        else if (entry.isFile() && entry.name.endsWith('.ts')) sourceFiles.push(full);
+        else if (entry.isFile() && /\.tsx?$/.test(entry.name)) sourceFiles.push(full);
       }
     };
-    collect(STORES_DIR);
-    collect(UTILS_DIR);
-    collect(WINDOW_MANAGER_DIR);
-    collect(POP_OUT_DIR);
-
-    // Match any top-level `let` declaration (column-0 = module scope, since
-    // intra-function locals are indented). The dispose-block check and the
-    // per-line opt-out directive below decide whether each match is OK.
-    // Standalone `null`/`undefined` initializers are excluded because there's
-    // nothing to preserve until the first reassignment, and that reassignment
-    // path is responsible for triggering its own preservation if needed.
-    const letPattern = /^let\s+(\w+)\b[^=]*=\s*(.+?);?\s*$/gm;
-    // A `const` binding can still hold MUTABLE module state: a Map/Set seeded
-    // from hot.data is mutated in place for the module's whole life, so it needs
-    // preservation exactly as a `let` does. A `let`-only scan silently loses the
-    // declaration the moment someone converts a scalar counter into a keyed Map
-    // (which is how task-slice.ts's per-task `moveGenerations` dropped out).
-    // Deliberately narrow: it requires BOTH `import.meta.hot` and a collection
-    // constructor, so the many Pattern-E `const preservedXStore = hot.data.x`
-    // bindings (pinned by direct assignment, not a dispose stash) are not swept
-    // in, and plain `const` constants are untouched.
-    const hotCollectionPattern =
-      /^const\s+(\w+)\b[^=]*=\s*(import\.meta\.hot[^;]*new (?:Map|Set|WeakMap)[^;]*);?\s*$/gm;
-    const TRIVIAL_INITIALIZERS = new Set(['null', 'undefined', 'false', 'true']);
-
-    // Extract all dispose callback bodies from the source. A file may have
-    // multiple dispose blocks; we collect all of them and check each variable
-    // against the union.
-    function extractDisposeBodies(source: string): string {
-      // Match `import.meta.hot.dispose((data) => { ... })` with arbitrary
-      // whitespace. We need to find the matching closing brace; a simple
-      // non-greedy [\s\S]*? works well enough for the code patterns in this
-      // repo where dispose blocks are short and not deeply nested.
-      const disposePattern = /import\.meta\.hot\.dispose\s*\(\s*\([^)]*\)\s*=>\s*\{([\s\S]*?)\}\s*\)/g;
-      const bodies: string[] = [];
-      let disposeMatch;
-      while ((disposeMatch = disposePattern.exec(source)) !== null) {
-        bodies.push(disposeMatch[1]);
-      }
-      return bodies.join('\n');
-    }
+    collect(path.join(repositoryRoot, 'src/renderer'));
+    collect(path.join(repositoryRoot, 'src/devtools/renderer'));
 
     const violations: string[] = [];
+    let modulesSharingState = 0;
     for (const file of sourceFiles) {
+      const relativePath = path.relative(repositoryRoot, file).replace(/\\/g, '/');
       const source = fs.readFileSync(file, 'utf-8');
-      const lines = source.split('\n');
-      const disposeBodies = extractDisposeBodies(source);
-
-      let match;
-      for (const declarationPattern of [letPattern, hotCollectionPattern]) {
-      declarationPattern.lastIndex = 0;
-      while ((match = declarationPattern.exec(source)) !== null) {
-        const name = match[1];
-        const initializer = match[2].trim();
-        if (TRIVIAL_INITIALIZERS.has(initializer)) continue;
-
-        const matchIndex = match.index;
-        const lineNumber = source.slice(0, matchIndex).split('\n').length;
-        // Per-declaration opt-out via `// hmr-safe: <reason>` on the same line
-        // or in the comment block directly above.
-        if (hasOptOutMarker(lines, lineNumber - 1, 'hmr-safe')) continue;
-
-        // Per-variable check: the variable name must appear in at least one
-        // dispose callback body (e.g. `data.name = name` or `data[name]`).
-        // A file-level hasDispose is insufficient - it would pass files where
-        // a sibling variable is stashed but this particular one is not.
-        if (disposeBodies.length > 0 && new RegExp(`\\b${name}\\b`).test(disposeBodies)) continue;
-
-        // No dispose body references this variable AND no hmr-safe opt-out:
-        // this is a violation.
-        if (disposeBodies.length === 0) {
-          // No dispose block at all in the file.
-          const relativePath = path.relative(path.resolve(__dirname, '../..'), file).replace(/\\/g, '/');
-          violations.push(`${relativePath}:${lineNumber} -> let ${name} = ${initializer}`);
-        } else {
-          // Has a dispose block but this variable is not stashed inside it.
-          const relativePath = path.relative(path.resolve(__dirname, '../..'), file).replace(/\\/g, '/');
-          violations.push(`${relativePath}:${lineNumber} -> let ${name} = ${initializer} (not stashed in dispose)`);
-        }
-      }
+      if (/= sharedModuleState[<(]/.test(source)) modulesSharingState += 1;
+      if (!/^let\s|import\.meta\.hot/m.test(source)) continue;
+      const flagEveryLet = relativePath.endsWith('.ts')
+        && STATE_DIRECTORIES.some((directory) => relativePath.startsWith(`src/renderer/${directory}/`));
+      for (const finding of findUnsharedHmrState(source, file, { flagEveryLet })) {
+        violations.push(`${relativePath}:${finding.line} -> ${finding.problem}`);
       }
     }
 
+    expect(modulesSharingState, 'the walk no longer reaches the modules that share their state').toBeGreaterThan(20);
     expect(
       violations,
-      `Top-level mutable module state lacks HMR preservation.\n` +
-      `Either add an import.meta.hot.dispose() block that stashes the value into hot.data,\n` +
-      `or annotate the declaration with "// hmr-safe: <reason>" if reset-on-HMR is intentional:\n` +
-      violations.map((v) => `  - ${v}`).join('\n'),
+      `Module state that a hot update resets, or splits between two copies of the module.\n` +
+      `A reason in "// hmr-safe:" has to hold for both: the value starting over, and an old copy\n` +
+      `still in use beside the new one. See Pattern A in .claude/rules/hmr-patterns.md:\n` +
+      violations.map((violation) => `  - ${violation}`).join('\n'),
     ).toHaveLength(0);
+  });
+
+  describe('the module state scan', () => {
+    const scan = (source: string, flagEveryLet = true) =>
+      findUnsharedHmrState(source, 'known.ts', { flagEveryLet }).map((finding) => finding.line);
+
+    const DISPOSE_STASH = 'if (import.meta.hot) {\n  import.meta.hot.dispose((data) => { data.cache = cache; });\n}\n';
+    const SELF_ACCEPT = 'import.meta.hot.accept(() => import.meta.hot.invalidate());\n';
+
+    it.each([
+      ['a stash in a module that does not self-accept, at both the value and the dispose',
+        `const cache = import.meta.hot?.data?.cache ?? new Map();\n${DISPOSE_STASH}`, [1, 3]],
+      ['the shape project-cache.ts had: the hot data read into a name first',
+        `const preservedCache = import.meta.hot?.data?.cache;\nconst cache = preservedCache ?? new Map();\n${DISPOSE_STASH}`, [2, 4]],
+      ['a new Set seeded from the preserved one',
+        'const preserved = import.meta.hot?.data?.state;\nexport const asked = new Set(preserved?.asked ?? []);\n', [2]],
+      ['a fallback spread over several lines',
+        'const state = import.meta.hot?.data?.state\n  ?? {\n    timers: new Map(),\n  };\n', [1]],
+      ['a primitive read from hot data, which nothing can share by reference',
+        'let generation = import.meta.hot?.data?.generation ?? 0;\nimport.meta.hot.data.generation = generation;\n', [1]],
+      ['a counter with no hot data at all', 'let nextId = 1;\n', [1]],
+      ['a cleanup registered with the optional call form', 'import.meta.hot?.dispose(removeListener);\n', [1]],
+      ['a self-accepting module whose dispose leaves the value out',
+        `let requestId = import.meta.hot?.data?.requestId ?? 0;\n${DISPOSE_STASH}${SELF_ACCEPT}`, [1]],
+    ])('flags %s', (_name, source, expectedLines) => {
+      expect(scan(source)).toEqual(expectedLines);
+    });
+
+    it.each([
+      ['state shared through sharedModuleState',
+        "const hotData = import.meta.hot?.data;\nconst { cache } = sharedModuleState(hotData, 'cache', () => ({ cache: new Map() }));\nconst whole = sharedModuleState(hotData, 'whole', () => ({ timers: new Map() }));\n"],
+      ['an object written back by reference',
+        'const state = import.meta.hot?.data?.state ?? { timers: new Map() };\nif (import.meta.hot) import.meta.hot.data.state = state;\n'],
+      ['a pinned store', `const preserved = import.meta.hot?.data?.store;\nexport const useStore = preserved ?? createStore();\n${SELF_ACCEPT}`],
+      ['a stash in a module that self-accepts',
+        `let cache = import.meta.hot?.data?.cache ?? 0;\n${DISPOSE_STASH}${SELF_ACCEPT}`],
+      ['a constant lookup table', "const ICONS = new Map([['a', 1]]);\nconst NAMES = new Set(['b']);\n"],
+      ['a value with a reason', '// hmr-safe: pairs a reply with its request inside one copy.\nlet nextId = 1;\n'],
+      ['a dispose with a reason', '// hmr-safe: a component-only module, which Fast Refresh accepts.\nimport.meta.hot?.dispose(removeListener);\n'],
+    ])('passes %s', (_name, source) => {
+      expect(scan(source)).toEqual([]);
+    });
+
+    it('leaves a plain let alone outside the state directories', () => {
+      expect(scan('let nextId = 1;\n', false)).toEqual([]);
+    });
   });
 
   // dnd-kit's per-droppable subscriptions go stale across Vite Fast Refresh
@@ -467,9 +436,9 @@ describe('HMR store re-sync', () => {
   // back, and self-accept, so an edit to the store's own code hands the update on
   // to its importers. See .claude/rules/hmr-patterns.md.
   // Entries name the hot.data KEY, not just the file. A wildcard `\w+` read check
-  // passes vacuously on any store that ALSO reads other hot.data values: session-store
-  // reads its Pattern A stash (`import.meta.hot?.data?.spawnProgress` and others),
-  // which would satisfy a wildcard even with the instance pin deleted outright.
+  // passes vacuously on any store that ALSO reads other hot.data values: dictation-store
+  // reads its dispose stash (`import.meta.hot?.data?.dictation`), which would satisfy a
+  // wildcard even with the instance pin deleted outright.
   //
   // `selfAccepts` is per-store, because the self-accept is UNSAFE for a store inside
   // an import cycle: Vite answers an `invalidate()` raised from a cycle with a full
@@ -511,6 +480,7 @@ describe('HMR store re-sync', () => {
       { file: 'accounts-store.ts', key: 'accountsStore', selfAccepts: true, refreshes: true },
       { file: 'pr-sign-in-store.ts', key: 'prSignInStore', selfAccepts: true, refreshes: true },
       { file: 'local-artifacts-store.ts', key: 'localArtifactsStore', selfAccepts: true, refreshes: true },
+      { file: 'toast-store.ts', key: 'toastStore', selfAccepts: true, refreshes: true },
     ];
     // Blank out comments but keep every newline, so a line number reported below
     // still matches the file and prose that mentions `hot.dispose` is never counted.

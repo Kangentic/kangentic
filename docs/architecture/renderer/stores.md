@@ -87,6 +87,8 @@ State: `items`, `loading`, `selectedIds`
 State: `toasts` (max 5)
 
 Ephemeral notifications with auto-dismiss. Called by other stores for success/error feedback.
+The instance is pinned across HMR (Pattern E) and self-accepts. A pinned store that raises a toast keeps
+the copy of this module it was built with, so a second store would take the toast where nothing draws it.
 A toast's optional `reported` field makes the card draw "This issue has been automatically
 reported to Kangentic" under its body; a failure toast sets it from the rejected IPC call through
 `ipcFailureToastFields` (see [Error reporting](../../telemetry/error-reporting.md), What the user

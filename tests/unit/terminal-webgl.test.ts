@@ -26,6 +26,7 @@ import {
   getWebglReservationCount,
 } from '../../src/renderer/utils/terminal-webgl';
 import { reportRendererFailure } from '../../src/renderer/utils/renderer-failure';
+import { loadHotModule } from './helpers/hot-module';
 
 // The reporter is wrapped so a case can assert a terminal that cannot have
 // WebGL files nothing. With no sink registered the real one is a no-op, so
@@ -657,25 +658,36 @@ describe('no-WebGL skip (software mode, or Chromium reports WebGL off)', () => {
   });
 });
 
-describe('HMR dispose registration', () => {
-  // A source read, because vitest has no `import.meta.hot`: only the text can
-  // show how many dispose callbacks the module registers. Vite keeps ONE
-  // dispose callback per module, so a second registration silently drops the
-  // first. A `graphicsSupport` that lost its stash that way would turn WebGL
-  // back on after every hot update.
-  const moduleSource = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'renderer', 'utils', 'terminal-webgl.ts'), 'utf-8');
+describe('across a hot update with no dispose call', () => {
+  type TerminalWebglModule = typeof import('../../src/renderer/utils/terminal-webgl');
 
-  it('registers import.meta.hot.dispose exactly once, and that callback stashes graphicsSupport', () => {
-    const registrations = moduleSource.split('import.meta.hot.dispose(').length - 1;
-    expect(registrations).toBe(1);
-    const start = moduleSource.indexOf('import.meta.hot.dispose(');
-    const callbackBody = moduleSource.slice(start, moduleSource.indexOf('\n  });', start));
-    expect(callbackBody).toContain('data.graphicsSupport = graphicsSupport;');
+  async function evaluateTwice(): Promise<{ first: TerminalWebglModule; second: TerminalWebglModule }> {
+    const hotModule = await loadHotModule<TerminalWebglModule>('src/renderer/utils/terminal-webgl.ts');
+    return { first: hotModule.evaluate(), second: hotModule.evaluate() };
+  }
+
+  it('a launch with no WebGL stays that way, so no terminal starts retrying it', async () => {
+    const { first, second } = await evaluateTwice();
+    first.setTerminalGraphicsSupport(WEBGL_UNAVAILABLE);
+    const factory = vi.fn(makeFakeAddon);
+
+    const dispose = second.attachWebglRenderer(fakeTerminal, 'k-hot-unavailable', { createAddon: factory, retryDelaysMs: RETRY_DELAYS });
+
+    expect(factory).not.toHaveBeenCalled();
+    dispose();
   });
 
-  it('reads graphicsSupport back from the stash on re-evaluation', () => {
-    // The other half of the round trip: a stash nobody reads back resets too.
-    expect(moduleSource).toMatch(/const graphicsSupport: TerminalGraphicsSupport = import\.meta\.hot\?\.data\?\.graphicsSupport \?\?/);
+  it('a terminal attached before the update still counts and still obeys the plan', async () => {
+    const { first, second } = await evaluateTwice();
+    const { createAddon, addons } = makeAddonFactory(['ok']);
+    const dispose = first.attachWebglRenderer(fakeTerminal, 'k-hot-live', { createAddon, retryDelaysMs: RETRY_DELAYS });
+    expect(second.getTerminalRendererReport()['k-hot-live'].renderer).toBe('webgl');
+
+    second.applyWebglAttachmentPlan({ attachKeys: new Set(), suspendKeys: new Set(['k-hot-live']) });
+
+    expect(addons[0].disposed).toBe(true);
+    expect(first.getTerminalRendererReport()['k-hot-live'].renderer).toBe('dom');
+    dispose();
   });
 });
 

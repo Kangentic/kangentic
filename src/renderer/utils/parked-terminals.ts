@@ -18,7 +18,7 @@
  * unchanged set never causes reload storms.
  *
  * This mirrors the board-drag gate in session-update-coalescer.ts: a module
- * predicate plus a notify-listener set, with reset-on-HMR being harmless.
+ * predicate plus a notify-listener set.
  *
  * Parking is NOT the only way a session stops receiving bytes: main also gates
  * on its focused set, which a session can leave without ever being parked. That
@@ -26,27 +26,21 @@
  * separate because only parking carries the byte-dropping side effect.
  */
 
+import { sharedModuleState } from '../stores/hmr-store-pin';
 import { traceTerminalRenderer } from './terminal-grid-registry';
 
-// Preserved across HMR (Pattern A, mirroring terminal-capture-registry.ts and
-// useTerminal.ts's savedScrollPositions). A components-only Fast Refresh does
+// Shared across HMR (Pattern A, mirroring terminal-capture-registry.ts and
+// useTerminal.ts's saved scroll positions). A components-only Fast Refresh does
 // NOT remount an already-mounted useTerminal (its effect deps are unchanged),
 // so resetting these registries would orphan every already-registered reveal
 // listener in the discarded module instance - the parked terminal would then
 // never get its scrollback catch-up on reveal. Preserve the live Set/Map.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const parkedSessionIds: Set<string> = import.meta.hot?.data?.parkedSessionIds ?? new Set<string>();
-// @ts-expect-error -- Vite handles import.meta.hot
-const revealListenersBySession: Map<string, Set<() => void>> = import.meta.hot?.data?.revealListenersBySession ?? new Map();
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.parkedSessionIds = parkedSessionIds;
-    data.revealListenersBySession = revealListenersBySession;
-  });
-}
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { parkedSessionIds, revealListenersBySession } = sharedModuleState(hotData, 'parkedTerminals', () => ({
+  parkedSessionIds: new Set<string>(),
+  revealListenersBySession: new Map<string, Set<() => void>>(),
+}));
 
 /** True while `sessionId`'s terminal is parked off-view. */
 export function isTerminalParked(sessionId: string): boolean {

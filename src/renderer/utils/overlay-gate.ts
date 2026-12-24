@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 
 /**
  * Which modal overlays are open, and in what order: a dialog (`BaseDialog`),
@@ -18,19 +19,20 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
  * pointer rests over a toast must close the gate before the next click, and a
  * check made only when the pointer moves would miss it.
  *
- * Kept across a Fast Refresh (Pattern A): an overlay registers on mount, so a
- * re-evaluated module with a fresh map would read "nothing open" under a
- * dialog that is still up.
+ * One object across a Fast Refresh (Pattern A): an overlay registers on mount,
+ * so a re-evaluated module with a map of its own would read "nothing open" under
+ * a dialog that is still up.
  */
 
 // Each open overlay's token, mapped to the sequence number it opened with. The
 // highest number is on top.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const overlayStack: Map<symbol, number> = import.meta.hot?.data?.overlayStack ?? new Map<symbol, number>();
-// @ts-expect-error -- Vite handles import.meta.hot
-const listeners: Set<() => void> = import.meta.hot?.data?.overlayGateListeners ?? new Set<() => void>();
-// @ts-expect-error -- Vite handles import.meta.hot
-const overlaySequence: { next: number } = import.meta.hot?.data?.overlaySequence ?? { next: 0 };
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { overlayStack, listeners, overlaySequence } = sharedModuleState(hotData, 'overlayGate', () => ({
+  overlayStack: new Map<symbol, number>(),
+  listeners: new Set<() => void>(),
+  overlaySequence: { next: 0 },
+}));
 
 function notify(): void {
   for (const listener of listeners) listener();
@@ -77,7 +79,7 @@ export interface OverlayEntry {
  * effects run child first, so a dialog a settings tab opened stays above the
  * panel when a Fast Refresh remounts both in one commit.
  *
- * `close()` then `open()` keeps the number. A Fast Refresh re-runs an edited
+ * `close()` then `open()` keeps the number. A Fast Refresh can re-run a
  * component's effects, and a fresh number would lift a dialog that is
  * underneath above the one the user is looking at. Only a real reopen
  * (`deactivate()`, then `open()`) takes a new number.
@@ -129,14 +131,4 @@ export function useRegisterOpenOverlay(active = true): () => boolean {
 /** Whether any modal overlay is open, kept current as they open and close. */
 export function useAnyOverlayOpen(): boolean {
   return useSyncExternalStore(subscribe, isAnyOverlayOpen, isAnyOverlayOpen);
-}
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.overlayStack = overlayStack;
-    data.overlayGateListeners = listeners;
-    data.overlaySequence = overlaySequence;
-  });
 }

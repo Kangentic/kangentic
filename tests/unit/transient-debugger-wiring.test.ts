@@ -108,7 +108,7 @@ function makeSliceStore(
     }
   };
 
-  const sliceCreator = createTransientSessionSlice(undefined);
+  const sliceCreator = createTransientSessionSlice();
   const slice = sliceCreator(
     set as unknown as Parameters<typeof sliceCreator>[0],
     get,

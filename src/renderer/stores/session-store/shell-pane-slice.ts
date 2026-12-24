@@ -82,9 +82,6 @@ export function shellPaneSessionIdsFromKey(key: string): string[] {
   return key === '' ? [] : key.split(',');
 }
 
-/** What `session-store.ts`'s HMR dispose stash keeps of this slice. */
-export type PreservedShellPaneState = Pick<ShellPaneSlice, 'shellOpenEntities' | 'shellViewMode' | 'mountedShellPanes'>;
-
 /**
  * `claimArrivalFocus` is handed in by session-store rather than imported here:
  * the arbiter reaches session-store through the window store, so an import
@@ -92,12 +89,11 @@ export type PreservedShellPaneState = Pick<ShellPaneSlice, 'shellOpenEntities' |
  * would build the store before `createShellPaneSlice` existed.
  */
 export const createShellPaneSlice = (
-  preserved: PreservedShellPaneState | undefined,
   claimArrivalFocus: (sessionId: string) => void,
 ): StateCreator<SessionStore, [], [], ShellPaneSlice> => (set, get) => ({
-  shellOpenEntities: preserved?.shellOpenEntities ?? new Set<string>(),
-  shellViewMode: preserved?.shellViewMode ?? {},
-  mountedShellPanes: preserved?.mountedShellPanes ?? {},
+  shellOpenEntities: new Set<string>(),
+  shellViewMode: {},
+  mountedShellPanes: {},
 
   registerShellPaneMount: (sessionId) => {
     const current = get().mountedShellPanes;

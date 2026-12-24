@@ -266,17 +266,22 @@ export function stopRendererLagRecorder(): void {
 
 // Both handles this module owns - a setInterval and a PerformanceObserver - outlive the module
 // itself on a dev update. `DevtoolsBootstrap`'s effect has an empty dependency array
-// (install.tsx), so it does not re-run on every Fast Refresh; editing this file would otherwise
-// leave the OLD instance's interval and observer running forever against a discarded module,
-// invisible to `getRendererLagReport()` (which reads the NEW instance's bindings) and
-// compounding on every save for the rest of the session. Pattern D from
-// .claude/rules/hmr-patterns.md, applied at the module that owns the handle.
+// (install.tsx), so an edit to this file does not run it again: the OLD instance's interval and
+// observer would record forever into a discarded module, and `getRendererLagReport()` (which reads
+// the NEW instance's bindings) would say nothing is monitoring. So each evaluation stops the one
+// before it and carries on recording itself. A dispose cannot do this: Vite calls one only for a
+// module that accepts the update, and this one does not.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose(() => {
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const stopPreviousRecorder = hotData?.stopLagRecorder as (() => boolean) | undefined;
+if (stopPreviousRecorder?.()) startRendererLagRecorder();
+if (hotData) {
+  /** Stops this evaluation's recorder. True when it was running. */
+  hotData.stopLagRecorder = (): boolean => {
+    const wasRunning = timer !== null;
     stopRendererLagRecorder();
-  });
+    return wasRunning;
+  };
 }
 
 export function getRendererLagReport(): RendererLagReport {

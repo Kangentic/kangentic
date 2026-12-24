@@ -20,15 +20,19 @@
  * is transient, because only the xterm is.
  */
 
+import { sharedModuleState } from '../../stores/hmr-store-pin';
 import type { WindowManager } from './window-store';
 
-// hmr-safe: a mount-tracking set rebuilt by the layers' own effects. A reset on
-// Fast Refresh reads as "no layer mounted" for the moment before those effects
-// re-run, which releases claims that are immediately re-taken.
-const mountedManagers = new Set<WindowManager>();
-// hmr-safe: paired with the set above; a dropped listener is re-subscribed by the
-// consumer's effect on the same Fast Refresh.
-const listeners = new Set<() => void>();
+// Shared across HMR (Pattern A). A layer marks itself in an effect whose deps keep
+// their identity, and React does not re-run that effect on a Fast Refresh. A set of
+// its own would leave a re-evaluated copy of this module reading "no layer mounted",
+// which drops the claims of every open window.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { mountedManagers, listeners } = sharedModuleState(hotData, 'layerMounts', () => ({
+  mountedManagers: new Set<WindowManager>(),
+  listeners: new Set<() => void>(),
+}));
 
 /** Mark a layer mounted for as long as its surface is on screen. Returns the
  *  matching unmark, so callers use it straight as an effect cleanup. */

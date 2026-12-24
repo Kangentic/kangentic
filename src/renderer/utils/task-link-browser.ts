@@ -37,6 +37,7 @@ import { useSessionStore } from '../stores/session-store';
 import { isPopOutWindow } from '../pop-out/read-descriptor';
 import type { TerminalLinkBrowser } from './terminal-links/link-targets';
 import { popOutLinkBrowser } from './pop-out-link-browser';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 
 /** How long a link waits for its task window to offer a browser before it opens in the default one. */
 export const PENDING_TASK_LINK_MS = 4000;
@@ -56,20 +57,12 @@ interface TaskLinkBrowserState {
 // Kept across a Fast Refresh of this module: the task windows that registered
 // stay mounted and their effects do not run again (hmr-patterns.md, Pattern A).
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const state: TaskLinkBrowserState = import.meta.hot?.data?.taskLinkBrowserState ?? {
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const state = sharedModuleState<TaskLinkBrowserState>(hotData, 'taskLinkBrowser', () => ({
   browsers: new Map<string, TerminalLinkBrowser>(),
   listeners: new Set<() => void>(),
   pending: new Map<string, PendingTaskLink>(),
-};
-// A state kept from before `pending` existed.
-state.pending ??= new Map<string, PendingTaskLink>();
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.taskLinkBrowserState = state;
-  });
-}
+}));
 
 function notify(): void {
   for (const listener of state.listeners) listener();

@@ -327,8 +327,8 @@ export interface TransientSessionSlice {
 /**
  * Ephemeral "command terminal" sessions spawned from the command bar overlay.
  * Unlike task-bound sessions, these have no DB row and their identity is tracked
- * entirely in renderer memory (persisted across HMR via import.meta.hot.data;
- * see session-store.ts).
+ * entirely in renderer memory (kept across HMR by session-store.ts's instance
+ * pin).
  *
  * Phase 2: each project can have MULTIPLE transient sessions at once, one per
  * Command Terminal window. They are keyed by `(projectId, slot)`, where `slot`
@@ -340,9 +340,7 @@ export interface TransientSessionSlice {
  * per-session dictionaries (usage, activity, events, etc.) that live on the
  * core slice, because the session is gone and those entries would leak.
  */
-export function createTransientSessionSlice(preserved: {
-  transientSessions: Record<string, TransientSessionEntry>;
-} | undefined): StateCreator<SessionStore, [], [], TransientSessionSlice> {
+export function createTransientSessionSlice(): StateCreator<SessionStore, [], [], TransientSessionSlice> {
   // In-flight HEAD refreshes by project id; the value records whether a fire
   // arrived mid-read, so the read repeats once more instead of running twice
   // at once. Shared by every evaluation of this module, because the pin's
@@ -359,7 +357,7 @@ export function createTransientSessionSlice(preserved: {
     commandBarHideNonce: 0,
     requestHideCommandBar: () => set((state) => ({ commandBarHideNonce: state.commandBarHideNonce + 1 })),
 
-    transientSessions: preserved?.transientSessions ?? {},
+    transientSessions: {},
 
     spawnTransientSession: async (slot, options = {}) => {
       const { branch, grid, resumeAgentSessionId, boardPromptId, hasMovedOn } = options;

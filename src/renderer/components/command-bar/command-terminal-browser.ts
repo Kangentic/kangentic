@@ -29,6 +29,7 @@ import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { DEFAULT_SPLIT_RATIO, clampSplitRatio } from '../../hooks/task-split-ratio';
 import { commandTerminalChangesEntityId } from '../../stores/session-store/task-changes-panel-slice';
 import { selectShellPaneOpen, shellPaneEntityId } from '../../stores/session-store/shell-pane-slice';
+import { sharedModuleState } from '../../stores/hmr-store-pin';
 
 /** The event `announceCommandTerminalBrowserSlot` fires on `window`. */
 export const COMMAND_TERMINAL_BROWSER_SLOT_EVENT = 'kangentic:command-terminal-browser-slot';
@@ -126,14 +127,10 @@ export function toggleCommandTerminalShell(projectId: string, slot: string): voi
 // renderer: a later read would undo what the user did since. Kept across a
 // Fast Refresh, so a re-read cannot reopen a pane whose close failed to save.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-const hydratedOwners: Set<string> = import.meta.hot?.data?.hydratedOwners ?? new Set<string>();
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.hydratedOwners = hydratedOwners;
-  });
-}
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { hydratedOwners } = sharedModuleState(hotData, 'commandTerminalBrowser', () => ({
+  hydratedOwners: new Set<string>(),
+}));
 
 /**
  * Bring a slot's saved layout into this renderer's store: the pane open after a

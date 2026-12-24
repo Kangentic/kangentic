@@ -7,16 +7,22 @@
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 
 interface TerminalFindEntry {
   open: boolean;
   toggle: () => void;
 }
 
-// hmr-safe: each mounted bar registers from an effect, so a reload rebuilds this map.
-const entries = new Map<string, TerminalFindEntry>();
-// hmr-safe: each subscriber re-subscribes when the module reloads.
-const listeners = new Set<() => void>();
+// Shared across HMR (Pattern A). A mounted bar registers from an effect keyed on its
+// session, which React does not re-run on a Fast Refresh, so a map of its own would
+// leave the header icon saying the terminal has no find bar.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { entries, listeners } = sharedModuleState(hotData, 'terminalFind', () => ({
+  entries: new Map<string, TerminalFindEntry>(),
+  listeners: new Set<() => void>(),
+}));
 
 function notify(): void {
   for (const listener of listeners) listener();

@@ -25,6 +25,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Session, AppConfig, AgentDetectionInfo, ActivityState } from '../../src/shared/types';
+import { loadHotModule } from './helpers/hot-module';
 
 // ---------------------------------------------------------------------------
 // Hoisted store mocks - declared via vi.hoisted so the factory closures below
@@ -700,5 +701,50 @@ describe('automationAgentCanName', () => {
 
   it('returns true when the Automation agent is ready, whatever the project default agent is', () => {
     expect(automationAgentCanName()).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A hot update evaluates the module again, with no dispose call.
+// ---------------------------------------------------------------------------
+
+describe('across a hot update with no dispose call', () => {
+  type AutoNameModule = typeof import('../../src/renderer/lib/auto-name-scheduler');
+
+  async function loadScheduler() {
+    // Loading reads the module's imports, which real timers have to serve.
+    vi.useRealTimers();
+    const hotModule = await loadHotModule<AutoNameModule>('src/renderer/lib/auto-name-scheduler.ts');
+    vi.useFakeTimers();
+    return hotModule;
+  }
+
+  it('names a task once when both copies are asked to', async () => {
+    const hotModule = await loadScheduler();
+    hotModule.evaluate().scheduleAutoNameSuggestion(makeSession());
+    const second = hotModule.evaluate();
+    second.scheduleAutoNameSuggestion(makeSession());
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    second.scheduleAutoNameSuggestion(makeSession());
+    await flush();
+
+    expect(summarize).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies a title that was waiting for the idle edge, once', async () => {
+    const hotModule = await loadScheduler();
+    hotModule.evaluate().scheduleAutoNameSuggestion(makeSession());
+    await vi.advanceTimersByTimeAsync(30_000);
+    const second = hotModule.evaluate();
+    expect(second.autoRenamesAwaitingIdle.size).toBe(1);
+
+    world.activity = { 'session-1': 'idle' };
+    emitSessionChange();
+    await flush();
+
+    expect(tasksUpdate).toHaveBeenCalledTimes(1);
+    expect(second.autoRenamesAwaitingIdle.size).toBe(0);
+    expect(sessionListeners.size).toBe(0);
   });
 });

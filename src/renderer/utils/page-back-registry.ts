@@ -1,3 +1,4 @@
+import { sharedModuleState } from '../stores/hmr-store-pin';
 import type { BrowserNavigationTarget } from './browser-navigation-registry';
 import type { NavigationMouseButton } from './push-to-talk-buttons';
 
@@ -20,10 +21,14 @@ export interface PageBackTarget {
   goBack: () => boolean;
 }
 
-// hmr-safe: an update to this module re-runs each registering page's effect
-// (Fast Refresh re-runs a refreshed component's effects), which registers into
-// the new Set; a stale entry carried over would act for a page that no longer shows.
-const pages = new Set<PageBackTarget>();
+// Shared across HMR (Pattern A). An open page registers in an effect React does not
+// re-run on a Fast Refresh, so a set of its own would leave the back button dead there.
+// A page that closes still removes its entry, whichever copy it came from.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { pages } = sharedModuleState(hotData, 'pageBack', () => ({
+  pages: new Set<PageBackTarget>(),
+}));
 
 /** Register a page's back step. Returns its unregister. */
 export function registerPageBack(target: PageBackTarget): () => void {

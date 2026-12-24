@@ -1,35 +1,15 @@
 /**
- * Unit tests for HMR preservation behavior in src/renderer/stores/toast-store.ts.
+ * Unit tests for src/renderer/stores/toast-store.ts: what addToast, updateToast,
+ * dismissToast and the countdown do, the stack limit, and what a hot update keeps.
  *
- * toast-store preserves visible toasts across Vite Fast Refresh so that a
- * toast mid-display is not vanished by an HMR cycle. The mechanism is:
- *
- *   const initialToasts = import.meta.hot?.data?.toasts ?? [];
- *   // ... store is initialized with initialToasts ...
- *   if (import.meta.hot) {
- *     import.meta.hot.dispose((data) => { data.toasts = useToastStore.getState().toasts; });
- *   }
- *
- * In vitest node mode, `import.meta.hot` is undefined (no Vite HMR runtime).
- * This means:
- *   - The cold-init path is always exercised: `initialToasts` is `[]`.
- *   - The `if (import.meta.hot)` guard prevents the dispose block from
- *     registering, which is the correct production-like behavior.
- *
- * Tests covered:
- *   1. Cold-init: store starts with empty toasts when no HMR data is present.
- *   2. addToast: adds a toast with the correct shape and returns a string id.
- *   3. dismissToast: removes only the targeted toast, leaves others intact.
- *   4. Dispose body contract: stashing `useToastStore.getState().toasts` into
- *      `data.toasts` captures the current store state correctly. We verify this
- *      by calling the dispose body inline (as a plain function) to confirm the
- *      stashed value equals the live state. This ensures the dispose expression
- *      `data.toasts = useToastStore.getState().toasts` is correct by
- *      construction, catching refactors that rename the store import.
+ * vitest leaves `import.meta.hot` undefined, so a plain import always takes the
+ * cold path. The hot update cases evaluate the real module twice through
+ * helpers/hot-module.ts.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Toast } from '../../src/renderer/stores/toast-store';
+import { loadHotModule } from './helpers/hot-module';
 
 // ---------------------------------------------------------------------------
 // Mock config-store. toast-store reads config.notifications.toasts inside
@@ -86,7 +66,7 @@ function clearToasts(): void {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe('toast-store HMR preservation', () => {
+describe('toast-store', () => {
   beforeEach(() => {
     clearToasts();
   });
@@ -283,38 +263,17 @@ describe('toast-store HMR preservation', () => {
     expect(withinToastLimit(stack, 0)).toBe(stack);
   });
 
-  // ---------------------------------------------------------------------------
-  // Dispose body contract test.
-  //
-  // We cannot trigger the real import.meta.hot.dispose() callback in vitest
-  // (import.meta.hot is undefined, so the `if (import.meta.hot)` guard prevents
-  // registration). Instead we verify the dispose body's logic by constructing
-  // the same expression manually:
-  //
-  //   data.toasts = useToastStore.getState().toasts
-  //
-  // and asserting that the captured value matches the live store state. This
-  // confirms that if the dispose callback were to run, it would stash the
-  // correct data, and that a rename of `useToastStore` in the module body would
-  // be caught by the module's own TypeScript compilation rather than silently
-  // stashing undefined.
-  // ---------------------------------------------------------------------------
+  // Every pinned store raises toasts through the copy of this module it was built with.
+  it('a toast raised through the first copy shows in the second one after a hot update', async () => {
+    type ToastStoreModule = typeof import('../../src/renderer/stores/toast-store');
+    const hotModule = await loadHotModule<ToastStoreModule>('src/renderer/stores/toast-store.ts');
+    const first = hotModule.evaluate();
+    const shownId = first.useToastStore.getState().addToast({ title: 'On screen', message: 'Body' });
 
-  it('dispose body contract: getState().toasts captures live store state', () => {
-    const idA = useToastStore.getState().addToast({ title: 'Toast', message: 'Preserved A' });
-    const idB = useToastStore.getState().addToast({ title: 'Toast', message: 'Preserved B' });
+    const second = hotModule.evaluate();
+    const laterId = first.useToastStore.getState().addToast({ title: 'Raised by a pinned store', message: 'Body' });
 
-    // Simulate what the dispose callback does:
-    const hotData: Record<string, unknown> = {};
-    hotData.toasts = useToastStore.getState().toasts;
-
-    const stashed = hotData.toasts as Toast[];
-    expect(stashed).toHaveLength(2);
-    expect(stashed[0].id).toBe(idA);
-    expect(stashed[1].id).toBe(idB);
-
-    // The stashed array is the same reference as the current store state
-    // (Zustand returns the same array reference when state has not changed).
-    expect(stashed).toBe(useToastStore.getState().toasts);
+    expect(second.useToastStore.getState().toasts.map((toast) => toast.id)).toEqual([shownId, laterId]);
+    expect(hotModule.disposers).toHaveLength(0);
   });
 });

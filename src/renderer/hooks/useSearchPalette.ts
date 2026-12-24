@@ -1,21 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useKeybinding } from './useKeybinding';
 import { useConfigStore } from '../stores/config-store';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 
-/** Preserved across HMR so the search palette stays mounted during hot
- *  module replacement instead of resetting to closed. */
-// @ts-expect-error -- Vite handles import.meta.hot
-const hmrSearchPaletteOpen: boolean = import.meta.hot?.data?.searchPaletteOpen ?? false;
-
-// @ts-expect-error -- Vite handles import.meta.hot
-if (import.meta.hot) {
-  // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.searchPaletteOpen = _lastIsOpen;
-  });
-}
-
-let _lastIsOpen = hmrSearchPaletteOpen;
+/** Whether the palette is open, for a remount to read: a hot update that
+ *  remounts the caller would otherwise close it. Shared across HMR (Pattern A). */
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const searchPaletteState = sharedModuleState(hotData, 'searchPalette', () => ({ isOpen: false }));
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -42,10 +34,10 @@ interface UseSearchPaletteOptions {
  */
 export function useSearchPalette(options: UseSearchPaletteOptions = {}) {
   const { onPlainFindKey } = options;
-  const [isOpen, setIsOpen] = useState(hmrSearchPaletteOpen);
+  const [isOpen, setIsOpen] = useState(searchPaletteState.isOpen);
 
   useEffect(() => {
-    _lastIsOpen = isOpen;
+    searchPaletteState.isOpen = isOpen;
   }, [isOpen]);
 
   const open = useCallback(() => {

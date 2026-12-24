@@ -14,7 +14,7 @@ front rather than reaching for ad-hoc fixes later.
 
 | Pattern | When to reach for it | How to apply | Example sites |
 |---|---|---|---|
-| **A. Preserve** | Module-scope state (timers, AbortControllers, caches, counters, scroll positions) that must survive a reload | `let x = import.meta.hot?.data?.x ?? <default>;` plus `import.meta.hot?.dispose((d) => { d.x = x; })` | `task-slice.ts` (`moveGenerations`), `session-store.ts` (`syncController`, transient sessions), `useTerminal.ts` (`savedScrollPositions`), `toast-store.ts`, `hmr-generation.ts`, `auto-name-scheduler.ts` |
+| **A. Preserve** | Module-scope state (timers, AbortControllers, caches, registries, counters, scroll positions) that must survive a reload | One object from `sharedModuleState(hotData, '<key>', () => ({ ... }))` (`stores/hmr-store-pin.ts`), with every scalar a field on it. Never a dispose stash, never a `let` | `project-cache.ts`, `task-slice.ts` (`moveGenerations`), `useTerminal.ts` (scroll positions), `overlay-gate.ts`, `hmr-generation.ts`, `auto-name-scheduler.ts` |
 | **B. Re-sync** | Zustand stores whose truth lives in the main process (IPC-backed) | Add a `load*` / `sync*` call inside the `hmrResyncScheduler.schedule` callback of the `vite:afterUpdate` handler in `App.tsx` | `loadBoard()`, `loadBacklog()`, `loadConfig()`, `loadProjects()`, `syncSessions()` |
 | **C. Re-key remount** | Stateful third-party React subtrees whose subscriptions go stale across Fast Refresh (every `<DndContext>`) | `const hmrGeneration = useHmrGeneration();` then `<DndContext key={hmrGeneration}>` | All 5 `<DndContext>` sites: `KanbanBoard`, `BacklogView`, `PrioritiesPopover`, `ProjectSidebar`, `ShortcutsTab` |
 | **D. Cleanup** | Imperative DOM or global state no React component owns | Add the clear to the top of the `vite:afterUpdate` handler | `.drop-highlight` class removal and `clearDropGapDom()` (the cross-column drop gap) in `App.tsx` |
@@ -88,10 +88,11 @@ front rather than reaching for ad-hoc fixes later.
    and write down which one it is.
 3. New `<DndContext>` or other React component wrapping a third-party library with internal
    subscription state? Pattern C: pair it with `useHmrGeneration()` and `key={hmrGeneration}`.
-4. New module-scope `let` / `const` mutable state (Maps, Sets, AbortControllers, counters) under
-   `src/renderer/stores/` or `src/renderer/utils/`? Pattern A: preserve via
-   `import.meta.hot.data`, or annotate the declaration with `// hmr-safe: <reason>` if
-   reset-on-HMR is intentional.
+4. New module-scope mutable state (Maps, Sets, AbortControllers, counters, registries) anywhere
+   in the renderer? Pattern A: hold it in one `sharedModuleState` object, or annotate the
+   declaration with `// hmr-safe: <reason>`. The reason has to cover a SPLIT as well as a reset.
+   After an update the old copy of the module is still running beside the new one, so "it starts
+   empty and refills" is true only when nothing keeps using the old copy (below).
 5. Imperatively setting a class, attribute, or global handle React will not tear down? Pattern
    D: add the clear to the `vite:afterUpdate` handler.
 6. New or edited custom hook? Nothing to apply. The hook-signature plugin below gives it a Fast
@@ -137,13 +138,30 @@ neither a Fast Refresh boundary nor self-accepting keeps what its next evaluatio
 its error handler and its diff editor listener.
 
 A dispose that saves state has the same limit. Vite's client calls a disposer only for the path an
-update accepts (`fetchUpdate` in `vite/dist/client/client.mjs`), so a Pattern A stash in a module
-that is not accepted is skipped on that path and the value starts again from its default. A new
-module of that kind keeps the value in `import.meta.hot.data` itself, written when it is made or
-changed. Where `hmr-resync.test.ts` flags that declaration for having no dispose, it carries
-`// hmr-safe:` with the reason. The Pattern A sites outside the self-accepting stores stash in a
-dispose and were not re-measured against this: `session-store.ts`, `useTerminal.ts` and
-`utils/diff-scroll-memory.ts` among them.
+update accepts (`fetchUpdate` in `vite/dist/client/client.mjs`), so the stash is skipped and the
+value starts again from its default. About 30 modules saved state that way, and one showed it:
+after an update to `project-cache.ts`, a push marked a project dirty in the old copy, the
+switch asked the new copy, and the board painted as it was before three automation moves. Even
+where a dispose does run, it copies a scalar instead of sharing it. So state goes in
+`sharedModuleState`, which writes the object to `import.meta.hot.data` when it is made.
+
+**An old copy of a module keeps running after an update.** Four things hold one, and each reads
+and writes that copy's own variables:
+
+- **An effect whose deps all kept their identity, `[]` included.** Fast Refresh does NOT re-run it
+  under `StrictMode`, which `index.tsx` mounts. Measured on `useAgentDrivenInvalidation` (`[]`)
+  with React 19: one edit re-subscribed it 0 times with StrictMode and once without. React clears
+  the flag that ignores deps before StrictMode's second render pass
+  ([react/react#29915](https://github.com/react/react/issues/29915), which the React team calls
+  intended). `useMemo` and `useCallback` do refresh, so an effect that lists one of their results
+  re-runs. So a registry that a mount effect fills is never "refilled by the effect", and an
+  effect must be right whether or not a save re-runs it.
+- **A pinned store's unchanged action**, which `refreshPinnedStore` keeps on purpose.
+- **A live instance**: an xterm, an editor, an observer, or a class built by the old copy.
+- **A timer, a listener on `window`, or a promise** the old copy started.
+
+A module that starts a timer or a `window` listener shares the handle too, and clears it at the top
+of the next evaluation, or listeners stack (`terminal-typing.ts`).
 
 **An object a factory built, held in a component's ref, outlives an edit of the factory's
 module.** Fast Refresh keeps the ref, so the live component goes on calling the old instance,
@@ -186,7 +204,9 @@ import a small leaf module there before a widely edited one.
 whenever its module is re-evaluated, and the whole-window `ErrorBoundary` is a class that wraps
 everything: a comment-only edit to `ErrorBoundary.tsx` destroys the guest, and so does an edit to
 any plain module it imports. It imported `lib/ipc-error.ts` until the same change; the restart
-failure line is now `RootRestartFailure`, a function component in its own module. Keep a class
+failure line is now `RootRestartFailure`, a function component in its own module. It imported
+`utils/focused-terminals.ts` too, whose edits cost the guest the same way (measured). The registry now
+registers its release with `utils/terminal-focus-release.ts`, and the boundary calls that. Keep a class
 boundary's imports to leaves and function-component modules.
 
 **Still open.** An edit to `lib/ipc-error.ts` no longer reloads the page or re-evaluates a class
@@ -199,9 +219,8 @@ and is not yet found. `--list-updates` on the probe prints the batch.
 
 - **Test:** `tests/unit/hmr-resync.test.ts` enforces four things: every IPC-backed store's
   `load*` / `sync*` is called in `App.tsx`'s `vite:afterUpdate`, and none sits above the
-  `hmrResyncScheduler.schedule` call, where it would run on every update (B); every module-scope mutable
-  declaration under the watched dirs has `import.meta.hot.dispose(` or a `// hmr-safe:` opt-out
-  (A); every `<DndContext>` has `key={hmrGeneration}` (C); and each instance-pinned store
+  `hmrResyncScheduler.schedule` call, where it would run on every update (B); module state is
+  kept in `import.meta.hot.data` or carries `// hmr-safe:` (A, next bullet); every `<DndContext>` has `key={hmrGeneration}` (C); and each instance-pinned store
   (the test's `PATTERN_E_STORES` array - extend it whenever a store adopts the pin) reads and
   writes its instance in `import.meta.hot.data`, self-accepts, registers at most one
   `dispose`, and calls every module-scope `subscribe` unsubscriber inside it (E). A store marked
@@ -210,6 +229,18 @@ and is not yet found. `--list-updates` on the probe prints the batch.
   reason. It also fails a pop-out surface whose `hmrResync` does not load every store its push
   listeners write, since a pop-out runs no `App.tsx` and misses the pushes sent during an update.
   Runs in CI via `npm run test:unit`.
+- **Test (module state):** the same file parses every module under `src/renderer/**` and
+  `src/devtools/renderer` with `tests/unit/helpers/hmr-module-state-scan.ts`. It fails a module that
+  calls `hot.dispose` without `hot.accept`, a value built from `hot.data` with a fallback that is
+  never written back (`const x = preservedX ?? new Map()`), and, in the `.ts` files of `stores/`,
+  `utils/`, `window-manager/` and `pop-out/`, a module-scope `let`. It drives the detector over
+  known-bad source first. **Gaps, both review's:** a `const` collection in a module that never
+  touches `hot.data` is not flagged, because the scan cannot tell a registry from a constant lookup
+  table, and neither is a `let` that starts as `null`, `undefined` or a boolean.
+- **Test (double evaluation):** `tests/unit/helpers/hot-module.ts` runs a real module twice against
+  one `import.meta.hot` and calls no dispose, as Vite does for a module that is not accepted.
+  `project-cache.test.ts` and `hmr-shared-registries.test.ts` write through the first copy and read
+  through the second. Reach for it when a module's state is worth a test of its own.
 - **Test (entry and class boundary imports):** the same file lists what `src/renderer/index.tsx`
   and `components/ErrorBoundary.tsx` may import and fails on an import outside the list, so a
   widely edited module cannot join either without a decision. It reads their own imports only; a
@@ -229,9 +260,8 @@ and is not yet found. `--list-updates` on the probe prints the batch.
 - **Review:** the `hmr-parity` agent audits all five patterns; `hmr-integrity` is the narrow
   Pattern B store-registration check. A Vite custom-event listener registered in a React effect
   instead of at module scope is review-only: no test drives a Vite custom event, since the UI tier
-  runs a plain dev server with no `scripts/dev.js` behind it. A cleanup or a stash registered in
-  the dispose of a module that is not accepted is review-only too: no test re-evaluates a module
-  through an importer's boundary.
+  runs a plain dev server with no `scripts/dev.js` behind it. Whether an `hmr-safe:` reason holds
+  for a split is review-only too.
 
 - **Test (hook signatures):** `tests/unit/vite-refresh-hook-signatures.test.ts` runs a `.ts` hook
   module, a hook-only `.tsx` module and a component module through a real dev server with and
@@ -275,10 +305,14 @@ requires the call. Its one `dispose` releases the two
 module-scope `subscribe` calls and the `matchMedia` listener (see the decision tree's step 2).
 
 `session-store.ts` IS pinned and refreshes, and is the one store that pins without
-self-accepting (see the decision tree's step 2). It also keeps its Pattern A dispose stash, which
-the initializer reads back. A refresh copies only actions and missing keys, so the stash matters
-only for a store built with no pinned instance to inherit (the first HMR after a cold boot or a
-full reload). `syncController` is module state and lives in `sessionModuleState`.
+self-accepting (see the decision tree's step 2). It has no dispose: Vite would never call one, and
+the pin already carries every value. `syncController` is module state and lives in
+`sessionModuleState`.
+
+A module Playwright loads directly (`tests/ui` importing from `src/renderer`) cannot touch
+`import.meta`: Playwright compiles it as CommonJS, where that is a syntax error that stops every
+spec importing it. Put what the spec needs in a small file of its own, as
+`monaco-error-log-tag.ts` does.
 
 ## Measuring it
 

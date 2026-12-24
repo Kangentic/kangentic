@@ -296,11 +296,11 @@ spawn 56 to 67 ms with the build inside) to 3 (spawn 51 to 54 ms, React only).
   characters in flight, released 10,104 ms later while the renderer was still frozen, and the
   warning landed in the project log.
 - **The root error boundary releases its window's focus.** `ErrorBoundary.componentDidCatch`
-  publishes an empty focused set and empties the renderer's registry (`syncFocusedTerminals`), so
-  main stops routing output to a page whose terminals are gone. Try again remounts the tree, and
+  publishes an empty focused set and empties the renderer's registry (`releaseTerminalFocus` in
+  `utils/terminal-focus-release.ts`, which `focused-terminals.ts` registers with), so main stops routing output to a page whose terminals are gone. Try again remounts the tree, and
   its publisher sends the set again as on a cold boot. The publishers themselves have no cleanup,
-  on purpose: Fast Refresh re-runs every effect, so an unmount cleanup would drop and restore
-  every focused session on each dev save. A `PanelErrorBoundary` is narrower and releases
+  on purpose: they re-run on every focus change, so a cleanup would drop and restore every
+  focused session each time. A `PanelErrorBoundary` is narrower and releases
   nothing: one that catches inside a Command Terminal window unmounts that terminal while its
   session stays in the window's focused set, and the 10 s release above is what keeps that
   agent running.

@@ -27,7 +27,6 @@ vi.mock('@sentry/electron/renderer', () => ({
 }));
 
 import {
-  MONACO_HANDLED_ERROR_LOG_TAG,
   HANDLED_REPORT_INTERVAL_MS,
   captureCallSiteFrames,
   createMonacoUnexpectedErrorHandler,
@@ -37,6 +36,7 @@ import {
   type DiffViewerSnapshot,
   type ReportHandledError,
 } from '../../src/renderer/monaco-error-funnel';
+import { MONACO_HANDLED_ERROR_LOG_TAG } from '../../src/renderer/monaco-error-log-tag';
 import { reportHandledRendererError } from '../../src/renderer/error-reporting';
 
 const LINE_NUMBER_MESSAGE = 'Illegal value for lineNumber';

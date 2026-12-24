@@ -42,20 +42,17 @@
  * HMR: a board drag never survives a module reload (every `<DndContext>`
  * re-keys via `hmrGeneration`), and App.tsx's `vite:afterUpdate` handler
  * re-fetches authoritative state from the main process, which supersedes any
- * buffered renderer-side push. So on HMR we DISCARD buffers and reset the gate
- * rather than preserve or flush them - `resetCoalescerForHmr()` is called from
- * that handler. This mirrors the manual HMR discipline in `auto-name-scheduler.ts`.
+ * buffered renderer-side push. So on HMR we DISCARD buffers and reset the gate -
+ * `resetCoalescerForHmr()` is called from that handler. The buffers and the gate
+ * are still ONE object for every evaluation of this module (Pattern A). The effect
+ * that asks for agent-driven reloads keeps the copy it was mounted with, while the
+ * board's drag handlers pick up the newest one, so a gate of its own would let a
+ * reload land mid-drag.
  */
 import type { SessionEvent, SessionUsage } from '../../shared/types';
+import { sharedModuleState } from '../stores/hmr-store-pin';
 import { useSessionStore } from '../stores/session-store';
 
-// hmr-safe: transient in-flight buffer; discarded on HMR (the vite:afterUpdate
-// resync re-fetches authoritative state, superseding any buffered push).
-const pendingUsage = new Map<string, SessionUsage>();
-// hmr-safe: transient in-flight buffer; see pendingUsage.
-const pendingEvents: Array<{ sessionId: string; event: SessionEvent }> = [];
-// hmr-safe: transient in-flight buffer; see pendingUsage.
-const pendingThunks: Array<() => void> = [];
 /**
  * The closed set of background reloads that route through the drag gate. The
  * shared 'board' key (used by both auto-move in App.tsx and agent invalidation
@@ -63,13 +60,23 @@ const pendingThunks: Array<() => void> = [];
  */
 export type ReloadKey = 'board' | 'backlog' | 'config' | 'applyConfig';
 
-// hmr-safe: transient in-flight buffer; see pendingUsage. Keyed so repeated
-// reload requests during a drag (e.g. 'board') collapse to the last reload.
-const pendingReloads = new Map<ReloadKey, () => void>();
-
-// hmr-safe: a board drag never survives a module reload - every <DndContext>
-// re-keys via hmrGeneration, so dragActive correctly resets to false on reload.
-let dragActive = false;
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const coalescer = sharedModuleState(hotData, 'sessionUpdateCoalescer', () => ({
+  pendingUsage: new Map<string, SessionUsage>(),
+  pendingEvents: [] as Array<{ sessionId: string; event: SessionEvent }>,
+  pendingThunks: [] as Array<() => void>,
+  /** Keyed so repeated reload requests during a drag (e.g. 'board') collapse to the last reload. */
+  pendingReloads: new Map<ReloadKey, () => void>(),
+  dragActive: false,
+  /** Consumers own their subscriptions. A module that re-evaluates adds one more
+   *  listener, and resuming a consumer with nothing deferred is a no-op. */
+  dragEndListeners: new Set<() => void>(),
+  flushScheduled: false,
+  /** See `DRAG_GATE_WATCHDOG_MS`. */
+  dragGateWatchdogTimer: null as ReturnType<typeof setTimeout> | null,
+}));
+const { pendingUsage, pendingEvents, pendingThunks, pendingReloads, dragEndListeners } = coalescer;
 
 /**
  * Whether a board drag is currently in progress. Read by a renderer subsystem
@@ -79,14 +86,8 @@ let dragActive = false;
  * drop); xterm CONSTRUCTION is the kind of work this is for.
  */
 export function isBoardDragActive(): boolean {
-  return dragActive;
+  return coalescer.dragActive;
 }
-
-// hmr-safe: subscriptions are owned by their consumers (a module re-registers on
-// re-evaluation, a component on remount). resetCoalescerForHmr NOTIFIES rather
-// than clears, so a deferred consumer resumes; a stale listener firing on an
-// already-reset consumer is a no-op.
-const dragEndListeners = new Set<() => void>();
 
 /**
  * Subscribe to board-drag-end. Fires after `endBoardDrag()` has cleared the gate
@@ -108,9 +109,6 @@ function notifyDragEndListeners(): void {
     }
   }
 }
-// hmr-safe: transient scheduler flag; a stale microtask from a replaced module
-// no-ops because flush() reads live buffers and re-checks dragActive.
-let flushScheduled = false;
 
 /**
  * Backstop against a permanently stuck reload gate. dnd-kit does not fire
@@ -126,14 +124,11 @@ let flushScheduled = false;
  * drag.
  */
 const DRAG_GATE_WATCHDOG_MS = 30_000;
-// hmr-safe: transient watchdog handle; resetCoalescerForHmr clears it, and a
-// drag never survives a module reload (the <DndContext> re-keys).
-let dragGateWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
 
 function clearDragGateWatchdog(): void {
-  if (dragGateWatchdogTimer !== null) {
-    clearTimeout(dragGateWatchdogTimer);
-    dragGateWatchdogTimer = null;
+  if (coalescer.dragGateWatchdogTimer !== null) {
+    clearTimeout(coalescer.dragGateWatchdogTimer);
+    coalescer.dragGateWatchdogTimer = null;
   }
 }
 
@@ -146,13 +141,13 @@ function clearDragGateWatchdog(): void {
  * loses jitter protection for its remainder, a perf nicety, not correctness.
  */
 export function flushDragGateOnWindowBlur(): void {
-  if (!dragActive) return;
+  if (!coalescer.dragActive) return;
   console.warn('[reload-gate] window blur during active drag; flushing gate');
   endBoardDrag();
 }
 
 function flush(): void {
-  flushScheduled = false;
+  coalescer.flushScheduled = false;
 
   const store = useSessionStore.getState();
 
@@ -182,7 +177,7 @@ function flush(): void {
   // Parking thunks is all-or-nothing on purpose: they flush in arrival order, which
   // is what keeps lifecycle ordering correct (`upsertSession` clears
   // `spawnProgress[taskId]`). Letting some through mid-drag could invert that order.
-  if (dragActive) return;
+  if (coalescer.dragActive) return;
 
   if (pendingThunks.length > 0) {
     const thunksCopy = [...pendingThunks];
@@ -211,8 +206,8 @@ function schedule(): void {
   // strategy is WhileDragging, not Always.
   //
   // The microtask coalescing below is the load-bearing half and stays.
-  if (flushScheduled) return;
-  flushScheduled = true;
+  if (coalescer.flushScheduled) return;
+  coalescer.flushScheduled = true;
   queueMicrotask(flush);
 }
 
@@ -267,7 +262,7 @@ export function enqueueSessionUpdate(thunk: () => void): void {
  * after drag end.
  */
 export function enqueueReload(key: ReloadKey, thunk: () => void): void {
-  if (dragActive) {
+  if (coalescer.dragActive) {
     if (__KANGENTIC_DEV__) {
       console.debug('[reload-gate] parked reload', key, '(drag active, flushes on drag end)');
     }
@@ -280,11 +275,11 @@ export function enqueueReload(key: ReloadKey, thunk: () => void): void {
 /** Mark the start of a board drag. While active, background reloads are held. */
 export function beginBoardDrag(): void {
   if (__KANGENTIC_DEV__) console.debug('[reload-gate] begin board drag');
-  dragActive = true;
+  coalescer.dragActive = true;
   // Arm the stuck-gate backstop and listen for a focus-stealing blur that
   // would swallow the drag's pointerup. Both clear in endBoardDrag.
   clearDragGateWatchdog();
-  dragGateWatchdogTimer = setTimeout(() => {
+  coalescer.dragGateWatchdogTimer = setTimeout(() => {
     console.warn(
       '[reload-gate] watchdog fired after',
       DRAG_GATE_WATCHDOG_MS,
@@ -314,7 +309,7 @@ export function endBoardDrag(): void {
   if (typeof window !== 'undefined') {
     window.removeEventListener('blur', flushDragGateOnWindowBlur);
   }
-  dragActive = false;
+  coalescer.dragActive = false;
   flush();
   // Resume any consumer that deferred work for the drag.
   notifyDragEndListeners();
@@ -335,8 +330,8 @@ export function resetCoalescerForHmr(): void {
   if (typeof window !== 'undefined') {
     window.removeEventListener('blur', flushDragGateOnWindowBlur);
   }
-  dragActive = false;
-  flushScheduled = false;
+  coalescer.dragActive = false;
+  coalescer.flushScheduled = false;
   // Notify (do NOT clear) so a deferred consumer resumes after the HMR reset.
   // A consumer that did not remount on the Fast Refresh keeps a valid
   // subscription; resuming one with nothing deferred is a no-op.

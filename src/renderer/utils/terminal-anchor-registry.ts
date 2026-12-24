@@ -14,13 +14,20 @@
  * id and `terminal.element`.
  */
 
-/** Registrations for one session, in mount order. A session legitimately has
- *  more than one: an inactive bottom-panel pane plus a detail window mid-handoff,
- *  or a pane retained for a backgrounded project. */
-// hmr-safe: rebuilt from scratch on the next mount. Unlike the mount registry,
-// nothing outside this module reads it across a reload, and a stale entry here
-// would be WORSE than an empty one - it would anchor the chip to a disposed node.
-const anchorsBySession = new Map<string, HTMLElement[]>();
+import { sharedModuleState } from '../stores/hmr-store-pin';
+
+// `anchorsBySession` holds one session's registrations in mount order. A session
+// legitimately has more than one: an inactive bottom-panel pane plus a detail window
+// mid-handoff, or a pane retained for a backgrounded project.
+//
+// Shared across HMR (Pattern A). A terminal registers once, when its xterm is built,
+// and keeps that xterm across a Fast Refresh, so a map of its own would leave the chip
+// with nothing to sit against. A disposed terminal releases its own entry.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { anchorsBySession } = sharedModuleState(hotData, 'terminalAnchors', () => ({
+  anchorsBySession: new Map<string, HTMLElement[]>(),
+}));
 
 /**
  * Register the element drawing this session's terminal. Returns the release for

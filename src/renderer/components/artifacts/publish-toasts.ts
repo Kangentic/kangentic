@@ -3,6 +3,7 @@ import { msg } from '@lingui/core/runtime-macro';
 import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useToastStore, type ToastInput } from '../../stores/toast-store';
+import { sharedModuleState } from '../../stores/hmr-store-pin';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
 import type { ArtifactPublishEndedEvent, ArtifactPublishFailure } from '../../../shared/types';
 import { publishButtonKey } from '../../../shared/artifacts/local-artifacts';
@@ -16,17 +17,24 @@ import { publishButtonKey } from '../../../shared/artifacts/local-artifacts';
  * A failure always toasts, since the button only goes back to Publish and cannot say why.
  */
 
-// hmr-safe: a Fast Refresh runs each mounted Publish button's effect again, which adds its key back.
-const shownButtons = new Map<string, number>();
-// hmr-safe: only batches this window's next report; a reset sends the whole set again on the next change.
-let reportQueued = false;
+// Shared across HMR (Pattern A). A mounted Publish button adds its key in an effect
+// React does not re-run on a Fast Refresh, so a map of its own would report the button
+// as gone and let a second success notice through.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const publishButtons = sharedModuleState(hotData, 'publishButtons', () => ({
+  shownButtons: new Map<string, number>(),
+  /** Batches this window's next report. */
+  reportQueued: false,
+}));
+const { shownButtons } = publishButtons;
 
 /** Send main this window's whole set once the current changes settle. */
 function reportShownButtons(): void {
-  if (reportQueued) return;
-  reportQueued = true;
+  if (publishButtons.reportQueued) return;
+  publishButtons.reportQueued = true;
   queueMicrotask(() => {
-    reportQueued = false;
+    publishButtons.reportQueued = false;
     window.electronAPI.localArtifacts.showPublishButtons([...shownButtons.keys()]).catch(() => {
       // report-ok: main's IPC wrap reports a handler's rejection; a lost report only lets one extra success toast through
     });

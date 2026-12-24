@@ -17,6 +17,7 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { knowledgeGraphWindowManager } from '../../window-manager';
+import { sharedModuleState } from '../../stores/hmr-store-pin';
 
 /**
  * Which project this layer's open windows belong to.
@@ -31,15 +32,16 @@ import { knowledgeGraphWindowManager } from '../../window-manager';
  * mounted at all).
  *
  * Module scope because the window store deliberately outlives the layer, so the
- * stamp has to outlive it too. Preserved across HMR (Pattern A) so a Fast Refresh
+ * stamp has to outlive it too. Shared across HMR (Pattern A) so a Fast Refresh
  * mid-session does not orphan the stamp and close a window the user is reading.
  */
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-let windowsProjectId: string | null = import.meta.hot?.data?.knowledgeGraphConversationProjectId ?? null;
-// @ts-expect-error -- Vite handles import.meta.hot
-import.meta.hot?.dispose((data: Record<string, unknown>) => {
-  data.knowledgeGraphConversationProjectId = windowsProjectId;
-});
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const conversationWindowState = sharedModuleState<{ windowsProjectId: string | null }>(
+  hotData,
+  'knowledgeGraphConversationWindows',
+  () => ({ windowsProjectId: null }),
+);
 
 /**
  * Open, or focus, a window for `sessionId` in `projectId`.
@@ -63,7 +65,7 @@ export function openKnowledgeGraphConversation(
   conversationProjectId?: string | null,
 ): void {
   const store = knowledgeGraphWindowManager.store.getState();
-  windowsProjectId = projectId;
+  conversationWindowState.windowsProjectId = projectId;
 
   // `openWindow` focuses (and re-aims) an existing window for the anchor rather
   // than stacking a duplicate.
@@ -85,10 +87,11 @@ export function openKnowledgeGraphConversation(
  * the board, which must serialize the outgoing project's workspace before closing.
  */
 export function closeKnowledgeGraphConversationsForOtherProject(projectId: string | null): void {
+  const { windowsProjectId } = conversationWindowState;
   if (projectId === null || windowsProjectId === null || windowsProjectId === projectId) return;
   const store = knowledgeGraphWindowManager.store.getState();
   for (const managedWindow of Object.values(store.windows)) {
     store.closeWindow(managedWindow.id);
   }
-  windowsProjectId = projectId;
+  conversationWindowState.windowsProjectId = projectId;
 }

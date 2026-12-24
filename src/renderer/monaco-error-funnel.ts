@@ -1,11 +1,13 @@
 import { isBenignRendererError } from '../shared/error-reporting/benign-renderer-errors';
 import type { RendererErrorContexts } from './error-reporting';
+import { MONACO_HANDLED_ERROR_LOG_TAG } from './monaco-error-log-tag';
+import { sharedModuleState } from './stores/hmr-store-pin';
 
 /**
  * The handler monacoConfig.ts installs on monaco's error funnel
  * (errorHandler.unexpectedErrorHandler). Kept free of monaco and Sentry
- * imports so unit tests and the Playwright helpers can load it; the installer
- * injects both the real default handler and the reporter.
+ * imports so unit tests can load it; the installer injects both the real
+ * default handler and the reporter.
  *
  * Monaco routes every error it CATCHES through that funnel, and its default
  * handler rethrows the error from its own `setTimeout(..., 0)`
@@ -33,9 +35,6 @@ import type { RendererErrorContexts } from './error-reporting';
  * likely nothing visible, or a one-tick stale paint. Reporting instead of
  * rethrowing changes none of this, because monaco had already caught the error.
  */
-
-/** Prefix of the console line logged for a handled report. tests/ui/helpers.ts collects it. */
-export const MONACO_HANDLED_ERROR_LOG_TAG = '[MONACO]';
 
 const LINE_NUMBER_ERROR_MESSAGE = 'Illegal value for lineNumber';
 
@@ -66,16 +65,16 @@ export type ReportHandledError = (
   contexts: RendererErrorContexts,
 ) => void;
 
-// hmr-safe: one reader per mounted DiffViewer. A Set, not a single ref, because two task
-// windows can both show Changes. No Pattern A preservation is needed. Editing
-// this module re-executes DiffViewer.tsx (a refresh boundary that imports it),
-// Fast Refresh re-runs its registration effect into the new Set, and
-// monacoConfig.ts re-installs the handler against the new module. That last
-// step holds only while monacoConfig.ts stays non-accepting, so a funnel edit
-// reaches it on the way to the ChangesPanel.tsx boundary. If it ever
-// self-accepts, the installed handler keeps the old Set and dev snapshots go
-// empty.
-const snapshotReaders = new Set<DiffViewerSnapshotReader>();
+// One reader per mounted DiffViewer. A Set, not a single ref, because two task
+// windows can both show Changes. Shared across HMR (Pattern A): a mounted viewer
+// registers in an effect React does not re-run on a Fast Refresh, while
+// monacoConfig.ts installs a new handler against the new copy of this module, which
+// would then report with no snapshot.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const hotData: Record<string, unknown> | undefined = import.meta.hot?.data;
+const { snapshotReaders } = sharedModuleState(hotData, 'monacoErrorFunnel', () => ({
+  snapshotReaders: new Set<DiffViewerSnapshotReader>(),
+}));
 
 /** Register a mounted DiffViewer's snapshot reader. Returns the unregister. */
 export function registerDiffViewerSnapshotReader(reader: DiffViewerSnapshotReader): () => void {
