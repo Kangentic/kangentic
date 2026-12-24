@@ -122,11 +122,15 @@ const CLAUDE_FOLDER_REMOVAL_BUDGET_MS = 2_000;
  * Does NOT touch the `.claude/` directory, git branches, or any user data.
  */
 export async function cleanupProject(context: IpcContext, projectId: string, projectPath: string): Promise<RemoveProjectFolder> {
-  // Detach board config manager. The MCP HTTP server is global to main
-  // and shared across projects -- it has no per-project state to tear
-  // down. Once the project row is removed below, the server's per-request
-  // factory stops resolving CommandContexts for this project.
-  context.boardConfigManager.detach();
+  // One board config manager serves the app, attached to the open project. Let go
+  // of it only when that is the project being deleted: otherwise the open board
+  // stops saving to its kangentic.json (#1361). Before the first await, so its
+  // watchers and any pending write-back are gone before its files and database are.
+  if (context.currentProjectId === projectId) context.boardConfigManager.detach();
+
+  // The MCP HTTP server is shared by every project and holds nothing for this one.
+  // Once the project's row is gone, its per-request factory stops resolving
+  // CommandContexts for it.
 
   // Stop this project's background PR-refresh and remote-fetch timers (no-op if
   // it is not the active one). Before the path-exists guard so both cleanup
