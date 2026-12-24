@@ -2031,6 +2031,56 @@ describe('BgShellWatcher', () => {
         watcher.dispose();
       });
 
+      it('keeps the hold when a poll lands between the shell starting and its start hook being read', async () => {
+        // The first poll sees a shell nothing has announced. Filed as a helper
+        // there, it leaves the foreground call as the only capture candidate,
+        // whose exit then ended the hold and the ledger entry.
+        const { watcher, probe, shellCounts, namedShells, pendingTools, agentAbsenceCandidates, log } = await anchoredWatcher();
+        const foregroundShell = hookShell(7000);
+        agentAbsenceCandidates.add('s1'); // makes the next poll list processes
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+        await watcher.pollNow();
+
+        shellCounts.set('s1', 1);
+        namedShells.set('s1', ['bgA']);
+        watcher.noteBackgroundShellStarted('s1', 'bgA');
+        pendingTools.set('s1', 1);
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL, foregroundShell]);
+        await watcher.pollNow();
+
+        pendingTools.set('s1', 0);
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([]);
+
+        // The real shell was the one adopted, so its own exit ends the hold.
+        probe.trees.set(ROOT, [AGENT]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+        watcher.dispose();
+      });
+
+      it('files a helper on its second look, even when nothing else needs the process list', async () => {
+        const { watcher, probe, shellCounts, namedShells, agentAbsenceCandidates, log } = await anchoredWatcher();
+        const persistentHelper = hookShell(7500);
+        probe.trees.set(ROOT, [AGENT, persistentHelper]);
+        agentAbsenceCandidates.add('s1'); // makes only the first look list processes
+        await watcher.pollNow();
+        agentAbsenceCandidates.delete('s1');
+        await watcher.pollNow();
+
+        shellCounts.set('s1', 1);
+        namedShells.set('s1', ['bgA']);
+        watcher.noteBackgroundShellStarted('s1', 'bgA');
+        probe.trees.set(ROOT, [AGENT, persistentHelper, REAL_SHELL]);
+        await watcher.pollNow();
+
+        probe.trees.set(ROOT, [AGENT, persistentHelper]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+        watcher.dispose();
+      });
+
       it('files a helper that started beside a launch once the launch settles, so the next shell is still adopted', async () => {
         // The fold holds PIDs back while a shell waits for its own. Its count
         // lands at once, so no later surplus would ever file them: left alone,
