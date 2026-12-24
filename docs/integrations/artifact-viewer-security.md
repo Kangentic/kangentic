@@ -80,17 +80,19 @@ webview's own navigation rules below cover that.
 The viewer lays each board out as an `<iframe sandbox="allow-scripts">` with no `allow-same-origin`,
 inside one transformed layer. Because the board's origin is opaque, the viewer cannot read its
 height. The server adds a short script to every HTML file it serves (`boardHeightReporter`) that
-posts the document's height, the color that fills it, and the canvas gestures a live board takes over
-(middle-drag pan, Ctrl+wheel zoom, Escape, the mouse back button), to the server's origin only. The
+posts the document's height (flagged when the frame kept its own height), the color that fills it, that
+its load has drawn (`kngBoardPainted`), and the canvas gestures a live board takes over (middle-drag
+pan, Ctrl+wheel zoom, Escape, the mouse back button), to the server's origin only. The
 viewer matches each message to the frame that sent it and takes a gesture only from the board that is
 live, so a board that forges one moves only the view. A color must be one `CSS.supports` accepts, at
 most 80 characters, and is set as the background color of that board's own box and nothing else.
 Opened on its own, with no parent, the script does nothing.
 
 The viewer sends a live board one kind of message. While Draw or Select is on, a click on the live
-board goes to its script as a point, a click count and a deadline (`kngPress`). The script takes it
-only from the page around it and only before the deadline. It answers whether a control is there
-(`kngPressed`), then presses that control. The viewer takes an answer only from the board it asked, and
+board goes to its script as a point, a click count, a deadline and an id (`kngPress`), with `focused`
+set when it asks again after the viewer focused the frame for a field. The script takes it only from
+the page around it and only before the deadline. It answers whether a control is there and whether it
+is a field (`kngPressed`), then presses that control. The viewer takes an answer only from the board it asked, and
 only for a click still waiting. A board that lies about one can keep a click on itself from being
 picked, or get the keyboard focus that click would have given a field. A published page has none of
 this (`gestures: false`).

@@ -237,10 +237,12 @@ one left edge, whatever its width. Fit width zooms the widest board to the view,
 view zooms until every board shows, under the usual 10% floor when that takes it, and that zoom is
 then the lowest the canvas goes. A view the renderer restores is taken again as the boards grow, so
 it lands where the user left it once the boards are tall enough, unless the user moves the view
-first. Fit on a board's tab zooms to that board alone (`fitBoard` in `view-math.ts`), up to 400%, and
-is saved with the view by the board's file. It can place a board past the edge, so the pan limit
-reaches out to where the last fitted board was put. Once that fit is off, the view keeps naming the
-board (`restBoard`), so a reopened canvas is not pulled back to the edge.
+first. Fit on a board's tab zooms to that board alone (`fitBoard` in `view-math.ts`), up to 400%. A board
+taller than it is wide that would come out under 50% fits the view's width from its top instead, up to
+100%. The fit is saved with the view by the board's file. It can place a board past the edge, so the pan limit
+reaches out to where the last fitted board was put. A pan or a zoom ends the fit, and the view keeps
+naming the board (`restBoard`), so a reopened canvas is not pulled back to the edge. Pressing the lit
+Fit again goes back to the place and the `restBoard` from before it.
 
 A canvas opens in a fit once, for its first version. After that only the user moves it. Every later
 show (a new version, a revision, the end of v1's build beside the Original) keeps x, y and zoom, and
