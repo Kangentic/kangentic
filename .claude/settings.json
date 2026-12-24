@@ -64,6 +64,7 @@
       "PowerShell(Remove-Item *)",
       "mcp__context7",
       "mcp__kangentic",
+      "mcp__kangentic-analytics",
       "WebSearch",
       "WebFetch(domain:www.npmjs.com)",
       "WebFetch(domain:registry.npmjs.org)",
@@ -96,5 +97,8 @@
       "The /pull-request skill (the Testing column): on a task's own worktree branch, gh auth status, git fetch, git rebase onto origin/main, a push of HEAD to the clean public branch with --force-with-lease (git push origin HEAD:<type>/<slug>), gh pr create, gh pr view and gh pr checks, gh run view, list and watch, and npm run typecheck and npm run lint. This is the documented path that opens a PR and drives its CI to green. It never merges, so it does not cover gh pr merge in any form, --admin, a push to main or any protected branch, a bare --force, pushing or deleting a tag, or npm version. Those are the /merge-pull-request and /release skills and are judged normally."
     ]
   },
-  "enableAllProjectMcpServers": true
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "kangentic-analytics"
+  ]
 }
