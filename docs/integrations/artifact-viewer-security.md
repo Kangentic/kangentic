@@ -87,6 +87,14 @@ live, so a board that forges one moves only the view. A color must be one `CSS.s
 most 80 characters, and is set as the background color of that board's own box and nothing else.
 Opened on its own, with no parent, the script does nothing.
 
+The viewer sends a live board one kind of message. While Draw or Select is on, a click on the live
+board goes to its script as a point, a click count and a deadline (`kngPress`). The script takes it
+only from the page around it and only before the deadline. It answers whether a control is there
+(`kngPressed`), then presses that control. The viewer takes an answer only from the board it asked, and
+only for a click still waiting. A board that lies about one can keep a click on itself from being
+picked, or get the keyboard focus that click would have given a field. A published page has none of
+this (`gestures: false`).
+
 Marking a board runs in main, through `WebFrameMain.executeJavaScript` on the board's frame
 (`board-pick.ts`), because the viewer page cannot reach into a sandboxed board either.
 

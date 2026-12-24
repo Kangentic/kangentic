@@ -30,6 +30,8 @@ export interface ViewerViewState {
   fit?: ViewerFit;
   /** The file of the board whose own Fit is on (#1538), which is fitted again the same way. Never beside `fit`. */
   fitBoard?: string;
+  /** The file of the board last fitted, once that Fit is off: the pan limit still reaches where it was put. Never beside `fitBoard`. */
+  restBoard?: string;
 }
 
 /** Text the viewer draws, translated by the renderer. */
@@ -171,7 +173,7 @@ export type ViewerEvent =
   /** Enter, or Ctrl+Enter (Cmd on a Mac), was pressed with the canvas focused: send every note. */
   | { type: 'send' }
   | { type: 'failed'; version: ViewerVersionRef | null; reason: ViewerShowFailure; detail: string | null }
-  | { type: 'view'; x: number; y: number; zoom: number; fit?: ViewerFit; fitBoard?: string }
+  | { type: 'view'; x: number; y: number; zoom: number; fit?: ViewerFit; fitBoard?: string; restBoard?: string }
   /** A pan, a zoom or a glide began. A `view` follows once it rests. */
   | { type: 'moving' }
   /** A note's mark was clicked. */

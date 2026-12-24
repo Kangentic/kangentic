@@ -101,7 +101,7 @@ export function headerScale(zoom: number): number {
 /**
  * A board header's row and the space under it, whose sum is BOARD_HEADER_HEIGHT. viewer.css draws
  * the same numbers (`.board-header` height and margin, the title's and tab's -8px, the side tab's
- * 36px top), so a change here changes there too.
+ * 36px top, and HEADER_PART_GAP as the header's gap), so a change here changes there too.
  */
 const HEADER_ROW_HEIGHT = 28;
 const HEADER_MARGIN = BOARD_HEADER_HEIGHT - HEADER_ROW_HEIGHT;
@@ -130,7 +130,7 @@ function clampToRange(value: number, least: number, most: number): number {
 }
 
 /**
- * Where a board's Copy and Play tab sits (#1508 B7): on the frame's top edge, or turned on its side
+ * Where a board's tab of buttons sits (#1508 B7): on the frame's top edge, or turned on its side
  * at the frame's right. A board taller than it is wide takes the side, where the tab can follow the
  * view down the page over the canvas beside it; a wide or square one keeps the top.
  */
@@ -151,25 +151,25 @@ export interface HeldHeader {
 /**
  * Hold a board's header across the view (#1505 B7). On a board wider than the view the header
  * spans only the part on screen, its title HEADER_LEFT_ROOM in from the view's left and its right
- * end HEADER_RIGHT_ROOM in from the view's right, and it never gets narrower than the tab plus
- * HEADER_TITLE_ROOM of title. It never moves down: on a board taller than the view the header
- * scrolls away with the board's top (#1508 B7), and a board taller than it is wide keeps Copy and
- * Play in reach in its side tab (`heldSideTab`). `origin` is the frame's top left on the canvas,
- * and `tabWidth` the width of what the header keeps beside its title, in header pixels
- * (`leastBesideTitle`), 0 when that is nothing.
+ * end HEADER_RIGHT_ROOM in from the view's right, and it never gets narrower than what it keeps
+ * beside its title plus HEADER_TITLE_ROOM of title. It never moves down: on a board taller than the
+ * view the header scrolls away with the board's top (#1508 B7), and a board taller than it is wide
+ * keeps its buttons in reach in its side tab (`heldSideTab`). `origin` is the frame's top left on
+ * the canvas, and `besideTitleWidth` the width of what the header keeps beside its title, in header
+ * pixels (`leastBesideTitle`), 0 when that is nothing.
  */
 export function heldHeader(input: {
   view: ViewState;
   viewportWidth: number;
   origin: { left: number; top: number };
   boardWidth: number;
-  tabWidth: number;
+  besideTitleWidth: number;
 }): HeldHeader {
-  const { view, viewportWidth, origin, boardWidth, tabWidth } = input;
+  const { view, viewportWidth, origin, boardWidth, besideTitleWidth } = input;
   const scale = headerScale(view.zoom);
   const visibleLeft = (HEADER_LEFT_ROOM - view.x) / view.zoom;
   const visibleRight = (viewportWidth - HEADER_RIGHT_ROOM - view.x) / view.zoom;
-  const leastHeaderWidth = Math.min(boardWidth, (tabWidth + HEADER_TITLE_ROOM) * scale);
+  const leastHeaderWidth = Math.min(boardWidth, (besideTitleWidth + HEADER_TITLE_ROOM) * scale);
   const shiftX = clampToRange(visibleLeft - origin.left, 0, boardWidth - leastHeaderWidth);
   const heldWidth = clampToRange(visibleRight - (origin.left + shiftX), leastHeaderWidth, boardWidth - shiftX);
   const clipped = shiftX > 0 || heldWidth < boardWidth - HEADER_CLIP_SLOP;
@@ -189,8 +189,8 @@ export interface HeldSideTab {
  * the frame's right. Panned down, it stays SIDE_TAB_TOP_ROOM under the keep-out band, over the
  * canvas beside the board and never over its page, and it stops with its bottom on the frame's
  * bottom. Zoomed out it keeps its size on screen, as the header does (`headerScale`). When the
- * view does not reach far enough right of the board to hold the whole tab, it is hidden: Copy and
- * Play come back with the room. `bandTop` is the band's top on screen, and `tabWidth` and
+ * view does not reach far enough right of the board to hold the whole tab, it is hidden, and it
+ * comes back with the room. `bandTop` is the band's top on screen, and `tabWidth` and
  * `tabHeight` the tab's size in its own pixels.
  */
 export function heldSideTab(input: {
@@ -510,12 +510,13 @@ function partsWidth(...widths: number[]): number {
 
 /**
  * What gives way in a header `width` wide (#1538 G1): the words of the tab's buttons go first, all
- * together, then the title shortens to HEADER_TITLE_ROOM, then the chip keeps only its mark.
+ * together, then the title shortens to HEADER_TITLE_ROOM, then the chip keeps only its mark. A tab on
+ * the side is not in the header, so its words stay.
  */
 export function headerStep(width: number, parts: HeaderParts): HeaderStep {
   if (partsWidth(parts.title, parts.chip, parts.fidelity, parts.tabWords) <= width) return { icons: false, chipMark: false };
   const shortTitle = Math.min(parts.title, HEADER_TITLE_ROOM);
-  return { icons: true, chipMark: partsWidth(shortTitle, parts.chip, parts.fidelity, parts.tabIcons) > width };
+  return { icons: parts.tabWords > 0, chipMark: partsWidth(shortTitle, parts.chip, parts.fidelity, parts.tabIcons) > width };
 }
 
 /** The width of what a header never gives up beside its title: the chips at their least, and the tab's icons. */

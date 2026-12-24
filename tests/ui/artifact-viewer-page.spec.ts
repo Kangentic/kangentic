@@ -835,7 +835,7 @@ test.describe('Canvas viewer page', () => {
     await expect.poll(() => takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
   });
 
-  test('a board taller than it is wide holds Copy and Play in a side tab at its frame\'s right, and its header scrolls away (#1508 B7)', async ({ page }) => {
+  test('a board taller than it is wide holds its buttons in a side tab at its frame\'s right, and its header scrolls away (#1508 B7)', async ({ page }) => {
     test.setTimeout(30_000);
     await page.setViewportSize({ width: 1000, height: 700 });
     await serveViewer(page);

@@ -10,7 +10,7 @@
  * mark drawn by a press on Fit, a live form that cannot be filled in without turning the tool off, or
  * the board they were reading sent to the end of the canvas with the view following it.
  */
-import { test, expect, type Frame, type Locator, type Page } from '@playwright/test';
+import { test, expect, chromium, type Frame, type Locator, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -94,10 +94,15 @@ async function openCanvas(page: Page, versions: Record<number, Board[]>): Promis
     const body = board?.body ?? `<div style="height:${board?.height ?? 100}px">${board?.title ?? ''}</div>`;
     return route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: `<!doctype html><html><body style="margin:0">${body}${boardHeightReporter('*')}</body></html>` });
   });
-  await page.goto(`${ORIGIN}/viewer/index.html?a=${TOKEN}`);
+  await loadViewer(page);
   await show(page, 1);
   await callViewer(page, 'reset', [true]);
   await takeEvents(page);
+}
+
+/** A viewer page that has shown nothing yet, as a canvas that is opened again gets. */
+async function loadViewer(page: Page): Promise<void> {
+  await page.goto(`${ORIGIN}/viewer/index.html?a=${TOKEN}`);
 }
 
 function boardNamed(page: Page, title: string): Locator {
@@ -158,7 +163,7 @@ test.describe('A canvas board\'s tab', () => {
   });
 
   test('Fit zooms to its board, follows the window, and a second press goes back', async ({ page }) => {
-    test.setTimeout(45_000);
+    test.setTimeout(60_000);
     await openCanvas(page, {
       1: [
         { file: 'small.html', title: 'Small', width: 240, height: 80 },
@@ -221,16 +226,233 @@ test.describe('A canvas board\'s tab', () => {
       expect(Math.abs(fitted.y - scrolled.y - 200)).toBeLessThan(2);
     });
 
-    await test.step('a canvas that opens on a fitted board is fitted to it again', async () => {
+    await test.step('a canvas that opens on a fitted board is fitted to it again, and a press there goes to 100%', async () => {
       await show(page, 1, { x: 0, y: 0, zoom: 1, fitBoard: 'small.html' });
       await expect(fit).toHaveAttribute('aria-pressed', 'true');
       await expect.poll(async () => (await currentView(page)).zoom).toBe(4);
+      // It has no place before the fit to go back to.
+      await fit.click();
+      await expect.poll(async () => (await currentView(page)).zoom).toBe(1);
+      expect((await currentView(page)).fitBoard).toBeUndefined();
+      await expect(page.locator('.board-fit[aria-pressed="true"]')).toHaveCount(0);
+    });
+
+    await test.step('a picture of a mark off screen puts the board\'s Fit back with the view', async () => {
+      await callViewer(page, 'reset', [true]);
+      await fit.click();
+      await expect.poll(async () => (await currentView(page)).fitBoard).toBe('small.html');
+      const fitted = await currentView(page);
+      // Far down the tall board, so the picture has to move the canvas.
+      await callViewer(page, 'setMarks', [[{ number: 1, board: 2, strokes: [[{ x: 10, y: 2000 }, { x: 60, y: 2000 }]] }]]);
+      expect(await callViewer(page, 'showMarks')).toBe(true);
+      expect(await callViewer(page, 'returnFromMarks')).toEqual(fitted);
+      expect(await currentView(page)).toEqual(fitted);
+      await expect(fit).toHaveAttribute('aria-pressed', 'true');
+      await page.setViewportSize({ width: 600, height: 500 });
+      await expect.poll(async () => (await currentView(page)).zoom).toBeLessThan(4);
+      await page.setViewportSize({ width: 1400, height: 900 });
+      await expect.poll(() => currentView(page)).toEqual(fitted);
+      await callViewer(page, 'setMarks', [[]]);
+    });
+
+    await test.step('Fit view ends a board\'s Fit, and the window then keeps Fit view', async () => {
+      await callViewer(page, 'fitView', [true]);
+      await expect(page.locator('.board-fit[aria-pressed="true"]')).toHaveCount(0);
+      expect((await currentView(page)).fitBoard).toBeUndefined();
+      const whole = await currentView(page);
+      expect(whole.fit).toBe('view');
+      await page.setViewportSize({ width: 1000, height: 700 });
+      await expect.poll(async () => (await currentView(page)).zoom).toBeLessThan(whole.zoom);
+      const smaller = await currentView(page);
+      expect(smaller.fit).toBe('view');
+      expect(smaller.fitBoard).toBeUndefined();
+      await page.setViewportSize({ width: 1400, height: 900 });
+      await expect.poll(() => currentView(page)).toEqual(whole);
     });
 
     await test.step('a double click on Fit makes no board live, wherever the boards went under it', async () => {
       await callViewer(page, 'reset', [true]);
-      await fit.dblclick();
+      // The wide board's frame grows over the place its own Fit button was, so the second press is on a page.
+      const wideFit = boardNamed(page, 'Wide').locator('.board-fit');
+      const button = await boxOf(wideFit);
+      const point = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(wideFit).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(() => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.board-frame') !== null, point)).toBe(true);
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
       await expect(page.locator('section.board[data-live="true"]')).toHaveCount(0);
+    });
+
+    await test.step('a Fit pressed while another still glides goes back to where that one was headed', async () => {
+      const wideFit = boardNamed(page, 'Wide').locator('.board-fit');
+      await callViewer(page, 'reset', [true]);
+      await wideFit.click();
+      const wideView = await currentView(page);
+      expect(wideView.fitBoard).toBe('wide.html');
+      // Home again with motion on. The view is already there, so nothing glides yet.
+      await wideFit.click();
+      await callViewer(page, 'reset', [false]);
+      // Both presses in one task, so the first glide cannot end between them.
+      await page.evaluate(() => {
+        const press = (title: string) => {
+          const board = [...document.querySelectorAll('section.board')].find((section) => section.querySelector('.board-title')?.textContent === title);
+          board?.querySelector<HTMLElement>('.board-fit')?.click();
+        };
+        press('Wide');
+        press('Small');
+      });
+      await expect.poll(async () => (await currentView(page)).zoom).toBe(4);
+      await fit.click();
+      await expect.poll(async () => {
+        const back = await currentView(page);
+        return Math.abs(back.x - wideView.x) + Math.abs(back.y - wideView.y) + Math.abs(back.zoom - wideView.zoom);
+      }).toBeLessThan(1);
+    });
+  });
+
+  test('a board\'s Fit holds across new versions, and a second press still returns to the board that was being read', async ({ page }) => {
+    test.setTimeout(45_000);
+    const board = (name: string, height: number): Board => ({ file: `${name.toLowerCase()}.html`, title: name, width: 600, height });
+    await openCanvas(page, {
+      1: [board('Above', 300), board('Read', 300), board('Below', 1200)],
+      2: [board('New', 200), board('Above', 700), board('Read', 500), board('Below', 1200)],
+      3: [board('New', 200), board('Above', 1100), board('Read', 500), board('Below', 1200)],
+    });
+    const read = () => page.locator('section.board:not([data-leaving])').filter({ has: page.locator('.board-title', { hasText: 'Read' }) });
+    const readTop = async () => (await boxOf(read().locator('.board-frame'))).y;
+    const heightOf = (title: string) => boardNamed(page, title).locator('iframe').evaluate((frame) => (frame as HTMLElement).style.height);
+
+    await test.step('a version that resizes the board and adds one above it fits it again, still lit', async () => {
+      await bringTo(page, read(), 160);
+      await read().locator('.board-fit').click();
+      await expect.poll(async () => (await currentView(page)).fitBoard).toBe('read.html');
+      const zoom = (await currentView(page)).zoom;
+      await show(page, 2);
+      await expect.poll(() => heightOf('Read')).toBe('500px');
+      await expect.poll(() => heightOf('Above')).toBe('700px');
+      await expect(read().locator('.board-fit')).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(async () => (await currentView(page)).zoom).toBeLessThan(zoom);
+      expect((await currentView(page)).fitBoard).toBe('read.html');
+      // Header and page, centered between the floating controls.
+      await expect.poll(async () => {
+        const header = await boxOf(read().locator('.board-header'));
+        const frame = await boxOf(read().locator('.board-frame'));
+        const rows = { top: INSETS.top + 24, bottom: 700 - INSETS.bottom - 8 };
+        return Math.abs((header.y + frame.y + frame.height) / 2 - (rows.top + rows.bottom) / 2);
+      }).toBeLessThan(4);
+    });
+
+    await test.step('the second press puts the board back where it was on screen', async () => {
+      await read().locator('.board-fit').click();
+      await expect.poll(async () => Math.abs(await readTop() - 160)).toBeLessThan(2);
+      expect((await currentView(page)).zoom).toBe(1);
+    });
+
+    await test.step('a Fit pressed while the next version is still loading returns there too', async () => {
+      let release = () => {};
+      const released = new Promise<void>((resolve) => { release = resolve; });
+      await page.route((url) => url.pathname.includes('/v3/') && url.pathname.endsWith('.html'), async (route) => {
+        await released;
+        await route.fallback();
+      });
+      const shown = await callViewer(page, 'show', [{ version: 3, kind: 'canvas', insets: INSETS }]) as ViewerShowResult;
+      expect(shown.ok).toBe(true);
+      // The version before stays drawn over the next one, which is what is being pressed.
+      const stillLoading = await read().locator('.board-fit').evaluate((button) => {
+        const leaving = document.querySelectorAll('section.board[data-leaving]').length;
+        (button as HTMLElement).click();
+        return leaving;
+      });
+      expect(stillLoading).toBe(4);
+      release();
+      await expect(page.locator('section.board[data-leaving]')).toHaveCount(0);
+      await expect.poll(() => heightOf('Above')).toBe('1100px');
+      await expect.poll(() => heightOf('Read')).toBe('500px');
+      await expect(read().locator('.board-fit')).toHaveAttribute('aria-pressed', 'true');
+      await read().locator('.board-fit').click();
+      await expect.poll(async () => Math.abs(await readTop() - 160)).toBeLessThan(2);
+    });
+  });
+
+  test('a fit past the canvas\'s edge stays there: under a wheel that moves nothing, and when the canvas is opened again', async ({ page }) => {
+    test.setTimeout(45_000);
+    await openCanvas(page, {
+      1: [{ file: 'panorama.html', title: 'Panorama', width: 3000, height: 600 }, { file: 'chip.html', title: 'Chip', width: 240, height: 200 }],
+    });
+    const chip = boardNamed(page, 'Chip');
+    await chip.locator('.board-fit').click();
+    await expect.poll(async () => (await currentView(page)).fitBoard).toBe('chip.html');
+    const fitted = await currentView(page);
+    // Centering the narrow board puts the canvas right of its own left edge, which no pan reaches.
+    expect(fitted.x).toBeGreaterThan(20);
+    await page.evaluate(() => {
+      const heard = window as unknown as { wheels: number };
+      heard.wheels = 0;
+      document.getElementById('canvas')?.addEventListener('wheel', () => { heard.wheels += 1; });
+    });
+    const wheels = () => page.evaluate(() => (window as unknown as { wheels: number }).wheels);
+    await page.mouse.move(500, 400);
+
+    await test.step('a wheel further past the edge moves nothing and leaves the fit lit', async () => {
+      await page.mouse.wheel(-200, 0);
+      await expect.poll(wheels).toBe(1);
+      await expect(chip.locator('.board-fit')).toHaveAttribute('aria-pressed', 'true');
+      expect(await currentView(page)).toEqual(fitted);
+    });
+
+    let kept = fitted;
+    await test.step('a scroll ends the fit and names the board the view was put by', async () => {
+      await page.mouse.wheel(0, -40);
+      await expect(chip.locator('.board-fit')).toHaveAttribute('aria-pressed', 'false');
+      kept = await currentView(page);
+      expect(kept).toMatchObject({ x: fitted.x, restBoard: 'chip.html' });
+      expect(kept.fitBoard).toBeUndefined();
+    });
+
+    await test.step('opened again it comes back there, and without the board\'s name it would be pulled to the edge', async () => {
+      const reopened = async (view: ViewerViewState) => {
+        await loadViewer(page);
+        await show(page, 1, view);
+        await expect.poll(async () => (await boardNamed(page, 'Chip').locator('iframe').evaluate((frame) => (frame as HTMLElement).style.height))).toBe('200px');
+        return (await currentView(page)).x;
+      };
+      expect(Math.abs(await reopened(kept) - kept.x)).toBeLessThan(1);
+      expect(await reopened({ x: kept.x, y: kept.y, zoom: kept.zoom })).toBeLessThanOrEqual(0);
+    });
+  });
+
+  test('a tall board\'s side tab keeps its words, and a board mostly panned away keeps only its icons', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openCanvas(page, {
+      1: [
+        { file: 'receipt.html', title: 'Order total and delivery summary on the cart page', width: 240, height: 900, options: [{ label: 'Compact' }, { label: 'Roomy' }] },
+        { file: 'dashboard.html', title: 'Dashboard', width: 1600, height: 300 },
+        { file: 'panorama.html', title: 'Panorama', width: 3000, height: 300 },
+      ],
+    });
+
+    await test.step('the tab on the side is not in the header, so a header out of room takes nothing from it', async () => {
+      const receipt = boardNamed(page, 'Order total');
+      await expect(receipt).toHaveAttribute('data-tab', 'side');
+      await expect.poll(() => receipt.locator('.board-title').evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+      await expect(receipt.locator('.board-actions[data-icons]')).toHaveCount(0);
+    });
+
+    await test.step('a board wider than the view, panned until little of it shows, drops the words', async () => {
+      const dashboard = boardNamed(page, 'Dashboard');
+      await expect(dashboard.locator('.board-actions[data-icons]')).toHaveCount(0);
+      const view = await currentView(page);
+      const frame = await boxOf(dashboard.locator('.board-frame'));
+      // 200 of its 1600 pixels left at the view's left edge.
+      await callViewer(page, 'setView', [{ x: view.x + 200 - (frame.x + frame.width), y: view.y - frame.y + 160, zoom: 1 }]);
+      await expect.poll(async () => {
+        const box = await boxOf(dashboard.locator('.board-frame'));
+        return Math.round(box.x + box.width);
+      }).toBeLessThan(202);
+      await expect(dashboard.locator('.board-actions[data-icons]')).toHaveCount(1);
     });
   });
 
@@ -241,7 +463,8 @@ test.describe('A canvas board\'s tab', () => {
     await openCanvas(page, {
       1: [
         { file: 'roomy.html', title, width: 640, options },
-        { file: 'narrow.html', title, width: 390, options },
+        // Between where the words go and where the title is cut, for a wider or narrower system font.
+        { file: 'narrow.html', title, width: 360, options },
         { file: 'least.html', title, width: 240, options },
       ],
     });
@@ -262,6 +485,21 @@ test.describe('A canvas board\'s tab', () => {
       const chip = await boxOf(board.locator('.board-status'));
       expect(chip.x + chip.width).toBeLessThanOrEqual((await boxOf(board.locator('.board-actions'))).x);
     }
+
+    await test.step('Copy has a tip only once its word is gone', async () => {
+      const tip = page.locator('.viewer-tip');
+      for (const [index, expected] of [[0, null], [1, 'Copy']] as const) {
+        const board = boards.nth(index);
+        await board.locator('.board-fit').focus();
+        await page.keyboard.press('Tab');
+        await expect(board.locator('.board-copy')).toBeFocused();
+        if (expected === null) await expect(tip).toHaveCount(0);
+        else await expect(tip).toHaveText(expected);
+        // The next button's tip shows, so tips were working.
+        await page.keyboard.press('Tab');
+        await expect(tip).toHaveText('Click and type in this board');
+      }
+    });
   });
 
   test('with Draw or Select on, Fit, Copy and Play each work on the first press and mark nothing', async ({ page }) => {
@@ -379,6 +617,156 @@ test.describe('A live board while a tool is on', () => {
       expect(await added()).toBe(5);
     });
   });
+
+  /** A canvas of one live board with Select on, and clicks in the board's own pixels. */
+  async function openLive(page: Page, body: string) {
+    await openCanvas(page, { 1: [{ file: 'live.html', title: 'Live', width: 600, body }] });
+    const board = boardNamed(page, 'Live');
+    await callViewer(page, 'setLive', [0]);
+    await callViewer(page, 'setTool', ['select']);
+    await expect(board.locator('.board-shield')).toBeVisible();
+    await takeEvents(page);
+    const spot = async (left: number, top: number) => {
+      const frame = await boxOf(board.locator('iframe'));
+      return { x: frame.x + left, y: frame.y + top };
+    };
+    const click = async (left: number, top: number) => {
+      const { x, y } = await spot(left, top);
+      await page.mouse.click(x, y);
+    };
+    const seen: ViewerEvent[] = [];
+    /** Waits for the next events when none are queued, so call it only when one is due. */
+    const picks = async () => {
+      seen.push(...await takeEvents(page));
+      // Without the picks a double click took back.
+      const withdrawn = seen.flatMap((event) => (event.type === 'pickWithdrawn' ? [event.pickId] : []));
+      return seen.flatMap((event) => (event.type === 'pick' && !withdrawn.includes(event.pickId) ? [{ x: Math.round(event.x), y: Math.round(event.y) }] : []));
+    };
+    return { board, spot, click, picks, seen };
+  }
+
+  const CONTROLS_BODY = `<style>body > * { position: absolute; margin: 0; box-sizing: border-box; left: 20px; width: 160px; height: 40px; }</style>
+    <div id="card" style="top:20px;cursor:pointer">Card</div>
+    <div id="tab" role="tab" style="top:80px">Tab</div>
+    <label for="name" style="top:140px">Name</label>
+    <input id="name" style="top:140px;left:220px">
+    <button id="host" style="top:200px;padding:0"><x-inner style="display:block;height:36px"></x-inner></button>
+    <label id="off-label" for="off-box" style="top:260px">Off</label>
+    <input id="off-box" type="checkbox" disabled style="top:260px;left:220px;width:20px">
+    <p id="words" style="top:380px">Some words</p>
+    <script>
+      document.querySelector('x-inner').attachShadow({ mode: 'open' }).innerHTML = '<span style="display:block;height:100%">Inside</span>';
+      window.hits = { card: 0, tab: 0, host: 0, 'off-label': 0 };
+      for (const id of ['card', 'tab', 'host', 'off-label']) document.getElementById(id).addEventListener('click', () => { window.hits[id] += 1; });
+    </script>`;
+
+  test('Select works every kind of control once, picks what takes no click, and never both', async ({ page }) => {
+    test.setTimeout(45_000);
+    const live = await openLive(page, CONTROLS_BODY);
+    const form = page.frames().find((frame) => frame.url().endsWith('/live.html')) as Frame;
+    const hits = () => form.evaluate(() => (window as unknown as { hits: Record<string, number> }).hits);
+    const focusedField = () => form.evaluate(() => document.hasFocus() && document.activeElement?.id);
+
+    await test.step('a box with a pointer cursor and a tab by its role are pressed', async () => {
+      await live.click(100, 40);
+      await expect.poll(async () => (await hits()).card).toBe(1);
+      await live.click(100, 100);
+      await expect.poll(async () => (await hits()).tab).toBe(1);
+    });
+
+    await test.step('a button whose content draws in a shadow root is pressed from inside it', async () => {
+      await live.click(60, 218);
+      await expect.poll(async () => (await hits()).host).toBe(1);
+    });
+
+    await test.step('a label brings the keyboard to its field', async () => {
+      await live.click(40, 160);
+      await expect.poll(focusedField).toBe('name');
+    });
+
+    await test.step('a double click on a field leaves it focused', async () => {
+      await live.click(100, 400);
+      // The controls above picked nothing, or theirs would be here before this one.
+      await expect.poll(live.picks).toEqual([{ x: 100, y: 400 }]);
+      await expect.poll(focusedField).toBe(false);
+      const { x, y } = await live.spot(260, 160);
+      await page.mouse.dblclick(x, y);
+      await expect.poll(focusedField).toBe('name');
+    });
+
+    await test.step('a label of a checkbox that is off presses nothing and picks', async () => {
+      live.seen.length = 0;
+      await live.click(40, 280);
+      await expect.poll(live.picks).toEqual([{ x: 40, y: 280 }]);
+      expect((await hits())['off-label']).toBe(0);
+    });
+  });
+
+  test('a button that is slow to answer its click is pressed once and not picked as well', async () => {
+    test.setTimeout(45_000);
+    // The app keeps a sandboxed board in a process of its own, so a busy board leaves the viewer's
+    // clock running. A headless browser keeps both in one unless it is told otherwise.
+    const browser = await chromium.launch({ args: ['--site-per-process'] });
+    try {
+      const page = await browser.newPage();
+      const live = await openLive(page, `<button id="slow" style="position:absolute;left:20px;top:20px;width:160px;height:40px">Slow</button>
+        <p style="position:absolute;left:20px;top:80px;margin:0">Some words</p>
+        <script>window.pressed = 0; document.getElementById('slow').addEventListener('click', () => {
+          const until = performance.now() + 1500;
+          while (performance.now() < until);
+          window.pressed += 1;
+        });</script>`);
+      const form = page.frames().find((frame) => frame.url().endsWith('/live.html')) as Frame;
+      await page.evaluate(() => {
+        const clock = window as unknown as { longestStall: number };
+        clock.longestStall = 0;
+        let last = performance.now();
+        window.setInterval(() => {
+          clock.longestStall = Math.max(clock.longestStall, performance.now() - last);
+          last = performance.now();
+        }, 50);
+      });
+      await live.click(100, 40);
+      await expect.poll(() => form.evaluate(() => (window as unknown as { pressed: number }).pressed)).toBe(1);
+      // Without this the board and the viewer share a thread, and the case below cannot happen.
+      expect(await page.evaluate(() => (window as unknown as { longestStall: number }).longestStall)).toBeLessThan(1000);
+      // A wrong pick would have been sent while the button ran, so it would be here before this one.
+      await live.click(100, 90);
+      await expect.poll(async () => (await live.picks()).some((pick) => pick.y === 90)).toBe(true);
+      expect(live.seen.filter((event) => event.type === 'pick')).toHaveLength(1);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a board that never answers is picked where it was clicked, and a double click leaves no pick behind', async ({ page }) => {
+    test.setTimeout(45_000);
+    // Registered before the reporter the server adds, so the viewer's press never reaches it.
+    const live = await openLive(page, `<div style="height:1500px">Silent</div>
+      <script>addEventListener('message', (event) => { if (event.data?.kngPress) event.stopImmediatePropagation(); }, true);</script>`);
+
+    await test.step('one click gives one pick, at the board point clicked, though the canvas moved since', async () => {
+      const before = (await currentView(page)).y;
+      await live.click(100, 300);
+      await page.mouse.wheel(0, 200);
+      await expect.poll(async () => (await currentView(page)).y).toBe(before - 200);
+      await expect.poll(live.picks).toEqual([{ x: 100, y: 300 }]);
+      // The canvas had moved before the pick was sent.
+      const types = live.seen.map((event) => event.type);
+      expect(types.indexOf('moving')).toBeGreaterThanOrEqual(0);
+      expect(types.indexOf('moving')).toBeLessThan(types.indexOf('pick'));
+    });
+
+    await test.step('a double click leaves no pick behind', async () => {
+      live.seen.length = 0;
+      const { x, y } = await live.spot(100, 350);
+      await page.mouse.dblclick(x, y);
+      // A later click's pick is sent after any the double click left waiting.
+      await live.click(300, 400);
+      await expect.poll(async () => (await live.picks()).some((pick) => pick.x === 300)).toBe(true);
+      expect(live.seen.filter((event) => event.type === 'pick')).toHaveLength(1);
+    });
+  });
 });
 
 test.describe('The place across a version', () => {
@@ -392,6 +780,7 @@ test.describe('The place across a version', () => {
       2: [board('Start'), board('One'), board('Three'), board('Four'), board('Two', true)],
       3: [board('Start'), board('Three'), board('Four'), board('Two', true), board('One', true)],
       4: [board('Start'), board('Four'), board('Two', true), board('One', true), board('Three', true)],
+      5: [board('Start'), board('Two', true), board('One', true), board('Three', true), board('Four', true)],
     });
     const topOf = async (name: string) => (await boxOf(boardNamed(page, name).locator('.board-frame'))).y;
 
@@ -425,6 +814,15 @@ test.describe('The place across a version', () => {
         const top = await topOf('Four');
         return top > 0 && top < 350;
       }).toBe(true);
+    });
+
+    await test.step('Four is settled while scrolled past its top: the board taking its spot shows its title', async () => {
+      await callViewer(page, 'reset', [true]);
+      await bringTo(page, boardNamed(page, 'Four'), -200);
+      await show(page, 5);
+      const headerTop = async () => (await boxOf(boardNamed(page, 'Two').locator('.board-header'))).y;
+      await expect.poll(headerTop).toBeGreaterThanOrEqual(INSETS.top - 1);
+      expect(await headerTop()).toBeLessThan(INSETS.top + 40);
     });
   });
 });

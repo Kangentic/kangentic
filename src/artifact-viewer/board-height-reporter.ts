@@ -28,8 +28,11 @@ const FIELDS = `textarea,select,[contenteditable]:not([contenteditable=false]),i
  * a click instead (#1538 J1). The board presses what is there as a mouse would, in the order
  * `clickScript` (src/main/artifacts/local/motion-steps.ts) uses, and answers whether it found a
  * control. When it did not, the viewer marks or drops the click. A disabled control takes no click, so
- * it counts as none. Only the page around the board can ask: another frame's message has another
- * source.
+ * it counts as none, and so does its label. Only the page around the board can ask: another frame's
+ * message has another source.
+ *
+ * It answers before it presses, and presses in a task of its own. A handler that runs long would hold
+ * the answer back, and the viewer would mark a click the page had taken.
  *
  * Only a field, or the label of one, brings the keyboard into the board. After a button, 1 and 2 still
  * switch tools. A field is answered before it is pressed, and the viewer focuses the frame and asks
@@ -44,21 +47,24 @@ function livePress(target: string): string {
     + 'const caretTo=(field,x,y)=>{const caret=document.caretPositionFromPoint?.(x,y);if(!caret)return;'
     + 'if(\'selectionStart\' in field){if(caret.offsetNode===field&&field.selectionStart!==null)field.setSelectionRange(caret.offset,caret.offset);}'
     + 'else if(field.isContentEditable&&field.contains(caret.offsetNode))getSelection().collapse(caret.offsetNode,caret.offset);};'
-    + 'const press=({x,y,count,focused:framed})=>{const element=under(x,y);if(!element)return false;'
-    + `const control=element.closest(${JSON.stringify(CONTROLS)})||(getComputedStyle(element).cursor==='pointer'?element:null);`
-    + 'if(!control||control.matches(\':disabled,[aria-disabled=true]\'))return false;'
-    + `const fields=${JSON.stringify(FIELDS)};const labelled=control.matches('label')&&!control.control?.disabled?control.control:null;`
-    + 'const field=element.closest(fields)||(labelled?.matches(fields)?labelled:null);if(field&&!framed)return \'field\';'
-    + 'const at={bubbles:true,cancelable:true,composed:true,view:window,clientX:x,clientY:y,button:0,detail:count};'
-    + 'const pointer={...at,detail:0,pointerId:1,pointerType:\'mouse\',isPrimary:true};'
-    + 'const mouse=element.dispatchEvent(new PointerEvent(\'pointerdown\',{...pointer,buttons:1}));'
-    + 'if(!mouse||element.dispatchEvent(new MouseEvent(\'mousedown\',{...at,buttons:1}))){'
+    // `closest` stops at a shadow root, and a button can hold a component that draws in one.
+    + 'const nearest=(element,selector)=>{for(let from=element;from;from=from.getRootNode().host){const found=from.closest(selector);if(found)return found;}return null;};'
+    + 'const press=({x,y,count,focused:framed},answer)=>{const element=under(x,y);if(!element)return answer(false,false);'
+    + `const control=nearest(element,${JSON.stringify(CONTROLS)})||(getComputedStyle(element).cursor==='pointer'?element:null);`
+    + 'const labelled=control?.matches(\'label\')?control.control:null;const off=\':disabled,[aria-disabled=true]\';'
+    + 'if(!control||control.matches(off)||labelled?.matches(off))return answer(false,false);'
+    + `const fields=${JSON.stringify(FIELDS)};const field=nearest(element,fields)||(labelled?.matches(fields)?labelled:null);`
+    + 'if(field&&!framed)return answer(true,true);answer(true,false);setTimeout(()=>{'
+    + 'const mouseOptions={bubbles:true,cancelable:true,composed:true,view:window,clientX:x,clientY:y,button:0,detail:count};'
+    + 'const pointerOptions={...mouseOptions,detail:0,pointerId:1,pointerType:\'mouse\',isPrimary:true};'
+    + 'const mouseEventsAllowed=element.dispatchEvent(new PointerEvent(\'pointerdown\',{...pointerOptions,buttons:1}));'
+    + 'if(!mouseEventsAllowed||element.dispatchEvent(new MouseEvent(\'mousedown\',{...mouseOptions,buttons:1}))){'
     + 'if(field){field.focus({preventScroll:true});caretTo(field,x,y);}else focused()?.blur?.();}'
-    + 'element.dispatchEvent(new PointerEvent(\'pointerup\',pointer));if(mouse)element.dispatchEvent(new MouseEvent(\'mouseup\',at));'
-    + 'element.dispatchEvent(new MouseEvent(\'click\',at));if(count===2)element.dispatchEvent(new MouseEvent(\'dblclick\',at));'
-    + 'return true;};'
+    + 'element.dispatchEvent(new PointerEvent(\'pointerup\',pointerOptions));if(mouseEventsAllowed)element.dispatchEvent(new MouseEvent(\'mouseup\',mouseOptions));'
+    + 'element.dispatchEvent(new MouseEvent(\'click\',mouseOptions));if(count===2)element.dispatchEvent(new MouseEvent(\'dblclick\',mouseOptions));'
+    + '},0);};'
     + 'addEventListener(\'message\',(event)=>{const asked=event.source===window.parent&&event.data?.kngPress;if(!asked)return;event.stopImmediatePropagation();'
-    + `if(Date.now()>asked.until)return;const found=press(asked);window.parent.postMessage({kngPressed:{id:asked.id,found:found!==false,field:found==='field'}},${target});});`;
+    + `if(Date.now()>asked.until)return;press(asked,(found,field)=>window.parent.postMessage({kngPressed:{id:asked.id,found,field}},${target}));});`;
 }
 
 /**

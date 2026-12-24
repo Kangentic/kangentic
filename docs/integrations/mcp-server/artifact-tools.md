@@ -226,8 +226,9 @@ A board is a still the pointer pans across until Play or a double click makes it
 outside it, or a second press on its lit Play puts it back. While Draw or Select is on, a shield over
 the live board keeps drags for marks. The viewer hands a click to the board's own script
 (`board-height-reporter.ts`), which presses the button, link or field there and answers what it found.
-For a field the viewer focuses the board first, so text from an IME or the emoji panel reaches it.
-With no answer or nothing to press, Select picks and Draw does nothing. A script's press opens no
+It answers before it presses, so a slow handler never turns a taken click into a pick. For a field the
+viewer focuses the board first, so text from an IME or the emoji panel reaches it. With nothing to
+press, or no answer in 1.25 seconds, Select picks and Draw does nothing. A script's press opens no
 native dropdown list and starts no sound, since Chromium does not count it as the user's. The canvas has an edge: a pan stops where the boards
 and their padding end (`clampPan` in `view-math.ts`), so no empty space opens past them. Along an
 axis where the boards fit, the view does not move at all: centered across, at the top, and centered
@@ -238,7 +239,8 @@ then the lowest the canvas goes. A view the renderer restores is taken again as 
 it lands where the user left it once the boards are tall enough, unless the user moves the view
 first. Fit on a board's tab zooms to that board alone (`fitBoard` in `view-math.ts`), up to 400%, and
 is saved with the view by the board's file. It can place a board past the edge, so the pan limit
-reaches out to where the last fitted board was put.
+reaches out to where the last fitted board was put. Once that fit is off, the view keeps naming the
+board (`restBoard`), so a reopened canvas is not pulled back to the edge.
 
 A canvas opens in a fit once, for its first version. After that only the user moves it. Every later
 show (a new version, a revision, the end of v1's build beside the Original) keeps x, y and zoom, and
