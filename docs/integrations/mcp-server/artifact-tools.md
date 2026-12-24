@@ -223,7 +223,8 @@ together. It is read when the script measures the height, so a live board that c
 without changing size keeps the first one. A card's picture and Copy always draw on white.
 
 A board is a still the pointer pans across until Play or a double click makes it live; Esc, a click
-outside it, or a second press on its lit Play puts it back. While Draw or Select is on, a shield over
+outside it, or a second press on its lit Play puts it back. With Draw or Select on, the first
+Esc turns the tool off and the board stays live. While one is on, a shield over
 the live board keeps drags for marks. The viewer hands a click to the board's own script
 (`board-height-reporter.ts`), which presses the button, link or field there and answers what it found.
 It answers before it presses, so a slow handler never turns a taken click into a pick. For a field the

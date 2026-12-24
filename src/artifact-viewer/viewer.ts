@@ -1651,7 +1651,7 @@ function applyBoardGesture(entry: MountedBoard, gesture: Record<string, unknown>
     applyView(zoomAt(view, view.zoom * wheelZoom({ deltaMode: WheelEvent.DOM_DELTA_PIXEL, deltaY: gesture.deltaY }, canvas.clientHeight), pointerX, pointerY, leastZoom()));
   } else if (gesture.kind === 'escape') {
     // A key typed into the live board never reaches this document, so the board sends its Escape.
-    setLive(null);
+    pressEscape();
   } else if (gesture.kind === 'back') {
     emit({ type: 'back' });
   }
@@ -2166,6 +2166,14 @@ function moveBoxGesture(event: PointerEvent): void {
   gesture.element.style.height = `${dragged.height}px`;
 }
 
+/** Drop the box being dragged. Its release then lands nothing. */
+function dropBoxGesture(): boolean {
+  if (!boxGesture) return false;
+  boxGesture.element?.remove();
+  boxGesture = null;
+  return true;
+}
+
 /**
  * A Select drag picks what its box holds. A click with no drag picks the element under it, and a
  * click off every board is a miss.
@@ -2173,8 +2181,7 @@ function moveBoxGesture(event: PointerEvent): void {
 function endBoxGesture(event: PointerEvent, cancelled: boolean): boolean {
   const gesture = boxGesture;
   if (!gesture || event.pointerId !== gesture.pointerId) return false;
-  boxGesture = null;
-  gesture.element?.remove();
+  dropBoxGesture();
   const entry = mounted[gesture.board];
   if (!entry || cancelled) return true;
   if (!gesture.element) {
@@ -2222,17 +2229,25 @@ function pointsOnBoard(points: readonly ViewerPoint[], from: MountedBoard, to: M
   return points.map((point) => ({ x: Math.round((point.x + shiftX) * 10) / 10, y: Math.round((point.y + shiftY) * 10) / 10 }));
 }
 
+/** Drop the stroke being drawn. Its release then lands nothing. */
+function dropMarkGesture(): boolean {
+  if (!markGesture) return false;
+  markGesture.path?.remove();
+  markGesture = null;
+  return true;
+}
+
 /** A drag in Draw is a stroke. A click draws nothing: Select is the tool that picks, and a live page can take it. */
 function endMarkGesture(event: PointerEvent, cancelled: boolean): boolean {
   const gesture = markGesture;
   if (!gesture || event.pointerId !== gesture.pointerId) return false;
-  markGesture = null;
   const entry = mounted[gesture.board];
   if (!entry || cancelled || !gesture.drawing) {
-    gesture.path?.remove();
+    dropMarkGesture();
     if (entry && !cancelled && gesture.pressedOnBoard) boardClick = { board: gesture.board, clientX: event.clientX, clientY: event.clientY, picks: false };
     return true;
   }
+  markGesture = null;
   const touched = strokeBoard(gesture.screenPoints, boardRects());
   const board = touched === -1 ? gesture.board : touched;
   const owner = mounted[board] ?? entry;
@@ -2559,7 +2574,7 @@ let pan: {
   missed: boolean;
 } | null = null;
 
-const VIEW_KEYS: ReadonlyMap<string, ViewerViewKey> = new Map([['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['Enter', 'enter'], ['Escape', 'escape']]);
+const VIEW_KEYS: ReadonlyMap<string, ViewerViewKey> = new Map([['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['Enter', 'enter']]);
 
 /** The hotkeys the canvas answers to, as the renderer last sent them: the tools', the zoom
  *  control's, and the view's own toggle. None until it does. */
@@ -2763,6 +2778,19 @@ canvas.addEventListener('pointercancel', (event) => {
   endPan(event);
 });
 
+/**
+ * Escape undoes one thing, the first of these that applies (#1539): the drag in progress, whose tool
+ * stays lit, then the Timeline, then the live board. With a tool lit, or nothing here to undo, the
+ * view decides: only it knows whether a note is typed at the waiting mark.
+ */
+function pressEscape(): void {
+  if (dropMarkGesture() || dropBoxGesture()) return;
+  const active = activeTool();
+  if (viewOnly) emit({ type: 'viewKey', key: 'escape' });
+  else if (liveBoard !== null && active !== 'draw' && active !== 'select') setLive(null);
+  else emit({ type: 'escape' });
+}
+
 window.addEventListener('keydown', (event) => {
   if (event.key === ' ' && !event.repeat && !(event.target instanceof HTMLButtonElement)) {
     spaceHeld = true;
@@ -2770,9 +2798,10 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     return;
   }
-  if (event.key === 'Escape' && liveBoard !== null) {
-    setLive(null);
+  if (event.key === 'Escape') {
     event.preventDefault();
+    // Held down, it is one press: it never runs on to the next thing.
+    if (!event.repeat) pressEscape();
     return;
   }
   // The view's own toggle never reaches the app from in here either, so it is passed on (#1489 E1).

@@ -87,7 +87,7 @@ export function ArtifactsIntroCard({ onDismiss }: ArtifactsIntroCardProps) {
   }, [onDismiss]);
 
   return (
-    <div className="@container absolute inset-0 z-30 flex items-center justify-center bg-black/50 p-4" data-testid="artifacts-intro">
+    <div className="@container absolute inset-0 z-30 flex items-center justify-center bg-black/50 p-4" data-dismissable-layer data-testid="artifacts-intro">
       <div
         ref={cardRef}
         role="dialog"

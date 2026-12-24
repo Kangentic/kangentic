@@ -60,6 +60,8 @@ interface ArtifactsViewProps {
   ownsKeys: boolean;
   /** Put the view away and show the task's agent: the title bar's Artifacts toggle, shared so the two cannot differ. */
   onShowAgent: () => void;
+  /** Close the task's own popped-out window, asking about unsaved edits first. Absent on the board, where Escape never closes the window. */
+  onCloseWindow?: () => void;
   /** A person's toggle slides the view in or away (#1489 F1); anything else shows it flat. */
   motion?: ArtifactsViewMotion | null;
   /** The slide ended, or its fallback timer did. */
@@ -114,7 +116,7 @@ function useBuildingEnd(projectId: string, taskId: string) {
  * every linked artifact, or one local artifact in the canvas viewer with its
  * version menu. It covers the task window's body.
  */
-export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent, motion = null, onMotionEnd }: ArtifactsViewProps) {
+export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent, onCloseWindow, motion = null, onMotionEnd }: ArtifactsViewProps) {
   const key = localArtifactsKey(projectId, task.id);
   const entry = useLocalArtifactsStore((state) => state.byKey[key]);
   const selectedId = useSessionStore((state) => state.artifactsSelected[task.id] ?? null);
@@ -240,6 +242,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, onShowAgent,
           agent={artifactAgent}
           agentButton={agentButton}
           onShowAgent={onShowAgent}
+          onCloseWindow={onCloseWindow}
           designerWorking={designerWorking}
           designerEdge={designerEdge}
         />
@@ -288,12 +291,14 @@ interface ArtifactDetailProps {
   agentButton: ReactNode;
   /** The same way back, for the shortcut the canvas passes on. */
   onShowAgent: () => void;
+  /** Close the popped-out window, for an Escape on the canvas with nothing left to undo. */
+  onCloseWindow?: () => void;
   designerWorking: boolean;
   /** The sign that the Designer works, around the canvas. */
   designerEdge: ReactNode;
 }
 
-function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, agent, agentButton, onShowAgent, designerWorking, designerEdge }: ArtifactDetailProps) {
+function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, agent, agentButton, onShowAgent, onCloseWindow, designerWorking, designerEdge }: ArtifactDetailProps) {
   const { t } = useLingui();
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
   // The task header's pop-out opens on this version too.
@@ -321,7 +326,10 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const hasAgent = agent.available;
   // Draw, Select or neither, kept as the person last left it.
   const [tool, setTool] = useState(readArtifactTool);
+  // The newest choice, for two presses the canvas passes on before one render.
+  const toolRef = useRef(tool);
   const chooseTool = useCallback((next: ViewerTool) => {
+    toolRef.current = next;
     setTool(next);
     storeArtifactTool(next);
   }, []);
@@ -422,6 +430,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const [editing, setEditing] = useState(keptText?.editing ?? null);
   const [markCount, setMarkCount] = useState(0);
   const [message, setMessage] = useState(keptText?.message ?? '');
+  // The newest text at the waiting mark, as `toolRef` is the newest tool.
+  const markTextRef = useRef(markText);
+  useEffect(() => { markTextRef.current = markText; }, [markText]);
   useEffect(() => {
     useSessionStore.getState().setArtifactsTyped(taskId, artifactId, { message, markText, editing }, projectId);
   }, [taskId, artifactId, projectId, message, markText, editing]);
@@ -491,7 +502,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // Turning a tool off, or swapping it for the other, drops a waiting mark with nothing typed at
   // it, as a missed click does, so its empty field never stays asking for a note (#1508).
   const switchTool = (next: ViewerTool) => {
-    if (next !== tool && currentDraft().pending && !editing && markText.trim() === '') {
+    if (next !== toolRef.current && currentDraft().pending && !editing && markTextRef.current.trim() === '') {
       setMarkText('');
       setDraft(clearPending(currentDraft()));
     }
@@ -705,9 +716,49 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // 1 and 2 work the toolbar while the canvas is up and nothing takes text (#1370 [82]). The
   // canvas is a page of its own, so it passes on the combos it is sent, which follow a rebind.
   const toolsUp = showing && ownsKeys && takesNotes && !pdfShowing;
-  const pressTool = (pressed: ViewerPressedTool) => switchTool(nextArtifactTool(tool, pressed));
+  const pressTool = (pressed: ViewerPressedTool) => switchTool(nextArtifactTool(toolRef.current, pressed));
   const canvasKeyFree = (event: KeyboardEvent | PointerEvent) =>
     event instanceof KeyboardEvent && !event.repeat && !escapeOwnedElsewhere(event) && !isAnyOverlayOpen();
+  // Escape turns the lit tool off, as its hotkey does (#1539). A note typed at the waiting mark goes
+  // first, on a press of its own, and its mark and the tool stay. Answers whether it did either.
+  const escapeTool = (): boolean => {
+    if (!toolsUp || toolRef.current === 'none') return false;
+    if (currentDraft().pending && !editing && markTextRef.current.trim() !== '') {
+      markTextRef.current = '';
+      setMarkText('');
+    } else {
+      switchTool('none');
+    }
+    return true;
+  };
+  const undoOnCanvas = (): boolean => escapeTool() || (viewerRef.current?.leaveLive() ?? false);
+  // Escape pressed on the canvas, which the app's own listeners never hear.
+  const onCanvasEscape = () => {
+    if (isAnyOverlayOpen() || document.querySelector('[data-dismissable-layer]')) {
+      // A press on the canvas leaves an open menu up. Its own Escape closes it first.
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      return;
+    }
+    if (!undoOnCanvas()) onCloseWindow?.();
+  };
+  // Escape pressed in the app, after a click on the toolbar say. It is the in-gesture shape in
+  // keybindings-registry.md: capture phase, so the press that turns a tool off does not also close a
+  // popped-out window. With nothing to undo the key goes on.
+  const undoOnCanvasRef = useRef(undoOnCanvas);
+  useEffect(() => { undoOnCanvasRef.current = undoOnCanvas; });
+  const escapeUp = showing && ownsKeys && !timelineOpen;
+  useEffect(() => {
+    if (!escapeUp) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || escapeOwnedElsewhere(event) || isAnyOverlayOpen()) return;
+      // Held down, it is one press: it never runs on to the next thing.
+      if (!event.repeat && !undoOnCanvasRef.current()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [escapeUp]);
   const toolKeyOptions = { enabled: toolsUp, when: canvasKeyFree };
   useKeybinding(ARTIFACT_TOOL_KEYS.draw, () => pressTool('draw'), toolKeyOptions);
   useKeybinding(ARTIFACT_TOOL_KEYS.select, () => pressTool('select'), toolKeyOptions);
@@ -871,6 +922,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           onCopyBoard={onCopyBoard}
           onBox={onBox}
           onToolKey={pressTool}
+          onEscape={onCanvasEscape}
           onZoomKey={pressZoom}
           toolKeys={toolKeys}
           onLiveChange={onLiveChange}

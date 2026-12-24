@@ -39,7 +39,8 @@ the same array.
   - Structural Escape, in three shapes. A dialog's own dismissal (BaseDialog's Escape), a
     pop-out window's own dismissal (`PopOutWindowFrame`'s bubble-phase Escape closes the OS
     window, guarded so open overlays, DOM windows, and focused text fields keep their Escape;
-    it is the only Escape in a task's own window, where `TaskDetailWindow` adds none),
+    in a task's own window `TaskDetailWindow` adds no listener, and an Escape on the Artifacts
+    canvas, which this one never hears, closes the window through `onCloseWindow`),
     and a TRANSIENT IN-GESTURE cancel that must beat the dialog dismissal to the event: BrowserPane's
     Esc-ends-Mark, `useWindowDrag`'s Esc-cancels-drag, the Command Terminal panel's move and
     resize (`CommandTerminalPanel.tsx`), its rail's edge drag (`useCommandTerminalRail.ts`) and its
@@ -92,6 +93,13 @@ the same array.
     It yields through `escapeOwnedElsewhere`, and Enter yields to a focused button. A key typed
     into the canvas reaches it as the viewer's `viewKey` event. `tests/ui/artifacts-view.spec.ts`
     pins it.
+    A LIT DRAW OR SELECT TOOL there is the in-gesture shape held as state: `ArtifactsView` adds a
+    capture-phase `document` listener while the canvas shows and owns the keys, and one press undoes
+    one thing: a note typed at a waiting mark, then the tool, then the live board. With none of them it
+    lets the key go, so a popped-out window closes. A key typed into the canvas reaches it as the
+    viewer's `escape` event, after `pressEscape` (`src/artifact-viewer/viewer.ts`) has dropped a drag
+    in progress. A held key counts once in both, and in `PopOutWindowFrame`.
+    `tests/ui/artifacts-view.spec.ts` and `tests/ui/artifact-viewer-page.spec.ts` pin them.
     TYPED TEXT in a box that Escape clears is the same shape with a React handler on the box's own
     input, as `LabelInput` does: the Command Terminal rail's search (`CommandTerminalRail.tsx`) and
     the Artifacts view's message box (`ArtifactNotesPanel.tsx`). With text typed, Escape clears it

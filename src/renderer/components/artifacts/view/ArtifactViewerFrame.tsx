@@ -101,6 +101,8 @@ interface ArtifactViewerFrameProps {
   onBox?: (board: number, boardTitle: string, element: ArtifactPickedElement) => void;
   /** A tool's hotkey was pressed with the canvas focused. */
   onToolKey?: (tool: ViewerPressedTool) => void;
+  /** Escape was pressed with the canvas focused, with a tool lit or nothing on the canvas to undo. */
+  onEscape?: () => void;
   /** A zoom hotkey was pressed with the canvas focused. */
   onZoomKey?: (zoom: ViewerZoomKey) => void;
   /** The tools' and the zoom control's hotkeys, which the canvas passes on when it has the keyboard. */
@@ -125,6 +127,8 @@ export interface ArtifactViewerHandle {
   /** Glide to the boards as wide as the view, or to every board at once, and keep them fitted until a drag or a zoom. */
   fitWidth: () => void;
   fitView: () => void;
+  /** Put the live board back to a still. Answers whether one was live. */
+  leaveLive: () => boolean;
   /** Hand the canvas the keyboard, so its zoom keys work once a note is written. */
   focus: () => void;
 }
@@ -204,7 +208,7 @@ const MAX_FAILED_POLLS = 3;
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, designerWorking, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onPickWithdrawn, onMark, onMoving, onPlaces, onBack, onSend, onBoardMenu, onBoardMenuDismiss, onCopyBoard, onBox, onToolKey, onZoomKey, toolKeys, onLiveChange, onToggleView, handleRef,
+  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onPickWithdrawn, onMark, onMoving, onPlaces, onBack, onSend, onBoardMenu, onBoardMenuDismiss, onCopyBoard, onBox, onToolKey, onEscape, onZoomKey, toolKeys, onLiveChange, onToggleView, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -216,7 +220,7 @@ export function ArtifactViewerFrame({
   // The newest handlers, read when the viewer's events arrive: the poll outlives a render.
   const handlers = {
     onView, onLiveLinkClosed, onStroke, onPick, onPickMissed, onPickWithdrawn, onBack, onSend, onBoardMenu, onBoardMenuDismiss,
-    onCopyBoard, onBox, onToolKey, onZoomKey, onViewClick, onViewKey, onMark, onMoving, onPlaces, onLiveChange, onToggleView,
+    onCopyBoard, onBox, onToolKey, onEscape, onZoomKey, onViewClick, onViewKey, onMark, onMoving, onPlaces, onLiveChange, onToggleView,
   };
   const handlersRef = useRef(handlers);
   useEffect(() => { handlersRef.current = handlers; });
@@ -235,6 +239,20 @@ export function ArtifactViewerFrame({
   useEffect(() => { themeRef.current = theme; }, [theme]);
   // The board the viewer made live, as its events say.
   const [liveBoard, setLiveBoard] = useState<number | null>(null);
+  // The same, for a press that arrives before the render its event asked for.
+  const liveBoardRef = useRef<number | null>(null);
+  const keepLiveBoard = useCallback((board: number | null) => {
+    liveBoardRef.current = board;
+    setLiveBoard(board);
+  }, []);
+  const leaveLive = useCallback((): boolean => {
+    if (liveBoardRef.current === null) return false;
+    keepLiveBoard(null);
+    webviewRef.current?.executeJavaScript(`window.${VIEWER_GLOBAL}.setLive(null)`).catch(() => {
+      // report-ok: the viewer reloaded or detached; a new page starts with no board live
+    });
+    return true;
+  }, [keepLiveBoard]);
   const liveLinkShowing = Boolean(liveLinkUrl) && version === 'original' && liveBoard !== null;
   const refreshPlaces = useCallback(() => {
     webviewRef.current?.executeJavaScript<ViewerMarkPlaces>(`window.${VIEWER_GLOBAL}.markPlaces()`).then((places) => {
@@ -262,6 +280,7 @@ export function ArtifactViewerFrame({
 
   useImperativeHandle(handleRef, () => ({
     focus: () => webviewRef.current?.focus(),
+    leaveLive,
     reset: () => command('reset'),
     fitWidth: () => command('fitWidth'),
     fitView: () => command('fitView'),
@@ -298,19 +317,13 @@ export function ArtifactViewerFrame({
         }
       }
     },
-  }), [command, keepView]);
+  }), [command, keepView, leaveLive]);
   // The copy of the Original the canvas draws. A new copy that lands while a
   // board is live waits for the person to leave: drawing it remounts the boards,
   // which would end the live board they just opened. Adjusted while rendering.
   const [drawnOriginalSavedAt, setDrawnOriginalSavedAt] = useState(originalSavedAt);
   if (liveBoard === null && drawnOriginalSavedAt !== originalSavedAt) setDrawnOriginalSavedAt(originalSavedAt);
 
-  const leaveLive = useCallback(() => {
-    setLiveBoard(null);
-    webviewRef.current?.executeJavaScript(`window.${VIEWER_GLOBAL}.setLive(null)`).catch(() => {
-      // report-ok: the viewer reloaded or detached; a new page starts with no board live
-    });
-  }, []);
   const onLiveLinkPageClosed = useCallback(() => handlersRef.current.onLiveLinkClosed?.(), []);
 
   const failureText = (reason: ViewerShowFailure): string => {
@@ -520,10 +533,10 @@ export function ArtifactViewerFrame({
         reportViewerFailure(event.reason);
       } else if (event.type === 'loaded') {
         setFailure(null);
-        setLiveBoard(null);
+        keepLiveBoard(null);
         setLoadedGeneration((generation) => generation + 1);
       } else if (event.type === 'live') {
-        setLiveBoard(event.board);
+        keepLiveBoard(event.board);
         handlersRef.current.onLiveChange?.(event.board);
       } else if (event.type === 'toggleView') handlersRef.current.onToggleView?.();
       else if (event.type === 'back') handlersRef.current.onBack?.();
@@ -537,6 +550,7 @@ export function ArtifactViewerFrame({
       } else if (event.type === 'boardMenuDismiss') handlersRef.current.onBoardMenuDismiss?.();
       else if (event.type === 'copyBoard') handlersRef.current.onCopyBoard?.(event.board);
       else if (event.type === 'tool') handlersRef.current.onToolKey?.(event.tool);
+      else if (event.type === 'escape') handlersRef.current.onEscape?.();
       else if (event.type === 'zoomKey') handlersRef.current.onZoomKey?.(event.zoom);
       else if (event.type === 'box') {
         const { board, boardTitle, rect } = event;
@@ -619,7 +633,7 @@ export function ArtifactViewerFrame({
     void poll();
     return () => { stopped = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- failureText is rebuilt each render from t; the loop lives for one load
-  }, [readyGeneration, keepView, refreshPlaces]);
+  }, [readyGeneration, keepView, keepLiveBoard, refreshPlaces]);
 
   return (
     <div className="relative flex-1 min-h-0" data-testid="artifact-viewer-frame">

@@ -53,7 +53,8 @@ to Planning, so you see the agent start work. Your notes and what you were typin
 open it again.
 
 Opening Changes, Browser, the description, the shell or the Workflow panel puts the view away, and
-opening the view puts those away. Escape closes neither the view nor the task window while it shows.
+opening the view puts those away. On the board, Escape closes neither the view nor the task window while
+it shows. In a task's own window, Escape closes that window once there is nothing left to undo.
 
 ## Start or bring something in
 
@@ -155,8 +156,12 @@ The toolbar at the bottom left has two tools. Press 1 or 2 to switch between the
 
 Each mark gets a number and a field beside it. Type the note and press Enter to add it. Shift+Enter
 starts a new line, and Escape drops the mark. Click a number to open its note again. Click the lit
-tool to turn it off, and dragging moves the canvas. Turning a tool off, or switching to the other one,
-drops a mark you have not typed a note for. A mark with a note typed stays.
+tool or press Escape to turn it off, and dragging moves the canvas. Turning a tool off, or switching to
+the other one, drops a mark you have not typed a note for. A mark with a note typed stays.
+
+Each press of Escape undoes one thing. In the middle of a drag it drops that line or box, and the tool
+stays on. If you typed a note and then clicked back on the canvas, the first press clears the text and
+the second drops the mark and turns the tool off.
 
 Play turns the lit tool off, so the board takes your clicks, and drops a mark you have not typed a
 note for. Turn Draw or Select back on to mark the
@@ -164,7 +169,7 @@ playing board where it is, without leaving it. A click on the page's own button,
 works, and you can type in a field you clicked. A drag marks, and in Select a click on anything else
 picks it. Turn the tool off to hover, scroll or drag inside the page, to open a dropdown list, or
 to start sound.
-Escape stops the board.
+With a tool on, Escape turns the tool off and the board plays on. The next press stops the board.
 
 The field at the bottom is for the artifact as a whole. Paste or drop pictures into it, and each
 becomes a note of its own. Your notes stack above the field, and a click on one moves the view to its

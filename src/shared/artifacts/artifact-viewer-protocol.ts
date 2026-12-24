@@ -200,6 +200,11 @@ export type ViewerEvent =
   | { type: 'box'; board: number; boardTitle: string; rect: ViewerRect; frameUrl: string }
   /** A tool's hotkey was pressed with the canvas focused: the toolbar does what a press on it does. */
   | { type: 'tool'; tool: ViewerPressedTool }
+  /**
+   * Escape was pressed on the canvas or in a live board, with a tool lit or nothing on the canvas to
+   * undo. The view decides what it does. A drag, the Timeline and a live board with no tool lit take it first.
+   */
+  | { type: 'escape' }
   /** A zoom hotkey was pressed with the canvas focused: the zoom control does what a press on it does. */
   | { type: 'zoomKey'; zoom: ViewerZoomKey }
   /** The view's own toggle (`taskDetail.toggleArtifacts`) was pressed with the canvas focused: put the view away. */

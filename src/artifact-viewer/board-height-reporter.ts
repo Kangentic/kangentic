@@ -87,10 +87,11 @@ export function boardHeightReporter(origin: string, options: { gestures: boolean
   const target = JSON.stringify(origin).replace(UNSAFE_SCRIPT_CHARACTERS, toUnicodeEscape);
   // A live board takes the pointer and the keyboard, so it also hands the
   // canvas what stays the canvas's on a live board (#1370): a middle-button
-  // drag pans, Ctrl+wheel zooms, Escape leaves live, and the mouse's back
-  // button goes back to the overview. A board that forges them moves only the view.
+  // drag pans, Ctrl+wheel zooms, Escape turns a lit tool off or leaves live
+  // (once per press, held or not), and the mouse's back button goes back to
+  // the overview. A board that forges them moves only the view.
   const gestures = `const send=(gesture)=>window.parent.postMessage({kngGesture:gesture},${target});`
-    + `addEventListener('keydown',(event)=>{if(event.key==='Escape'&&!event.isComposing)send({kind:'escape'});});`
+    + `addEventListener('keydown',(event)=>{if(event.key==='Escape'&&!event.isComposing&&!event.repeat)send({kind:'escape'});});`
     + `addEventListener('mouseup',(event)=>{if(event.button!==${MOUSE_BACK_BUTTON})return;event.preventDefault();send({kind:'back'});});`
     + `addEventListener('wheel',(event)=>{if(!(event.ctrlKey||event.metaKey))return;event.preventDefault();send({kind:'zoom',deltaY:event.deltaY*(event.deltaMode===${WHEEL_DELTA_LINE}?${WHEEL_LINE_PIXELS}:1),x:event.clientX,y:event.clientY});},{passive:false});`
     + `let panning=false;addEventListener('pointerdown',(event)=>{if(event.button!==${MOUSE_MIDDLE_BUTTON})return;event.preventDefault();panning=true;try{event.target.setPointerCapture(event.pointerId);}catch{}});`
