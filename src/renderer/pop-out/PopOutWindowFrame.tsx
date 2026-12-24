@@ -69,7 +69,8 @@ export function PopOutWindowFrame({ kind, title, documentTitle, ownsTitleBar = f
   // (which preventDefaults keys it handled, e.g. closing the find widget).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      // A held Escape is one press: it undoes what its first keydown did, and never goes on to close the window.
+      if (event.key !== 'Escape' || event.repeat) return;
       // Something else owns this Escape: a handled key (Monaco), a focused text
       // field (closing the whole OS window mid-typing would discard both the
       // edit and the window), an open dialog / menu / popover, a terminal, or

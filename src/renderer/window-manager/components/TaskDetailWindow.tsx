@@ -1422,6 +1422,7 @@ export function TaskDetailWindow({
               showing={!dormant}
               ownsKeys={windowOwnsKeys}
               onShowAgent={handleToggleArtifacts}
+              onCloseWindow={ownsOsWindow ? closeWithGuard : undefined}
               motion={artifactsMotion}
               onMotionEnd={finishArtifactsMotion}
             />

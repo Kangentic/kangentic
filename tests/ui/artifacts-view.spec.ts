@@ -3066,10 +3066,33 @@ test.describe('Artifacts view', () => {
       expect(written).toEqual([{ taskId: 'task-art', state: expect.stringContaining('"zoom":0.3'), projectId: PROJECT_ID }]);
     });
 
-    await test.step('Escape with nothing to close closes the window', async () => {
+    await test.step('Escape turns the lit tool off first, and only the next press closes the window (#1539)', async () => {
+      const draw = page.getByTestId('artifact-tool-draw');
+      // From the app, held down: one press.
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.down('Escape');
+      await page.keyboard.down('Escape');
+      await page.keyboard.up('Escape');
+      await expect(draw).toHaveAttribute('aria-pressed', 'false');
+      expect(await closes()).toBe(0);
       await page.keyboard.press('Escape');
       await expect.poll(closes).toBe(1);
+
+      // From the canvas, which passes its presses on. The live board takes one of its own.
+      const pressOnCanvas = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'escape' }));
+      await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'live', board: 0 }));
+      await draw.click();
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+      await pressOnCanvas();
+      await expect(draw).toHaveAttribute('aria-pressed', 'false');
+      const setLiveCalls = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.setLiveCalls);
+      const before = await setLiveCalls();
+      await pressOnCanvas();
+      await expect.poll(setLiveCalls).toBe(before + 1);
+      expect(await closes()).toBe(1);
+      await pressOnCanvas();
+      await expect.poll(closes).toBe(2);
     });
   });
 
@@ -3819,6 +3842,174 @@ test.describe('Artifacts view', () => {
     await expect(form).not.toHaveAttribute('inert', '');
     await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
     await expect(page.getByTestId('artifacts-view-toggle')).toHaveAccessibleDescription(/^Show artifacts/);
+  });
+
+  test('Escape turns the lit tool off as its hotkey does, one thing a press, and keeps the task window (#1539)', async () => {
+    test.setTimeout(45_000);
+    const page = await openTaskWindow(true);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+    await stubViewer(page);
+    const draw = page.getByTestId('artifact-tool-draw');
+    const select = page.getByTestId('artifact-tool-select');
+    const markField = page.getByTestId('artifact-mark-note-input');
+    const push = (event: unknown) => page.evaluate((sent) => (window as unknown as ViewerStubWindow).__pushViewerEvent(sent), event);
+    const pressOnCanvas = () => push({ type: 'escape' });
+    const pressInApp = () => page.keyboard.press('Escape');
+    const stroke = () => push({ type: 'stroke', board: 0, boardTitle: 'Pricing', points: [{ x: 10, y: 300 }, { x: 110, y: 340 }], boardWidth: 1280, boardHeight: 800 });
+    const pendingMarks = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.marks.filter((mark) => mark.pending).length);
+    const setLiveCalls = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.setLiveCalls);
+    const light = async (tool: typeof draw) => {
+      if (await tool.getAttribute('aria-pressed') !== 'true') await tool.click();
+      await expect(tool).toHaveAttribute('aria-pressed', 'true');
+      // Off the button, so its tip does not take the key.
+      await page.mouse.move(5, 5);
+      await expect(page.getByRole('tooltip')).toHaveCount(0);
+    };
+
+    for (const [from, press] of [['the canvas', pressOnCanvas], ['the app', pressInApp]] as const) {
+      await test.step(`from ${from}: Draw and Select each turn off, and the choice is remembered`, async () => {
+        for (const tool of [draw, select]) {
+          await light(tool);
+          await press();
+          await expect(tool).toHaveAttribute('aria-pressed', 'false');
+          await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.tools.at(-1))).toBe('none');
+        }
+        expect(await page.evaluate(() => Object.values(localStorage))).toContain('none');
+      });
+
+      await test.step(`from ${from}: a waiting mark with nothing typed goes with the tool, and a typed note goes first`, async () => {
+        await light(draw);
+        await stroke();
+        await expect(markField).toBeFocused();
+        await markField.blur();
+        await press();
+        await expect(draw).toHaveAttribute('aria-pressed', 'false');
+        await expect(markField).toHaveCount(0);
+        await expect.poll(pendingMarks).toBe(0);
+
+        await light(draw);
+        await stroke();
+        await markField.fill('Make this bigger');
+        await markField.blur();
+        await press();
+        await expect(markField).toHaveValue('');
+        await expect(draw).toHaveAttribute('aria-pressed', 'true');
+        expect(await pendingMarks()).toBe(1);
+        await press();
+        await expect(markField).toHaveCount(0);
+        await expect(draw).toHaveAttribute('aria-pressed', 'false');
+        await expect.poll(pendingMarks).toBe(0);
+      });
+
+      await test.step(`from ${from}: a live board keeps playing on the press that turns the tool off`, async () => {
+        await push({ type: 'live', board: 0 });
+        await light(draw);
+        const before = await setLiveCalls();
+        await press();
+        await expect(draw).toHaveAttribute('aria-pressed', 'false');
+        expect(await setLiveCalls()).toBe(before);
+        await press();
+        await expect.poll(setLiveCalls).toBe(before + 1);
+        await press();
+        await expect(page.getByTestId('task-detail-dialog')).toBeVisible();
+        expect(await setLiveCalls()).toBe(before + 1);
+      });
+    }
+
+    await test.step('held down in the app, it turns the tool off and leaves the board playing', async () => {
+      await push({ type: 'live', board: 0 });
+      await light(draw);
+      const before = await setLiveCalls();
+      await page.keyboard.down('Escape');
+      await expect(draw).toHaveAttribute('aria-pressed', 'false');
+      await page.keyboard.down('Escape');
+      await page.keyboard.down('Escape');
+      await page.keyboard.up('Escape');
+      expect(await setLiveCalls()).toBe(before);
+      await push({ type: 'live', board: null });
+    });
+
+    await test.step('two presses that arrive together take one step each', async () => {
+      await light(draw);
+      await stroke();
+      await markField.fill('Make this bigger');
+      await page.evaluate(() => {
+        const host = window as unknown as ViewerStubWindow;
+        // The first wakes the poll and the rest wait for the next, which takes them as one batch.
+        host.__pushViewerEvent({ type: 'moving' });
+        host.__pushViewerEvent({ type: 'escape' });
+        host.__pushViewerEvent({ type: 'escape' });
+      });
+      await expect(draw).toHaveAttribute('aria-pressed', 'false');
+      await expect(markField).toHaveCount(0);
+      await expect.poll(pendingMarks).toBe(0);
+
+      // Escape and then the tool's own key: off, then on again.
+      await light(draw);
+      await page.evaluate(() => {
+        const host = window as unknown as ViewerStubWindow;
+        host.__pushViewerEvent({ type: 'moving' });
+        host.__pushViewerEvent({ type: 'escape' });
+        host.__pushViewerEvent({ type: 'tool', tool: 'draw' });
+        host.__pushViewerEvent({ type: 'send' });
+      });
+      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.tools.at(-1))).toBe('draw');
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    await test.step('the message box, a mark\'s field, an open menu and the Timeline keep their Escape, and the tool stays lit', async () => {
+      await light(draw);
+      const field = page.getByTestId('artifact-notes-input');
+      await field.fill('Hello');
+      await field.press('Escape');
+      await expect(field).toHaveValue('');
+      await field.press('Escape');
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+      await field.blur();
+
+      await stroke();
+      await expect(markField).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(markField).toHaveCount(0);
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+
+      // A press on the canvas leaves the menu up, so the canvas's Escape closes that first too.
+      const menuRow = page.getByTestId('artifact-version-row');
+      for (const press of [pressInApp, pressOnCanvas]) {
+        await page.getByTestId('artifact-version-chip').click();
+        await expect(menuRow.first()).toBeVisible();
+        await press();
+        await expect(menuRow).toHaveCount(0);
+        await expect(draw).toHaveAttribute('aria-pressed', 'true');
+      }
+
+      await page.getByTestId('artifacts-view-timeline').click();
+      await expect(page.getByTestId('artifact-timeline')).toBeVisible();
+      await pressInApp();
+      await expect(page.getByTestId('artifact-timeline')).toHaveCount(0);
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+    });
+  });
+
+  test('the intro card over a lit tool takes the first Escape alone (#1539)', async () => {
+    test.setTimeout(30_000);
+    const page = await openTaskWindow(true);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+    await stubViewer(page);
+    const draw = page.getByTestId('artifact-tool-draw');
+    await expect(draw).toHaveAttribute('aria-pressed', 'true');
+    // The card over an open canvas, as it is when an agent's first save opens the view.
+    await page.evaluate(() => {
+      (window as unknown as { __zustandStores: { config: { setState: (update: (state: { config: object }) => object) => void } } }).__zustandStores.config.setState((state) => ({ config: { ...state.config, artifactsIntroSeen: false } }));
+    });
+    await expect(page.getByTestId('artifacts-intro-card')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('artifacts-intro')).toHaveCount(0);
+    await expect(draw).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(draw).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('Escape with the focus on nothing leaves the Artifacts view and its task window open, and closes the window without it', async () => {

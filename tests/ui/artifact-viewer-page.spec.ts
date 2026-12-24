@@ -1234,6 +1234,7 @@ test.describe('Canvas viewer page', () => {
     await openViewer(page);
     const firstBoard = await boardFrame(page, 0);
     const secondBoard = await boardFrame(page, 1);
+    await callViewer(page, 'setTool', ['none']);
     await takeEvents(page);
 
     await callViewer(page, 'setLive', [0]);
@@ -1243,6 +1244,113 @@ test.describe('Canvas viewer page', () => {
     await postFromFrame(secondBoard, { kngGesture: { kind: 'escape' } });
     await postFromFrame(firstBoard, { kngGesture: { kind: 'escape' } });
     await expect.poll(() => takeEvents(page)).toEqual([{ type: 'live', board: null }]);
+  });
+
+  test('Escape undoes one thing: a drag, then the lit tool, which the view turns off, then the live board (#1539)', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 600, height: 400 });
+    await openViewer(page);
+    await callViewer(page, 'reset', [true]);
+    const board = page.locator('section.board').first();
+    const liveFrame = await boardFrame(page, 0);
+    const box = await board.locator('.board-frame').boundingBox();
+    if (!box) throw new Error('no board');
+    const spot = { x: box.x + box.width / 2, y: box.y + 60 };
+    const ESCAPE_EVENTS = ['escape', 'live', 'viewKey', 'stroke', 'box', 'pick'];
+    const seen: ViewerEvent[] = [];
+    /** What Escape and the drags said since the last look. An Enter's own event closes the list, so nothing is still on its way. */
+    const said = async () => {
+      seen.length = 0;
+      await page.keyboard.press('Control+Enter');
+      await expect.poll(async () => {
+        seen.push(...await takeEvents(page));
+        return seen.some((event) => event.type === 'send');
+      }).toBe(true);
+      return seen.filter((event) => ESCAPE_EVENTS.includes(event.type)).map((event) => event.type);
+    };
+    await callViewer(page, 'setTool', ['none']);
+    await callViewer(page, 'setLive', [0]);
+    await page.locator('#canvas').focus();
+    await said();
+
+    for (const tool of ['draw', 'select']) {
+      await test.step(`with ${tool} lit, Escape on the canvas or in the live page asks the view and leaves the board live`, async () => {
+        await callViewer(page, 'setTool', [tool]);
+        await page.keyboard.press('Escape');
+        expect(await said()).toEqual(['escape']);
+        await postFromFrame(liveFrame, { kngGesture: { kind: 'escape' } });
+        await expect.poll(async () => (await takeEvents(page)).map((event) => event.type)).toContain('escape');
+        await expect(board).toHaveAttribute('data-live', 'true');
+      });
+
+      await test.step(`Escape in the middle of a ${tool} drag drops it, and the next drag marks`, async () => {
+        await page.mouse.move(spot.x, spot.y);
+        await page.mouse.down();
+        await page.mouse.move(spot.x + 60, spot.y + 40, { steps: 6 });
+        const drawn = board.locator(tool === 'draw' ? '.mark-stroke' : '.mark-box-drag');
+        await expect(drawn).toHaveCount(1);
+        await page.keyboard.press('Escape');
+        await expect(drawn).toHaveCount(0);
+        // The rest of the same drag draws nothing.
+        await page.mouse.move(spot.x + 90, spot.y + 60, { steps: 4 });
+        await expect(drawn).toHaveCount(0);
+        await page.mouse.up();
+        expect(await said()).toEqual([]);
+        await expect(page.locator('#canvas')).toHaveAttribute('data-tool', tool);
+
+        await page.mouse.move(spot.x, spot.y);
+        await page.mouse.down();
+        await page.mouse.move(spot.x + 60, spot.y + 40, { steps: 6 });
+        await page.mouse.up();
+        expect(await said()).toEqual([tool === 'draw' ? 'stroke' : 'box']);
+        await callViewer(page, 'setMarks', [[]]);
+      });
+    }
+
+    await test.step('held down it is one press, on the canvas and with the tool off in between', async () => {
+      await page.keyboard.down('Escape');
+      await callViewer(page, 'setTool', ['none']);
+      await page.keyboard.down('Escape');
+      await page.keyboard.down('Escape');
+      await page.keyboard.up('Escape');
+      expect(await said()).toEqual(['escape']);
+      await expect(board).toHaveAttribute('data-live', 'true');
+    });
+
+    await test.step('the Timeline takes it before a live board', async () => {
+      await callViewer(page, 'setViewOnly', [true]);
+      await page.keyboard.press('Escape');
+      await callViewer(page, 'setViewOnly', [false]);
+      expect(await said()).toEqual(['viewKey']);
+      await expect(board).toHaveAttribute('data-live', 'true');
+    });
+
+    await test.step('no tool lit: it stills the board, and the next one is the view\'s', async () => {
+      await page.keyboard.press('Escape');
+      await expect(board).toHaveAttribute('data-live', 'false');
+      await page.keyboard.press('Escape');
+      expect(await said()).toEqual(['live', 'escape']);
+    });
+
+    await test.step('stilled from inside its page, the board hands the keyboard back, so the next Escape is heard', async () => {
+      await callViewer(page, 'setLive', [0]);
+      await page.mouse.click(spot.x, spot.y);
+      expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME');
+      await postFromFrame(liveFrame, { kngGesture: { kind: 'escape' } });
+      await expect(board).toHaveAttribute('data-live', 'false');
+      await said();
+      await page.keyboard.press('Escape');
+      expect(await said()).toEqual(['escape']);
+    });
+
+    await test.step('a canvas that takes no marks has no lit tool, so it stills the board at once', async () => {
+      await callViewer(page, 'setTool', ['draw']);
+      await callViewer(page, 'setMarking', [false]);
+      await callViewer(page, 'setLive', [0]);
+      await page.locator('#canvas').focus();
+      await page.keyboard.press('Escape');
+      await expect(board).toHaveAttribute('data-live', 'false');
+    });
   });
 
   test('the mouse back button on the canvas, or sent by the live board, asks to go back', async ({ page }) => {

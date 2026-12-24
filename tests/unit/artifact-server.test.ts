@@ -70,6 +70,8 @@ describe('withBoardHeightReporter', () => {
     if (!keydown) throw new Error('the reporter listens for no key');
     keydown({ key: 'a', isComposing: false });
     keydown({ key: 'Escape', isComposing: true });
+    // Held down, it is one press.
+    keydown({ key: 'Escape', isComposing: false, repeat: true });
     expect(posted).toEqual([]);
     keydown({ key: 'Escape', isComposing: false });
     expect(posted).toEqual([{ message: { kngGesture: { kind: 'escape' } }, target: origin }]);
