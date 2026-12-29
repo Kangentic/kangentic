@@ -205,7 +205,7 @@ function outcomeFor(webContents: WebContents): ThrottleOutcome {
     held: { now: state?.heldNow ?? 0, total: state?.heldTotal ?? 0 },
     frames: state?.frameCount ?? 0,
     note: described
-      ? 'In force until you lift it, your session ends, or the page moves to a new surface (kangentic_browser_pop_out and kangentic_browser_dock start one with no throttle). It reaches the page and its iframes, cross-site ones included, and while it is in force kangentic_browser_network and kangentic_browser_console list the iframes\' requests and messages too. A worker\'s own fetches are not held. Pass reset: true when you are done, since the user sees this pane slowed too.'
+      ? 'In force until you lift it, your session ends, the page moves to a new surface (kangentic_browser_pop_out and kangentic_browser_dock start one with no throttle), or the user clicks or types in the page. It reaches the page and its iframes, cross-site ones included, and while it is in force kangentic_browser_network and kangentic_browser_console list the iframes\' requests and messages too. A worker\'s own fetches are not held. Pass reset: true when you are done, since the user sees this pane slowed too.'
       : 'Nothing is throttled on this surface.',
   };
 }
