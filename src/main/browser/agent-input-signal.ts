@@ -133,6 +133,14 @@ export function beginAgentInput(guest: WebContents): Promise<void> | undefined {
 /** Guests whose burst the renderer currently believes is open. */
 const openBurstGuestIds = new Set<number>();
 
+/** What to run once a guest's open burst has gone quiet. One per guest: the last ask stands for all. */
+const afterBurstByGuestId = new Map<number, () => void>();
+
+/** Run `callback` once this guest's open burst ends. Dropped when no burst is open. */
+export function afterAgentInputBurst(guestId: number, callback: () => void): void {
+  if (openBurstGuestIds.has(guestId)) afterBurstByGuestId.set(guestId, callback);
+}
+
 /**
  * Announce that an agent has finished driving this guest.
  *
@@ -162,6 +170,9 @@ export function endAgentInput(guest: WebContents): void {
     if ((activeDriveDepthByGuestId.get(guest.id) ?? 0) > 0) return;
     openBurstGuestIds.delete(guest.id);
     sendAgentInput?.(guest, false);
+    const afterBurst = afterBurstByGuestId.get(guest.id);
+    afterBurstByGuestId.delete(guest.id);
+    afterBurst?.();
   }, DRIVE_BURST_QUIET_MS);
   // Never hold the process open for a diagnostic timer.
   timer.unref?.();
@@ -197,6 +208,7 @@ export function resetAgentInputSignalForTests(): void {
   for (const timer of pendingBurstEndByGuestId.values()) clearTimeout(timer);
   pendingBurstEndByGuestId.clear();
   openBurstGuestIds.clear();
+  afterBurstByGuestId.clear();
   for (const finish of [...pendingArmByGuestId.values()]) finish();
   sendAgentInput = null;
 }

@@ -361,7 +361,8 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   guest is keyed by the surface's OWNER (project and task id, or a Command Terminal's owner key),
   never by its cookie jar, which a project's Command Terminals share. `BrowserPane` names the owner on
   its `<webview>` (`src/shared/browser/browser-guest-owner.ts`), and `index.ts` binds it to the guest
-  before it asks whether to arm. The person's press detaches the debugger, and so does the end of the
+  before it asks whether to arm. `BROWSER_PANE_REGISTER` binds it again under the registry's project,
+  which is the one a drive marks. The person's press detaches the debugger, and so does the end of the
   last queued call on a page the person has, so an observe call leaves nothing behind
   (`letGoOfPersonsPage`). Five things hold it:
   - A pane is handed to a lane only while an agent controls it. A new path that opens a lane or marks
