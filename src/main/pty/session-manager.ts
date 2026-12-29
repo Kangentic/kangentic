@@ -39,6 +39,9 @@ import type { CliChildProcess, OffMainCliOptions } from '../utility-process/off-
 /** How long before the quit drain's deadline the pty host gives up waiting
  *  for exits and exits itself, so main never stops waiting first. */
 const HOST_EXIT_MARGIN_MS = 200;
+
+/** How long a terminal its host says is gone has for its own exit to arrive, behind the session's last hook records. */
+const GONE_TERMINAL_EXIT_WAIT_MS = 2_000;
 import { FirstOutputTracker } from './lifecycle/first-output-tracker';
 import { AGENT_READY_CEILING_MS, AGENT_START_CEILING_MS } from './lifecycle/agent-output-tracker';
 import { disposeAdapterAttachment, releaseCommandHold, removeAdapterHooks } from './lifecycle/adapter-lifecycle';
@@ -1846,9 +1849,14 @@ export class SessionManager extends EventEmitter {
     for (const session of this.registry.values()) {
       if (session.pty) inUse.add(session.pty);
     }
+    // A cancelled spawn stays in flight until its terminal exits. That terminal has been killed, so it is let go of too.
+    const isStarting = (sessionId: string): boolean => {
+      const inFlight = this.spawnsInFlight.get(sessionId);
+      return inFlight !== undefined && !(inFlight.cancelled && inFlight.abandonedPtyExit !== null);
+    };
     // Its session holding a newer PTY counts as in use too: a hangup names the session, and would reach that one.
     return this.host.liveRemoteHandles(hostId).filter((handle) => !inUse.has(handle) && !this.registry.get(handle.sessionId)?.pty
-      && !this.spawnsInFlight.has(handle.sessionId) && !this.adoptionsInFlight.has(handle.sessionId));
+      && !isStarting(handle.sessionId) && !this.adoptionsInFlight.has(handle.sessionId));
   }
 
   /** Send the ordinary kill to a terminal this app let go of without one. */
@@ -1858,12 +1866,25 @@ export class SessionManager extends EventEmitter {
     }
   }
 
-  /** The host says a terminal this app let go of is gone. Its exit is settled here when none was delivered. */
+  /**
+   * The host says a terminal this app let go of is gone. Its exit is settled here when none is delivered within
+   * `GONE_TERMINAL_EXIT_WAIT_MS`: the host counts a terminal gone before it sends the exit, and an exit settled
+   * ahead of the session's last hook records would lose them.
+   */
   settleGoneRemoteTerminal(hostId: string, sessionId: string, exitCode: number | null): void {
     for (const handle of this.letGoRemoteHandles(hostId)) {
-      if (handle.sessionId === sessionId) this.host.settleGoneRemoteHandle(handle, exitCode);
+      if (handle.sessionId !== sessionId || this.goneTerminalTimers.has(handle)) continue;
+      const timer = setTimeout(() => {
+        this.goneTerminalTimers.delete(handle);
+        // Not one that exited meanwhile, or that a session took back into use.
+        if (this.letGoRemoteHandles(hostId).includes(handle)) this.host.settleGoneRemoteHandle(handle, exitCode);
+      }, GONE_TERMINAL_EXIT_WAIT_MS);
+      timer.unref();
+      this.goneTerminalTimers.set(handle, timer);
     }
   }
+
+  private readonly goneTerminalTimers = new Map<RemotePty, NodeJS.Timeout>();
 
   /** Run a one-shot child process in the pty host (`off-main-exec.ts`). */
   execInPtyHost(request: HostExecRequest, timeoutMs: number): Promise<HostExecResult> {
@@ -2768,6 +2789,8 @@ export class SessionManager extends EventEmitter {
     for (const sessionId of [...this.restingGridTimers.keys()]) this.cancelRestingGridRestore(sessionId);
     for (const sessionId of [...this.terminalRepaintRestores.keys()]) this.cancelTerminalRepaintRestore(sessionId);
     for (const sessionId of [...this.agentEndSettleTimers.keys()]) this.cancelAgentEndSettle(sessionId);
+    for (const timer of this.goneTerminalTimers.values()) clearTimeout(timer);
+    this.goneTerminalTimers.clear();
   }
 
   /**
@@ -4597,8 +4620,9 @@ export class SessionManager extends EventEmitter {
     }
     this.registry.delete(sessionId);
     // A PTY still ending on an SSH host keeps its session there until its exit lands (session-spawn-flow.ts posts the
-    // removal then): the link drops the PTY's route with its session, and a kill still inside its grace would reach
-    // no one and leave the agent running (Sentry DESKTOP-6S).
+    // removal then). Removed now, an older host program forgets the entry that keeps a second agent off the task while
+    // this one still runs (Sentry DESKTOP-6M). A quit before that exit never posts the removal, and
+    // the host's program then keeps the ended session's ledger entry and ring until it restarts.
     const removeAtExit = session !== undefined && this.host.hasLiveRemotePty(sessionId);
     if (removeAtExit) session.removeFromHostAtExit = true;
     this.clearSessionCaches(sessionId, { keepOnHost: removeAtExit });

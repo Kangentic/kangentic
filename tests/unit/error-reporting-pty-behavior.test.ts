@@ -699,6 +699,21 @@ describe('PtyHostClient after a host is lost', () => {
     expectStageReported('host_lost_exit');
     expect(lostSessions).toEqual([['remote-1']]);
   });
+
+  // This one is called from a timer, so a throw let through is an uncaught exception in main.
+  it('reports host_lost_exit, and throws nothing, when the exit handling of a terminal its host says is gone throws', async () => {
+    const { client, emit } = await startClient();
+    const spawned = await client.spawn(hostSpawnParams('remote-1', 'host-a'));
+    if (!spawned.ok) throw new Error('The fake host refused the spawn.');
+    client.onPtyExit(spawned.pty.ptyId, () => { throw defect('the gone terminal\'s exit handling'); });
+    const [handle] = client.liveRemoteHandles('host-a');
+
+    expect(() => client.settleGoneRemoteHandle(handle, 129)).not.toThrow();
+
+    expectStageReported('host_lost_exit');
+    emit({ type: 'exit', ptyId: spawned.pty.ptyId, exitCode: 129 } as PtyHostEvent);
+    expect(client.liveRemoteHandles('host-a')).toEqual([]);
+  });
 });
 
 describe('the utility pty host transport', { timeout: 30_000 }, () => {

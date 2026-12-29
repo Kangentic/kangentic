@@ -60,6 +60,7 @@ const {
 
 vi.mock('electron', () => ({
   ipcMain: { handle: mockHandle, on: mockOn },
+  app: { isPackaged: false, getAppPath: () => '/mock/app', getVersion: () => '1.0.0' },
 }));
 
 vi.mock('../../src/main/agent/shared/wsl-distro', async (importOriginal) => ({

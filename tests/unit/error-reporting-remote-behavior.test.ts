@@ -882,6 +882,15 @@ describe('connecting a host', () => {
       expect(hostAsset).toHaveBeenCalledTimes(asked);
     });
 
+    // Nothing follows a Reconnect, so a report held back for tries that never come is a report never sent.
+    it('is reported at once on a Reconnect, whose one attempt is all there is', async () => {
+      const hosting = await makeHosting({ programMayArrive: true, hostAsset: () => missing });
+
+      await hosting.connectHost('host-1');
+
+      expect(onlyReportTags()).toMatchObject({ stage: 'connect_install', error_name: 'HostProgramMissingError', program_problem: 'file_missing' });
+    });
+
     it('is not tried again in a development build, where nothing will bring them', async () => {
       const hostAsset = vi.fn(() => missing);
       const hosting = await makeHosting({ programMayArrive: false, hostAsset });

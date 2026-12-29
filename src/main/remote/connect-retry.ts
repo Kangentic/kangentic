@@ -5,8 +5,9 @@
  * someone pressed Reconnect, though the link's own redial would have found it the moment the network came
  * back.
  *
- * A failure that is the network's is retried, and so is an `ssh` that died without saying anything. A sign-in
- * that is refused, a host key that changed and an address that is not valid would fail the same way every time,
+ * A failure that is the network's is retried, and so is an `ssh` that died with an exit status no script and no
+ * `ssh` returns. One a signal ended has no status and is not told from one this app stopped, so only its words count.
+ * A sign-in that is refused, a host key that changed and an address that is not valid would fail the same way every time,
  * and trying them again on a timer is how a host's fail2ban bans its owner. Those wait for the person.
  *
  * A build with no program to install is permanent here too, since a development build that lacks it gets it from
@@ -24,7 +25,7 @@ export const CONNECT_RETRY_CAP_MS = 60_000;
 export const PROGRAM_MISSING_RETRY_MS = 5 * 60_000;
 
 /**
- * `ssh` exits with this when the connection or the sign-in failed. A lower status is the remote command's own.
+ * `ssh` exits with this when the connection or the sign-in failed. 1 to 254 is the remote command's own.
  */
 const SSH_OWN_FAILURE_EXIT_CODE = 255;
 
@@ -46,7 +47,10 @@ export function connectRetryDelayMs(attempt: number): number {
   return Math.min(CONNECT_RETRY_CAP_MS, CONNECT_RETRY_FIRST_MS * 2 ** Math.max(0, attempt));
 }
 
-/** Words that say the failure will not change by itself. A message with one of them is never retried. */
+/**
+ * Words that say the failure will not change by itself. A message with one of them is no transient failure. Only the
+ * missing program is still tried again, in a packaged build and for a while (above).
+ */
 const PERMANENT_FAILURE = [
   /permission denied/i,
   /host key verification failed/i,

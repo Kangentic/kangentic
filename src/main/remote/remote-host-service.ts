@@ -9,7 +9,7 @@
  */
 
 import type { SpawnRemote, SshHost } from '../../shared/types';
-import { installHost, type HostAsset, type HostInstallError, type InstalledHost } from './link/host-installer';
+import { asHostInstallError, installHost, type HostAsset, type InstalledHost } from './link/host-installer';
 import { hostProgramOf, type HostProgramProblem, type HostProgramSource } from './host-assets';
 import { createSshRunner, type SshRunner } from './link/ssh-run';
 import { HELPER_METHOD_SINCE, OLDEST_HOST_PROGRAM_VERSION } from './protocol/messages';
@@ -95,11 +95,10 @@ export class HostProgramMissingError extends Error {
   }
 }
 
-/** By name and fields, as `isConnectInstallDefect` reads it, so nothing here depends on which module made the error. */
+/** The host's CPU is one Kangentic has a program for, and this build's read of its program did not carry it. */
 function isMissingArchFailure(error: unknown): boolean {
-  if (!(error instanceof Error) || error.name !== 'HostInstallError') return false;
-  const installError = error as HostInstallError;
-  return installError.code === 'unsupported-arch' && installError.hostArch !== null;
+  const installError = asHostInstallError(error);
+  return installError !== null && installError.code === 'unsupported-arch' && installError.hostArch !== null;
 }
 
 /**

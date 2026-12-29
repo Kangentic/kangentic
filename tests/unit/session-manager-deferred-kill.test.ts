@@ -244,6 +244,20 @@ describe('kill() on a young session', () => {
     expect(mockPty.kill).toHaveBeenCalledTimes(1);
   });
 
+  // Only a host's program keeps an entry until the exit. A local session held back would leave its buffers and
+  // ring in the pty host until a PTY that may never report an exit does.
+  it('tells the pty host to drop a local session at once, while its PTY has not exited', async () => {
+    const manager = new SessionManager();
+    const { session, mockPty } = await spawnSession(manager, 'task-remove-local');
+    const posted = vi.spyOn((manager as unknown as { host: PtyHostClient }).host, 'post');
+
+    manager.remove(session.id);
+
+    expect(mockPty.kill).not.toHaveBeenCalled();
+    expect(posted).toHaveBeenCalledWith({ type: 'removeSession', sessionId: session.id });
+    manager.killAll();
+  });
+
   it('lets kill -> awaitExit -> remove resolve only once the process has exited', async () => {
     const manager = new SessionManager();
     const { session, mockPty } = await spawnSession(manager, 'task-await');

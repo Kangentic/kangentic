@@ -23,7 +23,7 @@ const CLAUDE_ADAPTER_ROOT = path.join(MAIN_ROOT, 'agent', 'adapters', 'claude');
 const DIRECT_KILL_ALLOWLIST: Record<string, string> = {
   'pty/lifecycle/pty-kill.ts': 'safeKillPty itself',
   'pty/lifecycle/deferred-kill.ts': 'the registry that owns the deferred force-kill',
-  'pty/session-manager.ts': 'kill(): the mature path and the killPty dependency',
+  'pty/session-manager.ts': 'kill(): the mature path and the killPty dependency; killLetGoRemoteTerminal: a terminal on a host no session has, past a full grace',
   'pty/shutdown/session-suspend.ts': 'gracefulPtyShutdown: exit sequence, grace, then kill',
   'pty/shutdown/session-shutdown.ts': 'killAllSessions: the synchronous quit path',
   'pty/lifecycle/session-spawn-flow.ts': 'the respawn sibling drain, which only ever finds an already-nulled pty',

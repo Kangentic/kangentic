@@ -1126,8 +1126,8 @@ export async function performSpawn(
     context.statusFileReader.flushPendingEvents(id);
     // The host sent the session's last hook files ahead of this exit; its watcher is done.
     releaseRemote();
-    // A refused start's drain, or remove(), left this session on its host while the PTY ran (Sentry DESKTOP-6M). Its exit has
-    // landed, so the host's ledger entry and ring go now, unless a later start took the id back.
+    // A refused start's drain or remove() left this session on its host while the PTY ran (Sentry DESKTOP-6M).
+    // Its exit has landed, so the host's ledger entry and ring go now, unless a later start took the id back.
     if (session.removeFromHostAtExit && !context.registry.get(id)) context.host.post({ type: 'removeSession', sessionId: id });
 
     // Release this session's hold on what its adapter wrote, so hooks don't

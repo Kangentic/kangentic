@@ -76,6 +76,11 @@ export class HostInstallError extends Error {
   }
 }
 
+/** The error as a `HostInstallError`, or null. By name, so it does not depend on which module made the error. */
+export function asHostInstallError(error: unknown): HostInstallError | null {
+  return error instanceof Error && error.name === 'HostInstallError' ? error as HostInstallError : null;
+}
+
 const MIN_GLIBC: readonly [number, number] = [2, 28];
 const VERSION_PATTERN = /^[0-9A-Za-z][0-9A-Za-z._-]*$/;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;

@@ -1018,7 +1018,8 @@ in one Sentry org, one triage surface.
     `exit_code=4294967295`). A missing program carries `program_problem`: `no_manifest`,
     `manifest_unreadable`, `wrong_version`, `file_missing` or `bad_entry`. An installed build
     tries that one again for five minutes, since an update can still be putting the files in
-    place (DESKTOP-8V), and reports it only once the tries have run out.
+    place (DESKTOP-8V), and reports it only once the tries have run out. A Reconnect or an added
+    host gets one try, so it reports a missing program at once.
     `HostInstallError` carries the `step` (`asset`, `probe`, `install`) and the exit status that
     decision reads. Nothing under `remote/helper/**` reports, since it runs on the host and its
     reply carries the failure, and `remote/link/**` and `remote/protocol/**` run in the pty host
