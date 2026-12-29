@@ -1015,7 +1015,7 @@ in one Sentry org, one triage surface.
     install script that exits with its own status, 1 to 254 (`isScriptExitCode`), and a runtime
     defect. A failed probe, ssh's own 255, a stopped run, an unsupported host and an `ssh` that
     died with any other status report nothing (Sentry DESKTOP-8T was -1, sent as
-    `exit_code=4294967295`). A missing program carries `program_problem`: `no_manifest`,
+    `exit_code=4294967295`), and a connect nobody asked for tries that one again. A missing program carries `program_problem`: `no_manifest`,
     `manifest_unreadable`, `wrong_version`, `file_missing` or `bad_entry`. An installed build
     tries that one again for five minutes, since an update can still be putting the files in
     place (DESKTOP-8V), and reports it only once the tries have run out. A Reconnect or an added
