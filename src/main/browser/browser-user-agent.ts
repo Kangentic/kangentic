@@ -1,4 +1,4 @@
-import type { WebContents } from 'electron';
+import type { App } from 'electron';
 
 /**
  * The Browser pane's user agent: Chromium's own string with the
@@ -13,8 +13,8 @@ import type { WebContents } from 'electron';
  * got the CSS. Client hints carry no Electron brand, so the string is the only
  * thing to change.
  *
- * This reverses the rejection recorded in decision 15 of
- * `docs/architecture/embedded-browser/decision-log.md`; decision 41 records why and what it costs.
+ * Decision 41 of `docs/architecture/embedded-browser/decision-log.md` records
+ * why, what it costs, and why it is set for the whole app.
  */
 
 /** Idempotent, and a no-op on a string that carries no Electron token. */
@@ -23,18 +23,16 @@ export function stripElectronToken(userAgent: string): string {
 }
 
 /**
- * Present a Browser pane guest without the Electron token.
+ * Drop the Electron token from the one string every session, page and worker
+ * starts from. Call it once, at module load in `src/main/index.ts`, before the
+ * app is ready.
  *
- * Both calls are needed, and each was measured failing without the other
- * against a real guest. `session.setUserAgent` does not reach a WebContents
- * that already exists, because each one takes the session's value when it is
- * created, so the session call covers what is created LATER in this jar
- * (sign-in popups, a second pane, an offscreen lane) and the guest's own call
- * covers the guest that is already here. A popup does not inherit from its
- * opener, only from the session.
+ * Never set a user agent on a Session or a WebContents instead. That override
+ * reaches the page, its dedicated workers and every request, but a shared
+ * worker and a service worker still read the app's own string, so one site saw
+ * two user agents from one browser. Cloudflare Turnstile then refused a person's
+ * click with error 600010, and accepted it with the same string set here.
  */
-export function applyBrowserUserAgent(guest: WebContents): void {
-  const userAgent = stripElectronToken(guest.session.getUserAgent());
-  guest.session.setUserAgent(userAgent);
-  guest.setUserAgent(userAgent);
+export function dropElectronTokenAppWide(electronApp: Pick<App, 'userAgentFallback'>): void {
+  electronApp.userAgentFallback = stripElectronToken(electronApp.userAgentFallback);
 }

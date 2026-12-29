@@ -165,7 +165,7 @@ import {
   type WebviewPopupPolicy,
 } from './window-open-policy';
 import { installEmbeddedBrowserSessionPolicy } from './browser/guest-session-policy';
-import { applyBrowserUserAgent } from './browser/browser-user-agent';
+import { dropElectronTokenAppWide } from './browser/browser-user-agent';
 import { armGuest, bindGuestOwner, isGuestUnderAgentControl, releaseAgentControl } from './browser/passkey-guard';
 import { takeGuestOwner, type BrowserGuestOwner } from '../shared/browser/browser-guest-owner';
 
@@ -523,6 +523,11 @@ if (graphicsMode.engagedNow) pendingGpuNotice = true;
 // docs/architecture/renderer/activity-marks.md; `tests/e2e/os-reduced-motion.spec.ts` covers it.
 app.commandLine.appendSwitch('force-prefers-no-reduced-motion');
 
+// The Browser pane presents without the `Electron/` token (decision 41). Set
+// here, before ready, because a page's shared and service workers read only this
+// app-wide string, and a site that sees two user agents refuses the person.
+dropElectronTokenAppWide(app);
+
 // Registered here rather than in an ipc/handlers module because the answer is
 // a module-scope fact of THIS file: the graphics decision runs before
 // whenReady and the notice it produces has no other owner. The main window's
@@ -789,13 +794,6 @@ app.on('web-contents-created', (_event, contents) => {
   const isArtifactViewerGuest = contents.session === session.fromPartition(ARTIFACT_VIEWER_PARTITION);
   // Its crash is filed apart from a crash in the user's own page.
   if (isArtifactViewerGuest) markArtifactViewerWebContents(contents.id);
-
-  // Drop the `Electron/` token from the guest's user agent, which some web
-  // application firewalls reject as a bot (decision 41). This runs at guest
-  // construction, before `did-attach` loads the first `src`, so the first
-  // request already carries it. It also sets the guest's Session, which is how
-  // the popups below inherit it.
-  applyBrowserUserAgent(contents);
 
   // A guest for a surface an agent controls (`open_pane` mounting it, a pop-out
   // or dock re-creating it, a pane reclaiming a lane) is armed HERE, at

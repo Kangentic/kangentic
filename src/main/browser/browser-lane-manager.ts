@@ -7,7 +7,6 @@ import type { BrowserOffscreenSurface } from '../../shared/types';
 import { isAgentDriving } from './agent-input-signal';
 import { ARTIFACT_VIEWER_PARTITION } from '../../shared/artifacts/artifact-viewer-protocol';
 import { syncJarFromIdentity } from './jar-seeder';
-import { applyBrowserUserAgent } from './browser-user-agent';
 import { installEmbeddedBrowserSessionPolicy } from './guest-session-policy';
 import { markArtifactViewerWebContents, markBrowserGuestWebContents } from '../analytics/renderer-classification';
 import { armGuest, markAgentControl } from './passkey-guard';
@@ -465,11 +464,7 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
   trackGuestCrash(guest);
   guest.setFrameRate(LANE_FRAME_RATE);
   // A lane is not a `<webview>`, so the guest hook in `web-contents-created`
-  // never sees it, and it can open before any pane has set this task's jar in
-  // this run. Without its own call it would present the `Electron/` token that
-  // decision 41 removes from the pane.
-  applyBrowserUserAgent(guest);
-  // Same reason: without this, a lane opened before any pane used this task's
+  // never sees it. Without this, a lane opened before any pane used this task's
   // partition in this run ran with Electron's default, which GRANTS every
   // permission request (camera, microphone, geolocation) and opens Chromium's
   // native save dialog for a download.
@@ -711,7 +706,6 @@ export async function withSnapshotPage<T>(
   snapshotWindows.add(window);
   const guest = window.webContents;
   markBrowserGuestWebContents(guest.id);
-  applyBrowserUserAgent(guest);
   installEmbeddedBrowserSessionPolicy(guest.session);
   try {
     await armGuest(guest, 'lane');

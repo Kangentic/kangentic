@@ -1087,7 +1087,7 @@ describe('the webview popup policy is wired into src/main/index.ts', () => {
 
     expect(
       directMarkStatementIndices[0],
-      `markBrowserGuestWebContents(${contentsName}.id) must be the FIRST statement after the early return, ahead of the rest of the guest setup (applyBrowserUserAgent, the listeners). A throw in that setup would otherwise skip the mark, and the guest's crash would ship its page URL, stack and minidump.`,
+      `markBrowserGuestWebContents(${contentsName}.id) must be the FIRST statement after the early return, ahead of the rest of the guest setup (the owner, the listeners). A throw in that setup would otherwise skip the mark, and the guest's crash would ship its page URL, stack and minidump.`,
     ).toBe(webviewGuardStatementIndex + 1);
   });
 
@@ -1204,55 +1204,6 @@ describe('the webview popup policy is wired into src/main/index.ts', () => {
       sessionPolicySource,
       'guest-session-policy.ts must call installWebviewDownloadPolicy for the session, or a download falls through to Chromium\'s native save dialog, which is modal and can block an agent-driven pane',
     ).toMatch(/installWebviewDownloadPolicy\(\s*guestSession\s*\)/);
-  });
-
-  it('drops the Electron token from the guest user agent', () => {
-    expect(
-      source,
-      'src/main/index.ts must call applyBrowserUserAgent for webview contents, or the pane sends `Electron/` again and a firewall that rejects it serves a block page in place of CSS and JS',
-    ).toMatch(/applyBrowserUserAgent\(\s*contents\s*\)/);
-
-    // The regex above only proves the call exists somewhere in the file. It
-    // still passes if applyBrowserUserAgent(contents) is moved into a nested
-    // contents.on(...) listener callback, or moved above the
-    // `contents.getType() !== 'webview'` guard. Parse the real AST and check
-    // the call's lexical placement and its ordering relative to the guard, so
-    // neither relocation can slip past a check that only asks "does this text
-    // appear anywhere".
-    const sourceFile = ts.createSourceFile('index.ts', source, ts.ScriptTarget.Latest, true);
-
-    const webContentsCreatedHandler = findWebContentsCreatedHandler(sourceFile);
-    expect(
-      webContentsCreatedHandler,
-      "could not find app.on('web-contents-created', (event, contents) => { ... }) with a block body in src/main/index.ts",
-    ).toBeDefined();
-    const directStatements = webContentsCreatedHandler!.body.statements;
-
-    const webviewGuardStatementIndex = findWebviewGuardStatementIndex(directStatements, sourceFile);
-    expect(
-      webviewGuardStatementIndex,
-      "could not find the if (contents.getType() !== 'webview') early return as a direct statement of the web-contents-created handler body",
-    ).toBeGreaterThanOrEqual(0);
-
-    const applyUserAgentStatementIndex = directStatements.findIndex((statement) => {
-      if (!ts.isExpressionStatement(statement)) return false;
-      const callExpression = statement.expression;
-      if (!ts.isCallExpression(callExpression)) return false;
-      if (callExpression.expression.getText(sourceFile) !== 'applyBrowserUserAgent') return false;
-      return (
-        callExpression.arguments.length === 1 &&
-        callExpression.arguments[0].getText(sourceFile) === 'contents'
-      );
-    });
-    expect(
-      applyUserAgentStatementIndex,
-      "applyBrowserUserAgent(contents) must be a DIRECT statement of the web-contents-created handler body, not nested inside a contents.on(...) listener callback. Nested there, it only runs on that listener's own later event instead of at guest construction, so the guest's first HTTP request still carries the Electron/ token a firewall may reject.",
-    ).toBeGreaterThanOrEqual(0);
-
-    expect(
-      applyUserAgentStatementIndex,
-      "applyBrowserUserAgent(contents) must run AFTER the if (contents.getType() !== 'webview') early return, or the app's own main window also gets its Electron/ token stripped.",
-    ).toBeGreaterThan(webviewGuardStatementIndex);
   });
 });
 
