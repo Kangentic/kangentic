@@ -2159,6 +2159,31 @@ describe('BgShellWatcher', () => {
         watcher.dispose();
       });
 
+      it('counts a restarted helper once when a hook shell sits beside it, so the next launch does not look gone', async () => {
+        // The old helper's slot is still in the baseline when the new one is filed.
+        // Counted twice, it leaves the tree one shell short, and a launch still
+        // waiting for its id is drained while its command runs.
+        const { watcher, probe, rootPids, shellCounts, log } = makeWatcher();
+        const restartedHelper = hookShell(5002);
+        rootPids.set('s1', ROOT);
+        probe.alive.add(ROOT);
+        probe.trees.set(ROOT, [AGENT, hookShell(5001)]);
+        watcher.registerSession('s1');
+        await watcher.pollNow(); // anchor: one helper
+
+        probe.trees.set(ROOT, [AGENT, restartedHelper, hookShell(7001)]);
+        await watcher.pollNow();
+        probe.trees.set(ROOT, [AGENT, restartedHelper, hookShell(7002)]);
+        await watcher.pollNow();
+
+        shellCounts.set('s1', 1); // a launch whose id has not arrived
+        probe.trees.set(ROOT, [AGENT, restartedHelper, REAL_SHELL]);
+        await watcher.pollNow();
+        await watcher.pollNow();
+        expect(log.naturalExits).toEqual([]);
+        watcher.dispose();
+      });
+
       it('keeps a helper\'s first look across a foreground tool, so the next quiet poll files it', async () => {
         // If it fails, an agent running tools back to back never files the helper,
         // and the next launch's capture is ambiguous, so the hold outlives the

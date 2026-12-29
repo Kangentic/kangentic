@@ -1232,7 +1232,11 @@ export class BgShellWatcher {
         // shell can be the settled one, `expected` already counts it, and
         // counting it twice makes a live shell look gone.
         if (namedIds.every((shellId) => state.trackedShellPids.has(shellId))) {
-          state.preExistingHelpers += settledPids.length;
+          // Leave only the unseen PIDs outside the count. A settled PID can be a
+          // restarted helper whose old slot the baseline still holds, and a
+          // second slot would read as an exited shell.
+          const unseenCount = newPids.length - settledPids.length;
+          state.preExistingHelpers += Math.min(settledPids.length, Math.max(0, surplus - unseenCount));
           for (const pid of settledPids) state.helperPids.add(pid);
         }
         state.unsettledHelperPids = new Set(newPids.filter((pid) => !state.helperPids.has(pid)));
