@@ -52,7 +52,7 @@ describe('gitFailureText', () => {
 
   // The text decides the cause. Another program can exit 69 on a Mac, and a filter can quote the
   // words. The user still reads what was said.
-  it('shows an exit 69 with other words, and the license named inside a line, as neither the license', () => {
+  it('does not read an exit 69 with other words, or the license quoted inside a line, as the license refusal', () => {
     const other = new GitCommandError({ stdout: '', stderr: 'xcode-select: something else\n', exitCode: 69 });
     const quoted = new GitCommandError({ stdout: '', stderr: 'hint: You have not agreed to the Xcode license agreements.\n', exitCode: 1 });
     for (const error of [other, quoted]) {

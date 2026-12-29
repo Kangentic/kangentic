@@ -81,8 +81,8 @@ export function BranchPicker({
   // is derived: the dropdown is open and no list has arrived for THIS open.
   // Derived rather than a flag an effect sets, which the compiler rules forbid.
   const [openGeneration, setOpenGeneration] = useState(0);
-  // `failure` is why the list could not be read: git's own refusal of a folder it
-  // does not trust (main throws it as a refusal), shown in place of the empty list.
+  // `failure` is why the list could not be read: git's own text, or why git never
+  // ran (main throws either as a refusal), shown in place of the empty list.
   const [fetched, setFetched] = useState<{ openGeneration: number; branches: GitBranchChoice[]; failure: string | null } | null>(null);
   const branches = fetched?.branches ?? EMPTY_BRANCHES;
   const listFailure = fetched?.failure ?? null;
@@ -131,9 +131,9 @@ export function BranchPicker({
       try {
         result = await fetchGitBranches(projectId);
       } catch (caught) {
-        // report-ok: main's IPC wrap reports a handler's rejection and skips a refusal. Only a
-        // refusal's text (git's own words) shows where the list would be; any other
-        // rejection keeps the empty list, as main's handler answers its own failures.
+        // report-ok: main's handler reports a failure before it answers, and its IPC wrap reports
+        // any other rejection. Only a refusal's text (why git failed) shows where the list
+        // would be. Any other rejection keeps the empty list.
         result = [];
         if (ipcErrorClassName(caught) === 'RefusalError') failure = describeIpcError(caught);
       }

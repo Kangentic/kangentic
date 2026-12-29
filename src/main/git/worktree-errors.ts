@@ -200,9 +200,9 @@ export type WorktreeFailureCause =
 /**
  * git's `fatal:` lines for each refusal, in the order they are tried. Each was
  * read off real git (`tests/unit/worktree-failure-cause-real-git.test.ts`
- * produces it), except `worktree_no_space`, which is the OS's ENOSPC text git
- * passes on: no test can fill a disk, and `worktree_xcode_license`, Apple's text
- * (`GIT_REFUSALS` says where it is from). Order matters where one line holds
+ * produces it), except two. `worktree_no_space` is the OS's ENOSPC text git
+ * passes on, since no test can fill a disk. `worktree_xcode_license` is Apple's
+ * text (`GIT_REFUSALS` says where it is from). Order matters where one line holds
  * another's words. A ref lock's line also says `Unable to create '...lock': File
  * exists`, and a missing worktree's says `already registered`, so both come
  * before the bare `already exists`. A smudge filter prints to the same stderr as git

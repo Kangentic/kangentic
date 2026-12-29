@@ -1216,8 +1216,8 @@ in one Sentry org, one triage surface.
     - `ssh_connect`: `connect_all`
     - `system`: `summarize`, `branch_list`, `open_path_rejected`, `notification_task_title`,
       `notification_workflow_title`. Whether a `branch_list` failure is reported and whether the user
-      sees it are two decisions. A failed git always shows: the handler rejects with git's own
-      text, or the error that says why it never ran (`gitFailureText`), as a `RefusalError`, and the
+      sees it are two decisions. A failed git shows: the handler rejects with git's own
+      text, or the error that says why git never ran (`gitFailureText`), as a `RefusalError`, and the
       base branch picker shows it in place of an empty list. Dubious ownership, the Xcode license, no
       git on PATH and an SSH host that cannot be asked send nothing. An exit 69 in other words sends. A remote project's `branch_list` that
       git answers `not a git repository` sends nothing either: the folder on the host is a plain
@@ -3095,7 +3095,8 @@ in one Sentry org, one triage surface.
   reads `script_shim`. Starting git through its shim is its own change and is not made here.
   `tests/unit/error-reporting-session-steps-behavior.test.ts` and
   `error-reporting-ipc-misc-behavior.test.ts` run both outcomes through the real churn read and
-  branch list.
+  branch list. A git the OS refuses to start for another reason (EACCES, EPERM) reports too, with no
+  `git_binary`, and the base branch picker shows the spawn error's text.
 
   Sentry DESKTOP-5N, a churn read's `git status` that exited 128 with `git_cause=other`, was
   probed with the churn read's exact arguments in a linked worktree on git 2.51.0 (the same test

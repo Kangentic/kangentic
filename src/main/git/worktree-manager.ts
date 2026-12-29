@@ -1380,12 +1380,12 @@ export class WorktreeManager {
       // refuses to add it again ("missing but already registered worktree"),
       // and the branch stays checked out there. Pruned rather than `--force`d,
       // so a genuine conflict with another worktree still surfaces. A failed
-      // prune is left for the add to report.
+      // prune is left for the add, whose refusal prunes once more below.
       try {
         await this.git.raw(['worktree', 'prune']);
       } catch (error) {
-        // report-ok: a prune that fails leaves the registration, and the worktree add below
-        // then fails on it and throws to the caller.
+        // report-ok: a prune that fails leaves the registration, and git refuses the worktree add
+        // below. That refusal prunes and adds once more, and a second failure throws to the caller.
         console.warn(`[WORKTREE] prune before recreating ${worktreePath} failed: ${(error as Error).message}`);
       }
       options?.signal?.throwIfAborted();

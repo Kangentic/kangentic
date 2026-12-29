@@ -22,6 +22,7 @@ import { isShuttingDown } from '../shutdown-state';
 import { isAbortError } from '../shared/abort-utils';
 import { isUserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
 import { errnoTagOf, errorCodeOf, errorNameOf, framesOf, isRuntimeDefect, pathFreeCopy, syscallOf } from '../../shared/error-reporting/handled-error-copy';
+import type { GitStderrKind } from '../git/git-command-error';
 import type { PasteFailureFacts, PasteOutputBucket, PasteSubmitError } from '../pty/paste-engine';
 
 export { errorCodeOf, errorNameOf, pathFreeCopy, syscallOf } from '../../shared/error-reporting/handled-error-copy';
@@ -272,8 +273,11 @@ export function gitOsReasonOf(error: unknown): string | undefined {
   return undefined;
 }
 
-/** The words `GitStderrKind` (`git/git-command-error.ts`) can take, so none of git's text can ride the tag. */
-const GIT_STDERR_KIND = /^(?:empty|fatal_line|error_line|other_text)$/;
+/**
+ * Every word `GitStderrKind` can take, so none of git's text can ride the tag. A `Record`, so a word
+ * added to that type and missing here fails the typecheck. The import is of the type alone.
+ */
+const GIT_STDERR_KINDS: Record<GitStderrKind, true> = { empty: true, fatal_line: true, error_line: true, other_text: true };
 
 /**
  * What kind of text a failed git command left on stderr (`GitCommandError.stderrKind`), on
@@ -284,7 +288,7 @@ const GIT_STDERR_KIND = /^(?:empty|fatal_line|error_line|other_text)$/;
 export function gitStderrKindOf(error: unknown): string | undefined {
   for (const candidate of errorAndCause(error)) {
     const stderrKind = (candidate as { stderrKind?: unknown } | null | undefined)?.stderrKind;
-    if (typeof stderrKind === 'string' && GIT_STDERR_KIND.test(stderrKind)) return stderrKind;
+    if (typeof stderrKind === 'string' && Object.hasOwn(GIT_STDERR_KINDS, stderrKind)) return stderrKind;
   }
   return undefined;
 }

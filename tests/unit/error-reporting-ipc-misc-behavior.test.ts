@@ -844,11 +844,13 @@ describe('System handlers', () => {
   // Sentry DESKTOP-5S: git could not start for a local project. The real WorktreeManager and
   // git client run; only the spawn and the PATH lookup are faked.
   describe('a git that could not start', () => {
-    function installGitSpawnFailure(gitOnPath: string | null): void {
+    const notFound = () => Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT', errno: -4058, syscall: 'spawn git' });
+
+    function installGitSpawnFailure(gitOnPath: string | null, spawnError: () => Error = notFound): void {
       installMocks({
         '../../src/main/utility-process/off-main-exec': async () => ({
           ...(await vi.importActual<typeof import('../../src/main/utility-process/off-main-exec')>('../../src/main/utility-process/off-main-exec')),
-          execFileAsync: async () => { throw Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT', errno: -4058, syscall: 'spawn git' }); },
+          execFileAsync: async () => { throw spawnError(); },
         }),
         which: () => ({ default: async () => gitOnPath }),
         '../../src/main/git/git-checks': () => ({ isGitRepo: vi.fn(() => true), isProjectGitRepo: vi.fn(() => true) }),
@@ -874,6 +876,29 @@ describe('System handlers', () => {
 
       expectOnlyStepReport('system', 'branch_list', 'Error');
       expect(stepReports()[0].tags).toMatchObject({ git_binary: 'script_shim', errno: 'ENOENT' });
+    });
+
+    // The pty host's copy of a spawn error carries its code and no syscall, so this one has none.
+    it.each(['EACCES', 'EPERM'])('shows why and still reports a git the OS refuses to start with %s', async (code) => {
+      const projectFolder = makeTemporaryFolder('kangentic-branches-');
+      installGitSpawnFailure(null, () => Object.assign(new Error(`spawn git ${code}`), { code }));
+      const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
+
+      expect((await branchListRefusal(handlers)).message).toBe(`spawn git ${code}`);
+
+      expectOnlyStepReport('system', 'branch_list', 'Error');
+      expect(stepReports()[0].tags).toMatchObject({ errno: code });
+      expect(stepReports()[0].tags).not.toHaveProperty('git_binary');
+    });
+
+    it('opens the picker empty and reports a git killed for writing too much, which did start', async () => {
+      const projectFolder = makeTemporaryFolder('kangentic-branches-');
+      installGitSpawnFailure(null, () => Object.assign(new Error('stdout maxBuffer length exceeded'), { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' }));
+      const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
+
+      await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
+
+      expect(stepReports()).toHaveLength(1);
     });
   });
 
