@@ -45,7 +45,7 @@ For background shells (the highest-stakes case), the engine has THREE mechanisms
 2. **Tier B: process-tree count (seconds)** - `BgShellWatcher` polls every 2s. When the count of "shell-like" descendants stays below `preExistingHelpers + tracked` for two cycles, the watcher synthesizes a `background_shell_end`.
 3. **Tier C: escape hatch** - final fallback. If the watcher couldn't run (probe failure) or the heuristic missed (e.g. a non-shell-like process spawned by the bg shell), the engine force-clears the counters: 5 minutes once any shell is named, 30 seconds while all are anonymous. Anchored to `bgShellHoldSince` and refreshed only by watcher-CONFIRMED liveness, so a signal-only keep-alive cannot defer it forever.
 
-A fourth, agent-specific path complements these: the Claude adapter reads terminated background shells straight out of the durable session transcript (`background-shell-transcript.ts`), which catches exits the process tree could not attribute.
+A fourth, agent-specific path complements these: the Claude adapter reads terminated background shells straight out of the durable session transcript (`background-shell-transcript.ts`), which catches exits the process tree could not attribute. For a session on an SSH host, whose processes are not on this computer, that read and a holder's own time limit are the only checks the watcher runs, and Tier C is the fallback.
 
 Empirical data: Tier B catches 95%+ of cases in production sessions.
 

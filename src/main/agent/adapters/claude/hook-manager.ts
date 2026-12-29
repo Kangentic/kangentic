@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { EventType } from '../../../../shared/types';
 import { filterKangenticHooks, buildBridgeCommand, safelyUpdateSettingsFile, type HookShell } from '../../shared/hook-utils';
-import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, extractDetail, extractHolderTimeout, extractPlanMode, extractToolUrls, markSubagentLaunch, replyJson, type ToolUrlsSpec, setDetail, setTypeWhen, setTypeWhenDetailContains, setTypeWhenDetailMatches, setWaitKind, setWaitKindWhen } from '../../shared/directive-builders';
+import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, extractDetail, extractHolderTimeout, extractPlanMode, extractToolUrls, markCommandDetail, markSubagentLaunch, replyJson, type ToolUrlsSpec, setDetail, setTypeWhen, setTypeWhenDetailContains, setTypeWhenDetailMatches, setWaitKind, setWaitKindWhen } from '../../shared/directive-builders';
 import { PLAN_APPROVAL_MODE, PLAN_APPROVAL_TOOL_INPUT, type PlanApprovalHookSpec } from '../../shared/plan-approval-hook';
 import { BACKGROUND_SHELL_HINT_TEXT, type BackgroundShellHintSpec } from '../../shared/background-shell-hint-hook';
 import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec } from '../../shared/browser-policy-hook';
@@ -326,7 +326,7 @@ export function buildHooks(
         // Detail extraction priority: shell_id first (KillBash + future
         // shell-aware events) so the engine can use Set-based id
         // tracking. Falls back to the command/path/etc when shell_id
-        // is absent, preserving anonymous bg shell behavior.
+        // is absent. `markCommandDetail` below says when it did.
         extractDetail(['shell_id', 'file_path', 'command', 'query', 'pattern', 'url', 'description'], { nested: 'tool_input' }),
         // Tool-scoped remap via the typed builder, gated on `whenTool: 'Bash'`.
         // The PowerShell tool takes run_in_background too, and is left out on
@@ -335,6 +335,9 @@ export function buildHooks(
         // memo, and its PostToolUse still promotes it to a named shell. The
         // engine reads the no-activity-hold flag on either event (task #857).
         setTypeWhen({ whenTool: 'Bash', nested: ['tool_input', 'run_in_background'], equals: 'true', to: EventType.BackgroundShellStart }),
+        // That start's detail is the command, and a command of one word looks
+        // like a shell id. After the remap, which it reads.
+        markCommandDetail({ whenTool: 'Bash', nested: ['tool_input', 'command'] }),
         setTypeWhen({ field: 'tool_name', equals: 'KillBash', to: EventType.BackgroundShellEnd }),
         // The calls that start a subagent: `Agent`, and `Task` on older CLIs.
         // Only such a call's own approval may let a `subagent_start` close the
@@ -379,8 +382,8 @@ export function buildHooks(
       // that and false-idled the task. The id-shape pattern mirrors
       // `looksLikeShellId` (background-shell/looks-like-shell-id.ts); the
       // engine independently re-classifies named-vs-anonymous via the same
-      // shape, so the two MUST be kept in sync by hand (no shared constant
-      // links the `^[\w-]{1,64}$` literal here to looksLikeShellId's check).
+      // shape (`namedShellIdOf`), so the two MUST be kept in sync by hand (no
+      // shared constant links the `^[\w-]{1,64}$` literal here to looksLikeShellId's check).
       // `background-shell-hint-bridge.js` holds a third copy, which
       // `background-shell-hint-bridge.test.ts` pins against looksLikeShellId.
       // Matching on the resolved

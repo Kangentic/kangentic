@@ -2097,8 +2097,8 @@ describe('SessionManager agent-absence wiring', () => {
 
   describe('a launch on an SSH host, whose PTY has no pid here (DESKTOP-4Y)', () => {
     /**
-     * The watcher never registers a host session (`getSessionRootPid` has no
-     * pid to give it), so a request for the sweep to look goes nowhere. A host
+     * The watcher has no process tree for a host session (`getSessionRootPid`
+     * answers null for it), so a request for the sweep to look goes nowhere. A host
      * launch is judged at the grace on its output alone, and only when that
      * output names a cause.
      */

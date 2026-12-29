@@ -318,6 +318,20 @@ export function markSubagentLaunch(tools: string[]): string {
 }
 
 /**
+ * Set `event.detailIsCommand` on a `background_shell_start` of `rule.whenTool`
+ * whose detail is the string at `rule.nested`, the launch's command. A command of
+ * one word (`make`) has the shape of a shell id, and without the flag the engine
+ * tracks it as a shell that nothing ever ends (#1387). List it after the
+ * directives that set the detail and the type.
+ *
+ * Its own kind, so a stale `event-bridge.js` copy rejects it via `default` (a
+ * logged no-op), and the shape decides as it did before.
+ */
+export function markCommandDetail(rule: { whenTool: string; nested: [string, string] }): string {
+  return encodeDirective('markCommandDetail', rule);
+}
+
+/**
  * Change `event.type` to `to` when the ALREADY-EXTRACTED `event.detail`
  * contains `contains` (case-insensitive substring). Must be listed AFTER an
  * extractDetail directive. Classifying on the resolved detail (not a source

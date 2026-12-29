@@ -9,7 +9,7 @@ import {
   type SessionEngineState,
   type SubagentLifecycle,
 } from './shapes';
-import { looksLikeShellId } from '../background-shell/looks-like-shell-id';
+import { namedShellIdOf } from '../background-shell/looks-like-shell-id';
 
 /**
  * Record that this bg shell's launching command declared itself non-holding,
@@ -402,28 +402,23 @@ export function updateCounters(state: SessionEngineState, event: SessionEvent): 
       // PostToolUse arrival as PROMOTION: convert one anonymous
       // slot to a named slot, keeping the total count constant.
       //
-      // Detail-shape rules (see `looksLikeShellId`):
-      //   - whitespace/long/non-id chars => anonymous (typical
-      //     PreToolUse where Claude falls back to command string)
-      //   - id-shaped (alphanumeric/-/_, 1-64 chars) => named
+      // Detail rules (see `namedShellIdOf`):
+      //   - marked as the command (`detailIsCommand`) => anonymous, whatever
+      //     its shape: `make` looks like an id
+      //   - whitespace/long/non-id chars => anonymous
+      //   - otherwise id-shaped (alphanumeric/-/_, 1-64 chars) => named
       //
-      // The promote heuristic (anonymous > 0 AND id-shaped detail
+      // The promote heuristic (anonymous > 0 AND a named detail
       // AND id not already in named set) keeps total constant when
       // PreToolUse + PostToolUse fire as a pair. If an id arrives
       // without a prior anonymous slot (e.g., a hook chain that
       // only fires PostToolUse), the named entry is added without
       // promotion - that scenario doesn't double-count either.
-      //
-      // The sentinel is read here rather than in the `else` arm because
-      // `looksLikeShellId` is a `value is string` predicate: inside its `else`
-      // TypeScript narrows `event.detail` to `undefined`, which makes the
-      // command-string case (a real string that simply is not id-shaped)
-      // unreachable to the checker even though it is the common one.
-      const declaresNoActivityHold = event.detail?.includes(NO_ACTIVITY_HOLD_FLAG) === true;
-      if (looksLikeShellId(event.detail)) {
+      const startedShellId = namedShellIdOf(event);
+      if (startedShellId !== undefined) {
         if (
-          state.activeBackgroundShellIds.has(event.detail)
-          || state.exemptBackgroundShellIds.has(event.detail)
+          state.activeBackgroundShellIds.has(startedShellId)
+          || state.exemptBackgroundShellIds.has(startedShellId)
         ) {
           // Duplicate - same shell_id seen before. No-op.
           break;
@@ -443,28 +438,28 @@ export function updateCounters(state: SessionEngineState, event: SessionEvent): 
         const exemptToolId = event.toolId;
         const flaggedAtLaunch = event.noActivityHold === true
           || (exemptToolId !== undefined && state.pendingExemptShellToolIds.has(exemptToolId));
-        const markedBeforeStart = state.pendingServiceShellIds.has(event.detail);
+        const markedBeforeStart = state.pendingServiceShellIds.has(startedShellId);
         if (flaggedAtLaunch || markedBeforeStart) {
           if (exemptToolId !== undefined) state.pendingExemptShellToolIds.delete(exemptToolId);
-          state.pendingServiceShellIds.delete(event.detail);
+          state.pendingServiceShellIds.delete(startedShellId);
           if (state.anonymousBackgroundShellCount > 0) {
             state.anonymousBackgroundShellCount -= 1;
           }
-          state.exemptBackgroundShellIds.add(event.detail);
+          state.exemptBackgroundShellIds.add(startedShellId);
           break;
         }
         if (state.anonymousBackgroundShellCount > 0) {
           // Promote: swap one anonymous slot for this named id.
           state.anonymousBackgroundShellCount -= 1;
         }
-        state.activeBackgroundShellIds.add(event.detail);
+        state.activeBackgroundShellIds.add(startedShellId);
       } else {
         // Anonymous PreToolUse arrival. Count it exactly as before - including
         // for an exempt shell, whose sub-second wait for its id is not worth a
         // parallel counter and whose every drain path would then need one.
         // Only the memo is extra.
         state.anonymousBackgroundShellCount += 1;
-        if (declaresNoActivityHold && event.toolId !== undefined) {
+        if (event.toolId !== undefined && event.detail?.includes(NO_ACTIVITY_HOLD_FLAG)) {
           rememberExemptShellToolId(state, event.toolId);
         }
       }

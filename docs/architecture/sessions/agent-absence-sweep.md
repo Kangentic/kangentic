@@ -422,8 +422,9 @@ absence can be concluded) would close the whole class of structurally invisible 
 ## A session on an SSH host
 
 A session on an SSH host (#913) has no tree here at all. Its PTY handle carries no pid on this
-machine (`PtyHandle.pid` is null), so `getSessionRootPid` gives the watcher nothing,
-`registerSession` returns, and a `requestAgentAbsenceCheck` for that id goes nowhere. Before the
+machine (`PtyHandle.pid` is null), so `getSessionRootPid` answers null and the watcher keeps the
+session only to read its transcript and time limits. The sweep never looks at it, and a
+`requestAgentAbsenceCheck` for that id goes nowhere. Before the
 fix for DESKTOP-4Y, `canTreeJudgeAgent` still said yes for it, so the start bound asked the sweep to look and
 nothing ever did. A host resume whose conversation never took a turn printed Claude's "No
 conversation found", Claude exited, and the task kept a bare remote shell until a person or the idle

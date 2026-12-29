@@ -15,7 +15,7 @@ import {
   type ProcessTreeProbe,
 } from './background-shell/process-tree';
 import { BACKGROUND_HOLD_ID } from './background-shell/background-hold-id';
-import { looksLikeShellId } from './background-shell/looks-like-shell-id';
+import { namedShellIdOf } from './background-shell/looks-like-shell-id';
 import { UsageAccumulator } from './usage-accumulator';
 import { PRCommandDetector } from './pr-command-detector';
 import { PushCommandDetector } from './push-command-detector';
@@ -180,11 +180,12 @@ interface SessionTelemetryCallbacks {
    */
   isActivityHeld?(sessionId: string): boolean;
   /**
-   * Returns the OS PID of the agent CLI for the session, used by the
-   * bg-shell watcher to enumerate descendant processes. Returns
-   * undefined for unknown / not-yet-spawned sessions.
+   * Returns the OS PID of the session's PTY root, used by the bg-shell
+   * watcher to enumerate descendant processes. Null when the PTY runs on an
+   * SSH host: the watcher then reads only the transcript and the holders' time
+   * limits. Undefined for a session with no PTY.
    */
-  getSessionRootPid?(sessionId: string): number | undefined;
+  getSessionRootPid?(sessionId: string): number | null | undefined;
   /**
    * Resolve the on-disk output file for a NAMED background shell, or null
    * when the agent has no such file or it cannot be located. The bg-shell
@@ -1498,11 +1499,9 @@ export class SessionTelemetry {
       // resolve the shell's OS PID (tree-diff or the foreground-tool memo) so
       // it can confirm liveness even when the count heuristic is out of sync.
       // Agent-agnostic (keyed on the generic event shape, not an agent name).
-      if (
-        event.type === EventType.BackgroundShellStart
-        && looksLikeShellId(event.detail)
-      ) {
-        this.bgShellWatcher?.noteBackgroundShellStarted(sessionId, event.detail, { movedFromForeground });
+      const startedShellId = event.type === EventType.BackgroundShellStart ? namedShellIdOf(event) : undefined;
+      if (startedShellId !== undefined) {
+        this.bgShellWatcher?.noteBackgroundShellStarted(sessionId, startedShellId, { movedFromForeground });
       }
     }
     if (cached.length > MAX_EVENTS_PER_SESSION) {
@@ -1656,7 +1655,7 @@ export class SessionTelemetry {
   /**
    * What the session still has open, from its hook events (`open-work-ledger.ts`).
    * A holder past its own time limit is left out here as well as ended by the
-   * watcher (`endExpiredHolders`): a session on an SSH host has no pid to watch.
+   * watcher (`endExpiredHolders`), which runs on a poll and can be switched off.
    */
   getOpenWork(sessionId: string): OpenWork {
     const work = this.openWork.get(sessionId);
@@ -1784,10 +1783,9 @@ export class SessionTelemetry {
    */
   private noteOpenWork(sessionId: string, event: SessionEvent): void {
     this.openWork.observe(sessionId, event);
-    if (event.type === EventType.BackgroundShellStart && looksLikeShellId(event.detail)) {
-      if (this.activityEngine.getState(sessionId)?.activeBackgroundShellIds.has(event.detail)) {
-        this.openWork.noteHoldingShell(sessionId, event.detail, event.ts, event.expiresAfterMs);
-      }
+    const startedShellId = event.type === EventType.BackgroundShellStart ? namedShellIdOf(event) : undefined;
+    if (startedShellId !== undefined && this.activityEngine.getState(sessionId)?.activeBackgroundShellIds.has(startedShellId)) {
+      this.openWork.noteHoldingShell(sessionId, startedShellId, event.ts, event.expiresAfterMs);
     }
   }
 

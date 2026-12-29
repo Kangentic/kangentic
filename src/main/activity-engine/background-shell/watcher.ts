@@ -47,6 +47,13 @@ import {
  * only its agent child is missing. See docs/architecture/sessions/agent-absence-sweep.md,
  * "Deciding the agent is gone".
  *
+ * **A session on an SSH host** has a PTY and no pid here (`getRootPid` answers
+ * null). There is no tree to walk and nothing on this machine to probe, so none
+ * of the tiers above run for it. It gets the two checks that need no process:
+ * the transcript drain and the holders' own time limits (#1387). A shell of its
+ * that ends with no notice in the transcript is still held until the engine's
+ * five minute cap.
+ *
  * Failure modes:
  *   - Probe times out -> empty descendants -> no signal this cycle.
  *   - Claude CLI itself dies -> isAlive(rootPid) false -> watcher
@@ -58,7 +65,8 @@ import {
  * session has descendant-tracking work (no shell-like helper baseline, no
  * helper waiting for its second look, no tracked bg shells, no in-flight PID
  * capture, no running foreground tool), the cycle skips the OS process
- * enumeration and does only a cheap per-PID root-death probe. The full tree walk runs only on cycles where at least one
+ * enumeration and does only a cheap per-PID root-death probe and the transcript
+ * drain. The full tree walk runs only on cycles where at least one
  * session needs it. Polling stops when all sessions unregister.
  */
 
@@ -170,10 +178,14 @@ export interface BgShellWatcherCallbacks {
    */
   endExpiredHolders?(sessionId: string): void;
   /**
+   * The pid of the session's PTY root on this machine. Null: its PTY runs on an
+   * SSH host, so there is no process here to watch. Undefined: it has no PTY.
+   */
+  getRootPid(sessionId: string): number | null | undefined;
+  /**
    * Read accessors for the watcher to introspect engine state. The
    * watcher does not own counters - it observes them.
    */
-  getRootPid(sessionId: string): number | undefined;
   getActiveShellCount(sessionId: string): number;
   /**
    * The engine's currently-tracked NAMED background shell ids (from
@@ -236,8 +248,9 @@ function defaultStatOutputFile(filePath: string): OutputFileSample | null {
 
 interface SessionWatchState {
   /** Root PID for this session: its PTY, i.e. the SHELL. The agent CLI is a
-   *  DESCENDANT of this pid, never this pid itself. */
-  rootPid: number;
+   *  DESCENDANT of this pid, never this pid itself. Null for a PTY on an SSH
+   *  host: only the transcript drain and the time limits run for it. */
+  rootPid: number | null;
   /**
    * Count of pre-existing direct shell-like descendants captured on
    * the first cycle. These are background helpers the agent CLI itself
@@ -507,12 +520,14 @@ export class BgShellWatcher {
 
   /**
    * Register a session for watching. Idempotent. Captures the root
-   * PID from callbacks once available and resets the baseline.
+   * PID from callbacks once available and resets the baseline. A session with
+   * no PTY is refused; one whose PTY is on an SSH host (null) is watched without
+   * a tree.
    */
   registerSession(sessionId: string): void {
     if (this.disposed) return;
     const rootPid = this.callbacks.getRootPid(sessionId);
-    if (!rootPid || rootPid <= 0) return;
+    if (rootPid === undefined || (rootPid !== null && rootPid <= 0)) return;
     if (this.states.has(sessionId)) {
       const existing = this.states.get(sessionId)!;
       existing.rootPid = rootPid;
@@ -559,7 +574,9 @@ export class BgShellWatcher {
    * consecutive empty observations are still what retires it.
    */
   requestAgentAbsenceCheck(sessionId: string): void {
-    if (this.disposed || !this.states.has(sessionId)) return;
+    if (this.disposed) return;
+    const state = this.states.get(sessionId);
+    if (!state || state.rootPid === null) return;
     this.absenceCheckRequests.set(sessionId, AGENT_ABSENCE_REQUEST_CYCLES);
     this.resetPollBackoff();
   }
@@ -581,7 +598,7 @@ export class BgShellWatcher {
   registerShellPid(sessionId: string, shellId: string, pid: number): void {
     if (this.disposed) return;
     const state = this.states.get(sessionId);
-    if (!state) return;
+    if (!state || state.rootPid === null) return;
     if (!Number.isInteger(pid) || pid <= 0) return;
     state.trackedShellPids.set(shellId, pid);
     // A newly-tracked shell PID is a transition: poll at base while it settles.
@@ -599,12 +616,14 @@ export class BgShellWatcher {
    *   - Otherwise queue a tree-diff capture over the next few cycles.
    * Either way Tier A liveness (`onShellsObservedAlive` even when the count
    * heuristic is out of sync) only kicks in once the PID is captured; until
-   * then the count heuristic and the 5-min named cap govern.
+   * then the count heuristic and the 5-min named cap govern. A session on an
+   * SSH host has no tree to capture from: an id there that looks like a pid would
+   * name an unrelated process on this machine.
    */
   noteBackgroundShellStarted(sessionId: string, shellId: string, options: { movedFromForeground?: boolean } = {}): void {
     if (this.disposed) return;
     const state = this.states.get(sessionId);
-    if (!state) return;
+    if (!state || state.rootPid === null) return;
     if (state.trackedShellPids.has(shellId)) return;
     // A new bg shell is the key transition: snap to base cadence so the
     // PID_CAPTURE_RETRY_CYCLES budget operates on its designed ~2s window
@@ -725,9 +744,18 @@ export class BgShellWatcher {
     this.polling = true;
     try {
       // Snapshot session ids first - cycle is async and registrations
-      // can change in flight.
-      const sessionIds = Array.from(this.states.keys());
-      if (sessionIds.length === 0) return;
+      // can change in flight. Sessions on an SSH host are done here, before the
+      // listing below: nothing past this point applies to them, and a slow or
+      // failed listing must not hold their drain back.
+      const sessionIds: string[] = [];
+      for (const [sessionId, state] of [...this.states]) {
+        if (state.rootPid === null) this.cycleHostSession(sessionId, state);
+        else sessionIds.push(sessionId);
+      }
+      if (sessionIds.length === 0) {
+        this.consecutiveTreeCycles = 0;
+        return;
+      }
 
       // Per-cycle laziness: when NO session has descendant-tracking work this
       // cycle (no shell-like helper baseline, no helper waiting for its second
@@ -814,6 +842,21 @@ export class BgShellWatcher {
   }
 
   /**
+   * One cycle of a session whose PTY is on an SSH host. Its agent's transcript is
+   * copied here, so a finished shell is known from that. Nothing announces the
+   * end of such a session to the watcher the way a dead root pid does, so a
+   * session whose PTY is gone is dropped here, with no idle forced: its own exit
+   * path has settled its state.
+   */
+  private cycleHostSession(sessionId: string, state: SessionWatchState): void {
+    if (this.callbacks.getRootPid(sessionId) === undefined) {
+      this.unregisterSession(sessionId);
+      return;
+    }
+    this.drainFromTranscript(sessionId, state);
+  }
+
+  /**
    * Does this session have any tracking work that requires the full process
    * tree this cycle? Root-death detection does NOT (it uses the cheap
    * `isAlive(rootPid)` probe); everything else needs the enumeration. The arms:
@@ -874,7 +917,7 @@ export class BgShellWatcher {
    */
   private skipCycleSession(sessionId: string): void {
     const state = this.states.get(sessionId);
-    if (!state) return;
+    if (!state || state.rootPid === null) return;
     state.candidateForegroundShellPid = null;
     if (!this.probe.isAlive(state.rootPid)) {
       this.callbacks.onRootProcessDied(sessionId);
@@ -899,9 +942,8 @@ export class BgShellWatcher {
    *
    * The same read asks about shells the ledger still holds after the engine
    * drained them on a guess, whose notice used to reach nobody: one task's
-   * step check read its expired Monitors as running work for hours. One read,
-   * because the transcript is tailed from a cursor a second read would find
-   * already past the notice.
+   * step check read its expired Monitors as running work for hours. One read
+   * serves both, so the transcript is opened once a cycle.
    */
   private drainFromTranscript(sessionId: string, state: SessionWatchState): void {
     this.callbacks.endExpiredHolders?.(sessionId);
@@ -928,7 +970,7 @@ export class BgShellWatcher {
     allProcessPids: Set<number>,
   ): Promise<void> {
     const state = this.states.get(sessionId);
-    if (!state) return;
+    if (!state || state.rootPid === null) return;
 
     // Detect Claude CLI death first.
     if (!this.probe.isAlive(state.rootPid)) {

@@ -116,7 +116,19 @@ interface TranscriptCursor {
    * reading that line's tail as a line of its own.
    */
   insidePartialLine: boolean;
+  /**
+   * Ids whose end this transcript has reported, newest last. The cursor never
+   * goes back, so an end read before its holder is tracked has to be kept.
+   */
+  terminatedIds: Set<string>;
 }
+
+/**
+ * How many ended ids one transcript remembers. A notification is read within
+ * seconds of the start it belongs to, so only the newest few ever matter; the
+ * bound is for a session that runs for days.
+ */
+export const REMEMBERED_TERMINATED_IDS = 256;
 
 const EMPTY_BUFFER = Buffer.alloc(0);
 
@@ -130,6 +142,18 @@ function touchCursor(filePath: string, cursor: TranscriptCursor): void {
   if (cursorByPath.size > CURSOR_LIMIT) {
     const oldestKey = cursorByPath.keys().next().value;
     if (oldestKey !== undefined) cursorByPath.delete(oldestKey);
+  }
+}
+
+/** Add `ids` as the newest, and drop the oldest past the bound. */
+function rememberTerminatedIds(remembered: Set<string>, ids: string[]): void {
+  for (const id of ids) {
+    remembered.delete(id);
+    remembered.add(id);
+  }
+  for (const oldestId of remembered) {
+    if (remembered.size <= REMEMBERED_TERMINATED_IDS) return;
+    remembered.delete(oldestId);
   }
 }
 
@@ -178,12 +202,12 @@ function extractTerminatedIds(text: string): string[] {
 export const FIRST_READ_LOOKBACK_BYTES = 1024 * 1024;
 
 /**
- * Read `filePath` from `offset` to `size`, prepend `carry`, and return every
- * terminal-notification id in the complete lines, storing the cursor at what
- * was read. With `insidePartialLine` the read began inside a line, so the
- * bytes through the first newline are discarded. A read that finds no
- * newline there stores the cursor still inside that line, and the next read
- * keeps discarding.
+ * Read `filePath` from `offset` to `size`, prepend `carry`, and add every
+ * terminal-notification id in the complete lines to `terminatedIds`, storing
+ * the cursor at what was read. With `insidePartialLine` the read began inside
+ * a line, so the bytes through the first newline are discarded. A read that
+ * finds no newline there stores the cursor still inside that line, and the
+ * next read keeps discarding.
  */
 function readTerminatedIdsFrom(
   filePath: string,
@@ -191,12 +215,13 @@ function readTerminatedIdsFrom(
   offset: number,
   carry: Buffer,
   insidePartialLine: boolean,
-): string[] {
+  terminatedIds: Set<string>,
+): void {
   let fileDescriptor: number;
   try {
     fileDescriptor = fs.openSync(filePath, 'r');
   } catch {
-    return [];
+    return;
   }
   try {
     const length = size - offset;
@@ -208,8 +233,8 @@ function readTerminatedIdsFrom(
       if (firstNewline === -1) {
         // Still inside that line. Move past what was read so a long line is
         // not read again on every poll.
-        touchCursor(filePath, { size, byteOffset: offset + bytesRead, carry: EMPTY_BUFFER, insidePartialLine: true });
-        return [];
+        touchCursor(filePath, { size, byteOffset: offset + bytesRead, carry: EMPTY_BUFFER, insidePartialLine: true, terminatedIds });
+        return;
       }
       appended = appended.subarray(firstNewline + 1);
     }
@@ -225,65 +250,70 @@ function readTerminatedIdsFrom(
     // The carry is copied: a subarray, even an empty one, keeps the whole
     // read buffer alive, which on a first read is up to 1 MiB per cursor.
     const storedCarry = split.carry.length === 0 ? EMPTY_BUFFER : Buffer.from(split.carry);
-    touchCursor(filePath, { size, byteOffset: offset + bytesRead, carry: storedCarry, insidePartialLine: false });
-    return split.completeLinesText.length > 0 ? extractTerminatedIds(split.completeLinesText) : [];
+    touchCursor(filePath, { size, byteOffset: offset + bytesRead, carry: storedCarry, insidePartialLine: false, terminatedIds });
+    if (split.completeLinesText.length > 0) rememberTerminatedIds(terminatedIds, extractTerminatedIds(split.completeLinesText));
   } catch {
-    return [];
+    return;
   } finally {
     fs.closeSync(fileDescriptor);
   }
 }
 
 /**
- * Read new bytes appended to `filePath` since the last call for this path,
- * returning every terminal-notification id captured across those bytes. The
- * FIRST call for a path reads back up to `FIRST_READ_LOOKBACK_BYTES` from
- * end-of-file, since a shell that exits at once can be reported before the
- * caller first asks (#803). Reading history is safe because the caller
+ * Read new bytes appended to `filePath` since the last call for this path, and
+ * return every terminal-notification id this path has reported, those bytes
+ * included (the newest `REMEMBERED_TERMINATED_IDS`). The FIRST call for a
+ * path reads back up to `FIRST_READ_LOOKBACK_BYTES` from end-of-file, since a
+ * shell that exits at once can be reported before the caller first asks (#803). Reading history is safe because the caller
  * filters to its own tracked ids, each minted for one launch: a terminal
  * notification naming one means that shell ended. A shrink or rotation
  * re-anchors at the current EOF rather than risking a stale offset, since
- * the bytes before it are a rewrite, not new.
+ * the bytes before it are a rewrite, not new. It keeps the ids: a holder that
+ * ended stays ended whatever the file holds now.
  */
-function tailTerminalNotificationIds(filePath: string): string[] {
+function tailTerminalNotificationIds(filePath: string): ReadonlySet<string> {
   let stat: fs.Stats;
   try {
     stat = fs.statSync(filePath);
   } catch {
     cursorByPath.delete(filePath);
-    return [];
+    return new Set();
   }
 
   const previous = cursorByPath.get(filePath);
+  const terminatedIds = previous?.terminatedIds ?? new Set<string>();
   if (!previous) {
     const windowStart = stat.size - FIRST_READ_LOOKBACK_BYTES;
-    if (windowStart <= 0) return readTerminatedIdsFrom(filePath, stat.size, 0, EMPTY_BUFFER, false);
     // Begin one byte before the window, inside the line that precedes it.
     // When that byte is the newline ending a line, discarding through the
     // first newline keeps the window's first line whole.
-    return readTerminatedIdsFrom(filePath, stat.size, windowStart - 1, EMPTY_BUFFER, true);
+    if (windowStart <= 0) readTerminatedIdsFrom(filePath, stat.size, 0, EMPTY_BUFFER, false, terminatedIds);
+    else readTerminatedIdsFrom(filePath, stat.size, windowStart - 1, EMPTY_BUFFER, true, terminatedIds);
+    return terminatedIds;
   }
 
   if (stat.size < previous.byteOffset) {
     // Shrink/rotation: re-anchor at the new EOF rather than reading with a
     // stale offset.
-    touchCursor(filePath, { size: stat.size, byteOffset: stat.size, carry: EMPTY_BUFFER, insidePartialLine: false });
-    return [];
+    touchCursor(filePath, { size: stat.size, byteOffset: stat.size, carry: EMPTY_BUFFER, insidePartialLine: false, terminatedIds });
+    return terminatedIds;
   }
 
-  if (stat.size === previous.byteOffset) {
-    // No growth since last call.
-    return [];
+  // No growth since the last call leaves nothing to read.
+  if (stat.size > previous.byteOffset) {
+    readTerminatedIdsFrom(filePath, stat.size, previous.byteOffset, previous.carry, previous.insidePartialLine, terminatedIds);
   }
-
-  return readTerminatedIdsFrom(filePath, stat.size, previous.byteOffset, previous.carry, previous.insidePartialLine);
+  return terminatedIds;
 }
 
 /**
  * `AdapterRuntimeStrategy.backgroundShells.reportTerminatedShells`
  * implementation for Claude. Tails the live session transcript for terminal
- * `<task-notification>` ids, filters them to the caller's tracked
- * `shellIds`, and returns the matches. Never throws.
+ * `<task-notification>` ids and returns the caller's tracked `shellIds` among
+ * them, whichever call read them. A completion can be read before its shell is
+ * tracked: another shell of the session is being asked about when the line
+ * lands, and on an SSH host the transcript and the hook records arrive
+ * separately (#1387). Never throws.
  */
 export function reportTerminatedBackgroundShells(options: {
   cwd: string;
@@ -305,14 +335,7 @@ export function reportTerminatedBackgroundShells(options: {
     reportedPath: options.transcriptPath,
   });
   const terminatedIds = tailTerminalNotificationIds(filePath);
-  if (terminatedIds.length === 0) return [];
-
-  const tracked = new Set(shellIds);
-  const matched = new Set<string>();
-  for (const id of terminatedIds) {
-    if (tracked.has(id)) matched.add(id);
-  }
-  return Array.from(matched);
+  return [...new Set(shellIds)].filter((shellId) => terminatedIds.has(shellId));
 }
 
 /** Test-only: clear the module-scope transcript-cursor cache between test cases. */

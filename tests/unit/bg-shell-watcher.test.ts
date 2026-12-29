@@ -87,7 +87,8 @@ interface CallbackLog {
 
 function makeWatcher(opts?: {
   pollIntervalMs?: number;
-  rootPidMap?: Map<string, number>;
+  /** Null: the session's PTY is on an SSH host. A session with no entry has no PTY. */
+  rootPidMap?: Map<string, number | null>;
   shellCountMap?: Map<string, number>;
   pendingToolMap?: Map<string, number>;
   namedShellMap?: Map<string, string[]>;
@@ -125,7 +126,7 @@ function makeWatcher(opts?: {
     agentAbsent: [],
   };
   const agentAbsenceCandidates = opts?.agentAbsenceCandidates ?? new Set<string>();
-  const rootPids = opts?.rootPidMap ?? new Map<string, number>();
+  const rootPids = opts?.rootPidMap ?? new Map<string, number | null>();
   const shellCounts = opts?.shellCountMap ?? new Map<string, number>();
   const pendingTools = opts?.pendingToolMap ?? new Map<string, number>();
   // Named shell ids per session. Defaults to empty, so `getActiveShellCount`
@@ -215,6 +216,86 @@ describe('BgShellWatcher', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  describe('a session on an SSH host, whose PTY has no pid here (#1387)', () => {
+    it('drains a finished shell from the transcript while every listing of this computer fails', async () => {
+      const { watcher, probe, rootPids, shellCounts, namedShells, log, terminatedShellIds } = makeWatcher();
+      rootPids.set('host', null);
+      shellCounts.set('host', 2);
+      namedShells.set('host', ['bshellbbb', 'bshellccc']);
+      probe.failProbe = true;
+      watcher.registerSession('host');
+
+      terminatedShellIds.add('bshellbbb');
+      await watcher.pollNow();
+
+      expect(log.namedShellTerminated).toEqual([{ sessionId: 'host', shellId: 'bshellbbb' }]);
+      expect(log.expiryChecks).toEqual(['host']);
+      expect(probe.listAllCalls).toBe(0);
+    });
+
+    it('is never read as a dead process, a missing agent or an exited shell', async () => {
+      const { watcher, rootPids, shellCounts, namedShells, log } = makeWatcher({ agentAbsenceCandidates: new Set(['host']) });
+      rootPids.set('host', null);
+      shellCounts.set('host', 1);
+      namedShells.set('host', ['bshellccc']);
+      watcher.registerSession('host');
+      // A shell id that is a number would name an unrelated process here.
+      watcher.registerShellPid('host', 'bshellccc', 4242);
+      watcher.noteBackgroundShellStarted('host', '4242');
+      watcher.requestAgentAbsenceCheck('host');
+
+      for (let cycle = 0; cycle < AGENT_ABSENCE_CONFIRM_CYCLES + 2; cycle += 1) await watcher.pollNow();
+
+      expect(log.rootDied).toEqual([]);
+      expect(log.agentAbsent).toEqual([]);
+      expect(log.shellPidExited).toEqual([]);
+      expect(log.naturalExits).toEqual([]);
+      expect(log.observedAlive).toEqual([]);
+    });
+
+    it('is drained beside a local session whose own tree work goes on', async () => {
+      const { watcher, probe, rootPids, shellCounts, namedShells, log, terminatedShellIds } = makeWatcher();
+      rootPids.set('host', null);
+      rootPids.set('local', 1234);
+      probe.alive.add(1234);
+      probe.trees.set(1234, [{ pid: 2000, ppid: 1234, comm: 'bash' }]);
+      shellCounts.set('host', 1);
+      namedShells.set('host', ['bshellbbb']);
+      watcher.registerSession('host');
+      watcher.registerSession('local');
+      terminatedShellIds.add('bshellbbb');
+
+      await watcher.pollNow();
+      expect(log.namedShellTerminated).toEqual([{ sessionId: 'host', shellId: 'bshellbbb' }]);
+      expect(probe.listAllCalls).toBe(1);
+
+      probe.alive.delete(1234);
+      probe.trees.delete(1234);
+      await watcher.pollNow();
+      expect(log.rootDied).toEqual(['local']);
+    });
+
+    it('is polled until its PTY is gone, then dropped with no death reported', async () => {
+      const { watcher, rootPids, log } = makeWatcher({ pollIntervalMs: 100 });
+      rootPids.set('host', null);
+      watcher.registerSession('host');
+      await vi.advanceTimersByTimeAsync(250);
+      expect(log.expiryChecks.length).toBeGreaterThan(0);
+
+      rootPids.delete('host');
+      await vi.advanceTimersByTimeAsync(250);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(log.rootDied).toEqual([]);
+    });
+
+    it('refuses a session with no PTY', async () => {
+      const { watcher, log } = makeWatcher();
+      watcher.registerSession('unknown');
+      await watcher.pollNow();
+      expect(log.expiryChecks).toEqual([]);
+    });
   });
 
   describe('a shell only the open-work ledger still holds', () => {
