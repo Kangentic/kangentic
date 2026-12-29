@@ -848,6 +848,21 @@ describe('withGuest - a page the person has', () => {
     expect(await following).toMatchObject({ ok: true, data: 'ran' });
   });
 
+  // The call attached and never took the page. Its end lands in its own burst's quiet tail, when
+  // the page still counts as driven, so the detach has to be asked for again once that closes.
+  it('leaves no debugger on the page after a call that gave up before it took it', async () => {
+    const guest = seedPane();
+    vi.mocked(waitForDialogInterception).mockImplementationOnce(() => new Promise<void>(() => {}));
+    const stuck = interactWithin(1000);
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(await stuck).toMatchObject({ ok: false, error: { kind: 'page-not-answering' } });
+    expect(attachedGuests.has(guest)).toBe(true);
+
+    await settle();
+    expect(isUnderAgentControl('p', 't')).toBe(false);
+    expect(attachedGuests.has(guest)).toBe(false);
+  });
+
   it('never runs the body when the arm settles after the call was answered', async () => {
     seedPane();
     const arm = deferred<boolean>();

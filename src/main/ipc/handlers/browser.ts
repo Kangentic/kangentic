@@ -29,7 +29,7 @@ import { browserPaneRegistry } from '../../browser/browser-pane-registry';
 import { noteAgentInputArmed } from '../../browser/agent-input-signal';
 import { onReported } from '../../analytics/ipc-handler-report';
 import { clearBrowserPaneReason } from '../../browser/browser-pane-reason';
-import { forgetAgentControl } from '../../browser/passkey-guard';
+import { bindGuestOwner, forgetAgentControl } from '../../browser/passkey-guard';
 import { setBrowserPaneOpenerHost, offscreenSurfaceUrl } from '../../browser/browser-pane-opener';
 import { hasUnregisteredGuest } from '../../browser/unregistered-guest';
 import { installLaneHandoff } from '../../browser/browser-lane-handoff';
@@ -543,6 +543,9 @@ export function registerBrowserHandlers(context: IpcContext): void {
       url: input.url ?? null,
       visibility: isPaneVisibility(input.visibility) ? input.visibility : undefined,
     });
+    // The registry entry's project is what a drive marks its control under, so the guest answers
+    // to the same one. Otherwise a page the agent controls would read as the person's.
+    if (resolvedProjectId) bindGuestOwner(guest, { projectId: resolvedProjectId, ownerKey: input.taskId });
 
     // Diagnostic (main-side, beside the lane's own line in
     // browser-lane-manager.ts): record the jar this pane bound. Derived from the pane's

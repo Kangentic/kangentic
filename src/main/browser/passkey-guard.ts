@@ -6,7 +6,7 @@ import {
   isDebuggerAttached,
   removeVirtualAuthenticator,
 } from './cdp/cdp';
-import { isAgentDriving } from './agent-input-signal';
+import { afterAgentInputBurst, isAgentDriving } from './agent-input-signal';
 import { guestDriveDepth } from './guest-drive-queue';
 import { forgetThrottleOwner } from './throttle-store';
 import { getViewportOverride } from './viewport-override-store';
@@ -128,7 +128,11 @@ export function isUnderAgentControl(projectId: string | null, ownerKey: string |
   return agentControlledOwners.has(controlKey(projectId, ownerKey));
 }
 
-/** Record whose page a new pane guest is, at its construction. Null records nothing. */
+/**
+ * Record whose page a pane guest is. Null records nothing. Asked at its construction, with the
+ * owner the pane named, and again when it registers, with the project main resolved for its
+ * session. Every later mark is made under that one, so the two have to agree.
+ */
 export function bindGuestOwner(guest: WebContents, owner: BrowserGuestOwner | null): void {
   if (owner) ownersByGuest.set(guest, owner);
 }
@@ -187,7 +191,8 @@ export function releaseAgentControl(guest: WebContents): void {
  * Asked at the two moments a page can become the person's alone: their press, and
  * the end of the last queued drive (an observe call attaches without taking the
  * page). A call still running or queued keeps the debugger, and the end of that
- * drive asks again.
+ * drive asks again. A call that gave up before it took the page ends inside its own
+ * burst, so the end of that burst asks again too.
  *
  * A page whose layout an agent is emulating stays attached. The override lives on
  * the debugger's session, so a detach would lay the page out at its real size
@@ -200,7 +205,11 @@ export function releaseAgentControl(guest: WebContents): void {
  */
 export function letGoOfPersonsPage(guest: WebContents): boolean {
   if (guest.isDestroyed() || !isPersonsPage(guest) || !isDebuggerAttached(guest)) return false;
-  if (guestDriveDepth(guest.id) > 0 || isAgentDriving(guest.id)) return false;
+  if (guestDriveDepth(guest.id) > 0) return false;
+  if (isAgentDriving(guest.id)) {
+    afterAgentInputBurst(guest.id, () => letGoOfPersonsPage(guest));
+    return false;
+  }
   if (getViewportOverride(guest.id)?.mechanism === 'device-emulation') return false;
   // The throttle itself lives on the session that ends here.
   forgetThrottleOwner(guest.id);
