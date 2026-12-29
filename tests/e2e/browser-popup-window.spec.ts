@@ -16,6 +16,9 @@
  *    uses. Comparing the two Session objects in the main process is the only way
  *    to check this without a network round trip.
  *
+ * It also checks that a page's workers report the page's own user agent, which
+ * needs a real guest too, on a loopback server.
+ *
  * Deliberately NETWORK-FREE. The window is created and titled from the REQUESTED
  * url before any navigation resolves, so `example.com` never has to load; the
  * assertions read main-process state, not page content. That keeps this test
@@ -23,6 +26,8 @@
  */
 import { test, expect } from './shared-app';
 import { createTask, waitForRunningSession, getTaskIdByTitle } from './helpers';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { ElectronApplication, Page } from '@playwright/test';
 
 const runId = Date.now();
@@ -174,8 +179,7 @@ test.describe('Browser pane popups', () => {
     });
     expect(popupLinks).toEqual({ sameSession: true, hasOpener: true });
 
-    // The popup gets no user agent call of its own. It inherits the stripped one
-    // from the Session the guest's call already set, and a sign-in popup is
+    // The popup starts from the same app-wide string, and a sign-in popup is
     // exactly where a firewall or identity provider would look.
     const popupUserAgent = await electronApp.evaluate(({ BrowserWindow }) => {
       const popup = BrowserWindow.getAllWindows().find((window) => window.getTitle() === 'example.com');
@@ -189,6 +193,70 @@ test.describe('Browser pane popups', () => {
         .filter((window) => window.getTitle() === 'example.com')
         .forEach((window) => window.destroy());
     });
+  });
+
+  test('every kind of worker reports the same user agent as its page', async ({ freshProject, sharedApp }) => {
+    // The Electron token was once removed per Session and per page. A shared and
+    // a service worker still reported it, so a site saw two user agents from one
+    // browser, and Cloudflare Turnstile refused a person's click (decision 41).
+    const electronApp = sharedApp.app;
+    const { page } = freshProject;
+    const scripts: Record<string, string> = {
+      '/dedicated.js': 'postMessage(navigator.userAgent);',
+      '/shared.js': 'onconnect = (event) => event.ports[0].postMessage(navigator.userAgent);',
+      '/service.js': 'self.addEventListener("message", (event) => event.source.postMessage(navigator.userAgent));',
+    };
+    const server = http.createServer((request, response) => {
+      const script = scripts[request.url ?? ''];
+      response.setHeader('content-type', script ? 'text/javascript' : 'text/html');
+      response.end(script ?? '<title>workers</title>');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const title = `Worker Agent ${runId}`;
+      await createTask(page, title, 'worker user agents');
+      await dragTaskToColumn(page, title, 'Code Review');
+      await waitForRunningSession(page);
+      await openPaneWithGuest(page, title);
+
+      await electronApp.evaluate(async ({ webContents }, url: string) => {
+        const guest = webContents.getAllWebContents().find((contents) => contents.getType() === 'webview');
+        if (!guest) throw new Error('no webview guest attached');
+        await guest.loadURL(url);
+      }, `http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+
+      const reported = await evalInGuest(electronApp, `(async () => {
+        const answer = (start) => Promise.race([
+          new Promise(start),
+          new Promise((resolve) => setTimeout(() => resolve('no answer'), 10000)),
+        ]);
+        const dedicated = await answer((resolve) => {
+          new Worker('/dedicated.js').onmessage = (event) => resolve(event.data);
+        });
+        const shared = await answer((resolve) => {
+          new SharedWorker('/shared.js').port.onmessage = (event) => resolve(event.data);
+        });
+        await navigator.serviceWorker.register('/service.js');
+        const registration = await navigator.serviceWorker.ready;
+        const service = await answer((resolve) => {
+          navigator.serviceWorker.onmessage = (event) => resolve(event.data);
+          registration.active.postMessage('user agent');
+        });
+        return { page: navigator.userAgent, dedicated, shared, service };
+      })()`) as Record<string, string>;
+
+      expect(reported.page).toContain('Chrome/');
+      expect(reported.page).not.toContain('Electron/');
+      expect(reported).toEqual({
+        page: reported.page,
+        dedicated: reported.page,
+        shared: reported.page,
+        service: reported.page,
+      });
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   test('a javascript: window.open opens nothing', async ({ freshProject, sharedApp }) => {
