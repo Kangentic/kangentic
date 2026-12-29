@@ -87,7 +87,13 @@ This matters when the agent needs the user in the pane. To have the user sign in
 
 A sign-in page often asks for a passkey as it loads (passkey autofill), so a saved one can show in its email field. A preload in every guest frame holds that request on every surface, an agent's or a person's, so it never opens the operating system's passkey dialog (decision 51). An explicit request, from a person pressing "Sign in with a passkey" or from a page script, still reaches the OS (Windows' "Choose a passkey"), and on an agent's surface nobody is there to answer it. So while an agent controls a surface, its explicit passkey (WebAuthn) requests go to an empty virtual authenticator instead (`src/main/browser/passkey-guard.ts`, decision 47 in the [decision log](../../architecture/embedded-browser/decision-log.md)). No OS dialog opens. A passkey sign-in fails at once with `NotAllowedError` or `OperationError`, so an agent reads a failure rather than waiting on a prompt, and the `open_pane` and `navigate` tool descriptions say so. The agent signs in another way, or asks the user to sign in in the pane. A passkey the page creates while the agent drives works when the page asks for it by credential id, and is gone when the user takes the pane back.
 
-The authenticator is in place before the page's first load, because a request already handed to the OS never moves: a lane is armed before it loads, every call to a tool that locks the pane arms the surface it drives, and a pane `open_pane` mounts (or a pop-out, dock or lane reclaim builds) is armed as its guest is created. It comes off at the user's first mouse press or key in the page outside a drive, so their own passkey sign-ins reach Windows Hello and their phone as before, and the agent's next locking call puts it back. A read (a screenshot, `wait`) does not put it back, because the user has the pane, so the OS passkey dialog can open for the user while the agent only watches. A page that only offers passkeys through autofill needs no reload after the user takes the pane back, because its request is still pending. A pane only the user has used is never armed. The arm does not cover an explicit request from an OAuth popup a pane opens; the popup's autofill request is held like any other.
+The authenticator is in place before the page's first load, because a request already handed to the OS never moves: a lane is armed before it loads, every call to a tool that locks the pane arms the surface it drives, and a pane `open_pane` mounts (or a pop-out, dock or lane reclaim builds) is armed as its guest is created. It comes off at the user's first mouse press or key in the page outside a drive, and the debugger with it, so their own passkey sign-ins reach Windows Hello and their phone as before. The agent's next locking call puts both back. A read (a screenshot, `wait`) does not put it back, because the user has the pane, so the OS passkey dialog can open for the user while the agent only watches. A page that only offers passkeys through autofill needs no reload after the user takes the pane back, because its request is still pending. A pane only the user has used is never armed. The arm does not cover an explicit request from an OAuth popup a pane opens; the popup's autofill request is held like any other.
+
+### When the user takes the page back
+
+A page only the user has used has no debugger attached, whichever tasks or Command Terminals have an agent running (decision 58). An agent that locks the pane holds the page until the user next presses or types in it. That press takes the debugger off. A read of a page the user has attaches for the length of the call and comes off again.
+
+Coming off resets what lived on it: the console and network history, any throttle, request delay or armed dialog answer. The agent's next call says so, in `pageControlNote` beside its result, and so does each later read while the user has the page. A page rendered at a `kangentic_browser_set_viewport` size stays attached until the size is reset, by the agent or by the pane's Reset chip, so the page does not move under the user's click.
 
 ### kangentic_browser_open_pane
 
@@ -193,8 +199,8 @@ the browser tools get the other key (`callerBrowserOwner`).
   `localStorage` stay.
 - **It uses the task's cookie jar.** Nobody can sign in on a hidden page, so its instructions tell
   it to stop at a sign-in page and ask the owner to sign in at that address in the task's Browser
-  pane, then try again. Its drives never mark the task's jar for the virtual passkey authenticator,
-  so the pane the user signs in with still reaches the OS passkey dialog.
+  pane, then try again. Its drives never mark the task's pane as the agent's, so the pane the user
+  signs in with still reaches the OS passkey dialog.
 
 Its `BROWSER` section in the MCP instructions is its own: the policy line, then that its browser is
 a hidden page that closes at the turn's end, then the sign-in line. It is told nothing about a pane
@@ -208,8 +214,8 @@ verifying something.
 
 An Electron `<webview>` guest dies the instant its DOM node unmounts, so a visible pane that
 genuinely unmounts (a hard reload, the pane detaching into a pop-out, a task-detail window that had
-to be dropped) is destroyed. When that happens and the task still has a live agent session, main
-hands the page off to an offscreen lane at the same URL, registered under a NEW `lane_` handle for
+to be dropped) is destroyed. When that happens to a pane the agent controls, and the task still has
+a live agent session, main hands the page off to an offscreen lane at the same URL, registered under a NEW `lane_` handle for
 the same task. An agent that omits `sessionId` resolves to it through the own-task rule, which ranks
 a hand-off lane right behind the visible pane. An agent holding the old `pane_` handle is told the
 truth rather than retargeted: that handle now returns `surface-gone`, naming the lane and saying
@@ -219,7 +225,8 @@ better answer whenever it exists and two surfaces for one task would make every 
 ambiguous. `open_pane` does the same only when the task's detail is open: with it closed, a pane
 would be just as hidden as the lane and cost a reload, so the lane stays and the call returns it. A
 pane the agent put away with `close_pane` is never handed off, and neither is a page that closed
-itself (below).
+itself (below), a pane no agent has used, or one the user has taken back since the agent's last
+locking call (above).
 
 This is distinct from retention (`.claude/rules/retained-pane-never-remounts.md`), which keeps the
 guest mounted, hidden, so it never unmounts at all: across a project switch, when the user closes a
@@ -421,7 +428,7 @@ The presets are DevTools' own numbers (`front_end/core/sdk/NetworkManager.ts`):
 
 Behavior worth knowing:
 
-- **Each axis is independent and lasts until lifted.** An omitted axis keeps what is in force, so two calls stack. All three are CDP-session scoped, so they survive navigation and reloads. They end on `reset: true`, when the agent's session ends (`releaseThrottlesForSession`, beside the viewport release), when the pane closes, or when the user opens DevTools on the pane, which detaches the debugger. `pop_out` and `dock` move the page into a new guest, which starts with none. A session's end lifts only what that session set last, and a bare call never takes a throttle over. `reset` lifts it for any caller that can reach the pane. A network profile with no latency and no limit is a lift too.
+- **Each axis is independent and lasts until lifted.** An omitted axis keeps what is in force, so two calls stack. All three are CDP-session scoped, so they survive navigation and reloads. They end on `reset: true`, when the agent's session ends (`releaseThrottlesForSession`, beside the viewport release), when the pane closes, when the user takes the page back (above), or when the user opens DevTools on the pane, which detaches the debugger. `pop_out` and `dock` move the page into a new guest, which starts with none. A session's end lifts only what that session set last, and a bare call never takes a throttle over. `reset` lifts it for any caller that can reach the pane. A network profile with no latency and no limit is a lift too.
 - **A delay holds the request, not the response.** `Fetch.enable` at the Request stage, with one `*<text>*` pattern per entry (`*`, `?` and `\` escaped). To the page the two read the same: the response arrives `delayMs` late. One side of a race arrives late, where a network profile makes every request late and can shift both sides together.
 - **Every paused request is sent on.** A request no current entry matches goes on at once, a held one when its timer fires, and a lift sends every held request on before it disables `Fetch`. A request nothing answers would hang the user's page, so the listener in `cdp.ts` holds to this the way the dialog handler answers every dialog.
 - **The page and its iframes, cross-site ones included.** A cross-site iframe runs in its own renderer and is its own CDP target, so a command sent to the page never reaches it. While any axis is in force, `Target.setAutoAttach` (iframes only, `flatten`, `waitForDebuggerOnStart`) attaches each frame as a child session. A frame that attaches gets every axis in force, `Network.enable` and `Console.enable`, then is always resumed with `Runtime.runIfWaitingForDebugger`. Every command and the resume are sent in one pass before any answer is awaited: CDP runs them in order, and a setting refused or never answered cannot hold the frame, or the page's load, paused. That pass runs one task after `Target.attachedToTarget`, never inside it: on Electron 45, with the commands sent from inside the event that announces the frame, every frame stayed paused. A frame inside a frame attaches through its parent's session and is forgotten with its parent, since Chromium sends no detach of its own for it. Every later change goes to each frame after the page and waits at most 2 s for a frame's answer, so a frame that never answers cannot hold the call or a session's release. A held frame request is continued on the frame's own session, and once nothing is in force the frames are detached. Because the frames enable `Network` and `Console`, `kangentic_browser_network` lists their requests and `kangentic_browser_console` their messages while a throttle is on. A worker's own fetches are not held. `frames` can trail by a moment after the call that turned the throttle on, since frames attach as Chromium reports them.

@@ -1,6 +1,7 @@
 /**
  * The passkey guard: while an agent controls a Browser surface, its passkey
- * (WebAuthn) requests go to a CDP virtual authenticator instead of the OS.
+ * (WebAuthn) requests go to a CDP virtual authenticator instead of the OS, and a
+ * page nobody but the person uses has no debugger attached (decision 58).
  *
  * A sign-in page asks for a passkey as it LOADS, and in Electron
  * that request opened Windows' "Choose a passkey" dialog at once, on an agent's
@@ -13,7 +14,8 @@
  * What a user loses if these go: the dialog comes back on unattended runs
  * (an arm that drifts after the first load, or from `attachDebugger` into the
  * dev bridge), or their own passkey sign-in in a pane stops reaching Windows
- * Hello (a release that never disarms).
+ * Hello (a release that never disarms). A debugger left on a person's page is
+ * something a bot check on it can see.
  *
  * Tier: Unit. The debugger is a spy and the guard runs against the REAL cdp.ts.
  * Whether Chromium honours the arm is Windows-only and lives in
@@ -22,29 +24,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { WebContents } from 'electron';
 
-const hoisted = vi.hoisted(() => {
-  const sessions = new Map<string, object>();
-  /** One object per partition, as `session.fromPartition` returns. */
-  const sessionFor = (partition: string): object => {
-    let found = sessions.get(partition);
-    if (!found) {
-      found = { partition };
-      sessions.set(partition, found);
-    }
-    return found;
-  };
-  return {
-    sessionFor,
-    driving: new Set<number>(),
-    reports: [] as { error: unknown; tags: unknown }[],
-  };
-});
-
-vi.mock('electron', () => ({
-  session: {
-    fromPartition: (partition: string) => hoisted.sessionFor(partition),
-  },
+const hoisted = vi.hoisted(() => ({
+  driving: new Set<number>(),
+  reports: [] as { error: unknown; tags: unknown }[],
 }));
+
+vi.mock('electron', () => ({}));
 vi.mock('../../src/main/browser/agent-input-signal', () => ({
   isAgentDriving: (guestId: number) => hoisted.driving.has(guestId),
 }));
@@ -62,20 +47,29 @@ import {
   detachDebugger,
   ensureVirtualAuthenticator,
   hasVirtualAuthenticator,
+  isDebuggerAttached,
   removeVirtualAuthenticator,
   VIRTUAL_AUTHENTICATOR_OPTIONS,
 } from '../../src/main/browser/cdp/cdp';
 import {
   armAttachedGuest,
   armGuest,
+  bindGuestOwner,
   forgetAgentControl,
+  isGuestUnderAgentControl,
   isUnderAgentControl,
+  letGoOfPersonsPage,
   markAgentControl,
   releaseAgentControl,
   resetPasskeyGuardForTests,
+  takeLetGo,
 } from '../../src/main/browser/passkey-guard';
-import { browserPartitionForCommandTerminals, browserPartitionForOwner } from '../../src/shared/browser/browser-partition';
+import { resetGuestDriveQueuesForTests, withGuestDriveLock } from '../../src/main/browser/guest-drive-queue';
+import { forgetViewportOverride, rememberViewportOverride } from '../../src/main/browser/viewport-override-store';
+import { rememberThrottleOwner, webContentsIdsWithThrottleForSession } from '../../src/main/browser/throttle-store';
+import { browserPartitionForOwner } from '../../src/shared/browser/browser-partition';
 import { commandTerminalBrowserOwner, designAgentBrowserOwner } from '../../src/shared/browser/browser-owner';
+import { guestOwnerPreference, takeGuestOwner, type BrowserGuestOwner } from '../../src/shared/browser/browser-guest-owner';
 
 interface SentCommand {
   method: string;
@@ -88,9 +82,10 @@ let nextGuestId = 100;
  * A guest whose debugger records every command. `failing` rejects those
  * methods. `held` leaves those methods pending until `release` settles the
  * oldest one, so a test can act while an install is in flight. `attachFails`
- * makes `debugger.attach` throw.
+ * makes `debugger.attach` throw. `owner` binds it as the pane of that owner, as
+ * `web-contents-created` does.
  */
-function fakeGuest(options: { partition?: string; failing?: string[]; held?: string[]; attachFails?: boolean } = {}) {
+function fakeGuest(options: { owner?: BrowserGuestOwner; failing?: string[]; held?: string[]; attachFails?: boolean } = {}) {
   const sent: SentCommand[] = [];
   const listeners: Record<string, ((...args: never[]) => void)[]> = {};
   const pending: Record<string, { resolve: () => void; reject: (error: Error) => void }[]> = {};
@@ -102,7 +97,6 @@ function fakeGuest(options: { partition?: string; failing?: string[]; held?: str
   const guest = {
     id,
     isDestroyed: () => destroyed,
-    session: options.partition ? hoisted.sessionFor(options.partition) : {},
     debugger: {
       attach,
       detach: vi.fn(() => {
@@ -126,6 +120,7 @@ function fakeGuest(options: { partition?: string; failing?: string[]; held?: str
       removeListener: () => {},
     },
   };
+  bindGuestOwner(guest as unknown as WebContents, options.owner ?? null);
   return {
     id,
     guest: guest as unknown as WebContents,
@@ -150,6 +145,7 @@ const methodsOf = (commands: SentCommand[]): string[] => commands.map((entry) =>
 
 beforeEach(() => {
   resetPasskeyGuardForTests();
+  resetGuestDriveQueuesForTests();
   hoisted.driving.clear();
   hoisted.reports.length = 0;
 });
@@ -250,146 +246,230 @@ describe('removeVirtualAuthenticator', () => {
 describe('passkey guard', () => {
   const projectId = 'project-1';
   const taskId = 'task-1';
-  const partition = browserPartitionForOwner(projectId, taskId);
+  const owner: BrowserGuestOwner = { projectId, ownerKey: taskId };
 
-  it('marks an owner by partition, so a new guest on that jar is under agent control', () => {
-    const { guest } = fakeGuest({ partition });
-    const other = fakeGuest({ partition: browserPartitionForOwner(projectId, 'task-2') });
-    expect(isUnderAgentControl(guest.session)).toBe(false);
+  it('marks an owner, so a new guest for it is under agent control and no other is', () => {
+    const { guest } = fakeGuest({ owner });
+    const other = fakeGuest({ owner: { projectId, ownerKey: 'task-2' } });
+    expect(isGuestUnderAgentControl(guest)).toBe(false);
     markAgentControl(projectId, taskId);
-    expect(isUnderAgentControl(guest.session)).toBe(true);
-    expect(isUnderAgentControl(other.guest.session)).toBe(false);
+    expect(isGuestUnderAgentControl(guest)).toBe(true);
+    expect(isGuestUnderAgentControl(other.guest)).toBe(false);
   });
 
-  // A user loses the passkey cover on a Command Terminal's Browser surface: its owner key is not a
-  // task id, so a mark keyed like a task's would name a jar no guest uses and its sign-in page would
-  // open the OS dialog on an unattended run.
-  it('marks a Command Terminal owner by the project\'s shared terminals jar, and a task ending leaves it', () => {
-    const terminalOwner = commandTerminalBrowserOwner(projectId, 'slot-1');
-    const terminalGuest = fakeGuest({ partition: browserPartitionForCommandTerminals(projectId) });
-    const otherProjectGuest = fakeGuest({ partition: browserPartitionForCommandTerminals('project-2') });
-    markAgentControl(projectId, terminalOwner);
-    expect(isUnderAgentControl(terminalGuest.guest.session)).toBe(true);
-    expect(isUnderAgentControl(otherProjectGuest.guest.session)).toBe(false);
+  // A user loses a pane that passes a bot check, and their own passkey: a project's Command
+  // Terminals share one cookie jar, and the mark used to be the jar's. An agent in one terminal had
+  // a debugger attached to the page a person opened in another, before it loaded.
+  it('keeps two Command Terminals of one project apart, though they share a cookie jar', async () => {
+    const agentTerminal = commandTerminalBrowserOwner(projectId, 'slot-1');
+    const personTerminal = commandTerminalBrowserOwner(projectId, 'slot-2');
+    expect(browserPartitionForOwner(projectId, agentTerminal)).toBe(browserPartitionForOwner(projectId, personTerminal));
+    const personPane = fakeGuest({ owner: { projectId, ownerKey: personTerminal } });
 
-    forgetAgentControl(projectId, taskId);
-    expect(isUnderAgentControl(terminalGuest.guest.session)).toBe(true);
+    markAgentControl(projectId, agentTerminal);
+    expect(isGuestUnderAgentControl(personPane.guest)).toBe(false);
+
+    // And the person's press in their own terminal does not end the agent's control of its page.
+    releaseAgentControl(personPane.guest);
+    expect(isUnderAgentControl(projectId, agentTerminal)).toBe(true);
   });
 
   // A user loses another project's pane to the guard (or this project's to the OS dialog): the same
-  // task id can exist in two projects, and only the partition tells them apart.
+  // task id can exist in two projects.
   it('keeps one task id in two projects apart', () => {
-    const here = fakeGuest({ partition });
-    const there = fakeGuest({ partition: browserPartitionForOwner('project-2', taskId) });
     markAgentControl(projectId, taskId);
-    expect(isUnderAgentControl(here.guest.session)).toBe(true);
-    expect(isUnderAgentControl(there.guest.session)).toBe(false);
+    expect(isUnderAgentControl(projectId, taskId)).toBe(true);
+    expect(isUnderAgentControl('project-2', taskId)).toBe(false);
     forgetAgentControl('project-2', taskId);
-    expect(isUnderAgentControl(here.guest.session)).toBe(true);
+    expect(isUnderAgentControl(projectId, taskId)).toBe(true);
   });
 
-  it('ignores a mark with no project or owner', () => {
+  it('ignores a mark with no project or owner, and a guest with no owner is under no control', () => {
     markAgentControl(null, taskId);
     markAgentControl(projectId, null);
-    expect(isUnderAgentControl(fakeGuest({ partition }).guest.session)).toBe(false);
+    expect(isUnderAgentControl(projectId, taskId)).toBe(false);
+    expect(isUnderAgentControl(null, taskId)).toBe(false);
+    markAgentControl(projectId, taskId);
+    expect(isGuestUnderAgentControl(fakeGuest().guest)).toBe(false);
   });
 
-  // A Design agent's hidden page uses the task's jar (#1517). A mark from it would name that jar,
-  // so a pane the user opens to sign in would be built armed and their passkey would never reach
-  // the OS. Its own lane is armed directly, at its first load and at each drive.
-  it('never marks the task\'s jar for a Design agent, while the task\'s own agent still does', () => {
-    const taskPane = fakeGuest({ partition });
-    expect(browserPartitionForOwner(projectId, designAgentBrowserOwner(taskId))).toBe(partition);
-
+  // A Design agent's page is its own hidden lane (#1517), armed directly at its first load and at
+  // each drive. A mark from it must never arm a pane the user opens to sign in.
+  it('never marks for a Design agent, while the task\'s own agent still does', () => {
     markAgentControl(projectId, designAgentBrowserOwner(taskId));
-    expect(isUnderAgentControl(taskPane.guest.session)).toBe(false);
+    expect(isUnderAgentControl(projectId, designAgentBrowserOwner(taskId))).toBe(false);
+    expect(isUnderAgentControl(projectId, taskId)).toBe(false);
 
     markAgentControl(projectId, taskId);
-    expect(isUnderAgentControl(taskPane.guest.session)).toBe(true);
+    expect(isUnderAgentControl(projectId, taskId)).toBe(true);
   });
 
   it('armGuest attaches the debugger and installs the authenticator', async () => {
-    const { guest, webAuthn } = fakeGuest({ partition });
+    const { guest, webAuthn } = fakeGuest({ owner });
     expect(await armGuest(guest, 'lane')).toBe(true);
     expect(webAuthn().map((entry) => entry.method)).toEqual(['WebAuthn.enable', 'WebAuthn.addVirtualAuthenticator']);
     expect(hoisted.reports).toEqual([]);
   });
 
   it('reports a refused install with a fixed error and an enum tag', async () => {
-    const { guest } = fakeGuest({ partition, failing: ['WebAuthn.addVirtualAuthenticator'] });
+    const { guest } = fakeGuest({ owner, failing: ['WebAuthn.addVirtualAuthenticator'] });
     expect(await armGuest(guest, 'created')).toBe(false);
     expect(hoisted.reports).toHaveLength(1);
     expect((hoisted.reports[0].error as Error).name).toBe('VirtualAuthenticatorInstallFailed');
     expect(hoisted.reports[0].tags).toEqual({ surface: 'created' });
   });
 
-  it('the person pressing in the page outside a drive releases the mark and disarms the guest', async () => {
-    const { guest, webAuthn } = fakeGuest({ partition });
+  // The click that follows the press is what asks for a passkey, or answers a bot check. A detach
+  // that waited a microtask would race it.
+  it('the person pressing in the page outside a drive takes the debugger off in the same tick', async () => {
+    const { guest } = fakeGuest({ owner });
     markAgentControl(projectId, taskId);
     await armGuest(guest, 'drive');
     releaseAgentControl(guest);
-    await vi.waitFor(() => expect(webAuthn().map((entry) => entry.method)).toContain('WebAuthn.disable'));
-    expect(isUnderAgentControl(guest.session)).toBe(false);
+    expect(isDebuggerAttached(guest)).toBe(false);
+    expect(hasVirtualAuthenticator(guest)).toBe(false);
+    expect(isUnderAgentControl(projectId, taskId)).toBe(false);
   });
 
   it('an input event during a drive releases nothing', async () => {
-    const { id, guest, webAuthn } = fakeGuest({ partition });
+    const { id, guest, webAuthn } = fakeGuest({ owner });
     markAgentControl(projectId, taskId);
     await armGuest(guest, 'drive');
     hoisted.driving.add(id);
     releaseAgentControl(guest);
     await Promise.resolve();
-    expect(webAuthn().map((entry) => entry.method)).not.toContain('WebAuthn.disable');
-    expect(isUnderAgentControl(guest.session)).toBe(true);
+    expect(isDebuggerAttached(guest)).toBe(true);
+    expect(methodsOf(webAuthn())).not.toContain('WebAuthn.disable');
+    expect(isUnderAgentControl(projectId, taskId)).toBe(true);
+  });
+
+  // An observe call leaves the page to the person, so they can press while it runs. Detaching under
+  // it would fail the read; staying attached for good is the bug.
+  it('a press while an observe call runs waits for that call, then the debugger comes off', async () => {
+    const { id, guest, webAuthn } = fakeGuest({ owner });
+    markAgentControl(projectId, taskId);
+    await armGuest(guest, 'drive');
+    let finishRead = (): void => undefined;
+    const read = withGuestDriveLock(
+      id,
+      () => new Promise<string>((resolve) => { finishRead = () => resolve('read'); }),
+      undefined,
+      () => { letGoOfPersonsPage(guest); },
+    );
+    await flush();
+
+    releaseAgentControl(guest);
+    expect(isDebuggerAttached(guest), 'the call still needs the debugger').toBe(true);
+    expect(methodsOf(webAuthn()), 'the passkey goes to the person at once').toContain('WebAuthn.disable');
+
+    finishRead();
+    expect(await read).toBe('read');
+    await flush();
+    expect(isDebuggerAttached(guest)).toBe(false);
+  });
+
+  // The override lives on the debugger's session: dropping it between the press and the release
+  // would move the page under the person's click.
+  it('a page under an agent\'s viewport override stays attached until the override is gone', async () => {
+    const { id, guest, webAuthn } = fakeGuest({ owner });
+    markAgentControl(projectId, taskId);
+    await armGuest(guest, 'drive');
+    rememberViewportOverride(id, {
+      sessionId: 'agent-1',
+      mechanism: 'device-emulation',
+      requested: { width: 1920, height: 1080 },
+      measured: { width: 1920, height: 1080 },
+      deviceScaleFactor: 1,
+      zoomBefore: 1,
+      appliedAt: new Date().toISOString(),
+    });
+    releaseAgentControl(guest);
+    expect(isDebuggerAttached(guest)).toBe(true);
+    expect(methodsOf(webAuthn())).toContain('WebAuthn.disable');
+    expect(isUnderAgentControl(projectId, taskId)).toBe(false);
+
+    forgetViewportOverride(id);
+    expect(letGoOfPersonsPage(guest)).toBe(true);
+    expect(isDebuggerAttached(guest)).toBe(false);
+  });
+
+  it('never detaches a page an agent controls, nor a guest that is nobody\'s pane', async () => {
+    const agentPane = fakeGuest({ owner });
+    markAgentControl(projectId, taskId);
+    await armGuest(agentPane.guest, 'drive');
+    expect(letGoOfPersonsPage(agentPane.guest)).toBe(false);
+    expect(isDebuggerAttached(agentPane.guest)).toBe(true);
+
+    // A lane, the Artifacts viewer, and Kangentic's own window under the dev bridge.
+    const unbound = fakeGuest();
+    attachDebugger(unbound.guest);
+    expect(letGoOfPersonsPage(unbound.guest)).toBe(false);
+    releaseAgentControl(unbound.guest);
+    expect(isDebuggerAttached(unbound.guest)).toBe(true);
+  });
+
+  it('a detach forgets who throttled the page, and is told to the agent once', async () => {
+    const { id, guest } = fakeGuest({ owner });
+    markAgentControl(projectId, taskId);
+    await armGuest(guest, 'drive');
+    rememberThrottleOwner(id, 'agent-1');
+    expect(takeLetGo(guest)).toBe(false);
+
+    releaseAgentControl(guest);
+    expect(webContentsIdsWithThrottleForSession('agent-1')).toEqual([]);
+    expect(takeLetGo(guest)).toBe(true);
+    expect(takeLetGo(guest)).toBe(false);
+  });
+
+  // A user loses nothing visible, and we lose a true defect signal: the press ends an install in
+  // flight on purpose, which must not read as a guest that refused the authenticator.
+  it('reports nothing for an install the person\'s press detached under', async () => {
+    const { guest, release } = fakeGuest({ owner, held: [ADD] });
+    markAgentControl(projectId, taskId);
+    const armed = armGuest(guest, 'created');
+    await flush();
+    releaseAgentControl(guest);
+    expect(isDebuggerAttached(guest)).toBe(false);
+    release(ADD, 'reject');
+    expect(await armed).toBe(false);
+    expect(hoisted.reports).toEqual([]);
   });
 
   it('drops a task\'s mark when its work ends, so a later guest starts as a person\'s pane', () => {
-    const { guest } = fakeGuest({ partition });
     markAgentControl(projectId, taskId);
     forgetAgentControl(projectId, taskId);
-    expect(isUnderAgentControl(guest.session)).toBe(false);
-  });
-
-  it('looks a marked partition\'s session up once, not on every press', async () => {
-    const lookups = vi.spyOn((await import('electron')).session, 'fromPartition');
-    markAgentControl(projectId, taskId);
-    const other = fakeGuest({ partition: browserPartitionForOwner(projectId, 'task-2') });
-    for (let press = 0; press < 5; press += 1) releaseAgentControl(other.guest);
-    expect(lookups).toHaveBeenCalledTimes(1);
-    lookups.mockRestore();
+    expect(isGuestUnderAgentControl(fakeGuest({ owner }).guest)).toBe(false);
   });
 
   it('a destroyed guest is neither armed nor released', async () => {
-    const created = fakeGuest({ partition });
+    const created = fakeGuest({ owner });
     created.destroy();
     expect(await armGuest(created.guest, 'created')).toBe(false);
     markAgentControl(projectId, taskId);
     releaseAgentControl(created.guest);
-    expect(isUnderAgentControl(created.guest.session)).toBe(true);
+    expect(isUnderAgentControl(projectId, taskId)).toBe(true);
     expect(created.webAuthn()).toEqual([]);
   });
 
   // A user loses the guarantee that forgetting one task's work never strips another task's guard
   // (its pane would reach the OS dialog again mid-run), or that a missing project id drops a mark.
   it('forgetAgentControl with no project id leaves the mark, and forgetting one task leaves another\'s', () => {
-    const taskA = fakeGuest({ partition });
-    const taskB = fakeGuest({ partition: browserPartitionForOwner(projectId, 'task-2') });
     markAgentControl(projectId, taskId);
     markAgentControl(projectId, 'task-2');
 
     forgetAgentControl(null, taskId);
     forgetAgentControl(undefined, taskId);
-    expect(isUnderAgentControl(taskA.guest.session)).toBe(true);
+    expect(isUnderAgentControl(projectId, taskId)).toBe(true);
 
     forgetAgentControl(projectId, taskId);
-    expect(isUnderAgentControl(taskA.guest.session)).toBe(false);
-    expect(isUnderAgentControl(taskB.guest.session)).toBe(true);
+    expect(isUnderAgentControl(projectId, taskId)).toBe(false);
+    expect(isUnderAgentControl(projectId, 'task-2')).toBe(true);
   });
 
   // A user loses a quiet failure: a guest that cannot attach CDP must not be reported as an install
   // defect nor sent WebAuthn commands, and the lane must still load.
   it('armGuest returns false, sends nothing and reports nothing when the debugger cannot attach', async () => {
-    const { guest, webAuthn, attach } = fakeGuest({ partition, attachFails: true });
+    const { guest, webAuthn, attach } = fakeGuest({ owner, attachFails: true });
     expect(await armGuest(guest, 'lane')).toBe(false);
     expect(attach).toHaveBeenCalledTimes(1);
     expect(webAuthn()).toEqual([]);
@@ -405,7 +485,7 @@ describe('passkey guard', () => {
       return armAttachedGuest(guest, 'drive');
     }],
   ])('%s reports nothing when the guest is destroyed while the install is in flight and then fails', async (_name, arm) => {
-    const { guest, destroy, release } = fakeGuest({ partition, held: [ADD] });
+    const { guest, destroy, release } = fakeGuest({ owner, held: [ADD] });
     const armed = arm(guest);
     await flush();
     destroy();
@@ -497,5 +577,37 @@ describe('removeVirtualAuthenticator with an install in flight', () => {
     destroy();
     await removeVirtualAuthenticator(guest);
     expect(methodsOf(webAuthn())).toEqual(['WebAuthn.enable', ADD]);
+  });
+});
+
+describe('the owner a pane passes on its webview', () => {
+  /** What Electron hands `will-attach-webview` for a `webpreferences` attribute. */
+  function parsedPreferences(attribute: string | undefined): Record<string, unknown> {
+    const preferences: Record<string, unknown> = { sandbox: true };
+    for (const entry of attribute?.split(',') ?? []) {
+      const [name, value] = entry.split('=');
+      preferences[name.trim()] = value?.trim() ?? true;
+    }
+    return preferences;
+  }
+
+  // A key main cannot read back leaves the pane unowned: never armed for an agent, never detached
+  // for a person.
+  it.each([
+    ['a task', 'task-1'],
+    ['a Command Terminal', commandTerminalBrowserOwner('project-1', 'slot-1')],
+    ['a key with every separator the attribute uses', 'a,b=c d%2C"]'],
+  ])('round-trips %s, and leaves no trace in the preferences', (_name, ownerKey) => {
+    const preferences = parsedPreferences(guestOwnerPreference('project-1', ownerKey));
+    expect(takeGuestOwner(preferences)).toEqual({ projectId: 'project-1', ownerKey });
+    expect(preferences).toEqual({ sandbox: true });
+  });
+
+  it('answers null for a webview that is not a pane, and for a value it did not write', () => {
+    expect(guestOwnerPreference(null, 'task-1')).toBeUndefined();
+    expect(takeGuestOwner({})).toBeNull();
+    for (const value of [true, 'task-1', '%', encodeURIComponent('["project-1"]'), encodeURIComponent('["project-1",7]'), encodeURIComponent('["",""]')]) {
+      expect(takeGuestOwner({ kangenticOwner: value }), String(value)).toBeNull();
+    }
   });
 });

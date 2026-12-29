@@ -166,7 +166,8 @@ import {
 } from './window-open-policy';
 import { installEmbeddedBrowserSessionPolicy } from './browser/guest-session-policy';
 import { applyBrowserUserAgent } from './browser/browser-user-agent';
-import { armGuest, isUnderAgentControl, releaseAgentControl } from './browser/passkey-guard';
+import { armGuest, bindGuestOwner, isGuestUnderAgentControl, releaseAgentControl } from './browser/passkey-guard';
+import { takeGuestOwner, type BrowserGuestOwner } from '../shared/browser/browser-guest-owner';
 
 /** How long after startup the adapters' removed-folder sweep waits, so it never competes with a launch. */
 const ADAPTER_FOLDER_SWEEP_DELAY_MS = 60_000;
@@ -705,11 +706,18 @@ function getPreviewTaskTitle(): string | null {
 // - Deny in-webview navigations to non-http(s) schemes.
 // - Capture F5 / Ctrl+R / Cmd+R for reload (parent-renderer keydown can't see
 //   webview keystrokes - they fire inside the webview's own webContents).
+//
+// Whose page the guest being attached is. Electron builds the guest right after
+// `will-attach-webview` returns, in the same turn, so its `web-contents-created`
+// is the next one for a webview. Every attach writes it, null included, so an
+// attach that never built a guest cannot hand its owner to the next one.
+let attachingGuestOwner: BrowserGuestOwner | null = null;
 app.on('web-contents-created', (_event, contents) => {
   // will-attach-webview fires on the HOST contents, before the webview attaches.
   // Strip webPreferences and validate src here.
   contents.on('will-attach-webview', (_attachEvent, webPreferences, params) => {
     delete (webPreferences as Record<string, unknown>).preload;
+    attachingGuestOwner = takeGuestOwner(webPreferences as Record<string, unknown>);
     webPreferences.nodeIntegration = false;
     webPreferences.contextIsolation = true;
     webPreferences.sandbox = true;
@@ -792,8 +800,11 @@ app.on('web-contents-created', (_event, contents) => {
   // A guest for a surface an agent controls (`open_pane` mounting it, a pop-out
   // or dock re-creating it, a pane reclaiming a lane) is armed HERE, at
   // construction, before `did-attach` loads the first `src`. A pane only a
-  // person has used is never armed. See `browser/passkey-guard.ts`.
-  if (isUnderAgentControl(contents.session)) void armGuest(contents, 'created');
+  // person has used is never armed, so it has no debugger attached. See
+  // `browser/passkey-guard.ts`.
+  bindGuestOwner(contents, attachingGuestOwner);
+  attachingGuestOwner = null;
+  if (isGuestUnderAgentControl(contents)) void armGuest(contents, 'created');
 
   // Forward the guest's mouse BACK / FORWARD buttons to the host renderer.
   //
@@ -842,16 +853,22 @@ app.on('web-contents-created', (_event, contents) => {
     });
   };
 
+  // The person pressing in the page takes it back from the agent: the debugger
+  // comes off, and their passkey sign-ins reach the OS again. A no-op during a
+  // drive and on a guest with nothing attached. Released before the page gets the
+  // press, so before the click that would ask for a passkey. `input-event` below
+  // cannot do this: measured on a live guest, a press inside a cross-origin
+  // iframe (a CAPTCHA's checkbox, an embedded sign-in) never reaches it, and
+  // reaches this one. See `browser/passkey-guard.ts`.
+  contents.on('before-mouse-event', (_beforeMouseEventHandle, mouse) => {
+    if (mouse.type === 'mouseDown') releaseAgentControl(contents);
+  });
+
   contents.on('input-event', (_inputEventHandle, input) => {
     // Only `button` is widened. Electron types it `'left'|'middle'|'right'`,
     // which the runtime payload contradicts (see the channel comment); `type` is
     // already a correct literal union and stays checked.
     const event = input as Electron.InputEvent & { button?: string };
-    // The person pressing in the page takes it back from the agent, so their
-    // passkey sign-ins reach the OS again. A no-op during a drive and on a guest
-    // with no virtual authenticator. Released on the press, before the click
-    // that would ask for a passkey. See `browser/passkey-guard.ts`.
-    if (event.type === 'mouseDown') releaseAgentControl(contents);
     if (event.type === 'mouseLeave') {
       for (const held of heldGuestButtons) sendGuestMouseButton(held, 'up');
       heldGuestButtons.clear();

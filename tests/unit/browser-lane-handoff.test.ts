@@ -9,6 +9,10 @@ import type { RegisterSurfaceInput } from '../../src/main/browser/browser-pane-r
  * the board without disconnecting it. An Electron <webview> guest dies the
  * moment its DOM node unmounts, so the page is handed off to an offscreen lane
  * instead.
+ *
+ * A pane only the person has used is not the agent's, and nothing stands in for
+ * it (decision 58). A lane there marked the page as an agent's, so the person's
+ * own page came back from a pop-out or a dock with a debugger attached.
  */
 
 // The registry touches Electron on its liveness and shutdown paths. `fromId`
@@ -25,6 +29,7 @@ vi.mock('electron', () => ({
 vi.mock('../../src/main/browser/cdp/cdp', () => ({
   detachDebugger: vi.fn(),
   isDebuggerAttached: vi.fn(() => false),
+  removeVirtualAuthenticator: vi.fn(async () => undefined),
 }));
 
 const openLane = vi.fn(async () => ({ ok: true as const, laneId: 'lane_handoff1', webContents: {} }));
@@ -49,6 +54,9 @@ const { installLaneHandoff, uninstallLaneHandoff } = await import(
   '../../src/main/browser/browser-lane-handoff'
 );
 const { browserPaneRegistry } = await import('../../src/main/browser/browser-pane-registry');
+const { bindGuestOwner, isUnderAgentControl, markAgentControl, releaseAgentControl, resetPasskeyGuardForTests } = await import(
+  '../../src/main/browser/passkey-guard'
+);
 
 const PANE_HANDLE = 'pane_00000001';
 
@@ -75,6 +83,10 @@ beforeEach(() => {
   shuttingDown = false;
   liveGuestIds.clear();
   liveTasks = new Set(['task-1']);
+  // The agent has driven these panes; the cases about a person's page clear it.
+  resetPasskeyGuardForTests();
+  markAgentControl('project-1', 'task-1');
+  markAgentControl('project-2', 'task-1');
   installLaneHandoff({
     hasLiveSession: (taskId) => liveTasks.has(taskId),
   });
@@ -103,6 +115,26 @@ describe('pane hand-off', () => {
       // pane's handle, so it dies with that agent.
       ownerSessionId: 'session-1',
     });
+  });
+
+  // The task has a live agent, and that agent never touched the browser. Popping the pane out and
+  // docking it again each close one guest and build another.
+  it('does not hand off a pane no agent has used, live agent or not', async () => {
+    resetPasskeyGuardForTests();
+    closePane(pane());
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(openLane).not.toHaveBeenCalled();
+    expect(isUnderAgentControl('project-1', 'task-1'), 'the guest that comes back must not be armed').toBe(false);
+  });
+
+  it('does not hand off a pane the person took back with a press', async () => {
+    const guest = { id: 7, isDestroyed: () => false } as never;
+    bindGuestOwner(guest, { projectId: 'project-1', ownerKey: 'task-1' });
+    releaseAgentControl(guest);
+    closePane(pane());
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(openLane).not.toHaveBeenCalled();
+    expect(isUnderAgentControl('project-1', 'task-1')).toBe(false);
   });
 
   it('does not hand off a pane the agent itself put away with close_pane', async () => {

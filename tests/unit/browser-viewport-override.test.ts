@@ -111,7 +111,14 @@ vi.mock('../../src/main/browser/cdp/cdp', () => ({
   getDeviceMetrics: (...args: unknown[]) => getDeviceMetrics(...(args as [])),
   getLayoutMetrics: (...args: unknown[]) => getLayoutMetrics(...(args as [])),
   runtimeEvaluate: (...args: unknown[]) => runtimeEvaluate(...(args as [])),
+  // What the real passkey guard reads and calls when a release lets go of a person's page.
+  isDebuggerAttached: () => debuggerAttached,
+  detachDebugger: () => { debuggerAttached = false; },
+  removeVirtualAuthenticator: async () => undefined,
 }));
+
+/** Whether the guest has a debugger on. */
+let debuggerAttached = false;
 
 /** What keeps a pane nobody can see drawing. `null` draws nothing, as for a page with no host. */
 let onHold: (() => void) | null = null;
@@ -155,6 +162,7 @@ import {
   type ViewportOverrideRecord,
 } from '../../src/main/browser/viewport-override-store';
 import type { BrowserPaneEntry } from '../../src/main/browser/browser-pane-registry';
+import { bindGuestOwner, markAgentControl, resetPasskeyGuardForTests } from '../../src/main/browser/passkey-guard';
 
 function entryOf(overrides: Partial<BrowserPaneEntry> = {}): BrowserPaneEntry {
   return {
@@ -1586,6 +1594,24 @@ describe('releasing a pane viewport override when its owning agent session ends'
     expect(getViewportOverride(43)).not.toBeNull();
     expect(clearDeviceMetrics).toHaveBeenCalledTimes(1);
     expect(clearDeviceMetrics).toHaveBeenCalledWith(guestA);
+  });
+
+  // An override keeps the debugger on a page the person took back, so its end is what lets go.
+  it.each([
+    ['a page the person has lets go of the debugger', false],
+    ["an agent's page keeps it", true],
+  ])('Reset on %s', async (_name, agentControls) => {
+    resetPasskeyGuardForTests();
+    const guest = guestOf();
+    bindGuestOwner(guest, { projectId: 'project-1', ownerKey: 'task-1' });
+    if (agentControls) markAgentControl('project-1', 'task-1');
+    debuggerAttached = true;
+    getDeviceMetrics.mockReturnValue({ width: 1920, height: 1080 });
+    rememberViewportOverride(42, overrideRecordFor('agent-1'));
+
+    await releaseViewportOverride(guest);
+
+    expect(debuggerAttached).toBe(agentControls);
   });
 
   it('releaseViewportOverride, the direct IPC-clear path, does the same cleanup given the guest alone', async () => {

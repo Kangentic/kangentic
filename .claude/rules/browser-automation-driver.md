@@ -137,8 +137,8 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   - **Indicators and passkeys.** `offscreenSurfaces()` leaves Designer keys out of the offscreen push
     and `crashedSurfaces()` out of the crashed one, so the card globe and the Browser button mean
     the task's own browser. The page uses the task's cookie jar ([[cookie-jar-sharing]]), so
-    `markAgentControl` skips a Designer key: a mark would arm the pane the user opens to sign in. The lane itself is still armed directly, at its
-    first load and at each drive.
+    `markAgentControl` skips a Designer key: no person ever presses that page, so nothing would end
+    the mark. The lane itself is still armed directly, at its first load and at each drive.
 - **A surface handle names one tab for its lifetime, and a task-bound caller resolves only its own
   task's surfaces.** The registry (`browser-pane-registry.ts`) keys an entry by a handle bound to the
   guest webContents (`pane_<8hex>` minted by main, `lane_<8hex>` by the lane manager), never by the
@@ -350,10 +350,28 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   `web-contents-created`. An observe call arms nothing (decision 50): it leaves the pane to the
   user, so the OS passkey dialog can open for the user while an agent only watches, which is
   right. It comes off at the person's first trusted mouse press or key on the guest outside a
-  drive, never on a timer, and the disable goes out in the same tick as the press, ahead of the
-  click that asks for a passkey. `ensureVirtualAuthenticator` is never called from `attachDebugger`, for the same reason as focus emulation: the dev bridge
-  attaches through it against Kangentic's own window. Measured, and the rejected alternatives, in
-  decision 47 of `docs/architecture/embedded-browser/decision-log.md`.
+  drive, never on a timer, and in the same tick as the press, ahead of the click that asks for a
+  passkey. `ensureVirtualAuthenticator` is never called from `attachDebugger`, for the same reason
+  as focus emulation: the dev bridge attaches through it against Kangentic's own window. Measured,
+  and the rejected alternatives, in decision 47 of
+  `docs/architecture/embedded-browser/decision-log.md`.
+- **A page only a person uses has no debugger attached** (decision 58). The mark that arms a new
+  guest is keyed by the surface's OWNER (project and task id, or a Command Terminal's owner key),
+  never by its cookie jar, which a project's Command Terminals share. `BrowserPane` names the owner on
+  its `<webview>` (`src/shared/browser/browser-guest-owner.ts`), and `index.ts` binds it to the guest
+  before it asks whether to arm. The person's press detaches the debugger, and so does the end of the
+  last queued call on a page the person has, so an observe call leaves nothing behind
+  (`letGoOfPersonsPage`). Four things hold it:
+  - A pane is handed to a lane only while an agent controls it. A new path that opens a lane or marks
+    an owner for a page no agent used puts the bug back.
+  - The press is read from `before-mouse-event`. `input-event` never reports one inside a cross-origin
+    iframe, where a CAPTCHA's checkbox and many sign-in forms are.
+  - `withGuest` prepares the guest again once it holds the drive lock (`prepareGuest`), because the
+    call ahead of it may have detached.
+  - What a detach resets is told to the agent on its next call (`pageControlNote`). New state kept
+    on the CDP session joins that sentence.
+  A page under a viewport override stays attached until Reset, which then detaches. Never "simplify"
+  that away: the page would lay out again between the person's press and release.
 - **A passkey AUTOFILL request never reaches the browser, on any surface, a person's included.**
   The load-time request is `mediation: 'conditional'`. Chrome keeps it silent, and Electron hands
   it to Windows, which drew "Choose a passkey" on every sign-in page a person opened. The guest
@@ -402,13 +420,19 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
 - **Test (passkeys):** `tests/unit/browser-passkey-guard.test.ts` drives the real `cdp.ts` and pins
   that `attachDebugger` sends no `WebAuthn.*`, the install's exact commands once per session, the
   re-arm after a detach, and that a press outside a drive disarms while one during a drive does not.
+  It also pins decision 58: a press detaches in the same tick, waits for a call still running and for
+  a viewport override, never touches a lane or Kangentic's own window, and one Command Terminal's
+  agent never arms another's pane. `browser-lane-handoff.test.ts` pins that a pane no agent controls
+  is not handed off, and `browser-pane-driver.test.ts` ("a page the person has") that an observe call
+  ends detached, a queued call attaches again, and the agent is told once per detach.
   `browser-lane-manager.test.ts` pins that a lane's load waits for the arm (red-green: arming after
   the load fails it), and `browser-pane-driver.test.ts` that `withGuest` installs before the body
   and never when the gate refuses. The marks that arm a new guest at construction are pinned where
   they are set: `browser-pane-opener.test.ts` (before the open push), `browser-pane-detach.test.ts`
   (before a pop-out opens and before a dock closes), and `task-windows.test.ts` (dropped when a
   task's work ends). `passkey-guard-wiring.test.ts` reads `src/main/index.ts` and pins the arm in
-  the webview branch of `web-contents-created` and the release in the mouse and key handlers.
+  the webview branch of `web-contents-created`, after the owner is bound, and the release in the
+  `before-mouse-event` and key handlers.
   Whether Chromium honours the arm is Windows-only: re-run `node scripts/probe-passkey-dialog.js`
   on an Electron upgrade.
 - **Test (passkey autofill):** `tests/unit/passkey-conditional-shim.test.ts` runs the shim rebuilt

@@ -692,7 +692,11 @@ async function openPaneWithReasonStored(
     const pane = paneStatus(live.sessionId);
     if (!pane) return failure('pane-destroyed', 'The Browser pane closed while navigating. Retry.');
     showLivePaneForUser(host, projectId, callerTaskId, input.purpose);
-    return { ok: true, data: { opened: false, navigated: true, url: validatedLive.url, pane } };
+    return {
+      ok: true,
+      data: { opened: false, navigated: true, url: validatedLive.url, pane },
+      ...(navigateResult.note ? { note: navigateResult.note } : {}),
+    };
   }
 
   // COLD PATH: no live pane, so a window has to be mounted. The board window

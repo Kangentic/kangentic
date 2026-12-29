@@ -18,6 +18,7 @@ vi.mock('../../src/main/browser/cdp/cdp', () => ({
   attachDebugger: vi.fn(() => true),
   isDebuggerAttached: vi.fn(() => false),
   detachDebugger: vi.fn(),
+  removeVirtualAuthenticator: vi.fn(async () => undefined),
   ensureFocusEmulation: vi.fn(),
   waitForDialogInterception: vi.fn(async () => {}),
   ensureVirtualAuthenticator: vi.fn(async () => true),
@@ -30,10 +31,11 @@ vi.mock('../../src/main/browser/drive-telemetry', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/main/browser/drive-telemetry')>();
   return { ...actual, logDrive: vi.fn(actual.logDrive) };
 });
-vi.mock('../../src/main/browser/passkey-guard', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/main/browser/passkey-guard')>()),
-  markAgentControl: vi.fn(),
-}));
+// The guard keeps its real behavior; the mark is wrapped so a case can count the calls.
+vi.mock('../../src/main/browser/passkey-guard', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/browser/passkey-guard')>();
+  return { ...actual, markAgentControl: vi.fn(actual.markAgentControl) };
+});
 
 // The passkey guard's reporter is module-private, so its reports are observed by wrapping the
 // factory. Every other reporter (the driver's own) is the real one.
@@ -73,14 +75,15 @@ vi.mock('../../src/main/analytics/handled-report', async (importOriginal) => {
 import { webContents, BrowserWindow } from 'electron';
 import {
   attachDebugger,
+  detachDebugger,
   ensureFocusEmulation,
   ensureVirtualAuthenticator,
   isDebuggerAttached,
   waitForDialogInterception,
 } from '../../src/main/browser/cdp/cdp';
-import { markAgentControl } from '../../src/main/browser/passkey-guard';
+import { bindGuestOwner, markAgentControl, releaseAgentControl, resetPasskeyGuardForTests } from '../../src/main/browser/passkey-guard';
 import { logDrive } from '../../src/main/browser/drive-telemetry';
-import { withGuest, navigateGuest, browserDriverReporter, validateNavigationUrl, reviveCrashedGuest, NAVIGATE_TIMEOUT_MS } from '../../src/main/browser/browser-pane-driver';
+import { withGuest, navigateGuest, browserDriverReporter, PERSONS_PAGE_NOTE, validateNavigationUrl, reviveCrashedGuest, NAVIGATE_TIMEOUT_MS } from '../../src/main/browser/browser-pane-driver';
 import { trackGuestCrash } from '../../src/main/browser/guest-crash-state';
 import { EventEmitter } from 'node:events';
 import { KeyboardFocusNotInGuestError } from '../../src/main/browser/cdp/keyboard-focus';
@@ -109,9 +112,23 @@ function config(overrides: Partial<ResolvedBrowserAutomationConfig> = {}): Resol
   };
 }
 
+/** The guests with a debugger on, as `cdp.ts` keeps them. */
+const attachedGuests = new Set<unknown>();
+
+/** Nothing attached and no agent in control, with an attach and a detach that count. */
+function startDetached(): void {
+  attachedGuests.clear();
+  resetPasskeyGuardForTests();
+  vi.mocked(attachDebugger).mockImplementation((guest) => { attachedGuests.add(guest); return true; });
+  vi.mocked(detachDebugger).mockImplementation((guest) => { attachedGuests.delete(guest); });
+  vi.mocked(isDebuggerAttached).mockImplementation((guest) => attachedGuests.has(guest));
+}
+
 function seedGuest(id: number, destroyed = false): void {
+  // One object per seed, as Electron answers, since what is attached is kept by identity.
+  const guest = { id, isDestroyed: () => destroyed };
   vi.mocked(webContents.fromId).mockImplementation((requestedId: number) =>
-    requestedId === id ? ({ id, isDestroyed: () => destroyed } as never) : (undefined as never),
+    requestedId === id ? (guest as never) : (undefined as never),
   );
 }
 
@@ -139,8 +156,7 @@ describe('withGuest - agent input signalling', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
-    vi.mocked(attachDebugger).mockReturnValue(true);
-    vi.mocked(isDebuggerAttached).mockReturnValue(false);
+    startDetached();
     // These suites share one guest id against the real registry singleton, so
     // the per-guest drive queues must be dropped between tests or a test that
     // leaves a drive in flight stalls every later one.
@@ -488,8 +504,7 @@ describe('withGuest - agent input signalling', () => {
 describe('withGuest - capability gating', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(attachDebugger).mockReturnValue(true);
-    vi.mocked(isDebuggerAttached).mockReturnValue(false);
+    startDetached();
     // These suites share one guest id against the real registry singleton, so
     // the per-guest drive queues must be dropped between tests or a test that
     // leaves a drive in flight stalls every later one.
@@ -528,8 +543,7 @@ describe('withGuest - capability gating', () => {
 describe('withGuest - lockWaitMs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(attachDebugger).mockReturnValue(true);
-    vi.mocked(isDebuggerAttached).mockReturnValue(false);
+    startDetached();
     resetGuestDriveQueuesForTests();
     browserPaneRegistry.detachAll();
     browserPaneRegistry.register({ handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null });
@@ -637,11 +651,132 @@ describe('withGuest - lockWaitMs', () => {
   });
 });
 
+/**
+ * Whose page it is once the call is over (decision 58). A person's page has no
+ * debugger attached, and an agent's keeps it. What a user loses: one screenshot of
+ * the page they are signing in on leaves a debugger on it for good, for a bot
+ * check to see.
+ */
+describe('withGuest - a page the person has', () => {
+  const pageOf = { projectId: 'p', ownerKey: 't' };
+
+  function seedPane(): { id: number; isDestroyed: () => boolean } {
+    const guest = { id: 7, isDestroyed: () => false };
+    vi.mocked(webContents.fromId).mockImplementation((requestedId: number) =>
+      requestedId === 7 ? (guest as never) : (undefined as never));
+    bindGuestOwner(guest as never, pageOf);
+    return guest;
+  }
+
+  const drive = (capability: 'observe' | 'interact', body: () => Promise<unknown> = async () => 'ran') =>
+    withGuest({ selector: { projectId: 'p' }, capability, config: config() }, body);
+
+  const settle = () => vi.advanceTimersByTimeAsync(AGENT_INPUT_BURST_QUIET_MS + 1);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    startDetached();
+    resetGuestDriveQueuesForTests();
+    resetAgentInputSignalForTests();
+    browserPaneRegistry.detachAll();
+    browserPaneRegistry.register({ handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('an observe call attaches for its body and leaves the page with no debugger', async () => {
+    const guest = seedPane();
+    let attachedInBody = false;
+    await drive('observe', async () => { attachedInBody = attachedGuests.has(guest); return 'read'; });
+    await settle();
+    expect(attachedInBody).toBe(true);
+    expect(attachedGuests.has(guest)).toBe(false);
+  });
+
+  it('a call that takes the pane keeps the debugger, and so does an observe call after it', async () => {
+    const guest = seedPane();
+    await drive('interact');
+    await settle();
+    expect(attachedGuests.has(guest)).toBe(true);
+    await drive('observe');
+    await settle();
+    expect(attachedGuests.has(guest)).toBe(true);
+  });
+
+  // The press lands while the second call waits its turn, or the first call's end detaches under
+  // it. Either way the second body needs a debugger, and a click needs the passkey cover back.
+  it.each(['observe', 'interact'] as const)('an %s call queued behind a read runs attached after the person pressed', async (capability) => {
+    const guest = seedPane();
+    await drive('interact');
+    await settle();
+    let finishRead = (): void => undefined;
+    const first = drive('observe', () => new Promise((resolve) => { finishRead = () => resolve('read'); }));
+    await vi.advanceTimersByTimeAsync(0);
+    let attachedInBody = false;
+    const second = drive(capability, async () => { attachedInBody = attachedGuests.has(guest); return 'second'; });
+    await vi.advanceTimersByTimeAsync(0);
+    vi.mocked(ensureVirtualAuthenticator).mockClear();
+
+    releaseAgentControl(guest as never);
+    // The strongest form of the race: nothing kept the debugger for the queued call.
+    attachedGuests.delete(guest);
+    finishRead();
+    expect(await first).toMatchObject({ ok: true, data: 'read' });
+    expect(await second).toMatchObject({ ok: true, data: 'second' });
+    expect(attachedInBody).toBe(true);
+    expect(vi.mocked(ensureVirtualAuthenticator).mock.calls.length > 0).toBe(capability === 'interact');
+
+    await settle();
+    expect(attachedGuests.has(guest), 'only a call that took the pane keeps it').toBe(capability === 'interact');
+  });
+
+  it('refuses with cdp-attach-failed when a queued call cannot attach again, and never runs its body', async () => {
+    const guest = seedPane();
+    let finishRead = (): void => undefined;
+    const first = drive('observe', () => new Promise((resolve) => { finishRead = () => resolve('read'); }));
+    await vi.advanceTimersByTimeAsync(0);
+    const body = vi.fn(async () => 'never');
+    const second = drive('observe', body);
+    await vi.advanceTimersByTimeAsync(0);
+    attachedGuests.delete(guest);
+    vi.mocked(attachDebugger).mockReturnValue(false);
+    finishRead();
+    await first;
+    expect(await second).toMatchObject({ ok: false, error: { kind: 'cdp-attach-failed' } });
+    expect(body).not.toHaveBeenCalled();
+  });
+
+  // An agent that reads an empty network list as "no requests" reports a broken page that is fine.
+  it('tells the agent on the first call after the person took the page back, and not again once it has the page', async () => {
+    const guest = seedPane();
+    expect(await drive('interact')).toEqual({ ok: true, data: 'ran' });
+    await settle();
+    releaseAgentControl(guest as never);
+    expect(attachedGuests.has(guest)).toBe(false);
+
+    expect(await drive('interact')).toEqual({ ok: true, data: 'ran', note: PERSONS_PAGE_NOTE });
+    await settle();
+    expect(await drive('interact')).toEqual({ ok: true, data: 'ran' });
+  });
+
+  it('keeps the note for the next call when the one after the takeover fails', async () => {
+    const guest = seedPane();
+    await drive('interact');
+    await settle();
+    releaseAgentControl(guest as never);
+    expect((await drive('interact', async () => { throw new Error('boom'); })).ok).toBe(false);
+    await settle();
+    expect(await drive('interact')).toMatchObject({ ok: true, note: PERSONS_PAGE_NOTE });
+  });
+});
+
 describe('withGuest - resolution and attach', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(attachDebugger).mockReturnValue(true);
-    vi.mocked(isDebuggerAttached).mockReturnValue(false);
+    startDetached();
     // These suites share one guest id against the real registry singleton, so
     // the per-guest drive queues must be dropped between tests or a test that
     // leaves a drive in flight stalls every later one.
@@ -850,8 +985,7 @@ describe('withGuest - a page that closes while the call waits', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(attachDebugger).mockReturnValue(true);
-    vi.mocked(isDebuggerAttached).mockReturnValue(false);
+    startDetached();
     resetGuestDriveQueuesForTests();
     resetAgentInputSignalForTests();
     driverReportedErrors.length = 0;
@@ -1177,8 +1311,7 @@ describe('withGuest - a crashed page', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
-    vi.mocked(attachDebugger).mockReturnValue(true);
-    vi.mocked(isDebuggerAttached).mockReturnValue(false);
+    startDetached();
     resetGuestDriveQueuesForTests();
     browserPaneRegistry.detachAll();
     browserPaneRegistry.register({ handle: 'pane_c', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 11, url: null });
