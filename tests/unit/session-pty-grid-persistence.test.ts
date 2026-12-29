@@ -34,7 +34,7 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError 
 import { getOpenProjectDb } from '../../src/main/db/database';
 import { SessionRepository } from '../../src/main/db/repositories/session-repository';
 import { recordedPtyGrid } from '../../src/main/db/recorded-pty-grid';
-import { PTY_GRID_BUSY_RETRY_MS, persistPtyGrid } from '../../src/main/ipc/handlers/session-grid-persistence';
+import { PTY_GRID_BUSY_RETRY_MS, PTY_GRID_RETRY_BUSY_TIMEOUT_MS, persistPtyGrid } from '../../src/main/ipc/handlers/session-grid-persistence';
 import { handlerStepReporter } from '../../src/main/ipc/helpers/handler-step-report';
 import { resolveSpawnIntent } from '../../src/main/transition-engine/spawn-intent';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
@@ -402,12 +402,22 @@ describe('persistPtyGrid (the pty-resize listener)', () => {
 
   // Sentry DESKTOP-5V: a resize that met a locked database was reported as an error nobody saw.
   describe('when the database is busy', () => {
+    /** The connection's busy wait, and what it was at each statement. */
+    let busyTimeoutMs: number;
+    let busyTimeoutAtStatement: number[];
+
     /** A database whose first `failures` statements find it locked. */
     function busyDatabase(failures: number, code = 'SQLITE_BUSY'): typeof capture.db {
       let remaining = failures;
       const { prepare } = capture.db;
       return {
+        pragma: (source: string) => {
+          const assigned = /^busy_timeout = (\d+)$/.exec(source);
+          if (assigned) busyTimeoutMs = Number(assigned[1]);
+          return busyTimeoutMs;
+        },
         prepare: (sql: string) => {
+          busyTimeoutAtStatement.push(busyTimeoutMs);
           if (remaining > 0) {
             remaining -= 1;
             throw Object.assign(new Error('database is locked'), { name: 'SqliteError', code });
@@ -424,6 +434,8 @@ describe('persistPtyGrid (the pty-resize listener)', () => {
       vi.useFakeTimers();
       reportHandledError.mockReset();
       handlerStepReporter.reset();
+      busyTimeoutMs = 5000;
+      busyTimeoutAtStatement = [];
     });
 
     afterEach(() => {
@@ -440,6 +452,21 @@ describe('persistPtyGrid (the pty-resize listener)', () => {
 
       expect(capture.runParams).toEqual([[190, 50, 'session-1']]);
       expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    // The retry runs on main, so it must not wait the full timeout again, and the
+    // connection every other write shares must get its own wait back.
+    it.each([
+      { failures: 1, outcome: 'writes' },
+      { failures: 2, outcome: 'is busy again' },
+    ])('waits briefly for the lock on a retry that $outcome, then restores the wait', ({ failures }) => {
+      hoisted.openDb = busyDatabase(failures);
+      persistPtyGrid(contextFor('project-1'), 'session-1', { cols: 190, rows: 50 }, 'desktop');
+
+      vi.runAllTimers();
+
+      expect(busyTimeoutAtStatement).toEqual([5000, PTY_GRID_RETRY_BUSY_TIMEOUT_MS]);
+      expect(busyTimeoutMs).toBe(5000);
     });
 
     it('retries a spawn\'s deferred write too', () => {
@@ -475,6 +502,19 @@ describe('persistPtyGrid (the pty-resize listener)', () => {
       expect(capture.runParams).toEqual([[210, 48, 'session-1']]);
     });
 
+    it('drops the retry of a spawn\'s deferred write when a newer size arrives', () => {
+      hoisted.openDb = busyDatabase(1);
+      persistPtyGrid(contextFor('project-1'), 'session-1', { cols: 120, rows: 30 }, 'spawn');
+      // Runs the deferred write alone, which finds the database busy and arms the retry.
+      vi.advanceTimersToNextTimer();
+      expect(busyTimeoutAtStatement).toHaveLength(1);
+
+      persistPtyGrid(contextFor('project-1'), 'session-1', { cols: 190, rows: 50 }, 'desktop');
+      vi.runAllTimers();
+
+      expect(capture.runParams).toEqual([[190, 50, 'session-1']]);
+    });
+
     it('keeps the retry when a phone\'s size arrives, which is never recorded', () => {
       hoisted.openDb = busyDatabase(1);
       persistPtyGrid(contextFor('project-1'), 'session-1', { cols: 190, rows: 50 }, 'desktop');
@@ -503,8 +543,11 @@ describe('persistPtyGrid (the pty-resize listener)', () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
-    it('sends a code defect as an error at once, with no retry', () => {
-      hoisted.openDb = { prepare: () => { throw new TypeError('grid is undefined'); } };
+    it.each([
+      { label: 'a TypeError', failure: new TypeError('grid is undefined') },
+      { label: 'a wrong statement', failure: Object.assign(new Error('no such column'), { name: 'SqliteError', code: 'SQLITE_ERROR' }) },
+    ])('sends a code defect as an error at once, with no retry: $label', ({ failure }) => {
+      hoisted.openDb = { prepare: () => { throw failure; } };
       persistPtyGrid(contextFor('project-1'), 'session-1', { cols: 190, rows: 50 }, 'desktop');
 
       expect(reportedLevels()).toEqual(['error']);

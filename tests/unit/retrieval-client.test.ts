@@ -263,6 +263,13 @@ describe('RetrievalClient', () => {
         expect(fingerprint).toEqual(['retrieval-call', method, 'SqliteError', 'SQLITE_CANTOPEN', 'warning']);
       });
 
+      // A lock and a full disk are the machine's too, not only a file that would not open.
+      it.each(['SQLITE_BUSY', 'SQLITE_FULL'])('sends a background %s as a warning', async (errorCode) => {
+        const { fingerprint, level } = await reportOf('index.session', { errorName: 'SqliteError', errorCode });
+        expect(level).toBe('warning');
+        expect(fingerprint).toEqual(['retrieval-call', 'index.session', 'SqliteError', errorCode, 'warning']);
+      });
+
       it.each([
         'search.conversations', 'search.commits', 'search.commandTerminalConversations', 'related.rank', 'answer.prepare',
         'graph.snapshot', 'graph.refresh', 'transcript.page', 'transcript.task', 'usage.read', 'task.knowledge', 'summary.forTask',

@@ -32,6 +32,24 @@ export function isSqliteError(error: unknown): error is SqliteErrorLike {
   return typeof code === 'string' && code.startsWith('SQLITE_');
 }
 
+/** True when another connection held the lock for this connection's whole busy wait. */
+export function isSqliteBusy(error: unknown): boolean {
+  return isSqliteError(error) && error.code === 'SQLITE_BUSY';
+}
+
+/** SQLite codes that say our statement was wrong, not that the machine refused it. */
+const STATEMENT_DEFECT_CODE = /^SQLITE_(ERROR|MISUSE|RANGE|MISMATCH|CONSTRAINT)(_|$)/;
+
+/**
+ * True for a SQLite failure that is a defect of ours: SQL that is wrong, or a row a constraint
+ * refused. Every other code is the machine's: a lock, a full disk, a file that would not open.
+ * A report that goes out as a warning for the machine's failures asks this, since
+ * `isEnvironmentFailure` counts every SQLite code.
+ */
+export function isSqliteStatementDefect(error: unknown): boolean {
+  return isSqliteError(error) && STATEMENT_DEFECT_CODE.test(error.code);
+}
+
 /**
  * True for the error `better-sqlite3` throws when a statement runs on a connection
  * that was closed. Outside a quit, main closes a project's connection only when the

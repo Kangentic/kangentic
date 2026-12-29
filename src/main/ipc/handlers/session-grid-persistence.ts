@@ -1,8 +1,9 @@
+import type Database from 'better-sqlite3';
 import { isEnvironmentFailure } from '../../analytics/handled-report';
 import { getOpenProjectDb } from '../../db/database';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import { WorkflowRepository } from '../../db/repositories/workflow-repository';
-import { isSqliteError } from '../../db/sqlite-error';
+import { isSqliteBusy, isSqliteStatementDefect } from '../../db/sqlite-error';
 import { isShuttingDown } from '../../shutdown-state';
 import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import type { PtyResizeOrigin } from '../../../shared/types';
@@ -13,11 +14,28 @@ import { handlerStepReporter } from '../helpers/handler-step-report';
 export const PTY_GRID_BUSY_RETRY_MS = 750;
 
 /**
+ * How long that retry waits for the lock, in place of the connection's 5 s. Long enough to
+ * outlast another process's ordinary write, and short enough not to freeze main a second time.
+ */
+export const PTY_GRID_RETRY_BUSY_TIMEOUT_MS = 100;
+
+/**
  * How to cancel a session's write that has not run yet, per session id: a
  * spawn's deferred write, or the retry of one that found the database busy. A
  * later write for the same session cancels it: the grid it carries is older.
  */
 const pendingWriteCancels = new Map<string, () => void>();
+
+/** Run `action` with the short busy wait of a retry, then give the connection its own wait back. */
+function withRetryBusyTimeout(database: Database.Database, action: () => void): void {
+  const busyTimeoutMs = Number(database.pragma('busy_timeout', { simple: true }));
+  database.pragma(`busy_timeout = ${PTY_GRID_RETRY_BUSY_TIMEOUT_MS}`);
+  try {
+    action();
+  } finally {
+    database.pragma(`busy_timeout = ${busyTimeoutMs}`);
+  }
+}
 
 /**
  * Write a session's new PTY grid to its record (`last_pty_cols/rows`), from the
@@ -37,7 +55,9 @@ const pendingWriteCancels = new Map<string, () => void>();
  *   it, so the older spawn grid never overwrites a newer one.
  * - A write that finds the database busy is tried once more, later, and reported
  *   only if that fails too. This runs on main, which has already waited out the
- *   busy timeout, so it never retries at once.
+ *   busy timeout, so it never retries at once, and the retry's own wait is short
+ *   (`PTY_GRID_RETRY_BUSY_TIMEOUT_MS`). A Command Terminal's write is not retried:
+ *   its history catches and reports its own failure.
  * - Only a project database already open is written: `getProjectDb` would
  *   silently reopen one a close or the quit just released.
  */
@@ -62,13 +82,17 @@ export function persistPtyGrid(
       // conversation's history row.
       const session = context.sessionManager.getSession?.(sessionId);
       const workflowId = session?.workflowId ?? null;
-      if (workflowId) new WorkflowRepository(database).setAgentGrid(workflowId, grid);
-      else if (session && isCommandTerminalSession(session)) context.commandTerminalHistory?.recordGrid(sessionId, grid);
-      // A shell pane (#1302) has no record and is never restored, so its grid is kept nowhere.
-      else if (session?.shellFor) return;
-      else new SessionRepository(database).updatePtyGrid(sessionId, grid);
+      const writeGrid = (): void => {
+        if (workflowId) new WorkflowRepository(database).setAgentGrid(workflowId, grid);
+        else if (session && isCommandTerminalSession(session)) context.commandTerminalHistory?.recordGrid(sessionId, grid);
+        // A shell pane (#1302) has no record and is never restored, so its grid is kept nowhere.
+        else if (session?.shellFor) return;
+        else new SessionRepository(database).updatePtyGrid(sessionId, grid);
+      };
+      if (isRetry) withRetryBusyTimeout(database, writeGrid);
+      else writeGrid();
     } catch (error) {
-      if (!isRetry && isSqliteError(error) && error.code === 'SQLITE_BUSY') {
+      if (!isRetry && isSqliteBusy(error)) {
         const retryTimer = setTimeout(() => {
           pendingWriteCancels.delete(sessionId);
           write(true);
@@ -82,7 +106,7 @@ export function persistPtyGrid(
       handlerStepReporter.report(error, {
         tags: { area: 'session_metrics', step: 'pty_grid_write' },
         // report-warning: the machine refused one background write. The terminal keeps its size, and the next resize writes again.
-        level: isEnvironmentFailure(error) ? 'warning' : 'error',
+        level: isEnvironmentFailure(error) && !isSqliteStatementDefect(error) ? 'warning' : 'error',
       });
     }
   };

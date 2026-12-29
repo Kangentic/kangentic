@@ -458,6 +458,17 @@ describe('retrieval worker: a database that would not open', () => {
     expect(reply).toMatchObject({ ok: false, errorCode: expect.stringMatching(/^SQLITE_CANTOPEN/), dbFileExists });
   });
 
+  // Only Windows gives the suffixed code for real, and CI is Linux.
+  it('says whether the file was there for a suffixed cannot-open code', async () => {
+    getProjectDbMock.mockImplementationOnce(() => {
+      throw Object.assign(new Error('unable to open database file'), { code: 'SQLITE_CANTOPEN_ISDIR' });
+    });
+
+    const reply = await callWorker('usage.read', { projectId: 'project-unopenable', read: 'getEarliestTurnMs', args: [] });
+
+    expect(reply).toMatchObject({ ok: false, errorCode: 'SQLITE_CANTOPEN_ISDIR', dbFileExists: true });
+  });
+
   it('says nothing about the file for any other failure', async () => {
     getProjectDbMock.mockImplementationOnce(() => {
       throw Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' });
