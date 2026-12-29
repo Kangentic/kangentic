@@ -1271,7 +1271,8 @@ in one Sentry org, one triage surface.
     `save_after_lane_moved`, and `picture_capture` for a picture Chromium failed on every try. That
     one adds `capture_cause`, Chromium's reason as a fixed word: `unknown`, `not_implemented`,
     `frame_gone`, `timeout`, `embedding_token_changed`, `viz_sent_empty_bitmap`,
-    `unknown_viz_error`, `surface_not_available`, or `other` for any other text),
+    `unknown_viz_error`, `surface_not_available`, or `other` for any other text, and goes out at
+    `warning`, since the agent is told to ask again and the user sees nothing fail),
     `worktree_removal` (tags `profile`,
     `timed_out`, `holders`, `holder_tree`, `refused`, `platform`, `caller`, `path_class`, `syscall` and `reaped`, below), `preload` (our own windows only),
     `pop_out_load` (tags `kind`, `error_code` and `stage`: `open` for a window a user opened,
@@ -3557,9 +3558,10 @@ this".
   `not_scheduled` is a timeout inside which the pty host's watchdog wrote a `process not scheduled`
   line, read once the host runs again, or any armed hold or lane in a background app with main's
   App Nap activity held (the `browser_driver` bullet above). `page_loading` is a page that had not
-  finished loading (`isLoadingPageTimeout` in `cdp/cdp.ts`), checked after the other two so that they
-  keep naming the machine. Every other timeout still reports with its
-  eleven tags and `host_gap`. The agent gets the error's own message either way.
+  finished loading (`isExplainedByLoadingPage` in the driver), checked after the other two so that they
+  keep naming the machine. A loading page still reports with an armed hold whose host side read
+  `none`, behind a host hidden outright, or when the page did not answer. Every other timeout still
+  reports too, with its eleven tags and `host_gap`. The agent gets the error's own message either way.
   Decision 44 in `docs/architecture/embedded-browser/decision-log.md` holds the measurement.
 - **A Browser page that closed under a call is neither counted nor reported.** `withGuest` asks
   whether the guest is destroyed after each of its waits and before it reads a throw, and answers

@@ -863,10 +863,11 @@ describe('withGuest - a page that closes while the call waits', () => {
     resetAgentInputSignalForTests();
   });
 
+  // The reason is the registry's own, which the driver's fallback text does not carry.
   it.each([
-    { label: 'already retired', retire: true },
-    { label: 'still registered', retire: false },
-  ])('answers surface-gone, unreported, to a navigate whose page closed while it waited for the lock ($label)', async ({ retire }) => {
+    { label: 'already retired', retire: true, reason: 'its pane unmounted' },
+    { label: 'still registered', retire: false, reason: 'its tab was destroyed' },
+  ])('answers surface-gone, unreported, to a navigate whose page closed while it waited for the lock ($label)', async ({ retire, reason }) => {
     const { close, loadedUrls } = closableGuest();
     let releaseHolder: () => void = () => {};
     let holderStarted: () => void = () => {};
@@ -891,6 +892,7 @@ describe('withGuest - a page that closes while the call waits', () => {
 
     expect(result).toMatchObject({ ok: false, error: { kind: 'surface-gone' } });
     expect(result.ok ? '' : result.error.detail).toContain('pane_s');
+    expect(result.ok ? '' : result.error.detail).toContain(reason);
     expect(result.ok ? '' : result.error.detail).toContain('kangentic_browser_open_pane');
     expect(body).not.toHaveBeenCalled();
     expect(loadedUrls).toEqual([]);
@@ -898,6 +900,68 @@ describe('withGuest - a page that closes while the call waits', () => {
     expect(outcomes()).toContain('surface-gone');
     expect(isAgentDriving(7)).toBe(false);
     expect(browserPaneRegistry.get('pane_s')).toBeFalsy();
+  });
+
+  // Asked by task, the closed handle would resolve to the replacement and the answer would lose it.
+  it('names the closed handle and its replacement when the task has a new pane by the time the call is answered', async () => {
+    const { close } = closableGuest();
+    const closableFromId = vi.mocked(webContents.fromId).getMockImplementation();
+    const replacement = { id: 8, isDestroyed: () => false, getURL: () => 'http://localhost:3000/' };
+    vi.mocked(webContents.fromId).mockImplementation((requestedId: number) =>
+      requestedId === 8 ? (replacement as never) : (closableFromId?.(requestedId) as never));
+    let releaseHolder: () => void = () => {};
+    let holderStarted: () => void = () => {};
+    const holderRunning = new Promise<void>((resolve) => { holderStarted = resolve; });
+    const holder = withGuest({ ...navigateOptions, capability: 'observe' }, async () => {
+      holderStarted();
+      await new Promise<void>((resolve) => { releaseHolder = resolve; });
+      return 'held';
+    });
+    await holderRunning;
+    const waiter = withGuest(navigateOptions, navigate);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    close();
+    browserPaneRegistry.register({ handle: 'pane_new', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 8, url: null });
+    releaseHolder();
+    await holder;
+    const result = await waiter;
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'surface-gone' } });
+    expect(result.ok ? '' : result.error.detail).toContain('pane_s');
+    expect(result.ok ? '' : result.error.detail).toContain('pane_new');
+  });
+
+  // The drive log is how a slow page is told apart from a contended pane.
+  it('logs a queued call whose page closed before its bound ran out as time spent waiting', async () => {
+    const lockWaitMs = 5000;
+    vi.useFakeTimers();
+    let releaseHolder: () => void = () => {};
+    let holder: Promise<unknown> = Promise.resolve();
+    try {
+      const { close } = closableGuest();
+      holder = withGuest({ ...navigateOptions, capability: 'observe' }, async () => {
+        await new Promise<void>((resolve) => { releaseHolder = resolve; });
+        return 'held';
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      const body = vi.fn(navigate);
+      const waiter = withGuest({ ...navigateOptions, lockWaitMs }, body);
+      await vi.advanceTimersByTimeAsync(0);
+      close();
+      await vi.advanceTimersByTimeAsync(lockWaitMs);
+
+      expect(await waiter).toMatchObject({ ok: false, error: { kind: 'surface-gone' } });
+      const records = vi.mocked(logDrive).mock.calls.map(([record]) => record).filter((record) => record.outcome === 'surface-gone');
+      expect(records).toHaveLength(1);
+      expect(records[0]?.waitedMs).toBeGreaterThanOrEqual(lockWaitMs - 100);
+      expect(records[0]?.durationMs).toBeLessThan(100);
+      expect(body).not.toHaveBeenCalled();
+    } finally {
+      releaseHolder();
+      await holder;
+      vi.useRealTimers();
+    }
   });
 
   it('answers surface-gone when the page closed before dialog interception was ready, and touches it no further', async () => {

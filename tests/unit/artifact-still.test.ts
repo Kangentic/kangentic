@@ -3,6 +3,7 @@
  * slider moves, so a picture shorter than its board left a white strip below it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import type { LocalArtifact } from '../../src/shared/types';
 import { END_ENTRANCES_SCRIPT, HOLD_LOOPS_SCRIPT } from '../../src/main/artifacts/local/board-frames';
 import { cropOnPage } from '../../src/main/artifacts/local/picture-size';
@@ -59,6 +60,14 @@ const page = vi.hoisted(() => ({
   captureError: 'UnknownVizError',
   /** How many capturePage calls were made, whatever came of them. */
   captureAsks: 0,
+  /** How many capturePage calls answer before the throws start. */
+  captureSucceedsFirst: 0,
+  /** When each capturePage call was made, in `Date.now()` time. */
+  captureAskedAt: [] as number[],
+  /** How long a capturePage call that throws takes to do so. */
+  captureDelayMs: 0,
+  /** What the guest answers to `isDestroyed`, as after Kangentic closed its windows. */
+  guestDestroyed: false,
   /** How many of the next capturePage calls never settle, as one that Chromium never answers. */
   captureHangs: 0,
   /** A viewer URL whose page throws before it draws anything. */
@@ -122,6 +131,7 @@ const drawOn = vi.hoisted(() => async (
     mainFrame.framesInSubtree.push(mainFrame, boardFrame);
     const guest = {
       mainFrame,
+      isDestroyed: () => page.guestDestroyed,
       executeJavaScript: async (script: string) => {
         if (script.includes('[data-still-board] iframe')) return page.boardFrameGone ? null : page.boardFrameUrl;
         if (script.includes('dataset.stillHeight')) return Number(page.stillHeight);
@@ -135,12 +145,16 @@ const drawOn = vi.hoisted(() => async (
       },
       capturePage: async (rect?: { x: number; y: number; width: number; height: number }) => {
         page.captureAsks += 1;
+        page.captureAskedAt.push(Date.now());
         if (page.captureHangs > 0) {
           page.captureHangs -= 1;
           return new Promise(() => undefined);
         }
-        if (page.captureThrows > 0) {
+        if (page.captureSucceedsFirst > 0) {
+          page.captureSucceedsFirst -= 1;
+        } else if (page.captureThrows > 0) {
           page.captureThrows -= 1;
+          if (page.captureDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, page.captureDelayMs));
           throw new Error(page.captureError);
         }
         page.capturedAt.push(page.height);
@@ -158,7 +172,7 @@ const drawOn = vi.hoisted(() => async (
     }, () => page.failedFrames);
   });
 
-const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, CAPTURE_RETRY_BOUND_MS, CAPTURE_RETRY_WAITS_MS, draftPicture, keptStillCache, motionStrip, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
+const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, CAPTURE_RETRY_BOUND_MS, CAPTURE_RETRY_WAITS_MS, draftPicture, inCaptureOrder, keptStillCache, motionStrip, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
 
 const { resetPictureReports } = await import('../../src/main/artifacts/local/artifact-picture-report');
 
@@ -407,6 +421,8 @@ describe('a motion check', () => {
     page.boardFrameGone = false;
     page.selectorAnswer = null;
     page.framesJson = '[]';
+    page.captureThrows = 0;
+    page.captureSucceedsFirst = 0;
   });
 
   it('keeps the board\'s loops running, since the loop is what it came to see, and holds them for a plain picture', async () => {
@@ -490,6 +506,26 @@ describe('a motion check', () => {
     expect(drawn?.frames?.map((frame) => frame.image)).toEqual(page.takenImages);
     expect(drawn?.image).toBe(page.takenImages[0]);
   });
+
+  // A picture taken after a retry shows a later moment than its step, so the frame says by how much.
+  it.each([
+    { throws: 1, lateMs: CAPTURE_RETRY_WAITS_MS[0] },
+    { throws: 2, lateMs: CAPTURE_RETRY_WAITS_MS[0] + CAPTURE_RETRY_WAITS_MS[1] },
+  ])('marks only the frame Chromium failed $throws time(s) as taken late, by the time it waited', async ({ throws, lateMs }) => {
+    vi.useFakeTimers();
+    try {
+      page.captureSucceedsFirst = 1;
+      page.captureThrows = throws;
+      const drawing = draftPicture(() => 'http://127.0.0.1/draft', 0, undefined, [{ picture: 'rest' }, { picture: 'mid' }]);
+      await vi.advanceTimersByTimeAsync(5_000);
+      const frames = (await drawing)?.frames ?? [];
+      expect(frames.map((frame) => frame.label)).toEqual(['rest', 'mid']);
+      expect(frames[0]).not.toHaveProperty('lateMs');
+      expect(frames[1].lateMs).toBe(lateMs);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('motionStrip', () => {
@@ -546,6 +582,9 @@ describe('pictures drawn one at a time', () => {
     page.captureThrows = 0;
     page.captureError = 'UnknownVizError';
     page.captureAsks = 0;
+    page.captureAskedAt = [];
+    page.captureDelayMs = 0;
+    page.guestDestroyed = false;
     page.brokenUrl = null;
     page.stillHeight = '900';
     page.stillWidth = undefined;
@@ -570,14 +609,6 @@ describe('pictures drawn one at a time', () => {
     expect(page.capturedAt).toHaveLength(1);
   });
 
-  // DESKTOP-8E: two asks with nothing between them both landed in one short stall.
-  it('waits out a short stall: the picture comes back when the first two captures throw', async () => {
-    page.captureThrows = 2;
-    expect(await artifactPicture(artifact, viewerUrlFor('retried'), 1, 0, 'copy')).not.toBeNull();
-    expect(page.captureAsks).toBe(3);
-    expect(page.capturedAt).toHaveLength(1);
-  });
-
   it('draws files no version holds on the still page of the board asked for, in the same line as every other picture', async () => {
     const urlFor = (query: Record<string, string>): string => `http://127.0.0.1/draft?${new URLSearchParams(query).toString()}`;
     const [saved, draft] = await Promise.all([
@@ -591,18 +622,69 @@ describe('pictures drawn one at a time', () => {
     expect([...page.openedUrls].sort()).toEqual(['http://127.0.0.1/draft?v=1&still=1&b=2', 'http://127.0.0.1/saved']);
   });
 
-  it('gives up inside the bound when every try throws, and says why in a fixed word', async () => {
-    page.captureThrows = Number.POSITIVE_INFINITY;
-    const startedAt = Date.now();
-    const failure: unknown = await artifactPicture(artifact, viewerUrlFor('failed'), 1, 0, 'copy').catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(PictureCaptureFailed);
-    expect((failure as InstanceType<typeof PictureCaptureFailed>).reason).toBe('unknown_viz_error');
-    // Chromium's own error rides along for its frames, never for the agent.
-    expect((failure as Error).cause).toMatchObject({ message: 'UnknownVizError' });
-    expect(page.captureAsks).toBe(CAPTURE_RETRY_WAITS_MS.length + 1);
-    // The next picture waits behind this one, so the tries are bounded together. The slack is for a slow runner.
-    expect(CAPTURE_RETRY_WAITS_MS.reduce((total, wait) => total + wait, 0)).toBeLessThanOrEqual(CAPTURE_RETRY_BOUND_MS);
-    expect(Date.now() - startedAt).toBeLessThan(CAPTURE_RETRY_BOUND_MS + 2000);
+  describe('a capture Chromium failed, asked for again', () => {
+    /** Past every wait, and past five slow asks, so a try the bound should stop would be seen. */
+    const PAST_EVERY_TRY_MS = 20_000;
+    const gapsBetweenAsks = (): number[] => page.captureAskedAt.slice(1).map((askedAt, index) => askedAt - page.captureAskedAt[index]);
+
+    /** How the picture ended, its error included. The handler is on before the clock moves. */
+    async function pictureAfterEveryTry(name: string): Promise<unknown> {
+      const ended = artifactPicture(artifact, viewerUrlFor(name), 1, 0, 'copy').catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(PAST_EVERY_TRY_MS);
+      return ended;
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      page.captureThrows = 0;
+      page.captureDelayMs = 0;
+      page.guestDestroyed = false;
+    });
+
+    // DESKTOP-8E: two asks with nothing between them both landed in one short stall.
+    it('waits out a short stall: the picture comes back when the first two captures throw', async () => {
+      page.captureThrows = 2;
+      const picture = await pictureAfterEveryTry('retried');
+      expect(picture).toMatchObject({ failedFrames: [] });
+      expect(gapsBetweenAsks()).toEqual(CAPTURE_RETRY_WAITS_MS.slice(0, 2));
+      expect(page.capturedAt).toHaveLength(1);
+    });
+
+    it('waits longer before each try, gives up when every one throws, and says why in a fixed word', async () => {
+      page.captureThrows = Number.POSITIVE_INFINITY;
+      const failure = await pictureAfterEveryTry('failed');
+      expect(failure).toBeInstanceOf(PictureCaptureFailed);
+      expect((failure as InstanceType<typeof PictureCaptureFailed>).reason).toBe('unknown_viz_error');
+      // Chromium's own error rides along for the report's `cause_name`, never for the agent.
+      expect((failure as Error).cause).toMatchObject({ message: 'UnknownVizError' });
+      expect(page.captureAsks).toBe(CAPTURE_RETRY_WAITS_MS.length + 1);
+      expect(gapsBetweenAsks()).toEqual(CAPTURE_RETRY_WAITS_MS);
+      // The next picture waits behind this one, so the tries are bounded together.
+      expect(CAPTURE_RETRY_WAITS_MS.reduce((total, wait) => total + wait, 0)).toBeLessThanOrEqual(CAPTURE_RETRY_BOUND_MS);
+    });
+
+    // The next picture waits behind this one, but one slow failure still gets its retry.
+    it('tries once more after a failure slower than the bound, and no further', async () => {
+      page.captureThrows = Number.POSITIVE_INFINITY;
+      page.captureDelayMs = CAPTURE_RETRY_BOUND_MS + 1_000;
+      const failure = await pictureAfterEveryTry('slow');
+      expect(failure).toBeInstanceOf(PictureCaptureFailed);
+      expect(page.captureAsks).toBe(2);
+    });
+
+    // Only a quit destroys the hidden page, so there is nothing to ask again and nothing to report.
+    it('answers a page destroyed under it with a refusal, and asks nothing further', async () => {
+      page.captureThrows = Number.POSITIVE_INFINITY;
+      page.guestDestroyed = true;
+      const failure = await pictureAfterEveryTry('destroyed');
+      expect(failure).toBeInstanceOf(RefusalError);
+      expect(failure).not.toBeInstanceOf(PictureCaptureFailed);
+      expect(page.captureAsks).toBe(1);
+    });
   });
 
   it.each([
@@ -757,6 +839,28 @@ describe('a capture that never ends', () => {
     expect(await second).not.toBeNull();
     expect(page.openedUrls).toEqual(['http://127.0.0.1/hung', 'http://127.0.0.1/second']);
     expect(page.capturedAt).toHaveLength(1);
+  });
+
+  // Counted from the ask, a line of slow captures ran out of time while it waited and drew all at once.
+  it('counts the release from when a capture starts, so a line of slow ones still draws one at a time', async () => {
+    // Under the release on its own, and past it when two are added up.
+    const workMs = CAPTURE_QUEUE_RELEASE_MS - 20_000;
+    const askedAt = Date.now();
+    const startedAfter: number[] = [];
+    let running = 0;
+    let mostRunning = 0;
+    const work = async (): Promise<void> => {
+      startedAfter.push(Date.now() - askedAt);
+      running += 1;
+      mostRunning = Math.max(mostRunning, running);
+      await new Promise((resolve) => setTimeout(resolve, workMs));
+      running -= 1;
+    };
+    const line = Promise.all([inCaptureOrder(work), inCaptureOrder(work), inCaptureOrder(work)]);
+    await vi.advanceTimersByTimeAsync(workMs * 3);
+    await line;
+    expect(startedAfter).toEqual([0, workMs, workMs * 2]);
+    expect(mostRunning).toBe(1);
   });
 });
 
