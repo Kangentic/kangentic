@@ -91,7 +91,7 @@ The authenticator is in place before the page's first load, because a request al
 
 ### When the user takes the page back
 
-A page only the user has used has no debugger attached, whichever tasks or Command Terminals have an agent running (decision 58). An agent that locks the pane holds the page until the user next presses or types in it. That press takes the debugger off. A read of a page the user has attaches for the length of the call and comes off again.
+A page only the user has used has no debugger attached, whichever tasks or Command Terminals have an agent running (decision 58). An agent that locks the pane holds the page until the user next presses or types in it. That press takes the debugger off, once any call still running on the page has ended. A read of a page the user has attaches for the length of the call and comes off again.
 
 Coming off resets what lived on it: the console and network history, any throttle, request delay or armed dialog answer. The agent's next call says so, in `pageControlNote` beside its result, and so does each later read while the user has the page. A page rendered at a `kangentic_browser_set_viewport` size stays attached until the size is reset, by the agent or by the pane's Reset chip, so the page does not move under the user's click.
 

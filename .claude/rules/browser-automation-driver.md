@@ -371,7 +371,8 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   - What a detach resets is told to the agent on its next call (`pageControlNote`). New state kept
     on the CDP session joins that sentence.
   A page under a viewport override stays attached until Reset, which then detaches. Never "simplify"
-  that away: the page would lay out again between the person's press and release.
+  that away: the page would lay out again between the person's press and release. A press during a
+  running call, a `wait` of up to 45 s included, detaches only when that call ends.
 - **A passkey AUTOFILL request never reaches the browser, on any surface, a person's included.**
   The load-time request is `mediation: 'conditional'`. Chrome keeps it silent, and Electron hands
   it to Windows, which drew "Choose a passkey" on every sign-in page a person opened. The guest
