@@ -86,7 +86,7 @@ Conclusion: agents almost never explicitly end their bg shells. The only reliabl
 
 ### How it works
 
-The watcher polls every 2 seconds. For each session with `activeShellCount > 0`:
+The watcher polls every 2 seconds while any session is registered. For each session that needs the process tree (see [Lazy polling](#lazy-polling)):
 
 1. Check if the Claude CLI's root PID is alive. If dead, fire `onRootProcessDied` (engine forceIdle).
 2. Enumerate the Claude CLI's descendant processes from the process table the pty host lists: `ps` (POSIX) or a Toolhelp snapshot (Windows).
@@ -140,9 +140,9 @@ An unattributable end (an id-shaped `detail` that matches no tracked named shell
 
 ### Lazy polling
 
-The watcher only polls when at least one session has `getActiveShellCount() > 0`. Idle Kangentic = zero polls.
+The watcher polls while any session is registered, and polling stops when every session unregisters. A cycle lists the process table only when a session needs it: a non-zero or unanchored helper baseline, a helper waiting for its second look, a tracked or capturing bg shell, a running foreground tool, or an agent-absence sweep that is due. Other cycles run only the root-death check.
 
-One caveat since exempt shells were added: `getActiveShellCount` sums them (it has to - the watcher is what confirms their liveness and drains them on exit), so a session holding only an exempt shell keeps polling every ~2s for that shell's whole lifetime while the board reads IDLE. "The watcher is polling this session" and "the board shows this session active" used to be the same fact; for `/preview`'s watcher they are not. The cost is the same one poll cycle the session would have paid anyway had the shell not been exempt, so this is a reporting nuance rather than a new expense - but do not read a quiet board as proof the watcher has stopped.
+One caveat since exempt shells were added: `getActiveShellCount` sums them (it has to - the watcher is what confirms their liveness and drains them on exit), so a session holding only an exempt shell keeps listing processes every ~2s for that shell's whole lifetime while the board reads IDLE. "The watcher is polling this session" and "the board shows this session active" used to be the same fact; for `/preview`'s watcher they are not. The cost is the same one poll cycle the session would have paid anyway had the shell not been exempt, so this is a reporting nuance rather than a new expense - but do not read a quiet board as proof the watcher has stopped.
 
 ### Cross-platform
 
