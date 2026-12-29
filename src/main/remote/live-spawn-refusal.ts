@@ -1,6 +1,6 @@
 /**
  * A start on an SSH host that the host refused because the task's earlier PTY is still alive there
- * (`SPAWN_REFUSED_LIVE`, Sentry DESKTOP-6M). The helper allows one live PTY per task, and two things leave
+ * (`SPAWN_REFUSED_LIVE`, Sentry DESKTOP-6M). The helper allows one live PTY per task, and three things leave
  * one behind when a new start arrives:
  *
  * - The earlier PTY is still exiting. A suspend gives an agent that is typed into its keys, a kill and a
@@ -15,8 +15,8 @@
  *   rule `endUnownedHostSessions` already keeps: never one this app holds, and never one a `running`
  *   record names, since that agent is waiting to be taken back. Could not ask is never gone.
  *
- * It asks only `snapshot` and `runCommand`, which every host program has, so it works on a program older
- * than the app as well as on one that has the helper's own fix.
+ * It asks only `snapshot` and `runCommand` and sends only the ordinary kill, which every host program has, so it
+ * works on a program older than the app as well as on one that has the helper's own fix.
  *
  * Imports nothing of electron.
  */
@@ -171,7 +171,10 @@ export interface LiveSpawnRefusalDeps {
   letGo(hostId: string): ReadonlyMap<string, LetGoTerminal>;
   /** Send the ordinary kill to a let-go terminal that was never sent one. */
   kill(hostId: string, sessionId: string): void;
-  /** The host says a let-go terminal is gone, with its exit code when it has one. */
+  /**
+   * The host says a let-go terminal is gone, with its exit code when it has one. Its exit may still be on its way,
+   * since the host sends the session's last hook records first, so that is given time to arrive.
+   */
   settleGone(hostId: string, sessionId: string, exitCode: number | null): void;
   /** The sessions the project's records still name as running on a host. Throws when the records cannot be read. */
   runningRecordIds(projectId: string): ReadonlySet<string>;
@@ -203,47 +206,63 @@ export function createLiveSpawnRefusalSettler(deps: LiveSpawnRefusalDeps): LiveS
       let oldKill: OldKill | undefined;
       /** The let-go terminals seen alive, each with when this settle first saw it. */
       const letGoSeenAt = new Map<string, number>();
+      /** The let-go terminals the host said are gone, which are settled once. */
+      const saidGone = new Set<string>();
+      /** The let-go terminals already hung up, which are not hung up again. */
+      const hungUp = new Set<string>();
       const settlementOf = (outcome: LiveRefusalOutcome): LiveRefusalSettlement => ({
         outcome,
         ranForMs: now() - startedAt,
         ...(oldKill === undefined ? {} : { oldKill }),
         ...(lastSeen === undefined ? {} : { liveSessionIds: lastSeen }),
       });
-      const liveBeside = async (): Promise<HelperSessionRecord[]> => {
-        const { sessions } = await deps.snapshot(input.hostId);
-        const records = sessions.filter((record) => record.alive && record.taskId === input.taskId && record.sessionId !== input.sessionId);
-        lastSeen = records.map((record) => record.sessionId);
+      const noteLetGoAlive = (sessionIds: readonly string[]): void => {
         const letGo = deps.letGo(input.hostId);
-        for (const sessionId of lastSeen) {
+        for (const sessionId of sessionIds) {
           const terminal = letGo.get(sessionId);
           if (!terminal || letGoSeenAt.has(sessionId)) continue;
           letGoSeenAt.set(sessionId, now());
           oldKill ??= oldKillOf(terminal, now());
         }
-        for (const sessionId of [...letGoSeenAt.keys()]) {
-          if (lastSeen.includes(sessionId)) continue;
-          letGoSeenAt.delete(sessionId);
-          deps.settleGone(input.hostId, sessionId, sessions.find((record) => record.sessionId === sessionId)?.exitCode ?? null);
+      };
+      /**
+       * Settle this task's let-go terminals the host says are gone. One with no record at all is gone only when this
+       * settle saw it alive: an older program forgets a live terminal's entry on `removeSession`.
+       */
+      const settleLetGoGone = (letGoIds: Iterable<string>, sessions: readonly HelperSessionRecord[]): void => {
+        for (const sessionId of letGoIds) {
+          if (saidGone.has(sessionId)) continue;
+          const record = sessions.find((candidate) => candidate.sessionId === sessionId);
+          const gone = record ? !record.alive && record.taskId === input.taskId : letGoSeenAt.has(sessionId);
+          if (!gone) continue;
+          saidGone.add(sessionId);
+          deps.settleGone(input.hostId, sessionId, record?.exitCode ?? null);
         }
+      };
+      /** Ask the host which of the task's other terminals are alive, and take in what it says of the let-go ones. */
+      const askLiveBeside = async (): Promise<HelperSessionRecord[]> => {
+        // Read before the ask, so a terminal let go of while the host answered is not judged by an older answer.
+        const letGoBeforeAsk = [...deps.letGo(input.hostId).keys()];
+        const { sessions } = await deps.snapshot(input.hostId);
+        const records = sessions.filter((record) => record.alive && record.taskId === input.taskId && record.sessionId !== input.sessionId);
+        lastSeen = records.map((record) => record.sessionId);
+        noteLetGoAlive(lastSeen);
+        settleLetGoGone(letGoBeforeAsk, sessions);
         return records;
       };
-      /** The let-go terminals among these whose grace has passed. One never sent a kill is sent it first. */
-      const letGoPastGrace = (records: readonly HelperSessionRecord[]): Set<string> => {
+      /** The let-go terminals among these whose grace has passed, counted from their kill, or from first sight without one. */
+      const letGoPastGrace = (records: readonly HelperSessionRecord[]): Array<{ sessionId: string; killSent: boolean }> => {
         const letGo = deps.letGo(input.hostId);
-        const pastGrace = new Set<string>();
-        for (const { sessionId } of records) {
+        return records.flatMap(({ sessionId }) => {
           const terminal = letGo.get(sessionId);
-          if (!terminal) continue;
-          const seenAt = letGoSeenAt.get(sessionId) ?? now();
-          if (terminal.parked || now() - (terminal.killSentAtMs ?? seenAt) < KILL_GRACE_MS) continue;
-          if (terminal.killSentAtMs === null) deps.kill(input.hostId, sessionId);
-          else pastGrace.add(sessionId);
-        }
-        return pastGrace;
+          if (!terminal || terminal.parked) return [];
+          const graceFromMs = terminal.killSentAtMs ?? letGoSeenAt.get(sessionId) ?? now();
+          return now() - graceFromMs < KILL_GRACE_MS ? [] : [{ sessionId, killSent: terminal.killSentAtMs !== null }];
+        });
       };
       let live: HelperSessionRecord[];
       try {
-        live = await liveBeside();
+        live = await askLiveBeside();
       } catch {
         // report-ok: could not ask is never gone. Nothing is ended, and the refused start reports this outcome.
         return settlementOf('could_not_ask');
@@ -282,14 +301,14 @@ export function createLiveSpawnRefusalSettler(deps: LiveSpawnRefusalDeps): LiveS
       let endedLetGo = false;
       for (;;) {
         try {
-          live = await liveBeside();
+          live = await askLiveBeside();
         } catch {
           // report-ok: could not ask is never gone, and the refused start reports this outcome.
           return settlementOf('could_not_ask');
         }
         if (live.length === 0) return settlementOf(endedLetGo ? 'ended_let_go' : unowned.size > 0 ? 'ended_unowned' : 'cleared_by_wait');
-        const pastGrace: Set<string> = endedLetGo ? new Set<string>() : letGoPastGrace(live);
-        if (pastGrace.size > 0) {
+        const pastGrace = letGoPastGrace(live).filter(({ sessionId }) => !hungUp.has(sessionId));
+        if (pastGrace.length > 0) {
           let running: ReadonlySet<string>;
           try {
             running = deps.runningRecordIds(input.projectId);
@@ -297,22 +316,32 @@ export function createLiveSpawnRefusalSettler(deps: LiveSpawnRefusalDeps): LiveS
             // report-ok: records that cannot be read are never "none running". Nothing is ended, and this outcome is reported.
             return settlementOf('could_not_ask');
           }
-          for (const sessionId of running) pastGrace.delete(sessionId);
-          if (pastGrace.size > 0) {
+          const toHangUp = new Set<string>();
+          for (const { sessionId, killSent } of pastGrace) {
+            if (running.has(sessionId)) continue;
+            if (killSent) toHangUp.add(sessionId);
+            else deps.kill(input.hostId, sessionId);
+          }
+          if (toHangUp.size > 0) {
+            let ended: number;
             try {
-              endedLetGo = await deps.hangUp(input.hostId, input.projectId, pastGrace, running, Math.max(0, deadline - now())) > 0;
+              ended = await deps.hangUp(input.hostId, input.projectId, toHangUp, running, Math.max(0, deadline - now()));
             } catch {
               // report-ok: the hangup rejects for a terminal that outlived it and for a host it could not ask, so the
               // host is asked once more, and a start that stays refused reports which it was.
               try {
-                live = await liveBeside();
+                live = await askLiveBeside();
               } catch {
                 // report-ok: could not ask is never gone, and never "it outlived the hangup" either.
                 return settlementOf('could_not_ask');
               }
               return settlementOf(live.length === 0 ? 'ended_let_go' : 'let_go_outlived');
             }
-            if (endedLetGo) continue;
+            if (ended > 0) {
+              endedLetGo = true;
+              for (const sessionId of toHangUp) hungUp.add(sessionId);
+              continue;
+            }
           }
         }
         if (now() >= deadline) return settlementOf('still_live');

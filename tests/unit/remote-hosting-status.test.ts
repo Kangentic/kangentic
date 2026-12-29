@@ -22,7 +22,8 @@ const devPorts = vi.hoisted(() => {
 vi.mock('../../src/main/db/repositories/dev-port-repository', () => ({
   devPortRepository: { listAll: () => devPorts.leases, onChange: devPorts.onChange },
 }));
-vi.mock('../../src/main/remote/link/host-installer', () => ({
+vi.mock('../../src/main/remote/link/host-installer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/remote/link/host-installer')>()),
   installHost: async () => ({ directory: '/home/dev/.kangentic/host/1.0.0', relayCommand: 'node relay.js', installed: true }),
 }));
 vi.mock('../../src/main/remote/install-identity', () => ({ readInstallId: () => 'install-id-for-tests' }));
@@ -779,6 +780,27 @@ describe('tidying old program versions on a host', () => {
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
     await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     expect(prunes()).toHaveLength(1);
+  });
+
+  // `register-all.ts` hands over one read of the build's program, not an asset. Read as no version, nothing is
+  // ever pruned and every old program stays on every host.
+  it('keeps this app\'s version when the build\'s program is handed over as one read of it', async () => {
+    const sessionManager = makeSessionManager();
+    createRemoteHosting({
+      sessionManager: sessionManager as never,
+      projects: () => projectsOf([]),
+      hostAsset: () => ({ assets: [asset], problemKind: null }),
+      log: () => undefined,
+    });
+
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+
+    const prunes = sessionManager.remoteHostRequest.mock.calls
+      .map((call) => call[0] as { method?: string; params?: unknown })
+      .filter((request) => request.method === 'pruneVersions')
+      .map((request) => request.params);
+    expect(prunes).toEqual([{ keep: ['1.0.0'], olderThanDays: 30 }]);
   });
 
   it('asks nothing of a host when this build carries no program version to keep', async () => {

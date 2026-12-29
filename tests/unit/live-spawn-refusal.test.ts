@@ -264,7 +264,7 @@ describe('settling a refused start', () => {
       expect(settlement.ranForMs).toBeLessThan(BUDGET_MS);
     });
 
-    // A suspend that is typing an agent's exit keys has let go and sent no kill yet, so neither step is taken at once.
+    // It may have been let go of a moment ago, so neither step is taken at once.
     it('sends the ordinary kill to one that never got one, after a grace, and hangs it up after another', async () => {
       const rig = letGoRig({ killSentAtMs: null, parked: false });
       rig.kill.mockImplementation(() => { rig.letGo.set('old', { killSentAtMs: rig.clock.time, parked: false }); });
@@ -323,6 +323,83 @@ describe('settling a refused start', () => {
 
       expect(settlement).toMatchObject({ outcome: 'still_live', oldKill: 'under_10m' });
       expect(rig.hangUp).not.toHaveBeenCalled();
+    });
+
+    it('never sends the first kill to one a running record names either', async () => {
+      const rig = letGoRig({ killSentAtMs: null, parked: false }, { running: ['old'] });
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement.outcome).toBe('still_live');
+      expect(rig.kill).not.toHaveBeenCalled();
+      expect(rig.hangUp).not.toHaveBeenCalled();
+    });
+
+    // Its agent was sent its exit keys and is writing its last records, so ending it now loses them.
+    it.each([
+      { sent: 'a kill long ago', terminal: { killSentAtMs: START_MS - 60_000, parked: true } },
+      { sent: 'no kill yet', terminal: { killSentAtMs: null, parked: true } },
+    ])('neither kills nor hangs up a parked terminal whose other times say its grace is over: $sent', async ({ terminal }) => {
+      const rig = letGoRig(terminal);
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(rig.hangUp).not.toHaveBeenCalled();
+      expect(rig.kill).not.toHaveBeenCalled();
+      expect(settlement).toMatchObject({ outcome: 'still_live', oldKill: 'parked' });
+    });
+
+    // The report would say the app ended a terminal it never touched, which hides what did end it.
+    it('is cleared_by_wait when the hangup ended none and the terminal then exits by itself', async () => {
+      const rig = letGoRig({ killSentAtMs: START_MS - 60_000, parked: false });
+      rig.hangUp.mockResolvedValue(0);
+      const { sleep } = rig.deps;
+      rig.deps.sleep = async (milliseconds) => {
+        await sleep?.(milliseconds);
+        if (rig.clock.time >= START_MS + 3 * POLL_MS) rig.gone();
+      };
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(rig.hangUp).toHaveBeenCalled();
+      expect(settlement.outcome).toBe('cleared_by_wait');
+    });
+
+    // Its handle would otherwise count as live for the rest of the run, which holds the host's program update.
+    it('settles one the host already says is gone at the first ask, and never another task\'s', async () => {
+      const letGo = new Map([
+        ['old', { killSentAtMs: START_MS - 60_000, parked: false }],
+        ['elsewhere', { killSentAtMs: START_MS - 60_000, parked: false }],
+        ['unlisted', { killSentAtMs: START_MS - 60_000, parked: false }],
+      ]);
+      const rig = makeRig({
+        snapshots: [[record('old', { alive: false, exitCode: 129 }), record('elsewhere', { alive: false, taskId: 'task-2' })]],
+        letGo,
+      });
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement.outcome).toBe('cleared');
+      // An older program drops a live terminal's entry, so one with no record is not known to be gone.
+      expect(rig.settleGone.mock.calls).toEqual([['host-a', 'old', 129]]);
+    });
+
+    it('hangs up a second one whose grace ends after the first was hung up, each once', async () => {
+      const alive = new Set(['first', 'second']);
+      const letGo = new Map([
+        ['first', { killSentAtMs: START_MS - 60_000, parked: false }],
+        ['second', { killSentAtMs: START_MS - 500, parked: false }],
+      ]);
+      const rig = makeRig({ snapshots: [() => [...alive].map((sessionId) => record(sessionId))], letGo, waitMs: BUDGET_MS });
+      rig.hangUp.mockImplementation(async (_hostId: string, _projectId: string, sessionIds: Set<string>) => {
+        for (const sessionId of sessionIds) alive.delete(sessionId);
+        return sessionIds.size;
+      });
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement.outcome).toBe('ended_let_go');
+      expect(rig.hangUp.mock.calls.map((call) => [...call[2] as Set<string>])).toEqual([['first'], ['second']]);
     });
 
     it('is could_not_ask when the records cannot be read, and hangs nothing up', async () => {

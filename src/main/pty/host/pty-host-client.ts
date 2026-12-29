@@ -571,14 +571,19 @@ export class PtyHostClient {
    */
   settleGoneRemoteHandle(handle: RemotePty, exitCode: number | null): void {
     if (this.handles.get(handle.ptyId) !== handle) return;
+    this.endRemoteHandle(handle, exitCode ?? PTY_HOST_LOST_EXIT_CODE);
+  }
+
+  /** End a remote PTY's handle through its own exit listener, for an exit its host did not deliver. */
+  private endRemoteHandle(handle: RemotePty, exitCode: number): void {
     const listener = this.exitListeners.get(handle.ptyId);
     this.handles.delete(handle.ptyId);
     this.exitListeners.delete(handle.ptyId);
     handle.markExited();
     try {
-      listener?.(exitCode ?? PTY_HOST_LOST_EXIT_CODE);
+      listener?.(exitCode);
     } catch (error) {
-      // As in endLostRemoteSessions: the start waiting on this must not fail for the old session's exit handling.
+      // One session's exit handling must not stop the others from ending.
       sessionManagerReporter.report(error, { tags: { stage: 'host_lost_exit' } });
       console.error('[pty-host] exit handling for a remote session that was gone failed:', error);
     }
@@ -915,18 +920,8 @@ export class PtyHostClient {
     const lostSessions: string[] = [];
     for (const handle of [...this.handles.values()]) {
       if (!handle.isOnRemoteHost || !lost.has(handle.sessionId)) continue;
-      const listener = this.exitListeners.get(handle.ptyId);
-      this.handles.delete(handle.ptyId);
-      this.exitListeners.delete(handle.ptyId);
-      handle.markExited();
       lostSessions.push(handle.sessionId);
-      try {
-        listener?.(PTY_HOST_LOST_EXIT_CODE);
-      } catch (error) {
-        // As above, for a session its SSH host reported lost after a reconnect.
-        sessionManagerReporter.report(error, { tags: { stage: 'host_lost_exit' } });
-        console.error('[pty-host] exit handling after a remote session was lost failed:', error);
-      }
+      this.endRemoteHandle(handle, PTY_HOST_LOST_EXIT_CODE);
     }
     if (lostSessions.length > 0) this.lifecycleHandler?.onHostLost(lostSessions);
   }

@@ -195,6 +195,41 @@ describe('a local pty host that dies', () => {
   });
 });
 
+describe('a remote PTY main ends or kills', () => {
+  afterEach(() => vi.useRealTimers());
+
+  // The host drops every kill after the first. Moved on by each repeat, the grace would start over and a
+  // terminal that ignored its kill would never be hung up.
+  it('keeps the time of its first kill when it is killed again', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    const { client } = fakeTransport(4321);
+    const outcome = await client.spawn(spawnParams('remote-1', 'task-1', 'host-a'));
+    if (!outcome.ok) throw new Error('spawn failed');
+    expect(outcome.pty.killSentAtMs).toBeNull();
+
+    outcome.pty.kill();
+    vi.setSystemTime(1_060_000);
+    outcome.pty.kill();
+
+    expect(outcome.pty.killSentAtMs).toBe(1_000_000);
+  });
+
+  // A host that lost the PTY's id has no exit code to give, and a session left without one reads as still running.
+  it('ends a terminal its host says is gone with the lost-host code when the host has no exit code', async () => {
+    const { client } = fakeTransport(4321);
+    const outcome = await client.spawn(spawnParams('remote-1', 'task-1', 'host-a'));
+    if (!outcome.ok) throw new Error('spawn failed');
+    const exited = vi.fn();
+    client.onPtyExit(outcome.pty.ptyId, exited);
+
+    client.settleGoneRemoteHandle(outcome.pty, null);
+
+    expect(exited).toHaveBeenCalledWith(PTY_HOST_LOST_EXIT_CODE);
+    expect(client.liveRemotePtys('host-a')).toEqual([]);
+  });
+});
+
 describe('liveRemotePtys', () => {
   it('lists exactly the live routes of the host asked, not another host, a local PTY or an exited one', async () => {
     const { client, emit } = fakeTransport(4321);

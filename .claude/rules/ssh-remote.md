@@ -110,6 +110,15 @@ process, a path tested against the wrong disk, an environment that overwrites th
 - **A drop is a state, never an exit.** The link reports `remoteLink`, and agents on the host keep
   running. A session ends only when the host reports its exit, or reports it gone after a restart
   (`remoteSessions`, `lost`), which resumes it through the recovery path.
+- **A let-go terminal is ended only when it blocks its task's next start.** It is one this app still has a
+  handle for and no session uses: no row holds it, no spawn or take-back is under way for its session (a
+  cancelled spawn whose PTY was killed is not under way), and no `running` record names it. The settler
+  (`live-spawn-refusal.ts`, Sentry DESKTOP-6S) sends the ordinary kill when none was sent, waits
+  `KILL_GRACE_MS` from it, and only then hangs it up by pid, asking again whether it is still let go of once
+  the host has answered. A terminal the host says is gone is settled here only after its own exit has had time
+  to arrive, since the host sends the session's last hook records ahead of it. `remove()` leaves the host's
+  session until the exit, and the link hub keeps a PTY's route until its exit, whatever became of its session,
+  so a kill always reaches the host.
 - **A drop is not silence either.** Anything that reads quiet as "stuck" or "idle" asks whether the
   session's link is down first. The activity watchdog takes `isActivityHeld`, the idle sweep takes
   `isIdleTimeoutExempt`, and `noteLinkRestored` wipes the outage from their clocks when the link
@@ -323,6 +332,9 @@ process, a path tested against the wrong disk, an environment that overwrites th
   Debian 10; link 10 of 10 and quit 11 of 11 through a jump host. The `artifacts` client (a remote
   project's artifact store on the host, #1370) passed 24 of 24 on all three on 2026-12-12, and runs in
   `ssh-rig.yml`.
+- **Tests (let-go terminals):** `tests/unit/live-spawn-refusal.test.ts` pins the settler's steps over a fake
+  clock, and `tests/unit/session-manager-remote-spawn.test.ts` which terminals count as let go, the kill, the
+  settled exit, and a removal during an unanswered spawn, through the real manager, router, link and helper.
 - **Tests (spawn):** `tests/unit/session-spawn-flow.test.ts` (the remote block) and
   `tests/unit/remote-spawn.test.ts` pin the shell, cwd, environment, graceful-close platform and
   quoting. `tests/unit/remote-helper-host-ops.test.ts` pins the login-shell flags, the host's own

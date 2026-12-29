@@ -79,6 +79,23 @@ describe('routing by host', () => {
     expect(rig.hub.hostOfSession('s2')).toBe('host-b');
   });
 
+  // Main can remove a session after the host answered its spawn and before main has the answer. Its kill comes last.
+  it('still sends a PTY\'s kill to its host after its session was removed', async () => {
+    const rig = makeHubRig(['host-a']);
+    await settle();
+    const pty = await spawnOn(rig, 'host-a', 's1', 'task-1');
+
+    rig.client.post({ type: 'removeSession', sessionId: 's1' });
+    expect(rig.hub.hostOfSession('s1')).toBeNull();
+    pty.kill();
+    await settle();
+    expect(rig.hosts['host-a'].fakes[0].kill).toHaveBeenCalledTimes(1);
+
+    rig.hosts['host-a'].fakes[0].exit(0);
+    await settle();
+    expect(rig.hub.ownsCommand({ type: 'kill', ptyId: pty.ptyId })).toBe(false);
+  });
+
   it('shows each session\'s output on a renderer port that has it in focus, whichever host it ran on', async () => {
     const rig = makeHubRig();
     const renderer = createFakeRendererPort();

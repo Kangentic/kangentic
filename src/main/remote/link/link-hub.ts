@@ -47,10 +47,13 @@ export class UnsupportedOnHostError extends Error {
 export class LinkHub implements PtyHostTransport {
   readonly hostPid = null;
   private readonly links = new Map<string, RemoteLink>();
+  /** Each remote PTY's host, until its exit. It outlives a removed session, whose kill can still be on its way. */
   private readonly ptyHosts = new Map<number, string>();
   private readonly sessionHosts = new Map<string, string>();
   /** Each remote session's PTY id, so a session the host reports lost takes its PTY's route with it. */
   private readonly sessionPtys = new Map<string, number>();
+  /** Spawns the host has not answered. Their session routes outlive a `removeSession`, until the answer. */
+  private readonly unansweredSpawns = new Set<number>();
   private readonly ports = new Map<number, RendererPort>();
   /**
    * The last focus each renderer posted and the last tap set. A link added later (the pty host
@@ -202,7 +205,10 @@ export class LinkHub implements PtyHostTransport {
     if (route === 'core' || route === 'router') return;
     const link = this.linkForCommand(command);
     if (link) link.post(command);
-    if (command.type === 'removeSession') this.forgetSession(command.sessionId);
+    // The PTY keeps its own route until its exit: a kill that follows would else reach the local core, and the agent
+    // would run on. A session whose spawn is unanswered keeps its route too, since the host may hold nothing of it to
+    // remove yet, and main sends the `removeSession` again after the answer.
+    if (command.type === 'removeSession' && !this.isSpawnUnanswered(command.sessionId)) this.dropSessionRoute(command.sessionId);
   }
 
   request<M extends PtyHostMethod>(
@@ -240,6 +246,7 @@ export class LinkHub implements PtyHostTransport {
     }
     // Routed before the answer, so a command that follows the spawn finds its host.
     this.route(hostId, params.ptyId, params.sessionId);
+    this.unansweredSpawns.add(params.ptyId);
     try {
       const result = await link.request('spawn', params, options);
       if (!result.ok) this.forgetPty(params.ptyId, params.sessionId);
@@ -251,7 +258,14 @@ export class LinkHub implements PtyHostTransport {
       link.post({ type: 'kill', ptyId: params.ptyId });
       this.forgetPty(params.ptyId, params.sessionId);
       throw error;
+    } finally {
+      this.unansweredSpawns.delete(params.ptyId);
     }
+  }
+
+  private isSpawnUnanswered(sessionId: string): boolean {
+    const ptyId = this.sessionPtys.get(sessionId);
+    return ptyId !== undefined && this.unansweredSpawns.has(ptyId);
   }
 
   private route(hostId: string, ptyId: number, sessionId: string): void {

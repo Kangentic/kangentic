@@ -14,7 +14,7 @@ import type { ProjectRepository } from '../db/repositories/project-repository';
 import { devPortRepository } from '../db/repositories/dev-port-repository';
 import { SshHostRepository } from '../db/repositories/ssh-host-repository';
 import type { SessionManager } from '../pty/session-manager';
-import type { HostInstallError } from './link/host-installer';
+import { asHostInstallError } from './link/host-installer';
 import { hostProgramOf, type HostProgramSource } from './host-assets';
 import { readInstallId } from './install-identity';
 import { HostStatusBook, REFUSAL_AFTER_HELLO_MS } from './host-status';
@@ -132,8 +132,8 @@ function isConnectInstallDefect(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   if (isRuntimeDefect(error)) return true;
   if (error.name === 'HostProgramMissingError' || error.name === 'HostProgramMismatchError') return true;
-  if (error.name !== 'HostInstallError') return false;
-  const installError = error as HostInstallError;
+  const installError = asHostInstallError(error);
+  if (!installError) return false;
   if (installError.code === 'checksum' || installError.step === 'asset') return true;
   return installError.step === 'install' && isScriptExitCode(installError.exitCode);
 }
@@ -145,7 +145,7 @@ function isProgramMissing(error: unknown): error is HostProgramMissingError {
 
 /** How the failing step's `ssh` run ended, or null for a failure that is no install step's. */
 function installExitCodeOf(error: unknown): number | null {
-  return error instanceof Error && error.name === 'HostInstallError' ? (error as HostInstallError).exitCode : null;
+  return asHostInstallError(error)?.exitCode ?? null;
 }
 
 /** The app's version of the host program. A packaged app has one asset per CPU, and they all carry it. */

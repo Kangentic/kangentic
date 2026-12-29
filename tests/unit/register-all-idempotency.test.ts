@@ -27,8 +27,35 @@ import type { EndedCommandTerminal } from '../../src/main/ipc/helpers/command-te
 const mockHandle = vi.fn();
 const mockOn = vi.fn();
 
+// The SSH hosting registerAllIpc builds reads `app.isPackaged` as it is built.
+const electronApp = vi.hoisted(() => ({
+  isPackaged: false,
+  getAppPath: () => '/mock/app',
+  getVersion: () => '1.0.0',
+}));
+
 vi.mock('electron', () => ({
   ipcMain: { handle: mockHandle, on: mockOn },
+  app: electronApp,
+}));
+
+// The SSH hosting stays REAL; this only records what registerAllIpc hands it, and lets a test say
+// what the build's host program read as.
+const hosting = vi.hoisted(() => ({ deps: [] as unknown[] }));
+vi.mock('../../src/main/remote/remote-hosting', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/remote/remote-hosting')>();
+  return {
+    ...actual,
+    createRemoteHosting: (...hostingArguments: Parameters<typeof actual.createRemoteHosting>) => {
+      hosting.deps.push(hostingArguments[0]);
+      return actual.createRemoteHosting(...hostingArguments);
+    },
+  };
+});
+const readHostAssetsMock = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/remote/host-assets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/remote/host-assets')>()),
+  readHostAssets: readHostAssetsMock,
 }));
 
 vi.mock('node:fs', () => ({
@@ -647,6 +674,35 @@ describe('registerAllIpc idempotency', () => {
 
     expect(getSessionManager().setMaxConcurrent).toHaveBeenCalledWith(2);
   }, 30000);
+
+  // Without the problem kind a report cannot say what was wrong, and without `isPackaged` a
+  // packaged app gives up on a program its own update is still writing (Sentry DESKTOP-8V).
+  describe('the host program handed to the SSH hosting', () => {
+    const resourcesPathBefore = process.resourcesPath;
+    afterEach(() => {
+      electronApp.isPackaged = false;
+      Object.defineProperty(process, 'resourcesPath', { value: resourcesPathBefore, configurable: true, writable: true });
+    });
+
+    it.each([
+      { build: 'a packaged build', isPackaged: true },
+      { build: 'a development build', isPackaged: false },
+    ])('returns what the read found, problem kind included, and says whether it may still arrive: $build', async ({ isPackaged }) => {
+      electronApp.isPackaged = isPackaged;
+      // Electron sets it; plain node has none, and the packaged directory is joined onto it.
+      Object.defineProperty(process, 'resourcesPath', { value: '/mock/resources', configurable: true, writable: true });
+      hosting.deps.length = 0;
+      const { registerAllIpc } = await import('../../src/main/ipc/register-all');
+
+      registerAllIpc(makeMockWindow(1));
+      const handed = hosting.deps[0] as import('../../src/main/remote/remote-hosting').RemoteHostingDeps;
+      const read = { assets: [], problem: 'The host program is not on disk yet.', problemKind: 'file_missing' as const };
+      readHostAssetsMock.mockReturnValueOnce(read);
+
+      expect(handed.hostAsset()).toEqual(read);
+      expect(handed.programMayArrive).toBe(isPackaged);
+    }, 30000);
+  });
 
   describe('TRACK_RENDERER_ERROR analytics handler', () => {
     // register-all.ts wires exactly one direct `ipcMain.on(...)` call (the

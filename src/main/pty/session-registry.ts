@@ -496,9 +496,9 @@ export interface ManagedSession {
    *  handling against an already-deleted session dir. Only set on the
    *  normal-spawn path; left undefined for placeholder/queued sessions. */
   ptyDisposables?: PtyDisposable[];
-  /** Set by a refused start's sibling drain on a sibling whose PTY is still alive on its SSH host: the
-   *  host's session is removed when that PTY's exit lands, not at the drain, so an older host program
-   *  keeps guarding the task while the PTY runs (Sentry DESKTOP-6M). Read by the PTY onExit handler. */
+  /** The PTY is still alive on its SSH host, so the host's session is removed when its exit lands, not now. Set
+   *  by a refused start's sibling drain and by `remove()`, so an older host program keeps guarding the task
+   *  while the PTY runs (Sentry DESKTOP-6M). Read by the PTY onExit handler. */
   removeFromHostAtExit?: boolean;
   /** Set by kill(sessionId, true) before a deliberate force-kill that does NOT
    *  go through suspend() (move-to-To-Do reset, task delete, backlog demote).
