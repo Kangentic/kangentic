@@ -119,7 +119,9 @@ the task index entry, and every per-session map entry keyed on the id (`withoutS
 
 For a PTY on an SSH host that has not exited yet, `remove()` leaves the host's session in place
 and the PTY's exit drops it, so a kill still inside its grace reaches the host. A quit before
-that exit leaves a dead entry there until the host's program restarts.
+that exit leaves a dead entry there until the host's program restarts. A `remove()` before the
+host has answered the spawn keeps the session's route too, and main sends the removal again after
+the answer, since the host may have held nothing to remove yet.
 
 The renderer also refuses to paint anything session-shaped for a task in a `todo`-role lane, whatever
 row the store holds (`laneHoldsSession` and the lane-aware `taskDetailSurfaceFor` in
@@ -277,6 +279,7 @@ them on exactly the slow path where the later read matters most.
 | EXITED_ROOT_LEDGER_MS | 30000 ms | How long an exited task root stays in the pty host's ledger, longer than any `awaitAgentExit` wait on it |
 | KILL_SNAPSHOT_CAP_MS | 250 ms | POSIX: the longest a kill waits for the host's `ps` listing of the shell's agent before the hangup lands |
 | WORKTREE_HOLDER_STOP_TIMEOUT_MS | 5000 ms | How long a worktree removal's reap waits for the host to stop one holder by pid and creation time (`src/main/pty/session-manager.ts`). The removal waits inside its project's git queue, so a hung host holds that queue this long |
+| GONE_TERMINAL_EXIT_WAIT_MS | 2000 ms | How long a let-go terminal its SSH host says is gone has for its own exit to arrive, behind the session's last hook records, before main settles it (`src/main/pty/session-manager.ts`) |
 | COMMAND_TERMINAL_REAP_DELAY_MS | 5000 ms | A Command Terminal's leftover reap starts this long after it ends: the backstop for a WSL shell and the in-process core, which the agent-exit wait holds no ledger for |
 | Command inject delay | 100 ms | Wait after PTY spawn before writing command |
 | AGENT_SPAWN_GRACE_MS | 30000 ms | The agent-absence sweep judges no launch before this (`src/main/pty/session-manager.ts`). Past it, a launch with no sign its agent ran waits for its start bound unless its output names a cause (see [Agent absence sweep](agent-absence-sweep.md#a-board-launchs-start-bound)) |

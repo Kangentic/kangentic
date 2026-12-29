@@ -6,6 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 <!-- releases -->
 
+## [v0.75.1] - 2026-12-29
+
+### Fixes
+- Keep a remote PTY's route until its exit, and settle let-go terminals fully (5a4aacf5)
+- End a let-go terminal before a resume, and retry a host's first connect (0d4194ee)
+- Say why git could not start in the base picker, and fix stale git failure docs (62592fba)
+- Start a task over a stale worktree registration, and say why git could not list branches (2c66ff19)
+- Bound picture retries correctly and say when one is late (aff39609)
+- Answer surface-gone for a closed page, count a loading page's timeout (dea455ce)
+- Wait between tries when Chromium fails a picture (137ec5cc)
+- Report wrong SQL as an error and shorten the grid retry's wait (a64f9606)
+- Send background failures as warnings and skip empty gh and az answers (e8923d69)
+- Start an extensionless script through node when its .cmd shim does (5b06f9b3)
+- Keep a background hold when a poll beats the start hook (39d9e7c9)
+
+### Other
+- Load the app once from a cold dev server before the tests start (73b3b9ec)
+- Wait for the panel height sampler before releasing the session list (114173d9)
+- Pin that a let-go terminal whose record vanishes is settled (4d7af200)
+- Say when a removed session leaves the host, and that a dead ssh is retried (e0582fbe)
+- Let a git report carry the fixed git_stderr word, and still none of git's text (d072313e)
+- Say when the base picker shows git's text, and when a removal counts as done (0e9add0a)
+- Pin the capture retry bound and an unanswered loading page (35058c19)
+- Check the grid retry gives a real connection its busy wait back (e00035ff)
+- Say wrong SQL in the metrics snapshot is an error (905c784f)
+- Name map regions among the background methods and fix a read count (ab0d26db)
+- Name the other ways an extensionless shim target is refused (4eb5c3dd)
+- Pin that a wrapper passing node a flag is refused (a00b5c2f)
+- Pin what an extensionless shim target gives up for (afd4f32f)
+- Read bare Sentry ids after a prefixed one (a7686958)
+- Fold in what the v0.75.0 run showed (8a47d01c)
+
 ## [v0.75.0] - 2026-12-24
 
 ### Features
