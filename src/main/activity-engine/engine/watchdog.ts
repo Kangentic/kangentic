@@ -9,9 +9,9 @@ import { releaseSubagentSlots } from './event-handlers';
  * `watchdogBaseTime` instead of a silent `lastSignalAt` fall-through.
  *
  * - `bg-shell-hold-since`: `state.bgShellHoldSince`. Signal-only keep-alives
- *   (`markThinkingSignal`) cannot move it; only a watcher-confirmed
- *   `markBackgroundShellsAlive` advances it, so a phantom is still reclaimed
- *   at its threshold. Also drives `scheduleTimer`'s stamp/clear maintenance.
+ *   (`markThinkingSignal`) cannot move it; only `markBackgroundShellsAlive`
+ *   advances it, on a watcher-confirmed cycle or a returned SSH link, so a
+ *   phantom is still reclaimed at its threshold. Also drives `scheduleTimer`'s stamp/clear maintenance.
  * - `signal-or-pty-output`: the FRESHER of `lastSignalAt` and
  *   `lastPtyOutputAt` - streaming TUI output keeps a genuinely-running turn
  *   alive even when hooks and the status heartbeat are silent, whether the
@@ -153,7 +153,7 @@ export interface WatchdogConfig {
    * shells became the sole holder) in the engine, NOT off `lastSignalAt` -
    * so signal-only keep-alive pulses cannot push it out. Only watcher-
    * confirmed liveness (`markBackgroundShellsAlive`, emitted on an in-sync
-   * cycle) refreshes the anchor; a phantom shows a deficit and is reclaimed
+   * cycle) or a returned SSH link refreshes the anchor; a phantom shows a deficit and is reclaimed
    * at the grace. See `activity-engine.ts` scheduleTimer/onTick.
    */
   bgShellOnlyGraceMs: number;
