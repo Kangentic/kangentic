@@ -396,6 +396,8 @@ describe('directLaunchOfBatchShim', () => {
         ['a Python script', 'python "C:\\tools\\claude.py" %*', 'target_other', 'other'],
         ['a file with no extension', 'sh "C:\\tools\\claude" %*', 'target_extensionless', 'extensionless'],
         ['a file with no extension that is itself the program', '"C:\\tools\\node" %*', 'target_extensionless', 'extensionless'],
+        // A wrapper's direct start carries no flags, so starting this one would drop the flag.
+        ['a file with no extension behind a node given a flag', 'node --no-warnings "C:\\tools\\claude" %*', 'target_extensionless', 'extensionless'],
         ['a file with no extension behind a node whose wrapper sets NODE_PATH', 'set "NODE_PATH=C:\\lib"\r\nnode "C:\\tools\\claude" %*', 'node_path', 'extensionless'],
         ['a file with no extension behind a node, after a folder change', 'cd /d "C:\\work"\r\nnode "C:\\tools\\claude" %*', 'own_setup', 'extensionless'],
         ['a file with no extension behind sh, after a folder change', 'cd /d "C:\\work"\r\nsh "C:\\tools\\claude" %*', 'target_extensionless', 'extensionless'],
