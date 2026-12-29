@@ -876,13 +876,15 @@ export async function withGuest<T>(
     // `pane-busy` is its own kind rather than a `driver-error` so the agent can
     // tell "this call ran out of time" from "the page misbehaved", which are
     // different problems with different fixes. A closed page is neither.
+    //
+    // Never started, so waitedMs is the full time spent queueing - which is
+    // exactly what a reader wants to see on a busy refusal. A body that did
+    // start keeps its own start, so its running time is logged as that. Set
+    // before the first record below, a closed page's included.
+    if (error instanceof GuestBusyError && !error.bodyStarted) startedAt = Date.now();
     const goneAtBound = goneAnswer();
     if (goneAtBound) return goneAtBound;
     if (error instanceof GuestBusyError) {
-      // Never started, so waitedMs is the full time spent queueing - which is
-      // exactly what a reader wants to see on a busy refusal. A body that did
-      // start keeps its own start, so its running time is logged as that.
-      if (!error.bodyStarted) startedAt = Date.now();
       report('pane-busy');
       return { ok: false, error: { kind: 'pane-busy', detail: error.message } };
     }

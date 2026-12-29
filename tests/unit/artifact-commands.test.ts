@@ -38,7 +38,7 @@ import { MAX_KIT_FRAGMENTS, type PageKit } from '../../src/main/artifacts/local/
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { LocalArtifactsChangedEvent, Task } from '../../src/shared/types';
 
-const reports = vi.hoisted(() => ({ reportHandledError: vi.fn((..._args: unknown[]) => true) }));
+const reports = vi.hoisted(() => ({ reportHandledError: vi.fn((..._reportArguments: unknown[]) => true) }));
 vi.mock('../../src/main/analytics/error-reporting', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/main/analytics/error-reporting')>(),
   reportHandledError: reports.reportHandledError,
@@ -1463,6 +1463,8 @@ describe('local artifact MCP handlers', () => {
       expect(reports.reportHandledError).toHaveBeenCalledTimes(1);
       const [reported, tags] = reports.reportHandledError.mock.calls[0];
       expect(tags).toMatchObject({ source: 'artifact_tools', stage: 'picture_capture', capture_cause: 'unknown_viz_error' });
+      // A warning: only the agent's tool call saw it, and nothing on the user's screen changed.
+      expect(reports.reportHandledError.mock.calls[0]?.[4]).toBe('warning');
       const sent = reported as Error;
       expect(sent.cause).toBeUndefined();
       expect(`${sent.message}\n${sent.stack}`).not.toContain('UnknownVizError');
@@ -1548,6 +1550,31 @@ describe('local artifact MCP handlers', () => {
         expect(answer.success).toBe(true);
         expect(answer.message).toContain('1 frame on this board did not load: frames/one.html.');
         expect(answer.data).toMatchObject({ failedFrames: ['frames/one.html'] });
+      });
+
+      // A late picture shows a later moment than its step, which the agent cannot tell by looking.
+      it('names a picture taken late, warns that what follows is late too, and says nothing when none was', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+        const folder = writeCanvas('unsaved', 'Pricing');
+        const frame = picture && picture.image;
+        const steps = [{ picture: 'rest' }, { picture: 'mid' }, { picture: 'end' }];
+        drawFrom([], () => picture && { ...picture, frames: [{ label: 'rest', image: frame }, { label: 'mid', image: frame, lateMs: 300 }, { label: 'end', image: frame }] });
+        const late = await handleArtifactPicture({ path: folder, steps }, context);
+
+        expect(late.success).toBe(true);
+        expect(late.message).toContain('"rest" /work/.kangentic/captures/s/artifact-1.png (1280x640); "mid" /work/.kangentic/captures/s/artifact-1.png (1280x640, taken 300 ms late); "end" /work/.kangentic/captures/s/artifact-1.png (1280x640).');
+        expect(late.message).toContain('so it and every picture after it show a later moment than the steps say');
+        const { frames } = late.data as { frames: Array<{ label: string; lateMs?: number }> };
+        expect(frames.map((saved) => saved.label)).toEqual(['rest', 'mid', 'end']);
+        expect(frames[0]).not.toHaveProperty('lateMs');
+        expect(frames[1]?.lateMs).toBe(300);
+        expect(frames[2]).not.toHaveProperty('lateMs');
+
+        drawFrom([], () => picture && { ...picture, frames: [{ label: 'rest', image: frame }] });
+        const onTime = await handleArtifactPicture({ path: folder, steps: [{ picture: 'rest' }] }, context);
+        expect(onTime.success).toBe(true);
+        expect(onTime.message).not.toContain('ms late');
+        expect(onTime.message).not.toContain('Chromium failed');
       });
 
       it('refuses steps it cannot run before it draws anything', async () => {

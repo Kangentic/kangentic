@@ -871,7 +871,8 @@ async function pictured(context: CommandContext, subject: PictureSubject, target
     if (error instanceof PictureSelectorMiss || error instanceof MotionStepMiss) return { success: false, error: `${error.message} ${subject.selectorHint}` };
     if (error instanceof PictureCaptureFailed) {
       // The agent gets a sentence it can act on, so the failure is reported here or nowhere.
-      artifactToolsReporter.report(error, { tags: { stage: 'picture_capture', capture_cause: error.reason } });
+      // report-warning: the agent's tool call got the failed picture; nothing on the user's screen changed
+      artifactToolsReporter.report(error, { tags: { stage: 'picture_capture', capture_cause: error.reason }, level: 'warning' });
       return { success: false, error: 'The picture could not be drawn this time. Call kangentic_artifact_picture again for this board.' };
     }
     throw error;
@@ -920,11 +921,11 @@ async function picturedMotion(
   failedFrames: readonly string[],
   savePicture: NonNullable<CommandContext['savePicture']>,
 ): Promise<CommandResponse> {
-  const saved: Array<{ label: string; filePath: string; location: string; localFilePath?: string; width: number; height: number }> = [];
+  const saved: Array<{ label: string; filePath: string; location: string; localFilePath?: string; width: number; height: number; lateMs?: number }> = [];
   for (const frame of frames) {
     const delivered = await savePicture(await imagePng(frame.image, 'motion_step'));
     const size = frame.image.getSize();
-    saved.push({ label: frame.label, filePath: delivered.filePath, location: delivered.location, ...(delivered.localFilePath ? { localFilePath: delivered.localFilePath } : {}), width: size.width, height: size.height });
+    saved.push({ label: frame.label, filePath: delivered.filePath, location: delivered.location, ...(delivered.localFilePath ? { localFilePath: delivered.localFilePath } : {}), width: size.width, height: size.height, ...(frame.lateMs === undefined ? {} : { lateMs: frame.lateMs }) });
   }
   const strip = routesDesigns(context.designRole) ? null : motionStrip(frames);
   const shown = strip ? await shownPicture(strip, () => imagePng(strip, 'motion_strip'), agentPathsOf(context).hostId !== null) : null;
@@ -932,10 +933,14 @@ async function picturedMotion(
     ? 'They are shown below side by side, in step order.'
     : 'Read each with your own Read tool.';
   const part = target === undefined ? 'the whole board' : 'selector' in target ? `the element ${target.selector} finds` : 'the crop you named';
-  const listed = saved.map((frame) => `"${frame.label}" ${frame.filePath} (${frame.width}x${frame.height})`).join('; ');
+  const listed = saved.map((frame) => `"${frame.label}" ${frame.filePath} (${frame.width}x${frame.height}${frame.lateMs === undefined ? '' : `, taken ${frame.lateMs} ms late`})`).join('; ');
+  const lateNote = saved.some((frame) => frame.lateMs !== undefined)
+    ? ' Chromium failed the first try at a picture marked late, so it and every picture after it show a later moment than the steps say. '
+      + 'Run the check again if the timing matters.'
+    : '';
   return {
     success: true,
-    message: `Ran the steps on ${subject.label},${subject.where} and saved ${saved.length} ${saved.length === 1 ? 'picture' : 'pictures'} of ${part}: ${listed}. ${look} ${subject.note}${failedFramesNote(failedFrames)}`,
+    message: `Ran the steps on ${subject.label},${subject.where} and saved ${saved.length} ${saved.length === 1 ? 'picture' : 'pictures'} of ${part}: ${listed}.${lateNote} ${look} ${subject.note}${failedFramesNote(failedFrames)}`,
     data: { frames: saved, ...(failedFrames.length > 0 ? { failedFrames } : {}) },
     ...(shown ? { picture: { base64: shown.base64, mimeType: shown.mimeType } } : {}),
   };

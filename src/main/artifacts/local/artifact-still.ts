@@ -7,6 +7,7 @@ import { nativeImage, type NativeImage, type WebContents } from 'electron';
 import { withArtifactStillPage } from '../../browser/browser-lane-manager';
 import { VIEWER_SHOW_FAILURES } from '../../../shared/artifacts/artifact-viewer-protocol';
 import { latestVersion, shownPdf, versionRevision } from '../../../shared/artifacts/local-artifacts';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import type { LocalArtifact } from '../../../shared/types';
 import { END_ENTRANCES_SCRIPT, HOLD_LOOPS_SCRIPT, frameAt, within } from './board-frames';
 import { PAGE_HEIGHT, PAGE_WIDTH, cropOnPage, pictureSize, type PictureCrop, type StillPurpose } from './picture-size';
@@ -198,6 +199,8 @@ export interface DrawnPicture {
 export interface LabeledFrame {
   label: string;
   image: NativeImage;
+  /** How long after its step the picture was taken, when Chromium failed the first tries at it. */
+  lateMs?: number;
 }
 
 /** A failed frame as the agent knows it: a file of its own by its path, anything else by its address. */
@@ -253,8 +256,9 @@ export class PictureCaptureFailed extends Error {
 let lastCapture: Promise<void> = Promise.resolve();
 
 /**
- * How long the next capture waits on one that has not ended. Past the bounded steps (a 20 s load,
- * the ready wait, the resize), so only a `capturePage` that never answers reaches it.
+ * How long the next capture waits on one that has not ended, counted from when that one started.
+ * Past the bounded steps (a 20 s load, the ready wait, the resize, a motion check's waits and the
+ * retries), so only a `capturePage` that never answers reaches it.
  */
 export const CAPTURE_QUEUE_RELEASE_MS = 60_000;
 
@@ -264,11 +268,14 @@ export const CAPTURE_QUEUE_RELEASE_MS = 60_000;
  * ends holds the queue only until the release, so it cannot stop every later picture.
  */
 export function inCaptureOrder<T>(work: () => Promise<T>): Promise<T> {
-  const running = lastCapture.then(work);
   let release: ReturnType<typeof setTimeout> | undefined;
-  const released = new Promise<void>((resolve) => {
-    release = setTimeout(resolve, CAPTURE_QUEUE_RELEASE_MS);
+  let letNextStart: () => void = () => {};
+  const released = new Promise<void>((resolve) => { letNextStart = resolve; });
+  const running = lastCapture.then(() => {
+    // Counted from here, not from the ask: a long line would otherwise run out of time while it waited, and draw all at once.
+    release = setTimeout(letNextStart, CAPTURE_QUEUE_RELEASE_MS);
     release.unref?.();
+    return work();
   });
   // report-ok: the same rejection goes to the capture's own caller; the next capture only waits for it to end
   const ended = running.then(() => undefined, () => undefined).finally(() => clearTimeout(release));
@@ -279,24 +286,31 @@ export function inCaptureOrder<T>(work: () => Promise<T>): Promise<T> {
 /** The wait before each further try at a capture Chromium failed. */
 export const CAPTURE_RETRY_WAITS_MS: readonly number[] = [100, 200, 400, 800];
 
-/** No further try starts past this long after the first. The next picture waits behind this one. */
+/** After the first retry, no further try starts past this long after the first ask. The next picture waits behind this one. */
 export const CAPTURE_RETRY_BOUND_MS = 2_000;
 
 /**
  * The page's picture, asked for again while Chromium fails it. Two asks with nothing between them
  * both landed in one short compositor stall (Sentry DESKTOP-8E), so each try waits longer.
  *
- * The bound stops new tries and never cuts one off: a slow capture may still answer, and one that
- * never does is the queue release's to handle (`CAPTURE_QUEUE_RELEASE_MS`).
+ * The first retry always happens, however slowly the first ask failed. The bound stops the tries
+ * after it and never cuts one off. A slow capture may still answer, and the queue release handles
+ * one that never does (`CAPTURE_QUEUE_RELEASE_MS`).
+ *
+ * `lateMs` is how long after the first ask the answered one was made, 0 when the first answered.
  */
-async function capturedPage(guest: WebContents, rect: PictureCrop | undefined): Promise<NativeImage> {
+async function capturedPage(guest: WebContents, rect: PictureCrop | undefined): Promise<{ image: NativeImage; lateMs: number }> {
   const startedAt = Date.now();
   for (let tries = 0; ; tries += 1) {
+    const lateMs = tries === 0 ? 0 : Date.now() - startedAt;
     try {
-      return await (rect ? guest.capturePage(rect) : guest.capturePage());
+      return { image: await (rect ? guest.capturePage(rect) : guest.capturePage()), lateMs };
     } catch (error) {
+      // Only Kangentic closing its windows destroys this page, so there is nothing to ask again or report.
+      if (guest.isDestroyed()) throw new RefusalError('Kangentic is closing its windows. Try again.');
       const wait = CAPTURE_RETRY_WAITS_MS[tries];
-      if (wait === undefined || Date.now() - startedAt + wait > CAPTURE_RETRY_BOUND_MS) throw new PictureCaptureFailed(error);
+      const pastBound = tries > 0 && Date.now() - startedAt + wait > CAPTURE_RETRY_BOUND_MS;
+      if (wait === undefined || pastBound) throw new PictureCaptureFailed(error);
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
@@ -369,9 +383,9 @@ async function runSteps(guest: WebContents, steps: readonly MotionStep[], target
         throw error;
       }
       if (rect === null) return { notDrawn: 'off_board' };
-      const image = await capturedPage(guest, rect);
+      const { image, lateMs } = await capturedPage(guest, rect);
       if (image.isEmpty()) return { notDrawn: 'empty' };
-      frames.push({ label: step.picture, image });
+      frames.push({ label: step.picture, image, ...(lateMs > 0 ? { lateMs } : {}) });
       continue;
     }
     const frame = await boardFrame(guest);
@@ -439,7 +453,7 @@ async function captureNow(url: string, purpose: StillPurpose, target?: PictureTa
     }
     const rect = await pictureRect(guest, target);
     if (rect === null) return { notDrawn: 'off_board' };
-    const image = await capturedPage(guest, rect);
+    const { image } = await capturedPage(guest, rect);
     return image.isEmpty() ? { notDrawn: 'empty' } : { image, failedFrames: failedFrames().map(frameName) };
   });
 }

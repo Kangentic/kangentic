@@ -576,7 +576,7 @@ describe('withGuest reports a driver failure', () => {
     // answers while the host's does. The agent is told to wait, and nothing here failed.
     describe('counts a page still loading (page_loading)', () => {
       async function timeOutParkedCapture(
-        page: { loading: boolean },
+        page: { loading: boolean; blocksOnceCaptured?: boolean },
         sides: { hostAnswers: boolean; guestAnswers: boolean },
         window = { isMinimized: () => false, isVisible: () => true },
       ): Promise<DriverResult<unknown>> {
@@ -621,6 +621,18 @@ describe('withGuest reports a driver failure', () => {
         expect(unavailableCaptureEvents()).toEqual([]);
         expect(reportHandledError).toHaveBeenCalledTimes(1);
         expect(reportedTags()).toMatchObject({ hold: 'armed', host_hold: 'none', page_loading: 'yes' });
+      });
+
+      // A page that answers nothing is stuck, so its loading does not explain the timeout.
+      it('still reports a loading page that does not answer either, and never counts it', async () => {
+        await timeOutParkedCapture({ loading: true, blocksOnceCaptured: true }, { hostAnswers: true, guestAnswers: false });
+        await vi.advanceTimersByTimeAsync(PAST_ANY_GAP_WAIT_MS);
+
+        expect(unavailableCaptureEvents()).toEqual([]);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({
+          error_name: 'ScreenshotNotComposited', host_hold: 'settled', page_loading: 'yes', page_answered: 'no',
+        });
       });
 
       it('still reports a loading page in a host hidden outright, where no page can draw', async () => {
@@ -870,12 +882,12 @@ describe('withGuest reports a driver failure', () => {
       let appFocused: boolean;
       const hostTail = {};
 
-      async function timeOutParkedCapture(): Promise<DriverResult<unknown>> {
+      async function timeOutParkedCapture(page: { loading?: boolean } = {}): Promise<DriverResult<unknown>> {
         browserPaneRegistry.detachAll();
         browserPaneRegistry.register({
           handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null, visibility: 'parked',
         });
-        vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(true) as never);
+        vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(true, true, true, undefined, page) as never);
         vi.mocked(BrowserWindow.fromWebContents).mockReturnValue({ isMinimized: () => false, isVisible: () => true } as never);
         return captureUntilTimeout();
       }
@@ -899,6 +911,18 @@ describe('withGuest reports a driver failure', () => {
         hostGap = 'yes';
 
         await timeOutParkedCapture();
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'not_scheduled', surface: 'parked' }]);
+      });
+
+      // The machine is named ahead of the page: a retry would meet the same machine.
+      it('counts a loading page with a gap line as not_scheduled, not page_loading', async () => {
+        // In front, so only the gap line can count it as not_scheduled.
+        appFocused = true;
+        hostGap = 'yes';
+
+        await timeOutParkedCapture({ loading: true });
 
         expect(reportHandledError).not.toHaveBeenCalled();
         expect(unavailableCaptureEvents()).toEqual([{ shape: 'not_scheduled', surface: 'parked' }]);
