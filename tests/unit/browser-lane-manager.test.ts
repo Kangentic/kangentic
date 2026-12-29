@@ -193,6 +193,7 @@ beforeEach(() => {
   fakeSyncJarFromIdentity.mockReset();
   fakeSyncJarFromIdentity.mockResolvedValue(undefined);
   fakeUnregisterByWebContentsId.mockReset();
+  fakeForgetAgentControl.mockClear();
 });
 
 afterEach(() => {
@@ -912,6 +913,8 @@ describe('closing or reopening an owner whose lane is still opening', () => {
     expect(await pending).toMatchObject({ ok: false, kind: 'lane-swept' });
     expect(created).toHaveLength(0);
     expect(hasLaneForTask('task-1')).toBe(false);
+    // A reclaim cancels an open this way, and the pane that replaces it is the agent's.
+    expect(fakeForgetAgentControl).not.toHaveBeenCalled();
   });
 
   it('keeps only the reopened surface when the first seed is still pending at the reopen', async () => {
@@ -957,6 +960,8 @@ describe('closing or reopening an owner whose lane is still opening', () => {
     expect((await staying).ok).toBe(true);
     expect(created).toHaveLength(1);
     expect(hasLaneForTask('task-2')).toBe(true);
+    // The ended agent's surface never existed, so no mark is left for the person's next pane.
+    expect(fakeForgetAgentControl.mock.calls).toEqual([['project-1', 'task-1']]);
   });
 });
 
@@ -974,12 +979,14 @@ describe('a lane whose first load is cut short or fails', () => {
 
     expect(await pending).toMatchObject({ ok: false, kind: 'lane-swept' });
     expect(registered).toHaveLength(0);
+    expect(fakeForgetAgentControl).not.toHaveBeenCalled();
   });
 
   it('answers lane-load-failed for a plain failure, and the owner can open again', async () => {
     loadShouldFail = true;
     expect(await openLane(input())).toMatchObject({ ok: false, kind: 'lane-load-failed' });
     expect(hasLaneForTask('task-1')).toBe(false);
+    expect(fakeForgetAgentControl).toHaveBeenCalledWith('project-1', 'task-1');
 
     loadShouldFail = false;
     expect((await openLane(input())).ok).toBe(true);
@@ -1027,6 +1034,14 @@ describe('a lane page that closes itself', () => {
     expect(await pending).toMatchObject({ ok: false, kind: 'lane-swept' });
     expect(listener.mock.calls).toEqual([[DESIGNER]]);
     expect(registered).toHaveLength(0);
+  });
+
+  it("drops the agent's control of a task's page that closed itself", async () => {
+    await openLane(input());
+
+    destroyGuest(created[0].window);
+
+    expect(fakeForgetAgentControl).toHaveBeenCalledWith('project-1', 'task-1');
   });
 
   it('says nothing for a page destroyLane destroyed', async () => {

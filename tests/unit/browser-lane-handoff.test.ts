@@ -196,6 +196,8 @@ describe('pane hand-off', () => {
     closePane(pane());
 
     await vi.waitFor(() => expect(destroyLane).toHaveBeenCalledWith('lane_late1'));
+    // No agent is left for it, so the person's next pane there is theirs.
+    expect(isUnderAgentControl('project-1', 'task-1')).toBe(false);
     logSpy.mockRestore();
   });
 

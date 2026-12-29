@@ -1,7 +1,7 @@
 import { webContents as electronWebContents } from 'electron';
 import { browserPaneRegistry, type BrowserPaneEntry, type PaneUnregisterReason } from './browser-pane-registry';
 import { openLane, destroyLane, destroyLanesForTask, hasLaneForTask } from './browser-lane-manager';
-import { isUnderAgentControl } from './passkey-guard';
+import { forgetAgentControl, isUnderAgentControl } from './passkey-guard';
 import { isShuttingDown } from '../shutdown-state';
 
 /**
@@ -133,7 +133,7 @@ function onPaneClosed(entry: BrowserPaneEntry, reason: PaneUnregisterReason, del
       // suspend never destroys its lanes, so this is the only place left to
       // notice. A Done move cancels the open itself, through `closeTaskWindows`.
       if (result.ok && dependencies?.hasLiveSession(entry.taskId) !== true) {
-        destroyLane(result.laneId);
+        if (destroyLane(result.laneId)) forgetAgentControl(entry.projectId, entry.taskId);
         console.log(
           `[browser-pane] handoff task=${entry.taskId.slice(0, 8)} lane=${result.laneId} closed at once ` +
             '(the agent ended while the lane opened)',
