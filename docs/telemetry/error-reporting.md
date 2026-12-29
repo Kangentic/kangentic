@@ -893,7 +893,10 @@ in one Sentry org, one triage surface.
     whether the page answered a constant `Runtime.evaluate`, sent after each capture attempt and
     again halfway through the wait. Only the newest one counts, and one that has waited under a
     second (`PAGE_ANSWER_MIN_WAIT_MS`) or that failed reads `unknown`. A timeout reading
-    `page_loading: yes` is still sent, not counted: one install is not a pattern (decision 44).
+    `page_loading: yes` is counted as `page_loading` and not sent since Sentry DESKTOP-83, when two
+    more installs sent one (decision 44). Three such timeouts are still sent: an armed hold with
+    `host_hold: none`, since a page cannot stop Kangentic's own window from drawing, a host hidden
+    outright, and a page that did not answer.
     Every timeout that is still sent carries `host_gap` (`yes`, `no`, or `unknown` with no host
     stderr to read) as a detail tag, outside the latch key. Settings > Privacy lists the three facts
     about the page (`document_commits`, `page_loading`, `page_answered`). The rest are not a new
@@ -3546,16 +3549,22 @@ this".
 
 ## Counted, not reported
 
-- **A Browser pane capture the computer stopped is counted, not reported.** `withGuest`
+- **A Browser pane capture the computer or the page stopped is counted, not reported.** `withGuest`
   (`src/main/browser/browser-pane-driver.ts`) sends a `ScreenshotNotComposited` whose cause is the
-  computer and not the app to usage analytics as `browser_capture_unavailable`, with `shape` and the
+  computer or the page and not the app to usage analytics as `browser_capture_unavailable`, with `shape` and the
   capture's `surface`, once per pair per run, and never to Sentry. `cpu_limited` is a visible host
   or a lane while the OS held the CPU below half speed (`isCpuLimitedTimeout` in `cdp/cdp.ts`).
   `not_scheduled` is a timeout inside which the pty host's watchdog wrote a `process not scheduled`
   line, read once the host runs again, or any armed hold or lane in a background app with main's
-  App Nap activity held (the `browser_driver` bullet above). Every other timeout still reports with its
+  App Nap activity held (the `browser_driver` bullet above). `page_loading` is a page that had not
+  finished loading (`isLoadingPageTimeout` in `cdp/cdp.ts`), checked after the other two so that they
+  keep naming the machine. Every other timeout still reports with its
   eleven tags and `host_gap`. The agent gets the error's own message either way.
   Decision 44 in `docs/architecture/embedded-browser/decision-log.md` holds the measurement.
+- **A Browser page that closed under a call is neither counted nor reported.** `withGuest` asks
+  whether the guest is destroyed after each of its waits and before it reads a throw, and answers
+  `surface-gone` (Sentry DESKTOP-8J, a `TypeError` from `loadURL`). A `TypeError` from a page that is
+  open still reports.
 - **User-configuration errors are a deliberate exclusion.** `reportHandledError`
   early-returns on a `UserConfigurationError` (`src/shared/error-reporting/user-configuration-error.ts`). A
   missing agent CLI (`AgentCliNotFoundError`) is the user's environment, not a defect we can ship

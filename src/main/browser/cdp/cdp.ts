@@ -1374,6 +1374,20 @@ export function isCpuLimitedTimeout(
   return cpuSpeedLimit === '<50' && (hostState === 'visible' || hold === 'no_host');
 }
 
+/**
+ * A page still loading in a window that can draw. It may have no frame to give yet: a page held by
+ * a stylesheet timed out in every try, and captured in under 50 ms once the stylesheet came
+ * (decision 44). Its error tells the agent to wait and retry.
+ *
+ * Not for a host hidden outright, where no page can draw. A page that did not answer is told
+ * apart first, since its own code is the likelier cause.
+ */
+export function isLoadingPageTimeout(
+  { hostState, pageAnswered, pageLoading }: Pick<CaptureHoldDiagnostics, 'hostState' | 'pageAnswered' | 'pageLoading'>,
+): boolean {
+  return hostState !== 'hidden' && pageAnswered !== 'no' && pageLoading === 'yes';
+}
+
 export class ScreenshotNotComposited extends Error {
   readonly hold: CaptureHoldOutcome;
   readonly hostState: CaptureHostState;
@@ -1400,11 +1414,10 @@ export class ScreenshotNotComposited extends Error {
     // is on screen, and the agent was told to bring the window back (measured,
     // decision 44). DESKTOP-8A's slow page was reported only as one that kept
     // navigating. Not for a host hidden outright, where no page can draw.
-    const pageCanDraw = diagnostics.hostState !== 'hidden';
-    if (pageCanDraw && diagnostics.pageAnswered === 'no') {
+    if (diagnostics.hostState !== 'hidden' && diagnostics.pageAnswered === 'no') {
       // Names no tool as still working: every one that reads the page waits on it too.
       message = `The page did not answer while the screenshot waited, so its own code is probably still running, and no frame came within ${seconds}s. ${WAIT_THEN_RETRY}`;
-    } else if (pageCanDraw && diagnostics.pageLoading === 'yes') {
+    } else if (isLoadingPageTimeout(diagnostics)) {
       message = `The page was still loading, and no frame came within ${seconds}s. ${WAIT_THEN_RETRY} ${NON_PIXEL_TOOLS}`;
     } else if (diagnostics.documentCommits !== 'none') {
       // A page that kept loading new documents is the cause the capture saw,
