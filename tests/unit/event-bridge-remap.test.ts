@@ -29,7 +29,7 @@ import os from 'node:os';
 import { AgentTool, EventType } from '../../src/shared/types';
 import { buildHooks } from '../../src/main/agent/adapters/claude';
 import { buildHooks as buildGeminiHooks } from '../../src/main/agent/adapters/gemini';
-import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, extractDetail, extractHolderTimeout, extractToolUrls, markSubagentLaunch, setToolWhen, setTypeWhen, setTypeWhenDetailContains, setTypeWhenDetailMatches } from '../../src/main/agent/shared/directive-builders';
+import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, extractDetail, extractHolderTimeout, extractToolUrls, markCommandDetail, markSubagentLaunch, setToolWhen, setTypeWhen, setTypeWhenDetailContains, setTypeWhenDetailMatches } from '../../src/main/agent/shared/directive-builders';
 
 const BRIDGE = path.resolve(__dirname, '../../src/main/agent/event-bridge.js');
 
@@ -75,6 +75,8 @@ const PRETOOLUSE_DIRECTIVES = [
   // their identity. Falls through to file_path/command/etc otherwise.
   extractDetail(['shell_id', 'file_path', 'command', 'query', 'pattern', 'url', 'description'], { nested: 'tool_input' }),
   setTypeWhen({ whenTool: 'Bash', nested: ['tool_input', 'run_in_background'], equals: 'true', to: EventType.BackgroundShellStart }),
+  // That start's detail is the command, which can have a shell id's shape.
+  markCommandDetail({ whenTool: 'Bash', nested: ['tool_input', 'command'] }),
   setTypeWhen({ field: 'tool_name', equals: 'KillBash', to: EventType.BackgroundShellEnd }),
   // The calls that start a subagent, so only their own approval lets a
   // subagent's start close a permission prompt.
@@ -574,6 +576,34 @@ describe('event-bridge setTypeWhen directive (tool-scoping + shell safety)', () 
     fs.rmSync(outputFile, { force: true });
     runBridge(JSON.stringify({ tool_name: 'Artifact', tool_input: { action: 'read' } }), [outputFile, 'tool_start', extractTool('tool_name'), directive]);
     expect(readEvent().launchesSubagent).toBeUndefined();
+  });
+
+  it('marks the detail of a background launch as its command, which a one-word command needs (#1387)', () => {
+    // `make` has the shape of a shell id, so nothing downstream could tell.
+    runBridge(
+      JSON.stringify({ tool_name: 'Bash', tool_use_id: 'toolu_1', tool_input: { command: 'make', run_in_background: true } }),
+      [outputFile, 'tool_start', ...PRETOOLUSE_DIRECTIVES],
+    );
+    expect(readEvent()).toMatchObject({ type: 'background_shell_start', detail: 'make', detailIsCommand: true });
+  });
+
+  it.each([
+    ['a foreground call', { tool_name: 'Bash', tool_input: { command: 'make' } }],
+    ['a launch whose detail is a shell id', { tool_name: 'Bash', tool_input: { shell_id: 'bx6k8r2cr', command: 'make', run_in_background: true } }],
+    ['the call that stops a shell', { tool_name: 'KillBash', tool_input: { shell_id: 'bx6k8r2cr' } }],
+  ])('leaves the detail of %s unmarked', (_label, payload) => {
+    runBridge(JSON.stringify(payload), [outputFile, 'tool_start', ...PRETOOLUSE_DIRECTIVES]);
+    expect(readEvent().detailIsCommand).toBeUndefined();
+  });
+
+  it('leaves the id a finished launch reports unmarked, so that shell is tracked by it', () => {
+    runBridge(
+      JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'make', run_in_background: true }, tool_response: { shellId: 'bx6k8r2cr' } }),
+      [outputFile, 'tool_end', ...POSTTOOLUSE_DIRECTIVES],
+    );
+    const emitted = readEvent();
+    expect(emitted).toMatchObject({ type: 'background_shell_start', detail: 'bx6k8r2cr' });
+    expect(emitted.detailIsCommand).toBeUndefined();
   });
 
   it('is shell-safe: a value containing ":" and spaces round-trips through the base64 payload', () => {

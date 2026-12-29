@@ -1363,9 +1363,10 @@ export class SessionManager extends EventEmitter {
       },
       isSessionRunning: (sessionId) => this.registry.get(sessionId)?.status === 'running',
       getSessionRootPid: (sessionId) => {
+        // Null for a PTY on a remote host: it has no pid here (#913), so the watcher lists no tree for
+        // it and still reads its transcript (#1387). Undefined only for a session with no PTY.
         const session = this.registry.get(sessionId);
-        // A PTY on a remote host has no pid here, so the watcher has no tree to list (#913).
-        return session?.pty?.pid ?? undefined;
+        return session?.pty ? session.pty.pid : undefined;
       },
       resolveBackgroundShellOutputFile: (sessionId, shellId) => {
         const session = this.registry.get(sessionId);
@@ -5474,7 +5475,7 @@ export class SessionManager extends EventEmitter {
    * failure line would otherwise judge this one at the grace.
    *
    * A launch on an SSH host is the exception to "it only looks". The watcher
-   * never registers it (its PTY has no pid here), so a request to the sweep
+   * has no tree for it (its PTY has no pid here), so a request to the sweep
    * would go nowhere and the task would keep a bare remote shell (DESKTOP-4Y).
    * It is judged here instead, through the sweep's own retirement and its
    * `agent-never-started` pause. A line that names a cause does this, and so
@@ -5546,10 +5547,9 @@ export class SessionManager extends EventEmitter {
    * Can the agent-absence sweep's process tree judge this session? Not with
    * the bg-shell watcher off (the sweep lives in it), not under a WSL shell
    * (see the WSL arm in `isAgentAbsenceCandidate`), and not on an SSH host:
-   * its PTY has no pid here, so the watcher never registers it and has no tree
-   * to list (`getSessionRootPid`). The host's own core can list its processes,
-   * but nothing routes that request to a host yet (`REQUEST_ROUTES`), and the
-   * watcher keys every session on a local root pid.
+   * its PTY has no pid here, so the watcher has no tree to list and only reads
+   * its transcript (`getSessionRootPid`). The host's own core can list its
+   * processes, but nothing routes that request to a host yet (`REQUEST_ROUTES`).
    */
   private canTreeJudgeAgent(session: ManagedSession): boolean {
     return this.telemetry.hasAgentAbsenceSweep && parseWslShellSpec(session.shell) === null && !isOnSshHost(session);

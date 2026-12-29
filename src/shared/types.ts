@@ -3613,6 +3613,15 @@ export interface SessionEvent {
    */
   launchesSubagent?: boolean;
   /**
+   * On a `background_shell_start`: `detail` is the command the launch runs, not
+   * the id of a shell. A command of one word (`make`) has the shape of an id, and
+   * was tracked as a shell of its own, which nothing ever ended (#1387).
+   *
+   * Source: the adapter's `markCommandDetail` directive. Undefined means no
+   * report, and the shape of `detail` decides (`namedShellIdOf`).
+   */
+  detailIsCommand?: boolean;
+  /**
    * On an `idle` with `detail: IdleReason.Permission`, what the wait is for:
    * a question the agent asked or an approval it wants. Undefined means the
    * adapter did not report it, which the UI draws as a question.
@@ -9639,7 +9648,10 @@ export interface AdapterRuntimeStrategy {
      * end, because a shell that exits at once can be reported before the
      * caller first asks (#803). Every later call reads only the bytes
      * appended since the previous one (an internal per-transcript cursor),
-     * so repeated polling stays cheap. Must not throw: return [] when the
+     * so repeated polling stays cheap. The ids those reads found are kept,
+     * up to a bound, because a completion can be read before its shell is
+     * tracked. An ended id is therefore reported each time it is asked
+     * about. Must not throw: return [] when the
      * transcript is missing, unreadable, or nothing terminal appeared. Omit
      * entirely for agents whose transcript carries no such signal.
      */

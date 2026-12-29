@@ -102,7 +102,7 @@ function makeEngine(options: Partial<ActivityEngineOptions> = {}): {
 
 function event(
   type: EventType,
-  opts?: { detail?: string; tool?: string; toolId?: string; subagentId?: string; launchesSubagent?: boolean },
+  opts?: { detail?: string; tool?: string; toolId?: string; subagentId?: string; launchesSubagent?: boolean; detailIsCommand?: boolean },
 ): SessionEvent {
   return {
     ts: Date.now(),
@@ -112,6 +112,7 @@ function event(
     toolId: opts?.toolId,
     ...(opts?.subagentId ? { subagentId: opts.subagentId } : {}),
     ...(opts?.launchesSubagent ? { launchesSubagent: true } : {}),
+    ...(opts?.detailIsCommand ? { detailIsCommand: true } : {}),
   };
 }
 
@@ -2499,6 +2500,21 @@ describe('ActivityEngine', () => {
       engine.processEvent(SESSION_ID, event(EventType.BackgroundShellStart, { detail: 'npm test' }));
       const state = engine.getState(SESSION_ID)!;
       expect(state.anonymousBackgroundShellCount).toBe(2);
+    });
+
+    it('counts two parallel launches of a one-word command once each, and holds only their ids (#1387)', () => {
+      // `make` has a shell id's shape. Taken for one, it joined the named set
+      // beside the real ids and nothing ever ended it.
+      const launch = { tool: 'Bash', detail: 'make', detailIsCommand: true };
+      engine.processEvent(SESSION_ID, event(EventType.BackgroundShellStart, { ...launch, toolId: 't1' }));
+      engine.processEvent(SESSION_ID, event(EventType.BackgroundShellStart, { ...launch, toolId: 't2' }));
+      const state = engine.getState(SESSION_ID)!;
+      expect(state.anonymousBackgroundShellCount).toBe(2);
+
+      engine.processEvent(SESSION_ID, event(EventType.BackgroundShellStart, { toolId: 't1', detail: 'bshellaaa' }));
+      engine.processEvent(SESSION_ID, event(EventType.BackgroundShellStart, { toolId: 't2', detail: 'bshellbbb' }));
+      expect([...state.activeBackgroundShellIds]).toEqual(['bshellaaa', 'bshellbbb']);
+      expect(state.anonymousBackgroundShellCount).toBe(0);
     });
 
     it('absurdly long detail goes to anonymous (length cap on shell_id shape)', () => {

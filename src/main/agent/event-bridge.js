@@ -57,6 +57,10 @@
  *                                    String(addressed field's value) === equals, event.type = to
  *   markSubagentLaunch         { tools[] }          -> event.launchesSubagent = true when
  *                                 ctx.tool_name is one of tools (the call starts a subagent)
+ *   markCommandDetail          { whenTool, nested:[p,f] } -> event.detailIsCommand = true on
+ *                                 a background_shell_start of whenTool whose detail is the
+ *                                 string at ctx[p][f] (the command, not a shell id). Must be
+ *                                 listed AFTER an extractDetail and a setTypeWhen.
  *   setToolWhen                { whenTool, toolField?, nested:[p,f], startsWith, to }
  *                                 -> if ctx[toolField || 'tool_name']===whenTool AND the addressed
  *                                    string field starts with `startsWith`,
@@ -502,6 +506,16 @@ function transformHookEvent(options) {
         // one: only the first may close a permission prompt it awaited.
         if (!ctx || !Array.isArray(payload.tools)) break;
         if (typeof ctx.tool_name === 'string' && payload.tools.includes(ctx.tool_name)) event.launchesSubagent = true;
+        break;
+      }
+      case 'markCommandDetail': {
+        // A one-word command (`make`) has a shell id's shape, so main cannot
+        // tell the two apart from the detail alone.
+        if (!ctx || !Array.isArray(payload.nested) || event.type !== 'background_shell_start') break;
+        if (ctx.tool_name !== payload.whenTool || event.detail === undefined) break;
+        const container = ctx[payload.nested[0]];
+        const command = container && typeof container === 'object' ? container[payload.nested[1]] : undefined;
+        if (typeof command === 'string' && command.slice(0, FIELD_CAP) === event.detail) event.detailIsCommand = true;
         break;
       }
       case 'setToolWhen': {

@@ -1,5 +1,5 @@
 import { EventType, IdleReason, type SessionEvent } from '../../shared/types';
-import { looksLikeShellId } from './background-shell/looks-like-shell-id';
+import { namedShellIdOf } from './background-shell/looks-like-shell-id';
 
 /**
  * What a session still has open, read from the hook events the agent wrote,
@@ -158,11 +158,12 @@ export class OpenWorkLedger {
         // moved, so it stops being an open tool call. Id-only, as the engine.
         // Its command goes with it to the shell it became.
         const moved = event.toolId !== undefined ? closeToolCall(ledger, event.toolId, undefined, { byIdOnly: true }) : null;
-        if (moved?.command && event.detail && looksLikeShellId(event.detail)) {
-          ledger.movedCallCommands.set(event.detail, moved.command);
+        const shellId = namedShellIdOf(event);
+        if (moved?.command && shellId !== undefined) {
+          ledger.movedCallCommands.set(shellId, moved.command);
         }
         // The launch's PreToolUse carries the command; the id comes after.
-        if (event.detail && !looksLikeShellId(event.detail)) ledger.pendingLaunchCommand = event.detail;
+        if (event.detail && shellId === undefined) ledger.pendingLaunchCommand = event.detail;
         return;
       }
       case EventType.BackgroundShellEnd:
@@ -218,7 +219,7 @@ export class OpenWorkLedger {
    * newest start: an agent with one hold for all its work (`BACKGROUND_HOLD_ID`)
    * reports it again at each turn end, and later work may outlive the first
    * limit. One whose limit and grace ran out before this start is over, so this
-   * start opens a new one: on an SSH host no watcher is there to close it.
+   * start opens a new one, whether or not the watcher's poll closed the old.
    */
   noteHoldingShell(sessionId: string, shellId: string, at: number, expiresAfterMs?: number): void {
     const ledger = this.ledgerFor(sessionId);

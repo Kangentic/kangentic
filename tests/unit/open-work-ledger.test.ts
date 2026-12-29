@@ -138,7 +138,7 @@ describe('OpenWorkLedger', () => {
   });
 
   it('opens a new entry for a start that lands after the open holder\'s limit plus the grace', () => {
-    // On an SSH host no watcher closes the stale entry, so the start does.
+    // The start opens the new entry itself: the watcher polls, and may not have closed the stale one yet.
     const insideGrace = new OpenWorkLedger();
     insideGrace.noteHoldingShell(SESSION, 'hold', 1_000, 100_000);
     insideGrace.noteHoldingShell(SESSION, 'hold', 101_000 + HOLDER_EXPIRY_GRACE_MS - 1, 100_000);
@@ -178,6 +178,14 @@ describe('OpenWorkLedger', () => {
 
     ledger.observe(SESSION, at(4, EventType.BackgroundShellEnd, { detail: 'shell-1' }));
     expect(ledger.get(SESSION).backgroundShells).toEqual([]);
+  });
+
+  it('takes a one-word command for the launch\'s command when the bridge marked it, not for a shell id (#1387)', () => {
+    const ledger = new OpenWorkLedger();
+    ledger.observe(SESSION, at(1, EventType.BackgroundShellStart, { detail: 'make', detailIsCommand: true }));
+    ledger.observe(SESSION, at(2, EventType.BackgroundShellStart, { detail: 'shell-1' }));
+    ledger.noteHoldingShell(SESSION, 'shell-1', 2);
+    expect(ledger.get(SESSION).backgroundShells).toEqual([{ id: 'shell-1', command: 'make', since: 2 }]);
   });
 
   it('closes a shell the watcher saw end, or the agent marked a service', () => {

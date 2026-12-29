@@ -41,6 +41,7 @@ const KNOWN_KINDS = new Set([
   'setTypeWhen',
   'setToolWhen',
   'markSubagentLaunch',
+  'markCommandDetail',
   'setTypeWhenDetailContains',
   'setTypeWhenDetailMatches',
   'extractDetailPattern',

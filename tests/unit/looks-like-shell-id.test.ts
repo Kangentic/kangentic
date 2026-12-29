@@ -13,7 +13,7 @@
  * is absent (the case the gate exists to reject).
  */
 import { describe, it, expect } from 'vitest';
-import { looksLikeShellId } from '../../src/main/activity-engine/background-shell/looks-like-shell-id';
+import { looksLikeShellId, namedShellIdOf } from '../../src/main/activity-engine/background-shell/looks-like-shell-id';
 
 describe('looksLikeShellId', () => {
   describe('accepts real shell ids (named tracking)', () => {
@@ -75,5 +75,18 @@ describe('looksLikeShellId', () => {
     it('rejects undefined (no shell_id captured)', () => {
       expect(looksLikeShellId(undefined)).toBe(false);
     });
+  });
+});
+
+describe('namedShellIdOf', () => {
+  it('names no shell for a one-word command the bridge marked, whose shape is an id\'s (#1387)', () => {
+    expect(looksLikeShellId('make')).toBe(true);
+    expect(namedShellIdOf({ detail: 'make', detailIsCommand: true })).toBeUndefined();
+  });
+
+  it('goes by the shape for a start that carries no mark', () => {
+    expect(namedShellIdOf({ detail: 'bx6k8r2cr' })).toBe('bx6k8r2cr');
+    expect(namedShellIdOf({ detail: 'npm run build' })).toBeUndefined();
+    expect(namedShellIdOf({})).toBeUndefined();
   });
 });
