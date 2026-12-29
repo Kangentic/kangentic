@@ -80,8 +80,9 @@ describe('installIpcHandlerReporting', () => {
     const calls = reportHandledError.mock.calls as Array<[Error, Record<string, string>]>;
     expect(calls[0][0].message).toBe('Handled ipc_handler failure: GitCommandError');
     expect(calls[0][1]).toMatchObject({ source: 'ipc_handler', channel: 'git:diffFiles', error_name: 'GitCommandError', git_cause: 'unknown_revision' });
-    expect(calls[1][1]).toMatchObject({ git_cause: 'missing_object' });
-    expect(JSON.stringify(calls.map(([sent, tags]) => [sent.message, sent.stack, tags]))).not.toMatch(/acme|deadbeef|fatal/);
+    // git_stderr is one of our own fixed words for the kind of line, never the line.
+    expect(calls[1][1]).toMatchObject({ git_cause: 'missing_object', git_stderr: 'fatal_line' });
+    expect(JSON.stringify(calls.map(([sent, tags]) => [sent.message, sent.stack, tags]))).not.toMatch(/acme|deadbeef|fatal:|ambiguous argument|bad object/);
   });
 
   it('skips a refusal, an abort, the network and an error another reporter sent', async () => {
