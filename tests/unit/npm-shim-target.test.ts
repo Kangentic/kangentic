@@ -398,6 +398,7 @@ describe('directLaunchOfBatchShim', () => {
         ['a file with no extension that is itself the program', '"C:\\tools\\node" %*', 'target_extensionless', 'extensionless'],
         ['a file with no extension behind a node whose wrapper sets NODE_PATH', 'set "NODE_PATH=C:\\lib"\r\nnode "C:\\tools\\claude" %*', 'node_path', 'extensionless'],
         ['a file with no extension behind a node, after a folder change', 'cd /d "C:\\work"\r\nnode "C:\\tools\\claude" %*', 'own_setup', 'extensionless'],
+        ['a file with no extension behind sh, after a folder change', 'cd /d "C:\\work"\r\nsh "C:\\tools\\claude" %*', 'target_extensionless', 'extensionless'],
       ])('for %s', (_label, programLine, gaveUp, targetKind) => {
         const dependencies = { readFile: () => wrapperOf(programLine), fileExists: (candidate: string) => candidate !== namedNode };
         expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp, shape: 'absolute_path', target: 'present', targetKind });
@@ -584,6 +585,7 @@ describe('directLaunchOfBatchShim', () => {
     ['an extensionless script handed to a bare sh', npmCmdShim('bin\\tool', { program: 'sh' }), { gaveUp: 'target_extensionless' }],
     ['an extensionless script handed to bun', npmCmdShim('bin\\tool', { program: 'bun' }), { gaveUp: 'target_extensionless' }],
     ['an extensionless file called with no program', npmDirectCmdShim('bin\\tool'), { gaveUp: 'target_extensionless' }],
+    ['an extensionless file called with no program by a shim that sets NODE_PATH', pnpmCmdShim('bin\\tool', { nodeScript: false, nodePath: 'C:\\lib' }), { gaveUp: 'target_extensionless' }],
     ['a shell script', npmCmdShim('bin\\tool.sh'), { gaveUp: 'target_other' }],
     ['a Python script', npmCmdShim('bin\\tool.py'), { gaveUp: 'target_other' }],
   ])('refuses %s and names its shape', (_label, shim, expected) => {
@@ -623,6 +625,15 @@ describe('directLaunchOfBatchShim', () => {
       const shim = `@echo off\r\nset "FOO=1"\r\nnode "%~dp0${extensionlessTarget}" %*\r\n`;
       const disk = { ...fakeDisk({ [shimPath]: shim }, [scriptPath]), environment: {} };
       expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program: 'node', script: scriptPath, environment: { FOO: '1' } });
+    });
+
+    it('starts node without a variable it cannot carry, and refuses nothing', () => {
+      const shim = `@echo off\r\nset /a FOO=1\r\nnode "%~dp0${extensionlessTarget}" %*\r\n`;
+      const disk = { ...fakeDisk({ [shimPath]: shim }, [scriptPath]), environment: {} };
+      const launch = directLaunchOfBatchShim(shimPath, disk);
+      expect(launch).toEqual({ program: 'node', script: scriptPath });
+      expect(launch).not.toHaveProperty('environment');
+      expect(batchShimGiveUpDetailOf(shimPath, disk)).toBeNull();
     });
 
     it('refuses it when the shim sets NODE_PATH, because the script may read it', () => {
