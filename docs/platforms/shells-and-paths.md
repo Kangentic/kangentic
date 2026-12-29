@@ -209,10 +209,10 @@ a batch file does not read a line the way a prompt does:
   one such start (below).
 
   **A target with no extension** starts node when the shim's own line hands it to node, read the same
-  way (`interpreterLaunchOf`), with any plain flags the script's first line gives node. The file's
-  name decides nothing: npm, pnpm and Yarn all take the program from the script's first line, and the
-  sh script cmd-shim hands to `sh` keeps `target_extensionless`. The DESKTOP-3Y recurrence on 0.75.0
-  was Kilo, whose npm bin is `bin/kilo`, a node script. Read from the published packages, Droid
+  way (`interpreterLaunchOf`), with any plain flags the shim passes node, which the generator copies
+  from the script's first line. The file's name decides nothing: npm, pnpm and Yarn all take the
+  program from that line, and the sh script cmd-shim hands to `sh` keeps `target_extensionless`. The
+  DESKTOP-3Y recurrence on 0.75.0 was Kilo, whose npm bin is `bin/kilo`, a node script. Read from the published packages, Droid
   (`bin/droid`), Grok (`bin/grok`) and OpenCode up to 1.15.0 (`bin/opencode`, an `.exe` from 1.15.1)
   have the same shape and were refused the same way. The limits of a `.js` target hold, so a pnpm
   shim that sets `NODE_PATH` still gives up.
