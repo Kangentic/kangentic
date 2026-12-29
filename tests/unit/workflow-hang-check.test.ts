@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { ActivityReason } from '../../src/shared/types';
+import { setLimitWaitLookup } from '../../src/main/accounts/limit-wait';
 
 const MINUTE = 60_000;
 
@@ -117,6 +118,7 @@ describe('a running workflow task whose turn hangs', () => {
   });
 
   afterEach(() => {
+    setLimitWaitLookup(null);
     stopWorkflowHangCheck();
     fs.rmSync(directory, { recursive: true, force: true });
     vi.restoreAllMocks();
@@ -209,6 +211,20 @@ describe('a running workflow task whose turn hangs', () => {
     await checkForHungTurns(context, () => Date.now() + INTERRUPT_LANDING_MS + 1_000);
 
     expect(hoisted.announce).not.toHaveBeenCalled();
+  });
+
+  // Task #1541: the agent may have written nothing yet when its wait ends.
+  it('forgets an interrupt once the agent waits at its usage limit, and judges the turn after the wait afresh', async () => {
+    await checkForHungTurns(context);
+    const interruptedAt = Date.now();
+    setLimitWaitLookup(() => true);
+    await checkForHungTurns(context);
+    setLimitWaitLookup(null);
+
+    await checkForHungTurns(context, () => interruptedAt + INTERRUPT_LANDING_MS + 1_000);
+
+    expect(hoisted.announce).not.toHaveBeenCalled();
+    expect(written).toEqual(['\x1b', '\x1b']);
   });
 
   it('leaves a turn alone that wrote within the limit', async () => {

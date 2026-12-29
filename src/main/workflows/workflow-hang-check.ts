@@ -108,7 +108,7 @@ export async function checkForHungTurns(context: IpcContext, now: () => number =
 
 async function checkSession(context: IpcContext, session: Session, now: () => number): Promise<void> {
   // Stopped at its account's usage limit, a session can show working and write nothing for hours.
-  // It is not hung: the continuation goes on with it when an account frees (task #1541).
+  // It is not hung. The continuation goes on with it when an account frees (task #1541).
   if (isWaitingAtLimit(session.id)) {
     interruptedTurns.delete(session.id);
     return;

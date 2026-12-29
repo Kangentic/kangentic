@@ -43,15 +43,19 @@ export interface RecoveryEntry {
   countedSinceNotice: number;
   /** The stall notice has gone out (its run-log row is the latch). */
   noticeSent: boolean;
-  /** When this recovery began (epoch ms), for its 24-hour bound. */
+  /**
+   * When this recovery began, or its session was last resumed (epoch ms), for its 24-hour bound.
+   * Moved later by each wait at a usage limit, which does not count (`limitHeldAt`).
+   */
   startedAt: number;
   /** A `'working'` verdict's one long wait is what is armed, not the schedule. */
   workingWait: boolean;
   /** When a held attempt is spent, if one is held off. */
   holdUntil: number | null;
   /**
-   * When an attempt last found the agent waiting at its account's usage limit (epoch ms), until
-   * the next one adds the time since to `startedAt`: a wait can outlast the 24-hour bound.
+   * When an attempt last found the agent waiting at its account's usage limit (epoch ms). The next
+   * attempt, arming or stall check moves `startedAt` on by the time since and clears this, because
+   * a wait can outlast the 24-hour bound.
    */
   limitHeldAt: number | null;
   verdict: RecoveryVerdict | null;

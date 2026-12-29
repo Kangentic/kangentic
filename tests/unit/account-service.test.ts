@@ -275,8 +275,8 @@ describe('a full window holds until its reset', () => {
     expect(repository.getById(own.id)?.lastUsage?.[0].usedPercentage).toBe(100);
   });
 
-  // Task #1541: Anthropic reset a week early. Usage went to 0% and the reset time stayed where it
-  // was, so the stored 100 held for days and no session at a limit ever continued on the account.
+  // Task #1541: Anthropic reset a weekly window before its time. Usage went to 0% and the reset
+  // time stayed where it was, so the stored 100 held for days and no session at a limit ever continued on the account.
   describe('an early reset, which leaves the reset time as it was', () => {
     /** One idle read of the same window, fetched `ageMs` before now (the row's time is the real clock). */
     async function storedAfterIdleRead(usedPercentage: number, ageMs: number | undefined): Promise<{ stored: number | undefined; accountId: string; accountService: AccountService }> {

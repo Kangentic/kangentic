@@ -1535,8 +1535,8 @@ export class AccountService {
       }
     }
     // A full window the row holds stays full until its reset, unless this read is newer and well
-    // under full: the provider reset the account early (`keepFullWindowsOfIdleRead`). Read again:
-    // a live report may have landed while the CLI ran.
+    // under full, which means the provider reset the account early (`keepFullWindowsOfIdleRead`).
+    // The row is read again, since a live report may have landed while the CLI ran.
     // A window the read says the account does not have is not carried over, full or not: its plan
     // changed, and a kept line would contradict the absent set it is stored beside.
     const row = this.dependencies.repository.getById(accountId);

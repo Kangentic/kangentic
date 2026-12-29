@@ -405,7 +405,7 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     accountById: (accountId) => repository.getById(accountId),
     readUsageNow: (accountId, freshness) => (freshness === 'shared' ? refresher.readShared(accountId) : refresher.refreshAccount(accountId, true)),
     logNotMoved: (session, outcome, reason) => inProjectLog(session.projectId, () => {
-      console.log(`[ACCOUNTS] session ${session.sessionId.slice(0, 8)} at the limit of account ${session.accountId} ${outcome}: ${reason}`);
+      console.log(`[ACCOUNTS] session ${session.sessionId.slice(0, 8)} on account ${session.accountId} ${outcome}: ${reason}`);
     }),
     continueOn: (session, accountId, prompt) => inProjectLog(session.projectId, async () => {
       const continued = await restartTaskOn(session, accountId, prompt);
@@ -500,7 +500,7 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
       setImmediate(() => { void activeContinuation.onSessionStarted(sessionId); });
       return;
     }
-    // The session's own agent only: a subagent's call can be one the provider answered earlier.
+    // The session's own agent only, since a subagent's call can be one the provider answered earlier.
     if (event.type === EventType.ToolStart && !event.subagentId) activeContinuation.noteAnswered(sessionId);
     if (event.type !== EventType.TurnFailed && event.type !== EventType.TurnRetrying) return;
     if (event.type === EventType.TurnFailed) {

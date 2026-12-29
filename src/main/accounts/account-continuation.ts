@@ -5,6 +5,10 @@ import { accountsReporter } from './account-report';
 /** What a continued session is told, so the turn the limit cut short is picked up. */
 export const CONTINUE_PROMPT = 'Continue.';
 
+/** Reasons `logNotMoved` gives from more than one place. */
+const SETTING_IS_OFF = 'Automatically switch is off';
+const NO_OTHER_ACCOUNT = 'no other account is listed';
+
 /**
  * An account's stored usage for a log line: its row id, each window's percentage, and when it was
  * read, which tells a fresh reading from one a failed read left in place.
@@ -77,9 +81,10 @@ export interface AccountContinuationDependencies {
   /** The session waits where it is, with every account full, until one frees. */
   onWaiting?: (session: LimitedSession) => void;
   /**
-   * Why a session at its limit did not move (task #1541), for the log: it named no reason, so a
-   * night of stalled sessions could not be told from sessions nobody asked about. A session that
-   * moved, or whose restart failed, is logged by `continueOn`. Row ids only, never an email.
+   * Why a session at its limit, or on a refused account, did not move (task #1541), for the log.
+   * The log used to give no reason, so a session that stalled overnight looked the same as one no
+   * limit had stopped. A session that moved, or whose restart failed, is logged by `continueOn`.
+   * Row ids only, never an email.
    */
   logNotMoved?: (session: LimitedSession, outcome: 'waits' | 'left alone', reason: string) => void;
   now?: () => number;
@@ -91,7 +96,7 @@ export interface AccountContinuationDependencies {
  * The trigger is two facts together, never a percentage alone:
  * 1. The turn failed, and the adapter reads the failure as a usage limit. A session that is
  *    working is never touched, and neither is one whose turn ended on its own.
- * 2. A fresh read of the session's account, made then, shows it has no room. A CLI reports a
+ * 2. A read of the session's account, at most a minute old, shows it has no room. A CLI reports a
  *    momentary rate limit with the same error as a spent plan, and retries those by itself; only
  *    an account that is actually full is left. A read that fails, or a spent window that reads 99,
  *    leaves the account near full instead: the session is remembered, and the next read decides.
@@ -115,6 +120,8 @@ export interface AccountContinuationDependencies {
 export class AccountContinuation {
   /** Sessions being decided or restarted now, so a second failure event does not start a second pass. */
   private readonly inFlight = new Set<string>();
+  /** Sessions in `inFlight` the provider answered meanwhile (`noteAnswered`): not to be restarted. */
+  private readonly answeredInFlight = new Set<string>();
   /**
    * Sessions whose every account was full, with the prompt they continue with (none: resumed
    * idle): continued when one frees.
@@ -151,7 +158,7 @@ export class AccountContinuation {
       if (!session || !this.dependencies.canContinue(session.agent)) return 'ignored';
       if (!this.dependencies.isUsageLimitFailure(session.agent, detail)) return 'ignored';
       if (!this.dependencies.readConfig().autoSwitchAtLimit) {
-        this.dependencies.logNotMoved?.(session, 'left alone', 'Automatically switch is off');
+        this.dependencies.logNotMoved?.(session, 'left alone', SETTING_IS_OFF);
         return 'ignored';
       }
       // A session already waiting with its opening prompt keeps it: that prompt was never
@@ -221,26 +228,61 @@ export class AccountContinuation {
    * The provider answered the session: its own agent started a tool, or it finished a turn, and one
    * stopped at a limit does neither (that turn fails). The user prompted it after its account
    * freed. It no longer waits, so it is not restarted when a read later finds the room it already
-   * uses, and it is paused and recovered as any other.
+   * uses, and it is paused and recovered as any other. A decision already reading accounts for it
+   * ends without a restart.
    */
   noteAnswered(sessionId: string): void {
+    if (this.inFlight.has(sessionId)) this.answeredInFlight.add(sessionId);
     this.unconfirmed.delete(sessionId);
+    this.stopWaiting(sessionId);
+  }
+
+  /** Drops a waiting session. After one that was at its limit, the next limit is told again. */
+  private stopWaiting(sessionId: string): void {
     const waiting = this.waiting.get(sessionId);
     if (!waiting) return;
     this.waiting.delete(sessionId);
     if (!waiting.refused) this.allFullNotified.delete(waiting.session.agent);
   }
 
+  /** An account besides the session's own, which is not listed when it is a removed own login (task 1347). */
+  private hasOtherAccount(session: LimitedSession): boolean {
+    return this.dependencies.ordered(session.agent).some((account) => account.id !== session.accountId);
+  }
+
   /**
-   * Usage changed somewhere. Continues waiting sessions whose agent has an account with room by
-   * its stored reading. Never reads a full account to find out: every read comes back here, so
-   * that would loop. The scheduled pass reads them, and a reset it finds opens this gate.
+   * Why a session waiting at its limit has no way on any more, or null while it has one. Nothing
+   * reads the usage of an agent's only account, so its reset would never continue the session.
+   */
+  private whyWaitEnded(session: LimitedSession): string | null {
+    if (!this.dependencies.readConfig().autoSwitchAtLimit) return SETTING_IS_OFF;
+    const own = this.accountOf(session);
+    if (!own) return 'its account was removed';
+    return hasRoom(own, this.nowSeconds()) || this.hasOtherAccount(session) ? null : NO_OTHER_ACCOUNT;
+  }
+
+  /**
+   * Usage, the accounts or their settings changed. Continues waiting sessions whose agent has an
+   * account with room, and drops those with no way on (`whyWaitEnded`), so the idle timeout and the
+   * workflow recovery act on them again. Only a stored reading with room starts a decision here, and
+   * that decision may read full accounts. Each read calls this again. That ends because a session
+   * being decided is not decided twice, and a `shared` read of an account runs at most once a minute.
    */
   async recheck(): Promise<void> {
-    for (const { session, prompt, refused } of [...this.waiting.values()]) {
-      const live = this.dependencies.findTaskSession(session.sessionId);
+    for (const sessionId of [...this.waiting.keys()]) {
+      // Gone when it was answered while an earlier session of this pass was decided.
+      const entry = this.waiting.get(sessionId);
+      if (!entry) continue;
+      const { prompt, refused } = entry;
+      const live = this.dependencies.findTaskSession(sessionId);
       if (!live) {
-        this.waiting.delete(session.sessionId);
+        this.waiting.delete(sessionId);
+        continue;
+      }
+      const ended = refused ? null : this.whyWaitEnded(live);
+      if (ended) {
+        this.stopWaiting(sessionId);
+        this.dependencies.logNotMoved?.(live, 'left alone', ended);
         continue;
       }
       const ordered = this.dependencies.ordered(live.agent);
@@ -248,18 +290,20 @@ export class AccountContinuation {
       if (refused) await this.decideRefused(live, prompt);
       else await this.decide(live, prompt);
     }
-    for (const { session, prompt } of [...this.unconfirmed.values()]) {
-      const live = this.dependencies.findTaskSession(session.sessionId);
+    for (const sessionId of [...this.unconfirmed.keys()]) {
+      const entry = this.unconfirmed.get(sessionId);
+      if (!entry) continue;
+      const live = this.dependencies.findTaskSession(sessionId);
       const own = live ? this.accountOf(live) : undefined;
       if (live && own && this.dependencies.readConfig().autoSwitchAtLimit) {
         const nowSeconds = this.nowSeconds();
         if (!hasRoom(own, nowSeconds)) {
-          await this.decide(live, prompt, { turnFailed: true });
+          await this.decide(live, entry.prompt, { turnFailed: true });
           continue;
         }
         if (isNearFull(own, nowSeconds)) continue;
       }
-      this.unconfirmed.delete(session.sessionId);
+      this.unconfirmed.delete(sessionId);
     }
   }
 
@@ -293,14 +337,15 @@ export class AccountContinuation {
    * Moves the session to the next account a read shows has room, restarting it with `prompt`. Each
    * account is read before it is chosen: first those with room by their stored reading, then the
    * full ones, whose stored reading an early reset leaves standing (task #1541). `ownLeads` starts
-   * at the top of the list rather than after the session's own account. `no-room` when none has any.
+   * at the top of the list rather than after the session's own account. `ignored` when the restart
+   * did not happen or the session was answered meanwhile, `no-room` when no account has any.
    */
   private async moveToRoom(
     session: LimitedSession,
     prompt: string | undefined,
     own: AgentAccount | undefined,
     { ownLeads, reason }: { ownLeads: boolean; reason: AgentAccountContinuationReason },
-  ): Promise<'continued' | 'not-restarted' | 'no-room'> {
+  ): Promise<'continued' | 'ignored' | 'no-room'> {
     const tried = new Set<string>([session.accountId]);
     for (;;) {
       const listed = this.dependencies.ordered(session.agent);
@@ -314,10 +359,11 @@ export class AccountContinuation {
       if (!candidate) return 'no-room';
       tried.add(candidate.id);
       await this.dependencies.readUsageNow(candidate.id, 'shared');
+      if (this.answeredInFlight.has(session.sessionId)) return 'ignored';
       const fresh = this.dependencies.ordered(session.agent).find((account) => account.id === candidate.id);
       if (!fresh || !hasRoom(fresh, this.nowSeconds())) continue;
       const continued = await this.dependencies.continueOn(session, fresh.id, prompt);
-      if (!continued) return 'not-restarted';
+      if (!continued) return 'ignored';
       this.waiting.delete(session.sessionId);
       this.dependencies.notifySwitched(session, fresh, reason);
       return 'continued';
@@ -332,7 +378,7 @@ export class AccountContinuation {
     if (previous && (previous.refused ?? false) === refused) return;
     const freed = firstReset(this.dependencies.ordered(session.agent), this.nowSeconds());
     const until = freed ? `account ${freed.account.id} resets first, at ${new Date(freed.resetsAt * 1000).toISOString()}` : 'no reset time is known';
-    this.dependencies.logNotMoved?.(session, 'waits', refused ? 'its account was refused and no other account has room' : `every account is full; ${until}`);
+    this.dependencies.logNotMoved?.(session, 'waits', refused ? 'its account was refused and no other account has room' : `no other account can take it; ${until}`);
   }
 
   /**
@@ -357,7 +403,7 @@ export class AccountContinuation {
         return 'continued';
       }
       const moved = await this.moveToRoom(session, prompt, own, { ownLeads: true, reason: 'no-subscription' });
-      if (moved !== 'no-room') return moved === 'continued' ? 'continued' : 'ignored';
+      if (moved !== 'no-room') return moved;
       const alreadyWaiting = this.waiting.has(session.sessionId);
       this.wait(session, prompt, true);
       if (!alreadyWaiting) this.dependencies.notifyRefusedWaiting?.(session);
@@ -369,6 +415,7 @@ export class AccountContinuation {
       return 'ignored';
     } finally {
       this.inFlight.delete(session.sessionId);
+      this.answeredInFlight.delete(session.sessionId);
     }
   }
 
@@ -387,17 +434,17 @@ export class AccountContinuation {
     this.inFlight.add(session.sessionId);
     this.unconfirmed.delete(session.sessionId);
     try {
-      // No other account to move to. Counted apart from the session's own, which is not listed when
-      // it is a removed own login (task 1347).
-      if (!this.dependencies.ordered(session.agent).some((account) => account.id !== session.accountId)) {
-        this.dependencies.logNotMoved?.(session, 'left alone', 'no other account is listed');
+      // No other account to move to. A session already waiting can still go on with its own.
+      if (!this.waiting.has(session.sessionId) && !this.hasOtherAccount(session)) {
+        this.dependencies.logNotMoved?.(session, 'left alone', NO_OTHER_ACCOUNT);
         return 'ignored';
       }
       // A stored reading with room may be from before the limit, so it is read now. One that says
       // full already agrees with the failure, and sessions that fail together share its read.
       const storedAccount = this.accountOf(session);
-      const isKnownFull = this.waiting.has(session.sessionId) || (storedAccount !== undefined && !hasRoom(storedAccount, this.nowSeconds()));
-      await this.dependencies.readUsageNow(session.accountId, isKnownFull ? 'shared' : 'now');
+      const canShareRead = this.waiting.has(session.sessionId) || (storedAccount !== undefined && !hasRoom(storedAccount, this.nowSeconds()));
+      await this.dependencies.readUsageNow(session.accountId, canShareRead ? 'shared' : 'now');
+      if (this.answeredInFlight.has(session.sessionId)) return 'ignored';
       const sessionAccount = this.accountOf(session);
       if (!sessionAccount) return 'ignored';
       if (hasRoom(sessionAccount, this.nowSeconds())) {
@@ -421,8 +468,14 @@ export class AccountContinuation {
 
       const moved = await this.moveToRoom(session, prompt, sessionAccount, { ownLeads: false, reason: 'limit' });
       if (moved === 'continued') this.allFullNotified.delete(session.agent);
-      if (moved !== 'no-room') return moved === 'continued' ? 'continued' : 'ignored';
+      if (moved !== 'no-room') return moved;
 
+      // The last other account can have been removed while this decision read usage.
+      if (!this.hasOtherAccount(session)) {
+        this.stopWaiting(session.sessionId);
+        this.dependencies.logNotMoved?.(session, 'left alone', NO_OTHER_ACCOUNT);
+        return 'ignored';
+      }
       this.wait(session, prompt, false);
       if (!this.allFullNotified.has(session.agent)) {
         this.allFullNotified.add(session.agent);
@@ -436,6 +489,7 @@ export class AccountContinuation {
       return 'ignored';
     } finally {
       this.inFlight.delete(session.sessionId);
+      this.answeredInFlight.delete(session.sessionId);
     }
   }
 }

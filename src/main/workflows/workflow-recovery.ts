@@ -190,14 +190,14 @@ function handleVerdict(
       if (result.firstThisVisit) noticeWaiting(context, target, 'no Automation agent can judge this step, so drag the card on when it is done.');
       return;
     case 'working': {
-      const entry = ensureEntry(context, target);
+      const entry = ensureEntry(context, target, options);
       if (!entry) return;
       takeVerdict(entry, result);
       armWorkingWait(context, entry);
       return;
     }
     case 'move-held': {
-      const entry = ensureEntry(context, target);
+      const entry = ensureEntry(context, target, options);
       if (!entry) return;
       takeVerdict(entry, result);
       holdMove(entry, {
@@ -212,7 +212,7 @@ function handleVerdict(
     case 'stopped':
     case 'check-failed':
     case 'move-failed': {
-      const entry = ensureEntry(context, target);
+      const entry = ensureEntry(context, target, options);
       if (!entry) return;
       takeVerdict(entry, result);
       endWorkingWait(entry);
@@ -469,7 +469,7 @@ export function resumeWorkflowRecovery(context: IpcContext, target: RecoveryTarg
       attemptAtOnceAfterRestart(restartedEntry);
       return;
     }
-    const entry = ensureEntry(context, target);
+    const entry = ensureEntry(context, target, options);
     if (!entry || entry.inFlight) return;
     if (entry.timer !== null) return;
     armNext(context, entry);
@@ -558,7 +558,10 @@ function isSpent(entry: RecoveryEntry): boolean {
   return entry.countedNudges >= MAX_COUNTED_NUDGES || Date.now() - entry.startedAt >= RECOVERY_LIMIT_MS;
 }
 
-/** Adds the time the agent waited at its usage limit to the recovery's 24 hours. */
+/**
+ * Moves the recovery's start on by the time the agent waited at its usage limit, so the wait does
+ * not count toward the 24 hours.
+ */
 function creditLimitHold(entry: RecoveryEntry): void {
   if (entry.limitHeldAt === null) return;
   entry.startedAt += Math.max(0, Date.now() - entry.limitHeldAt);
@@ -575,6 +578,7 @@ function heldAtUsageLimit(entry: RecoveryEntry, sessionId: string): boolean {
   creditLimitHold(entry);
   if (!isWaitingAtLimit(sessionId)) return false;
   arm(entry, HOLD_RECHECK_MS);
+  // Set after `arm`, which clears it.
   entry.limitHeldAt = Date.now();
   return true;
 }
@@ -600,10 +604,24 @@ function arm(entry: RecoveryEntry, delayMs: number): void {
  * parking, or a restart). Its recovery so far is everything since
  * `recoverySince`; after a stall row it resumes on the hourly cadence, with
  * its notice already sent.
+ *
+ * A resume (`resumedBy`) starts the 24 hours again and keeps the nudges
+ * counted. The run log cannot tell a day of attempts from a day the task sat
+ * paused or waited at its usage limit, so a task resumed a day after its first
+ * attempt was dropped with no nudge and no notice (task #1541).
  */
-function ensureEntry(context: IpcContext, target: RecoveryTarget): RecoveryEntry | null {
+function ensureEntry(
+  context: IpcContext,
+  target: RecoveryTarget,
+  options: { resumedBy?: SessionResumer } = {},
+): RecoveryEntry | null {
+  const isResume = options.resumedBy !== undefined;
   const existing = getRecoveryEntry(target.taskId);
   if (existing && existing.columnId === target.columnId && existing.projectId === target.projectId) {
+    if (isResume) {
+      existing.startedAt = Date.now();
+      existing.limitHeldAt = null;
+    }
     bindSession(existing, target.sessionId);
     return existing;
   }
@@ -616,7 +634,7 @@ function ensureEntry(context: IpcContext, target: RecoveryTarget): RecoveryEntry
     countedNudges: (history.lastStall?.countedNudges ?? 0) + history.countedNudges,
     countedSinceNotice: history.lastStall ? history.countedNudges : 0,
     noticeSent: history.lastStall !== null,
-    startedAt: history.firstAt ? Date.parse(history.firstAt) : Date.now(),
+    startedAt: history.firstAt && !isResume ? Date.parse(history.firstAt) : Date.now(),
     workingWait: false,
     holdUntil: null,
     limitHeldAt: null,

@@ -1068,9 +1068,9 @@ describe('the continuation at a usage limit', () => {
     });
 
     it('says in the log why it waits, with row ids and no email', () => {
-      const lines = logged.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('at the limit of account'));
+      const lines = logged.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('session s-full on account'));
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/^\[ACCOUNTS\] session s-full at the limit of account \S+ waits: every account is full; account \S+ resets first, at /);
+      expect(lines[0]).toMatch(/^\[ACCOUNTS\] session s-full on account \S+ waits: no other account can take it; account \S+ resets first, at /);
       expect(lines[0]).not.toContain('@');
     });
 
@@ -1113,6 +1113,31 @@ describe('the continuation at a usage limit', () => {
       sessionManager.emit('turn-ended', { sessionId: 's-full' });
       expect(isWaitingAtLimit('s-full')).toBe(false);
     });
+  });
+
+  // Sixteen sessions can reach a limit together (task #1541): only the read that must be new is forced.
+  it('forces the read of an account stored with room, and shares the read of the next one', async () => {
+    hoisted.adapters = { 'move-agent': adapterFor('move-agent', { isUsageLimitFailure: () => true }) };
+    const { own, second } = seedAccounts('move-agent');
+    const resetsAt = Math.floor(Date.now() / 1000) + 86_400;
+    const weekly = (usedPercentage: number) => [{ id: 'seven-day', label: '7d weekly', iconKind: 'period' as const, usedPercentage, resetsAt }];
+    repository.updateUsage(own.id, weekly(40));
+    repository.updateUsage(second.id, weekly(10));
+    addSession({ id: 's1', taskId: 't1', agentName: 'move-agent', accountId: own.id });
+    register();
+    hoisted.refresher.readShared.mockClear();
+    // The forced read finds the session's own account full.
+    hoisted.refresher.refreshAccount.mockImplementationOnce(async () => {
+      repository.updateUsage(own.id, weekly(100));
+      return undefined;
+    });
+
+    fail('s1', 'usage limit reached');
+    await expect.poll(() => hoisted.restart.mock.calls.length).toBe(1);
+
+    expect(hoisted.refresher.refreshAccount.mock.calls[0]).toEqual([own.id, true]);
+    expect(hoisted.refresher.readShared.mock.calls).toEqual([[second.id]]);
+    expect(hoisted.restart.mock.calls[0][4]).toMatchObject({ accountId: second.id });
   });
 
   it('still moves, with no prompt, and reports the failure when the session record cannot be read', async () => {
