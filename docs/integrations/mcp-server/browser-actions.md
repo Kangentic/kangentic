@@ -363,7 +363,7 @@ Decide how the page's JavaScript dialogs are answered, and read the ones already
 | `taskId` | string | No | Target a surface by task. |
 | `accept` | boolean | No | True to press OK, false to Cancel. Default false. |
 | `promptText` | string | No | Text to enter for a `prompt()`. Only used when `accept` is true. |
-| `persist` | boolean | No | True to answer every later dialog this way. Default false: the arm is consumed by the next dialog, then reverts to dismiss. |
+| `persist` | boolean | No | True to answer every later dialog this way, until the user clicks or types in the page. Default false: the arm is consumed by the next dialog, then reverts to dismiss. |
 
 Returns `{ armed, seen }` - what the next dialog will get, and every dialog this pane has raised with its type, message and how it was answered.
 
