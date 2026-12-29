@@ -268,7 +268,9 @@ blocks its `.ps1` or the sibling is missing. So:
    starts what the last one starts (Sentry DESKTOP-3Y). A shim whose target is a `.ps1` starts the
    PowerShell the shim names, with the shim's own flags, when its text names one such start and no
    shim of the chain sets `NODE_PATH` or a variable of its own that cannot be carried. Any other
-   `.ps1` shim is still refused (the same issue again, on 0.60.0). A variable the chain sets for what
+   `.ps1` shim is still refused (the same issue again, on 0.60.0). A shim whose target has no
+   extension starts node when the shim's own line hands it to node, and is refused for any other
+   program (the same issue again, on 0.75.0). A variable the chain sets for what
    it starts is carried: the launch returns it (`TypedLaunch.environment`), and `performSpawn` puts it
    on the PTY's environment after the adapter's and before the task tag and `buildSpawnEnv`, which
    keeps a `CLAUDE_CODE_*` it names (the same issue again, on 0.66.0; what is carried is in

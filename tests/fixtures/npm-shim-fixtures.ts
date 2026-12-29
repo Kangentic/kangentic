@@ -55,7 +55,11 @@ export function npmCmdShim(
   ].join(CMD_SHIM_LINE_ENDING);
 }
 
-/** The older cmd-shim form that used `%~dp0` inline instead of the `:find_dp0` label. */
+/**
+ * The older cmd-shim form that used `%~dp0` inline instead of the `:find_dp0` label.
+ * Also Yarn classic's text for a node script, but for the last line ending: it
+ * uses `@zkochan/cmd-shim` 3.1.0 (`writeShim_` in its `index.js`).
+ */
 export function legacyNpmCmdShim(relativeTarget: string): string {
   return [
     '@IF EXIST "%~dp0\\node.exe" (',

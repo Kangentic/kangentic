@@ -208,13 +208,22 @@ a batch file does not read a line the way a prompt does:
   starts the PowerShell the shim hands it to, with the shim's own flags, when the shim's text names
   one such start (below).
 
+  **A target with no extension** starts node when the shim's own line hands it to node, read the same
+  way (`interpreterLaunchOf`), with any plain flags the script's first line gives node. The file's
+  name decides nothing: npm, pnpm and Yarn all take the program from the script's first line, and the
+  sh script cmd-shim hands to `sh` keeps `target_extensionless`. The DESKTOP-3Y recurrence on 0.75.0
+  was Kilo, whose npm bin is `bin/kilo`, a node script. Read from the published packages, Droid
+  (`bin/droid`), Grok (`bin/grok`) and OpenCode up to 1.15.0 (`bin/opencode`, an `.exe` from 1.15.1)
+  have the same shape and were refused the same way. The limits of a `.js` target hold, so a pnpm
+  shim that sets `NODE_PATH` still gives up.
+
   **A wrapper that quotes its target in full** (`absolute_path`: scoop's, or a hand-written
   `"C:\tools\claude\claude.exe" %*`) has no target under its own folder, so it is read from its
   program line instead (`absoluteWrapperOutcome`). The DESKTOP-3Y recurrence on 0.65.0 was a
   Claude wrapper of this shape, refused on every long prompt. The launch starts:
   - an `.exe` that is the line's program, with nothing else on the line;
   - a `.js`, `.mjs` or `.cjs` behind a bare `node`, or behind a `node.exe` the wrapper quotes in
-    full or beside the shim, which has to be on disk;
+    full or beside the shim, which has to be on disk, and a script with no extension on such a line;
   - a `.ps1` through the PowerShell the wrapper hands it to, by the rules below.
 
   It is read past only where the wrapper says exactly what it starts. A runner or a flag in front of
@@ -232,6 +241,7 @@ a batch file does not read a line the way a prompt does:
   A shim it cannot read past is not run past the budget, except for an agent's line past it only in
   bytes (below). Such a shim is one it cannot
   read or parse, a target that is gone, a target that is not a program, a Node script or a `.ps1`,
+  a target with no extension that the shim's line does not plainly hand to node,
   a `.ps1` the shim does not hand to one PowerShell this can start, a chain past the bound, a
   Node script or `.ps1` whose chain sets `NODE_PATH`, or a wrapper refused above. An agent's start is refused before its PTY (`launchRefusal`, `AgentBatchShimUnresolvedError`) with the card reason a command too
   long for its shell gets, and the report names why the shim gave up (`batch_shim`, for one

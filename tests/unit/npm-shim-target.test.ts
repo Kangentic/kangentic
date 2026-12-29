@@ -338,6 +338,15 @@ describe('directLaunchOfBatchShim', () => {
         expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program: siblingNode, script: scriptTarget });
       });
 
+      it.each([
+        ['a bare node', 'node', 'node'],
+        ['a node.exe quoted in full', `"${namedNode}"`, namedNode],
+      ])('runs a script with no extension behind %s', (_label, nodeWord, program) => {
+        const extensionlessTarget = 'C:\\tools\\kilo\\bin\\kilo';
+        const disk = fakeDisk({ [shimPath]: wrapperOf(`${nodeWord} "${extensionlessTarget}" %*`) }, [namedNode, extensionlessTarget]);
+        expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program, script: extensionlessTarget });
+      });
+
       it('starts a .ps1 through the PowerShell the wrapper hands it to, with its flags', () => {
         const ps1Target = 'C:\\tools\\claude\\claude.ps1';
         const disk = fakeDisk({ [shimPath]: wrapperOf(`powershell -NoProfile -File "${ps1Target}" %*`) }, [ps1Target]);
@@ -386,6 +395,9 @@ describe('directLaunchOfBatchShim', () => {
         ['a Node script whose wrapper sets NODE_PATH', `set "NODE_PATH=C:\\lib"\r\nnode "${scriptTarget}" %*`, 'node_path', 'script_js'],
         ['a Python script', 'python "C:\\tools\\claude.py" %*', 'target_other', 'other'],
         ['a file with no extension', 'sh "C:\\tools\\claude" %*', 'target_extensionless', 'extensionless'],
+        ['a file with no extension that is itself the program', '"C:\\tools\\node" %*', 'target_extensionless', 'extensionless'],
+        ['a file with no extension behind a node whose wrapper sets NODE_PATH', 'set "NODE_PATH=C:\\lib"\r\nnode "C:\\tools\\claude" %*', 'node_path', 'extensionless'],
+        ['a file with no extension behind a node, after a folder change', 'cd /d "C:\\work"\r\nnode "C:\\tools\\claude" %*', 'own_setup', 'extensionless'],
       ])('for %s', (_label, programLine, gaveUp, targetKind) => {
         const dependencies = { readFile: () => wrapperOf(programLine), fileExists: (candidate: string) => candidate !== namedNode };
         expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp, shape: 'absolute_path', target: 'present', targetKind });
@@ -567,15 +579,79 @@ describe('directLaunchOfBatchShim', () => {
   // Sentry DESKTOP-3Y gave up with one word for every such target, so the
   // report could not say which layout its user had. Each shape has its own.
   it.each([
-    ['a PowerShell script the shim hands to node', 'bin\\tool.ps1', { gaveUp: 'target_ps1', ps1: 'other_program' }],
-    ['the extensionless sh script cmd-shim hands to sh', 'node_modules\\.bin\\claude', { gaveUp: 'target_extensionless' }],
-    ['a shell script', 'bin\\tool.sh', { gaveUp: 'target_other' }],
-    ['a Python script', 'bin\\tool.py', { gaveUp: 'target_other' }],
-  ])('refuses %s target and names its shape', (_label, relativeTarget, expected) => {
-    const dependencies = { readFile: () => npmCmdShim(relativeTarget), fileExists: () => true };
+    ['a PowerShell script the shim hands to node', npmCmdShim('bin\\tool.ps1'), { gaveUp: 'target_ps1', ps1: 'other_program' }],
+    ['the extensionless sh script cmd-shim hands to /bin/sh', npmCmdShim('node_modules\\.bin\\claude', { program: '/bin/sh' }), { gaveUp: 'target_extensionless' }],
+    ['an extensionless script handed to a bare sh', npmCmdShim('bin\\tool', { program: 'sh' }), { gaveUp: 'target_extensionless' }],
+    ['an extensionless script handed to bun', npmCmdShim('bin\\tool', { program: 'bun' }), { gaveUp: 'target_extensionless' }],
+    ['an extensionless file called with no program', npmDirectCmdShim('bin\\tool'), { gaveUp: 'target_extensionless' }],
+    ['a shell script', npmCmdShim('bin\\tool.sh'), { gaveUp: 'target_other' }],
+    ['a Python script', npmCmdShim('bin\\tool.py'), { gaveUp: 'target_other' }],
+  ])('refuses %s and names its shape', (_label, shim, expected) => {
+    const dependencies = { readFile: () => shim, fileExists: () => true };
     expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
     expect(batchShimGiveUpOf(shimPath, dependencies)).toBe(expected.gaveUp);
     expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual(expected);
+  });
+
+  // Sentry DESKTOP-3Y on 0.75.0: Kilo's npm bin is `bin/kilo`, a node script with no
+  // extension, and it was refused though every generator's shim hands it to node.
+  describe('a shim that hands an extensionless script to node', () => {
+    const extensionlessTarget = 'node_modules\\@kilocode\\cli\\bin\\kilo';
+    const scriptPath = path.join(directory, 'node_modules', '@kilocode', 'cli', 'bin', 'kilo');
+    const NODE_PATH = 'C:\\Users\\dev\\AppData\\Local\\pnpm\\global\\5\\node_modules\\.pnpm\\node_modules';
+
+    it.each([
+      ['npm (cmd-shim 8.0.0)', npmCmdShim(extensionlessTarget)],
+      ['npm (cmd-shim 9.0.2)', npmCmdShim(extensionlessTarget, { cmdShimVersion: '9.0.2' })],
+      ['pnpm and Yarn Berry', pnpmCmdShim(extensionlessTarget, { nodeScript: true })],
+      ['Yarn classic', legacyNpmCmdShim(extensionlessTarget)],
+    ])('starts node with the script under %s, with the node.exe beside the shim when it is there', (_generator, shim) => {
+      const noSibling = fakeDisk({ [shimPath]: shim }, [scriptPath]);
+      expect(directLaunchOfBatchShim(shimPath, noSibling)).toEqual({ program: 'node', script: scriptPath });
+      expect(batchShimGiveUpDetailOf(shimPath, noSibling)).toBeNull();
+
+      const withSibling = fakeDisk({ [shimPath]: shim }, [scriptPath, siblingNode]);
+      expect(directLaunchOfBatchShim(shimPath, withSibling)).toEqual({ program: siblingNode, script: scriptPath });
+    });
+
+    it('carries a flag the script\'s first line gives node', () => {
+      const disk = fakeDisk({ [shimPath]: npmCmdShim(extensionlessTarget, { programArguments: '--no-warnings' }) }, [scriptPath]);
+      expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program: 'node', programArguments: ['--no-warnings'], script: scriptPath });
+    });
+
+    it('carries a variable the shim sets', () => {
+      const shim = `@echo off\r\nset "FOO=1"\r\nnode "%~dp0${extensionlessTarget}" %*\r\n`;
+      const disk = { ...fakeDisk({ [shimPath]: shim }, [scriptPath]), environment: {} };
+      expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program: 'node', script: scriptPath, environment: { FOO: '1' } });
+    });
+
+    it('refuses it when the shim sets NODE_PATH, because the script may read it', () => {
+      const disk = fakeDisk({ [shimPath]: pnpmCmdShim(extensionlessTarget, { nodeScript: true, nodePath: NODE_PATH }) }, [scriptPath]);
+      expect(directLaunchOfBatchShim(shimPath, disk)).toBeNull();
+      expect(batchShimGiveUpDetailOf(shimPath, disk)).toEqual({ gaveUp: 'node_path' });
+    });
+
+    it('refuses it when the script is gone', () => {
+      expect(batchShimGiveUpDetailOf(shimPath, fakeDisk({ [shimPath]: npmCmdShim(extensionlessTarget) }))).toEqual({ gaveUp: 'target_missing' });
+    });
+
+    it('refuses it when the shim passes an argument of its own after the script', () => {
+      const disk = fakeDisk({ [shimPath]: `@echo off\r\nnode "%~dp0${extensionlessTarget}" run %*\r\n` }, [scriptPath]);
+      expect(batchShimGiveUpDetailOf(shimPath, disk)).toEqual({ gaveUp: 'target_extensionless' });
+    });
+
+    // `yarn global add` writes an outer shim that calls the one in its global `node_modules\.bin`.
+    it('starts it through an outer shim, with the node.exe beside the inner one', () => {
+      const innerShimPath = path.join(directory, 'global', 'node_modules', '.bin', 'kilo.cmd');
+      const innerScriptPath = path.join(directory, 'global', 'node_modules', '@kilocode', 'cli', 'bin', 'kilo');
+      const innerNode = path.join(directory, 'global', 'node_modules', '.bin', 'node.exe');
+      const files = {
+        [shimPath]: '@"%~dp0\\global\\node_modules\\.bin\\kilo.cmd"   %*\r\n',
+        [innerShimPath]: legacyNpmCmdShim('..\\@kilocode\\cli\\bin\\kilo'),
+      };
+      expect(directLaunchOfBatchShim(shimPath, fakeDisk(files, [innerScriptPath, siblingNode]))).toEqual({ program: 'node', script: innerScriptPath });
+      expect(directLaunchOfBatchShim(shimPath, fakeDisk(files, [innerScriptPath, siblingNode, innerNode]))).toEqual({ program: innerNode, script: innerScriptPath });
+    });
   });
 
   // Sentry DESKTOP-3Y again, on 0.60.0: `target_ps1` refused every launch past
