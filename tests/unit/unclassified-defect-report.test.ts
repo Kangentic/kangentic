@@ -104,16 +104,58 @@ describe('a provider CLI read that fails for a reason the CLI never gave', () =>
     expect(JSON.stringify(reportHandledError.mock.calls)).not.toMatch(/acme/i);
   });
 
-  it.each([
-    ['empty', '', '0'],
-    ['leading_text', 'not json', '<100'],
-  ])('names the shape of the gh output: %s', async (shape, stdout, length) => {
-    state.stdout = stdout;
+  it('names the shape of gh output that is not JSON at all', async () => {
+    state.stdout = 'not json';
 
     await expect(new GitHubImporter().resolvePRByNumber(projectFolder, 12)).rejects.toBeInstanceOf(GhTransientError);
 
-    expect(reportedTags()).toMatchObject({ stage: 'pr_by_number', output_shape: shape, output_length: length });
+    expect(reportedTags()).toMatchObject({ stage: 'pr_by_number', output_shape: 'leading_text', output_length: '<100' });
     expect(JSON.stringify(reportHandledError.mock.calls)).not.toMatch(/not json/);
+  });
+
+  // Sentry DESKTOP-8N: the CLI exited 0 and printed nothing. That is no answer rather than one
+  // that cannot be read, so nothing is reported, and it is still never "no PR".
+  describe('an empty answer', () => {
+    type GhRead = (importer: InstanceType<typeof GitHubImporter>) => Promise<unknown>;
+    type AzRead = (importer: InstanceType<typeof AzureDevOpsImporter>) => Promise<unknown>;
+    const commit = 'a'.repeat(40);
+
+    const ghReads: Array<[string, GhRead]> = [
+      ['resolvePRByBranch', (importer) => importer.resolvePRByBranch(projectFolder, 'fix-acme-billing')],
+      ['resolvePRByNumber', (importer) => importer.resolvePRByNumber(projectFolder, 12, undefined, 'person')],
+      ['resolvePRByNumber, by a poll', (importer) => importer.resolvePRByNumber(projectFolder, 12, undefined, 'refresh_poll')],
+      ['resolvePRByCommit', (importer) => importer.resolvePRByCommit(projectFolder, commit)],
+      ['viewPullRequestChecks', (importer) => importer.viewPullRequestChecks(projectFolder, 12)],
+      ['viewIssue', (importer) => importer.viewIssue('owner/repo', '12')],
+    ];
+    const azReads: Array<[string, AzRead]> = [
+      ['resolvePRByBranch', (importer) => importer.resolvePRByBranch('organization', 'project', 'repo', 'fix-acme-billing')],
+      ['resolvePRByNumber', (importer) => importer.resolvePRByNumber('organization', 12, 'person')],
+      ['resolvePRByNumber, by a poll', (importer) => importer.resolvePRByNumber('organization', 12, 'refresh_poll')],
+      ['resolvePRByCommit', (importer) => importer.resolvePRByCommit('organization', 'project', 'repo', commit)],
+      ['viewPullRequestTitle', (importer) => importer.viewPullRequestTitle('organization', '12')],
+      ['viewWorkItemTitle', (importer) => importer.viewWorkItemTitle('organization', '12')],
+    ];
+
+    it.each(ghReads)('from gh is transient and not reported: %s', async (_name, read) => {
+      for (const stdout of ['', '\n']) {
+        state.stdout = stdout;
+        const rejection = await rejectionOf(read(new GitHubImporter()));
+        expect(rejection).toBeInstanceOf(GhTransientError);
+        expect(rejection.message).toBe('The GitHub CLI answered with nothing. Try again.');
+      }
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    it.each(azReads)('from az is transient and not reported: %s', async (_name, read) => {
+      for (const stdout of ['', '\r\n']) {
+        state.stdout = stdout;
+        const rejection = await rejectionOf(read(new AzureDevOpsImporter()));
+        expect(rejection).toBeInstanceOf(AzTransientError);
+        expect(rejection.message).toBe('The Azure DevOps CLI answered with nothing. Try again.');
+      }
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
   });
 
   it.each([

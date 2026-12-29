@@ -254,8 +254,23 @@ async function dispatch(message: RequestMessage): Promise<void> {
   } catch (caught) {
     // A statement that failed on a handle `project.close` shut answers as the close.
     const error = closedProjectFailure(caught, method, message.params, isClosed);
-    post({ type: 'reply', id: message.id, ok: false, error: error instanceof Error ? error.message : String(error), ...errorShapeOf(error) });
+    const shape = errorShapeOf(error);
+    post({
+      type: 'reply', id: message.id, ok: false, error: error instanceof Error ? error.message : String(error), ...shape,
+      ...unopenedFileFact(shape.errorCode, message.params),
+    });
   }
+}
+
+/**
+ * Whether a project's database file was there when SQLite could not open it (Sentry DESKTOP-8K):
+ * gone, or there with something keeping it or a sidecar of it shut. Only looks. Opening the file
+ * to find out more would drop this process's SQLite locks on it at the close, on macOS and Linux.
+ */
+function unopenedFileFact(errorCode: string | undefined, params: unknown): { dbFileExists?: boolean } {
+  if (!errorCode?.startsWith('SQLITE_CANTOPEN')) return {};
+  const projectId = (params as { projectId?: unknown } | null | undefined)?.projectId;
+  return typeof projectId === 'string' ? { dbFileExists: fs.existsSync(projectDbPath(projectId)) } : {};
 }
 
 parentPort.on('message', (event: Electron.MessageEvent) => {

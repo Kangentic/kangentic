@@ -48,7 +48,7 @@ import {
 } from '../../src/main/retrieval/retrieval-client';
 import { setRunStateSource } from '../../src/main/analytics/run-state-tags';
 import { startWatchdogThreadModel } from './helpers/watchdog-thread-model';
-import { errorShapeOf } from '../../src/main/retrieval/worker/protocol';
+import { errorShapeOf, type RetrievalMethod } from '../../src/main/retrieval/worker/protocol';
 import { runStateTags, setAppNapActivitySource } from '../../src/main/analytics/run-state-tags';
 import { longestRetrievalWriteHoldWithin, resetRetrievalWriteHolds, SQLITE_BUSY_LOOKBACK_MS } from '../../src/main/diagnostics/sqlite-busy-holders';
 import { vecLoadCause } from '../../src/main/retrieval/vec-load-cause';
@@ -228,6 +228,80 @@ describe('RetrievalClient', () => {
       client.dispose();
 
       expect(mockReportHandledError).not.toHaveBeenCalled();
+    });
+
+    // Sentry DESKTOP-8K: a background index pass that could not open the database reported as an
+    // error nobody saw. Each case imports a fresh client, since the reporter is module-level and
+    // stops after 25 keys.
+    describe('the level of a failed call', () => {
+      async function reportOf(method: RetrievalMethod, reply: Record<string, unknown>): Promise<{ tags: Record<string, string>; fingerprint: string[]; level: unknown }> {
+        vi.resetModules();
+        const freshClientModule = await import('../../src/main/retrieval/retrieval-client');
+        const client = new freshClientModule.RetrievalClient();
+        const outcome = client.call(method, { projectId: 'project-1' } as never).then(() => null, (error: unknown) => error);
+        const child = lastChild();
+        child.emit('message', { type: 'ready' });
+        await flush();
+        const [request] = sent(child, 'request');
+        child.emit('message', { type: 'reply', id: request.id, ok: false, error: 'failed', ...reply });
+        await outcome;
+        client.dispose();
+        expect(mockReportHandledError).toHaveBeenCalledTimes(1);
+        const [, tags, , fingerprint, level] = mockReportHandledError.mock.calls[0] as [Error, Record<string, string>, unknown, string[], unknown];
+        return { tags, fingerprint, level };
+      }
+
+      const cannotOpen = { errorName: 'SqliteError', errorCode: 'SQLITE_CANTOPEN' };
+
+      it.each([
+        'index.session', 'index.sweep', 'index.commandTerminalConversation', 'index.offTaskAgentTurns', 'index.buildWhenQuiet',
+        'archive.session', 'archive.sweep', 'transcripts.convertLegacy', 'vec.migrateLayout',
+        'embed.nextBatch', 'embed.write', 'summary.fingerprint', 'summary.candidates', 'summary.save', 'graph.requestRegionNames',
+      ] as const)('sends a SQLite failure of the background %s as a warning in its own issue', async (method) => {
+        const { fingerprint, level } = await reportOf(method, cannotOpen);
+        expect(level).toBe('warning');
+        expect(fingerprint).toEqual(['retrieval-call', method, 'SqliteError', 'SQLITE_CANTOPEN', 'warning']);
+      });
+
+      it.each([
+        'search.conversations', 'search.commits', 'search.commandTerminalConversations', 'related.rank', 'answer.prepare',
+        'graph.snapshot', 'graph.refresh', 'transcript.page', 'transcript.task', 'usage.read', 'task.knowledge', 'summary.forTask',
+        'sessions.summaries', 'projects.summaries', 'status.indexAll', 'index.rebuild', 'index.rebuildPlan', 'project.close',
+      ] as const)('sends a SQLite failure of %s, which someone waits on, as an error', async (method) => {
+        const { fingerprint, level } = await reportOf(method, cannotOpen);
+        expect(level).toBe('error');
+        expect(fingerprint).toEqual(['retrieval-call', method, 'SqliteError', 'SQLITE_CANTOPEN']);
+      });
+
+      // Ours to fix whoever waits: a runtime defect, and SQL that is wrong.
+      it.each([
+        { errorName: 'TypeError' },
+        { errorName: 'SqliteError', errorCode: 'SQLITE_ERROR' },
+        { errorName: 'SqliteError', errorCode: 'SQLITE_CONSTRAINT_UNIQUE' },
+        { errorName: 'SqliteError', errorCode: 'SQLITE_MISUSE' },
+      ])('keeps a code defect of a background method an error: $errorName $errorCode', async (reply) => {
+        const { fingerprint, level } = await reportOf('index.session', reply);
+        expect(level).toBe('error');
+        expect(fingerprint).not.toContain('warning');
+      });
+
+      it.each([
+        { dbFileExists: true, expected: 'yes' },
+        { dbFileExists: false, expected: 'no' },
+      ])('says whether the database file was there: $expected', async ({ dbFileExists, expected }) => {
+        const { tags, fingerprint } = await reportOf('index.session', { ...cannotOpen, dbFileExists });
+        expect(tags.db_file_exists).toBe(expected);
+        expect(fingerprint).toEqual(['retrieval-call', 'index.session', 'SqliteError', 'SQLITE_CANTOPEN', 'warning']);
+      });
+
+      it.each([
+        { label: 'absent', reply: {} },
+        { label: 'not a boolean', reply: { dbFileExists: 'C:\\Users\\dev\\project.db' } },
+      ])('sends no word about the file when the reply\'s is $label', async ({ reply }) => {
+        const { tags } = await reportOf('index.session', { ...cannotOpen, ...reply });
+        expect(tags).not.toHaveProperty('db_file_exists');
+        expect(JSON.stringify(mockReportHandledError.mock.calls)).not.toContain('Users');
+      });
     });
   });
 
@@ -443,6 +517,42 @@ describe('RetrievalClient', () => {
       expect(tags).toEqual({
         code: 'sqlite_vec_load', load_cause: 'not_found', vec_file_exists: 'no', vec_file_appeared: 'yes', vec_late_load: lateLoad, first_run_after_update: 'unknown',
       });
+    });
+
+    // DESKTOP-4Q on 0.75.0: the file came late and loaded, so search by meaning worked.
+    it('sends a late load that worked as a warning in its own issue', async () => {
+      await reportedTags({ loadCause: 'not_found', fileExists: false, fileAppeared: true, lateLoad: 'loaded' });
+      const [, , , , fingerprint, level] = mockSendHandledFailure.mock.calls[0];
+      expect(level).toBe('warning');
+      expect(fingerprint).toEqual(['retrieval-worker', 'sqlite_vec_load', 'ERR_DLOPEN_FAILED', 'warning']);
+    });
+
+    it.each([
+      { label: 'came late and would not load', extra: { fileAppeared: true, lateLoad: 'bad_image' } },
+      { label: 'never came', extra: { fileAppeared: false } },
+      { label: 'came late with no database open to take it', extra: { fileAppeared: true } },
+    ])('sends an extension that $label as an error', async ({ extra }) => {
+      await reportedTags({ loadCause: 'not_found', fileExists: false, ...extra });
+      const [, , , , fingerprint, level] = mockSendHandledFailure.mock.calls[0];
+      expect(level).toBe('error');
+      expect(fingerprint).toEqual(['retrieval-worker', 'sqlite_vec_load', 'ERR_DLOPEN_FAILED']);
+    });
+
+    // A restarted worker loads again. Were the latch on the code alone, the recovered load
+    // would silence this one for the rest of the run.
+    it('still sends a load that failed for good after one that recovered', async () => {
+      vi.resetModules();
+      const freshClientModule = await import('../../src/main/retrieval/retrieval-client');
+      const client = new freshClientModule.RetrievalClient();
+      void client.call('projects.summaries', { projectIds: [] }).catch(() => undefined);
+      const failure = { type: 'handledError', code: 'sqlite_vec_load', errorName: 'Error', errorCode: 'ERR_DLOPEN_FAILED' };
+      lastChild().emit('message', { ...failure, lateLoad: 'loaded' });
+      lastChild().emit('message', { ...failure, lateLoad: 'loaded' });
+      lastChild().emit('message', failure);
+      lastChild().emit('message', failure);
+      client.dispose();
+
+      expect(mockSendHandledFailure.mock.calls.map((call) => call[5])).toEqual(['warning', 'error']);
     });
 
     it('sends a late load outside the fixed words as other, and none of its text', async () => {

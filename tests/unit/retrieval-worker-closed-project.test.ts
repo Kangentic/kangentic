@@ -16,6 +16,9 @@
  *
  * Tier: Unit.
  */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import type DatabaseType from 'better-sqlite3';
 import type { FromWorkerMessage, ReplyMessage } from '../../src/main/retrieval/worker/protocol';
@@ -24,15 +27,17 @@ import { retrievalHandlers, type WorkerContext } from '../../src/main/retrieval/
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { openTestDatabase } from './helpers/test-database';
 
-const { getProjectDbMock, closeProjectDbMock } = vi.hoisted(() => ({
+const { getProjectDbMock, closeProjectDbMock, projectDbPathMock } = vi.hoisted(() => ({
   getProjectDbMock: vi.fn(),
   closeProjectDbMock: vi.fn(),
+  projectDbPathMock: vi.fn(),
 }));
 
 vi.mock('../../src/main/db/database', () => ({
   configureProjectDbAccess: vi.fn(),
   closeProjectDb: closeProjectDbMock,
   getProjectDb: getProjectDbMock,
+  projectDbPath: projectDbPathMock,
   setProjectDbInitializer: vi.fn(),
   setWalAutoCheckpoint: vi.fn(),
 }));
@@ -420,5 +425,47 @@ describe('retrieval worker: a job that holds its handle when the project is clos
     } finally {
       heldRequest.mockRestore();
     }
+  });
+});
+
+describe('retrieval worker: a database that would not open', () => {
+  // Sentry DESKTOP-8K: a failed `index.session` said SQLITE_CANTOPEN and nothing about the file,
+  // so a database that was gone and one that was there and would not open looked the same.
+  let folder: string;
+
+  beforeAll(() => {
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-cantopen-'));
+    projectDbPathMock.mockImplementation((projectId: string) => path.join(folder, `${projectId}.db`));
+    // A directory in the file's place: it is there, and SQLite cannot open it.
+    fs.mkdirSync(path.join(folder, 'project-unopenable.db'));
+  });
+
+  afterAll(() => {
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
+
+  it.each([
+    { name: 'a missing file', projectId: 'project-without-a-file', dbFileExists: false },
+    { name: 'a file that is there', projectId: 'project-unopenable', dbFileExists: true },
+  ])('says whether the file was there: $name', async ({ projectId, dbFileExists }) => {
+    // The real driver, opened as the worker opens it, so the code is better-sqlite3's own.
+    getProjectDbMock.mockImplementationOnce(() =>
+      openTestDatabase(path.join(folder, `${projectId}.db`), { databaseOptions: { fileMustExist: true } }));
+
+    const reply = await callWorker('usage.read', { projectId, read: 'getEarliestTurnMs', args: [] });
+
+    // A directory adds a suffix to the code on Windows (`SQLITE_CANTOPEN_ISDIR`), so match its start.
+    expect(reply).toMatchObject({ ok: false, errorCode: expect.stringMatching(/^SQLITE_CANTOPEN/), dbFileExists });
+  });
+
+  it('says nothing about the file for any other failure', async () => {
+    getProjectDbMock.mockImplementationOnce(() => {
+      throw Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' });
+    });
+
+    const reply = await callWorker('usage.read', { projectId: 'project-without-a-file', read: 'getEarliestTurnMs', args: [] });
+
+    expect(reply).toMatchObject({ ok: false, errorCode: 'SQLITE_BUSY' });
+    expect(reply).not.toHaveProperty('dbFileExists');
   });
 });

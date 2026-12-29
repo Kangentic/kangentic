@@ -11,7 +11,7 @@ import {
   extractInlineImageUrls,
 } from '../../shared';
 import { RefusalError } from '../../../../shared/error-reporting/refusal';
-import { execFailureWithoutCommandLine, reportUnclassifiedDefect, startPrReadRun, type PrReadRun } from '../../shared/unclassified-defect';
+import { execFailureWithoutCommandLine, isEmptyCliAnswer, reportUnclassifiedDefect, startPrReadRun, type PrReadRun } from '../../shared/unclassified-defect';
 import type { PRLookupCaller } from '../../../pr/shared/pr-connector';
 
 
@@ -648,8 +648,12 @@ function ghErrorToThrow(error: unknown): GhUnavailableError | GhTransientError |
  */
 const GH_OUTPUT_UNREADABLE = 'The GitHub CLI answered with output Kangentic could not read. Try again.';
 
+/** What a PR read throws when gh exited cleanly and printed nothing. */
+const GH_OUTPUT_EMPTY = 'The GitHub CLI answered with nothing. Try again.';
+
 /**
- * The throw for a failed PR read (null = gh ran cleanly and found nothing). What gh never
+ * The throw for a failed PR read (null = gh ran cleanly and found nothing). A gh that printed
+ * nothing at all is transient and not reported (`isEmptyCliAnswer`). What gh never
  * said (output that will not parse, a throw of this client's own) is reported, then thrown as
  * transient, so the linker keeps the task's link rather than reading it as "no PR"
  * (`unclassified-defect.ts`). It is taken FIRST: `ghErrorToThrow` matches words like "login"
@@ -664,6 +668,7 @@ function ghReadFailureToThrow(
   output?: string,
   run?: PrReadRun,
 ): GhUnavailableError | GhTransientError | null {
+  if (isEmptyCliAnswer(error, output)) return new GhTransientError(GH_OUTPUT_EMPTY);
   if (reportUnclassifiedDefect(error, 'github', stage, output, run)) return new GhTransientError(GH_OUTPUT_UNREADABLE);
   return ghErrorToThrow(error);
 }
