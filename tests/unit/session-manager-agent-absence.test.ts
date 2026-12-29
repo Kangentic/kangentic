@@ -3099,8 +3099,8 @@ describe('SessionManager agent-absence wiring', () => {
     });
 
     it('ends a terminal on an SSH host through the settle, as the sweep has no tree for its PTY', () => {
-      // A host PTY has no pid here, so the watcher never registers it and a
-      // request for the sweep to look would go nowhere (DESKTOP-4Y).
+      // A host PTY has no pid here, so the watcher has no process tree for it
+      // and a request for the sweep to look would go nowhere (DESKTOP-4Y).
       vi.useFakeTimers();
       let hostKills = 0;
       seedMatureTerminal({

@@ -78,11 +78,13 @@ export interface OpenBackgroundShell {
   id: string;
   /** The command that started it, when the launch reported one. */
   command: string | null;
+  /** Epoch ms on this computer's clock, when its start was read. */
   since: number;
   /**
-   * When its own time limit runs out (epoch ms): a Monitor reports its
-   * `timeoutMs`. Set only for a holder that reported one. A start that names
-   * the same holder again while it is open moves it later.
+   * When its own time limit runs out (epoch ms, this computer's clock): a
+   * Monitor reports its `timeoutMs`. Set only for a holder that reported one.
+   * A start that names the same holder again while it is open moves it later,
+   * and so does a dropped SSH link (`deferExpiry`).
    */
   expiresAt?: number;
 }
@@ -214,6 +216,8 @@ export class OpenWorkLedger {
   /**
    * The engine started holding this named shell (it is not an exempt service).
    * `expiresAfterMs` is the holder's own time limit, when it reported one.
+   * `at` is when this computer read the start, never the event's `ts`: a limit
+   * is checked against this computer's clock, and an SSH host's may differ.
    *
    * A holder already open keeps its entry, with its time limit counted from the
    * newest start: an agent with one hold for all its work (`BACKGROUND_HOLD_ID`)
@@ -261,6 +265,19 @@ export class OpenWorkLedger {
     return [...ledger.shells.values()]
       .filter((shell) => shell.expiresAt !== undefined && shell.expiresAt <= now)
       .map((shell) => shell.id);
+  }
+
+  /**
+   * Move every limit that ran out by `now` up to `now`, for a time in which the
+   * session could not be heard from. Asked again while that lasts, it leaves
+   * each holder a whole grace once the session is heard again.
+   */
+  deferExpiry(sessionId: string, now: number): void {
+    const ledger = this.sessions.get(sessionId);
+    if (!ledger) return;
+    for (const [shellId, shell] of ledger.shells) {
+      if (shell.expiresAt !== undefined && shell.expiresAt < now) ledger.shells.set(shellId, { ...shell, expiresAt: now });
+    }
   }
 
   /** A permission prompt the user denied, read from the transcript. */

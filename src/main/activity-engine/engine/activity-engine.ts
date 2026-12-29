@@ -806,6 +806,9 @@ export class ActivityEngine {
    * (`bgShellHoldSince !== null`, which `scheduleTimer` stamps only for that
    * hold), so a confirmation that races ahead of the hold cannot keep a
    * `turnActive` / pending-tools session warm.
+   *
+   * The one other caller is `SessionTelemetry.noteLinkRestored`, once per SSH
+   * link return: the outage is not time in which the shells were quiet.
    */
   markBackgroundShellsAlive(sessionId: string): void {
     if (this.disposed) return;

@@ -653,7 +653,9 @@ export class SessionTelemetry {
    * A host's link came back (#913). The time it was down is not idle time and not silence: an idle
    * session starts its idle clock again, so the sweep does not suspend it for the outage, and a
    * thinking one gets a fresh liveness anchor, so the watchdog measures from now rather than from the
-   * last signal before the drop.
+   * last signal before the drop. One held only by background shells has an anchor of its own, which a
+   * signal never moves, so it is moved too: the five minute cap would otherwise end the turn before
+   * the host's records of the outage arrive.
    */
   noteLinkRestored(sessionIds: Iterable<string>): void {
     const now = Date.now();
@@ -662,6 +664,7 @@ export class SessionTelemetry {
       if (!state) continue;
       if (state.activity === 'idle' && state.idleTimestamp) state.idleTimestamp = now;
       this.activityEngine.markThinkingSignal(sessionId);
+      this.activityEngine.markBackgroundShellsAlive(sessionId);
     }
   }
 
@@ -1764,8 +1767,16 @@ export class SessionTelemetry {
    * `timeoutMs`, `SessionEvent.expiresAfterMs`). The CLI's own end notice
    * normally lands first and closes them; this is what holds when its wording
    * changes again. Asked once a watcher cycle.
+   *
+   * While the session's SSH link is down its end notice cannot arrive, nor a
+   * start that moves the limit. So a limit that runs out then moves with the
+   * clock, and the holder gets a whole grace after the link returns.
    */
   private endExpiredHolders(sessionId: string): void {
+    if (this.callbacks.isActivityHeld?.(sessionId)) {
+      this.openWork.deferExpiry(sessionId, Date.now());
+      return;
+    }
     for (const shellId of this.openWork.expiredShellIds(sessionId, Date.now() - HOLDER_EXPIRY_GRACE_MS)) {
       const state = this.activityEngine.getState(sessionId);
       if (state?.activeBackgroundShellIds.has(shellId) || state?.exemptBackgroundShellIds.has(shellId)) {
@@ -1785,7 +1796,9 @@ export class SessionTelemetry {
     this.openWork.observe(sessionId, event);
     const startedShellId = event.type === EventType.BackgroundShellStart ? namedShellIdOf(event) : undefined;
     if (startedShellId !== undefined && this.activityEngine.getState(sessionId)?.activeBackgroundShellIds.has(startedShellId)) {
-      this.openWork.noteHoldingShell(sessionId, startedShellId, event.ts, event.expiresAfterMs);
+      // This computer's clock, not `event.ts`: a record from an SSH host carries the host's, and a
+      // host a few minutes behind would end a live Monitor early.
+      this.openWork.noteHoldingShell(sessionId, startedShellId, Date.now(), event.expiresAfterMs);
     }
   }
 

@@ -222,17 +222,56 @@ describe('BgShellWatcher', () => {
     it('drains a finished shell from the transcript while every listing of this computer fails', async () => {
       const { watcher, probe, rootPids, shellCounts, namedShells, log, terminatedShellIds } = makeWatcher();
       rootPids.set('host', null);
+      rootPids.set('local', 1234);
+      probe.alive.add(1234);
       shellCounts.set('host', 2);
       namedShells.set('host', ['bshellbbb', 'bshellccc']);
       probe.failProbe = true;
       watcher.registerSession('host');
+      // Not yet anchored, so it needs the listing that fails.
+      watcher.registerSession('local');
 
       terminatedShellIds.add('bshellbbb');
       await watcher.pollNow();
 
+      expect(probe.listAllCalls).toBe(1);
       expect(log.namedShellTerminated).toEqual([{ sessionId: 'host', shellId: 'bshellbbb' }]);
-      expect(log.expiryChecks).toEqual(['host']);
+      expect(log.expiryChecks).toEqual(['host', 'local']);
+    });
+
+    it('takes no shell pid, so a finished shell is still asked about in the transcript', async () => {
+      const { watcher, rootPids, shellCounts, namedShells, log, terminatedShellIds } = makeWatcher();
+      rootPids.set('host', null);
+      shellCounts.set('host', 1);
+      namedShells.set('host', ['bshellccc']);
+      watcher.registerSession('host');
+      watcher.registerShellPid('host', 'bshellccc', 4242);
+
+      terminatedShellIds.add('bshellccc');
+      await watcher.pollNow();
+
+      expect(log.namedShellTerminated).toEqual([{ sessionId: 'host', shellId: 'bshellccc' }]);
+    });
+
+    it('lists no processes for a requested agent check, which only a local session can answer', async () => {
+      const { watcher, probe, rootPids } = makeWatcher({
+        agentAbsenceCandidates: new Set(['host']),
+        agentAbsenceSweepIntervalMs: 60 * 60_000,
+      });
+      rootPids.set('host', null);
+      rootPids.set('local', 1234);
+      probe.alive.add(1234);
+      probe.trees.set(1234, []);
+      watcher.registerSession('host');
+      watcher.registerSession('local');
+      await watcher.pollNow(); // anchors the local session, which then needs no listing
+      probe.listAllCalls = 0;
+
+      watcher.requestAgentAbsenceCheck('host');
+      for (let cycle = 0; cycle < 3; cycle += 1) await watcher.pollNow();
+
       expect(probe.listAllCalls).toBe(0);
+      watcher.dispose();
     });
 
     it('is never read as a dead process, a missing agent or an exited shell', async () => {
@@ -248,6 +287,8 @@ describe('BgShellWatcher', () => {
 
       for (let cycle = 0; cycle < AGENT_ABSENCE_CONFIRM_CYCLES + 2; cycle += 1) await watcher.pollNow();
 
+      // The session is watched at all, so the absences below mean something.
+      expect(log.expiryChecks.length).toBeGreaterThan(0);
       expect(log.rootDied).toEqual([]);
       expect(log.agentAbsent).toEqual([]);
       expect(log.shellPidExited).toEqual([]);
@@ -293,6 +334,8 @@ describe('BgShellWatcher', () => {
     it('refuses a session with no PTY', async () => {
       const { watcher, log } = makeWatcher();
       watcher.registerSession('unknown');
+      // Before any poll: a cycle drops a session with no PTY by itself.
+      expect(vi.getTimerCount()).toBe(0);
       await watcher.pollNow();
       expect(log.expiryChecks).toEqual([]);
     });
@@ -345,7 +388,7 @@ describe('BgShellWatcher', () => {
       watcher.dispose();
     });
 
-    it('asks about it in the same read as the engine\'s PID-less shells, since a second read would find the cursor past the notice', async () => {
+    it('asks about it in the same read as the engine\'s PID-less shells, so the transcript is opened once a cycle', async () => {
       const ledgerOnlyShellMap = new Map([['s1', ['b3mntbkwh']]]);
       const namedShellMap = new Map([['s1', ['bshellaaa']]]);
       const shellCountMap = new Map([['s1', 1]]);
@@ -3487,6 +3530,25 @@ describe('BgShellWatcher', () => {
       // A single 100ms advance now fires a cycle (base), not the stretched 200ms.
       await vi.advanceTimersByTimeAsync(100);
       expect(probe.listAllCalls).toBe(6);
+      watcher.dispose();
+    });
+
+    it('drops back to the base cadence once only a session on an SSH host is left', async () => {
+      const { watcher, rootPids, log } = makeNeedySession();
+      rootPids.set('host', null);
+      watcher.registerSession('host');
+
+      // Five needy cycles stretch the next one to 200ms.
+      await vi.advanceTimersByTimeAsync(5 * 100);
+      watcher.unregisterSession('s1');
+      log.expiryChecks.length = 0;
+
+      // The timer already armed fires stretched.
+      await vi.advanceTimersByTimeAsync(200);
+      expect(log.expiryChecks).toEqual(['host']);
+      // That cycle had no local session, so the next is 100ms later.
+      await vi.advanceTimersByTimeAsync(100);
+      expect(log.expiryChecks).toEqual(['host', 'host']);
       watcher.dispose();
     });
 
