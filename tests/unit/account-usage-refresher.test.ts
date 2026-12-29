@@ -205,6 +205,24 @@ describe('a full account and a shared read (task #1541)', () => {
     expect(refreshUsage.mock.calls.map(([accountId]) => accountId)).toEqual(['full']);
   });
 
+  it('does not read a full account again on an unforced request until a minute after its own last read', async () => {
+    let nowMs = NOW_MS;
+    const live = account('full', 'a', 1000, [full()]);
+    const { refresher, refreshUsage } = rig([live], { now: () => nowMs });
+    await refresher.refreshAccount('full');
+    expect(refreshUsage).toHaveBeenCalledTimes(1);
+
+    nowMs += USAGE_FRESH_MS - 1;
+    live.lastUsageAt = new Date(nowMs - 1000).toISOString();
+    await refresher.refreshAccount('full');
+    expect(refreshUsage).toHaveBeenCalledTimes(1);
+
+    nowMs += 1;
+    live.lastUsageAt = new Date(nowMs - 1000).toISOString();
+    await refresher.refreshAccount('full');
+    expect(refreshUsage).toHaveBeenCalledTimes(2);
+  });
+
   it.each([{ how: 'answers', fails: false }, { how: 'fails', fails: true }])('runs once for sessions that ask while it runs and in the minute after, when it $how', async ({ fails }) => {
     let nowMs = NOW_MS;
     const { refresher, refreshUsage } = rig([account('full', 'a', null, [full()])], { now: () => nowMs });

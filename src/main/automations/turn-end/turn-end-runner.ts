@@ -1055,16 +1055,17 @@ async function runCatchUp(context: IpcContext, payload: TurnEndedPayload, resume
     // checks replaced.
     const visitStartedAt = subject.repos.taskMoves.visitStartedAt(task.id, column.id);
     if (visitStartedAt && reply.ts < Date.parse(visitStartedAt)) return;
-    // At its account's usage limit, the reply is not judged now: the recovery waits the limit out
+    // At its account's usage limit, the reply is not judged now. The recovery waits the limit out
     // and judges it then.
     if (
       isWaitingAtLimit(payload.sessionId)
       || subject.repos.automationRuns.hasWorkflowStepSince(task.id, column.id, new Date(reply.ts).toISOString())
     ) {
-      // Judged before the session went away, and parked since: a restart
-      // would otherwise leave it parked for good. Recovery picks up from the
-      // run log and judges it again within one step of its schedule, or at
-      // once when Kangentic itself brought the agent back.
+      // Held at its limit, or judged before the session went away and parked
+      // since. A restart would otherwise leave either one parked for good.
+      // Recovery picks up from the run log and judges the reply within one step
+      // of its schedule, or at once when Kangentic itself brought the agent
+      // back. One held at its limit is judged once that wait is over.
       if (task.workflow_id) {
         resumeWorkflowRecovery(
           context,
@@ -1093,14 +1094,14 @@ async function runRecovery(context: IpcContext, payload: TurnEndedPayload): Prom
   }
 }
 
-/** Hand a step's verdict to recovery, which arms, notifies or stops. */
+/** Hand a step's verdict to recovery, which arms, notifies or stops. `resumedBy` only for a resume. */
 function handOnStepVerdict(
   context: IpcContext,
   payload: TurnEndedPayload,
   task: Task,
   columnId: string,
   step: WorkflowStepResult,
-  resumedBy: SessionResumer = 'user',
+  resumedBy?: SessionResumer,
 ): void {
   if (!task.workflow_id) return;
   afterWorkflowStep(

@@ -774,8 +774,9 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
     // user: a pause would stop the nudge that moves it on, and kill any work
     // it left running. Once recovery runs out the sweep applies as before.
     if (isUnderWorkflowRecovery(taskId)) return;
-    // Stopped at its account's usage limit, waiting for one to free: a pause would end the session
-    // the continuation is about to continue, and nothing would resume it (task #1541).
+    // This one is stopped at its account's usage limit and waits for an account to free. A pause
+    // would end the session the continuation is about to continue, and nothing would resume it
+    // (task #1541).
     if (isWaitingAtLimit(sessionId)) return;
 
     // A task's agent is paused the way the Pause button pauses it, recorded

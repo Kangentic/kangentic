@@ -809,9 +809,9 @@ lowers a stored 100 with the same reset when both of these hold:
 
 A live report still never lowers a stored 100. If an old session on the account repeats 100 after
 the reset, the account reads full again until the next idle read. Because live reports keep a row's
-time recent and cannot free it, the refresher never skips a full account as freshly read. So an
-early reset is found by the next 15-minute pass, or when a session reaches a limit, if that is
-sooner.
+time recent and cannot free it, the refresher skips a full account only when a read of its own
+settled within the last minute. So an early reset is found by the next 15-minute pass, or when a
+session reaches a limit, if that is sooner.
 
 Claude's cache also says outright when a window is spent: `cachedUsageUtilization.limits[]` holds
 entries with a `kind`, a `percent`, a `severity` and `is_active`. `readClaudeCachedUsage` reads an
@@ -1055,7 +1055,7 @@ With `autoSwitchAtLimit` on, a task's session that reaches its account's limit c
 next account (`account-continuation.ts`). A failed turn triggers it when two facts hold together:
 
 1. The turn failed, and the adapter reads the failure as a usage limit.
-2. A read of that account, made then, shows it has no room.
+2. A read of that account, at most a minute old, shows it has no room.
 
 A percentage alone never moves a session. The value moves while a turn runs, and a CLI reports a
 momentary rate limit with the same error as a spent plan and retries those by itself. The next
@@ -1072,7 +1072,16 @@ within the last minute counts, a failed one included, so 16 sessions never queue
 
 When every account is full, the session waits where it is, one toast names the first reset, and it
 continues once a later read shows room, on another account or on its own. `recheck` runs after every
-read and goes by stored readings only. A read there would start another recheck, and never end.
+read and every change to the accounts or their settings. It decides a waiting session only when an
+account has room by its stored reading. That decision can read full accounts, and each read runs
+`recheck` again. That ends, because a session being decided is not decided twice and an account is
+read at most once a minute.
+
+**A wait with no way on ends.** `recheck` drops a session waiting at its limit when Automatically
+switch is turned off, when its own account is removed, or when no other account is listed and its own
+is still full. Usage is read on a schedule only for an agent with two or more accounts, so nothing
+would notice the last one's reset. The session then stays where it is until someone prompts it, and
+the idle timeout and workflow recovery treat it as any other.
 
 **A waiting session keeps running.** The idle timeout does not pause it, and workflow recovery sends
 it no step check and no nudge (`isWaitingAtLimit`, `limit-wait.ts`). Before this, the idle pause
@@ -1081,8 +1090,9 @@ waiting agent keeps its process and its place under `agent.maxConcurrentSessions
 frees, which for a weekly limit can be days. Pausing it by hand still works. A session waiting
 because its account was refused (below) is paused as usual, since no reset ends that wait. A waiting
 session that starts a tool or finishes a turn by itself, because someone prompted it after a reset,
-stops waiting and is not restarted (`noteAnswered`). A subagent's tool does not count, since the
-provider may have answered it before the limit.
+stops waiting and is not restarted (`noteAnswered`), even when a decision was already reading
+accounts for it. A subagent's tool does not count, since the provider may have answered it before the
+limit.
 
 **An account that still reads near full is decided at its next read.** The read at the limit can
 fail and leave a session's live 99 stored, or find a spent window at 99. The percentage alone still
@@ -1091,15 +1101,16 @@ dropped when a read finds the account under 95%, the agent is answered, or the s
 then nothing shows it is at its limit, so the idle timeout and workflow recovery treat it as any
 other session.
 
-With one account listed, nothing here runs: a session at its limit stays there until someone
+With one account listed, no session moves or waits. A session at its limit stays there until someone
 prompts it.
 
 **Each outcome is logged** in the task's project log, with row ids and never an email:
-`[ACCOUNTS] session <id> at the limit of account <id> waits: ...` or `left alone: ...`, with the
-reason. The reasons are that Automatically switch is off, that no other account is listed, that its
-own account has room or reads near full (with the percentages and when they were read), and that
-every account is full (with the first reset). A move or a failed restart has its own line. A session that goes on waiting
-is logged once.
+`[ACCOUNTS] session <id> on account <id> waits: ...` or `left alone: ...`, with the reason. A
+session waits because no other account can take it (with the first reset), or because its account was
+refused and no other has room. It is left alone because Automatically switch is off, no other account
+is listed, its account was removed, or its own account has room or reads near full (with the
+percentages and when they were read). A move or a failed restart has its own line. A session that
+goes on waiting is logged once.
 
 A Command Terminal or a workflow's own agent is not
 continued: at its limit it waits as before. A session the continuation is deciding, or holds

@@ -59,19 +59,20 @@ export function keepFullWindows(
 }
 
 /**
- * A window at or above this is worth a fresh read before a session is trusted to it. Claude's
- * status line reads 99 for a weekly window Claude has spent (task #1147), so a stored reading
- * under 100 can still be a spent account. The percentage only decides whether to read, never
- * whether to move a session.
+ * A window at or above this may be spent. Claude's status line reads 99 for a weekly window Claude
+ * has spent (task #1147). So an account this near full is read before a session is trusted to it,
+ * an idle read this high never lowers a stored 100 (`keepFullWindowsOfIdleRead`), and a session
+ * whose turn failed at a limit here is decided again at the next read. The percentage alone never
+ * moves a session.
  */
 export const NEAR_FULL_PERCENT = 95;
 
 /**
  * `keepFullWindows` for an idle read (a CLI run of its own, never a session's live report), which
- * alone may lower a full window before its reset. The provider can reset an account early: its usage goes to 0% and its reset
- * time stays as it was, so nothing in the reading but the percentage says so (task #1541: an
- * account reset early kept its stored 100 and no session at a limit moved to it). Two conditions
- * keep the hold where it is right:
+ * alone may lower a full window before its reset. The provider can reset an account early. Its
+ * usage goes to 0% and its reset time stays as it was, so nothing in the reading but the percentage
+ * says so. An account reset early kept its stored 100, and no session at a limit moved to it (task
+ * #1541). Two conditions keep the hold where it is right:
  * - The reading is under `NEAR_FULL_PERCENT`. A 99 can be a spent window (task #1147).
  * - It was fetched after the stored reading was written. Claude's cache can be minutes old, and an
  *   80 from before the account filled is not a reset. A read that cannot say when it was fetched
@@ -97,8 +98,7 @@ export function isNearFull(account: AgentAccount, nowSeconds: number): boolean {
 
 /** An account that can take a new session: signed in with a plan, links in place, no full window. */
 export function hasRoom(account: AgentAccount, nowSeconds: number): boolean {
-  if (account.status !== 'ok') return false;
-  return liveWindows(account, nowSeconds).every((window) => window.usedPercentage < 100);
+  return account.status === 'ok' && !hasFullWindow(account, nowSeconds);
 }
 
 /**

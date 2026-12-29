@@ -1219,6 +1219,31 @@ describe('a running workflow task whose turn ends without its step done', () => 
     expect(nudges()[0]).not.toContain('Kangentic restarted');
   });
 
+  // Red before: the rebuilt recovery counted its 24 hours from the first attempt in the run log, so
+  // the pause (or a wait at a usage limit) spent it: no nudge, no notice.
+  it.each([
+    ['a step check already judged', true],
+    ['no step check has judged yet', false],
+  ])('after a person resumes a task paused for over a day, goes on from the nudges it had, for a reply %s', async (_label, isJudged) => {
+    await endTurn(41, STALLED_REPLY);
+    await wait(RECOVERY_DELAYS_MS[0]);
+    startTurn(42);
+    await endTurn(42, STALLED_REPLY);
+    expect(nudges()).toHaveLength(1);
+
+    resetWorkflowRecoveryForTests();
+    replyAt = Date.now() - MINUTE;
+    await wait(30 * 60 * MINUTE);
+    if (!isJudged) replyAt = Date.now();
+    await catchUpAfterResume(context, { sessionId: SESSION_ID, taskId, projectId: PROJECT_ID, agentSessionId: 'agent-session-1', isolatedSwimlaneId: null, workSerial, resumedBy: 'user' });
+    await settle();
+    expect(isUnderWorkflowRecovery(taskId)).toBe(true);
+
+    await wait(RECOVERY_DELAYS_MS[1]);
+    expect(nudges()).toHaveLength(2);
+    expect(recoveryRows().some((run) => run.detail?.includes('Recovery 2 of 4'))).toBe(true);
+  });
+
   // Red before: recovery kept each task's pre-quit "work left running" verdict
   // and waited an hour on a gate that died with the quit.
   it('after Kangentic restarts the agent, drops the old working verdict and nudges at once, saying its background commands stopped', async () => {
@@ -2308,7 +2333,22 @@ describe('a running workflow task whose turn ends without its step done', () => 
       setLimitWaitLookup((sessionId) => atLimit && sessionId === SESSION_ID);
     });
 
-    afterEach(() => { setLimitWaitLookup(null); });
+    afterEach(() => {
+      setLimitWaitLookup(null);
+      vi.mocked(agentRegistry.get).mockReset();
+    });
+
+    const CONTINUED_SESSION_ID = 'session-continued';
+
+    /** The task's session is now a new one, idle, as after the restart that continues it. */
+    function moveTaskToContinuedSession(): void {
+      hoisted.task.session_id = CONTINUED_SESSION_ID;
+      sessionManager.getSession = (sessionId: string) => (sessionId === CONTINUED_SESSION_ID
+        ? { id: CONTINUED_SESSION_ID, taskId, projectId: PROJECT_ID, status: 'running', transient: false, workflowId: null, agentSessionId: 'agent-session-1', isolatedSwimlaneId: null }
+        : undefined);
+      sessionManager.getActivityCache = () => ({ [CONTINUED_SESSION_ID]: 'idle' });
+      sessionManager.isLatestTurn = (sessionId: string, serial: number) => sessionId === CONTINUED_SESSION_ID && serial === workSerial;
+    }
 
     it('is not judged, nudged or told about for longer than a day, and is recovered once the wait ends', async () => {
       // The limit cut the turn short: idle, with no turn end.
@@ -2351,19 +2391,70 @@ describe('a running workflow task whose turn ends without its step done', () => 
       expect(isUnderWorkflowRecovery(taskId)).toBe(true);
 
       // It continues in a new session, whose first turn fails too.
-      const continuedId = 'session-continued';
       atLimit = false;
-      hoisted.task.session_id = continuedId;
-      sessionManager.getSession = (sessionId: string) => (sessionId === continuedId
-        ? { id: continuedId, taskId, projectId: PROJECT_ID, status: 'running', transient: false, workflowId: null, agentSessionId: 'agent-session-1', isolatedSwimlaneId: null }
-        : undefined);
-      sessionManager.getActivityCache = () => ({ [continuedId]: 'idle' });
-      sessionManager.isLatestTurn = (sessionId: string, serial: number) => sessionId === continuedId && serial === workSerial;
-      sessionManager.emit('activity', continuedId, 'idle');
+      moveTaskToContinuedSession();
+      sessionManager.emit('activity', CONTINUED_SESSION_ID, 'idle');
       await settle();
       await wait(RECOVERY_DELAYS_MS[1]);
       expect(stallNotices()).toHaveLength(0);
       expect(nudges()).toHaveLength(2);
+    });
+
+    // In the next two the new session says nothing before the attempt, so the attempt is the first
+    // to see it: the entry is still the old session's, which waits at no limit.
+    it('is not judged or nudged when the attempt finds the task in a new session at its limit', async () => {
+      atLimit = false;
+      await endTurn(41, STALLED_REPLY);
+      hoisted.check.mockClear();
+      moveTaskToContinuedSession();
+      setLimitWaitLookup((sessionId) => atLimit && sessionId === CONTINUED_SESSION_ID);
+      atLimit = true;
+
+      await wait(RECOVERY_DELAYS_MS[0]);
+      expect(hoisted.check).not.toHaveBeenCalled();
+      expect(nudges()).toHaveLength(0);
+      expect(isUnderWorkflowRecovery(taskId)).toBe(true);
+
+      atLimit = false;
+      await wait(HOLD_RECHECK_MS);
+      expect(nudges()).toHaveLength(1);
+    });
+
+    it('sends no stall notice for a spent schedule when the task is in a new session at its limit', async () => {
+      atLimit = false;
+      await endTurn(41, STALLED_REPLY);
+      for (let attempt = 0; attempt < RECOVERY_DELAYS_MS.length - 1; attempt += 1) {
+        await wait(RECOVERY_DELAYS_MS[attempt]);
+        startTurn(42 + attempt);
+        await endTurn(42 + attempt, STALLED_REPLY);
+      }
+      // The last nudge's turn meets the limit: no turn end, so the notice is the next attempt's.
+      await wait(RECOVERY_DELAYS_MS[RECOVERY_DELAYS_MS.length - 1]);
+      expect(nudges()).toHaveLength(RECOVERY_DELAYS_MS.length);
+      activity = 'idle';
+      moveTaskToContinuedSession();
+      setLimitWaitLookup((sessionId) => sessionId === CONTINUED_SESSION_ID);
+
+      await wait(OUTAGE_RETRY_MS);
+      expect(stallNotices()).toHaveLength(0);
+      expect(isUnderWorkflowRecovery(taskId)).toBe(true);
+    });
+
+    // The computer slept past the reset: the agent's turn ends before the recheck's timer runs.
+    it('does not count a wait it slept through when a turn end comes before the next attempt', async () => {
+      currentReply = STALLED_REPLY;
+      sessionManager.emit('activity', SESSION_ID, 'idle');
+      await settle();
+      await wait(RECOVERY_DELAYS_MS[0]);
+
+      // The clock moves and no timer fires.
+      vi.setSystemTime(Date.now() + 30 * 60 * MINUTE);
+      atLimit = false;
+      await endTurn(42, STALLED_REPLY);
+      expect(isUnderWorkflowRecovery(taskId)).toBe(true);
+
+      await wait(RECOVERY_DELAYS_MS[0]);
+      expect(nudges()).toHaveLength(1);
     });
 
     it('is not taken for a hung turn while it shows working', async () => {

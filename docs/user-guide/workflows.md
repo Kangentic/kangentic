@@ -381,9 +381,9 @@ comes back as it was. An agent that comes back with no message has its last repl
 it left, so the workflow does not judge it there: about five minutes later it tells the agent to
 carry on with the new column's step. The same holds for Resume on the card itself.
 
-An agent that reaches its account's usage limit, with other accounts in your list, continues on the
-next one with room. With none free it waits, and the workflow neither checks nor nudges it until
-then.
+With **Automatically switch accounts at the usage limit** on and other accounts in your list, an
+agent that reaches its account's usage limit continues on the next one with room. With none free it
+waits, and the workflow neither checks nor nudges it until an account has room.
 
 The idle timeout can pause an agent while its workflow runs, and the card then reads Paused. Opening
 the task brings it back, and so does Resume on its card. Pausing and resuming the whole workflow does

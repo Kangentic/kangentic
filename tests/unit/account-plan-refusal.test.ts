@@ -907,6 +907,46 @@ describe('AccountContinuation: a refused account', () => {
     expect(continuation.isHandling('session-1')).toBe(true);
   });
 
+  it('reads the accounts stored full and moves to one with room, never to a row naming the refused login', async () => {
+    const twin = { ...account('twin', 2), email: 'one@example.com' };
+    const other = account('two', 3);
+    fillUp(twin);
+    fillUp(other);
+    const { continuation, accounts, readUsageNow, continueOn } = rig([account('one', 1), twin, other]);
+    // Both were reset early: any read finds room.
+    readUsageNow.mockImplementation(async () => {
+      for (const listed of accounts) listed.lastUsage = [{ ...listed.lastUsage![0], usedPercentage: 0 }];
+    });
+    expect(await continuation.onTurnFailure('session-1', 'oauth_org_not_allowed')).toBe('continued');
+    expect(readUsageNow.mock.calls).toEqual([['two', 'shared']]);
+    expect(continueOn).toHaveBeenCalledWith(SESSION, 'two', CONTINUE_PROMPT);
+  });
+
+  it('drops an answered refused waiter without telling its agent again that every account is full', async () => {
+    const refusedSession: LimitedSession = { ...SESSION, sessionId: 'session-2', taskId: 'task-2', accountId: 'two' };
+    const full = [account('one', 1), account('two', 2)];
+    full.forEach(fillUp);
+    const { continuation, notifyAllFull } = rig(full, true, {
+      findTaskSession: (sessionId) => [SESSION, refusedSession].find((candidate) => candidate.sessionId === sessionId) ?? null,
+    });
+    expect(await continuation.onTurnFailure('session-1', 'rate_limit')).toBe('waiting');
+    expect(await continuation.onTurnFailure('session-2', 'oauth_org_not_allowed')).toBe('waiting');
+    continuation.noteAnswered('session-2');
+    expect(continuation.isHandling('session-2')).toBe(false);
+    expect(await continuation.onTurnFailure('session-1', 'rate_limit')).toBe('waiting');
+    expect(notifyAllFull).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a refused waiter through a recheck with Automatically switch off', async () => {
+    const { continuation, accounts, continueOn } = rig([account('one', 1)], false);
+    expect(await continuation.onTurnFailure('session-1', 'oauth_org_not_allowed')).toBe('waiting');
+    await continuation.recheck();
+    expect(continuation.isHandling('session-1')).toBe(true);
+    accounts[0].status = 'ok';
+    await continuation.recheck();
+    expect(continueOn).toHaveBeenCalledWith(SESSION, 'one', CONTINUE_PROMPT);
+  });
+
   it('moves a resuming session whose account is marked refused as a refusal, not as a limit', async () => {
     const refusedRow = account('one', 1, 'no-subscription');
     refusedRow.refusedAt = '2026-12-01T10:00:00.000Z';

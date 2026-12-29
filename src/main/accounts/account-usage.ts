@@ -5,7 +5,10 @@ import { hasFullWindow, multiAccountAgents } from './account-order';
 
 /** How often idle accounts are read while the app runs. */
 export const USAGE_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
-/** A reading this recent is not read again: a live session reported it, or a read just ran. */
+/**
+ * A reading this recent is not read again: a live session reported it, or a read just ran. For a
+ * full account only a read counts (`refreshAccount`). `readShared` counts a read this recent too.
+ */
 export const USAGE_FRESH_MS = 60 * 1000;
 /** Past this age a reading is stale for ranking: a scheduled pass should have replaced it. */
 export const USAGE_STALE_FOR_RANKING_MS = USAGE_REFRESH_INTERVAL_MS + 5 * 60 * 1000;
@@ -217,9 +220,9 @@ export class AccountUsageRefresher {
   /**
    * Reads one account, behind any read already queued. Resolves once it has been read or skipped.
    * `force` reads even a fresh reading, and holds when the account is already queued unforced: the
-   * queued read becomes a forced one. A full account is never fresh: live reports keep its row's
-   * time recent and can never lower it, so only this read can find that it was reset early. Never
-   * rejects, so the queue behind it keeps running.
+   * queued read becomes a forced one. A full account is fresh only when a read of its own just
+   * settled. Live reports keep its row's time recent and can never lower it, so only this read can
+   * find that it was reset early. Never rejects, so the queue behind it keeps running.
    */
   refreshAccount(accountId: string, force = false): Promise<void> {
     if (this.disposed) return this.queue;
@@ -234,7 +237,8 @@ export class AccountUsageRefresher {
       try {
         const account = this.options.listAccounts().find((candidate) => candidate.id === accountId);
         if (!account) return;
-        const isFresh = readingIsCurrent(account, this.now(), USAGE_FRESH_MS) && !hasFullWindow(account, this.now() / 1000);
+        const isFresh = readingIsCurrent(account, this.now(), USAGE_FRESH_MS)
+          && (!hasFullWindow(account, this.now() / 1000) || this.readJustSettled(accountId));
         if (!forced && isFresh) return;
         try {
           await this.service.refreshUsage(accountId);
@@ -270,9 +274,14 @@ export class AccountUsageRefresher {
       if (this.queued.has(accountId)) this.forced.add(accountId);
       return pending;
     }
-    const settledAt = this.readSettledAt.get(accountId);
-    if (settledAt !== undefined && this.now() - settledAt < USAGE_FRESH_MS) return Promise.resolve();
+    if (this.readJustSettled(accountId)) return Promise.resolve();
     return this.refreshAccount(accountId, true);
+  }
+
+  /** A CLI read of the account settled within `USAGE_FRESH_MS`, read or failed. */
+  private readJustSettled(accountId: string): boolean {
+    const settledAt = this.readSettledAt.get(accountId);
+    return settledAt !== undefined && this.now() - settledAt < USAGE_FRESH_MS;
   }
 
   /**

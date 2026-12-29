@@ -91,8 +91,9 @@ Windows. Kangentic can pause one for you on a timer, in Settings > Performance >
 by default). It counts idle waits only, not a permission prompt, and it waits while a background job
 the agent started is still open. It never pauses a Command Terminal: a pause would end the terminal,
 and its conversation with it. It also leaves alone an agent that cannot resume, such as Warp or
-Ollama, for the same reason. An agent at its account's usage limit, with another account in your
-list, is not paused either: it waits and continues by itself once an account has room.
+Ollama, for the same reason. With **Automatically switch accounts at the usage limit** on and
+another account in your list, an agent at its account's usage limit is not paused either. It waits,
+and continues by itself once an account has room.
 
 It never pauses an agent whose task is open, however long it waits on you. A task is open while its
 window is, on the board or in the Agent Monitor, or while a paired phone has its screen open. The
