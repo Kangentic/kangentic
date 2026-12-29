@@ -419,7 +419,11 @@ function buildHoldPreConfig(options: HoldOptions): string {
         var args = arguments;
         var self = this;
         return new Promise(function (resolve) {
-          setTimeout(function () { resolve(originalList.apply(self, args)); }, ${options.holdSessionListMs});
+          setTimeout(function release() {
+            // Not before the sampler has seen the panel, or a page that got no frame in time records no first height.
+            if (window.__panelHeightsSeen.length === 0) { setTimeout(release, 50); return; }
+            resolve(originalList.apply(self, args));
+          }, ${options.holdSessionListMs});
         });
       };
     })();` : ''}
@@ -603,12 +607,15 @@ test.describe('terminal panel - no-session hold', () => {
         .poll(() => panelHeight(page), { timeout: 5000 })
         .toBeGreaterThanOrEqual(SAVED_PANEL_HEIGHT - HEIGHT_TOLERANCE_PX);
 
-      const heightsSeen = await page.evaluate(
+      const readHeightsSeen = (): Promise<number[]> => page.evaluate(
         () => (window as unknown as { __panelHeightsSeen: number[] }).__panelHeightsSeen,
       );
       // Non-vacuous: the panel really was held at zero height before the list landed.
-      expect(heightsSeen[0]).toBeLessThanOrEqual(1);
-      expect(heightsSeen.at(-1)).toBeGreaterThanOrEqual(SAVED_PANEL_HEIGHT - HEIGHT_TOLERANCE_PX);
+      expect((await readHeightsSeen())[0]).toBeLessThanOrEqual(1);
+      // The sampler runs once a frame, so it can trail the height read above.
+      await expect
+        .poll(async () => (await readHeightsSeen()).at(-1), { timeout: 5000 })
+        .toBeGreaterThanOrEqual(SAVED_PANEL_HEIGHT - HEIGHT_TOLERANCE_PX);
       // And no height transition ever ran on the way up.
       const transitions = await page.evaluate(
         () => (window as unknown as { __panelHeightTransitions: string[] }).__panelHeightTransitions,
