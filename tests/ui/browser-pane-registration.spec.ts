@@ -36,6 +36,7 @@ import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite } from './helpers';
+import { guestOwnerPreference } from '../../src/shared/browser/browser-guest-owner';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
@@ -170,6 +171,15 @@ async function openBrowserPane(page: Page): Promise<void> {
 }
 
 test.describe('BrowserPaneActive - webContents registration', () => {
+  // Main reads whose page this is off the element before the page loads, to decide
+  // whether the debugger goes on it (decision 58).
+  test('names the owning project and task on the webview for main to read', async () => {
+    await openBrowserPane(sharedPage);
+    const expected = guestOwnerPreference(PROJECT_ID, TASK_ID);
+    if (!expected) throw new Error('no owner preference for a known project');
+    await expect(sharedPage.locator('[data-testid="browser-webview"]')).toHaveAttribute('webpreferences', expected);
+  });
+
   test('sends the pane widget size at registration, in the same turn and before any resize', async () => {
     await openBrowserPane(sharedPage);
     await sharedPage.locator('[data-testid="browser-webview"]').waitFor({ state: 'attached', timeout: 5000 });

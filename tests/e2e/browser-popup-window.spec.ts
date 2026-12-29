@@ -236,11 +236,12 @@ test.describe('Browser pane popups', () => {
         const shared = await answer((resolve) => {
           new SharedWorker('/shared.js').port.onmessage = (event) => resolve(event.data);
         });
-        await navigator.serviceWorker.register('/service.js');
-        const registration = await navigator.serviceWorker.ready;
-        const service = await answer((resolve) => {
+        const service = await answer((resolve, reject) => {
           navigator.serviceWorker.onmessage = (event) => resolve(event.data);
-          registration.active.postMessage('user agent');
+          navigator.serviceWorker.register('/service.js')
+            .then(() => navigator.serviceWorker.ready)
+            .then((registration) => registration.active.postMessage('user agent'))
+            .catch(reject);
         });
         return { page: navigator.userAgent, dedicated, shared, service };
       })()`) as Record<string, string>;

@@ -16,7 +16,7 @@ import { createChokepointReporter } from '../analytics/handled-report';
 
 /**
  * Who controls a Browser surface, the agent or the person, and what follows from
- * it: passkey requests on an agent's surface go to a virtual authenticator, and a
+ * it. Passkey requests on an agent's surface go to a virtual authenticator, and a
  * page nobody but the person uses has no debugger attached.
  *
  * ## Passkeys (decision 47)
@@ -111,9 +111,11 @@ export function markAgentControl(projectId: string | null, ownerKey: string | nu
 }
 
 /**
- * The surface ended: the task's work did (Done, a reset, a delete, from
- * `closeTaskWindows`), its Command Terminal did, or the person closed the
- * browser. A guest built for the owner later starts as a person's pane.
+ * The surface ended. The task's work did (Done, a reset, a delete, from
+ * `closeTaskWindows`), its Command Terminal did, the person or an agent closed the
+ * browser, the page closed itself, the idle sweep closed it, or the session that
+ * owned an offscreen lane ended. A guest built for the owner later starts as a
+ * person's pane.
  */
 export function forgetAgentControl(projectId: string | null | undefined, ownerKey: string): void {
   if (!projectId) return;
@@ -135,6 +137,11 @@ export function bindGuestOwner(guest: WebContents, owner: BrowserGuestOwner | nu
 export function isGuestUnderAgentControl(guest: WebContents): boolean {
   const owner = ownersByGuest.get(guest);
   return owner !== undefined && isUnderAgentControl(owner.projectId, owner.ownerKey);
+}
+
+/** Whether this is a pane guest no agent controls. False for a lane, which has no bound owner. */
+export function isPersonsPage(guest: WebContents): boolean {
+  return ownersByGuest.has(guest) && !isGuestUnderAgentControl(guest);
 }
 
 /**
@@ -168,8 +175,8 @@ export function releaseAgentControl(guest: WebContents): void {
   if (guest.isDestroyed() || isAgentDriving(guest.id)) return;
   const owner = ownersByGuest.get(guest);
   if (owner) agentControlledOwners.delete(controlKey(owner.projectId, owner.ownerKey));
-  // Either one goes out in the same tick as the press: the click that follows the
-  // press is what asks for a passkey. A detach ends the virtual authenticator
+  // Either one goes out in the same tick as the press, because the click that follows
+  // the press is what asks for a passkey. A detach ends the virtual authenticator
   // with it, so the disable is for a page that has to stay attached.
   if (!letGoOfPersonsPage(guest)) void removeVirtualAuthenticator(guest);
 }
@@ -182,19 +189,19 @@ export function releaseAgentControl(guest: WebContents): void {
  * page). A call still running or queued keeps the debugger, and the end of that
  * drive asks again.
  *
- * A page under an agent's viewport override stays attached. The override lives on
+ * A page whose layout an agent is emulating stays attached. The override lives on
  * the debugger's session, so a detach would lay the page out at its real size
  * between the person's press and their release, under the click. The pane shows a
- * Reset chip for it, and the reset asks again (`releaseViewportOverride`).
+ * Reset chip for it, and the reset asks again (`releaseViewportOverride`). A pop-out
+ * sized by resizing its window has nothing on that session, so it does not wait.
  *
  * Never a lane or Kangentic's own window, which the dev bridge attaches to:
  * neither has a bound owner.
  */
 export function letGoOfPersonsPage(guest: WebContents): boolean {
-  if (guest.isDestroyed() || !ownersByGuest.has(guest) || !isDebuggerAttached(guest)) return false;
-  if (isGuestUnderAgentControl(guest)) return false;
+  if (guest.isDestroyed() || !isPersonsPage(guest) || !isDebuggerAttached(guest)) return false;
   if (guestDriveDepth(guest.id) > 0 || isAgentDriving(guest.id)) return false;
-  if (getViewportOverride(guest.id)) return false;
+  if (getViewportOverride(guest.id)?.mechanism === 'device-emulation') return false;
   // The throttle itself lives on the session that ends here.
   forgetThrottleOwner(guest.id);
   detachDebugger(guest);
@@ -207,7 +214,7 @@ export function letGoOfPersonsPage(guest: WebContents): boolean {
  * reset everything that lived on it. Answers true once per detach, so `withGuest`
  * tells the agent once.
  */
-export function takeLetGo(guest: WebContents): boolean {
+export function takeDetachNotice(guest: WebContents): boolean {
   return guestsLetGo.delete(guest);
 }
 

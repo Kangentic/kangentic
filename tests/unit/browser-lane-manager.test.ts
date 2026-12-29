@@ -141,10 +141,12 @@ vi.mock('../../src/main/browser/jar-seeder', () => ({
 // load waits for it. The guard itself runs for real in browser-passkey-guard.test.ts.
 const fakeArmGuest = vi.fn(async () => true);
 const fakeMarkAgentControl = vi.fn();
+const fakeForgetAgentControl = vi.fn();
 
 vi.mock('../../src/main/browser/passkey-guard', () => ({
   armGuest: fakeArmGuest,
   markAgentControl: fakeMarkAgentControl,
+  forgetAgentControl: fakeForgetAgentControl,
 }));
 
 const {
@@ -651,6 +653,25 @@ describe('lane cleanup backstops', () => {
     expect(destroyLanesForSession('session-a')).toBe(1);
     expect(laneCountForTask('task-1')).toBe(0);
     expect(laneCountForTask('task-2')).toBe(1);
+  });
+
+  it("ends the agent's control of each page a session's end destroys, and no other's", async () => {
+    fakeForgetAgentControl.mockClear();
+    await openLane(input({ ownerSessionId: 'session-a' }));
+    await openLane(input({ taskId: 'task-2', projectId: 'project-2', ownerSessionId: 'session-a' }));
+    await openLane(input({ taskId: 'task-3', ownerSessionId: 'session-b' }));
+
+    destroyLanesForSession('session-a');
+
+    expect(fakeForgetAgentControl.mock.calls).toEqual([['project-1', 'task-1'], ['project-2', 'task-2']]);
+  });
+
+  it("keeps the agent's control through a reclaim, which hands the page to a pane it still drives", async () => {
+    await openLane(input());
+    fakeForgetAgentControl.mockClear();
+
+    expect(destroyLanesForTask('task-1')).toBe(1);
+    expect(fakeForgetAgentControl).not.toHaveBeenCalled();
   });
 
   it('reclaims the task"s offscreen surface when its visible pane comes back', async () => {

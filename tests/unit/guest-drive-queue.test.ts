@@ -133,6 +133,41 @@ describe('withGuestDriveLock', () => {
   });
 });
 
+describe('withGuestDriveLock onIdle', () => {
+  it.each([
+    { ending: 'resolves', fails: false },
+    { ending: 'throws', fails: true },
+  ])('waits for a body that outlived its bound and then $ending', async ({ fails }) => {
+    vi.useFakeTimers();
+    let settleBody: () => void = () => undefined;
+    const body = new Promise<void>((resolve, reject) => {
+      settleBody = () => (fails ? reject(new Error('late failure')) : resolve());
+    });
+    const onIdle = vi.fn();
+    const rejection = withGuestDriveLock(7, () => body, 1000, onIdle).catch((error: unknown) => error);
+
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(await rejection).toBeInstanceOf(GuestBusyError);
+    expect(onIdle).not.toHaveBeenCalled();
+
+    settleBody();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onIdle).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run between two queued calls', async () => {
+    vi.useFakeTimers();
+    const onIdle = vi.fn();
+    let callsBeforeSecond = -1;
+    const first = withGuestDriveLock(7, async () => 'first', undefined, onIdle);
+    const second = withGuestDriveLock(7, async () => { callsBeforeSecond = onIdle.mock.calls.length; }, undefined, onIdle);
+    await Promise.all([first, second]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(callsBeforeSecond).toBe(0);
+    expect(onIdle).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('guestDriveDepth', () => {
   it('reports zero for an untouched guest and drops back to zero when drained', async () => {
     expect(guestDriveDepth(7)).toBe(0);

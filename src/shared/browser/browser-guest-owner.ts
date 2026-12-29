@@ -10,12 +10,12 @@
  * `will-attach-webview` reads and removes.
  *
  * `webpreferences` is a comma-separated list of `name=value`, so the value is
- * percent-encoded: a Command Terminal's key holds colons today, and nothing in
- * it may ever be read as another preference.
+ * percent-encoded. A Command Terminal's key holds colons today, and nothing in it
+ * may ever be read as another preference.
  */
 
 /** The `webpreferences` entry the owner rides in. Never a real web preference. */
-export const GUEST_OWNER_PREFERENCE = 'kangenticOwner';
+const GUEST_OWNER_PREFERENCE = 'kangenticOwner';
 
 export interface BrowserGuestOwner {
   projectId: string;

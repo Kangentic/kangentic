@@ -82,7 +82,8 @@ import {
   NETWORK_PRESETS,
   type ThrottleOutcome,
 } from '../../browser/throttle';
-import { driverToolResult, screenshotToolResult, errorToolResult, noteOf, type McpToolResult } from './tool-result';
+import { driverToolResult, screenshotToolResult, errorToolResult, type McpToolResult } from './tool-result';
+import { noteOf } from '../../browser/driver-note';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import { BROWSER_PANE_OPEN_PURPOSES, BROWSER_PANE_REASON_MAX_LENGTH } from '../../../shared/types';
 
@@ -317,10 +318,10 @@ function paneUrlResult<Data extends object>(result: DriverResult<Data>): McpTool
   return driverToolResult(result.ok ? { ...result, data: { ...result.data, location: 'local' } } : result);
 }
 
-/** A saveToFile write that failed, as the tool's error result. */
-function saveFailedResult(subject: string, error: unknown): McpToolResult {
+/** A saveToFile write that failed, as the tool's error result. `drive` is the call that read it, for its note. */
+function saveFailedResult(subject: string, error: unknown, drive: DriverResult<unknown>): McpToolResult {
   const message = error instanceof Error ? error.message : String(error);
-  return errorToolResult({ kind: 'save-failed', detail: `${subject} could not be written: ${message}` });
+  return errorToolResult({ kind: 'save-failed', detail: `${subject} could not be written: ${message}` }, noteOf(drive).note);
 }
 
 function sleep(milliseconds: number): Promise<void> {
@@ -403,7 +404,7 @@ export function registerBrowserTools(
     try {
       return screenshotToolResult({ ok: true, data: await saveScreenshotToFile(captureDirectory(), prefix, shot, deliver), ...noteOf(drive) });
     } catch (error) {
-      return saveFailedResult('The screenshot', error);
+      return saveFailedResult('The screenshot', error, drive);
     }
   };
 
@@ -620,9 +621,9 @@ export function registerBrowserTools(
       });
       if (!result.ok) return errorToolResult(result.error);
       if (result.data.blocked) {
-        return errorToolResult({ kind: 'dev-server-error', detail: describeDevServerError(result.data.blocked) });
+        return errorToolResult({ kind: 'dev-server-error', detail: describeDevServerError(result.data.blocked) }, result.note);
       }
-      if (!result.data.shot) return errorToolResult({ kind: 'screenshot-failed', detail: 'Page.captureScreenshot returned no data.' });
+      if (!result.data.shot) return errorToolResult({ kind: 'screenshot-failed', detail: 'Page.captureScreenshot returned no data.' }, result.note);
       return screenshotResult(result.data.shot, saveToFile === true, 'screenshot', result);
     },
   );
@@ -651,8 +652,8 @@ export function registerBrowserTools(
         }),
       );
       if (!result.ok) return errorToolResult(result.error);
-      if (!result.data) return errorToolResult({ kind: 'screenshot-failed', detail: 'Element clip capture returned no data.' });
-      if ('error' in result.data) return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` });
+      if (!result.data) return errorToolResult({ kind: 'screenshot-failed', detail: 'Element clip capture returned no data.' }, result.note);
+      if ('error' in result.data) return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` }, result.note);
       return screenshotResult(result.data, saveToFile === true, 'element', result);
     },
   );
@@ -690,7 +691,7 @@ export function registerBrowserTools(
         };
       });
       if (result.ok && 'error' in result.data) {
-        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` });
+        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` }, result.note);
       }
       // A page's HTML, written to a file at the observe tier, so capturing a
       // DOM for an artifact needs neither eval nor another browser (task #977).
@@ -700,7 +701,7 @@ export function registerBrowserTools(
           const delivered = await deliver(await writeBrowserCaptureFile(captureDirectory(), 'dom', 'html', outerHTML));
           return driverToolResult({ ok: true, data: { ...rest, ...captureFileFields(delivered) }, ...noteOf(result) });
         } catch (error) {
-          return saveFailedResult('The HTML', error);
+          return saveFailedResult('The HTML', error, result);
         }
       }
       return driverToolResult(result);
@@ -729,10 +730,10 @@ export function registerBrowserTools(
         }),
       );
       if (result.ok && result.data.error) {
-        return errorToolResult({ kind: 'evaluate-failed', detail: result.data.error });
+        return errorToolResult({ kind: 'evaluate-failed', detail: result.data.error }, result.note);
       }
       if (result.ok && !result.data.value) {
-        return errorToolResult({ kind: 'query-failed', detail: 'query-all returned no result.' });
+        return errorToolResult({ kind: 'query-failed', detail: 'query-all returned no result.' }, result.note);
       }
       if (result.ok) return driverToolResult({ ok: true, data: result.data.value, ...noteOf(result) });
       return driverToolResult(result);
@@ -758,7 +759,7 @@ export function registerBrowserTools(
         return box ? { selector, ...box } : { error: 'selector-not-found' as const };
       });
       if (result.ok && 'error' in result.data) {
-        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` });
+        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` }, result.note);
       }
       return driverToolResult(result);
     },
@@ -861,8 +862,11 @@ export function registerBrowserTools(
         // queued, so at the poll's bound it can answer `pane-busy` for this wait's
         // own read. A poll that had started was not queued: the page did not
         // answer it, so it is an unmatched poll, and the wait goes on while it
-        // has time left.
-        if (!result.ok && result.error.kind === 'pane-busy' && pollStarted) {
+        // has time left. `page-not-answering` is the same thing one step earlier:
+        // the page was too busy to be made ready for the read.
+        const pageDidNotAnswer = !result.ok
+          && (result.error.kind === 'page-not-answering' || (result.error.kind === 'pane-busy' && pollStarted));
+        if (pageDidNotAnswer) {
           result = { ok: true, data: { matched: false } };
         }
         // Any other refusal (pane gone, busy, policy) ends the wait immediately
@@ -879,7 +883,7 @@ export function registerBrowserTools(
         // timeout by up to 5 s, and the timeout is held under the client's own.
         await sleep(Math.min(interval, remaining));
       }
-      return driverToolResult(result.ok ? { ...result, ...note } : result);
+      return result.ok ? driverToolResult({ ...result, ...note }) : errorToolResult(result.error, note.note);
     },
   );
 
@@ -943,7 +947,7 @@ export function registerBrowserTools(
           : kind === 'coord-mapping-failed'
             ? 'Could not read the screenshot density for image-space coordinate mapping.'
             : 'Provide either selector or both x and y.';
-        return errorToolResult({ kind, detail });
+        return errorToolResult({ kind, detail }, result.note);
       }
       return driverToolResult(result);
     },
@@ -982,7 +986,7 @@ export function registerBrowserTools(
         return { ok: true };
       });
       if (result.ok && 'error' in result.data) {
-        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` });
+        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` }, result.note);
       }
       return driverToolResult(result);
     },
@@ -1015,8 +1019,8 @@ export function registerBrowserTools(
       });
       if (result.ok && 'error' in result.data) {
         return result.data.error === 'selector-not-found'
-          ? errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` })
-          : errorToolResult({ kind: 'unknown-key', detail: `Could not parse key combo: ${keys}.` });
+          ? errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` }, result.note)
+          : errorToolResult({ kind: 'unknown-key', detail: `Could not parse key combo: ${keys}.` }, result.note);
       }
       return driverToolResult(result);
     },
@@ -1041,7 +1045,7 @@ export function registerBrowserTools(
         return ok ? { ok: true } : { error: 'selector-not-found' as const };
       });
       if (result.ok && 'error' in result.data) {
-        return errorToolResult({ kind: 'selector-not-found', detail: 'Drag source or target selector did not match.' });
+        return errorToolResult({ kind: 'selector-not-found', detail: 'Drag source or target selector did not match.' }, result.note);
       }
       return driverToolResult(result);
     },
@@ -1065,7 +1069,7 @@ export function registerBrowserTools(
         return ok ? { ok: true } : { error: 'selector-not-found' as const };
       });
       if (result.ok && 'error' in result.data) {
-        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` });
+        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` }, result.note);
       }
       return driverToolResult(result);
     },
@@ -1102,7 +1106,7 @@ export function registerBrowserTools(
         return { ok: true, viewport: metrics ? { width: metrics.viewportWidth, height: metrics.viewportHeight } : null };
       });
       if (result.ok && 'error' in result.data) {
-        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` });
+        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` }, result.note);
       }
       return driverToolResult(result);
     },
@@ -1142,7 +1146,7 @@ export function registerBrowserTools(
               : reason === 'no-match'
                 ? `${selector} is a <select>, but no option matched. Read its options with kangentic_browser_query_all on "${selector} option" and pass one of their values.`
                 : `No element matched ${selector}.`,
-        });
+        }, result.note);
       }
       return driverToolResult(result);
     },
@@ -1173,7 +1177,7 @@ export function registerBrowserTools(
         return ok ? { ok: true, dropped: localPaths.length } : { error: 'selector-not-found' as const };
       });
       if (result.ok && 'error' in result.data) {
-        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` });
+        return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` }, result.note);
       }
       return driverToolResult(result);
     },
@@ -1211,7 +1215,7 @@ export function registerBrowserTools(
         return errorToolResult({
           kind: 'no-history',
           detail: `There is nothing to go ${direction} to in this pane's history.`,
-        });
+        }, result.note);
       }
       return paneUrlResult(result);
     },
@@ -1256,7 +1260,7 @@ export function registerBrowserTools(
         ...TARGET_SHAPE,
         accept: z.boolean().optional().describe('True to press OK, false to Cancel. Default false.'),
         promptText: z.string().optional().describe('Text to enter for a prompt(). Only used when accept is true.'),
-        persist: z.boolean().optional().describe('True to answer every later dialog this way. Default false: the arm is consumed by the next dialog, then reverts to dismiss.'),
+        persist: z.boolean().optional().describe('True to answer every later dialog this way, until the user clicks or types in the page. Default false: the arm is consumed by the next dialog, then reverts to dismiss.'),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
@@ -1357,7 +1361,7 @@ export function registerBrowserTools(
     'kangentic_browser_throttle',
     {
       description:
-        "Slow the task's Browser surface down the way a slow visitor's machine would, to reproduce a bug that only shows when a page loads late: a race between two parts of the page, a spinner that never ends, a layout that measures too early. Three axes, each lasting until you lift it, and any mix of them: `network` (DevTools' presets, or a custom latency and throughput), `cpuSlowdown` (4 and 6 are DevTools' choices), and `delays`, which hold every request whose URL contains a given text for a fixed time before it is sent. A delay is the sharpest of the three for a race: it makes ONE side late, where a slow network makes everything late. Each axis you omit keeps what is in force, so call it twice to stack them, and call it with no arguments to read the state. Every response reports what is in force and how many requests are being held. Throttling survives navigation and reloads, and ends on `reset: true`, when your session ends, or when the page moves to a new surface (kangentic_browser_pop_out and kangentic_browser_dock start one with none). It reaches the page and its iframes, cross-site ones included (an embedded demo or widget on another origin), and while it is in force kangentic_browser_network and kangentic_browser_console list the iframes' requests and messages too; a worker's own fetches are not held. A delay on the page's own URL delays its load too, so kangentic_browser_navigate may time out waiting for it. The user sees their pane slowed as well, so pass `reset: true` when you are done." + PANE_LOCK_NOTE,
+        "Slow the task's Browser surface down the way a slow visitor's machine would, to reproduce a bug that only shows when a page loads late: a race between two parts of the page, a spinner that never ends, a layout that measures too early. Three axes, each lasting until you lift it, and any mix of them: `network` (DevTools' presets, or a custom latency and throughput), `cpuSlowdown` (4 and 6 are DevTools' choices), and `delays`, which hold every request whose URL contains a given text for a fixed time before it is sent. A delay is the sharpest of the three for a race: it makes ONE side late, where a slow network makes everything late. Each axis you omit keeps what is in force, so call it twice to stack them, and call it with no arguments to read the state. Every response reports what is in force and how many requests are being held. Throttling survives navigation and reloads, and ends on `reset: true`, when your session ends, when the page moves to a new surface (kangentic_browser_pop_out and kangentic_browser_dock start one with none), or when the user clicks or types in the page. It reaches the page and its iframes, cross-site ones included (an embedded demo or widget on another origin), and while it is in force kangentic_browser_network and kangentic_browser_console list the iframes' requests and messages too; a worker's own fetches are not held. A delay on the page's own URL delays its load too, so kangentic_browser_navigate may time out waiting for it. The user sees their pane slowed as well, so pass `reset: true` when you are done." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         network: z
@@ -1523,7 +1527,7 @@ export function registerBrowserTools(
         boundedEvaluate(webContents, expression),
       );
       if (result.ok && result.data.error) {
-        return errorToolResult({ kind: 'evaluate-failed', detail: result.data.error });
+        return errorToolResult({ kind: 'evaluate-failed', detail: result.data.error }, result.note);
       }
       if (result.ok && saveToFile === true) {
         const { text, extension } = evaluatedValueText(result.data.value);
@@ -1531,7 +1535,7 @@ export function registerBrowserTools(
           const delivered = await deliver(await writeBrowserCaptureFile(captureDirectory(), 'eval', extension, text));
           return driverToolResult({ ok: true, data: captureFileFields(delivered), ...noteOf(result) });
         } catch (error) {
-          return saveFailedResult('The value', error);
+          return saveFailedResult('The value', error, result);
         }
       }
       if (result.ok) return driverToolResult({ ok: true, data: { value: result.data.value }, ...noteOf(result) });

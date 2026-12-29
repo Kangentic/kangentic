@@ -30,6 +30,13 @@
  * live guest shows that Chromium sends that middle press to the window-open
  * handler as a `background-tab`, which is what the denial keys on.
  *
+ * A fourth covers the debugger (decision 58): a page only a person opened has
+ * none, an agent's click leaves one attached, and the person's next press takes
+ * it off. The wiring it needs is real end to end: the pane naming its owner on
+ * a live `<webview>`, main binding that to the guest, a real CDP attach through
+ * the MCP server, and Chromium routing a click in the app window into the guest
+ * so `before-mouse-event` fires.
+ *
  * Network-free: the pane loads about:blank and the test writes the page's DOM.
  */
 import fs from 'node:fs';
@@ -298,5 +305,68 @@ test.describe('Agent keys and Browser pane focus', () => {
           .forEach((window) => window.destroy());
       });
     }
+  });
+
+  test('the debugger stays on a page an agent clicked until the person presses in it', async ({ freshProject, sharedApp }) => {
+    const electronApp = sharedApp.app;
+    const { page, tmpDir } = freshProject;
+    await openPaneWithPage(
+      page,
+      electronApp,
+      `Agent Debugger ${runId}`,
+      '<button id="target" style="width:200px;height:80px">target</button>',
+      "window.__presses = 0; document.addEventListener('mousedown', () => { window.__presses += 1; });",
+    );
+    const webview = page.locator('[data-testid="browser-pane"] webview');
+    const guestId = await webview.evaluate((element) => (element as unknown as { getWebContentsId: () => number }).getWebContentsId());
+    // Null for a guest that is gone, so a dead page can never read as detached.
+    const debuggerAttached = () => electronApp.evaluate(({ webContents }, id: number) => {
+      const guest = webContents.fromId(id);
+      return !guest || guest.isDestroyed() ? null : guest.debugger.isAttached();
+    }, guestId);
+    const pagePresses = async () => (await evalInGuest(electronApp, 'window.__presses')) as number;
+
+    // Only a person has opened this page.
+    expect(await debuggerAttached()).toBe(false);
+
+    // Record the end of the agent's run. Main sends it once the burst has been quiet, and until
+    // then it takes a press for the agent's own and ignores it.
+    await page.evaluate((id: number) => {
+      const scope = window as unknown as { __agentRunEnded: boolean };
+      scope.__agentRunEnded = false;
+      window.electronAPI.browser.onAgentInput((webContentsId, active) => {
+        if (webContentsId === id) scope.__agentRunEnded = !active;
+      });
+    }, guestId);
+
+    const client = await connectMcp(tmpDir);
+    try {
+      const clicked = await callTool(client, 'kangentic_browser_click', { selector: '#target' });
+      expect(clicked.isError, clicked.text).toBe(false);
+      expect(await debuggerAttached()).toBe(true);
+    } finally {
+      await client.close();
+    }
+    await page.waitForFunction(() => (window as unknown as { __agentRunEnded: boolean }).__agentRunEnded);
+    // The quiet itself does not detach: only the person does.
+    expect(await debuggerAttached()).toBe(true);
+
+    const pressesByAgent = await pagePresses();
+    expect(pressesByAgent).toBeGreaterThan(0);
+
+    // A real click in the app window over the pane. The pane keeps the page from taking the
+    // pointer for a few seconds after an agent's call, and a click sent right after the page
+    // was written has reached neither main nor the page, so click until the page takes a press.
+    await expect.poll(async () => {
+      if (await pagePresses() > pressesByAgent) return true;
+      const box = await webview.boundingBox();
+      if (!box) return false;
+      const point = { x: box.x + 60, y: box.y + 40 };
+      const takesPointer = await webview.evaluate((element, { x, y }) =>
+        getComputedStyle(element).pointerEvents !== 'none' && document.elementFromPoint(x, y) === element, point);
+      if (takesPointer) await page.mouse.click(point.x, point.y);
+      return false;
+    }, { timeout: 15000 }).toBe(true);
+    await expect.poll(debuggerAttached).toBe(false);
   });
 });

@@ -33,18 +33,19 @@ function toStructuredContent(data: unknown): Record<string, unknown> | null {
  * An error envelope. Extra fields on the error (an `ambiguous-selector`
  * refusal's `total` and `candidates`) ride in both blocks, so an agent reading
  * either one can pick a candidate without another call.
+ *
+ * `note` is the driver's, for a tool whose drive succeeded and whose own answer is
+ * an error, such as a selector that matched nothing.
  */
-export function errorToolResult(error: DriverError): McpToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(error, null, 2) }],
-    structuredContent: { error },
-    isError: true,
-  };
-}
-
-/** A result's `note`, for a tool that answers with data of its own instead of the driver's result. */
-export function noteOf(result: DriverResult<unknown>): { note?: string } {
-  return result.ok && result.note ? { note: result.note } : {};
+export function errorToolResult(error: DriverError, note?: string): McpToolResult {
+  return withDriverNote(
+    {
+      content: [{ type: 'text', text: JSON.stringify(error, null, 2) }],
+      structuredContent: { error },
+      isError: true,
+    },
+    note,
+  );
 }
 
 /**

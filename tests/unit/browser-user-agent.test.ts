@@ -26,8 +26,8 @@ const PANE_USER_AGENT =
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const MAIN_ROOT = path.join(REPO_ROOT, 'src', 'main');
 
-function parse(filePath: string): ts.SourceFile {
-  return ts.createSourceFile(filePath, fs.readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true);
+function parse(filePath: string, text = fs.readFileSync(filePath, 'utf8')): ts.SourceFile {
+  return ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, true);
 }
 
 /** Every `<something>.setUserAgent(...)` call in a file, as `line: text`. Comments are not calls. */
@@ -87,8 +87,13 @@ describe('the app-wide user agent', () => {
     const offenders = fs
       .readdirSync(MAIN_ROOT, { recursive: true, encoding: 'utf8' })
       .filter((relativePath) => relativePath.endsWith('.ts'))
-      .flatMap((relativePath) =>
-        userAgentOverrides(parse(path.join(MAIN_ROOT, relativePath))).map((call) => `${relativePath}:${call}`));
+      .flatMap((relativePath) => {
+        const filePath = path.join(MAIN_ROOT, relativePath);
+        const text = fs.readFileSync(filePath, 'utf8');
+        // Parsing every file under src/main took most of the test's time limit.
+        if (!text.includes('setUserAgent')) return [];
+        return userAgentOverrides(parse(filePath, text)).map((call) => `${relativePath}:${call}`);
+      });
     expect(
       offenders,
       'setUserAgent reaches the page and its requests but not its shared and service workers, so a site sees two user agents and Cloudflare Turnstile refuses the person. Change the app-wide string instead (decision 41).',
