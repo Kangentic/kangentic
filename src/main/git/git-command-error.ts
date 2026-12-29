@@ -110,9 +110,9 @@ export type GitFailureCause =
  * except three. `no_space` is the OS's ENOSPC text git passes on, since no test can fill a
  * disk. `launcher_failed` is the launcher's own line, captured from Git for Windows 2.51.0.
  * `xcode_license` is Apple's text as people quote it in public bug reports, one of them for
- * `git --version` with exit 69, since it takes a Mac with the license not accepted. A
- * smudge filter writes to the same stderr as git, in words that can be any other cause's, so
- * git's line for it is tried first, and the unstorable name beside it. An empty object file
+ * `git --version` with exit 69. No test can produce it, because that takes a Mac with the license
+ * not accepted. A smudge filter writes to the same stderr as git, in words that can be any other
+ * cause's, so git's line for it is tried first, and the unstorable name beside it. An empty object file
  * prints `error: object file ... is empty` and then `fatal: bad object`, so an unreadable object
  * comes before a missing one. A ref lock's line also says `Unable to create '...lock': File
  * exists`, so it comes before the index lock, and the two phrases the OS wrote come last.
@@ -341,17 +341,19 @@ function gitCommandErrorIn(error: unknown): GitCommandError | null {
 
 /**
  * What to show a user whose git failed: git's own stderr, whatever its cause, or its exit code when it
- * wrote only white space. A git that never ran gives its own error: the spawn's (`gitSpawnFailure`,
- * which marks both of its errors), or why the SSH host could not be asked. Reads one level of
- * `cause`. Stderr and never the message, which starts with stdout. For the screen only, since it
- * can name a folder or a branch: whether a failure is reported is `isExpectedFailure`'s to say.
- * Null for any other error.
+ * wrote only white space. It is read off a `GitCommandError` or one an error wraps (one level). A
+ * git that never ran gives its own error, read off the error itself: why the OS did not start it
+ * (`runGitCommand` marks those), or why the SSH host could not be asked. Stderr and never the
+ * message, which starts with stdout. For the screen only, since it can name a folder or a branch:
+ * whether a failure is reported is `isExpectedFailure`'s to say. Null for any other error, a git
+ * whose folder is gone included.
  */
 export function gitFailureText(error: unknown): string | null {
   const failed = gitCommandErrorIn(error);
   if (failed) return failed.stderr.trim() || `git exited with code ${failed.exitCode}`;
   if (!(error instanceof Error)) return null;
-  const neverRan = error.name === 'GitNotOnPathError' || error.name === 'RemoteGitUnavailableError' || 'gitBinary' in error;
+  const neverRan = error.name === 'GitNotOnPathError' || error.name === 'RemoteGitUnavailableError'
+    || 'gitBinary' in error || 'gitCouldNotStart' in error;
   return neverRan ? error.message : null;
 }
 
@@ -359,9 +361,9 @@ export function gitFailureText(error: unknown): string | null {
 const TIMED_RUN_PREFIX = /^git .* exited with code \d+: /;
 
 /**
- * True when git ran nothing because the Xcode license is not accepted, or for a wrapper of that
- * (one level). `runGitWithTimeout` rejects with a plain error that has no `gitCause`, so its
- * message is read instead, past that prefix.
+ * True when git ran nothing because the Xcode license is not accepted: a `GitCommandError`, bare or
+ * wrapped (one level). `runGitWithTimeout` rejects with a plain error that has no `gitCause`, so
+ * its message is read instead, past that prefix, and only on the error itself.
  */
 export function isXcodeLicenseRefusal(error: unknown): boolean {
   if (gitCommandErrorIn(error)?.gitCause === 'xcode_license') return true;

@@ -778,9 +778,9 @@ export function registerSystemHandlers(context: IpcContext): void {
       // The reporter skips a host that is unreachable and the user's own setup: a folder git does
       // not trust, an Xcode license nobody accepted, no git on PATH.
       handlerStepReporter.report(error, { tags: { area: 'system', step: 'branch_list' } });
-      // Showing it is a separate decision: whenever git failed, the picker says why in git's own
-      // words, which often name the command to run, instead of opening empty (Sentry
-      // DESKTOP-67). The text reaches the screen only, never a report.
+      // Showing it is a separate decision: when git failed or could not start, the picker says why
+      // instead of opening empty (Sentry DESKTOP-67). git's own words often name the command to
+      // run. The text reaches the screen only, never a report.
       const reason = gitFailureText(error);
       // refusal-wrap-ok: the original went through the reporter just above, which judged it.
       if (reason) throw new RefusalError(reason, { cause: error });

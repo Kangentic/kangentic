@@ -94,6 +94,7 @@ export interface GitClient {
 /** What `execFileAsync` rejects with: promisify's Error, or the host's copy of it. */
 type ExecFailure = Error & {
   code?: number | string | null;
+  killed?: boolean;
   signal?: string | null;
   stdout?: string;
   stderr?: string;
@@ -147,8 +148,20 @@ export async function runGitCommand(directory: string, args: readonly string[]):
     // Killed by a signal: no exit code, which simple-git never counted as a failure.
     if (failure.code == null && typeof failure.signal === 'string') return stdout;
     if (failure.code === 'ENOENT') throw await gitSpawnFailure(failure, directory);
+    if (couldNotStart(failure)) throw Object.assign(failure, { gitCouldNotStart: true });
     throw error;
   }
+}
+
+/**
+ * Whether the OS refused to start git for a reason other than ENOENT, such as EACCES or EPERM.
+ * `gitCouldNotStart` marks it for `gitFailureText`, which shows it. No report reads the mark.
+ */
+function couldNotStart(failure: ExecFailure): boolean {
+  return typeof failure.code === 'string'
+    && failure.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+    && failure.killed !== true
+    && typeof failure.signal !== 'string';
 }
 
 /**

@@ -170,6 +170,26 @@ describe('a refusal from real git', () => {
       expect(error.gitCause).toBe('unreadable_object');
     });
 
+    it('names a subtree that is gone as an object it cannot read', async () => {
+      const { directory, shaOf } = damagedRepository('subtree');
+      const nestedFile = path.join(directory, 'sub', 'acme.txt');
+      fs.mkdirSync(path.dirname(nestedFile));
+      for (const content of ['one\n', 'two\n']) {
+        fs.writeFileSync(nestedFile, content);
+        run(directory, ['add', '-A']);
+        run(directory, ['commit', '-q', '-m', content.trim()]);
+      }
+      const objectFile = looseObject(directory, shaOf('HEAD:sub'));
+      fs.chmodSync(objectFile, 0o666);
+      fs.rmSync(objectFile, { force: true });
+
+      // Two commits, since a diff against the working tree never reads this tree.
+      const error = await refusalOf(directory, ['diff', '--numstat', 'HEAD~1', 'HEAD']);
+
+      expect(error.stderr).toMatch(/^fatal: unable to read tree \(?[0-9a-f]{40}/m);
+      expect(error.gitCause).toBe('unreadable_object');
+    });
+
     it('names a packed-refs line and a config line git cannot parse', async () => {
       const { directory } = damagedRepository('refs-and-config');
       const packedRefs = path.join(directory, '.git', 'packed-refs');
@@ -530,8 +550,6 @@ describe('git text no run here can produce', () => {
   });
 });
 
-// Sentry DESKTOP-4N: a Windows `git worktree add` failed with nothing to say why.
-// The OS's words at the end of git's own line say it without any path.
 describe('the kind of text git wrote', () => {
   it.each<[string, string, string]>([
     ['nothing but white space', '\r\n \n', 'empty'],
@@ -546,6 +564,8 @@ describe('the kind of text git wrote', () => {
   });
 });
 
+// Sentry DESKTOP-4N: a Windows `git worktree add` failed with nothing to say why.
+// The OS's words at the end of git's own line say it without any path.
 describe('the OS reason on git\'s own lines', () => {
   it.each([
     ["error: unable to create file src/acme/billing-export-report.ts: Filename too long", 'filename_too_long'],
