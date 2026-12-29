@@ -344,6 +344,24 @@ test('a branch list git refused shows git\'s own refusal in place of the empty l
   // As git wrote it, with the command on its own line, and nothing in front of it.
   expect(await listError.evaluate((element) => element.textContent)).toBe(refusal);
   await expect(refusedPage.getByText('No branches found')).toHaveCount(0);
+
+  // A Mac's git runs nothing until the Xcode license is accepted, and an exit 69 can come with
+  // other words. A refusal is not cached, so reopening the picker asks again.
+  const chip = refusedPage.locator('[data-testid="branch-picker-chip"]');
+  for (const [name, text] of [
+    ['the Xcode license refusal, as one long line', "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license."],
+    ['words nothing in Kangentic knows', 'xcrun: the developer tools answered something else'],
+  ]) await test.step(`and ${name}`, async () => {
+    await refusedPage.evaluate((refusalText) => {
+      window.electronAPI.git.listBranches = async () => {
+        throw new Error(`Error invoking remote method 'git:listBranches': RefusalError: ${refusalText}`);
+      };
+    }, text);
+    await chip.click();
+    await expect(listError).toHaveCount(0);
+    await chip.click();
+    await expect(listError).toHaveText(text);
+  });
 });
 
 // Only a RefusalError carries text meant for the screen. Any other rejection keeps

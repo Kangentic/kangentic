@@ -12,7 +12,7 @@ import { resolveRefForDisplay } from '../../git/base-ref';
 import type { GitResolveRefResult } from '../../../shared/types';
 import { gitFetchScheduler } from '../../git/git-fetch-scheduler';
 import { isGitRepo, isProjectGitRepo } from '../../git/git-checks';
-import { dubiousOwnershipRefusalText, isNotARepositoryError } from '../../git/git-command-error';
+import { gitFailureText, isNotARepositoryError } from '../../git/git-command-error';
 import { remoteGitRunnerFor } from '../../git/remote-git';
 import { deepMergeConfig } from '../../../shared/config/object-utils';
 import { getProjectDb } from '../../db/database';
@@ -775,14 +775,15 @@ export function registerSystemHandlers(context: IpcContext): void {
       // of the `.git` gate above: no branches, nothing to report (Sentry DESKTOP-67). A
       // local project keeps reporting, since there the gate saw a `.git` git then rejected.
       if (remoteGitRunnerFor(projectPath) !== null && isNotARepositoryError(error)) return [];
-      // The reporter skips a host that is unreachable and a folder git does not trust.
+      // The reporter skips a host that is unreachable and the user's own setup: a folder git does
+      // not trust, an Xcode license nobody accepted, no git on PATH.
       handlerStepReporter.report(error, { tags: { area: 'system', step: 'branch_list' } });
-      // git refuses every command in a folder another user owns (Sentry DESKTOP-67), so
-      // the picker shows git's own refusal, which names the command that trusts the folder,
-      // instead of an empty list. Its text reaches the screen only, never a report.
-      const refusal = dubiousOwnershipRefusalText(error);
-      // refusal-wrap-ok: classified as git's dubious-ownership refusal just above.
-      if (refusal) throw new RefusalError(refusal, { cause: error });
+      // Showing it is a separate decision: whenever git failed, the picker says why in git's own
+      // words, which often name the command to run, instead of opening empty (Sentry
+      // DESKTOP-67). The text reaches the screen only, never a report.
+      const reason = gitFailureText(error);
+      // refusal-wrap-ok: the original went through the reporter just above, which judged it.
+      if (reason) throw new RefusalError(reason, { cause: error });
       return [];
     }
   });

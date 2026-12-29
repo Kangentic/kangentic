@@ -159,6 +159,18 @@ describe('a worktree refusal from real git', () => {
     expectNothingGitSaid(sent);
   });
 
+  // Its own cause, since a prune never clears it.
+  it('names a folder that went while its worktree was locked', async () => {
+    run(projectPath, ['worktree', 'add', '-b', 'acme-locked-away', worktreeAt('12'), 'main']);
+    run(projectPath, ['worktree', 'lock', worktreeAt('12')]);
+    fs.rmSync(worktreeAt('12'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    const error = await refusalOf(projectPath, ['worktree', 'add', worktreeAt('12'), 'acme-locked-away']);
+    const { cause, tags, sent } = reported(error);
+    expect(cause).toBe('worktree_path_locked');
+    expect(tags.git_stderr).toBe('fatal_line');
+    expectNothingGitSaid(sent);
+  });
+
   it('names a start point that does not resolve', async () => {
     const error = await refusalOf(projectPath, ['worktree', 'add', '-b', 'acme-new', worktreeAt('6'), 'origin/acme-missing']);
     const { cause, sent } = reported(error);

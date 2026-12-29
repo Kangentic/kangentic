@@ -250,6 +250,19 @@ describe('project relocate', () => {
     expectOnlyStepReport('relocate', 'worktree_repair');
   });
 
+  it('reports no worktree repair that git never ran for want of the Xcode license', async () => {
+    const harness = makeHarness();
+    harness.isGit = true;
+    harness.runGit = async () => {
+      throw new Error("git worktree repair /mock/task exited with code 69: You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license'.");
+    };
+
+    const result = await runRelocate(harness);
+
+    expect(result.project.path).toBe(NEW_PATH);
+    expect(stepReports()).toEqual([]);
+  });
+
   it('reports an agent adapter whose relocate hook fails and still relocates', async () => {
     const harness = makeHarness();
     harness.adapterRelocate = async () => { throw defect(); };
@@ -652,19 +665,22 @@ describe('System handlers', () => {
     expect(reportHandledError).not.toHaveBeenCalled();
   });
 
-  // Sentry DESKTOP-67: a git launcher that cannot start git is reported, never skipped as the
-  // user's setup, and at `error`, since the picker opens empty and says nothing.
-  it.each([
-    ['a defect', async (): Promise<Error> => defect(), 'TypeError'],
-    ['a git launcher that failed', async (): Promise<Error> => {
-      const { GitCommandError } = await import('../../src/main/git/git-command-error');
-      return new GitCommandError({ stdout: '', stderr: 'error launching git: The system cannot find the path specified.\r\n', exitCode: 1, args: ['branch', '-r'] });
-    }, 'GitCommandError'],
-  ])('reports a branch list that throws %s and opens the base branch picker empty', async (_label, failure, errorName) => {
+  /** What the branch list rejects with, for the picker to show. */
+  async function branchListRefusal(handlers: Map<string, CapturedHandler>): Promise<Error> {
+    const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
+    const rejection = await Promise.resolve(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(rejection).toBeInstanceOf(RefusalError);
+    return rejection as Error;
+  }
+
+  it('reports a branch list that throws a defect and opens the base branch picker empty', async () => {
     const projectFolder = makeTemporaryFolder('kangentic-branches-');
     installMocks({
       '../../src/main/git/worktree-manager': () => ({
-        WorktreeManager: class { async listBranchChoices() { throw await failure(); } static withGitLock = vi.fn(); },
+        WorktreeManager: class { async listBranchChoices() { throw defect(); } static withGitLock = vi.fn(); },
       }),
       '../../src/main/git/git-checks': () => ({ isGitRepo: vi.fn(() => true), isProjectGitRepo: vi.fn(() => true) }),
     });
@@ -672,29 +688,25 @@ describe('System handlers', () => {
 
     await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
 
-    expectOnlyStepReport('system', 'branch_list', errorName);
+    expectOnlyStepReport('system', 'branch_list');
     expect(reportHandledError.mock.calls[0][4]).toBe('error');
-    if (errorName === 'GitCommandError') expect(stepReports()[0].tags).toMatchObject({ git_cause: 'launcher_failed', git_subcommand: 'branch', exit_code: '1' });
   });
 
-  // Sentry DESKTOP-67: in a folder another user owns (a project inside a WSL distro, from
-  // Git for Windows) git refuses every command. The picker opened empty with no reason.
-  it('reports nothing for a folder git does not trust, and rejects with git\'s own refusal for the picker', async () => {
+  // Sentry DESKTOP-67: whether a failure is reported and whether the picker shows it are two
+  // decisions. The Xcode wording is unproven for our events, so an exit 69 in other words still
+  // reports, and the user still reads what git said.
+  it.each([
+    ['an exit 69 in words nothing here knows', 69, `xcrun: ${USER_TEXT}\n`, { git_cause: 'other', git_stderr: 'other_text', exit_code: '69' }],
+    ['a git launcher that failed', 1, 'error launching git: The system cannot find the path specified.\r\n', { git_cause: 'launcher_failed', exit_code: '1' }],
+    ['a config file git cannot parse', 128, 'fatal: bad config line 10 in file .git/config\n', { git_cause: 'bad_config', exit_code: '128' }],
+  ])('reports %s, and still rejects with git\'s own text for the picker', async (_label, exitCode, stderr, tags) => {
     const projectFolder = makeTemporaryFolder('kangentic-branches-');
-    const stderr = [
-      "fatal: detected dubious ownership in repository at '//wsl.localhost/Ubuntu/home/dev/project'",
-      'To add an exception for this directory, call:',
-      '',
-      "\tgit config --global --add safe.directory '%(prefix)///wsl.localhost/Ubuntu/home/dev/project'",
-      '',
-    ].join('\n');
     installMocks({
       '../../src/main/git/worktree-manager': () => ({
         WorktreeManager: class {
           async listBranchChoices(): Promise<never> {
-            // Imported at call time, so the class is the one the handler checks against.
             const { GitCommandError } = await import('../../src/main/git/git-command-error');
-            throw new GitCommandError({ stdout: `${USER_TEXT}\n`, stderr, exitCode: 128 });
+            throw new GitCommandError({ stdout: 'FILE TEXT\n', stderr, exitCode, args: ['branch', '-r'] });
           }
           static withGitLock = vi.fn();
         },
@@ -702,17 +714,48 @@ describe('System handlers', () => {
       '../../src/main/git/git-checks': () => ({ isGitRepo: vi.fn(() => true), isProjectGitRepo: vi.fn(() => true) }),
     });
     const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
-    const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 
-    const rejection = await Promise.resolve(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).then(
-      () => null,
-      (error: unknown) => error,
-    );
+    expect((await branchListRefusal(handlers)).message).toBe(stderr.trim());
 
-    expect(rejection).toBeInstanceOf(RefusalError);
-    expect((rejection as Error).message).toBe(stderr.trim());
+    expectOnlyStepReport('system', 'branch_list', 'GitCommandError');
+    expect(reportHandledError.mock.calls[0][4]).toBe('error');
+    expect(stepReports()[0].tags).toMatchObject({ git_subcommand: 'branch', ...tags });
+  });
+
+  // Sentry DESKTOP-67: in a folder another user owns (a project inside a WSL distro, from
+  // Git for Windows) git refuses every command. The picker opened empty with no reason.
+  // On a Mac whose Xcode license is not accepted, git refuses every command everywhere.
+  it.each([
+    ['a folder git does not trust', 128, [
+      "fatal: detected dubious ownership in repository at '//wsl.localhost/Ubuntu/home/dev/project'",
+      'To add an exception for this directory, call:',
+      '',
+      "\tgit config --global --add safe.directory '%(prefix)///wsl.localhost/Ubuntu/home/dev/project'",
+      '',
+    ].join('\n')],
+    ['an Xcode license nobody accepted', 69, "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license.\n"],
+  ])('reports nothing for %s, and rejects with git\'s own refusal for the picker', async (_label, exitCode, stderr) => {
+    const projectFolder = makeTemporaryFolder('kangentic-branches-');
+    installMocks({
+      '../../src/main/git/worktree-manager': () => ({
+        WorktreeManager: class {
+          async listBranchChoices(): Promise<never> {
+            // Imported at call time, so the class is the one the handler checks against.
+            const { GitCommandError } = await import('../../src/main/git/git-command-error');
+            throw new GitCommandError({ stdout: `${USER_TEXT}\n`, stderr, exitCode });
+          }
+          static withGitLock = vi.fn();
+        },
+      }),
+      '../../src/main/git/git-checks': () => ({ isGitRepo: vi.fn(() => true), isProjectGitRepo: vi.fn(() => true) }),
+    });
+    const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
+
+    const refusal = await branchListRefusal(handlers);
+
+    expect(refusal.message).toBe(stderr.trim());
     // git's stderr only: stdout, which can hold file text, never rides along.
-    expect((rejection as Error).message).not.toContain(USER_TEXT);
+    expect(refusal.message).not.toContain(USER_TEXT);
     expect(reportHandledError).not.toHaveBeenCalled();
   });
 
@@ -750,10 +793,27 @@ describe('System handlers', () => {
     };
     setRemoteGitResolver((directory) => (directory === projectFolder ? (runner as RemoteGitRunner) : null));
     try {
-      await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
+      expect((await branchListRefusal(handlers)).message).toBe('fatal: something else went wrong');
 
       expect(runner.run).toHaveBeenCalled();
       expectOnlyStepReport('system', 'branch_list', 'GitCommandError');
+    } finally {
+      setRemoteGitResolver(null);
+    }
+  });
+
+  it('shows why and reports nothing when the project\'s SSH host cannot be asked', async () => {
+    const projectFolder = makeTemporaryFolder('kangentic-branches-');
+    const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
+    const { RemoteGitUnavailableError, setRemoteGitResolver } = await import('../../src/main/git/remote-git');
+    const runner: Pick<RemoteGitRunner, 'run'> = {
+      run: vi.fn(async () => { throw new RemoteGitUnavailableError('Git on the host took too long to run.'); }),
+    };
+    setRemoteGitResolver((directory) => (directory === projectFolder ? (runner as RemoteGitRunner) : null));
+    try {
+      expect((await branchListRefusal(handlers)).message).toBe('Git on the host took too long to run.');
+
+      expect(reportHandledError).not.toHaveBeenCalled();
     } finally {
       setRemoteGitResolver(null);
     }
@@ -775,7 +835,7 @@ describe('System handlers', () => {
     });
     const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
 
-    await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
+    expect((await branchListRefusal(handlers)).message).toBe(NOT_A_REPOSITORY.trim());
 
     expectOnlyStepReport('system', 'branch_list', 'GitCommandError');
     expect(stepReports()[0].tags).toMatchObject({ git_cause: 'not_a_repository' });
@@ -795,12 +855,12 @@ describe('System handlers', () => {
       });
     }
 
-    it('opens the picker empty and reports nothing when no git is on PATH', async () => {
+    it('shows why and reports nothing when no git is on PATH', async () => {
       const projectFolder = makeTemporaryFolder('kangentic-branches-');
       installGitSpawnFailure(null);
       const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
 
-      await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
+      expect((await branchListRefusal(handlers)).message).toBe('spawn git ENOENT');
 
       expect(reportHandledError).not.toHaveBeenCalled();
     });
@@ -810,7 +870,7 @@ describe('System handlers', () => {
       installGitSpawnFailure('C:\\Users\\dev\\scoop\\shims\\git.cmd');
       const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
 
-      await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
+      expect((await branchListRefusal(handlers)).message).toBe('spawn git ENOENT');
 
       expectOnlyStepReport('system', 'branch_list', 'Error');
       expect(stepReports()[0].tags).toMatchObject({ git_binary: 'script_shim', errno: 'ENOENT' });

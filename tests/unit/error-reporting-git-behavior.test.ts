@@ -342,6 +342,52 @@ describe('a branch delete after a cleanup', () => {
   });
 });
 
+// The runner's plain error carries no `gitCause`, so this reads git's words off its message. A real
+// child and a real host run each write that message, so a changed wording in either fails here.
+describe('a branch delete on a Mac whose Xcode license is not accepted', () => {
+  const LICENSE = "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license'.";
+
+  it.each([
+    ['is not reported for the license refusal', LICENSE, 0],
+    ['is reported for any other exit 69', 'xcode-select: something else', 1],
+  ])('%s', async (_label, stderr, reportCount) => {
+    const { spawnWithAbort } = await import('../../src/main/git/spawn-with-abort');
+    const program = `process.stderr.write(${JSON.stringify(stderr)}); process.exitCode = 69;`;
+    hoisted.runGit = (cwd, args) => spawnWithAbort(
+      { command: process.execPath, args: ['-e', program], cwd, label: `git ${args.join(' ')}`, signalKillAssertsTimeout: true },
+      { timeoutMs: 30_000 },
+    );
+    const { WorktreeManager } = await import('../../src/main/git/worktree-manager');
+
+    await new WorktreeManager(projectPath, fakeGit(async () => '')).removeBranch(TASK_BRANCH);
+
+    expect(gitWorktreeReports()).toHaveLength(reportCount);
+  });
+
+  it.each([
+    ['is not reported when an SSH host refuses it', LICENSE, 0],
+    ['is reported for any other exit 69 on an SSH host', 'xcode-select: something else', 1],
+  ])('%s', async (_label, stderr, reportCount) => {
+    const { setRemoteGitResolver } = await import('../../src/main/git/remote-git');
+    // This test's own copy of the real runner: the mock above holds the first test's, whose
+    // `remote-git` is not the one set here.
+    const { runGitWithTimeout } = await vi.importActual<typeof import('../../src/main/git/git-spawn')>('../../src/main/git/git-spawn');
+    hoisted.runGit = (cwd, args) => runGitWithTimeout(cwd, args, { timeoutMs: 30_000 });
+    const runOnHost = vi.fn(async () => ({ code: 69, stdout: Buffer.alloc(0), stderr }));
+    setRemoteGitResolver(() => ({ run: runOnHost }) as never);
+    try {
+      const { WorktreeManager } = await import('../../src/main/git/worktree-manager');
+
+      await new WorktreeManager(projectPath, fakeGit(async () => '')).removeBranch(TASK_BRANCH);
+
+      expect(runOnHost).toHaveBeenCalledTimes(1);
+      expect(gitWorktreeReports()).toHaveLength(reportCount);
+    } finally {
+      setRemoteGitResolver(null);
+    }
+  });
+});
+
 describe('a listener of worktree removal that throws', () => {
   it('is reported as removed_listener, and the removal still answers true', async () => {
     const { WorktreeManager, setWorktreeRemovedListener } = await import('../../src/main/git/worktree-manager');

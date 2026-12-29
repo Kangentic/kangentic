@@ -19,7 +19,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { runGitCommand, runRemoteGitCommand } from '../../src/main/git/git-client';
 import type { RemoteGitRunner } from '../../src/main/git/remote-git';
-import { GitCommandError, gitFailureCause, gitOsReason, gitSubcommandOfArgs } from '../../src/main/git/git-command-error';
+import { GitCommandError, gitFailureCause, gitOsReason, gitStderrKind, gitSubcommandOfArgs } from '../../src/main/git/git-command-error';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -137,6 +137,58 @@ describe('a refusal from real git', () => {
     // Each of git's two lines for it is produced here, not only the cause.
     expect(error.stderr).toMatch(gitLine);
     expect(error.gitCause).toBe('broken_ref');
+  });
+
+  // Sentry DESKTOP-8P: a ref read and a diff that said only `other`. These are the lines real git
+  // prints for them that nothing named. None is attributed to that issue.
+  describe('a repository that is damaged', () => {
+    const looseObject = (directory: string, sha: string): string => path.join(directory, '.git', 'objects', sha.slice(0, 2), sha.slice(2));
+    const DIFF = ['diff', '--numstat', 'HEAD'];
+
+    function damagedRepository(name: string): { directory: string; shaOf: (revision: string) => string } {
+      const directory = initRepository(`acme-damaged-${name}`);
+      commitReadme(directory);
+      fs.writeFileSync(path.join(directory, 'README.md'), 'changed\n');
+      return { directory, shaOf: (revision) => run(directory, ['rev-parse', revision]).trim() };
+    }
+
+    it.each<[string, string, string | null, RegExp]>([
+      ['a commit whose file is not an object', 'HEAD', 'not zlib', /^fatal: loose object [0-9a-f]+ .*is corrupt/m],
+      ['a commit whose file is empty', 'HEAD', '', /^error: object file .* is empty$/m],
+      ['a tree that is gone', 'HEAD^{tree}', null, /^error: bad tree object HEAD$/m],
+      ['a file that is gone', 'HEAD:README.md', null, /^fatal: unable to read [0-9a-f]+$/m],
+    ])('names %s as an object it cannot read', async (label, revision, content, gitLine) => {
+      const { directory, shaOf } = damagedRepository(label.replace(/ /g, '-'));
+      const objectFile = looseObject(directory, shaOf(revision));
+      fs.chmodSync(objectFile, 0o666);
+      fs.rmSync(objectFile, { force: true });
+      if (content !== null) fs.writeFileSync(objectFile, content);
+
+      const error = await refusalOf(directory, DIFF);
+
+      expect(error.stderr).toMatch(gitLine);
+      expect(error.gitCause).toBe('unreadable_object');
+    });
+
+    it('names a packed-refs line and a config line git cannot parse', async () => {
+      const { directory } = damagedRepository('refs-and-config');
+      const packedRefs = path.join(directory, '.git', 'packed-refs');
+      fs.writeFileSync(packedRefs, 'garbage line\n');
+      expect((await refusalOf(directory, ['for-each-ref'])).gitCause).toBe('corrupt_packed_refs');
+      fs.rmSync(packedRefs, { force: true });
+
+      fs.appendFileSync(path.join(directory, '.git', 'config'), '\n[broken\n');
+      expect((await refusalOf(directory, ['for-each-ref'])).gitCause).toBe('bad_config');
+    });
+  });
+
+  it('names a three-dot diff of two branches that share no commit', async () => {
+    const unrelated = initRepository('acme-unrelated');
+    commitReadme(unrelated);
+    run(unrelated, ['checkout', '-q', '--orphan', 'other']);
+    run(unrelated, ['commit', '-q', '-m', 'unrelated']);
+
+    expect((await refusalOf(unrelated, ['diff', '--numstat', 'main...HEAD'])).gitCause).toBe('no_merge_base');
   });
 
   it('names a folder that is not a repository', async () => {
@@ -480,6 +532,20 @@ describe('git text no run here can produce', () => {
 
 // Sentry DESKTOP-4N: a Windows `git worktree add` failed with nothing to say why.
 // The OS's words at the end of git's own line say it without any path.
+describe('the kind of text git wrote', () => {
+  it.each<[string, string, string]>([
+    ['nothing but white space', '\r\n \n', 'empty'],
+    ['a fatal line nothing here names', "Preparing worktree (new branch 'acme')\r\nfatal: refusing to merge unrelated histories\r\n", 'fatal_line'],
+    ['a fatal line after error lines', 'error: acme\nfatal: acme\n', 'fatal_line'],
+    ['an error line alone', 'error: acme\n', 'error_line'],
+    ['another program in git\'s place', 'xcrun: acme\n', 'other_text'],
+    ['the word in the middle of a line', 'hint: fatal: acme\n', 'other_text'],
+  ])('reads %s', (_label, stderr, kind) => {
+    expect(gitStderrKind(stderr)).toBe(kind);
+    expect(new GitCommandError({ stdout: 'fatal: acme\n', stderr, exitCode: 128 }).stderrKind).toBe(kind);
+  });
+});
+
 describe('the OS reason on git\'s own lines', () => {
   it.each([
     ["error: unable to create file src/acme/billing-export-report.ts: Filename too long", 'filename_too_long'],

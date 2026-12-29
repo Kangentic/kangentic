@@ -81,7 +81,8 @@ can do all of this, so the check lives in the app, not in a warning to whoever r
 - **A missing worktree never deletes a card, and never moves its agent.** The branch outlives the
   folder. Startup recovery keeps the row and shows the task as not running, with a suspended
   placeholder whose reason is `worktree-missing`, and Resume recreates the folder. `git worktree add`
-  refuses a path still registered, so `createWorktree` prunes first when it recreates one.
+  refuses a path still registered, so `createWorktree` prunes first when it recreates one, or after
+  the refusal when the row holds no path (Sentry DESKTOP-8M).
   `demoteMissingWorktree` is only for a task `canRecreateWorktree` says nothing can make one for, and
   `ensureTaskWorktree` applies it at runtime the same way: a start that makes no worktree for a task
   whose folder is gone demotes it rather than handing the spawn a path it will refuse

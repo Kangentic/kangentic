@@ -120,7 +120,7 @@ Uses real temp files with mocked `os.homedir()`.
 
 **Removal:**
 - `removeWorktree` calls `git worktree remove --force`
-- `removeWorktree` falls back to `removeWithRetry` (the backoff removal) + `git worktree prune` on failure
+- `removeWorktree` falls back to `removeWithRetry` (the backoff removal) + `git worktree prune` on failure, and answers true when the folder came out and only that prune failed
 - `removeWorktree` no-ops when path doesn't exist
 - `removeBranch` calls `git branch -D`
 - `removeBranch` silently handles missing branch
@@ -144,7 +144,7 @@ Uses real temp files with mocked `os.homedir()`.
 
 **Stale branch recovery:**
 - `createWorktree` reuses auto-generated branch that already exists (no `-b` flag)
-- `createWorktree` does NOT inline `git worktree prune` (moved to the removal path and background prune - see [Creation Flow](worktree-creation.md#creation-flow))
+- `createWorktree` runs no `git worktree prune` for a first creation, and prunes a registration whose folder is gone with real git: ahead of the add when the row names the path, and after the refusal when it does not, keeping the branch, the base and the fork point (`worktree-recreate-after-folder-gone.test.ts`, see [Creation Flow](worktree-creation.md#creation-flow))
 - `createWorktree` cleans up stale directory before `git worktree add`, and refuses one marked for another task (`worktree-marked-for-another-task.test.ts`)
 - `pruneWorktrees` calls `git worktree prune`
 - The move-failure stale cleanup (`handleTaskMove`, `task-move.ts`) removes only what the failed

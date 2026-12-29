@@ -747,6 +747,20 @@ describe('git_stats steps', () => {
     });
   });
 
+  // Sentry DESKTOP-91: one Mac with the license not accepted sent this beside its branch list's.
+  it('reports nothing for a git that runs nothing until the Xcode license is accepted', async () => {
+    const { GitCommandError } = await import('../../src/main/git/git-command-error');
+
+    await captureFailingWith(() => new GitCommandError({
+      stdout: '',
+      stderr: "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license.\n",
+      exitCode: 69,
+      args: ['status', '--porcelain'],
+    }), '/mock/worktree');
+
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
   // Sentry DESKTOP-5N: git died on a fatal line the classifier does not know.
   it('still reports a git failure it cannot name, and keeps git\'s line in the local log only', async () => {
     const { GitCommandError } = await import('../../src/main/git/git-command-error');

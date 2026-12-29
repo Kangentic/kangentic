@@ -185,6 +185,16 @@ describe('isExpectedFailure', () => {
     expect(isExpectedFailure(refLock)).toBe(false);
   });
 
+  // Sentry DESKTOP-67, 8Y, 8Q, 91, 92: a Mac's git exits 69 and runs nothing until the license is accepted.
+  it('skips git waiting for the Xcode license, bare and wrapped one level, and keeps any other exit 69', async () => {
+    const { GitCommandError } = await import('../../src/main/git/git-command-error');
+    const gitFailure = (stderr: string) => new GitCommandError({ stdout: '', stderr, exitCode: 69 });
+    const refusal = gitFailure("You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license'.\n");
+    expect(isExpectedFailure(refusal)).toBe(true);
+    expect(isExpectedFailure(new Error('Worktree setup failed', { cause: refusal }))).toBe(true);
+    expect(isExpectedFailure(gitFailure('xcode-select: something else\n'))).toBe(false);
+  });
+
   // Sentry DESKTOP-3D: a user's Post-Worktree Script that exited non-zero by itself is shown on the
   // card and is no defect. A branch switch rejects with it through the IPC wrap, so it must not be sent.
   it.each<[string, Record<string, unknown>, boolean]>([
@@ -311,6 +321,25 @@ describe('sendHandledFailure', () => {
     const reporter = createChokepointReporter('git_stats');
     expect(reporter.report(gitFailure('busy'))).toBe(true);
     expect(reporter.report(gitFailure('io_error'))).toBe(false);
+  });
+
+  it('adds the kind of text git wrote, against its fixed list, and never text in its place', async () => {
+    const { GitCommandError } = await import('../../src/main/git/git-command-error');
+    const gitFailure = (stderr: string): Error => new GitCommandError({ stdout: '', stderr, exitCode: 128 });
+    sendHandledFailure('git_worktree', gitFailure('fatal: acme-billing\n'));
+    sendHandledFailure('git_worktree', new Error('wrapped', { cause: gitFailure('\n') }));
+    sendHandledFailure('git_worktree', Object.assign(new Error('x'), { stderrKind: 'acme' }));
+
+    const tagsOf = (call: number): Record<string, string> => reportHandledError.mock.calls[call][1] as Record<string, string>;
+    expect(tagsOf(0)).toMatchObject({ git_cause: 'other', git_stderr: 'fatal_line' });
+    expect(tagsOf(1)).toMatchObject({ git_cause: 'other', git_stderr: 'empty' });
+    expect(tagsOf(2)).not.toHaveProperty('git_stderr');
+    expect(JSON.stringify(reportHandledError.mock.calls.map((call) => [(call[0] as Error).message, (call[0] as Error).stack, call[1]]))).not.toContain('acme');
+
+    // It describes one occurrence, so it does not split the once-per-run key.
+    const reporter = createChokepointReporter('git_stats');
+    expect(reporter.report(gitFailure('fatal: x\n'))).toBe(true);
+    expect(reporter.report(gitFailure('\n'))).toBe(false);
   });
 
   // An az import call the server refused carries the Microsoft code (or `none`)

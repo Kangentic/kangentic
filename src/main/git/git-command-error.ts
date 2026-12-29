@@ -39,6 +39,11 @@ export const GIT_NO_SPACE = /No space left on device/;
 export const GIT_SMUDGE_FILTER = /^fatal: .*: smudge filter .* failed$/m;
 /** A file name in the commit that git refuses to write on this computer, such as `aux.txt` on Windows. */
 export const GIT_INVALID_PATH = /^(?:error|fatal): invalid path '/m;
+/**
+ * macOS's `/usr/bin/git` is a stand-in that starts Xcode's git, and it refuses every command until
+ * the Xcode license is accepted. Apple's two wordings, for an admin and for anyone else.
+ */
+export const GIT_XCODE_LICENSE = /^(?:You have not agreed to the Xcode license\b|Agreeing to the Xcode\/iOS license requires admin privileges\b)/m;
 
 /** The fixed cause a report sends for a failed git command. */
 export type GitFailureCause =
@@ -48,11 +53,19 @@ export type GitFailureCause =
   | 'unknown_revision'
   /** A full hash whose object the repository no longer holds. */
   | 'missing_object'
+  /** An object the repository holds in name only: its file is damaged, empty or gone. */
+  | 'unreadable_object'
+  /** A three-dot diff of two branches that share no commit. */
+  | 'no_merge_base'
   /**
    * A ref that names an object the repository does not hold, which fails a
    * read that parses every listed ref's object (Sentry DESKTOP-6B).
    */
   | 'broken_ref'
+  /** A line in `packed-refs` git cannot parse, which fails every read of the refs. */
+  | 'corrupt_packed_refs'
+  /** A line in a git config file git cannot parse, which fails every command. */
+  | 'bad_config'
   | 'not_a_repository'
   /**
    * A worktree's `.git` file that is empty, names no folder, or names a folder that holds no
@@ -69,6 +82,12 @@ export type GitFailureCause =
   | 'newer_repository_format'
   /** The folder belongs to another user and is not in `safe.directory`. */
   | 'dubious_ownership'
+  /**
+   * A Mac still waiting for its Xcode license to be accepted, where git runs nothing and exits 69.
+   * Read from Apple's words alone, never from the platform and the code: Sentry DESKTOP-67, 8Y,
+   * 8Q, 91 and 92 all exited 69 on macOS, and their events could not say this was why.
+   */
+  | 'xcode_license'
   | 'ref_lock'
   | 'index_lock'
   | 'corrupt_index'
@@ -88,12 +107,15 @@ export type GitFailureCause =
  * git's lines for each cause, most of them `fatal:`, in the order they are tried. Each was
  * read off real git (`tests/unit/git-failure-cause-real-git.test.ts` produces
  * it, and `worktree-failure-cause-real-git.test.ts` the filter's and the unstorable name's),
- * except two. `no_space` is the OS's ENOSPC text git passes on, since no test can fill a
- * disk. `launcher_failed` is the launcher's own line, captured from Git for Windows 2.51.0. A
+ * except three. `no_space` is the OS's ENOSPC text git passes on, since no test can fill a
+ * disk. `launcher_failed` is the launcher's own line, captured from Git for Windows 2.51.0.
+ * `xcode_license` is Apple's text as people quote it in public bug reports, one of them for
+ * `git --version` with exit 69, since it takes a Mac with the license not accepted. A
  * smudge filter writes to the same stderr as git, in words that can be any other cause's, so
- * git's line for it is tried first, and the unstorable name beside it. A
- * ref lock's line also says `Unable to create '...lock': File exists`, so it comes before the
- * index lock, and the two phrases the OS wrote come last.
+ * git's line for it is tried first, and the unstorable name beside it. An empty object file
+ * prints `error: object file ... is empty` and then `fatal: bad object`, so an unreadable object
+ * comes before a missing one. A ref lock's line also says `Unable to create '...lock': File
+ * exists`, so it comes before the index lock, and the two phrases the OS wrote come last.
  *
  * The phrases are git's English. A git that prints another language matches
  * none of them and reads `other`, so a report loses detail and never misnames
@@ -103,14 +125,19 @@ const GIT_REFUSALS: ReadonlyArray<readonly [GitFailureCause, RegExp]> = [
   ['smudge_filter', GIT_SMUDGE_FILTER],
   ['invalid_path', GIT_INVALID_PATH],
   ['unknown_revision', /^fatal: (?:ambiguous argument '.*': unknown revision or path not in the working tree|invalid object name '|Not a valid (?:object|commit) name |Needed a single revision)/m],
+  ['unreadable_object', /^(?:fatal: (?:loose object [0-9a-f]+ .*is corrupt|unable to read (?:tree \(?)?[0-9a-f]{40,64}\b)|error: (?:object file .* is empty|bad tree object ))/m],
   ['missing_object', /^fatal: bad object /m],
+  ['no_merge_base', /^fatal: .*: no merge base$/m],
   // `for-each-ref --points-at` says the first; a peeled field such as
   // `%(*objectname)` says the second.
   ['broken_ref', /^fatal: (?:malformed object at '|missing object [0-9a-f]+ for )/m],
+  ['corrupt_packed_refs', /^fatal: unexpected line in .*packed-refs: /m],
+  ['bad_config', /^fatal: bad config line \d+ in /m],
   ['not_a_repository', GIT_NOT_A_REPOSITORY],
   ['broken_gitfile', /^fatal: (?:invalid gitfile format|no path in gitfile|gitfile does not point to a valid repository): /m],
   ['newer_repository_format', /^fatal: (?:unknown repository extensions? found:|Expected git repo version <= \d+, found \d+)/m],
   ['dubious_ownership', /^fatal: detected dubious ownership in repository\b/m],
+  ['xcode_license', GIT_XCODE_LICENSE],
   ['ref_lock', GIT_REF_LOCK],
   ['index_lock', /^fatal: Unable to create '.*index\.lock': File exists/m],
   ['corrupt_index', /^fatal: .*index file (?:smaller than expected|corrupt)/m],
@@ -197,6 +224,23 @@ export function gitOsReason(stderr: string): GitOsReason {
 }
 
 /**
+ * What kind of text git wrote to stderr, as a fixed word, for the `git_stderr` tag. A report whose
+ * cause and OS reason both read `other` could not say whether there was anything to read (Sentry
+ * DESKTOP-8P, 4N, 8Q). `fatal_line` and `error_line`: git's own line in English that no phrase here
+ * names, so one is missing. `other_text`: neither, so a git in another language, or another program
+ * speaking in git's place. `empty`: nothing but white space. No stderr at all is not a failure
+ * (`runGitCommand`), so that never gets this far.
+ */
+export type GitStderrKind = 'empty' | 'fatal_line' | 'error_line' | 'other_text';
+
+export function gitStderrKind(stderr: string): GitStderrKind {
+  if (stderr.trim() === '') return 'empty';
+  if (/^fatal: /m.test(stderr)) return 'fatal_line';
+  if (/^error: /m.test(stderr)) return 'error_line';
+  return 'other_text';
+}
+
+/**
  * What a failed `git worktree add` left at the worktree's path, read before any cleanup
  * (`worktree-add.ts`), for a report's `worktree_left` tag. `none`: no folder, or an empty
  * one. `partial`: a folder git does not list as a worktree, or still holds locked.
@@ -258,6 +302,8 @@ export class GitCommandError extends Error {
   readonly gitCause: GitFailureCause;
   /** The OS's reason on git's own lines (`gitOsReason`), for the `git_os_reason` tag. */
   readonly osReason: GitOsReason;
+  /** What kind of text stderr held (`gitStderrKind`), for the `git_stderr` tag. */
+  readonly stderrKind: GitStderrKind;
   readonly exitCode: number;
   /** Which git command failed, as a fixed word, for the report's `git_subcommand` tag (Sentry DESKTOP-5N). */
   readonly gitSubcommand: GitSubcommand;
@@ -274,6 +320,7 @@ export class GitCommandError extends Error {
     this.name = 'GitCommandError';
     this.gitCause = gitFailureCause(failure.stderr);
     this.osReason = gitOsReason(failure.stderr);
+    this.stderrKind = gitStderrKind(failure.stderr);
     this.exitCode = failure.exitCode;
     this.gitSubcommand = gitSubcommandOfArgs(failure.args);
     this.stderr = failure.stderr;
@@ -283,21 +330,44 @@ export class GitCommandError extends Error {
   }
 }
 
-/**
- * git's own words for refusing a folder another user owns, when `error` (or the
- * error it wraps, one level) is that refusal. Its stderr, never its message,
- * which starts with stdout. For the screen only: it names the folder, and it
- * ends with the `git config --global --add safe.directory` command that lets the
- * user trust it. Null for any other failure.
- */
-export function dubiousOwnershipRefusalText(error: unknown): string | null {
+/** `error`, or the error it wraps (one level), when it is a failed git command. */
+function gitCommandErrorIn(error: unknown): GitCommandError | null {
   const wrapped = (error as { cause?: unknown } | null | undefined)?.cause;
   for (const candidate of [error, wrapped]) {
-    if (candidate instanceof GitCommandError && candidate.gitCause === 'dubious_ownership') {
-      return candidate.stderr.trim();
-    }
+    if (candidate instanceof GitCommandError) return candidate;
   }
   return null;
+}
+
+/**
+ * What to show a user whose git failed: git's own stderr, whatever its cause, or its exit code when it
+ * wrote only white space. A git that never ran gives its own error: the spawn's (`gitSpawnFailure`,
+ * which marks both of its errors), or why the SSH host could not be asked. Reads one level of
+ * `cause`. Stderr and never the message, which starts with stdout. For the screen only, since it
+ * can name a folder or a branch: whether a failure is reported is `isExpectedFailure`'s to say.
+ * Null for any other error.
+ */
+export function gitFailureText(error: unknown): string | null {
+  const failed = gitCommandErrorIn(error);
+  if (failed) return failed.stderr.trim() || `git exited with code ${failed.exitCode}`;
+  if (!(error instanceof Error)) return null;
+  const neverRan = error.name === 'GitNotOnPathError' || error.name === 'RemoteGitUnavailableError' || 'gitBinary' in error;
+  return neverRan ? error.message : null;
+}
+
+/** What `runGitWithTimeout` puts before git's stderr, for a run here and for one on an SSH host. */
+const TIMED_RUN_PREFIX = /^git .* exited with code \d+: /;
+
+/**
+ * True when git ran nothing because the Xcode license is not accepted, or for a wrapper of that
+ * (one level). `runGitWithTimeout` rejects with a plain error that has no `gitCause`, so its
+ * message is read instead, past that prefix.
+ */
+export function isXcodeLicenseRefusal(error: unknown): boolean {
+  if (gitCommandErrorIn(error)?.gitCause === 'xcode_license') return true;
+  return error instanceof Error
+    && TIMED_RUN_PREFIX.test(error.message)
+    && gitFailureCause(error.message.replace(TIMED_RUN_PREFIX, '')) === 'xcode_license';
 }
 
 /** True when git refused because the folder it ran in is not a repository (`not_a_repository`). */

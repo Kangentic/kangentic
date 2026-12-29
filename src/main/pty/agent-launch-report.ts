@@ -27,7 +27,7 @@ import path from 'node:path';
 import which from 'which';
 import { trackEvent } from '../analytics/analytics';
 import { reportHandledError, type HandledReportLevel } from '../analytics/error-reporting';
-import { gitCauseOf, gitOsReasonOf, gitSubcommandOf, isReported, markReported, pathFreeCopy } from '../analytics/handled-report';
+import { gitCauseOf, gitOsReasonOf, gitStderrKindOf, gitSubcommandOf, isReported, markReported, pathFreeCopy } from '../analytics/handled-report';
 import { isShuttingDown } from '../shutdown-state';
 import { isAbortError } from '../shared/abort-utils';
 import { AgentUserSetupError, isUserConfigurationError, type UserSetupFailure } from '../../shared/error-reporting/user-configuration-error';
@@ -56,7 +56,7 @@ import {
 import { cliIdentitySinceDetection, type CliIdentitySinceDetection } from '../agent/shared/cli-identity';
 import { cliVersionTag } from '../agent/shared/cli-version-tag';
 import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, batchShimProgramsOf, isNpmShimCandidate, isWindowsBatchShim, shimProgramStateOf, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
-import type { WorktreeLeft } from '../git/git-command-error';
+import { isXcodeLicenseRefusal, type WorktreeLeft } from '../git/git-command-error';
 import { isPlainSetupScriptExit, WorktreeSetupScriptError } from '../git/worktree-errors';
 import { isAgentAccountKind } from '../../shared/agent/agent-accounts';
 import { isPermissionMode } from '../../shared/workflows/workflow-run-settings';
@@ -789,11 +789,11 @@ function errorShapeTags(error: unknown): Record<string, string> {
 
 /**
  * What a failed git command refused on (`git_cause`), the OS's reason on its lines
- * (`git_os_reason`), which command it was (`git_subcommand`), its exit code
- * (`git_exit_code`, since `exit_code` is the agent's own exit here) and what a failed
- * `worktree add` left at the worktree's path (`worktree_left`), from a `GitCommandError` or one level of `cause`, where a
- * move's `wrapWorktreeSetupError` leaves it. Matched by name, so this module imports no
- * git code. A preflight event is the stage's built error, so the shared send that adds
+ * (`git_os_reason`), what kind of text it wrote (`git_stderr`), which command it was
+ * (`git_subcommand`), its exit code (`git_exit_code`, since `exit_code` is the agent's own exit
+ * here) and what a failed `worktree add` left at the worktree's path (`worktree_left`), from a
+ * `GitCommandError` or one level of `cause`, where a move's `wrapWorktreeSetupError` leaves it.
+ * Matched by name. A preflight event is the stage's built error, so the shared send that adds
  * `git_cause` to every other report never saw it: Sentry DESKTOP-4N's `worktree_other`
  * on Windows could not say why git refused, nor, with `other` for a cause, whether git had
  * finished the worktree by then.
@@ -806,6 +806,8 @@ function gitFactTags(error: unknown): Record<string, string> {
   const osReason = gitOsReasonOf(gitError);
   if (gitCause) tags.git_cause = gitCause;
   if (osReason) tags.git_os_reason = osReason;
+  const stderrKind = gitStderrKindOf(gitError);
+  if (stderrKind) tags.git_stderr = stderrKind;
   const subcommand = gitSubcommandOf(gitError);
   if (subcommand) tags.git_subcommand = subcommand;
   const { exitCode, worktreeLeft } = (gitError ?? {}) as { exitCode?: unknown; worktreeLeft?: unknown };
@@ -959,6 +961,9 @@ export interface PreflightFailure {
  *
  * A Post-Worktree Script that exited non-zero by itself (`isPlainSetupScriptExit`,
  * bare or wrapped) goes the same way: the script is the user's (Sentry DESKTOP-3D).
+ * So does a git that runs nothing until the Xcode license is accepted
+ * (`isXcodeLicenseRefusal`): the start's notice shows Apple's text, which names
+ * the command.
  *
  * A start that fails once the quit has begun is the quit, not a failed start:
  * a local line, no event, no `spawn_failed` count and no key. The spawn refuses
@@ -991,7 +996,7 @@ export function reportPreflightFailure(failure: PreflightFailure): void {
       if (alreadyCounted !== true) trackEvent('spawn_failed', { agent: agentTag(agent), reason: cause });
       return;
     }
-    if (isRemoteLinkRefusal(error) || isPlainSetupScriptExit(error)) {
+    if (isRemoteLinkRefusal(error) || isPlainSetupScriptExit(error) || isXcodeLicenseRefusal(error)) {
       markReported(error);
       // breadcrumb-ok: a fixed cause, an agent from a fixed list and a start path.
       console.warn(`[AGENT-LAUNCH] stage=preflight cause=${cause} agent=${agentTag(agent)} start_path=${startPath} expected=yes`);

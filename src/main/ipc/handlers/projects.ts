@@ -1535,7 +1535,9 @@ export function registerProjectHandlers(context: IpcContext): void {
     const { branch } = isGit ? await readWorktreeHeadUnqueued(normalized) : { branch: null };
     // Same gate as the branch read: only a repo can have commits, and the
     // check shells out, so a non-repo folder never pays for it.
-    const commits = isGit ? await hasCommits(normalized) : false;
+    // report-ok: hasCommits throws only when the Xcode license keeps git from running, the user's
+    // setup. The folder still opens, and the first task start says why git cannot run.
+    const commits = isGit ? await hasCommits(normalized).catch(() => false) : false;
     return {
       exists,
       isDirectory,
