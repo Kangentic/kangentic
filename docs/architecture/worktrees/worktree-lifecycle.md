@@ -632,6 +632,9 @@ and the recursive delete: the worktree stays where it is, with its links. The re
 like any other (`removed: false`), and its failure report carries `refused: true`. A worktree is
 never removed through a live link, since that delete would empty the project's own `node_modules`.
 
+A removal in place counts as done once the folder is gone, even when the `git worktree prune` after
+it fails. The registration it leaves is cleared by the next creation on that path.
+
 ### On Project Open
 
 Every sweep below takes a `VerifiedOwnership`, so an instance that does not own the folder runs none of them (`.claude/rules/project-folder-ownership.md`). The one pass that removes nothing, the attachment heal, is listed first and runs on every open. On 2026-11-05 a second instance with a copy of `index.db` and empty per-project databases read every folder as orphaned and deleted 23 worktrees, 1,811 session folders and 113 task folders across 16 projects.

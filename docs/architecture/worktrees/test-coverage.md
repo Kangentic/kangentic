@@ -124,6 +124,8 @@ Uses real temp files with mocked `os.homedir()`.
 - `removeWorktree` no-ops when path doesn't exist
 - `removeBranch` calls `git branch -D`
 - `removeBranch` silently handles missing branch
+- A `removeBranch` refused by an unaccepted Xcode license sends no report, here and on an SSH host (
+  `error-reporting-git-behavior.test.ts`)
 
 **Done removal (move aside, then a deferred delete):**
 - With a real repo and a real blocking script (`done-worktree-move-aside.test.ts`): a Done move takes the worktree off its path, out of `git worktree list` and off the row at once; a script that starts while the deleter is mid-delete parks it with its removed-entry count unchanged until the script ends, and a Done during a running script deletes nothing until it ends. The test reads the deleter's own state, never a timed wait. With the gate disabled both fail on an assertion in about 2 s
