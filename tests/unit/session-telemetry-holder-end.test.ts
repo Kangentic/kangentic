@@ -17,6 +17,7 @@
  */
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest';
 import { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
+import { BgShellWatcher } from '../../src/main/activity-engine/background-shell/watcher';
 import { BACKGROUND_HOLD_ID } from '../../src/main/activity-engine/background-shell/background-hold-id';
 import type { ProcessInfo, ProcessTreeProbe } from '../../src/main/activity-engine/background-shell/process-tree';
 import { EventType, type SessionEvent } from '../../src/shared/types';
@@ -50,6 +51,10 @@ describe('SessionTelemetry: a background holder\'s end reaches the open-work led
   let logged: SessionEvent[];
   let probe: RootOnlyProbe;
   let turnEnds: number;
+  /** Null: the session's PTY is on an SSH host. */
+  let rootPid: number | null;
+  /** True while the session's SSH link is down. */
+  let linkDown: boolean;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -57,6 +62,8 @@ describe('SessionTelemetry: a background holder\'s end reaches the open-work led
     logged = [];
     probe = new RootOnlyProbe();
     turnEnds = 0;
+    rootPid = ROOT_PID;
+    linkDown = false;
     telemetry = new SessionTelemetry(
       {
         onUsageChange: () => {},
@@ -68,7 +75,8 @@ describe('SessionTelemetry: a background holder\'s end reaches the open-work led
         requestSuspend: () => {},
         onTurnEnded: () => { turnEnds += 1; },
         isSessionRunning: () => true,
-        getSessionRootPid: () => ROOT_PID,
+        getSessionRootPid: () => rootPid,
+        isActivityHeld: () => linkDown,
         reportTerminatedBackgroundShells: (_sessionId, shellIds) => shellIds.filter((shellId) => endedInTranscript.has(shellId)),
       },
       { processTreeProbe: probe },
@@ -82,8 +90,8 @@ describe('SessionTelemetry: a background holder\'s end reaches the open-work led
     vi.useRealTimers();
   });
 
-  function monitorLaunch(taskId: string, expiresAfterMs?: number): SessionEvent[] {
-    const now = Date.now();
+  /** `now` is the clock of the machine that wrote the records. */
+  function monitorLaunch(taskId: string, expiresAfterMs?: number, now: number = Date.now()): SessionEvent[] {
     return [
       { ts: now, type: EventType.Prompt, detail: 'watch the build' },
       { ts: now, type: EventType.ToolStart, tool: 'Monitor', toolId: `toolu_${taskId}`, detail: 'tail -f build.log' },
@@ -113,6 +121,77 @@ describe('SessionTelemetry: a background holder\'s end reaches the open-work led
     await vi.advanceTimersByTimeAsync(MINUTE + 5_000);
     expect(openShellIds()).toEqual([]);
     expect(telemetry.activityEngine.getState(SESSION_ID)!.activeBackgroundShellIds.size).toBe(0);
+  });
+
+  it('counts a time limit from when the start was read, not from a host clock that is behind', async () => {
+    // The host's clock is 5 minutes behind, further than the 3 minute limit.
+    telemetry.ingestEvents(SESSION_ID, monitorLaunch('bskewed01', 3 * MINUTE, Date.now() - 5 * MINUTE));
+    const engineHolds = (): boolean => telemetry.activityEngine.getState(SESSION_ID)!.activeBackgroundShellIds.has('bskewed01');
+    expect(openShellIds()).toEqual(['bskewed01']);
+
+    await vi.advanceTimersByTimeAsync(4 * MINUTE - 5_000);
+    expect(openShellIds()).toEqual(['bskewed01']);
+    expect(engineHolds()).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(openShellIds()).toEqual([]);
+    expect(engineHolds()).toBe(false);
+  });
+
+  it('keeps a host session\'s Monitor past its limit while the link is down, and a grace after it returns', async () => {
+    rootPid = null;
+    // Registering again moves the watched session onto the host.
+    telemetry.notifySessionSpawned(SESSION_ID);
+    telemetry.ingestEvents(SESSION_ID, monitorLaunch('bhostmon1', 3 * MINUTE));
+    linkDown = true;
+
+    // Past the limit and its grace, and past the engine's five minute cap.
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(turnEnds).toBe(0);
+    expect(telemetry.activityEngine.getState(SESSION_ID)!.activeBackgroundShellIds.has('bhostmon1')).toBe(true);
+    expect(openShellIds()).toEqual(['bhostmon1']);
+
+    linkDown = false;
+    telemetry.noteLinkRestored([SESSION_ID]);
+    await vi.advanceTimersByTimeAsync(MINUTE - 5_000);
+    expect(turnEnds).toBe(0);
+    expect(telemetry.activityEngine.getState(SESSION_ID)!.activeBackgroundShellIds.has('bhostmon1')).toBe(true);
+    expect(openShellIds()).toEqual(['bhostmon1']);
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(openShellIds()).toEqual([]);
+    expect(turnEnds).toBe(1);
+  });
+
+  it('gives a host session\'s background shell a fresh five minutes when the link returns', async () => {
+    rootPid = null;
+    telemetry.notifySessionSpawned(SESSION_ID);
+    telemetry.ingestEvents(SESSION_ID, monitorLaunch('bhostrun1'));
+    linkDown = true;
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+
+    linkDown = false;
+    telemetry.noteLinkRestored([SESSION_ID]);
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    expect(turnEnds).toBe(0);
+    expect(telemetry.getSessionActivity(SESSION_ID)).toBe('thinking');
+
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(turnEnds).toBe(1);
+    expect(openShellIds()).toEqual(['bhostrun1']);
+  });
+
+  it('gives the watcher only a start that names a shell, not a command reported in place of its id', () => {
+    const noted = vi.spyOn(BgShellWatcher.prototype, 'noteBackgroundShellStarted');
+    const now = Date.now();
+    telemetry.ingestEvents(SESSION_ID, [
+      { ts: now, type: EventType.Prompt, detail: 'build it' },
+      { ts: now, type: EventType.BackgroundShellStart, tool: 'Bash', toolId: 'toolu_make', detail: 'make', detailIsCommand: true },
+      { ts: now, type: EventType.BackgroundShellStart, tool: 'Bash', toolId: 'toolu_make', detail: 'bmake0001' },
+    ]);
+
+    expect(noted.mock.calls.map((call) => call[1])).toEqual(['bmake0001']);
+    noted.mockRestore();
   });
 
   it('closes the ledger on the transcript\'s end notice even after the engine drained the shell on a guess', async () => {
@@ -181,7 +260,8 @@ describe('SessionTelemetry: a background holder\'s end reaches the open-work led
       expect(openShellIds()).toEqual([]);
     });
 
-    // A session on an SSH host has no pid here, so no watcher cycle ends its holders.
+    // The watcher runs on a poll and can be switched off, so `getOpenWork` leaves out a holder past
+    // its limit by itself.
     it('counts as over a minute past its limit with no watcher to end it', async () => {
       telemetry.notifySessionEnded(SESSION_ID);
       telemetry.ingestEvents(SESSION_ID, turn(false));

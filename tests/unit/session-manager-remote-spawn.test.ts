@@ -423,8 +423,8 @@ describe('spawning an agent session on a host', () => {
   });
 
   it('pauses a resume whose host output says the conversation is missing, reading that output from the host (DESKTOP-4Y)', async () => {
-    // The PTY has no pid here, so the watcher never registers it and the sweep
-    // can never look. The launch output is read back from the host over the link
+    // The PTY has no pid here, so the watcher has no process tree for it and
+    // the sweep can never look. The launch output is read back from the host over the link
     // and judges the launch itself, through the same pause the sweep uses.
     const rig = await makeRig();
     const neverStarted = vi.fn();

@@ -137,6 +137,21 @@ describe('OpenWorkLedger', () => {
     expect(ledger.expiredShellIds(SESSION, 10_000_000)).toEqual([]);
   });
 
+  it('defers only a limit that has already run out, up to the given time', () => {
+    const ledger = new OpenWorkLedger();
+    ledger.noteHoldingShell(SESSION, 'past', 1_000, 10_000);
+    ledger.noteHoldingShell(SESSION, 'future', 1_000, 100_000);
+    ledger.noteHoldingShell(SESSION, 'nolimit', 1_000);
+
+    ledger.deferExpiry(SESSION, 50_000);
+
+    expect(ledger.get(SESSION).backgroundShells.map((shell) => [shell.id, shell.expiresAt])).toEqual([
+      ['past', 50_000],
+      ['future', 101_000],
+      ['nolimit', undefined],
+    ]);
+  });
+
   it('opens a new entry for a start that lands after the open holder\'s limit plus the grace', () => {
     // The start opens the new entry itself: the watcher polls, and may not have closed the stale one yet.
     const insideGrace = new OpenWorkLedger();

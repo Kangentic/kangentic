@@ -264,12 +264,13 @@ function readTerminatedIdsFrom(
  * return every terminal-notification id this path has reported, those bytes
  * included (the newest `REMEMBERED_TERMINATED_IDS`). The FIRST call for a
  * path reads back up to `FIRST_READ_LOOKBACK_BYTES` from end-of-file, since a
- * shell that exits at once can be reported before the caller first asks (#803). Reading history is safe because the caller
- * filters to its own tracked ids, each minted for one launch: a terminal
- * notification naming one means that shell ended. A shrink or rotation
- * re-anchors at the current EOF rather than risking a stale offset, since
- * the bytes before it are a rewrite, not new. It keeps the ids: a holder that
- * ended stays ended whatever the file holds now.
+ * shell that exits at once can be reported before the caller first asks
+ * (#803). Reading history is safe because the caller filters to its own
+ * tracked ids, each minted for one launch: a terminal notification naming one
+ * means that shell ended. A shrink or rotation re-anchors at the current EOF
+ * rather than risking a stale offset, since the bytes before it are a rewrite,
+ * not new. It keeps the ids: a holder that ended stays ended whatever the file
+ * holds now.
  */
 function tailTerminalNotificationIds(filePath: string): ReadonlySet<string> {
   let stat: fs.Stats;
@@ -284,11 +285,14 @@ function tailTerminalNotificationIds(filePath: string): ReadonlySet<string> {
   const terminatedIds = previous?.terminatedIds ?? new Set<string>();
   if (!previous) {
     const windowStart = stat.size - FIRST_READ_LOOKBACK_BYTES;
-    // Begin one byte before the window, inside the line that precedes it.
-    // When that byte is the newline ending a line, discarding through the
-    // first newline keeps the window's first line whole.
-    if (windowStart <= 0) readTerminatedIdsFrom(filePath, stat.size, 0, EMPTY_BUFFER, false, terminatedIds);
-    else readTerminatedIdsFrom(filePath, stat.size, windowStart - 1, EMPTY_BUFFER, true, terminatedIds);
+    if (windowStart <= 0) {
+      readTerminatedIdsFrom(filePath, stat.size, 0, EMPTY_BUFFER, false, terminatedIds);
+    } else {
+      // Begin one byte before the window, inside the line that precedes it.
+      // When that byte is the newline ending a line, discarding through the
+      // first newline keeps the window's first line whole.
+      readTerminatedIdsFrom(filePath, stat.size, windowStart - 1, EMPTY_BUFFER, true, terminatedIds);
+    }
     return terminatedIds;
   }
 
@@ -299,9 +303,12 @@ function tailTerminalNotificationIds(filePath: string): ReadonlySet<string> {
     return terminatedIds;
   }
 
-  // No growth since the last call leaves nothing to read.
   if (stat.size > previous.byteOffset) {
     readTerminatedIdsFrom(filePath, stat.size, previous.byteOffset, previous.carry, previous.insidePartialLine, terminatedIds);
+  } else {
+    // Nothing to read, but still in use: a quiet transcript the watcher asks
+    // about must not be the oldest entry, or it loses its remembered ids.
+    touchCursor(filePath, previous);
   }
   return terminatedIds;
 }

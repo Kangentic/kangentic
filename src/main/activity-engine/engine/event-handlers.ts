@@ -191,8 +191,8 @@ export function isInternalAgentToolEvent(
  *                         id matches `event.toolId` (a foreground Bash that
  *                         Claude auto-backgrounded on timeout - the tool
  *                         moved to the background rather than ending), then
- *                         tracks by `shell_id` (when the detail is id-shaped)
- *                         or anonymously (empty / command-string fallback).
+ *                         tracks by `shell_id` (when `namedShellIdOf` finds
+ *                         one) or anonymously (empty / command in its place).
  *                         When PreToolUse + PostToolUse fire as a pair,
  *                         the second arrival "promotes" an anonymous
  *                         slot to a named one to keep total count constant.
