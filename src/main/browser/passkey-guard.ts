@@ -113,9 +113,9 @@ export function markAgentControl(projectId: string | null, ownerKey: string | nu
 /**
  * The surface ended. The task's work did (Done, a reset, a delete, from
  * `closeTaskWindows`), its Command Terminal did, the person or an agent closed the
- * browser, the page closed itself, the idle sweep closed it, or the session that
- * owned an offscreen lane ended. A guest built for the owner later starts as a
- * person's pane.
+ * browser, the page closed itself, the idle sweep closed it, the session that
+ * owned an offscreen lane ended, or an open an agent asked for produced no page.
+ * A guest built for the owner later starts as a person's pane.
  */
 export function forgetAgentControl(projectId: string | null | undefined, ownerKey: string): void {
   if (!projectId) return;

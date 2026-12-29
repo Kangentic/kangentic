@@ -28,6 +28,7 @@ sources:
   - resource: src/main/browser/design-browser.ts
   - resource: src/main/browser/surface-reach.ts
   - resource: src/main/browser/passkey-guard.ts
+  - resource: src/main/browser/driver-note.ts
   - resource: src/main/browser/browser-pane-driver.ts
   - resource: src/main/browser/cdp/drive-tier-context.ts
 ---

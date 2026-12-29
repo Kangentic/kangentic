@@ -373,7 +373,9 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
     agent-input signal (`prepareGuest`). The call ahead of it may detach at its end, and a press
     after the signal is ignored. A prepare ahead of either loses the mark or the debugger.
   - Every way a surface ends drops the mark (`forgetAgentControl`), or the next pane the person opens
-    there is armed at construction. A lane reclaimed into a pane is the exception: the agent has it.
+    there is armed at construction. So does an open that produced no page: a lane that failed to
+    load, or a pane that never mounted. A lane reclaimed into a pane is the exception: the agent has
+    it, so a failed reclaim keeps the mark too.
   - What a detach resets is told to the agent on its next call (`pageControlNote`), once. A caller of
     `withGuest` that builds its own answer, an error included, passes the note on (`noteOf`,
     `src/main/browser/driver-note.ts`). New state kept on the CDP session joins that sentence.

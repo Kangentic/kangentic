@@ -46,9 +46,14 @@ import {
   attachDebugger,
   detachDebugger,
   ensureVirtualAuthenticator,
+  getConsoleEntries,
+  getNetworkEntries,
+  getThrottleState,
   hasVirtualAuthenticator,
   isDebuggerAttached,
   removeVirtualAuthenticator,
+  setCpuThrottlingRate,
+  setDialogResponse,
   VIRTUAL_AUTHENTICATOR_OPTIONS,
 } from '../../src/main/browser/cdp/cdp';
 import {
@@ -130,6 +135,13 @@ function fakeGuest(options: { owner?: BrowserGuestOwner; failing?: string[]; hel
     guest: guest as unknown as WebContents,
     attach,
     detach,
+    commands: (method: string) => sent.filter((entry) => entry.method === method),
+    /** Deliver a CDP event to whatever still listens for one. */
+    emit: (method: string, params: Record<string, unknown>) => {
+      for (const handler of [...(listeners.message ?? [])]) {
+        (handler as unknown as (event: unknown, method: string, params: unknown) => void)({}, method, params);
+      }
+    },
     webAuthn: () => sent.filter((entry) => entry.method.startsWith('WebAuthn.')),
     destroy: () => { destroyed = true; },
     /** Settle the oldest pending call of a held method. */
@@ -446,6 +458,31 @@ describe('passkey guard', () => {
     expect(webContentsIdsWithThrottleForSession('agent-1')).toEqual([]);
     expect(takeDetachNotice(guest)).toBe(true);
     expect(takeDetachNotice(guest)).toBe(false);
+  });
+
+  // What the note tells the agent is gone has to be gone. The debugger now comes off and goes back on
+  // under a live page, so an arm or a listener that outlived the detach would answer the dialogs of
+  // the person's page with the agent's "accept".
+  it('the press drops the dialog arm, throttle and history, so the next attach starts clean', async () => {
+    const { guest, emit, commands } = fakeGuest({ owner });
+    markAgentControl(projectId, taskId);
+    await armGuest(guest, 'drive');
+    setDialogResponse(guest, { accept: true, once: false });
+    await setCpuThrottlingRate(guest, 4);
+    emit('Console.messageAdded', { message: { level: 'log', text: 'before the press' } });
+    emit('Network.requestWillBeSent', { requestId: 'request-1', request: { url: 'https://example.test/' } });
+    expect(getThrottleState(guest)?.cpuThrottlingRate).toBe(4);
+    expect(getConsoleEntries(guest)).toHaveLength(1);
+    expect(getNetworkEntries(guest)).toHaveLength(1);
+
+    releaseAgentControl(guest);
+    attachDebugger(guest);
+
+    expect(getThrottleState(guest)?.cpuThrottlingRate).toBe(1);
+    expect(getConsoleEntries(guest)).toEqual([]);
+    expect(getNetworkEntries(guest)).toEqual([]);
+    emit('Page.javascriptDialogOpening', { type: 'confirm', message: 'Delete?' });
+    expect(commands('Page.handleJavaScriptDialog').map((entry) => entry.params)).toEqual([{ accept: false }]);
   });
 
   // A user loses nothing visible, and we lose a true defect signal: the press ends an install in

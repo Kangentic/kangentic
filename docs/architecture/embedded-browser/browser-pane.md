@@ -33,6 +33,7 @@ sources:
   - resource: src/main/browser/browser-url-store.ts
   - resource: src/main/browser/browser-partition-cleanup.ts
   - resource: src/main/browser/guest-session-policy.ts
+  - resource: src/main/browser/browser-user-agent.ts
   - resource: src/main/browser/agent-input-signal.ts
   - resource: src/main/browser/drive-telemetry.ts
   - resource: src/main/browser/viewport-override-store.ts

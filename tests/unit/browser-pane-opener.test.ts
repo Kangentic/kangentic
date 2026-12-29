@@ -507,6 +507,7 @@ describe('openPaneForCallerTask', () => {
       expect(result.error.detail).toContain('No loading page was found');
       expect(result.error.detail).toContain('probably did not mount');
       expect(result.error.detail).not.toContain('slow');
+      expect(forgetAgentControl).toHaveBeenCalledWith(PROJECT, CALLER_TASK);
     });
 
     it('says the page is still loading when the timeout finds its guest', async () => {
@@ -519,6 +520,8 @@ describe('openPaneForCallerTask', () => {
       expect(result.error.kind).toBe('pane-open-timeout');
       expect(result.error.detail).toContain('still loading');
       expect(result.error.detail).not.toContain('did not mount');
+      // Its page is on the way, and it is the agent's.
+      expect(forgetAgentControl).not.toHaveBeenCalled();
     });
 
     it('leaves the pane open when its first drive fails, so a retry finds it', async () => {
@@ -543,6 +546,23 @@ describe('openPaneForCallerTask', () => {
       expect(result).toMatchObject({ ok: false, error: { kind: 'app-not-ready' } });
       // The seed still happened - only the push failed.
       expect(browserUrlStore.set).toHaveBeenCalledWith('/projects/app', CALLER_TASK, 'http://localhost:5173');
+      expect(forgetAgentControl).toHaveBeenCalledWith(PROJECT, CALLER_TASK);
+    });
+
+    // With an offscreen page still up, a failed open is a reclaim that did not happen: the page
+    // is the agent's, and the pane that reclaims it later has to be armed.
+    it.each([
+      ['the push fails', () => false],
+      ['the pane never mounts', () => true],
+    ])('keeps the control of an offscreen page when %s', async (_label, send) => {
+      installHost({ send, hasUnregisteredGuest: () => false });
+      laneExistsForTask = true;
+      vi.mocked(browserPaneRegistry.waitForLivePane).mockResolvedValue(null as never);
+
+      const result = await openPaneForCallerTask(openInput('http://localhost:5173'));
+
+      expect(result.ok).toBe(false);
+      expect(forgetAgentControl).not.toHaveBeenCalled();
     });
   });
 

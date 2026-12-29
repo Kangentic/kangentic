@@ -169,6 +169,7 @@ let laneSweepGeneration = 0;
 /** An owner whose lane is being opened and has no window yet. */
 interface LaneReservation {
   ownerSessionId: string | null;
+  projectId: string;
 }
 
 /**
@@ -371,7 +372,7 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
   }
   // Reserved before the first await, so nothing can pass the two checks above
   // while this open is seeding. See `openingLanes`.
-  const reservation: LaneReservation = { ownerSessionId: input.ownerSessionId ?? null };
+  const reservation: LaneReservation = { ownerSessionId: input.ownerSessionId ?? null, projectId: input.projectId };
   openingLanes.set(input.taskId, reservation);
 
   const laneId = `${LANE_ID_PREFIX}${randomUUID().slice(0, 8)}`;
@@ -485,6 +486,7 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
     // entry still here means the page closed itself.
     const closedItself = lanes.delete(laneId);
     if (closedItself) {
+      forgetAgentControl(input.projectId, input.taskId);
       try {
         laneClosedItselfListener?.(input.taskId);
       } catch (error) {
@@ -509,6 +511,8 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
     // Already out of `lanes`: a teardown destroyed the page mid-load and that is
     // why the load failed. The address did nothing wrong.
     if (!destroyLane(laneId)) return { ok: false, kind: 'lane-swept', detail: LANE_SWEPT_DETAIL };
+    // There is no surface now, so the person's next pane here is theirs.
+    forgetAgentControl(input.projectId, input.taskId);
     return {
       ok: false,
       kind: 'lane-load-failed',
@@ -582,7 +586,9 @@ export function destroyLane(laneId: string, reason: PaneUnregisterReason = 'lane
  */
 export function destroyLanesForSession(sessionId: string): number {
   for (const [ownerKey, reservation] of openingLanes) {
-    if (reservation.ownerSessionId === sessionId) openingLanes.delete(ownerKey);
+    if (reservation.ownerSessionId !== sessionId) continue;
+    openingLanes.delete(ownerKey);
+    forgetAgentControl(reservation.projectId, ownerKey);
   }
   let destroyed = 0;
   for (const lane of [...lanes.values()]) {

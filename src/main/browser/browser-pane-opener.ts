@@ -797,10 +797,17 @@ async function openPaneWithReasonStored(
   // it loads, and the `withGuest` below runs only after `dom-ready`, too late to
   // keep that request away from the OS dialog. See `passkey-guard.ts`.
   markAgentControl(projectId, callerTaskId);
+  // With no pane there is no surface, so the mark goes, or the person's next
+  // pane here would be armed. An offscreen page still waiting to be reclaimed
+  // is the agent's, and keeps it.
+  const forgetIfNothingOpened = (): void => {
+    if (!hasLaneForTask(callerTaskId)) forgetAgentControl(projectId, callerTaskId);
+  };
 
   // The purpose rides the push: the renderer mounts an own-work pane held,
   // behind the terminal, and a for-user pane showing.
   if (!host.send(IPC.BROWSER_PANE_OPEN_REQUEST, projectId, callerTaskId, input.purpose)) {
+    forgetIfNothingOpened();
     return failure('app-not-ready', 'The Kangentic window is not available.');
   }
 
@@ -814,7 +821,9 @@ async function openPaneWithReasonStored(
     // pane most likely never mounted. Neither is proof (`unregistered-guest.ts`),
     // so the text names what was found and calls the rest probable.
     const waited = `${BROWSER_PANE_OPEN_TIMEOUT_MS / 1000}s`;
-    const cause = host.hasUnregisteredGuest(projectId, callerTaskId)
+    const stillLoading = host.hasUnregisteredGuest(projectId, callerTaskId);
+    if (!stillLoading) forgetIfNothingOpened();
+    const cause = stillLoading
       ? `A page was still loading when the ${waited} wait ran out, so it may be slow or not answering.`
       : `No loading page was found after ${waited}, so the Browser pane probably did not mount and the address is probably not the cause.`;
     return failure(
