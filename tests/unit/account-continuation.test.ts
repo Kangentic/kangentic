@@ -500,6 +500,18 @@ describe('AccountContinuation', () => {
       expect(await continuation.onTurnFailure('session-1', 'rate_limit')).toBe('continued');
     });
 
+    // The second failure finds the first decision running, so that decision has to carry on.
+    it('still moves when it reaches the limit again before the decision ends', async () => {
+      const { continuation, readUsageNow, continueOn } = rig({ accounts: [account('one', 1, 100), account('two', 2, 40)] });
+      readUsageNow.mockImplementation(async (accountId: string) => {
+        if (accountId !== 'two') return;
+        continuation.noteAnswered('session-1');
+        expect(await continuation.onTurnFailure('session-1', 'rate_limit')).toBe('ignored');
+      });
+      expect(await continuation.onTurnFailure('session-1', 'rate_limit')).toBe('continued');
+      expect(continueOn.mock.calls).toEqual([[SESSION, 'two', CONTINUE_PROMPT]]);
+    });
+
     it('reads no further and does not wait when the answer lands during its own account\'s read', async () => {
       // The other account cannot take it, so an unanswered decision would end waiting.
       const { continuation, readUsageNow, continueOn } = rig({ accounts: [account('one', 1, 100), account('two', 2, 100, 'signed-out')] });

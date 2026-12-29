@@ -120,7 +120,10 @@ export interface AccountContinuationDependencies {
 export class AccountContinuation {
   /** Sessions being decided or restarted now, so a second failure event does not start a second pass. */
   private readonly inFlight = new Set<string>();
-  /** Sessions in `inFlight` the provider answered meanwhile (`noteAnswered`): not to be restarted. */
+  /**
+   * Sessions in `inFlight` the provider answered meanwhile (`noteAnswered`), not to be restarted.
+   * A limit or refusal after the answer takes the session out again.
+   */
   private readonly answeredInFlight = new Set<string>();
   /**
    * Sessions whose every account was full, with the prompt they continue with (none: resumed
@@ -153,6 +156,7 @@ export class AccountContinuation {
       if (session && this.dependencies.isPlanRefusal?.(session.agent, detail)) {
         this.dependencies.markRefused?.(session, detail);
         if (!this.dependencies.canContinue(session.agent)) return 'ignored';
+        this.answeredInFlight.delete(sessionId);
         return this.decideRefused(session, this.waiting.get(sessionId)?.prompt ?? CONTINUE_PROMPT);
       }
       if (!session || !this.dependencies.canContinue(session.agent)) return 'ignored';
@@ -161,6 +165,8 @@ export class AccountContinuation {
         this.dependencies.logNotMoved?.(session, 'left alone', SETTING_IS_OFF);
         return 'ignored';
       }
+      // Stopped again after an answer: a decision still running for it carries on.
+      this.answeredInFlight.delete(sessionId);
       // A session already waiting with its opening prompt keeps it: that prompt was never
       // answered, and `Continue.` would drop it. One waiting idle continues with `Continue.`.
       return this.decide(session, this.waiting.get(sessionId)?.prompt ?? CONTINUE_PROMPT, { turnFailed: true });
