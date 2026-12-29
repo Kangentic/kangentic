@@ -740,7 +740,7 @@ export async function performSpawn(
         } else if (isLiveSpawnRefusal(retried.error)) {
           // What the settle last saw read clear, and the host refused anyway, so it no longer says which sessions are
           // alive there: drop it, and the drain keeps every sibling it cannot hear the exit of.
-          liveRefusal = { outcome: 'retry_refused', ranForMs: liveRefusal.ranForMs };
+          liveRefusal = { outcome: 'retry_refused', ranForMs: liveRefusal.ranForMs, ...(liveRefusal.oldKill ? { oldKill: liveRefusal.oldKill } : {}) };
         } else {
           liveRefusal = null;
         }
@@ -1126,7 +1126,7 @@ export async function performSpawn(
     context.statusFileReader.flushPendingEvents(id);
     // The host sent the session's last hook files ahead of this exit; its watcher is done.
     releaseRemote();
-    // A refused start's drain left this session on its host while the PTY ran (Sentry DESKTOP-6M). Its exit has
+    // A refused start's drain, or remove(), left this session on its host while the PTY ran (Sentry DESKTOP-6M). Its exit has
     // landed, so the host's ledger entry and ring go now, unless a later start took the id back.
     if (session.removeFromHostAtExit && !context.registry.get(id)) context.host.post({ type: 'removeSession', sessionId: id });
 

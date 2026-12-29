@@ -29,6 +29,7 @@ import { prepareWslHookTransport, wslHookPaths } from '../../src/main/agent/shar
 import { fromPtyHostError } from '../../src/main/pty/host/protocol';
 import type { SshRunResult } from '../../src/main/remote/link/ssh-run';
 import type { HostCommandRequest, HostCommandResult } from '../../src/main/remote/protocol/messages';
+import type { RemoteHostingDeps } from '../../src/main/remote/remote-hosting';
 import type { RemoteSessionFiles, RemoteSessionRegistration, RemoteSessionRelay, RemoteTranscriptSource } from '../../src/main/remote/remote-session-relay';
 import type { SshHostAdminDeps } from '../../src/main/remote/ssh-host-admin';
 import type { RunProgram, SshSetupDeps } from '../../src/main/remote/ssh-setup';
@@ -801,12 +802,13 @@ describe('connecting a host', () => {
   }
 
   interface ConnectOptions {
-    hostAsset?: () => { version: string; sha256: string; arch: 'x64'; filePath: string; prepare?: () => Promise<void> } | null;
+    hostAsset?: RemoteHostingDeps['hostAsset'];
+    programMayArrive?: boolean;
     /** What the pty host answers when the link is added. */
     addHost?: () => Promise<unknown>;
   }
 
-  async function connect(options: ConnectOptions = {}): Promise<{ state: string | undefined; detail: string | null | undefined }> {
+  async function makeHosting(options: ConnectOptions = {}) {
     const { createRemoteHosting } = await import('../../src/main/remote/remote-hosting');
     const sessionManager = Object.assign(new EventEmitter(), {
       setRemoteSessionRelay: () => undefined,
@@ -818,10 +820,16 @@ describe('connecting a host', () => {
       sessionManager: sessionManager as never,
       projects: () => ({ list: () => [], listIncludingHidden: () => [] }),
       hostAsset: options.hostAsset ?? (() => ({ version: '1.0.0', sha256: ASSET_SHA, arch: 'x64', filePath: path.join(scratch, 'asset.tar.gz') })),
+      ...(options.programMayArrive === undefined ? {} : { programMayArrive: options.programMayArrive }),
       sshPath: 'ssh',
       log: () => undefined,
     });
     teardown.push(() => hosting.relay.dispose());
+    return hosting;
+  }
+
+  async function connect(options: ConnectOptions = {}): Promise<{ state: string | undefined; detail: string | null | undefined }> {
+    const hosting = await makeHosting(options);
 
     await expect(hosting.connectHost('host-1')).resolves.toBeUndefined();
 
@@ -834,6 +842,95 @@ describe('connecting a host', () => {
 
     expect(state).toBe('unreachable');
     expect(onlyReportTags()).toMatchObject({ source: 'remote_host', stage: 'connect_install', error_name: 'HostProgramMissingError' });
+  });
+
+  // Sentry DESKTOP-8V: the first connect after an update ran before the program's files were on disk.
+  describe('a program whose files are not on disk yet, at launch', () => {
+    const asset = () => ({ version: '1.0.0', sha256: ASSET_SHA, arch: 'x64' as const, filePath: path.join(scratch, 'asset.tar.gz') });
+    const missing = { assets: [], problemKind: 'file_missing' as const };
+
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('connects by itself once they are there, with no Reconnect and no report', async () => {
+      sshAnswering({ installed: true });
+      const answers = [missing];
+      const added = vi.fn(async () => undefined);
+      const hosting = await makeHosting({ programMayArrive: true, hostAsset: () => answers.shift() ?? { assets: [asset()], problemKind: null }, addHost: added });
+
+      await hosting.connectAll();
+      expect(hosting.status.get('host-1')?.state).toBe('unreachable');
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      expect(added).toHaveBeenCalled();
+      expect(hosting.hostService.isConnected('host-1')).toBe(true);
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    it('gives up after a bounded time, and only then reports, with what was wrong', async () => {
+      const hostAsset = vi.fn(() => missing);
+      const hosting = await makeHosting({ programMayArrive: true, hostAsset });
+
+      await hosting.connectAll();
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      expect(reportHandledError).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+
+      expect(onlyReportTags()).toMatchObject({ stage: 'connect_install', error_name: 'HostProgramMissingError', program_problem: 'file_missing' });
+      const asked = hostAsset.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(hostAsset).toHaveBeenCalledTimes(asked);
+    });
+
+    it('is not tried again in a development build, where nothing will bring them', async () => {
+      const hostAsset = vi.fn(() => missing);
+      const hosting = await makeHosting({ programMayArrive: false, hostAsset });
+
+      await hosting.connectAll();
+      const asked = hostAsset.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+
+      expect(hostAsset).toHaveBeenCalledTimes(asked);
+      expect(onlyReportTags()).toMatchObject({ program_problem: 'file_missing' });
+    });
+  });
+
+  // Sentry DESKTOP-8T: -1 as Windows gives it. ssh died, so no script on the host failed.
+  it.each([
+    ['during the install', { upload: { code: 4294967295, stdout: '', stderr: '' } }],
+    ['at the first look at the host', { probe: { code: 4294967295, stdout: '', stderr: '' } }],
+  ])('tries again when ssh itself died %s, and reports nothing', async (_label, steps) => {
+    vi.useFakeTimers();
+    try {
+      sshAnswering(steps);
+      const hosting = await makeHosting();
+      await hosting.connectAll();
+      expect(hosting.status.get('host-1')?.state).toBe('unreachable');
+
+      sshAnswering({});
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      expect(hosting.hostService.isConnected('host-1')).toBe(true);
+      expect(reportHandledError).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports an install script that failed at launch at once, and does not run it again', async () => {
+    vi.useFakeTimers();
+    try {
+      sshAnswering({ upload: { code: 1, stdout: '', stderr: '' } });
+      const hosting = await makeHosting();
+      await hosting.connectAll();
+      expect(onlyReportTags()).toMatchObject({ stage: 'connect_install', error_name: 'HostInstallError', exit_code: '1' });
+
+      sshAnswering({});
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(hosting.hostService.isConnected('host-1')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports an install script that ran on the host and failed there, with its exit status', async () => {

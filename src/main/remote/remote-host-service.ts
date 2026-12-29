@@ -9,7 +9,8 @@
  */
 
 import type { SpawnRemote, SshHost } from '../../shared/types';
-import { installHost, type HostAsset, type InstalledHost } from './link/host-installer';
+import { installHost, type HostAsset, type HostInstallError, type InstalledHost } from './link/host-installer';
+import { hostProgramOf, type HostProgramProblem, type HostProgramSource } from './host-assets';
 import { createSshRunner, type SshRunner } from './link/ssh-run';
 import { HELPER_METHOD_SINCE, OLDEST_HOST_PROGRAM_VERSION } from './protocol/messages';
 import type { HelperMethod, HelperRequestMap, HelperSessionRecord, HostFileSearch, HostFileWrite, HostInfo, HostProgramInfo, RemoteHostConnection, RemoteHostRequest, RemoteSessionRoute } from './protocol/messages';
@@ -49,8 +50,8 @@ export interface RemoteHostServiceDeps {
   hosts: { getById(hostId: string): SshHost | undefined; list(): SshHost[] };
   /** The pty host's `remote` request (`PtyHostClient.remote`). */
   send: (request: RemoteHostRequest) => Promise<unknown>;
-  /** The program to install on a host: this app's version of it, with its checksum. Null when this build carries none. */
-  asset: () => HostAsset | readonly HostAsset[] | null;
+  /** The program to install on a host: this app's version of it, with its checksum. Null, or no assets, when this build carries none. */
+  asset: () => HostProgramSource;
   /** How this computer introduces itself to a host's helper. */
   identity: { installId: string; label: string };
   install?: (run: SshRunner, asset: HostAsset | readonly HostAsset[]) => Promise<InstalledHost>;
@@ -87,10 +88,18 @@ function messageOf(error: unknown): string {
 }
 
 export class HostProgramMissingError extends Error {
-  constructor() {
+  /** `problem`: what the read of this build's program found wrong, or null when nothing said. */
+  constructor(readonly problem: HostProgramProblem | null = null) {
     super('This build of Kangentic does not include the program to install on a host. A development build makes it with npm run build:host.');
     this.name = 'HostProgramMissingError';
   }
+}
+
+/** By name and fields, as `isConnectInstallDefect` reads it, so nothing here depends on which module made the error. */
+function isMissingArchFailure(error: unknown): boolean {
+  if (!(error instanceof Error) || error.name !== 'HostInstallError') return false;
+  const installError = error as HostInstallError;
+  return installError.code === 'unsupported-arch' && installError.hostArch !== null;
 }
 
 /**
@@ -239,14 +248,17 @@ export class RemoteHostService {
     const host = this.deps.hosts.getById(hostId);
     if (!host || host.removed_at) throw new RefusalError('That host is not set up in Kangentic.');
     const args = sshArgsFor(host);
-    const asset = this.deps.asset();
-    if (!asset || (Array.isArray(asset) && asset.length === 0)) throw new HostProgramMissingError();
+    const program = hostProgramOf(this.deps.asset());
+    if (program.assets.length === 0) throw new HostProgramMissingError(program.problemKind);
     const createRunner = this.deps.createRunner ?? createSshRunner;
     const install = this.deps.install ?? installHost;
     let installed: InstalledHost;
     try {
-      installed = await install(createRunner({ sshPath: this.deps.sshPath, args }), asset);
+      installed = await install(createRunner({ sshPath: this.deps.sshPath, args }), program.assets);
     } catch (error) {
+      // Kangentic has a program for this host's CPU, and the read just made found something wrong: its archive is
+      // the one missing, which is not a host Kangentic does not support.
+      if (program.problemKind && isMissingArchFailure(error)) throw new HostProgramMissingError(program.problemKind);
       throw await this.withKeyPrompt(host, args, error);
     }
     if (this.droppedWhileConnecting.has(hostId)) return;
@@ -414,14 +426,16 @@ export class RemoteHostService {
    * then run a second agent on the same conversation, and nothing adopts the first.
    *
    * Read from the snapshot the link itself reads, and hung up by pid, with each pid an argument of one fixed
-   * script. Never `suspendAll`, which ends every session on the host, another computer's on this account included.
+   * script. `isLetGo` names a session this app still holds a PTY for and has let go of, which is ended too. It is asked
+   * after each snapshot, so one taken into use meanwhile is spared. Never `suspendAll`, which ends every session on
+   * the host, another computer's on this account included.
    * The hangup is how a PTY ends on Linux (`pty-teardown-grace.md`). Resolves with how many it ended, once they are
    * gone. Rejects when the host cannot be asked or one outlives the wait: a failed ask is never "nothing running".
    */
   async endSessionsLeftRunning(
     hostId: string,
     projectIds: ReadonlySet<string>,
-    options: { timeoutMs?: number; pollMs?: number; keepSessionIds?: ReadonlySet<string>; onlySessionIds?: ReadonlySet<string> } = {},
+    options: { timeoutMs?: number; pollMs?: number; keepSessionIds?: ReadonlySet<string>; onlySessionIds?: ReadonlySet<string>; isLetGo?: (sessionId: string) => boolean } = {},
   ): Promise<number> {
     const heldHere = new Set((this.deps.liveSessions?.(hostId) ?? []).map((route) => route.sessionId));
     // `keepSessionIds`: sessions a record still names as running, whose agent is not taken back yet (#913).
@@ -429,7 +443,8 @@ export class RemoteHostService {
     // `onlySessionIds`: a start the host refused beside one task's PTY ends that one and nothing else (DESKTOP-6M).
     const only = options.onlySessionIds;
     const leftRunning = async (): Promise<HelperSessionRecord[]> => (await this.helper(hostId, 'snapshot', {})).sessions
-      .filter((record) => record.alive && projectIds.has(record.projectId) && !heldHere.has(record.sessionId) && !kept?.has(record.sessionId)
+      .filter((record) => record.alive && projectIds.has(record.projectId)
+        && (!heldHere.has(record.sessionId) || options.isLetGo?.(record.sessionId) === true) && !kept?.has(record.sessionId)
         && (only === undefined || only.has(record.sessionId)));
     const sessions = await leftRunning();
     if (sessions.length === 0) return 0;

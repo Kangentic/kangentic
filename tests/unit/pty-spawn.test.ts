@@ -959,12 +959,23 @@ describe('recordSpawnFailure', () => {
       expect(tags.live_refusal).toBe('retry_skipped');
     });
 
+    // Without it the next event cannot say whether the kill was never sent or was not enough (Sentry DESKTOP-6S).
+    it('says what had been sent to a terminal the app had let go of, and nothing when there was none', () => {
+      recordHostRefusal({ message: HELPER_LIVE_SENTENCE, code: SPAWN_REFUSED_LIVE_CODE }, (error) => {
+        noteLiveRefusal(error, { outcome: 'let_go_outlived', ranForMs: 5_200, oldKill: 'over_10m' });
+      });
+
+      const [, tags] = vi.mocked(reportHandledError).mock.calls[0] as [Error, Record<string, string>];
+      expect(tags).toMatchObject({ live_refusal: 'let_go_outlived', old_kill: 'over_10m' });
+    });
+
     it('tags a refusal nothing settled as not_settled, with no ran_for', () => {
       recordHostRefusal({ message: HELPER_LIVE_SENTENCE, code: SPAWN_REFUSED_LIVE_CODE });
 
       const [, tags] = vi.mocked(reportHandledError).mock.calls[0] as [Error, Record<string, string>];
       expect(tags.live_refusal).toBe('not_settled');
       expect(tags).not.toHaveProperty('ran_for');
+      expect(tags).not.toHaveProperty('old_kill');
     });
 
     it('files a refusal by a retiring program apart from one beside a live terminal', () => {

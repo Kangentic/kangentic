@@ -1012,8 +1012,13 @@ in one Sentry org, one triage surface.
     rejected its pending requests with a plain `Error`, and any reporter here would have filed
     every drop. `connect_install` reports what only Kangentic can fix: a host program that is
     missing or fails its checksum (`HostProgramMissingError`, `HostProgramMismatchError`), an
-    install script that exits with a status other than ssh's own 255, and a runtime defect. A
-    failed probe, exit 255, a stopped run and an unsupported host report nothing.
+    install script that exits with its own status, 1 to 254 (`isScriptExitCode`), and a runtime
+    defect. A failed probe, ssh's own 255, a stopped run, an unsupported host and an `ssh` that
+    died with any other status report nothing (Sentry DESKTOP-8T was -1, sent as
+    `exit_code=4294967295`). A missing program carries `program_problem`: `no_manifest`,
+    `manifest_unreadable`, `wrong_version`, `file_missing` or `bad_entry`. An installed build
+    tries that one again for five minutes, since an update can still be putting the files in
+    place (DESKTOP-8V), and reports it only once the tries have run out.
     `HostInstallError` carries the `step` (`asset`, `probe`, `install`) and the exit status that
     decision reads. Nothing under `remote/helper/**` reports, since it runs on the host and its
     reply carries the failure, and `remote/link/**` and `remote/protocol/**` run in the pty host
@@ -3242,9 +3247,14 @@ in one Sentry org, one triage surface.
   `app_error` count alike. The terminal's scrollback keeps the host's own sentence, which stays on
   this computer. A refusal beside a live PTY reaches the report only when settling it did not clear
   it (`remote/live-spawn-refusal.ts`), and adds `live_refusal`: what became of it (`still_live`,
-  `pending_take_back`, `hangup_failed`, `could_not_ask`, `retry_refused`, `retry_skipped` when the
+  `let_go_outlived` for a terminal the app had let go of that the host still called alive after a hangup by
+  pid, `pending_take_back`, `hangup_failed`, `could_not_ask`, `retry_refused`, `retry_skipped` when the
   start was ended or the app began to quit before its one retry, or `not_settled` when nothing
-  could look), with `ran_for` for how long the settle took. Neither is in the latch key.
+  could look), with `ran_for` for how long the settle took. When the terminal was one the app had let
+  go of, `old_kill` says what it had been sent before the refusal: `none`, `parked` (its exit keys, with the
+  kill waiting out the grace), or how long ago the kill went (`under_5s`, `under_1m`, `under_10m`,
+  `over_10m`). DESKTOP-6S had neither, so its one event could not say whether a kill was lost. None of the
+  three is in the latch key.
 - **A ConPTY whose output never connected is its own issue.** Sentry groups a `pty_spawn` report
   by the error's type and the code line of each in-app frame, and ignores the message (DESKTOP-23's
   grouping info). So `recordSpawnFailure` (`src/main/pty/spawn/pty-spawn.ts`) reports that shape

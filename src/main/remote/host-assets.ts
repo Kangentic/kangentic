@@ -25,10 +25,33 @@ import * as path from 'node:path';
 import type { HostArch, HostAsset } from './link/host-installer';
 import { RefusalError } from '../../shared/error-reporting/refusal';
 
+/**
+ * What is wrong with the host program this build carries, as a fixed word: it is a report tag, where `problem`
+ * names paths. `file_missing` is given ahead of `bad_entry`, since a missing file may still arrive.
+ */
+export type HostProgramProblem = 'no_manifest' | 'manifest_unreadable' | 'wrong_version' | 'file_missing' | 'bad_entry';
+
 export interface HostAssetsResult {
   assets: HostAsset[];
   /** Why there are none, or why one entry was left out, for the log. Null when everything listed was found. */
   problem: string | null;
+  /** The same as a fixed word, for a report. Null when `problem` is. */
+  problemKind: HostProgramProblem | null;
+}
+
+/** One read of the host program: what was found, and what was wrong with it, which a second read could disagree on. */
+export interface HostProgramRead {
+  assets: readonly HostAsset[];
+  problemKind: HostProgramProblem | null;
+}
+
+/** What a caller may hand over as this build's host program: one read of it, or only the assets. */
+export type HostProgramSource = HostProgramRead | HostAsset | readonly HostAsset[] | null;
+
+export function hostProgramOf(source: HostProgramSource | undefined): HostProgramRead {
+  if (!source) return { assets: [], problemKind: null };
+  if ('assets' in source) return source;
+  return { assets: 'arch' in source ? [source] : source, problemKind: null };
 }
 
 export interface HostAssetsOptions {
@@ -72,18 +95,21 @@ export function readHostAssets(directory: string, appVersion: string, options: H
     // parsed counts the same. The problem goes back to the caller, and a connect then fails with
     // HostProgramMissingError, shown on the host's row.
     const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
-    return { assets: [], problem: missing ? `No host program: ${manifestPath} does not exist.` : `The host program's manifest could not be read: ${(error as Error).message}` };
+    return missing
+      ? { assets: [], problem: `No host program: ${manifestPath} does not exist.`, problemKind: 'no_manifest' }
+      : { assets: [], problem: `The host program's manifest could not be read: ${(error as Error).message}`, problemKind: 'manifest_unreadable' };
   }
   // Valid JSON that is not an object (`null`, a number) is malformed too, read as "no host program".
-  if (typeof parsed !== 'object' || parsed === null) return { assets: [], problem: 'The host program manifest is not an object.' };
+  if (typeof parsed !== 'object' || parsed === null) return { assets: [], problem: 'The host program manifest is not an object.', problemKind: 'manifest_unreadable' };
   const manifest = parsed as { version?: unknown; assets?: unknown };
   if (manifest.version !== appVersion) {
-    return { assets: [], problem: `The host program is for version ${String(manifest.version)}, and this app is ${appVersion}.` };
+    return { assets: [], problem: `The host program is for version ${String(manifest.version)}, and this app is ${appVersion}.`, problemKind: 'wrong_version' };
   }
-  if (!Array.isArray(manifest.assets)) return { assets: [], problem: 'The host program manifest lists no files.' };
+  if (!Array.isArray(manifest.assets)) return { assets: [], problem: 'The host program manifest lists no files.', problemKind: 'manifest_unreadable' };
 
   const assets: HostAsset[] = [];
   const problems: string[] = [];
+  let fileMissing = false;
   for (const candidateEntry of manifest.assets as unknown[]) {
     if (typeof candidateEntry !== 'object' || candidateEntry === null) {
       problems.push('an entry is not an object');
@@ -125,9 +151,12 @@ export function readHostAssets(directory: string, appVersion: string, options: H
       });
       continue;
     }
+    fileMissing = true;
     problems.push(`${entry.file} is listed but missing`);
   }
-  return { assets, problem: problems.length > 0 ? `The host program manifest has a problem: ${problems.join('; ')}.` : null };
+  if (assets.length === 0 && problems.length === 0) problems.push('it lists no files');
+  if (problems.length === 0) return { assets, problem: null, problemKind: null };
+  return { assets, problem: `The host program manifest has a problem: ${problems.join('; ')}.`, problemKind: fileMissing ? 'file_missing' : 'bad_entry' };
 }
 
 async function sha256OfFile(filePath: string): Promise<string | null> {

@@ -49,12 +49,12 @@ import { SessionRegistry, toSession, filterCacheByProject, isSyntheticSessionEve
 import { AgentBatchShimUnresolvedError, AgentStartRefusedError } from './spawn/pty-spawn';
 import type { RemoteHostRequest, RemoteSessionRoute } from '../remote/protocol/messages';
 import type { RemoteSessionRelay } from '../remote/remote-session-relay';
-import type { LiveSpawnRefusalSettler } from '../remote/live-spawn-refusal';
+import type { LetGoTerminal, LiveSpawnRefusalSettler } from '../remote/live-spawn-refusal';
 import type { WriteOrigin } from './prompt-draft-ledger';
 import type { RendererPort } from './host/protocol';
 import type { ScrollbackInvokeResult } from '../../shared/pty/pty-port-protocol';
 import { recordTerminalTrace, traceTerminal } from './terminal-trace';
-import { InProcessPtyHostTransport, PTY_HOST_LOST_EXIT_CODE, PtyHostClient, type PtyHostTransport } from './host/pty-host-client';
+import { InProcessPtyHostTransport, PTY_HOST_LOST_EXIT_CODE, PtyHostClient, type PtyHandle, type PtyHostTransport, type RemotePty } from './host/pty-host-client';
 import type {
   HostExecRequest,
   HostExecResult,
@@ -1826,6 +1826,43 @@ export class SessionManager extends EventEmitter {
   /** The live PTYs held on one SSH host, which its `addHost` carries after the pty host restarted. */
   liveRemotePtys(hostId: string): RemoteSessionRoute[] {
     return this.host.liveRemotePtys(hostId);
+  }
+
+  /**
+   * The terminals on one SSH host this app has let go of and has not heard the exit of (Sentry DESKTOP-6S), with
+   * what is known of their kill. Told by the PTY handle: no registry row has it as its `pty`, and no spawn or
+   * take-back is under way for its session, whose handle exists before its row does.
+   */
+  letGoRemoteTerminals(hostId: string): Map<string, LetGoTerminal> {
+    const letGo = new Map<string, LetGoTerminal>();
+    for (const handle of this.letGoRemoteHandles(hostId)) {
+      letGo.set(handle.sessionId, { killSentAtMs: handle.killSentAtMs, parked: this.deferredKills.isParked(handle) });
+    }
+    return letGo;
+  }
+
+  private letGoRemoteHandles(hostId: string): RemotePty[] {
+    const inUse = new Set<PtyHandle>();
+    for (const session of this.registry.values()) {
+      if (session.pty) inUse.add(session.pty);
+    }
+    // Its session holding a newer PTY counts as in use too: a hangup names the session, and would reach that one.
+    return this.host.liveRemoteHandles(hostId).filter((handle) => !inUse.has(handle) && !this.registry.get(handle.sessionId)?.pty
+      && !this.spawnsInFlight.has(handle.sessionId) && !this.adoptionsInFlight.has(handle.sessionId));
+  }
+
+  /** Send the ordinary kill to a terminal this app let go of without one. */
+  killLetGoRemoteTerminal(hostId: string, sessionId: string): void {
+    for (const handle of this.letGoRemoteHandles(hostId)) {
+      if (handle.sessionId === sessionId && !this.deferredKills.isParked(handle)) safeKillPty(handle);
+    }
+  }
+
+  /** The host says a terminal this app let go of is gone. Its exit is settled here when none was delivered. */
+  settleGoneRemoteTerminal(hostId: string, sessionId: string, exitCode: number | null): void {
+    for (const handle of this.letGoRemoteHandles(hostId)) {
+      if (handle.sessionId === sessionId) this.host.settleGoneRemoteHandle(handle, exitCode);
+    }
   }
 
   /** Run a one-shot child process in the pty host (`off-main-exec.ts`). */
@@ -4559,7 +4596,12 @@ export class SessionManager extends EventEmitter {
       this.emit('session-removed', sessionId, toSession(session));
     }
     this.registry.delete(sessionId);
-    this.clearSessionCaches(sessionId);
+    // A PTY still ending on an SSH host keeps its session there until its exit lands (session-spawn-flow.ts posts the
+    // removal then): the link drops the PTY's route with its session, and a kill still inside its grace would reach
+    // no one and leave the agent running (Sentry DESKTOP-6S).
+    const removeAtExit = session !== undefined && this.host.hasLiveRemotePty(sessionId);
+    if (removeAtExit) session.removeFromHostAtExit = true;
+    this.clearSessionCaches(sessionId, { keepOnHost: removeAtExit });
     // After the removal's own emits, which a hidden session keeps to itself.
     // A running row's exit is still on its way (kill() above nulled its PTY;
     // the exit stamps the status), so the id stays hidden until that exit lands
@@ -4575,10 +4617,10 @@ export class SessionManager extends EventEmitter {
    * `registerSuspendedPlaceholder`, which differ only in what happens to the
    * PTY and the on-disk session files before this runs.
    */
-  private clearSessionCaches(sessionId: string): void {
+  private clearSessionCaches(sessionId: string, options: { keepOnHost?: boolean } = {}): void {
     // The host drops the ring, the transcript (flushing what is pending), its
     // first-output latch and the redraw filter's state.
-    this.host.post({ type: 'removeSession', sessionId });
+    if (options.keepOnHost !== true) this.host.post({ type: 'removeSession', sessionId });
     this.telemetry.removeSession(sessionId);
     this.firstOutputTracker.removeSession(sessionId);
     this.inAltScreen.delete(sessionId);

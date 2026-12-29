@@ -9,6 +9,7 @@ import {
   CONNECT_RETRY_CAP_MS,
   CONNECT_RETRY_FIRST_MS,
   connectRetryDelayMs,
+  isScriptExitCode,
   isTransientConnectFailure,
 } from '../../src/main/remote/connect-retry';
 
@@ -45,6 +46,23 @@ describe('isTransientConnectFailure', () => {
 
   it('does not retry a failure it has no words for', () => {
     expect(isTransientConnectFailure('something unexpected')).toBe(false);
+  });
+
+  // Sentry DESKTOP-8T: ssh ended with -1, which Windows gives as 4294967295, and says nothing of its own.
+  it('retries an ssh that ended with a status no program chose, and still never a refusal', () => {
+    expect(isTransientConnectFailure('Installing the helper failed: ssh exited with 4294967295', 4294967295)).toBe(true);
+    expect(isTransientConnectFailure('Installing the helper failed: ssh exited with -1', -1)).toBe(true);
+    expect(isTransientConnectFailure('dev@lab: Permission denied (publickey).', 4294967295)).toBe(false);
+    expect(isTransientConnectFailure('Installing the helper failed: ssh exited with 1', 1)).toBe(false);
+    expect(isTransientConnectFailure('Installing the helper failed: ssh exited with 255', 255)).toBe(false);
+    expect(isTransientConnectFailure('Installing the helper failed: ssh exited with null', null)).toBe(false);
+  });
+});
+
+describe('isScriptExitCode', () => {
+  it('takes 1 to 254 as the script\'s own status, and nothing else', () => {
+    expect([1, 2, 65, 254].map(isScriptExitCode)).toEqual([true, true, true, true]);
+    expect([0, 255, 256, 4294967295, -1, null].map(isScriptExitCode)).toEqual([false, false, false, false, false, false]);
   });
 });
 

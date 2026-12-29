@@ -497,6 +497,8 @@ export function recordSpawnFailure(params: {
       ...(hostReplyLost ? { ...hostRequestWaitTags(params.error), errno: HOST_REPLY_LOST_CODE } : {}),
       ...(params.diagnostic.kind === 'remote-refused-live' ? { live_refusal: liveRefusal?.outcome ?? 'not_settled' } : {}),
       ...(liveRefusal ? { ran_for: ranForBucket(liveRefusal.ranForMs) } : {}),
+      // What had been sent to a terminal this app had let go of, and how long before the refusal.
+      ...(liveRefusal?.oldKill ? { old_kill: liveRefusal.oldKill } : {}),
     },
   });
   if (!tags) return;

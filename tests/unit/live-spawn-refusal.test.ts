@@ -10,7 +10,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { HelperSessionRecord } from '../../src/main/remote/protocol/messages';
 import {
   createLiveSpawnRefusalSettler,
+  isClearedRefusal,
   siblingHostRemoval,
+  type LetGoTerminal,
   type LiveSpawnRefusalDeps,
 } from '../../src/main/remote/live-spawn-refusal';
 
@@ -27,6 +29,8 @@ interface Rig {
   snapshot: ReturnType<typeof vi.fn>;
   hangUp: ReturnType<typeof vi.fn>;
   runningRecordIds: ReturnType<typeof vi.fn>;
+  kill: ReturnType<typeof vi.fn>;
+  settleGone: ReturnType<typeof vi.fn>;
   clock: { time: number };
 }
 
@@ -39,6 +43,9 @@ function makeRig(options: {
   held?: string[];
   running?: string[] | Error;
   hangUp?: () => Promise<number>;
+  /** The terminals this app has let go of, read as often as the settler asks. */
+  letGo?: Map<string, LetGoTerminal>;
+  waitMs?: number;
 }): Rig {
   const clock = { time: 10_000 };
   let asked = 0;
@@ -53,17 +60,22 @@ function makeRig(options: {
     return new Set(options.running ?? []);
   });
   const hangUp = vi.fn(options.hangUp ?? (async () => 1));
+  const kill = vi.fn();
+  const settleGone = vi.fn();
   const deps: LiveSpawnRefusalDeps = {
     snapshot,
-    heldHere: () => new Set(options.held ?? []),
+    heldHere: () => new Set(options.held ?? options.letGo?.keys() ?? []),
+    letGo: () => options.letGo ?? new Map(),
+    kill,
+    settleGone,
     runningRecordIds,
     hangUp,
     now: () => clock.time,
     sleep: async (milliseconds) => { clock.time += milliseconds; },
-    waitMs: WAIT_MS,
+    waitMs: options.waitMs ?? WAIT_MS,
     pollMs: POLL_MS,
   };
-  return { deps, snapshot, hangUp, runningRecordIds, clock };
+  return { deps, snapshot, hangUp, runningRecordIds, kill, settleGone, clock };
 }
 
 describe('settling a refused start', () => {
@@ -180,6 +192,159 @@ describe('settling a refused start', () => {
       expect(settlement.liveSessionIds).toEqual(['ours']);
       expect(settlement.ranForMs).toBeGreaterThanOrEqual(WAIT_MS);
       expect(settlement.ranForMs).toBeLessThan(WAIT_MS + POLL_MS * 2);
+    });
+  });
+
+  // Sentry DESKTOP-6S: the settler only polled these, for a kill that had been lost or had not been enough.
+  describe('beside a terminal this app has let go of', () => {
+    const START_MS = 10_000;
+    /** The settler's own budget, which has to hold a grace, a kill, another grace and the hangup. */
+    const BUDGET_MS = 5_000;
+
+    /** One let-go terminal, alive on the host until `gone` is called. */
+    function letGoRig(terminal: LetGoTerminal, options: { running?: string[] | Error; waitMs?: number } = {}) {
+      let alive = true;
+      const letGo = new Map([['old', terminal]]);
+      const gone = (): void => { alive = false; };
+      const rig = makeRig({
+        snapshots: [() => [record('old', { alive, exitCode: alive ? null : 129 })]],
+        letGo,
+        waitMs: options.waitMs ?? BUDGET_MS,
+        ...(options.running ? { running: options.running } : {}),
+        hangUp: async () => { gone(); return 1; },
+      });
+      return { ...rig, letGo, gone };
+    }
+
+    it('hangs one up at once when its kill was sent long ago, and the start goes on', async () => {
+      const rig = letGoRig({ killSentAtMs: START_MS - 60 * 60_000, parked: false }, { running: ['elsewhere'] });
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement).toMatchObject({ outcome: 'ended_let_go', oldKill: 'over_10m', ranForMs: 0 });
+      expect(isClearedRefusal(settlement.outcome)).toBe(true);
+      expect(rig.hangUp).toHaveBeenCalledTimes(1);
+      const [, , sessionIds, keepSessionIds, waitMs] = rig.hangUp.mock.calls[0];
+      expect([...sessionIds as Set<string>]).toEqual(['old']);
+      expect([...keepSessionIds as Set<string>]).toEqual(['elsewhere']);
+      expect(waitMs).toBe(BUDGET_MS);
+      expect(rig.kill).not.toHaveBeenCalled();
+      // The host lost the PTY's id over a restart in one of the two cases, and then delivers no exit for it.
+      expect(rig.settleGone).toHaveBeenCalledWith('host-a', 'old', 129);
+    });
+
+    it('leaves one killed a moment ago the grace of any kill, and takes its own exit when it comes', async () => {
+      const rig = letGoRig({ killSentAtMs: START_MS - 100, parked: false });
+      const { sleep } = rig.deps;
+      rig.deps.sleep = async (milliseconds) => {
+        await sleep?.(milliseconds);
+        if (rig.clock.time >= START_MS + 1_000) rig.gone();
+      };
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement).toMatchObject({ outcome: 'cleared_by_wait', oldKill: 'under_5s' });
+      expect(rig.hangUp).not.toHaveBeenCalled();
+    });
+
+    it('waits out a parked terminal\'s grace and the kill\'s own after it, then hangs it up, inside the one budget', async () => {
+      const rig = letGoRig({ killSentAtMs: null, parked: true });
+      const { sleep } = rig.deps;
+      rig.deps.sleep = async (milliseconds) => {
+        await sleep?.(milliseconds);
+        // The deferred kill fires.
+        if (rig.clock.time === START_MS + 1_400) rig.letGo.set('old', { killSentAtMs: rig.clock.time, parked: false });
+      };
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement).toMatchObject({ outcome: 'ended_let_go', oldKill: 'parked' });
+      expect(rig.kill).not.toHaveBeenCalled();
+      expect(settlement.ranForMs).toBeGreaterThanOrEqual(2_900);
+      expect(settlement.ranForMs).toBeLessThan(BUDGET_MS);
+    });
+
+    // A suspend that is typing an agent's exit keys has let go and sent no kill yet, so neither step is taken at once.
+    it('sends the ordinary kill to one that never got one, after a grace, and hangs it up after another', async () => {
+      const rig = letGoRig({ killSentAtMs: null, parked: false });
+      rig.kill.mockImplementation(() => { rig.letGo.set('old', { killSentAtMs: rig.clock.time, parked: false }); });
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement).toMatchObject({ outcome: 'ended_let_go', oldKill: 'none' });
+      expect(rig.kill).toHaveBeenCalledTimes(1);
+      expect(rig.kill).toHaveBeenCalledWith('host-a', 'old');
+      expect(settlement.ranForMs).toBeGreaterThanOrEqual(3_000);
+      expect(settlement.ranForMs).toBeLessThan(BUDGET_MS);
+    });
+
+    it('is let_go_outlived when the hangup fails or it outlives the wait, and the start is not tried again', async () => {
+      const rig = letGoRig({ killSentAtMs: START_MS - 30_000, parked: false });
+      rig.hangUp.mockRejectedValue(new Error('still running'));
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement).toMatchObject({ outcome: 'let_go_outlived', oldKill: 'under_1m', liveSessionIds: ['old'] });
+      expect(isClearedRefusal(settlement.outcome)).toBe(false);
+      expect(rig.settleGone).not.toHaveBeenCalled();
+    });
+
+    // A hangup rejects for a host it could not ask as well, and that says nothing about the terminal.
+    it('is could_not_ask when the hangup fails and the host cannot be asked again', async () => {
+      const rig = letGoRig({ killSentAtMs: START_MS - 30_000, parked: false });
+      rig.hangUp.mockImplementation(async () => {
+        rig.snapshot.mockRejectedValue(new Error('the link is down'));
+        throw new Error('the link is down');
+      });
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement.outcome).toBe('could_not_ask');
+      expect(rig.settleGone).not.toHaveBeenCalled();
+    });
+
+    it('is ended_let_go when the hangup ran out of time as the terminal went', async () => {
+      const rig = letGoRig({ killSentAtMs: START_MS - 30_000, parked: false });
+      rig.hangUp.mockImplementation(async () => {
+        rig.gone();
+        throw new Error('still running');
+      });
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement.outcome).toBe('ended_let_go');
+      expect(rig.settleGone).toHaveBeenCalledWith('host-a', 'old', 129);
+    });
+
+    it('never hangs up one a running record names, and is still_live', async () => {
+      const rig = letGoRig({ killSentAtMs: START_MS - 5 * 60_000, parked: false }, { running: ['old'] });
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement).toMatchObject({ outcome: 'still_live', oldKill: 'under_10m' });
+      expect(rig.hangUp).not.toHaveBeenCalled();
+    });
+
+    it('is could_not_ask when the records cannot be read, and hangs nothing up', async () => {
+      const rig = letGoRig({ killSentAtMs: START_MS - 60_000, parked: false }, { running: new Error('the project\'s records are not open') });
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement.outcome).toBe('could_not_ask');
+      expect(rig.hangUp).not.toHaveBeenCalled();
+    });
+
+    it('is still_live when a session took it into use before the hangup, which then ended nothing', async () => {
+      const rig = letGoRig({ killSentAtMs: START_MS - 60_000, parked: false });
+      rig.hangUp.mockImplementation(async () => {
+        rig.letGo.clear();
+        return 0;
+      });
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement.outcome).toBe('still_live');
+      expect(rig.hangUp).toHaveBeenCalledTimes(1);
     });
   });
 
