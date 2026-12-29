@@ -117,6 +117,10 @@ the task index entry, and every per-session map entry keyed on the id (`withoutS
   `sessionUsage` entry filled a context bar under a black terminal. A removal and a status change
   cannot share one channel.
 
+For a PTY on an SSH host that has not exited yet, `remove()` leaves the host's session in place
+and the PTY's exit drops it, so a kill still inside its grace reaches the host. A quit before
+that exit leaves a dead entry there until the host's program restarts.
+
 The renderer also refuses to paint anything session-shaped for a task in a `todo`-role lane, whatever
 row the store holds (`laneHoldsSession` and the lane-aware `taskDetailSurfaceFor` in
 `task-progress.ts`; `useTaskSessionState` resolves such a task's session to null), and both spawn
