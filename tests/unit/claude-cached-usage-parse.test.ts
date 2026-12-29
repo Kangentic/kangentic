@@ -74,6 +74,7 @@ describe('readClaudeCachedUsage', () => {
     const reading = readClaudeCachedUsage(state, state.cachedUsageUtilization.fetchedAtMs);
     expect('windows' in reading && reading.windows.map((window) => window.id)).toEqual(['seven-day']);
     expect('windows' in reading && reading.absentWindowIds).toEqual([]);
+    expect('windows' in reading && reading.fetchedAtMs).toBe(state.cachedUsageUtilization.fetchedAtMs);
   });
 
   it('clamps utilization to 0..100', () => {

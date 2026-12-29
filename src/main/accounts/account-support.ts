@@ -461,6 +461,12 @@ export interface IdleUsageReading {
   windows: RateLimitWindow[];
   /** Ids of `usageWindows` the account does not have. A window merely not opened yet is not one. */
   absentWindowIds: string[];
+  /**
+   * When the provider gave these numbers (epoch ms), which a CLI's own cache can put minutes
+   * before the read. Absent: unknown, and the reading then never lowers a full window
+   * (`keepFullWindowsOfIdleRead`).
+   */
+  fetchedAtMs?: number;
 }
 
 export interface KeyFileAccountSupport extends AccountSupportBase {

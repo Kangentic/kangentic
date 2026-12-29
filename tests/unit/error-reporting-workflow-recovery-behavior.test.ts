@@ -384,6 +384,7 @@ describe('workflow failures that used to be only logged', () => {
       startedAt: Date.now(),
       workingWait: false,
       holdUntil: null,
+      limitHeldAt: null,
       verdict: { workSerial: WORK_SERIAL, verdict: 'stopped', reason: 'It stopped before its marker.', blockers: [] },
       pendingNudge: null,
       lastTurnFromNudge: false,

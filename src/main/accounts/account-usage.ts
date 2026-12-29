@@ -1,7 +1,7 @@
 import { isHiddenAccount, type AgentAccount } from '../../shared/agent/agent-accounts';
 import type { ChokepointReporter } from '../analytics/handled-report';
 import type { AccountService } from './account-service';
-import { multiAccountAgents } from './account-order';
+import { hasFullWindow, multiAccountAgents } from './account-order';
 
 /** How often idle accounts are read while the app runs. */
 export const USAGE_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
@@ -97,6 +97,8 @@ export class AccountUsageRefresher {
   private readonly forced = new Set<string>();
   /** Each account's latest usage read, queued or running, until it settles. */
   private readonly pendingReads = new Map<string, Promise<void>>();
+  /** When each account's last CLI usage read settled, read or failed. */
+  private readonly readSettledAt = new Map<string, number>();
   /** When a spawn last asked for each account's read. */
   private readonly rankingReadAt = new Map<string, number>();
   private interval: ReturnType<typeof setInterval> | null = null;
@@ -215,7 +217,9 @@ export class AccountUsageRefresher {
   /**
    * Reads one account, behind any read already queued. Resolves once it has been read or skipped.
    * `force` reads even a fresh reading, and holds when the account is already queued unforced: the
-   * queued read becomes a forced one. Never rejects, so the queue behind it keeps running.
+   * queued read becomes a forced one. A full account is never fresh: live reports keep its row's
+   * time recent and can never lower it, so only this read can find that it was reset early. Never
+   * rejects, so the queue behind it keeps running.
    */
   refreshAccount(accountId: string, force = false): Promise<void> {
     if (this.disposed) return this.queue;
@@ -229,8 +233,14 @@ export class AccountUsageRefresher {
       if (this.disposed) return;
       try {
         const account = this.options.listAccounts().find((candidate) => candidate.id === accountId);
-        if (!account || (!forced && readingIsCurrent(account, this.now(), USAGE_FRESH_MS))) return;
-        await this.service.refreshUsage(accountId);
+        if (!account) return;
+        const isFresh = readingIsCurrent(account, this.now(), USAGE_FRESH_MS) && !hasFullWindow(account, this.now() / 1000);
+        if (!forced && isFresh) return;
+        try {
+          await this.service.refreshUsage(accountId);
+        } finally {
+          this.readSettledAt.set(accountId, this.now());
+        }
       } catch (error) {
         // The service handles a read that gave no windows, so what reaches here is a defect. The
         // account keeps its last values, and the next pass asks again.
@@ -245,6 +255,24 @@ export class AccountUsageRefresher {
     this.pendingReads.set(accountId, read);
     this.queue = read;
     return read;
+  }
+
+  /**
+   * One read of an account for every session that asks at about the same time: joins a read already
+   * queued or running, counts one that settled in the last minute, and starts one otherwise. A
+   * failed read counts too. Sixteen sessions can reach a limit together (task #1541), and reads run
+   * one at a time, so a CLI that times out would otherwise cost each of them its own timeout.
+   */
+  readShared(accountId: string): Promise<void> {
+    const pending = this.pendingReads.get(accountId);
+    if (pending) {
+      // An unforced read still queued may decide the reading is fresh and skip it.
+      if (this.queued.has(accountId)) this.forced.add(accountId);
+      return pending;
+    }
+    const settledAt = this.readSettledAt.get(accountId);
+    if (settledAt !== undefined && this.now() - settledAt < USAGE_FRESH_MS) return Promise.resolve();
+    return this.refreshAccount(accountId, true);
   }
 
   /**

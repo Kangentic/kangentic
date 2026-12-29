@@ -195,6 +195,44 @@ describe('AccountUsageRefresher.refreshAccount', () => {
   });
 });
 
+describe('a full account and a shared read (task #1541)', () => {
+  const full = (): RateLimitWindow => ({ ...window(NOW_SECONDS + 86_400), usedPercentage: 100 });
+
+  // Live reports keep a full row's time recent and never lower it.
+  it('reads a full account on a pass even when its reading is seconds old', async () => {
+    const { refresher, refreshUsage } = rig([account('full', 'a', 1000, [full()]), account('roomy', 'a', 1000, [window(NOW_SECONDS + 86_400)])]);
+    await refresher.refreshAll('scheduled');
+    expect(refreshUsage.mock.calls.map(([accountId]) => accountId)).toEqual(['full']);
+  });
+
+  it.each([{ how: 'answers', fails: false }, { how: 'fails', fails: true }])('runs once for sessions that ask while it runs and in the minute after, when it $how', async ({ fails }) => {
+    let nowMs = NOW_MS;
+    const { refresher, refreshUsage } = rig([account('full', 'a', null, [full()])], { now: () => nowMs });
+    let finishRead: () => void = () => undefined;
+    refreshUsage.mockImplementationOnce(() => new Promise<boolean>((resolve, reject) => {
+      finishRead = () => (fails ? reject(new Error('cli failed')) : resolve(true));
+    }));
+    const asked = Array.from({ length: 8 }, () => refresher.readShared('full'));
+    await vi.advanceTimersByTimeAsync(0);
+    asked.push(...Array.from({ length: 8 }, () => refresher.readShared('full')));
+    finishRead();
+    await Promise.all(asked);
+    nowMs += USAGE_FRESH_MS - 1;
+    await refresher.readShared('full');
+    expect(refreshUsage).toHaveBeenCalledTimes(1);
+
+    nowMs += 1;
+    await refresher.readShared('full');
+    expect(refreshUsage).toHaveBeenCalledTimes(2);
+  });
+
+  it('makes a queued read that would have skipped a fresh account run', async () => {
+    const { refresher, refreshUsage } = rig([account('recent', 'a', 1000)]);
+    await Promise.all([refresher.refreshAccount('recent'), refresher.readShared('recent')]);
+    expect(refreshUsage).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('AccountUsageRefresher.refreshAll', () => {
   it('reads only agents with two or more accounts when scheduled, and every agent when requested', async () => {
     const accounts = [account('a1', 'multi', null), account('a2', 'multi', null), account('solo', 'single', null)];

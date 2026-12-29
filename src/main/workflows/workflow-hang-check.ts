@@ -5,6 +5,7 @@ import { agentRegistry } from '../agent/agent-registry';
 import { placeFromStored } from '../agent/shared/cli-target';
 import type { IpcContext } from '../ipc/ipc-context';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
+import { isWaitingAtLimit } from '../accounts/limit-wait';
 import { hasPendingMessageDelivery } from '../automations/turn-end/turn-end-passes';
 import { isRunningWorkflowStepTask } from './workflow-home';
 import { announceWorkflowStall, startWorkflowRecoveryOver } from './workflow-recovery';
@@ -106,6 +107,12 @@ export async function checkForHungTurns(context: IpcContext, now: () => number =
 }
 
 async function checkSession(context: IpcContext, session: Session, now: () => number): Promise<void> {
+  // Stopped at its account's usage limit, a session can show working and write nothing for hours.
+  // It is not hung: the continuation goes on with it when an account frees (task #1541).
+  if (isWaitingAtLimit(session.id)) {
+    interruptedTurns.delete(session.id);
+    return;
+  }
   const interrupted = interruptedTurns.get(session.id);
   // An interrupted session is followed past the engine's idle: the engine
   // settles an interrupt it saw no hook for as idle, landed or not.

@@ -5,7 +5,7 @@ import { isHiddenAccount, type AgentAccount, type AgentAccountStatus, type Agent
 import type { RateLimitWindow, ResumeAccountMatch } from '../../shared/types';
 import type { AgentAccountRepository } from '../db/repositories/agent-account-repository';
 import { accountsRootOf, provisionAccountFolder, type AccountFolderProblemCode } from './account-folder';
-import { automaticOrder, hasRoom, keepFullWindows, topAccountWithRoom } from './account-order';
+import { automaticOrder, hasRoom, keepFullWindows, keepFullWindowsOfIdleRead, topAccountWithRoom } from './account-order';
 import { decideIdentity, duplicateLoginRows, isSignedIn, loginFromRead, loginOf, NO_LOGIN, preferSignedIn, sameLogin, type IdentityDecision, type LoginIdentity } from './account-identity';
 import { readKeyFile } from './key-file';
 import { defaultHomeOrigin, type DefaultHomeOrigin } from './inherited-home-env';
@@ -1495,12 +1495,14 @@ export class AccountService {
     let windows: RateLimitWindow[] | null;
     // Only a reading that says which windows the account lacks replaces that set.
     let absentWindowIds: string[] | undefined;
+    let fetchedAtMs: number | null = null;
     const hostMark = this.hostGapMark();
     try {
       const reading = await support.readIdleUsage(cliPath, account.folderPath);
       if (reading && !Array.isArray(reading)) {
         windows = reading.windows;
         absentWindowIds = reading.absentWindowIds;
+        fetchedAtMs = reading.fetchedAtMs ?? null;
       } else {
         windows = reading;
       }
@@ -1532,13 +1534,16 @@ export class AccountService {
         return false;
       }
     }
-    // A full window the row holds stays full until its reset (`keepFullWindows`). Read again: a
-    // live report may have landed while the CLI ran.
+    // A full window the row holds stays full until its reset, unless this read is newer and well
+    // under full: the provider reset the account early (`keepFullWindowsOfIdleRead`). Read again:
+    // a live report may have landed while the CLI ran.
     // A window the read says the account does not have is not carried over, full or not: its plan
     // changed, and a kept line would contradict the absent set it is stored beside.
-    const stored = (this.dependencies.repository.getById(accountId)?.lastUsage ?? [])
-      .filter((window) => !absentWindowIds?.includes(window.id));
-    this.dependencies.repository.updateUsage(accountId, keepFullWindows(stored, windows, this.nowSeconds()), absentWindowIds, 'idle');
+    const row = this.dependencies.repository.getById(accountId);
+    const stored = (row?.lastUsage ?? []).filter((window) => !absentWindowIds?.includes(window.id));
+    const storedAtMs = row?.lastUsageAt ? Date.parse(row.lastUsageAt) : null;
+    const next = keepFullWindowsOfIdleRead(stored, windows, { storedAtMs, fetchedAtMs }, this.nowSeconds());
+    this.dependencies.repository.updateUsage(accountId, next, absentWindowIds, 'idle');
     this.changed();
     return true;
   }

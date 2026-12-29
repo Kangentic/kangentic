@@ -258,7 +258,10 @@ With the timeout on by default, the idle pause also waits while
 confirm at the five-minute cap, so a long build can read idle, and a pause ends it. A service the
 agent marked never opens there, so a task that only left a dev server running still pauses. An agent
 that cannot resume (`resumePromptDelivery: 'no-resume'`) is exempt from the sweep
-(`isIdleTimeoutExempt`), because a pause would end its conversation for good.
+(`isIdleTimeoutExempt`), because a pause would end its conversation for good. An agent stopped at its
+account's usage limit is not paused while it waits for an account to free (`isWaitingAtLimit`): a
+pause would end the session the continuation is about to continue. See
+[Agent accounts](../../integrations/accounts.md#at-a-usage-limit).
 
 ## Where resume is refused
 

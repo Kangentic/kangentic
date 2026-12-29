@@ -28,6 +28,7 @@ import { AccountLoginRunner } from '../../accounts/account-login';
 import { AccountLoginWatch } from '../../accounts/account-login-watch';
 import { createTaskAccountSwitcher, setTaskAccountSwitcher, type TaskAccountSwitcherHandle } from '../../accounts/account-task-switch';
 import { BETWEEN_TOOLS_SAFE_FOR_MS, SessionAccountMover, type RunningSession, type SafePoint } from '../../accounts/account-session-move';
+import { setLimitWaitLookup } from '../../accounts/limit-wait';
 import { accountMoveDelivery } from '../../accounts/account-move-notice';
 import { AutomaticOrderFollower } from '../../accounts/account-order-follow';
 import { sessionsCanMove } from '../../accounts/account-support';
@@ -67,6 +68,7 @@ export function stopAccounts(): void {
   taskSwitcher?.dispose();
   sessionMover?.dispose();
   setTaskAccountSwitcher(null);
+  setLimitWaitLookup(null);
   usageRefresher = null;
   loginRunner = null;
   loginWatch = null;
@@ -401,7 +403,10 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     markRefused: (session, detail) => service.notePlanRefused(session.accountId, detail),
     ordered: (agent) => service.ordered(agent),
     accountById: (accountId) => repository.getById(accountId),
-    readUsageNow: (accountId) => refresher.refreshAccount(accountId, true),
+    readUsageNow: (accountId, freshness) => (freshness === 'shared' ? refresher.readShared(accountId) : refresher.refreshAccount(accountId, true)),
+    logNotMoved: (session, outcome, reason) => inProjectLog(session.projectId, () => {
+      console.log(`[ACCOUNTS] session ${session.sessionId.slice(0, 8)} at the limit of account ${session.accountId} ${outcome}: ${reason}`);
+    }),
     continueOn: (session, accountId, prompt) => inProjectLog(session.projectId, async () => {
       const continued = await restartTaskOn(session, accountId, prompt);
       logRestart('continuation of a task', session.sessionId, session.accountId, accountId, continued);
@@ -484,6 +489,10 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
   };
 
   const activeContinuation = continuation;
+  setLimitWaitLookup((sessionId) => activeContinuation.isWaitingAtLimit(sessionId));
+  context.sessionManager.on('turn-ended', (payload: { sessionId: string }) => {
+    activeContinuation.noteAnswered(payload.sessionId);
+  });
   context.sessionManager.on('event', (sessionId: string, event: SessionEvent) => {
     if (event.type === EventType.SessionStart) {
       // Off the event's stack, and never awaited: the spawn may still hold the task's lock, which
@@ -491,6 +500,8 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
       setImmediate(() => { void activeContinuation.onSessionStarted(sessionId); });
       return;
     }
+    // The session's own agent only: a subagent's call can be one the provider answered earlier.
+    if (event.type === EventType.ToolStart && !event.subagentId) activeContinuation.noteAnswered(sessionId);
     if (event.type !== EventType.TurnFailed && event.type !== EventType.TurnRetrying) return;
     if (event.type === EventType.TurnFailed) {
       reportTurnFailure(sessionId, event.detail ?? '');

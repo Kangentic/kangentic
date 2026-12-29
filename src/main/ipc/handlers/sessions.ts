@@ -4,6 +4,7 @@ import { onReported } from '../../analytics/ipc-handler-report';
 import { IPC } from '../../../shared/ipc-channels';
 import { withTaskLock } from '../task-lifecycle-lock';
 import { supersedeMessageDeliveries } from '../../automations/turn-end/turn-end-passes';
+import { isWaitingAtLimit } from '../../accounts/limit-wait';
 import { isUnderWorkflowRecovery } from '../../workflows/workflow-recovery-state';
 import { registerWorkflowSessionRefresh } from '../../workflows/workflow-session-refresh';
 import { SessionRepository } from '../../db/repositories/session-repository';
@@ -773,6 +774,9 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
     // user: a pause would stop the nudge that moves it on, and kill any work
     // it left running. Once recovery runs out the sweep applies as before.
     if (isUnderWorkflowRecovery(taskId)) return;
+    // Stopped at its account's usage limit, waiting for one to free: a pause would end the session
+    // the continuation is about to continue, and nothing would resume it (task #1541).
+    if (isWaitingAtLimit(sessionId)) return;
 
     // A task's agent is paused the way the Pause button pauses it, recorded
     // as Kangentic's own (`'auto'`), which holds it paused until the user
@@ -797,7 +801,8 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
         && requiresUserInteraction(context.sessionManager.getActivityCache()[sessionId])
         && (context.sessionManager.getPendingDraft(sessionId) ?? '').trim() === ''
         && context.sessionManager.getOpenWork(sessionId).backgroundShells.length === 0
-        && !isUnderWorkflowRecovery(taskId),
+        && !isUnderWorkflowRecovery(taskId)
+        && !isWaitingAtLimit(sessionId),
       onAccepted: () => {
         context.terminalSubmitScheduler.cancel(taskId);
         // A pasted message is not the scheduler's, so it is stopped on its

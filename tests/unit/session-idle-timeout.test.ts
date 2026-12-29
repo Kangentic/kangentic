@@ -207,6 +207,7 @@ import { notifySpawnBlocked } from '../../src/main/ipc/helpers';
 import { withTaskLock } from '../../src/main/ipc/task-lifecycle-lock';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
 import { abortInFlightResume, isResumeInFlight, registerResumeController, releaseResumeController } from '../../src/main/ipc/handlers/session-resume-controllers';
+import { setLimitWaitLookup } from '../../src/main/accounts/limit-wait';
 import { forgetWorkflowRecovery, resetWorkflowRecoveryForTests, setRecoveryEntry } from '../../src/main/workflows/workflow-recovery-state';
 
 // Recovery state is module-level: an entry a failed test left behind, with its
@@ -1578,7 +1579,7 @@ describe('idle-timeout listener - DB side-effect when projectId is present', () 
     setRecoveryEntry({
       projectId: 'proj-1', taskId: 'task-idle', workflowId: 'workflow-1', columnId: 'lane-doing', sessionId: 'sess-idle',
       attemptIndex: 0, countedNudges: 0, countedSinceNotice: 0, noticeSent: false, startedAt: Date.now(),
-      workingWait: false, holdUntil: null, verdict: null, pendingNudge: null, lastTurnFromNudge: false, timer: recoveryTimer, inFlight: false,
+      workingWait: false, holdUntil: null, limitHeldAt: null, verdict: null, pendingNudge: null, lastTurnFromNudge: false, timer: recoveryTimer, inFlight: false,
     });
     try {
       fireIdleTimeout();
@@ -1613,7 +1614,7 @@ describe('idle-timeout listener - DB side-effect when projectId is present', () 
       setRecoveryEntry({
         projectId: 'proj-1', taskId: 'task-idle', workflowId: 'workflow-1', columnId: 'lane-doing', sessionId: 'sess-idle',
         attemptIndex: 0, countedNudges: 0, countedSinceNotice: 0, noticeSent: false, startedAt: Date.now(),
-        workingWait: false, holdUntil: null, verdict: null, pendingNudge: null, lastTurnFromNudge: false, timer: recoveryTimer, inFlight: false,
+        workingWait: false, holdUntil: null, limitHeldAt: null, verdict: null, pendingNudge: null, lastTurnFromNudge: false, timer: recoveryTimer, inFlight: false,
       });
     } finally {
       releaseLock();
@@ -1625,6 +1626,42 @@ describe('idle-timeout listener - DB side-effect when projectId is present', () 
 
     expect(vi.mocked(markRecordSuspended)).not.toHaveBeenCalled();
     expect(context.sessionManager.suspend).not.toHaveBeenCalled();
+  });
+
+  // Task #1541: nine sessions at a weekly limit were paused, and nothing continued them once an
+  // account had room.
+  it('leaves a session waiting at its usage limit alone, also when the wait began behind the task lock, and pauses it after', async () => {
+    let waiting = true;
+    setLimitWaitLookup((sessionId) => waiting && sessionId === 'sess-idle');
+    let releaseLock: () => void = () => {};
+    let lockHeld = false;
+    try {
+      fireIdleTimeout();
+      // Intentional fixed wait - we cannot poll for non-occurrence.
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      expect(context.sessionManager.suspend).not.toHaveBeenCalled();
+
+      waiting = false;
+      const lockHolder = withTaskLock('task-idle', () => new Promise<void>((resolve) => {
+        lockHeld = true;
+        releaseLock = resolve;
+      }));
+      await drainUntil(() => lockHeld);
+      fireIdleTimeout();
+      waiting = true;
+      releaseLock();
+      await lockHolder;
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      expect(vi.mocked(markRecordSuspended)).not.toHaveBeenCalled();
+      expect(context.sessionManager.suspend).not.toHaveBeenCalled();
+    } finally {
+      releaseLock();
+      setLimitWaitLookup(null);
+    }
+
+    fireIdleTimeout();
+    await drainUntil(() => context.sessionManager.suspend.mock.calls.length > 0);
+    expect(context.sessionManager.suspend).toHaveBeenCalledWith('sess-idle', { suspendedBy: 'auto' });
   });
 
   it('accepts a later fire once the first pause settled without pausing', async () => {

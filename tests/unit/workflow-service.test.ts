@@ -2355,7 +2355,7 @@ describe('workflow operations', () => {
       setRecoveryEntry({
         projectId: 'home', taskId, workflowId, columnId: 'lane-doing', sessionId: `session-${taskId}`,
         attemptIndex: 0, countedNudges: 0, countedSinceNotice: 0, noticeSent: false, startedAt: Date.now(),
-        workingWait: false, holdUntil: null, verdict: null, pendingNudge: null, lastTurnFromNudge: false,
+        workingWait: false, holdUntil: null, limitHeldAt: null, verdict: null, pendingNudge: null, lastTurnFromNudge: false,
         timer: setTimeout(() => undefined, 60 * 60_000), inFlight: false,
       });
       // The seed is live, so a later "not under recovery" can only come from the operation.

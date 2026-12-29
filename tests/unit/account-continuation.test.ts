@@ -37,6 +37,7 @@ function rig(options: {
   const continueOn = vi.fn(async () => options.continues ?? true);
   const notifySwitched = vi.fn();
   const notifyAllFull = vi.fn();
+  const logNotMoved = vi.fn();
   let live: LimitedSession | null = options.session ?? SESSION;
   const continuation = new AccountContinuation({
     readConfig: () => ({ orderMode: 'manual', autoSwitchAtLimit: options.autoSwitchAtLimit ?? true }),
@@ -49,9 +50,10 @@ function rig(options: {
     continueOn,
     notifySwitched,
     notifyAllFull,
+    logNotMoved,
     now: () => NOW_MS,
   });
-  return { continuation, accounts, readUsageNow, continueOn, notifySwitched, notifyAllFull, endSession: () => { live = null; }, restoreSession: (restored: LimitedSession) => { live = restored; } };
+  return { logNotMoved, continuation, accounts, readUsageNow, continueOn, notifySwitched, notifyAllFull, endSession: () => { live = null; }, restoreSession: (restored: LimitedSession) => { live = restored; } };
 }
 
 describe('AccountContinuation', () => {
@@ -283,6 +285,137 @@ describe('AccountContinuation', () => {
       await continuation.recheck();
       expect(continuation.isHandling('session-1')).toBe(false);
     });
+  });
+
+  // Task #1541: an account reset early kept its stored 100, and no session at a limit moved to it.
+  describe('an account stored full that a read finds has room', () => {
+    it('takes the session, and is read only once no account has room by its stored reading', async () => {
+      const early = rig({ accounts: [account('one', 1, 100), account('two', 2, 100), account('three', 3, 100)], freshUsage: { three: 0 } });
+      expect(await early.continuation.onTurnFailure('session-1', 'rate_limit')).toBe('continued');
+      expect(early.readUsageNow.mock.calls.map(([accountId]) => accountId)).toEqual(['one', 'two', 'three']);
+      expect(early.continueOn).toHaveBeenCalledWith(SESSION, 'three', CONTINUE_PROMPT);
+
+      const roomy = rig({ accounts: [account('one', 1, 100), account('two', 2, 100), account('three', 3, 40)], freshUsage: { two: 0 } });
+      expect(await roomy.continuation.onTurnFailure('session-1', 'rate_limit')).toBe('continued');
+      expect(roomy.readUsageNow.mock.calls.map(([accountId]) => accountId)).toEqual(['one', 'three']);
+    });
+
+    it('is never one that is signed out, or another row naming the session\'s own login', async () => {
+      const { continuation, readUsageNow } = rig({
+        accounts: [account('one', 1, 100), account('two', 2, 100, 'signed-out'), { ...account('three', 3, 100), email: 'one@example.com' }],
+        freshUsage: { three: 0 },
+      });
+      expect(await continuation.onTurnFailure('session-1', 'rate_limit')).toBe('waiting');
+      expect(readUsageNow.mock.calls.map(([accountId]) => accountId)).toEqual(['one']);
+    });
+
+    // Every read reports a change, which rechecks the waiting sessions: a recheck that read full
+    // accounts itself would never end.
+    it('is not looked for by a recheck, so a read that rechecks ends', async () => {
+      const { continuation, readUsageNow } = rig({ accounts: [account('one', 1, 100), account('two', 2, 100)] });
+      readUsageNow.mockImplementation(async () => { await continuation.recheck(); });
+      expect(await continuation.onTurnFailure('session-1', 'rate_limit')).toBe('waiting');
+      await continuation.recheck();
+      expect(readUsageNow).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('reads its own account at once when the stored reading shows room, and shares every other read', async () => {
+    const { continuation, readUsageNow } = rig({ accounts: [account('one', 1, 96), account('two', 2, 100)], freshUsage: { one: 100 } });
+    expect(await continuation.onTurnFailure('session-1', 'rate_limit')).toBe('waiting');
+    expect(await continuation.onTurnFailure('session-1', 'rate_limit')).toBe('waiting');
+    expect(readUsageNow.mock.calls).toEqual([['one', 'now'], ['two', 'shared'], ['one', 'shared'], ['two', 'shared']]);
+  });
+
+  // Task #1541: the read at the limit fails and leaves a live 99 stored, or a spent window reads 99.
+  describe('a turn that failed at a limit while the account still reads near full', () => {
+    async function leftNearFull() {
+      const rigged = rig({ accounts: [account('one', 1, 99), account('two', 2, 40)] });
+      expect(await rigged.continuation.onTurnFailure('session-1', 'rate_limit')).toBe('ignored');
+      // Not known to be at its limit, so the idle pause and the recovery treat it as any other.
+      expect(rigged.continuation.isWaitingAtLimit('session-1')).toBe(false);
+      const ownReads = async (usedPercentage: number): Promise<void> => {
+        rigged.accounts[0].lastUsage = [{ ...rigged.accounts[0].lastUsage![0], usedPercentage }];
+        await rigged.continuation.recheck();
+      };
+      return { ...rigged, ownReads };
+    }
+
+    it('moves once a later read finds the account full, and not on the percentage alone', async () => {
+      const { continueOn, ownReads } = await leftNearFull();
+      await ownReads(99);
+      expect(continueOn).not.toHaveBeenCalled();
+      await ownReads(100);
+      expect(continueOn.mock.calls).toEqual([[SESSION, 'two', CONTINUE_PROMPT]]);
+      await ownReads(100);
+      expect(continueOn).toHaveBeenCalledTimes(1);
+    });
+
+    it('is dropped once a read finds plenty of room, the agent is answered, or the session ends', async () => {
+      const roomy = await leftNearFull();
+      await roomy.ownReads(40);
+      await roomy.ownReads(100);
+      expect(roomy.continueOn).not.toHaveBeenCalled();
+
+      const answered = await leftNearFull();
+      answered.continuation.noteAnswered('session-1');
+      await answered.ownReads(100);
+      expect(answered.continueOn).not.toHaveBeenCalled();
+
+      const ended = await leftNearFull();
+      ended.endSession();
+      await ended.ownReads(100);
+      expect(ended.continueOn).not.toHaveBeenCalled();
+    });
+
+    it('is not remembered for a resume that only started near full, with no failed turn', async () => {
+      const { continuation, accounts, continueOn } = rig({
+        accounts: [account('one', 1, 97), account('two', 2, 40)],
+        session: { ...SESSION, resuming: true },
+      });
+      expect(await continuation.onSessionStarted('session-1')).toBe('ignored');
+      accounts[0].lastUsage = [{ ...accounts[0].lastUsage![0], usedPercentage: 100 }];
+      await continuation.recheck();
+      expect(continueOn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('why a session did not move', () => {
+    it.each([
+      { why: 'the setting is off', setup: { accounts: [account('one', 1, 100), account('two', 2, 40)], autoSwitchAtLimit: false }, outcome: 'left alone', reason: 'Automatically switch is off' },
+      { why: 'no other account is listed', setup: { accounts: [account('one', 1, 100)] }, outcome: 'left alone', reason: 'no other account is listed' },
+      { why: 'its account has room', setup: { accounts: [account('one', 1, 60), account('two', 2, 40)] }, outcome: 'left alone', reason: 'its account has room (account one: seven-day 60%, read never)' },
+      { why: 'its account reads near full', setup: { accounts: [account('one', 1, 99), account('two', 2, 40)] }, outcome: 'left alone', reason: 'its account reads near full, so its next read decides (account one: seven-day 99%, read never)' },
+      { why: 'every account is full', setup: { accounts: [account('one', 1, 100), account('two', 2, 100)] }, outcome: 'waits', reason: `every account is full; account one resets first, at ${new Date((NOW + 86_400) * 1000).toISOString()}` },
+    ])('is logged when $why', async ({ setup, outcome, reason }) => {
+      const { continuation, logNotMoved } = rig(setup);
+      await continuation.onTurnFailure('session-1', 'rate_limit');
+      expect(logNotMoved.mock.calls).toEqual([[SESSION, outcome, reason]]);
+    });
+
+    it('is logged once while the session goes on waiting, and never for a failure that is no limit', async () => {
+      const { continuation, logNotMoved } = rig({ accounts: [account('one', 1, 100), account('two', 2, 100)] });
+      await continuation.onTurnFailure('session-1', 'server_error');
+      expect(logNotMoved).not.toHaveBeenCalled();
+      await continuation.onTurnFailure('session-1', 'rate_limit');
+      await continuation.onTurnFailure('session-1', 'rate_limit');
+      expect(logNotMoved).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('stops waiting once the session finishes a turn by itself, so a later reset does not restart it', async () => {
+    const { continuation, accounts, continueOn, notifyAllFull } = rig({ accounts: [account('one', 1, 100), account('two', 2, 100)] });
+    expect(await continuation.onTurnFailure('session-1', 'rate_limit')).toBe('waiting');
+    expect(continuation.isWaitingAtLimit('session-1')).toBe(true);
+    continuation.noteAnswered('session-1');
+    expect(continuation.isWaitingAtLimit('session-1')).toBe(false);
+    accounts[0].lastUsage = [{ ...accounts[0].lastUsage![0], usedPercentage: 0 }];
+    await continuation.recheck();
+    expect(continueOn).not.toHaveBeenCalled();
+    // The next limit is a new one, and is told again.
+    accounts[0].lastUsage = [{ ...accounts[0].lastUsage![0], usedPercentage: 100 }];
+    expect(await continuation.onTurnFailure('session-1', 'rate_limit')).toBe('waiting');
+    expect(notifyAllFull).toHaveBeenCalledTimes(2);
   });
 
   it('reports nothing switched when the restart did not happen', async () => {
