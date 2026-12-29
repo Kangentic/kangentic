@@ -22,7 +22,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
-  ownerKeyForWebContents: vi.fn(),
+  getByWebContentsId: vi.fn(),
   unregisterByWebContentsId: vi.fn(),
   getByTaskId: vi.fn(),
   destroyLane: vi.fn(),
@@ -59,7 +59,7 @@ vi.mock('../../src/main/browser/browser-pane-registry', () => ({
     register: vi.fn(),
     unregister: vi.fn(),
     unregisterByWebContentsId: hoisted.unregisterByWebContentsId,
-    ownerKeyForWebContents: hoisted.ownerKeyForWebContents,
+    getByWebContentsId: hoisted.getByWebContentsId,
     setVisibility: vi.fn(),
     getByTaskId: hoisted.getByTaskId,
     setPaneClosedHandler: vi.fn(),
@@ -82,6 +82,7 @@ import {
   getBrowserPaneReason,
   clearAllBrowserPaneReasons,
 } from '../../src/main/browser/browser-pane-reason';
+import { isUnderAgentControl, markAgentControl, resetPasskeyGuardForTests } from '../../src/main/browser/passkey-guard';
 
 const PROJECT_ID = 'proj-reason';
 const OWNER = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -102,6 +103,7 @@ describe('closing a Browser surface forgets the agent\'s reason', () => {
     vi.clearAllMocks();
     hoisted.handlers.clear();
     clearAllBrowserPaneReasons();
+    resetPasskeyGuardForTests();
     hoisted.getByTaskId.mockReturnValue([]);
     hoisted.destroyLane.mockReturnValue(true);
     registerBrowserHandlers({
@@ -122,7 +124,7 @@ describe('closing a Browser surface forgets the agent\'s reason', () => {
     it("clears the reason of the closed guest's owner, and only that owner's, before the guest is unregistered", () => {
       giveReason(OWNER);
       giveReason(OTHER_OWNER);
-      hoisted.ownerKeyForWebContents.mockReturnValue(OWNER);
+      hoisted.getByWebContentsId.mockReturnValue({ taskId: OWNER, projectId: PROJECT_ID });
       let reasonWhenUnregistered: unknown = 'not called';
       hoisted.unregisterByWebContentsId.mockImplementation(() => {
         reasonWhenUnregistered = getBrowserPaneReason(OWNER);
@@ -130,16 +132,28 @@ describe('closing a Browser surface forgets the agent\'s reason', () => {
 
       invoke(IPC.BROWSER_PANE_USER_CLOSE, 42);
 
-      expect(hoisted.ownerKeyForWebContents).toHaveBeenCalledWith(42);
+      expect(hoisted.getByWebContentsId).toHaveBeenCalledWith(42);
       expect(getBrowserPaneReason(OWNER)).toBeNull();
       expect(getBrowserPaneReason(OTHER_OWNER)).not.toBeNull();
       expect(reasonWhenUnregistered).toBeNull();
       expect(hoisted.unregisterByWebContentsId).toHaveBeenCalledWith(42, 'user-closed');
     });
 
+    // Closing it is the person's own press on it: the pane they open next is theirs.
+    it("ends the agent's control of the closed pane, and of no other owner's", () => {
+      markAgentControl(PROJECT_ID, OWNER);
+      markAgentControl(PROJECT_ID, OTHER_OWNER);
+      hoisted.getByWebContentsId.mockReturnValue({ taskId: OWNER, projectId: PROJECT_ID });
+
+      invoke(IPC.BROWSER_PANE_USER_CLOSE, 42);
+
+      expect(isUnderAgentControl(PROJECT_ID, OWNER)).toBe(false);
+      expect(isUnderAgentControl(PROJECT_ID, OTHER_OWNER)).toBe(true);
+    });
+
     it('clears nothing for a guest no surface registered', () => {
       giveReason(OWNER);
-      hoisted.ownerKeyForWebContents.mockReturnValue(null);
+      hoisted.getByWebContentsId.mockReturnValue(undefined);
 
       invoke(IPC.BROWSER_PANE_USER_CLOSE, 42);
 
@@ -154,11 +168,11 @@ describe('closing a Browser surface forgets the agent\'s reason', () => {
       ['undefined', undefined],
     ])('refuses %s without looking the owner up or clearing anything', (_name, invalidId) => {
       giveReason(OWNER);
-      hoisted.ownerKeyForWebContents.mockReturnValue(OWNER);
+      hoisted.getByWebContentsId.mockReturnValue({ taskId: OWNER, projectId: PROJECT_ID });
 
       invoke(IPC.BROWSER_PANE_USER_CLOSE, invalidId);
 
-      expect(hoisted.ownerKeyForWebContents).not.toHaveBeenCalled();
+      expect(hoisted.getByWebContentsId).not.toHaveBeenCalled();
       expect(hoisted.unregisterByWebContentsId).not.toHaveBeenCalled();
       expect(getBrowserPaneReason(OWNER)).not.toBeNull();
     });
@@ -172,7 +186,7 @@ describe('closing a Browser surface forgets the agent\'s reason', () => {
     it("pushes a Command Terminal's close under the key's own project, after the guest is unregistered", () => {
       // Deliberately not the open project: the key names the owner.
       const ownerKey = commandTerminalBrowserOwner('proj-detached', 'slot-1');
-      hoisted.ownerKeyForWebContents.mockReturnValue(ownerKey);
+      hoisted.getByWebContentsId.mockReturnValue(ownerKey ? { taskId: ownerKey, projectId: PROJECT_ID } : undefined);
 
       invoke(IPC.BROWSER_PANE_USER_CLOSE, 42);
 
@@ -190,7 +204,7 @@ describe('closing a Browser surface forgets the agent\'s reason', () => {
       ["a task's guest", OWNER],
       ['a guest nobody registered', null],
     ])('pushes nothing for %s', (_name, ownerKey) => {
-      hoisted.ownerKeyForWebContents.mockReturnValue(ownerKey);
+      hoisted.getByWebContentsId.mockReturnValue(ownerKey ? { taskId: ownerKey, projectId: PROJECT_ID } : undefined);
 
       invoke(IPC.BROWSER_PANE_USER_CLOSE, 42);
 
@@ -206,12 +220,14 @@ describe('closing a Browser surface forgets the agent\'s reason', () => {
 
     it('clears the task\'s reason when a lane was closed', async () => {
       giveReason(OWNER);
+      markAgentControl(PROJECT_ID, OWNER);
       hoisted.getByTaskId.mockReturnValue([lane()]);
 
       const result = await invoke(IPC.BROWSER_OFFSCREEN_CLOSE, OWNER, PROJECT_ID);
 
       expect(result).toBe(true);
       expect(getBrowserPaneReason(OWNER)).toBeNull();
+      expect(isUnderAgentControl(PROJECT_ID, OWNER)).toBe(false);
     });
 
     it('keeps the reason when nothing was closed (no lane for the task)', async () => {

@@ -667,7 +667,7 @@ const snapshotWindows = new Set<BrowserWindow>();
  * over), hands the guest to `work` (which reads the page), and is destroyed.
  *
  * It is NOT a lane, on purpose. A lane is a task's one browser surface: it is
- * registered for agents to drive, lights the card globe, marks the partition
+ * registered for agents to drive, lights the card globe, marks its owner
  * agent-controlled (`markAgentControl`, which then arms the person's own pane)
  * and is refused beside a live pane. A snapshot is none of those. Nothing can
  * drive it, nothing on screen changes, and it lives a few seconds. Its passkey

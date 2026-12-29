@@ -82,7 +82,7 @@ import {
   NETWORK_PRESETS,
   type ThrottleOutcome,
 } from '../../browser/throttle';
-import { driverToolResult, screenshotToolResult, errorToolResult, type McpToolResult } from './tool-result';
+import { driverToolResult, screenshotToolResult, errorToolResult, noteOf, type McpToolResult } from './tool-result';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import { BROWSER_PANE_OPEN_PURPOSES, BROWSER_PANE_REASON_MAX_LENGTH } from '../../../shared/types';
 
@@ -314,7 +314,7 @@ function captureBudget(saveToFile: boolean | undefined, maxBytes: number | undef
  * `localhost` in one of these is the user's computer, not the agent's host.
  */
 function paneUrlResult<Data extends object>(result: DriverResult<Data>): McpToolResult {
-  return driverToolResult(result.ok ? { ok: true, data: { ...result.data, location: 'local' } } : result);
+  return driverToolResult(result.ok ? { ...result, data: { ...result.data, location: 'local' } } : result);
 }
 
 /** A saveToFile write that failed, as the tool's error result. */
@@ -391,15 +391,17 @@ export function registerBrowserTools(
     shot: ScreenshotResponse,
     save: boolean,
     prefix: 'screenshot' | 'element',
+    // The drive that took it, for its note.
+    drive: DriverResult<unknown>,
   ): Promise<McpToolResult> => {
     if (shot.mode === 'file' || !save) {
       const copyDirectory = dependencies.captureCopyDirectory?.() ?? null;
       const copy = copyDirectory ? await copyScreenshotForCaller(copyDirectory, prefix, shot) : null;
-      if (shot.mode === 'inline') return screenshotToolResult({ ok: true, data: shot }, copy);
-      return screenshotToolResult({ ok: true, data: copy ? { ...shot, filePath: copy.filePath, fileUri: copy.fileUri } : shot });
+      if (shot.mode === 'inline') return screenshotToolResult({ ok: true, data: shot, ...noteOf(drive) }, copy);
+      return screenshotToolResult({ ok: true, data: copy ? { ...shot, filePath: copy.filePath, fileUri: copy.fileUri } : shot, ...noteOf(drive) });
     }
     try {
-      return screenshotToolResult({ ok: true, data: await saveScreenshotToFile(captureDirectory(), prefix, shot, deliver) });
+      return screenshotToolResult({ ok: true, data: await saveScreenshotToFile(captureDirectory(), prefix, shot, deliver), ...noteOf(drive) });
     } catch (error) {
       return saveFailedResult('The screenshot', error);
     }
@@ -621,7 +623,7 @@ export function registerBrowserTools(
         return errorToolResult({ kind: 'dev-server-error', detail: describeDevServerError(result.data.blocked) });
       }
       if (!result.data.shot) return errorToolResult({ kind: 'screenshot-failed', detail: 'Page.captureScreenshot returned no data.' });
-      return screenshotResult(result.data.shot, saveToFile === true, 'screenshot');
+      return screenshotResult(result.data.shot, saveToFile === true, 'screenshot', result);
     },
   );
 
@@ -651,7 +653,7 @@ export function registerBrowserTools(
       if (!result.ok) return errorToolResult(result.error);
       if (!result.data) return errorToolResult({ kind: 'screenshot-failed', detail: 'Element clip capture returned no data.' });
       if ('error' in result.data) return errorToolResult({ kind: 'selector-not-found', detail: `No element matched ${selector}.` });
-      return screenshotResult(result.data, saveToFile === true, 'element');
+      return screenshotResult(result.data, saveToFile === true, 'element', result);
     },
   );
 
@@ -696,7 +698,7 @@ export function registerBrowserTools(
         const { outerHTML, ...rest } = result.data;
         try {
           const delivered = await deliver(await writeBrowserCaptureFile(captureDirectory(), 'dom', 'html', outerHTML));
-          return driverToolResult({ ok: true, data: { ...rest, ...captureFileFields(delivered) } });
+          return driverToolResult({ ok: true, data: { ...rest, ...captureFileFields(delivered) }, ...noteOf(result) });
         } catch (error) {
           return saveFailedResult('The HTML', error);
         }
@@ -732,7 +734,7 @@ export function registerBrowserTools(
       if (result.ok && !result.data.value) {
         return errorToolResult({ kind: 'query-failed', detail: 'query-all returned no result.' });
       }
-      if (result.ok) return driverToolResult({ ok: true, data: result.data.value });
+      if (result.ok) return driverToolResult({ ok: true, data: result.data.value, ...noteOf(result) });
       return driverToolResult(result);
     },
   );
@@ -830,6 +832,8 @@ export function registerBrowserTools(
       // Each poll used to raise the agent-input signal, and at 250 ms the burst
       // never closed, which held the user out of the pane for the whole wait.
       let result: DriverResult<{ matched: boolean; matchedAt?: string; timedOutAfterMs?: number }>;
+      // The driver says once per detach that the user has the page, and any poll can be the one it tells.
+      let note: { note?: string } = {};
       for (;;) {
         // Queued no longer than the time left, so a poll stuck behind a slow
         // call on the same guest cannot carry the wait past its deadline.
@@ -851,6 +855,7 @@ export function registerBrowserTools(
             ? { matched: true, matchedAt: new Date().toISOString() }
             : { matched: false };
         }, undefined, lockWaitMs);
+        note = { ...note, ...noteOf(result) };
 
         // The guest's queue times the poll it is running as well as one still
         // queued, so at the poll's bound it can answer `pane-busy` for this wait's
@@ -874,7 +879,7 @@ export function registerBrowserTools(
         // timeout by up to 5 s, and the timeout is held under the client's own.
         await sleep(Math.min(interval, remaining));
       }
-      return driverToolResult(result);
+      return driverToolResult(result.ok ? { ...result, ...note } : result);
     },
   );
 
@@ -1524,12 +1529,12 @@ export function registerBrowserTools(
         const { text, extension } = evaluatedValueText(result.data.value);
         try {
           const delivered = await deliver(await writeBrowserCaptureFile(captureDirectory(), 'eval', extension, text));
-          return driverToolResult({ ok: true, data: captureFileFields(delivered) });
+          return driverToolResult({ ok: true, data: captureFileFields(delivered), ...noteOf(result) });
         } catch (error) {
           return saveFailedResult('The value', error);
         }
       }
-      if (result.ok) return driverToolResult({ ok: true, data: { value: result.data.value } });
+      if (result.ok) return driverToolResult({ ok: true, data: { value: result.data.value }, ...noteOf(result) });
       return driverToolResult(result);
     },
   );

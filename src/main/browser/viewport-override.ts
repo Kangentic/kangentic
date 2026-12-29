@@ -21,6 +21,7 @@ import {
   DEFAULT_LANE_WIDTH,
   laneWindow,
 } from './browser-lane-manager';
+import { letGoOfPersonsPage } from './passkey-guard';
 import { popOutWindowManager } from '../pop-out/pop-out-window-manager';
 import { MAX_ZOOM, MIN_ZOOM } from '../../shared/browser/zoom-steps';
 import {
@@ -1312,4 +1313,6 @@ export async function releaseViewportOverride(webContents: WebContents): Promise
   } catch {
     forgetViewportOverride(webContents.id);
   }
+  // The override was all that kept the debugger on a page the person took back.
+  letGoOfPersonsPage(webContents);
 }

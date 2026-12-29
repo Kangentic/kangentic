@@ -82,11 +82,16 @@ const guestQueues = new Map<number, PQueue>();
  * Keyed on the GUEST, not the pane or the caller: the guest is what CDP
  * commands actually contend over, and it is the identity that stays correct
  * when a pane re-registers under a rotated session id.
+ *
+ * `onIdle` runs once no drive is left running or queued for the guest, and never
+ * while one is. It follows the BODY, not the answer: a call answered with
+ * `GuestBusyError` whose body is still running has not left the guest idle.
  */
 export async function withGuestDriveLock<T>(
   webContentsId: number,
   fn: () => Promise<T>,
   timeoutMs: number = GUEST_DRIVE_WAIT_TIMEOUT_MS,
+  onIdle?: () => void,
 ): Promise<T> {
   let queue = guestQueues.get(webContentsId);
   if (!queue) {
@@ -122,6 +127,7 @@ export async function withGuestDriveLock<T>(
   acquired.catch(() => {}).finally(() => {
     if (heldQueue.size === 0 && heldQueue.pending === 0) {
       guestQueues.delete(webContentsId);
+      onIdle?.();
     }
   });
 
@@ -132,7 +138,7 @@ export async function withGuestDriveLock<T>(
   }
 }
 
-/** How many drives are queued or running for a guest. Telemetry only. */
+/** How many drives are queued or running for a guest. */
 export function guestDriveDepth(webContentsId: number): number {
   const queue = guestQueues.get(webContentsId);
   if (!queue) return 0;

@@ -207,3 +207,38 @@ describe('driverToolResult', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// The driver's note
+// ---------------------------------------------------------------------------
+
+/**
+ * What the driver says about the page itself (decision 58): the person took it back, so the console
+ * and network history restarted. An agent that never sees it reads an empty list as "no requests".
+ */
+describe("the driver's note reaches the agent in both blocks", () => {
+  const note = 'The user has this page.';
+
+  it('beside a tool whose own data has a note', () => {
+    const result = driverToolResult({ ok: true, data: { requests: [], note: 'about the data' }, note });
+    expect(result.structuredContent).toEqual({ requests: [], note: 'about the data', pageControlNote: note });
+    expect(result.content.at(-1)).toEqual({ type: 'text', text: note });
+  });
+
+  it('on a result with no structured block, and on both screenshot shapes, after the image', () => {
+    const text = driverToolResult({ ok: true, data: 'plain', note });
+    expect(text.structuredContent).toBeUndefined();
+    expect(text.content).toEqual([{ type: 'text', text: 'plain' }, { type: 'text', text: note }]);
+
+    const inline = screenshotToolResult({ ok: true, data: INLINE_RESPONSE, note });
+    expect(inline.content[0].type).toBe('image');
+    expect(inline.structuredContent).toMatchObject({ pageControlNote: note });
+    const file = screenshotToolResult({ ok: true, data: FILE_RESPONSE, note });
+    expect(file.content[0].type).toBe('resource_link');
+    expect(file.structuredContent).toMatchObject({ pageControlNote: note });
+  });
+
+  it('adds nothing when there is none', () => {
+    expect(driverToolResult({ ok: true, data: { value: 1 } }).content).toHaveLength(1);
+  });
+});

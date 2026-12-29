@@ -46,6 +46,7 @@ import {
   RESPAWN_SETTLE_MS,
 } from '../../src/main/ipc/helpers/command-terminal-browser';
 import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
+import { isUnderAgentControl, markAgentControl, resetPasskeyGuardForTests } from '../../src/main/browser/passkey-guard';
 import {
   setBrowserPaneReason,
   getBrowserPaneReason,
@@ -83,6 +84,7 @@ describe('installCommandTerminalBrowserCleanup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearAllBrowserPaneReasons();
+    resetPasskeyGuardForTests();
     shuttingDown.value = false;
     sessionManager = new EventEmitter();
     context = {
@@ -90,6 +92,18 @@ describe('installCommandTerminalBrowserCleanup', () => {
       mainWindow: { isDestroyed: () => false },
     } as unknown as IpcContext;
     installCommandTerminalBrowserCleanup(context);
+  });
+
+  // The next terminal in the slot is a new one, and the page a person opens there is theirs: a mark
+  // left behind would build it with a debugger attached.
+  it("ends the agent's control of the slot's page with the terminal, and keeps it through a respawn", () => {
+    markAgentControl('proj-1', OWNER);
+    markCommandTerminalRespawn('terminal-session');
+    sessionManager.emit('session-removed', 'terminal-session', terminalSession());
+    expect(isUnderAgentControl('proj-1', OWNER)).toBe(true);
+
+    sessionManager.emit('session-removed', 'terminal-session', terminalSession());
+    expect(isUnderAgentControl('proj-1', OWNER)).toBe(false);
   });
 
   it("ends the slot's shell pane with its terminal, for that project and slot", () => {

@@ -35,6 +35,7 @@ import { isPopOutWindow } from '../../pop-out/read-descriptor';
 import { Tooltip } from '../Tooltip';
 import { tipLabel } from '../../utils/tooltip';
 import { browserPartitionForOwner } from '../../../shared/browser/browser-partition';
+import { guestOwnerPreference } from '../../../shared/browser/browser-guest-owner';
 import type { BrowserPaneVisibility, BrowserPickedElement, BrowserViewportOverride } from '../../../shared/types';
 import type { AnnotationLayerState } from './annotations/annotationLayerScript';
 import { ALLOW_POPUPS_ATTRIBUTE, type WebviewElement } from './webview-types';
@@ -242,6 +243,8 @@ function BrowserPaneActive({
   // the task through any worktree path change; the identity jar shares the IdP
   // login across the project. See shared/browser/browser-partition.ts.
   const [partition] = useState(() => browserPartitionForOwner(projectId, taskId));
+  // Whose page this is, for main to read before the page loads. Locked on mount like the partition.
+  const [guestOwner] = useState(() => guestOwnerPreference(projectId, taskId));
   // Mark mode (#1370 [17]): on until Esc or the button again. A drag on the
   // page draws, a click picks the element under it, and either joins the
   // active annotation.
@@ -1503,6 +1506,7 @@ function BrowserPaneActive({
           // the project identity jar shares the IdP login across tasks. Settings
           // -> Browser -> Clear browser data wipes them.
           partition={partition}
+          webpreferences={guestOwner}
           // Electron disables window.open inside the guest OUTRIGHT unless this
           // is present, so without it the main-process window-open policy never
           // even runs and every popup-based sign-in is a dead button.

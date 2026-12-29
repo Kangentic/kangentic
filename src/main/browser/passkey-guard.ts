@@ -1,12 +1,25 @@
-import { session as electronSession, type Session, type WebContents } from 'electron';
-import { attachDebugger, ensureVirtualAuthenticator, isDebuggerAttached, removeVirtualAuthenticator } from './cdp/cdp';
+import type { WebContents } from 'electron';
+import {
+  attachDebugger,
+  detachDebugger,
+  ensureVirtualAuthenticator,
+  isDebuggerAttached,
+  removeVirtualAuthenticator,
+} from './cdp/cdp';
 import { isAgentDriving } from './agent-input-signal';
-import { browserPartitionForOwner } from '../../shared/browser/browser-partition';
+import { guestDriveDepth } from './guest-drive-queue';
+import { forgetThrottleOwner } from './throttle-store';
+import { getViewportOverride } from './viewport-override-store';
 import { isDesignAgentBrowserOwner } from '../../shared/browser/browser-owner';
+import type { BrowserGuestOwner } from '../../shared/browser/browser-guest-owner';
 import { createChokepointReporter } from '../analytics/handled-report';
 
 /**
- * Keeps OS passkey dialogs off a Browser surface an agent controls.
+ * Who controls a Browser surface, the agent or the person, and what follows from
+ * it: passkey requests on an agent's surface go to a virtual authenticator, and a
+ * page nobody but the person uses has no debugger attached.
+ *
+ * ## Passkeys (decision 47)
  *
  * A sign-in page's load-time AUTOFILL request (`mediation: 'conditional'`) no
  * longer reaches the browser on any surface: the guest preload holds it
@@ -17,7 +30,7 @@ import { createChokepointReporter } from '../analytics/handled-report';
  * virtual authenticator instead (`ensureVirtualAuthenticator` in `cdp/cdp.ts`).
  * The person's own passkey sign-ins must keep reaching Windows Hello and the
  * phone, so the authenticator comes off the moment the person takes the surface
- * back. See `docs/architecture/embedded-browser/decision-log.md`, decision 47.
+ * back.
  *
  * WHEN it goes on is the whole design, because the request that opens the
  * dialog runs on the page's FIRST load, and a request already handed to the OS
@@ -35,24 +48,41 @@ import { createChokepointReporter } from '../analytics/handled-report';
  *   its `src`. That covers a pane `open_pane` mounts, a pop-out or dock that
  *   re-creates the guest, and a pane that reclaims a lane.
  *
- * The mark is keyed by PARTITION, because a partition is the one fact main can
- * read from a guest before it loads: `session.fromPartition(name)` is the same
- * object as the new guest's `session`. A task's surfaces all share its jar, so
- * the mark follows the task from lane to pane to pop-out.
+ * ## The mark (decision 58)
+ *
+ * The mark is keyed by the surface's OWNER: a project and a task id, or a
+ * project and a Command Terminal's owner key. It says an agent has controlled
+ * this surface since the person's last press on it, and it follows the owner from
+ * lane to pane to pop-out. It used to be keyed by cookie jar, the one fact main
+ * could read from a guest before it loaded. A project's Command Terminals share a
+ * jar, so an agent in one terminal had every pane in the others attached. A pane
+ * now names its owner on its `<webview>` (`shared/browser/browser-guest-owner.ts`).
  *
  * It ends on the person's first trusted mouse press or key on the guest outside
  * a drive (`releaseAgentControl`), never on a timer: a page that redirects to
- * sign-in between two agent calls must still be covered.
+ * sign-in between two agent calls must still be covered. A press inside a
+ * cross-origin iframe counts, which is why `index.ts` listens on
+ * `before-mouse-event`: `input-event` never reports one.
+ *
+ * ## The debugger (decision 58)
+ *
+ * A person's page has no debugger attached. The press that ends the mark detaches
+ * it, and an observe call on a page the person has detaches it again once the
+ * last queued drive ends (`letGoOfPersonsPage`).
  */
 
-/**
- * Marked partitions, each with its `Session` once one was looked up. Cached so a
- * person's press, which reads this on every mouse press and key in any guest,
- * never calls `session.fromPartition` again for a partition it already matched.
- * Pruned by `forgetAgentControl` when a task's work ends, so a deleted task's
- * jar is never looked up (and so rebuilt) again.
- */
-const agentControlledPartitions = new Map<string, Session | null>();
+/** Surfaces an agent has controlled since the person's last press, by project and owner key. */
+const agentControlledOwners = new Set<string>();
+
+/** Whose page each pane guest is. A guest with no entry (a lane, the Artifacts viewer) is never let go. */
+const ownersByGuest = new WeakMap<WebContents, BrowserGuestOwner>();
+
+/** Guests the debugger was detached from, until the agent's next call is told what that reset. */
+const guestsLetGo = new WeakSet<WebContents>();
+
+function controlKey(projectId: string, ownerKey: string): string {
+  return JSON.stringify([projectId, ownerKey]);
+}
 
 /** Where an arm was asked for. Fixed values, sent as a report tag. */
 export type PasskeyGuardSurface = 'lane' | 'drive' | 'created';
@@ -68,47 +98,43 @@ function installFailure(): Error {
 
 /**
  * An agent is driving or opening this owner's surface. The mark lasts until the
- * person's first press on one of its guests (`releaseAgentControl`) or, for a
- * task, until its work ends (`forgetAgentControl`). A Command Terminal's shared
- * jar has no such end, so its mark waits for the press.
+ * person's first press on one of its guests (`releaseAgentControl`) or until the
+ * surface ends (`forgetAgentControl`).
  *
- * A Design agent's page is never marked (#1517). It uses the jar of the task it
- * draws for, and the mark is keyed by jar, so marking it would arm the Browser
- * pane the user opens for that task and send their own passkey request to the
- * virtual authenticator. The Designer's page needs no mark: it is a lane, armed
- * before its first load and again by every drive, and no person ever presses it.
+ * A Design agent's page is never marked (#1517). It is a lane, armed before its
+ * first load and again by every drive, and no person ever presses it.
  */
 export function markAgentControl(projectId: string | null, ownerKey: string | null): void {
   if (!projectId || !ownerKey) return;
   if (isDesignAgentBrowserOwner(ownerKey)) return;
-  const partition = browserPartitionForOwner(projectId, ownerKey);
-  if (!agentControlledPartitions.has(partition)) agentControlledPartitions.set(partition, null);
+  agentControlledOwners.add(controlKey(projectId, ownerKey));
 }
 
 /**
- * A task's work ended (Done, a reset, a delete): drop its mark, so a guest
- * built for it later starts as a person's pane. Called from `closeTaskWindows`.
- * A Command Terminal's shared jar is not a task's, so it is never dropped here.
+ * The surface ended: the task's work did (Done, a reset, a delete, from
+ * `closeTaskWindows`), its Command Terminal did, or the person closed the
+ * browser. A guest built for the owner later starts as a person's pane.
  */
-export function forgetAgentControl(projectId: string | null | undefined, taskId: string): void {
+export function forgetAgentControl(projectId: string | null | undefined, ownerKey: string): void {
   if (!projectId) return;
-  agentControlledPartitions.delete(browserPartitionForOwner(projectId, taskId));
+  agentControlledOwners.delete(controlKey(projectId, ownerKey));
 }
 
-/** The marked partition a guest's session belongs to, or null. */
-function markedPartitionFor(guestSession: Session): string | null {
-  for (const [partition, cachedSession] of agentControlledPartitions) {
-    const markedSession = cachedSession ?? electronSession.fromPartition(partition);
-    if (!cachedSession) agentControlledPartitions.set(partition, markedSession);
-    if (markedSession === guestSession) return partition;
-  }
-  return null;
+/** Whether an agent has controlled this owner's surface since the person's last press on it. */
+export function isUnderAgentControl(projectId: string | null, ownerKey: string | null): boolean {
+  if (!projectId || !ownerKey) return false;
+  return agentControlledOwners.has(controlKey(projectId, ownerKey));
 }
 
-/** Whether a new guest on this session belongs to a surface an agent controls. */
-export function isUnderAgentControl(guestSession: Session): boolean {
-  if (agentControlledPartitions.size === 0) return false;
-  return markedPartitionFor(guestSession) !== null;
+/** Record whose page a new pane guest is, at its construction. Null records nothing. */
+export function bindGuestOwner(guest: WebContents, owner: BrowserGuestOwner | null): void {
+  if (owner) ownersByGuest.set(guest, owner);
+}
+
+/** Whether this guest belongs to a surface an agent controls. False for a guest with no owner. */
+export function isGuestUnderAgentControl(guest: WebContents): boolean {
+  const owner = ownersByGuest.get(guest);
+  return owner !== undefined && isUnderAgentControl(owner.projectId, owner.ownerKey);
 }
 
 /**
@@ -125,7 +151,8 @@ export async function armGuest(guest: WebContents, surface: PasskeyGuardSurface)
 /** `armGuest` for a caller that has just attached the debugger itself (`withGuest`). */
 export async function armAttachedGuest(guest: WebContents, surface: PasskeyGuardSurface): Promise<boolean> {
   const installed = await ensureVirtualAuthenticator(guest);
-  if (!installed && !guest.isDestroyed()) {
+  // An install the person's press detached under is not a refusal: the page is theirs, unarmed on purpose.
+  if (!installed && !guest.isDestroyed() && isDebuggerAttached(guest)) {
     passkeyGuardReporter.report(installFailure(), { tags: { surface } });
   }
   return installed;
@@ -133,20 +160,57 @@ export async function armAttachedGuest(guest: WebContents, surface: PasskeyGuard
 
 /**
  * The person pressed a mouse button or a key on this guest: they are taking the
- * surface back, so their passkey requests go to the OS again. Ignored during a
- * drive, where an input event is the agent's own or one the veil already
- * swallows. The agent's next drive marks and arms it again.
+ * surface back, so the debugger comes off and their passkey requests go to the OS
+ * again. Ignored during a drive, where an input event is the agent's own or one
+ * the veil already swallows. The agent's next drive attaches and marks it again.
  */
 export function releaseAgentControl(guest: WebContents): void {
   if (guest.isDestroyed() || isAgentDriving(guest.id)) return;
-  // The disable goes first, in the same tick as the press: the click that
-  // follows the press is what asks for a passkey. See `removeVirtualAuthenticator`.
-  void removeVirtualAuthenticator(guest);
-  if (agentControlledPartitions.size === 0) return;
-  const partition = markedPartitionFor(guest.session);
-  if (partition) agentControlledPartitions.delete(partition);
+  const owner = ownersByGuest.get(guest);
+  if (owner) agentControlledOwners.delete(controlKey(owner.projectId, owner.ownerKey));
+  // Either one goes out in the same tick as the press: the click that follows the
+  // press is what asks for a passkey. A detach ends the virtual authenticator
+  // with it, so the disable is for a page that has to stay attached.
+  if (!letGoOfPersonsPage(guest)) void removeVirtualAuthenticator(guest);
+}
+
+/**
+ * Detach the debugger from a pane guest no agent controls. Returns whether it did.
+ *
+ * Asked at the two moments a page can become the person's alone: their press, and
+ * the end of the last queued drive (an observe call attaches without taking the
+ * page). A call still running or queued keeps the debugger, and the end of that
+ * drive asks again.
+ *
+ * A page under an agent's viewport override stays attached. The override lives on
+ * the debugger's session, so a detach would lay the page out at its real size
+ * between the person's press and their release, under the click. The pane shows a
+ * Reset chip for it, and the reset asks again (`releaseViewportOverride`).
+ *
+ * Never a lane or Kangentic's own window, which the dev bridge attaches to:
+ * neither has a bound owner.
+ */
+export function letGoOfPersonsPage(guest: WebContents): boolean {
+  if (guest.isDestroyed() || !ownersByGuest.has(guest) || !isDebuggerAttached(guest)) return false;
+  if (isGuestUnderAgentControl(guest)) return false;
+  if (guestDriveDepth(guest.id) > 0 || isAgentDriving(guest.id)) return false;
+  if (getViewportOverride(guest.id)) return false;
+  // The throttle itself lives on the session that ends here.
+  forgetThrottleOwner(guest.id);
+  detachDebugger(guest);
+  guestsLetGo.add(guest);
+  return true;
+}
+
+/**
+ * Whether the debugger came off this guest since the agent's last call, which
+ * reset everything that lived on it. Answers true once per detach, so `withGuest`
+ * tells the agent once.
+ */
+export function takeLetGo(guest: WebContents): boolean {
+  return guestsLetGo.delete(guest);
 }
 
 export function resetPasskeyGuardForTests(): void {
-  agentControlledPartitions.clear();
+  agentControlledOwners.clear();
 }

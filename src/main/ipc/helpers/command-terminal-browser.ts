@@ -25,6 +25,7 @@ import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-own
 import { browserPaneRegistry } from '../../browser/browser-pane-registry';
 import { destroyLanesForTask } from '../../browser/browser-lane-manager';
 import { clearBrowserPaneReason } from '../../browser/browser-pane-reason';
+import { forgetAgentControl } from '../../browser/passkey-guard';
 import { browserUrlStore } from '../../browser/browser-url-store';
 import { discardAnnotationDraft } from '../../browser/annotation-drafts';
 import { commandTerminalBrowserStore } from '../../browser/command-terminal-browser-store';
@@ -191,6 +192,8 @@ function endCommandTerminalBrowser(context: IpcContext, projectId: string, slot:
     popOutWindowManager.close('browser', { projectId, taskId: ownerKey });
   }
   destroyLanesForTask(ownerKey);
+  // The slot's next terminal opens its Browser pane as a person's page.
+  forgetAgentControl(projectId, ownerKey);
   browserPaneRegistry.forgetIdleClose(ownerKey);
   clearBrowserPaneReason(ownerKey);
   void Promise.all([

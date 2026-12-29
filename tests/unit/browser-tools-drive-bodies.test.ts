@@ -358,6 +358,20 @@ describe('kangentic_browser_wait: per-poll lock, break-on-refusal', () => {
     await close();
   });
 
+  // The driver tells it once per detach, so a wait that kept only its last poll's result would lose
+  // it, and the agent would read the empty console and network lists after it as the page's own.
+  it('hands on what an early poll said about the page, whichever poll ends the wait', async () => {
+    vi.mocked(withGuest)
+      .mockResolvedValueOnce({ ok: true, data: { matched: false }, note: 'the user has this page' })
+      .mockResolvedValueOnce({ ok: true, data: { matched: true, matchedAt: 'now' } });
+    const { client } = await connect();
+    const result = await client.callTool({
+      name: 'kangentic_browser_wait',
+      arguments: { selector: '#target', timeoutMs: 1000, intervalMs: 10 },
+    });
+    expect(result.structuredContent).toMatchObject({ matched: true, pageControlNote: 'the user has this page' });
+  });
+
   it('polls at the observe tier, so a wait never locks the pane against the user', async () => {
     // Task #1290: an agent waited for the user's sign-in with this tool, and
     // every poll locked the pane, so the sign-in could not happen. The driver

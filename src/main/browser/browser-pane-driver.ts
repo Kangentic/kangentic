@@ -27,7 +27,7 @@ import { runWithDriveTier } from './cdp/drive-tier-context';
 import type { ResolvedBrowserAutomationConfig } from './browser-automation-config';
 import { withGuestDriveLock, GuestBusyError, guestDriveDepth } from './guest-drive-queue';
 import { logDrive } from './drive-telemetry';
-import { armAttachedGuest, markAgentControl } from './passkey-guard';
+import { armAttachedGuest, isUnderAgentControl, letGoOfPersonsPage, markAgentControl, takeLetGo } from './passkey-guard';
 import { isLoopbackHost } from './loopback-host';
 import { createChokepointReporter } from '../analytics/handled-report';
 import { trackEvent } from '../analytics/analytics';
@@ -451,7 +451,19 @@ export interface DriverError {
   candidates?: SelectorCandidate[];
 }
 
-export type DriverResult<T> = { ok: true; data: T } | { ok: false; error: DriverError };
+/** `note` is something the agent has to know that is not the call's own answer (`PERSONS_PAGE_NOTE`). */
+export type DriverResult<T> = { ok: true; data: T; note?: string } | { ok: false; error: DriverError };
+
+/**
+ * On the first call after the debugger came off a page the person has
+ * (`letGoOfPersonsPage`), and on every observe call while they have it. Without it
+ * an agent reads an empty network list as "no requests were made", or times a page
+ * it believes is still throttled.
+ */
+export const PERSONS_PAGE_NOTE =
+  'The user has this page, so Kangentic let go of it since your last call. Its console and network history starts '
+  + 'again with this call, and any throttle, request delay or armed dialog answer you had set is gone. A call that '
+  + 'locks the pane, such as a click or a navigation, keeps hold of the page until the user next clicks or types in it.';
 
 const SETTINGS_HINT = 'Settings -> Browser automation';
 
@@ -691,55 +703,63 @@ export async function withGuest<T>(
     }
   }
 
-  if (!isDebuggerAttached(webContents)) {
-    // The pane exposes no DevTools, so a re-attach can never steal a
-    // connection from the user; attaching is always safe here.
-    if (!attachDebugger(webContents)) {
-      browserDriverReporter.report(cdpAttachFailure(), { tags: { capability: options.capability, kind: 'cdp-attach-failed' } });
-      return {
-        ok: false,
-        error: {
-          kind: 'cdp-attach-failed',
-          detail: 'Could not attach the Chrome DevTools Protocol debugger to the Browser pane.',
-        },
-      };
-    }
-  }
-
-  // Do not let a drive outrun dialog interception.
-  //
-  // `attachDebugger` is synchronous and its domain enables are fire-and-forget,
-  // so before this await the FIRST drive against a guest ran while
-  // `Page.enable` was still in flight. A click that opened a `confirm()` in
-  // that window raced ahead of the interceptor: Chromium showed its own native
-  // modal, the renderer blocked, every later command queued behind it, and
-  // there was no agent-side way out. Found by a live agent whose first act on a
-  // fresh pane was a click; a sweep that calls anything else first never
-  // reproduces it. Resolved already for every call after the attach, so this
-  // costs one settled-promise await on the hot path.
-  await waitForDialogInterception(webContents);
-  const goneBeforeDrive = goneAnswer();
-  if (goneBeforeDrive) return goneBeforeDrive;
-
-  // Tell the guest it BEHAVES as focused, so a page that hides UI or pauses on
-  // blur works normally under automation and keeps its own focused element after
-  // the renderer hands the user's focus back. It does NOT affect input routing -
-  // see the measurement in `ensureFocusEmulation`. Armed on every call, not just
-  // the attaching one: idempotent per CDP session, so this is one no-op call on
-  // the hot path. See `.claude/rules/agent-driven-focus.md`.
-  ensureFocusEmulation(webContents);
-
-  // Passkeys go to a virtual authenticator while the agent controls the guest.
-  // Marked on every call that takes the pane, so a guest the person took back is
-  // covered again from the agent's next drive, and awaited so a `navigate` never
-  // loads unarmed. It resolves at once after the first call. An observe call
-  // leaves the pane to the user, so it neither marks nor arms: the user signing
-  // in while the agent waits must reach their own passkeys. See `passkey-guard.ts`.
   const takesPane = capabilityTakesPane(options.capability);
-  if (takesPane) {
-    markAgentControl(target.entry.projectId, target.entry.taskId);
-    await armAttachedGuest(webContents, 'drive');
-  }
+
+  /** Attach and arm the guest for this call. Returns the answer that ends the call, or null. */
+  const prepareGuest = async (): Promise<{ ok: false; error: DriverError } | null> => {
+    if (!isDebuggerAttached(webContents)) {
+      // The pane exposes no DevTools, so a re-attach can never steal a
+      // connection from the user; attaching is always safe here.
+      if (!attachDebugger(webContents)) {
+        browserDriverReporter.report(cdpAttachFailure(), { tags: { capability: options.capability, kind: 'cdp-attach-failed' } });
+        return {
+          ok: false,
+          error: {
+            kind: 'cdp-attach-failed',
+            detail: 'Could not attach the Chrome DevTools Protocol debugger to the Browser pane.',
+          },
+        };
+      }
+    }
+
+    // Do not let a drive outrun dialog interception.
+    //
+    // `attachDebugger` is synchronous and its domain enables are fire-and-forget,
+    // so before this await the FIRST drive against a guest ran while
+    // `Page.enable` was still in flight. A click that opened a `confirm()` in
+    // that window raced ahead of the interceptor: Chromium showed its own native
+    // modal, the renderer blocked, every later command queued behind it, and
+    // there was no agent-side way out. Found by a live agent whose first act on a
+    // fresh pane was a click; a sweep that calls anything else first never
+    // reproduces it. Resolved already for every call after the attach, so this
+    // costs one settled-promise await on the hot path.
+    await waitForDialogInterception(webContents);
+    const goneBeforeDrive = goneAnswer();
+    if (goneBeforeDrive) return goneBeforeDrive;
+
+    // Tell the guest it BEHAVES as focused, so a page that hides UI or pauses on
+    // blur works normally under automation and keeps its own focused element after
+    // the renderer hands the user's focus back. It does NOT affect input routing -
+    // see the measurement in `ensureFocusEmulation`. Armed on every call, not just
+    // the attaching one: idempotent per CDP session, so this is one no-op call on
+    // the hot path. See `.claude/rules/agent-driven-focus.md`.
+    ensureFocusEmulation(webContents);
+
+    // Passkeys go to a virtual authenticator while the agent controls the guest.
+    // Marked on every call that takes the pane, so a guest the person took back is
+    // covered again from the agent's next drive, and awaited so a `navigate` never
+    // loads unarmed. It resolves at once after the first call. An observe call
+    // leaves the pane to the user, so it neither marks nor arms: the user signing
+    // in while the agent waits must reach their own passkeys. See `passkey-guard.ts`.
+    if (takesPane) {
+      markAgentControl(target.entry.projectId, target.entry.taskId);
+      await armAttachedGuest(webContents, 'drive');
+    }
+    return null;
+  };
+
+  const notPrepared = await prepareGuest();
+  if (notPrepared) return notPrepared;
 
   // Serialize from here down, so only ONE drive touches this guest at a time.
   // Taken AFTER resolution and the compositing precondition, so a call refused
@@ -775,6 +795,16 @@ export async function withGuest<T>(
       // The passkey arm and the queue were both waits, and the queue can be a long one.
       const goneInQueue = goneAnswer();
       if (goneInQueue) return goneInQueue;
+      // While this call waited, the person's press, or the end of an earlier
+      // observe call on their page, may have detached the debugger or ended the
+      // agent's control. Neither can happen from here on: a running body keeps both.
+      const lostControl = takesPane && !isUnderAgentControl(target.entry.projectId, target.entry.taskId);
+      if (lostControl || !isDebuggerAttached(webContents)) {
+        const notPreparedAgain = await prepareGuest();
+        if (notPreparedAgain) return notPreparedAgain;
+        const goneInPrepare = goneAnswer();
+        if (goneInPrepare) return goneInPrepare;
+      }
       // Nothing goes to the page until the pane has taken a new drive's opening edge,
       // see `beginAgentInput`. The promise never rejects.
       const paneArmed = takesPane ? beginAgentInput(webContents) : undefined;
@@ -810,7 +840,8 @@ export async function withGuest<T>(
         // are assignable, so this costs no call site.
         const data = await runWithDriveTier(options.capability, () => fn(webContents, target.entry));
         report('ok');
-        return { ok: true, data } as DriverResult<T>;
+        // Taken by the call that succeeds, so a failed one leaves it for the next.
+        return { ok: true, data, ...(takeLetGo(webContents) ? { note: PERSONS_PAGE_NOTE } : {}) } as DriverResult<T>;
       } catch (error) {
         // report-ok: the kinds below are expected outcomes, and routeDriverError reports or counts every driver-error.
         // First, because every method of a closed page throws a TypeError that says nothing else.
@@ -870,7 +901,11 @@ export async function withGuest<T>(
         // would keep restoring focus out of the pane for the rest of the session.
         if (takesPane) endAgentInput(webContents);
       }
-    }, options.lockWaitMs);
+    }, options.lockWaitMs, () => {
+      // An observe call attaches to a page the agent does not control. Once no
+      // call is left for it, that page goes back to having no debugger.
+      letGoOfPersonsPage(webContents);
+    });
   } catch (error) {
     // Only the lock's own failure lands here - the body above never rethrows.
     // `pane-busy` is its own kind rather than a `driver-error` so the agent can

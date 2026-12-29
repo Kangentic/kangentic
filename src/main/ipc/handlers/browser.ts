@@ -29,6 +29,7 @@ import { browserPaneRegistry } from '../../browser/browser-pane-registry';
 import { noteAgentInputArmed } from '../../browser/agent-input-signal';
 import { onReported } from '../../analytics/ipc-handler-report';
 import { clearBrowserPaneReason } from '../../browser/browser-pane-reason';
+import { forgetAgentControl } from '../../browser/passkey-guard';
 import { setBrowserPaneOpenerHost, offscreenSurfaceUrl } from '../../browser/browser-pane-opener';
 import { hasUnregisteredGuest } from '../../browser/unregistered-guest';
 import { installLaneHandoff } from '../../browser/browser-lane-handoff';
@@ -575,8 +576,13 @@ export function registerBrowserHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.BROWSER_PANE_USER_CLOSE, (_event, webContentsId: number) => {
     if (typeof webContentsId !== 'number' || !Number.isInteger(webContentsId) || webContentsId <= 0) return;
     // The agent's reason goes with the browser the user closed.
-    const ownerKey = browserPaneRegistry.ownerKeyForWebContents(webContentsId);
-    if (ownerKey) clearBrowserPaneReason(ownerKey);
+    const closedPane = browserPaneRegistry.getByWebContentsId(webContentsId);
+    const ownerKey = closedPane?.taskId ?? null;
+    if (ownerKey) {
+      clearBrowserPaneReason(ownerKey);
+      // Closing it is taking it back: the next pane this owner opens starts as the person's.
+      forgetAgentControl(closedPane?.projectId, ownerKey);
+    }
     browserPaneRegistry.unregisterByWebContentsId(webContentsId, 'user-closed');
     // Two windows can hold flags for one Command Terminal's pane: the main window
     // keeps its own while the panel is in a window of its own. A close in one left
@@ -699,7 +705,10 @@ export function registerBrowserHandlers(context: IpcContext): void {
       if (destroyLane(entry.sessionId)) closed = true;
     }
     // The user closed the surface the agent's reason described, so the reason goes too.
-    if (closed) clearBrowserPaneReason(taskId);
+    if (closed) {
+      clearBrowserPaneReason(taskId);
+      forgetAgentControl(resolvedProjectId, taskId);
+    }
     return closed;
   });
 
