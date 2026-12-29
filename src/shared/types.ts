@@ -11983,7 +11983,8 @@ export interface ElectronAPI {
      * The repository's branches: origin's, then local-only ones (not a task's
      * own). `projectId` lists another project's; omitted, the open project's.
      * When git fails it rejects with a `RefusalError` that holds git's own
-     * text, or why git never ran, which the base picker shows.
+     * text, or why git never ran, which the base picker shows. A folder that
+     * holds no repository has no branches and resolves to an empty list.
      */
     listBranches: (projectId?: string | null) => Promise<GitBranchChoice[]>;
     /**

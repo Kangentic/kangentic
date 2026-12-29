@@ -44,7 +44,8 @@ The base is not part of the branch name; the task's worktree records it as `kang
 
 A task's base can be a branch, a tag or a commit. The base picker lists origin's branches, then
 the local branches origin does not have, marked local. It leaves out the branches Kangentic made
-for its own tasks, since every task leaves one. Type any other ref into the picker's search box:
+for its own tasks, since every task leaves one. When git cannot list the branches, such as on a Mac
+whose Xcode license is not accepted, the picker shows git's own message in place of the list. Type any other ref into the picker's search box:
 when it matches no listed branch, a Use row appears, and Enter or a click checks it with git. A
 ref that names nothing shows git's own error under the box. A tag that exists only on origin is
 fetched first; a commit that exists only on origin is not. An expression such as `HEAD~1` or
