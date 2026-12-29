@@ -272,6 +272,23 @@ export function gitOsReasonOf(error: unknown): string | undefined {
   return undefined;
 }
 
+/** The words `GitStderrKind` (`git/git-command-error.ts`) can take, so none of git's text can ride the tag. */
+const GIT_STDERR_KIND = /^(?:empty|fatal_line|error_line|other_text)$/;
+
+/**
+ * What kind of text a failed git command left on stderr (`GitCommandError.stderrKind`), on
+ * the error or one level down its `cause`, read by shape like `gitCauseOf`. It tells a
+ * refusal git worded and this app does not know from one with nothing to read, which
+ * `git_cause: other` could not (Sentry DESKTOP-8P).
+ */
+export function gitStderrKindOf(error: unknown): string | undefined {
+  for (const candidate of errorAndCause(error)) {
+    const stderrKind = (candidate as { stderrKind?: unknown } | null | undefined)?.stderrKind;
+    if (typeof stderrKind === 'string' && GIT_STDERR_KIND.test(stderrKind)) return stderrKind;
+  }
+  return undefined;
+}
+
 /** A git subcommand's shape (`merge-base`, `for-each-ref`), so nothing but a fixed word can ride the tag. */
 const GIT_SUBCOMMAND = /^[a-z][a-z-]{0,30}$/;
 
@@ -480,9 +497,11 @@ export function isExpectedFailure(error: unknown): boolean {
  * user owns until the user lists it in `safe.directory`, which a project inside
  * a WSL distro or on a network share meets from Git for Windows (Sentry
  * DESKTOP-67). Kangentic never adds the folder itself: the base branch picker
- * shows git's own text, which names the command to run.
+ * shows git's own text, which names the command to run. `xcode_license`: a Mac's
+ * git runs nothing until the Xcode license is accepted, so one Mac failed every
+ * read that reports, and the picker shows that text too.
  */
-const EXPECTED_GIT_CAUSES: ReadonlySet<string> = new Set(['dubious_ownership']);
+const EXPECTED_GIT_CAUSES: ReadonlySet<string> = new Set(['dubious_ownership', 'xcode_license']);
 
 function isExpectedOwnClass(error: unknown): boolean {
   if (isAbortError(error)) return true;
@@ -536,8 +555,8 @@ export function firstFrameOf(error: unknown): string {
 /**
  * Send one handled failure from `source`, path-free, with the tags every report
  * carries (`source`, `error_name`, and `errno`, `syscall`, `git_cause`,
- * `git_os_reason`, `git_subcommand`, `az_server_code` and the `paste_*` facts when the error has them) plus the
- * caller's own short enums.
+ * `git_os_reason`, `git_stderr`, `git_subcommand`, `az_server_code` and the
+ * `paste_*` facts when the error has them) plus the caller's own short enums.
  * A failed child process adds `exit_code`, `exit_signal` and `timed_out`, and a
  * wrapper adds `cause_name` and `cause_errno`; a caller's own tag of the same
  * name wins, and none of them is in a latch key or a fingerprint.
@@ -571,6 +590,8 @@ export function sendHandledFailure(
   if (gitCause) allTags.git_cause = gitCause;
   const gitOsReason = gitOsReasonOf(error);
   if (gitOsReason) allTags.git_os_reason = gitOsReason;
+  const gitStderr = gitStderrKindOf(error);
+  if (gitStderr) allTags.git_stderr = gitStderr;
   const gitSubcommand = gitSubcommandOf(error);
   if (gitSubcommand) allTags.git_subcommand = gitSubcommand;
   const gitBinary = gitBinaryOf(error);

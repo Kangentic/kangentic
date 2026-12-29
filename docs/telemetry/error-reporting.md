@@ -705,7 +705,7 @@ in one Sentry org, one triage surface.
   message is `Handled <source> failure: <ErrorName>` over the original frames (`pathFreeCopy`),
   never `error.message`, a runtime error's included: V8 quotes the property it could not read and
   Node's `ERR_INVALID_ARG_*` quotes the value it got, either of which can be a title. Tags are `source`,
-  `error_name`, `errno`, `syscall`, `git_cause`, `git_os_reason`, `git_subcommand`, `git_binary`, `az_server_code` and the `paste_*` facts when the error carries them, and the chokepoint's own short enums.
+  `error_name`, `errno`, `syscall`, `git_cause`, `git_os_reason`, `git_stderr`, `git_subcommand`, `git_binary`, `az_server_code` and the `paste_*` facts when the error carries them, and the chokepoint's own short enums.
   `errno` and `cause_errno` are the error's code when it is a constant such as `ENOENT`, else its
   numeric `errno` (`errnoTagOf`), for a system error libuv has no name for. The number is a tag
   only: the fingerprint, the latch key and the choice to report still read the constant.
@@ -713,7 +713,8 @@ in one Sentry org, one triage surface.
   causes), and it is part of the latch key, because every git failure throws from one line.
   `git_os_reason` is the operating system's reason on git's own line, as one of the fixed words
   below, sent with every `git_cause` and kept out of the latch key. Before it, a handled report
-  whose cause was `other` said nothing more (Sentry DESKTOP-67 and DESKTOP-6B).
+  whose cause was `other` said nothing more (Sentry DESKTOP-67 and DESKTOP-6B). `git_stderr` is
+  what kind of text git wrote, in fixed words (below), and it is kept out of the latch key too.
   `az_server_code` is the Azure DevOps server code (`TF51005`) that refused an az call on the
   Import path or a work item title read for an issue link, or `none` when az's answer carried no
   code. `boards/adapters/azure-devops/client.ts` reads it from az's stderr and keeps only the code,
@@ -731,7 +732,7 @@ in one Sentry org, one triage surface.
   not a defect (`isExpectedFailure`: shutdown, an abort, a `UserConfigurationError` or
   `RefusalError`, the named expected classes, a network errno, `fetch failed` with a network
   cause, a relay dial that never opened as `RelayDialError`, a `GitCommandError` whose
-  `git_cause` is `dubious_ownership`), skips an error another reporter
+  `git_cause` is `dubious_ownership` or `xcode_license`), skips an error another reporter
   already sent (`markReported` and `isReported`, which reads one level of `cause`), latches once
   per key per run and stops after 25 keys. A relay dial is expected because undici fails a network
   error and a non-101 answer from the relay with the same fixed text, so the client cannot tell
@@ -740,7 +741,8 @@ in one Sentry org, one triage surface.
   lists it in `safe.directory`. A project inside a WSL distro or on a network share meets that
   refusal from Git for Windows (Sentry DESKTOP-67), and it is the user's setup, not a defect.
   Kangentic never adds the folder itself. The base branch picker shows git's own text, which
-  names the command to run. An errno,
+  names the command to run. A Mac's git refuses every command until the Xcode license is accepted,
+  and that is the user's setup in the same way. An errno,
   libuv's Windows `UNKNOWN` or a `SQLITE_` failure is fingerprinted `['handled-env', name, code]`;
   a code defect keeps Sentry's stack grouping. A `warning` adds a `warning` word to either. The sources:
   - `ipc_handler`: every `ipcMain.handle` handler, wrapped once at install
@@ -1121,7 +1123,8 @@ in one Sentry org, one triage surface.
     the `error` events sent before it was one. `fetch_outcome_listener` and `auto_fetch_config`. Each carries
     the shared `git_cause`, `exit_code` and `timed_out` when git failed. What is skipped, each
     with its own test: a rename onto a branch that exists or from one that is gone, and a remove
-    of a branch that is gone or checked out (git's own refusals, read from its English text as
+    of a branch that is gone, checked out, or that git ran nothing for because the Xcode license is
+    not accepted (git's own refusals, read from its English text as
     `gitFailureCause` does, so a git in another language reports them once a run), a `refs_read`
     in a folder with no `.git` (a plain project folder has no refs, Sentry DESKTOP-6B; a damaged
     `.git` still reports, and an SSH host's answer is taken as it is), a job the
@@ -1212,13 +1215,15 @@ in one Sentry org, one triage surface.
       the transition engine's recap budget
     - `ssh_connect`: `connect_all`
     - `system`: `summarize`, `branch_list`, `open_path_rejected`, `notification_task_title`,
-      `notification_workflow_title`. A `branch_list` that git refused as dubious ownership sends
-      nothing: the handler rejects with git's own refusal as a `RefusalError`, and the base
-      branch picker shows it in place of an empty list. A remote project's `branch_list` that
+      `notification_workflow_title`. Whether a `branch_list` failure is reported and whether the user
+      sees it are two decisions. A failed git always shows: the handler rejects with git's own
+      text, or the error that says why it never ran (`gitFailureText`), as a `RefusalError`, and the
+      base branch picker shows it in place of an empty list. Dubious ownership, the Xcode license, no
+      git on PATH and an SSH host that cannot be asked send nothing. An exit 69 in other words sends. A remote project's `branch_list` that
       git answers `not a git repository` sends nothing either: the folder on the host is a plain
       folder, which `isProjectGitRepo` cannot see from here, and the picker opens empty as a
       local folder with no `.git` does (DESKTOP-67). A local project still reports it. Every
-      other failure is an `error`, because the picker opens empty.
+      other failure is an `error`, because the picker has no branches to offer.
     - `task_branch`: `carry_changes`, `base_branch_write`
     - `task_cleanup`: `leftover_reap`, `leftover_report_send`, `wsl_distros_read`,
       `annotation_draft_remove`, `worktree_cleanup`, `done_worktree_delete`
@@ -3012,9 +3017,13 @@ in one Sentry org, one triage surface.
   `src/main/git/worktree-errors.ts`): `worktree_smudge_filter` (a required filter such as Git LFS
   failed on a file), `worktree_invalid_path` (a file name this computer cannot store),
   `worktree_branch_checked_out`, `worktree_branch_exists`,
-  `worktree_path_registered`, `worktree_path_exists`, `worktree_invalid_reference`,
+  `worktree_path_registered` (the folder is gone and git still lists it. A creation prunes and tries
+  once more, so this is a refusal the prune did not clear, Sentry DESKTOP-8M),
+  `worktree_path_locked` (the same, on a worktree somebody locked, which no prune clears. Sent as
+  `worktree_other` before it had a name, and one candidate for Sentry DESKTOP-4N's),
+  `worktree_path_exists`, `worktree_invalid_reference`,
   `worktree_invalid_branch_name`, `worktree_ref_lock`, `worktree_not_a_repository`,
-  `worktree_permission`, `worktree_no_space`, or `worktree_other`. Three come from a type instead:
+  `worktree_xcode_license`, `worktree_permission`, `worktree_no_space`, or `worktree_other`. Three come from a type instead:
   `stale_directory` (a folder that would not clear), `worktree_setup_script` (the Post-Worktree
   Script failed, `WorktreeSetupScriptError`, reported unless it exited non-zero by itself) and `project_folder_missing`. That last one is a
   project folder that was moved, deleted or is on a drive that is not connected
@@ -3022,24 +3031,38 @@ in one Sentry org, one triage surface.
   `spawn_failed` with that reason and sends no event. A local project only: a host project's folder
   here is a stand-in, which never proves the host's folder gone. Each phrase was read off real git, and
   `tests/unit/worktree-failure-cause-real-git.test.ts` produces each one, except the full disk,
-  which no test can make. Every other failed git command the git client runs (`runGitCommand`,
+  which no test can make, and the Xcode license. Every other failed git command the git client runs (`runGitCommand`,
   local or on an SSH host) throws a `GitCommandError` (`src/main/git/git-command-error.ts`), whose
   `gitCause` any handled report sends as the `git_cause` tag: `smudge_filter` and `invalid_path`
   (as above), `unknown_revision` (a revision that
   names nothing, such as the HEAD of a repository with no commits), `missing_object` (a full hash
-  the repository no longer holds), `broken_ref` (a ref that names an object the repository does
+  the repository no longer holds), `unreadable_object` (an object whose file is damaged, empty or
+  gone), `no_merge_base` (a three-dot diff of two branches that share no commit), `broken_ref` (a ref that names an object the repository does
   not hold, which fails a read that parses every listed ref's object, Sentry DESKTOP-6B),
+  `corrupt_packed_refs` and `bad_config` (a line git cannot parse in `packed-refs` or in a config file),
   `not_a_repository`, `broken_gitfile` (a worktree's `.git`
   file that is empty, names no folder, or names a folder holding no repository, which an older git
   words as `gitfile does not point to a valid repository`), `newer_repository_format` (a repository a newer git
   wrote: `fatal: unknown repository extension found:` for an `extensions.*` key this git does not
-  know, or `fatal: Expected git repo version <= 1, found 2`), `dubious_ownership`, `ref_lock`,
+  know, or `fatal: Expected git repo version <= 1, found 2`), `dubious_ownership`, `xcode_license`, `ref_lock`,
   `index_lock`, `corrupt_index`, `permission`, `no_space`, `launcher_failed`, or `other`. It is read
   from git's stderr only, since a failed `show` can print file text first, and
   `tests/unit/git-failure-cause-real-git.test.ts` produces each phrase but the full disk, the
-  launcher's, and the filter's and unstorable name's, which the worktree test above produces.
+  launcher's, the Xcode license's, and the filter's and unstorable name's, which the worktree test above produces.
   A filter writes to the same stderr as git and can say any other cause's words, so git's line for
   it is tried first. That line names the file and the filter, and neither is captured or sent.
+
+  `xcode_license` is a Mac still waiting for its Xcode license to be accepted. macOS's `git` is a
+  stand-in that starts Xcode's, and until then it runs nothing, exits 69 and prints Apple's words:
+  `You have not agreed to the Xcode license agreements`, or `Agreeing to the Xcode/iOS license
+  requires admin privileges` for a user who is no admin. The words decide, never the platform and the
+  exit code. They come from public bug reports, one of them for `git --version` with exit 69, because
+  no test can produce them. Sentry DESKTOP-67, 8Y, 8Q, 91 and 92 all exited 69 on macOS. Their events
+  held no text, so this is the likely cause and not a proven one. It is the user's setup, so nothing
+  reports it: not the branch list, whose picker shows the text, not the churn write, not a
+  `branch -D`, not a relocated project's `worktree repair`, and not a start, which counts `spawn_failed` and shows the text in its notice.
+  An exit 69 with other words still reports, its `git_stderr` says what kind of text it had, and the
+  picker shows that text too.
 
   `launcher_failed` is `error launching git:` from Git for Windows' `cmd\git.exe`, the small launcher
   on PATH that starts the real git beside it. Only that prefix is matched, because Windows writes the
@@ -3095,12 +3118,18 @@ in one Sentry org, one triage surface.
   `is_a_directory`, `file_exists`, `directory_not_empty`, `invalid_argument`, `read_only`, `busy`,
   `too_many_open_files`, `io_error`, or `other`. A Windows `git worktree add` that read
   `worktree_other` with nothing else (Sentry DESKTOP-4N) now says which.
+  Both also send `git_stderr` (`gitStderrKind`), what kind of text git wrote. `fatal_line` and
+  `error_line` are git's own line in English, so beside `git_cause=other` a phrase is missing here.
+  `other_text` is neither: a git in another language, or another program in git's place. `empty` is
+  nothing but white space. No stderr at all never gets this far, because `runGitCommand` reads that
+  exit as an answer and not a failure. Sentry DESKTOP-8P, 4N and 8Q read `other` for the cause and
+  the OS reason, which could not say whether there was anything to read.
   A launch report also sends `git_subcommand`, `git_exit_code` (`exit_code` is the agent's own exit
   there) and, for a local `worktree add` that failed, `worktree_left`: what was at the worktree's path when git
   exited, read before any cleanup (`src/main/git/worktree-add.ts`). `none` is no folder or an empty
   one, `partial` a folder git does not list as a finished worktree, `modified` a listed worktree on
   another branch or with changed files, and `unknown` a check that failed or a folder that was there
-  before the add. All five tags stay out of a launch report's latch key and of every fingerprint.
+  before the add. All six tags stay out of a launch report's latch key and of every fingerprint.
   A `worktree add`, `switch -c` or `checkout` that exits non-zero after it finished, which is what a
   failing `post-checkout` hook makes it do, is no failure: the start goes on and nothing is sent.
   Main logs one `[WORKTREE] git <command> exited` line with the end of git's output, on this computer only,
@@ -3129,7 +3158,8 @@ in one Sentry org, one triage surface.
   exits 129, so `not_a_repository` also matches the `warning: Not a git repository. Use
   --no-index` line and the `usage: git diff --no-index` line. Kangentic
   never runs `git diff --no-index` itself. One git runner is not named this way yet:
-  `spawnWithAbort` (fetch, prune, `branch -D`). Blame, the branch summary, the commit graph and
+  `spawnWithAbort` (fetch, prune, `branch -D`), whose `branch -D` and
+  `worktree repair` read `xcode_license` off its message (`isXcodeLicenseRefusal`). Blame, the branch summary, the commit graph and
   file history read through `gitAt` now, so their failures are `GitCommandError`s too. No preflight report sends an error's message: the event is the stage's
   built error (`Agent launch failed: preflight (<cause>)`) carrying the original's frames, with
   its class in `error_type` and its code in `errno`. Messages here held branch names, task titles

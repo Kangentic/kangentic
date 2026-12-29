@@ -9,6 +9,7 @@ import { BacklogAttachmentRepository } from '../../db/repositories/backlog-attac
 import { WorktreeManager } from '../../git/worktree-manager';
 import { stopRemovedWorktreeDeletion } from '../../git/removed-worktrees';
 import { isGitRepo } from '../../git/git-checks';
+import { isXcodeLicenseRefusal } from '../../git/git-command-error';
 import { runGitWithTimeout } from '../../git/git-spawn';
 import { getProjectDb } from '../../db/database';
 import { isLiveSession } from '../../pty/session-registry';
@@ -236,8 +237,12 @@ export async function relocateProject(
       await runGitWithTimeout(resolved, ['worktree', 'repair', ...existingWorktreePaths], { timeoutMs: 30_000 });
     } catch (err) {
       // Every task worktree's git still points at the old folder, so git fails in each
-      // one until it is repaired by hand.
-      handlerStepReporter.report(err, { tags: { area: 'relocate', step: 'worktree_repair' } });
+      // one until it is repaired by hand. Not reported on a Mac whose Xcode license is not
+      // accepted: git runs nothing there, which is the user's setup, and this runner's error
+      // carries no `gitCause` for the reporter to skip.
+      if (!isXcodeLicenseRefusal(err)) {
+        handlerStepReporter.report(err, { tags: { area: 'relocate', step: 'worktree_repair' } });
+      }
       console.warn('[PROJECT_RELOCATE] git worktree repair failed (non-fatal):', err);
     }
     // Spare worktrees are not repaired: a pnpm install's junctions hold the

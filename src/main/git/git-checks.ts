@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { slugify } from '../../shared/utils/slugify';
 import { remoteGitRunnerFor } from './remote-git';
+import { GitCommandError, isXcodeLicenseRefusal } from './git-command-error';
 
 
 /**
@@ -93,15 +94,25 @@ export async function isInsideGitRepo(projectPath: string): Promise<boolean> {
  * and the very next thing they do is move a task. Committing on their behalf is not the answer:
  * an empty first commit gives worktrees with none of their files in them, and staging the whole
  * folder means committing however many gigabytes they happened to point us at.
+ *
+ * Throws for one failure, the Xcode license not accepted. git ran nothing, so it said nothing
+ * about commits, and read as "none" a start would skip the worktree and run the agent in the
+ * project folder.
  */
 export async function hasCommits(projectPath: string): Promise<boolean> {
+  const args = ['rev-parse', '--verify', 'HEAD'];
   try {
-    await execFileAsync('git', ['rev-parse', '--verify', 'HEAD'], {
+    await execFileAsync('git', args, {
       cwd: projectPath,
       windowsHide: true,
     });
     return true;
-  } catch {
+  } catch (error) {
+    const { stderr, code } = error as { stderr?: unknown; code?: unknown };
+    if (typeof stderr === 'string' && typeof code === 'number') {
+      const refusal = new GitCommandError({ stdout: '', stderr, exitCode: code, args }, { cause: error });
+      if (isXcodeLicenseRefusal(refusal)) throw refusal;
+    }
     // report-ok: git exits non-zero for an unborn HEAD, which is the answer.
     return false;
   }

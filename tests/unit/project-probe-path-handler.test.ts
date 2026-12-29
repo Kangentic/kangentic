@@ -271,6 +271,15 @@ describe('PROJECT_PROBE_PATH IPC handler', () => {
     expect(hasCommitsMock).not.toHaveBeenCalled();
   });
 
+  it('still answers for a repo whose git cannot run, so the folder can be opened', async () => {
+    isGitRepoMock.mockReturnValue(true);
+    hasCommitsMock.mockRejectedValue(new Error('You have not agreed to the Xcode license agreements.'));
+    const context = makeContext();
+    registerProjectHandlers(context as never);
+
+    expect(await invokeProbePath(context, path.join('mock', 'license-refused'))).toMatchObject({ isGitRepo: true, hasCommits: false });
+  });
+
   it('populates isGitRepo and currentBranch for an existing repo folder', async () => {
     isGitRepoMock.mockReturnValue(true);
     readWorktreeHeadUnqueuedMock.mockResolvedValue({ branch: 'feature-x', sha: 'abc123' });

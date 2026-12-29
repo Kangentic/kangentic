@@ -209,6 +209,34 @@ describe('ensureGitRepo', () => {
   });
 });
 
+// Read as "no commits", a start skipped the worktree and ran the agent in the project folder.
+describe('hasCommits when git exits without answering', () => {
+  afterEach(() => {
+    vi.doUnmock('../../src/main/utility-process/off-main-exec');
+    vi.resetModules();
+  });
+
+  async function baseWhenGitSays(stderr: string, code: number): Promise<unknown> {
+    vi.resetModules();
+    vi.doMock('../../src/main/utility-process/off-main-exec', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../../src/main/utility-process/off-main-exec')>()),
+      execFileAsync: vi.fn(async () => { throw Object.assign(new Error('Command failed: git'), { code, stderr, stdout: '' }); }),
+    }));
+    // Through the start's own caller, so the refusal is seen to reach the start.
+    const { resolveWorktreeBase } = await import('../../src/main/git/base-branch');
+    return resolveWorktreeBase(workspace, null, 'main');
+  }
+
+  it('fails the start with git\'s words when the Xcode license is not accepted', async () => {
+    const license = "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license'.\n";
+    await expect(baseWhenGitSays(license, 69)).rejects.toMatchObject({ gitCause: 'xcode_license', message: license });
+  });
+
+  it('still reads any other failure as no commits', async () => {
+    await expect(baseWhenGitSays('fatal: Needed a single revision\n', 128)).resolves.toEqual({ kind: 'no-commits' });
+  });
+});
+
 describe('isInsideGitRepo', () => {
   it('is true for a repo root and for any folder beneath it', async () => {
     const repo = path.join(workspace, 'repo');

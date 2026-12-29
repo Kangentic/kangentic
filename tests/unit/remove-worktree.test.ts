@@ -265,6 +265,30 @@ describe('WorktreeManager.removeWorktree', () => {
     expect(pruneCall).toBeDefined();
   });
 
+  // Sentry DESKTOP-8R: the prune after the manual removal shared its `try`, so a folder that
+  // was gone counted as one that would not go.
+  it('returns true when the folder came out and only the prune after it failed', async () => {
+    mockExistsSync.mockReturnValue(true);
+    spawnOverrides.push(
+      {
+        match: (args) => args[0] === 'worktree' && args[1] === 'remove',
+        behavior: { exitCode: 1, stderr: 'fatal: git worktree remove failed' },
+      },
+      {
+        match: (args) => args[0] === 'worktree' && args[1] === 'prune',
+        behavior: { error: Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' }) },
+      },
+    );
+    mockRemoveWithRetry.mockResolvedValue(undefined);
+
+    const result = await manager.removeWorktree(WORKTREE_PATH);
+
+    expect(result).toBe(true);
+    // One attempt was enough: a second removal, or a scan for who holds the folder, would
+    // mean the first had read as a failure.
+    expect(mockRemoveWithRetry).toHaveBeenCalledTimes(1);
+  });
+
   // Branch 4: both git and robust fallback fail - returns false.
   // The startup retry pass in resource-cleanup will try again later; this
   // unit doesn't enqueue, and task.worktree_path stays set so the retry
