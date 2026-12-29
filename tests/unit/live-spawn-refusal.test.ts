@@ -384,6 +384,20 @@ describe('settling a refused start', () => {
       expect(rig.settleGone.mock.calls).toEqual([['host-a', 'old', 129]]);
     });
 
+    // Its record can leave the host's list between two asks. Left unsettled, the handle counts as live for the whole run.
+    it('settles one it saw alive whose record is gone at the next ask, with no exit code', async () => {
+      const rig = makeRig({
+        snapshots: [[record('old')], []],
+        letGo: new Map([['old', { killSentAtMs: START_MS - 100, parked: false }]]),
+      });
+
+      const settlement = await createLiveSpawnRefusalSettler(rig.deps).settle(INPUT);
+
+      expect(settlement.outcome).toBe('cleared_by_wait');
+      expect(rig.settleGone.mock.calls).toEqual([['host-a', 'old', null]]);
+      expect(rig.hangUp).not.toHaveBeenCalled();
+    });
+
     it('hangs up a second one whose grace ends after the first was hung up, each once', async () => {
       const alive = new Set(['first', 'second']);
       const letGo = new Map([
