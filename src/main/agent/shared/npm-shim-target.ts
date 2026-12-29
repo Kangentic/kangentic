@@ -295,7 +295,8 @@ export type BatchShimGiveUp =
   /**
    * The target has no extension, and the shim's own line does not plainly hand
    * it to node: the sh script cmd-shim hands to `sh`, or a node line with
-   * something this cannot repeat (`interpreterLaunchOf`).
+   * something this cannot repeat (`interpreterLaunchOf`, or `wrapperNodeOf` for
+   * a wrapper that quotes its target in full).
    */
   | 'target_extensionless'
   /** The target is some other file that is neither a program nor a Node script. */
@@ -394,7 +395,9 @@ export type BatchShimLineCount = '0' | '1-9' | '10-49' | '50+';
  * and never the shim's text. Sent as the `batch_shim_ps1` tag, so a report says
  * which shape to support next: Sentry DESKTOP-3Y recurred on 0.64.0 as
  * `target_ps1` and nothing more, after #1119 had started a `.ps1` through the
- * PowerShell its shim names.
+ * PowerShell its shim names. `interpreterLaunchOf` answers with the same words
+ * for a node start, where they are not sent: that give-up is
+ * `target_extensionless` alone.
  */
 export type BatchShimPs1Refusal =
   /**
@@ -1411,7 +1414,20 @@ interface ShimStartLines {
   targetArgumentsIn: (line: string) => Iterable<RegExpMatchArray>;
 }
 
-/** The PowerShell a shim hands its `.ps1` target to, with the flags it gives it, or why no such start can be repeated. */
+/**
+ * The PowerShell a shim hands its `.ps1` target to, with the flags it gives it,
+ * or why no such start can be repeated (`interpreterLaunchOf`). The caller
+ * reports a refusal as `target_ps1` with the refusal as its second word
+ * (`BatchShimPs1Refusal`).
+ *
+ * pnpm's shim for a `.ps1` and npm's for one with a `pwsh` shebang both write
+ * `pwsh.exe` beside the shim under `IF EXIST`, else a bare `pwsh`. npm's for a
+ * `.ps1` with no shebang calls the script with no program, which cmd hands to
+ * the file association, so it is refused. So is a shim that picks `pwsh` or
+ * `powershell` when it runs. A shim that sets a variable of its own that cannot
+ * be carried never gets here: the caller refuses it first, for the whole chain
+ * (`chainVariablesAfter`).
+ */
 function powerShellLaunchOf(
   shim: ShimStartLines,
   fileExists: (candidatePath: string) => boolean,
@@ -1428,31 +1444,26 @@ type InterpreterLaunch =
 /**
  * The program a shim hands its script to, with the flags it gives it, or why
  * the shim's text does not name one such start. `programNames` are the
- * programs the caller can start in the shim's place: PowerShell for a `.ps1`,
- * node for a script with no extension. The rest of this is worded for a
- * PowerShell, where it was measured, and holds for node the same way.
+ * programs the caller can start in the shim's place: PowerShell for a `.ps1`
+ * (`powerShellLaunchOf`), node for a script with no extension.
  *
- * Read from the shim's own invocation lines, never assumed: the program
- * (`pwsh` or `powershell`) and every word between it and the script are the
- * shim's, so an execution policy is passed only where the shim passes one.
- * pnpm's shim for a `.ps1` and npm's for one with a `pwsh` shebang both write
- * `pwsh.exe` beside the shim under `IF EXIST`, else a bare `pwsh`, and that is
- * the rule here, as it is for `node.exe`: a path the shim names when that file
- * is on disk, else the bare name. The path may be beside the shim or written
+ * Read from the shim's own invocation lines, never assumed: the program and
+ * every word between it and the script are the shim's, so an execution policy
+ * is passed only where the shim passes one. The program is the path the shim
+ * names when that file is on disk, else the bare name it names, which is what
+ * the generators' `IF EXIST` does. The path may be beside the shim or written
  * out in full (`programPathInFull`).
  *
- * Refused, which the caller reports as `target_ps1` with the refusal as its
- * second word (`BatchShimPs1Refusal`), for any shim this cannot repeat exactly:
- * one that calls the script with no program (npm's, for a `.ps1` with no
- * shebang, which cmd hands to the file association), one that hands it to
- * another program, one whose lines name two different starts (a shim that
- * picks `pwsh` or `powershell` when it runs), a program path that is relative,
- * names no drive or holds a name that is not set, a flag that would need
- * quoting or holds a `/`, anything of the shim's own after the script on a
- * line that passes the arguments on (an argument, a second command), and a
- * script inside a longer quoted string. A shim that sets a variable of its own
- * that cannot be carried never gets here: the caller refuses it first, for the
- * whole chain (`chainVariablesAfter`).
+ * Refused for any shim this cannot repeat exactly: one that calls the script
+ * with no program, one that hands it to a program not in `programNames`, one
+ * whose lines name two different starts, a program path that is relative, names
+ * no drive or holds a name that is not set, a flag that is not a `PLAIN_FLAG`,
+ * anything of the shim's own after the script on a line that passes the
+ * arguments on (an argument, a second command), and a script inside a longer
+ * quoted string.
+ *
+ * Reads only the lines that name the script. What else the shim sets or runs is
+ * the caller's to judge.
  */
 function interpreterLaunchOf(
   shim: ShimStartLines,
@@ -1540,7 +1551,10 @@ function interpreterLaunchOf(
  * PTY. Sentry DESKTOP-3Y recurred on 0.66.0 as a Claude `.cmd` that sets one
  * before its `.ps1`, when any such variable gave up. One that cannot be carried
  * still gives up for a `.ps1` target, with its shape. Any other target starts
- * without the chain's variables then, as it always did.
+ * without the chain's variables then. A script with no extension follows the
+ * `.js` rule there: npm's shim for a first line that sets a variable reads as
+ * one that cannot be carried, and its `endLocal` drops that variable before
+ * node starts anyway.
  *
  * A target that is itself a `.cmd` or `.bat` shim is read in turn, up to
  * `MAX_SHIM_HOPS` shims, and the launch is what the last one starts. A batch

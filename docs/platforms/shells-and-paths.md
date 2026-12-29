@@ -362,10 +362,15 @@ a batch file does not read a line the way a prompt does:
   another `batch_shim_ps1` word is the next shape to support, not this one failing.
 
   **Known gap, by decision.** For an npm-shaped shim, a Node script or binary target behind a chain
-  that sets a variable that cannot be carried still starts without the chain's variables, as it
-  always did. Only a `.ps1` target, and a wrapper that quotes its target in full, gives up for one.
-  Refusing it too was weighed and declined: those launches start today, and a refusal would block
-  every long prompt on such an install to keep one variable it may not need.
+  that sets a variable that cannot be carried still starts without the chain's variables. Only a
+  `.ps1` target, and a wrapper that quotes its target in full, gives up for one. Refusing it too was
+  weighed and declined: a refusal would block every long prompt on such an install to keep one
+  variable it may not need. A script with no extension follows the same rule. npm's shim for a first
+  line that sets a variable writes its `@SET` after a `GOTO`, so it cannot be carried, and the
+  shim's own `endLocal` drops it before node starts. A refusal would block that shim for nothing.
+  Any other command an npm-shaped shim runs beside its start, such as a `cd`, is skipped too, for a
+  `.ps1` target as well. The generators' own shims jump, call a label and test for a file, so the
+  check a wrapper gets would refuse them all.
 - `call` parses its line twice and doubles each caret, so it cannot find a folder holding `^`.
   That one path is typed bare, which runs the same file in the same cmd.
 
