@@ -227,7 +227,8 @@ a batch file does not read a line the way a prompt does:
   - a `.ps1` through the PowerShell the wrapper hands it to, by the rules below.
 
   It is read past only where the wrapper says exactly what it starts. A runner or a flag in front of
-  the program, anything after `%*`, two different starts and a `%NAME%` in the target each give up.
+  the program, a flag between node and its script, anything after `%*`, two different starts and a
+  `%NAME%` in the target each give up.
   A variable the wrapper sets, its own `PATHEXT` or `_prog` included, and one a shim before it sets
   other than the ones npm's and pnpm's shims set for themselves, is carried into the start when it
   can be (below), and gives up `own_setup` when it cannot. So does any other command beside its
