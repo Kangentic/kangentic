@@ -572,10 +572,91 @@ describe('withGuest reports a driver failure', () => {
       });
     });
 
-    // DESKTOP-8A's page took 44 s to its first dom-ready, and neither the report nor the
-    // agent's answer could say it was loading.
+    // DESKTOP-83 on 0.75.0: a page still loading has no frame to give, so the guest's hold never
+    // answers while the host's does. The agent is told to wait, and nothing here failed.
+    describe('counts a page still loading (page_loading)', () => {
+      async function timeOutParkedCapture(
+        page: { loading: boolean },
+        sides: { hostAnswers: boolean; guestAnswers: boolean },
+        window = { isMinimized: () => false, isVisible: () => true },
+      ): Promise<DriverResult<unknown>> {
+        browserPaneRegistry.detachAll();
+        browserPaneRegistry.register({
+          handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null, visibility: 'parked',
+        });
+        vi.mocked(webContents.fromId).mockReturnValue(
+          uncompositedGuest(true, sides.hostAnswers, sides.guestAnswers, undefined, page) as never,
+        );
+        vi.mocked(BrowserWindow.fromWebContents).mockReturnValue(window as never);
+        return captureUntilTimeout();
+      }
+
+      it.each([
+        { guestHold: 'none', guestAnswers: false },
+        { guestHold: 'settled', guestAnswers: true },
+      ])('counts it once per run, sends nothing, and tells the agent to wait, with the guest side $guestHold', async ({ guestAnswers }) => {
+        const result = await timeOutParkedCapture({ loading: true }, { hostAnswers: true, guestAnswers });
+        await timeOutParkedCapture({ loading: true }, { hostAnswers: true, guestAnswers });
+        await vi.advanceTimersByTimeAsync(PAST_ANY_GAP_WAIT_MS);
+
+        expect(result.ok ? '' : result.error.detail).toMatch(/still loading.*kangentic_browser_wait/);
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'page_loading', surface: 'parked' }]);
+      });
+
+      it('still reports the same timeout of a page that had finished loading', async () => {
+        await timeOutParkedCapture({ loading: false }, { hostAnswers: true, guestAnswers: false });
+
+        expect(unavailableCaptureEvents()).toEqual([]);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({
+          error_name: 'ScreenshotNotComposited', surface: 'parked', host_hold: 'settled', guest_hold: 'none', page_loading: 'no',
+        });
+      });
+
+      // A page cannot stop Kangentic's own window from drawing, so this is a fault in the hold.
+      it('still reports a loading page whose host side never answered', async () => {
+        await timeOutParkedCapture({ loading: true }, { hostAnswers: false, guestAnswers: false });
+
+        expect(unavailableCaptureEvents()).toEqual([]);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({ hold: 'armed', host_hold: 'none', page_loading: 'yes' });
+      });
+
+      it('still reports a loading page in a host hidden outright, where no page can draw', async () => {
+        await timeOutParkedCapture(
+          { loading: true }, { hostAnswers: true, guestAnswers: true }, { isMinimized: () => false, isVisible: () => false },
+        );
+
+        expect(unavailableCaptureEvents()).toEqual([]);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({ hold: 'skipped_hidden', page_loading: 'yes' });
+      });
+
+      it('counts a loading lane, which has no host side to answer', async () => {
+        browserPaneRegistry.detachAll();
+        browserPaneRegistry.register({
+          handle: 'lane_s', kind: 'lane', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null,
+        });
+        vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(false, true, true, undefined, { loading: true }) as never);
+
+        await captureUntilTimeout();
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'page_loading', surface: 'lane' }]);
+      });
+
+      it('names the machine, not the page, when the CPU was held under half speed too', async () => {
+        noteCpuSpeedLimit(30);
+
+        await timeOutParkedCapture({ loading: true }, { hostAnswers: true, guestAnswers: false });
+
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'cpu_limited', surface: 'parked' }]);
+      });
+    });
+
+    // DESKTOP-8A: neither the report nor the agent's answer could say what the page was doing.
     it.each([
-      { label: 'a loading page', page: { loading: true }, page_loading: 'yes', page_answered: 'yes', says: /still loading.*kangentic_browser_wait/ },
       { label: 'a page that does not answer', page: { blocksOnceCaptured: true }, page_loading: 'no', page_answered: 'no', says: /did not answer.*kangentic_browser_wait/ },
       { label: 'an idle page', page: {}, page_loading: 'no', page_answered: 'yes', says: /^The Browser pane drew no frame/ },
     ])('tags $label, and tells the agent', async ({ page, page_loading, page_answered, says }) => {

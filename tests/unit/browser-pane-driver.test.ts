@@ -21,6 +21,9 @@ vi.mock('../../src/main/browser/cdp/cdp', () => ({
   ensureFocusEmulation: vi.fn(),
   waitForDialogInterception: vi.fn(async () => {}),
   ensureVirtualAuthenticator: vi.fn(async () => true),
+  // Read by `navigateGuest`: no dialog armed, none dismissed.
+  getDialogResponse: vi.fn(() => null),
+  dismissedBeforeunloadSince: vi.fn(() => false),
 }));
 // The drive log keeps its real behavior and is wrapped, so a case can read the record it was handed.
 vi.mock('../../src/main/browser/drive-telemetry', async (importOriginal) => {
@@ -77,7 +80,7 @@ import {
 } from '../../src/main/browser/cdp/cdp';
 import { markAgentControl } from '../../src/main/browser/passkey-guard';
 import { logDrive } from '../../src/main/browser/drive-telemetry';
-import { withGuest, browserDriverReporter, validateNavigationUrl, reviveCrashedGuest, NAVIGATE_TIMEOUT_MS } from '../../src/main/browser/browser-pane-driver';
+import { withGuest, navigateGuest, browserDriverReporter, validateNavigationUrl, reviveCrashedGuest, NAVIGATE_TIMEOUT_MS } from '../../src/main/browser/browser-pane-driver';
 import { trackGuestCrash } from '../../src/main/browser/guest-crash-state';
 import { EventEmitter } from 'node:events';
 import { KeyboardFocusNotInGuestError } from '../../src/main/browser/cdp/keyboard-focus';
@@ -86,6 +89,7 @@ import { AmbiguousSelectorError } from '../../src/main/browser/cdp/ambiguous-sel
 import { browserPaneRegistry } from '../../src/main/browser/browser-pane-registry';
 import { resetGuestDriveQueuesForTests } from '../../src/main/browser/guest-drive-queue';
 import {
+  noteAgentInputArmed,
   setAgentInputSender,
   resetAgentInputSignalForTests,
   isAgentDriving,
@@ -814,6 +818,171 @@ describe('withGuest - resolution and attach', () => {
   });
 });
 
+// DESKTOP-8J: a page checked as alive and closed while the call waited took a `loadURL` that threw
+// "Object has been destroyed". The agent was told of an internal error, and it was reported.
+describe('withGuest - a page that closes while the call waits', () => {
+  /** A guest that can be closed. As in Electron, its id stays readable and its methods throw. */
+  function closableGuest(host?: object) {
+    let destroyed = false;
+    const loadedUrls: string[] = [];
+    const guest = {
+      id: 7,
+      isDestroyed: () => destroyed,
+      get hostWebContents() {
+        if (destroyed) throw new TypeError('Object has been destroyed');
+        return host;
+      },
+      loadURL: (url: string): Promise<void> => {
+        if (destroyed) throw new TypeError('Object has been destroyed');
+        loadedUrls.push(url);
+        return Promise.resolve();
+      },
+      removeListener: () => undefined,
+    };
+    vi.mocked(webContents.fromId).mockImplementation((requestedId: number) =>
+      requestedId === 7 && !destroyed ? (guest as never) : (undefined as never));
+    return { guest, loadedUrls, close: () => { destroyed = true; } };
+  }
+
+  const navigateOptions = { selector: { projectId: 'p', callerTaskId: 't' }, capability: 'navigate' as const, config: config() };
+  const navigate = (guest: Electron.WebContents) => navigateGuest(guest, 'http://localhost:3000/');
+  const outcomes = () => vi.mocked(logDrive).mock.calls.map(([record]) => record.outcome);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(attachDebugger).mockReturnValue(true);
+    vi.mocked(isDebuggerAttached).mockReturnValue(false);
+    resetGuestDriveQueuesForTests();
+    resetAgentInputSignalForTests();
+    driverReportedErrors.length = 0;
+    browserPaneRegistry.detachAll();
+    browserPaneRegistry.register({ handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null });
+  });
+
+  afterEach(() => {
+    resetAgentInputSignalForTests();
+  });
+
+  it.each([
+    { label: 'already retired', retire: true },
+    { label: 'still registered', retire: false },
+  ])('answers surface-gone, unreported, to a navigate whose page closed while it waited for the lock ($label)', async ({ retire }) => {
+    const { close, loadedUrls } = closableGuest();
+    let releaseHolder: () => void = () => {};
+    let holderStarted: () => void = () => {};
+    const holderRunning = new Promise<void>((resolve) => { holderStarted = resolve; });
+    const holder = withGuest({ ...navigateOptions, capability: 'observe' }, async () => {
+      holderStarted();
+      await new Promise<void>((resolve) => { releaseHolder = resolve; });
+      return 'held';
+    });
+    await holderRunning;
+    const body = vi.fn(navigate);
+    const waiter = withGuest(navigateOptions, body);
+    // Past every wait ahead of the lock, so the close lands in the queue.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(vi.mocked(ensureVirtualAuthenticator)).toHaveBeenCalledTimes(1);
+
+    close();
+    if (retire) browserPaneRegistry.unregister('pane_s', 'guest-destroyed');
+    releaseHolder();
+    await holder;
+    const result = await waiter;
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'surface-gone' } });
+    expect(result.ok ? '' : result.error.detail).toContain('pane_s');
+    expect(result.ok ? '' : result.error.detail).toContain('kangentic_browser_open_pane');
+    expect(body).not.toHaveBeenCalled();
+    expect(loadedUrls).toEqual([]);
+    expect(driverReportedErrors).toEqual([]);
+    expect(outcomes()).toContain('surface-gone');
+    expect(isAgentDriving(7)).toBe(false);
+    expect(browserPaneRegistry.get('pane_s')).toBeFalsy();
+  });
+
+  it('answers surface-gone when the page closed before dialog interception was ready, and touches it no further', async () => {
+    const { close } = closableGuest();
+    vi.mocked(waitForDialogInterception).mockImplementationOnce(async () => { close(); });
+    const body = vi.fn(navigate);
+
+    const result = await withGuest(navigateOptions, body);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'surface-gone' } });
+    expect(vi.mocked(ensureFocusEmulation)).not.toHaveBeenCalled();
+    expect(body).not.toHaveBeenCalled();
+    expect(driverReportedErrors).toEqual([]);
+  });
+
+  it('answers surface-gone when the page closed while its passkey cover went on', async () => {
+    const { close } = closableGuest();
+    vi.mocked(ensureVirtualAuthenticator).mockImplementationOnce(async () => { close(); return false; });
+    const body = vi.fn(navigate);
+
+    const result = await withGuest(navigateOptions, body);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'surface-gone' } });
+    expect(body).not.toHaveBeenCalled();
+    expect(driverReportedErrors).toEqual([]);
+  });
+
+  // The drive is already announced here, so an answer that skipped its end would keep the pane locked.
+  it('answers surface-gone when the page closed as the pane took the opening edge, and ends the drive', async () => {
+    vi.useFakeTimers();
+    try {
+      const { close } = closableGuest({});
+      setAgentInputSender((_guest, active) => {
+        if (!active) return;
+        close();
+        noteAgentInputArmed(7);
+      });
+      const body = vi.fn(navigate);
+
+      const result = await withGuest(navigateOptions, body);
+
+      expect(result).toMatchObject({ ok: false, error: { kind: 'surface-gone' } });
+      expect(body).not.toHaveBeenCalled();
+      expect(driverReportedErrors).toEqual([]);
+      vi.advanceTimersByTime(AGENT_INPUT_BURST_QUIET_MS + 1);
+      expect(isAgentDriving(7)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('answers surface-gone, unreported, when the page closed under a body that then threw', async () => {
+    const { close } = closableGuest();
+
+    const result = await withGuest(navigateOptions, async (guest) => {
+      close();
+      return navigate(guest);
+    });
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'surface-gone' } });
+    expect(driverReportedErrors).toEqual([]);
+  });
+
+  it('answers surface-gone, not pane-busy, when the call ran out of time on a page that closed', async () => {
+    const { close } = closableGuest();
+
+    const result = await withGuest({ ...navigateOptions, lockWaitMs: 20 }, async () => {
+      close();
+      return new Promise<never>(() => undefined);
+    });
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'surface-gone' } });
+  });
+
+  it('still reports a TypeError from a page that is open', async () => {
+    const { guest } = closableGuest();
+    guest.loadURL = () => { throw new TypeError('our defect'); };
+
+    const result = await withGuest(navigateOptions, navigate);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'driver-error', detail: 'our defect' } });
+    expect(driverReportedErrors).toHaveLength(1);
+  });
+});
+
 describe('validateNavigationUrl', () => {
   it('accepts http and https', () => {
     expect(validateNavigationUrl('http://localhost:4200', config()).ok).toBe(true);
@@ -1012,6 +1181,16 @@ describe('withGuest - a crashed page', () => {
 
     await vi.advanceTimersByTimeAsync(NAVIGATE_TIMEOUT_MS);
     await pending;
+  });
+
+  it('a navigate whose stopped page is closed during the restart answers surface-gone, not page-crashed', async () => {
+    const guest = crashableGuest(11, { reloadRevives: false });
+    guest.crash('oom');
+    const pending = withGuest({ selector: { projectId: 'p' }, capability: 'navigate', config: config() }, async () => 'navigated');
+    guest.isDestroyed = () => true;
+    await vi.advanceTimersByTimeAsync(NAVIGATE_TIMEOUT_MS);
+    expect(await pending).toMatchObject({ ok: false, error: { kind: 'surface-gone' } });
+    expect(vi.mocked(attachDebugger)).not.toHaveBeenCalled();
   });
 
   it('a navigate whose page never comes back answers page-crashed at the navigation bound', async () => {

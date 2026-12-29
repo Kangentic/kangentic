@@ -222,6 +222,10 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
      captured on Electron 45.6.1 in a minimized app. Also counted is a timeout inside which the pty
      host's watchdog says the OS did not run it, read once the host runs again, since it writes that
      line only then. A focused app still reports (decision 44, macOS).
+     A timeout of a page still loading is counted last (`page_loading`), so the shapes above keep
+     naming the machine. It still reports when the hold armed and the host side never answered,
+     which no page can cause. Never key it on the guest side, which reads `none` or `settled` for a
+     loading page depending on the window (decision 44).
      A capture in flight when the page commits a new document (a reload, a cross-site load, a
      redirect) never answers, on a lane or a pane, and no hold cures it: the page paints on. So
      `captureScreenshot` sends the capture again at each `did-navigate`, up to
@@ -362,6 +366,12 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   nothing to the page: no `exposeInMainWorld`, no `ipcRenderer`. Its main-world function is sent
   as source text, so it imports nothing. Never set a renderer preload on a guest instead;
   `will-attach-webview` keeps stripping one. Decision 51.
+- **A page can close at any wait inside `withGuest`, and that is `surface-gone`, never a report.**
+  The guest is asked `isDestroyed()` again after each wait, on lock entry, and first in the catch,
+  through the one `goneAnswer` helper. A new `await` before the body gets the same check after it.
+  Every method of a destroyed guest throws a `TypeError`, so without it a closed tab reads as our
+  defect (Sentry DESKTOP-8J). `browser-pane-driver.test.ts` pins each wait, and that a `TypeError`
+  from an open page still reports.
 - **Detach is synchronous on shutdown.** `browserPaneRegistry.detachAll()` runs in the synchronous
   `before-quit` path (see [[synchronous-shutdown]]); never make it async.
 
@@ -465,7 +475,8 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   while the same timeout in a focused app reports, that a lane timeout there counts the same way
   and reports in a focused app or with no activity held, and that a host hidden outright in the
   background counts when a pty host gap line lands after the timeout and reports with `host_gap`
-  when none does.
+  when none does. A page still loading counts as `page_loading` with the guest side either way, and
+  reports once it had finished loading, with the host side `none`, or behind a hidden host.
   `tests/e2e/browser-parked-capture.spec.ts` opens a pane through `open_pane` as the task's own
   agent, so its window is born parked, asserts `list_panes` reads `parked`, and captures it, then
   captures again once the user's click un-parks it. On CI that is the X11 measurement under xvfb,

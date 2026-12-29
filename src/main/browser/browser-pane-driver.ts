@@ -11,6 +11,7 @@ import {
   getDialogResponse,
   isCpuLimitedTimeout,
   isDebuggerAttached,
+  isLoadingPageTimeout,
   waitForDialogInterception,
   type CaptureHoldDiagnostics,
   type CaptureDocumentCommits,
@@ -147,8 +148,8 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
 }
 
 /**
- * A capture the computer stopped, so it is counted and never sent to Sentry
- * (decision 44 says what was measured). The agent still gets the error's own
+ * A capture the computer or the page stopped, so it is counted and never sent to
+ * Sentry (decision 44 says what was measured). The agent still gets the error's own
  * answer. `cpu_limited`, a visible host or a lane, names its cause there, and
  * wins when both shapes fit. `not_scheduled` is a timeout the OS did not run
  * the work for. Either the capture was an armed hold or a lane, with the app in
@@ -157,19 +158,29 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
  * says the OS did not run it, which is known only once the host runs again,
  * after the agent has its answer.
  *
- * `documentCommits`, `pageLoading` and `pageAnswered` are not read here, on
- * purpose. A timeout whose page was loading, or committed a new document, on a
- * machine that held the work back is still counted: the agent's message names the
- * page, the step it can take, and the count names the machine, which a restarted
- * capture under the same limit would hit again.
+ * `page_loading` is a page that had not finished loading
+ * (`isExplainedByLoadingPage`, Sentry DESKTOP-83). `routeDriverError` checks it
+ * after the other two, so a page that was loading on a machine that held the work
+ * back is counted under the machine, which a retry would hit again. The agent's
+ * message names the page there, the step it can take.
  */
-type UnavailableCaptureShape = 'cpu_limited' | 'not_scheduled';
+type UnavailableCaptureShape = 'cpu_limited' | 'not_scheduled' | 'page_loading';
 
 function unavailableCaptureShape(error: unknown, surface: CaptureSurfaceTag): UnavailableCaptureShape | null {
   if (!isScreenshotTimeout(error)) return null;
   if (isCpuLimitedTimeout(error)) return 'cpu_limited';
   if (neededFrameWhileMacOsTreatedAppAsBackground(error, surface)) return 'not_scheduled';
   return null;
+}
+
+/**
+ * A timeout the loading page itself explains. An armed hold whose host side never
+ * answered still reports: that side is Kangentic's own window, which no page can
+ * stop from drawing. The guest side is not read. A page with no frame yet leaves it
+ * at `none`, and one held on its first load can read `settled` (decision 44).
+ */
+function isExplainedByLoadingPage(error: ScreenshotTimeoutShape): boolean {
+  return isLoadingPageTimeout(error) && !(error.hold === 'armed' && error.hostHold === 'none');
 }
 
 /**
@@ -249,7 +260,8 @@ function reportDriverError(
 /**
  * Count or report a driver error the agent already has its answer for. A
  * capture timeout with a host gap inside its window is counted as
- * `not_scheduled`. With none yet, in the background with the activity held,
+ * `not_scheduled`, and one of a page still loading as `page_loading`. With
+ * neither, in the background with the activity held,
  * which only a host hidden outright reaches here, it waits up to
  * `CAPTURE_HOST_GAP_WAIT_MS` for the host's line before it reports. Every
  * capture timeout's report says `host_gap`.
@@ -272,6 +284,10 @@ function routeDriverError(error: unknown, capability: BrowserCapability, entry: 
   const hostGapNow: HostSchedulingGap = mark ? hostSchedulingGap.since(mark) : 'unknown';
   if (hostGapNow === 'yes') {
     countUnavailableCapture('not_scheduled', surface);
+    return;
+  }
+  if (isExplainedByLoadingPage(error)) {
+    countUnavailableCapture('page_loading', surface);
     return;
   }
   if (!mark || mark.tail === null || !appMayBeDescheduled()) {
@@ -454,6 +470,23 @@ function pageCrashedDetail(handle: string, webContentsId: number): string {
 }
 
 /**
+ * The answer for a surface that closed while a call waited on it, in the registry's own words: why
+ * it went, and what the caller has now.
+ *
+ * Asked by handle, which a closed surface keeps, and never by task, which would resolve to its
+ * replacement. `resolveLiveGuest` comes first to retire an entry the close has not reached yet.
+ */
+function closedSurfaceError(selector: ResolveTargetSelector, entry: BrowserPaneEntry): DriverError {
+  browserPaneRegistry.resolveLiveGuest(entry);
+  const gone = browserPaneRegistry.resolveTarget({ ...selector, taskId: undefined, sessionId: entry.sessionId });
+  if (!gone.ok && gone.kind === 'surface-gone') return { kind: gone.kind, detail: gone.detail };
+  return {
+    kind: 'surface-gone',
+    detail: `Browser surface ${entry.sessionId} closed while this call waited. Call kangentic_browser_open_pane to open your own browser again.`,
+  };
+}
+
+/**
  * Start a crashed guest's page again, bounded by the navigation bound.
  *
  * `reload()` on a crashed WebContents runs the page in a new renderer process
@@ -579,6 +612,11 @@ export interface WithGuestOptions {
  * screenshot of a page busy in its own code, a few more kinds for outcomes an
  * agent can act on, and `driver-error` for the rest.
  *
+ * The page can close at any wait here, since the user or the task may close it at
+ * any time. So it is asked again after each one, and a throw from a page that is
+ * gone is `surface-gone`, never reported (Sentry DESKTOP-8J: a navigate reached
+ * `loadURL` on a guest that had been live when the call began).
+ *
  * Resolution is CALLER-SCOPED: `options.selector.projectId` is required, and
  * `resolveTarget` refuses any pane outside it with the `foreign-project` kind.
  * The refusal happens before the liveness check and before any CDP attach, so a
@@ -611,6 +649,33 @@ export async function withGuest<T>(
   // Before the restart below, which takes seconds the sweep could run in.
   browserPaneRegistry.touch(target.entry.sessionId);
 
+  // Zero until the call reaches the lock: a call refused before it contended with nothing.
+  let queueDepthAtEntry = 0;
+  let requestedAt = Date.now();
+  let startedAt = requestedAt;
+  const report = (outcome: string): void => {
+    logDrive({
+      capability: options.capability,
+      callerSessionId: options.selector.callerSessionId,
+      callerTaskId: options.selector.callerTaskId,
+      resolvedHandle: target.entry.sessionId,
+      resolvedTaskId: target.entry.taskId,
+      projectId: target.entry.projectId,
+      webContentsId: webContents.id,
+      queueDepthAtEntry,
+      waitedMs: startedAt - requestedAt,
+      durationMs: Date.now() - startedAt,
+      outcome,
+    });
+  };
+
+  /** The answer for a page that closed since it was resolved, or null while it is open. */
+  const goneAnswer = (): { ok: false; error: DriverError } | null => {
+    if (!webContents.isDestroyed()) return null;
+    report('surface-gone');
+    return { ok: false, error: closedSurfaceError(options.selector, target.entry) };
+  };
+
   // A page whose renderer process is gone (out of memory, or a crash) answers
   // no CDP command, so a drive used to attach and then wait out its timeout
   // (task #1226, DESKTOP-5Z). Refuse at once, before any attach, with an error
@@ -618,20 +683,10 @@ export async function withGuest<T>(
   // page again first, then loads the URL, so the advice in the error works.
   if (isGuestCrashed(webContents)) {
     const revived = options.capability === 'navigate' && await reviveCrashedGuest(webContents);
+    const goneInRestart = goneAnswer();
+    if (goneInRestart) return goneInRestart;
     if (!revived) {
-      logDrive({
-        capability: options.capability,
-        callerSessionId: options.selector.callerSessionId,
-        callerTaskId: options.selector.callerTaskId,
-        resolvedHandle: target.entry.sessionId,
-        resolvedTaskId: target.entry.taskId,
-        projectId: target.entry.projectId,
-        webContentsId: webContents.id,
-        queueDepthAtEntry: 0,
-        waitedMs: 0,
-        durationMs: 0,
-        outcome: 'page-crashed',
-      });
+      report('page-crashed');
       return { ok: false, error: { kind: 'page-crashed', detail: pageCrashedDetail(target.entry.sessionId, webContents.id) } };
     }
   }
@@ -663,6 +718,8 @@ export async function withGuest<T>(
   // reproduces it. Resolved already for every call after the attach, so this
   // costs one settled-promise await on the hot path.
   await waitForDialogInterception(webContents);
+  const goneBeforeDrive = goneAnswer();
+  if (goneBeforeDrive) return goneBeforeDrive;
 
   // Tell the guest it BEHAVES as focused, so a page that hides UI or pauses on
   // blur works normally under automation and keeps its own focused element after
@@ -708,33 +765,24 @@ export async function withGuest<T>(
   // flapping the guard open and shut between them.
   // Sampled BEFORE acquiring, so it reflects what this call actually contended
   // with rather than what is left once it holds the guest.
-  const queueDepthAtEntry = guestDriveDepth(webContents.id) + 1;
-  const requestedAt = Date.now();
-  let startedAt = requestedAt;
-  const report = (outcome: string): void => {
-    logDrive({
-      capability: options.capability,
-      callerSessionId: options.selector.callerSessionId,
-      callerTaskId: options.selector.callerTaskId,
-      resolvedHandle: target.entry.sessionId,
-      resolvedTaskId: target.entry.taskId,
-      projectId: target.entry.projectId,
-      webContentsId: webContents.id,
-      queueDepthAtEntry,
-      waitedMs: startedAt - requestedAt,
-      durationMs: Date.now() - startedAt,
-      outcome,
-    });
-  };
+  queueDepthAtEntry = guestDriveDepth(webContents.id) + 1;
+  requestedAt = Date.now();
+  startedAt = requestedAt;
 
   try {
     return await withGuestDriveLock(webContents.id, async () => {
       startedAt = Date.now();
+      // The passkey arm and the queue were both waits, and the queue can be a long one.
+      const goneInQueue = goneAnswer();
+      if (goneInQueue) return goneInQueue;
       // Nothing goes to the page until the pane has taken a new drive's opening edge,
       // see `beginAgentInput`. The promise never rejects.
       const paneArmed = takesPane ? beginAgentInput(webContents) : undefined;
       if (paneArmed) await paneArmed;
       try {
+        // Inside the `try`, so its `finally` ends the drive just announced.
+        const goneWhileArming = goneAnswer();
+        if (goneWhileArming) return goneWhileArming;
         // NOT DONE HERE: taking the guest's keyboard focus.
         //
         // Chromium delivers a dispatched keystroke to whichever widget genuinely
@@ -765,6 +813,9 @@ export async function withGuest<T>(
         return { ok: true, data } as DriverResult<T>;
       } catch (error) {
         // report-ok: the kinds below are expected outcomes, and routeDriverError reports or counts every driver-error.
+        // First, because every method of a closed page throws a TypeError that says nothing else.
+        const goneInBody = goneAnswer();
+        if (goneInBody) return goneInBody;
         // Its own kind rather than a `driver-error`: the page did nothing wrong,
         // and the agent has a specific fix (pass a selector).
         if (error instanceof KeyboardFocusNotInGuestError) {
@@ -824,7 +875,9 @@ export async function withGuest<T>(
     // Only the lock's own failure lands here - the body above never rethrows.
     // `pane-busy` is its own kind rather than a `driver-error` so the agent can
     // tell "this call ran out of time" from "the page misbehaved", which are
-    // different problems with different fixes.
+    // different problems with different fixes. A closed page is neither.
+    const goneAtBound = goneAnswer();
+    if (goneAtBound) return goneAtBound;
     if (error instanceof GuestBusyError) {
       // Never started, so waitedMs is the full time spent queueing - which is
       // exactly what a reader wants to see on a busy refusal. A body that did
