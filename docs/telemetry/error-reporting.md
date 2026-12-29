@@ -3459,7 +3459,8 @@ in one Sentry org, one triage surface.
   - The crash-resilience metrics snapshot (`metrics_snapshot`, every 45 s) reports a batch that
     failed on the environment (a locked or unreadable database, or a file-system errno) at
     `warning`: nobody sees it, and the next tick writes the same figures. A defect in that
-    batch, which fails every tick, stays an `error`. The warning's
+    batch (wrong SQL included, `isSqliteStatementDefect`), which fails every tick, stays an
+    `error`. The warning's
     fingerprint gains its `warning` word, so it does not join the shared `SQLITE_BUSY` error issue
     (Sentry DESKTOP-5V on 0.73.1).
   - No count, path or message is sent. Settings > Privacy lists it under what is collected.
