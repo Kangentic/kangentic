@@ -553,6 +553,7 @@ describe('a capture that timed out says what the page was doing (DESKTOP-8A)', (
     { label: 'loading over document commits', fields: { pageLoading: 'yes', documentCommits: 'restarted' }, expected: /still loading/ },
     { label: 'loading over the CPU limit', fields: { pageLoading: 'yes', cpuSpeedLimit: '<50' }, expected: /still loading/ },
     { label: 'loading over a minimized window', fields: { pageLoading: 'yes', hostState: 'minimized' }, expected: /still loading/ },
+    { label: 'loading when the question about an answer had no result', fields: { pageLoading: 'yes', pageAnswered: 'unknown' }, expected: /still loading/ },
   ] as const)('names $label, and points at the wait tool', ({ fields, expected }) => {
     const { message } = new ScreenshotNotComposited({ ...IDLE, ...fields });
 

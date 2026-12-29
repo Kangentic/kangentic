@@ -390,7 +390,7 @@ Behavior worth knowing:
 
 - **An override outlives the call.** It is CDP-session scoped, not document scoped, so it survives a navigation. It ends on `reset: true`, when the agent's session ends, when the user clears it from the pane's viewport chip, or when the pane closes.
 - **`reset` restores the zoom the fit changed, and only that.** The value is captured on the first override, so a pane the agent never sized keeps the user's zoom untouched and a user who re-zoomed mid-drive is not overridden by a stale reading.
-- Error modes beyond the shared set: `invalid-viewport` for a dimension outside the range, and `driver-error` when the surface's window has gone (a lane reclaimed, a detached window closed mid-call).
+- Error modes beyond the shared set: `invalid-viewport` for a dimension outside the range. A window that closes mid-call (a lane reclaimed, a detached window closed) answers `surface-gone`, or `driver-error` while its page is still open.
 
 ### kangentic_browser_throttle
 

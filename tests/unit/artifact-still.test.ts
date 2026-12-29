@@ -676,6 +676,16 @@ describe('pictures drawn one at a time', () => {
       expect(page.captureAsks).toBe(2);
     });
 
+    // Failures slow enough that the next wait would carry a try past the bound, though not yet past it now.
+    it('starts no further try later than the bound after the first ask', async () => {
+      page.captureThrows = Number.POSITIVE_INFINITY;
+      page.captureDelayMs = 450;
+      const failure = await pictureAfterEveryTry('near-bound');
+      expect(failure).toBeInstanceOf(PictureCaptureFailed);
+      expect(page.captureAsks).toBe(3);
+      expect(page.captureAskedAt[page.captureAskedAt.length - 1] - page.captureAskedAt[0]).toBeLessThanOrEqual(CAPTURE_RETRY_BOUND_MS);
+    });
+
     // Only a quit destroys the hidden page, so there is nothing to ask again and nothing to report.
     it('answers a page destroyed under it with a refusal, and asks nothing further', async () => {
       page.captureThrows = Number.POSITIVE_INFINITY;
