@@ -9,11 +9,16 @@
  *
  * The repository runs over a capturing mock DB, as in
  * session-repository-applied-settings.test.ts, so the tests pin the statements
- * issued rather than a database's contents.
+ * issued rather than a database's contents. One busy-retry case runs on a real
+ * database file, since the connection's busy wait is the driver's own.
  */
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type Database from 'better-sqlite3';
+import { openTestDatabase } from './helpers/test-database';
 
 const hoisted = vi.hoisted(() => ({
   openDb: null as unknown,
@@ -467,6 +472,39 @@ describe('persistPtyGrid (the pty-resize listener)', () => {
 
       expect(busyTimeoutAtStatement).toEqual([5000, PTY_GRID_RETRY_BUSY_TIMEOUT_MS]);
       expect(busyTimeoutMs).toBe(5000);
+    });
+
+    // The fake above answers `pragma` with a number however it is asked. The real driver
+    // answers rows unless asked for the simple value, and a wait restored from rows does not
+    // take, so the connection every write of main's shares would keep the retry's short wait.
+    it('gets past a real lock on the retry and hands the real connection its own wait back', () => {
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-pty-grid-'));
+      const database = openTestDatabase(path.join(folder, 'project.db'));
+      const otherWriter = openTestDatabase(path.join(folder, 'project.db'));
+      try {
+        database.pragma('journal_mode = WAL');
+        database.exec('CREATE TABLE sessions (id TEXT PRIMARY KEY, last_pty_cols INTEGER, last_pty_rows INTEGER)');
+        database.prepare('INSERT INTO sessions (id) VALUES (?)').run('session-1');
+        // Short so the first attempt gives up fast, and unlike the retry's own wait.
+        database.pragma('busy_timeout = 40');
+        hoisted.openDb = database;
+        const recordedRow = () => database.prepare('SELECT last_pty_cols, last_pty_rows FROM sessions').get();
+
+        otherWriter.exec('BEGIN IMMEDIATE');
+        persistPtyGrid(contextFor('project-1'), 'session-1', { cols: 190, rows: 50 }, 'desktop');
+        expect(recordedRow()).toEqual({ last_pty_cols: null, last_pty_rows: null });
+        otherWriter.exec('ROLLBACK');
+
+        vi.advanceTimersByTime(PTY_GRID_BUSY_RETRY_MS);
+
+        expect(recordedRow()).toEqual({ last_pty_cols: 190, last_pty_rows: 50 });
+        expect(database.pragma('busy_timeout', { simple: true })).toBe(40);
+        expect(reportHandledError).not.toHaveBeenCalled();
+      } finally {
+        otherWriter.close();
+        database.close();
+        fs.rmSync(folder, { recursive: true, force: true });
+      }
     });
 
     it('retries a spawn\'s deferred write too', () => {
