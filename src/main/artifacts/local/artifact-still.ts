@@ -211,11 +211,41 @@ function frameName(url: string): string {
   }
 }
 
-/** The page was drawn and Chromium still handed back no picture, twice. Asking again is the fix. */
+/** Why Chromium gave no picture, as a fixed word. Its own text is never sent. */
+export type PictureCaptureFailureReason =
+  | 'unknown'
+  | 'not_implemented'
+  | 'frame_gone'
+  | 'timeout'
+  | 'embedding_token_changed'
+  | 'viz_sent_empty_bitmap'
+  | 'unknown_viz_error'
+  | 'surface_not_available'
+  | 'other';
+
+/**
+ * Every message `capturePage` rejects with, word for word (Electron 45.8.2,
+ * `electron_api_web_contents.cc`). A message it does not list, a reworded one included, is `other`.
+ */
+const CAPTURE_FAILURE_REASONS: ReadonlyMap<string, PictureCaptureFailureReason> = new Map([
+  ['Unknown', 'unknown'],
+  ['Not implemented', 'not_implemented'],
+  ['Frame Gone', 'frame_gone'],
+  ['Timeout', 'timeout'],
+  ['EmbeddingTokenChanged', 'embedding_token_changed'],
+  ['VizSentEmptyBitmap', 'viz_sent_empty_bitmap'],
+  ['UnknownVizError', 'unknown_viz_error'],
+  ['Current display surface not available for capture', 'surface_not_available'],
+]);
+
+/** The page was drawn and Chromium still handed back no picture on any try. Asking again is the fix. */
 export class PictureCaptureFailed extends Error {
+  readonly reason: PictureCaptureFailureReason;
+
   constructor(cause: unknown) {
     super('The picture could not be drawn.', { cause });
     this.name = 'PictureCaptureFailed';
+    this.reason = (cause instanceof Error ? CAPTURE_FAILURE_REASONS.get(cause.message) : undefined) ?? 'other';
   }
 }
 
@@ -246,17 +276,28 @@ export function inCaptureOrder<T>(work: () => Promise<T>): Promise<T> {
   return running;
 }
 
-/** The page's picture, asked for a second time when the first ask throws. */
+/** The wait before each further try at a capture Chromium failed. */
+export const CAPTURE_RETRY_WAITS_MS: readonly number[] = [100, 200, 400, 800];
+
+/** No further try starts past this long after the first. The next picture waits behind this one. */
+export const CAPTURE_RETRY_BOUND_MS = 2_000;
+
+/**
+ * The page's picture, asked for again while Chromium fails it. Two asks with nothing between them
+ * both landed in one short compositor stall (Sentry DESKTOP-8E), so each try waits longer.
+ *
+ * The bound stops new tries and never cuts one off: a slow capture may still answer, and one that
+ * never does is the queue release's to handle (`CAPTURE_QUEUE_RELEASE_MS`).
+ */
 async function capturedPage(guest: WebContents, rect: PictureCrop | undefined): Promise<NativeImage> {
-  const take = (): Promise<NativeImage> => (rect ? guest.capturePage(rect) : guest.capturePage());
-  try {
-    return await take();
-  } catch {
-    // report-ok: asked once more below, and that failure is thrown to the caller, which reports it
+  const startedAt = Date.now();
+  for (let tries = 0; ; tries += 1) {
     try {
-      return await take();
+      return await (rect ? guest.capturePage(rect) : guest.capturePage());
     } catch (error) {
-      throw new PictureCaptureFailed(error);
+      const wait = CAPTURE_RETRY_WAITS_MS[tries];
+      if (wait === undefined || Date.now() - startedAt + wait > CAPTURE_RETRY_BOUND_MS) throw new PictureCaptureFailed(error);
+      await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
 }

@@ -38,6 +38,12 @@ import { MAX_KIT_FRAGMENTS, type PageKit } from '../../src/main/artifacts/local/
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { LocalArtifactsChangedEvent, Task } from '../../src/shared/types';
 
+const reports = vi.hoisted(() => ({ reportHandledError: vi.fn((..._args: unknown[]) => true) }));
+vi.mock('../../src/main/analytics/error-reporting', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/analytics/error-reporting')>(),
+  reportHandledError: reports.reportHandledError,
+}));
+
 // The picture is drawn in a hidden Electron page; here it is a stand-in whose calls are read back.
 vi.mock('../../src/main/artifacts/local/artifact-still', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/main/artifacts/local/artifact-still')>(),
@@ -1447,11 +1453,20 @@ describe('local artifact MCP handlers', () => {
     it('answers a capture Chromium failed with what to do next, never with Chromium\'s own error', async () => {
       const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn() };
       const artifactId = await savedCanvas(context);
+      reports.reportHandledError.mockClear();
       vi.mocked(artifactPicture).mockRejectedValueOnce(new PictureCaptureFailed(new Error('UnknownVizError')));
       const answer = await handleArtifactPicture({ artifactId }, context);
       expect(answer.success).toBe(false);
       expect(answer.error).toBe('The picture could not be drawn this time. Call kangentic_artifact_picture again for this board.');
       expect(context.savePicture).not.toHaveBeenCalled();
+      // The report says why in a fixed word, and carries none of Chromium's text (DESKTOP-8E).
+      expect(reports.reportHandledError).toHaveBeenCalledTimes(1);
+      const [reported, tags] = reports.reportHandledError.mock.calls[0];
+      expect(tags).toMatchObject({ source: 'artifact_tools', stage: 'picture_capture', capture_cause: 'unknown_viz_error' });
+      const sent = reported as Error;
+      expect(sent.cause).toBeUndefined();
+      expect(`${sent.message}\n${sent.stack}`).not.toContain('UnknownVizError');
+      expect(JSON.stringify(tags)).not.toContain('UnknownVizError');
     });
 
     // #1447 saved 15 scratch frames as boards only to look at them: a picture now takes files as they are.

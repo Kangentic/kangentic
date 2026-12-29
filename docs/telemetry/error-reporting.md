@@ -1264,6 +1264,11 @@ in one Sentry org, one triage surface.
     against the `diff_watch` stage of `git_worktree` below, a watch that could not be opened; tag
     `watch`: `tree`, `git_meta`, `git_logs`, and `rearm`: `held` when the watch armed again,
     `polling` when it could not and a 10 s poll keeps the panel current instead; no path is sent),
+    `artifact_tools` (an agent's artifact tool; tag `stage`: `canvas_sheet`, `index_after_save`,
+    `save_after_lane_moved`, and `picture_capture` for a picture Chromium failed on every try. That
+    one adds `capture_cause`, Chromium's reason as a fixed word: `unknown`, `not_implemented`,
+    `frame_gone`, `timeout`, `embedding_token_changed`, `viz_sent_empty_bitmap`,
+    `unknown_viz_error`, `surface_not_available`, or `other` for any other text),
     `worktree_removal` (tags `profile`,
     `timed_out`, `holders`, `holder_tree`, `refused`, `platform`, `caller`, `path_class`, `syscall` and `reaped`, below), `preload` (our own windows only),
     `pop_out_load` (tags `kind`, `error_code` and `stage`: `open` for a window a user opened,
