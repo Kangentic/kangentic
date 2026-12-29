@@ -56,9 +56,9 @@ import {
  *
  * Polling runs while any session is registered, but each cycle is lazy: when no
  * session has descendant-tracking work (no shell-like helper baseline, no
- * tracked bg shells, no in-flight PID capture, no running foreground tool), the
- * cycle skips the OS process enumeration and does only a cheap per-PID
- * root-death probe. The full tree walk runs only on cycles where at least one
+ * helper waiting for its second look, no tracked bg shells, no in-flight PID
+ * capture, no running foreground tool), the cycle skips the OS process
+ * enumeration and does only a cheap per-PID root-death probe. The full tree walk runs only on cycles where at least one
  * session needs it. Polling stops when all sessions unregister.
  */
 
@@ -190,7 +190,7 @@ export interface BgShellWatcherCallbacks {
    * short-lived direct-child bash that we don't want to fold into
    * `preExistingHelpers`. Once the tool ends and pendingToolCount
    * drops to zero, any persistent shell-like children are treated
-   * as helpers and rebased up.
+   * as helpers and rebased up on their second look.
    */
   getPendingToolCount(sessionId: string): number;
 }
@@ -260,8 +260,8 @@ interface SessionWatchState {
    * Topmost shell-like descendant PIDs that are NOT background work: the
    * pre-existing helpers captured at the first-cycle anchor (agent CLI's
    * MCP servers, statusline workers) plus any helper that materializes
-   * post-anchor on a `pendingTools === 0` surplus rebase. Used to exclude
-   * helpers when diffing the tree to capture a new bg shell's PID (Tier A).
+   * post-anchor, filed on its second look (`unsettledHelperPids`). Used to
+   * exclude helpers when diffing the tree to capture a new bg shell's PID (Tier A).
    * Pruned to live PIDs on healthy cycles (Windows reuses PIDs aggressively).
    * Over-inclusive at resume (resumed bg shells are anonymous and never
    * Tier-A capture candidates), which is acceptable.
@@ -275,9 +275,11 @@ interface SessionWatchState {
    */
   heldBackHelperPids: Set<number>;
   /**
-   * PIDs seen for the first time on the last surplus cycle, with no shell
-   * waiting for one. A shell runs a moment before its start hook is read, so a
-   * PID is folded only when a second cycle still finds it unexplained.
+   * Unaccounted PIDs waiting for their second look. A shell runs a moment
+   * before its start hook is read, so a PID is folded only when a second cycle
+   * with no foreground tool still finds it unexplained. A cycle with a tool
+   * running in between keeps the first look, and any other cycle that does not
+   * see the PID drops it.
    */
   unsettledHelperPids: Set<number>;
   /**
@@ -728,10 +730,10 @@ export class BgShellWatcher {
       if (sessionIds.length === 0) return;
 
       // Per-cycle laziness: when NO session has descendant-tracking work this
-      // cycle (no shell-like helper baseline, no tracked bg shells, no in-flight
-      // PID capture, no running foreground tool - see `sessionNeedsTree`), skip
-      // the expensive OS enumeration entirely and do only the cheap per-PID
-      // root-death probe. `isAlive` is a native process.kill(pid, 0);
+      // cycle (no shell-like helper baseline, no helper waiting for its second
+      // look, no tracked bg shells, no in-flight PID capture, no running
+      // foreground tool - see `sessionNeedsTree`), skip the expensive OS
+      // enumeration entirely and do only the cheap per-PID root-death probe. `isAlive` is a native process.kill(pid, 0);
       // `listAllProcesses` is a pty host round trip that lists every process.
       // Any path to a new bg shell first raises pendingToolCount or
       // activeShellCount (engine state updates synchronously on the event), so
@@ -1168,7 +1170,7 @@ export class BgShellWatcher {
       state.shellOutputFiles.clear();
     }
 
-    const seenLastCycle = state.unsettledHelperPids;
+    const seenBefore = state.unsettledHelperPids;
     state.unsettledHelperPids = new Set();
 
     if (shellLikeCount > expected) {
@@ -1198,6 +1200,10 @@ export class BgShellWatcher {
         // it as the bg shell's PID for Tier A liveness (the empirical
         // auto-background path). Ambiguous (0 or >1 new) clears the memo.
         state.candidateForegroundShellPid = newPids.length === 1 ? newPids[0] : null;
+        // Keep a first look taken before this tool. An agent that runs tools
+        // back to back rarely leaves two quiet polls in a row, and an unfiled
+        // helper makes every capture and this memo ambiguous.
+        state.unsettledHelperPids = new Set(newPids.filter((pid) => seenBefore.has(pid)));
         state.consecutiveDeficitCycles = 0;
         return;
       }
@@ -1205,21 +1211,31 @@ export class BgShellWatcher {
       // Fold it into the baseline AND remember its PID so it is excluded from
       // future Tier A capture diffs.
       //
-      // The count always folds, but the PIDs wait while a shell has no PID of
-      // its own: only `surplus` of `newPids` are extra, and the shell itself can
-      // be among them. Filing it as a helper removes it from the capture diff,
-      // and the next short-lived shell is then the only candidate. Seven holds
-      // on one run ended on that shell's exit, 4 to 8 s into commands that ran
-      // for minutes. An anonymous slot counts too: the shell has started and
-      // its id has not arrived.
+      // While a shell has no PID of its own, the count folds at once and the
+      // PIDs wait: only `surplus` of `newPids` are extra, and the shell itself
+      // can be among them. Filing it as a helper removes it from the capture
+      // diff, and the next short-lived shell is then the only candidate. Seven
+      // holds on one run ended on that shell's exit, 4 to 8 s into commands that
+      // ran for minutes. An anonymous slot counts too: the shell has started
+      // and its id has not arrived.
       const shellAwaitsItsPid = state.pendingCaptures.size > 0 || anonCount > 0;
       // LAG TOLERANCE, the counterpart of GUARD 1 below: a poll can land after
       // a shell starts and before its start hook is read. Folded on that first
       // look, the shell is a helper for good. A foreground call started beside
       // it is then the only capture candidate, and its exit ended the hold and
       // the ledger entry of a watch that ran ten minutes more.
-      if (!shellAwaitsItsPid && newPids.some((pid) => !seenLastCycle.has(pid))) {
-        state.unsettledHelperPids = new Set(newPids);
+      const settledPids = newPids.filter((pid) => seenBefore.has(pid));
+      if (!shellAwaitsItsPid && settledPids.length < newPids.length) {
+        // A PID on its second look is filed even though another is new, or a
+        // different hook shell on every poll would keep it out for good. Not
+        // while a named shell runs without a PID (its capture gave up): that
+        // shell can be the settled one, `expected` already counts it, and
+        // counting it twice makes a live shell look gone.
+        if (namedIds.every((shellId) => state.trackedShellPids.has(shellId))) {
+          state.preExistingHelpers += settledPids.length;
+          for (const pid of settledPids) state.helperPids.add(pid);
+        }
+        state.unsettledHelperPids = new Set(newPids.filter((pid) => !state.helperPids.has(pid)));
         state.consecutiveDeficitCycles = 0;
         return;
       }
