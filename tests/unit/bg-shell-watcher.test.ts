@@ -2214,6 +2214,30 @@ describe('BgShellWatcher', () => {
         watcher.dispose();
       });
 
+      it('does not take a sighting during a foreground tool as the first look, so a shell launched beside it is still adopted', async () => {
+        // If it fails, the launch's shell is filed as a helper on the first quiet
+        // poll before its start hook is read, so its exit never ends the hold.
+        const { watcher, probe, shellCounts, namedShells, pendingTools, agentAbsenceCandidates, log } = await anchoredWatcher();
+        pendingTools.set('s1', 1);
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL, hookShell(7000)]);
+        await watcher.pollNow();
+
+        pendingTools.set('s1', 0);
+        agentAbsenceCandidates.add('s1'); // makes the next poll list processes
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+        await watcher.pollNow(); // the launch's start is still unread
+
+        shellCounts.set('s1', 1);
+        namedShells.set('s1', ['bgA']);
+        watcher.noteBackgroundShellStarted('s1', 'bgA');
+        await watcher.pollNow();
+
+        probe.trees.set(ROOT, [AGENT]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+        watcher.dispose();
+      });
+
       it('does not file a named shell whose capture gave up while hook shells come and go, so a quiet live command is not reclaimed', async () => {
         // The engine already counts this shell. Filed as a helper too, it reads as
         // a deficit once the hook shells stop, and a live command that prints
