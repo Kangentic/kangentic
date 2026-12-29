@@ -120,6 +120,7 @@ async function makeRig(existing?: HelperRig, fakeCount = 1): Promise<Rig> {
     send: (request) => router.handleRequest('remote', request),
     asset: () => null,
     identity: { installId: 'install-a', label: 'a test computer' },
+    liveSessions: (hostId) => manager.liveRemotePtys(hostId),
   });
   await router.handleRequest('remote', {
     op: 'addHost',
@@ -945,6 +946,9 @@ describe('a start the host refused because the task\'s earlier terminal is still
     rig.manager.setLiveSpawnRefusalSettler(createLiveSpawnRefusalSettler({
       snapshot: (hostId) => rig.service.snapshot(hostId),
       heldHere: (hostId) => new Set(rig.manager.liveRemotePtys(hostId).map((route) => route.sessionId)),
+      letGo: (hostId) => rig.manager.letGoRemoteTerminals(hostId),
+      kill: (hostId, sessionId) => rig.manager.killLetGoRemoteTerminal(hostId, sessionId),
+      settleGone: (hostId, sessionId, exitCode) => rig.manager.settleGoneRemoteTerminal(hostId, sessionId, exitCode),
       runningRecordIds: () => new Set<string>(),
       waitMs: 1_500,
       pollMs: 20,
@@ -1106,6 +1110,105 @@ describe('a start the host refused because the task\'s earlier terminal is still
     expect(removalPosted(rig, 's1')).toBe(false);
   });
 
+  /**
+   * The hangup as `remote-hosting.ts` wires it, through the real `endSessionsLeftRunning`. Only the script is a stub:
+   * it exits the fakes whose pids it was given, so a pid the service left out stays alive.
+   */
+  function wireRealHangUp(rig: Rig) {
+    const hungUpPids: string[] = [];
+    vi.spyOn(rig.service, 'runCommand').mockImplementation(async (_hostId, request) => {
+      for (const pid of (request.args ?? []).slice(3)) {
+        hungUpPids.push(pid);
+        rig.helperRig.fakes.find((fake) => String(fake.pty.pid) === pid)?.exit(129);
+      }
+      return { code: 0, stdout: '', stderr: '', timedOut: false } as never;
+    });
+    const { hangUp } = wireSettler(rig, {
+      waitMs: 4_000,
+      hangUp: vi.fn<LiveSpawnRefusalDeps['hangUp']>((hostId, projectId, sessionIds, keepSessionIds, waitMs) => rig.service.endSessionsLeftRunning(hostId, new Set([projectId]), {
+        onlySessionIds: sessionIds,
+        keepSessionIds,
+        isLetGo: (sessionId) => rig.manager.letGoRemoteTerminals(hostId).has(sessionId),
+        timeoutMs: waitMs,
+        pollMs: 20,
+      })),
+    });
+    return { hangUp, hungUpPids };
+  }
+
+  // Sentry DESKTOP-6S: a pause sent its one kill and finished with the terminal still up, and the Resume minutes
+  // later polled it for five seconds and gave up.
+  it('ends a terminal a pause let go of and left alive, then starts the resumed agent', async () => {
+    const rig = await makeRig(undefined, 2);
+    const { hungUpPids } = wireRealHangUp(rig);
+    await spawnTaskOne(rig, 's1');
+    await rig.manager.suspend('s1');
+    expect(rig.manager.getSession('s1')?.status).toBe('suspended');
+    expect(rig.helperRig.fakes[0].kill).toHaveBeenCalled();
+    // The fake ignores the hangup, so the host still counts it alive.
+    expect(await aliveOnHost(rig)).toEqual(['s1']);
+
+    const resumed = await spawnTaskOne(rig, 's2');
+
+    expect(resumed.status).toBe('running');
+    expect(hungUpPids).toEqual([String(rig.helperRig.fakes[0].pty.pid)]);
+    expect(await aliveOnHost(rig)).toEqual(['s2']);
+    expect(rig.manager.liveRemotePtys('host-a').map((route) => route.sessionId)).toEqual(['s2']);
+  }, 15_000);
+
+  it('never ends a terminal a session still uses, and says why the start was refused', async () => {
+    const rig = await makeRig(undefined, 2);
+    const { hangUp, hungUpPids } = wireRealHangUp(rig);
+    await spawnTaskOne(rig, 's1');
+    // A row this task's own drain cannot see, whose terminal the host still counts as the task's.
+    const row = (rig.manager as unknown as { registry: { get(sessionId: string): { taskId: string; pty: unknown } | undefined } }).registry.get('s1');
+    if (!row) throw new Error('the session has no registry row');
+    row.taskId = 'task-elsewhere';
+    const warned = vi.spyOn(console, 'warn');
+
+    const second = await spawnTaskOne(rig, 's2', agentParser);
+
+    expect(second.status).toBe('exited');
+    expect(reportedLiveRefusal(warned)).toBe('still_live');
+    expect(hangUp).not.toHaveBeenCalled();
+    expect(hungUpPids).toEqual([]);
+    expect(rig.helperRig.fakes[0].kill).not.toHaveBeenCalled();
+    expect(row.pty).not.toBeNull();
+    expect(await aliveOnHost(rig)).toEqual(['s1']);
+  }, 15_000);
+
+  // The hangup goes by session id, and the host knows one pid per id: the one in use.
+  it('does not count a stale handle as let go while its session holds a newer terminal', async () => {
+    const rig = await makeRig();
+    await spawnTaskOne(rig, 's1');
+    const { host, registry } = rig.manager as unknown as { host: { liveRemoteHandles(hostId: string): unknown[] }; registry: { get(sessionId: string): { pty: unknown } | undefined } };
+    const stale = { sessionId: 's1', killSentAtMs: 1, hasExited: false };
+    vi.spyOn(host, 'liveRemoteHandles').mockReturnValue([stale, registry.get('s1')?.pty]);
+
+    expect(rig.manager.letGoRemoteTerminals('host-a').size).toBe(0);
+  });
+
+  // A handle left behind counts as a live terminal for the rest of the run, which holds the host's program update.
+  it('forgets a terminal the host says is gone, though its exit was never delivered', async () => {
+    const rig = await makeRig(undefined, 2);
+    let asked = 0;
+    wireSettler(rig, {
+      snapshot: async (hostId) => {
+        const { sessions } = await rig.service.snapshot(hostId);
+        asked += 1;
+        return { sessions: sessions.map((record) => (asked > 1 && record.sessionId === 's1' ? { ...record, alive: false, exitCode: 129 } : record)) };
+      },
+    });
+    await spawnTaskOne(rig, 's1');
+    const exits: Array<[string, number]> = [];
+    rig.manager.on('exit', (sessionId: string, exitCode: number) => { exits.push([sessionId, exitCode]); });
+
+    await spawnTaskOne(rig, 's2', agentParser);
+
+    expect(rig.manager.liveRemotePtys('host-a').map((route) => route.sessionId)).not.toContain('s1');
+    expect(exits).toContainEqual(['s1', 129]);
+  });
+
   it('ends nothing and tries no second start when the host cannot be asked', async () => {
     const rig = await makeRig(undefined, 2);
     const { hangUp } = wireSettler(rig, { snapshot: () => Promise.reject(new Error('the link dropped')) });
@@ -1123,5 +1226,46 @@ describe('a start the host refused because the task\'s earlier terminal is still
     warned.mockRestore();
     expect(hangUp).not.toHaveBeenCalled();
     expect(removalPosted(rig, 's1')).toBe(false);
+  });
+});
+
+// The link drops a PTY's route with its session, so a kill sent after `removeSession` reached this computer's own
+// core, which knows no such PTY. A young agent that is typed into was left running on the host for good.
+describe('removing a session whose agent on a host is still inside its exit grace', () => {
+  it('still sends the kill to the host, and drops the host\'s session only once the exit has landed', async () => {
+    const rig = await makeRig();
+    await spawnRemote(rig);
+    const removals = () => rig.postedCommands.filter((command) => command.type === 'removeSession' && command.sessionId === 's1');
+
+    rig.manager.remove('s1');
+
+    expect(rig.manager.getSession('s1')).toBeUndefined();
+    // Its exit screen still crosses the link, and must bring nothing of the removed session back.
+    const changed = vi.fn();
+    rig.manager.on('session-changed', changed);
+    const seen = vi.fn();
+    rig.manager.on('output-seen', seen);
+    rig.helperRig.fakes[0].feed('\x1b[?1049h\x1b[?2004hgoodbye');
+    await waitFor(() => seen.mock.calls.length > 0);
+    const { inAltScreen, bracketedPasteModes } = rig.manager as unknown as { inAltScreen: Map<string, boolean>; bracketedPasteModes: Map<string, boolean> };
+    expect(inAltScreen.has('s1')).toBe(false);
+    expect(bracketedPasteModes.has('s1')).toBe(false);
+    expect(changed).not.toHaveBeenCalled();
+    await waitFor(() => rig.helperRig.fakes[0].kill.mock.calls.length > 0);
+    expect(removals()).toHaveLength(0);
+
+    rig.helperRig.fakes[0].exit(129);
+    await waitFor(() => removals().length === 1);
+  });
+
+  it('drops the host\'s session at once when its agent had already exited', async () => {
+    const rig = await makeRig();
+    await spawnRemote(rig);
+    rig.helperRig.fakes[0].exit(0);
+    await waitFor(() => rig.manager.getSession('s1')?.status === 'exited');
+
+    rig.manager.remove('s1');
+
+    expect(rig.postedCommands.some((command) => command.type === 'removeSession' && command.sessionId === 's1')).toBe(true);
   });
 });

@@ -169,6 +169,25 @@ describe('connect', () => {
     expect(sent).toEqual([]);
   });
 
+  // Halfway through an update one CPU's archive can be there and the other not. Read as "unsupported CPU" it
+  // was permanent, and the host stayed Unreachable (Sentry DESKTOP-8V).
+  it('says the program is missing, not the CPU unsupported, when the archive for the host\'s CPU is the one not there yet', async () => {
+    const arm = { version: '1.2.3', sha256: 'a'.repeat(64), arch: 'arm64' as const, filePath: '/arm.tar.gz' };
+    const answering = (machine: string) => () => async () => ({ code: 0, stdout: `Linux\n${machine}\n/home/dev\nglibc 2.36\n`, stderr: '' });
+    const partial = { assets: [arm], problemKind: 'file_missing' as const };
+
+    const waiting = makeService({ asset: () => partial, install: undefined, createRunner: answering('x86_64') });
+    await expect(waiting.service.connect('host-a')).rejects.toMatchObject({ name: 'HostProgramMissingError', problem: 'file_missing' });
+
+    // No Kangentic build has a program for this CPU, so nothing is on its way.
+    const unsupported = makeService({ asset: () => partial, install: undefined, createRunner: answering('riscv64') });
+    await expect(unsupported.service.connect('host-a')).rejects.toMatchObject({ code: 'unsupported-arch' });
+
+    // A whole build that carries one CPU only.
+    const oneCpu = makeService({ asset: () => ({ assets: [arm], problemKind: null }), install: undefined, createRunner: answering('x86_64') });
+    await expect(oneCpu.service.connect('host-a')).rejects.toMatchObject({ code: 'unsupported-arch' });
+  });
+
   it('refuses a host it does not know, and one whose address is an ssh option', async () => {
     const { service } = makeService();
     await expect(service.connect('nobody')).rejects.toThrow('not set up');
@@ -403,6 +422,38 @@ describe('ending what a host still runs from before it was removed', () => {
 
     await expect(service.endSessionsLeftRunning('host-a', new Set(['project-a']))).resolves.toBe(0);
 
+    expect(commands).toEqual([]);
+  });
+
+  // The settler's own tests stub this method, so only this one fails if the filter still drops a terminal the app
+  // has let go of (Sentry DESKTOP-6S), or lets a hangup reach one a session uses.
+  it('ends a terminal this app has let go of, and still leaves one a session uses', async () => {
+    const { service, commands } = serviceWithSnapshots(
+      [
+        [session('let-go', 'project-a', 4100), session('in-use', 'project-a', 4200)],
+        [session('let-go', 'project-a', 4100, false), session('in-use', 'project-a', 4200)],
+      ],
+      { liveSessions: () => [{ sessionId: 'let-go', ptyId: 7 }, { sessionId: 'in-use', ptyId: 8 }] },
+    );
+
+    await expect(service.endSessionsLeftRunning('host-a', new Set(['project-a']), { isLetGo: (sessionId) => sessionId === 'let-go', timeoutMs: 200, pollMs: 5 })).resolves.toBe(1);
+
+    expect(commands).toHaveLength(1);
+    expect(commands[0].args.slice(3)).toEqual(['4100']);
+  });
+
+  it('spares one taken into use while the host was being asked', async () => {
+    let letGo = true;
+    const { service, commands } = serviceWithSnapshots([], {
+      liveSessions: () => [{ sessionId: 'let-go', ptyId: 7 }],
+      send: async (request) => {
+        if (request.op === 'helper' && request.method === 'runCommand') throw new Error('nothing may be hung up');
+        letGo = false;
+        return { ownerEpoch: 3, daemonPid: 1, daemonStartedAt: '', sessions: [session('let-go', 'project-a', 4100)] };
+      },
+    });
+
+    await expect(service.endSessionsLeftRunning('host-a', new Set(['project-a']), { isLetGo: () => letGo })).resolves.toBe(0);
     expect(commands).toEqual([]);
   });
 

@@ -131,7 +131,8 @@ chokepoint: the sign-in terminal (`src/main/accounts/account-login.ts`), a raw P
      - A start an SSH host refused because the task's earlier PTY is still alive there
        (`SPAWN_REFUSED_LIVE`) is settled before the siblings' host rings are dropped
        (`remote/live-spawn-refusal.ts`, see [SSH remote hosts](../../platforms/ssh-remote.md)): a wait for
-       this app's own exiting PTY, or a hangup of one nothing here holds and no `running` record names.
+       this app's own exiting PTY, or a hangup of one no `running` record names that nothing here holds,
+       or that this app let go of and that outlived its grace.
        Only a settle that cleared the refusal is followed by one more start. A refusal that still stands
        carries its outcome to the report and sets the card's reason to `host-terminal-live`. The drain
        then treats each sibling's host session by `siblingHostRemoval`: one whose PTY this app holds is

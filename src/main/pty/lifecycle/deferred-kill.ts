@@ -208,6 +208,11 @@ export class DeferredKillRegistry {
     return sessionIds;
   }
 
+  /** Whether this PTY is still inside its grace: its exit sequence was written and its kill has not been sent. */
+  isParked(ptyRef: PtyHandle): boolean {
+    return this.entries.has(ptyRef);
+  }
+
   get size(): number {
     return this.entries.size;
   }

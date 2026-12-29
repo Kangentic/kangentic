@@ -14,10 +14,11 @@ import type { ProjectRepository } from '../db/repositories/project-repository';
 import { devPortRepository } from '../db/repositories/dev-port-repository';
 import { SshHostRepository } from '../db/repositories/ssh-host-repository';
 import type { SessionManager } from '../pty/session-manager';
-import type { HostAsset, HostInstallError } from './link/host-installer';
+import type { HostInstallError } from './link/host-installer';
+import { hostProgramOf, type HostProgramSource } from './host-assets';
 import { readInstallId } from './install-identity';
 import { HostStatusBook, REFUSAL_AFTER_HELLO_MS } from './host-status';
-import { connectRetryDelayMs, isTransientConnectFailure } from './connect-retry';
+import { connectRetryDelayMs, isScriptExitCode, isTransientConnectFailure, PROGRAM_MISSING_RETRY_MS } from './connect-retry';
 import { createSshRunner } from './link/ssh-run';
 import { captureKeyPrompt } from './ssh-key-prompt';
 import { defaultSshClientPaths } from './ssh-client';
@@ -31,7 +32,7 @@ import { createRemoteGitResolver } from './host-git';
 import { setRemoteProjectLookup } from './host-paths';
 import { setRemoteTeamFileHost } from './remote-board-config';
 import { hostAccessOf, setHostAccessLookup } from './host-transfer';
-import { RemoteHostService } from './remote-host-service';
+import { RemoteHostService, type HostProgramMissingError } from './remote-host-service';
 import { createSpawnAgentProbe, probeAgentOnHost, type HostAgentProbe } from './host-agent-probe';
 import { invalidateHostAgentList } from '../agent/agent-list';
 import type { ProjectRemote } from '../../shared/types';
@@ -75,7 +76,12 @@ export interface RemoteHostingDeps {
   sessionManager: SessionManager;
   projects: () => Pick<ProjectRepository, 'list' | 'listIncludingHidden'>;
   /** The program installed on a host: this build's, with its checksum, or null when the build carries none. */
-  hostAsset?: () => HostAsset | readonly HostAsset[] | null;
+  hostAsset?: () => HostProgramSource;
+  /**
+   * Whether a program that is missing may still arrive: a packaged build, whose files an update can still be
+   * putting in place at the first connect. Without it a missing program is final until Reconnect.
+   */
+  programMayArrive?: boolean;
   /** The `ssh` program; `defaultSshClientPaths().ssh` by default (Windows' own OpenSSH where it exists). */
   sshPath?: string;
   /** Told after a host's connection state changes, so the window can redraw. */
@@ -107,12 +113,6 @@ function samePath(left: string, right: string): boolean {
 }
 
 /**
- * `ssh` exits with this when the connection or the sign-in failed. Any other status is the remote
- * command's own.
- */
-const SSH_OWN_FAILURE_EXIT_CODE = 255;
-
-/**
  * Whether a connect failed on something of Kangentic's own, as opposed to the network, a refused
  * sign-in, an `ssh` that would not start or a host Kangentic does not support, which are the user's
  * to fix and are the ordinary failures here. Told by the error's class and fields, never its words:
@@ -121,7 +121,8 @@ const SSH_OWN_FAILURE_EXIT_CODE = 255;
  * - the archive downloaded is not the one the manifest names (`HostProgramMismatchError`),
  * - the build's own asset is malformed, or the host found the archive it received did not match,
  * - the install script ran on the host and failed there: `ssh` reached the host and handed back the
- *   script's own exit status, where a host it could not reach or sign in to exits 255,
+ *   script's own exit status (`isScriptExitCode`), where a host it could not reach or sign in to exits
+ *   255 and an `ssh` that died exits with neither (Sentry DESKTOP-8T),
  * - a `TypeError`, `RangeError` or `ReferenceError`, which is this side's own logic.
  *
  * Matched by name, as `EXPECTED_FAILURE_NAMES` is, so nothing here depends on which module made
@@ -134,13 +135,22 @@ function isConnectInstallDefect(error: unknown): boolean {
   if (error.name !== 'HostInstallError') return false;
   const installError = error as HostInstallError;
   if (installError.code === 'checksum' || installError.step === 'asset') return true;
-  return installError.step === 'install' && typeof installError.exitCode === 'number' && installError.exitCode !== SSH_OWN_FAILURE_EXIT_CODE;
+  return installError.step === 'install' && isScriptExitCode(installError.exitCode);
+}
+
+/** A connect that failed because this build's host program is not there, told by name as above. */
+function isProgramMissing(error: unknown): error is HostProgramMissingError {
+  return error instanceof Error && error.name === 'HostProgramMissingError';
+}
+
+/** How the failing step's `ssh` run ended, or null for a failure that is no install step's. */
+function installExitCodeOf(error: unknown): number | null {
+  return error instanceof Error && error.name === 'HostInstallError' ? (error as HostInstallError).exitCode : null;
 }
 
 /** The app's version of the host program. A packaged app has one asset per CPU, and they all carry it. */
-function assetVersion(asset: HostAsset | readonly HostAsset[] | null | undefined): string | undefined {
-  const first = (Array.isArray(asset) ? asset[0] : asset) as HostAsset | null | undefined;
-  return first?.version;
+function assetVersion(source: HostProgramSource | undefined): string | undefined {
+  return hostProgramOf(source).assets[0]?.version;
 }
 
 export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
@@ -176,6 +186,9 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
   deps.sessionManager.setLiveSpawnRefusalSettler(createLiveSpawnRefusalSettler({
     snapshot: (hostId) => hostService.snapshot(hostId),
     heldHere: (hostId) => new Set(deps.sessionManager.liveRemotePtys(hostId).map((route) => route.sessionId)),
+    letGo: (hostId) => deps.sessionManager.letGoRemoteTerminals(hostId),
+    kill: (hostId, sessionId) => deps.sessionManager.killLetGoRemoteTerminal(hostId, sessionId),
+    settleGone: (hostId, sessionId, exitCode) => deps.sessionManager.settleGoneRemoteTerminal(hostId, sessionId, exitCode),
     runningRecordIds: (projectId) => {
       // No database open for the project means its records cannot be read, which is never "none running".
       const database = getExistingProjectDb(projectId);
@@ -185,6 +198,7 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
     hangUp: (hostId, projectId, sessionIds, keepSessionIds, waitMs) => hostService.endSessionsLeftRunning(hostId, new Set([projectId]), {
       onlySessionIds: sessionIds,
       keepSessionIds,
+      isLetGo: (sessionId) => deps.sessionManager.letGoRemoteTerminals(hostId).has(sessionId),
       timeoutMs: waitMs,
     }),
   }));
@@ -353,8 +367,10 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
   /**
    * `retry` is for the starts nobody asked for (launch, a pty host restart). A person pressing Reconnect, or
    * adding a host, gets the answer of one attempt, and supersedes a retry that was waiting.
+   *
+   * `programMissingSince` is when this run of tries first found the program missing, which bounds that retry.
    */
-  const attemptConnect = async (hostId: string, options: { retry: boolean; attempt: number }): Promise<void> => {
+  const attemptConnect = async (hostId: string, options: { retry: boolean; attempt: number; programMissingSince?: number }): Promise<void> => {
     // A retry keeps the row as it is: a first try says Connecting, and the tries after it must not flip the
     // chip back and forth while the reason stays the same.
     if (options.attempt === 0) status.set(hostId, 'connecting');
@@ -370,12 +386,21 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
       // A host program this build does not carry, an archive that fails its checksum, or an
       // install script that failed on the host reads as "unreachable" on the host's row, and the
       // user cannot fix any of them. The network, a refused sign-in and an unsupported host are
-      // the ordinary failures here and are not reported.
-      if (isConnectInstallDefect(error)) remoteHostReporter.report(error, { tags: { stage: 'connect_install' } });
+      // the ordinary failures here and are not reported. A missing program that is tried again is
+      // reported only once the tries have run out: right after an update it arrives seconds later.
       const message = error instanceof Error ? error.message : String(error);
+      const programMissing = isProgramMissing(error);
+      const programMissingSince = programMissing ? options.programMissingSince ?? Date.now() : undefined;
+      const mayArrive = programMissingSince !== undefined && deps.programMayArrive === true && Date.now() - programMissingSince < PROGRAM_MISSING_RETRY_MS;
+      const retries = options.retry && (mayArrive || isTransientConnectFailure(message, installExitCodeOf(error)));
+      if (isConnectInstallDefect(error) && !(programMissing && retries)) {
+        remoteHostReporter.report(error, {
+          tags: { stage: 'connect_install', ...(programMissing && error.problem ? { program_problem: error.problem } : {}) },
+        });
+      }
       log(`[remote] host ${hostId.slice(0, 8)} was not connected: ${message}`);
       status.set(hostId, 'unreachable', message);
-      if (!options.retry || !isTransientConnectFailure(message)) {
+      if (!retries) {
         cancelRetry(hostId);
         return;
       }
@@ -386,7 +411,7 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
           cancelRetry(hostId);
           return;
         }
-        void attemptConnect(hostId, { retry: true, attempt: options.attempt + 1 });
+        void attemptConnect(hostId, { retry: true, attempt: options.attempt + 1, programMissingSince });
       }, delayMs);
       timer.unref();
       retryTimers.set(hostId, timer);

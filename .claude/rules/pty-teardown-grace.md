@@ -242,5 +242,7 @@ nulls it first, and `SessionManager.spawn` ends a task's hidden early agent thro
 any other spawn for that task reaches it. Two more direct kills in that file kill with no grace for one reason: a spawn
 abandoned because a teardown overtook its host round trip (`abandonCancelledSpawn`), and one
 overtaken by the quit. The host started that PTY one round trip ago, before the agent reaches its
-boot canary. Not covered: a dev restart that terminates Electron without `before-quit`, which no
+boot canary. `killLetGoRemoteTerminal` sends the plain kill to a terminal on an SSH host that no
+session has and that was never sent one, only when it blocks its task's next start and only after a
+full `KILL_GRACE_MS` ([[ssh-remote]], Sentry DESKTOP-6S). Not covered: a dev restart that terminates Electron without `before-quit`, which no
 app-side code can reach.

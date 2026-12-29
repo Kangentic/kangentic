@@ -5,9 +5,13 @@
  * someone pressed Reconnect, though the link's own redial would have found it the moment the network came
  * back.
  *
- * Only a failure that is the network's is retried. A sign-in that is refused, a host key that changed, an
- * address that is not valid and a build with no program to install would fail the same way every time, and
- * trying them again on a timer is how a host's fail2ban bans its owner. Those wait for the person.
+ * A failure that is the network's is retried, and so is an `ssh` that died without saying anything. A sign-in
+ * that is refused, a host key that changed and an address that is not valid would fail the same way every time,
+ * and trying them again on a timer is how a host's fail2ban bans its owner. Those wait for the person.
+ *
+ * A build with no program to install is permanent here too, since a development build that lacks it gets it from
+ * nobody. In a packaged build the first connect after an update can run before the program's files are on disk
+ * (Sentry DESKTOP-8V), so `remote-hosting.ts` tries that one again for `PROGRAM_MISSING_RETRY_MS`.
  *
  * Imports nothing of electron.
  */
@@ -15,6 +19,27 @@
 /** The first wait, and the cap the doubling stops at. */
 export const CONNECT_RETRY_FIRST_MS = 5_000;
 export const CONNECT_RETRY_CAP_MS = 60_000;
+
+/** How long a packaged build goes on trying a host its program is missing for. The files came within seconds. */
+export const PROGRAM_MISSING_RETRY_MS = 5 * 60_000;
+
+/**
+ * `ssh` exits with this when the connection or the sign-in failed. A lower status is the remote command's own.
+ */
+const SSH_OWN_FAILURE_EXIT_CODE = 255;
+
+/** Whether an `ssh` run's exit status is the failing script's own, so the script did run on the host. */
+export function isScriptExitCode(exitCode: number | null): boolean {
+  return exitCode !== null && exitCode > 0 && exitCode < SSH_OWN_FAILURE_EXIT_CODE;
+}
+
+/**
+ * Whether `ssh` itself ended abnormally: a status no script and no `ssh` returns. -1, which Windows gives as
+ * 4294967295, is the one seen (Sentry DESKTOP-8T).
+ */
+function isAbnormalSshExit(exitCode: number | null): boolean {
+  return exitCode !== null && (exitCode < 0 || exitCode > SSH_OWN_FAILURE_EXIT_CODE);
+}
 
 /** The wait before retry number `attempt` (0 for the first). */
 export function connectRetryDelayMs(attempt: number): number {
@@ -52,7 +77,8 @@ const NETWORK_FAILURE = [
   /broken pipe/i,
 ];
 
-export function isTransientConnectFailure(message: string): boolean {
+/** `exitCode` is how the failing step's `ssh` run ended, when one ran. Its words still win when they name a refusal. */
+export function isTransientConnectFailure(message: string, exitCode: number | null = null): boolean {
   if (PERMANENT_FAILURE.some((pattern) => pattern.test(message))) return false;
-  return NETWORK_FAILURE.some((pattern) => pattern.test(message));
+  return isAbnormalSshExit(exitCode) || NETWORK_FAILURE.some((pattern) => pattern.test(message));
 }

@@ -236,8 +236,9 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
       // An entry with a download address instead of a file is fetched into configDir on first use.
       const found = readHostAssets(directory, app.getVersion(), { cacheDirectory: path.join(PATHS.configDir, 'host-assets') });
       if (found.problem) console.warn(`[remote] ${found.problem}`);
-      return found.assets;
+      return found;
     },
+    programMayArrive: app.isPackaged,
     onHostsChanged: () => {
       const mainWindow = requireContext().mainWindow;
       if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.SSH_HOSTS_CHANGED);

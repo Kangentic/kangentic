@@ -101,12 +101,39 @@ describe('reading the host program', () => {
 
   it('reads a manifest of null, or a null entry, as a problem, never a throw', () => {
     fs.writeFileSync(path.join(directory, 'manifest.json'), 'null');
-    expect(readHostAssets(directory, '0.52.0')).toEqual({ assets: [], problem: 'The host program manifest is not an object.' });
+    expect(readHostAssets(directory, '0.52.0')).toEqual({ assets: [], problem: 'The host program manifest is not an object.', problemKind: 'manifest_unreadable' });
 
     write({ ...goodManifest, assets: [null, goodManifest.assets[0]] });
     const found = readHostAssets(directory, '0.52.0');
     expect(found.assets.map((asset) => asset.arch)).toEqual(['x64']);
     expect(found.problem).toContain('an entry is not an object');
+  });
+
+  // The word a report carries when a host could not be set up for want of the program (Sentry DESKTOP-8V).
+  it('names what is wrong as one fixed word, a file that is missing before an entry that is malformed', () => {
+    const kindOf = (): string | null => readHostAssets(directory, '0.52.0').problemKind;
+    expect(kindOf()).toBe('no_manifest');
+
+    fs.writeFileSync(path.join(directory, 'manifest.json'), '{ not json');
+    expect(kindOf()).toBe('manifest_unreadable');
+
+    write({ ...goodManifest, assets: 'none' }, []);
+    expect(kindOf()).toBe('manifest_unreadable');
+
+    write({ ...goodManifest, version: '0.51.9' }, []);
+    expect(kindOf()).toBe('wrong_version');
+
+    write({ ...goodManifest, assets: [{ arch: 'riscv64' }] }, []);
+    expect(kindOf()).toBe('bad_entry');
+
+    write({ ...goodManifest, assets: [{ arch: 'riscv64' }, ...goodManifest.assets] }, []);
+    expect(kindOf()).toBe('file_missing');
+
+    write({ ...goodManifest, assets: [] }, []);
+    expect(kindOf()).toBe('bad_entry');
+
+    write(goodManifest);
+    expect(kindOf()).toBeNull();
   });
 
   it('refuses a file name of . or .., which would name the folder or its parent', () => {
