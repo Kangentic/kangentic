@@ -31,7 +31,8 @@ import {
   AgentCommandTooLongError,
   type AgentStartRefusedError,
 } from '../../src/main/pty/spawn/agent-start-refused';
-import type { BatchShimGiveUpDetail } from '../../src/main/agent/shared/npm-shim-target';
+import { directLaunchOfBatchShim, type BatchShimGiveUpDetail } from '../../src/main/agent/shared/npm-shim-target';
+import { npmCmdShim } from '../fixtures/npm-shim-fixtures';
 import { classifyLaunchOutput } from '../../src/main/pty/agent-launch-report';
 import { buildSpawnClearPrelude, quoteArg } from '../../src/main/shared/paths';
 import { accountHomeEnvOf } from '../../src/main/pty/spawn/account-home-env';
@@ -898,6 +899,31 @@ describe('buildTypedLaunch', () => {
         it('starts it under Git Bash too', () => {
           const launch = cmdLaunch(`'${shim}' -c ${quoteArg(hookState, GIT_BASH)}`, { shell: GIT_BASH, batchShimLaunch: direct });
           expect(launch.typedLine).toBe(`clear; '/c/tools/npm/node.exe' 'C:\\tools\\npm\\cli.js' -c ${quoteArg(hookState, GIT_BASH)}`);
+        });
+
+        // Sentry DESKTOP-3Y on 0.75.0. Read by the real shim reader, since a stub that answers node
+        // and a script would pass whatever the reader makes of a script with no extension.
+        it.each([
+          ['a bare < under PowerShell', POWERSHELL, 'a<b'],
+          ['a percent under PowerShell', POWERSHELL, 'Reach 50% of the <task>'],
+          ['a bare < under Git Bash', GIT_BASH, 'a<b'],
+          ['a percent under Git Bash', GIT_BASH, 'Reach 50% of the <task>'],
+        ])('starts an npm shim whose node script has no extension, for %s', (_label, shell, prompt) => {
+          const directory = path.join(os.tmpdir(), 'npm');
+          const kiloShim = path.join(directory, 'kilo.cmd');
+          const script = path.join(directory, 'node_modules', '@kilocode', 'cli', 'bin', 'kilo');
+          const shimRest = ` --prompt ${quoteArg(prompt, shell)}`;
+          const launch = cmdLaunch(`${quoteArg(kiloShim, shell)}${shimRest}`, {
+            shell,
+            batchShimLaunch: (shimPath) => directLaunchOfBatchShim(shimPath, {
+              readFile: () => npmCmdShim('node_modules\\@kilocode\\cli\\bin\\kilo'),
+              fileExists: (candidate) => candidate === script,
+            }),
+          });
+          expect(launch.refusedFor).toBeNull();
+          expect(launch.route).toBe('shim_direct');
+          expect(launch.typedLine).toContain(`node ${quoteArg(script, shell, { multiline: true })}${shimRest}`);
+          expect(launch.typedLine).not.toContain('kilo.cmd');
         });
 
         it('starts it for a prompt holding a percent, which cmd would expand', () => {

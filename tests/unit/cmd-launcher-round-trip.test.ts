@@ -370,6 +370,27 @@ describe.runIf(process.platform === 'win32')('launch.cmd through a real cmd', ()
       expect(fs.existsSync(path.join(directory, INJECTED_FILE))).toBe(false);
     }, 30_000);
 
+    // Sentry DESKTOP-3Y on 0.75.0: a short line cmd would act on, whose shim hands node a script with no extension.
+    it('delivers a bare operator to a node script with no extension', async () => {
+      const { directory, receiver, resultFile } = folderNamed(`stayed-extensionless-${path.basename(shell)}`);
+      fs.renameSync(receiver, path.join(directory, 'receiver'));
+      const shimPath = path.join(directory, 'agent.cmd');
+      fs.writeFileSync(shimPath, NPM_STYLE_SHIM.replace('receiver.js', 'receiver'));
+      const prompt = 'a<b&c|d^e';
+      const launch = buildTypedLaunch({
+        command: builtCommand(shimPath, { prompt, shell }),
+        shell,
+        sessionDirectory: path.join(directory, 'session'),
+        platform: 'win32',
+        batchShimLaunch: directLaunchOfBatchShim,
+      });
+      expect(launch.route).toBe('shim_direct');
+
+      const { output } = run(launch, resultFile, { program: shell, args, atPrompt: true });
+
+      expect((await argvReceived(resultFile, output)).at(-1)).toBe(prompt);
+    }, 30_000);
+
     it('delivers a prompt past a shim that runs a .ps1, with a command in the tail', async () => {
       const { directory, resultFile } = folderNamed(`stayed-ps1-${path.basename(shell)}`);
       const shimPath = path.join(directory, 'agent.cmd');

@@ -243,7 +243,8 @@ export interface BatchShimLaunch {
   /**
    * What the shim writes between the program and the script, as the program's
    * own flags (`-NoProfile -File`). Plain words, which need no quoting under
-   * any shell. Absent when the shim writes none, as for node.
+   * any shell. Absent when the shim writes none, and for a `.js`, `.cjs` or
+   * `.mjs`, whose shim is not read for them.
    */
   programArguments?: string[];
   /** The script the program runs, or null when the target is itself a program. */
@@ -291,7 +292,11 @@ export type BatchShimGiveUp =
    * (`chainVariablesAfter`). `BatchShimPs1Refusal` says which.
    */
   | 'target_ps1'
-  /** The target has no extension, such as the sh script cmd-shim hands to `sh`. */
+  /**
+   * The target has no extension, and the shim's own line does not plainly hand
+   * it to node: the sh script cmd-shim hands to `sh`, or a node line with
+   * something this cannot repeat (`interpreterLaunchOf`).
+   */
   | 'target_extensionless'
   /** The target is some other file that is neither a program nor a Node script. */
   | 'target_other'
@@ -490,17 +495,11 @@ type BatchShimOutcome = { launch: BatchShimLaunch } | BatchShimGiveUpDetail;
  */
 export const MAX_SHIM_HOPS = 3;
 
-/**
- * Why a target that is neither a program, a Node script, a batch shim nor a
- * `.ps1` cannot be started, by its shape. A `.ps1` has its own refusals
- * (`powerShellLaunchOf`) and never gets here.
- */
-function unsupportedTargetOf(target: string): BatchShimGiveUp {
-  return path.extname(target) === '' ? 'target_extensionless' : 'target_other';
-}
-
 /** The programs a shim may hand a `.ps1` to: PowerShell 7 and Windows PowerShell. */
-const POWERSHELL_NAMES = new Set(['pwsh', 'powershell']);
+const POWERSHELL_NAMES: ReadonlySet<string> = new Set(['pwsh', 'powershell']);
+
+/** The program a shim must hand a script with no extension to, for this to start it. */
+const NODE_NAMES: ReadonlySet<string> = new Set(['node']);
 
 /**
  * A flag that reads the same under cmd, PowerShell and a POSIX shell, with no
@@ -1252,8 +1251,7 @@ const WRAPPER_GENERATOR_VARIABLES = new Set(['dp0', 'node_path']);
 /**
  * The kind of file a wrapper's target is, read as a Windows path on any host
  * (`BatchShimTargetKind`). The npm shim path decides the same kinds with its
- * own checks in `shimChainOutcome` and `unsupportedTargetOf`, so a kind added
- * here is added there too.
+ * own checks in `shimChainOutcome`, so a kind added here is added there too.
  */
 function targetKindOf(target: string): BatchShimTargetKind {
   const extension = path.win32.extname(target).toLowerCase();
@@ -1300,7 +1298,8 @@ function quotedPathPattern(target: string): RegExp {
  *
  * Started only where the wrapper's own line says exactly what it starts:
  * - an `.exe` that is itself the program, with nothing between it and `%*`;
- * - a Node script behind a node (`wrapperNodeOf`), with nothing else on the line;
+ * - a Node script behind a node (`wrapperNodeOf`), with nothing else on the
+ *   line. A target with no extension is one when that is its line;
  * - a `.ps1`, through the PowerShell the wrapper hands it to (`powerShellLaunchOf`).
  *
  * Anything else gives up, and keeps the `absolute_path` shape. A `%` in the
@@ -1352,20 +1351,20 @@ function absoluteWrapperOutcome(
     return { launch: { ...powerShell.launch, script: target, ...carried } };
   }
   if (targetKind === 'batch') return { gaveUp: 'target_batch', ...targetDetail };
-  if (targetKind === 'extensionless') return { gaveUp: 'target_extensionless', ...targetDetail };
   if (targetKind === 'other') return { gaveUp: 'target_other', ...targetDetail };
+  const quotedTarget = `"${target}"`;
+  const { commandWords } = wrapper;
+  const scriptBehindProgram = commandWords.length === 2 && commandWords[1] === quotedTarget;
+  const node = scriptBehindProgram ? wrapperNodeOf(commandWords[0], shim.path, fileExists) : null;
+  if (targetKind === 'extensionless' && node === null) return { gaveUp: 'target_extensionless', ...targetDetail };
 
   if ('refused' in variables) return { gaveUp: 'own_setup', ...targetDetail, ...variableDetailOf(variables) };
   if (!wrapper.singleStart || wrapper.textAfterArguments) return { gaveUp: 'unparsed', ...targetDetail };
   if (!wrapper.nothingElseRuns) return { gaveUp: 'own_setup', ...targetDetail };
-  const quotedTarget = `"${target}"`;
-  const { commandWords } = wrapper;
   if (targetKind === 'exe') {
     const targetIsProgram = commandWords.length === 1 && commandWords[0] === quotedTarget;
     return targetIsProgram ? { launch: { program: target, script: null, ...carried } } : { gaveUp: 'unparsed', ...targetDetail };
   }
-  const scriptBehindProgram = commandWords.length === 2 && commandWords[1] === quotedTarget;
-  const node = scriptBehindProgram ? wrapperNodeOf(commandWords[0], shim.path, fileExists) : null;
   if (node === null) return { gaveUp: 'unparsed', ...targetDetail };
   return chain.setsNodePath ? { gaveUp: 'node_path', ...targetDetail } : { launch: { program: node, script: target, ...carried } };
 }
@@ -1404,9 +1403,34 @@ function programPathInFull(spelling: string, environment: Record<string, string 
   return everyNameSet && FULLY_QUALIFIED_WINDOWS_PATH.test(expanded) ? expanded : null;
 }
 
+/** A shim's text, and where one of its lines names the script it starts. */
+interface ShimStartLines {
+  path: string;
+  content: string;
+  /** Where a line names the script, as quoted words: rooted at the shim's folder, or a wrapper's full path. */
+  targetArgumentsIn: (line: string) => Iterable<RegExpMatchArray>;
+}
+
+/** The PowerShell a shim hands its `.ps1` target to, with the flags it gives it, or why no such start can be repeated. */
+function powerShellLaunchOf(
+  shim: ShimStartLines,
+  fileExists: (candidatePath: string) => boolean,
+  environment: Record<string, string | undefined>,
+): InterpreterLaunch {
+  return interpreterLaunchOf(shim, POWERSHELL_NAMES, fileExists, environment);
+}
+
+/** What `interpreterLaunchOf` read: the program with its flags, or the refusal. */
+type InterpreterLaunch =
+  | { launch: Pick<BatchShimLaunch, 'program' | 'programArguments'> }
+  | { refused: BatchShimPs1Refusal };
+
 /**
- * The PowerShell a shim hands its `.ps1` target to, with the flags it gives
- * it, or null when the shim's text does not name one such start.
+ * The program a shim hands its script to, with the flags it gives it, or why
+ * the shim's text does not name one such start. `programNames` are the
+ * programs the caller can start in the shim's place: PowerShell for a `.ps1`,
+ * node for a script with no extension. The rest of this is worded for a
+ * PowerShell, where it was measured, and holds for node the same way.
  *
  * Read from the shim's own invocation lines, never assumed: the program
  * (`pwsh` or `powershell`) and every word between it and the script are the
@@ -1430,17 +1454,13 @@ function programPathInFull(spelling: string, environment: Record<string, string 
  * that cannot be carried never gets here: the caller refuses it first, for the
  * whole chain (`chainVariablesAfter`).
  */
-function powerShellLaunchOf(
-  shim: {
-    path: string;
-    content: string;
-    /** Where a line names the script, as quoted words: rooted at the shim's folder, or a wrapper's full path. */
-    targetArgumentsIn: (line: string) => Iterable<RegExpMatchArray>;
-  },
+function interpreterLaunchOf(
+  shim: ShimStartLines,
+  programNames: ReadonlySet<string>,
   fileExists: (candidatePath: string) => boolean,
   environment: Record<string, string | undefined>,
-): { launch: Pick<BatchShimLaunch, 'program' | 'programArguments'> } | { refused: BatchShimPs1Refusal } {
-  let powerShellName: string | null = null;
+): InterpreterLaunch {
+  let programName: string | null = null;
   let flags: string[] | null = null;
   let programPath: string | null = null;
   let bareName: string | null = null;
@@ -1468,9 +1488,9 @@ function powerShellLaunchOf(
         // Read first, since `%~dp0pwsh.exe` has no separator for the name to follow.
         const besideShim = ROOTED_PROGRAM_PATH.exec(spelling);
         const name = lastPathSegment(besideShim ? besideShim[1] : spelling).toLowerCase().replace(/\.exe$/, '');
-        if (!POWERSHELL_NAMES.has(name)) return { refused: 'other_program' };
-        if (powerShellName !== null && powerShellName !== name) return { refused: 'two_starts' };
-        powerShellName = name;
+        if (!programNames.has(name)) return { refused: 'other_program' };
+        if (programName !== null && programName !== name) return { refused: 'two_starts' };
+        programName = name;
         if (/^[\w.-]+$/.test(spelling)) {
           bareName = spelling;
           continue;
@@ -1508,6 +1528,12 @@ function powerShellLaunchOf(
  * `claude.cmd` that runs a `.ps1`: every launch past cmd's typed budget was
  * refused, on each restart. A `NODE_PATH` set ahead of it gives up as for a
  * Node script, since the `.ps1` may start node.
+ *
+ * A target with no extension starts node only when the shim's own line hands
+ * it to node, with the flags the shim gives it (`interpreterLaunchOf`), and
+ * never for its name: npm, pnpm and Yarn take the program from the script's
+ * first line. Sentry DESKTOP-3Y recurred on 0.75.0 as Kilo's `bin/kilo`, a node
+ * script. `NODE_PATH` gives up as for a `.js`.
  *
  * A variable a shim of the chain sets for what it starts is carried into the
  * launch's `environment` (`chainVariablesAfter`), which the spawn puts on the
@@ -1582,15 +1608,22 @@ function shimChainOutcome(
       if (chain.hop >= MAX_SHIM_HOPS) return { gaveUp: 'target_batch' };
       return shimChainOutcome(target, dependencies, { hop: chain.hop + 1, nodePathSet: setsNodePath, variables });
     }
+    const targetArgumentsIn = (line: string): RegExpMatchArray[] =>
+      Array.from(line.matchAll(ROOTED_BATCH_ARGUMENT)).filter((match) => match[1] === relativeTarget);
+    const startLines: ShimStartLines = { path: shimPath, content, targetArgumentsIn };
     if (/\.ps1$/i.test(target)) {
       if ('refused' in variables) return { gaveUp: 'target_ps1', ps1: 'own_variable', ...variableDetailOf(variables) };
-      const targetArgumentsIn = (line: string): RegExpMatchArray[] =>
-        Array.from(line.matchAll(ROOTED_BATCH_ARGUMENT)).filter((match) => match[1] === relativeTarget);
-      const powerShell = powerShellLaunchOf({ path: shimPath, content, targetArgumentsIn }, fileExists, environment);
+      const powerShell = powerShellLaunchOf(startLines, fileExists, environment);
       if ('refused' in powerShell) return { gaveUp: 'target_ps1', ps1: powerShell.refused };
       return setsNodePath ? { gaveUp: 'node_path' } : { launch: { ...powerShell.launch, script: target, ...carried } };
     }
-    if (!/\.[cm]?js$/i.test(target)) return { gaveUp: unsupportedTargetOf(target) };
+    if (path.extname(target) === '') {
+      // Its name says nothing of what runs it, so only the shim's own line can.
+      const node = interpreterLaunchOf(startLines, NODE_NAMES, fileExists, environment);
+      if ('refused' in node) return { gaveUp: 'target_extensionless' };
+      return setsNodePath ? { gaveUp: 'node_path' } : { launch: { ...node.launch, script: target, ...carried } };
+    }
+    if (!/\.[cm]?js$/i.test(target)) return { gaveUp: 'target_other' };
     if (setsNodePath) return { gaveUp: 'node_path' };
     const siblingNode = path.join(path.dirname(shimPath), 'node.exe');
     return { launch: { program: fileExists(siblingNode) ? siblingNode : 'node', script: target, ...carried } };

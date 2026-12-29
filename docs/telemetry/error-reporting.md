@@ -2866,7 +2866,11 @@ in one Sentry org, one triage surface.
   else `other`. Both are fixed words, and the variable's name and value never leave. `own_variable`
   was checked before the shim's PowerShell was read, so with the variable carried this install may
   next report another `batch_shim_ps1` word (`no_program`, `two_starts`). That is the next shape,
-  not this fix failing. A refused start's `agent` is the agent the spawn was starting
+  not this fix failing. On 0.75.0 it came back as `target_extensionless` for Kilo, whose `bin/kilo`
+  is a node script. Such a target now starts through node when the shim's own line hands it to node,
+  so `target_extensionless` means the line hands it to another program, to none, to a named
+  `node.exe` that is not on disk, or to node with something a direct start would drop or could not
+  quote. A refused start's `agent` is the agent the spawn was starting
   (`AgentStartRefusedError.agentName`, set by `performSpawn`), and the caller's only when the error
   names none: a board Resume on the project's default agent passes none, which read `none`. A
   Post-Worktree Script failure (`WorktreeSetupScriptError`) adds how the script ended, from
