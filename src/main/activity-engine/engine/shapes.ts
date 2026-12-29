@@ -41,7 +41,8 @@ export const DEFAULT_BG_SHELL_ESCAPE_HATCH_MS = 5 * 60_000;
  * The deadline is therefore immovable by SIGNAL-ONLY keep-alives
  * (`markThinkingSignal`). It is refreshed only by watcher-CONFIRMED liveness
  * (`markBackgroundShellsAlive`), which the watcher emits exclusively on an
- * in-sync cycle where every tracked shell is still present in the OS tree. A
+ * in-sync cycle where every tracked shell is still present in the OS tree, and
+ * once when a dropped SSH link returns. A
  * phantom shows a deficit, never gets confirmed, and is reclaimed at the
  * grace; a genuinely-running shell (e.g. a 10-min E2E) is observed alive each
  * cycle and held active until it actually exits. The watcher's attributed
@@ -700,7 +701,8 @@ export interface SessionEngineState {
    * Wall-clock ms anchoring the `timer:bg-shell-hatch` deadline. Set to when
    * background shells first became the SOLE holder of `thinking`, then
    * refreshed forward by `markBackgroundShellsAlive` each cycle the watcher
-   * confirms the tracked shells are still alive in the OS tree. Signal-only
+   * confirms the tracked shells are still alive in the OS tree, and once when
+   * a dropped SSH link returns. Signal-only
    * `markThinkingSignal` keep-alive pulses deliberately CANNOT push it out -
    * so a phantom (which the watcher sees as a deficit, never confirming
    * liveness) is still reclaimed at the grace, while a genuinely-running shell

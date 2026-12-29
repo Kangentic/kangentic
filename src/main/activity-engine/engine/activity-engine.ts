@@ -1257,9 +1257,10 @@ export class ActivityEngine {
    * (firing) so the two cannot drift.
    *
    * - bg-shell holds: `bgShellHoldSince` (signal-only keep-alives like
-   *   `markThinkingSignal` cannot push it out; only a watcher-confirmed
-   *   `markBackgroundShellsAlive` advances the anchor, so a phantom is
-   *   still reclaimed at its threshold).
+   *   `markThinkingSignal` cannot push it out; only
+   *   `markBackgroundShellsAlive` advances the anchor, on a watcher-confirmed
+   *   cycle or a returned SSH link, so a phantom is still reclaimed at its
+   *   threshold).
    * - `signal-or-pty-output` holds (stuck-pending-tools, stuck-subagent,
    *   stale-thinking): the FRESHER of `lastSignalAt` and `lastPtyOutputAt` -
    *   streaming TUI output keeps a genuinely-running turn from being
@@ -1356,7 +1357,8 @@ export class ActivityEngine {
     // (`markThinkingSignal`) re-run scheduleTimer but never advance it - that
     // immovability is what fixed the phantom-pin bug. The one path that DOES
     // advance it is `markBackgroundShellsAlive` (the watcher, on a confirmed-
-    // alive cycle), which writes the anchor directly before calling this.
+    // alive cycle, or an SSH link that returned), which writes the anchor
+    // directly before calling this.
     // A fresh BackgroundShellStart re-arms it: that event sets turnActive, so
     // the hold predicate briefly goes false (clearing the anchor here), then
     // the following Idle drops turnActive and the next scheduleTimer re-stamps.
