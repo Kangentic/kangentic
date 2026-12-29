@@ -365,7 +365,8 @@ test.describe('Rate limits cross-session sync', () => {
     await expect(windows.nth(0)).toContainText(/Resets in \d/);
     await expect(windows.nth(1)).toContainText('7d weekly');
     await expect(windows.nth(1)).toContainText('41%');
-    await expect(windows.nth(1)).toContainText(/Resets [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2}/);
+    // The date carries its year when the reset falls in the next one.
+    await expect(windows.nth(1)).toContainText(/Resets [A-Z][a-z]{2} \d{1,2}, (\d{4}, )?\d{1,2}:\d{2}/);
 
     // When the snapshot arrived, with no "via <agent>": the numbers are account-wide.
     await expect(tip.locator('[data-testid="rate-limits-tip-updated"]')).toHaveText(/^Updated (just now|\d+ minutes? ago)$/);

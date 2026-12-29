@@ -630,11 +630,12 @@ describe('BgShellWatcher', () => {
 
     // No adoption: the engine's bg-shell counters are untouched.
     // Real bg shells fire `background_shell_start` hooks which the
-    // engine ingests directly via processEvent.
+    // engine ingests directly via processEvent. This first look only
+    // remembers the two PIDs.
     expect(log.naturalExits).toHaveLength(0);
 
-    // Cycle 3: same shape - in balance with the rebased baseline.
-    // No spurious deficit firing, no spurious adoption.
+    // Cycle 3: second look at the same shape, so the baseline is rebased
+    // here. No spurious deficit firing, no spurious adoption.
     await watcher.pollNow();
     expect(log.naturalExits).toHaveLength(0);
 
@@ -700,12 +701,11 @@ describe('BgShellWatcher', () => {
     probe.trees.set(1234, [{ pid: 6002, ppid: 1234, comm: 'sh' }]);
     await watcher.pollNow();
 
-    // No adoption fires (real bg shells go through hooks). And the
-    // baseline now includes the helper so subsequent in-balance cycles
-    // are silent.
+    // No adoption fires (real bg shells go through hooks). This is the
+    // helper's first look, so the baseline does not include it yet.
     expect(log.naturalExits).toHaveLength(0);
 
-    // Cycle 4: still in balance with the rebased preExistingHelpers.
+    // Cycle 4: second look, so `preExistingHelpers` is rebased here.
     await watcher.pollNow();
     expect(log.naturalExits).toHaveLength(0);
     watcher.dispose();
@@ -1173,8 +1173,8 @@ describe('BgShellWatcher', () => {
 
   it('rebases surplus only once - does not re-rebase the same persistent helper across cycles', async () => {
     // After a helper appears post-anchor, the watcher rebases
-    // `preExistingHelpers` up by the surplus on the cycle that
-    // detects it. Subsequent cycles with the same shape see expected
+    // `preExistingHelpers` up by the surplus on the helper's second
+    // look. Subsequent cycles with the same shape see expected
     // == shellLikeCount (in balance) and do nothing. Without correct
     // rebase, the surplus would be detected on every cycle and
     // ratchet preExistingHelpers indefinitely.
@@ -1200,7 +1200,8 @@ describe('BgShellWatcher', () => {
   it('preExistingHelpers tracks helper churn symmetrically (rebase down on exit, rebase up on entry)', async () => {
     // The watcher's helper baseline rebases in BOTH directions:
     //   - exit (deficit branch with tracked=0): preExistingHelpers -= delta
-    //   - entry (surplus branch with pendingTools=0): preExistingHelpers += surplus
+    //   - entry (surplus branch with pendingTools=0): preExistingHelpers
+    //     rises on the new helper's second look
     // Neither produces engine-state mutation when tracked=0; both
     // keep `expected` aligned with reality so subsequent cycles are silent.
     const { watcher, probe, rootPids, log } = makeWatcher();
@@ -1228,13 +1229,14 @@ describe('BgShellWatcher', () => {
     await watcher.pollNow();
     expect(log.naturalExits).toHaveLength(0);
 
-    // A new helper spawns. Surplus branch rebases preExistingHelpers
-    // up to 1. NO adoption fires (real bg shells go through hooks).
+    // A new helper spawns. This first look only remembers its PID. NO
+    // adoption fires (real bg shells go through hooks).
     probe.trees.set(1234, [{ pid: 6001, ppid: 1234, comm: 'bash' }]);
     await watcher.pollNow();
     expect(log.naturalExits).toHaveLength(0);
 
-    // Confirm balance: subsequent cycles with the same shape are silent.
+    // Second look: the surplus branch rebases preExistingHelpers up to 1,
+    // still silently.
     await watcher.pollNow();
     expect(log.naturalExits).toHaveLength(0);
     watcher.dispose();
@@ -2028,6 +2030,266 @@ describe('BgShellWatcher', () => {
         probe.trees.set(ROOT, [AGENT]);
         await watcher.pollNow();
         expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+        watcher.dispose();
+      });
+
+      it('keeps the hold when a poll lands between the shell starting and its start hook being read', async () => {
+        // The first poll sees a shell nothing has announced. Filed as a helper
+        // there, it leaves the foreground call as the only capture candidate,
+        // whose exit then ended the hold and the ledger entry.
+        const { watcher, probe, shellCounts, namedShells, pendingTools, agentAbsenceCandidates, log } = await anchoredWatcher();
+        const foregroundShell = hookShell(7000);
+        agentAbsenceCandidates.add('s1'); // makes the next poll list processes
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+        await watcher.pollNow();
+
+        shellCounts.set('s1', 1);
+        namedShells.set('s1', ['bgA']);
+        watcher.noteBackgroundShellStarted('s1', 'bgA');
+        pendingTools.set('s1', 1);
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL, foregroundShell]);
+        await watcher.pollNow();
+
+        pendingTools.set('s1', 0);
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([]);
+
+        // The real shell was the one adopted, so its own exit ends the hold.
+        probe.trees.set(ROOT, [AGENT]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+        watcher.dispose();
+      });
+
+      it('files a helper on its second look, even when nothing else needs the process list', async () => {
+        const { watcher, probe, shellCounts, namedShells, agentAbsenceCandidates, log } = await anchoredWatcher();
+        const persistentHelper = hookShell(7500);
+        probe.trees.set(ROOT, [AGENT, persistentHelper]);
+        agentAbsenceCandidates.add('s1'); // makes only the first look list processes
+        await watcher.pollNow();
+        agentAbsenceCandidates.delete('s1');
+        await watcher.pollNow();
+
+        shellCounts.set('s1', 1);
+        namedShells.set('s1', ['bgA']);
+        watcher.noteBackgroundShellStarted('s1', 'bgA');
+        probe.trees.set(ROOT, [AGENT, persistentHelper, REAL_SHELL]);
+        await watcher.pollNow();
+
+        probe.trees.set(ROOT, [AGENT, persistentHelper]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+        watcher.dispose();
+      });
+
+      it('forgets a hook\'s shell seen once, so an idle session stops listing processes', async () => {
+        // If it fails, one status line shell keeps the whole machine's process
+        // list being read every poll for as long as the session lives.
+        const { watcher, probe, agentAbsenceCandidates } = await anchoredWatcher();
+        agentAbsenceCandidates.add('s1'); // makes only the first look list processes
+        probe.trees.set(ROOT, [AGENT, hookShell(7000)]);
+        const callsBeforeFirstLook = probe.listAllCalls;
+        await watcher.pollNow();
+        expect(probe.listAllCalls).toBe(callsBeforeFirstLook + 1);
+
+        agentAbsenceCandidates.delete('s1');
+        probe.trees.set(ROOT, [AGENT]);
+        await watcher.pollNow(); // the second look finds it gone
+        const callsOnceForgotten = probe.listAllCalls;
+        await watcher.pollNow();
+        await watcher.pollNow();
+        expect(probe.listAllCalls).toBe(callsOnceForgotten);
+        watcher.dispose();
+      });
+
+      it.each([
+        { hookShellAfter: 'gone', lingering: [] },
+        { hookShellAfter: 'still alive', lingering: [hookShell(7000)] },
+      ])('keeps the hold when the unannounced shell follows a hook\'s shell that is $hookShellAfter', async ({ lingering }) => {
+        // A shell seen on the last poll must not vouch for a different one. If it
+        // does, the launch's shell is filed as a helper, and the foreground call
+        // beside it is adopted and ends the hold when it exits.
+        const { watcher, probe, shellCounts, namedShells, pendingTools, agentAbsenceCandidates, log } = await anchoredWatcher();
+        agentAbsenceCandidates.add('s1'); // makes the next poll list processes
+        probe.trees.set(ROOT, [AGENT, hookShell(7000)]);
+        await watcher.pollNow();
+        probe.trees.set(ROOT, [AGENT, ...lingering, REAL_SHELL]);
+        await watcher.pollNow();
+
+        shellCounts.set('s1', 1);
+        namedShells.set('s1', ['bgA']);
+        watcher.noteBackgroundShellStarted('s1', 'bgA');
+        pendingTools.set('s1', 1);
+        probe.trees.set(ROOT, [AGENT, ...lingering, REAL_SHELL, hookShell(7100)]);
+        await watcher.pollNow();
+
+        pendingTools.set('s1', 0);
+        probe.trees.set(ROOT, [AGENT, ...lingering, REAL_SHELL]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([]);
+
+        probe.trees.set(ROOT, [AGENT, ...lingering]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+        watcher.dispose();
+      });
+
+      it('files a helper while a different hook shell sits beside it on every poll', async () => {
+        // If it fails, a busy status line keeps a persistent helper unfiled for
+        // good, and the next launch's capture can adopt the helper instead, so
+        // the hold never ends at the command's exit.
+        const { watcher, probe, shellCounts, namedShells, agentAbsenceCandidates, log } = await anchoredWatcher();
+        const persistentHelper = hookShell(7500);
+        agentAbsenceCandidates.add('s1');
+        probe.trees.set(ROOT, [AGENT, persistentHelper, hookShell(7001)]);
+        await watcher.pollNow();
+        probe.trees.set(ROOT, [AGENT, persistentHelper, hookShell(7002)]);
+        await watcher.pollNow();
+
+        shellCounts.set('s1', 1);
+        namedShells.set('s1', ['bgA']);
+        watcher.noteBackgroundShellStarted('s1', 'bgA');
+        probe.trees.set(ROOT, [AGENT, persistentHelper, REAL_SHELL]);
+        await watcher.pollNow();
+
+        probe.trees.set(ROOT, [AGENT, persistentHelper]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+        watcher.dispose();
+      });
+
+      it('counts a restarted helper once when a hook shell sits beside it, so the next launch does not look gone', async () => {
+        // The old helper's slot is still in the baseline when the new one is filed.
+        // Counted twice, it leaves the tree one shell short, and a launch still
+        // waiting for its id is drained while its command runs.
+        const { watcher, probe, rootPids, shellCounts, log } = makeWatcher();
+        const restartedHelper = hookShell(5002);
+        rootPids.set('s1', ROOT);
+        probe.alive.add(ROOT);
+        probe.trees.set(ROOT, [AGENT, hookShell(5001)]);
+        watcher.registerSession('s1');
+        await watcher.pollNow(); // anchor: one helper
+
+        probe.trees.set(ROOT, [AGENT, restartedHelper, hookShell(7001)]);
+        await watcher.pollNow();
+        probe.trees.set(ROOT, [AGENT, restartedHelper, hookShell(7002)]);
+        await watcher.pollNow();
+
+        shellCounts.set('s1', 1); // a launch whose id has not arrived
+        probe.trees.set(ROOT, [AGENT, restartedHelper, REAL_SHELL]);
+        await watcher.pollNow();
+        await watcher.pollNow();
+        expect(log.naturalExits).toEqual([]);
+        watcher.dispose();
+      });
+
+      it('keeps a helper\'s first look across a foreground tool, so the next quiet poll files it', async () => {
+        // If it fails, an agent running tools back to back never files the helper,
+        // and the next launch's capture is ambiguous, so the hold outlives the
+        // command.
+        const { watcher, probe, shellCounts, namedShells, pendingTools, agentAbsenceCandidates, log } = await anchoredWatcher();
+        const persistentHelper = hookShell(7500);
+        agentAbsenceCandidates.add('s1');
+        probe.trees.set(ROOT, [AGENT, persistentHelper]);
+        await watcher.pollNow();
+
+        pendingTools.set('s1', 1);
+        probe.trees.set(ROOT, [AGENT, persistentHelper, hookShell(7001)]);
+        await watcher.pollNow();
+
+        pendingTools.set('s1', 0);
+        probe.trees.set(ROOT, [AGENT, persistentHelper]);
+        await watcher.pollNow(); // one quiet poll only: two would file it anyway
+
+        shellCounts.set('s1', 1);
+        namedShells.set('s1', ['bgA']);
+        watcher.noteBackgroundShellStarted('s1', 'bgA');
+        probe.trees.set(ROOT, [AGENT, persistentHelper, REAL_SHELL]);
+        await watcher.pollNow();
+
+        probe.trees.set(ROOT, [AGENT, persistentHelper]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+        watcher.dispose();
+      });
+
+      it('does not take a sighting during a foreground tool as the first look, so a shell launched beside it is still adopted', async () => {
+        // If it fails, the launch's shell is filed as a helper on the first quiet
+        // poll before its start hook is read, so its exit never ends the hold.
+        const { watcher, probe, shellCounts, namedShells, pendingTools, agentAbsenceCandidates, log } = await anchoredWatcher();
+        pendingTools.set('s1', 1);
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL, hookShell(7000)]);
+        await watcher.pollNow();
+
+        pendingTools.set('s1', 0);
+        agentAbsenceCandidates.add('s1'); // makes the next poll list processes
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+        await watcher.pollNow(); // the launch's start is still unread
+
+        shellCounts.set('s1', 1);
+        namedShells.set('s1', ['bgA']);
+        watcher.noteBackgroundShellStarted('s1', 'bgA');
+        await watcher.pollNow();
+
+        probe.trees.set(ROOT, [AGENT]);
+        await watcher.pollNow();
+        expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+        watcher.dispose();
+      });
+
+      it('does not file a named shell whose capture gave up while hook shells come and go, so a quiet live command is not reclaimed', async () => {
+        // The engine already counts this shell. Filed as a helper too, it reads as
+        // a deficit once the hook shells stop, and a live command that prints
+        // nothing is declared exited: the card goes idle mid-run.
+        const { watcher, probe, shellCounts, namedShells, pendingTools, outputPaths, mockFiles, log } = await anchoredWatcher();
+        outputPaths.set('bgA', '/mock/bgA.output');
+        mockFiles.set('/mock/bgA.output', { sizeBytes: 10, mtimeMs: 1_000 });
+
+        shellCounts.set('s1', 1);
+        namedShells.set('s1', ['bgA']);
+        watcher.noteBackgroundShellStarted('s1', 'bgA');
+        pendingTools.set('s1', 1);
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL, hookShell(7000)]);
+        for (let cycle = 0; cycle < 3; cycle++) await watcher.pollNow(); // two candidates: gives up
+
+        pendingTools.set('s1', 0);
+        for (const hookPid of [7001, 7002, 7003]) {
+          probe.trees.set(ROOT, [AGENT, REAL_SHELL, hookShell(hookPid)]);
+          await watcher.pollNow();
+        }
+
+        const aliveBefore = log.observedAlive.length;
+        const quietCycles = NAMED_SHELL_QUIESCENT_RECLAIM_CYCLES + 10;
+        probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+        for (let cycle = 0; cycle < quietCycles; cycle++) await watcher.pollNow();
+
+        expect(log.namedShellLikelyExited).toEqual([]);
+        expect(log.observedAlive.length).toBe(aliveBefore + quietCycles);
+        watcher.dispose();
+      });
+
+      it('restarts the deficit lag on a first look, so one short poll is not read as an exit', async () => {
+        // If it fails, a deficit from before two new shells appeared counts toward
+        // the next one, and a launch whose shell has not shown yet is drained at
+        // once.
+        const { watcher, probe, rootPids, shellCounts, log } = makeWatcher();
+        const helper = hookShell(5001);
+        rootPids.set('s1', ROOT);
+        probe.alive.add(ROOT);
+        probe.trees.set(ROOT, [AGENT, helper]);
+        watcher.registerSession('s1');
+        await watcher.pollNow(); // anchor: one helper
+
+        probe.trees.set(ROOT, [AGENT]);
+        await watcher.pollNow(); // first deficit
+        probe.trees.set(ROOT, [AGENT, hookShell(7001), hookShell(7002)]);
+        await watcher.pollNow(); // two new shells: first look
+
+        shellCounts.set('s1', 1); // anonymous launch, its shell not in the tree yet
+        probe.trees.set(ROOT, [AGENT]);
+        await watcher.pollNow();
+        expect(log.naturalExits).toEqual([]);
         watcher.dispose();
       });
 

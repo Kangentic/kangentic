@@ -462,6 +462,50 @@ describe('SessionTelemetry: ingestEvents - named vs anonymous BackgroundShellSta
     expect(telemetry.activityEngine.getState(sessionId)?.activeBackgroundShellIds.has(launchId)).toBe(false);
   });
 
+  it('session-036: a watch launched beside a foreground call keeps its hold and its ledger entry until it really ends', async () => {
+    // The incident: a poll landed after the watch started and before its start
+    // hook was read, and the foreground call ending 80 s later ended both.
+    const rootPid = 9994;
+    const SHELL_ID = 'bi76q13mv';
+    const agent = { pid: 33000, ppid: rootPid, comm: 'claude' };
+    const mcpShim = { pid: 33001, ppid: agent.pid, comm: 'cmd' };
+    const watchShell = { pid: 33002, ppid: agent.pid, comm: 'bash' };
+    const foregroundShell = { pid: 33003, ppid: agent.pid, comm: 'bash' };
+    const events = fs.readFileSync(path.join(__dirname, '../fixtures/replay/session-036-watch-beside-foreground-call.jsonl'), 'utf8')
+      .split('\n').filter((line) => line.trim().length > 0).map((line) => JSON.parse(line) as SessionEvent);
+    const launchIndex = events.findIndex((event) => event.type === EventType.BackgroundShellStart);
+    const foregroundEndIndex = events.findIndex((event) => event.type === EventType.ToolEnd && event.toolId === 'toolu_example_06');
+    const stopIndex = events.findIndex((event) => event.type === EventType.Idle);
+    const holds = () => telemetry.activityEngine.getState('s-incident')?.activeBackgroundShellIds.has(SHELL_ID);
+    const ledgerIds = () => telemetry.getOpenWork('s-incident').backgroundShells.map((shell) => shell.id);
+
+    vi.setSystemTime(events[0].ts);
+    rootPids.set('s-incident', rootPid);
+    probe.alive.add(rootPid);
+    probe.trees.set(rootPid, [agent, mcpShim]);
+    telemetry.initSession('s-incident');
+    await telemetry.bgShellWatcher!.pollNow(); // anchor
+    telemetry.ingestEvents('s-incident', events.slice(0, launchIndex));
+
+    probe.trees.set(rootPid, [agent, mcpShim, watchShell]);
+    await telemetry.bgShellWatcher!.pollNow(); // the watch runs, its start is unread
+
+    telemetry.ingestEvents('s-incident', events.slice(launchIndex, foregroundEndIndex));
+    probe.trees.set(rootPid, [agent, mcpShim, watchShell, foregroundShell]);
+    await telemetry.bgShellWatcher!.pollNow();
+
+    probe.trees.set(rootPid, [agent, mcpShim, watchShell]);
+    telemetry.ingestEvents('s-incident', events.slice(foregroundEndIndex, stopIndex + 1));
+    await telemetry.bgShellWatcher!.pollNow();
+    expect(holds()).toBe(true);
+    expect(ledgerIds()).toEqual([SHELL_ID]);
+
+    probe.trees.set(rootPid, [agent, mcpShim]);
+    await telemetry.bgShellWatcher!.pollNow();
+    expect(holds()).toBe(false);
+    expect(ledgerIds()).toEqual([]);
+  });
+
   it('a BackgroundShellStart with a long command-string detail does NOT trigger noteBackgroundShellStarted', async () => {
     // A non-id detail (a command string, or undefined) must NOT call
     // noteBackgroundShellStarted. The engine still counts the anonymous shell,

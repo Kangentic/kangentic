@@ -1,0 +1,18 @@
+{"ts":1798131217128,"type":"session_start"}
+{"ts":1798131218128,"type":"prompt","planMode":false}
+{"ts":1798131229604,"type":"tool_start","tool":"Bash","toolId":"toolu_example_01","detail":"cd \"/mock/project/.kangentic/worktrees/102\" && gh api \"repos/example-org/example-repo/commits/HEAD/check-runs\""}
+{"ts":1798131232676,"type":"tool_end","tool":"Bash","toolId":"toolu_example_01"}
+{"ts":1798131236133,"type":"tool_start","tool":"Bash","toolId":"toolu_example_02","detail":"cd \"/mock/project/.kangentic/worktrees/102\" && sleep 25; gh pr checks feature/example 2>&1 | cut -c1-70"}
+{"ts":1798131272290,"type":"tool_end","tool":"Bash","toolId":"toolu_example_02"}
+{"ts":1798131276760,"type":"tool_start","tool":"Bash","toolId":"toolu_example_03","detail":"cd \"/mock/project/.kangentic/worktrees/102\" && gh api -X POST \"repos/example-org/example-repo/check-runs/1/rerequest\""}
+{"ts":1798131292353,"type":"tool_end","tool":"Bash","toolId":"toolu_example_03"}
+{"ts":1798131303306,"type":"tool_start","tool":"Bash","toolId":"toolu_example_04","detail":"cd \"/mock/project/.kangentic/worktrees/102\" && git push origin HEAD:feature/example; sleep 30; gh pr checks feature/example 2>&1 | cut -c1-70"}
+{"ts":1798131347003,"type":"tool_end","tool":"Bash","toolId":"toolu_example_04"}
+{"ts":1798131351402,"type":"background_shell_start","tool":"Bash","toolId":"toolu_example_05","detail":"cd \"/mock/project/.kangentic/worktrees/102\" && gh pr checks feature/example --watch --fail-fast --interval 30 > \"/mock/scratchpad/pr-checks.txt\" 2>&1; echo \"checks exit: $?\" >> \"/mock/scratchpad/pr-checks.txt\""}
+{"ts":1798131352873,"type":"background_shell_start","tool":"Bash","toolId":"toolu_example_05","detail":"bi76q13mv"}
+{"ts":1798131353635,"type":"tool_start","tool":"Bash","toolId":"toolu_example_06","detail":"sleep 75; cd \"/mock/project/.kangentic/worktrees/102\" && gh pr checks feature/example 2>&1 | cut -c1-70"}
+{"ts":1798131430453,"type":"tool_end","tool":"Bash","toolId":"toolu_example_06"}
+{"ts":1798131433564,"type":"idle","planMode":false}
+{"ts":1798131493652,"type":"idle_hint","detail":"Claude is waiting for your input"}
+{"ts":1798131615999,"type":"subagent_stop","detail":"","subagentId":"a259651afc104ddea"}
+{"ts":1798131994600,"type":"prompt","planMode":false}
