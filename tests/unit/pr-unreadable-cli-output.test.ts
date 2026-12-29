@@ -139,6 +139,28 @@ describe('a refresh whose CLI answer cannot be read keeps the task\'s PR link', 
     expect(update.mock.calls.some(([patch]) => 'pr_url' in patch || 'pr_number' in patch)).toBe(false);
   });
 
+  // Sentry DESKTOP-8N: gh exited 0 and printed nothing. The link was kept, but the empty
+  // answer was reported as output Kangentic could not read.
+  it.each([
+    { cliName: 'gh', remote: 'https://github.com/owner/repo.git', prUrl: GITHUB_PR_URL, stdout: '' },
+    { cliName: 'gh', remote: 'https://github.com/owner/repo.git', prUrl: GITHUB_PR_URL, stdout: '\n' },
+    { cliName: 'az', remote: AZURE_REMOTE, prUrl: AZURE_PR_URL, stdout: '' },
+    { cliName: 'az', remote: AZURE_REMOTE, prUrl: AZURE_PR_URL, stdout: '\r\n' },
+  ])('an empty $cliName answer ($stdout) keeps the link and reports nothing', async ({ remote, prUrl, stdout }) => {
+    remotes.urls = [remote];
+    cli.respond = () => stdout;
+    const task = linkedTask(prUrl);
+    const { deps, update } = refreshDeps(task);
+
+    const result = await linkPRForTask(task.id, deps);
+
+    expect(result.status).toBe('transient-error');
+    expect(task.pr_url).toBe(prUrl);
+    expect(task.pr_number).toBe(42);
+    expect(update.mock.calls.some(([patch]) => 'pr_url' in patch || 'pr_number' in patch)).toBe(false);
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
   it('a throw of the az client\'s own keeps the link rather than reading as no PR', async () => {
     remotes.urls = [AZURE_REMOTE];
     cli.respond = () => { throw new ReferenceError('stripRefs is not defined'); };

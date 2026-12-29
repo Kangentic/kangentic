@@ -1,17 +1,23 @@
+import { isEnvironmentFailure } from '../../analytics/handled-report';
 import { getOpenProjectDb } from '../../db/database';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import { WorkflowRepository } from '../../db/repositories/workflow-repository';
+import { isSqliteError } from '../../db/sqlite-error';
 import { isShuttingDown } from '../../shutdown-state';
 import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import type { PtyResizeOrigin } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 
+/** How long a grid write that found the database busy waits before its one retry. */
+export const PTY_GRID_BUSY_RETRY_MS = 750;
+
 /**
- * A spawn's deferred write, per session id, until it runs. A later write for
- * the same session cancels it: the spawn grid it carries is older.
+ * How to cancel a session's write that has not run yet, per session id: a
+ * spawn's deferred write, or the retry of one that found the database busy. A
+ * later write for the same session cancels it: the grid it carries is older.
  */
-const pendingSpawnWrites = new Map<string, NodeJS.Immediate>();
+const pendingWriteCancels = new Map<string, () => void>();
 
 /**
  * Write a session's new PTY grid to its record (`last_pty_cols/rows`), from the
@@ -29,6 +35,9 @@ const pendingSpawnWrites = new Map<string, NodeJS.Immediate>();
  *   finds its `queued` row already there and is merely deferred with the rest.
  *   A desktop or park write that lands before the deferred one runs cancels
  *   it, so the older spawn grid never overwrites a newer one.
+ * - A write that finds the database busy is tried once more, later, and reported
+ *   only if that fails too. This runs on main, which has already waited out the
+ *   busy timeout, so it never retries at once.
  * - Only a project database already open is written: `getProjectDb` would
  *   silently reopen one a close or the quit just released.
  */
@@ -42,7 +51,7 @@ export function persistPtyGrid(
   if (isShuttingDown()) return;
   const projectId = context.sessionManager.getSessionProjectId(sessionId);
   if (!projectId) return;
-  const write = (): void => {
+  const write = (isRetry: boolean): void => {
     if (isShuttingDown()) return;
     try {
       const database = getOpenProjectDb(projectId);
@@ -59,22 +68,33 @@ export function persistPtyGrid(
       else if (session?.shellFor) return;
       else new SessionRepository(database).updatePtyGrid(sessionId, grid);
     } catch (error) {
+      if (!isRetry && isSqliteError(error) && error.code === 'SQLITE_BUSY') {
+        const retryTimer = setTimeout(() => {
+          pendingWriteCancels.delete(sessionId);
+          write(true);
+        }, PTY_GRID_BUSY_RETRY_MS);
+        retryTimer.unref?.();
+        pendingWriteCancels.set(sessionId, () => clearTimeout(retryTimer));
+        return;
+      }
       // A resume without a recorded grid spawns at the default, so a terminal restored
       // after a restart redraws at the wrong size until it is next fitted.
-      handlerStepReporter.report(error, { tags: { area: 'session_metrics', step: 'pty_grid_write' } });
+      handlerStepReporter.report(error, {
+        tags: { area: 'session_metrics', step: 'pty_grid_write' },
+        // report-warning: the machine refused one background write. The terminal keeps its size, and the next resize writes again.
+        level: isEnvironmentFailure(error) ? 'warning' : 'error',
+      });
     }
   };
-  const pendingSpawnWrite = pendingSpawnWrites.get(sessionId);
-  if (pendingSpawnWrite !== undefined) {
-    clearImmediate(pendingSpawnWrite);
-    pendingSpawnWrites.delete(sessionId);
-  }
+  pendingWriteCancels.get(sessionId)?.();
+  pendingWriteCancels.delete(sessionId);
   if (origin !== 'spawn') {
-    write();
+    write(false);
     return;
   }
-  pendingSpawnWrites.set(sessionId, setImmediate(() => {
-    pendingSpawnWrites.delete(sessionId);
-    write();
-  }));
+  const deferredWrite = setImmediate(() => {
+    pendingWriteCancels.delete(sessionId);
+    write(false);
+  });
+  pendingWriteCancels.set(sessionId, () => clearImmediate(deferredWrite));
 }

@@ -789,6 +789,22 @@ in one Sentry org, one triage surface.
     `RetrievalUnavailableError`, an expected class. The error is rebuilt in main from the reply,
     so every failure has the same frames: it is fingerprinted `['retrieval-call', method, name,
     code or 'none']`, the same exception the relayed worker failure below takes.
+    The level follows who was waiting. `BACKGROUND_METHODS` lists the methods only the app's own
+    passes call: `index.session`, `index.sweep`, `index.commandTerminalConversation`,
+    `index.offTaskAgentTurns`, `index.buildWhenQuiet`, `archive.session`, `archive.sweep`,
+    `transcripts.convertLegacy`, `vec.migrateLayout`, `embed.nextBatch`, `embed.write`,
+    `summary.fingerprint`, `summary.candidates`, `summary.save` and `graph.requestRegionNames`.
+    A SQLite failure of one goes out as `warning`, with `warning` added to the fingerprint, since
+    nobody waits on it and nothing shows (Sentry DESKTOP-8K: `index.session` with
+    `SQLITE_CANTOPEN` in a hidden app). Every other method stays `error`, a new one included until
+    it is listed. So does a runtime defect of any method, and a code that says the statement was
+    wrong (`SQLITE_ERROR`, `SQLITE_MISUSE`, `SQLITE_RANGE`, `SQLITE_MISMATCH`,
+    `SQLITE_CONSTRAINT*`).
+    A `SQLITE_CANTOPEN` of one project's database also carries `db_file_exists` (`yes` or `no`), a
+    detail tag the worker reads as it replies. DESKTOP-8K did not say why the open failed. `no`
+    means the file was gone. `yes` means it was there, and it or its `-wal` or `-shm` file would
+    not open. It says only whether Kangentic's own database file was where Kangentic keeps it, so
+    it is part of the failure code Settings > Privacy discloses, as `vec_file_exists` is below.
   - `retrieval_write_lock_probe` (tag `stage: call_timeout`): the write-lock probe a background
     call timeout asks before it leaves the retrieval worker running
     (`src/main/db/write-lock-probe.ts`) threw something other than `SQLITE_BUSY`. The worker is
@@ -930,7 +946,9 @@ in one Sentry org, one triage surface.
     transient error, so the link stays (DESKTOP-6J, DESKTOP-6H cleared it on a background
     refresh). The throw rests on the error's class, never on whether the report was sent, so a
     repeat the latch keeps silent keeps the link too. The CLI's own refusal stays an expected
-    outcome. A `SyntaxError` report adds two detail tags read from the output it could not parse,
+    outcome. So does a `gh` or `az` that exited cleanly and printed nothing (`isEmptyCliAnswer`,
+    Sentry DESKTOP-8N): both clients ask that first, throw the transient error and report nothing,
+    so neither sends `output_shape: empty`. A `SyntaxError` report adds two detail tags read from the output it could not parse,
     and never the output itself (`src/main/shared/cli-output-shape.ts`): `output_shape` (`empty`, `ansi_escape`, `leading_text`,
     `truncated_json`, `trailing_text`, `other`) and `output_length` (`0`, `<100`, `<10k`,
     `10k+`). They describe what the CLI printed, not anything the user wrote, and Settings >
@@ -1175,7 +1193,12 @@ in one Sentry org, one triage surface.
       `tool_breakdown_batch`, `tool_breakdown_flag`. `transcript_tokens`,
       `transcript_tool_counts`, `earlier_run_write` and `earlier_result_tokens` do not report a
       database call that failed on a connection a project delete closed under the read
-      (`isClosedConnectionError`).
+      (`isClosedConnectionError`). `pty_grid_write` (`persistPtyGrid`) sends `warning` for a
+      failure of the machine and `error` for a code defect, since a lost size shows nothing until a
+      restart. On `SQLITE_BUSY` it writes once more after `PTY_GRID_BUSY_RETRY_MS` (750 ms), unless
+      a newer size came first, and reports only if that fails too (Sentry DESKTOP-5V). The write
+      runs on main, so it keeps the 5 s busy timeout, and a retry can wait that long again. A
+      Command Terminal's size is written by its history, which reports it under `history_write`.
     - `session_reconcile`: `settings_suspend`, `settings_respawn`, `reconcile_read`
     - `session_resume`: `resume_on_open`, `on_decided_hook`, `caller_hook`, `resume_miss_mark`
     - `spares`: `sweep_inputs_read`, `startup_sweep`, `referenced_folders_read`
@@ -1411,7 +1434,11 @@ in one Sentry org, one triage surface.
     for the rest of the run, or one of the `load_cause` words when a database would not take it. It
     is absent when the file did not come, or when no database was open. Nothing repairs the install. Every other load failure
     reports at once with none of the three.
-    The fingerprint leaves all of these out, so the issue keeps grouping. All but `unpacked_missing`
+    A load with `vec_late_load: loaded` goes out as `warning`, with `warning` added to the
+    fingerprint: search by meaning worked, and nobody saw the gap. Every other load failure is an
+    `error`, one with no database open to take the late file included. Each code reports once per
+    level per run, so a load that recovered does not silence a restarted worker's that did not.
+    Apart from that word the fingerprint leaves all of these out, so the issue keeps grouping. All but `unpacked_missing`
     are fixed words of the kind Settings > Privacy already discloses ("a fixed failure code").
     `unpacked_missing` is a count, and has a line of its own there.
     `vec_file_exists` says only whether Kangentic's own bundled extension file was at the path

@@ -67,8 +67,9 @@ export type ReplyMessage =
   | { type: 'reply'; id: number; ok: true; result: unknown }
   /** `errorName` and `errorCode` keep the failure's class and errno across the
    *  process line, so main can tell a SQLite lock from a defect. Optional: an
-   *  older worker sends the message alone. */
-  | { type: 'reply'; id: number; ok: false; error: string; errorName?: string; errorCode?: string };
+   *  older worker sends the message alone. `dbFileExists` comes with a
+   *  `SQLITE_CANTOPEN` of one project's database: whether its file was there. */
+  | { type: 'reply'; id: number; ok: false; error: string; errorName?: string; errorCode?: string; dbFileExists?: boolean };
 
 /** macOS: the worker's App Nap activity would not load, begin, end or pass its self-check. */
 const RETRIEVAL_APP_NAP_FAILURE_CODE_LIST = ['app_nap_load', 'app_nap_begin', 'app_nap_end', 'app_nap_check'] as const;

@@ -8,7 +8,7 @@ import { convertHtmlToMarkdown, extractInlineImageUrls, formatCommentsSection } 
 import { AZURE_CLOSED_STATES, buildWiqlQuery, buildWorkItemIdsWiql } from './wiql';
 import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { UserConfigurationError } from '../../../../shared/error-reporting/user-configuration-error';
-import { execFailureWithoutCommandLine, reportUnclassifiedDefect, startPrReadRun, type PrReadRun } from '../../shared/unclassified-defect';
+import { execFailureWithoutCommandLine, isEmptyCliAnswer, reportUnclassifiedDefect, startPrReadRun, type PrReadRun } from '../../shared/unclassified-defect';
 import type { PRLookupCaller } from '../../../pr/shared/pr-connector';
 
 
@@ -342,10 +342,17 @@ function azErrorToThrow(error: unknown): AzUnavailableError | AzTransientError |
  */
 const AZ_OUTPUT_UNREADABLE = 'The Azure DevOps CLI answered with output Kangentic could not read. Try again.';
 
+/** What a PR read throws when az exited cleanly and printed nothing. */
+const AZ_OUTPUT_EMPTY = 'The Azure DevOps CLI answered with nothing. Try again.';
+
 /**
  * The throw for a failed PR read (null = az ran cleanly and found nothing).
  *
- * What az never said comes first: empty or non-JSON stdout throws SyntaxError out of
+ * An az that printed nothing at all is transient and not reported (`isEmptyCliAnswer`). The
+ * reads where nothing means something (`parseAzWorkItemArray`, `resolvePolicyEvaluations`,
+ * `resolveFailedBuildSteps`) never come here.
+ *
+ * What az never said comes next: non-JSON stdout throws SyntaxError out of
  * `JSON.parse`, and a projected field that is not the string this code assumes throws
  * TypeError out of `stripRefsHeads`. Such an error carries neither `stderr` nor `code`, so
  * `classifyAzError`'s not-found default would call it a CLEAN MISS from an owning, capable
@@ -361,6 +368,7 @@ function azReadFailureToThrow(
   output?: string,
   run?: PrReadRun,
 ): AzUnavailableError | AzTransientError | null {
+  if (isEmptyCliAnswer(error, output)) return new AzTransientError(AZ_OUTPUT_EMPTY);
   if (reportUnclassifiedDefect(error, 'azure_devops', stage, output, run)) return new AzTransientError(AZ_OUTPUT_UNREADABLE);
   return azErrorToThrow(error);
 }

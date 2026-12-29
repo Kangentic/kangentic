@@ -18,6 +18,9 @@
  * on whether the report was sent. The reporter latches once per key per run, and a later poll
  * that failed the same way must keep the link just as the first one did.
  *
+ * One `SyntaxError` is not a defect: a `gh` or `az` that printed nothing at all
+ * (`isEmptyCliAnswer`). Those two clients throw it as transient first, unreported.
+ *
  * A non-zero exit with the provider's own refusal stays what it was, an expected outcome.
  * Reported as the PR subsystem's (`pr`), since every such read is one, with `provider` and the
  * read as `stage`: fixed words, never a repository, a branch, a number or the output. For a
@@ -73,6 +76,17 @@ export function startPrReadRun(caller?: PRLookupCaller): () => PrReadRun {
 
 /** A pass the app runs on its own, which keeps the link and shows nobody anything. */
 const BACKGROUND_CALLERS: ReadonlySet<PRLookupCaller> = new Set(['refresh_poll', 'link_pass']);
+
+/**
+ * True for a CLI that exited cleanly and printed nothing, where the read wanted JSON (Sentry
+ * DESKTOP-8N). That is no answer, not one that cannot be read, so the caller throws its
+ * provider's transient error and reports nothing. Asked first in each client's failure path,
+ * before `reportUnclassifiedDefect` would take the `SyntaxError` of the empty parse. A failed
+ * exec never matches: it has no `output`.
+ */
+export function isEmptyCliAnswer(error: unknown, output: string | undefined): boolean {
+  return error instanceof SyntaxError && output !== undefined && output.trim() === '';
+}
 
 /**
  * Reports an error the CLI never said, and returns whether `error` is one. True means the
