@@ -169,14 +169,16 @@ PREVIOUS version. That is why Step 2 reads all three files back.
    housekeeping, and a leftover run cannot harm the release. See
    `.claude/rules/scratch-probes.md`.
 8. **Verify CI is green on the commit being released.** Run
-   `gh run list --repo Kangentic/kangentic --workflow=ci.yml --branch main --limit 1 --json headSha,status,conclusion`
+   `gh run list --repo Kangentic/kangentic --workflow=ci.yml --commit <HEAD sha> --json headSha,status,conclusion`
    and compare `headSha` against `git rev-parse HEAD`. The `--json` fields are the point: the
-   default table prints no SHA, so without them the step cannot check the half that matters.
+   default table prints no SHA, so without them the step cannot check the half that matters. Ask by
+   commit, not with `--branch main --limit 1`: on v0.75.1 that form still gave a five-day-old run
+   about 90 seconds after a push, while HEAD's own run existed.
 
    Require `conclusion: success` AND `headSha` equal to HEAD. On `failure`, stop: the code does
-   not pass its own gate. If `status` is not `completed`, wait for it. If `headSha` is not HEAD,
-   the last push never triggered CI and there is nothing here to trust, so say that rather than
-   reading a stale run as a pass.
+   not pass its own gate. If `status` is not `completed`, wait for it. If the list is still empty
+   a few minutes after the push, the push never triggered CI and there is nothing here to trust, so
+   say that rather than reading another commit's run as a pass.
 
    This is the authoritative gate, and it is strictly broader than Step 1's local run. CI covers
    lint, typecheck, build, 3 unit shards, 11 UI shards, 3 Linux Electron E2E shards, and the 2 web
@@ -291,7 +293,9 @@ Run these checks sequentially.
 1. Run `npm run typecheck`. If it fails, report type errors and stop.
 2. Run the whole UI tier as three shards at once. One run takes about forty minutes (v0.73.0: 3,901
    tests in 38). At three workers each on 32 logical processors, v0.74.0's three shards ran 3,944 in
-   16, and v0.75.0's ran 4,011 in 21. No smaller machine has been measured: if shards time out there, run
+   16, and v0.75.0's ran 4,011 in 21. v0.75.1's took 28, 21 and 23 while another build held the CPU
+   near 100%, and the first of those runs had 11 failures, so look at the CPU load before starting
+   and expect more triage when it is high. No smaller machine has been measured: if shards time out there, run
    `npx playwright test --project=ui` as one. Either way it passes the 10-minute cap on one tool
    call, so start it in the background with its output in a file. A pipe into another stage, such as
    `Select-Object -Last 40`, keeps that file empty until the run ends.
@@ -355,11 +359,14 @@ examples, not the rule:
   (`edit-automation-condition-list.spec.ts`), v0.72.0 (`label-input.spec.ts`) and v0.73.1
   (`display-language.spec.ts`). v0.75.0 had two (`command-terminal-rename.spec.ts` and
   `model-picker-aliases.spec.ts`). None since v0.71.0 wrote an `error-context.md`, and each of the
-  six passed when its file ran alone.
+  six passed when its file ran alone. v0.75.1's first two runs had nine more on a machine at full
+  load, and all nine passed on a scoped re-run.
 - A run whose log holds only the two `npm notice` lines and then `exit -1073740791`, the same
   `0xC0000409` before any test started (v0.70.0). It ran nothing, so it is not a result: start the
   same background command again, unchanged.
 - `"beforeAll" hook timeout of 15000ms exceeded` inside `launchPage()` (v0.42.0).
+- `Test timeout of 15000ms exceeded while running "afterEach" hook` on `browser.close()`, after the
+  test's own checks had passed (v0.75.1, `notifications-tab.spec.ts`).
 - A bare `Test timeout of 15000ms exceeded` with no Expected/Received block (v0.43.0, v0.75.0). It
   names no line, so check 2 has to be inferred: an interrupted `expect` or page call prints itself,
   which leaves the browser's launch or close. Check that the range left the launch helpers alone, and
@@ -371,6 +378,12 @@ examples, not the rule:
   instead of racing it, and logs a `[gotoVite]` line naming what navigated the page. Before you call a repeat
   environmental, read that line and the run's `[WebServer]` lines: Vite's stdout is piped now, so a
   reload or re-optimization shows there.
+
+When the first tests of a shard time out with blank screenshots, look for the `[warm-ui-dev-server]`
+line in that shard's log. `tests/ui/warm-ui-dev-server.ts` loads the app once before any test, so the
+first tests no longer pay for Vite compiling the whole app. Before it existed, v0.75.1 lost three
+`activity-marks` tests that way in two runs. A line saying the app did not load, or no line, means
+the shard started cold again: fix the warm-up, not the specs.
 
 Re-running the full suite a third time to chase a clean local exit is not diligence. It is a
 long coin flip that cannot tell you anything the four checks above have not already answered.
@@ -467,7 +480,9 @@ unapplied.
    auditors one diff each, of 4 to 31 files (types and IPC, handlers and database, settings,
    transition engine, pty, git and remote, platform, adapters, accounts and MCP, browser, artifacts),
    and all eleven finished in one round with no follow-up. What their reports left open was a list
-   short enough to check by hand.
+   short enough to check by hand. v0.75.1's range of 24 commits took seven, cut the same way, and
+   one round. Its SSH auditor called three things undocumented that `ssh-remote.md` describes without
+   naming their constants, so tell each auditor to read the concept and not only search it for names.
 
    Keep one list of the anchors still unchecked after the follow-ups, and empty it before Step 4:
    check each by hand or name it in the Step 7 report as not checked. v0.73.0 reached its commit with
