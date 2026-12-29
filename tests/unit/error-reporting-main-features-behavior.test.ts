@@ -194,14 +194,11 @@ describe('metrics snapshot timer', () => {
     expect(reportHandledError.mock.calls[0][4]).toBe('error');
   });
 
-  // Sentry DESKTOP-5V on 0.73.1: the snapshot's BEGIN IMMEDIATE waited out main's busy
-  // timeout. Nobody saw it and the next tick writes the same figures, so it is a warning,
-  // and its own issue rather than the shared SQLITE_BUSY error one.
-  it('reports a batch that found the database busy at warning, in its own issue', async () => {
+  /** One snapshot tick whose project batch throws `error` as it takes the write lock. */
+  async function runBatchThatThrows(error: Error): Promise<void> {
     vi.useFakeTimers();
-    const busyError = new Database.SqliteError('database is locked', 'SQLITE_BUSY');
-    const lockedImmediate = () => { throw busyError; };
-    databaseControl.database = { transaction: () => Object.assign(lockedImmediate, { immediate: lockedImmediate }) };
+    const throwingImmediate = () => { throw error; };
+    databaseControl.database = { transaction: () => Object.assign(throwingImmediate, { immediate: throwingImmediate }) };
     const { startMetricsSnapshotTimer, stopMetricsSnapshotTimer } = await import('../../src/main/ipc/handlers/metrics-snapshot-timer');
     const sessionManager = {
       listSessions: vi.fn(() => [{ id: 'session-1', taskId: 'task-1', projectId: 'project-1', status: 'running' }]),
@@ -210,11 +207,26 @@ describe('metrics snapshot timer', () => {
     startMetricsSnapshotTimer(sessionManager as never);
     vi.advanceTimersByTime(45_000);
     stopMetricsSnapshotTimer();
+  }
+
+  // Sentry DESKTOP-5V on 0.73.1: the snapshot's BEGIN IMMEDIATE waited out main's busy
+  // timeout. Nobody saw it and the next tick writes the same figures, so it is a warning,
+  // and its own issue rather than the shared SQLITE_BUSY error one.
+  it('reports a batch that found the database busy at warning, in its own issue', async () => {
+    await runBatchThatThrows(new Database.SqliteError('database is locked', 'SQLITE_BUSY'));
 
     expect(onlyReportTags()).toMatchObject({ source: 'metrics_snapshot', stage: 'batch', error_name: 'SqliteError', errno: 'SQLITE_BUSY' });
     const [, , , fingerprint, level] = reportHandledError.mock.calls[0];
     expect(fingerprint).toEqual(['handled-env', 'SqliteError', 'SQLITE_BUSY', 'warning']);
     expect(level).toBe('warning');
+  });
+
+  // A wrong statement is ours to fix, though it carries a SQLite code as the lock above does.
+  it('reports a batch whose statement is wrong as an error', async () => {
+    await runBatchThatThrows(new Database.SqliteError('no such column: cost', 'SQLITE_ERROR'));
+
+    expect(onlyReportTags()).toMatchObject({ stage: 'batch', errno: 'SQLITE_ERROR' });
+    expect(reportHandledError.mock.calls[0][4]).toBe('error');
   });
 });
 

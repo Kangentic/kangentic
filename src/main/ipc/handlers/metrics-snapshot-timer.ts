@@ -8,6 +8,7 @@ import { DesignAgentUsageRepository } from '../../db/repositories/design-agent-u
 import { captureDesignAgentUsage } from '../../artifacts/design-agent-usage';
 import type { SessionManager } from '../../pty/session-manager';
 import type { Session } from '../../../shared/types';
+import { isSqliteStatementDefect } from '../../db/sqlite-error';
 import { writeTransaction } from '../../db/transaction';
 import { createChokepointReporter, isEnvironmentFailure } from '../../analytics/handled-report';
 
@@ -125,7 +126,7 @@ function snapshotRunningSessions(sessionManager: SessionManager): void {
       metricsSnapshotReporter.report(error, {
         tags: { stage: 'batch' },
         // report-warning: a locked or unavailable database in a background snapshot; nobody sees it and the next tick writes the same figures
-        level: isEnvironmentFailure(error) ? 'warning' : 'error',
+        level: isEnvironmentFailure(error) && !isSqliteStatementDefect(error) ? 'warning' : 'error',
       });
     }
   }

@@ -14,7 +14,40 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { isSqliteError, isClosedConnectionError, describeSqliteFailure } from '../../src/main/db/sqlite-error';
+import {
+  isSqliteError,
+  isSqliteBusy,
+  isSqliteStatementDefect,
+  isClosedConnectionError,
+  describeSqliteFailure,
+} from '../../src/main/db/sqlite-error';
+
+const withCode = (code: string): Error => Object.assign(new Error('failed'), { code });
+
+describe('isSqliteBusy', () => {
+  it('is true only for SQLITE_BUSY', () => {
+    expect(isSqliteBusy(withCode('SQLITE_BUSY'))).toBe(true);
+    expect(isSqliteBusy(withCode('SQLITE_FULL'))).toBe(false);
+    expect(isSqliteBusy(new Error('database is locked'))).toBe(false);
+  });
+});
+
+describe('isSqliteStatementDefect', () => {
+  it.each(['SQLITE_ERROR', 'SQLITE_MISUSE', 'SQLITE_RANGE', 'SQLITE_MISMATCH', 'SQLITE_CONSTRAINT', 'SQLITE_CONSTRAINT_UNIQUE'])(
+    'is true for %s, which is ours to fix',
+    (code) => {
+      expect(isSqliteStatementDefect(withCode(code))).toBe(true);
+    },
+  );
+
+  it.each(['SQLITE_BUSY', 'SQLITE_FULL', 'SQLITE_IOERR', 'SQLITE_CANTOPEN_ISDIR'])('is false for %s, which the machine refused', (code) => {
+    expect(isSqliteStatementDefect(withCode(code))).toBe(false);
+  });
+
+  it('is false for a failure that is not SQLite\'s', () => {
+    expect(isSqliteStatementDefect(new TypeError('grid is undefined'))).toBe(false);
+  });
+});
 
 describe('isSqliteError', () => {
   it('is true for an Error carrying a SQLITE_* code', () => {

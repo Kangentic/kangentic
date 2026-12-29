@@ -264,7 +264,8 @@ async function dispatch(message: RequestMessage): Promise<void> {
 
 /**
  * Whether a project's database file was there when SQLite could not open it (Sentry DESKTOP-8K):
- * gone, or there with something keeping it or a sidecar of it shut. Only looks. Opening the file
+ * gone, or there with something keeping it or a sidecar of it shut. A folder this process may not
+ * read answers as gone, since `existsSync` cannot tell the two apart. Only looks. Opening the file
  * to find out more would drop this process's SQLite locks on it at the close, on macOS and Linux.
  */
 function unopenedFileFact(errorCode: string | undefined, params: unknown): { dbFileExists?: boolean } {

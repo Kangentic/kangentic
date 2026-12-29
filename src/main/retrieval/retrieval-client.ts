@@ -42,6 +42,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 import { PATHS } from '../config/paths';
+import { isSqliteError, isSqliteStatementDefect } from '../db/sqlite-error';
 import { recordRelayedSyncSpan } from '../diagnostics/event-loop-lag';
 import { recordRetrievalWriteHold } from '../diagnostics/sqlite-busy-holders';
 import { MAIN_TIMER_LATE_MS, lateTimerBucket } from '../utility-process/late-timer';
@@ -784,17 +785,17 @@ function workerFailure(reply: Extract<FromWorkerMessage, { type: 'reply'; ok: fa
  * `sqlite_vec_load` relay below did.
  *
  * Reported for the two classes that are never an expected answer: a runtime
- * defect (`TypeError`, `RangeError`, `ReferenceError`) and a SQLite failure,
- * which is the environment and groups by its code. A plain `Error` a handler
- * throws on purpose (a project that closed mid-call, a file that is gone) is not
- * reported here, since the worker's handlers do not yet say which of theirs are
+ * defect (`TypeError`, `RangeError`, `ReferenceError`) and a SQLite failure.
+ * `reportFailedCall` picks the level. A plain `Error` a handler throws on
+ * purpose (a project that closed mid-call, a file that is gone) is not reported here, since the worker's handlers do not yet say which of theirs are
  * refusals. A worker that is down rejects with `RetrievalUnavailableError`, an
  * expected class, and never comes through this path at all.
  *
  * The error is rebuilt in main from the reply (`workerFailure`), so every
  * failure carries the same frames and Sentry's stack grouping would fold them
- * into one issue. It groups by method, name and code instead, the same exception
- * the relayed worker failure below takes. `method` is a fixed `RetrievalMethod`.
+ * into one issue. It groups by method, name and code instead, with a `warning`
+ * word for a warning, the same exception the relayed worker failure below takes.
+ * `method` is a fixed `RetrievalMethod`.
  * The reply's message never leaves: the copy is path-free like every other.
  */
 const retrievalCallReporter: ChokepointReporter = createChokepointReporter('retrieval_call', {
@@ -811,7 +812,8 @@ const writeLockProbeReporter: ChokepointReporter = createChokepointReporter('ret
 /**
  * The methods only the app's own passes call: indexing, the archive, storage upkeep, embedding,
  * and writing summaries. No person or agent waits on one, and each caller catches the failure and
- * shows nothing. A method that is not here has someone waiting on it, or has not been sorted yet,
+ * carries on. Only the summary pass shows anything: Settings says a call failed and when it
+ * is tried again. A method that is not here has someone waiting on it, or has not been sorted yet,
  * and stays an error.
  */
 const BACKGROUND_METHODS: ReadonlySet<RetrievalMethod> = new Set<RetrievalMethod>([
@@ -832,9 +834,6 @@ const BACKGROUND_METHODS: ReadonlySet<RetrievalMethod> = new Set<RetrievalMethod
   'graph.requestRegionNames',
 ]);
 
-/** SQLite codes that say our statement was wrong, not that the machine refused it. */
-const SQL_DEFECT_CODE = /^SQLITE_(ERROR|MISUSE|RANGE|MISMATCH|CONSTRAINT)(_|$)/;
-
 /**
  * The level follows who was waiting. A background pass the machine stopped (a lock, a full disk,
  * a file that would not open) is a warning in an issue of its own (Sentry DESKTOP-8K), and
@@ -844,12 +843,12 @@ const SQL_DEFECT_CODE = /^SQLITE_(ERROR|MISUSE|RANGE|MISMATCH|CONSTRAINT)(_|$)/;
  */
 function reportFailedCall(method: RetrievalMethod, error: Error, dbFileExists: unknown): void {
   const code = errorCodeOf(error);
-  const stoppedInBackground = BACKGROUND_METHODS.has(method) && (code?.startsWith('SQLITE_') ?? false) && !SQL_DEFECT_CODE.test(code ?? '');
+  const stoppedInBackground = BACKGROUND_METHODS.has(method) && isSqliteError(error) && !isSqliteStatementDefect(error);
   retrievalCallReporter.report(error, {
     tags: { method },
     detailTags: typeof dbFileExists === 'boolean' ? { db_file_exists: dbFileExists ? 'yes' : 'no' } : {},
     fingerprint: ['retrieval-call', method, errorNameOf(error), code ?? 'none', ...(stoppedInBackground ? ['warning'] : [])],
-    // report-warning: only the app's own passes call these methods, so nobody waits on one and a failure shows nothing.
+    // report-warning: only the app's own passes call these methods, so nobody waits on one and the pass that called it carries on.
     level: stoppedInBackground ? 'warning' : 'error',
   });
 }

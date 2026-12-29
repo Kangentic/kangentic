@@ -13,7 +13,7 @@ import { collectRemoteTargets } from '../../retrieval/remote-targets';
 import { UsageHistoryRepository } from '../../db/repositories/usage-history-repository';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { getOpenProjectDb, getProjectDb } from '../../db/database';
-import { isSqliteError } from '../../db/sqlite-error';
+import { isSqliteBusy } from '../../db/sqlite-error';
 import { getProjectRepos, notifySpawnBlocked } from '../helpers';
 import { isUserSetupFailureClass, lineTooLongSentence, reportPtyPortFailure } from '../../pty/agent-launch-report';
 import { linkPR, autoLinkPRForTask, recordPushedBranchForSession } from '../../pr/pr-linking';
@@ -1492,10 +1492,6 @@ interface PlanExitMove {
   fromSwimlaneId: string;
   targetId: string;
   targetName: string;
-}
-
-function isSqliteBusy(error: unknown): boolean {
-  return isSqliteError(error) && error.code === 'SQLITE_BUSY';
 }
 
 async function performPlanExitMove(context: IpcContext, move: PlanExitMove, expectedFromSwimlaneId?: string): Promise<void> {

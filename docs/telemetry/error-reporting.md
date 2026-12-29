@@ -789,22 +789,22 @@ in one Sentry org, one triage surface.
     `RetrievalUnavailableError`, an expected class. The error is rebuilt in main from the reply,
     so every failure has the same frames: it is fingerprinted `['retrieval-call', method, name,
     code or 'none']`, the same exception the relayed worker failure below takes.
-    The level follows who was waiting. `BACKGROUND_METHODS` lists the methods only the app's own
-    passes call: `index.session`, `index.sweep`, `index.commandTerminalConversation`,
-    `index.offTaskAgentTurns`, `index.buildWhenQuiet`, `archive.session`, `archive.sweep`,
-    `transcripts.convertLegacy`, `vec.migrateLayout`, `embed.nextBatch`, `embed.write`,
-    `summary.fingerprint`, `summary.candidates`, `summary.save` and `graph.requestRegionNames`.
-    A SQLite failure of one goes out as `warning`, with `warning` added to the fingerprint, since
-    nobody waits on it and nothing shows (Sentry DESKTOP-8K: `index.session` with
-    `SQLITE_CANTOPEN` in a hidden app). Every other method stays `error`, a new one included until
-    it is listed. So does a runtime defect of any method, and a code that says the statement was
-    wrong (`SQLITE_ERROR`, `SQLITE_MISUSE`, `SQLITE_RANGE`, `SQLITE_MISMATCH`,
-    `SQLITE_CONSTRAINT*`).
+    The level follows who was waiting. `BACKGROUND_METHODS`, in the same file, lists the methods
+    only the app's own passes call: indexing, the archive, storage upkeep, embedding and writing
+    summaries. A SQLite failure of one goes out as `warning`, with `warning` added to the
+    fingerprint, since nobody waits on it and the pass that called it carries on (Sentry DESKTOP-8K:
+    `index.session` with `SQLITE_CANTOPEN` in a hidden app). Only the summary pass shows anything,
+    a line in Settings that says a call failed and when it is tried again. Every other method stays
+    `error`, a new one included until it is listed. So does a runtime defect of any method, and a
+    code that says the statement was wrong (`isSqliteStatementDefect` in
+    `src/main/db/sqlite-error.ts`: `SQLITE_ERROR`, `SQLITE_MISUSE`, `SQLITE_RANGE`,
+    `SQLITE_MISMATCH`, `SQLITE_CONSTRAINT*`).
     A `SQLITE_CANTOPEN` of one project's database also carries `db_file_exists` (`yes` or `no`), a
     detail tag the worker reads as it replies. DESKTOP-8K did not say why the open failed. `no`
-    means the file was gone. `yes` means it was there, and it or its `-wal` or `-shm` file would
-    not open. It says only whether Kangentic's own database file was where Kangentic keeps it, so
-    it is part of the failure code Settings > Privacy discloses, as `vec_file_exists` is below.
+    means the file was gone, or in a folder the worker may not read. `yes` means it was there, and
+    it or its `-wal` or `-shm` file would not open. It says only whether Kangentic's own database
+    file was where Kangentic keeps it, so it is part of the failure code Settings > Privacy
+    discloses, as `vec_file_exists` is below.
   - `retrieval_write_lock_probe` (tag `stage: call_timeout`): the write-lock probe a background
     call timeout asks before it leaves the retrieval worker running
     (`src/main/db/write-lock-probe.ts`) threw something other than `SQLITE_BUSY`. The worker is
@@ -1194,11 +1194,13 @@ in one Sentry org, one triage surface.
       `transcript_tool_counts`, `earlier_run_write` and `earlier_result_tokens` do not report a
       database call that failed on a connection a project delete closed under the read
       (`isClosedConnectionError`). `pty_grid_write` (`persistPtyGrid`) sends `warning` for a
-      failure of the machine and `error` for a code defect, since a lost size shows nothing until a
-      restart. On `SQLITE_BUSY` it writes once more after `PTY_GRID_BUSY_RETRY_MS` (750 ms), unless
-      a newer size came first, and reports only if that fails too (Sentry DESKTOP-5V). The write
-      runs on main, so it keeps the 5 s busy timeout, and a retry can wait that long again. A
-      Command Terminal's size is written by its history, which reports it under `history_write`.
+      failure of the machine and `error` for a code defect (wrong SQL included,
+      `isSqliteStatementDefect`), since a lost size shows nothing until a restart. On
+      `SQLITE_BUSY` it writes once more after `PTY_GRID_BUSY_RETRY_MS` (750 ms), unless a newer
+      size came first, and reports only if that fails too (Sentry DESKTOP-5V). The write runs on
+      main, where the first attempt can wait out the 5 s busy timeout, so the retry waits at most
+      `PTY_GRID_RETRY_BUSY_TIMEOUT_MS` (100 ms). A Command Terminal's size is written by its
+      history, which reports it under `history_write`.
     - `session_reconcile`: `settings_suspend`, `settings_respawn`, `reconcile_read`
     - `session_resume`: `resume_on_open`, `on_decided_hook`, `caller_hook`, `resume_miss_mark`
     - `spares`: `sweep_inputs_read`, `startup_sweep`, `referenced_folders_read`
