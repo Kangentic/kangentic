@@ -871,7 +871,7 @@ async function pictured(context: CommandContext, subject: PictureSubject, target
     if (error instanceof PictureSelectorMiss || error instanceof MotionStepMiss) return { success: false, error: `${error.message} ${subject.selectorHint}` };
     if (error instanceof PictureCaptureFailed) {
       // The agent gets a sentence it can act on, so the failure is reported here or nowhere.
-      artifactToolsReporter.report(error, { tags: { stage: 'picture_capture' } });
+      artifactToolsReporter.report(error, { tags: { stage: 'picture_capture', capture_cause: error.reason } });
       return { success: false, error: 'The picture could not be drawn this time. Call kangentic_artifact_picture again for this board.' };
     }
     throw error;

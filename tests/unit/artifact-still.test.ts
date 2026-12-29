@@ -55,6 +55,10 @@ const page = vi.hoisted(() => ({
   openedUrls: [] as string[],
   /** How many of the next capturePage calls throw, as Chromium does under load. */
   captureThrows: 0,
+  /** What those calls throw: Chromium's own words. */
+  captureError: 'UnknownVizError',
+  /** How many capturePage calls were made, whatever came of them. */
+  captureAsks: 0,
   /** How many of the next capturePage calls never settle, as one that Chromium never answers. */
   captureHangs: 0,
   /** A viewer URL whose page throws before it draws anything. */
@@ -130,13 +134,14 @@ const drawOn = vi.hoisted(() => async (
         return true;
       },
       capturePage: async (rect?: { x: number; y: number; width: number; height: number }) => {
+        page.captureAsks += 1;
         if (page.captureHangs > 0) {
           page.captureHangs -= 1;
           return new Promise(() => undefined);
         }
         if (page.captureThrows > 0) {
           page.captureThrows -= 1;
-          throw new Error('UnknownVizError');
+          throw new Error(page.captureError);
         }
         page.capturedAt.push(page.height);
         page.capturedRects.push(rect);
@@ -153,7 +158,7 @@ const drawOn = vi.hoisted(() => async (
     }, () => page.failedFrames);
   });
 
-const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, draftPicture, keptStillCache, motionStrip, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
+const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, CAPTURE_RETRY_BOUND_MS, CAPTURE_RETRY_WAITS_MS, draftPicture, keptStillCache, motionStrip, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
 
 const { resetPictureReports } = await import('../../src/main/artifacts/local/artifact-picture-report');
 
@@ -539,6 +544,8 @@ describe('pictures drawn one at a time', () => {
     page.openedUrls = [];
     page.capturedAt = [];
     page.captureThrows = 0;
+    page.captureError = 'UnknownVizError';
+    page.captureAsks = 0;
     page.brokenUrl = null;
     page.stillHeight = '900';
     page.stillWidth = undefined;
@@ -563,9 +570,11 @@ describe('pictures drawn one at a time', () => {
     expect(page.capturedAt).toHaveLength(1);
   });
 
-  it('asks Chromium a second time when a capture throws', async () => {
-    page.captureThrows = 1;
+  // DESKTOP-8E: two asks with nothing between them both landed in one short stall.
+  it('waits out a short stall: the picture comes back when the first two captures throw', async () => {
+    page.captureThrows = 2;
     expect(await artifactPicture(artifact, viewerUrlFor('retried'), 1, 0, 'copy')).not.toBeNull();
+    expect(page.captureAsks).toBe(3);
     expect(page.capturedAt).toHaveLength(1);
   });
 
@@ -582,12 +591,36 @@ describe('pictures drawn one at a time', () => {
     expect([...page.openedUrls].sort()).toEqual(['http://127.0.0.1/draft?v=1&still=1&b=2', 'http://127.0.0.1/saved']);
   });
 
-  it('says the picture could not be drawn when the second ask throws too', async () => {
-    page.captureThrows = 2;
+  it('gives up inside the bound when every try throws, and says why in a fixed word', async () => {
+    page.captureThrows = Number.POSITIVE_INFINITY;
+    const startedAt = Date.now();
     const failure: unknown = await artifactPicture(artifact, viewerUrlFor('failed'), 1, 0, 'copy').catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(PictureCaptureFailed);
-    // Chromium's own error rides along for the report, never for the agent.
+    expect((failure as InstanceType<typeof PictureCaptureFailed>).reason).toBe('unknown_viz_error');
+    // Chromium's own error rides along for its frames, never for the agent.
     expect((failure as Error).cause).toMatchObject({ message: 'UnknownVizError' });
+    expect(page.captureAsks).toBe(CAPTURE_RETRY_WAITS_MS.length + 1);
+    // The next picture waits behind this one, so the tries are bounded together. The slack is for a slow runner.
+    expect(CAPTURE_RETRY_WAITS_MS.reduce((total, wait) => total + wait, 0)).toBeLessThanOrEqual(CAPTURE_RETRY_BOUND_MS);
+    expect(Date.now() - startedAt).toBeLessThan(CAPTURE_RETRY_BOUND_MS + 2000);
+  });
+
+  it.each([
+    ['Unknown', 'unknown'],
+    ['Not implemented', 'not_implemented'],
+    ['Frame Gone', 'frame_gone'],
+    ['Timeout', 'timeout'],
+    ['EmbeddingTokenChanged', 'embedding_token_changed'],
+    ['VizSentEmptyBitmap', 'viz_sent_empty_bitmap'],
+    ['UnknownVizError', 'unknown_viz_error'],
+    ['Current display surface not available for capture', 'surface_not_available'],
+    ['C:\\Users\\dev\\Acme billing is gone', 'other'],
+  ])('names Chromium\'s %j as %s', (message, reason) => {
+    expect(new PictureCaptureFailed(new Error(message)).reason).toBe(reason);
+  });
+
+  it('names a failure that is not an error as other', () => {
+    expect(new PictureCaptureFailed('UnknownVizError').reason).toBe('other');
   });
 });
 
