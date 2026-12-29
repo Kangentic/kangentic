@@ -61,7 +61,7 @@ A session on an SSH host has no process tree on this computer, so an end only th
 | Codex CLI, Kimi Code | No: both are read from a history file, and neither adapter locates one for a host | No | No, and nothing is held |
 | Antigravity CLI | Yes, Stop hook | Yes, Stop hook or status line | Yes, Stop hook or status line, or its 30-minute limit |
 
-For Qwen Code, Copilot, Grok Build and Gemini, the activity engine lets go of the task five minutes after a command is all that holds it. The open-work ledger keeps the command open until the agent's stop tool or the end of the session closes it. An account move and a host program update wait for the ledger. Kangentic does not close the ledger at five minutes, because that limit is a guess. The command may be a build that is still running.
+For Qwen Code, Copilot, Grok Build and Gemini, the activity engine lets go of the task five minutes after a command is all that holds it. The five minutes start again when a dropped link returns. The open-work ledger keeps the command open until the agent's stop tool or the end of the session closes it. An account move and a host program update wait for the ledger. Kangentic does not close the ledger at five minutes, because that limit is a guess. The command may be a build that is still running.
 
 ## How a hook-driven declaration is wired
 
