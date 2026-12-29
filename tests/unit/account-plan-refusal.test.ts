@@ -856,6 +856,8 @@ describe('AccountContinuation: a refused account', () => {
     expect(notifyRefusedWaiting).toHaveBeenCalledTimes(1);
     expect(notifyAllFull).not.toHaveBeenCalled();
     expect(continuation.isHandling('session-1')).toBe(true);
+    // No reset ends this wait, so the idle timeout pauses the session as any other (task #1541).
+    expect(continuation.isWaitingAtLimit('session-1')).toBe(false);
     // The plan is renewed: the check turn is answered and the account reads ok again.
     accounts[0].status = 'ok';
     await continuation.recheck();

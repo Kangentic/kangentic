@@ -274,6 +274,49 @@ describe('a full window holds until its reset', () => {
     expect(accountService.recordUsage([{ ...sevenDay, usedPercentage: 99, accountId: own.id }])).toEqual([]);
     expect(repository.getById(own.id)?.lastUsage?.[0].usedPercentage).toBe(100);
   });
+
+  // Task #1541: Anthropic reset a week early. Usage went to 0% and the reset time stayed where it
+  // was, so the stored 100 held for days and no session at a limit ever continued on the account.
+  describe('an early reset, which leaves the reset time as it was', () => {
+    /** One idle read of the same window, fetched `ageMs` before now (the row's time is the real clock). */
+    async function storedAfterIdleRead(usedPercentage: number, ageMs: number | undefined): Promise<{ stored: number | undefined; accountId: string; accountService: AccountService }> {
+      const accountService = serviceWith(adapterWith({
+        ...folderSupport(),
+        readIdleUsage: async () => ({
+          windows: [{ ...sevenDay, usedPercentage }],
+          absentWindowIds: [],
+          ...(ageMs === undefined ? {} : { fetchedAtMs: Date.now() - ageMs }),
+        }),
+      }));
+      const own = accountService.ensureDefaultAccount('test-agent')!;
+      repository.updateUsage(own.id, [{ ...sevenDay, usedPercentage: 100 }]);
+      expect(await accountService.refreshUsage(own.id)).toBe(true);
+      return { stored: repository.getById(own.id)?.lastUsage?.[0].usedPercentage, accountId: own.id, accountService };
+    }
+
+    it('gives the account room again after an idle read fetched since', async () => {
+      const { stored, accountId, accountService } = await storedAfterIdleRead(0, -1000);
+      expect(stored).toBe(0);
+      expect((await accountService.resolveForSpawn('test-agent'))?.id).toBe(accountId);
+    });
+
+    it('holds 100 against an idle read near full, which a spent window can give', async () => {
+      expect((await storedAfterIdleRead(99, -1000)).stored).toBe(100);
+    });
+
+    it('holds 100 against a cache fetched before the account filled, or of an unknown age', async () => {
+      expect((await storedAfterIdleRead(80, 60_000)).stored).toBe(100);
+      expect((await storedAfterIdleRead(0, undefined)).stored).toBe(100);
+    });
+
+    it('holds 100 against a live report, however low: an idle session repeats an old one', () => {
+      const accountService = serviceReading([]);
+      const own = accountService.ensureDefaultAccount('test-agent')!;
+      repository.updateUsage(own.id, [{ ...sevenDay, usedPercentage: 100 }]);
+      expect(accountService.recordUsage([{ ...sevenDay, usedPercentage: 12, accountId: own.id }])).toEqual([]);
+      expect(repository.getById(own.id)?.lastUsage?.[0].usedPercentage).toBe(100);
+    });
+  });
 });
 
 describe('AccountService.envsForBackgroundStop', () => {

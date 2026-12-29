@@ -23,6 +23,7 @@ import { createChokepointReporter } from '../../analytics/handled-report';
  */
 export const turnEndReporter = createChokepointReporter('turn_end');
 import { frequencyLimitReason, hasCondition, hasFinalLine, hasUserTextMatch, heldForOwner, needsAgentReply, rowMatchesTaskFilter } from '../row-guards';
+import { isWaitingAtLimit } from '../../accounts/limit-wait';
 import { automationRegistry } from '../automation-registry';
 import { resolveMoveTarget, routeOf } from '../move-target';
 import { heldMoveReason, runWorkflowStep, workflowStepApplies, type WorkflowStepResult } from '../../workflows/workflow-step';
@@ -1054,7 +1055,12 @@ async function runCatchUp(context: IpcContext, payload: TurnEndedPayload, resume
     // checks replaced.
     const visitStartedAt = subject.repos.taskMoves.visitStartedAt(task.id, column.id);
     if (visitStartedAt && reply.ts < Date.parse(visitStartedAt)) return;
-    if (subject.repos.automationRuns.hasWorkflowStepSince(task.id, column.id, new Date(reply.ts).toISOString())) {
+    // At its account's usage limit, the reply is not judged now: the recovery waits the limit out
+    // and judges it then.
+    if (
+      isWaitingAtLimit(payload.sessionId)
+      || subject.repos.automationRuns.hasWorkflowStepSince(task.id, column.id, new Date(reply.ts).toISOString())
+    ) {
       // Judged before the session went away, and parked since: a restart
       // would otherwise leave it parked for good. Recovery picks up from the
       // run log and judges it again within one step of its schedule, or at

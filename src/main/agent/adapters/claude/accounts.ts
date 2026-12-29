@@ -592,7 +592,7 @@ export function readClaudeCachedUsage(
       resetsAt: Number.isFinite(resetsAtMs) ? Math.floor(resetsAtMs / 1000) : 0,
     });
   }
-  return windows.length > 0 ? { windows, absentWindowIds } : { empty: 'no-windows' };
+  return windows.length > 0 ? { windows, absentWindowIds, fetchedAtMs: cache.fetchedAtMs } : { empty: 'no-windows' };
 }
 
 /**

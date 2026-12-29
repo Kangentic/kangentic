@@ -49,6 +49,11 @@ export interface RecoveryEntry {
   workingWait: boolean;
   /** When a held attempt is spent, if one is held off. */
   holdUntil: number | null;
+  /**
+   * When an attempt last found the agent waiting at its account's usage limit (epoch ms), until
+   * the next one adds the time since to `startedAt`: a wait can outlast the 24-hour bound.
+   */
+  limitHeldAt: number | null;
   verdict: RecoveryVerdict | null;
   /** A nudge whose turn has not ended yet, and its run-log row. */
   pendingNudge: { rowId: string } | null;

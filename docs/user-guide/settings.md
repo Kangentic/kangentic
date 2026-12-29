@@ -70,7 +70,8 @@ Order alone: under Automatic the account you chose stays on top until it reaches
 plan is refused, it is signed out or you remove it, then Automatic order takes over again.
 **Automatically switch accounts at the usage limit** (on by default) lets a task's session that
 reaches its usage limit continue on the next account in the list. A resume that starts on a spent
-account moves to the next one too. How accounts share history and usage is in
+account moves to the next one too. When every account is at its limit, the session waits, is not
+paused for being idle, and continues by itself once one has room. How accounts share history and usage is in
 [Agent accounts](../integrations/accounts.md).
 
 ## Search
@@ -285,7 +286,7 @@ Global-only, like Behavior.
 | Graphics Acceleration | Hardware rendering for the app window and terminals. A change restarts Kangentic. See [Graphics failures](troubleshooting.md#graphics-failures). |
 | Animations | Transition and motion effects across the app. |
 | Agent queue: Max concurrent sessions | On by default, at 8. How many agents run at once on this computer, across every project; a start past the limit waits in the [Session Queue](sessions-and-worktrees.md#session-queue). Turn the Agent queue switch off for no limit: every agent starts at once, and a column's own limit still holds. The number is kept for when you turn it back on. |
-| Pausing agents: When idle | On by default. Pause an agent that has waited on you for the minutes on its second line, Minutes idle (30 by default), until you open its task or move it into a column that starts agents. An agent whose task is open is never paused. Command Terminals, agents that cannot resume, and agents with a background job open are not paused either. See [Pausing agents](sessions-and-worktrees.md#pausing-agents). |
+| Pausing agents: When idle | On by default. Pause an agent that has waited on you for the minutes on its second line, Minutes idle (30 by default), until you open its task or move it into a column that starts agents. An agent whose task is open is never paused. Command Terminals, agents that cannot resume, agents with a background job open, and agents waiting for an account to free at a usage limit are not paused either. See [Pausing agents](sessions-and-worktrees.md#pausing-agents). |
 | Idle browsers | On by default. Closes a task's or Command Terminal's browser once it has gone 30 minutes unused out of sight, behind the terminal or in a closed window, to free its memory. A page on screen, or one an agent is using, never closes. Browser reopens the same address on a fresh page. |
 | Stay awake | On by default. Keeps your computer from going to sleep on its own while any agent is running, a task's, a Command Terminal's or a workflow's, on this computer or an SSH host, and lets it sleep as usual once none is. A paused agent does not count, and a Command Terminal is never paused, so an open one keeps the computer awake until you close it. Closing the lid, choosing Sleep and a critically low battery still put the computer to sleep. The screen still turns off. |
 

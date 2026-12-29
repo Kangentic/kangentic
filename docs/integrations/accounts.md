@@ -10,6 +10,7 @@ sources:
   - resource: src/main/accounts/account-continuation.ts
   - resource: src/main/accounts/account-identity.ts
   - resource: src/main/accounts/account-login-watch.ts
+  - resource: src/main/accounts/limit-wait.ts
   - resource: src/main/accounts/inherited-home-env.ts
   - resource: src/main/pty/spawn/account-home-env.ts
   - resource: src/main/shell-env.ts
@@ -456,8 +457,8 @@ their next pause, that new sessions start on the account when none was running, 
 not move. A task session that could not move stays on its account; a Command Terminal or workflow
 agent whose start failed after its stop is ended or paused, with its conversation kept.
 A spawn or a continuation skips an account that is signed out or `replaced`, has no plan, or has a
-window at 100%. A window at 100% stays there until its reset, whatever a later report says (see
-"Usage").
+window at 100%. A window at 100% stays there until its reset, whatever a running session reports.
+Only an idle read can lower it sooner (see "Usage").
 
 No spawn chooses from a reading that has run out, in either order mode. Manual skips a full
 account, so the read below runs in both modes and an old reading is refreshed before it ranks.
@@ -786,7 +787,8 @@ Two calls to `accounts:refreshUsage` that overlap, as a tab that mounts twice se
 in-flight batch of sign-in and usage reads instead of running each CLI twice.
 
 **A full window holds until its reset** (`keepFullWindows`, `account-order.ts`). Both writers of a
-row apply it: a live report (`recordUsage`) and an idle read (`refreshUsage`). A report that would
+row apply it: a live report (`recordUsage`), and an idle read (`refreshUsage`) with the one
+exception below. A report that would
 lower a stored 100 is dropped while that window's reset is ahead, unless the report names a later
 reset, which is the next window. The two may round the reset apart by up to 10 minutes
 (`SAME_WINDOW_SLACK_SECONDS`) and still be one window. A window with no reset time is never held.
@@ -794,6 +796,22 @@ Measured on Claude Code 2.1.330 (task #1147): with a weekly allowance spent, the
 session on that account kept reporting 99, while Claude's own cache read 100. The continuation's
 read stored 100 and moved the session. Another session still on the account wrote 99 over it
 within 72 seconds, and the next column move spawned on the spent account again.
+
+**An idle read can find an early reset** (`keepFullWindowsOfIdleRead`, task #1541). The provider can
+reset an account before its time. Its usage goes to 0% and its reset time stays as it was, so the
+hold above kept a freed account at 100, and no session at a limit moved to it. An idle read now
+lowers a stored 100 with the same reset when both of these hold:
+
+- It reads under 95% (`NEAR_FULL_PERCENT`), since a 99 can be a spent window.
+- It was fetched after the stored reading was written. Claude's cache can be up to 10 minutes old,
+  and an 80 from before the account filled is not a reset. The adapter says when with `fetchedAtMs`;
+  a reading without it is held.
+
+A live report still never lowers a stored 100. If an old session on the account repeats 100 after
+the reset, the account reads full again until the next idle read. Because live reports keep a row's
+time recent and cannot free it, the refresher never skips a full account as freshly read. So an
+early reset is found by the next 15-minute pass, or when a session reaches a limit, if that is
+sooner.
 
 Claude's cache also says outright when a window is spent: `cachedUsageUtilization.limits[]` holds
 entries with a `kind`, a `percent`, a `severity` and `is_active`. `readClaudeCachedUsage` reads an
@@ -1046,13 +1064,49 @@ conversation with the prompt `Continue.`, and a toast names where it continues. 
 starts on a full account is the second trigger, described below, and carries its own opening
 prompt instead.
 
+**Full accounts are read before the session waits** (task #1541). When no account has room by its
+stored reading, each signed-in account that reads full is read too, in list order after the
+session's own, and the first with room takes the session. Sessions that reach a limit together share
+one read per account (`AccountUsageRefresher.readShared`). A read that is queued, running, or settled
+within the last minute counts, a failed one included, so 16 sessions never queue 16 timeouts.
+
 When every account is full, the session waits where it is, one toast names the first reset, and it
-continues once a later read shows room. A Command Terminal or a workflow's own agent is not
+continues once a later read shows room, on another account or on its own. `recheck` runs after every
+read and goes by stored readings only. A read there would start another recheck, and never end.
+
+**A waiting session keeps running.** The idle timeout does not pause it, and workflow recovery sends
+it no step check and no nudge (`isWaitingAtLimit`, `limit-wait.ts`). Before this, the idle pause
+ended the session, the continuation dropped it, and nothing resumed it. The cost is that each
+waiting agent keeps its process and its place under `agent.maxConcurrentSessions` until an account
+frees, which for a weekly limit can be days. Pausing it by hand still works. A session waiting
+because its account was refused (below) is paused as usual, since no reset ends that wait. A waiting
+session that starts a tool or finishes a turn by itself, because someone prompted it after a reset,
+stops waiting and is not restarted (`noteAnswered`). A subagent's tool does not count, since the
+provider may have answered it before the limit.
+
+**An account that still reads near full is decided at its next read.** The read at the limit can
+fail and leave a session's live 99 stored, or find a spent window at 99. The percentage alone still
+moves nothing. The session is remembered, and moves once a later read finds the account full. It is
+dropped when a read finds the account under 95%, the agent is answered, or the session ends. Until
+then nothing shows it is at its limit, so the idle timeout and workflow recovery treat it as any
+other session.
+
+With one account listed, nothing here runs: a session at its limit stays there until someone
+prompts it.
+
+**Each outcome is logged** in the task's project log, with row ids and never an email:
+`[ACCOUNTS] session <id> at the limit of account <id> waits: ...` or `left alone: ...`, with the
+reason. The reasons are that Automatically switch is off, that no other account is listed, that its
+own account has room or reads near full (with the percentages and when they were read), and that
+every account is full (with the first reset). A move or a failed restart has its own line. A session that goes on waiting
+is logged once.
+
+A Command Terminal or a workflow's own agent is not
 continued: at its limit it waits as before. A session the continuation is deciding, or holds
 waiting, is left to it by a move that follows the order (`isHandling`).
 
-The read that proved an account full is the stored 100, which holds until the window resets (see
-"Usage"). So every later spawn, a column move included, passes over that account.
+The read that proved an account full is the stored 100, which holds until the window resets or an
+idle read finds it was reset early (see "Usage"). So every later spawn, a column move included, passes over that account.
 
 **A resume that starts on a full account is continued too.** A resume Claude refuses at a spent
 limit can end with no hook but its start. Measured in task #1147 on 2.1.330: the resumed session's

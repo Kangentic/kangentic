@@ -2,6 +2,7 @@ import type { SessionResumer, Swimlane, Task, WorkflowStalledEvent } from '../..
 import { IPC } from '../../shared/ipc-channels';
 import type { IpcContext } from '../ipc/ipc-context';
 import { sendToRenderer } from '../ipc/send-to-renderer';
+import { isWaitingAtLimit } from '../accounts/limit-wait';
 import type { TurnEndedPayload } from '../pty/session-manager';
 import { getProjectDb } from '../db/database';
 import { SessionRepository } from '../db/repositories/session-repository';
@@ -78,6 +79,9 @@ import {
  *   screen is not the user: one held a task an hour overnight with nobody
  *   there. A hold delays the nudge, never the schedule. Pausing the workflow
  *   cancels it all (`cancelWorkflowRecovery`), and so does a move.
+ * - **It waits out a usage limit.** An agent stopped at its account's limit is
+ *   neither judged nor nudged, and the wait counts toward nothing, not even the
+ *   24 hours (`heldAtUsageLimit`).
  * - **Only a nudge that did something counts.** A check that could not run, or
  *   a nudged turn the engine reports failed, spends nothing toward the 4
  *   nudges (`MAX_COUNTED_NUDGES`). After the schedule the notice goes out on
@@ -534,6 +538,7 @@ function armNext(context: IpcContext, entry: RecoveryEntry): void {
 
 /** Send the stall notice when it is due, and stop the recovery once it is spent. True when it stopped. */
 function noticeAndStopIfSpent(context: IpcContext, entry: RecoveryEntry): boolean {
+  creditLimitHold(entry);
   maybeNoticeStall(context, entry);
   if (!isSpent(entry)) return false;
   forgetWorkflowRecovery(entry.taskId);
@@ -553,7 +558,29 @@ function isSpent(entry: RecoveryEntry): boolean {
   return entry.countedNudges >= MAX_COUNTED_NUDGES || Date.now() - entry.startedAt >= RECOVERY_LIMIT_MS;
 }
 
+/** Adds the time the agent waited at its usage limit to the recovery's 24 hours. */
+function creditLimitHold(entry: RecoveryEntry): void {
+  if (entry.limitHeldAt === null) return;
+  entry.startedAt += Math.max(0, Date.now() - entry.limitHeldAt);
+  entry.limitHeldAt = null;
+}
+
+/**
+ * An agent stopped at its account's usage limit (`limit-wait.ts`): the continuation continues it
+ * when an account frees. A step check is a paid call on a turn no nudge can finish, and the nudge
+ * would meet the same limit, so the attempt looks again in a minute and spends nothing
+ * (task #1541). True when it held.
+ */
+function heldAtUsageLimit(entry: RecoveryEntry, sessionId: string): boolean {
+  creditLimitHold(entry);
+  if (!isWaitingAtLimit(sessionId)) return false;
+  arm(entry, HOLD_RECHECK_MS);
+  entry.limitHeldAt = Date.now();
+  return true;
+}
+
 function arm(entry: RecoveryEntry, delayMs: number): void {
+  creditLimitHold(entry);
   if (entry.timer) clearTimeout(entry.timer);
   entry.inFlight = false;
   entry.timer = setTimeout(() => {
@@ -592,6 +619,7 @@ function ensureEntry(context: IpcContext, target: RecoveryTarget): RecoveryEntry
     startedAt: history.firstAt ? Date.parse(history.firstAt) : Date.now(),
     workingWait: false,
     holdUntil: null,
+    limitHeldAt: null,
     verdict: null,
     pendingNudge: null,
     lastTurnFromNudge: false,
@@ -697,6 +725,9 @@ export function noteRecoveryAttemptDropped(taskId: string): void {
 }
 
 async function attempt(context: IpcContext, entry: RecoveryEntry, signal: AbortSignal): Promise<void> {
+  // Before the task is read: a restart on another account leaves it with no session for a moment,
+  // and an entry dropped then would come back from the run log with the whole wait counted.
+  if (heldAtUsageLimit(entry, entry.sessionId)) return;
   const subject = readSubject(context, entry);
   if (!subject) {
     forgetWorkflowRecovery(entry.taskId);
@@ -718,6 +749,9 @@ async function attempt(context: IpcContext, entry: RecoveryEntry, signal: AbortS
     forgetWorkflowRecovery(entry.taskId);
     return;
   }
+  // Asked again for a session the entry was just bound to, and before the notice below, which
+  // would tell the user the task stalled.
+  if (heldAtUsageLimit(entry, sessionId)) return;
   // A turn the agent ended with only background work it left holding the
   // session is over too: its agent sits at its prompt and takes a nudge.
   if (!isTurnSettled(context.sessionManager, sessionId, { acceptHeld: true })) {

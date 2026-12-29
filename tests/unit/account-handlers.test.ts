@@ -54,6 +54,8 @@ const hoisted = vi.hoisted(() => ({
     start: vi.fn(),
     dispose: vi.fn(),
     refreshAccount: vi.fn(async () => undefined),
+    // A shared read with nothing to share is a forced one, as the real refresher's is.
+    readShared: vi.fn((accountId: string): Promise<undefined> => (hoisted.refresher.refreshAccount as (id: string, force: boolean) => Promise<undefined>)(accountId, true)),
     refreshAll: vi.fn(async () => undefined),
     readBeforeRanking: vi.fn(async () => undefined),
     checkHome: vi.fn(async () => undefined),
@@ -150,6 +152,7 @@ const { EventType } = await import('../../src/shared/types');
 const { CONTINUE_PROMPT } = await import('../../src/main/accounts/account-continuation');
 const { BETWEEN_TOOLS_SAFE_FOR_MS } = await import('../../src/main/accounts/account-session-move');
 const { ACCOUNT_MOVE_PROMPT_NOTICE } = await import('../../src/main/accounts/account-move-notice');
+const { isWaitingAtLimit } = await import('../../src/main/accounts/limit-wait');
 const { withTaskLock } = await import('../../src/main/ipc/task-lifecycle-lock');
 const { forgetRecapSession, markRecapSession, recapKindOf, resetRecapSessionsForTests, whenRecapTurnEnds } = await import('../../src/main/automations/turn-end/recap-turns');
 
@@ -1018,6 +1021,97 @@ describe('the continuation at a usage limit', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  // Task #1541: both accounts read full, the second was reset early with its reset time unchanged,
+  // and the session waited for good. The service, the continuation and the row are real here.
+  describe('a session waiting with every account full', () => {
+    let second: AgentAccount;
+    let service: ReturnType<typeof register>;
+    let secondUsedPercentage: number;
+    let logged: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(async () => {
+      logged = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      vi.mocked(sendToRenderer).mockClear();
+      secondUsedPercentage = 100;
+      const resetsAt = Math.floor(Date.now() / 1000) + 86_400;
+      const weekly = (usedPercentage: number) => ({ id: 'seven-day', label: '7d weekly', iconKind: 'period' as const, usedPercentage, resetsAt });
+      hoisted.adapters = {
+        'move-agent': adapterFor('move-agent', {
+          isUsageLimitFailure: () => true,
+          readIdleUsage: async () => ({ windows: [weekly(secondUsedPercentage)], absentWindowIds: [], fetchedAtMs: Date.now() + 1 }),
+        }),
+      };
+      const accounts = seedAccounts('move-agent');
+      second = accounts.second;
+      for (const full of [accounts.own, second]) repository.updateUsage(full.id, [weekly(100)]);
+      addSession({ id: 's-full', taskId: 't-full', agentName: 'move-agent', accountId: accounts.own.id });
+      service = register();
+      fail('s-full', 'usage limit reached');
+      await expect.poll(() => vi.mocked(sendToRenderer).mock.calls.some((call) => call[1] === IPC.ACCOUNTS_ALL_FULL)).toBe(true);
+    });
+
+    afterEach(() => { logged.mockRestore(); });
+
+    it('is held from the idle pause while it waits, and continues by itself once a read finds the early reset', async () => {
+      expect(isWaitingAtLimit('s-full')).toBe(true);
+      expect(hoisted.restart).not.toHaveBeenCalled();
+
+      secondUsedPercentage = 0;
+      await service.refreshUsage(second.id);
+      await expect.poll(() => hoisted.restart.mock.calls.length).toBe(1);
+
+      expect(hoisted.restart.mock.calls[0][4]).toMatchObject({ accountId: second.id, resumePrompt: CONTINUE_PROMPT });
+      await expect.poll(() => isWaitingAtLimit('s-full')).toBe(false);
+    });
+
+    it('says in the log why it waits, with row ids and no email', () => {
+      const lines = logged.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('at the limit of account'));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^\[ACCOUNTS\] session s-full at the limit of account \S+ waits: every account is full; account \S+ resets first, at /);
+      expect(lines[0]).not.toContain('@');
+    });
+
+    it('no longer waits once it is paused by hand, which removes no session', () => {
+      hoisted.sessions.find((session) => session.id === 's-full')!.status = 'suspended';
+      expect(isWaitingAtLimit('s-full')).toBe(false);
+    });
+
+    it('still counts as waiting while it is restarted, with neither session running', async () => {
+      let finishRestart: () => void = () => undefined;
+      hoisted.restart.mockImplementation(() => new Promise((resolve) => {
+        hoisted.sessions.find((session) => session.id === 's-full')!.status = 'suspended';
+        finishRestart = () => resolve({ ok: true });
+      }));
+      secondUsedPercentage = 0;
+      await service.refreshUsage(second.id);
+      await expect.poll(() => hoisted.restart.mock.calls.length).toBe(1);
+      expect(isWaitingAtLimit('s-full')).toBe(true);
+
+      finishRestart();
+      await expect.poll(() => isWaitingAtLimit('s-full')).toBe(false);
+    });
+
+    it('no longer waits once its own agent starts a tool, which a subagent\'s does not prove', () => {
+      sessionManager.emit('event', 's-full', { type: EventType.ToolStart, tool: 'Read', subagentId: 'subagent-1' });
+      expect(isWaitingAtLimit('s-full')).toBe(true);
+      sessionManager.emit('event', 's-full', { type: EventType.ToolStart, tool: 'Read' });
+      expect(isWaitingAtLimit('s-full')).toBe(false);
+    });
+
+    it('no longer waits once accounts stop', () => {
+      expect(isWaitingAtLimit('s-full')).toBe(true);
+      stopAccounts();
+      expect(isWaitingAtLimit('s-full')).toBe(false);
+    });
+
+    it('no longer waits once the agent finishes a turn', () => {
+      sessionManager.emit('turn-ended', { sessionId: 'another-session' });
+      expect(isWaitingAtLimit('s-full')).toBe(true);
+      sessionManager.emit('turn-ended', { sessionId: 's-full' });
+      expect(isWaitingAtLimit('s-full')).toBe(false);
     });
   });
 

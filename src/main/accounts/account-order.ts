@@ -32,8 +32,8 @@ function liveWindows(account: AgentAccount, nowSeconds: number): RateLimitWindow
 export const SAME_WINDOW_SLACK_SECONDS = 10 * 60;
 
 /**
- * A full window never goes down before its reset. Of `next`, a window that would lower a stored
- * window at 100 is replaced by the stored one, while that window's reset is still ahead and the
+ * A live report never takes a full window down before its reset. Of `next`, a window that would
+ * lower a stored window at 100 is replaced by the stored one, while that window's reset is still ahead and the
  * report's reset is not a later one (a new window). Claude's status line reads 99 for a weekly
  * window its own cache reads 100 and spent (measured on 2.1.330, task #1147): a live report on
  * another session of the account wrote the 99 over the 100 a continuation had just read, and the
@@ -65,6 +65,30 @@ export function keepFullWindows(
  * whether to move a session.
  */
 export const NEAR_FULL_PERCENT = 95;
+
+/**
+ * `keepFullWindows` for an idle read (a CLI run of its own, never a session's live report), which
+ * alone may lower a full window before its reset. The provider can reset an account early: its usage goes to 0% and its reset
+ * time stays as it was, so nothing in the reading but the percentage says so (task #1541: an
+ * account reset early kept its stored 100 and no session at a limit moved to it). Two conditions
+ * keep the hold where it is right:
+ * - The reading is under `NEAR_FULL_PERCENT`. A 99 can be a spent window (task #1147).
+ * - It was fetched after the stored reading was written. Claude's cache can be minutes old, and an
+ *   80 from before the account filled is not a reset. A read that cannot say when it was fetched
+ *   is held as a live report is.
+ * A live report never lowers one: it is the CLI's last known value, not a fresh answer.
+ */
+export function keepFullWindowsOfIdleRead(
+  previous: readonly RateLimitWindow[],
+  next: readonly RateLimitWindow[],
+  readTimes: { storedAtMs: number | null; fetchedAtMs: number | null },
+  nowSeconds: number,
+): RateLimitWindow[] {
+  const kept = keepFullWindows(previous, next, nowSeconds);
+  const { storedAtMs, fetchedAtMs } = readTimes;
+  if (storedAtMs === null || fetchedAtMs === null || !(fetchedAtMs > storedAtMs)) return kept;
+  return next.map((reported, index) => (reported.usedPercentage < NEAR_FULL_PERCENT ? reported : kept[index]));
+}
 
 /** True when any live window of the account is at `NEAR_FULL_PERCENT` or above. */
 export function isNearFull(account: AgentAccount, nowSeconds: number): boolean {
@@ -143,20 +167,43 @@ export function topAccountWithRoom(ordered: readonly AgentAccount[], nowSeconds:
 }
 
 /**
- * Where a session at its limit continues: the first account with room after the one it ran on,
- * then from the top. Never the account it ran on, and never another row naming its login, which
- * would continue it on the login that just ran out.
+ * The accounts a session can leave its own for: those after the one it ran on, then from the top.
+ * Never the account it ran on, and never another row naming its login, which would continue it on
+ * the login that just ran out.
  */
+function otherLoginsAfter(ordered: readonly AgentAccount[], currentAccountId: string): AgentAccount[] {
+  const index = ordered.findIndex((account) => account.id === currentAccountId);
+  if (index < 0) return [...ordered];
+  const current = ordered[index];
+  return [...ordered.slice(index + 1), ...ordered.slice(0, index)]
+    .filter((account) => !sameLogin(loginOf(current), loginOf(account)));
+}
+
+/** Where a session at its limit continues: the first of `otherLoginsAfter` with room. */
 export function nextAccountWithRoom(
   ordered: readonly AgentAccount[],
   currentAccountId: string,
   nowSeconds: number,
 ): AgentAccount | null {
-  const index = ordered.findIndex((account) => account.id === currentAccountId);
-  const current = index < 0 ? undefined : ordered[index];
-  const rotated = index < 0 ? [...ordered] : [...ordered.slice(index + 1), ...ordered.slice(0, index)];
-  return rotated.find((account) => hasRoom(account, nowSeconds)
-    && !(current && sameLogin(loginOf(current), loginOf(account)))) ?? null;
+  return otherLoginsAfter(ordered, currentAccountId).find((account) => hasRoom(account, nowSeconds)) ?? null;
+}
+
+/**
+ * The next account worth a read when none has room: the first of `otherLoginsAfter` that is signed
+ * in and full by its stored reading, which an early reset can have made wrong (task #1541).
+ */
+export function nextFullAccount(
+  ordered: readonly AgentAccount[],
+  currentAccountId: string,
+  nowSeconds: number,
+): AgentAccount | null {
+  return otherLoginsAfter(ordered, currentAccountId)
+    .find((account) => account.status === 'ok' && !hasRoom(account, nowSeconds)) ?? null;
+}
+
+/** True when a stored window is full: before its reset, only an idle read can lower it. */
+export function hasFullWindow(account: AgentAccount, nowSeconds: number): boolean {
+  return liveWindows(account, nowSeconds).some((limitWindow) => limitWindow.usedPercentage >= 100);
 }
 
 /** When every account is full: the account and time of the soonest reset that frees one. */
