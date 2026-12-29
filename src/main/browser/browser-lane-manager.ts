@@ -9,7 +9,7 @@ import { ARTIFACT_VIEWER_PARTITION } from '../../shared/artifacts/artifact-viewe
 import { syncJarFromIdentity } from './jar-seeder';
 import { installEmbeddedBrowserSessionPolicy } from './guest-session-policy';
 import { markArtifactViewerWebContents, markBrowserGuestWebContents } from '../analytics/renderer-classification';
-import { armGuest, markAgentControl } from './passkey-guard';
+import { armGuest, forgetAgentControl, markAgentControl } from './passkey-guard';
 import { trackGuestCrash } from './guest-crash-state';
 import { RefusalError } from '../../shared/error-reporting/refusal';
 
@@ -575,6 +575,10 @@ export function destroyLane(laneId: string, reason: PaneUnregisterReason = 'lane
  * hook, so lane cleanup cannot depend on it. Session end is a lifecycle every
  * agent goes through. An open still seeding its jar is cancelled, and is not
  * counted, since no window existed.
+ *
+ * The page ends with its agent, so the agent's control of the task's browser ends
+ * too. `destroyLanesForTask` leaves it alone: its reclaim hands the page to a pane
+ * the same agent still drives.
  */
 export function destroyLanesForSession(sessionId: string): number {
   for (const [ownerKey, reservation] of openingLanes) {
@@ -583,7 +587,9 @@ export function destroyLanesForSession(sessionId: string): number {
   let destroyed = 0;
   for (const lane of [...lanes.values()]) {
     if (lane.ownerSessionId !== sessionId) continue;
-    if (destroyLane(lane.laneId)) destroyed += 1;
+    if (!destroyLane(lane.laneId)) continue;
+    forgetAgentControl(lane.projectId, lane.taskId);
+    destroyed += 1;
   }
   return destroyed;
 }
@@ -663,11 +669,12 @@ const snapshotWindows = new Set<BrowserWindow>();
  *
  * It is NOT a lane, on purpose. A lane is a task's one browser surface: it is
  * registered for agents to drive, lights the card globe, marks its owner
- * agent-controlled (`markAgentControl`, which then arms the person's own pane)
- * and is refused beside a live pane. A snapshot is none of those. Nothing can
- * drive it, nothing on screen changes, and it lives a few seconds. Its passkey
- * requests still go to the virtual authenticator, since nobody can answer an
- * OS dialog for a window nobody sees, but the mark is never set.
+ * agent-controlled (`markAgentControl`, so the pane that reclaims it is armed and
+ * keeps the debugger until the person's press) and is refused beside a live pane.
+ * A snapshot is none of those. Nothing can drive it, nothing on screen changes,
+ * and it lives a few seconds. Its passkey requests still go to the virtual
+ * authenticator, since nobody can answer an OS dialog for a window nobody sees,
+ * but the mark is never set.
  *
  * Built here because this file is one of the three sanctioned `BrowserWindow`
  * sites (pop-out-surface-registry.md), and swept with the lanes when the main

@@ -14,6 +14,7 @@ import { isDesignAgentBrowserOwner, parseCommandTerminalBrowserOwner } from '../
 import { BROWSER_PANE_OPEN_TIMEOUT_MS } from '../../shared/types';
 import { popOutWindowManager } from '../pop-out/pop-out-window-manager';
 import { markAgentControl } from './passkey-guard';
+import { noteOf } from './driver-note';
 import {
   applyViewport,
   displayForWindow,
@@ -378,6 +379,7 @@ export async function popOutPaneForCallerTask(
   if (!sized.ok) return abandonDetach({ ...input, callerTaskId }, previousWebContentsId, sized.error);
   return {
     ok: true,
+    ...noteOf(sized),
     data: {
       ...sized.data,
       moved: true,
@@ -440,7 +442,7 @@ async function resizeExistingWindow(
     },
   );
   if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true, data: { ...base, viewport: result.data } };
+  return { ok: true, data: { ...base, viewport: result.data }, ...noteOf(result) };
 }
 
 /**

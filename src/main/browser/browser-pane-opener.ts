@@ -28,7 +28,8 @@ import { callerMayReachSurface } from './surface-reach';
 import { NO_CALLER_BROWSER_DETAIL } from './no-caller-refusal';
 import { BROWSER_PANE_OPEN_TIMEOUT_MS, type BrowserPaneOpenPurpose } from '../../shared/types';
 import { setBrowserPaneReason, clearBrowserPaneReason, getBrowserPaneReason } from './browser-pane-reason';
-import { markAgentControl } from './passkey-guard';
+import { forgetAgentControl, markAgentControl } from './passkey-guard';
+import { noteOf } from './driver-note';
 
 /**
  * Opens and closes a task's embedded Browser pane on behalf of the
@@ -695,7 +696,7 @@ async function openPaneWithReasonStored(
     return {
       ok: true,
       data: { opened: false, navigated: true, url: validatedLive.url, pane },
-      ...(navigateResult.note ? { note: navigateResult.note } : {}),
+      ...noteOf(navigateResult),
     };
   }
 
@@ -876,6 +877,7 @@ export function retirePageThatClosedItself(webContentsId: number): void {
   console.log(`[browser-pane] page closed itself wc=${webContentsId} task=${entry?.taskId.slice(0, 8) ?? 'none'}`);
   if (!entry) return;
   clearBrowserPaneReason(entry.taskId);
+  forgetAgentControl(entry.projectId, entry.taskId);
   browserPaneRegistry.unregisterByWebContentsId(webContentsId, 'page-closed');
   if (entry.projectId) closeBrowserAfterPageClosed(entry.projectId, entry.taskId);
 }
@@ -908,6 +910,7 @@ export function closeIdleBrowser(entry: BrowserPaneEntry): boolean {
     browserPaneRegistry.unregister(entry.sessionId, 'idle-closed');
   }
   clearBrowserPaneReason(entry.taskId);
+  forgetAgentControl(entry.projectId, entry.taskId);
   return true;
 }
 
@@ -1039,9 +1042,12 @@ export async function closePanes(input: ClosePaneInput): Promise<DriverResult<Cl
     return closeDesignBrowser(designedTaskId) > 0;
   }).map(summarize);
 
-  // A closed surface takes its reason with it: the next open_pane says its own.
-  for (const pane of targets) clearBrowserPaneReason(pane.taskId);
-  for (const detachedWindow of windowTargets.values()) clearBrowserPaneReason(detachedWindow.taskId);
+  // A closed surface takes its reason with it, since the next open_pane says its own,
+  // and the agent's control of it, so a page the user opens there next is theirs.
+  for (const surface of [...targets, ...windowTargets.values()]) {
+    clearBrowserPaneReason(surface.taskId);
+    forgetAgentControl(surface.projectId, surface.taskId);
+  }
 
   if (paneTargets.length === 0 && windowTargets.size === 0) {
     return { ok: true, data: { closed: closedLanes, closedWindows: [], skipped: [], scope, otherProjectPaneCount } };

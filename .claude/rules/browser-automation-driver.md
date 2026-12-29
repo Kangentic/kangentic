@@ -323,8 +323,10 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   enables are fire-and-forget, so the FIRST drive on a guest used to run while `Page.enable` was
   still in flight - and a click that opened a `confirm()` in that window raced ahead of the
   interceptor. `withGuest` therefore awaits `waitForDialogInterception` before running any tool
-  body. Every later call finds it already settled. Do not move the enable back to fire-and-forget,
-  and do not add a drive path that skips the await.
+  body. Every later call on that attachment finds it already settled. A page busy in its own code
+  answers late, so the wait ends at the call's own bound with `page-not-answering` and the body never
+  runs. Do not move the enable back to fire-and-forget, and do not add a drive path that skips the
+  await.
 
   **Electron draws its OWN dialog too, so the guest is created with `disableDialogs: true`.**
   Measured on Electron 41, and it is not what the CDP docs imply: enabling `Page` and answering
@@ -361,16 +363,20 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   its `<webview>` (`src/shared/browser/browser-guest-owner.ts`), and `index.ts` binds it to the guest
   before it asks whether to arm. The person's press detaches the debugger, and so does the end of the
   last queued call on a page the person has, so an observe call leaves nothing behind
-  (`letGoOfPersonsPage`). Four things hold it:
+  (`letGoOfPersonsPage`). Five things hold it:
   - A pane is handed to a lane only while an agent controls it. A new path that opens a lane or marks
     an owner for a page no agent used puts the bug back.
   - The press is read from `before-mouse-event`. `input-event` never reports one inside a cross-origin
     iframe, where a CAPTCHA's checkbox and many sign-in forms are.
-  - `withGuest` prepares the guest again once it holds the drive lock (`prepareGuest`), because the
-    call ahead of it may have detached.
-  - What a detach resets is told to the agent on its next call (`pageControlNote`). New state kept
-    on the CDP session joins that sentence.
-  A page under a viewport override stays attached until Reset, which then detaches. Never "simplify"
+  - `withGuest` attaches and arms the guest only once it holds the drive lock and has raised the
+    agent-input signal (`prepareGuest`). The call ahead of it may detach at its end, and a press
+    after the signal is ignored. A prepare ahead of either loses the mark or the debugger.
+  - Every way a surface ends drops the mark (`forgetAgentControl`), or the next pane the person opens
+    there is armed at construction. A lane reclaimed into a pane is the exception: the agent has it.
+  - What a detach resets is told to the agent on its next call (`pageControlNote`), once. A caller of
+    `withGuest` that builds its own answer, an error included, passes the note on (`noteOf`,
+    `src/main/browser/driver-note.ts`). New state kept on the CDP session joins that sentence.
+  A pane under an emulated viewport stays attached until Reset, which then detaches. Never "simplify"
   that away: the page would lay out again between the person's press and release. A press during a
   running call, a `wait` of up to 45 s included, detaches only when that call ends.
 - **A passkey AUTOFILL request never reaches the browser, on any surface, a person's included.**
@@ -434,6 +440,8 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   task's work ends). `passkey-guard-wiring.test.ts` reads `src/main/index.ts` and pins the arm in
   the webview branch of `web-contents-created`, after the owner is bound, and the release in the
   `before-mouse-event` and key handlers.
+  `tests/e2e/browser-agent-key-focus.spec.ts` reads the debugger on a live guest: off on a page only
+  a person opened, on after an agent's click, off at the person's press.
   Whether Chromium honours the arm is Windows-only: re-run `node scripts/probe-passkey-dialog.js`
   on an Electron upgrade.
 - **Test (passkey autofill):** `tests/unit/passkey-conditional-shim.test.ts` runs the shim rebuilt

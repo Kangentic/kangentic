@@ -186,7 +186,7 @@ describe('closing a Browser surface forgets the agent\'s reason', () => {
     it("pushes a Command Terminal's close under the key's own project, after the guest is unregistered", () => {
       // Deliberately not the open project: the key names the owner.
       const ownerKey = commandTerminalBrowserOwner('proj-detached', 'slot-1');
-      hoisted.getByWebContentsId.mockReturnValue(ownerKey ? { taskId: ownerKey, projectId: PROJECT_ID } : undefined);
+      hoisted.getByWebContentsId.mockReturnValue({ taskId: ownerKey, projectId: PROJECT_ID });
 
       invoke(IPC.BROWSER_PANE_USER_CLOSE, 42);
 

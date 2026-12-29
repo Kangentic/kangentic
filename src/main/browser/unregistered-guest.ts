@@ -9,8 +9,8 @@
  * hold released the moment it was set), that sent the agent looking for a fault
  * in the page. This tells the two apart.
  *
- * A guest's owner is read off its jar, as the passkey guard reads it: the
- * session `fromPartition` returns is the same object as the guest's. A project's
+ * A guest's owner is read off its jar. The session `fromPartition` returns is the
+ * same object as the guest's. A project's
  * Command Terminals share one jar, so a guest the registry already holds is
  * another terminal's page that loaded, and is left out.
  *

@@ -18,6 +18,7 @@ import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite, openCommandTerminal } from './helpers';
+import { guestOwnerPreference } from '../../src/shared/browser/browser-guest-owner';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -187,6 +188,11 @@ test.describe('Command Terminal Browser pane', () => {
     await expect(slot).toBeVisible();
     await expect(page.locator(`[data-command-terminal-browser-slot="${OWNER_KEY}"]`)).toBeVisible();
     await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'showing', { timeout: 5000 });
+
+    // The webview names this terminal's slot, not the project's shared jar, for main to read.
+    const expectedOwner = guestOwnerPreference(PROJECT_ID, OWNER_KEY);
+    if (!expectedOwner) throw new Error('no owner preference for a known project');
+    await expect(hostedPane(page).locator('[data-testid="browser-webview"]')).toHaveAttribute('webpreferences', expectedOwner);
 
     // The slot takes about half of the terminal row (seam 50/50 by default).
     await expect.poll(async () => {

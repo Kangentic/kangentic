@@ -124,7 +124,8 @@ pop-outs, and do not conflate the two layers.
   and the renderer's close effects below run unchanged. It also destroys the task's offscreen lane,
   which a Done move's suspend would otherwise leave behind. Call it after the task's sessions have
   ended and before the reap and the worktree removal. A Browser pop-out closing destroys its guest,
-  and the lane hand-off stands a lane up for a pane whose task still has a live agent. A mid-board
+  and the lane hand-off stands a lane up for a pane an agent controls whose task still has a live
+  agent. A mid-board
   suspend (Pause, Stop, a column that starts no agent) closes nothing, because the user may still
   be testing in those windows. A new terminal transition calls it too.
 - **Every `PopOutKind` has a shared metadata entry** in `POP_OUT_SURFACES`

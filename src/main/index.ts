@@ -698,6 +698,12 @@ function getPreviewTaskTitle(): string | null {
   return cachedPreviewTaskTitle;
 }
 
+// Whose page the guest being attached is. Electron builds the guest right after
+// `will-attach-webview` returns, in the same turn, so its `web-contents-created`
+// is the next one for a webview. Every attach writes it, null included, so an
+// attach that never built a guest cannot hand its owner to the next one.
+let attachingGuestOwner: BrowserGuestOwner | null = null;
+
 // Harden any <webview> tags attached to the renderer (embedded browser pane).
 // `will-attach-webview` fires before the webview is created and lets us
 // strip dangerous webPreferences and validate the initial src. The
@@ -711,12 +717,6 @@ function getPreviewTaskTitle(): string | null {
 // - Deny in-webview navigations to non-http(s) schemes.
 // - Capture F5 / Ctrl+R / Cmd+R for reload (parent-renderer keydown can't see
 //   webview keystrokes - they fire inside the webview's own webContents).
-//
-// Whose page the guest being attached is. Electron builds the guest right after
-// `will-attach-webview` returns, in the same turn, so its `web-contents-created`
-// is the next one for a webview. Every attach writes it, null included, so an
-// attach that never built a guest cannot hand its owner to the next one.
-let attachingGuestOwner: BrowserGuestOwner | null = null;
 app.on('web-contents-created', (_event, contents) => {
   // will-attach-webview fires on the HOST contents, before the webview attaches.
   // Strip webPreferences and validate src here.

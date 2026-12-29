@@ -17,7 +17,7 @@
 import { PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
 import { MAX_ARTIFACT_FILE_BYTES, UNNAMED_ORIGINAL, cleanArtifactName } from '../../../shared/artifacts/local-artifacts';
 import { isDesignAgentBrowserOwner } from '../../../shared/browser/browser-owner';
-import { withGuest, type DriverResult } from '../../browser/browser-pane-driver';
+import { withGuest, type DriverError, type DriverResult } from '../../browser/browser-pane-driver';
 import type { ResolvedBrowserAutomationConfig } from '../../browser/browser-automation-config';
 import { openPaneForCallerTask } from '../../browser/browser-pane-opener';
 import { boundedEvaluate } from '../../browser/cdp/bounded-evaluate';
@@ -45,10 +45,21 @@ interface PageRead {
   captureNote?: string;
 }
 
-/** What a capture says about how the page came up. For the agent alone: no artifact keeps it. */
+/** What a capture says about the page it read. For the agent alone: no artifact keeps it. */
 export interface CaptureNote {
-  /** Present when the capture opened the page itself. */
+  /** Present when the capture opened the page itself, or when the driver had something to tell the agent. */
   captureNote?: string;
+}
+
+/** A page that was read and is not one to save. The capture's note goes with it, since this answer replaces the capture. */
+function notSaved(detail: string, captureNote: string | undefined): { ok: false; error: DriverError } {
+  return { ok: false, error: { kind: 'page-not-saved', detail: [detail, captureNote].filter(Boolean).join(' ') } };
+}
+
+/** The read's page, with what the agent has to be told about it. */
+function withCaptureNote(data: PageRead, notes: (string | undefined)[]): DriverResult<PageRead> {
+  const captureNote = notes.filter(Boolean).join(' ');
+  return { ok: true, data: captureNote ? { ...data, captureNote } : data };
 }
 
 /** What the agent is told when a capture opened the page: it may have been read before its content arrived. */
@@ -76,7 +87,8 @@ async function readOwnPage(request: PaneOriginalRequest, script: string): Promis
     }),
   );
   const first = await read();
-  if (first.ok || first.error.kind !== 'no-pane-open') return first;
+  if (first.ok) return withCaptureNote(first.data, [first.note]);
+  if (first.error.kind !== 'no-pane-open') return first;
   if (!request.browserOwner || !isDesignAgentBrowserOwner(request.browserOwner)) return first;
   const opened = await openPaneForCallerTask({
     projectId: request.projectId,
@@ -91,8 +103,7 @@ async function readOwnPage(request: PaneOriginalRequest, script: string): Promis
   if (!opened.ok) return { ok: false, error: opened.error };
   const second = await read();
   if (!second.ok) return second;
-  const captureNote = [CAPTURE_OPENED_PAGE_NOTE, opened.data.note].filter(Boolean).join(' ');
-  return { ok: true, data: { ...second.data, captureNote } };
+  return withCaptureNote(second.data, [CAPTURE_OPENED_PAGE_NOTE, opened.data.note, second.note]);
 }
 
 /**
@@ -105,11 +116,11 @@ export async function kitFromPane(request: PaneOriginalRequest, selectors: reado
   if (!read.ok) return read;
   const { evaluated, address, session, captureNote } = read.data;
   if (!address) {
-    return { ok: false, error: { kind: 'page-not-saved', detail: 'Your browser shows no web page. Open the app\'s page in it first (kangentic_browser_open_pane), served from the current code.' } };
+    return notSaved('Your browser shows no web page. Open the app\'s page in it first (kangentic_browser_open_pane), served from the current code.', captureNote);
   }
   const page = evaluated.value;
   if (evaluated.error !== null || !isSerializedPage(page)) {
-    return { ok: false, error: { kind: 'page-not-saved', detail: `The page in your browser could not be read${evaluated.error ? `: ${evaluated.error}` : '.'}` } };
+    return notSaved(`The page in your browser could not be read${evaluated.error ? `: ${evaluated.error}` : '.'}`, captureNote);
   }
   return { ok: true, data: { url: address.href, kit: await kitFromPage(session, page), captureNote } };
 }
@@ -120,15 +131,15 @@ export async function originalFromPane(request: PaneOriginalRequest): Promise<Dr
   if (!read.ok) return read;
   const { evaluated, address, session, captureNote } = read.data;
   if (!address) {
-    return { ok: false, error: { kind: 'page-not-saved', detail: 'Your browser shows no web page. Open the app\'s page in it first (kangentic_browser_open_pane), or pass path to a screenshot of the app.' } };
+    return notSaved('Your browser shows no web page. Open the app\'s page in it first (kangentic_browser_open_pane), or pass path to a screenshot of the app.', captureNote);
   }
   const page = evaluated.value;
   if (evaluated.error !== null || !isSerializedPage(page)) {
-    return { ok: false, error: { kind: 'page-not-saved', detail: `The page in your browser could not be read${evaluated.error ? `: ${evaluated.error}` : '.'}` } };
+    return notSaved(`The page in your browser could not be read${evaluated.error ? `: ${evaluated.error}` : '.'}`, captureNote);
   }
   const bytes = Buffer.from(await inlineFiles(session, page), 'utf8');
   if (bytes.length > MAX_ARTIFACT_FILE_BYTES) {
-    return { ok: false, error: { kind: 'page-not-saved', detail: 'That page is larger than 25 MB. Pass path to a screenshot of it instead.' } };
+    return notSaved('That page is larger than 25 MB. Pass path to a screenshot of it instead.', captureNote);
   }
   const name = cleanArtifactName(page.title) ?? cleanArtifactName(address.hostname) ?? UNNAMED_ORIGINAL;
   return {

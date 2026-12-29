@@ -62,7 +62,7 @@ import {
   markAgentControl,
   releaseAgentControl,
   resetPasskeyGuardForTests,
-  takeLetGo,
+  takeDetachNotice,
 } from '../../src/main/browser/passkey-guard';
 import { resetGuestDriveQueuesForTests, withGuestDriveLock } from '../../src/main/browser/guest-drive-queue';
 import { forgetViewportOverride, rememberViewportOverride } from '../../src/main/browser/viewport-override-store';
@@ -94,16 +94,18 @@ function fakeGuest(options: { owner?: BrowserGuestOwner; failing?: string[]; hel
   const attach = vi.fn(() => {
     if (options.attachFails) throw new Error('attach refused');
   });
+  const detach = vi.fn(() => {
+    // A copy, since a handler may remove itself while the list is walked.
+    for (const handler of [...(listeners.detach ?? [])]) {
+      (handler as unknown as (event: unknown, reason: string) => void)({}, 'target closed');
+    }
+  });
   const guest = {
     id,
     isDestroyed: () => destroyed,
     debugger: {
       attach,
-      detach: vi.fn(() => {
-        for (const handler of listeners.detach ?? []) {
-          (handler as unknown as (event: unknown, reason: string) => void)({}, 'target closed');
-        }
-      }),
+      detach,
       sendCommand: vi.fn((method: string, params?: Record<string, unknown>) => {
         sent.push({ method, params });
         if (options.failing?.includes(method)) return Promise.reject(new Error(`${method} refused`));
@@ -117,7 +119,9 @@ function fakeGuest(options: { owner?: BrowserGuestOwner; failing?: string[]; hel
       on: (event: string, handler: (...args: never[]) => void) => {
         (listeners[event] ??= []).push(handler);
       },
-      removeListener: () => {},
+      removeListener: (event: string, handler: (...args: never[]) => void) => {
+        listeners[event] = (listeners[event] ?? []).filter((registered) => registered !== handler);
+      },
     },
   };
   bindGuestOwner(guest as unknown as WebContents, options.owner ?? null);
@@ -125,6 +129,7 @@ function fakeGuest(options: { owner?: BrowserGuestOwner; failing?: string[]; hel
     id,
     guest: guest as unknown as WebContents,
     attach,
+    detach,
     webAuthn: () => sent.filter((entry) => entry.method.startsWith('WebAuthn.')),
     destroy: () => { destroyed = true; },
     /** Settle the oldest pending call of a held method. */
@@ -322,10 +327,11 @@ describe('passkey guard', () => {
   // The click that follows the press is what asks for a passkey, or answers a bot check. A detach
   // that waited a microtask would race it.
   it('the person pressing in the page outside a drive takes the debugger off in the same tick', async () => {
-    const { guest } = fakeGuest({ owner });
+    const { guest, detach } = fakeGuest({ owner });
     markAgentControl(projectId, taskId);
     await armGuest(guest, 'drive');
     releaseAgentControl(guest);
+    expect(detach).toHaveBeenCalledTimes(1);
     expect(isDebuggerAttached(guest)).toBe(false);
     expect(hasVirtualAuthenticator(guest)).toBe(false);
     expect(isUnderAgentControl(projectId, taskId)).toBe(false);
@@ -346,7 +352,7 @@ describe('passkey guard', () => {
   // An observe call leaves the page to the person, so they can press while it runs. Detaching under
   // it would fail the read; staying attached for good is the bug.
   it('a press while an observe call runs waits for that call, then the debugger comes off', async () => {
-    const { id, guest, webAuthn } = fakeGuest({ owner });
+    const { id, guest, detach, webAuthn } = fakeGuest({ owner });
     markAgentControl(projectId, taskId);
     await armGuest(guest, 'drive');
     let finishRead = (): void => undefined;
@@ -365,6 +371,7 @@ describe('passkey guard', () => {
     finishRead();
     expect(await read).toBe('read');
     await flush();
+    expect(detach).toHaveBeenCalledTimes(1);
     expect(isDebuggerAttached(guest)).toBe(false);
   });
 
@@ -393,6 +400,26 @@ describe('passkey guard', () => {
     expect(isDebuggerAttached(guest)).toBe(false);
   });
 
+  // A pop-out sized by resizing its window keeps nothing on the debugger's session.
+  it('a page sized by resizing its window is let go like any other', async () => {
+    const { id, guest, detach } = fakeGuest({ owner });
+    markAgentControl(projectId, taskId);
+    await armGuest(guest, 'drive');
+    rememberViewportOverride(id, {
+      sessionId: 'agent-1',
+      mechanism: 'window-resize',
+      requested: { width: 1920, height: 1080 },
+      measured: { width: 1920, height: 1080 },
+      deviceScaleFactor: 1,
+      zoomBefore: 1,
+      appliedAt: new Date().toISOString(),
+    });
+    releaseAgentControl(guest);
+    expect(detach).toHaveBeenCalledTimes(1);
+    expect(isDebuggerAttached(guest)).toBe(false);
+    forgetViewportOverride(id);
+  });
+
   it('never detaches a page an agent controls, nor a guest that is nobody\'s pane', async () => {
     const agentPane = fakeGuest({ owner });
     markAgentControl(projectId, taskId);
@@ -413,12 +440,12 @@ describe('passkey guard', () => {
     markAgentControl(projectId, taskId);
     await armGuest(guest, 'drive');
     rememberThrottleOwner(id, 'agent-1');
-    expect(takeLetGo(guest)).toBe(false);
+    expect(takeDetachNotice(guest)).toBe(false);
 
     releaseAgentControl(guest);
     expect(webContentsIdsWithThrottleForSession('agent-1')).toEqual([]);
-    expect(takeLetGo(guest)).toBe(true);
-    expect(takeLetGo(guest)).toBe(false);
+    expect(takeDetachNotice(guest)).toBe(true);
+    expect(takeDetachNotice(guest)).toBe(false);
   });
 
   // A user loses nothing visible, and we lose a true defect signal: the press ends an install in

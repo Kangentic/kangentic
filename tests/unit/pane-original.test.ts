@@ -81,6 +81,45 @@ describe('originalFromPane', () => {
   });
 });
 
+describe("the driver's note on a capture", () => {
+  const NOTE = 'The page was reset when you let go of it.';
+
+  beforeEach(() => vi.clearAllMocks());
+
+  /** A read that answers with the page and the note. */
+  function paneWithNote(options: Parameters<typeof pane>[0]): void {
+    pane(options);
+    const read = hoisted.withGuest.getMockImplementation();
+    if (!read) throw new Error('pane() sets the read');
+    hoisted.withGuest.mockImplementation(async (...args: unknown[]) => ({ ...(await read(...args)), note: NOTE }));
+  }
+
+  it('reaches captureNote for an Original and for a kit', async () => {
+    paneWithNote({ page: pageOf('<h1>Plans</h1>') });
+    expect(await originalFromPane(REQUEST)).toMatchObject({ ok: true, data: { captureNote: NOTE } });
+
+    paneWithNote({ page: { ...pageOf('<main>Plans</main>'), fragments: [] } });
+    expect(await kitFromPane(REQUEST, [])).toMatchObject({ ok: true, data: { captureNote: NOTE } });
+  });
+
+  it("follows the opened-page note when a Design agent's page was opened for the capture", async () => {
+    hoisted.openPaneForCallerTask.mockResolvedValue({ ok: true, data: { opened: true } });
+    paneWithNote({ url: 'http://127.0.0.1:7123/', page: pageOf('<h1>Board</h1>') });
+    hoisted.withGuest.mockResolvedValueOnce({ ok: false, error: { kind: 'no-pane-open', detail: 'You have no page open.' } });
+
+    const result = await originalFromPane({ ...REQUEST, browserOwner: designAgentBrowserOwner('t1') });
+
+    expect(result).toMatchObject({ ok: true, data: { captureNote: `${CAPTURE_OPENED_PAGE_NOTE} ${NOTE}` } });
+  });
+
+  it('stays in the detail of a page that cannot be saved', async () => {
+    paneWithNote({ url: 'about:blank', page: pageOf('') });
+    for (const result of [await originalFromPane(REQUEST), await kitFromPane(REQUEST, [])]) {
+      expect(result).toMatchObject({ ok: false, error: { kind: 'page-not-saved', detail: expect.stringContaining(NOTE) } });
+    }
+  });
+});
+
 describe('kitFromPane', () => {
   beforeEach(() => vi.clearAllMocks());
 

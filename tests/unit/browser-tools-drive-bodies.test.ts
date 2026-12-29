@@ -247,7 +247,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildConfiguredMcpServer } from '../../src/main/agent/mcp-http-server';
 import { withGuest } from '../../src/main/browser/browser-pane-driver';
-import { getBoundingBox } from '../../src/main/browser/cdp/cdp';
+import { getBoundingBox, getConsoleEntries, queryAllElements } from '../../src/main/browser/cdp/cdp';
 import { GuestBusyError, withGuestDriveLock } from '../../src/main/browser/guest-drive-queue';
 import { PAGE_READ_TIMEOUT_MS, PageNotAnsweringError } from '../../src/main/browser/cdp/page-read';
 import type { TaskCounter } from '../../src/main/agent/mcp-http/handler-helpers';
@@ -1784,6 +1784,237 @@ describe('kangentic_browser_network: throttle field', () => {
     expect(result.isError).not.toBe(true);
     expect(JSON.stringify(result)).toContain('"requests"');
     expect(JSON.stringify(result)).not.toContain('throttle');
+    await close();
+  });
+});
+
+// The driver says once per detach that the page was reset, so whatever this call answers has to
+// carry it: an agent that misses it reads an empty console or network list as the page's own.
+describe("the driver's note reaches the agent whatever the tool answers", () => {
+  const NOTE = 'The page was reset when the user took it.';
+  const shot = {
+    mode: 'inline' as const,
+    format: 'png' as const,
+    base64: 'aGk=',
+    byteLength: 2,
+    width: 740,
+    height: 749,
+    viewportWidth: 740,
+    viewportHeight: 749,
+    deviceScaleFactor: 1,
+    metricsAvailable: true,
+    pixelsPerCssPixel: 1,
+    scale: 1,
+    fullPage: false,
+    elementClip: null,
+    retries: 0,
+    note: null,
+  };
+  const noHistoryGuest = { navigationHistory: { canGoBack: () => false, canGoForward: () => false } };
+
+  interface NoteCase {
+    answer: string;
+    tool: string;
+    input: Record<string, unknown>;
+    errorKind?: string;
+    arrange: () => void;
+  }
+
+  const successes: NoteCase[] = [
+    { answer: 'console entries', tool: 'console', input: {}, arrange: () => { vi.mocked(getConsoleEntries).mockReturnValue([]); } },
+    { answer: 'a click', tool: 'click', input: { selector: '#go' }, arrange: () => { clickAtCenterOfSelector.mockResolvedValue(true); } },
+    { answer: 'a screenshot', tool: 'screenshot', input: {}, arrange: () => { captureScreenshotWithBudget.mockResolvedValue(shot); } },
+    { answer: 'an element screenshot', tool: 'screenshot_element', input: { selector: 'main' }, arrange: () => { captureElementClip.mockResolvedValue(shot); } },
+    { answer: 'a DOM read', tool: 'query_dom', input: {}, arrange: () => { getOuterHtml.mockResolvedValue('<p></p>'); } },
+    { answer: 'a query of all', tool: 'query_all', input: { selector: 'p' }, arrange: () => { vi.mocked(queryAllElements).mockResolvedValue({ value: { total: 0, elements: [] }, error: null } as never); } },
+    { answer: 'an eval value', tool: 'eval', input: { expression: '42' }, arrange: () => { runtimeEvaluate.mockResolvedValue({ value: 42, error: null }); } },
+  ];
+
+  const errors: NoteCase[] = [
+    { answer: 'query_dom finding nothing', tool: 'query_dom', input: { selector: '#no' }, errorKind: 'selector-not-found', arrange: () => { getOuterHtml.mockResolvedValue(null); } },
+    { answer: 'bounding_box finding nothing', tool: 'bounding_box', input: { selector: '#no' }, errorKind: 'selector-not-found', arrange: () => { vi.mocked(getBoundingBox).mockResolvedValue(null); } },
+    { answer: 'click finding nothing', tool: 'click', input: { selector: '#no' }, errorKind: 'selector-not-found', arrange: () => { clickAtCenterOfSelector.mockResolvedValue(false); } },
+    { answer: 'click with no target', tool: 'click', input: {}, errorKind: 'missing-target', arrange: () => {} },
+    {
+      answer: 'click with no capture density',
+      tool: 'click',
+      input: { x: 1, y: 1, coordSpace: 'image' },
+      errorKind: 'coord-mapping-failed',
+      arrange: () => { describeViewportCapture.mockResolvedValue(null); getLayoutMetrics.mockResolvedValue(null); },
+    },
+    { answer: 'type finding nothing', tool: 'type', input: { selector: '#no', text: 'a' }, errorKind: 'selector-not-found', arrange: () => { clickAtCenterOfSelector.mockResolvedValue(false); } },
+    { answer: 'keypress finding nothing', tool: 'keypress', input: { selector: '#no', keys: 'Enter' }, errorKind: 'selector-not-found', arrange: () => { clickAtCenterOfSelector.mockResolvedValue(false); } },
+    { answer: 'keypress of a key that was not sent', tool: 'keypress', input: { keys: 'Enter' }, errorKind: 'unknown-key', arrange: () => { dispatchKeypress.mockResolvedValue(false); } },
+    { answer: 'drag finding nothing', tool: 'drag', input: { fromSelector: '#a', toSelector: '#b' }, errorKind: 'selector-not-found', arrange: () => { dragFromTo.mockResolvedValue(false); } },
+    { answer: 'hover finding nothing', tool: 'hover', input: { selector: '#no' }, errorKind: 'selector-not-found', arrange: () => { hoverSelector.mockResolvedValue(false); } },
+    { answer: 'scroll finding nothing', tool: 'scroll', input: { selector: '#no', deltaY: 10 }, errorKind: 'selector-not-found', arrange: () => { scrollBy.mockResolvedValue(false); } },
+    { answer: 'drop_files finding nothing', tool: 'drop_files', input: { selector: '#no', paths: ['a.txt'] }, errorKind: 'selector-not-found', arrange: () => { dropFilesOnSelector.mockResolvedValue(false); } },
+    { answer: 'history with nowhere to go', tool: 'history', input: { direction: 'back' }, errorKind: 'no-history', arrange: () => {} },
+    { answer: 'a dev-server overlay', tool: 'screenshot', input: {}, errorKind: 'dev-server-error', arrange: () => { detectDevServerError.mockResolvedValue({ kind: 'vite', message: 'broken', file: null }); } },
+    { answer: 'a screenshot with no data', tool: 'screenshot', input: {}, errorKind: 'screenshot-failed', arrange: () => { captureScreenshotWithBudget.mockResolvedValue(null); } },
+    { answer: 'an element screenshot with no data', tool: 'screenshot_element', input: { selector: 'main' }, errorKind: 'screenshot-failed', arrange: () => { captureElementClip.mockResolvedValue(null); } },
+    { answer: 'an element screenshot finding nothing', tool: 'screenshot_element', input: { selector: '#no' }, errorKind: 'selector-not-found', arrange: () => { captureElementClip.mockResolvedValue({ error: 'selector-not-found' }); } },
+    { answer: 'query_all failing in the page', tool: 'query_all', input: { selector: 'p' }, errorKind: 'evaluate-failed', arrange: () => { vi.mocked(queryAllElements).mockResolvedValue({ value: null, error: 'boom' } as never); } },
+    { answer: 'query_all with no result', tool: 'query_all', input: { selector: 'p' }, errorKind: 'query-failed', arrange: () => { vi.mocked(queryAllElements).mockResolvedValue({ value: null, error: null } as never); } },
+    { answer: 'eval failing in the page', tool: 'eval', input: { expression: 'x' }, errorKind: 'evaluate-failed', arrange: () => { runtimeEvaluate.mockResolvedValue({ value: null, error: 'boom' }); } },
+    ...['not-a-select', 'no-match', 'selector-not-found'].map((reason) => ({
+      answer: `select_option refusing with ${reason}`,
+      tool: 'select_option',
+      input: { selector: '#s', value: 'a' },
+      errorKind: reason,
+      arrange: () => { selectOptionOnSelector.mockResolvedValue({ ok: false, reason }); },
+    })),
+  ];
+
+  beforeEach(() => {
+    detectDevServerError.mockReset();
+    detectDevServerError.mockResolvedValue(null);
+    vi.mocked(withGuest).mockImplementation(async (_options, fn) => ({ ok: true, data: await fn(fakeGuest, fakeEntry), note: NOTE }));
+  });
+
+  async function call(tool: string, input: Record<string, unknown>, captureDirectory?: string) {
+    const { client, close } = await connect(captureDirectory);
+    const result = await client.callTool({ name: `kangentic_browser_${tool}`, arguments: input });
+    await close();
+    return result;
+  }
+
+  function expectNote(result: Awaited<ReturnType<typeof call>>): void {
+    expect(result.structuredContent).toMatchObject({ pageControlNote: NOTE });
+    expect(result.content).toEqual(expect.arrayContaining([{ type: 'text', text: NOTE }]));
+  }
+
+  it.each(successes)('on $answer', async ({ tool, input, arrange }) => {
+    arrange();
+
+    const result = await call(tool, input);
+
+    expect(result.isError).toBeUndefined();
+    expectNote(result);
+  });
+
+  it.each(errors)('on $answer', async ({ tool, input, errorKind, arrange }) => {
+    if (tool === 'history') {
+      vi.mocked(withGuest).mockImplementation(async (_options, fn) => ({ ok: true, data: await fn(noHistoryGuest as never, fakeEntry), note: NOTE }));
+    }
+    arrange();
+
+    const result = await call(tool, input);
+
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toMatchObject({ error: { kind: errorKind } });
+    expectNote(result);
+  });
+
+  it.each([
+    { tool: 'query_dom', input: {} },
+    { tool: 'eval', input: { expression: '"x"' } },
+  ])('on a $tool answer written to a file', async ({ tool, input }) => {
+    getOuterHtml.mockResolvedValue('<p></p>');
+    runtimeEvaluate.mockResolvedValue({ value: 'x', error: null });
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-browser-note-'));
+
+    const result = await call(tool, { ...input, saveToFile: true }, folder);
+
+    expect(result.structuredContent).toMatchObject({ filePath: expect.any(String) });
+    expectNote(result);
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
+
+  it('on a history move that answers with the address', async () => {
+    const guest = {
+      navigationHistory: { canGoBack: () => true, goBack: () => undefined },
+      once: (_event: string, done: () => void) => done(),
+      off: () => undefined,
+      getURL: () => 'http://localhost:5173/',
+    };
+    vi.mocked(withGuest).mockImplementation(async (_options, fn) => ({ ok: true, data: await fn(guest as never, fakeEntry), note: NOTE }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const result = await call('history', { direction: 'back' });
+
+      expect(result.isError).toBeUndefined();
+      expectNote(result);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    { tool: 'screenshot', input: {} },
+    { tool: 'screenshot_element', input: { selector: 'main' } },
+    { tool: 'query_dom', input: {} },
+    { tool: 'eval', input: { expression: '"x"' } },
+  ])('on a $tool capture that could not be written', async ({ tool, input }) => {
+    captureScreenshotWithBudget.mockResolvedValue(shot);
+    captureElementClip.mockResolvedValue(shot);
+    getOuterHtml.mockResolvedValue('<p></p>');
+    runtimeEvaluate.mockResolvedValue({ value: 'x', error: null });
+    // A regular file in the way: a folder cannot be created beneath it.
+    const blockerDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-browser-note-'));
+    const blockerFile = path.join(blockerDirectory, 'not-a-directory');
+    fs.writeFileSync(blockerFile, 'file');
+
+    const result = await call(tool, { ...input, saveToFile: true }, path.join(blockerFile, 'captures'));
+
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toMatchObject({ error: { kind: 'save-failed' } });
+    expectNote(result);
+    fs.rmSync(blockerDirectory, { recursive: true, force: true });
+  });
+});
+
+describe('kangentic_browser_wait: a page too busy to be made ready', () => {
+  const unready = { ok: false as const, error: { kind: 'page-not-answering' as const, detail: 'busy' } };
+
+  it('counts it as an unmatched poll and finds the match on a later one', async () => {
+    getOuterHtml.mockResolvedValue('<div id="target">ready</div>');
+    vi.mocked(withGuest).mockResolvedValueOnce(unready);
+    const { client, close } = await connect();
+
+    const result = await client.callTool({
+      name: 'kangentic_browser_wait',
+      arguments: { selector: '#target', timeoutMs: 5000, intervalMs: 1 },
+    });
+
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent).toMatchObject({ matched: true });
+    expect(vi.mocked(withGuest)).toHaveBeenCalledTimes(2);
+    await close();
+  });
+
+  it('reports its own timeout when every poll is answered that way', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      vi.mocked(withGuest).mockResolvedValue(unready);
+      const { client, close } = await connect();
+
+      const call = client.callTool({ name: 'kangentic_browser_wait', arguments: { selector: '#never', timeoutMs: 5000 } });
+      await vi.waitFor(() => expect(vi.mocked(withGuest)).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(5000);
+      const result = await call;
+
+      expect(result.isError).toBeUndefined();
+      expect(result.structuredContent).toMatchObject({ matched: false, timedOutAfterMs: 5000 });
+      await close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps what an early poll said about the page when a later poll fails', async () => {
+    vi.mocked(withGuest)
+      .mockResolvedValueOnce({ ok: true, data: { matched: false }, note: 'the user has this page' })
+      .mockResolvedValueOnce({ ok: false, error: { kind: 'surface-gone', detail: 'closed' } });
+    const { client, close } = await connect();
+
+    const result = await client.callTool({
+      name: 'kangentic_browser_wait',
+      arguments: { selector: '#target', timeoutMs: 5000, intervalMs: 1 },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toMatchObject({ error: { kind: 'surface-gone' }, pageControlNote: 'the user has this page' });
     await close();
   });
 });
