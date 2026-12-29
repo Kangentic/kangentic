@@ -811,10 +811,10 @@ const writeLockProbeReporter: ChokepointReporter = createChokepointReporter('ret
 
 /**
  * The methods only the app's own passes call: indexing, the archive, storage upkeep, embedding,
- * and writing summaries. No person or agent waits on one, and each caller catches the failure and
- * carries on. Only the summary pass shows anything: Settings says a call failed and when it
- * is tried again. A method that is not here has someone waiting on it, or has not been sorted yet,
- * and stays an error.
+ * writing summaries and naming map regions. No person or agent waits on one, and each caller
+ * catches the failure and carries on. Only the summary pass shows anything: Settings says a call
+ * failed and when it is tried again. A method that is not here has someone waiting on it, or has
+ * not been sorted yet, and stays an error.
  */
 const BACKGROUND_METHODS: ReadonlySet<RetrievalMethod> = new Set<RetrievalMethod>([
   'index.session',

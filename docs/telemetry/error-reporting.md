@@ -790,15 +790,15 @@ in one Sentry org, one triage surface.
     so every failure has the same frames: it is fingerprinted `['retrieval-call', method, name,
     code or 'none']`, the same exception the relayed worker failure below takes.
     The level follows who was waiting. `BACKGROUND_METHODS`, in the same file, lists the methods
-    only the app's own passes call: indexing, the archive, storage upkeep, embedding and writing
-    summaries. A SQLite failure of one goes out as `warning`, with `warning` added to the
-    fingerprint, since nobody waits on it and the pass that called it carries on (Sentry DESKTOP-8K:
-    `index.session` with `SQLITE_CANTOPEN` in a hidden app). Only the summary pass shows anything,
-    a line in Settings that says a call failed and when it is tried again. Every other method stays
-    `error`, a new one included until it is listed. So does a runtime defect of any method, and a
-    code that says the statement was wrong (`isSqliteStatementDefect` in
-    `src/main/db/sqlite-error.ts`: `SQLITE_ERROR`, `SQLITE_MISUSE`, `SQLITE_RANGE`,
-    `SQLITE_MISMATCH`, `SQLITE_CONSTRAINT*`).
+    only the app's own passes call: indexing, the archive, storage upkeep, embedding, writing
+    summaries and naming map regions. A SQLite failure of one goes out as `warning`, with
+    `warning` added to the fingerprint, since nobody waits on it and the pass that called it
+    carries on (Sentry DESKTOP-8K: `index.session` with `SQLITE_CANTOPEN` in a hidden app). Only
+    the summary pass shows anything, a line in Settings that says a call failed and when it is
+    tried again. Every other method stays `error`, a new one included until it is listed. So does
+    a runtime defect of any method, and a code that says the statement was wrong
+    (`isSqliteStatementDefect` in `src/main/db/sqlite-error.ts`: `SQLITE_ERROR`, `SQLITE_MISUSE`,
+    `SQLITE_RANGE`, `SQLITE_MISMATCH`, `SQLITE_CONSTRAINT*`).
     A `SQLITE_CANTOPEN` of one project's database also carries `db_file_exists` (`yes` or `no`), a
     detail tag the worker reads as it replies. DESKTOP-8K did not say why the open failed. `no`
     means the file was gone, or in a folder the worker may not read. `yes` means it was there, and
