@@ -1,7 +1,8 @@
 /**
- * What the orphan sweep asks about a worktree folder no row names: whose it is, by the mark in it or by
- * git's own list, and, once a sweep is refused, the counts its report carries (Sentry DESKTOP-89: 10
- * orphans of 10 folders, and nothing to say whether the rows, the names or the folders were wrong).
+ * What the orphan sweep asks about a worktree folder no row names: whose it is, by the mark or the `.git`
+ * in it or by git's own list, and, once a sweep is refused, the counts its report carries (Sentry
+ * DESKTOP-89: 10 orphans of 10 folders, and nothing to say whether the rows, the names or the folders were
+ * wrong).
  *
  * A count is a number, or `unknown` when git could not say. No folder name, task id or path leaves
  * this computer.
@@ -13,9 +14,13 @@ import { runGitWithTimeout } from '../git/git-spawn';
 import { remoteGitRunnerFor } from '../git/remote-git';
 import { isKangenticWorktreeFolder, worktreesRootFor } from '../git/task-worktree-folder';
 import { worktreeFolderFromPath } from '../git/worktree-folder';
+import { parseWorktreePorcelain } from '../git/worktree-porcelain';
 import { readTaskMark } from '../git/worktree-task-mark';
 
 const WORKTREE_LIST_TIMEOUT_MS = 10_000;
+
+/** The worktrees folder as it reads inside a path git prints, which has forward slashes on every system. */
+const WORKTREES_IN_PATH = '/.kangentic/worktrees/';
 
 type OrphanCount = number | 'unknown';
 
@@ -23,8 +28,9 @@ export interface OrphanWorktreeFacts {
   /** Whether the folder's mark keeps it out of this sweep: it names a task no row here has, or cannot be read. */
   keepsForMark(dirPath: string, name: string): Promise<boolean>;
   /**
-   * Whether the folder is a git worktree somebody else made here, with `git worktree add ../name` (#1396).
-   * Runs git for a name Kangentic does not make, once for the whole sweep.
+   * Whether somebody else made the folder and it is or holds a checkout, as `git worktree add ../name`
+   * leaves one (#1396). Runs git for a name Kangentic does not make when the folder has no `.git` of its
+   * own, once for the whole sweep.
    */
   keepsForeignWorktree(dirPath: string, name: string): Promise<boolean>;
   /** The counts for a refused sweep's report. Runs git when no folder asked for the list before. */
@@ -45,16 +51,16 @@ export function createOrphanWorktreeFacts(
   let listing: Promise<WorktreeListing | null> | undefined;
   const gitListing = (): Promise<WorktreeListing | null> => listing ??= listWorktrees(projectPath);
 
-  /** Why a folder with a name Kangentic does not make stays, or null when nothing says it is a worktree. */
+  /** Why a folder with a name Kangentic does not make stays, or null when nothing says it holds a checkout. */
   async function reasonToKeep(dirPath: string, name: string): Promise<string | null> {
-    const listed = await gitListing();
-    if (listed) {
-      if (await listed.isWorktree(name)) return 'git lists it as a worktree, and Kangentic did not make it';
-      return await listed.holdsWorktree(name) ? 'it holds a git worktree Kangentic did not make' : null;
-    }
     // A project on a host has only a stand-in here, which holds no `.git` whatever the host's folder is.
-    if (!remoteGitRunnerFor(projectPath) && await hasNoGitEntry(dirPath)) return null;
-    return 'git could not say whether it is a worktree, and Kangentic does not use that name';
+    const isStandIn = remoteGitRunnerFor(projectPath) !== null;
+    // Asked before git's list, which leaves out another repository's checkout and a worktree that was pruned.
+    if (!isStandIn && !await hasNoGitEntry(dirPath)) return 'it has a .git, and Kangentic does not use that name';
+    const listed = await gitListing();
+    if (!listed) return isStandIn ? 'git could not say whether it is a worktree, and Kangentic does not use that name' : null;
+    if (isStandIn && await listed.isWorktree(name)) return 'git lists it as a worktree, and Kangentic did not make it';
+    return await listed.holdsWorktree(name) ? 'it holds a git worktree Kangentic did not make' : null;
   }
 
   return {
@@ -103,6 +109,7 @@ export function createOrphanWorktreeFacts(
         orphans_marked: orphanNames.filter((name) => markedHere.has(name)).length,
         kept_marked_elsewhere: keptElsewhere,
         kept_mark_unreadable: keptUnreadable,
+        kept_foreign: keptForeign,
       };
     },
 
@@ -122,20 +129,23 @@ async function listWorktrees(projectPath: string): Promise<WorktreeListing | nul
   let listed: string[];
   try {
     const { stdout } = await runGitWithTimeout(projectPath, ['worktree', 'list', '--porcelain'], { timeoutMs: WORKTREE_LIST_TIMEOUT_MS });
-    listed = [...stdout.matchAll(/^worktree (.+?)\r?$/gm)].map((match) => match[1]);
-  } catch { // report-ok: the sweep then keeps what may be somebody's worktree, and a refusal's report says `unknown`.
+    listed = parseWorktreePorcelain(stdout).map((worktree) => worktree.path);
+  } catch { // report-ok: a host's stand-in is then kept, a folder here was already found to have no `.git`, and a refusal's report says `unknown`.
     return null;
   }
   // A host prints its own paths, and the folders here are its stand-ins, so only the end of a path can match.
   if (remoteGitRunnerFor(projectPath)) {
     return {
-      isWorktree: async (name) => listed.some((worktree) => worktree.endsWith(`/.kangentic/worktrees/${name}`)),
-      holdsWorktree: async (name) => listed.some((worktree) => worktree.includes(`/.kangentic/worktrees/${name}/`)),
+      isWorktree: async (name) => listed.some((worktree) => worktree.endsWith(`${WORKTREES_IN_PATH}${name}`)),
+      holdsWorktree: async (name) => listed.some((worktree) => worktree.includes(`${WORKTREES_IN_PATH}${name}/`)),
     };
   }
   // Links resolved on both sides: git prints a real path, and a project can be opened through a link.
-  const listedPaths = (await Promise.all(listed.map(realPathOrNull))).filter((worktree): worktree is string => worktree !== null);
-  const realPathOf = (name: string): Promise<string | null> => realPathOrNull(path.join(worktreesRootFor(projectPath), name));
+  const worktreesRoot = worktreesRootFor(projectPath);
+  const listedPaths = (await Promise.all(listed.map(async (worktree) =>
+    await realPathOrNull(worktree) ?? await movedPathOrNull(worktree, worktreesRoot),
+  ))).filter((worktree): worktree is string => worktree !== null);
+  const realPathOf = (name: string): Promise<string | null> => realPathOrNull(path.join(worktreesRoot, name));
   return {
     isWorktree: async (name) => {
       const folder = await realPathOf(name);
@@ -146,6 +156,17 @@ async function listWorktrees(projectPath: string): Promise<WorktreeListing | nul
       return folder !== null && listedPaths.some((worktree) => worktree.startsWith(folder + path.sep));
     },
   };
+}
+
+/**
+ * Where a worktree git lists at a path that is gone sits in this project's worktrees folder, or null when it
+ * is not there either. Git keeps the old path of a worktree whose project folder moved, and a relocation
+ * repairs only the tasks' own worktrees. One made in a container is listed at the container's path.
+ */
+async function movedPathOrNull(worktree: string, worktreesRoot: string): Promise<string | null> {
+  const rootStart = worktree.lastIndexOf(WORKTREES_IN_PATH);
+  if (rootStart === -1) return null;
+  return realPathOrNull(path.join(worktreesRoot, worktree.slice(rootStart + WORKTREES_IN_PATH.length)));
 }
 
 /** True only when the folder is known to hold no `.git`, so it cannot be a worktree anyone can use. */
@@ -160,7 +181,8 @@ async function hasNoGitEntry(dirPath: string): Promise<boolean> {
 
 /**
  * The path with its links resolved, or null when nothing is there. A path that cannot be resolved for any
- * other reason stands as written: read as missing, it would let the sweep move a worktree git does list.
+ * other reason stands as written, because reading it as missing would let the sweep move a folder that holds
+ * a worktree git does list.
  */
 async function realPathOrNull(filePath: string): Promise<string | null> {
   try {

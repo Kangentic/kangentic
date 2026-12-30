@@ -36,6 +36,9 @@ export function computeAutoBranchName(slug: string, shortId: string): string {
  * (`release-20240115`) listed; the about 2% of task ids whose eight digits are
  * all numerals list too. A user can still type any of them to base a task on
  * another task's branch.
+ *
+ * The orphan sweep reads folder names through it too (`isKangenticWorktreeFolder`),
+ * so a looser shape lets the sweep move more folders.
  */
 export function hasAutoBranchShape(name: string): boolean {
   return /-(?=[0-9]*[a-f])[0-9a-f]{8}$/.test(name);

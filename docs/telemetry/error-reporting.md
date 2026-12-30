@@ -2192,7 +2192,7 @@ in one Sentry org, one triage surface.
   ownership check from leftovers of the right one, which Sentry DESKTOP-50 could not:
   `newest_orphan_age` (`<1h`, `1-24h`, `1-7d`, `7-30d`, `>30d`) and `tasks` (`0`, `1-4`, `5-19`,
   `20-99`, `>=100`, how many tasks the database holds, archived ones included). A refused worktree
-  sweep adds nine more, listed under [What a refused worktree sweep counts](#what-a-refused-worktree-sweep-counts).
+  sweep adds ten more, listed under [What a refused worktree sweep counts](#what-a-refused-worktree-sweep-counts).
   No folder name, path or task id is sent), and a guarded synchronous write that could not
   reach disk (`src/main/config/write-failure-notice.ts`, one report per failing `source` tag per
   outage: `config`, `config_dirs`, `config_project_override`, `browser_url`, the
@@ -3528,7 +3528,7 @@ in one Sentry org, one triage surface.
 
 Sentry DESKTOP-89 was 10 orphans of 10 folders in a database with 5 to 19 tasks, and could not say
 whether the rows, the names or the folders were wrong. So the `orphan_sweep` context of a refused
-worktree sweep adds nine counts (`src/main/transition-engine/orphan-worktree-facts.ts`):
+worktree sweep adds ten counts (`src/main/transition-engine/orphan-worktree-facts.ts`):
 
 - `rows_with_path`: tasks with a `worktree_path`.
 - `rows_unnamed`: those whose path gave no folder name.
@@ -3541,10 +3541,13 @@ worktree sweep adds nine counts (`src/main/transition-engine/orphan-worktree-fac
 - `kept_marked_elsewhere`: folders whose mark names a task it does not hold.
 - `kept_mark_unreadable`: folders whose mark is there and could not be read, or whose `.git` file is
   written in another operating system's form.
+- `kept_foreign`: folders with a name Kangentic does not make that are or hold a git checkout, and on
+  an SSH project those the host could not say about.
 
-The sweep keeps the last two kinds, so they are in `directories` and never in `orphans`, and the
+The sweep keeps the last three kinds, so they are in `directories` and never in `orphans`, and the
 refusal weighs the orphans against the folders that are left. The counts are worked out only for the
-refusal that is reported, so an ordinary open starts no git.
+refusal that is reported. An ordinary open runs `git worktree list` only when a folder no row names
+has a name Kangentic does not make and no `.git` of its own.
 
 ## What the user sees
 

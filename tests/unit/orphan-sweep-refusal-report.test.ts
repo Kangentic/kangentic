@@ -234,6 +234,7 @@ describe('the refused orphan sweep report', () => {
           orphans_marked: 1,
           kept_marked_elsewhere: 1,
           kept_mark_unreadable: 0,
+          kept_foreign: 0,
         });
         expect(JSON.stringify(mockReportHandledError.mock.calls)).not.toMatch(/acme|task-/);
         expect(fs.readdirSync(worktreesFolder())).toHaveLength(7);
@@ -301,6 +302,19 @@ describe('the refused orphan sweep report', () => {
         populate('worktrees');
 
         expect(await sweepRows([])).toMatchObject({ orphans: 5, directories: 11, kept_marked_elsewhere: 6, kept_mark_unreadable: 0 });
+      });
+
+      // Six kept of eleven. Counted among the folders, they would hide that all five others would go.
+      it('counts the checkouts it kept as somebody else\'s, and refuses on what is left', async () => {
+        for (let index = 0; index < 6; index++) {
+          const folder = path.join(worktreesFolder(), `other-${index}`);
+          fs.mkdirSync(path.join(folder, '.git'), { recursive: true });
+          age(folder);
+        }
+        for (const name of ['1', '2', '3', '4', '5']) plainFolder(name);
+
+        expect(await sweepRows([])).toMatchObject({ orphans: 5, directories: 11, kept_foreign: 6 });
+        expect(fs.readdirSync(worktreesFolder())).toHaveLength(11);
       });
 
       it('refuses on what is left once worktrees with an unreadable mark are kept', async () => {

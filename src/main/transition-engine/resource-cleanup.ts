@@ -695,7 +695,7 @@ export async function pruneOrphanedDirectories(
   // own startup pass decides whether it stays (`SpareWorktreePool.sweep`), so this
   // sweep never takes one. Nor one marked with a task this database does not have:
   // two installations can share a folder on a host, and that one is the other's (#1194).
-  // Nor a git worktree with a name Kangentic does not make: an agent or a person made it (#1396).
+  // Nor a git checkout with a name Kangentic does not make, because an agent or a person made it (#1396).
   const referencedWorktrees = new Set(
     allTasks.map(task => worktreeFolderFromPath(task.worktree_path)).filter((folder): folder is string => folder !== null),
   );
