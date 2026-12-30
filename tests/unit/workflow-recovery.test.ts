@@ -2508,5 +2508,40 @@ describe('a running workflow task whose turn ends without its step done', () => 
       expect(stallNotices()).toHaveLength(1);
       expect(nudges()).toHaveLength(0);
     });
+
+    it('does not start the 24 hours again when a nudged turn ends', async () => {
+      serviceDown = true;
+      await endTurn(41, STALLED_REPLY);
+      await wait(22 * 60 * MINUTE);
+
+      // The service is back late in the day, and the next hourly attempt nudges.
+      serviceDown = false;
+      await wait(OUTAGE_RETRY_MS);
+      expect(nudges()).toHaveLength(1);
+      startTurn(42);
+      await endTurn(42, STALLED_REPLY);
+      expect(isUnderWorkflowRecovery(taskId)).toBe(true);
+
+      await wait(3 * OUTAGE_RETRY_MS);
+      expect(isUnderWorkflowRecovery(taskId)).toBe(false);
+      expect(nudges()).toHaveLength(1);
+    });
+
+    // Paused and resumed before the next attempt came due, so the recovery was never dropped.
+    it('starts the 24 hours again on a resume that finds its recovery still held, with one notice', async () => {
+      serviceDown = true;
+      await endTurn(41, STALLED_REPLY);
+      await wait(23 * 60 * MINUTE);
+
+      await catchUpAfterResume(context, { sessionId: SESSION_ID, taskId, projectId: PROJECT_ID, agentSessionId: 'agent-session-1', isolatedSwimlaneId: null, workSerial, resumedBy: 'user' });
+      await settle();
+
+      await wait(2 * 60 * MINUTE);
+      expect(isUnderWorkflowRecovery(taskId)).toBe(true);
+
+      await wait(23 * 60 * MINUTE);
+      expect(isUnderWorkflowRecovery(taskId)).toBe(false);
+      expect(stallNotices()).toHaveLength(1);
+    });
   });
 });
