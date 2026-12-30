@@ -154,4 +154,4 @@ function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { manifestProblems, archiveProblems, packagedResourceFolders };
+module.exports = { manifestProblems, archiveProblems, packagedResourceFolders, argumentValue };

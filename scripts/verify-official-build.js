@@ -14,7 +14,7 @@
 
 const path = require('node:path');
 const { readBuildOrigin } = require('../build/verify-build-origin');
-const { packagedResourceFolders } = require('./verify-host-manifest');
+const { argumentValue, packagedResourceFolders } = require('./verify-host-manifest');
 
 /**
  * @param {string} platform A release matrix platform.
@@ -45,11 +45,6 @@ function checkOfficialBuild(platform, outDirectory) {
     }
   }
   return { checked, problems };
-}
-
-function argumentValue(argv, name) {
-  const index = argv.indexOf(name);
-  return index === -1 ? null : (argv[index + 1] ?? null);
 }
 
 function main(argv) {

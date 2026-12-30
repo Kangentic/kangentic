@@ -11,7 +11,8 @@ const { extractFile } = require('@electron/asar');
  * checked, not the variable.
  *
  * Two callers. build/afterPack.js runs this on every package and accepts either origin, so
- * package-smoke.yml proves on a pull request that the marker can still be read.
+ * package-smoke.yml proves that the marker can still be read, on a pull request its path
+ * filter matches and nightly on main.
  * scripts/verify-official-build.js runs it on each release leg and requires `official`.
  *
  * See .claude/rules/release-gates-fail-loudly.md.

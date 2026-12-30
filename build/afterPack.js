@@ -218,9 +218,9 @@ module.exports = async function afterPack(context) {
   // not spend the load probes below. Throws on any .map, which fails the package.
   const asarPath = path.join(frameworkDir, resourcesDirName, 'app.asar');
   verifyNoSourceMaps({ asarPath });
-  // Either origin passes here. It throws when the marker cannot be read, so a pull request
-  // that breaks it fails package-smoke.yml instead of the next release, whose legs require
-  // `official` (scripts/verify-official-build.js).
+  // Either origin passes here. It throws when the marker cannot be read, so package-smoke.yml
+  // finds that before a release does: on a pull request its path filter matches, or in its
+  // nightly run on main. The release legs require `official` (scripts/verify-official-build.js).
   console.log(`[afterPack] build origin: ${readBuildOrigin(asarPath)}`);
 
   // Strip cross-platform prebuilds and PDB debug symbols from node-pty

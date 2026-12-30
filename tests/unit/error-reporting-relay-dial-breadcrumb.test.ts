@@ -34,7 +34,7 @@ describe('addRelayDialBreadcrumb', () => {
   beforeEach(() => {
     mocks.addBreadcrumb.mockReset();
     mocks.init.mockReset();
-    // On by switch: a test run is not an official build, so nothing is on by default.
+    // On by switch. A test run is not an official build, so nothing is on by default.
     vi.stubEnv('KANGENTIC_TELEMETRY', undefined);
     vi.stubEnv('KANGENTIC_ERROR_REPORTING', '1');
   });
