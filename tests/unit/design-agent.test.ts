@@ -815,6 +815,20 @@ describe('designAgentSessionFor', () => {
     expect(awaitStartupDrawn).toHaveBeenCalledTimes(2);
   });
 
+  // A shell whose clear is not recognized never shows the line, so a healthy start reads as pending
+  // for its whole bound.
+  it('hands over an agent that is there without waiting for a line that never shows', async () => {
+    addTask('task-line-never-shown');
+    isLaunchLinePending.mockReturnValue(true);
+    const { designAgentSessionFor } = await freshModule();
+
+    const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-line-never-shown');
+
+    expect(sessionId).toBe(spawnInputs[0].id);
+    expect(awaitLateLaunchLine).not.toHaveBeenCalled();
+    expect(awaitInputReady).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the resumed conversation when the look found no agent because the line had not run', async () => {
     addTask('task-slow-resume');
     keepConversation('task-slow-resume');
@@ -1416,6 +1430,19 @@ describe('warmDesignAgent', () => {
     designAgentConfig = { agent: 'claude', permissionMode: null };
     module.warmDesignAgent(context, PROJECT_ID, 'task-changed');
     expect(await module.designAgentSessionFor(context, PROJECT_ID, 'task-changed')).toBe(second);
+  });
+
+  // One being replaced is never refused as still starting: it is ended, launch line or not.
+  it('replaces an unused one on a send after the choice changed, though its shell has not run its line', async () => {
+    const { module, context, sessionId } = await warm('task-changed-pending');
+    designAgentConfig = { agent: 'claude', permissionMode: 'acceptEdits' };
+    isLaunchLinePending.mockImplementation((asked: string) => asked === sessionId);
+
+    const replacementId = await module.designAgentSessionFor(context, PROJECT_ID, 'task-changed-pending', 'send');
+
+    expect(kill).toHaveBeenCalledExactlyOnceWith(sessionId);
+    expect(spawnInputs).toHaveLength(2);
+    expect(replacementId).toBe(spawnInputs[1].id);
   });
 });
 
