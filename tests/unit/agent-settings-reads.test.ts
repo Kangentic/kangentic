@@ -269,11 +269,15 @@ describe('Claude readBaseSettings over a settings file that is not an object (H2
 
   beforeEach(() => {
     temporaryHome = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-settings-reads-home-'));
-    // fullscreenByDefault falls through to the user's own ~/.claude/settings.json.
+    // fullscreenByDefault falls through to the user's own settings.json, in the folder
+    // CLAUDE_CONFIG_DIR names. The spy alone does not reach claude-json-lock.ts,
+    // whose `import * as os` holds its own binding, so that read found the real home.
     vi.spyOn(os, 'homedir').mockReturnValue(temporaryHome);
+    vi.stubEnv('CLAUDE_CONFIG_DIR', path.join(temporaryHome, '.claude'));
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     fs.rmSync(temporaryHome, { recursive: true, force: true });
   });
 

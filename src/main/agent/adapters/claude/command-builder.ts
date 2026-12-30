@@ -16,6 +16,7 @@ import {
 } from '../../shared/browser-policy-hook';
 import { claudeBrowserServerNames } from './browser-servers';
 import { PATHS } from '../../../config/paths';
+import { withoutByteOrderMark } from '../../../accounts/byte-order-mark';
 import type { ClaudeHookEntry } from './hook-manager';
 import {
   buildPlanApprovalCommand,
@@ -170,18 +171,34 @@ function isEnvironmentFlagOn(value: string | undefined): boolean {
  * A variable in a settings file's `env` block as the text Claude puts in its
  * environment, or undefined when the block does not set it. A hand-written file
  * can hold a number or a boolean: `0` and `false` both drew classic on 2.1.358.
+ * With `ignoresCase`, a name in other letter case counts too, as it does to a
+ * Claude running on Windows (`claude_code_no_flicker` drew classic there).
  */
-function settingsEnvironmentValue(settings: ClaudeSettings, key: string): string | undefined {
+function settingsEnvironmentValue(settings: ClaudeSettings, key: string, ignoresCase: boolean): string | undefined {
   const block = settings.env;
   if (typeof block !== 'object' || block === null) return undefined;
-  const value = (block as Record<string, unknown>)[key];
+  const variables = block as Record<string, unknown>;
+  const name = ignoresCase && !(key in variables)
+    ? Object.keys(variables).find((candidate) => candidate.toUpperCase() === key) ?? key
+    : key;
+  const value = variables[name];
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : undefined;
+}
+
+/**
+ * The parsed text of one of Claude's settings files, past the byte order mark
+ * that Windows PowerShell 5.1 writes with `-Encoding utf8`, since Claude honors
+ * such a file (measured on 2.1.358). Throws when the file is missing or is not
+ * JSON.
+ */
+function parseSettingsFile(settingsPath: string): unknown {
+  return JSON.parse(withoutByteOrderMark(fs.readFileSync(settingsPath, 'utf-8')));
 }
 
 /** A settings file's JSON object, or an empty one when it is missing, unreadable or not an object. */
 function readSettingsFile(settingsPath: string): ClaudeSettings {
   try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
+    const parsed = parseSettingsFile(settingsPath);
     return isPlainSettingsObject(parsed) ? parsed : {};
   } catch {
     // report-ok: most users have no such file, and Claude skips one it cannot parse too.
@@ -203,6 +220,30 @@ function screenReaderSource(mode: { fromSettings: string | undefined; exported: 
     return mode.fromSettings === undefined ? 'environment' : 'settings';
   }
   return mode.setting === true ? 'settings' : null;
+}
+
+/**
+ * The renderer variables the user exported to Kangentic, which a spawn passes
+ * on, or null (`CommandBuilder.rendererEnvironment` says when none are taken).
+ */
+function exportedRendererVariables(options: RendererOptions, environment: NodeJS.ProcessEnv): Record<string, string> | null {
+  if (options.cliTarget || environment.CLAUDECODE !== undefined) return null;
+  const exported: Record<string, string> = {};
+  for (const key of ['CLAUDE_CODE_NO_FLICKER', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN']) {
+    const value = environment[key];
+    if (value !== undefined && value !== '') exported[key] = value;
+  }
+  return Object.keys(exported).length > 0 ? exported : null;
+}
+
+/** Whether a `tui` choice leaves fullscreen on: none, or fullscreen itself (`CommandBuilder.fullscreenByDefault`). */
+function choosesFullscreen(tui: unknown): boolean {
+  return tui === null || tui === 'fullscreen';
+}
+
+/** The variable Kangentic sets for a spawn when the user exported none, or null when `tui` chose another renderer. */
+function defaultRendererVariables(tui: unknown): Record<string, string> | null {
+  return choosesFullscreen(tui) ? { CLAUDE_CODE_NO_FLICKER: '1' } : null;
 }
 
 /** True for a parsed settings file that is a JSON object, not an array, `null` or a scalar. */
@@ -327,8 +368,7 @@ export class CommandBuilder {
    * on 2.1.303), which is why it is set only when no other renderer was chosen.
    */
   fullscreenByDefault(options: RendererOptions): boolean {
-    const choice = this.tuiChoice(options);
-    return choice === null || choice === 'fullscreen';
+    return choosesFullscreen(this.tuiChoice(options));
   }
 
   /**
@@ -359,15 +399,7 @@ export class CommandBuilder {
     options: RendererOptions,
     environment: NodeJS.ProcessEnv = process.env,
   ): Record<string, string> | null {
-    if (!options.cliTarget && environment.CLAUDECODE === undefined) {
-      const usersOwn: Record<string, string> = {};
-      for (const key of ['CLAUDE_CODE_NO_FLICKER', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN']) {
-        const value = environment[key];
-        if (value !== undefined && value !== '') usersOwn[key] = value;
-      }
-      if (Object.keys(usersOwn).length > 0) return usersOwn;
-    }
-    return this.fullscreenByDefault(options) ? { CLAUDE_CODE_NO_FLICKER: '1' } : null;
+    return exportedRendererVariables(options, environment) ?? defaultRendererVariables(this.tuiChoice(options));
   }
 
   /**
@@ -432,9 +464,10 @@ export class CommandBuilder {
    * Then in the order Claude ranks them: screen reader mode draws classic, so
    * does `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`, then `CLAUDE_CODE_NO_FLICKER`
    * decides, then `tui`. An empty value cancels the spawn's own variable, which
-   * leaves `tui`, and with no choice there Claude's own default, taken here as
-   * classic: a launch wrongly judged classic waits for its drawing to settle,
-   * while one wrongly judged fullscreen waits for a screen that never comes.
+   * leaves `tui`, and with no choice there Claude's own default. That is taken
+   * here as classic, because a launch wrongly judged classic waits for its
+   * drawing to settle, while one wrongly judged fullscreen waits for a screen
+   * that never comes.
    *
    * Measured on 2.1.358 (Windows) with the `renderer-*` cells of
    * `scripts/probe-claude-startup-screens.js`: each file beat a spawn
@@ -454,30 +487,34 @@ export class CommandBuilder {
       readSettingsFile(path.join(options.cwd, '.claude', 'settings.json')),
       user,
     ];
-    const settingsVariable = (key: string): string | undefined => {
-      for (const settings of settingsFiles) {
-        const value = settingsEnvironmentValue(settings, key);
+    // Windows ignores the case of a variable's name. A Claude in a distro or on a host does not run there.
+    const ignoresCase = process.platform === 'win32' && !options.cliTarget;
+    const firstValue = (files: ClaudeSettings[], key: string): string | undefined => {
+      for (const settings of files) {
+        const value = settingsEnvironmentValue(settings, key, ignoresCase);
         if (value !== undefined) return value;
       }
       return undefined;
     };
 
     const screenReader = screenReaderSource({
-      fromSettings: settingsEnvironmentValue(carried, SCREEN_READER_ENV_KEY) ?? settingsEnvironmentValue(user, SCREEN_READER_ENV_KEY),
+      fromSettings: firstValue([carried, user], SCREEN_READER_ENV_KEY),
       // Nothing of this computer's environment reaches a distro or a host.
       exported: options.cliTarget ? undefined : environment[SCREEN_READER_ENV_KEY],
       setting: carried.axScreenReader ?? user.axScreenReader,
     });
     if (screenReader !== null) return { fullscreen: false, source: screenReader };
 
-    const spawned = this.rendererEnvironment(options, environment);
-    const tui = this.tuiChoice(options);
+    // `tuiChoice` and `rendererEnvironment`, from the files already read.
+    const tui = carried.tui ?? user.tui ?? null;
+    const exported = exportedRendererVariables(options, environment);
+    const spawned = exported ?? defaultRendererVariables(tui);
     // The spawn's variable is the user's own export, or Kangentic's, set for a chosen `tui: "fullscreen"` or by default.
-    const spawnedSource: RendererChoiceSource = this.exportsRenderer(options, environment)
+    const spawnedSource: RendererChoiceSource = exported !== null
       ? 'environment'
       : tui === null ? 'default' : 'settings';
     const lookUp = (key: string): { value: string; source: RendererChoiceSource } | null => {
-      const fromSettings = settingsVariable(key);
+      const fromSettings = firstValue(settingsFiles, key);
       if (fromSettings !== undefined) return { value: fromSettings, source: 'settings' };
       const value = spawned?.[key];
       return value === undefined ? null : { value, source: spawnedSource };
@@ -488,12 +525,6 @@ export class CommandBuilder {
     const noFlicker = lookUp('CLAUDE_CODE_NO_FLICKER');
     if (noFlicker && noFlicker.value.trim() !== '') return { fullscreen: isEnvironmentFlagOn(noFlicker.value), source: noFlicker.source };
     return { fullscreen: tui === 'fullscreen', source: noFlicker || tui !== null ? 'settings' : spawnedSource };
-  }
-
-  /** Whether the user exported a renderer variable that `rendererEnvironment` passes on. */
-  private exportsRenderer(options: RendererOptions, environment: NodeJS.ProcessEnv): boolean {
-    return !options.cliTarget && environment.CLAUDECODE === undefined
-      && Boolean(environment.CLAUDE_CODE_NO_FLICKER || environment.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN);
   }
 
   /** Whether this spawn draws on the fullscreen renderer, in the alternate screen (`rendererDecision`). */
@@ -678,7 +709,7 @@ export class CommandBuilder {
       ? ownSettingsPath
       : path.join(projectRoot, '.claude', 'settings.json');
     try {
-      const parsed = JSON.parse(fs.readFileSync(projectSettingsPath, 'utf-8'));
+      const parsed = parseSettingsFile(projectSettingsPath);
       // Only a plain object can be spread into the merged settings, as in the
       // Gemini and Qwen builders' reads.
       if (isPlainSettingsObject(parsed)) baseSettings = parsed;
@@ -689,7 +720,7 @@ export class CommandBuilder {
     // 2. Lay local settings from project root (gitignored, personal) over them
     const localSettingsPath = path.join(projectRoot, '.claude', 'settings.local.json');
     try {
-      const localSettings: unknown = JSON.parse(fs.readFileSync(localSettingsPath, 'utf-8'));
+      const localSettings = parseSettingsFile(localSettingsPath);
       if (!isPlainSettingsObject(localSettings)) return baseSettings;
       const { hooks: localHooks, permissions: localPermissions, ...localRest } = localSettings;
       const { hooks: baseHooks, permissions: basePermissions, ...baseRest } = baseSettings;
@@ -731,9 +762,8 @@ export class CommandBuilder {
     if (isWorktree) {
       const wtLocalPath = path.join(options.cwd, '.claude', 'settings.local.json');
       try {
-        const raw = fs.readFileSync(wtLocalPath, 'utf-8');
-        const wtLocal: ClaudeSettings = JSON.parse(raw);
-        const wtPerms = wtLocal.permissions;
+        const wtLocal = parseSettingsFile(wtLocalPath);
+        const wtPerms = isPlainSettingsObject(wtLocal) ? wtLocal.permissions : undefined;
         if (wtPerms) {
           const mergedPerms = mergePermissions(baseSettings.permissions, wtPerms);
           if (mergedPerms) {

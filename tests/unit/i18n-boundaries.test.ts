@@ -319,6 +319,8 @@ describe('macro boundaries', () => {
 });
 
 describe("main's esbuild bundle", () => {
+  // A bundle plus a Node start passes the default 5 s on a slow or busy machine.
+  const BUNDLE_TIMEOUT_MS = 60_000;
   let sandbox = '';
 
   afterAll(() => {
@@ -368,7 +370,7 @@ describe("main's esbuild bundle", () => {
       english: 'Toggle settings',
       description: 'Task title and description wrapped in a <task> XML envelope. Default seeded prompt template is {{task_xml}}{{workflow_xml}}{{attachments}}.',
     });
-  });
+  }, BUNDLE_TIMEOUT_MS);
 
   it('resolves the values, plurals and selects main reads from the shared lists', async () => {
     // Main writes these for agents and the run log, so a message that stops
@@ -405,7 +407,7 @@ describe("main's esbuild bundle", () => {
       pullRequest: 'PR 417 merged',
       waiting: 'Blocked by 2 tasks...',
     });
-  });
+  }, BUNDLE_TIMEOUT_MS);
 
   it('renders the quoted template keywords literally through the renderer catalogs too', () => {
     const description = TASK_TEMPLATE_VARS.find((templateVar) => templateVar.name === 'task_xml')?.description;

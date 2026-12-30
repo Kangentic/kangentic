@@ -238,6 +238,19 @@ describe('a task column that holds a value SQLite cannot store', () => {
     expect(reportHandledError.mock.calls.map((call) => (call[1] as Record<string, string>).column)).toEqual(['external_id', 'model_override']);
     expect(reportedText()).not.toMatch(/acme/i);
   });
+
+  // `create` binds `swimlane_id` to look up the card's position, before the row itself is checked.
+  it('names swimlane_id on a create, rather than failing in the position lookup, and writes no row', async () => {
+    const tasks = await taskRepository();
+    const countRows = (): number => (database.prepare('SELECT COUNT(*) AS total FROM tasks').get() as { total: number }).total;
+    const before = countRows();
+
+    expect(() => tasks.create({ title: 'Billing', description: '', swimlane_id: { title: USER_TEXT } as unknown as string }))
+      .toThrow('The swimlane_id column cannot store a value of type object.');
+
+    expect(countRows()).toBe(before);
+    expectOneReport('unbindable_column', { column: 'swimlane_id', value_type: 'object', error_name: 'UnbindableColumnError' });
+  });
 });
 
 describe('the unreadable-database dialog', () => {

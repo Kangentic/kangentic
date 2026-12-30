@@ -873,6 +873,16 @@ describe('performSpawn - a command too long to type', () => {
     expect(context.registry.get('silent-agent')?.hookTrust).toBeNull();
   });
 
+  // Sentry DESKTOP-93: a stalled start's report says where its renderer choice was read, off the row.
+  it('carries where the renderer choice came from onto the row, and null when nobody said', async () => {
+    const context = makeContext();
+    await performSpawn(makeInput({ id: 'renderer-session', agentParser: makeAdapter({}), rendererFrom: 'settings' }), context);
+    expect(context.registry.get('renderer-session')?.rendererFrom).toBe('settings');
+
+    await performSpawn(makeInput({ id: 'silent-agent', agentParser: makeAdapter({}) }), context);
+    expect(context.registry.get('silent-agent')?.rendererFrom).toBeNull();
+  });
+
   // Sentry DESKTOP-4C: what came of the folder's trust entry, for a start that stopped at the trust screen.
   it('takes the adapter\'s folder trust answer for this session\'s id onto the row', async () => {
     const takeSpawnFolderTrust = vi.fn((sessionId: string) => (sessionId === 'trust-session' ? 'write_failed' as const : null));

@@ -30,7 +30,7 @@ Operates on the global DB. Uses `getGlobalDb()` internally -- no constructor arg
 
 Operates on a per-project DB.
 
-`create`, `update` and `updateOverrides` check each column's value before they bind it (`bindableColumns`, `src/main/db/bindable-columns.ts`), so every caller is covered. A boolean in `use_worktree` is stored as 1 or 0. Any other value SQLite cannot store is refused with an `UnbindableColumnError` that names the column, and reported by column and type (Sentry DESKTOP-94).
+`create`, `update` and `updateOverrides` check each column named in `TASK_COLUMN_BINDINGS` before they bind it (`bindableColumns`, `src/main/db/bindable-columns.ts`), whoever calls them. `labels`, bound as JSON, and the workflow columns are not checked. A boolean in `use_worktree` is stored as 1 or 0. Any other value SQLite cannot store is refused with an `UnbindableColumnError` that names the column, and reported by column and type (Sentry DESKTOP-94).
 
 | Method | Description |
 |--------|-------------|

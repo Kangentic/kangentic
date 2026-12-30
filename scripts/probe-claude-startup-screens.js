@@ -108,6 +108,9 @@ const CELLS = {
   'renderer-user-empty-tui-classic': rendererCell({ settings: { tui: 'default', env: { CLAUDE_CODE_NO_FLICKER: '' } } }),
   'renderer-user-number-zero': rendererCell({ settings: { env: { CLAUDE_CODE_NO_FLICKER: 0 } } }),
   'renderer-user-false': rendererCell({ settings: { env: { CLAUDE_CODE_NO_FLICKER: false } } }),
+  // A file Windows PowerShell 5.1 wrote as utf8 starts with a byte order mark, and Windows ignores a variable name's case.
+  'renderer-user-byte-order-mark': rendererCell({ settings: { env: { CLAUDE_CODE_NO_FLICKER: '0' } }, settingsByteOrderMark: true }),
+  'renderer-user-lower-case': rendererCell({ settings: { env: { claude_code_no_flicker: '0' } } }),
   'renderer-user-on-over-tui-classic': rendererCell({ noFlicker: null, settings: { tui: 'default', env: { CLAUDE_CODE_NO_FLICKER: '1' } } }),
   'renderer-tui-classic': rendererCell({ noFlicker: null, settings: { tui: 'default' } }),
   'renderer-user-screen-reader': rendererCell({ settings: { axScreenReader: true } }),
@@ -127,6 +130,7 @@ function rendererCell(overrides) {
   return { args: [], settings: {}, trusted: true, endsOnceStarted: true, ...overrides };
 }
 
+const BYTE_ORDER_MARK = String.fromCharCode(0xfeff);
 const BOOT_WAIT_MS = 12_000;
 const RESUME_WAIT_MS = 120_000;
 const RESUME_SESSION_ID = '7d1c2e9a-0000-4000-8000-000000000001';
@@ -195,7 +199,7 @@ function sandbox(cellName, cell) {
   }
   if (cell.legacyAccepted) state.bypassPermissionsModeAccepted = true;
   fs.writeFileSync(path.join(account, '.claude.json'), JSON.stringify(state, null, 2));
-  fs.writeFileSync(path.join(account, 'settings.json'), JSON.stringify(cell.settings, null, 2));
+  fs.writeFileSync(path.join(account, 'settings.json'), `${cell.settingsByteOrderMark ? BYTE_ORDER_MARK : ''}${JSON.stringify(cell.settings, null, 2)}`);
   if (cell.resume) writeConversation(account, project);
   const markScript = path.join(root, 'mark.js');
   fs.writeFileSync(markScript, [
@@ -373,7 +377,7 @@ async function runCell(claude, cellName, outDir) {
   } catch {
     console.error(`left ${box.root}`);
   }
-  return { cell: cellName, args: cell.args, atBoot, afterEnter, settingsAfter: JSON.parse(settingsAfter) };
+  return { cell: cellName, args: cell.args, atBoot, afterEnter, settingsAfter: JSON.parse(settingsAfter.replace(BYTE_ORDER_MARK, '')) };
 }
 
 async function main() {

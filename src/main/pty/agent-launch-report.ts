@@ -1300,9 +1300,10 @@ function countStallOnUserScreen(agent: string, sessionId: string, screen: AgentS
  * Output that names a screen its user answers is counted, not sent
  * (`countStallOnUserScreen`). Anything else goes as `start_stalled`, at `error`, since the
  * user was told the start is waiting on them, with `resumed` and what the output read.
- * `agent_started` says whether the agent reported its start: Claude does not while a screen
+ * `agent_started` says whether the agent reported its start. Claude does not while a screen
  * it draws first is up, so `yes` is an agent at its input box that Kangentic did not
- * recognize, and `renderer_from` says where its renderer choice was read (Sentry DESKTOP-93).
+ * recognize, or one that opened a prompt after its start. `renderer_from` says where its
+ * renderer choice was read (Sentry DESKTOP-93).
  * The latch silences the `abandoned` and `agent_exited` reports the same session could
  * make later. The read and its judgment follow `reportSessionLaunchFailure`: a change to
  * one's output read or judge tags belongs in the other too.
@@ -2277,7 +2278,7 @@ function exitedAtPrintWithNoConversation(
  * only sign was the PTY tracker's stand-in for shell output).
  *
  * No handoff clear is `clear_shape` `none`, or a print with no handoff whose newest
- * line is a question: a shell stopped at one in its startup files ran nothing, and
+ * line is a question. A shell stopped at one in its startup files ran nothing, and
  * the rows it erased around the question read as `row_erases` (DESKTOP-36 on 0.75.0,
  * zsh). A question alone is not enough. A print that did hand off, such as a `clear`
  * and then an agent that drew nothing (`ed2` with `other_from` `agent_running`),

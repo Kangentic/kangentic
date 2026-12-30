@@ -10212,8 +10212,8 @@ export type SpawnPluginMajor = '1' | '2' | 'none';
 
 /**
  * Where a launch's choice of terminal renderer came from (`AgentAdapter.rendererChoiceSource`), for an
- * agent with more than one: a variable in Kangentic's own `environment`, the CLI's `settings` files, or
- * Kangentic's `default`. A start that stalled then says whether a choice Kangentic misread could explain
+ * agent with more than one: a variable in Kangentic's own `environment`, the CLI's `settings` files (any
+ * setting there that decides it, Claude's `tui` and `axScreenReader` included), or Kangentic's `default`. A start that stalled then says whether a choice Kangentic misread could explain
  * it (Sentry DESKTOP-93).
  */
 export type RendererChoiceSource = 'environment' | 'settings' | 'default';

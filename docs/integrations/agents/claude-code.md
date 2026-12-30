@@ -171,7 +171,7 @@ this cell. A board spawn still leaves the warning to the user's own settings.
 
 Kangentic turns the fullscreen renderer on for a launch nobody chose one for
 ([why](../../architecture/sessions/agent-absence-sweep.md#the-fullscreen-renderer)), and has to know
-which one Claude will draw with: a message pasted before the input box is up would answer a boot
+which one Claude will draw with. A message pasted before the input box is up would answer a boot
 screen, and only fullscreen marks its input box by entering the alternate screen.
 `CommandBuilder.rendererDecision` answers it. It never writes a choice over the user's.
 
@@ -193,10 +193,18 @@ cells of `scripts/probe-claude-startup-screens.js`. Claude ignored the screen re
 project's own files, so it is read only from what `--settings` carries and the user file. Managed
 settings, which an administrator sets, rank above all of these and are not read.
 
+Two more cells cover how a file is written. Claude honored a `settings.json` that starts with a
+byte order mark, so `CommandBuilder` drops one before it parses any of these files. On Windows
+Claude also took `claude_code_no_flicker` in lower case, since Windows ignores the case of a
+variable's name. So the names match in any case there, and exactly everywhere else, a WSL distro
+and an SSH host included.
+
 Before this the `env` block was not read, so a Design agent waited at every start for an alternate
 screen its Claude never entered (Sentry DESKTOP-93). A variable set only in a shell profile still
-cannot be read ahead. `SessionManager.awaitInputReady` handles that one: a Claude whose SessionStart
-ran 5 s ago with no alternate screen is at a classic input box.
+cannot be read ahead. `SessionManager.awaitInputReady` handles that one. It takes a Claude whose
+SessionStart ran 5 s ago, and that never entered the alternate screen, to be at a classic input box.
+A Claude that said it ended, or is gone from the process tree, is not one, since a message would
+then run in the shell it left.
 
 ### Root refuses both bypass flags
 

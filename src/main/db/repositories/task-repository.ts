@@ -90,9 +90,14 @@ function storedFlag(value: boolean | null): number | null {
   return value === null ? null : value ? 1 : 0;
 }
 
+/** The columns `update` can write: every field of its input but the id, the JSON labels and the two change lists. */
+type UpdatedTaskColumn = Exclude<keyof TaskUpdateInput, 'id' | 'labels' | 'artifactChanges' | 'issueLinkChanges'>;
+
 /**
  * The task columns `create`, `update` and `updateOverrides` bind from what a caller passed.
- * `labels` is left out: it is bound as JSON.
+ * `labels` is left out, since it is bound as JSON. So are the workflow columns, which
+ * `writeWorkflowColumns` binds in a statement of its own. `UpdatedTaskColumn` makes a field
+ * added to `TaskUpdateInput` fail to compile until it is named here.
  */
 const TASK_COLUMN_BINDINGS = {
   title: 'value',
@@ -131,7 +136,7 @@ const TASK_COLUMN_BINDINGS = {
   run_mode: 'value',
   automations_disabled: 'boolean',
   created_at: 'value',
-} as const satisfies Partial<Record<keyof Task, ColumnBinding>>;
+} as const satisfies Partial<Record<keyof Task, ColumnBinding>> & Record<UpdatedTaskColumn, ColumnBinding>;
 
 /**
  * The four "Advanced pin" fields. A task either pins these for its whole life OR
@@ -481,7 +486,9 @@ export class TaskRepository {
     const now = new Date().toISOString();
     const createdAt = input.createdAt ?? now;
     const id = uuidv4();
-    const position = this.nextPositionInSwimlane(input.swimlane_id);
+    // The position lookup binds the column before the row below is checked.
+    const { swimlane_id: swimlaneId } = bindableColumns({ swimlane_id: input.swimlane_id }, TASK_COLUMN_BINDINGS);
+    const position = this.nextPositionInSwimlane(swimlaneId);
 
     const displayId = this.allocateDisplayId();
 

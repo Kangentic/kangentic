@@ -1749,6 +1749,11 @@ msgstr "Egy törölt projekt nem eltávolítható mappájánál az, hogy az alka
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a Designer that stalled at its start, whether its agent had started and where its screen mode was set (never the setting's value)"
+msgstr "Egy indításkor elakadt tervezőnél az, hogy az ágense elindult-e, és hol állították be a képernyőmódját (soha nem a beállítás értéke)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "Sikertelen automatizálásnál annak indítója, beillesztett üzenetnél pedig rögzített kódok arról, mit észlelt a beillesztés, valamint az utána érkező kimenet mérettartománya (soha nem maga a kimenet)"
 

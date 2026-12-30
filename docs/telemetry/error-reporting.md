@@ -1100,14 +1100,14 @@ in one Sentry org, one triage surface.
   - `db` (tag `stage`, `src/main/db/db-report.ts`): `soft_read` (a `softly()` access that asks
     for no dialog fell back with nobody told), `dialog_show` (the unreadable-database dialog
     itself failed), `automation_config_parse`, `draft_parse` (a stored workflow plan that will
-    not parse reads as an empty one), `dev_port_listener` and `unbindable_column`. The last is a
-    task create, update or override change refused because one column held a value SQLite cannot
-    store (`UnbindableColumnError`, `src/main/db/bindable-columns.ts`). It carries `column`, the
+    not parse reads as an empty one), `dev_port_listener` and `unbindable_column`. No writer
+    replaces a stored plan that will not parse (`storedPlanIsUnreadable` in
+    `workflow-repository.ts`): a save is refused with the reason and the two layout writes are
+    skipped, so the text a person shaped stays in the row. `unbindable_column` is a task create,
+    update or override change refused because one column held a value SQLite cannot store
+    (`UnbindableColumnError`, `src/main/db/bindable-columns.ts`). It carries `column`, the
     column's name, and `value_type`, the value's `typeof`, never the value. Sentry DESKTOP-94 was
-    better-sqlite3's own `TypeError` for such a save, which names neither. No writer replaces a stored plan
-    that will not parse (`storedPlanIsUnreadable` in `workflow-repository.ts`): a save is
-    refused with the reason and the two layout writes are skipped, so the text a person shaped
-    stays in the row.
+    better-sqlite3's own `TypeError` for such a save, which names neither.
   - `retrieval_service` (tag `stage`): `job`, a runtime defect in main's own index job, and
     `model_download`, an embedding model that never reached disk. A model file the host or the
     network did not serve rejects with `ModelDownloadUnavailableError`
@@ -1705,13 +1705,14 @@ in one Sentry org, one triage surface.
       with either `clear_shape` `none`, or `other_unknown_by` `no_handoff` and `newest_line`
       `question`.
 
-    A clear Kangentic does not recognize means a line did run, so that session keeps the capture
+    Such a session never had an agent to give an id. A clear Kangentic does not recognize means a
+    line did run, so that session keeps the capture
     report. The question is the exception. A shell stopped at one in its startup files ran nothing,
     and the rows it erased around the question read as `clear_shape` `row_erases`. DESKTOP-36 on
     0.75.0 was that, a workflow's Codex under zsh on Ubuntu, and it was filed as a missed id. A
     print that did hand off stays a capture report, such as the bash launches on Debian (0.73.1)
-    that read `ed2` with `other_from` `agent_running`: the shell ran the line and Codex drew nothing.
-    There was never an agent to give an id. DESKTOP-36 came back on 0.69.0 as a board
+    that read `ed2` with `other_from` `agent_running`, because there the shell ran the line and
+    Codex drew nothing. DESKTOP-36 came back on 0.69.0 as a board
     Codex 0.172.0 under zsh, on the same Mac as DESKTOP-4C. It was in the background for over 30
     minutes and still running at the ceiling, with no handoff clear in five minutes. The only sign
     it ran was `agent_ran_by` `synthetic_event`: the PTY tracker's stand-in Prompt for shell output,
@@ -2511,10 +2512,10 @@ in one Sentry org, one triage surface.
 
   A `start_stalled` report adds two tags of its own. `agent_started` (`yes`, `no`) says whether the
   agent reported its start (`agentStartObservedAt`). Claude does not while a screen it draws first is
-  up, so `yes` is a Claude at its input box that Kangentic did not recognize, and `no` one that
-  never got there. `renderer_from` says where Kangentic read the launch's renderer choice
+  up. So `yes` is a Claude at its input box that Kangentic did not recognize, or one that opened a
+  prompt after its start (its account prompt), and `no` one that never got there. `renderer_from` says where Kangentic read the launch's renderer choice
   (`AgentAdapter.rendererChoiceSource`): `environment` (a variable Kangentic itself runs with),
-  `settings` (Claude's settings files) or `default` (nobody chose, so Kangentic turned fullscreen
+  `settings` (Claude's settings files, whether an `env` variable, `tui` or `axScreenReader`) or `default` (nobody chose, so Kangentic turned fullscreen
   on). An agent that does not say sends none. Sentry DESKTOP-93 and DESKTOP-90 were Design agents
   that stalled at every start, and their events could not say either. A renderer variable in the
   `env` block of Claude's settings was not read then, so Kangentic waited for an alternate screen

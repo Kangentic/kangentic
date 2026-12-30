@@ -5,7 +5,8 @@
  * throws a `TypeError` or `RangeError` for anything else that names neither the column nor
  * the value's type. Sentry DESKTOP-94 was that `TypeError` on a task save: the event could
  * not say which of 34 columns held what. The IPC types do not hold at run time, so the
- * check sits at the write, where every caller passes.
+ * check sits at the write, where every caller of that write passes. It covers the columns
+ * the repository names in its bindings, and no other statement.
  */
 
 import { dbReporter } from './db-report';
@@ -40,8 +41,9 @@ function bindsAsIs(value: unknown): boolean {
 
 /**
  * `columns` with each `flag` boolean as 1 or 0. Throws `UnbindableColumnError`, reported by
- * column and type, for the first value SQLite would refuse. Keys `bindings` does not name are
- * left alone: they are not bound as they are.
+ * column and type, for the first value of a type SQLite would refuse (a bigint past 64 bits
+ * still throws in the driver). Keys `bindings` does not name are left alone, since they are not
+ * bound as they are.
  */
 export function bindableColumns<Columns extends object>(columns: Columns, bindings: Readonly<Record<string, ColumnBinding>>): Columns {
   const checked = { ...columns } as Columns & Record<string, unknown>;
