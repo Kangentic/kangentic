@@ -291,8 +291,8 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
   //    but existing worktrees from before the change may still have our hooks)
   const directories = [projectPath];
   const worktreesDir = path.join(projectPath, '.kangentic', 'worktrees');
-  // False when the worktree folders could not be listed. The folder removal clears each
-  // one's links first, so an unlisted folder means `.kangentic/` stays.
+  // False when the worktree folders could not be listed, so the folder removal cannot clear
+  // their links first. It still runs, enters no link, and reports `links_cleared: no` if it fails.
   let worktreeFoldersListed = true;
   if (fs.existsSync(worktreesDir)) {
     try {
@@ -304,7 +304,7 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         worktreeFoldersListed = false;
         handlerStepReporter.report(error, { tags: { area: 'projects', step: 'delete_links_unreadable' } });
-        console.error(`[PROJECT_DELETE] Could not list ${worktreesDir}, so .kangentic stays on disk:`, error);
+        console.error(`[PROJECT_DELETE] Could not list ${worktreesDir}, so a link in it may not be cleared first:`, error);
       }
     }
   }

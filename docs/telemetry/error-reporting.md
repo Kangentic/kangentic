@@ -1133,10 +1133,12 @@ in one Sentry org, one triage surface.
     `link_record`, `link_create`, `link_remove` (a `node_modules` link that stayed, or on Windows a
     `node_modules` that could not be read to tell) and `link_precheck`. The set-aside folder:
     `removed_deleter` (the background deleter stopped, so `removed-worktrees/` grows without
-    bound), `removed_drain` (a set-aside copy that access is still refused to 30 seconds after the
-    first try, which the user is told about once) and `removed_delete` (a project delete's first
+    bound), `removed_entry` (a code defect ended the delete of one set-aside copy, and the deleter
+    went on to the next, at `warning`), `removed_drain` (a set-aside copy that access is still
+    refused to 30 seconds after the first try, which the user is told about once) and
+    `removed_delete` (a project delete's first
     pass over a set-aside copy, at `warning`, since `delete_kangentic_folder` tries the same files
-    again and reports what stays). Both add `blocked_by`
+    again and reports what stays). The last two add `blocked_by`
     (described under `worktree_removal` below). Spares: `spare_discard` and `spare_check`. `reap_walk` (the
     removal-failure reap's own walk threw). The Changes panel: `diff_watch`,
     `changes_commits_in_clone`, `changes_branch_log` and `changes_commit_files`, plus
@@ -1220,7 +1222,8 @@ in one Sentry org, one triage surface.
       was seen, `reap_left_running`: `yes` when the delete left one of the project's processes
       running in its worktree, else `no`, `blocked_by`
       (described under `worktree_removal` below), and `links_cleared`: `no` when a
-      worktree's link would not come out first or could not be looked for; DESKTOP-86),
+      worktree's link would not come out first or could not be looked for, or when a set-aside copy
+      that stayed may hold one; DESKTOP-86),
       `shell_folder_remove`, `tool_breakdown_repair`,
       `background_call_project_read`, `hide_suspend`
     - `relocate`: `terminal_kill`, `worktree_repair`, `adapter_relocate`

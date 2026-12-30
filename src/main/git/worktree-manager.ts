@@ -335,9 +335,9 @@ const worktreeRemovalReporter = createChokepointReporter('worktree_removal');
 const NO_HOLDER_COUNTED_CALLERS: ReadonlySet<WorktreeRemovalCaller> = new Set<WorktreeRemovalCaller>(['done_fallback', 'done_retry_delayed', 'startup_retry']);
 
 /**
- * The callers that remove a folder in the background, after the board already
- * moved: the Done move's own removal, every scheduled retry and the cold open's
- * retry. Their failures report as `warning`. A user's own removal (a delete, a
+ * The callers whose failure reports as `warning`. Most remove a folder in the
+ * background, after the board already moved: the Done move's own removal, every
+ * scheduled retry and the cold open's retry. A user's own removal (a delete, a
  * move back that clears the folder) stays `error`.
  *
  * A project delete is in the list for another reason: its last step removes the
@@ -346,7 +346,7 @@ const NO_HOLDER_COUNTED_CALLERS: ReadonlySet<WorktreeRemovalCaller> = new Set<Wo
  * raises one. A project that is itself a worktree has no such step, and its
  * user is shown nothing about this folder either.
  */
-const BACKGROUND_REMOVAL_CALLERS: ReadonlySet<WorktreeRemovalCaller> = new Set<WorktreeRemovalCaller>(['done_fallback', 'done_retry_delayed', 'done_retry_final', 'startup_retry', 'project_delete']);
+const WARNING_REMOVAL_CALLERS: ReadonlySet<WorktreeRemovalCaller> = new Set<WorktreeRemovalCaller>(['done_fallback', 'done_retry_delayed', 'done_retry_final', 'startup_retry', 'project_delete']);
 
 /** Send a failed removal to usage analytics as a count, in place of a Sentry report. */
 function countWorktreeRemovalFailure(
@@ -485,7 +485,7 @@ function reportWorktreeRemovalFailure(input: {
     },
     // report-warning: the board already moved, and the folder stays on disk for a later retry, or a project
     // delete's last step tries it again and reports what stays; no user sees this one.
-    level: BACKGROUND_REMOVAL_CALLERS.has(input.caller) ? 'warning' : 'error',
+    level: WARNING_REMOVAL_CALLERS.has(input.caller) ? 'warning' : 'error',
   });
 }
 

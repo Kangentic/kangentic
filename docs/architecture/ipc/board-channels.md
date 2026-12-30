@@ -18,6 +18,8 @@ sources:
     title: Builds each project's paused cards from the session registry and its rows
   - resource: src/main/ipc/helpers/project-create.ts
     title: The create steps behind project:create and a folder opened for the first time
+  - resource: src/main/ipc/helpers/folder-left-delivery.ts
+    title: Sends worktree:folderLeft, or holds it until a main window has loaded
   - resource: src/main/ipc/helpers/project-list-changed.ts
     title: notifyProjectListChanged, which pushes project:listChanged
   - resource: src/main/ipc/handlers/local-artifacts.ts
@@ -32,7 +34,7 @@ sources:
 |---------|---------|---------|
 | `project:list` | invoke | Fetch all projects (ordered by position) |
 | `project:create` | invoke | Create new project (inserted at position 0) |
-| `project:delete` | invoke | Delete project, close its task windows, reap its tasks' leftover processes, and clean up resources. Answers `{ folderLeft }`: null, or `{ path, reported }` for a folder that stayed on disk after 30 seconds of retries, where `reported` says the failure went to error reporting. The folder is the project's `.kangentic`, or, for an SSH project, Kangentic's own shell folder on this computer. Nothing on the host is touched |
+| `project:delete` | invoke | Delete project, close its task windows, reap its tasks' leftover processes, and clean up resources. Answers `{ folderLeft }`: null, or `{ path, reported, blockedPath? }` for a folder that stayed on disk after 30 seconds of retries, where `reported` says the failure went to error reporting and `blockedPath` names the entry inside that would not go, when it is known. The folder is the project's `.kangentic`, or, for an SSH project, Kangentic's own shell folder on this computer. Nothing on the host is touched |
 | `project:open` | invoke | Open project (init DB, recover sessions) |
 | `project:getCurrent` | invoke | Get currently loaded project |
 | `project:openByPath` | invoke | Open project by filesystem path |
@@ -49,7 +51,7 @@ sources:
 | `project:moveProgress` | on | Event: progress during a one-step project move (`phase`: `moving`/`copying`, `copiedEntries`, `totalEntries`) |
 | `project:autoOpened` | on | Event: project auto-opened on launch |
 | `project:pathMissing` | on | Event: a registered project path no longer exists on disk |
-| `worktree:folderLeft` | on | Event, main window only: a Done task's worktree folder stays on disk because access to something in it is still refused 30 seconds after the first try. Carries the folder, the entry that would not go when it is known (`blockedPath`), and whether main reported it (`ProjectFolderLeft`). At most once per folder in an app run, raised by `setRemovedWorktreeLeftListener` ([Worktree lifecycle](../worktrees/worktree-lifecycle.md)) |
+| `worktree:folderLeft` | on | Event, main window only: a Done task's worktree folder stays on disk because access to something in it is still refused 30 seconds after the first try. Carries the folder, the entry that would not go when it is known (`blockedPath`), and whether main reported it (`ProjectFolderLeft`). At most once per folder in an app run, raised by `setRemovedWorktreeLeftListener` and held until a main window has loaded (`folder-left-delivery.ts`) ([Worktree lifecycle](../worktrees/worktree-lifecycle.md)) |
 | `project:listChanged` | on | Event: the project list changed server-side (a stale project pruned, a recovered global DB, the projects of an SSH host hidden, deleted or shown again, or a project an agent registered with `kangentic_register_project`); tells the renderer to refetch `project:list` and `project:getCurrent` |
 | `project:pausedTasks` | invoke | Every project's paused cards (`PausedTasksByProject`) for the sidebar's paused count: each card whose latest session is suspended with no `startBlockedReason`, not archived, in board order |
 | `project:pausedTasksChanged` | on | Event: the whole paused-cards map again, pushed 250ms after a session event or a board write changed it, and only when it differs from the last one sent |

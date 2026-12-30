@@ -930,6 +930,36 @@ describe('the startup gate is wired into src/main/index.ts', () => {
 });
 
 /**
+ * A set-aside worktree that stayed on disk reaches the renderer through one
+ * delivery (`folder-left-delivery.test.ts` covers what it does). index.ts has to
+ * make it, tell it when a window has loaded, and register it with the deleter.
+ */
+describe('the folder-left delivery is wired up', () => {
+  it('sends on the folder-left channel through sendToRenderer', () => {
+    const sendsOnChannel = /createFolderLeftDelivery<BrowserWindow>\(\{\s*isShuttingDown,\s*send:\s*\(window,\s*folderLeft\)\s*=>\s*sendToRenderer\(window,\s*IPC\.WORKTREE_FOLDER_LEFT,\s*folderLeft\)/;
+    expect(
+      sendsOnChannel.test(INDEX_CODE),
+      'the delivery must send on IPC.WORKTREE_FOLDER_LEFT, or the renderer never hears that a folder stayed',
+    ).toBe(true);
+  });
+
+  it('hears of each loaded window from inside did-finish-load', () => {
+    const didFinishLoad = sliceCodeBetween("mainWindow.webContents.on('did-finish-load', async () => {", '\n  });');
+    expect(
+      /folderLeftDelivery\.windowLoaded\(\s*createdWindow\s*\)/.test(didFinishLoad),
+      'did-finish-load must hand createdWindow to the delivery, or what it holds is never sent',
+    ).toBe(true);
+  });
+
+  it('is the listener the deleter tells', () => {
+    expect(
+      /setRemovedWorktreeLeftListener\(\s*folderLeftDelivery\.deliver\s*\)/.test(INDEX_CODE),
+      'the deleter must be given the delivery, or a folder that stays is never announced',
+    ).toBe(true);
+  });
+});
+
+/**
  * The background activation of every other project (`activateAllProjects`)
  * runs once per process. `did-finish-load` fires on every renderer load: a Vite
  * full reload, Ctrl+R, a window rebuilt on macOS activate or a second-instance

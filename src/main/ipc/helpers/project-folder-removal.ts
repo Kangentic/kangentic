@@ -57,7 +57,7 @@ export async function removeProjectFolder(removal: ProjectFolderRemoval, signal?
   }
   if (!fs.existsSync(kangenticDir)) return null;
   if (!linksCleared) {
-    console.warn(`[PROJECT_DELETE] A linked folder in ${kangenticDir} would not come out; removing the rest`);
+    console.warn(`[PROJECT_DELETE] A link may be left in ${kangenticDir}; removing the rest`);
   }
 
   const startedAt = Date.now();
