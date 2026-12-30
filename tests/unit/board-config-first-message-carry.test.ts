@@ -20,9 +20,10 @@ vi.mock('../../src/main/db/database', () => ({
   getProjectDb: vi.fn(() => ({})),
 }));
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    listHome = () => this.listAll();
+    listHome = () => this.listAll(); listForBoard = () => this.listAll();
     listAll = vi.fn(() => hoisted.lanes);
   },
 }));

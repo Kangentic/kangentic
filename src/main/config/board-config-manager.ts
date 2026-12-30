@@ -15,7 +15,9 @@ import type {
 import type { BoardPromptEntry } from '../../shared/board/board-prompts';
 import { boardPriorityLevels } from './board-config/priority-levels';
 import {
+  allFileColumns,
   AUTOMATION_OWNERSHIP_KEYS,
+  carriesColumns,
   ownsColumnAutomations,
   fileFormatVersionFor,
   FORMAT_WITH_PROMPTS,
@@ -43,6 +45,7 @@ import {
   computeFingerprint,
 } from './board-config/atomic-write';
 import { applyBoardConfigToDb, type ColumnFieldResets } from './board-config/apply-config';
+import { isUnknownBoardFile, noteBoardsWritten, UNKNOWN_BOARD_REASON } from './board-config/board-sections';
 import { COLUMN_FIELD_DEFAULTS } from './board-config/column-field-defaults';
 import { buildSplitBoardConfigFromDb, jsonEqual } from './board-config/split-config';
 import { RefusalError } from '../../shared/error-reporting/refusal';
@@ -179,12 +182,12 @@ const RESETTABLE_COLUMN_KEYS = new Set<keyof BoardColumnConfig>([
 ]);
 
 /**
- * A config file's column entries by id. For the local file, an entry with no
+ * A config file's column entries by id, every board's. For the local file, an entry with no
  * id cannot be tracked, and a local-only one has no team column to fall back to.
  */
 function localColumnsById(config: Partial<BoardConfig> | null): Map<string, BoardColumnConfig> {
   const byId = new Map<string, BoardColumnConfig>();
-  for (const column of readObjectList<BoardColumnConfig>(config?.columns)) {
+  for (const column of allFileColumns(config)) {
     if (typeof column.id === 'string') byId.set(column.id, column);
   }
   return byId;
@@ -257,13 +260,6 @@ function mergeResets(first: ColumnFieldResets, second: ColumnFieldResets): Colum
     merged.set(columnId, new Set([...(merged.get(columnId) ?? []), ...keys]));
   }
   return merged;
-}
-
-/** Does this file hold a board, as opposed to a settings-save stub with no columns? */
-function carriesColumns(config: BoardConfig): boolean {
-  const columns: unknown = config.columns;
-  if (columns === undefined || columns === null) return false;
-  return !Array.isArray(columns) || columns.length > 0;
 }
 
 /**
@@ -889,7 +885,7 @@ export class BoardConfigManager {
       (value) => { this.cachedLocalOverrides = value; },
       (raw) => {
         const config = parseConfigObject(raw) as Partial<BoardConfig>;
-        if (config.columns) migrateBoardColumnFields(config as BoardConfig);
+        migrateBoardColumnFields(config as BoardConfig);
         return config;
       },
     );
@@ -1059,7 +1055,7 @@ export class BoardConfigManager {
     // The write-back refuses a file whose automations this build cannot fully
     // read (`doWriteBack`), and the board is the only place that can say so.
     // A newer file's own warning already says it.
-    if (config && !teamProblem?.newerFormat && fileHoldsUnreadableAutomations(config.columns, config.version, boardPriorityLevels(projectId))) {
+    if (config && !teamProblem?.newerFormat && fileHoldsUnreadableAutomations(allFileColumns(config), config.version, boardPriorityLevels(projectId))) {
       warnings.push(translate(UNREADABLE_AUTOMATIONS_REASON));
     }
     // Resets only against a local file that was read. One caught mid-save
@@ -1646,13 +1642,20 @@ export class BoardConfigManager {
         console.warn(`[BOARD_CONFIG] Write-back skipped: ${TEAM_FILE} was left as it is. ${rejection}`);
         return rejection;
       }
+      // The apply left this file alone for the same reason: it is another
+      // board's, and the home board's columns would replace them.
+      if (isUnknownBoardFile(projectId, existingTeam)) {
+        const unknownBoard = englishText(UNKNOWN_BOARD_REASON);
+        console.warn(`[BOARD_CONFIG] Write-back skipped: ${unknownBoard}`);
+        return unknownBoard;
+      }
       // Automations this build cannot fully read (a guard of a shape it does
       // not know, a retired key) were never applied: their columns kept the
       // database's rows. Writing the database back would replace what the file
       // says with what this machine had, so nothing is written until the file
       // reads. The apply's warning on the board says why.
       const effective = this.getEffectiveConfigForPath(projectPath);
-      if (effective && fileHoldsUnreadableAutomations(effective.columns, effective.version, boardPriorityLevels(projectId))) {
+      if (effective && fileHoldsUnreadableAutomations(allFileColumns(effective), effective.version, boardPriorityLevels(projectId))) {
         const unreadable = englishText(UNREADABLE_AUTOMATIONS_REASON);
         console.warn(`[BOARD_CONFIG] Write-back skipped: ${unreadable}`);
         return unreadable;
@@ -1665,7 +1668,8 @@ export class BoardConfigManager {
       // claims into kangentic.json. So route by the applied version, and leave
       // the local file alone until the next apply catches up with it.
       const localApplied = !this.appliedLocalByProject.has(projectId)
-        || jsonEqual(this.appliedLocalByProject.get(projectId)?.columns, existingLocal?.columns);
+        || (jsonEqual(this.appliedLocalByProject.get(projectId)?.columns, existingLocal?.columns)
+          && jsonEqual(this.appliedLocalByProject.get(projectId)?.boards, existingLocal?.boards));
       const split = buildSplitBoardConfigFromDb({
         projectId,
         existingTeamConfig: existingTeam,
@@ -1690,11 +1694,20 @@ export class BoardConfigManager {
         this.writeTeamConfig(projectPath, split.team, isActive);
       }
       this.markRemoteTeamApplied(projectPath);
+      // A remote project's text has landed only once its host confirmed it. The
+      // next write-back clears the note when this one's push is still going.
+      if (split.team.boards && (!remote || (remote.pushesInFlight === 0 && remote.confirmed === remote.content))) {
+        noteBoardsWritten(projectId);
+      }
 
       // Only an existing local file is rewritten: the split returns columns
       // for it only when it was read, and never creates one.
-      if (localApplied && existingLocal && split.localColumns) {
-        this.writeLocalOverrides(projectId, projectPath, { ...existingLocal, columns: split.localColumns });
+      if (localApplied && existingLocal && (split.localColumns || split.localBoards)) {
+        this.writeLocalOverrides(projectId, projectPath, {
+          ...existingLocal,
+          ...(split.localColumns ? { columns: split.localColumns } : {}),
+          ...(split.localBoards ? { boards: split.localBoards } : {}),
+        });
       }
       return null;
     } catch (error) {
@@ -1763,10 +1776,16 @@ export class BoardConfigManager {
     }
     try {
       const existing = this.readExistingForWrite(projectPath, LOCAL_FILE, {});
-      if (!Array.isArray(existing.columns)) return;
-      const columns = existing.columns.filter((column) => !(isJsonObject(column) && column.id === columnId));
-      if (columns.length === existing.columns.length) return;
-      this.writeLocalOverrides(projectId, projectPath, { ...existing, columns });
+      if (!allFileColumns(existing).some((column) => column.id === columnId)) return;
+      const withoutColumn = (columns: BoardColumnConfig[]): BoardColumnConfig[] =>
+        Array.isArray(columns) ? columns.filter((column) => !(isJsonObject(column) && column.id === columnId)) : columns;
+      this.writeLocalOverrides(projectId, projectPath, {
+        ...existing,
+        ...(existing.columns ? { columns: withoutColumn(existing.columns) } : {}),
+        ...(Array.isArray(existing.boards)
+          ? { boards: existing.boards.map((section) => (isJsonObject(section) ? { ...section, columns: withoutColumn(section.columns) } : section)) }
+          : {}),
+      });
     } catch (error) {
       console.warn('[BOARD_CONFIG] Removing a deleted column from the local file failed:', error);
     } finally {

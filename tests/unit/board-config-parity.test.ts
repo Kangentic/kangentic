@@ -26,6 +26,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Swimlane, BoardColumnConfig, BoardConfig } from '../../src/shared/types';
 import { readInterfaceFieldNames } from './helpers/shared-type-source';
+import { ONE_BOARD_ID } from './helpers/one-board-mock';
 
 // ---------------------------------------------------------------------------
 // Shared mock state (hoisted so the mocked repository classes can read/record).
@@ -50,10 +51,12 @@ vi.mock('../../src/main/db/database', () => ({
   })),
 }));
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
     listAll = vi.fn(() => hoisted.lanes);
     listHome = vi.fn(() => hoisted.lanes);
+    listForBoard = vi.fn(() => hoisted.lanes);
     create = vi.fn((input: Record<string, unknown>) => { hoisted.createCalls.push(input); return input; });
     update = vi.fn((input: Record<string, unknown>) => { hoisted.updateCalls.push(input); return input; });
     delete = vi.fn();
@@ -179,6 +182,7 @@ const STRUCTURAL_TEAM_FIELDS: Array<keyof Swimlane> = ['name', 'role', 'plan_exi
 function makeSwimlane(overrides: Partial<Swimlane> = {}): Swimlane {
   return {
     id: 'lane-custom',
+    board_id: ONE_BOARD_ID,
     name: 'Review',
     description: null,
     role: null,

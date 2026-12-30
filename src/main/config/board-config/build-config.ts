@@ -13,6 +13,8 @@ import type {
   Swimlane,
 } from '../../../shared/types';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../shared/types';
+import type { ProjectBoard } from '../../../shared/types';
+import { fileColumnsOf, FIRST_BOARD_NAME, planBoardExport, type BoardExportPlan } from './board-sections';
 import { FIRST_MESSAGE_FILE_KEY, fileFormatVersionFor, isJsonObject } from './config-helpers';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
 import { serializeFirstMessage } from '../../../shared/automations/first-message';
@@ -52,14 +54,39 @@ export function buildBoardConfigFromDb(params: {
   existingTeamConfig: BoardConfig | null;
   fingerprint: string;
 }): BoardConfig {
-  const { lanes, laneById, automationsByLane, priorityLevels } = readBoardLanes(params.projectId);
-  const columns = lanes.map((lane) => serializeColumn(lane, {
-    automations: automationsByLane.get(lane.id) ?? [],
-    existingColumn: findExistingColumn(params.existingTeamConfig?.columns, lane),
-    targetNameOf: (laneId) => laneById.get(laneId)?.name,
-    priorityLevels,
-  }));
-  return assembleBoardConfig(columns, params.existingTeamConfig, params.fingerprint);
+  const plan = planBoardExport(params.projectId, params.existingTeamConfig);
+  return exportBoards(plan, params.existingTeamConfig, params.fingerprint, (board, existingColumns) => {
+    const { lanes, laneById, automationsByLane, priorityLevels } = readBoardLanes(params.projectId, board.id);
+    return lanes.map((lane) => serializeColumn(lane, {
+      automations: automationsByLane.get(lane.id) ?? [],
+      existingColumn: findExistingColumn(existingColumns, lane),
+      targetNameOf: (laneId) => laneById.get(laneId)?.name,
+      priorityLevels,
+    }));
+  });
+}
+
+/** Build the team file from each board's columns, which `columnsOf` serializes given the file's current ones. */
+export function exportBoards(
+  plan: BoardExportPlan,
+  existingTeamConfig: BoardConfig | null,
+  fingerprint: string,
+  columnsOf: (board: ProjectBoard, existingColumns: BoardColumnConfig[] | undefined, isTop: boolean) => BoardColumnConfig[],
+): BoardConfig {
+  const columns = columnsOf(plan.top, fileColumnsOf(existingTeamConfig, plan.top, true), true);
+  if (plan.others === null) return assembleBoardConfig(columns, existingTeamConfig, fingerprint);
+  return assembleBoardConfig(columns, existingTeamConfig, fingerprint, {
+    board: {
+      id: plan.top.id,
+      name: plan.top.name ?? FIRST_BOARD_NAME,
+      ...(plan.topPosition > 0 ? { position: plan.topPosition } : {}),
+    },
+    boards: plan.others.map((board) => ({
+      id: board.id,
+      name: board.name ?? FIRST_BOARD_NAME,
+      columns: columnsOf(board, fileColumnsOf(existingTeamConfig, board, false), false),
+    })),
+  });
 }
 
 /** The board's real (non-ghost) lanes in order, with each lane's automations. */
@@ -72,16 +99,16 @@ export interface BoardLanes {
 }
 
 /**
- * Read the lanes the write-back serializes. Excludes ghost lanes: they hold
+ * Read the lanes of one board the write-back serializes. Excludes ghost lanes: they hold
  * orphaned tasks for a column the file no longer has, and writing them back
  * would re-introduce them as real columns.
  */
-export function readBoardLanes(projectId: string): BoardLanes {
+export function readBoardLanes(projectId: string, boardId: string): BoardLanes {
   const db = getProjectDb(projectId);
   const swimlaneRepo = new SwimlaneRepository(db);
   const automationRepo = new AutomationRepository(db);
 
-  const lanes = swimlaneRepo.listHome().filter((lane) => !lane.is_ghost);
+  const lanes = swimlaneRepo.listForBoard(boardId).filter((lane) => !lane.is_ghost);
   const laneById = new Map(lanes.map((lane) => [lane.id, lane]));
   const automationsByLane = new Map<string, ColumnAutomation[]>();
   for (const automation of automationRepo.listAll()) {
@@ -235,12 +262,15 @@ export function assembleBoardConfig(
   columns: BoardColumnConfig[],
   existingTeamConfig: BoardConfig | null,
   fingerprint: string,
+  boardKeys?: Pick<BoardConfig, 'board' | 'boards'>,
 ): BoardConfig {
   const boardConfig: BoardConfig = {
     // The oldest format that holds these columns and prompts, so a board that
     // uses no newer key stays readable by a teammate's older build (#872).
-    version: fileFormatVersionFor(columns, existingTeamConfig?.prompts, existingTeamConfig?.serve),
+    version: fileFormatVersionFor(columns, existingTeamConfig?.prompts, existingTeamConfig?.serve, boardKeys?.boards),
+    ...(boardKeys?.board ? { board: boardKeys.board } : {}),
     columns,
+    ...(boardKeys?.boards ? { boards: boardKeys.boards } : {}),
   };
 
   // `actions` and `transitions` are no longer written. Every automation belongs

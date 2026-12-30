@@ -9,11 +9,22 @@ interface BoardRow {
   name: string | null;
   position: number;
   is_home: number;
+  /** 1 while a change to the board has not reached `kangentic.json` (`planBoardExport`). */
+  needs_write: number;
   created_at: string;
 }
 
 function toBoard(row: BoardRow): ProjectBoard {
-  return { ...row, is_home: Boolean(row.is_home) };
+  return { id: row.id, name: row.name, position: row.position, is_home: Boolean(row.is_home), created_at: row.created_at };
+}
+
+/**
+ * Note that a column of another board than the home board was edited, so the
+ * next write-back lists the boards even in a file that does not yet. The home
+ * board's columns are in every file, so an edit there needs no note.
+ */
+export function noteColumnEdited(db: Database.Database, columnId: string): void {
+  db.prepare('UPDATE boards SET needs_write = 1 WHERE is_home = 0 AND id = (SELECT board_id FROM swimlanes WHERE id = ?)').run(columnId);
 }
 
 /** A project's boards. Rows only: `src/main/project-boards/` owns what creating or deleting one does. */
@@ -46,13 +57,13 @@ export class BoardRepository {
       is_home: false,
       created_at: new Date().toISOString(),
     };
-    this.db.prepare('INSERT INTO boards (id, name, position, is_home, created_at) VALUES (?, ?, ?, 0, ?)')
+    this.db.prepare('INSERT INTO boards (id, name, position, is_home, needs_write, created_at) VALUES (?, ?, ?, 0, 1, ?)')
       .run(board.id, board.name, board.position, board.created_at);
     return board;
   }
 
   rename(id: string, name: string): ProjectBoard {
-    this.db.prepare('UPDATE boards SET name = ? WHERE id = ?').run(name, id);
+    this.db.prepare('UPDATE boards SET name = ?, needs_write = 1 WHERE id = ?').run(name, id);
     const board = this.getById(id);
     if (!board) throw new RefusalError(`Board ${id} not found`);
     return board;
@@ -67,6 +78,48 @@ export class BoardRepository {
     writeTransaction(this.db, () => {
       const update = this.db.prepare('UPDATE boards SET position = ? WHERE id = ?');
       ids.forEach((id, index) => update.run(index, id));
+      this.db.prepare('UPDATE boards SET needs_write = 1 WHERE is_home = 1').run();
     })();
+  }
+
+  /** Make a board the home board, in place of the one that is. */
+  setHome(id: string): void {
+    writeTransaction(this.db, () => {
+      this.db.prepare('UPDATE boards SET is_home = 0 WHERE is_home = 1 AND id <> ?').run(id);
+      this.db.prepare('UPDATE boards SET is_home = 1 WHERE id = ?').run(id);
+    })();
+  }
+
+  /** Give a board the id and name `kangentic.json` has for it. Its columns follow the id. */
+  takeFileIdentity(currentId: string, identity: { id: string; name: string }): void {
+    writeTransaction(this.db, () => {
+      this.db.prepare('UPDATE boards SET id = ?, name = ? WHERE id = ?').run(identity.id, identity.name, currentId);
+      if (identity.id !== currentId) {
+        this.db.prepare('UPDATE swimlanes SET board_id = ? WHERE board_id = ?').run(identity.id, currentId);
+      }
+    })();
+  }
+
+  /** The boards with a change that never reached `kangentic.json`. */
+  idsNeedingWrite(): string[] {
+    return (this.db.prepare('SELECT id FROM boards WHERE needs_write = 1').all() as Array<{ id: string }>).map((row) => row.id);
+  }
+
+  /** Exactly these boards have a change still to write. */
+  setNeedingWrite(ids: readonly string[]): void {
+    const pending = new Set(ids);
+    writeTransaction(this.db, () => {
+      const update = this.db.prepare('UPDATE boards SET needs_write = ? WHERE id = ?');
+      for (const board of this.list()) update.run(pending.has(board.id) ? 1 : 0, board.id);
+    })();
+  }
+
+  /**
+   * Remove a board that has no columns left. One that still has any stays,
+   * because a column whose board is gone would join the home board.
+   */
+  deleteIfEmpty(id: string): boolean {
+    return this.db.prepare('DELETE FROM boards WHERE id = ? AND is_home = 0 AND NOT EXISTS (SELECT 1 FROM swimlanes WHERE board_id = ?)')
+      .run(id, id).changes > 0;
   }
 }

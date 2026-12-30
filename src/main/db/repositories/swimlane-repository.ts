@@ -6,7 +6,7 @@ import { isPlanApproval } from '../../../shared/workflows/plan-approval';
 import { normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../shared/automations/first-message';
 import { normalizeTaskFilter, remapTaskFilterPriorities, taskFilterFromJson, taskFilterToJson } from '../../../shared/automations/automation-filter';
 import { writeTransaction } from '../transaction';
-import { BoardRepository } from './board-repository';
+import { BoardRepository, noteColumnEdited } from './board-repository';
 import { renameAutomationColumnReferences } from './automation-repository';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 
@@ -193,6 +193,7 @@ export class SwimlaneRepository {
     this.db.prepare(
       'INSERT INTO swimlanes (id, board_id, name, description, role, position, color, icon, is_archived, is_ghost, permission_mode, auto_spawn, auto_command, auto_command_mode, first_message_enabled, first_message, first_message_filter, first_message_condition, plan_exit_target_id, plan_approval, agent_override, model_override, effort_override, handoff_context, session_target, session_spawn_strategy, max_agents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).run(swimlane.id, swimlane.board_id, swimlane.name, swimlane.description, swimlane.role, swimlane.position, swimlane.color, swimlane.icon, swimlane.is_archived ? 1 : 0, swimlane.is_ghost ? 1 : 0, swimlane.permission_mode, swimlane.auto_spawn ? 1 : 0, swimlane.auto_command, swimlane.auto_command_mode, swimlane.first_message_enabled ? 1 : 0, swimlane.first_message, taskFilterToJson(swimlane.first_message_filter), swimlane.first_message_condition, swimlane.plan_exit_target_id, swimlane.plan_approval, swimlane.agent_override, swimlane.model_override, swimlane.effort_override, swimlane.handoff_context ? 1 : 0, swimlane.session_target, swimlane.session_spawn_strategy, swimlane.max_agents, swimlane.created_at);
+    noteColumnEdited(this.db, swimlane.id);
 
     return swimlane;
   }
@@ -245,6 +246,7 @@ export class SwimlaneRepository {
       this.db.prepare(
         'UPDATE swimlanes SET name = ?, description = ?, color = ?, icon = ?, position = ?, is_archived = ?, is_ghost = ?, permission_mode = ?, auto_spawn = ?, auto_command = ?, auto_command_mode = ?, first_message_enabled = ?, first_message = ?, first_message_filter = ?, first_message_condition = ?, plan_exit_target_id = ?, plan_approval = ?, agent_override = ?, model_override = ?, effort_override = ?, handoff_context = ?, session_target = ?, session_spawn_strategy = ?, max_agents = ? WHERE id = ?'
       ).run(updated.name, updated.description, updated.color, updated.icon, updated.position, updated.is_archived ? 1 : 0, updated.is_ghost ? 1 : 0, updated.permission_mode, updated.auto_spawn ? 1 : 0, updated.auto_command, updated.auto_command_mode, updated.first_message_enabled ? 1 : 0, updated.first_message, taskFilterToJson(updated.first_message_filter), updated.first_message_condition, updated.plan_exit_target_id, updated.plan_approval, updated.agent_override, updated.model_override, updated.effort_override, updated.handoff_context ? 1 : 0, updated.session_target, updated.session_spawn_strategy, updated.max_agents, updated.id);
+      noteColumnEdited(this.db, updated.id);
       // An automation that names this column (Move to column's Column) follows
       // the rename, in the same transaction, so a renamed column never strands
       // a row that pointed at it.
@@ -289,6 +291,7 @@ export class SwimlaneRepository {
       ids.forEach((id, index) => {
         stmt.run(index, id);
       });
+      noteColumnEdited(this.db, ids[0]);
     });
     tx();
   }
@@ -304,6 +307,7 @@ export class SwimlaneRepository {
     if (taskCount.c > 0) {
       throw new RefusalError('Cannot delete swimlane with tasks. Move or delete tasks first.');
     }
+    noteColumnEdited(this.db, id);
     deleteSwimlaneRowWithReferences(this.db, id);
   }
 
@@ -319,6 +323,11 @@ export class SwimlaneRepository {
       const remapped = remapTaskFilterPriorities(taskFilterFromJson(row.first_message_filter), mapping);
       update.run(taskFilterToJson(remapped), row.id);
     }
+  }
+
+  /** Put a column on another board. Only the `kangentic.json` apply does this, when the file has it there. */
+  setBoard(id: string, boardId: string): void {
+    this.db.prepare('UPDATE swimlanes SET board_id = ? WHERE id = ?').run(boardId, id);
   }
 
   /** Mark a swimlane as a ghost column (removed from team config but has tasks). */

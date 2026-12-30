@@ -658,6 +658,22 @@ msgid "kangentic.json could not be read, so board edits are not saved to it unti
 msgstr "無法讀取 kangentic.json，因此在修正之前，看板的編輯不會儲存至該檔案。{reason}"
 
 #: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a board that is not an object."
+msgstr ""
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a board value that is not an object."
+msgstr ""
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a board with no name."
+msgstr ""
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a boards value that is not a list."
+msgstr ""
+
+#: src/main/config/board-config/config-helpers.ts
 #, fuzzy
 msgid "kangentic.json has a column that is not an object."
 msgstr "kangentic.json 中有欄不是物件。"
@@ -698,9 +714,17 @@ msgid "kangentic.json has an actions value that is not a list."
 msgstr "kangentic.json 中的 actions 值不是清單。"
 
 #: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
+msgstr ""
+
+#: src/main/config/board-config/config-helpers.ts
 #, fuzzy
 msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "kangentic.json 中有重複的動作名稱「{actionName}」。"
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has duplicate board name \"{boardName}\"."
+msgstr ""
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -717,10 +741,18 @@ msgstr "kangentic.json 未定義任何欄。"
 msgid "kangentic.json has not been read from the host yet."
 msgstr "尚未從主機讀取 kangentic.json。"
 
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has two boards with the same id."
+msgstr ""
+
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
 msgstr "kangentic.json 包含此組建無法讀取的自動化，因此在修正該檔案之前，看板的編輯不會儲存至其中。"
+
+#: src/main/config/board-config/board-sections.ts
+msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
+msgstr ""
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy

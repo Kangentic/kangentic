@@ -550,6 +550,22 @@ msgid "kangentic.json could not be read, so board edits are not saved to it unti
 msgstr "kangentic.json could not be read, so board edits are not saved to it until it is fixed. {reason}"
 
 #: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a board that is not an object."
+msgstr "kangentic.json has a board that is not an object."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a board value that is not an object."
+msgstr "kangentic.json has a board value that is not an object."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a board with no name."
+msgstr "kangentic.json has a board with no name."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a boards value that is not a list."
+msgstr "kangentic.json has a boards value that is not a list."
+
+#: src/main/config/board-config/config-helpers.ts
 msgid "kangentic.json has a column that is not an object."
 msgstr "kangentic.json has a column that is not an object."
 
@@ -582,8 +598,16 @@ msgid "kangentic.json has an actions value that is not a list."
 msgstr "kangentic.json has an actions value that is not a list."
 
 #: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
+msgstr "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
+
+#: src/main/config/board-config/config-helpers.ts
 msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "kangentic.json has duplicate action name \"{actionName}\"."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has duplicate board name \"{boardName}\"."
+msgstr "kangentic.json has duplicate board name \"{boardName}\"."
 
 #: src/main/config/board-config/config-helpers.ts
 msgid "kangentic.json has duplicate column name \"{columnName}\"."
@@ -597,9 +621,17 @@ msgstr "kangentic.json has no columns defined."
 msgid "kangentic.json has not been read from the host yet."
 msgstr "kangentic.json has not been read from the host yet."
 
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has two boards with the same id."
+msgstr "kangentic.json has two boards with the same id."
+
 #: src/main/config/board-config-manager.ts
 msgid "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
 msgstr "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
+
+#: src/main/config/board-config/board-sections.ts
+msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
+msgstr "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
 
 #: src/main/remote/remote-board-config.ts
 msgid "kangentic.json is 1 MB or larger, more than Kangentic reads from a host."
