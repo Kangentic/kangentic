@@ -36,12 +36,14 @@ function derive(sessions: Session[], overrides: Partial<{
   dialogSessionIds: string[];
   remoteDetailTaskIds: string[];
   mobileTerminalStreamedSessionIds: string[];
+  otherBoardTaskIds: ReadonlySet<string>;
 }> = {}) {
   return derivePanelSessions({
     sessions,
     currentProjectId: 'proj-a',
     dialogSessionIds: [],
     remoteDetailTaskIds: [],
+    otherBoardTaskIds: new Set(),
     ...overrides,
   });
 }
@@ -49,6 +51,15 @@ function derive(sessions: Session[], overrides: Partial<{
 const ids = (sessions: Session[]): string[] => sessions.map((session) => session.id);
 
 describe('derivePanelSessions', () => {
+  it('leaves out the terminals of the project\'s other boards', () => {
+    const { active, visible } = derive(
+      [makeSession({ id: 'here', taskId: 'task-here' }), makeSession({ id: 'there', taskId: 'task-there' })],
+      { otherBoardTaskIds: new Set(['task-there']) },
+    );
+    expect(ids(active)).toEqual(['here']);
+    expect(ids(visible)).toEqual(['here']);
+  });
+
   // ── the `active` pool ──
   describe('active', () => {
     it('keeps running, non-transient sessions for the current project', () => {

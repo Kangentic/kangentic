@@ -12,6 +12,7 @@ import type { ActiveViewSlice } from './active-view-slice';
 import type { BoardManagerSlice } from './board-manager-slice';
 import type { BoardFilterSlice } from './board-filter-slice';
 import type { LanePinSlice } from './lane-pin-slice';
+import type { OpenBoardSlice } from './open-board-slice';
 
 /**
  * Rect captured from the task card at drag start so the FlyingCard
@@ -81,4 +82,4 @@ export type PendingDoneConfirm =
 export type BoardStore = TaskSlice & SwimlaneSlice & ArchivedTasksSlice & TaskCompletionSlice
   & BoardConfigSlice & BoardHydrationSlice & TaskMoveConfirmSlice
   & DoneDropConfirmSlice & ActiveViewSlice & BoardManagerSlice & BoardFilterSlice
-  & LanePinSlice & AutomationsSlice;
+  & LanePinSlice & AutomationsSlice & OpenBoardSlice;

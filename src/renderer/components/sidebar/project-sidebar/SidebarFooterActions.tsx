@@ -1,26 +1,30 @@
 import { useRef, useState, useEffect } from 'react';
-import { FolderPlus, FolderTree, ChevronUp } from 'lucide-react';
+import { FolderPlus, FolderTree, ChevronUp, SquareKanban, type LucideIcon } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { OverlayPopover } from '../../OverlayPopover';
 import { Tooltip } from '../../Tooltip';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { PANEL_FOOTER_HEIGHT_PX } from '../../layout/app-chrome';
+import { AddBoardLabel } from './AddBoardLabel';
 
 export interface SidebarFooterActionsProps {
   onAddProject: () => void;
-  onNewGroup: () => void;
+  onAddGroup: () => void;
+  onAddBoard: () => void;
+  /** The open project, which a new board goes to. Null with none open. */
+  openProjectName: string | null;
 }
 
 /**
  * The sidebar's footer: one split button.
  *
- * Adding a project is a constant action and new group is a rare one, so they
- * are no longer two same-weight buttons competing for the same strip. The
- * primary action fills the footer and the secondary lives behind the caret,
+ * Adding a project is a constant action, a group or a board a rare one, so they
+ * are not same-weight buttons competing for the same strip. The primary action
+ * fills the footer and the menu behind the caret lists all three,
  * which also removes the hand-tuned icon-button height that had to be kept in
  * sync with the text button's padding by hand.
  */
-export function SidebarFooterActions({ onAddProject, onNewGroup }: SidebarFooterActionsProps) {
+export function SidebarFooterActions({ onAddProject, onAddGroup, onAddBoard, openProjectName }: SidebarFooterActionsProps) {
   const { t } = useLingui();
   const [menuOpen, setMenuOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -61,6 +65,11 @@ export function SidebarFooterActions({ onAddProject, onNewGroup }: SidebarFooter
       document.removeEventListener('keydown', handleEscape);
     };
   }, [menuOpen]);
+
+  const closeThen = (action: () => void) => () => {
+    setMenuOpen(false);
+    action();
+  };
 
   return (
     // Held to one height, which the rail's Settings item beside it shares, so
@@ -110,23 +119,46 @@ export function SidebarFooterActions({ onAddProject, onNewGroup }: SidebarFooter
         transformOrigin={placement.vertical === 'above' ? 'bottom center' : 'top center'}
         role="menu"
         data-testid="sidebar-footer-menu"
-        className="fixed z-[2147483646] min-w-[170px] bg-surface-raised border border-edge-input rounded-md shadow-xl py-1"
+        className="fixed z-[2147483646] min-w-[170px] max-w-[288px] bg-surface-raised border border-edge-input rounded-md shadow-xl py-1"
       >
-        <button
-          type="button"
-          role="menuitem"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            setMenuOpen(false);
-            onNewGroup();
-          }}
-          className="w-full text-left px-3 py-1.5 text-xs transition-colors flex items-center gap-2 text-fg-tertiary hover:bg-surface-hover hover:text-fg"
-          data-testid="sidebar-new-group-button"
+        <FooterMenuItem icon={FolderTree} onSelect={closeThen(onAddGroup)} testId="sidebar-new-group-button">
+          <Trans>Add group</Trans>
+        </FooterMenuItem>
+        <FooterMenuItem icon={FolderPlus} onSelect={closeThen(onAddProject)} testId="sidebar-menu-add-project">
+          <Trans>Add project</Trans>
+        </FooterMenuItem>
+        <FooterMenuItem
+          icon={SquareKanban}
+          disabled={openProjectName === null}
+          onSelect={closeThen(onAddBoard)}
+          testId="sidebar-add-board-button"
         >
-          <FolderTree size={14} className="text-fg-faint" />
-          <Trans>New group</Trans>
-        </button>
+          <AddBoardLabel projectName={openProjectName} />
+        </FooterMenuItem>
       </OverlayPopover>
     </div>
+  );
+}
+
+function FooterMenuItem({ icon: Icon, onSelect, disabled, testId, children }: {
+  icon: LucideIcon;
+  onSelect: () => void;
+  disabled?: boolean;
+  testId: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onSelect}
+      className="w-full text-left px-3 py-1.5 text-xs transition-colors flex items-center gap-2 text-fg-tertiary enabled:hover:bg-surface-hover enabled:hover:text-fg disabled:opacity-40"
+      data-testid={testId}
+    >
+      <Icon size={14} className="flex-shrink-0 text-fg-faint" />
+      <span className="truncate">{children}</span>
+    </button>
   );
 }

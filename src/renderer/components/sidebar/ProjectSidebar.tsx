@@ -1,13 +1,11 @@
-import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   DndContext,
   DragOverlay,
 } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
 import { DND_ACCESSIBILITY } from '../../utils/dnd-accessibility';
-import {
-  Folder, FolderTree, PanelLeftClose, Search, X,
-} from 'lucide-react';
+import { Folder, PanelLeftClose, Search, X } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useProjectStore } from '../../stores/project-store';
 import { useConfigStore } from '../../stores/config-store';
@@ -21,18 +19,32 @@ import { ConfirmDialog } from '../dialogs/ConfirmDialog';
 import { CountBadge } from '../CountBadge';
 import { Tooltip } from '../Tooltip';
 import { BOARD_TOOLBAR_HEIGHT_PX } from '../layout/app-chrome';
-import type { Project, ProjectGroup } from '../../../shared/types';
+import { boardNameOf } from '../../../shared/board/project-boards';
+import type { Project, ProjectBoardSummary, ProjectGroup } from '../../../shared/types';
+import { createBoard, deleteBoard, editBoardColumns, openBoard, renameBoard, reorderBoards } from './project-sidebar/sidebar-board-actions';
+import { moveProjectByStep, siblingProjects } from './project-sidebar/sidebar-project-order';
 import {
   ProjectListItem,
   GroupHeader,
   ProjectContextMenu,
   GroupContextMenu,
+  BoardContextMenu,
+  SidebarDragGhost,
+  SidebarNameDialog,
   SidebarFooterActions,
   SidebarBackgroundMenu,
   useSidebarDragDrop,
   SidebarDropSlot,
   UNGROUPED_CONTAINER,
+  type SidebarNameSubject,
 } from './project-sidebar';
+
+const NO_BOARDS: ProjectBoardSummary[] = [];
+
+interface MenuTarget {
+  position: { x: number; y: number };
+  id: string;
+}
 
 // ─── Main Sidebar ──────────────────────────────────────────────
 
@@ -58,21 +70,24 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
   const { startAddProject } = useAddProject();
 
   const renameProject = useProjectStore((s) => s.renameProject);
+  const boardsByProject = useProjectStore((s) => s.boardsByProject);
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
   const [groupToDelete, setGroupToDelete] = useState<ProjectGroup | null>(null);
-  const [creatingGroup, setCreatingGroup] = useState(false);
-  const [newGroupName, setNewGroupName] = useState('');
-  const newGroupInputRef = useRef<HTMLInputElement>(null);
-  const [contextMenu, setContextMenu] = useState<{ position: { x: number; y: number }; project: Project } | null>(null);
-  const [groupContextMenu, setGroupContextMenu] = useState<{ position: { x: number; y: number }; group: ProjectGroup } | null>(null);
+  const [boardToDelete, setBoardToDelete] = useState<{ projectId: string; board: ProjectBoardSummary } | null>(null);
+  const [nameSubject, setNameSubject] = useState<SidebarNameSubject | null>(null);
+  const [projectMenu, setProjectMenu] = useState<MenuTarget | null>(null);
+  const [groupMenu, setGroupMenu] = useState<MenuTarget | null>(null);
+  const [boardMenu, setBoardMenu] = useState<(MenuTarget & { projectId: string }) | null>(null);
   const [backgroundMenu, setBackgroundMenu] = useState<{ x: number; y: number } | null>(null);
   const [renamingProjectId, setRenamingProjectId] = useState<string | null>(null);
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null);
+  const [renamingBoardId, setRenamingBoardId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
 
   const {
     sensors,
     collisionDetection,
+    grouping,
     sortedGroups,
     groupedProjectsMap,
     ungroupedProjects,
@@ -123,32 +138,22 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
     filteredUngroupedProjects.length +
     Array.from(filteredGroupedProjects.values()).reduce((sum, list) => sum + list.length, 0);
 
-  useEffect(() => {
-    if (creatingGroup && newGroupInputRef.current) {
-      newGroupInputRef.current.focus();
+  /** Make what the name dialog asked for. False leaves the dialog open with the typed name. */
+  const handleCreateNamed = async (subject: SidebarNameSubject, name: string): Promise<boolean> => {
+    if (subject.kind === 'board') return createBoard(subject.projectId, name);
+    if (subject.kind === 'duplicate') return createBoard(subject.projectId, name, subject.sourceBoardId);
+    try {
+      await createGroup({ name });
+      return true;
+    } catch (error) {
+      // report-ok: main's IPC wrap reports the handler's rejection, and the toast shows its reason.
+      useToastStore.getState().addToast({ title: t`Couldn't create group`, ...ipcFailureToastFields(error), variant: 'error' });
+      return false;
     }
-  }, [creatingGroup]);
-
-  const handleNewGroup = () => {
-    setCreatingGroup(!creatingGroup);
-    setNewGroupName('');
-  };
-
-  const handleSubmitNewGroup = async () => {
-    const trimmed = newGroupName.trim();
-    if (trimmed) {
-      await createGroup({ name: trimmed });
-    }
-    setCreatingGroup(false);
-    setNewGroupName('');
   };
 
   const handleOpenSettings = (project: Project) => {
     openProjectSettings(project.path, project.name);
-  };
-
-  const handleDeleteClick = (project: Project) => {
-    setProjectToDelete(project);
   };
 
   const handleConfirmDelete = async (_dontAskAgain: boolean) => {
@@ -185,19 +190,23 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
     setGroupToDelete(null);
   };
 
-  const handleGroupMoveUp = useCallback((groupId: string) => {
-    const index = sortedGroups.findIndex((g) => g.id === groupId);
-    if (index <= 0) return;
-    const reordered = arrayMove(sortedGroups, index, index - 1);
-    reorderGroups(reordered.map((g) => g.id));
-  }, [sortedGroups, reorderGroups]);
+  const moveGroup = (groupId: string, step: 1 | -1) => {
+    const index = sortedGroups.findIndex((group) => group.id === groupId);
+    if (index === -1 || !sortedGroups[index + step]) return;
+    reorderGroups(arrayMove(sortedGroups, index, index + step).map((group) => group.id));
+  };
 
-  const handleGroupMoveDown = useCallback((groupId: string) => {
-    const index = sortedGroups.findIndex((g) => g.id === groupId);
-    if (index === -1 || index >= sortedGroups.length - 1) return;
-    const reordered = arrayMove(sortedGroups, index, index + 1);
-    reorderGroups(reordered.map((g) => g.id));
-  }, [sortedGroups, reorderGroups]);
+  const moveProject = (projectId: string, step: 1 | -1) => {
+    const order = moveProjectByStep(grouping, projectId, step);
+    if (order) reorderProjects(order);
+  };
+
+  const moveBoard = (projectId: string, boardId: string, step: 1 | -1) => {
+    const boardIds = (boardsByProject[projectId]?.boards ?? NO_BOARDS).map((board) => board.id);
+    const index = boardIds.indexOf(boardId);
+    if (index === -1 || !boardIds[index + step]) return;
+    void reorderBoards(projectId, arrayMove(boardIds, index, index + step));
+  };
 
   /**
    * Jump to a project and reopen its Command Terminal layer, from the row's
@@ -229,13 +238,32 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
   const handleContextMenu = useCallback((event: React.MouseEvent, project: Project) => {
     event.preventDefault();
     event.stopPropagation();
-    setContextMenu({ position: { x: event.clientX, y: event.clientY }, project });
+    setProjectMenu({ position: { x: event.clientX, y: event.clientY }, id: project.id });
   }, []);
 
   const handleGroupContextMenu = useCallback((event: React.MouseEvent, group: ProjectGroup) => {
     event.preventDefault();
     event.stopPropagation();
-    setGroupContextMenu({ position: { x: event.clientX, y: event.clientY }, group });
+    setGroupMenu({ position: { x: event.clientX, y: event.clientY }, id: group.id });
+  }, []);
+
+  const handleBoardContextMenu = useCallback((event: React.MouseEvent, project: Project, board: ProjectBoardSummary) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setBoardMenu({ position: { x: event.clientX, y: event.clientY }, id: board.id, projectId: project.id });
+  }, []);
+
+  const handleSelectBoard = useCallback((project: Project, boardId: string) => {
+    void openBoard(project.id, boardId);
+  }, []);
+
+  const handleRenameBoard = useCallback((projectId: string, boardId: string, name: string) => {
+    setRenamingBoardId(null);
+    void renameBoard(projectId, boardId, name);
+  }, []);
+
+  const handleReorderBoards = useCallback((projectId: string, boardIds: string[]) => {
+    void reorderBoards(projectId, boardIds);
   }, []);
 
   const handleGroupRenameSubmit = useCallback(async (id: string, name: string) => {
@@ -248,15 +276,10 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
     setRenamingProjectId(null);
   }, [renameProject]);
 
-  const handleContextMenuMoveToGroup = useCallback((projectId: string, groupId: string) => {
-    setProjectGroup(projectId, groupId);
-  }, [setProjectGroup]);
-
-  const handleContextMenuRemoveFromGroup = useCallback((projectId: string) => {
-    setProjectGroup(projectId, null);
-  }, [setProjectGroup]);
-
-  const handleCancelRename = useCallback(() => setRenamingProjectId(null), []);
+  const handleCancelRename = useCallback(() => {
+    setRenamingProjectId(null);
+    setRenamingBoardId(null);
+  }, []);
 
   const renderProjectItem = (project: Project, isGrouped: boolean) => {
     const isActive = currentProject?.id === project.id;
@@ -267,11 +290,16 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
         isActive={isActive}
         isRenaming={renamingProjectId === project.id}
         isGrouped={isGrouped}
+        renamingBoardId={boardsByProject[project.id]?.boards.some((board) => board.id === renamingBoardId) ? renamingBoardId : null}
         onSelect={openProject}
         onContextMenu={handleContextMenu}
         onRename={handleRenameProject}
         onCancelRename={handleCancelRename}
         onOpenCommandTerminals={handleOpenCommandTerminals}
+        onSelectBoard={handleSelectBoard}
+        onBoardContextMenu={handleBoardContextMenu}
+        onRenameBoard={handleRenameBoard}
+        onReorderBoards={handleReorderBoards}
       />
     );
   };
@@ -290,7 +318,8 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
       : null;
     return (
       <SortableContext items={containerProjects.map((project) => project.id)} strategy={verticalListSortingStrategy}>
-        <div data-sidebar-group-list={container}>
+        {/* The ungrouped rows keep a small gap to the search line above and a group's band below. */}
+        <div data-sidebar-group-list={container} className={isGrouped ? undefined : 'py-1'}>
           {containerProjects.map((project) => (
             <React.Fragment key={project.id}>
               {slotRow && slot?.anchorId === project.id && slot.side === 'before' ? slotRow : null}
@@ -301,6 +330,14 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
         </div>
       </SortableContext>
     );
+  };
+
+  const firstShownGroupId = sortedGroups.find((group) => (
+    !isSearching || (filteredGroupedProjects.get(group.id)?.length ?? 0) > 0
+  ))?.id;
+  const handleAddGroup = () => setNameSubject({ kind: 'group' });
+  const handleAddBoard = () => {
+    if (currentProject) setNameSubject({ kind: 'board', projectId: currentProject.id });
   };
 
   return (
@@ -337,7 +374,8 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
           </button>
         </Tooltip>
       </div>
-      <div className="flex-shrink-0 px-3 py-2.5">
+      {/* It stays put while the list scrolls, so its line marks that edge. */}
+      <div className="flex-shrink-0 px-3 py-2.5 border-b border-edge">
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-disabled pointer-events-none" />
           <input
@@ -395,8 +433,11 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
+          {/* Ungrouped projects above every group */}
+          {filteredUngroupedProjects.length > 0 && renderContainerRows(UNGROUPED_CONTAINER, filteredUngroupedProjects, false)}
+
           {/* Groups with their projects */}
-          {sortedGroups.map((group, groupIndex) => {
+          {sortedGroups.map((group) => {
             const groupProjects = filteredGroupedProjects.get(group.id) || [];
             if (isSearching && groupProjects.length === 0) return null;
             const forceExpanded = isSearching && groupProjects.length > 0;
@@ -405,67 +446,26 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
               <React.Fragment key={group.id}>
                 <GroupHeader
                   group={group}
-                  projectCount={groupProjects.length}
+                  projects={groupProjects}
+                  isExpanded={isExpanded}
+                  isFirstRow={filteredUngroupedProjects.length === 0 && group.id === firstShownGroupId}
                   isRenaming={renamingGroupId === group.id}
                   onToggleCollapsed={toggleGroupCollapsed}
                   onRename={handleGroupRenameSubmit}
                   onContextMenu={handleGroupContextMenu}
                   onCancelRename={() => setRenamingGroupId(null)}
+                  onOpenCommandTerminals={handleOpenCommandTerminals}
                 />
                 {isExpanded && groupProjects.length > 0 && renderContainerRows(group.id, groupProjects, true)}
-                {groupIndex === sortedGroups.length - 1 && filteredUngroupedProjects.length > 0 && isExpanded && groupProjects.length > 0 && (
-                  <div className="my-1.5 mx-3 border-b border-fg-disabled/50" />
-                )}
               </React.Fragment>
             );
           })}
-
-          {/* Ungrouped projects below all groups */}
-          {filteredUngroupedProjects.length > 0 && renderContainerRows(UNGROUPED_CONTAINER, filteredUngroupedProjects, false)}
-
-          {/* Inline group creation input */}
-          {creatingGroup && (
-            <div className="mx-2 my-1.5 flex items-center gap-2 px-3 py-2.5 rounded-md border border-accent/50 bg-surface-hover/30">
-              <FolderTree size={16} className="text-accent-fg flex-shrink-0" />
-              <input
-                ref={newGroupInputRef}
-                value={newGroupName}
-                onChange={(event) => setNewGroupName(event.target.value)}
-                // Keeps the native Copy / Paste menu on the text field: the
-                // list container's own handler would otherwise swallow it.
-                onContextMenu={(event) => event.stopPropagation()}
-                onBlur={() => {
-                  setCreatingGroup(false);
-                  setNewGroupName('');
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') handleSubmitNewGroup();
-                  if (event.key === 'Escape') {
-                    setCreatingGroup(false);
-                    setNewGroupName('');
-                  }
-                }}
-                placeholder={t`Group name`}
-                className="flex-1 min-w-0 text-sm bg-transparent text-fg outline-none placeholder:text-fg-disabled"
-              />
-            </div>
-          )}
 
           <DragOverlay>
             {activeId && (() => {
               const project = projects.find((p) => p.id === activeId);
               if (!project) return null;
-              const isActive = currentProject?.id === project.id;
-              return (
-                <div className={`bg-surface-raised border rounded px-3 py-1.5 text-sm shadow-lg opacity-90 ${
-                  isActive ? 'border-accent text-fg' : 'border-edge text-fg-muted'
-                }`}>
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-fg-faint" />
-                    <span className="truncate font-medium">{project.name}</span>
-                  </div>
-                </div>
-              );
+              return <SidebarDragGhost name={project.name} isActive={currentProject?.id === project.id} />;
             })()}
           </DragOverlay>
         </DndContext>
@@ -485,47 +485,125 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
         )}
       </div>
 
-      <SidebarFooterActions onAddProject={startAddProject} onNewGroup={handleNewGroup} />
+      <SidebarFooterActions
+        onAddProject={() => { void startAddProject(); }}
+        onAddGroup={handleAddGroup}
+        onAddBoard={handleAddBoard}
+        openProjectName={currentProject?.name ?? null}
+      />
 
       {backgroundMenu && (
         <SidebarBackgroundMenu
           position={backgroundMenu}
-          onAddProject={startAddProject}
-          onNewGroup={handleNewGroup}
+          openProjectName={currentProject?.name ?? null}
+          onAddGroup={handleAddGroup}
+          onAddProject={() => { void startAddProject(); }}
+          onAddBoard={handleAddBoard}
           onClose={() => setBackgroundMenu(null)}
         />
       )}
 
-      {/* Project context menu */}
-      {contextMenu && (
-        <ProjectContextMenu
-          position={contextMenu.position}
-          project={contextMenu.project}
-          groups={sortedGroups}
-          onRename={(project) => setRenamingProjectId(project.id)}
-          onOpenInExplorer={(project) => window.electronAPI.shell.openPath(project.path)}
-          onOpenSettings={handleOpenSettings}
-          onDelete={handleDeleteClick}
-          onMoveToGroup={handleContextMenuMoveToGroup}
-          onRemoveFromGroup={handleContextMenuRemoveFromGroup}
-          onClose={() => setContextMenu(null)}
+      {projectMenu && (() => {
+        const project = projects.find((candidate) => candidate.id === projectMenu.id);
+        if (!project) return null;
+        const boards = boardsByProject[project.id]?.boards ?? NO_BOARDS;
+        const siblings = siblingProjects(grouping, project.id);
+        return (
+          <ProjectContextMenu
+            position={projectMenu.position}
+            project={project}
+            groups={sortedGroups}
+            hasSeveralBoards={boards.length > 1}
+            isFirst={siblings[0]?.id === project.id}
+            isLast={siblings.at(-1)?.id === project.id}
+            onRename={() => setRenamingProjectId(project.id)}
+            onEditColumns={() => { void editBoardColumns(project.id, null); }}
+            onOpenSettings={() => handleOpenSettings(project)}
+            onOpenInExplorer={() => window.electronAPI.shell.openPath(project.path)}
+            onAddBoard={() => setNameSubject({ kind: 'board', projectId: project.id })}
+            onDuplicateBoard={() => {
+              if (boards[0]) setNameSubject({ kind: 'duplicate', projectId: project.id, sourceBoardId: boards[0].id });
+            }}
+            onMoveUp={() => moveProject(project.id, -1)}
+            onMoveDown={() => moveProject(project.id, 1)}
+            onMoveToGroup={(groupId) => setProjectGroup(project.id, groupId)}
+            onDelete={() => setProjectToDelete(project)}
+            onClose={() => setProjectMenu(null)}
+          />
+        );
+      })()}
+
+      {boardMenu && (() => {
+        const { projectId } = boardMenu;
+        const project = projects.find((candidate) => candidate.id === projectId);
+        const boards = boardsByProject[projectId]?.boards ?? NO_BOARDS;
+        const board = boards.find((candidate) => candidate.id === boardMenu.id);
+        if (!project || !board) return null;
+        return (
+          <BoardContextMenu
+            position={boardMenu.position}
+            isFirst={boards[0].id === board.id}
+            isLast={boards.at(-1)?.id === board.id}
+            onRename={() => setRenamingBoardId(board.id)}
+            onEditColumns={() => { void editBoardColumns(projectId, board.id); }}
+            onOpenInExplorer={() => window.electronAPI.shell.openPath(project.path)}
+            onDuplicate={() => setNameSubject({ kind: 'duplicate', projectId, sourceBoardId: board.id })}
+            onMoveUp={() => moveBoard(projectId, board.id, -1)}
+            onMoveDown={() => moveBoard(projectId, board.id, 1)}
+            onDelete={() => setBoardToDelete({ projectId, board })}
+            onClose={() => setBoardMenu(null)}
+          />
+        );
+      })()}
+
+      {groupMenu && (() => {
+        const group = sortedGroups.find((candidate) => candidate.id === groupMenu.id);
+        if (!group) return null;
+        return (
+          <GroupContextMenu
+            position={groupMenu.position}
+            isFirst={sortedGroups[0].id === group.id}
+            isLast={sortedGroups.at(-1)?.id === group.id}
+            onRename={() => setRenamingGroupId(group.id)}
+            onAddProject={() => { void startAddProject(group.id); }}
+            onMoveUp={() => moveGroup(group.id, -1)}
+            onMoveDown={() => moveGroup(group.id, 1)}
+            onDelete={() => setGroupToDelete(group)}
+            onClose={() => setGroupMenu(null)}
+          />
+        );
+      })()}
+
+      {nameSubject && (
+        <SidebarNameDialog
+          subject={nameSubject}
+          boards={nameSubject.kind === 'group' ? NO_BOARDS : boardsByProject[nameSubject.projectId]?.boards ?? NO_BOARDS}
+          onCreate={(name) => handleCreateNamed(nameSubject, name)}
+          onClose={() => setNameSubject(null)}
         />
       )}
 
-      {/* Group context menu */}
-      {groupContextMenu && (() => {
-        const groupIndex = sortedGroups.findIndex((g) => g.id === groupContextMenu.group.id);
+      {boardToDelete && (() => {
+        const { projectId, board } = boardToDelete;
+        const boardName = boardNameOf(board);
+        const { taskCount } = board;
         return (
-          <GroupContextMenu
-            position={groupContextMenu.position}
-            group={groupContextMenu.group}
-            isFirst={groupIndex === 0}
-            isLast={groupIndex === sortedGroups.length - 1}
-            onRename={(group) => setRenamingGroupId(group.id)}
-            onMoveUp={(group) => handleGroupMoveUp(group.id)}
-            onMoveDown={(group) => handleGroupMoveDown(group.id)}
-            onDelete={(group) => setGroupToDelete(group)}
-            onClose={() => setGroupContextMenu(null)}
+          <ConfirmDialog
+            title={t`Delete board`}
+            message={
+              <p>
+                {taskCount === 0
+                  ? <Trans>Delete <strong>{boardName}</strong>?</Trans>
+                  : <Trans>Delete <strong>{boardName}</strong> and its <Plural value={taskCount} one="# task" other="# tasks" />?</Trans>}
+              </p>
+            }
+            confirmLabel={t`Delete`}
+            variant="danger"
+            onConfirm={() => {
+              setBoardToDelete(null);
+              void deleteBoard(projectId, board.id);
+            }}
+            onCancel={() => setBoardToDelete(null)}
           />
         );
       })()}

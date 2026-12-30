@@ -22,6 +22,7 @@
 import { useEffect, useRef } from 'react';
 import type { Project, SessionEvent } from '../../shared/types';
 import { useBoardStore } from '../stores/board-store';
+import { savedOpenBoardId } from '../stores/board-store/open-board-slice';
 import { EMPTY_LANE_PINS } from '../stores/board-store/lane-pins';
 import { useBacklogStore } from '../stores/backlog-store';
 import { useConfigStore } from '../stores/config-store';
@@ -136,6 +137,7 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
           archivedTasks: boardState.archivedTasks,
           archivedTotalCount: boardState.archivedTotalCount,
           olderLabelCounts: boardState.olderLabelCounts,
+          olderCountByBoard: boardState.olderCountByBoard,
           archivedFullyLoaded: boardState.archivedFullyLoaded,
           shortcuts: boardState.shortcuts,
           automations: boardState.automations,
@@ -210,9 +212,11 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
         useBoardStore.setState({
           tasks: snapshot.board.tasks,
           swimlanes: snapshot.board.swimlanes,
+          openBoardId: savedOpenBoardId(currentProject.id),
           archivedTasks: snapshot.board.archivedTasks,
           archivedTotalCount: snapshot.board.archivedTotalCount,
           olderLabelCounts: snapshot.board.olderLabelCounts,
+          olderCountByBoard: snapshot.board.olderCountByBoard,
           archivedFullyLoaded: snapshot.board.archivedFullyLoaded,
           shortcuts: snapshot.board.shortcuts,
           automations: snapshot.board.automations,
@@ -346,7 +350,7 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
         // project's list would show in every profile picker. `shortcuts` loads
         // after it, so a quick switch away would cache the outgoing project's.
         useBoardStore.setState({
-          archivedTasks: [], archivedTotalCount: 0, olderLabelCounts: [], archivedFullyLoaded: false,
+          archivedTasks: [], archivedTotalCount: 0, olderLabelCounts: [], olderCountByBoard: {}, archivedFullyLoaded: false,
           lanePins: EMPTY_LANE_PINS,
           automations: [], automationsLoaded: false,
           boardProfiles: [], boardProfilesLoaded: false,
@@ -483,7 +487,7 @@ export function useProjectSwitchEffect(currentProject: Project | null): void {
       useConfigStore.getState().loadAgentList().catch(() => undefined);
     } else {
       useBoardStore.setState({
-        tasks: [], swimlanes: [], archivedTasks: [], archivedTotalCount: 0, olderLabelCounts: [], archivedFullyLoaded: false,
+        tasks: [], swimlanes: [], archivedTasks: [], archivedTotalCount: 0, olderLabelCounts: [], olderCountByBoard: {}, archivedFullyLoaded: false,
         lanePins: EMPTY_LANE_PINS,
         automations: [], automationsLoaded: false,
         boardProfiles: [], boardProfilesLoaded: false,

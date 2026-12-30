@@ -1,53 +1,49 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { ChevronDown, ChevronRight, Ellipsis } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { CountBadge } from '../../CountBadge';
+import { useShallow } from 'zustand/react/shallow';
 import { Tooltip } from '../../Tooltip';
-import type { ProjectGroup } from '../../../../shared/types';
+import { useProjectStore } from '../../../stores/project-store';
+import { useSessionStore } from '../../../stores/session-store';
+import type { Project, ProjectGroup } from '../../../../shared/types';
+import { SidebarRenameInput } from './SidebarRenameInput';
+import { SidebarRowCounts } from './SidebarRowCounts';
+import { countRunningAgents, rollUpCommandTerminals } from './sidebar-counts';
 import { groupHeaderId } from './sidebar-drop';
 
 export interface GroupHeaderProps {
   group: ProjectGroup;
-  projectCount: number;
+  /** The projects a folded group counts for. */
+  projects: Project[];
+  isExpanded: boolean;
+  /** First in the list, where the search box's own line stands in for this row's. */
+  isFirstRow: boolean;
   isRenaming: boolean;
   onToggleCollapsed: (id: string) => void;
   onRename: (id: string, name: string) => void;
   onContextMenu: (event: React.MouseEvent, group: ProjectGroup) => void;
   onCancelRename: () => void;
+  onOpenCommandTerminals: (projectId: string) => void;
 }
+
+const NAME_CLASS = 'text-xs font-semibold uppercase tracking-wider';
 
 export function GroupHeader({
   group,
-  projectCount,
+  projects,
+  isExpanded,
+  isFirstRow,
   isRenaming,
   onToggleCollapsed,
   onRename,
   onContextMenu,
   onCancelRename,
+  onOpenCommandTerminals,
 }: GroupHeaderProps) {
   const { t } = useLingui();
   const groupName = group.name;
   const { setNodeRef, isOver } = useDroppable({ id: groupHeaderId(group.id) });
-  const [editName, setEditName] = useState(group.name);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (isRenaming && inputRef.current) {
-      setEditName(group.name);
-      inputRef.current.focus();
-      inputRef.current.select();
-    }
-  }, [isRenaming, group.name]);
-
-  const handleSubmitRename = () => {
-    const trimmed = editName.trim();
-    if (trimmed && trimmed !== group.name) {
-      onRename(group.id, trimmed);
-    } else {
-      onCancelRename();
-    }
-  };
 
   const handleRowClick = (event: React.MouseEvent) => {
     if (isRenaming) return;
@@ -64,44 +60,29 @@ export function GroupHeader({
       onClick={handleRowClick}
       onContextMenu={(event) => onContextMenu(event, group)}
       data-testid={`project-group-${group.id}`}
-      className={`group flex items-center gap-1.5 px-3 py-2 border-t cursor-pointer transition-colors ${
-        isOver
-          ? 'bg-accent/10 ring-1 ring-inset ring-accent/50 border-t-accent/50'
-          : 'bg-surface-hover/20 hover:bg-surface-hover/40 border-t-edge/50'
-      }`}
+      className={`sidebar-group-row group flex items-center gap-1.5 pl-[5px] pr-3 py-2 cursor-pointer transition-colors ${
+        isFirstRow ? 'border-t-0' : ''
+      } ${isOver ? 'bg-accent/10 ring-1 ring-inset ring-accent/50' : 'hover:bg-surface-hover/40'}`}
     >
       {/* Chevron indicator */}
-      <span className="flex-shrink-0 p-0.5 text-fg-muted">
-        {group.is_collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+      <span className="-mr-0.5 flex-shrink-0 p-0.5 text-fg-muted">
+        {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
       </span>
 
       <div className="flex-1 min-w-0 flex items-center gap-1.5">
         {isRenaming ? (
-          <input
-            ref={inputRef}
-            value={editName}
-            onChange={(e) => setEditName(e.target.value)}
-            onBlur={handleSubmitRename}
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === 'Enter') handleSubmitRename();
-              if (e.key === 'Escape') {
-                setEditName(group.name);
-                onCancelRename();
-              }
-            }}
-            className="flex-1 min-w-0 text-xs font-semibold uppercase tracking-wider bg-transparent border-b border-accent text-fg outline-none px-0.5"
+          <SidebarRenameInput
+            name={group.name}
+            textClass={NAME_CLASS}
+            onRename={(name) => onRename(group.id, name)}
+            onCancel={onCancelRename}
           />
         ) : (
-          <span
-            className="min-w-0 text-xs font-semibold uppercase tracking-wider text-fg-muted truncate select-none"
-          >
-            {group.name}
-          </span>
+          <span className={`min-w-0 text-fg truncate select-none ${NAME_CLASS}`}>{group.name}</span>
         )}
-        <CountBadge count={projectCount} variant="tinted" size="pill" className="flex-shrink-0 text-fg-muted" testId={`group-count-${group.id}`} />
       </div>
+
+      {!isExpanded && <GroupCounts groupName={groupName} projects={projects} onOpenCommandTerminals={onOpenCommandTerminals} />}
 
       <Tooltip label={t`Group options (or right-click)`}>
         <button
@@ -120,5 +101,41 @@ export function GroupHeader({
         </button>
       </Tooltip>
     </div>
+  );
+}
+
+/** What is going on in a folded group: the counts its projects' rows would show, added up. */
+function GroupCounts({ groupName, projects, onOpenCommandTerminals }: {
+  groupName: string;
+  projects: Project[];
+  onOpenCommandTerminals: (projectId: string) => void;
+}) {
+  const { idleCount, thinkingCount, terminalCount, terminalTone, terminalProjectId } = useSessionStore(
+    useShallow((store) => {
+      const projectIds = projects.map((project) => project.id);
+      return {
+        ...countRunningAgents(store, (session) => projectIds.includes(session.projectId)),
+        ...rollUpCommandTerminals(store, projectIds),
+      };
+    }),
+  );
+  const pausedTasks = useProjectStore(useShallow((store) => (
+    projects.flatMap((project) => store.pausedTasksByProject[project.id] ?? [])
+  )));
+  return (
+    <span className="-mr-1.5 flex flex-shrink-0 items-center gap-2">
+      <SidebarRowCounts
+        idleCount={idleCount}
+        thinkingCount={thinkingCount}
+        terminals={terminalProjectId === null ? null : {
+          projectId: terminalProjectId,
+          ownerName: groupName,
+          count: terminalCount,
+          tone: terminalTone,
+          onOpen: onOpenCommandTerminals,
+        }}
+        pausedTasks={pausedTasks}
+      />
+    </span>
   );
 }

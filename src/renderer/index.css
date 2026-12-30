@@ -41,6 +41,7 @@
   --kng-surface-raised: #27272a;   /* zinc-800 */
   --kng-surface-hover: #3f3f46;    /* zinc-700 */
   --kng-surface-control: #393940;
+  --kng-surface-group: #18181b;    /* the title bar's */
   --kng-surface-inset: #18181b;    /* zinc-900 */
 
   /* Foreground (text) */
@@ -99,6 +100,7 @@
   --kng-surface-raised: #fafaf9;   /* stone-50 */
   --kng-surface-hover: #e7e5e4;    /* stone-200 */
   --kng-surface-control: #e1dedd;
+  --kng-surface-group: #f2f2f1;    /* hover at 40% over raised */
   --kng-surface-inset: #ffffff;
 
   /* Foreground (text) */
@@ -127,6 +129,7 @@
   --kng-surface: #1a1d2e;
   --kng-surface-raised: #232740;
   --kng-surface-hover: #2e3350;
+  --kng-surface-group: #1a1d2e;
   --kng-surface-control: #333958;
   --kng-surface-inset: #141623;
   --kng-fg: #e0e2e8;
@@ -148,6 +151,7 @@
   --kng-surface: #1a2318;
   --kng-surface-raised: #222e1f;
   --kng-surface-hover: #2e3e2a;
+  --kng-surface-group: #1a2318;
   --kng-surface-control: #31412c;
   --kng-surface-inset: #151c13;
   --kng-fg: #e0e4de;
@@ -169,6 +173,7 @@
   --kng-surface: #0f1923;
   --kng-surface-raised: #162231;
   --kng-surface-hover: #1e2e42;
+  --kng-surface-group: #0f1923;
   --kng-surface-control: #23364d;
   --kng-surface-inset: #0b1318;
   --kng-fg: #dae0e6;
@@ -190,6 +195,7 @@
   --kng-surface: #1f1a17;
   --kng-surface-raised: #2a2320;
   --kng-surface-hover: #38302a;
+  --kng-surface-group: #1f1a17;
   --kng-surface-control: #3e362e;
   --kng-surface-inset: #181412;
   --kng-fg: #e6e2de;
@@ -247,6 +253,7 @@
   --kng-surface: #f6f1e8;
   --kng-surface-raised: #faf6ee;
   --kng-surface-hover: #eae2d2;
+  --kng-surface-group: #f4eee3;
   --kng-surface-control: #e4dac6;
   --kng-surface-inset: #ffffff;
   --kng-fg: #24201b;
@@ -268,6 +275,7 @@
   --kng-surface: #2d2017;
   --kng-surface-raised: #3a2b20;
   --kng-surface-hover: #4a382a;
+  --kng-surface-group: #2d2017;
   --kng-surface-control: #52402f;
   --kng-surface-inset: #241a12;
   --kng-fg: #f6efe6;
@@ -291,6 +299,7 @@
   --kng-surface: #f5f0e8;
   --kng-surface-raised: #faf8f3;
   --kng-surface-hover: #e8e0d4;
+  --kng-surface-group: #f3eee7;
   --kng-surface-control: #e5dbce;
   --kng-surface-inset: #ffffff;
   --kng-fg: #2a2218;
@@ -312,6 +321,7 @@
   --kng-surface: #eef5f0;
   --kng-surface-raised: #f7faf8;
   --kng-surface-hover: #d8e8dd;
+  --kng-surface-group: #ebf3ed;
   --kng-surface-control: #cfe3d6;
   --kng-surface-inset: #ffffff;
   --kng-fg: #142820;
@@ -333,6 +343,7 @@
   --kng-surface: #edf3f8;
   --kng-surface-raised: #f6f9fc;
   --kng-surface-hover: #d6e4f0;
+  --kng-surface-group: #e9f1f7;
   --kng-surface-control: #cfdfed;
   --kng-surface-inset: #ffffff;
   --kng-fg: #121e2e;
@@ -354,6 +365,7 @@
   --kng-surface: #f8f0ec;
   --kng-surface-raised: #fcf8f6;
   --kng-surface-hover: #ecd8d0;
+  --kng-surface-group: #f6ebe7;
   --kng-surface-control: #edd9d2;
   --kng-surface-inset: #ffffff;
   --kng-fg: #2a1c18;
@@ -399,6 +411,25 @@
    tried first and fell to 4.13:1 inside the pill. */
 .theme-light, .theme-clay, .theme-sand, .theme-mint, .theme-sky, .theme-peach {
   --kng-modified: #92400e;
+}
+
+/* A group's row in the left panel (#1075). Dark themes draw it in the title
+   bar's color under one faint line. The light themes' title bar is too close to
+   the panel, so there it is a gray band with a line on each side, and folded
+   groups in a row share the line between them. In the components layer, so the
+   row's own utilities still win. */
+@layer components {
+  .sidebar-group-row {
+    background-color: var(--kng-surface-group);
+    border-top: 1px solid color-mix(in srgb, var(--kng-edge) 50%, transparent);
+  }
+  :is(.theme-light, .theme-clay, .theme-sand, .theme-mint, .theme-sky, .theme-peach) .sidebar-group-row {
+    border-top-color: var(--kng-edge);
+    border-bottom: 1px solid var(--kng-edge);
+  }
+  :is(.theme-light, .theme-clay, .theme-sand, .theme-mint, .theme-sky, .theme-peach) .sidebar-group-row + .sidebar-group-row {
+    border-top-width: 0;
+  }
 }
 
 @theme inline {

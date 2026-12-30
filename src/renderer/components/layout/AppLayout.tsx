@@ -46,6 +46,7 @@ import { useSidebarResize } from '../../hooks/useSidebarResize';
 import { useTerminalResize, COLLAPSED_HEIGHT } from '../../hooks/useTerminalResize';
 import { forceCollapseTakesNoHeight, resolveTerminalForceCollapse } from '../../utils/terminal-force-collapse';
 import { derivePanelSessions } from '../../utils/panel-sessions';
+import { selectOtherBoardTaskIds } from '../../stores/board-store/open-board-slice';
 import { useCommandBar } from '../../hooks/useCommandBar';
 import { useSearchPalette } from '../../hooks/useSearchPalette';
 import { useViewToggle } from '../../hooks/useViewToggle';
@@ -164,6 +165,7 @@ export function AppLayout() {
   // string so `Object.is` gates this root's re-render: subscribing to the session list itself
   // would re-render the whole app on every activity push.
   const currentProjectId = currentProject?.id ?? null;
+  const otherBoardTaskIds = useBoardStore(selectOtherBoardTaskIds);
   const terminalForceCollapse = useSessionStore((s) => {
     const panelSessions = derivePanelSessions({
       sessions: s.sessions,
@@ -171,6 +173,7 @@ export function AppLayout() {
       dialogSessionIds: s.dialogSessionIds,
       remoteDetailTaskIds: s.remoteDetailTaskIds,
       mobileTerminalStreamedSessionIds: s.mobileTerminalStreamedSessionIds,
+      otherBoardTaskIds,
     });
     return resolveTerminalForceCollapse({
       activeSessionCount: panelSessions.active.length,

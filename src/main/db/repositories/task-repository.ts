@@ -1176,7 +1176,7 @@ export class TaskRepository {
   }
 
   /**
-   * The newest `limit` archived tasks plus the total archived count. Lets the
+   * The newest `limit` archived tasks of each board plus the total archived count. Lets the
    * board hydrate the Done column's count + inline preview without fetching the
    * whole archive (which can be many MB once hundreds of tasks accumulate). The
    * full list is fetched via `listArchived` only when the Completed dialog opens.
@@ -1191,12 +1191,43 @@ export class TaskRepository {
     const { count } = this.db
       .prepare('SELECT COUNT(*) AS count FROM tasks WHERE archived_at IS NOT NULL')
       .get() as { count: number };
-    const rows = this.db.prepare(`${TaskRepository.SELECT_WITH_COUNT}
-      WHERE t.archived_at IS NOT NULL
-      ORDER BY t.archived_at DESC
-      LIMIT ?`).all(boundedLimit) as TaskRow[];
+    const laneIdsByBoard = new Map<string, string[]>();
+    for (const lane of this.db.prepare('SELECT id, board_id FROM swimlanes').all() as Array<{ id: string; board_id: string }>) {
+      const laneIds = laneIdsByBoard.get(lane.board_id);
+      if (laneIds) laneIds.push(lane.id);
+      else laneIdsByBoard.set(lane.board_id, [lane.id]);
+    }
+    const olderCountByBoard: Record<string, number> = {};
+    let rows: TaskRow[];
+    if (laneIdsByBoard.size <= 1) {
+      rows = this.db.prepare(`${TaskRepository.SELECT_WITH_COUNT}
+        WHERE t.archived_at IS NOT NULL
+        ORDER BY t.archived_at DESC
+        LIMIT ?`).all(boundedLimit) as TaskRow[];
+      const [boardId] = laneIdsByBoard.keys();
+      if (boardId !== undefined && count > boundedLimit) olderCountByBoard[boardId] = count - boundedLimit;
+    } else {
+      // Every board load runs this, so both reads per board stay inside `idx_tasks_archived_by_column`.
+      const newestIds: string[] = [];
+      for (const [boardId, laneIds] of laneIdsByBoard) {
+        const onBoard = `FROM tasks WHERE swimlane_id IN (${laneIds.map(() => '?').join(', ')}) AND archived_at IS NOT NULL`;
+        const { boardCount } = this.db.prepare(`SELECT COUNT(*) AS boardCount ${onBoard}`).get(...laneIds) as { boardCount: number };
+        if (boardCount === 0) continue;
+        if (boardCount > boundedLimit) olderCountByBoard[boardId] = boardCount - boundedLimit;
+        const newest = this.db.prepare(`SELECT id ${onBoard} ORDER BY archived_at DESC LIMIT ?`).all(...laneIds, boundedLimit) as Array<{ id: string }>;
+        newestIds.push(...newest.map((row) => row.id));
+      }
+      rows = this.db.prepare(`${TaskRepository.SELECT_WITH_COUNT}
+        WHERE t.id IN (${newestIds.map(() => '?').join(', ')})
+        ORDER BY t.archived_at DESC`).all(...newestIds) as TaskRow[];
+    }
     const previewIds = new Set(rows.map((row) => row.id));
-    return { totalCount: count, tasks: rows.map(rowToTask), olderLabelCounts: this.archivedLabelCounts(previewIds) };
+    return {
+      totalCount: count,
+      tasks: rows.map(rowToTask),
+      olderLabelCounts: this.archivedLabelCounts(previewIds),
+      olderCountByBoard,
+    };
   }
 
   /** How many archived tasks carry each label, leaving out the tasks in `skippedIds`. */

@@ -515,8 +515,8 @@ test.describe('Project Reorder', () => {
     await createProject(page, 'Gamma');
 
     // Gamma was created last, should be at the top (position 0)
-    const projectButtons = page.locator('[role="button"]:has(.truncate.font-medium)');
-    const names = await projectButtons.locator('.truncate.font-medium').allTextContents();
+    const projectButtons = page.locator('[role="button"]:has([data-testid^="project-name-"])');
+    const names = await projectButtons.locator('[data-testid^="project-name-"]').allTextContents();
 
     expect(names[0]).toBe('Gamma');
     expect(names[1]).toBe('Beta');
@@ -542,8 +542,8 @@ test.describe('Project Reorder', () => {
     });
 
     // Verify sidebar order is still correct
-    const projectButtons = page.locator('[role="button"]:has(.truncate.font-medium)');
-    const names = await projectButtons.locator('.truncate.font-medium').allTextContents();
+    const projectButtons = page.locator('[role="button"]:has([data-testid^="project-name-"])');
+    const names = await projectButtons.locator('[data-testid^="project-name-"]').allTextContents();
 
     expect(names[0]).toBe('Gamma');
     expect(names[1]).toBe('Beta');
@@ -562,8 +562,8 @@ test.describe('Project Reorder', () => {
       }).__zustandStores;
       await stores.project.getState().loadProjects();
     });
-    const projectItems = page.locator('[role="button"]:has(.truncate.font-medium)');
-    await expect(projectItems.locator('.truncate.font-medium')).toHaveText(['Alpha', 'Beta', 'Gamma']);
+    const projectItems = page.locator('[role="button"]:has([data-testid^="project-name-"])');
+    await expect(projectItems.locator('[data-testid^="project-name-"]')).toHaveText(['Alpha', 'Beta', 'Gamma']);
 
     // Drag Alpha (top) down past Beta to get: Beta, Alpha, Gamma
     const firstItem = projectItems.nth(0);
@@ -599,12 +599,12 @@ test.describe('Project Reorder', () => {
     // After drag, poll until the sidebar order has updated. allTextContents()
     // is a snapshot - it does not retry on its own, so we must poll explicitly.
     await expect.poll(async () => {
-      const names = await projectItems.locator('.truncate.font-medium').allTextContents();
+      const names = await projectItems.locator('[data-testid^="project-name-"]').allTextContents();
       return names[0];
     }, { timeout: 3000 }).not.toBe('Alpha');
 
     // Snapshot the final order once the poll has confirmed the reorder completed.
-    const finalNames = await projectItems.locator('.truncate.font-medium').allTextContents();
+    const finalNames = await projectItems.locator('[data-testid^="project-name-"]').allTextContents();
     const alphaIndex = finalNames.indexOf('Alpha');
     expect(alphaIndex).toBeGreaterThan(0);
   });
@@ -613,7 +613,7 @@ test.describe('Project Reorder', () => {
     // Verify the backend positions match the current sidebar order
     const sidebar = page.locator('.bg-surface-raised').first();
     const sidebarNames = await sidebar
-      .locator('[role="button"] .truncate.font-medium')
+      .locator('[role="button"] [data-testid^="project-name-"]')
       .allTextContents();
 
     const backendNames = await page.evaluate(async () => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, CircleExclamationPoint, Folder, Laptop, LoaderCircle, Server } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { SshDirectoryEntry, SshDirectoryListing, SshHostConnectionState } from '../../../shared/types';
-import { useAddProject } from '../../hooks/useAddProject';
+import { placeProjectInGroup, useAddProject } from '../../hooks/useAddProject';
 import { describeIpcError } from '../../lib/ipc-error';
 import { useProjectStore } from '../../stores/project-store';
 import { useSshStore } from '../../stores/ssh-store';
@@ -60,7 +60,7 @@ function ChooserRow({ icon, name, detail, testId, onClick }: { icon: ReactNode; 
   );
 }
 
-function AddProjectChooser() {
+function AddProjectChooser({ groupId }: { groupId?: string }) {
   const { t } = useLingui();
   const hosts = useSshStore((state) => state.hosts);
   const closeAddProjectDialog = useSshStore((state) => state.closeAddProjectDialog);
@@ -78,7 +78,7 @@ function AddProjectChooser() {
           testId="add-project-this-computer"
           onClick={() => {
             closeAddProjectDialog();
-            void startLocalAddProject();
+            void startLocalAddProject(groupId);
           }}
         />
         {hosts.map((status) => (
@@ -88,7 +88,7 @@ function AddProjectChooser() {
             name={status.host.name}
             detail={stateLabel(status.state)}
             testId="add-project-host"
-            onClick={() => openAddRemoteProject(status.host.id)}
+            onClick={() => openAddRemoteProject(status.host.id, groupId)}
           />
         ))}
       </div>
@@ -204,7 +204,7 @@ function useDirectoryListing(hostId: string) {
   return { listing, listedFor, error, loading, home, load };
 }
 
-function AddRemoteProjectForm({ hostId }: { hostId: string }) {
+function AddRemoteProjectForm({ hostId, groupId }: { hostId: string; groupId?: string }) {
   const { t } = useLingui();
   const host = useSshStore((state) => state.hosts.find((status) => status.host.id === hostId));
   const probeRemoteFolder = useSshStore((state) => state.probeRemoteFolder);
@@ -296,6 +296,7 @@ function AddRemoteProjectForm({ hostId }: { hostId: string }) {
         return;
       }
       const project = await createProject({ name: name.trim(), path: '', remote: { hostId, path: probe.path } });
+      if (groupId !== undefined) void placeProjectInGroup(project.id, groupId);
       // Cancelled while it was created: the project is in the sidebar, and the user is not moved to it.
       if (!openRef.current) return;
       closeAddProjectDialog();
@@ -452,7 +453,7 @@ function AddRemoteProjectForm({ hostId }: { hostId: string }) {
 
 export function AddProjectDialogs() {
   const dialog = useSshStore((state) => state.addProjectDialog);
-  if (dialog.kind === 'chooser') return <AddProjectChooser />;
-  if (dialog.kind === 'remote') return <AddRemoteProjectForm key={dialog.hostId} hostId={dialog.hostId} />;
+  if (dialog.kind === 'chooser') return <AddProjectChooser groupId={dialog.groupId} />;
+  if (dialog.kind === 'remote') return <AddRemoteProjectForm key={dialog.hostId} hostId={dialog.hostId} groupId={dialog.groupId} />;
   return null;
 }

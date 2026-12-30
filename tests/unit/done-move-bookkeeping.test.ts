@@ -176,6 +176,7 @@ describe('the panel tab set is what makes the emit ordering matter', () => {
     // If this ever stops being the predicate, the ordering guarantee above is
     // guarding the wrong thing and this file should be revisited.
     const panel = derivePanelSessions({
+      otherBoardTaskIds: new Set(),
       sessions: [sessionWith('running', 'running'), sessionWith('suspended', 'suspended'), sessionWith('exited', 'exited')],
       currentProjectId: 'project-1',
       dialogSessionIds: [],

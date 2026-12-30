@@ -46,7 +46,7 @@ function makeGroup(id: string, position: number, isCollapsed = false): ProjectGr
   return { id, name: id, position, is_collapsed: isCollapsed };
 }
 
-/** Group A (a1, a2), group B (b1, b2), then ungrouped u1, u2. */
+/** Ungrouped u1, u2, then group A (a1, a2) and group B (b1, b2). */
 function seed(options: { collapseB?: boolean; emptyGroup?: boolean } = {}) {
   const groups = [makeGroup('A', 0), makeGroup('B', 1, options.collapseB ?? false)];
   if (options.emptyGroup) groups.push(makeGroup('E', 2));
@@ -66,9 +66,9 @@ function seed(options: { collapseB?: boolean; emptyGroup?: boolean } = {}) {
 const row = (top: number) => ({ top, height: 40 });
 
 describe('sidebarContainers', () => {
-  it('keys each group by id, then the ungrouped rows, a collapsed group included', () => {
+  it('lists the ungrouped rows, then each group by id, a collapsed group included', () => {
     const { containers } = seed({ collapseB: true });
-    expect(containers.containerOrder).toEqual(['A', 'B', UNGROUPED_CONTAINER]);
+    expect(containers.containerOrder).toEqual([UNGROUPED_CONTAINER, 'A', 'B']);
     expect(containers.idsByContainer.get('B')).toEqual(['b1', 'b2']);
     expect(containers.containerByProjectId.get('u1')).toBe(UNGROUPED_CONTAINER);
   });
@@ -246,31 +246,31 @@ describe('applySidebarDrop', () => {
   it('puts a project from the group below last in the group above', () => {
     const { grouping, containers } = seed();
     expect(applySidebarDrop(grouping, containers, 'b1', after('A', 'a2')))
-      .toEqual(['a1', 'a2', 'b1', 'b2', 'u1', 'u2']);
+      .toEqual(['u1', 'u2', 'a1', 'a2', 'b1', 'b2']);
   });
 
   it('puts an ungrouped project last in the last group', () => {
     const { grouping, containers } = seed();
     expect(applySidebarDrop(grouping, containers, 'u2', after('B', 'b2')))
-      .toEqual(['a1', 'a2', 'b1', 'b2', 'u2', 'u1']);
+      .toEqual(['u1', 'a1', 'a2', 'b1', 'b2', 'u2']);
   });
 
   it('keeps a within-group move from the top to the bottom working', () => {
     const { grouping, containers } = seed();
     expect(applySidebarDrop(grouping, containers, 'b1', after('B', 'b2')))
-      .toEqual(['a1', 'a2', 'b2', 'b1', 'u1', 'u2']);
+      .toEqual(['u1', 'u2', 'a1', 'a2', 'b2', 'b1']);
   });
 
   it('a header drop goes to the top of the group, collapsed or not', () => {
     const { grouping, containers } = seed({ collapseB: true });
     expect(applySidebarDrop(grouping, containers, 'u1', { container: 'B', anchorId: null, side: 'before' }))
-      .toEqual(['a1', 'a2', 'u1', 'b1', 'b2', 'u2']);
+      .toEqual(['u2', 'a1', 'a2', 'u1', 'b1', 'b2']);
   });
 
   it('a header drop on an empty group lands after every earlier group', () => {
     const { grouping, containers } = seed({ emptyGroup: true });
     expect(applySidebarDrop(grouping, containers, 'a1', { container: 'E', anchorId: null, side: 'before' }))
-      .toEqual(['a2', 'b1', 'b2', 'a1', 'u1', 'u2']);
+      .toEqual(['u1', 'u2', 'a2', 'b1', 'b2', 'a1']);
   });
 
   it('lands beside the anchor in the full order when a search hides its neighbours', () => {
@@ -278,7 +278,7 @@ describe('applySidebarDrop', () => {
     // a2 (hidden) keeps its place after a1.
     const { grouping, containers } = seed();
     expect(applySidebarDrop(grouping, containers, 'u1', { container: 'A', anchorId: 'a1', side: 'before' }))
-      .toEqual(['u1', 'a1', 'a2', 'b1', 'b2', 'u2']);
+      .toEqual(['u2', 'u1', 'a1', 'a2', 'b1', 'b2']);
   });
 
   it('refuses an anchor the sidebar does not hold', () => {
@@ -303,7 +303,7 @@ describe('sidebarDropWrites', () => {
     const { grouping, containers } = seed();
     expect(sidebarDropWrites(grouping, containers, 'a2', at('B', 'b1', 'before'))).toEqual({
       groupChange: { groupId: 'B' },
-      order: ['a1', 'a2', 'b1', 'b2', 'u1', 'u2'],
+      order: ['u1', 'u2', 'a1', 'a2', 'b1', 'b2'],
     });
   });
 
@@ -311,7 +311,7 @@ describe('sidebarDropWrites', () => {
     const { grouping, containers } = seed();
     expect(sidebarDropWrites(grouping, containers, 'b2', at(UNGROUPED_CONTAINER, 'u1', 'before'))).toEqual({
       groupChange: { groupId: null },
-      order: ['a1', 'a2', 'b1', 'b2', 'u1', 'u2'],
+      order: ['b2', 'u1', 'u2', 'a1', 'a2', 'b1'],
     });
   });
 
@@ -319,7 +319,7 @@ describe('sidebarDropWrites', () => {
     const { grouping, containers } = seed();
     expect(sidebarDropWrites(grouping, containers, 'b1', at('B', 'b2', 'after'))).toEqual({
       groupChange: null,
-      order: ['a1', 'a2', 'b2', 'b1', 'u1', 'u2'],
+      order: ['u1', 'u2', 'a1', 'a2', 'b2', 'b1'],
     });
   });
 

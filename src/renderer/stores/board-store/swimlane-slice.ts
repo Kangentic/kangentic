@@ -140,12 +140,17 @@ export const createSwimlaneSlice: StateCreator<BoardStore, [], [], SwimlaneSlice
     // transform release sees the correct DOM order (no snap-back). Not for a
     // board the user has left, whose ids the store does not hold.
     if (currentProjectId() === projectId) {
-      set((s) => ({
-        swimlanes: ids.map((id, index) => {
-          const lane = s.swimlanes.find((l) => l.id === id)!;
-          return { ...lane, position: index };
-        }),
-      }));
+      set((s) => {
+        // The ids are one board's. The other boards' columns stay where they are in the list.
+        const lanesById = new Map(s.swimlanes.map((lane) => [lane.id, lane]));
+        const reordered = ids.flatMap((id, index) => {
+          const lane = lanesById.get(id);
+          return lane ? [{ ...lane, position: index }] : [];
+        });
+        const reorderedIds = new Set(reordered.map((lane) => lane.id));
+        let next = 0;
+        return { swimlanes: s.swimlanes.map((lane) => (reorderedIds.has(lane.id) ? reordered[next++] : lane)) };
+      });
     }
     try {
       await window.electronAPI.swimlanes.reorder(ids, projectId);

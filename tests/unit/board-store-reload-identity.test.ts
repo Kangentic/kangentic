@@ -212,6 +212,7 @@ function harness(): { served: ServedData; log: PayloadLog; store: BoardStoreHand
           tasks: serve(served.archivedPreview, log.archivedPreview),
           totalCount: served.archivedTotalCount,
           olderLabelCounts: structuredClone(served.olderLabelCounts),
+          olderCountByBoard: {},
         }),
       },
       swimlanes: { list: async () => serve(served.swimlanes, log.swimlanes) },

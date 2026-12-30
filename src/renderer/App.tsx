@@ -48,6 +48,7 @@ import { resolveGpuNotice } from './utils/gpu-notice';
 import { showWaitingCrashNotice } from './utils/crash-notice';
 import { setTerminalGraphicsSupport } from './utils/terminal-webgl';
 import { derivePanelSessions } from './utils/panel-sessions';
+import { selectOtherBoardTaskIds } from './stores/board-store/open-board-slice';
 import { notificationConfigNow, playEventSound } from './utils/event-sound-player';
 import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../shared/notifications/notification-constants';
 import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_LOST_NOTICE_WINDOW_MS } from '../shared/pty/pty-host';
@@ -218,6 +219,12 @@ export function App() {
       useProjectStore.getState().applyPausedTasks(pausedTasks);
     });
 
+    // The sidebar's board rows, every project's at once (#1075).
+    void useProjectStore.getState().loadProjectBoards();
+    const cleanupProjectBoards = window.electronAPI.projectBoards.onChanged((boards) => {
+      useProjectStore.getState().applyProjectBoards(boards);
+    });
+
     // Pop-out windows: hydrate which surfaces are currently detached, then stay
     // live via the popOut:changed push. Only meaningful in the main window (a
     // pop-out window never reads this store); see stores/pop-out-store.ts.
@@ -358,6 +365,7 @@ export function App() {
       cleanupPathMissing?.();
       cleanupListChanged?.();
       cleanupPausedTasks?.();
+      cleanupProjectBoards();
       cleanupPopOutChanged?.();
       cleanupUpdateListener?.();
       window.removeEventListener('online', checkForUpdateOnline);
@@ -822,12 +830,14 @@ export function App() {
           // Hoisted out of the auto-focus branch because the idle toast below reads
           // it too. One computation, so the two cannot disagree about what the user
           // can actually see.
+          const otherBoardTaskIds = selectOtherBoardTaskIds(useBoardStore.getState());
           const ownedSessionIds = derivePanelSessions({
             sessions: sessionStore.sessions,
             currentProjectId: activeProjectId ?? null,
             dialogSessionIds: sessionStore.dialogSessionIds,
             remoteDetailTaskIds: sessionStore.remoteDetailTaskIds,
             mobileTerminalStreamedSessionIds: sessionStore.mobileTerminalStreamedSessionIds,
+            otherBoardTaskIds,
           }).owned;
 
           // Auto-focus: switch the bottom panel to the most recently idle session
@@ -840,7 +850,10 @@ export function App() {
           // Not for the idle that ends the turn in which the session moved its
           // own task or paused its own workflow: that turn belongs to the call.
           const endsOwnCall = endsOwnCallTurn(reason);
-          if (isCurrentProject && config.autoFocusIdleSession && !endsOwnCall) {
+          // A session on another board has no tab to switch to.
+          const idleTaskId = sessionStore.sessions.find((session) => session.id === sessionId)?.taskId;
+          const hasPanelTab = !idleTaskId || !otherBoardTaskIds.has(idleTaskId);
+          if (isCurrentProject && config.autoFocusIdleSession && !endsOwnCall && hasPanelTab) {
             const projectSessions = sessionStore.sessions.filter((s) => s.projectId === activeProjectId);
             const target = resolveAutoFocusTarget({
               sessionId,
@@ -1709,6 +1722,7 @@ if (import.meta.hot) {
       useProjectStore.getState().loadGroups();
       useProjectStore.getState().loadCurrent();
       useProjectStore.getState().loadPausedTasks();
+      useProjectStore.getState().loadProjectBoards();
       useConfigStore.getState().loadConfig();
       useConfigStore.getState().loadAgentList();
       useConfigStore.getState().detectGit();

@@ -6533,6 +6533,12 @@ export interface AppConfig {
    *  sends the whole map and a deleted project's entry goes with it. Optional so
    *  configs saved before the field existed stay valid; readers guard with `?? []`. */
   collapsedColumnsByProject?: Record<string, string[]>;
+  /** The board each project was last left on, by project id. Per machine, and a
+   *  dictionary path like `collapsedColumnsByProject`. A project with no entry,
+   *  or one naming a deleted board, opens on its first board. */
+  openBoardByProject?: Record<string, string>;
+  /** The projects whose boards are folded away in the left panel, by project id. Per machine. */
+  foldedProjects?: string[];
   /** GLOBAL in-app layout for the Command Terminal window layer: the open command
    *  terminal window(s) + their tiling, shared across ALL projects (one blob, not
    *  keyed by project) so the arrangement is consistent everywhere. The sessions
@@ -6875,6 +6881,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   lastActiveTaskByProject: {},
   workspaceByProject: {},
   collapsedColumnsByProject: {},
+  openBoardByProject: {},
+  foldedProjects: [],
   commandTerminalWorkspace: null,
   commandTerminalPanel: null,
   commandTerminalPanelByShape: {},
@@ -8719,7 +8727,7 @@ export interface ArchivedTasksPreview {
 
 /**
  * Result of `tasks.listArchivedPreview(limit)`: the newest `limit` archived
- * tasks. The board hydrates from this small payload instead of the full archive
+ * tasks of each board. The board hydrates from this small payload instead of the full archive
  * (which can be many MB); the full list loads lazily only when the Completed
  * dialog opens.
  */
@@ -8730,6 +8738,8 @@ export interface BoardArchivedPreview extends ArchivedTasksPreview {
    * object, because a label is free text and may be named `constructor`.
    */
   olderLabelCounts: Array<[label: string, count: number]>;
+  /** How many archived tasks NOT in `tasks` each board has, by board id. A board with none is absent. */
+  olderCountByBoard: Record<string, number>;
 }
 
 export interface TaskBulkDeleteFailure {

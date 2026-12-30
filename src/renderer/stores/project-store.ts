@@ -2,7 +2,7 @@ import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore, sharedModuleState } from './hmr-store-pin';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import type { PausedTasksByProject, Project, ProjectCreateInput, ProjectFolderLeft, ProjectGroup, ProjectGroupCreateInput, ProjectRelocateOptions, ProjectRelocateResult, ProjectOpenByPathOverrides, ProjectPathProbe, ProjectEnsureGitResult } from '../../shared/types';
+import type { BoardsByProject, CreatedProjectBoard, PausedTasksByProject, ProjectBoardDeleteResult, Project, ProjectCreateInput, ProjectFolderLeft, ProjectGroup, ProjectGroupCreateInput, ProjectRelocateOptions, ProjectRelocateResult, ProjectOpenByPathOverrides, ProjectPathProbe, ProjectEnsureGitResult } from '../../shared/types';
 import { PROJECT_PATH_MISSING_PREFIX, PROJECT_NOT_FOUND_PREFIX } from '../../shared/ipc-channels';
 import { describeIpcError, ipcFailureToastFields } from '../lib/ipc-error';
 import { reportRendererFailure } from '../utils/renderer-failure';
@@ -115,6 +115,16 @@ interface ProjectStore {
   /** Takes main's pushed map, keeping the array of every project whose cards did not change. */
   applyPausedTasks: (pausedTasks: PausedTasksByProject) => void;
 
+  /** Every project's boards, closed projects included. A project whose database cannot be read is absent. */
+  boardsByProject: BoardsByProject;
+  loadProjectBoards: () => Promise<void>;
+  applyProjectBoards: (boards: BoardsByProject) => void;
+  /** Make a board, copying `sourceBoardId`'s columns when given. The caller shows a failure. */
+  createBoard: (projectId: string, input: { name: string; sourceBoardId?: string }) => Promise<CreatedProjectBoard>;
+  renameBoard: (projectId: string, boardId: string, name: string) => Promise<void>;
+  reorderBoards: (projectId: string, boardIds: string[]) => Promise<void>;
+  deleteBoard: (projectId: string, boardId: string) => Promise<ProjectBoardDeleteResult>;
+
   // Group actions
   loadGroups: () => Promise<void>;
   createGroup: (input: ProjectGroupCreateInput) => Promise<ProjectGroup>;
@@ -143,12 +153,12 @@ function withProjectRow(updated: Project | undefined) {
 }
 
 /**
- * Main pushes the whole map whenever any project's paused cards change. Every
- * sidebar row selects its own project's array, so a project whose cards are
- * the same keeps the array it had and its row does not re-render.
+ * Main pushes a whole map (paused cards, boards) whenever any project's entry
+ * changes. Every sidebar row selects its own project's entry, so a project
+ * whose entry is the same keeps the object it had and its row does not re-render.
  */
-export function mergePausedTasks(previous: PausedTasksByProject, next: PausedTasksByProject): PausedTasksByProject {
-  const merged: PausedTasksByProject = {};
+export function mergeByProject<Entry>(previous: Record<string, Entry>, next: Record<string, Entry>): Record<string, Entry> {
+  const merged: Record<string, Entry> = {};
   let changed = Object.keys(previous).length !== Object.keys(next).length;
   for (const [projectId, entries] of Object.entries(next)) {
     const kept = previous[projectId];
@@ -170,6 +180,7 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
   hydrated: false,
   missingPathProject: null,
   pausedTasksByProject: {},
+  boardsByProject: {},
 
   loadProjects: async () => {
     set({ loading: true });
@@ -241,6 +252,16 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
       }));
       window.electronAPI.config.set({ collapsedColumnsByProject });
     }
+    const openBoards = useConfigStore.getState().globalConfig.openBoardByProject ?? {};
+    if (openBoards[id] !== undefined) {
+      const { [id]: _removedBoard, ...openBoardByProject } = openBoards;
+      useConfigStore.setState((state) => ({
+        config: { ...state.config, openBoardByProject },
+        globalConfig: { ...state.globalConfig, openBoardByProject },
+      }));
+      window.electronAPI.config.set({ openBoardByProject });
+    }
+    useConfigStore.getState().setProjectFolded(id, false);
     // Drop the warm-switch cache entry. Mirrors the main-side
     // `recoveredProjects.delete(id)` in cleanupProject so a future project
     // sharing the same id (extremely unlikely, but possible after a manual
@@ -523,8 +544,57 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
   },
 
   applyPausedTasks: (pausedTasks) => {
-    const merged = mergePausedTasks(get().pausedTasksByProject, pausedTasks);
+    const merged = mergeByProject(get().pausedTasksByProject, pausedTasks);
     if (merged !== get().pausedTasksByProject) set({ pausedTasksByProject: merged });
+  },
+
+  loadProjectBoards: async () => {
+    // A floating promise from App.tsx. A failed read leaves the rows the sidebar had.
+    try {
+      get().applyProjectBoards(await window.electronAPI.projectBoards.list());
+    } catch (error) {
+      console.error('[project-store] Failed to load project boards:', describeIpcError(error));
+      reportRendererFailure('projects', 'boards', error);
+    }
+  },
+
+  applyProjectBoards: (boards) => {
+    const merged = mergeByProject(get().boardsByProject, boards);
+    if (merged !== get().boardsByProject) set({ boardsByProject: merged });
+  },
+
+  // Each write is followed by a read, because main's push waits for a quiet
+  // moment and the row has to be there when the caller opens the new board.
+  createBoard: async (projectId, input) => {
+    const created = await window.electronAPI.projectBoards.create(projectId, input);
+    await get().loadProjectBoards();
+    return created;
+  },
+
+  renameBoard: async (projectId, boardId, name) => {
+    await window.electronAPI.projectBoards.rename(projectId, boardId, name);
+    await get().loadProjectBoards();
+  },
+
+  reorderBoards: async (projectId, boardIds) => {
+    const current = get().boardsByProject[projectId];
+    if (current) {
+      // Before the write, so a dropped row stays where it was dropped.
+      const byId = new Map(current.boards.map((board) => [board.id, board]));
+      const boards = boardIds.flatMap((boardId) => byId.get(boardId) ?? []);
+      set((state) => ({ boardsByProject: { ...state.boardsByProject, [projectId]: { ...current, boards } } }));
+    }
+    try {
+      await window.electronAPI.projectBoards.reorder(projectId, boardIds);
+    } finally {
+      await get().loadProjectBoards();
+    }
+  },
+
+  deleteBoard: async (projectId, boardId) => {
+    const result = await window.electronAPI.projectBoards.delete(projectId, boardId);
+    await get().loadProjectBoards();
+    return result;
   },
 
   // Group actions

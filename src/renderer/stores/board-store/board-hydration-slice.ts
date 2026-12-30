@@ -6,6 +6,7 @@ import { applyTaskListPayload } from './lane-pins';
 import { ARCHIVED_PREVIEW_LIMIT } from './archived-tasks-slice';
 import { ensureIcons } from '../../utils/icon-registry';
 import { currentProjectId } from './current-project-id';
+import { savedOpenBoardId } from './open-board-slice';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 
 export interface BoardHydrationSlice {
@@ -71,6 +72,7 @@ export const createBoardHydrationSlice: StateCreator<BoardStore, [], [], BoardHy
         // write. Reconciling pins in the same set() keeps the two consistent.
         ...applyTaskListPayload(state, nextTasks),
         swimlanes: applySwimlaneStructuralSharing(state.swimlanes, nextSwimlanes),
+        openBoardId: savedOpenBoardId(projectId),
         // While a viewer holds the full archive, keep it (reconciled out-of-band
         // below); otherwise downgrade to the preview.
         // The same array when the preview did not change, so the Done column does
@@ -82,6 +84,7 @@ export const createBoardHydrationSlice: StateCreator<BoardStore, [], [], BoardHy
         archivedTotalCount: archivedPreview.totalCount,
         // Paired with archivedTasks. The full archive leaves no Done card out.
         olderLabelCounts: keepIfSameJson(state.olderLabelCounts, keepFull ? [] : archivedPreview.olderLabelCounts),
+        olderCountByBoard: keepIfSameJson(state.olderCountByBoard, keepFull ? {} : archivedPreview.olderCountByBoard),
         loading: false,
         hydrated: true,
       }));

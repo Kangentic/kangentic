@@ -14,6 +14,7 @@ import { createActiveViewSlice } from './board-store/active-view-slice';
 import { createBoardManagerSlice } from './board-store/board-manager-slice';
 import { createBoardFilterSlice } from './board-store/board-filter-slice';
 import { createLanePinSlice } from './board-store/lane-pin-slice';
+import { createOpenBoardSlice } from './board-store/open-board-slice';
 
 /**
  * Board store composition. Slice interfaces and implementations live
@@ -56,6 +57,7 @@ const boardStoreInitializer: StateCreator<BoardStore> = (...args) => ({
   ...createBoardFilterSlice(...args),
   ...createLanePinSlice(...args),
   ...createAutomationsSlice(...args),
+  ...createOpenBoardSlice(...args),
 });
 
 export function createBoardStore() {

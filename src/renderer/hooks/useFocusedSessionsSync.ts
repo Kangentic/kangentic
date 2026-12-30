@@ -8,6 +8,7 @@ import { useWorkflowStore } from '../stores/workflow-store';
 import { useWorkflowsPageStore } from '../stores/workflows-page-store';
 import { deriveFocusedSessionIds, derivePanelSessionId } from '../utils/focused-sessions';
 import { derivePanelSessions } from '../utils/panel-sessions';
+import { selectOtherBoardTaskIds } from '../stores/board-store/open-board-slice';
 import { selectCurrentProjectTransientSessionIds, transientKey } from '../stores/session-store/transient-session-slice';
 import { selectMountedShellPaneKey, shellPaneSessionIdsFromKey } from '../stores/session-store/shell-pane-slice';
 import { boardWindowManager, commandWindowManager } from '../window-manager/store/window-store';
@@ -128,6 +129,7 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
   // panel fall back to another session. Deriving this window-blind would keep
   // naming the detached one, and main would stream bytes to a terminal that is
   // not there while the newly shown one never receives its output.
+  const otherBoardTaskIds = useBoardStore(selectOtherBoardTaskIds);
   const panelSessionId = useSessionStore((s) =>
     derivePanelSessionId({
       activeSessionId: s.activeSessionId,
@@ -143,7 +145,9 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
         dialogSessionIds: s.dialogSessionIds,
         remoteDetailTaskIds: s.remoteDetailTaskIds,
         mobileTerminalStreamedSessionIds: s.mobileTerminalStreamedSessionIds,
+        otherBoardTaskIds,
       }).owned,
+      otherBoardTaskIds,
       panelShowsTerminal,
     }),
   );

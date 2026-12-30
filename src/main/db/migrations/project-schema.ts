@@ -2365,6 +2365,8 @@ export function runProjectMigrations(db: Database.Database): void {
   // without an index each of the three scanned every task, descriptions
   // included. It holds `id` and `labels` so the label read stays in the index.
   db.exec('CREATE INDEX IF NOT EXISTS idx_tasks_archived ON tasks(archived_at, id, labels) WHERE archived_at IS NOT NULL');
+  // The newest Done cards and their count for one board, in a project with several (#1075).
+  db.exec('CREATE INDEX IF NOT EXISTS idx_tasks_archived_by_column ON tasks(swimlane_id, archived_at, id) WHERE archived_at IS NOT NULL');
 }
 
 /**

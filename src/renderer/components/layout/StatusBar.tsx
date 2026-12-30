@@ -4,6 +4,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useSessionStore } from '../../stores/session-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useBoardStore } from '../../stores/board-store';
+import { selectOpenBoardLanes, selectOpenBoardTasks } from '../../stores/board-store/open-board-slice';
 import { useProjectStore } from '../../stores/project-store';
 import { useUpdaterStore } from '../../stores/updater-store';
 import { DEFAULT_AGENT } from '../../../shared/types';
@@ -22,8 +23,8 @@ export function StatusBar() {
   const { t } = useLingui();
   const allSessions = useSessionStore((s) => s.sessions);
   const appVersion = useConfigStore((s) => s.appVersion);
-  const tasks = useBoardStore((s) => s.tasks);
-  const swimlanes = useBoardStore((s) => s.swimlanes);
+  const tasks = useBoardStore(selectOpenBoardTasks);
+  const swimlanes = useBoardStore(selectOpenBoardLanes);
   const currentProject = useProjectStore((s) => s.currentProject);
   const agentEntry = useConfigStore((s) =>
     s.agentList.find((agent) => agent.name === (currentProject?.default_agent ?? DEFAULT_AGENT)));

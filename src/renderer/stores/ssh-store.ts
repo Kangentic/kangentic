@@ -14,14 +14,15 @@ let latestHostsRequestId: number = import.meta.hot?.data?.latestHostsRequestId ?
 /** Which step of Add project is open: nothing, the This computer / host chooser, or a host's folder form. */
 export type AddProjectDialogState =
   | { kind: 'closed' }
-  | { kind: 'chooser' }
-  | { kind: 'remote'; hostId: string };
+  /** `groupId` is the group whose menu asked, which the project joins. */
+  | { kind: 'chooser'; groupId?: string }
+  | { kind: 'remote'; hostId: string; groupId?: string };
 
 interface SshStore {
   /** Transient UI state: which step of Add project is showing. */
   addProjectDialog: AddProjectDialogState;
-  openAddProjectChooser: () => void;
-  openAddRemoteProject: (hostId: string) => void;
+  openAddProjectChooser: (groupId?: string) => void;
+  openAddRemoteProject: (hostId: string, groupId?: string) => void;
   closeAddProjectDialog: () => void;
 
   hosts: SshHostStatus[];
@@ -67,8 +68,8 @@ interface SshStore {
  */
 const createSshStore = () => create<SshStore>((set, get) => ({
   addProjectDialog: { kind: 'closed' },
-  openAddProjectChooser: () => set({ addProjectDialog: { kind: 'chooser' } }),
-  openAddRemoteProject: (hostId) => set({ addProjectDialog: { kind: 'remote', hostId } }),
+  openAddProjectChooser: (groupId) => set({ addProjectDialog: { kind: 'chooser', groupId } }),
+  openAddRemoteProject: (hostId, groupId) => set({ addProjectDialog: { kind: 'remote', hostId, groupId } }),
   closeAddProjectDialog: () => set({ addProjectDialog: { kind: 'closed' } }),
 
   hosts: [],

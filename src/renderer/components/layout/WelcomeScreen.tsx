@@ -289,7 +289,7 @@ export function WelcomeScreen() {
             Setup status is supporting detail, so it sits below, behind a rule. */}
         <div className="mt-8 text-center">
           <button
-            onClick={startAddProject}
+            onClick={() => { void startAddProject(); }}
             disabled={!detectionResolved}
             className={`inline-flex items-center gap-2 px-8 py-3 rounded-lg font-medium shadow-md transition-opacity ${
               detectionResolved

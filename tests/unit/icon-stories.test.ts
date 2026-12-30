@@ -104,6 +104,10 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
       'components/backlog/import-providers.tsx',
       'components/settings/AppSettingsPanel.tsx',
       'components/settings/tabs/BoardTab.tsx',
+      'components/sidebar/project-sidebar/ProjectContextMenu.tsx',
+      'components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx',
+      'components/sidebar/project-sidebar/SidebarFooterActions.tsx',
+      'components/sidebar/project-sidebar/SidebarNameDialog.tsx',
       'components/workflows/WorkflowInspector.tsx',
     ],
   },
@@ -113,7 +117,13 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
   },
   Settings2: {
     story: 'the Column Manager',
-    files: ['components/board/ColumnHeaderMenu.tsx', 'components/board/ViewToggle.tsx', 'components/dialogs/BoardManagerDialog.tsx'],
+    files: [
+      'components/board/ColumnHeaderMenu.tsx',
+      'components/board/ViewToggle.tsx',
+      'components/dialogs/BoardManagerDialog.tsx',
+      'components/sidebar/project-sidebar/BoardContextMenu.tsx',
+      'components/sidebar/project-sidebar/ProjectContextMenu.tsx',
+    ],
   },
   Columns3: { story: 'board columns', files: ['components/board/ViewToggle.tsx', 'components/dialogs/board-manager/ColumnRail.tsx'] },
   ChevronsLeft: { story: 'collapse a column', files: ['components/board/ColumnHeaderMenu.tsx'] },
@@ -158,7 +168,15 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
       'components/settings/tabs/BoardPromptsTab.tsx',
     ],
   },
-  CopyPlus: { story: 'duplicate a saved prompt or shortcut', files: ['components/settings/saved-list.tsx'] },
+  CopyPlus: {
+    story: 'duplicate a board, a saved prompt or a shortcut',
+    files: [
+      'components/settings/saved-list.tsx',
+      'components/sidebar/project-sidebar/BoardContextMenu.tsx',
+      'components/sidebar/project-sidebar/ProjectContextMenu.tsx',
+      'components/sidebar/project-sidebar/SidebarNameDialog.tsx',
+    ],
+  },
 };
 
 /** A glyph that reads as another one, so it is held to that icon's story. */

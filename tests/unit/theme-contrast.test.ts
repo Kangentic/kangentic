@@ -84,6 +84,7 @@ const MUST_READ: { what: string; foreground: string; background: string }[] = [
   { what: 'setting description on a card', foreground: 'fg-tertiary', background: 'surface-control' },
   { what: 'setting description on the panel', foreground: 'fg-tertiary', background: 'surface-raised' },
   { what: 'control value', foreground: 'fg-tertiary', background: 'surface-control' },
+  { what: 'group name in the left panel', foreground: 'fg', background: 'surface-group' },
 ];
 
 /**
@@ -139,6 +140,14 @@ describe('theme contrast (all themes, not just the default)', () => {
       }
     }
     expect(failures).toEqual([]);
+  });
+
+  it('gives every theme a left panel group row that stands apart from the panel', () => {
+    for (const theme of themes) {
+      const group = theme.vars['surface-group'];
+      expect(group, `${theme.name} declares --kng-surface-group`).toBeDefined();
+      expect(contrastRatio(group, theme.vars['surface-raised']), theme.name).toBeGreaterThan(1.03);
+    }
   });
 
   it('keeps the control fill visibly separated from every ground it sits on', () => {

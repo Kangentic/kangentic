@@ -8,6 +8,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { openTestDatabase } from './helpers/test-database';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
+import { BoardRepository } from '../../src/main/db/repositories/board-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { tallyLabelUsage } from '../../src/shared/board/label-usage';
 
@@ -50,6 +51,32 @@ describe('TaskRepository.listArchivedPreview older label counts', () => {
 
     expect(olderCounts(1)).toEqual({ shared: 2, older: 1 });
     expect(olderCounts(3)).toEqual({});
+  });
+
+  it('sends the newest cards of each board, and counts the rest per board', () => {
+    const board = new BoardRepository(database).create({ name: 'Bugfix' });
+    const homeBoardId = new SwimlaneRepository(database).listAll()[0].board_id;
+    const otherLaneId = new SwimlaneRepository(database).create({ name: 'Fix', board_id: board.id }).id;
+    const newest = addDoneCard([], '2026-03-05T00:00:00.000Z');
+    addDoneCard([], '2026-03-04T00:00:00.000Z');
+    addDoneCard([], '2026-03-03T00:00:00.000Z');
+    const homeLaneId = laneId;
+    laneId = otherLaneId;
+    const newestOnOther = addDoneCard([], '2026-03-01T00:00:00.000Z');
+    laneId = homeLaneId;
+
+    const preview = tasks.listArchivedPreview(1);
+    expect(preview.tasks.map((task) => task.id)).toEqual([newest, newestOnOther]);
+    expect(preview.totalCount).toBe(4);
+    expect(preview.olderCountByBoard).toEqual({ [homeBoardId]: 2 });
+
+    // Every board load runs these, so neither may read a Done card's row, whose description can be long.
+    const perBoardReads = prepared.filter((sql) => sql.includes('swimlane_id IN'));
+    expect(perBoardReads.length).toBeGreaterThan(0);
+    for (const sql of perBoardReads) {
+      const plan = (database as ExplainingDatabase).explain(`QUERY PLAN ${sql}`).map((row) => row.detail).join(' | ');
+      expect(plan).toContain('USING COVERING INDEX idx_tasks_archived_by_column');
+    }
   });
 
   it('counts each card once when many share one archive time', () => {

@@ -1,19 +1,21 @@
 import React from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { ActivityMark } from '../../ActivityMark';
+import { Tooltip } from '../../Tooltip';
+import type { ProjectPausedTask } from '../../../../shared/types';
+import { PausedTaskList, pausedTasksLabel } from './PausedTaskList';
 
 export interface SidebarActivityCountsProps {
   thinkingCount: number;
   idleCount: number;
-  size?: 'row' | 'group';
-  className?: string;
+  /** Paused cards the row has no room to count, listed in this pair's tip instead. */
+  hiddenPausedTasks?: readonly ProjectPausedTask[];
 }
 
 export const SidebarActivityCounts = React.memo(function SidebarActivityCounts({
   thinkingCount,
   idleCount,
-  size = 'row',
-  className,
+  hiddenPausedTasks = [],
 }: SidebarActivityCountsProps) {
   const { t } = useLingui();
   const hasThinking = thinkingCount > 0;
@@ -32,7 +34,7 @@ export const SidebarActivityCounts = React.memo(function SidebarActivityCounts({
   //
   // 12 is the floor: below it the 2px stroke scales to a sub-pixel hairline and smears, which
   // is why the branding set declares `floors.indicator = 12`.
-  const iconSize = size === 'group' ? 12 : 16;
+  const iconSize = 16;
   // One message per combination, so no list is pieced together from parts.
   const label = hasIdle && hasThinking
     ? t`${idleCount} idle, ${thinkingCount} thinking`
@@ -42,9 +44,9 @@ export const SidebarActivityCounts = React.memo(function SidebarActivityCounts({
 
   const countBoxStyle: React.CSSProperties = { height: iconSize };
 
-  return (
+  const counts = (
     <span
-      className={`flex-shrink-0 flex items-center gap-2 text-[11px] tabular-nums ${className ?? ''}`}
+      className="flex-shrink-0 flex items-center gap-2 text-[11px] tabular-nums"
       aria-label={label}
       data-testid="sidebar-activity-counts"
     >
@@ -71,5 +73,11 @@ export const SidebarActivityCounts = React.memo(function SidebarActivityCounts({
         </span>
       )}
     </span>
+  );
+  if (hiddenPausedTasks.length === 0) return counts;
+  return (
+    <Tooltip label={pausedTasksLabel(hiddenPausedTasks.length)} list={<PausedTaskList pausedTasks={hiddenPausedTasks} />}>
+      {counts}
+    </Tooltip>
   );
 });

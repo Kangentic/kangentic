@@ -121,6 +121,8 @@ export interface DerivePanelSessionIdInput {
    *  resolution that ignored them would name a terminal that is not on screen while
    *  the one that IS goes unfocused and silent. */
   ownedSessionIds?: ReadonlySet<string>;
+  /** Tasks on the project's other boards, which have no tab either (`selectOtherBoardTaskIds`). */
+  otherBoardTaskIds: ReadonlySet<string>;
   /**
    * Whether the panel currently has its terminal content MOUNTED. False while the
    * panel is collapsed (user toggle or the detached/force collapse), where the tab
@@ -160,6 +162,7 @@ export function derivePanelSessionId(input: DerivePanelSessionIdInput): string |
       session.status === 'running' &&
       session.projectId === input.currentProjectId &&
       !session.transient &&
+      !input.otherBoardTaskIds.has(session.taskId) &&
       !input.ownedSessionIds?.has(session.id),
   );
 
