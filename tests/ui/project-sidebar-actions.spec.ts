@@ -162,8 +162,9 @@ test.describe('Project Sidebar Actions', () => {
     });
 
     await test.step("a Done task's worktree that stayed gets the same toast from main's push", async () => {
-      const worktreePath = '/mock/projects/Any/.kangentic/removed-worktrees/42';
-      const blockedPath = `${worktreePath}/out/locked`;
+      // Windows separators: the body names the entry alone, not its whole path.
+      const worktreePath = 'C:\\Users\\dev\\project\\.kangentic\\removed-worktrees\\42';
+      const blockedPath = `${worktreePath}\\out\\locked`;
       await setHook({ __mockShowItemInFolderCalls: [] });
       await page.evaluate((folderLeft) => window.__mockFireWorktreeFolderLeft?.(folderLeft), { path: worktreePath, blockedPath, reported: true });
       await expect(toasts.getByTestId('toast-title')).toHaveText("Couldn't delete worktree folder");

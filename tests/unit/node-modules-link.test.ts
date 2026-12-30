@@ -163,6 +163,26 @@ describe('removeNodeModulesPath', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
+  it('Windows real directory that will not delete: answers that no link is left, and reports nothing', async () => {
+    // True here would refuse the whole worktree removal over a node_modules a program only holds.
+    setPlatform('win32');
+    mockLstat.mockReturnValue(makeStat({ isDirectory: true }));
+    mockReadlink.mockImplementation(() => {
+      throw makeErrnoException('EINVAL', 'EINVAL: invalid argument, readlink');
+    });
+    mockPromisesRm.mockRejectedValueOnce(makeErrnoException('EBUSY', 'EBUSY: resource busy or locked, rmdir'));
+    const report = vi.spyOn(gitWorktreeReporter, 'report').mockReturnValue(false);
+
+    const linkLeft = await removeNodeModulesPath('C:\\Users\\dev\\project\\.kangentic\\worktrees\\task-abc\\node_modules', {
+      removeOptions: { delays: [0] },
+    });
+
+    expect(linkLeft).toBe(false);
+    expect(report).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    report.mockRestore();
+  });
+
   it('POSIX symlink: removes via non-recursive rmSync (file-like)', () => {
     setPlatform('linux');
     mockLstat.mockReturnValue(makeStat({ isSymbolicLink: true }));
