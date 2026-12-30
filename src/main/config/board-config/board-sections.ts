@@ -4,6 +4,7 @@ import { BoardRepository } from '../../db/repositories/board-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { getProjectDb } from '../../db/database';
 import type { BoardColumnConfig, BoardConfig, ProjectBoard, Swimlane } from '../../../shared/types';
+import { FIRST_BOARD_NAME } from '../../../shared/board/project-boards';
 import { allFileColumns, carriesColumns, fileNamesBoards, otherBoardSections } from './config-helpers';
 
 /**
@@ -14,9 +15,6 @@ import { allFileColumns, carriesColumns, fileNamesBoards, otherBoardSections } f
  * them: an older branch may be checked out, so nothing is removed for it and
  * nothing is added to it.
  */
-
-/** The home board's name in the file once a project has a second board and nobody named the first. */
-export const FIRST_BOARD_NAME = 'Default';
 
 export type TopLevelBoard =
   | { kind: 'board'; board: ProjectBoard }

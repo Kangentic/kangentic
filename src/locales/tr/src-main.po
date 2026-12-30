@@ -621,17 +621,17 @@ msgstr "\"{columnName}\" sütununda {keys} liste olmalıdır. Sütunun mevcut ot
 msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
 msgstr "\"{columnName}\" sütununda otomasyonlar, {keys} listelerini içeren bir nesne olmalıdır. Sütunun mevcut otomasyonları korundu."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
 msgstr "\"{columnName}\" sütununda, ilk mesajın koşulu metin değil. Sütunun geçerli ilk mesaj Koşulu korundu."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
 msgstr "\"{columnName}\" sütununda, ilk mesajın filtresindeki {priorities} önceliği bu projenin öncelik düzeylerinden biri değil. Sütunun geçerli ilk mesaj Koşulu korundu."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
 msgstr "\"{columnName}\" sütununda, ilk mesajın filtresi şu biçimde değil: {shape}. Sütunun geçerli ilk mesaj Koşulu korundu."

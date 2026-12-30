@@ -14,7 +14,8 @@ import type {
 } from '../../../shared/types';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../shared/types';
 import type { ProjectBoard } from '../../../shared/types';
-import { fileColumnsOf, FIRST_BOARD_NAME, planBoardExport, type BoardExportPlan } from './board-sections';
+import { boardNameOf } from '../../../shared/board/project-boards';
+import { fileColumnsOf, planBoardExport, type BoardExportPlan } from './board-sections';
 import { FIRST_MESSAGE_FILE_KEY, fileFormatVersionFor, isJsonObject } from './config-helpers';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
 import { serializeFirstMessage } from '../../../shared/automations/first-message';
@@ -78,12 +79,12 @@ export function exportBoards(
   return assembleBoardConfig(columns, existingTeamConfig, fingerprint, {
     board: {
       id: plan.top.id,
-      name: plan.top.name ?? FIRST_BOARD_NAME,
+      name: boardNameOf(plan.top),
       ...(plan.topPosition > 0 ? { position: plan.topPosition } : {}),
     },
     boards: plan.others.map((board) => ({
       id: board.id,
-      name: board.name ?? FIRST_BOARD_NAME,
+      name: boardNameOf(board),
       columns: columnsOf(board, fileColumnsOf(existingTeamConfig, board, false), false),
     })),
   });

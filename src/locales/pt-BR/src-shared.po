@@ -32,6 +32,14 @@ msgstr "{columnName} não está na rota de {label}, que vai de {routeFirst} a {r
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
 msgstr "{columnName} é executada no modo de plano, então um Wait ali é aprovação manual do plano. Passe planApproval \"manual\" ou remova {columnName} de wait."
 
+#: src/shared/board/project-boards.ts
+msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
+msgstr ""
+
+#: src/shared/board/project-boards.ts
+msgid "{count, plural, one {An unfinished workflow has} other {Unfinished workflows have}} tasks on this board: {titles}."
+msgstr ""
+
 #: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
@@ -146,6 +154,14 @@ msgstr "{state, select, open {PR {number} aberto} draft {PR {number} em rascunho
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
 msgstr "{workflowTitle} tem tarefas em {boards}, cujo host SSH foi removido. Adicione o host novamente para retomá-lo."
 
+#: src/shared/board/project-boards.ts
+msgid "A board named \"{name}\" already exists."
+msgstr ""
+
+#: src/shared/board/project-boards.ts
+msgid "A project keeps at least one board."
+msgstr ""
+
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "A task cannot wait for itself."
@@ -160,6 +176,10 @@ msgstr "Uma tarefa em {columnName} não tem árvore de trabalho para ser executa
 #, fuzzy
 msgid "A task visits at least one column."
 msgstr "Uma tarefa passa por pelo menos uma coluna."
+
+#: src/shared/board/project-boards.ts
+msgid "A task was added to this board while it was being deleted."
+msgstr ""
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1507,6 +1527,10 @@ msgstr "Alternar quadro / backlog"
 #, fuzzy
 msgid "Task"
 msgstr "Tarefa"
+
+#: src/shared/board/project-boards.ts
+msgid "Task #{displayId} could not be deleted. {reason}"
+msgstr ""
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy

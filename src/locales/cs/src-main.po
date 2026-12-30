@@ -621,17 +621,17 @@ msgstr "Ve sloupci „{columnName}“ musí být {keys} seznamy. Stávající au
 msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
 msgstr "Ve sloupci „{columnName}“ musí být automatizace objekt se seznamy {keys}. Byly zachovány aktuální automatizace sloupce."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
 msgstr "Ve sloupci „{columnName}“ má první zpráva podmínku, která není text. Aktuální podmínka první zprávy sloupce byla zachována."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
 msgstr "Ve sloupci „{columnName}“ má první zpráva ve filtru prioritu {priorities}, která nepatří mezi úrovně priority tohoto projektu. Aktuální podmínka první zprávy sloupce byla zachována."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
 msgstr "Ve sloupci „{columnName}“ má první zpráva filtr, který není {shape}. Aktuální podmínka první zprávy sloupce byla zachována."

@@ -621,17 +621,17 @@ msgstr "В столбце «{columnName}» {keys} должны быть спис
 msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
 msgstr "В «{columnName}» автоматизации должны быть объектом со списками {keys}. Сохранены текущие автоматизации столбца."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
 msgstr "В столбце «{columnName}» условие первого сообщения не является текстом. Сохранено текущее условие первого сообщения столбца."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
 msgstr "В столбце «{columnName}» фильтр первого сообщения содержит приоритет {priorities}, которого нет среди уровней приоритета этого проекта. Сохранено текущее условие первого сообщения столбца."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
 msgstr "В столбце «{columnName}» фильтр первого сообщения не соответствует формату: {shape}. Сохранено текущее условие первого сообщения столбца."

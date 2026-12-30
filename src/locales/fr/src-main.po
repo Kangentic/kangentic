@@ -621,17 +621,17 @@ msgstr "Dans « {columnName} », {keys} doivent être des listes. Les automatisa
 msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
 msgstr "Dans « {columnName} », les automatisations doivent être un objet contenant des listes {keys}. Les automatisations actuelles de la colonne ont été conservées."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
 msgstr "Dans « {columnName} », le premier message a une condition qui n'est pas du texte. La Condition actuelle du premier message de la colonne est conservée."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
 msgstr "Dans « {columnName} », le premier message a un filtre de priorité {priorities} qui ne fait pas partie des niveaux de priorité de ce projet. La Condition actuelle du premier message de la colonne est conservée."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
 msgstr "Dans « {columnName} », le premier message a un filtre qui n'est pas {shape}. La Condition actuelle du premier message de la colonne est conservée."

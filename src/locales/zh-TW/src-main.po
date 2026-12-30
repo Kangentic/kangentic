@@ -603,17 +603,17 @@ msgstr "在「{columnName}」中，{keys} 都必須是清單。已保留該欄�
 msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
 msgstr "在「{columnName}」中，automations 必須是包含 {keys} 清單的物件。已保留該欄目前的自動化。"
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
 msgstr "在「{columnName}」中，第一則訊息的條件不是文字。已保留該欄目前的第一則訊息條件。"
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
 msgstr "在「{columnName}」中，第一則訊息的篩選優先順序 {priorities} 不屬於此專案的優先順序層級。已保留該欄目前的第一則訊息條件。"
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
 msgstr "在「{columnName}」中，第一則訊息的篩選條件不是 {shape}。已保留該欄目前的第一則訊息條件。"

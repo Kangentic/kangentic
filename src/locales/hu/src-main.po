@@ -621,17 +621,17 @@ msgstr "A(z) „{columnName}” oszlopban a következőknek listáknak kell lenn
 msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
 msgstr "A(z) „{columnName}” oszlopban az automatizálásoknak egy objektumnak kell lenniük, amely a következő listákat tartalmazza: {keys}. Az oszlop jelenlegi automatizálásai megmaradtak."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
 msgstr "A(z) „{columnName}” oszlop első üzenetének feltétele nem szöveg. Az oszlop első üzenetének jelenlegi feltétele megmaradt."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
 msgstr "A(z) „{columnName}” oszlop első üzenetének szűrőjében olyan prioritás szerepel ({priorities}), amely nem tartozik a projekt prioritási szintjei közé. Az oszlop első üzenetének jelenlegi feltétele megmaradt."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
 msgstr "A(z) „{columnName}” oszlop első üzenetének szűrője nem megfelelő, a várt forma: {shape}. Az oszlop első üzenetének jelenlegi feltétele megmaradt."

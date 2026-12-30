@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import type { ArtifactBuildEndedEvent, ArtifactImportProgress, ArtifactPublishEndedEvent, BrowserOffscreenSurface, BrowserPaneOpenPurpose, DesignGuideChangedEvent, LocalArtifactsChangedEvent, ProjectFolderLeft, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
-import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, WorkflowReopenNoticeEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateStatus, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind, PausedTasksByProject } from '../shared/types';
+import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, WorkflowReopenNoticeEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateStatus, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind, PausedTasksByProject, BoardsByProject } from '../shared/types';
 import type { AnnouncementsChangedPayload } from '../shared/release/announcements';
 import type { BrowserCrashKind } from '../shared/browser/browser-crash';
 import { POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX } from '../shared/pop-out/pop-out-arg';
@@ -162,6 +162,19 @@ const api: ElectronAPI = {
       ipcRenderer.on(IPC.PROJECT_PAUSED_TASKS_CHANGED, handler);
       return () => ipcRenderer.removeListener(IPC.PROJECT_PAUSED_TASKS_CHANGED, handler);
     },
+  },
+
+  projectBoards: {
+    list: () => ipcRenderer.invoke(IPC.PROJECT_BOARDS_LIST),
+    onChanged: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, boards: BoardsByProject) => callback(boards);
+      ipcRenderer.on(IPC.PROJECT_BOARDS_CHANGED, handler);
+      return () => ipcRenderer.removeListener(IPC.PROJECT_BOARDS_CHANGED, handler);
+    },
+    create: (projectId, input) => ipcRenderer.invoke(IPC.PROJECT_BOARDS_CREATE, projectId, input),
+    rename: (projectId, boardId, name) => ipcRenderer.invoke(IPC.PROJECT_BOARDS_RENAME, projectId, boardId, name),
+    reorder: (projectId, boardIds) => ipcRenderer.invoke(IPC.PROJECT_BOARDS_REORDER, projectId, boardIds),
+    delete: (projectId, boardId) => ipcRenderer.invoke(IPC.PROJECT_BOARDS_DELETE, projectId, boardId),
   },
 
   projectGroups: {

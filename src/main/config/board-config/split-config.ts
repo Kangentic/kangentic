@@ -3,11 +3,12 @@ import type {
   BoardColumnConfig,
   BoardConfig,
   BoardSectionConfig,
+  ProjectBoard,
   Swimlane,
 } from '../../../shared/types';
 import { AUTOMATION_TRIGGER_FILE_KEYS } from '../../../shared/automations/automation-manifest';
 import { allFileColumns, AUTOMATION_OWNERSHIP_KEYS, isJsonObject, localEntriesOf, readObjectList } from './config-helpers';
-import { planBoardExport } from './board-sections';
+import { fileColumnsOf, planBoardExport } from './board-sections';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
 import { serializeFirstMessage } from '../../../shared/automations/first-message';
 import {
@@ -121,6 +122,38 @@ export function buildSplitBoardConfigFromDb(params: {
     team,
     localColumns: columnsUnchanged ? null : nextColumns,
     localBoards: boardsUnchanged ? null : nextBoards,
+  };
+}
+
+/** One board as the team file has it, for a copy that must not carry one person's settings (#1075). */
+export interface TeamBoardColumns {
+  columns: BoardColumnConfig[];
+  /** Columns only `kangentic.local.json` has, which are not in `columns`. */
+  personalColumns: string[];
+  /** Columns in `columns` with a setting `kangentic.local.json` overrides. They carry the team's value. */
+  overriddenColumns: string[];
+}
+
+/** Read one board's team columns, whether or not the team file lists the board yet. */
+export function readTeamBoardColumns(params: {
+  projectId: string;
+  board: ProjectBoard;
+  existingTeamConfig: BoardConfig | null;
+  existingLocalOverrides: Partial<BoardConfig> | null;
+}): TeamBoardColumns {
+  const { board } = params;
+  const boardLanes = readBoardLanes(params.projectId, board.id);
+  const split = splitBoardColumns(
+    boardLanes,
+    readObjectList<BoardColumnConfig>(fileColumnsOf(params.existingTeamConfig, board, board.is_home)),
+    readObjectList<BoardColumnConfig>(localEntriesOf(params.existingLocalOverrides, board.id, board.is_home)),
+  );
+  const teamIds = new Set(split.teamColumns.map((column) => column.id));
+  const localIds = new Set([...split.rewritten.values(), ...split.added].map((entry) => entry.id));
+  return {
+    columns: split.teamColumns,
+    personalColumns: boardLanes.lanes.filter((lane) => !teamIds.has(lane.id)).map((lane) => lane.name),
+    overriddenColumns: boardLanes.lanes.filter((lane) => teamIds.has(lane.id) && localIds.has(lane.id)).map((lane) => lane.name),
   };
 }
 

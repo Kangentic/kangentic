@@ -30,6 +30,14 @@ msgstr "{columnName} 不在 {label} 的路線上，該路線從 {routeFirst} 到
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
 msgstr "{columnName} 以計畫模式執行，因此在該處 Wait 即為手動計畫核准。請傳入 planApproval \"manual\"，或將 {columnName} 移出 wait。"
 
+#: src/shared/board/project-boards.ts
+msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
+msgstr ""
+
+#: src/shared/board/project-boards.ts
+msgid "{count, plural, one {An unfinished workflow has} other {Unfinished workflows have}} tasks on this board: {titles}."
+msgstr ""
+
 #: src/shared/workflows/workflow-waiting.ts
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
 msgstr "{count, plural, other {受阻於 # 個任務...}}"
@@ -125,6 +133,14 @@ msgstr "{state, select, open {PR {number} 開啟中} draft {PR {number} 草稿} 
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
 msgstr "{workflowTitle} 在 {boards} 上有任務，其 SSH 主機已被移除。請再次新增該主機以恢復。"
 
+#: src/shared/board/project-boards.ts
+msgid "A board named \"{name}\" already exists."
+msgstr ""
+
+#: src/shared/board/project-boards.ts
+msgid "A project keeps at least one board."
+msgstr ""
+
 #: src/shared/workflows/workflow-refusals.ts
 msgid "A task cannot wait for itself."
 msgstr "任務不能等待自己。"
@@ -136,6 +152,10 @@ msgstr "{columnName} 中的任務沒有可執行的工作樹。"
 #: src/shared/workflows/workflow-refusals.ts
 msgid "A task visits at least one column."
 msgstr "任務至少會經過一個欄。"
+
+#: src/shared/board/project-boards.ts
+msgid "A task was added to this board while it was being deleted."
+msgstr ""
 
 #: src/shared/templates/task-template-vars.ts
 msgid "A workflow task's <workflow> block: its route, its neighbours, and how its turns are judged."
@@ -1271,6 +1291,10 @@ msgstr "切換看板 / 待辦清單"
 #, fuzzy
 msgid "Task"
 msgstr "任務"
+
+#: src/shared/board/project-boards.ts
+msgid "Task #{displayId} could not be deleted. {reason}"
+msgstr ""
 
 #: src/shared/templates/task-template-vars.ts
 msgid "Task description with a \": \" prefix when non-empty (PTY-sanitized)."

@@ -33,11 +33,26 @@ export function pruneDeletedColumnFromProfiles(
   },
   column: DeletedColumnReference & { boardColumnIds: ReadonlySet<string> },
 ): { removedEntries: number; clearedPlanExitTargets: number } {
-  const profiles = accessors.getBoardProfiles();
-  if (profiles.length === 0) return { removedEntries: 0, clearedPlanExitTargets: 0 };
+  return pruneDeletedColumnsFromProfiles(accessors, [column]);
+}
 
-  const { profiles: pruned, removedEntries, clearedPlanExitTargets } =
-    pruneProfileReferencesForColumn(profiles, column);
+/** `pruneDeletedColumnFromProfiles` for every column of a deleted board, in one write. */
+export function pruneDeletedColumnsFromProfiles(
+  accessors: {
+    getBoardProfiles: () => BoardProfile[];
+    setBoardProfiles: (profiles: BoardProfile[]) => void;
+  },
+  columns: ReadonlyArray<DeletedColumnReference & { boardColumnIds: ReadonlySet<string> }>,
+): { removedEntries: number; clearedPlanExitTargets: number } {
+  let pruned = accessors.getBoardProfiles();
+  let removedEntries = 0;
+  let clearedPlanExitTargets = 0;
+  for (const column of pruned.length === 0 ? [] : columns) {
+    const result = pruneProfileReferencesForColumn(pruned, column);
+    pruned = result.profiles;
+    removedEntries += result.removedEntries;
+    clearedPlanExitTargets += result.clearedPlanExitTargets;
+  }
   if (removedEntries === 0 && clearedPlanExitTargets === 0) {
     return { removedEntries: 0, clearedPlanExitTargets: 0 };
   }

@@ -251,6 +251,7 @@ vi.mock('../../src/main/config/board-config-manager', () => ({
     attach = vi.fn();
     detach = vi.fn();
     setOnConfigApplied = vi.fn();
+    onApplied = vi.fn();
   },
 }));
 vi.mock('../../src/main/transition-engine/terminal-submit-scheduler', () => ({
@@ -368,6 +369,9 @@ vi.mock('../../src/main/ipc/handlers/mobile-bridge', () => ({
 // project-paused-tasks-handler.test.ts.
 vi.mock('../../src/main/ipc/handlers/project-paused-tasks', () => ({
   registerProjectPausedTasksHandlers: vi.fn(),
+}));
+vi.mock('../../src/main/ipc/handlers/project-boards', () => ({
+  registerProjectBoardHandlers: vi.fn(),
 }));
 
 // MobileBridgeService is constructed directly by register-all.ts (unlike the
@@ -548,6 +552,7 @@ describe('registerAllIpc idempotency', () => {
     const { registerSystemHandlers } = await import('../../src/main/ipc/handlers/system');
     const { registerMobileBridgeHandlers } = await import('../../src/main/ipc/handlers/mobile-bridge');
     const { registerProjectPausedTasksHandlers } = await import('../../src/main/ipc/handlers/project-paused-tasks');
+    const { registerProjectBoardHandlers } = await import('../../src/main/ipc/handlers/project-boards');
     const { retrievalService } = await import('../../src/main/retrieval/retrieval-service');
 
     const window1 = makeMockWindow(1);
@@ -581,6 +586,7 @@ describe('registerAllIpc idempotency', () => {
     expect(registerSystemHandlers).toHaveBeenCalledTimes(1);
     expect(registerMobileBridgeHandlers).toHaveBeenCalledTimes(1);
     expect(registerProjectPausedTasksHandlers).toHaveBeenCalledTimes(1);
+    expect(registerProjectBoardHandlers).toHaveBeenCalledTimes(1);
 
     // The second call short-circuits before reaching retrievalService.attach,
     // so it stays called exactly once total across both registerAllIpc calls.

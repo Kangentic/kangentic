@@ -1533,7 +1533,7 @@ describe('registerAllIpc closures', () => {
         },
       }),
       '../../src/main/config/board-config-manager': () => ({
-        BoardConfigManager: class { attach = vi.fn(); detach = vi.fn(); setOnConfigApplied = vi.fn(); },
+        BoardConfigManager: class { attach = vi.fn(); detach = vi.fn(); setOnConfigApplied = vi.fn(); onApplied = vi.fn(); },
       }),
       '../../src/main/transition-engine/terminal-submit-scheduler': () => ({ TerminalSubmitScheduler: class { cancelAll = vi.fn(); } }),
       '../../src/main/pty/terminal-submit': () => ({ TerminalSubmit: class { submitContent = vi.fn(); submitKeystrokes = vi.fn(); } }),

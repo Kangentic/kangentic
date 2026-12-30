@@ -32,6 +32,14 @@ msgstr "{columnName}은(는) {label}의 경로에 없습니다. 이 경로는 {r
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
 msgstr "{columnName}은(는) 계획 모드로 실행되므로 이 열의 대기는 수동 계획 승인입니다. planApproval에 \"manual\"을 전달하거나 {columnName}을(를) 대기 목록에서 제거하세요."
 
+#: src/shared/board/project-boards.ts
+msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
+msgstr ""
+
+#: src/shared/board/project-boards.ts
+msgid "{count, plural, one {An unfinished workflow has} other {Unfinished workflows have}} tasks on this board: {titles}."
+msgstr ""
+
 #: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
@@ -146,6 +154,14 @@ msgstr "{state, select, open {PR {number} 열림} draft {PR {number} 초안} mer
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
 msgstr "{workflowTitle}에 SSH 호스트가 제거된 {boards}의 작업이 있습니다. 다시 시작하려면 호스트를 다시 추가하세요."
 
+#: src/shared/board/project-boards.ts
+msgid "A board named \"{name}\" already exists."
+msgstr ""
+
+#: src/shared/board/project-boards.ts
+msgid "A project keeps at least one board."
+msgstr ""
+
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "A task cannot wait for itself."
@@ -160,6 +176,10 @@ msgstr "{columnName}의 작업에는 실행할 작업 트리가 없습니다."
 #, fuzzy
 msgid "A task visits at least one column."
 msgstr "작업은 하나 이상의 열을 거쳐야 합니다."
+
+#: src/shared/board/project-boards.ts
+msgid "A task was added to this board while it was being deleted."
+msgstr ""
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1507,6 +1527,10 @@ msgstr "보드/백로그 전환"
 #, fuzzy
 msgid "Task"
 msgstr "작업"
+
+#: src/shared/board/project-boards.ts
+msgid "Task #{displayId} could not be deleted. {reason}"
+msgstr ""
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy

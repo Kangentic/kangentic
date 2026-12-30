@@ -26,6 +26,13 @@ export const IPC = {
   /** Every project's paused cards, for the project sidebar's paused count. */
   PROJECT_PAUSED_TASKS: 'project:pausedTasks',
   PROJECT_PAUSED_TASKS_CHANGED: 'project:pausedTasksChanged',
+  // A project's boards. Every write takes the project it is for.
+  PROJECT_BOARDS_LIST: 'projectBoards:list',
+  PROJECT_BOARDS_CHANGED: 'projectBoards:changed',
+  PROJECT_BOARDS_CREATE: 'projectBoards:create',
+  PROJECT_BOARDS_RENAME: 'projectBoards:rename',
+  PROJECT_BOARDS_REORDER: 'projectBoards:reorder',
+  PROJECT_BOARDS_DELETE: 'projectBoards:delete',
 
   // Dev-only (preview): build-excluded from production via __KANGENTIC_DEV__.
   DEV_CREATE_EPHEMERAL_PROJECT: 'dev:createEphemeralProject',
