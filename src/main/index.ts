@@ -151,6 +151,7 @@ import { createWindowNotifier, setSyncWriteFailureNotifier } from './config/writ
 import { sendToRenderer } from './ipc/send-to-renderer';
 import { setWorktreeRemovedListener, setWorktreeRemovingListener } from './git/worktree-manager';
 import { setRemovedWorktreeLeftListener } from './git/removed-worktrees';
+import { createFolderLeftDelivery } from './ipc/helpers/folder-left-delivery';
 import { notifyAdaptersWorktreeRemoved, sweepAdaptersRemovedFolderTrust } from './ipc/helpers/task-cleanup';
 import { writeClipboardImage } from './ipc/helpers/clipboard-image';
 import { showNativeContextMenu } from './native-context-menu';
@@ -581,6 +582,13 @@ crashNoticeHolder.setOnWaiting(() => {
   const window = mainWindow;
   if (!window || window.isDestroyed()) return;
   sendToRenderer(window, IPC.CRASH_NOTICE_READY);
+});
+
+// A Done task's worktree folder that access is refused to (git/removed-worktrees.ts). Made
+// here, so the first window's `did-finish-load` and the listener below share it.
+const folderLeftDelivery = createFolderLeftDelivery<BrowserWindow>({
+  isShuttingDown,
+  send: (window, folderLeft) => sendToRenderer(window, IPC.WORKTREE_FOLDER_LEFT, folderLeft),
 });
 
 // The agents an update's restart would cut off, read when the updater asks: a
@@ -1984,6 +1992,7 @@ const createWindow = () => {
     if (project && !createdWindow.isDestroyed()) {
       createdWindow.webContents.send(IPC.PROJECT_AUTO_OPENED, project);
     }
+    folderLeftDelivery.windowLoaded(createdWindow);
 
     // Activate all other projects' sessions in the background, once per
     // process (see backgroundActivationScheduled). Defer by 5 seconds so the
@@ -2111,10 +2120,7 @@ app.whenReady().then(async () => {
 
   // A Done task's worktree folder that access is refused to stays on disk, and nothing on
   // the board shows it. Not project-filtered: it is on this computer whichever project is open.
-  setRemovedWorktreeLeftListener((folderLeft) => {
-    if (isShuttingDown() || !mainWindow || mainWindow.isDestroyed()) return;
-    sendToRenderer(mainWindow, IPC.WORKTREE_FOLDER_LEFT, folderLeft);
-  });
+  setRemovedWorktreeLeftListener(folderLeftDelivery.deliver);
 
   // Redundant AUMID call inside whenReady -- ensures the ID is set even if
   // Electron clears it during app initialization on some Windows versions.

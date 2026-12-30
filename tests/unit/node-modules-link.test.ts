@@ -32,6 +32,7 @@ vi.mock('node:fs', () => ({
   },
 }));
 
+import { gitWorktreeReporter } from '../../src/main/git/git-worktree-report';
 import { removeNodeModulesPath } from '../../src/main/git/node-modules-link';
 
 function makeStat(overrides: {
@@ -116,6 +117,8 @@ describe('removeNodeModulesPath', () => {
       throw makeErrnoException('EPERM', 'EPERM: operation not permitted, readlink');
     });
 
+    const report = vi.spyOn(gitWorktreeReporter, 'report').mockImplementation(() => undefined);
+
     const linkLeft = await removeNodeModulesPath('C:\\Users\\dev\\project\\.kangentic\\worktrees\\task-abc\\node_modules');
 
     expect(linkLeft).toBe(true);
@@ -123,6 +126,28 @@ describe('removeNodeModulesPath', () => {
     expect(mockRm).not.toHaveBeenCalled();
     expect(mockRmdir).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(report.mock.calls).toEqual([
+      [expect.objectContaining({ code: 'EPERM' }), { tags: { stage: 'link_remove' } }],
+    ]);
+    report.mockRestore();
+  });
+
+  it('Windows volume with no reparse points (EISDIR): a real directory, removed recursively', async () => {
+    setPlatform('win32');
+    mockLstat.mockReturnValue(makeStat({ isDirectory: true }));
+    mockReadlink.mockImplementation(() => {
+      throw makeErrnoException('EISDIR', 'EISDIR: illegal operation on a directory, readlink');
+    });
+
+    const linkLeft = await removeNodeModulesPath('C:\\Users\\dev\\project\\.kangentic\\worktrees\\task-abc\\node_modules');
+
+    expect(linkLeft).toBe(false);
+    expect(mockPromisesRm).toHaveBeenCalledWith(
+      'C:\\Users\\dev\\project\\.kangentic\\worktrees\\task-abc\\node_modules',
+      expect.objectContaining({ recursive: true, force: true }),
+    );
+    expect(mockRmdir).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 
   it('Windows entry gone by the time it is probed: nothing left, no warning', async () => {

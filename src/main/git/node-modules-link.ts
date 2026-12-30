@@ -21,18 +21,22 @@ import { removeWithRetry, type RemoveWithRetryOptions } from './rm-with-retry';
  */
 
 /**
- * Check whether a path is a junction (Windows) by attempting readlink. Only
- * EINVAL, the answer for an entry that is no reparse point, means it is not one.
- * Any other error throws, as in `isLinkEntry` (`link-check.ts`): a folder access
- * is refused to may be a junction, and a recursive delete would empty its target.
+ * Check whether a path is a junction (Windows) by attempting readlink. Two
+ * answers mean it is not one: EINVAL, for an entry that is no reparse point, and
+ * EISDIR, which is how libuv reports a volume that does not support the call. A
+ * volume with no reparse points holds no junction. Any other error throws, as in
+ * `isLinkEntry` (`link-check.ts`): a folder access is refused to may be a
+ * junction, and a recursive delete would empty its target.
  */
 function isJunction(targetPath: string): boolean {
   try {
     fs.readlinkSync(targetPath);
     return true;
   } catch (error) {
-    // report-ok: EINVAL is the answer for a path that is not a link. The rest is thrown.
-    if ((error as NodeJS.ErrnoException).code === 'EINVAL') return false;
+    // report-ok: EINVAL and EISDIR are the answers for a path that is not a link. The rest
+    // is thrown.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'EINVAL' || code === 'EISDIR') return false;
     throw error;
   }
 }

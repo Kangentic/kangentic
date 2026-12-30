@@ -5,10 +5,11 @@ import fs from './original-fs';
 /**
  * True for a symlink, and on Windows for a junction. Windows `lstat` can call
  * a junction a directory, so a `readlink` probe decides there, as
- * `isJunction` in `node-modules-link.ts` does. Both fail closed: only EINVAL
+ * `isJunction` in `node-modules-link.ts` does. This fails closed: only EINVAL
  * (libuv's answer for a directory that is not a reparse point) means a real
  * directory. Any other error leaves the caller unable to tell, and entering a
- * junction reaches what it points at, so it throws.
+ * junction reaches what it points at, so it throws. `isJunction` also takes
+ * EISDIR, a volume that does not support the call, for a real directory.
  */
 export async function isLinkEntry(entryPath: string, stats: Stats): Promise<boolean> {
   if (stats.isSymbolicLink()) return true;

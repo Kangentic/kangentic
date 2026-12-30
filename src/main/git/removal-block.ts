@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { relativeStaysInside } from '../shared/path-containment';
 import fs from './original-fs';
 
 /**
@@ -18,7 +19,8 @@ export type RemovalBlock = 'no_access' | 'no_delete' | 'held' | 'other';
 /** The calls that only read an entry, so a refusal of one is a refusal to read it. */
 const READING_SYSCALLS: ReadonlySet<string> = new Set(['readlink', 'scandir', 'opendir', 'lstat', 'stat']);
 
-function isAccessRefusal(code: unknown): boolean {
+/** Whether an errno says access was refused, rather than that the entry is in use. */
+export function isAccessRefusal(code: unknown): boolean {
   return code === 'EPERM' || code === 'EACCES';
 }
 
@@ -63,6 +65,5 @@ export function blockedPathInside(folder: string, error: unknown): string | unde
   const failedPath = filesystemErrorOf(error)?.path;
   if (!failedPath) return undefined;
   const relative = path.relative(path.resolve(folder), path.resolve(failedPath));
-  const isInside = relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-  return isInside ? failedPath : undefined;
+  return relative !== '' && relativeStaysInside(relative) ? failedPath : undefined;
 }

@@ -5,7 +5,7 @@ import fs from './original-fs';
 import { renameWithRetry, TRANSIENT_HANDLE_CODES } from '../fs/directory-move';
 import { gitWorktreeReporter } from './git-worktree-report';
 import { isLinkEntry } from './link-check';
-import { blockedPathInside, removalBlockOf } from './removal-block';
+import { blockedPathInside, isAccessRefusal, removalBlockOf } from './removal-block';
 import { isAnyInitScriptRunning, whenNoInitScriptRuns } from './run-init-script';
 import { isShuttingDown } from '../shutdown-state';
 import { wasSentToErrorReporting } from '../analytics/handled-report';
@@ -174,9 +174,11 @@ async function withWritableParent(entryPath: string, position: EntryPosition, op
 type EntryPosition = 'root' | 'inside';
 
 /**
- * How many entries of one walk may use up their retries. A walk goes on past an
- * entry that stays, so without a bound a folder of a thousand held files would
- * spend 700 ms on each. The entries after these get one try.
+ * How many entries of one walk may use up their retries before the rest get one
+ * try each. A walk goes on past an entry that stays, so without a bound a folder
+ * of a thousand held files would spend 700 ms on each. The entries of one batch
+ * run together and each asks before it starts, so the batch that reaches the
+ * bound can pass it by up to `DELETE_BATCH_SIZE - 1`.
  */
 const MAX_LASTING_FAILURES_RETRIED = 3;
 
@@ -188,8 +190,8 @@ interface TreeDeletion {
 
 /** One walk: what it was asked, and what it could not remove so far. */
 interface TreeWalk extends TreeDeletion {
-  /** The first entry's own error, which the walk rejects with. */
-  firstFailure: NodeJS.ErrnoException | null;
+  /** The entry's own error the walk rejects with: the first refused one's, else the first. */
+  failure: NodeJS.ErrnoException | null;
   /** Entries that failed through every retry. */
   lastingFailures: number;
 }
@@ -205,18 +207,23 @@ async function retryWithin(walk: TreeWalk, operation: () => Promise<void>): Prom
   }
 }
 
+/** Whether the filesystem answered with this error. Any other is a defect: Node's own codes start with `ERR_`. */
+function isFilesystemError(error: unknown): error is NodeJS.ErrnoException {
+  const code: unknown = errorCode(error);
+  return typeof code === 'string' && !code.startsWith('ERR_');
+}
+
 /**
- * Note an entry that would not go, so the walk can go on without it. Only an
- * errno the filesystem answered: any other error is a defect and ends the walk.
- * The error keeps its own errno and stack, and always names the entry.
+ * Note an entry that would not go, so the walk can go on without it. A defect
+ * ends the walk instead. The error keeps its own errno and stack, and always
+ * names the entry. A refused entry takes the place of one a program only holds:
+ * the hold ends by itself, and the refusal is what the user has to be told about.
  */
 function recordFailure(walk: TreeWalk, entryPath: string, error: unknown): void {
-  const code = errorCode(error);
-  if (typeof code !== 'string' || code.startsWith('ERR_')) throw error;
-  if (walk.firstFailure) return;
-  const failure = error as NodeJS.ErrnoException;
-  failure.path ??= entryPath;
-  walk.firstFailure = failure;
+  if (!isFilesystemError(error)) throw error;
+  if (walk.failure && (isAccessRefusal(walk.failure.code) || !isAccessRefusal(error.code))) return;
+  error.path ??= entryPath;
+  walk.failure = error;
 }
 
 /** Remove a link itself, never what it points at. */
@@ -306,7 +313,8 @@ async function deleteDirectoryContents(directoryPath: string, walk: TreeWalk): P
   try {
     names = await fs.promises.readdir(directoryPath);
   } catch (error) {
-    // report-ok: recorded, and thrown from the walk's root once the rest is removed.
+    // report-ok: recorded, and thrown from the walk's root once the rest is removed. A walk
+    // told to stop drops it, and the next delete of the folder meets it again.
     if (errorCode(error) === 'ENOENT') return 'emptied';
     recordFailure(walk, directoryPath, error);
     return 'left';
@@ -339,18 +347,19 @@ async function deleteDirectoryContents(directoryPath: string, walk: TreeWalk): P
       if (outcome === 'stopped') return 'stopped';
       // Not tried when something is left in it: its `rmdir` can only answer ENOTEMPTY,
       // and every parent up to the root would spend its retries on that.
-      if (outcome === 'left' || !(await removeEmptiedDirectory(walk, subdirectory))) somethingLeft = true;
+      if (outcome === 'left' || !(await tryRemoveEmptiedDirectory(walk, subdirectory))) somethingLeft = true;
     }
   }
   return somethingLeft ? 'left' : 'emptied';
 }
 
 /** Remove a directory whose contents went. False when it would not go. */
-async function removeEmptiedDirectory(walk: TreeWalk, directoryPath: string): Promise<boolean> {
+async function tryRemoveEmptiedDirectory(walk: TreeWalk, directoryPath: string): Promise<boolean> {
   try {
     await removeEmptyDirectory(walk, directoryPath, 'inside');
   } catch (error) {
-    // report-ok: recorded, and thrown from the walk's root once the rest is removed.
+    // report-ok: recorded, and thrown from the walk's root once the rest is removed. A walk
+    // told to stop drops it, and the next delete of the folder meets it again.
     recordFailure(walk, directoryPath, error);
     return false;
   }
@@ -368,18 +377,18 @@ async function removeEmptiedDirectory(walk: TreeWalk, directoryPath: string): Pr
  * Returns 'stopped' when `beforeBatch` said to stop, with the rest left on disk.
  *
  * An entry that will not go does not keep its siblings: everything else is
- * removed first, and then this rejects with the first such entry's own error,
- * whose `path` names it.
+ * removed first, and then this rejects with one such entry's own error, whose
+ * `path` names it: the first one access is refused to, else the first.
  */
 export async function deleteTreeWithoutFollowingLinks(
   rootPath: string,
   deletion: TreeDeletion,
 ): Promise<'deleted' | 'stopped'> {
-  const walk: TreeWalk = { ...deletion, firstFailure: null, lastingFailures: 0 };
+  const walk: TreeWalk = { ...deletion, failure: null, lastingFailures: 0 };
   if (await removeUnlessDirectory(walk, rootPath, 'root') === 'removed') return 'deleted';
   const outcome = await deleteDirectoryContents(rootPath, walk);
   if (outcome === 'stopped') return 'stopped';
-  if (walk.firstFailure) throw walk.firstFailure;
+  if (walk.failure) throw walk.failure;
   await removeEmptyDirectory(walk, rootPath, 'root');
   return 'deleted';
 }
@@ -399,7 +408,9 @@ interface ProjectDrain {
   rerun: boolean;
   /**
    * Entries that failed in this drain. A rerun skips them instead of walking
-   * them again for each Done move that lands; the next project open retries.
+   * them again for each Done move that lands. The next project open retries, and
+   * so does the second look at a refused copy (`scheduleConfirmation`), which
+   * clears this.
    */
   failedNames: Set<string>;
   stopRequested: boolean;
@@ -586,7 +597,7 @@ async function mayHoldLink(rootPath: string): Promise<boolean> {
       if (await isLinkEntry(current, stats)) return true;
     } catch (error) {
       // report-ok: ENOENT means the entry is gone. Any other failure answers true, the
-      // cannot-tell value, and the caller keeps its recursive delete out.
+      // cannot-tell value, which the project delete's report carries as `links_cleared: no`.
       if (errorCode(error) === 'ENOENT') continue;
       return true;
     }
@@ -594,8 +605,8 @@ async function mayHoldLink(rootPath: string): Promise<boolean> {
     try {
       for (const name of await fs.promises.readdir(current)) pending.push(path.join(current, name));
     } catch (error) {
-      // report-ok: ENOENT means the folder went while it was read. Any other failure
-      // answers true, the cannot-tell value, and the caller keeps its recursive delete out.
+      // report-ok: ENOENT means the folder went while it was read. Any other failure answers
+      // true, the cannot-tell value, as above.
       if (errorCode(error) === 'ENOENT') continue;
       return true;
     }
@@ -698,20 +709,32 @@ async function deleteOneEntry(drain: ProjectDrain, entryPath: string, name: stri
       onRemoved: () => { drain.removedEntries += 1; },
     });
     if (outcome === 'deleted') {
+      refusedCopies.delete(entryPath);
       console.log(
         `[REMOVED-WORKTREES] Deleted ${name}: ${drain.removedEntries - removedBefore} entries `
         + `in ${Date.now() - startedAt}ms (waited ${waitedMs}ms for init scripts)`,
       );
     }
   } catch (error) {
-    // report-ok: a held handle or a read-only entry keeps the copy on disk. It is left for
-    // the next project open, which lists the folder again. This drain's reruns skip it.
-    // One that stays refused is reported by noteRefusedCopy, which tells the user too.
+    // A held handle or a read-only entry keeps the copy on disk. It is left for the next
+    // project open, which lists the folder again. This drain's reruns skip it. A copy set
+    // aside in this run that access is refused to is looked at once more, and one still
+    // refused then is reported by noteRefusedCopy, which tells the user too.
     drain.failedNames.add(name);
     console.warn(
       `[REMOVED-WORKTREES] Could not delete ${name} (code=${errorCode(error) ?? 'unknown'}), `
-      + `will retry on next project open: ${(error as Error).message}`,
+      + `will try again later: ${(error as Error).message}`,
     );
+    // A defect, not an answer from the filesystem: every later pass would end on it too. Not
+    // thrown, or the copies after this one would wait for the next project open.
+    if (!isFilesystemError(error)) {
+      gitWorktreeReporter.report(error, {
+        tags: { stage: 'removed_entry' },
+        // report-warning: a background delete, so nothing on screen failed.
+        level: 'warning',
+      });
+      return;
+    }
     await noteRefusedCopy(drain, entryPath, name, error);
   }
 }

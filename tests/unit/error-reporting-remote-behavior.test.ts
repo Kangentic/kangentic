@@ -769,6 +769,16 @@ describe('clearing a host\'s data and deleting a remote project', () => {
     expect(onlyReportTags()).toMatchObject({ source: 'remote_host', stage: 'shell_folder_remove', errno: 'EPERM' });
     expectNoUserText();
   });
+
+  it('names the entry inside a shell folder that the removal stopped at', async () => {
+    const { admin, shellRoot } = await makeAdmin();
+    const shell = path.join(shellRoot, 'shell-a');
+    const lockedEntry = path.join(shell, '.kangentic', 'locked');
+    fs.mkdirSync(shell, { recursive: true });
+    removeFolderWithinBudget.mockRejectedValueOnce(Object.assign(diskFailure('EPERM', 'rmdir'), { path: lockedEntry }));
+
+    await expect(admin.removeShellFolder(shell)).resolves.toMatchObject({ path: shell, blockedPath: lockedEntry });
+  });
 });
 
 // ---------------------------------------------------------------------------

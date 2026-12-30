@@ -477,6 +477,118 @@ describe('telling the user about a copy access is refused to', () => {
     expect(told).toEqual([]);
     expect(fs.existsSync(copy)).toBe(true);
   });
+
+  it('tells of the refused entry when a held entry failed before it', async () => {
+    const { projectPath, copy, blockedPath, told } = makeRefusedCopy('EPERM');
+    const heldFile = path.join(copy, 'file-00.txt');
+    // The copy's own files go before anything under `out`, so this failure comes first.
+    fsControl.interceptors.unlink = (targetPath) => (path.resolve(targetPath) === heldFile
+      ? Promise.reject(Object.assign(simulatedError('EBUSY'), { syscall: 'unlink' }))
+      : undefined);
+
+    await openProject(projectPath);
+    await passConfirmWait(projectPath);
+
+    expect(told).toEqual([{ path: copy, blockedPath, reported: false }]);
+  });
+
+  it('says nothing on a second refusal inside the wait, and keeps the second look where it was', async () => {
+    const { projectPath, told, reported } = makeRefusedCopy('EPERM');
+    await openProject(projectPath);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    await openProject(projectPath);
+    expect(told).toEqual([]);
+    expect(reported).not.toHaveBeenCalled();
+
+    // Past the first look's timer, and well short of one planned by the second refusal.
+    await vi.advanceTimersByTimeAsync(REFUSAL_CONFIRM_MS + 2_000 - 20_000);
+    await _whenRemovedWorktreeDeletionIdleForTests(projectPath);
+    expect(told).toHaveLength(1);
+
+    // Only one look was pending.
+    fsControl.calls.length = 0;
+    await passConfirmWait(projectPath);
+    expect(fsControl.calls).toEqual([]);
+  });
+
+  it('plans no second look when a stop lands while the failing walk is in flight', async () => {
+    const { projectPath, blockedPath, told } = makeRefusedCopy('EPERM');
+    const refusal = (): NodeJS.ErrnoException => Object.assign(simulatedError('EPERM'), { syscall: 'readlink' });
+    const hold = createHold();
+    let probes = 0;
+    // The refused entry is alone in the walk's last batch, so no later batch can see the stop.
+    fsControl.interceptors.readlink = (targetPath) => {
+      if (path.resolve(targetPath) !== blockedPath) return undefined;
+      probes += 1;
+      return probes === 1 ? hold.released.then(() => Promise.reject(refusal())) : Promise.reject(refusal());
+    };
+    scheduleRemovedWorktreeDeletion(projectPath);
+    await until(() => probes === 1, 'the walk to reach the refused entry');
+
+    const stopping = track(stopRemovedWorktreeDeletion(projectPath));
+    hold.release();
+    await stopping.promise;
+    fsControl.calls.length = 0;
+    await passConfirmWait(projectPath);
+
+    expect(fsControl.calls).toEqual([]);
+    expect(told).toEqual([]);
+  });
+
+  it('starts the wait over when the second look is refused on a different entry', async () => {
+    const { projectPath, copy, blockedPath, told } = makeRefusedCopy('EPERM');
+    // Sorts after `out`, and is refused from the start too, so the first walk cannot delete it.
+    const otherPath = path.join(copy, 'zzz', 'locked');
+    fs.mkdirSync(otherPath, { recursive: true });
+    const refuse = (...paths: string[]): void => {
+      fsControl.interceptors.readlink = (targetPath) => (paths.includes(path.resolve(targetPath))
+        ? Promise.reject(Object.assign(simulatedError('EPERM'), { syscall: 'readlink' }))
+        : undefined);
+    };
+    refuse(blockedPath, otherPath);
+    await openProject(projectPath);
+
+    refuse(otherPath);
+    await passConfirmWait(projectPath);
+    expect(told).toEqual([]);
+
+    await passConfirmWait(projectPath);
+    expect(told).toEqual([{ path: copy, blockedPath: otherPath, reported: false }]);
+  });
+
+  it('tells of a file that can be read and not deleted', async () => {
+    const { projectPath, copy, allow, told, reported } = makeRefusedCopy('EPERM');
+    allow();
+    const keptFile = path.join(copy, 'file-01.txt');
+    fsControl.interceptors.unlink = (targetPath) => (path.resolve(targetPath) === keptFile
+      ? Promise.reject(Object.assign(simulatedError('EPERM'), { syscall: 'unlink' }))
+      : undefined);
+
+    await openProject(projectPath);
+    await passConfirmWait(projectPath);
+
+    expect(told).toEqual([{ path: copy, blockedPath: keptFile, reported: false }]);
+    expect(reported.mock.calls[0][1]).toEqual({ tags: { stage: 'removed_drain' }, detailTags: { blocked_by: 'no_delete' } });
+  });
+
+  it.each([
+    ['a TypeError', () => new TypeError('a defect, not the filesystem')],
+    ['one of Node\'s own ERR_ codes', () => simulatedError('ERR_INVALID_ARG_TYPE')],
+  ])('reports %s once, tells nobody, and still deletes the next copy', async (_label, makeDefect) => {
+    const { projectPath, copy, allow, told, reported } = makeRefusedCopy('EPERM');
+    allow();
+    const nextCopy = makeCopy(projectPath, 'z-next', 3);
+    const defect = makeDefect();
+    fsControl.interceptors.unlink = (targetPath) => (isWithin(copy, targetPath) ? Promise.reject(defect) : undefined);
+
+    await openProject(projectPath);
+    await passConfirmWait(projectPath);
+
+    expect(fs.existsSync(nextCopy)).toBe(false);
+    expect(reported.mock.calls).toEqual([[defect, { tags: { stage: 'removed_entry' }, level: 'warning' }]]);
+    expect(told).toEqual([]);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -578,6 +690,28 @@ describe('the link-safe tree walker', () => {
     expect(fs.readFileSync(path.join(linkTarget, 'keep.txt'), 'utf8')).toBe('keep\n');
     // The link, 20 files, last.txt, deeper, z-later and z-after.txt.
     expect(removedEntries).toBe(25);
+  });
+
+  it('a folder whose rmdir is refused stays, and the folders after it still go', async () => {
+    const tree = path.join(makeScratch(), 'tree');
+    const refused = path.join(tree, 'a-refused');
+    fs.mkdirSync(refused, { recursive: true });
+    fs.writeFileSync(path.join(refused, 'inner.txt'), '\n');
+    // More folders than one batch holds, so some are only listed after the refusal.
+    for (let folderIndex = 0; folderIndex < 10; folderIndex += 1) {
+      const later = path.join(tree, `b-later-${String(folderIndex).padStart(2, '0')}`);
+      fs.mkdirSync(later);
+      fs.writeFileSync(path.join(later, 'inner.txt'), '\n');
+    }
+    fsControl.interceptors.rmdir = (targetPath) =>
+      (path.resolve(targetPath) === path.resolve(refused)
+        ? Promise.reject(Object.assign(simulatedError('EPERM'), { syscall: 'rmdir', path: refused }))
+        : undefined);
+    pretendPlatform('win32');
+
+    await expect(deleteTreeWithoutFollowingLinks(tree, noStop)).rejects.toMatchObject({ code: 'EPERM', path: refused });
+
+    expect(fs.readdirSync(tree)).toEqual(['a-refused']);
   });
 
   it('a stop after a failed entry still stops, and answers stopped', async () => {
