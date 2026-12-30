@@ -5,7 +5,11 @@ import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import type { RequestResolver } from './project-resolver';
 import type { BoardHit, BacklogHit, SearchScope } from '../commands/search-commands';
 import { TASK_DESCRIPTION_MAX_LENGTH, handleMoveTaskToProject } from '../commands/task-commands';
-import { localArtifactsMoveRefusal } from '../commands/artifact-commands';
+import { describeProjectMove } from '../commands/project-move';
+import type { CommandResponse } from '../commands/types';
+import type { ApprovalDeed } from '../../running-work-approval/owner-approval';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { withOwnersYes } from './owner-deed';
 import { MOVE_MESSAGE_MAX_CHARS } from '../commands/move-message-limit';
 import type { ListedTask } from '../commands/inventory-commands';
 import { columnWithAgentState } from '../commands/task-edit-note';
@@ -231,8 +235,6 @@ function buildRoutingNotice(activeName: string, mentions: readonly ProjectMentio
       fix = `delete this item with kangentic_delete_backlog_item and create it again with project: ${target}`;
       break;
     case 'column':
-      fix = `move it to To Do with kangentic_move_task, then call kangentic_move_task_to_project with the task id shown above and targetProject: ${target}`;
-      break;
     case 'todo':
       fix = `call kangentic_move_task_to_project with the task id shown above and targetProject: ${target}`;
       break;
@@ -1028,9 +1030,9 @@ export function registerTaskTools(
   server.registerTool(
     'kangentic_move_task_to_project',
     {
-      description: 'Relocate a task from the To Do column of one project\'s board to a different project\'s board. Only tasks in To Do can be moved (a task outside To Do may have a live session or worktree that cannot cross projects - move it to To Do first). Preserves title, description, labels, priority, creation time, attachments, and whether its column automations are disabled; assigns a new task ID and display number in the target project. Lands in the target board\'s To Do column by default, or pass `column` to land in a different target column. `targetProject` is required - use kangentic_list_projects to find valid names. `project` optionally selects the source project (defaults to the active one) the same way it does on other tools.',
+      description: 'Move a task to a different project. To move it between boards or columns of one project, use kangentic_move_task. It becomes a new task there, with a new ID and number, and the old one is deleted. Title, description, labels, priority, creation time, attachments and links go with it. An agent, its conversation and a worktree do not, so for a task that was started the user has to say yes first: the first call changes nothing and returns the question to ask them, and the same call after their yes moves it. Refused for a Done task, a workflow task, and the task you are working on. Lands in the target board\'s To Do column by default, or pass `column` to land in a different target column. Pass `board` when the target project has several. `targetProject` is required - use kangentic_list_projects to find valid names. `project` optionally selects the source project (defaults to the active one) the same way it does on other tools.',
       inputSchema: z.object({
-        taskId: z.string().describe('Task ID (numeric display ID like "42" or full UUID) of the To Do task in the source project.'),
+        taskId: z.string().describe('Task ID (numeric display ID like "42" or full UUID) in the source project.'),
         targetProject: z.string().min(1, 'targetProject is required and must name a different project than the source.').describe('Destination project name (case-insensitive) or UUID. Must be a different project than the source.'),
         column: z.string().optional().describe('Target column on the destination board (case-insensitive). Defaults to the destination board\'s To Do column.'),
         board: z.string().optional().describe('Destination board (name or id), when the target project has several.'),
@@ -1054,9 +1056,25 @@ export function registerTaskTools(
         };
       }
       try {
-        const artifactsRefusal = await localArtifactsMoveRefusal(taskId, sourceResolved.context);
-        if (artifactsRefusal) return { content: [{ type: 'text' as const, text: artifactsRefusal }], isError: true };
-        const response = handleMoveTaskToProject({ taskId, column, board }, sourceResolved.context, target.context);
+        const describe = async (): Promise<ApprovalDeed | null> => {
+          const described = await describeProjectMove({ taskId, column, board }, sourceResolved, target, callerTaskId ?? null);
+          if ('error' in described) throw new RefusalError(described.error);
+          return described.deed;
+        };
+        const move = (mayEndWork: boolean): CommandResponse =>
+          handleMoveTaskToProject({ taskId, column, board, mayEndWork }, sourceResolved.context, target.context);
+        const started = await describe();
+        const response = started === null ? move(false) : await resolver.changePlaces((context) => withOwnersYes(
+          context,
+          callerSessionId ?? null,
+          'Tell them they can ask for this move in a Command Terminal.',
+          async () => {
+            const deed = await describe();
+            if (!deed) throw new RefusalError('The task changed, so it was not moved. Make the same call again.');
+            return deed;
+          },
+          async () => move(true),
+        ));
         return response.success
           ? { content: [{ type: 'text' as const, text: response.message ?? JSON.stringify(response.data ?? {}) }] }
           : { content: [{ type: 'text' as const, text: response.error ?? 'Failed to move task to project' }], isError: true };

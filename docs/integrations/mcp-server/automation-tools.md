@@ -131,6 +131,7 @@ board do": a board-wide read answers it once instead of one call per column.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `column` | string | No | Column name (case-insensitive). Omit to read every column. |
+| `board` | string | No | Name or id of the board, when the project has several ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)). |
 | `project` | string | No | Project name or UUID. Omit for the active project. |
 
 Each row reports its `id`, `name`, `type`, `on`, `position`, `enabled`, `condition`, `filter`, `maxRuns`,
@@ -171,6 +172,7 @@ change applied. Pass `[]` to remove them all.
 |-----------|------|----------|-------------|
 | `column` | string | Yes | Column whose automations to replace (case-insensitive) |
 | `automations` | array | Yes | The column's complete new list, in run order. Max 50. |
+| `board` | string | No | Name or id of the board, when the project has several ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)). |
 | `project` | string | No | Project name or UUID. Omit for the active project. |
 
 Each entry takes `name` (required, unique within the column ignoring case), `type`, an optional
@@ -247,6 +249,7 @@ automations that column holds now). Newest first.
 | `task` | string | No | Task ID (numeric display ID or UUID). One of `task` or `column` is required. |
 | `column` | string | No | Column name (case-insensitive). One of `task` or `column` is required. |
 | `limit` | number | No | Maximum runs to return, 1 to 50. Defaults to 50. |
+| `board` | string | No | Name or id of the board, when the project has several ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)). |
 | `project` | string | No | Project name or UUID. Omit for the active project. |
 
 Each run carries its status (`running`, `succeeded`, `failed`, `skipped`, `interrupted`), the
@@ -303,6 +306,7 @@ to the same [running-work guard](task-tools.md#running-work-guard) as `kangentic
 | `column` | string | Yes | Column the automation belongs to (case-insensitive) |
 | `automation` | string | Yes | Automation name on that column (case-insensitive) |
 | `task` | string | Yes | Task ID (numeric display ID or UUID) to run it against |
+| `board` | string | No | Name or id of the board, when the project has several ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)). |
 | `project` | string | No | Project name or UUID. Omit for the active project. |
 
 Current state, not the state of the move that first ran it. A task can have moved twice since a

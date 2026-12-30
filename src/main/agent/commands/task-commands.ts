@@ -17,7 +17,8 @@ import {
 } from './attachment-input';
 import { resolveForceFresh, resolveSessionTarget } from '../../transition-engine/session-isolation';
 import { boardNameOf } from '../../../shared/board/project-boards';
-import { boardIdOfTask, onBoardNote, requireBoard } from './board-resolver';
+import { boardIdOfTask, onBoardNote, requireBoard, type BoardElsewhere } from './board-resolver';
+import { planProjectMove, type ProjectMoveParams } from './project-move';
 import { isBoardColumn, resolveColumn } from './column-resolver';
 import { resolveTask } from './task-resolver';
 import { MOVE_MESSAGE_MAX_CHARS } from './move-message-limit';
@@ -25,7 +26,6 @@ import { buildTaskEditNote, editNoteFailedReply, editNoteReply, type Description
 import { mcpCommandReporter } from '../mcp-http/tool-reporting';
 import { resolveMoveTarget, routeOf } from '../../automations/move-target';
 import { checkWorkflowMoveForAgent, taskHoldRefusal } from '../../workflows/workflow-lock-check';
-import { isInWorkflow } from '../../workflows/workflow-home';
 import { removeTaskArtifacts } from '../../artifacts/local/local-artifact-service';
 // Not workflow-service.ts: the MCP server loads this module, and that service
 // imports the session handlers.
@@ -1198,6 +1198,12 @@ function parseSlotParam(value: unknown): { slot: number } | { error: string } | 
   return { slot: value };
 }
 
+/** What to call instead, for a move to a board that only other projects have. */
+function boardOfAnotherProject(matches: readonly BoardElsewhere[]): string {
+  const calls = matches.map((match) => `targetProject: "${matches.length === 1 ? match.projectName : match.projectId}" and board: "${match.boardName}"${matches.length === 1 ? '' : ` (${match.projectName})`}`);
+  return `The task did not move. This project has no board of that name. To move it to another project, use kangentic_move_task_to_project with ${calls.join(', or ')}.`;
+}
+
 export const handleMoveTask: CommandHandler = (
   params: Record<string, unknown>,
   context: CommandContext,
@@ -1244,8 +1250,11 @@ export const handleMoveTask: CommandHandler = (
   let boardId = ownBoardId;
   let boardNote = '';
   if (namesBoard) {
-    const onBoard = requireBoard(db, context, params.board, 'The task did not move.');
-    if ('error' in onBoard) return { success: false, error: onBoard.error };
+    const onBoard = requireBoard(db, { ...context, findBoardsNamed: undefined }, params.board, 'The task did not move.');
+    if ('error' in onBoard) {
+      const elsewhere = typeof params.board === 'string' ? context.findBoardsNamed?.(params.board.trim()) ?? [] : [];
+      return { success: false, error: elsewhere.length > 0 ? boardOfAnotherProject(elsewhere) : onBoard.error };
+    }
     boardId = onBoard.board.id;
     if (boardId !== ownBoardId) boardNote = onBoardNote(onBoard);
   }
@@ -1629,7 +1638,7 @@ export const handleReorderTasks: CommandHandler = (
 };
 
 /**
- * Relocate a To Do task to a different project's board: creates an equivalent
+ * Relocate a task to a different project's board: creates an equivalent
  * task in the target project's DB (preserving title, description, labels,
  * priority, creation time, attachments, and the automations switch) then deletes the original from
  * the source project's DB. Takes two `CommandContext`s (source and target)
@@ -1638,68 +1647,26 @@ export const handleReorderTasks: CommandHandler = (
  * single-context `commandHandlers` registry. Not registered there; called
  * directly by the `kangentic_move_task_to_project` tool.
  *
- * Scoped to To Do because entering a `role: 'todo'` column already resets a
- * task's live state (session killed, worktree removed, branch deleted - see
- * handleTaskMove's Priority 1 branch), so a To Do task is a pure metadata +
- * attachment relocation with no live git/PTY state that would need to cross
- * the project boundary. A task outside To Do may still hold a live session or
- * worktree that cannot be moved, so the move is rejected.
+ * A session and a worktree belong to the source project, so a started task
+ * loses them, as a delete would. `planProjectMove` says whether it was started,
+ * and the tool asks the owner first.
  */
 export function handleMoveTaskToProject(
-  params: { taskId: string; column?: string | null; board?: string | null },
+  // `mayEndWork`: the owner said yes to what a started task loses (`describeProjectMove`).
+  params: ProjectMoveParams & { mayEndWork?: boolean },
   source: CommandContext,
   target: CommandContext,
 ): CommandResponse {
-  const taskId = params.taskId;
-  if (!taskId) {
-    return { success: false, error: 'taskId is required' };
+  const move = planProjectMove(params, source, target);
+  if ('error' in move) return { success: false, error: move.error };
+  const { task, onBoard, column: targetSwimlane } = move;
+  if (move.started && !params.mayEndWork) {
+    return { success: false, error: `Task #${task.display_id} was started meanwhile, so it was not moved. Make the same call again.` };
   }
 
   const sourceDb = source.getProjectDb();
   const sourceTaskRepo = new TaskRepository(sourceDb);
-  const task = resolveTask(sourceTaskRepo, taskId);
-  if (!task) {
-    return { success: false, error: `Task "${taskId}" not found` };
-  }
-  // A relocation makes a NEW task (new id, new number), which would orphan the
-  // task's workflow links. A workflow already puts a task on any board it needs.
-  if (isInWorkflow(task, source.projectId)) {
-    return {
-      success: false,
-      error: `Task #${task.display_id} is in a workflow and cannot be moved to another project. Remove it from the workflow first (kangentic_remove_from_workflow).`,
-    };
-  }
-
-  const sourceSwimlane = new SwimlaneRepository(sourceDb).getById(task.swimlane_id);
-  if (!sourceSwimlane || sourceSwimlane.role !== 'todo') {
-    return {
-      success: false,
-      error: `Only tasks in a To Do column can be moved to another project. Task #${task.display_id} is in "${sourceSwimlane?.name ?? 'an unknown column'}". Move it to To Do first.`,
-    };
-  }
-  if (task.session_id) {
-    return { success: false, error: `Task #${task.display_id} has an active session and cannot be moved to another project.` };
-  }
-  // host-value-ok: a stand-in exists exactly while its worktree does on the host
-  if (task.worktree_path && fs.existsSync(task.worktree_path)) {
-    return { success: false, error: `Task #${task.display_id} still has a worktree on disk and cannot be moved to another project.` };
-  }
-  // Its local artifacts live in this project's folder, keyed by this task's id, and the move makes a new task.
-  if ((task.local_artifacts ?? []).length > 0) {
-    return { success: false, error: `Task #${task.display_id} has local artifacts, which cannot move to another project. Keep the task here, or ask the owner to delete its artifacts first.` };
-  }
-
   const targetDb = target.getProjectDb();
-  const onBoard = requireBoard(targetDb, target, params.board, 'The task did not move.');
-  if ('error' in onBoard) return { success: false, error: onBoard.error };
-  const resolution = resolveColumn(targetDb, params.column ?? null, onBoard.board.id, 'todo', {
-    refuseDone: 'a relocated task cannot land there',
-  });
-  if ('error' in resolution) {
-    return { success: false, error: resolution.error };
-  }
-  const { swimlane: targetSwimlane } = resolution;
-
   const targetTaskRepo = new TaskRepository(targetDb);
   const newTask = targetTaskRepo.create({
     title: task.title,
@@ -1727,8 +1694,8 @@ export function handleMoveTaskToProject(
     // Its issue links go with it, as its artifacts do.
     issueLinks: task.issue_links,
     createdAt: task.created_at,
-    // A user setting, like the labels: a relocated task is still held. Only a
-    // To Do task moves, so this never carries a Done task's switch along.
+    // A user setting, like the labels: a relocated task is still held. A Done
+    // task never moves, so this never carries one's switch along.
     automations_disabled: task.automations_disabled,
   });
 

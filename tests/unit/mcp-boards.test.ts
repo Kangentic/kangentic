@@ -268,6 +268,13 @@ describe('board tools with several boards', () => {
       expect(onTaskMove).not.toHaveBeenCalled();
     });
 
+    it('names the tool that reaches a board only another project has', async () => {
+      const task = taskOn('home', 'To Do');
+      const refused = await tools()('kangentic_move_task', { taskId: task.id, board: 'invoices' });
+      expect(text(refused)).toContain('use kangentic_move_task_to_project with targetProject: "billing" and board: "Invoices"');
+      expect(onTaskMove).not.toHaveBeenCalled();
+    });
+
     it('to another project asks for that project\'s board, and keeps the task until it has one', async () => {
       const task = taskOn('home', 'To Do');
       const refused = await tools()('kangentic_move_task_to_project', { taskId: task.id, targetProject: 'billing' });

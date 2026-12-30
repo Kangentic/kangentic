@@ -16,7 +16,7 @@ import { MUTATING_ANNOTATIONS } from './annotations';
 import { answer } from './board-tools';
 import type { McpToolResult } from './handler-helpers';
 import { movedTo, requireFreeGroupName, requireGroup } from './left-panel-order';
-import { withOwnersYes } from './owner-deed';
+import { IN_THE_LEFT_PANEL, withOwnersYes } from './owner-deed';
 import type { RequestResolver } from './project-resolver';
 
 export function registerGroupTools(server: McpServer, resolver: RequestResolver, callerSessionId: string | null): void {
@@ -71,7 +71,7 @@ export function registerGroupTools(server: McpServer, resolver: RequestResolver,
     },
     ({ group: selector }): Promise<McpToolResult> => resolver.changePlaces((context) => {
       const { id } = requireGroup(context, selector);
-      return withOwnersYes(context, callerSessionId, async () => describeGroupDelete(context, id), async ({ groupName }) => {
+      return withOwnersYes(context, callerSessionId, IN_THE_LEFT_PANEL, async () => describeGroupDelete(context, id), async ({ groupName }) => {
         context.projectGroupRepo.delete(id);
         notifyProjectListChanged(context);
         return answer([`Deleted group "${groupName}". Its projects are ungrouped.`]);

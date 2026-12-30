@@ -787,6 +787,8 @@ describe('the running-work guard', () => {
 
       expect(importers).toEqual([
         'main/agent/commands/automation-commands.ts',
+        // A move to another project names the same losses in the question it asks.
+        'main/agent/commands/project-move.ts',
         'main/agent/commands/task-commands.ts',
         'main/agent/commands/workflow-commands.ts',
         // The phone's unsaved-work check shares the teardown table and the count helpers. It never

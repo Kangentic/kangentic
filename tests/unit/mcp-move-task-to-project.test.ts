@@ -1,7 +1,8 @@
 /**
  * Unit tests for handleMoveTaskToProject (the kangentic_move_task_to_project
- * MCP tool's core logic), which relocates a To Do task from one project's
- * per-project SQLite DB to another's.
+ * MCP tool's core logic), which relocates a task from one project's
+ * per-project SQLite DB to another's, and for the tool's question before it
+ * moves a started one.
  *
  * Uses two real in-memory better-sqlite3 DBs (':memory:') run through the
  * actual project migrations, so INSERT/UPDATE column alignment and the
@@ -15,10 +16,13 @@
  *     an ordinary one arrives with it off
  *   - optional `column` lands in a named target column
  *   - unknown target column -> error, nothing mutated
- *   - source task not in a `role: 'todo'` column -> error, nothing mutated
+ *   - a Done task -> error; an unstarted one in any other column moves
+ *   - a started task moves only after the owner's yes, and never when what it
+ *     would lose changed since, when it is the caller's own, or when an
+ *     attachment fails to copy
  *   - task not found -> error
- *   - task with an active session -> error, nothing mutated
- *   - task with a live worktree on disk -> error; a stale worktree_path
+ *   - task with an active session and no yes -> error, nothing mutated
+ *   - task with a live worktree on disk and no yes -> error; a stale worktree_path
  *     (directory already deleted) does NOT block the move
  *   - an attachment that fails to copy -> the newly-created target task is
  *     rolled back and the source task/attachment are left intact
@@ -31,6 +35,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+const approval = vi.hoisted(() => ({ resolveDeedApproval: vi.fn() }));
+vi.mock('../../src/main/running-work-approval/owner-approval', () => ({ resolveDeedApproval: approval.resolveDeedApproval }));
+
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
@@ -38,7 +45,9 @@ import { AttachmentRepository } from '../../src/main/db/repositories/attachment-
 import { handleMoveTaskToProject } from '../../src/main/agent/commands/task-commands';
 import { handleArtifactSave } from '../../src/main/agent/commands/artifact-commands';
 import { registerTaskTools } from '../../src/main/agent/mcp-http/task-tools';
-import type { CommandContext } from '../../src/main/agent/commands/types';
+import type { CommandContext, TaskRunningWork } from '../../src/main/agent/commands/types';
+import { SessionRepository } from '../../src/main/db/repositories/session-repository';
+import type { ApprovalDeed } from '../../src/main/running-work-approval/owner-approval';
 import type { Task } from '../../src/shared/types';
 
 function makeContext(db: Database.Database, projectPath: string): CommandContext & {
@@ -269,20 +278,20 @@ describe('handleMoveTaskToProject', () => {
     expect(target.onTaskCreated).not.toHaveBeenCalled();
   });
 
-  it('rejects a task that is not in a To Do column', () => {
-    const sourceSwimlanes = new SwimlaneRepository(sourceDb);
-    const executing = sourceSwimlanes.create({ name: 'Executing', auto_spawn: true });
+  it('moves a task that was never started from any column but Done', () => {
+    const lanes = new SwimlaneRepository(sourceDb);
+    const executing = lanes.create({ name: 'Someday', auto_spawn: false });
+    const done = lanes.listAll().find((lane) => lane.role === 'done')!;
     const sourceTaskRepo = new TaskRepository(sourceDb);
-    const created = sourceTaskRepo.create({ title: 'In progress task', description: '', swimlane_id: executing.id });
+    const waiting = sourceTaskRepo.create({ title: 'Never started', description: '', swimlane_id: executing.id });
+    const finished = sourceTaskRepo.create({ title: 'Finished', description: '', swimlane_id: done.id });
+    sourceTaskRepo.archive(finished.id);
 
-    const response = handleMoveTaskToProject({ taskId: created.id }, source, target);
+    expect(handleMoveTaskToProject({ taskId: waiting.id }, source, target).success).toBe(true);
+    const refused = handleMoveTaskToProject({ taskId: finished.id, mayEndWork: true }, source, target);
 
-    expect(response.success).toBe(false);
-    if (!response.success) {
-      expect(response.error).toContain('To Do');
-    }
-    expect(sourceTaskRepo.getById(created.id)).toBeDefined();
-    expect(new TaskRepository(targetDb).list()).toHaveLength(0);
+    expect(refused.error).toContain('is Done and cannot be moved');
+    expect(new TaskRepository(targetDb).list().map((task) => [task.title, task.swimlane_id])).toEqual([['Never started', targetTodo.id]]);
   });
 
   it('errors when the task is not found', () => {
@@ -292,7 +301,7 @@ describe('handleMoveTaskToProject', () => {
     expect(target.onTaskCreated).not.toHaveBeenCalled();
   });
 
-  it('rejects a task with an active session and mutates nothing', () => {
+  it('moves no task with a session that nobody agreed to, and mutates nothing', () => {
     const sourceTaskRepo = new TaskRepository(sourceDb);
     const created = sourceTaskRepo.create({ title: 'Task with a session', description: '', swimlane_id: sourceTodo.id });
     sourceTaskRepo.update({ id: created.id, session_id: 'some-session-id' });
@@ -301,7 +310,7 @@ describe('handleMoveTaskToProject', () => {
 
     expect(response.success).toBe(false);
     if (!response.success) {
-      expect(response.error).toContain('active session');
+      expect(response.error).toContain('was started meanwhile');
     }
     expect(sourceTaskRepo.getById(created.id)).toBeDefined();
     expect(new TaskRepository(targetDb).list()).toHaveLength(0);
@@ -309,7 +318,7 @@ describe('handleMoveTaskToProject', () => {
     expect(target.onTaskCreated).not.toHaveBeenCalled();
   });
 
-  it('rejects a task whose worktree still exists on disk, but allows a stale worktree_path', () => {
+  it('moves no task with a worktree on disk that nobody agreed to, but allows a stale worktree_path', () => {
     const sourceTaskRepo = new TaskRepository(sourceDb);
 
     // (a) A worktree_path pointing at a directory that is actually still on
@@ -323,7 +332,7 @@ describe('handleMoveTaskToProject', () => {
 
       expect(liveResponse.success).toBe(false);
       if (!liveResponse.success) {
-        expect(liveResponse.error).toContain('worktree');
+        expect(liveResponse.error).toContain('was started meanwhile');
       }
       expect(sourceTaskRepo.getById(liveTask.id)).toBeDefined();
       expect(new TaskRepository(targetDb).list()).toHaveLength(0);
@@ -423,5 +432,97 @@ describe('handleMoveTaskToProject', () => {
 
     expect(source.onTaskDeleted).not.toHaveBeenCalled();
     expect(target.onTaskCreated).not.toHaveBeenCalled();
+  });
+
+  describe('a started task', () => {
+    const work: TaskRunningWork = {
+      liveAgent: true,
+      worktree: { readable: true, branch: 'task/login', baseBranch: 'main', commitsNotOnBase: 3, uncommittedFiles: 2 },
+    };
+    let task: Task;
+    let current: TaskRunningWork;
+
+    beforeEach(() => {
+      const executing = new SwimlaneRepository(sourceDb).listAll().find((lane) => lane.name === 'Executing')!;
+      const repository = new TaskRepository(sourceDb);
+      task = repository.create({ title: 'Login fails', description: 'Steps', swimlane_id: executing.id });
+      new SessionRepository(sourceDb).insert({
+        task_id: task.id, session_type: 'claude_agent', agent_session_id: 'conversation-1', command: 'claude', cwd: sourcePath,
+        permission_mode: null, prompt: null, status: 'suspended', exit_code: null, started_at: '2026-01-01T00:00:00.000Z',
+        suspended_at: null, exited_at: null,
+      } as never);
+      current = work;
+      source.readTaskRunningWork = async () => current;
+      Object.assign(source, { projectId: 'source' });
+      Object.assign(target, { projectId: 'target' });
+      approval.resolveDeedApproval.mockReset().mockResolvedValue({ kind: 'approved' });
+    });
+
+    async function moves(callerTaskId: string | null = null): Promise<{ text: string; isError?: boolean }> {
+      type Handler = (args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
+      const tools = new Map<string, Handler>();
+      const server = { registerTool: (name: string, _config: unknown, handler: Handler) => { tools.set(name, handler); } };
+      const resolver = {
+        resolveProject: (selector?: string) => (selector === 'mobile'
+          ? { projectId: 'target', projectName: 'mobile', context: target }
+          : { projectId: 'source', projectName: 'storefront', context: source }),
+        changePlaces: (change: (context: unknown) => unknown) => change({ sessionManager: {} }),
+      };
+      registerTaskTools(server as never, resolver as never, {} as never, undefined, callerTaskId, 'session-1');
+      const result = await tools.get('kangentic_move_task_to_project')!({ taskId: String(task.display_id), targetProject: 'mobile' });
+      return { text: result.content[0].text, isError: result.isError };
+    }
+    const stays = (): void => {
+      expect(new TaskRepository(sourceDb).getById(task.id)).toBeDefined();
+      expect(new TaskRepository(targetDb).list()).toEqual([]);
+      expect(source.onTaskDeleted).not.toHaveBeenCalled();
+    };
+
+    it('stays until the owner says yes to a question that names what is lost and where it goes', async () => {
+      approval.resolveDeedApproval.mockResolvedValue({ kind: 'unapproved', reply: 'Ask them.' });
+      expect(await moves()).toEqual({ text: 'Ask them.', isError: true });
+      stays();
+      const deed = approval.resolveDeedApproval.mock.calls[0][2] as ApprovalDeed;
+      expect(deed.question).toContain(`This moves task #${task.display_id} "Login fails" from the project "storefront" to the project "mobile".`);
+      expect(deed.question).toContain('a live agent, 3 commits on task/login not on main and 2 uncommitted files, which would be lost');
+      expect(deed.verb).toBe('move');
+      expect(deed.names).toEqual([{ kind: 'task', displayId: task.display_id }, { kind: 'project', name: 'storefront' }, { kind: 'project', name: 'mobile' }]);
+    });
+
+    it('is made again there and deleted here once they did', async () => {
+      const { text, isError } = await moves();
+      expect(isError).toBeUndefined();
+      expect(text).toContain('Moved "Login fails"');
+      expect(new TaskRepository(targetDb).list()).toMatchObject([{ title: 'Login fails', description: 'Steps', session_id: null, worktree_path: null, swimlane_id: targetTodo.id }]);
+      expect(new TaskRepository(sourceDb).getById(task.id)).toBeUndefined();
+      expect(source.onTaskDeleted).toHaveBeenCalledOnce();
+    });
+
+    it('is asked about again when it did more work while the answer was read', async () => {
+      approval.resolveDeedApproval
+        .mockImplementationOnce(async () => {
+          current = { ...work, worktree: { ...work.worktree, commitsNotOnBase: 4 } as TaskRunningWork['worktree'] };
+          return { kind: 'approved' };
+        })
+        .mockResolvedValueOnce({ kind: 'unapproved', reply: 'Ask about 4 commits.' });
+      expect((await moves()).text).toBe('Ask about 4 commits.');
+      stays();
+    });
+
+    it('stays when it is the caller\'s own, or the caller\'s user cannot be asked', async () => {
+      expect((await moves(task.id)).text).toContain('the move would end your session');
+      expect(approval.resolveDeedApproval).not.toHaveBeenCalled();
+      approval.resolveDeedApproval.mockResolvedValue({ kind: 'refused' });
+      expect((await moves()).text).toContain('ask for this move in a Command Terminal');
+      stays();
+    });
+
+    it('keeps its agent and worktree when an attachment cannot be copied', async () => {
+      const attachments = new AttachmentRepository(sourceDb);
+      attachments.add(sourcePath, task.id, 'gone.txt', Buffer.from('data').toString('base64'), 'text/plain');
+      fs.rmSync(attachments.list(task.id)[0].file_path, { force: true });
+      expect((await moves()).text).toContain('gone.txt');
+      stays();
+    });
   });
 });
