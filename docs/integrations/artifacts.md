@@ -104,6 +104,10 @@ The message trail read (`src/main/agent/message-trail-read.ts`, in the retrieval
 the artifact links in the agent's own text blocks. A link in a tool result or in what the user
 typed is not read. The tracker announces each link once per session.
 
+A link found in text loses the punctuation after it (`trimLinkTail`). An underscore
+after a letter, a digit or a dash goes only when it closes emphasis opened earlier in the paragraph
+(`_see https://..._`), because a Drive folder id can end in one.
+
 Two agents have no transcript reader. For those, `registerArtifactDetection` scans the newest
 256 KB of the session's own output at each turn end.
 
@@ -198,8 +202,10 @@ no sample link in the test or no row in that table.
 An artifact shows the first of these that exists (`artifactDisplayName`): its stored name, then a
 name read from the link (Figma's file name, a Notion, Whimsical, Substack or Outline slug, a GitHub issue,
 pull request or discussion as `owner/repo #12`, a Jira key), then the link cut down to host and
-path. Two links that share a name, such as two frames of one Figma file, are told apart in a list:
-the second adds its `node-id`, or its place (`listArtifacts`).
+path. A platform that names the page in the query lists that parameter in `identityParameters`, and
+the short link keeps it (`drive.google.com/open?id=<id>`, `youtube.com/watch?v=<id>`). Two links
+that share a name, such as two frames of one Figma file, are told apart in a list: the second adds
+its `node-id`, or its place (`listArtifacts`).
 
 The stored name comes from one of four places, and the row records the last three in `name_from`:
 
