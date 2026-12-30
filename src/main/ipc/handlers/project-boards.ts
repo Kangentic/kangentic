@@ -71,18 +71,18 @@ export function registerProjectBoardHandlers(context: IpcContext): void {
   context.boardEvents.onBoardChanged(({ projectId }) => boardsChanged(projectId));
   context.boardConfigManager.onApplied(boardsChanged);
 
-  ipcMain.handle(IPC.PROJECT_BOARDS_CREATE, (_, projectId: string, input: { name: string; sourceBoardId?: string }): CreatedProjectBoard => (
+  ipcMain.handle(IPC.PROJECT_BOARDS_CREATE, (_, projectId: string, input: { name: string; sourceBoardId?: string }): Promise<CreatedProjectBoard> => (
     input.sourceBoardId
       ? duplicateProjectBoard(context, projectId, input.sourceBoardId, input.name)
       : createProjectBoard(context, projectId, input.name)
   ));
 
-  ipcMain.handle(IPC.PROJECT_BOARDS_RENAME, (_, projectId: string, boardId: string, name: string): ProjectBoard => (
-    renameProjectBoard(context, projectId, boardId, name).board
+  ipcMain.handle(IPC.PROJECT_BOARDS_RENAME, async (_, projectId: string, boardId: string, name: string): Promise<ProjectBoard> => (
+    (await renameProjectBoard(context, projectId, boardId, name)).board
   ));
 
-  ipcMain.handle(IPC.PROJECT_BOARDS_REORDER, (_, projectId: string, boardIds: string[]): void => {
-    reorderProjectBoards(context, projectId, boardIds);
+  ipcMain.handle(IPC.PROJECT_BOARDS_REORDER, async (_, projectId: string, boardIds: string[]): Promise<void> => {
+    await reorderProjectBoards(context, projectId, boardIds);
   });
 
   ipcMain.handle(IPC.PROJECT_BOARDS_DELETE, (_, projectId: string, boardId: string): Promise<ProjectBoardDeleteResult> => (

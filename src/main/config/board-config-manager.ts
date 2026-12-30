@@ -9,7 +9,6 @@ import type {
   BoardColumnConfig,
   BoardConfig,
   BoardProfile,
-  BoardSectionConfig,
   BoardServeConfig,
   ProjectBoard,
   ShortcutConfig,
@@ -27,7 +26,6 @@ import {
   LOCAL_FILE,
   migrateBoardColumnFields,
   mergeBoardConfigs,
-  otherBoardSections,
   readObjectList,
   isJsonObject,
   validateBoardConfig,
@@ -49,7 +47,9 @@ import {
   computeFingerprint,
 } from './board-config/atomic-write';
 import { applyBoardConfigToDb, type ColumnFieldResets } from './board-config/apply-config';
-import { isUnknownBoardFile, noteBoardsWritten, UNKNOWN_BOARD_REASON } from './board-config/board-sections';
+import { isUnknownBoardFile, noteBoardsWritten, UNKNOWN_BOARD_REASON, withUnwrittenTeamBoards } from './board-config/board-sections';
+import { getProjectDb } from '../db/database';
+import { BoardRepository } from '../db/repositories/board-repository';
 import { COLUMN_FIELD_DEFAULTS } from './board-config/column-field-defaults';
 import { buildSplitBoardConfigFromDb, jsonEqual, readTeamBoardColumns, type TeamBoardColumns } from './board-config/split-config';
 import { RefusalError } from '../../shared/error-reporting/refusal';
@@ -325,13 +325,6 @@ export class BoardConfigManager {
   private readonly appliedLocalByProject = new Map<string, Partial<BoardConfig> | null>();
   private onConfigApplied: (() => void) | null = null;
   private readonly appliedListeners: Array<(projectId: string) => void> = [];
-  /**
-   * The team's columns of each duplicated board that no `kangentic.json` holds
-   * yet, by project. A column with a local entry and no team one reads as a
-   * column only this computer has, so a write-back without these would leave the
-   * copies of overridden columns out of the team file.
-   */
-  private readonly unwrittenTeamBoards = new Map<string, BoardSectionConfig[]>();
   /**
    * Last known host team file, by this computer's shell folder for that
    * project. Never pruned: an entry may hold an unsaved edit, and there is
@@ -1122,6 +1115,25 @@ export class BoardConfigManager {
     return { warnings: result.warnings, applied: result.applied, defaultBaseBranch };
   }
 
+  /**
+   * Take a closed project's files into its database, as opening it does, before
+   * a board is changed there. A pull since it was last open is otherwise only in
+   * the files, and the export after the change would write the older database
+   * over it. The open project needs none: its watchers bring each file change to
+   * the board.
+   *
+   * Refuses nothing. A file that cannot be read or applied is one the write-back
+   * leaves alone too.
+   */
+  async catchUpWithFiles(projectId: string, projectPath: string): Promise<void> {
+    if (this.isEphemeral || projectId === this.activeProjectId) return;
+    // A remote project's file is on its host, and nothing here has read it yet.
+    await this.pullRemoteTeam(projectPath);
+    // Opened while the host answered, which applied the file.
+    if (projectId === this.activeProjectId) return;
+    this.applyConfig(projectId, projectPath);
+  }
+
   /** Called after a config reaches a database: a column's agent limit may have changed. */
   setOnConfigApplied(listener: () => void): void {
     this.onConfigApplied = listener;
@@ -1692,7 +1704,7 @@ export class BoardConfigManager {
       const localApplied = this.isLocalFileApplied(projectId, existingLocal);
       const split = buildSplitBoardConfigFromDb({
         projectId,
-        existingTeamConfig: this.withUnwrittenTeamBoards(projectId, existingTeam),
+        existingTeamConfig: withUnwrittenTeamBoards(projectId, existingTeam),
         existingLocalOverrides: localApplied ? existingLocal : (this.appliedLocalByProject.get(projectId) ?? null),
         fingerprint: this.fingerprint,
       });
@@ -1718,7 +1730,6 @@ export class BoardConfigManager {
       // next write-back clears the note when this one's push is still going.
       if (split.team.boards && (!remote || (remote.pushesInFlight === 0 && remote.confirmed === remote.content))) {
         noteBoardsWritten(projectId);
-        this.unwrittenTeamBoards.delete(projectId);
       }
 
       // Only an existing local file is rewritten: the split returns columns
@@ -1773,13 +1784,6 @@ export class BoardConfigManager {
     if (isActive) this.lastLocalContentHash = contentHash;
   }
 
-  private withUnwrittenTeamBoards(projectId: string, team: BoardConfig | null): BoardConfig | null {
-    const unwritten = this.unwrittenTeamBoards.get(projectId);
-    if (!team || !unwritten) return team;
-    const inFile = otherBoardSections(team);
-    return { ...team, boards: [...inFile, ...unwritten.filter((section) => !inFile.some((existing) => existing.id === section.id))] };
-  }
-
   /** Does the database hold what this local file says about columns, as far as this run knows? */
   private isLocalFileApplied(projectId: string, local: Partial<BoardConfig> | null): boolean {
     if (!this.appliedLocalByProject.has(projectId)) return true;
@@ -1794,6 +1798,9 @@ export class BoardConfigManager {
    */
   private readAppliedLocalFile(projectId: string, projectPath: string, operation: string): Partial<BoardConfig> | null {
     if (this.isEphemeral) return null;
+    // The open project's reads are kept until its watcher speaks, which is
+    // after a hand edit. This one writes the file, so it reads what is there now.
+    if (projectId === this.activeProjectId) this.invalidateConfigCache();
     this.assertWritable(projectPath, LOCAL_FILE, operation);
     const local = this.loadLocalOverridesForPath(projectPath);
     if (!this.isLocalFileApplied(projectId, local)) {
@@ -1841,13 +1848,13 @@ export class BoardConfigManager {
     const newIdOf = new Map(copy.columns.map((column) => [column.sourceId, column.id]));
     const teamColumns = this.teamColumnsOfBoard(projectId, projectPath, source).columns
       .map((column) => ({ ...structuredClone(column), id: column.id && newIdOf.get(column.id) }));
+    new BoardRepository(getProjectDb(projectId)).setUnwrittenTeamColumns(copy.boardId, teamColumns);
     const isActive = projectId === this.activeProjectId && projectPath === this.activeProjectPath;
     try {
       this.writeLocalOverrides(projectId, projectPath, {
         ...local,
         boards: [...(Array.isArray(local.boards) ? local.boards : []), { id: copy.boardId, columns: copied }],
       });
-      this.unwrittenTeamBoards.set(projectId, [...(this.unwrittenTeamBoards.get(projectId) ?? []), { id: copy.boardId, columns: teamColumns }]);
     } finally {
       if (isActive) {
         this.invalidateConfigCache();

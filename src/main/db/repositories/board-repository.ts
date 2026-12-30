@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
-import type { ProjectBoard } from '../../../shared/types';
+import type { BoardColumnConfig, BoardSectionConfig, ProjectBoard } from '../../../shared/types';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { writeTransaction } from '../transaction';
 
@@ -11,6 +11,8 @@ interface BoardRow {
   is_home: number;
   /** 1 while a change to the board has not reached `kangentic.json` (`planBoardExport`). */
   needs_write: number;
+  /** See `setUnwrittenTeamColumns`. JSON, or null. */
+  unwritten_team_columns: string | null;
   created_at: string;
 }
 
@@ -112,6 +114,30 @@ export class BoardRepository {
       const update = this.db.prepare('UPDATE boards SET needs_write = ? WHERE id = ?');
       for (const board of this.list()) update.run(pending.has(board.id) ? 1 : 0, board.id);
     })();
+  }
+
+  /**
+   * Keep a copied board's columns as its team should have them until a
+   * `kangentic.json` lists the board. Until then nothing else says which of its
+   * settings are only this computer's: a column with a local entry and no team
+   * one reads as a column only this computer has.
+   */
+  setUnwrittenTeamColumns(id: string, columns: readonly BoardColumnConfig[]): void {
+    this.db.prepare('UPDATE boards SET unwritten_team_columns = ? WHERE id = ?').run(JSON.stringify(columns), id);
+  }
+
+  unwrittenTeamSections(): BoardSectionConfig[] {
+    const rows = this.db.prepare('SELECT * FROM boards WHERE unwritten_team_columns IS NOT NULL').all() as BoardRow[];
+    return rows.map((row) => ({
+      id: row.id,
+      ...(row.name === null ? {} : { name: row.name }),
+      columns: JSON.parse(row.unwritten_team_columns ?? '[]') as BoardColumnConfig[],
+    }));
+  }
+
+  /** Every board's changes reached the file. */
+  noteWritten(): void {
+    this.db.prepare('UPDATE boards SET needs_write = 0, unwritten_team_columns = NULL WHERE needs_write = 1 OR unwritten_team_columns IS NOT NULL').run();
   }
 
   /**

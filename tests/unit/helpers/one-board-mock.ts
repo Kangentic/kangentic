@@ -15,6 +15,8 @@ export class BoardRepository {
   home(): ProjectBoard { return HOME; }
   idsNeedingWrite(): string[] { return []; }
   setNeedingWrite(): void { /* nothing to note with one board */ }
+  unwrittenTeamSections(): never[] { return []; }
+  noteWritten(): void { /* nothing to note with one board */ }
 }
 
 export function noteColumnEdited(): void { /* nothing to note with one board */ }
