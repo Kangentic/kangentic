@@ -1,5 +1,6 @@
 import type { Swimlane, Task } from '../../../shared/types';
 import type { ApprovalTask, OwnerApproval } from '../../running-work-approval/owner-approval';
+import { counted } from '../../shared/counted';
 import type { CommandContext, TaskRunningWork } from './types';
 
 /**
@@ -52,10 +53,6 @@ export function teardownOfColumn(
  */
 export function needsRunningWorkCheck(context: CommandContext, task: Task): boolean {
   return context.callerKind === 'agent' && context.callerTaskId !== task.id;
-}
-
-export function counted(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 export function listOf(items: string[]): string {

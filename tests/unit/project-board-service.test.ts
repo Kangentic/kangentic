@@ -302,6 +302,14 @@ describe('project boards', () => {
       return { target, home, board, kept, open, finished };
     }
 
+    it('deletes nothing when a task is not among the ones the user agreed to', async () => {
+      const { target, board, open, finished } = await twoBoards();
+      expect(await deleteProjectBoard(context, target.id, board.id, new Set([open.id])))
+        .toEqual({ deleted: false, block: { kind: 'tasks-added' } });
+      expect(target.tasks.getById(open.id)).toBeDefined();
+      expect(target.tasks.getById(finished.id)).toBeDefined();
+    });
+
     it('deletes the board with every task on it, and nothing of another board', async () => {
       const { target, home, board, kept, open, finished } = await twoBoards();
       const planning = target.column(home.id, 'Planning');

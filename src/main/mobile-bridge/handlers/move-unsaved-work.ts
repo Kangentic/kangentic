@@ -5,7 +5,8 @@ import {
   type MoveTaskRequestPayload,
   type UnsavedWorkRefusalPayload,
 } from '@kangentic/protocol';
-import { counted, listOf, teardownOfColumn, type RunningWorkTeardown } from '../../agent/commands/running-work-guard';
+import { counted } from '../../shared/counted';
+import { listOf, teardownOfColumn, type RunningWorkTeardown } from '../../agent/commands/running-work-guard';
 import { probeKeptBranch, probePendingChanges, type ProbeOptions } from '../../ipc/handlers/git-diff';
 import { resolveProjectDefaultBaseBranch } from '../../ipc/helpers/default-base-branch';
 import { getProjectRepos } from '../../ipc/helpers/project-repos';

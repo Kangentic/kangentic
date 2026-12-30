@@ -42,8 +42,10 @@ import {
 import {
   APPROVAL_READ_WAIT_MS,
   ownerApprovalReporter,
+  resolveDeedApproval,
   resetOwnerApprovalForTest,
   resolveOwnerApproval,
+  type ApprovalDeed,
   type ApprovalSessions,
   type ApprovalTask,
   type OwnerApproval,
@@ -406,6 +408,78 @@ describe('one answer for one request', () => {
     await call([TASK_214], TASK_SESSION);
     live.set(TERMINAL, terminal);
     expect(markerOf(await agentCalls([TASK_212]))).not.toBe(markerOf(second));
+  });
+});
+
+describe('one deed, such as deleting a board', () => {
+  const bugBoard = (taskIds: string[] = ['t1', 't2'], name = 'Bug'): ApprovalDeed => ({
+    verb: 'delete',
+    subject: 'board:bug',
+    key: ['board:bug', name, ...taskIds].join('\n'),
+    names: [{ kind: 'board', name }, { kind: 'project', name: 'kangentic' }],
+    question: `This deletes the board "${name}" in the project "kangentic" and its ${taskIds.length} tasks. It cannot be undone.\nDo you want to delete it?`,
+  });
+  async function deletes(deed: ApprovalDeed): Promise<OwnerApproval> {
+    const approval = await resolveDeedApproval(sessions, TERMINAL, deed);
+    toolResult(approval.kind === 'unapproved' ? approval.reply : approval.kind);
+    return approval;
+  }
+  async function afterAsking(answer: () => void, deed = bugBoard()): Promise<OwnerApproval> {
+    expect(replyOf(await deletes(deed))).toContain(deed.question);
+    answer();
+    return deletes(deed);
+  }
+
+  it('goes ahead on a yes to its question, once', async () => {
+    expect((await afterAsking(() => ownerPicks(bugBoard().question, 'Yes'))).kind).toBe('approved');
+    expect(replyOf(await deletes(bugBoard()))).toContain('Nothing has changed yet');
+  });
+
+  it('reads the question whatever a client adds to the names', async () => {
+    const approval = await afterAsking(() => {
+      agentSays('This deletes the board **\u201CBug\u201D** in the project "kangentic". Delete it?');
+      ownerSays('Yes, go ahead');
+    });
+    expect(approval.kind).toBe('approved');
+  });
+
+  it('changes nothing on a no', async () => {
+    expect(replyOf(await afterAsking(() => ownerPicks(bugBoard().question, 'No')))).toContain('the user said no');
+  });
+
+  // Nothing here can carry the condition out, so the delete would take what they meant to keep.
+  it.each(['yes, but keep #12', 'Yes, except the open ones', 'yes after the release', 'yes, don\u2019t touch #3'])('asks again on "%s"', async (answer) => {
+    expect(replyOf(await afterAsking(() => ownerPicks(bugBoard().question, answer)))).toContain('not a yes or a no');
+  });
+
+  it.each([
+    ['another board whose name starts the same', 'This deletes the board "Bugfix" in the project "kangentic". Delete it?'],
+    ['a board of that name elsewhere', 'This deletes the board "Bug" in the project "kangentic-mobile". Delete it?'],
+    ['a group of that name', 'This deletes the group "Bug" in the project "kangentic". Delete it?'],
+    ['something other than deleting', 'Rename the board "Bug" in the project "kangentic"?'],
+  ])('never takes a yes about %s', async (_what, question) => {
+    expect((await afterAsking(() => { agentSays(question); ownerSays('yes'); })).kind).toBe('unapproved');
+  });
+
+  it('asks again when what goes has changed, and the older yes is worth nothing', async () => {
+    await deletes(bugBoard());
+    ownerPicks(bugBoard().question, 'Yes');
+    expect(replyOf(await deletes(bugBoard(['t1', 't2', 't3'])))).toContain('its 3 tasks');
+    expect((await deletes(bugBoard())).kind).toBe('unapproved');
+  });
+
+  it('is never one question with a reset, whichever came first', async () => {
+    const reset = await agentCalls([TASK_212]);
+    const deletion = await deletes(bugBoard());
+    const laterReset = await agentCalls([TASK_214]);
+    expect(new Set([reset, deletion, laterReset].map(markerOf)).size).toBe(3);
+    expect(replyOf(laterReset)).not.toContain('Bug');
+
+    ownerPicks(QUESTION, 'Yes');
+    vi.useFakeTimers();
+    const again = deletes(bugBoard());
+    await vi.advanceTimersByTimeAsync(APPROVAL_READ_WAIT_MS + 1_000);
+    expect((await again).kind).toBe('unapproved');
   });
 });
 

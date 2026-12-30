@@ -134,6 +134,13 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   { name: 'kangentic_delete_backlog_item', label: 'Delete Backlog Item', blurb: 'permanently remove a backlog item and its attachments', category: 'board' },
   { name: 'kangentic_list_projects', label: 'List Projects', blurb: 'every Kangentic project registered on this machine', category: 'board' },
   { name: 'kangentic_register_project', label: 'Register Project', blurb: 'add an existing git folder as a new project', category: 'board' },
+  { name: 'kangentic_update_project', label: 'Update Project', blurb: 'rename a project, reorder it, or move it between groups', category: 'board' },
+  { name: 'kangentic_create_board', label: 'Create Board', blurb: 'add a board to a project, new or as a copy of another board', category: 'board' },
+  { name: 'kangentic_update_board', label: 'Update Board', blurb: 'rename or reorder a board', category: 'board' },
+  { name: 'kangentic_delete_board', label: 'Delete Board', blurb: 'delete a board and its tasks once you say yes', category: 'board' },
+  { name: 'kangentic_create_group', label: 'Create Group', blurb: 'add a project group to the left panel', category: 'board' },
+  { name: 'kangentic_update_group', label: 'Update Group', blurb: 'rename or reorder a group', category: 'board' },
+  { name: 'kangentic_delete_group', label: 'Delete Group', blurb: 'delete a group and keep its projects, once you say yes', category: 'board' },
   { name: 'kangentic_search', label: 'Search', blurb: 'unified search across tasks, backlog, session events, projects, past conversations (by meaning or keyword), and commits, or tasks ranked by a topic or by how like one task they are', category: 'board' },
 
   // ── Sessions (session-tools.ts, steering-tools.ts) - per-task session history,

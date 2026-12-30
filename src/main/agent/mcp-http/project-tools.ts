@@ -6,16 +6,21 @@
  * other MCP tools.
  *
  * `kangentic_register_project` adds a project: an existing git folder, where
- * the calling agent works (`register-project.ts`). Neither is a
- * `commandHandlers` entry, so neither is on a paired phone's allowlist.
+ * the calling agent works (`register-project.ts`). `kangentic_update_project`
+ * changes its name, its group and its place in the left panel. None is a
+ * `commandHandlers` entry, so none is on a paired phone's allowlist.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod/v4';
 import { MUTATING_ANNOTATIONS, READ_ONLY_ANNOTATIONS } from './annotations';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { notifyProjectListChanged } from '../../ipc/helpers/project-list-changed';
+import { answer } from './board-tools';
+import { projectOrderWith, requireGroup } from './left-panel-order';
 import type { RequestResolver } from './project-resolver';
-import type { RegisterProjectOutcome } from './register-project';
+import { refuseTakenName, type RegisterProjectOutcome } from './register-project';
 import { mcpCommandReporter } from './tool-reporting';
-import type { McpToolResult } from './handler-helpers';
+import { PROJECT_SELECTOR_DESCRIPTION, type McpToolResult } from './handler-helpers';
 
 export function registerProjectTools(server: McpServer, resolver: RequestResolver): void {
   server.registerTool(
@@ -60,6 +65,7 @@ export function registerProjectTools(server: McpServer, resolver: RequestResolve
         name: z.string().optional().describe('Project name. Defaults to the folder name. Must differ from every other project\'s name.'),
         baseBranch: z.string().optional().describe('Branch new task worktrees start from. Defaults to kangentic.json\'s defaultBaseBranch, else the checked-out branch, else main.'),
         host: z.string().optional().describe('SSH host id or name the folder is on. Omit to use the host of the project you work in, or this computer.'),
+        group: z.string().optional().describe('Name or id of the left panel group to put the project in. Omit to leave it ungrouped.'),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
@@ -80,6 +86,49 @@ export function registerProjectTools(server: McpServer, resolver: RequestResolve
       }
     },
   );
+
+  server.registerTool(
+    'kangentic_update_project',
+    {
+      description: 'Rename a project, put it in a left panel group or take it out of one, or move it to another place there. The folder, the repository and the boards do not change. Groups: kangentic_list_projects.',
+      inputSchema: z.object({
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+        name: z.string().optional().describe('New name. Must differ from every other project\'s name. The folder keeps its name.'),
+        group: z.string().nullable().optional().describe('Name or id of the group to put it in. null takes it out of its group.'),
+        position: z.number().int().min(1).optional().describe('New place among the projects of its group, or among the ungrouped ones, 1 for the first.'),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    ({ project: selector, name, group: groupSelector, position }): Promise<McpToolResult> => resolver.changePlaces(async (context) => {
+      if (name === undefined && groupSelector === undefined && position === undefined) {
+        throw new RefusalError('Pass name, group, position, or several of them. The project was not changed.');
+      }
+      const resolved = resolver.resolveProject(selector);
+      if ('error' in resolved) throw new RefusalError(resolved.error);
+      const { projectId, projectName } = resolved;
+      // Everything is checked before the first write, so a refusal changes nothing.
+      const newName = name?.trim();
+      if (newName !== undefined) {
+        if (!newName) throw new RefusalError('A project needs a name. The project was not changed.');
+        refuseTakenName(context, newName, projectId);
+      }
+      const group = typeof groupSelector === 'string' ? requireGroup(context, groupSelector) : null;
+
+      const { projectRepo } = context;
+      if (newName !== undefined) projectRepo.rename(projectId, newName);
+      if (groupSelector !== undefined) projectRepo.setGroup(projectId, group?.id ?? null);
+      if (position !== undefined) {
+        projectRepo.reorder(projectOrderWith(projectRepo.listIncludingHidden(), projectId, position, (project) => !projectRepo.isHidden(project.id)));
+      }
+      notifyProjectListChanged(context);
+      const changes = [
+        ...(newName === undefined ? [] : [`it is now called "${newName}"`]),
+        ...(groupSelector === undefined ? [] : [group ? `it is in the group "${group.name}"` : 'it is in no group']),
+        ...(position === undefined ? [] : ['it moved in the left panel']),
+      ];
+      return answer([`Updated project "${projectName}": ${changes.join(', ')}.`]);
+    }),
+  );
 }
 
 /** The reply an agent reads: what it can call next, then what was decided for it. */
@@ -92,6 +141,8 @@ export function describeRegistration(outcome: RegisterProjectOutcome): string {
     board.source === 'kangentic.json'
       ? `Board: set up from kangentic.json. Columns: ${board.columns.join(', ')}.`
       : `Board: the default columns (${board.columns.join(', ')}).`,
+    ...(board.names ? [`Those are the first board's. Its boards: ${board.names.map((name) => `"${name}"`).join(', ')}.`] : []),
+    ...(outcome.groupName ? [`Group: "${outcome.groupName}".`] : []),
     `Base branch: ${baseBranch.effective} (from ${baseBranch.source}).`,
   ];
   if (baseBranch.overrodeTeamFile) {

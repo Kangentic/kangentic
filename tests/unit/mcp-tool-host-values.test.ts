@@ -92,6 +92,8 @@ const NO_PATH: Record<string, readonly string[]> = {
     'kangentic_list_automations', 'kangentic_set_automations', 'kangentic_run_automation', 'kangentic_get_automation_runs',
   ],
   'saved prompts, which are a name, an icon name and a message': [
+    'kangentic_update_project', 'kangentic_create_board', 'kangentic_update_board', 'kangentic_delete_board',
+    'kangentic_create_group', 'kangentic_update_group', 'kangentic_delete_group',
     'kangentic_list_prompts', 'kangentic_create_prompt', 'kangentic_update_prompt', 'kangentic_delete_prompt',
   ],
   'workflows, by id and title': [

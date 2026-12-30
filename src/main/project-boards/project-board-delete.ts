@@ -46,8 +46,16 @@ export function boardDeleteBlock(context: IpcContext, projectId: string, boardId
  * session, worktree and attachments go with it. One that fails stops the rest
  * and keeps the board, with what is left on it. The columns and the board go
  * together after that, so no half of a board is ever left.
+ *
+ * `agreedTaskIds` is what an agent's user said yes to. A task that is not in it
+ * stops the delete before anything goes.
  */
-export async function deleteProjectBoard(context: IpcContext, projectId: string, boardId: string): Promise<ProjectBoardDeleteResult> {
+export async function deleteProjectBoard(
+  context: IpcContext,
+  projectId: string,
+  boardId: string,
+  agreedTaskIds?: ReadonlySet<string>,
+): Promise<ProjectBoardDeleteResult> {
   const project = await requireCurrentProject(context, projectId);
   const db = getProjectDb(projectId);
   const boards = new BoardRepository(db);
@@ -55,6 +63,9 @@ export async function deleteProjectBoard(context: IpcContext, projectId: string,
   requireBoard(boards, boardId);
   const refusal = boardDeleteBlock(context, projectId, boardId);
   if (refusal) return { deleted: false, block: refusal };
+  if (agreedTaskIds && tasksOnBoard(projectId, boardId).some((task) => !agreedTaskIds.has(task.id))) {
+    return { deleted: false, block: { kind: 'tasks-added' } };
+  }
 
   const failure = await deleteTasksOfBoard(context, projectId, project.path, boardId);
   if (failure) return { deleted: false, block: failure };
