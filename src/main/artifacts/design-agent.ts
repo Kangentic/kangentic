@@ -72,6 +72,7 @@ import { OPENING_INPUT_WAIT_MS } from '../automations/turn-end/agent-message-del
 import { ensureDesignServe, registerDesignServe, stopDesignServe, stopDesignServesOfProject } from '../design-serve/design-serve';
 import { worktreeSkipBeforeBase } from '../git/worktree-manager';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
+import { AGENT_STARTING_REFUSAL } from '../held-messages/send-target';
 import { sessionOutputPaths } from '../transition-engine/session-paths';
 import { workflowMemoryGate } from '../workflows/workflow-memory-gate';
 import { drawingFolderFor } from './drawing-folder';
@@ -229,7 +230,9 @@ export async function designAgentSessionFor(context: IpcContext, projectId: stri
   const live = liveDesignAgentOf(context, taskId);
   // One nobody messaged, started on a choice changed since, is replaced.
   const replaced = live !== undefined && startedOn !== undefined && startedOn !== chosen && !live.hasUserInput;
-  // One that exited and left its shell open is started again, on its conversation.
+  // One that exited and left its shell open is started again, on its conversation. One whose shell
+  // has not run its launch line is not: it is still starting. Read before the look, which the line can run during.
+  const lineWasPending = live !== undefined && !replaced && context.sessionManager.isLaunchLinePending(live.id);
   if (live && !replaced && !await context.sessionManager.hasAgentLeft(live.id)) {
     if (live.startStalled) {
       // Never pasted into the screen it is stuck on: the paste's Enter would answer it.
@@ -243,6 +246,7 @@ export async function designAgentSessionFor(context: IpcContext, projectId: stri
     return handOver(context, live.id);
   }
   if (stopping.has(taskId)) throw new RefusalError(ENDED_WHILE_STARTING);
+  if (lineWasPending) throw new RefusalError(AGENT_STARTING_REFUSAL);
   // Another start may have begun during the read above.
   return starting.get(taskId) ?? beginStart(context, projectId, taskId, startedBy);
 }
@@ -782,10 +786,13 @@ async function launchDesignAgent(
       if (!current || current.status === 'exited') throw exitedAsItStarted();
       // An agent that exited and left its shell open, as a resume another adapter's CLI refuses does
       // (only some can name the refusal), would take the first message as a shell command.
-      let agentLeft = await untilEnded(context.sessionManager.hasAgentLeft(session.id), signal);
       // A slow shell that has not run the launch line yet looks the same (Sentry DESKTOP-4Z). Its
-      // agent starts once the line runs, so its input box is waited for again then.
-      if (agentLeft && await untilEnded(context.sessionManager.awaitLateLaunchLine(session.id, signal), signal)) {
+      // agent starts once the line runs, during this look or after it, so everything above is asked
+      // again then.
+      const lineWasPending = context.sessionManager.isLaunchLinePending(session.id);
+      let agentLeft = await untilEnded(context.sessionManager.hasAgentLeft(session.id), signal);
+      const lineMayRunLate = lineWasPending && (agentLeft || !context.sessionManager.isLaunchLinePending(session.id));
+      if (lineMayRunLate && await untilEnded(context.sessionManager.awaitLateLaunchLine(session.id, signal), signal)) {
         atInput = await reachInput();
         agentLeft = await untilEnded(context.sessionManager.hasAgentLeft(session.id), signal);
       }

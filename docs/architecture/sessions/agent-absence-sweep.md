@@ -112,16 +112,23 @@ events of its own: a Prompt when output starts, and an idle after 3s of silence
 (`isSyntheticSessionEvent`). A shell's own output makes both. Through 0.75.0 the sweep counted them
 as the agent running, so on a slow Windows PowerShell an Antigravity launch printed at 5s, read as
 an agent that ran at 8s, and was ended at 33s with its line still waiting (Sentry DESKTOP-4Z). A
-stand-in does not count once the shell runs the line (`agentOutputAt`) either: it was made before
+stand-in does not count once the shell runs the line (`agentOutputAt`) either. It was made before
 the line, the shell's "command not found" sets that stamp too, and a `.ps1` shim leaves the tree
 empty for a while after it. Claude gets neither event, because the pty host sends none for an agent
 read from its hooks alone.
 
 `hasAgentLeft`, asked before a paste, still counts a stand-in, and looks for a missing process for 5s
-before it says the agent is gone. A slow shell can take longer, so its two callers that act on that
-answer ask about the line too. A Design agent's start waits for the line up to the same bound
-(`awaitLateLaunchLine`) before it calls the agent exited, and a message to the task's agent is refused
-as still starting (`isLaunchLinePending`) rather than as just exited.
+before it says the agent is gone. A slow shell can take longer, so the callers that act on that
+answer ask `isLaunchLinePending` first. They ask before the look, because the line can run during it. A
+Design agent's start whose line was pending waits for it up to the same bound (`awaitLateLaunchLine`),
+then waits for the input box again before it calls the agent exited. A message to a task's agent, or
+to a Design agent already handed over, is refused as still starting rather than as just exited.
+
+That wait does not reach two cases, by decision. On an SSH host and under WSL no process tree can say
+the agent is missing, and a shell that has printed nothing gives `hasAgentLeft` no evidence to judge.
+Both answer false, so a Design agent's start hands the session over with its line still pending, as it
+did before. Waiting whenever a line is pending would hold every healthy start to the bound on a shell
+whose clear is not recognized, since that shell never shows its line.
 
 The cost is an adapter that shows nothing of its own (no hooks, no alt screen): its agent exiting
 inside the first two minutes is counted until the start bound, as a Command Terminal's always was. A
@@ -700,7 +707,7 @@ resume the CLI said found no conversation, which `markResumeMiss` left unmarked,
 The answer waits for the report's read of the output (`launchOutputRead`). The evidence is read
 after the pause, because a late hook can land while the session goes down, so no prompt runs twice
 and no second paid turn starts. That test is wider than the sweep's: once the typed line ran, a
-stand-in counts as a sign too (`hasAgentRunEvidence`), so a Droid with nothing but a stand-in pauses
+stand-in counts as a sign too (`launchOwesAgentSign`), so a Droid with nothing but a stand-in pauses
 and is not retried. With no sign the line ran it retries, because no agent should have had the
 prompt. A shell whose clear is not recognized gives no such sign either, so a Droid that ran there
 with its start hook, its alt screen and its id all missing could get its prompt twice. The notice

@@ -175,6 +175,7 @@ const getPendingDraft = vi.fn();
 const getOpenWork = vi.fn();
 const hasAgentLeft = vi.fn();
 const awaitLateLaunchLine = vi.fn();
+const isLaunchLinePending = vi.fn();
 const noteDesignAgentExitedAtStart = vi.fn();
 const noteDesignAgentStalledAtStart = vi.fn();
 /** The agent queue: slots left, and sessions waiting for one. */
@@ -217,6 +218,7 @@ function makeContext(): Context {
     awaitStartupDrawn,
     hasAgentLeft,
     awaitLateLaunchLine,
+    isLaunchLinePending,
     noteDesignAgentExitedAtStart,
     noteDesignAgentStalledAtStart,
     setStartStalled,
@@ -305,7 +307,7 @@ beforeEach(() => {
   usageWrites = [];
   usageCache = {};
 
-  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, awaitStartupDrawn, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft, awaitLateLaunchLine, noteDesignAgentExitedAtStart, noteDesignAgentStalledAtStart, getSessionAgentName, getSessionCliTarget, getReportedTranscriptPath]) mock.mockReset();
+  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, awaitStartupDrawn, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft, awaitLateLaunchLine, isLaunchLinePending, noteDesignAgentExitedAtStart, noteDesignAgentStalledAtStart, getSessionAgentName, getSessionCliTarget, getReportedTranscriptPath]) mock.mockReset();
   for (const mock of Object.values(mocks)) mock.mockReset();
 
   getSessionAgentName.mockReturnValue('claude');
@@ -322,6 +324,7 @@ beforeEach(() => {
   awaitStartupDrawn.mockResolvedValue(undefined);
   hasAgentLeft.mockResolvedValue(false);
   awaitLateLaunchLine.mockResolvedValue(false);
+  isLaunchLinePending.mockReturnValue(false);
   setStartStalled.mockImplementation((sessionId: string, stalled: boolean) => {
     const session = sessions.get(sessionId);
     if (session) session.startStalled = stalled;
@@ -764,10 +767,25 @@ describe('designAgentSessionFor', () => {
 
   // Sentry DESKTOP-4Z's slow shell, on the Design agent's own check: no agent process yet, because
   // the shell has not run the launch line.
-  it('waits for a slow shell to run the launch line, then hands the agent over', async () => {
-    addTask('task-slow-shell');
-    hasAgentLeft.mockResolvedValueOnce(true).mockResolvedValue(false);
+  /** The launch line is pending until the first look, during which the shell runs it. */
+  function runLineDuringLook(firstLookAnswer: boolean): void {
+    let linePending = true;
+    let looks = 0;
+    isLaunchLinePending.mockImplementation(() => linePending);
+    hasAgentLeft.mockImplementation(async () => {
+      linePending = false;
+      looks += 1;
+      return looks === 1 && firstLookAnswer;
+    });
     awaitLateLaunchLine.mockResolvedValue(true);
+  }
+
+  it.each([
+    ['found no agent', true],
+    ['found one', false],
+  ])('waits for a slow shell to run the launch line, then hands the agent over, when the line ran during a look that %s', async (_what, agentLeft) => {
+    addTask('task-slow-shell');
+    runLineDuringLook(agentLeft);
     const { designAgentSessionFor } = await freshModule();
 
     const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-slow-shell');
@@ -780,9 +798,76 @@ describe('designAgentSessionFor', () => {
     expect(awaitStartupDrawn).toHaveBeenCalledTimes(2);
   });
 
+  it('waits for a slow shell to run the launch line, then hands the agent over', async () => {
+    addTask('task-slow-still-pending');
+    hasAgentLeft.mockResolvedValueOnce(true).mockResolvedValue(false);
+    // Still pending after the look: the line runs only during the wait.
+    isLaunchLinePending.mockReturnValue(true);
+    awaitLateLaunchLine.mockResolvedValue(true);
+    const { designAgentSessionFor } = await freshModule();
+
+    const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-slow-still-pending');
+
+    expect(sessionId).toBe(spawnInputs[0].id);
+    expect(spawnInputs).toHaveLength(1);
+    expect(kill).not.toHaveBeenCalled();
+    expect(awaitInputReady).toHaveBeenCalledTimes(2);
+    expect(awaitStartupDrawn).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the resumed conversation when the look found no agent because the line had not run', async () => {
+    addTask('task-slow-resume');
+    keepConversation('task-slow-resume');
+    runLineDuringLook(true);
+    const { designAgentSessionFor } = await freshModule();
+
+    const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-slow-resume');
+
+    expect(spawnInputs).toHaveLength(1);
+    expect(sessionId).toBe(spawnInputs[0].id);
+    expect(spawnInputs[0].agentSessionId).toBe('conversation-1');
+    expect(conversations.has('task-slow-resume')).toBe(true);
+  });
+
+  it('hands over, never stalled, an agent that reaches its input box only after its late line', async () => {
+    addTask('task-slow-input');
+    runLineDuringLook(true);
+    let waits = 0;
+    // The last ask, with no wait, says no: only the second full wait's answer can hand it over.
+    awaitInputReady.mockImplementation(async (_sessionId: string, timeoutMs: number) => {
+      if (timeoutMs === 0) return false;
+      waits += 1;
+      return waits > 1;
+    });
+    const { designAgentSessionFor } = await freshModule();
+
+    const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-slow-input');
+
+    expect(sessionId).toBe(spawnInputs[0].id);
+    expect(setStartStalled).not.toHaveBeenCalled();
+    expect(noteDesignAgentStalledAtStart).not.toHaveBeenCalled();
+  });
+
+  it('refuses a message as still starting when a handed-over agent\'s line has not run, and starts no other', async () => {
+    addTask('task-live-pending');
+    const { designAgentSessionFor } = await freshModule();
+    const context = makeContext();
+    await designAgentSessionFor(context, PROJECT_ID, 'task-live-pending');
+    runLineDuringLook(true);
+
+    await expect(designAgentSessionFor(context, PROJECT_ID, 'task-live-pending', 'send')).rejects.toMatchObject({
+      name: 'RefusalError',
+      message: 'The agent is still starting. Try again in a moment.',
+    });
+
+    expect(kill).not.toHaveBeenCalled();
+    expect(spawnInputs).toHaveLength(1);
+  });
+
   it('refuses when the line ran late and its agent still left', async () => {
     addTask('task-slow-then-left');
     hasAgentLeft.mockResolvedValue(true);
+    isLaunchLinePending.mockReturnValueOnce(true);
     awaitLateLaunchLine.mockResolvedValue(true);
     const { designAgentSessionFor } = await freshModule();
 

@@ -215,6 +215,8 @@ installed on that host. Pick **Task's agent** there to have the task's own agent
   to Done or To Do or is deleted.
 - A task in To Do or Done takes no notes for it. The send is refused and your notes stay, so move the
   task first.
+- If its shell is slow to start, a send can be refused because the agent is still starting. Your notes
+  stay, so send them again.
 
 While it works, the canvas has a line in your theme's accent color all the way around it, its dots take
 that color too, and the message box says "Designer is working. Send a message". The bar shows a green

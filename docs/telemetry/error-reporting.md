@@ -1729,9 +1729,10 @@ in one Sentry org, one triage surface.
     minutes and still running at the ceiling, with no handoff clear in five minutes. The only sign
     it ran was `agent_ran_by` `synthetic_event`: the PTY tracker's stand-in Prompt for shell output,
     which zsh's own startup output can produce. For this route a stand-in no longer counts as the
-    agent running, nor for the sweep and its pause since DESKTOP-4Z on 0.75.0. It still counts for
-    `hasAgentRunEvidence`, which the never-started timer and the one retry read, so a run that left a
-    stand-in after its line ran is never started twice.
+    agent running. Since DESKTOP-4Z on 0.75.0, the sweep and its pause do not count it either. The
+    never-started timer still does (`hasAgentRunEvidence`). The one retry counts it only once the
+    shell ran the typed line (`launchOwesAgentSign`), so a run whose agent may have had its prompt is
+    never started twice.
     Those read it only for an adapter that reports its start (Claude, Droid). Codex does not, so
     none of them would have acted on this launch either way. A launch they own (such an adapter
     with no sign at all) and one whose output named a cause stay theirs. This route never takes
@@ -1906,7 +1907,8 @@ in one Sentry org, one triage surface.
     board session is judged on beside `user_input`), `agent_ran_by`
     (which sign first said the agent ran: `alt_screen`, `hook`, `session_id`, `synthetic_event`
     for an event Kangentic made with no hook behind it, the PTY tracker's stand-in for any shell
-    output and a history parser's hint among them, `unknown` for a run whose sign was not recorded, or `not_run`; a cmd error line
+    output and a history parser's hint among them, which an adapter that reports its start sends only
+    once its shell ran the typed line, `unknown` for a run whose sign was not recorded, or `not_run`; a cmd error line
     that ran nothing reads `synthetic_event`, which is how DESKTOP-4Z read as an agent that ran;
     a launch whose agent showed no sign of its own (`synthetic_event` or `not_run`) and whose line
     never ran no longer stays in this report when it is still running at the ceiling, and goes to
@@ -2379,7 +2381,7 @@ in one Sentry org, one triage surface.
   | `preflight` | A worktree, checkout, session folder or adapter step failed before any PTY, or a Command Terminal, workflow agent or startup recovery start threw | `AgentLaunchPreflightError` |
   | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, `PtyHostTimeoutError`, `PtyHostExitedError`, `RemoteSpawnRefusedLiveError`, `RemoteSpawnRefusedRetiringError` or `RemoteHostNoAnswerError` (below), or the plain `Error` every earlier issue was grouped on |
   | `shell_exit` | The shell exited on its own with no sign the agent ran | `AgentLaunchShellExitError` |
-  | `never_started` | The sweep, or a timer where the sweep cannot judge, found no agent and no sign one ran; or a launch on an SSH host whose adapter reports its start and whose output named its cause; or a never-captured launch whose shell never ran the typed line, whose agent showed no sign of its own and that is still running at the ceiling (`judge` `id_ceiling`, sent from the `agent_session_id` report) | `AgentLaunchNeverStartedError` |
+  | `never_started` | The sweep found no agent and no sign of the agent's own; or a timer, where the sweep cannot judge, found no sign at all, not even a stand-in event; or a launch on an SSH host whose adapter reports its start and whose output named its cause; or a never-captured launch whose shell never ran the typed line, whose agent showed no sign of its own and that is still running at the ceiling (`judge` `id_ceiling`, sent from the `agent_session_id` report) | `AgentLaunchNeverStartedError` |
   | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure or with records of its own that prove it had no conversation, with no prompt, no session store and no deliberate kill, or a never-captured session's settled print, read before any stop, showed its agent exited (`other_from` `agent_exited`) with no prompt and no session store, and with nothing typed into it or records of its own that prove it had no conversation. A session whose record says `working` takes none of these capture routes (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
   | `abandoned` | A person, or a quit an update or the OS began, ended a launch that had shown nothing for 15 s | `AgentLaunchAbandonedError` |
   | `start_stalled` | A Design agent did not reach its input box in its start's wait and its output named no screen its user answers. Sent at the stall, with `resumed` (`yes`, `no`), `agent_started` and `renderer_from` (below), so its later kill or exit sends nothing. A stall on a screen the user answers (a trust prompt, a bypass warning, an MCP server's approval) is counted in usage analytics instead (`agent_launch`, `start_stalled_on_user_screen`). Before this, DESKTOP-2J reported only at a kill minutes later, as `abandoned (other)` | `AgentLaunchStartStalledError` |
