@@ -69,10 +69,23 @@ can do all of this, so the check lives in the app, not in a warning to whoever r
   (`readTaskMark`, `src/main/git/worktree-task-mark.ts`), with file reads and no git, and keeps one
   that names a task this database does not hold. A mark that is there and cannot be read keeps the
   folder too, and so does a `.git` file written in another operating system's form. No mark, or an
-  empty one, says nothing, and the folder is set aside as before. A kept folder counts on neither
+  empty one, says nothing, and the next bullet decides. A kept folder counts on neither
   side of the refusal above. Only the host script writes the mark, so a worktree made on this computer
   has none. A marked leftover of a task deleted here stays on disk too, because the mark cannot say
   which installation the task was in.
+- **A git worktree Kangentic did not make is not an orphan.** An agent's `git worktree add ../name`
+  lands beside the task worktrees with no row, and the sweep moved it away with its uncommitted work
+  (#1396, Sentry DESKTOP-89). `keepsForeignWorktree` (`orphan-worktree-facts.ts`) keeps a folder when
+  git lists it, or a worktree inside it, and its name is not one Kangentic makes. Both halves are
+  needed: git lists Kangentic's own leftovers too. A new folder shape joins `isKangenticWorktreeFolder`
+  (`src/main/git/task-worktree-folder.ts`), or its leftovers are never cleared. When git cannot answer,
+  a foreign name is kept, except a folder on this computer with no `.git` in it. An SSH project's
+  folders here are stand-ins, so there a missing `.git` says nothing. Git runs only for a foreign name,
+  once per sweep. Never lean on the 10 minute grace for this: it reads the top folder's mtime, which an
+  edit further down does not change. Accepted costs: a foreign worktree nobody wants stays until
+  someone removes it, one named exactly like ours (`review-1a2b3c4d`) is still set aside, and so is
+  one nested in a plain folder (`fix/login`) when git cannot answer. The older slug shape needs a letter
+  in its id, so `spike-20261230` stays, and so do the 2% of older leftovers whose id is all digits.
 - **A task's own number never proves a folder is its own.** Two boards both have a task 5, so
   `worktrees/5` can be another installation's. Code that clears a folder it worked out from a task's
   number asks `isMarkedForAnotherTask` first. A first creation takes `<n>-<id8>` instead
@@ -102,7 +115,9 @@ can do all of this, so the check lives in the app, not in a warning to whoever r
 - **Test (behavior):** `tests/unit/project-ownership.test.ts` runs every branch on real folders and
   real databases, the incident and a full data directory copy included.
   `tests/unit/project-folder-sweep.test.ts` runs the sweep with nothing mocked between it and the
-  disk, each answer of the task mark included. `tests/unit/project-open-lifecycle.test.ts` pins the gate on all three open paths.
+  disk, each answer of the task mark included, and foreign worktrees against Kangentic's leftovers on
+  real git. `tests/unit/task-worktree-folder.test.ts` pins the names Kangentic makes.
+  `tests/unit/project-open-lifecycle.test.ts` pins the gate on all three open paths.
   `tests/unit/prune-orphaned-dirs.test.ts` pins the refusal and the set-aside, and
   `tests/unit/orphan-sweep-refusal-report.test.ts` that a folder kept for its mark never hides one.
   `tests/unit/worktree-recreate-after-folder-gone.test.ts` pins the prune on real git, and

@@ -695,6 +695,7 @@ export async function pruneOrphanedDirectories(
   // own startup pass decides whether it stays (`SpareWorktreePool.sweep`), so this
   // sweep never takes one. Nor one marked with a task this database does not have:
   // two installations can share a folder on a host, and that one is the other's (#1194).
+  // Nor a git worktree with a name Kangentic does not make: an agent or a person made it (#1396).
   const referencedWorktrees = new Set(
     allTasks.map(task => worktreeFolderFromPath(task.worktree_path)).filter((folder): folder is string => folder !== null),
   );
@@ -814,7 +815,7 @@ interface PruneDirectoryOptions {
   /** Move entries aside rather than delete them, for what a person cannot rebuild. */
   setAsideKind?: SetAsideKind;
   hasJunctions?: boolean;
-  /** For worktrees: whose a folder is by its mark, and the counts a refusal reports. */
+  /** For worktrees: whose a folder is, by its mark or by git, and the counts a refusal reports. */
   worktreeFacts?: OrphanWorktreeFacts;
 }
 
@@ -861,12 +862,13 @@ async function pruneDirectory(
       continue;
     }
     if (await options.worktreeFacts?.keepsForMark(dirPath, entry.name)) continue;
+    if (await options.worktreeFacts?.keepsForeignWorktree(dirPath, entry.name)) continue;
     newestOrphanAgeMs = Math.min(newestOrphanAgeMs, ageMs);
     orphans.push(entry);
   }
 
-  // Folders kept for their mark are no part of the question, so they never hide that the rest would go.
-  const ownDirectoryCount = directories.length - (options.worktreeFacts?.keptForMarkCount() ?? 0);
+  // Folders kept as somebody else's are no part of the question, so they never hide that the rest would go.
+  const ownDirectoryCount = directories.length - (options.worktreeFacts?.keptCount() ?? 0);
   if (wouldClearMostOf(orphans.length, ownDirectoryCount)) {
     console.warn(
       `[RESOURCE_CLEANUP] Refused to clear ${orphans.length} of ${ownDirectoryCount} ${label} directories: `

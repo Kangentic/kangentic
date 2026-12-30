@@ -261,12 +261,23 @@ describe('the refused orphan sweep report', () => {
       });
 
       it('works the counts out once, for the refusal it reports', async () => {
-        populate('worktrees');
+        for (const name of ['1', '2', '3', '4', '5']) plainFolder(name);
         const run = vi.fn(async () => ({ code: 0, stdout: Buffer.from(''), stderr: '' }));
         setRemoteGitResolver(() => ({ run }) as unknown as RemoteGitRunner);
 
         await sweep();
         await sweep();
+
+        expect(run).toHaveBeenCalledTimes(1);
+      });
+
+      // A name Kangentic does not make is asked about before the refusal is known (#1396).
+      it('asks git once for the folders with somebody else\'s name and the counts together', async () => {
+        populate('worktrees');
+        const run = vi.fn(async () => ({ code: 0, stdout: Buffer.from(''), stderr: '' }));
+        setRemoteGitResolver(() => ({ run }) as unknown as RemoteGitRunner);
+
+        expect(await sweepRows([])).toMatchObject({ orphans: 5, orphans_listed_by_git: 0 });
 
         expect(run).toHaveBeenCalledTimes(1);
       });
