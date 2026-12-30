@@ -66,6 +66,7 @@ const SAMPLE_LINKS: Record<string, string> = {
   googleslides: 'https://docs.google.com/presentation/d/1xR4abc/edit',
   googlesheets: 'https://docs.google.com/spreadsheets/d/1xR4abc/edit',
   googleforms: 'https://docs.google.com/forms/d/1xR4abc/edit',
+  googledrawings: 'https://docs.google.com/drawings/d/1xR4abc/edit',
   googledrive: 'https://drive.google.com/file/d/1xR4abc/view',
   notion: `https://www.notion.so/Launch-plan-${NOTION_ID}`,
   confluence: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/123456',
@@ -109,6 +110,16 @@ describe('artifactPlatformOf', () => {
     ['a Figma blog post', 'https://www.figma.com/blog/introducing'],
     ['a Figma community plugin', 'https://www.figma.com/community/plugin/123456/Name'],
     ['the Google Docs root', 'https://docs.google.com/'],
+    ['the Google Docs home page of one account', 'https://docs.google.com/document/u/0/'],
+    ['the Google Drive home page', 'https://drive.google.com/'],
+    ['the My Drive page of one account', 'https://drive.google.com/drive/u/0/my-drive'],
+    ['a Google Drive folder path with no folder id', 'https://drive.google.com/drive/folders/'],
+    ['a Google Drive open link with no file id', 'https://drive.google.com/open?usp=sharing'],
+    ['a Google Drive open link whose file id is empty', 'https://drive.google.com/open?id='],
+    ['a Google Drive open link with only a parameter that ends in id', 'https://drive.google.com/open?userid=1xR4abc'],
+    ['a Google developer docs page', 'https://developers.google.com/workspace/drive/api/guides/folder'],
+    ['a Google Cloud console page', 'https://console.cloud.google.com/storage/browser?project=acme-web'],
+    ['a Google support page', 'https://support.google.com/drive/answer/2494822?id=2'],
     ['a YouTube channel handle', 'https://www.youtube.com/@acme'],
     ['a YouTube channel id', 'https://www.youtube.com/channel/UCabc123'],
     ['a YouTube custom channel', 'https://www.youtube.com/c/acme'],
@@ -171,6 +182,15 @@ describe('artifactPlatformOf', () => {
   });
 
   it.each([
+    ['googledocs', 'a document with an account number', 'https://docs.google.com/document/u/1/d/1xR4abc/edit'],
+    ['googleslides', 'a presentation with an account number', 'https://docs.google.com/presentation/u/0/d/1xR4abc/edit'],
+    ['googlesheets', 'a spreadsheet with an account number', 'https://docs.google.com/spreadsheets/u/12/d/1xR4abc/edit#gid=0'],
+    ['googledrawings', 'a drawing with an account number', 'https://docs.google.com/drawings/u/1/d/1xR4abc/edit'],
+    ['googledrive', 'a folder', 'https://drive.google.com/drive/folders/1xR4_ab-c'],
+    ['googledrive', 'a shared folder', 'https://drive.google.com/drive/folders/1xR4abc?usp=sharing'],
+    ['googledrive', 'a folder with an account number', 'https://drive.google.com/drive/u/0/folders/1xR4abc'],
+    ['googledrive', 'an open link', 'https://drive.google.com/open?id=1xR4abc'],
+    ['googledrive', 'an open link whose id is not the first parameter', 'https://drive.google.com/open?usp=drive_fs&id=1xR4abc'],
     ['youtube', 'a share link', 'https://youtu.be/dQw4w9WgXcQ'],
     ['youtube', 'a Short', 'https://www.youtube.com/shorts/tPEE9ZwTmy0'],
     ['youtube', 'a live stream', 'https://www.youtube.com/live/jfKfPfyJRdk'],
@@ -273,6 +293,13 @@ describe('findArtifactLinks', () => {
     expect(findArtifactLinks(text, { documents: true })).toEqual([SAMPLE_LINKS.youtube, SAMPLE_LINKS.substack]);
   });
 
+  it('keeps a Google Drive folder and a Google Drawings link for a description only', () => {
+    const folder = 'https://drive.google.com/drive/folders/1xR4abc';
+    const text = `${folder} ${SAMPLE_LINKS.googledrawings}`;
+    expect(findArtifactLinks(text, { documents: false })).toEqual([]);
+    expect(findArtifactLinks(text, { documents: true })).toEqual([folder, SAMPLE_LINKS.googledrawings]);
+  });
+
   it('reads a link out of markdown', () => {
     expect(findArtifactLinks(`The [mockup](${figma}) is ready`, { documents: false })).toEqual([figma]);
   });
@@ -336,6 +363,8 @@ describe('findNamedArtifactLinks', () => {
     for (const text of ['Google Slides', 'the Google Slides deck', 'Google Slide']) {
       expect(findNamedArtifactLinks(`See [${text}](${slides})`, { documents: true })).toEqual([{ url: slides }]);
     }
+    const folder = 'https://drive.google.com/drive/folders/1xR4abc';
+    expect(findNamedArtifactLinks(`See the [Google Drive folder](${folder})`, { documents: true })).toEqual([{ url: folder }]);
     // The platform's name inside a real name keeps it.
     expect(findNamedArtifactLinks(`See [Figma checkout flow](${figma})`, { documents: false })).toEqual([{ url: figma, name: 'Figma checkout flow', nameFrom: 'link' }]);
   });
