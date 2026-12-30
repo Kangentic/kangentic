@@ -5,15 +5,18 @@ import { useToastStore } from '../../stores/toast-store';
 import type { Task, Swimlane } from '../../../shared/types';
 import type { SessionToggleRow } from '../../utils/session-toggle';
 import { placeContextMenu, type MenuPlacement } from './context-menu-placement';
+import { boardIdOfLane, hasMoveTargets, moveTargetsOf, type MoveBoard } from '../../utils/move-targets';
+import { isInMenuFlyout } from '../../utils/menu-flyout';
+import { MOVE_HEADER_CLASS, MoveToRows } from './MoveToRows';
 import { Tooltip } from '../Tooltip';
 
 /**
  * Inline context menu shown on right-click of a task card. Offers copy-id,
  * then the top group (edit, show changes if a worktree exists, the session's
  * Pause or Resume, the column automations switch, and the row that takes you
- * to the task elsewhere or starts a workflow from it), move-to (for every
- * non-archived non-ghost target lane), and the bottom group: send-to-backlog,
- * archive, and delete.
+ * to the task elsewhere or starts a workflow from it), move-to (its board's
+ * other columns, then each other board with its columns beside it), and the
+ * bottom group: send-to-backlog, archive, and delete.
  *
  * How a row picks its group: the bottom group holds only the larger,
  * destructive actions that take a task off the active board, ordered from
@@ -42,6 +45,7 @@ export function TaskContextMenu({
   position,
   task,
   swimlanes,
+  boards,
   onEdit,
   onShowChanges,
   onMoveTo,
@@ -67,7 +71,10 @@ export function TaskContextMenu({
   navigationItem?: React.ReactNode;
   position: { x: number; y: number };
   task: Task;
+  /** Every column of the task's project, whatever board each is on. */
   swimlanes: Swimlane[];
+  /** That project's boards, for their names and order. */
+  boards: readonly MoveBoard[];
   onEdit: () => void;
   onShowChanges: () => void;
   onMoveTo: (targetSwimlaneId: string) => void;
@@ -102,7 +109,7 @@ export function TaskContextMenu({
 
   useEffect(() => {
     const handleClick = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node) && !isInMenuFlyout(event.target)) {
         onClose();
       }
     };
@@ -117,9 +124,15 @@ export function TaskContextMenu({
     };
   }, [onClose]);
 
-  const moveTargets = swimlanes.filter(
-    (lane) => lane.id !== task.swimlane_id && !lane.is_archived && !lane.is_ghost,
-  );
+  const ownBoardId = boardIdOfLane(swimlanes, task.swimlane_id);
+  const moveTargets = moveTargetsOf({
+    lanes: swimlanes,
+    boards,
+    boardId: ownBoardId,
+    // Archive is the row for this board's own Done, so only another board's is listed.
+    accepts: (lane) => lane.id !== task.swimlane_id && !lane.is_ghost
+      && (!lane.is_archived || (lane.role === 'done' && ownBoardId !== null && lane.board_id !== ownBoardId)),
+  });
 
   // The press point by value: `position` is a new object on each render of the host.
   const { x: pointerX, y: pointerY } = position;
@@ -237,32 +250,16 @@ export function TaskContextMenu({
         </button>
       )}
 
-      {moveTargets.length > 0 && (
+      {hasMoveTargets(moveTargets) && (
         <>
           <div className="border-t border-edge my-1" />
-          <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-faint">
-            <Trans>Move to</Trans>
-          </div>
-          {moveTargets.map((lane) => {
-            const refusal = moveRefusal?.(lane.id) ?? null;
-            return (
-              <Tooltip key={lane.id} label={refusal ?? ''}>
-                <button
-                  type="button"
-                  onClick={() => { if (refusal) return; onMoveTo(lane.id); onClose(); }}
-                  aria-disabled={refusal ? true : undefined}
-                  className={refusal ? DISABLED_ROW_CLASS : LIVE_ROW_CLASS}
-                  data-testid="context-move-to"
-                >
-                  <div
-                    className="w-2 h-2 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: lane.color }}
-                  />
-                  {lane.name}
-                </button>
-              </Tooltip>
-            );
-          })}
+          {moveTargets.own.length > 0 && <div className={MOVE_HEADER_CLASS}><Trans>Move to</Trans></div>}
+          <MoveToRows
+            targets={moveTargets}
+            refusal={moveRefusal}
+            onPick={(laneId) => { onMoveTo(laneId); onClose(); }}
+            rowTestId="context-move-to"
+          />
         </>
       )}
 

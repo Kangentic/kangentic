@@ -508,6 +508,9 @@ describe.each(LANE_ORDERS)('workflows on a mock with two tagged boards, $name', 
     });
   });
 
+  // The mock's id for a project's one unnamed board.
+  const boardIdOf = (projectId: string) => `${projectId}-board`;
+
   describe('the workflow detail\'s board ends', () => {
     it('names each board\'s own To Do and Done', async () => {
       const scenario = loadScenario({
@@ -517,10 +520,10 @@ describe.each(LANE_ORDERS)('workflows on a mock with two tagged boards, $name', 
 
       const detail = plain(await scenario.workflows.get(HOME_BOARD, WORKFLOW_ID));
 
-      expect(detail.boardEnds[HOME_BOARD]?.todo?.swimlaneId).toBe('a-todo');
-      expect(detail.boardEnds[HOME_BOARD]?.done?.swimlaneId).toBe('a-done');
-      expect(detail.boardEnds[OTHER_BOARD]?.todo?.swimlaneId).toBe('b-todo');
-      expect(detail.boardEnds[OTHER_BOARD]?.done?.swimlaneId).toBe('b-done');
+      expect(detail.boardEnds[boardIdOf(HOME_BOARD)]?.todo?.swimlaneId).toBe('a-todo');
+      expect(detail.boardEnds[boardIdOf(HOME_BOARD)]?.done?.swimlaneId).toBe('a-done');
+      expect(detail.boardEnds[boardIdOf(OTHER_BOARD)]?.todo?.swimlaneId).toBe('b-todo');
+      expect(detail.boardEnds[boardIdOf(OTHER_BOARD)]?.done?.swimlaneId).toBe('b-done');
     });
   });
 
@@ -567,8 +570,8 @@ describe.each(LANE_ORDERS)('workflows on a mock with two tagged boards, $name', 
 
       const detail = plain(await scenario.workflows.get(HOME_BOARD, WORKFLOW_ID));
 
-      expect(detail.boardEnds[HOME_BOARD]?.todo?.swimlaneId).toBe('a-todo');
-      expect(detail.boardEnds[HOME_BOARD]?.done?.swimlaneId).toBe('a-done');
+      expect(detail.boardEnds[boardIdOf(HOME_BOARD)]?.todo?.swimlaneId).toBe('a-todo');
+      expect(detail.boardEnds[boardIdOf(HOME_BOARD)]?.done?.swimlaneId).toBe('a-done');
     });
 
   });

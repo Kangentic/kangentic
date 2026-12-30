@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useConfigStore } from '../../stores/config-store';
 import { useBoardStore } from '../../stores/board-store';
+import { selectOpenBoardLanes } from '../../stores/board-store/open-board-slice';
 import { useProjectStore } from '../../stores/project-store';
 import type { WalkthroughStepDefinition } from './walkthrough-steps';
 
@@ -42,7 +43,7 @@ export function useWalkthroughActivation(): {
       requestNewTask,
       // Read when the step starts, not subscribed: AppLayout calls this hook, and every
       // board reload hands `swimlanes` a new array, which re-rendered the whole app.
-      swimlanes: useBoardStore.getState().swimlanes,
+      swimlanes: selectOpenBoardLanes(useBoardStore.getState()),
       openProjectSettings: (tabId) => {
         if (!projectPath || !projectName) return;
         // Always close-then-reopen on the next frame. SettingsPanel picks its tab in a

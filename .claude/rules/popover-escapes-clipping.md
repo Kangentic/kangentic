@@ -79,9 +79,12 @@ portaled sites (`LabelInput`, `KebabMenu`) rather than new:
 - **`z-[2147483646]` clears the toast layer too.** Toasts render at `z-[60]`
   (`ToastContainer.tsx`), so a toast that fires while a portaled menu is open renders behind it.
 
-`mode: 'flyout'` is exempt: the hook ignores `strategy` in flyout mode, so a flyout is
+`mode: 'flyout'` is exempt while its parent never scrolls: without a `strategy` a flyout is
 positioned against its parent and must already live inside a portaled parent (as
-`TaskDetailHeader`'s submenus live inside `KebabMenu`'s).
+`TaskDetailHeader`'s submenus live inside `KebabMenu`'s). A flyout of a menu that scrolls on a
+short window (`MoveToRows`' boards, inside `TaskContextMenu`) is portaled itself and passes
+`strategy: 'fixed'`. Its root carries `data-menu-flyout`, and each menu that hosts it asks
+`isInMenuFlyout` (`utils/menu-flyout.ts`) in its outside-press check.
 
 A popover with no clipping ancestor at any mount site may stay in flow with a
 `popover-inflow-ok: <reason>` comment naming the mount sites that were checked.
@@ -103,7 +106,7 @@ A popover with no clipping ancestor at any mount site may stay in flow with a
   1. A `usePopoverPosition` call in `mode: 'dropdown'` that omits `strategy: 'fixed'`. This is
      the check that covers the common shape: in the default `'absolute'` strategy the hook
      writes `top`/`bottom: 100%` imperatively, so there is no positioning class to grep for.
-     `mode: 'flyout'` never trips it, since the hook ignores `strategy` there.
+     `mode: 'flyout'` never trips it, since most flyouts sit inside a portaled parent.
   2. A class string that positions in flow (`absolute` + `top-full` / `bottom-full`) AND
      scrolls or caps its own height. This catches menus that never call the hook, which is why
      both checks exist - check 2 alone was blind to 8 of the 12 popovers this rule was written

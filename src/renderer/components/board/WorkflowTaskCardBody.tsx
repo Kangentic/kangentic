@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { AppConfig, Task } from '../../../shared/types';
 import { boardEnds, routeSteps, taskPlace } from '../../../shared/workflows/workflow-route';
+import { columnsOnSameBoard } from '../../../shared/board/columns-on-board';
 import { useBoardStore } from '../../stores/board-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
@@ -58,7 +59,8 @@ const BoardWorkflowStrip = React.memo(function BoardWorkflowStrip({ task, workfl
   // Resting on the card shows its workflow links; the strip anchors the card it is in.
   const stripRef = useRef<HTMLDivElement>(null);
   useCardLinksPreview(stripRef, task.id, workflow, interactive);
-  const swimlanes = useBoardStore((state) => state.swimlanes);
+  const allLanes = useBoardStore((state) => state.swimlanes);
+  const swimlanes = useMemo(() => columnsOnSameBoard(allLanes, task.swimlane_id), [allLanes, task.swimlane_id]);
   // The board store keeps an unchanged task's object across reloads, so this
   // recomputes on a real change to the row or the board's columns only.
   const steps = useMemo(() => routeSteps(swimlanes, task), [swimlanes, task]);

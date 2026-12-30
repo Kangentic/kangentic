@@ -36,17 +36,18 @@ export function workflowColor(slot: number): string {
 export const DONE_COLOR_FALLBACK = 'var(--color-active)';
 
 /**
- * The Done color of a task on ANOTHER board than the workflow's home: that
- * board's Done column color (Final 1 follows each card's own board). Null for
- * a task on the home board, which the caller draws in the home board's live
- * color, so a recolored column repaints without a reload.
+ * The Done color of a task on ANOTHER board than the workflow's home board, in
+ * its project or another: that board's Done column color (Final 1 follows each
+ * card's own board). Null for a task on the home board, which the caller draws
+ * in the home board's live color, so a recolored column repaints without a reload.
  */
 export function otherBoardDoneColor(
-  detail: Pick<WorkflowDetail, 'homeProjectId' | 'boardEnds'>,
-  task: Pick<WorkflowViewTask, 'projectId'>,
+  detail: Pick<WorkflowDetail, 'homeBoardId' | 'boardEnds'>,
+  task: Pick<WorkflowViewTask, 'boardId'>,
 ): string | null {
-  if (task.projectId === detail.homeProjectId) return null;
-  return detail.boardEnds[task.projectId]?.done?.color ?? DONE_COLOR_FALLBACK;
+  if (task.boardId === null) return DONE_COLOR_FALLBACK;
+  if (task.boardId === detail.homeBoardId) return null;
+  return detail.boardEnds[task.boardId]?.done?.color ?? DONE_COLOR_FALLBACK;
 }
 
 export function taskLabel(task: Pick<WorkflowViewTask, 'displayId' | 'title'>): string {

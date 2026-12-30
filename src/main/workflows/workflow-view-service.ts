@@ -127,10 +127,15 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
   const workflow = adoptLegacyPlanApproval(context, homeProjectId, requireWorkflow(homeProjectId, workflowId));
   const projectNames: Record<string, string> = { [homeProjectId]: projectNameOf(context, homeProjectId) };
   // Each board's To Do and Done columns: the ends of its cards' tracks, and a Done card's color.
-  const ends: Record<string, WorkflowBoardEnds> = { [homeProjectId]: boardEnds(lanesOfPlanned(homeProjectId, null)) };
+  const ends: Record<string, WorkflowBoardEnds> = {};
+  const noteBoard = (lanes: readonly Swimlane[]): string | null => {
+    const boardId = lanes[0]?.board_id ?? null;
+    if (boardId !== null && !(boardId in ends)) ends[boardId] = boardEnds(lanes);
+    return boardId;
+  };
+  const homeBoardId = noteBoard(lanesOfPlanned(homeProjectId, null));
   const noteProject = (projectId: string): void => {
     projectNames[projectId] ??= projectNameOf(context, projectId);
-    if (!(projectId in ends)) ends[projectId] = boardEnds(lanesOfPlanned(projectId, null));
   };
   // Each column's turn-end rows are read once for every card on its board.
   const readBoard = boardWaitReader();
@@ -145,6 +150,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
       return {
         key: planned.key,
         projectId,
+        boardId: noteBoard(lanes),
         task: null,
         planned,
         title: planned.title,
@@ -160,7 +166,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
       };
     });
     const links = draft.links.map((link): WorkflowViewLink => ({ blockerKey: link.blocker, blockedKey: link.blocked }));
-    return { workflow, homeProjectId, tasks, links, projectNames, boardEnds: ends, startedWaiters: startedWaiters(homeProjectId, draft) };
+    return { workflow, homeProjectId, tasks, links, projectNames, homeBoardId, boardEnds: ends, startedWaiters: startedWaiters(homeProjectId, draft) };
   }
 
   const { tasks: created, unreadProjectIds } = readWorkflowTasks(context, homeProjectId, workflowId);
@@ -185,6 +191,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
     return {
       key: task.id,
       projectId,
+      boardId: noteBoard(lanes),
       task,
       planned: null,
       title: task.title,
@@ -207,7 +214,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
   const links = linkRows
     .filter((link) => present.has(link.blocker_task_id) && present.has(link.blocked_task_id))
     .map((link): WorkflowViewLink => ({ blockerKey: link.blocker_task_id, blockedKey: link.blocked_task_id }));
-  return { workflow, homeProjectId, tasks, links, projectNames, boardEnds: ends, startedWaiters: [] };
+  return { workflow, homeProjectId, tasks, links, projectNames, homeBoardId, boardEnds: ends, startedWaiters: [] };
 }
 
 /**

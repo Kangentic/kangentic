@@ -831,7 +831,7 @@ function TaskPanel({
             onToggle={toggleStep}
             onToggleWait={toggleWait}
             doneColumnColor={otherBoardDoneColor(detail, task) ?? doneColumnColor}
-            ends={detail.boardEnds[task.projectId] ?? null}
+            ends={(task.boardId === null ? null : detail.boardEnds[task.boardId]) ?? null}
           />
         </section>
         <section className={`px-4 py-3.5 ${blocking.length > 0 ? 'border-b border-edge/60' : ''}`}>

@@ -240,7 +240,7 @@ export function WorkflowCanvas({
       // one shape whatever the workflow spans (sign-off 4b).
       projectName: detail.projectNames[task.projectId] ?? t`Another project`,
       doneColor: otherBoardDoneColor(detail, task),
-      ends: detail.boardEnds[task.projectId] ?? null,
+      ends: (task.boardId === null ? null : detail.boardEnds[task.boardId]) ?? null,
     },
   })), [detail, layout, selectedTaskKey, editable, planHeld, visibleKeys, t]);
 

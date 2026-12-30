@@ -57,8 +57,22 @@ export function requestDetailOpenFromMain(
   });
 }
 
+/**
+ * Put the board behind a task the user opened (#1075), so its card is on screen
+ * under its window. Only `setDetailTaskId` raises the request, so a window that
+ * a project switch restores moves no board. A task not loaded yet keeps its
+ * request, and `openWindowFor` asks again once it is.
+ */
+function showBoardOfOpenedTask(taskId: string): void {
+  const board = useBoardStore.getState();
+  const loaded = board.tasks.some((candidate) => candidate.id === taskId)
+    || board.archivedTasks.some((candidate) => candidate.id === taskId);
+  if (loaded && useSessionStore.getState().takeTaskBoardRequest(taskId)) board.showBoardOfTask(taskId);
+}
+
 export function useTaskDetailWindowBridge(): void {
   const detailTaskId = useSessionStore((state) => state.detailTaskId);
+  const taskBoardRequest = useSessionStore((state) => state.taskBoardRequest);
   const windows = useWindowStore((state) => state.windows);
 
   // The window id we opened for the current detail signal, so the mirror effect
@@ -87,6 +101,8 @@ export function useTaskDetailWindowBridge(): void {
       void useProjectStore.getState().openProject(projectId);
       return;
     }
+
+    showBoardOfOpenedTask(taskId);
 
     const windowStore = useWindowStore.getState();
 
@@ -180,6 +196,12 @@ export function useTaskDetailWindowBridge(): void {
       if (owned) store.closeWindow(owned.id);
     });
   }, []);
+
+  // Its own effect: opening a task whose window is already up changes no
+  // `detailTaskId`, and its board still has to come up.
+  useEffect(() => {
+    if (taskBoardRequest) showBoardOfOpenedTask(taskBoardRequest.taskId);
+  }, [taskBoardRequest]);
 
   // Route the signal through main's arbiter rather than opening directly.
   useEffect(() => {

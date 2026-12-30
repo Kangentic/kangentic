@@ -78,6 +78,8 @@ import type { Task, ShortcutConfig, TaskArtifactChanges, TaskIssueLinkChanges, T
 import { hasArtifactChanges } from '../../../shared/artifacts/task-artifacts';
 import { hasIssueLinkChanges } from '../../components/issue-links/issue-link-draft';
 import { focusIsInTypingSurface } from '../../utils/terminal-arrival-focus';
+import { boardIdOfLane, moveTargetsOf } from '../../utils/move-targets';
+import { columnsOnSameBoard } from '../../../shared/board/columns-on-board';
 
 /** Ends a slide of the Artifacts view whose `animationend` never fired: well past its 180ms. */
 const ARTIFACTS_MOTION_FALLBACK_MS = 400;
@@ -185,6 +187,7 @@ export function TaskDetailWindow({
     projectId: hostProjectId,
     projectPath,
     swimlanes,
+    boards,
     shortcuts,
     updateTask,
     updateAttachmentCount,
@@ -905,14 +908,13 @@ export function TaskDetailWindow({
   );
   const { copied: displayIdCopied, copy: copyDisplayId } = useCopyDisplayId(task.display_id);
 
-  const moveTargets = useMemo(() =>
-    swimlanes.filter((candidate) => {
-      if (candidate.id === task.swimlane_id) return false;
-      if (isArchived && candidate.role === 'done') return false;
-      return true;
-    }),
-    [swimlanes, task.swimlane_id, isArchived],
-  );
+  const moveTargets = useMemo(() => moveTargetsOf({
+    // A finished task is restored on the board it finished on.
+    lanes: isArchived ? columnsOnSameBoard(swimlanes, task.swimlane_id) : swimlanes,
+    boards,
+    boardId: boardIdOfLane(swimlanes, task.swimlane_id),
+    accepts: (lane) => lane.id !== task.swimlane_id && !lane.is_ghost && !(isArchived && lane.role === 'done'),
+  }), [swimlanes, boards, task.swimlane_id, isArchived]);
 
   const headerShortcuts = useMemo(() => runnableShortcuts(shortcuts), [shortcuts]);
 

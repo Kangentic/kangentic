@@ -5,7 +5,7 @@ import { useCopyDisplayId } from './useCopyDisplayId';
 import type { BrowserCrashKind } from '../../../../shared/browser/browser-crash';
 import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Terminal, Wallpaper, Workflow as WorkflowIcon, Feather } from 'lucide-react';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
-import { ShortcutGlyph, SwimlaneIcon, shortcutIcon } from '../../../utils/swimlane-icons';
+import { ShortcutGlyph, shortcutIcon } from '../../../utils/swimlane-icons';
 import { ActivityMark } from '../../ActivityMark';
 import { HeaderActionButton } from '../../HeaderActionButton';
 import { ArtifactsHeaderButton } from './ArtifactsHeaderButton';
@@ -39,8 +39,10 @@ import { useGitActions, type GitActions, type GitCheckout } from '../git/useGitA
 import { taskGitBase } from '../../../../shared/git/git-work-state';
 import { asSentence, ipcFailureToastFields } from '../../../lib/ipc-error';
 import { PromptsFlyout, PromptsPopover } from '../../board/PromptsMenu';
+import { MoveToRows } from '../../board/MoveToRows';
+import { hasMoveTargets, type MoveTargets } from '../../../utils/move-targets';
 import { usePromptSender } from '../../../hooks/usePromptSender';
-import type { Task, AgentCommand, ShortcutConfig, Swimlane } from '../../../../shared/types';
+import type { Task, AgentCommand, ShortcutConfig } from '../../../../shared/types';
 
 /**
  * The pause/resume button glyph. The pause stays centered and visible for a
@@ -148,7 +150,7 @@ interface TaskDetailHeaderProps {
   onSendToBacklog: () => void;
   onDelete: () => void;
   onMoveTo: (targetSwimlaneId: string) => void;
-  moveTargets: Swimlane[];
+  moveTargets: MoveTargets;
   /** Every runnable shortcut, shown as a header pill and as a ... menu row (#1403). */
   headerShortcuts: ShortcutConfig[];
   executeShortcut: (action: ShortcutConfig) => void;
@@ -780,7 +782,7 @@ interface TaskDetailKebabItemsProps {
   onSendToBacklog: () => void;
   onDelete: () => void;
   onMoveTo: (targetSwimlaneId: string) => void;
-  moveTargets: Swimlane[];
+  moveTargets: MoveTargets;
   menuShortcuts: ShortcutConfig[];
   executeShortcut: (action: ShortcutConfig) => void;
   projectPath: string | null;
@@ -1105,7 +1107,7 @@ function TaskDetailKebabItems({
       )}
 
       {/* Move to - flyout submenu */}
-      {moveTargets.length > 0 && (
+      {hasMoveTargets(moveTargets) && (
         <div
           ref={moveFlyoutTriggerRef}
           className="relative"
@@ -1122,18 +1124,12 @@ function TaskDetailKebabItems({
           </button>
           {showMoveSubmenu && (
             <div ref={moveFlyoutRef} style={{ transformOrigin: moveFlyoutPlacement.horizontal === 'left' ? 'right center' : 'left center' }} className="absolute min-w-[150px] bg-surface-raised border border-edge-input rounded-md shadow-xl z-50 py-1 overlay-popover-in">
-              {moveTargets.map((swimlane) => (
-                <button
-                  key={swimlane.id}
-                  onClick={() => { closeAll(); onMoveTo(swimlane.id); }}
-                  className="w-full text-left px-3 py-1.5 text-xs text-fg-tertiary hover:bg-surface-hover hover:text-fg transition-colors flex items-center gap-2"
-                >
-                  <span className="flex-shrink-0" style={{ color: swimlane.color }}>
-                    <SwimlaneIcon swimlane={swimlane} size={14} dotClassName="w-2 h-2 rounded-full" />
-                  </span>
-                  {swimlane.name}
-                </button>
-              ))}
+              <MoveToRows
+                targets={moveTargets}
+                look="compact"
+                onPick={(laneId) => { closeAll(); onMoveTo(laneId); }}
+                rowTestId="kebab-move-to"
+              />
             </div>
           )}
         </div>

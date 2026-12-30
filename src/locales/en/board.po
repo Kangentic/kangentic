@@ -308,6 +308,10 @@ msgstr "Move"
 msgid "Move to"
 msgstr "Move to"
 
+#: src/renderer/components/board/MoveToRows.tsx
+msgid "Move to board"
+msgstr "Move to board"
+
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Move to Done?"
 msgstr "Move to Done?"

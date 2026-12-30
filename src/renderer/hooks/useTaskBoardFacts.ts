@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useBoardStore } from '../stores/board-store';
+import { selectOpenBoardLanes } from '../stores/board-store/open-board-slice';
 import { useConfigStore } from '../stores/config-store';
 import { useProjectStore } from '../stores/project-store';
 import type { AgentProjectExecution, AppConfig, BoardProfile, PermissionMode, Project, Swimlane } from '../../shared/types';
@@ -62,7 +63,7 @@ async function fetchBoard(projectId: string): Promise<FetchedBoard> {
 export function useTaskBoardFacts(projectId: string | null): TaskBoardFacts {
   const currentProject = useProjectStore((state) => state.currentProject);
   const projects = useProjectStore((state) => state.projects);
-  const swimlanes = useBoardStore((state) => state.swimlanes);
+  const swimlanes = useBoardStore(selectOpenBoardLanes);
   const openBoardProfiles = useBoardStore((state) => state.boardProfiles);
   const openConfig = useConfigStore((state) => state.config);
   const globalConfig = useConfigStore((state) => state.globalConfig);

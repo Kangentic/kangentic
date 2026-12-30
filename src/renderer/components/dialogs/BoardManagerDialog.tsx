@@ -9,6 +9,7 @@ import { plural } from '@lingui/core/macro';
 import { msg } from '@lingui/core/runtime-macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useBoardStore } from '../../stores/board-store';
+import { openBoardIdOf } from '../../stores/board-store/open-board-slice';
 import { Tooltip } from '../Tooltip';
 import { IsolatedIcon } from '../IsolatedBadge';
 import { useConfigStore } from '../../stores/config-store';
@@ -536,6 +537,7 @@ export function buildUpdateInput(draft: Swimlane, original: Swimlane): SwimlaneU
 export function buildCreateInput(draft: Swimlane): SwimlaneCreateInput {
   const isPlanMode = draft.permission_mode === 'plan';
   return {
+    board_id: draft.board_id || undefined,
     name: draft.name.trim(),
     description: draft.description?.trim() || null,
     color: draft.color,
@@ -777,7 +779,15 @@ interface BoardManagerDialogProps {
 
 export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDialogProps) {
   const { t } = useLingui();
-  const swimlanes = useBoardStore((s) => s.swimlanes);
+  const projectLanes = useBoardStore((s) => s.swimlanes);
+  // One board's columns: the asked-for column's board, else the open one. Fixed
+  // while the dialog is open, so opening another board under it (an agent's
+  // move, a notification) cannot swap the columns out from under its drafts.
+  const [boardId] = useState(() => {
+    const state = useBoardStore.getState();
+    return state.swimlanes.find((lane) => lane.id === initialColumnId)?.board_id ?? openBoardIdOf(state);
+  });
+  const swimlanes = useMemo(() => projectLanes.filter((lane) => lane.board_id === boardId), [projectLanes, boardId]);
   const tasks = useBoardStore((s) => s.tasks);
   const updateSwimlane = useBoardStore((s) => s.updateSwimlane);
   const createSwimlane = useBoardStore((s) => s.createSwimlane);
@@ -927,7 +937,7 @@ export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDia
   // Originals are intentionally not touched here - unsaved drafts have no
   // "original" entry, which is how `isDirty` returns true for them.
   const addNewDraft = useCallback(() => {
-    const draft = makeNewDraft(swimlanes[0]?.board_id ?? '');
+    const draft = makeNewDraft(boardId ?? '');
     setDrafts((previous) => ({ ...previous, [draft.id]: draft }));
     setNewDraftIds((previous) => new Set(previous).add(draft.id));
     setLaneOrder((previous) => {
@@ -942,7 +952,7 @@ export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDia
     });
     setActiveId(draft.id);
     setAutoFocusNameId(draft.id);
-  }, [swimlanes]);
+  }, [swimlanes, boardId]);
 
   // Focus the name input when a new draft becomes active.
   useEffect(() => {

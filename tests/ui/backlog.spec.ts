@@ -561,7 +561,7 @@ test.describe('Backlog Search and Filter', () => {
         };
         swimlanes: { list: () => Promise<Array<{ id: string; name: string }>> };
       };
-      const swimlanes = await api.swimlanes.listAll();
+      const swimlanes = await api.swimlanes.list();
       const todoLane = swimlanes.find((swimlane) => swimlane.name === 'To Do');
       if (!todoLane) throw new Error('To Do lane not found');
       await api.tasks.create({

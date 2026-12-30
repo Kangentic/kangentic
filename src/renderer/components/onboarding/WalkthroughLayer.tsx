@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, X } from 'lucide-react';
 import { useConfigStore } from '../../stores/config-store';
 import { useBoardStore } from '../../stores/board-store';
+import { selectOpenBoardLanes } from '../../stores/board-store/open-board-slice';
 import { useProjectStore } from '../../stores/project-store';
 import { useOnboardingProgress } from '../../hooks/useOnboardingProgress';
 import { WALKTHROUGH_STEPS, resolveNextStep } from './walkthrough-steps';
@@ -381,7 +382,7 @@ export function WalkthroughLayer() {
   const boardManagerOpen = useBoardStore((state) => state.boardManagerOpen);
   const markOnboardingStepCompleted = useConfigStore((state) => state.markOnboardingStepCompleted);
   const { startStep, closeStepSurfaces } = useWalkthroughActivation();
-  const swimlanes = useBoardStore((state) => state.swimlanes);
+  const swimlanes = useBoardStore(selectOpenBoardLanes);
   const currentProjectId = useProjectStore((state) => state.currentProject?.id ?? null);
   const progress = useOnboardingProgress();
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ExternalLink } from 'lucide-react';
-import type { Swimlane, Task, WorkflowViewTask } from '../../../shared/types';
+import type { Task, TaskDetailBundle, WorkflowViewTask } from '../../../shared/types';
 import { useBoardStore } from '../../stores/board-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
@@ -16,6 +16,7 @@ import { useTaskDisplayKind } from '../../utils/task-progress';
 import { runSessionToggle, sessionToggleRowFor } from '../../utils/session-toggle';
 import { offersAutomationsSwitch, toggleTaskAutomations } from '../../utils/task-automations';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
+import { moveBoardsOf, movedToBoardMessage } from '../../utils/move-targets';
 import { TaskContextMenu } from '../board/TaskContextMenu';
 import { resyncBoardAfterMonitorWrite } from '../monitor/resync-board-after-monitor-write';
 
@@ -47,17 +48,18 @@ export function WorkflowCardMenu({ viewTask, position, onClose, onOpenOnBoard, o
   const taskId = viewTask.task.id;
   const liveTask = useBoardStore((state) => (onThisBoard ? findBoardTask(state.tasks, taskId) : undefined));
   const boardSwimlanes = useBoardStore((state) => state.swimlanes);
+  const openProjectBoards = useProjectStore((state) => moveBoardsOf(state.boardsByProject, state.currentProject?.id));
   // Subscribed, not read once: a push while the menu is open (the workflow
   // pausing) changes which rows are locked, and the menu must say so.
   const entries = useWorkflowStore((state) => state.entries);
-  const [elsewhere, setElsewhere] = useState<{ task: Task; swimlanes: Swimlane[] } | null>(null);
+  const [elsewhere, setElsewhere] = useState<Pick<TaskDetailBundle, 'task' | 'swimlanes' | 'boards'> | null>(null);
   const displayKind = useTaskDisplayKind(taskId);
 
   useEffect(() => {
     if (onThisBoard) return undefined;
     let cancelled = false;
     void window.electronAPI.monitor.getTaskDetail(viewTask.projectId, taskId)
-      .then((bundle) => { if (!cancelled && bundle) setElsewhere({ task: bundle.task, swimlanes: bundle.swimlanes }); })
+      .then((bundle) => { if (!cancelled && bundle) setElsewhere({ task: bundle.task, swimlanes: bundle.swimlanes, boards: bundle.boards }); })
       .catch(() => {
         // report-ok: main's IPC wrap reports a handler's rejection. The menu does not open,
         // and Open on board still works from the inspector.
@@ -67,6 +69,7 @@ export function WorkflowCardMenu({ viewTask, position, onClose, onOpenOnBoard, o
 
   const task = onThisBoard ? liveTask ?? viewTask.task : elsewhere?.task ?? null;
   const swimlanes = onThisBoard ? boardSwimlanes : elsewhere?.swimlanes ?? null;
+  const boards = onThisBoard ? openProjectBoards : elsewhere?.boards ?? [];
   if (!task || !swimlanes) return null;
 
   // The page lists every project's workflows, so the task's workflow is read
@@ -77,10 +80,10 @@ export function WorkflowCardMenu({ viewTask, position, onClose, onOpenOnBoard, o
   // A click on a toast about the task opens it, on the task's own board.
   const openTask = () => openTaskFromNotification(viewTask.projectId, taskId);
   const taskTitle = task.title;
-  const reportMoved = (targetName: string) => {
+  const reportMoved = (targetName: string, otherBoardMessage: string | null) => {
     useToastStore.getState().addToast({
       title: t`Task moved`,
-      message: t`"${taskTitle}" is now in ${targetName}.`,
+      message: otherBoardMessage ?? t`"${taskTitle}" is now in ${targetName}.`,
       variant: 'success',
       onOpen: openTask,
     });
@@ -99,14 +102,15 @@ export function WorkflowCardMenu({ viewTask, position, onClose, onOpenOnBoard, o
   const moveTo = (targetSwimlaneId: string) => {
     // A column's own name is data; the stand-in is for a column that has left the list.
     const targetName = swimlanes.find((lane) => lane.id === targetSwimlaneId)?.name ?? t({ message: 'column', context: 'stand-in for a column name' });
+    const otherBoardMessage = movedToBoardMessage({ taskTitle, fromLaneId: task.swimlane_id, toLaneId: targetSwimlaneId, lanes: swimlanes, boards });
     if (onThisBoard) {
       void useBoardStore.getState().moveTask({ taskId, targetSwimlaneId }, false, currentProjectId).then((result) => {
-        if (result.ok && !useBoardStore.getState().pendingMoveConfirm) reportMoved(targetName);
+        if (result.ok && !useBoardStore.getState().pendingMoveConfirm) reportMoved(targetName, otherBoardMessage);
       });
       return;
     }
     void window.electronAPI.tasks.move({ taskId, targetSwimlaneId }, viewTask.projectId)
-      .then(() => reportMoved(targetName))
+      .then(() => reportMoved(targetName, otherBoardMessage))
       // report-ok: main's IPC wrap reports a handler's rejection, and the toast shows
       // main's reason.
       .catch(reportMoveFailure)
@@ -135,6 +139,7 @@ export function WorkflowCardMenu({ viewTask, position, onClose, onOpenOnBoard, o
       position={position}
       task={task}
       swimlanes={swimlanes}
+      boards={boards}
       navigationItem={onOpenOnBoard && (
         <button
           type="button"

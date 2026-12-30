@@ -102,6 +102,7 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
     files: [
       'components/asana/AsanaSetupDialog.tsx',
       'components/backlog/import-providers.tsx',
+      'components/board/MoveToRows.tsx',
       'components/settings/AppSettingsPanel.tsx',
       'components/settings/tabs/BoardTab.tsx',
       'components/sidebar/project-sidebar/ProjectContextMenu.tsx',

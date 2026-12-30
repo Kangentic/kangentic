@@ -2,16 +2,19 @@ import React, { useEffect, useRef } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { usePopoverPosition } from '../../hooks/usePopoverPosition';
 import { OverlayPopover } from '../OverlayPopover';
-import type { Swimlane } from '../../../shared/types';
+import { isInMenuFlyout } from '../../utils/menu-flyout';
+import type { MoveTargets } from '../../utils/move-targets';
+import { MOVE_HEADER_CLASS, MoveToRows } from '../board/MoveToRows';
 
 interface PromotePopoverProps {
   triggerRef: React.RefObject<HTMLElement | null>;
-  swimlanes: Swimlane[];
+  /** Where the items can go: the open board's columns, then the other boards'. */
+  targets: MoveTargets;
   onSelect: (swimlaneId: string) => void;
   onClose: () => void;
 }
 
-export function PromotePopover({ triggerRef, swimlanes, onSelect, onClose }: PromotePopoverProps) {
+export function PromotePopover({ triggerRef, targets, onSelect, onClose }: PromotePopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   // Portal + fixed: the selection toolbar mounts this inside the backlog content
   // well, which clips. It once mounted in a DataTable `<td>` too, which is
@@ -26,7 +29,8 @@ export function PromotePopover({ triggerRef, swimlanes, onSelect, onClose }: Pro
     function handleClickOutside(event: MouseEvent) {
       if (
         popoverRef.current && !popoverRef.current.contains(event.target as Node) &&
-        triggerRef.current && !triggerRef.current.contains(event.target as Node)
+        triggerRef.current && !triggerRef.current.contains(event.target as Node) &&
+        !isInMenuFlyout(event.target)
       ) {
         onClose();
       }
@@ -47,10 +51,6 @@ export function PromotePopover({ triggerRef, swimlanes, onSelect, onClose }: Pro
     return () => document.removeEventListener('keydown', handleEscape, true);
   }, [onClose]);
 
-  const targets = swimlanes.filter(
-    (lane) => lane.role !== 'done' && !lane.is_archived && !lane.is_ghost
-  );
-
   return (
     <OverlayPopover
       open
@@ -61,23 +61,8 @@ export function PromotePopover({ triggerRef, swimlanes, onSelect, onClose }: Pro
       className="fixed z-[2147483646] bg-surface-raised border border-edge rounded-lg shadow-xl py-1 min-w-[160px]"
       data-testid="promote-popover"
     >
-      <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-faint">
-        <Trans>Move to</Trans>
-      </div>
-      {targets.map((lane) => (
-        <button
-          key={lane.id}
-          type="button"
-          onClick={() => onSelect(lane.id)}
-          className="w-full px-3 py-1.5 text-sm text-fg-secondary text-left hover:bg-surface-hover/40 flex items-center gap-2"
-        >
-          <div
-            className="w-2 h-2 rounded-full flex-shrink-0"
-            style={{ backgroundColor: lane.color }}
-          />
-          {lane.name}
-        </button>
-      ))}
+      <div className={MOVE_HEADER_CLASS}><Trans>Move to</Trans></div>
+      <MoveToRows targets={targets} onPick={onSelect} rowTestId="promote-move-to" />
     </OverlayPopover>
   );
 }

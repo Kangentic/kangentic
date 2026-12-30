@@ -200,8 +200,11 @@ export function WorkflowsView() {
     setFindQuery('');
   }
 
-  const todoLane = useMemo(() => swimlanes.find((lane) => lane.role === 'todo') ?? null, [swimlanes]);
-  const doneColumnColor = useMemo(() => swimlanes.find((lane) => lane.role === 'done')?.color ?? 'var(--color-active)', [swimlanes]);
+  // The board Start creates the planned tasks on. Before a workflow is read, the project's first.
+  const homeBoardId = detail?.homeBoardId ?? swimlanes[0]?.board_id ?? null;
+  const homeLanes = useMemo(() => swimlanes.filter((lane) => lane.board_id === homeBoardId), [swimlanes, homeBoardId]);
+  const todoLane = useMemo(() => homeLanes.find((lane) => lane.role === 'todo') ?? null, [homeLanes]);
+  const doneColumnColor = useMemo(() => homeLanes.find((lane) => lane.role === 'done')?.color ?? 'var(--color-active)', [homeLanes]);
 
   // Find a task: a card whose title or number matches stays, the rest hide
   // with their links. A planned task has no number yet, so only its title counts.
@@ -380,8 +383,9 @@ export function WorkflowsView() {
     if (!sourceId) return null;
     const source = boardTasks.find((task) => task.id === sourceId);
     // Start moves the source to Done only while it is still in To Do.
-    return source && todoLane && source.swimlane_id === todoLane.id ? `#${source.display_id}` : null;
-  }, [selected, boardTasks, todoLane]);
+    const sourceLane = swimlanes.find((lane) => lane.id === source?.swimlane_id);
+    return source && sourceLane?.role === 'todo' ? `#${source.display_id}` : null;
+  }, [selected, boardTasks, swimlanes]);
 
   // The trail's first crumb (`resolveFirstCrumb`): where the workflow was opened
   // from, else the open project when the workflow has tasks on its board (the

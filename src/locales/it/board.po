@@ -378,6 +378,10 @@ msgstr "Sposta"
 msgid "Move to"
 msgstr "Sposta in"
 
+#: src/renderer/components/board/MoveToRows.tsx
+msgid "Move to board"
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
 msgid "Move to Done?"

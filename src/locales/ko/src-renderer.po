@@ -92,6 +92,10 @@ msgstr "\"{taskTitle}\" 작업이 {columnName} 열로 돌아왔습니다."
 msgid "\"{taskTitle}\" is back on the board."
 msgstr "\"{taskTitle}\" 작업이 보드로 돌아왔습니다."
 
+#: src/renderer/utils/move-targets.ts
+msgid "\"{taskTitle}\" is now in {columnName} on {boardName}."
+msgstr ""
+
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy

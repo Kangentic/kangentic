@@ -1,3 +1,4 @@
+import { BoardRepository } from '../../db/repositories/board-repository';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { AutomationRepository } from '../../db/repositories/automation-repository';
@@ -14,6 +15,7 @@ import { RefusalError } from '../../../shared/error-reporting/refusal';
 export function getProjectRepos(context: IpcContext, projectId?: string | null): {
   tasks: TaskRepository;
   swimlanes: SwimlaneRepository;
+  boards: BoardRepository;
   automations: AutomationRepository;
   automationRuns: AutomationRunRepository;
   attachments: AttachmentRepository;
@@ -28,6 +30,7 @@ export function getProjectRepos(context: IpcContext, projectId?: string | null):
   return {
     tasks: new TaskRepository(db),
     swimlanes: new SwimlaneRepository(db),
+    boards: new BoardRepository(db),
     automations: new AutomationRepository(db),
     automationRuns: new AutomationRunRepository(db),
     attachments: new AttachmentRepository(db),

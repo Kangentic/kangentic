@@ -64,6 +64,7 @@ describe('buildTaskDetailBundle', () => {
     getProjectReposMock.mockImplementation((_context: unknown, projectId: string) => ({
       tasks: { getById: (id: string) => (projectId === TARGET_PROJECT.id && id === TASK.id ? TASK : null) },
       swimlanes: { listAll: () => SWIMLANES },
+      boards: { list: () => [{ id: 'board-1', name: 'Default', position: 0, is_home: true, created_at: '' }] },
     }));
   });
 
@@ -76,6 +77,7 @@ describe('buildTaskDetailBundle', () => {
     expect(bundle!.defaultAgent).toBe('codex');
     expect(bundle!.task).toBe(TASK);
     expect(bundle!.swimlanes).toEqual(SWIMLANES);
+    expect(bundle!.boards).toEqual([{ id: 'board-1', name: 'Default' }]);
     expect(bundle!.shortcuts).toEqual([{ id: 'right', command: 'echo target', source: 'team' }]);
     expect(bundle!.config.labelColors).toEqual({ bug: '#f00' });
     expect(bundle!.config.worktreesEnabled).toBe(true);

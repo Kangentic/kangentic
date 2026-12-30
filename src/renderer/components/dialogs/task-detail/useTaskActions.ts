@@ -23,6 +23,8 @@ import { WORKTREE_REFUSAL_MESSAGES, worktreeRefusalReasonOf } from '../../../../
 import { translateText } from '../../../i18n/translate';
 import { translatedWorkflowRefusal } from '../../../utils/board-workflow';
 import type { MoveTaskResult } from '../../../stores/board-store/task-slice';
+import { movedToBoardMessage } from '../../../utils/move-targets';
+import { columnsOnSameBoard } from '../../../../shared/board/columns-on-board';
 
 // agent-focus-ok: this file takes no main-process push. The scan reads the
 // window's own `onClose()` callback as one. The task a toast card opens here is
@@ -329,6 +331,9 @@ export function useTaskActions(input: {
   const handleMoveTo = async (targetSwimlaneId: string, options: { keepOpen?: boolean } = {}) => {
     const columnName = input.swimlanes.find((candidate) => candidate.id === targetSwimlaneId)?.name ?? i18n._(msg({ message: 'column', context: 'unnamed column fallback' }));
     const taskTitle = input.task.title;
+    const otherBoardMessage = movedToBoardMessage({
+      taskTitle, fromLaneId: input.task.swimlane_id, toLaneId: targetSwimlaneId, lanes: input.swimlanes, boards: host.boards,
+    });
     // The board toasts its own failed move or restore and does not reject. Every other host rejects.
     let result: MoveTaskResult;
     try {
@@ -358,7 +363,7 @@ export function useTaskActions(input: {
     }
     useToastStore.getState().addToast({
       title: i18n._(msg`Task moved`),
-      message: i18n._(msg`"${{ taskTitle }}" is now in ${{ columnName }}.`),
+      message: otherBoardMessage ?? i18n._(msg`"${{ taskTitle }}" is now in ${{ columnName }}.`),
       variant: 'success',
       ...opensTask(taskProjectId, input.task.id),
     });
@@ -637,7 +642,7 @@ export function useTaskActions(input: {
   };
 
   const handleArchive = async () => {
-    const doneLane = input.swimlanes.find((candidate) => candidate.role === 'done');
+    const doneLane = columnsOnSameBoard(input.swimlanes, input.task.swimlane_id).find((candidate) => candidate.role === 'done');
     if (!doneLane) return;
     const taskTitle = input.task.title;
     const taskId = input.task.id;

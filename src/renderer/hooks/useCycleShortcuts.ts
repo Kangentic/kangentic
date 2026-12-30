@@ -214,6 +214,8 @@ export function useCycleShortcuts(options: CycleShortcutsOptions): void {
       && !panel.forceCollapsed
       && !sessionState.mobileTerminalStreamedSessionIds.includes(target.sessionId);
     if (panelCanShow) {
+      // The bottom panel has tabs for the open board's agents only.
+      useBoardStore.getState().showBoardOfTask(target.taskId);
       // Select first, so the expand's arrival-focus claim names the target.
       sessionState.selectActiveSession(target.sessionId);
       // The forced collapse is ruled out above, so this is the user's own.
