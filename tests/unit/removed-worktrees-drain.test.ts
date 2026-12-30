@@ -512,6 +512,31 @@ describe('telling the user about a copy access is refused to', () => {
     expect(fsControl.calls).toEqual([]);
   });
 
+  it('still tells of a second copy refused while the first one waits', async () => {
+    const { projectPath, copy, blockedPath, told } = makeRefusedCopy('EPERM');
+    await openProject(projectPath);
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    const laterCopy = makeCopy(projectPath, `43-${Date.now().toString(36)}-0a1b2c`, 1);
+    const laterBlockedPath = path.join(laterCopy, 'locked');
+    fs.mkdirSync(laterBlockedPath);
+    fsControl.interceptors.readlink = (targetPath) => ([blockedPath, laterBlockedPath].includes(path.resolve(targetPath))
+      ? Promise.reject(Object.assign(simulatedError('EPERM'), { syscall: 'readlink' }))
+      : undefined);
+    await openProject(projectPath);
+
+    // The first copy's second look comes while the later one is still inside its own wait.
+    await vi.advanceTimersByTimeAsync(12_000);
+    await _whenRemovedWorktreeDeletionIdleForTests(projectPath);
+    expect(told).toEqual([{ path: copy, blockedPath, reported: false }]);
+
+    await passConfirmWait(projectPath);
+    expect(told).toEqual([
+      { path: copy, blockedPath, reported: false },
+      { path: laterCopy, blockedPath: laterBlockedPath, reported: false },
+    ]);
+  });
+
   it('plans no second look when a stop lands while the failing walk is in flight', async () => {
     const { projectPath, blockedPath, told } = makeRefusedCopy('EPERM');
     const refusal = (): NodeJS.ErrnoException => Object.assign(simulatedError('EPERM'), { syscall: 'readlink' });

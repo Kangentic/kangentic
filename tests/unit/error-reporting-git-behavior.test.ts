@@ -641,6 +641,42 @@ describe('worktrees a Done move set aside', () => {
     expectNoUserText();
   });
 
+  it('reports a copy still refused after the wait as removed_drain, and tells the listener it was sent', async () => {
+    const copy = path.join(removedRoot(), `${USER_SLUG}-${Date.now().toString(36)}-0a1b2c`);
+    fs.mkdirSync(copy, { recursive: true });
+    const stuck = path.join(copy, 'stuck.txt');
+    fs.writeFileSync(stuck, 'kept');
+    const realUnlink = fs.promises.unlink.bind(fs.promises);
+    vi.spyOn(fs.promises, 'unlink').mockImplementation(async (target) => {
+      if (String(target) === stuck) throw errnoError('EPERM', 'unlink', stuck);
+      await realUnlink(target);
+    });
+    hoisted.reportHandledError.mockReturnValue(true);
+    const {
+      scheduleRemovedWorktreeDeletion, setRemovedWorktreeLeftListener, REFUSAL_CONFIRM_MS,
+      _whenRemovedWorktreeDeletionIdleForTests,
+    } = await import('../../src/main/git/removed-worktrees');
+    const told: unknown[] = [];
+    setRemovedWorktreeLeftListener((folderLeft) => { told.push(folderLeft); });
+
+    // The clock still runs, so a retry's short delay passes by itself.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
+    try {
+      scheduleRemovedWorktreeDeletion(projectPath);
+      await _whenRemovedWorktreeDeletionIdleForTests(projectPath);
+      await vi.advanceTimersByTimeAsync(REFUSAL_CONFIRM_MS + 2_000);
+      await _whenRemovedWorktreeDeletionIdleForTests(projectPath);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(told).toEqual([{ path: copy, blockedPath: stuck, reported: true }]);
+    expect(onlyGitWorktreeTags()).toMatchObject({ source: 'git_worktree', stage: 'removed_drain', errno: 'EPERM', blocked_by: 'no_delete' });
+    // The toast shows it, so it is not a warning.
+    expect(hoisted.reportHandledError.mock.calls[0][4]).toBe('error');
+    expectNoUserText();
+  });
+
   it('answers that no link is left when the copy that stayed holds none', async () => {
     prepareStuckCopy();
     const { deleteRemovedWorktreesNow } = await import('../../src/main/git/removed-worktrees');
