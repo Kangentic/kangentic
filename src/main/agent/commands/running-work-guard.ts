@@ -61,7 +61,7 @@ export function listOf(items: string[]): string {
 }
 
 /** What the teardown would take away, for the refusal to name. Empty when nothing. */
-function workAtRisk(work: TaskRunningWork, teardown: RunningWorkTeardown): string[] {
+export function workAtRisk(work: TaskRunningWork, teardown: RunningWorkTeardown): string[] {
   const items: string[] = [];
   if (work.liveAgent) items.push('a live agent');
   if (!work.worktree) return items;

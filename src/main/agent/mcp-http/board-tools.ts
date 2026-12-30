@@ -29,7 +29,7 @@ import { counted } from '../../shared/counted';
 import { MUTATING_ANNOTATIONS } from './annotations';
 import { BOARD_SELECTOR_DESCRIPTION, PROJECT_SELECTOR_DESCRIPTION, type McpToolResult } from './handler-helpers';
 import { movedTo } from './left-panel-order';
-import { withOwnersYes } from './owner-deed';
+import { IN_THE_LEFT_PANEL, withOwnersYes } from './owner-deed';
 import type { RequestResolver, ResolvedProject } from './project-resolver';
 
 export function registerBoardTools(server: McpServer, resolver: RequestResolver, callerSessionId: string | null): void {
@@ -114,6 +114,7 @@ export function registerBoardTools(server: McpServer, resolver: RequestResolver,
       return resolver.changePlaces((context) => withOwnersYes(
         context,
         callerSessionId,
+        IN_THE_LEFT_PANEL,
         () => describeBoardDelete(context, target),
         async ({ taskIds }) => {
           const result = await deleteProjectBoard(context, target.projectId, target.board.id, new Set(taskIds));

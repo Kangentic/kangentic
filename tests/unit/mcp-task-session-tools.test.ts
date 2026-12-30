@@ -116,11 +116,11 @@ vi.mock('../../src/main/agent/commands/task-commands', () => ({
   handleMoveTaskToProject: mockHandleMoveTaskToProject,
 }));
 
-// The move tool asks the disk about local artifacts before it calls the handler.
-// This suite's contexts have no database, and mcp-move-task-to-project.test.ts
-// covers the refusal itself.
-vi.mock('../../src/main/agent/commands/artifact-commands', () => ({
-  localArtifactsMoveRefusal: vi.fn(async (): Promise<string | null> => null),
+// The move tool asks whether the task may go, and what the owner must agree to,
+// before it calls the handler. This suite's contexts have no database, and
+// mcp-move-task-to-project.test.ts covers both. Null: a task that loses nothing.
+vi.mock('../../src/main/agent/commands/project-move', () => ({
+  describeProjectMove: vi.fn(async () => ({ deed: null })),
 }));
 
 // These tests are about ARGUMENT WIRING, not override validity, and the real
@@ -627,7 +627,7 @@ describe('create_task routing check', () => {
 
     expect(result.isError).toBeUndefined();
     expect(mockCallHandler).toHaveBeenCalledOnce();
-    expect(appendedRoutingNotice()).toContain('move it to To Do with kangentic_move_task, then call kangentic_move_task_to_project');
+    expect(appendedRoutingNotice()).toContain('was the target, call kangentic_move_task_to_project with the task id');
   });
 
   describe('the project selector it hands back', () => {
@@ -1310,7 +1310,7 @@ describe('kangentic_move_task_to_project wiring', () => {
 
     expect(mockHandleMoveTaskToProject).toHaveBeenCalledTimes(1);
     const [params] = mockHandleMoveTaskToProject.mock.calls[0] as [Record<string, unknown>];
-    expect(params).toEqual({ taskId: '42', column: undefined });
+    expect(params).toEqual({ taskId: '42', column: undefined, mayEndWork: false });
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toBe('moved');
   });
@@ -1350,7 +1350,7 @@ describe('kangentic_move_task_to_project wiring', () => {
   it('surfaces a failure response from handleMoveTaskToProject as isError', async () => {
     mockHandleMoveTaskToProject.mockReturnValue({
       success: false,
-      error: 'Only tasks in a To Do column can be moved to another project.',
+      error: 'Failed to copy attachment "gone.txt".',
     });
 
     const result = await server.getHandler('kangentic_move_task_to_project')({
@@ -1359,7 +1359,7 @@ describe('kangentic_move_task_to_project wiring', () => {
     });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('To Do');
+    expect(result.content[0].text).toContain('gone.txt');
   });
 
   it('surfaces a thrown error from handleMoveTaskToProject as isError, not an unhandled rejection', async () => {
