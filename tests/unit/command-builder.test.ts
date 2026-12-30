@@ -2773,8 +2773,9 @@ describe('Merged Settings: project settings read on every spawn', () => {
 // the spawn environment (rendererEnvironment), never with `tui` in
 // --settings: a NO_FLICKER session writes no boot-canary record, so a session
 // that dies young can never count against the renderer (task #854). The gate
-// reads os.homedir()/.claude/settings.json, so we spy on os.homedir() to
-// redirect reads to a controlled temp directory that we populate per-case.
+// reads settings.json in Claude's home, so CLAUDE_CONFIG_DIR names a controlled
+// temp directory that we populate per-case. os.homedir() is spied on as well,
+// for the build's other reads.
 // This makes every case hermetic regardless of what any developer's real
 // ~/.claude/settings.json contains.
 // ---------------------------------------------------------------------------
@@ -2786,6 +2787,7 @@ describe('Merged Settings -- TUI Fullscreen Default', () => {
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-tui-'));
     tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-home-'));
+    vi.stubEnv('CLAUDE_CONFIG_DIR', path.join(tempHome, '.claude'));
     // Project .claude/settings.json starts empty so there is no tui key.
     fs.mkdirSync(path.join(tmpDir, '.claude'), { recursive: true });
     fs.writeFileSync(path.join(tmpDir, '.claude', 'settings.json'), JSON.stringify({}));
@@ -3058,6 +3060,130 @@ describe('Merged Settings -- TUI Fullscreen Default', () => {
     writeProjectSettings({ tui: 'default' });
     expect(builder.drawsInAlternateScreen(options, {})).toBe(false);
   });
+
+  // Claude lays its settings files' `env` block over the environment it is started with, so a
+  // renderer chosen there wins over the NO_FLICKER=1 Kangentic hands the spawn. Reading only the
+  // spawn's own variables left a Design agent waiting for an alternate screen that never came
+  // (Sentry DESKTOP-93). Each case is a cell of scripts/probe-claude-startup-screens.js.
+  describe('a renderer chosen in a settings env block', () => {
+    const CLASSIC: Array<[string, Record<string, unknown>]> = [
+      ['CLAUDE_CODE_NO_FLICKER off', { CLAUDE_CODE_NO_FLICKER: '0' }],
+      ['CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN on', { CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1' }],
+    ];
+
+    function writeLocalSettings(settings: Record<string, unknown>): void {
+      fs.writeFileSync(path.join(tmpDir, '.claude', 'settings.local.json'), JSON.stringify(settings));
+    }
+
+    function decide(environment: NodeJS.ProcessEnv = {}): { fullscreen: boolean; source: string } {
+      return new CommandBuilder().rendererDecision({ cwd: tmpDir }, environment);
+    }
+
+    beforeEach(() => {
+      vi.spyOn(os, 'homedir').mockReturnValue(tempHome);
+    });
+
+    it.each(CLASSIC)('draws classic for %s in the user, project or local file', (_label, env) => {
+      expect(decide()).toEqual({ fullscreen: true, source: 'default' });
+      for (const write of [writeGlobalSettings, writeProjectSettings, writeLocalSettings]) {
+        write({ env });
+        expect(new CommandBuilder().drawsInAlternateScreen({ cwd: tmpDir }, {})).toBe(false);
+        expect(decide()).toEqual({ fullscreen: false, source: 'settings' });
+        write({});
+      }
+    });
+
+    it('leaves the spawn environment as it was, since the user\'s value already wins in Claude', () => {
+      writeGlobalSettings({ env: { CLAUDE_CODE_NO_FLICKER: '0' } });
+      expect(buildAndRead().environment).toEqual(NO_FLICKER);
+    });
+
+    it('takes the project\'s value over the user\'s, in both directions', () => {
+      writeGlobalSettings({ env: { CLAUDE_CODE_NO_FLICKER: '1' } });
+      writeProjectSettings({ env: { CLAUDE_CODE_NO_FLICKER: '0' } });
+      expect(decide().fullscreen).toBe(false);
+      writeGlobalSettings({ env: { CLAUDE_CODE_NO_FLICKER: '0' } });
+      writeProjectSettings({ env: { CLAUDE_CODE_NO_FLICKER: '1' } });
+      expect(decide().fullscreen).toBe(true);
+    });
+
+    it('looks each variable up on its own, so a project\'s block does not hide the user\'s', () => {
+      writeGlobalSettings({ env: { CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1' } });
+      writeProjectSettings({ env: { CLAUDE_CODE_NO_FLICKER: '1' } });
+      expect(decide().fullscreen).toBe(false);
+    });
+
+    it('reads a worktree\'s own local file, and the main checkout\'s that --settings carries', () => {
+      const worktreeDir = path.join(tmpDir, '.kangentic', 'worktrees', 'env-worktree');
+      fs.mkdirSync(path.join(worktreeDir, '.claude'), { recursive: true });
+      const options = { cwd: worktreeDir, projectRoot: tmpDir };
+      expect(new CommandBuilder().drawsInAlternateScreen(options, {})).toBe(true);
+      const worktreeLocal = path.join(worktreeDir, '.claude', 'settings.local.json');
+      fs.writeFileSync(worktreeLocal, JSON.stringify({ env: { CLAUDE_CODE_NO_FLICKER: '0' } }));
+      expect(new CommandBuilder().drawsInAlternateScreen(options, {})).toBe(false);
+      fs.rmSync(worktreeLocal, { force: true });
+      writeLocalSettings({ env: { CLAUDE_CODE_NO_FLICKER: '0' } });
+      expect(new CommandBuilder().drawsInAlternateScreen(options, {})).toBe(false);
+    });
+
+    it('reads the folder account\'s own user file, for its env block and its tui, and not ~/.claude', () => {
+      const accountFolder = path.join(tempHome, 'accounts', 'claude', '2');
+      fs.mkdirSync(accountFolder, { recursive: true });
+      const options = { cwd: tmpDir, account: { id: 'account-2', agent: 'claude', kind: 'folder' as const, env: { CLAUDE_CONFIG_DIR: accountFolder } } };
+      writeGlobalSettings({ env: { CLAUDE_CODE_NO_FLICKER: '0' } });
+      expect(new CommandBuilder().drawsInAlternateScreen(options, {})).toBe(true);
+      fs.writeFileSync(path.join(accountFolder, 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_NO_FLICKER: '0' } }));
+      writeGlobalSettings({});
+      expect(new CommandBuilder().drawsInAlternateScreen(options, {})).toBe(false);
+      fs.writeFileSync(path.join(accountFolder, 'settings.json'), JSON.stringify({ tui: 'default' }));
+      expect(new CommandBuilder().rendererEnvironment(options, {})).toBeNull();
+    });
+
+    it('reads a number or a boolean as Claude does, and passes over a value it cannot read', () => {
+      for (const [value, fullscreen] of [[0, false], [false, false], [1, true], [true, true]] as const) {
+        writeGlobalSettings({ tui: 'default', env: { CLAUDE_CODE_NO_FLICKER: value } });
+        expect(decide().fullscreen).toBe(fullscreen);
+      }
+      for (const env of [{ CLAUDE_CODE_NO_FLICKER: { nested: true } }, 'CLAUDE_CODE_NO_FLICKER=0', null]) {
+        writeGlobalSettings({ env });
+        expect(decide()).toEqual({ fullscreen: true, source: 'default' });
+      }
+    });
+
+    it('lets an empty value cancel the spawn\'s variable, which leaves tui to decide', () => {
+      writeGlobalSettings({ env: { CLAUDE_CODE_NO_FLICKER: '' } });
+      expect(decide()).toEqual({ fullscreen: false, source: 'settings' });
+      writeGlobalSettings({ tui: 'fullscreen', env: { CLAUDE_CODE_NO_FLICKER: '' } });
+      expect(decide()).toEqual({ fullscreen: true, source: 'settings' });
+    });
+
+    it('says where the choice came from', () => {
+      expect(decide({ CLAUDE_CODE_NO_FLICKER: '0' })).toEqual({ fullscreen: false, source: 'environment' });
+      expect(decide({ CLAUDECODE: '1', CLAUDE_CODE_NO_FLICKER: '0' })).toEqual({ fullscreen: true, source: 'default' });
+      writeGlobalSettings({ tui: 'default' });
+      expect(decide()).toEqual({ fullscreen: false, source: 'settings' });
+      writeGlobalSettings({ tui: 'fullscreen' });
+      expect(decide()).toEqual({ fullscreen: true, source: 'settings' });
+    });
+
+    // Screen reader mode draws classic even with NO_FLICKER=1, so it stalled a start the same way.
+    it('draws classic in screen reader mode, from the environment, the user\'s file or what --settings carries', () => {
+      expect(decide({ CLAUDE_AX_SCREEN_READER: '1' })).toEqual({ fullscreen: false, source: 'environment' });
+      writeGlobalSettings({ axScreenReader: true });
+      expect(decide()).toEqual({ fullscreen: false, source: 'settings' });
+      expect(decide({ CLAUDE_AX_SCREEN_READER: '0' }).fullscreen).toBe(true);
+      writeGlobalSettings({});
+      writeProjectSettings({ env: { CLAUDE_AX_SCREEN_READER: '1' } });
+      expect(decide()).toEqual({ fullscreen: false, source: 'settings' });
+    });
+
+    it('ignores screen reader mode in a worktree\'s own local file, which Claude does not take it from', () => {
+      const worktreeDir = path.join(tmpDir, '.kangentic', 'worktrees', 'reader-worktree');
+      fs.mkdirSync(path.join(worktreeDir, '.claude'), { recursive: true });
+      fs.writeFileSync(path.join(worktreeDir, '.claude', 'settings.local.json'), JSON.stringify({ env: { CLAUDE_AX_SCREEN_READER: '1' } }));
+      expect(new CommandBuilder().drawsInAlternateScreen({ cwd: worktreeDir, projectRoot: tmpDir }, {})).toBe(true);
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -3079,10 +3205,12 @@ describe('ClaudeAdapter.buildEnv renderer environment', () => {
     fs.mkdirSync(path.join(projectDir, '.claude'), { recursive: true });
     fs.writeFileSync(path.join(projectDir, '.claude', 'settings.json'), JSON.stringify({}));
     vi.spyOn(os, 'homedir').mockReturnValue(homeDir);
+    vi.stubEnv('CLAUDE_CONFIG_DIR', path.join(homeDir, '.claude'));
     vi.stubEnv('CLAUDECODE', undefined);
     vi.stubEnv('CLAUDE_CODE_NO_FLICKER', undefined);
     vi.stubEnv('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', undefined);
     vi.stubEnv('CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG', undefined);
+    vi.stubEnv('CLAUDE_AX_SCREEN_READER', undefined);
     // A user's own value, which keeps the hyperlink default out of these answers.
     // The default has its own block below.
     vi.stubEnv('FORCE_HYPERLINK', '0');
@@ -3193,6 +3321,23 @@ describe('ClaudeAdapter.buildEnv renderer environment', () => {
     expect(new ClaudeAdapter().buildEnv({ ...spawnOptions(), cliTarget })).toMatchObject(NO_ACCOUNT_DIALOG);
   });
 
+  // `ensureTrust` copies the host's files into its mirror first (`remote-trust.ts`).
+  it('reads the renderer an SSH host\'s own user settings choose, and nothing this computer exports', () => {
+    const localHome = path.join(projectDir, 'host-mirror');
+    fs.mkdirSync(path.join(localHome, '.claude'), { recursive: true });
+    const place: SshCliPlace = {
+      kind: 'ssh', hostId: 'host-a', home: '/home/dev', shellName: 'bash', localHome, roots: [],
+    };
+    const options = { ...spawnOptions(), cliTarget: { ...place, linuxCliPath: 'claude' } } as never;
+    const adapter = new ClaudeAdapter();
+    vi.stubEnv('CLAUDE_CODE_NO_FLICKER', '0');
+    expect(adapter.firstPromptMayBeTyped(options)).toBe(true);
+
+    fs.writeFileSync(path.join(localHome, '.claude', 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_NO_FLICKER: '0' } }));
+    expect(adapter.firstPromptMayBeTyped(options)).toBe(false);
+    expect(adapter.rendererChoiceSource(options)).toBe('settings');
+  });
+
   it('firstPromptMayBeTyped answers true only for a launch on the fullscreen renderer', () => {
     const adapter = new ClaudeAdapter();
     expect(adapter.firstPromptMayBeTyped(spawnOptions() as never)).toBe(true);
@@ -3201,6 +3346,15 @@ describe('ClaudeAdapter.buildEnv renderer environment', () => {
     vi.stubEnv('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', undefined);
     fs.writeFileSync(path.join(projectDir, '.claude', 'settings.json'), JSON.stringify({ tui: 'default' }));
     expect(adapter.firstPromptMayBeTyped(spawnOptions() as never)).toBe(false);
+  });
+
+  it('rendererChoiceSource says where that renderer was chosen', () => {
+    const adapter = new ClaudeAdapter();
+    expect(adapter.rendererChoiceSource(spawnOptions() as never)).toBe('default');
+    vi.stubEnv('CLAUDE_CODE_NO_FLICKER', '0');
+    expect(adapter.rendererChoiceSource(spawnOptions() as never)).toBe('environment');
+    fs.writeFileSync(path.join(projectDir, '.claude', 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_NO_FLICKER: '0' } }));
+    expect(adapter.rendererChoiceSource(spawnOptions() as never)).toBe('settings');
   });
 });
 

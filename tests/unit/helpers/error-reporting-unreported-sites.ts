@@ -53,7 +53,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/agent/adapters/claude/capability-discovery.ts': 2,
   'src/main/agent/adapters/claude/claude-adapter.ts': 3,
   'src/main/agent/adapters/claude/claude-json-lock.ts': 3,
-  'src/main/agent/adapters/claude/command-builder.ts': 4,
+  'src/main/agent/adapters/claude/command-builder.ts': 3,
   'src/main/agent/adapters/claude/diff-panel.ts': 3,
   'src/main/agent/adapters/claude/model-list-handshake.ts': 1,
   'src/main/agent/adapters/claude/model-picker-probe.ts': 11,

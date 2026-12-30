@@ -106,14 +106,16 @@ export function identifyClaudeUserSetupFailure(finalOutput: string): UserSetupMa
 }
 
 /**
- * The two screens Claude Code draws before it starts and then waits on, each as its
- * title, its two choices and its footer. Measured on 2.1.332 (Windows) and 2.1.328
+ * Screens Claude Code draws before it starts and then waits on, each as its title,
+ * two of its choices and its footer. The bypass warning and the trust prompt were measured on 2.1.332 (Windows) and 2.1.328
  * (Linux, bash) with `scripts/probe-claude-startup-screens.js` and a sandboxed
  * config folder, and again on 2.1.352 (Windows), where the footer reads "enter to
  * confirm · esc to cancel" in lower case, which `namedStartupScreen` reads in any
  * case. Each draws on the normal screen before SessionStart, the status
  * line and the alt screen, so a launch that stops at one shows no sign Claude ran.
- * Its focus starts on "No, exit", so a bare Enter ends Claude with exit code 1.
+ * On 2.1.358 that held for all of them, on the classic renderer as on fullscreen
+ * (`SessionManager.awaitInputReady` rests on it). The first two start on "No, exit",
+ * so a bare Enter ends Claude with exit code 1.
  *
  * - The bypass warning shows for `--dangerously-skip-permissions` and for
  *   `--allow-dangerously-skip-permissions` when no user, local, flag or policy
@@ -126,7 +128,12 @@ export function identifyClaudeUserSetupFailure(finalOutput: string): UserSetupMa
  *   launch passes starts Claude straight to its input box (`bypass-flag-skip`), so a
  *   Design agent that runs bypass passes it (`skipBypassWarning`).
  * - The trust prompt shows for a folder whose trust entry is missing from the
- *   `.claude.json` Claude reads (`trust-missing`).
+ *   `.claude.json` Claude reads (`trust-missing`). By 2.1.358 its title is "Trust
+ *   this folder?", with the same choices.
+ * - The MCP approval shows for a server in the project's `.mcp.json` nobody has
+ *   answered for, in bypass too (`mcp-approval-bypass`), so a Design agent can stop
+ *   at it. Several new servers share one screen (`mcp-approval-several`). A bare
+ *   Enter starts Claude without a single one.
  */
 const STARTUP_SCREENS: readonly StartupScreenWords[] = [
   {
@@ -136,6 +143,18 @@ const STARTUP_SCREENS: readonly StartupScreenWords[] = [
   {
     screen: 'trust_prompt',
     words: ['Quick safety check: Is this a project you created or one you trust?', 'No, exit', 'Yes, I trust this folder', 'Enter to confirm · Esc to cancel'],
+  },
+  {
+    screen: 'trust_prompt',
+    words: ['Trust this folder?', 'No, exit', 'Yes, I trust this folder', 'Enter to confirm · Esc to cancel'],
+  },
+  {
+    screen: 'mcp_approval',
+    words: ['New MCP server found in this project', 'Use this MCP server', 'Continue without using this MCP server', 'Enter to confirm · Esc to reject'],
+  },
+  {
+    screen: 'mcp_approval',
+    words: ['new MCP servers found in this project', 'Select any you wish to enable', 'Enable selected', 'Space to select · Esc to reject all'],
   },
 ];
 

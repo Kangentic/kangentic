@@ -45,6 +45,19 @@ export function claudeMcpServerEntry(server: KangenticMcpServer): Record<string,
     : { type: 'stdio', command: server.command, args: server.args, env: { [server.tokenEnv]: server.token } };
 }
 import type { CommandOptions } from '../../agent-adapter';
+import type { RendererChoiceSource } from '../../../../shared/types';
+
+/** What a launch's renderer is read from. */
+type RendererOptions = Pick<CommandOptions, 'cwd' | 'projectRoot' | 'cliTarget' | 'account'>;
+
+/** The renderer a launch draws with, and where that choice came from. */
+interface RendererDecision {
+  fullscreen: boolean;
+  source: RendererChoiceSource;
+}
+
+/** Claude's screen reader mode, which draws classic whatever the renderer variables say. */
+const SCREEN_READER_ENV_KEY = 'CLAUDE_AX_SCREEN_READER';
 
 /**
  * Coarse seconds for the statusLine `refreshInterval`. Claude only runs the
@@ -153,6 +166,45 @@ function isEnvironmentFlagOn(value: string | undefined): boolean {
   return value !== undefined && ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase());
 }
 
+/**
+ * A variable in a settings file's `env` block as the text Claude puts in its
+ * environment, or undefined when the block does not set it. A hand-written file
+ * can hold a number or a boolean: `0` and `false` both drew classic on 2.1.358.
+ */
+function settingsEnvironmentValue(settings: ClaudeSettings, key: string): string | undefined {
+  const block = settings.env;
+  if (typeof block !== 'object' || block === null) return undefined;
+  const value = (block as Record<string, unknown>)[key];
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : undefined;
+}
+
+/** A settings file's JSON object, or an empty one when it is missing, unreadable or not an object. */
+function readSettingsFile(settingsPath: string): ClaudeSettings {
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
+    return isPlainSettingsObject(parsed) ? parsed : {};
+  } catch {
+    // report-ok: most users have no such file, and Claude skips one it cannot parse too.
+    return {};
+  }
+}
+
+/**
+ * Where Claude's screen reader mode is on from, or null when it is off. The
+ * variable decides over the `axScreenReader` setting (measured on 2.1.358: `0`
+ * in the environment beat `true` in the user's file). Claude ignores both in a
+ * project's own files, unlike the renderer variables, but takes them from
+ * `--settings`, which carries what Kangentic read of those files.
+ */
+function screenReaderSource(mode: { fromSettings: string | undefined; exported: string | undefined; setting: unknown }): RendererChoiceSource | null {
+  const variable = mode.fromSettings ?? mode.exported;
+  if (variable !== undefined && variable.trim() !== '') {
+    if (!isEnvironmentFlagOn(variable)) return null;
+    return mode.fromSettings === undefined ? 'environment' : 'settings';
+  }
+  return mode.setting === true ? 'settings' : null;
+}
+
 /** True for a parsed settings file that is a JSON object, not an array, `null` or a scalar. */
 function isPlainSettingsObject(parsed: unknown): parsed is ClaudeSettings {
   return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
@@ -221,25 +273,30 @@ export class CommandBuilder {
    * is the one that Claude reads.
    */
   private readUserSettings(place: CliPlace | null = null): ClaudeSettings {
-    const home = cliHomeDir(place);
-    try {
-      const parsed: unknown = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf-8'));
-      return isPlainSettingsObject(parsed) ? parsed : {};
-    } catch {
-      return {};
-    }
+    return readSettingsFile(path.join(cliHomeDir(place), '.claude', 'settings.json'));
   }
 
   /**
-   * The Claude TUI renderer the user chose in their global
-   * `~/.claude/settings.json` (where Claude's `/tui` command persists the `tui`
-   * setting), or null when they have not chosen, so a `/tui` change is honored
-   * on the next session.
+   * The user settings file this launch's Claude reads: the one in the account's
+   * folder for a session on a `folder` account, else the one in Claude's home
+   * (`claudeHomeDir`, which follows an inherited `CLAUDE_CONFIG_DIR`), or the
+   * distro's or host's. `readUserSettings` always reads `~/.claude`.
    */
-  private globalTuiChoice(place: CliPlace | null = null): unknown {
-    // Treat `tui: null` (a reset sentinel, or a hand-edited file) the same as an
-    // absent key: null is not a renderer choice.
-    return this.readUserSettings(place).tui ?? null;
+  private readLaunchUserSettings(options: Pick<CommandOptions, 'cliTarget' | 'account'>): ClaudeSettings {
+    if (options.cliTarget) return this.readUserSettings(options.cliTarget);
+    const accountFolder = options.account?.kind === 'folder' ? options.account.env.CLAUDE_CONFIG_DIR : undefined;
+    return readSettingsFile(path.join(accountFolder ?? claudeHomeDir(), 'settings.json'));
+  }
+
+  /**
+   * The Claude TUI renderer chosen for this launch: the project's `tui`, else
+   * the one in the user settings file this launch reads (where Claude's `/tui`
+   * command persists it), or null when neither chose, so a `/tui` change is
+   * honored on the next session. `tui: null` (a reset sentinel, or a hand-edited
+   * file) is the same as an absent key: null is not a renderer choice.
+   */
+  private tuiChoice(options: RendererOptions): unknown {
+    return this.readBaseSettings(options).tui ?? this.readLaunchUserSettings(options).tui ?? null;
   }
 
   /**
@@ -269,11 +326,8 @@ export class CommandBuilder {
    * The variable outranks the setting, a `tui: "default"` included (measured
    * on 2.1.303), which is why it is set only when no other renderer was chosen.
    */
-  fullscreenByDefault(options: Pick<CommandOptions, 'cwd' | 'projectRoot' | 'cliTarget'>): boolean {
-    const projectChoice = this.readBaseSettings(options).tui;
-    const choice = projectChoice === undefined || projectChoice === null
-      ? this.globalTuiChoice(options.cliTarget ?? null)
-      : projectChoice;
+  fullscreenByDefault(options: RendererOptions): boolean {
+    const choice = this.tuiChoice(options);
     return choice === null || choice === 'fullscreen';
   }
 
@@ -296,9 +350,13 @@ export class CommandBuilder {
    * machine's environment, which is not the one it runs in: a user who sets
    * one in the distro's shell profile overrides what crosses here, since the
    * profile runs after `WSLENV` sets it.
+   *
+   * A variable in a settings file's `env` block is not read here: Claude lays
+   * that block over its environment, so the user's value wins as it is.
+   * `rendererDecision` reads it to know what will be drawn.
    */
   rendererEnvironment(
-    options: Pick<CommandOptions, 'cwd' | 'projectRoot' | 'cliTarget'>,
+    options: RendererOptions,
     environment: NodeJS.ProcessEnv = process.env,
   ): Record<string, string> | null {
     if (!options.cliTarget && environment.CLAUDECODE === undefined) {
@@ -361,22 +419,86 @@ export class CommandBuilder {
   }
 
   /**
-   * Whether this spawn draws on the fullscreen renderer, in the alternate
-   * screen, read from the variables `rendererEnvironment` hands it in the
-   * order Claude ranks them: `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` on draws
-   * classic whatever else is set, then `CLAUDE_CODE_NO_FLICKER` decides. No
-   * variable means a renderer the user chose (`tui: "default"`), which is
-   * classic, since Kangentic sets the variable whenever fullscreen is chosen
-   * or nothing is.
+   * Which renderer this spawn's Claude draws with, and where that came from.
+   *
+   * Claude lays the `env` block of its settings files over its environment, one
+   * variable at a time, so each is looked up on its own, highest first: what the
+   * `--settings` file carries (`readBaseSettings`), the working folder's
+   * `settings.local.json`, its `settings.json`, the user's file, then what
+   * `rendererEnvironment` hands the spawn. Reading only the last kept every
+   * Design agent start waiting for an alternate screen that a user with
+   * `CLAUDE_CODE_NO_FLICKER: "0"` in settings never gets (Sentry DESKTOP-93).
+   *
+   * Then in the order Claude ranks them: screen reader mode draws classic, so
+   * does `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`, then `CLAUDE_CODE_NO_FLICKER`
+   * decides, then `tui`. An empty value cancels the spawn's own variable, which
+   * leaves `tui`, and with no choice there Claude's own default, taken here as
+   * classic: a launch wrongly judged classic waits for its drawing to settle,
+   * while one wrongly judged fullscreen waits for a screen that never comes.
+   *
+   * Measured on 2.1.358 (Windows) with the `renderer-*` cells of
+   * `scripts/probe-claude-startup-screens.js`: each file beat a spawn
+   * environment of `CLAUDE_CODE_NO_FLICKER=1`, project beat user, one variable
+   * in each file merged, and a worktree read its own `settings.local.json` and
+   * not the main checkout's.
+   *
+   * Known gap: managed settings (a policy file or registry key an administrator
+   * sets) rank above all of these and are not read.
    */
-  drawsInAlternateScreen(
-    options: Pick<CommandOptions, 'cwd' | 'projectRoot' | 'cliTarget'>,
-    environment: NodeJS.ProcessEnv = process.env,
-  ): boolean {
-    const renderer = this.rendererEnvironment(options, environment);
-    if (!renderer) return false;
-    if (isEnvironmentFlagOn(renderer.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN)) return false;
-    return isEnvironmentFlagOn(renderer.CLAUDE_CODE_NO_FLICKER);
+  rendererDecision(options: RendererOptions, environment: NodeJS.ProcessEnv = process.env): RendererDecision {
+    const carried = this.readBaseSettings(options);
+    const user = this.readLaunchUserSettings(options);
+    const settingsFiles = [
+      carried,
+      readSettingsFile(path.join(options.cwd, '.claude', 'settings.local.json')),
+      readSettingsFile(path.join(options.cwd, '.claude', 'settings.json')),
+      user,
+    ];
+    const settingsVariable = (key: string): string | undefined => {
+      for (const settings of settingsFiles) {
+        const value = settingsEnvironmentValue(settings, key);
+        if (value !== undefined) return value;
+      }
+      return undefined;
+    };
+
+    const screenReader = screenReaderSource({
+      fromSettings: settingsEnvironmentValue(carried, SCREEN_READER_ENV_KEY) ?? settingsEnvironmentValue(user, SCREEN_READER_ENV_KEY),
+      // Nothing of this computer's environment reaches a distro or a host.
+      exported: options.cliTarget ? undefined : environment[SCREEN_READER_ENV_KEY],
+      setting: carried.axScreenReader ?? user.axScreenReader,
+    });
+    if (screenReader !== null) return { fullscreen: false, source: screenReader };
+
+    const spawned = this.rendererEnvironment(options, environment);
+    const tui = this.tuiChoice(options);
+    // The spawn's variable is the user's own export, or Kangentic's, set for a chosen `tui: "fullscreen"` or by default.
+    const spawnedSource: RendererChoiceSource = this.exportsRenderer(options, environment)
+      ? 'environment'
+      : tui === null ? 'default' : 'settings';
+    const lookUp = (key: string): { value: string; source: RendererChoiceSource } | null => {
+      const fromSettings = settingsVariable(key);
+      if (fromSettings !== undefined) return { value: fromSettings, source: 'settings' };
+      const value = spawned?.[key];
+      return value === undefined ? null : { value, source: spawnedSource };
+    };
+
+    const disabled = lookUp('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN');
+    if (disabled && isEnvironmentFlagOn(disabled.value)) return { fullscreen: false, source: disabled.source };
+    const noFlicker = lookUp('CLAUDE_CODE_NO_FLICKER');
+    if (noFlicker && noFlicker.value.trim() !== '') return { fullscreen: isEnvironmentFlagOn(noFlicker.value), source: noFlicker.source };
+    return { fullscreen: tui === 'fullscreen', source: noFlicker || tui !== null ? 'settings' : spawnedSource };
+  }
+
+  /** Whether the user exported a renderer variable that `rendererEnvironment` passes on. */
+  private exportsRenderer(options: RendererOptions, environment: NodeJS.ProcessEnv): boolean {
+    return !options.cliTarget && environment.CLAUDECODE === undefined
+      && Boolean(environment.CLAUDE_CODE_NO_FLICKER || environment.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN);
+  }
+
+  /** Whether this spawn draws on the fullscreen renderer, in the alternate screen (`rendererDecision`). */
+  drawsInAlternateScreen(options: RendererOptions, environment: NodeJS.ProcessEnv = process.env): boolean {
+    return this.rendererDecision(options, environment).fullscreen;
   }
 
   buildClaudeCommand(options: CommandOptions): string {

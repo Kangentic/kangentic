@@ -43,6 +43,7 @@ import type {
   SessionIdHookLoadPhase,
   SessionIdLoginEvidence,
   SessionIdStoreEvidence,
+  RendererChoiceSource,
   SpawnFolderTrust,
   SpawnHookTrust,
   SpawnPluginMajor,
@@ -404,6 +405,22 @@ export function pluginMajorTagsOf(session: Pick<ManagedSession, 'pluginMajor'>):
   const pluginMajor = session.pluginMajor;
   if (pluginMajor === null || pluginMajor === undefined) return {};
   return { plugin_major: SPAWN_PLUGIN_MAJOR_WORDS.has(pluginMajor) ? pluginMajor : 'other' };
+}
+
+// A Record over the union, as above, so a new word fails typecheck until it is listed here.
+const RENDERER_CHOICE_WORDS: ReadonlySet<string> = new Set(Object.keys({
+  environment: true, settings: true, default: true,
+} satisfies Record<RendererChoiceSource, true>));
+
+/**
+ * Where the launch's renderer choice came from (`SpawnSessionInput.rendererFrom`), for an agent that says.
+ * A start that waited for an alternate screen its agent never drew then names where the choice was misread
+ * (DESKTOP-93). No tag for an agent that does not say.
+ */
+function rendererTagsOf(session: Pick<ManagedSession, 'rendererFrom'>): Record<string, string> {
+  const rendererFrom = session.rendererFrom;
+  if (rendererFrom === null || rendererFrom === undefined) return {};
+  return { renderer_from: RENDERER_CHOICE_WORDS.has(rendererFrom) ? rendererFrom : 'other' };
 }
 
 const HOOK_NODE_STATES: ReadonlySet<string> = new Set<HookNodeState>(['yes', 'login_shell', 'no', 'unknown']);
@@ -1283,6 +1300,9 @@ function countStallOnUserScreen(agent: string, sessionId: string, screen: AgentS
  * Output that names a screen its user answers is counted, not sent
  * (`countStallOnUserScreen`). Anything else goes as `start_stalled`, at `error`, since the
  * user was told the start is waiting on them, with `resumed` and what the output read.
+ * `agent_started` says whether the agent reported its start: Claude does not while a screen
+ * it draws first is up, so `yes` is an agent at its input box that Kangentic did not
+ * recognize, and `renderer_from` says where its renderer choice was read (Sentry DESKTOP-93).
  * The latch silences the `abandoned` and `agent_exited` reports the same session could
  * make later. The read and its judgment follow `reportSessionLaunchFailure`: a change to
  * one's output read or judge tags belongs in the other too.
@@ -1290,7 +1310,12 @@ function countStallOnUserScreen(agent: string, sessionId: string, screen: AgentS
 export function reportStalledStart(session: ManagedSession, readOutput: LaunchOutputReader, unwatched: boolean): void {
   if (session.launchFailureNoted === true) return;
   session.launchFailureNoted = true;
-  const tags: LaunchTags = { ...launchTagsOf(session), resumed: session.resuming === true ? 'yes' : 'no' };
+  const tags: LaunchTags = {
+    ...launchTagsOf(session),
+    resumed: session.resuming === true ? 'yes' : 'no',
+    agent_started: observedTag(session.agentStartObservedAt),
+    ...rendererTagsOf(session),
+  };
   const networkAtJudge = readOutput ? networkAtJudgeTags() : null;
   const judge = (outputClass: LaunchOutputClass, readTags: LaunchTags = {}): LaunchOutputClass => {
     if (isShuttingDown()) return outputClass;
@@ -2246,10 +2271,17 @@ function exitedAtPrintWithNoConversation(
  * A never-captured session still running at the ceiling whose shell never ran the
  * typed line (`agentOutputAt` unset) and whose agent showed no sign of its own
  * (`hasAgentOwnRunEvidence`), with a store not `present`. Its settled print reads
- * `other` with no handoff clear (`clear_shape` `none`), since a shell that drew a
- * clear Kangentic does not recognize did run a line. There was never an agent to
- * give an id, so this is a launch that never started (Sentry DESKTOP-36 on 0.69.0:
- * a Codex under zsh whose only sign was the PTY tracker's stand-in for shell output).
+ * `other` with no handoff clear, since a shell that drew a clear Kangentic does not
+ * recognize did run a line. There was never an agent to give an id, so this is a
+ * launch that never started (Sentry DESKTOP-36 on 0.69.0: a Codex under zsh whose
+ * only sign was the PTY tracker's stand-in for shell output).
+ *
+ * No handoff clear is `clear_shape` `none`, or a print with no handoff whose newest
+ * line is a question: a shell stopped at one in its startup files ran nothing, and
+ * the rows it erased around the question read as `row_erases` (DESKTOP-36 on 0.75.0,
+ * zsh). A question alone is not enough. A print that did hand off, such as a `clear`
+ * and then an agent that drew nothing (`ed2` with `other_from` `agent_running`),
+ * keeps its capture report.
  * A print read after Kangentic or a person stopped it (`stoppedAtRead`) shows the
  * stop, so it does not count.
  *
@@ -2269,7 +2301,8 @@ function neverRanAtCeiling(
     && !print.stoppedAtRead
     && idStore !== 'present'
     && print.outputClass === 'other'
-    && print.readTags.clear_shape === 'none';
+    && (print.readTags.clear_shape === 'none'
+      || (print.readTags.other_unknown_by === 'no_handoff' && print.readTags.newest_line === 'question'));
 }
 
 /**
@@ -2395,8 +2428,8 @@ function classifiedPrintOf(session: ManagedSession, output: PrintedOutput): Clas
  * (`exitedAtPrintWithNoConversation`), goes to the launch report as a death at
  * start, whatever settled it. A never-captured
  * one whose shell never ran the typed line and whose agent showed no sign of its
- * own is read again at the outcome, and one still running at the ceiling with no
- * clear in that print (`neverRanAtCeiling`) goes to the launch report as
+ * own is read again at the outcome, and one still running at the ceiling whose
+ * print shows the line never ran (`neverRanAtCeiling`) goes to the launch report as
  * `never_started`, `judge` `id_ceiling`: there was never an agent to give an id.
  *
  * A late id whose window held a pty host scheduling gap (`settledHostGapSince`) is

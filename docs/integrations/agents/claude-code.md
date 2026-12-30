@@ -103,7 +103,7 @@ Each extra Claude account in Settings > Accounts is a folder `CLAUDE_CONFIG_DIR`
 
 A Claude installed in a WSL distro runs there (`supportsWslCli`) when its CLI path names it (`\\wsl.localhost\<distro>\...`). Detection runs its `--version` inside the distro. The session starts Claude's Linux path in a `wsl -d <distro>` shell, and `--settings`, `--mcp-config` and each `--add-dir` name their files by the path the distro sees (`cliPathForTarget`, `/mnt/c/...`).
 
-The merged settings are built as on Windows, but every command in them runs in the distro, which may have no node. So each one calls the session's own copy of the WSL hook transport's script, `wsl-hooks/wsl-hook.sh`, by its distro path quoted for `/bin/sh`. The status line is the transport's `status`, which renames Claude's status JSON over `status.json`. Every event hook is its `event`, with the same event types and directives (`eventCommand` in `buildHooks`). The plan approval hook, the plan tool approval entry, the background shell hint, the browser policy and a Design agent's file edits go through its `reply`, and Kangentic answers each with that bridge's own logic. The browser policy's servers come from the distro's `~/.claude.json` and the project's `.mcp.json`. The user's `~/.claude/settings.json` the builder reads is the distro home's. When the project's settings name no renderer, its `tui` decides whether the spawn sets `CLAUDE_CODE_NO_FLICKER=1`, and its allow rules join the project's in deciding the plan tool approval entry. This machine's own `CLAUDE_CODE_NO_FLICKER` and `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` are not passed on, and a value the distro's shell profile sets wins over the one that crosses in `WSLENV`. The spawn also sets `FORCE_HYPERLINK=1`, listed in `WSLENV` the same way, so Claude in the distro draws links, and `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so a resume on another account does not stop at [a prompt](../accounts.md#claudes-account-prompt). On mirrored networking `mcp.json` holds the `http` entry. On NAT networking it holds the transport's stdio bridge, `{"type": "stdio", "command": "sh", "args": [<script>, "mcp", <url>], "env": {"KANGENTIC_MCP_TOKEN": <token>}}`.
+The merged settings are built as on Windows, but every command in them runs in the distro, which may have no node. So each one calls the session's own copy of the WSL hook transport's script, `wsl-hooks/wsl-hook.sh`, by its distro path quoted for `/bin/sh`. The status line is the transport's `status`, which renames Claude's status JSON over `status.json`. Every event hook is its `event`, with the same event types and directives (`eventCommand` in `buildHooks`). The plan approval hook, the plan tool approval entry, the background shell hint, the browser policy and a Design agent's file edits go through its `reply`, and Kangentic answers each with that bridge's own logic. The browser policy's servers come from the distro's `~/.claude.json` and the project's `.mcp.json`. The user's `~/.claude/settings.json` the builder reads is the distro home's. When the project's settings name no renderer, its `tui` decides whether the spawn sets `CLAUDE_CODE_NO_FLICKER=1` ([The renderer](#the-renderer)), and its allow rules join the project's in deciding the plan tool approval entry. This machine's own `CLAUDE_CODE_NO_FLICKER` and `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` are not passed on, and a value the distro's shell profile sets wins over the one that crosses in `WSLENV`. The spawn also sets `FORCE_HYPERLINK=1`, listed in `WSLENV` the same way, so Claude in the distro draws links, and `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so a resume on another account does not stop at [a prompt](../accounts.md#claudes-account-prompt). On mirrored networking `mcp.json` holds the `http` entry. On NAT networking it holds the transport's stdio bridge, `{"type": "stdio", "command": "sh", "args": [<script>, "mcp", <url>], "env": {"KANGENTIC_MCP_TOKEN": <token>}}`.
 
 `ensureTrust` makes its one pass over the distro's `~/.claude.json`, read and written through the share, with the trust entries (the working directory and its repository root) keyed by their `/mnt` paths. `withClaudeJsonLock` takes that file's `.claude.json.lock`. Claude in the distro locks it with `mkdir`, and a `mkdir` through the share is one in the distro, so the lock holds across the two. One in-process chain serializes Kangentic's writers to either file.
 
@@ -146,7 +146,14 @@ stops until the user accepts the screen there.
 Kangentic does not answer the screen for the user on a board spawn, where the user picked the
 mode. The launch report names it (`namesStartupScreen`, `startup_screen: bypass_warning`), and the
 trust prompt the same way (`trust_prompt`). Measured with `scripts/probe-claude-startup-screens.js`
-on 2.1.332 (Windows) and by the same cells under bash on 2.1.328 (Linux).
+on 2.1.332 (Windows) and by the same cells under bash on 2.1.328 (Linux). By 2.1.358 the trust
+prompt's title is "Trust this folder?", and both titles are named.
+
+The approval of a new server in the project's `.mcp.json` is a third such screen (`mcp_approval`),
+for one server or several, and it opens in bypass too. A bare Enter at a single server's approval
+starts Claude without that server. No SessionStart hook ran on 2.1.358 (Windows) while any of the
+three was open, on the classic renderer as on fullscreen, nor while Claude asked about an external
+CLAUDE.md import, an unapproved `ANTHROPIC_API_KEY`, invalid project settings or its first run.
 
 2.1.352 draws the footer in lower case ("enter to confirm · esc to cancel"), so the screen read
 matches in any case. Before that, a case-exact read named neither screen, and the stalled Design
@@ -159,6 +166,37 @@ file (`CommandOptions.skipBypassWarning`). The probe's `bypass-flag-skip` cell m
 2.1.352 (Windows): Claude started straight to its input box, with SessionStart and the status line,
 where the same launch without the key stopped at the warning. macOS and Linux are unmeasured for
 this cell. A board spawn still leaves the warning to the user's own settings.
+
+### The renderer
+
+Kangentic turns the fullscreen renderer on for a launch nobody chose one for
+([why](../../architecture/sessions/agent-absence-sweep.md#the-fullscreen-renderer)), and has to know
+which one Claude will draw with: a message pasted before the input box is up would answer a boot
+screen, and only fullscreen marks its input box by entering the alternate screen.
+`CommandBuilder.rendererDecision` answers it. It never writes a choice over the user's.
+
+Claude applies the `env` block of its settings files over the environment it was started with. So
+each renderer variable is looked up on its own, in the first of these that sets it:
+
+1. What the session's `--settings` file carries (the project's settings with the main checkout's
+   `settings.local.json` over them)
+2. The working directory's `.claude/settings.local.json`
+3. The working directory's `.claude/settings.json`
+4. The user file of the home this launch uses: a `folder` account's own `settings.json`, else the one
+   in Claude's home, or the distro's or host's
+5. The environment the spawn sets
+
+Screen reader mode (`CLAUDE_AX_SCREEN_READER` or `axScreenReader`) then means classic, and so does
+`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`. After those `CLAUDE_CODE_NO_FLICKER` decides, then `tui`. An
+empty value cancels the spawn's own variable. Measured on 2.1.358 (Windows) with the `renderer-*`
+cells of `scripts/probe-claude-startup-screens.js`. Claude ignored the screen reader variable in a
+project's own files, so it is read only from what `--settings` carries and the user file. Managed
+settings, which an administrator sets, rank above all of these and are not read.
+
+Before this the `env` block was not read, so a Design agent waited at every start for an alternate
+screen its Claude never entered (Sentry DESKTOP-93). A variable set only in a shell profile still
+cannot be read ahead. `SessionManager.awaitInputReady` handles that one: a Claude whose SessionStart
+ran 5 s ago with no alternate screen is at a classic input box.
 
 ### Root refuses both bypass flags
 
@@ -225,6 +263,7 @@ For every session, a merged settings file is built at `.kangentic/sessions/<sess
    - A worktree file that does not parse gives no settings and does not fall back, since Claude skips it too and the root's rules are what the branch may have taken out
    - Keys are not filtered at this step. `autoMode`, which Claude reads only from user or managed settings, reaches a session this way on purpose, and a branch's hooks already run natively
    - `fullscreenByDefault` reads the same file for `tui`
+   - For an SSH project, `ensureRemoteClaudeSpawnConfig` (`remote-trust.ts`) first copies the host's files here, a worktree's own `settings.json` and `settings.local.json` included, and removes a copy the host no longer has
 2. Lay `.claude/settings.local.json` from project root (gitignored, personal) over it, the way Claude Code combines its own settings files ("lists merge instead of overriding" in Claude's settings docs)
    - Hooks: concatenated per event type (local hooks appended after project hooks)
    - A list key on both sides, at the top level (`enabledMcpjsonServers`) or under `permissions` (`allow`, `deny`, `ask`, `additionalDirectories`), keeps both lists' entries, deduplicated

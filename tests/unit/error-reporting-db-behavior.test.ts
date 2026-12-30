@@ -190,6 +190,56 @@ describe('stored values that will not parse', () => {
   });
 });
 
+// Sentry DESKTOP-94: a task save failed with a `TypeError` that named neither the column nor
+// what it held, so the event could not say what to fix.
+describe('a task column that holds a value SQLite cannot store', () => {
+  let database: Database.Database;
+  let laneId: string;
+
+  beforeEach(async () => {
+    const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
+    database = openTestDatabase();
+    runProjectMigrations(database);
+    laneId = (database.prepare('SELECT id FROM swimlanes WHERE name = ?').get('Planning') as { id: string }).id;
+  });
+
+  afterEach(() => {
+    database.close();
+  });
+
+  async function taskRepository(): Promise<import('../../src/main/db/repositories/task-repository').TaskRepository> {
+    const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
+    return new TaskRepository(database);
+  }
+
+  it.each<[string, Record<string, unknown>, string, string]>([
+    ['an object', { branch_name: { title: USER_TEXT } }, 'branch_name', 'object'],
+    ['a list', { base_branch: [USER_TEXT] }, 'base_branch', 'object'],
+    ['a boolean in a column that is no flag', { priority: true }, 'priority', 'boolean'],
+  ])('refuses %s on an update, keeps the row, and reports the column and the type alone', async (_label, change, column, valueType) => {
+    const tasks = await taskRepository();
+    const task = tasks.create({ title: 'Billing', description: '', swimlane_id: laneId });
+
+    expect(() => tasks.update({ id: task.id, title: 'Renamed', ...change } as Parameters<typeof tasks.update>[0]))
+      .toThrow(`The ${column} column cannot store a value of type ${valueType}.`);
+
+    expect(tasks.getById(task.id)?.title).toBe('Billing');
+    expectOneReport('unbindable_column', { column, value_type: valueType, error_name: 'UnbindableColumnError' });
+  });
+
+  it('refuses one on a create and on a session\'s model change too', async () => {
+    const tasks = await taskRepository();
+    const task = tasks.create({ title: 'Billing', description: '', swimlane_id: laneId });
+    const unbindable = { title: USER_TEXT } as unknown as string;
+
+    expect(() => tasks.create({ title: 'Second', description: '', swimlane_id: laneId, externalId: unbindable })).toThrow(/external_id column/);
+    expect(() => tasks.updateOverrides(task.id, { model_override: unbindable })).toThrow(/model_override column/);
+
+    expect(reportHandledError.mock.calls.map((call) => (call[1] as Record<string, string>).column)).toEqual(['external_id', 'model_override']);
+    expect(reportedText()).not.toMatch(/acme/i);
+  });
+});
+
 describe('the unreadable-database dialog', () => {
   it('reports dialog_show when the dialog itself cannot open', async () => {
     // The unit tier runs with NODE_ENV=test, where the dialog is suppressed.

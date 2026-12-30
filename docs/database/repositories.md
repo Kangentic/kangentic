@@ -5,6 +5,7 @@ description: Every repository class and its methods, including Project, Task (mo
 tags: [database, repositories, queries]
 sources:
   - resource: src/main/db/repositories/
+  - resource: src/main/db/bindable-columns.ts
 ---
 # Repositories
 
@@ -28,6 +29,8 @@ Operates on the global DB. Uses `getGlobalDb()` internally -- no constructor arg
 ## TaskRepository
 
 Operates on a per-project DB.
+
+`create`, `update` and `updateOverrides` check each column's value before they bind it (`bindableColumns`, `src/main/db/bindable-columns.ts`), so every caller is covered. A boolean in `use_worktree` is stored as 1 or 0. Any other value SQLite cannot store is refused with an `UnbindableColumnError` that names the column, and reported by column and type (Sentry DESKTOP-94).
 
 | Method | Description |
 |--------|-------------|

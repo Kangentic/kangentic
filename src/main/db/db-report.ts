@@ -6,7 +6,8 @@
  * `dbMigrationReporter` in `src/main/index.ts`). This reporter is for what happens
  * on a database that did open: a soft read that degraded with nobody told, a stored
  * value only Kangentic writes that will not parse, a listener of a table's changes
- * throwing, the failure dialog itself failing to show.
+ * throwing, the failure dialog itself failing to show, a write refused for a value
+ * SQLite cannot store (`bindable-columns.ts`).
  *
  * A SQLite failure is an environment failure and groups by its code
  * (`['handled-env', name, code]`), so a locked or full disk is one issue however

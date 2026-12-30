@@ -63,7 +63,8 @@ vi.mock('../../src/main/artifacts/local/canvas-sheet', async (importOriginal) =>
 vi.mock('../../src/main/browser/design-browser', () => ({ closeDesignBrowser: mocks.closeDesignBrowser }));
 vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: { get: mocks.agentGet } }));
 vi.mock('../../src/main/agent/shared/shim-launch', () => ({ resolveShimLaunch: mocks.resolveShimLaunch }));
-vi.mock('../../src/main/agent/shared/cli-target', () => ({
+vi.mock('../../src/main/agent/shared/cli-target', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/agent/shared/cli-target')>(),
   shellForTarget: () => null,
   toStoredCliTarget: () => null,
   serializeCliTarget: () => null,
@@ -650,6 +651,46 @@ describe('designAgentSessionFor', () => {
     expect(await designAgentSessionFor(context, PROJECT_ID, 'task-stuck')).toBe(startedId);
     expect(sessions.get(startedId)?.startStalled).toBe(false);
     expect(spawnInputs).toHaveLength(1);
+  });
+
+  // Sentry DESKTOP-93: Claude takes the renderer from its settings files' `env` block over the
+  // spawn's own variable, so this Claude draws classic and never enters the alternate screen.
+  it.each<[string, () => string, 'folder' | null]>([
+    ['the project\'s settings', () => path.join(projectRoot, '.claude'), null],
+    ['the user\'s settings', () => path.join(projectRoot, 'home', '.claude'), null],
+    ['a folder account\'s settings', () => path.join(projectRoot, 'accounts', '2'), 'folder'],
+  ])('starts without a stall when %s turn the fullscreen renderer off', async (_label, settingsFolder, accountKind) => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', path.join(projectRoot, 'home', '.claude'));
+    vi.stubEnv('CLAUDECODE', undefined);
+    vi.stubEnv('CLAUDE_CODE_NO_FLICKER', undefined);
+    vi.stubEnv('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', undefined);
+    vi.stubEnv('CLAUDE_AX_SCREEN_READER', undefined);
+    fs.mkdirSync(settingsFolder(), { recursive: true });
+    fs.writeFileSync(path.join(settingsFolder(), 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_NO_FLICKER: '0' } }));
+    if (accountKind) mocks.resolveSpawnAccount.mockResolvedValue({ id: 'account-2', agent: 'claude', kind: accountKind, env: { CLAUDE_CONFIG_DIR: settingsFolder() } });
+    // The wait's own answer for a Claude that draws classic: ready, unless the launch was marked fullscreen.
+    awaitInputReady.mockImplementation(async (sessionId: string) => spawnInputs.find((input) => input.id === sessionId)?.inputInAlternateScreen !== true);
+    addTask('task-classic');
+    const { designAgentSessionFor } = await freshModule();
+    const { ClaudeAdapter } = await import('../../src/main/agent/adapters/claude/claude-adapter');
+    const claude = new ClaudeAdapter();
+    mocks.agentGet.mockReturnValue({
+      ...mocks.agentGet(),
+      firstPromptMayBeTyped: (options: Parameters<typeof claude.firstPromptMayBeTyped>[0]) => claude.firstPromptMayBeTyped(options),
+      rendererChoiceSource: (options: Parameters<typeof claude.rendererChoiceSource>[0]) => claude.rendererChoiceSource(options),
+    });
+
+    try {
+      const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-classic');
+
+      expect(sessionId).toBe(spawnInputs[0].id);
+      expect(spawnInputs[0]).toMatchObject({ inputInAlternateScreen: false, rendererFrom: 'settings' });
+      expect(awaitStartupDrawn).toHaveBeenCalledTimes(1);
+      expect(setStartStalled).not.toHaveBeenCalledWith(sessionId, true);
+      expect(noteDesignAgentStalledAtStart).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it.each([

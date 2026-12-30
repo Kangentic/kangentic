@@ -716,7 +716,7 @@ Five keys are keeplisted, none an identity marker, so none can re-parent a sessi
 `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` and `CLAUDE_CODE_SCROLL_SPEED` are always kept. Three are kept
 only for a spawn that passes one, and a WSL shell lists them in `WSLENV`: `CLAUDE_CODE_NO_FLICKER` and
 `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` (the renderer variables from `rendererEnvironment`, a user's
-own opt-out included), and `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG` (`accountDialogEnvironment`, see
+own opt-out included; one in Claude's settings beats either), and `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG` (`accountDialogEnvironment`, see
 [Claude's account prompt](../integrations/accounts.md#claudes-account-prompt)). An explicit value
 already present in the environment always wins for each, and non-Claude agents ignore them.
 

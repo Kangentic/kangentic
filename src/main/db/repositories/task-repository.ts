@@ -15,6 +15,7 @@ import { parseLocalArtifactSummaries } from '../../../shared/artifacts/local-art
 import { tallyLabelUsage } from '../../../shared/board/label-usage';
 import { devPortRepository } from './dev-port-repository';
 import { writeTransaction } from '../transaction';
+import { bindableColumns, type ColumnBinding } from '../bindable-columns';
 import { cachedStatement } from '../statement-cache';
 import { parseStringList } from '../string-list';
 import { removeLinksInWorkflowHome } from './workflow-home-links';
@@ -88,6 +89,49 @@ function rowToTask(row: TaskRow): Task {
 function storedFlag(value: boolean | null): number | null {
   return value === null ? null : value ? 1 : 0;
 }
+
+/**
+ * The task columns `create`, `update` and `updateOverrides` bind from what a caller passed.
+ * `labels` is left out: it is bound as JSON.
+ */
+const TASK_COLUMN_BINDINGS = {
+  title: 'value',
+  description: 'value',
+  swimlane_id: 'value',
+  position: 'value',
+  agent: 'value',
+  session_id: 'value',
+  worktree_path: 'value',
+  branch_name: 'value',
+  pr_number: 'value',
+  pr_url: 'value',
+  pr_state: 'value',
+  pr_merge_readiness: 'value',
+  pr_head_sha: 'value',
+  pr_head_branch: 'value',
+  pr_head_repository: 'value',
+  pr_maintainer_can_push: 'boolean',
+  pr_head_local_sha: 'value',
+  head_sha: 'value',
+  pushed_branch: 'value',
+  external_id: 'value',
+  external_source: 'value',
+  external_url: 'value',
+  external_repository: 'value',
+  base_branch: 'value',
+  resolved_base_branch: 'value',
+  use_worktree: 'flag',
+  priority: 'value',
+  model_override: 'value',
+  effort_override: 'value',
+  agent_override: 'value',
+  permission_mode: 'value',
+  auto_command: 'value',
+  profile_id: 'value',
+  run_mode: 'value',
+  automations_disabled: 'boolean',
+  created_at: 'value',
+} as const satisfies Partial<Record<keyof Task, ColumnBinding>>;
 
 /**
  * The four "Advanced pin" fields. A task either pins these for its whole life OR
@@ -453,7 +497,7 @@ export class TaskRepository {
       run_mode: input.run_mode ?? 'column_settings',
     }, input);
 
-    const task: Task = {
+    const task: Task = bindableColumns<Task>({
       id,
       display_id: displayId,
       title: input.title,
@@ -513,7 +557,7 @@ export class TaskRepository {
       archived_at: null,
       created_at: createdAt,
       updated_at: now,
-    };
+    }, TASK_COLUMN_BINDINGS);
 
     this.db.prepare(`
       INSERT INTO tasks (id, display_id, title, description, swimlane_id, position, agent, session_id, worktree_path, branch_name, pr_number, pr_url, pr_state, pr_merge_readiness, head_sha, external_id, external_source, external_url, external_repository, base_branch, use_worktree, labels, priority, model_override, effort_override, agent_override, permission_mode, auto_command, profile_id, run_mode, automations_disabled, created_at, updated_at)
@@ -820,7 +864,8 @@ export class TaskRepository {
 
     // Artifacts are not a column of the generic write below: they have their
     // own read-merge-write, run after it in this same transaction.
-    const { artifactChanges, issueLinkChanges, ...columnInput } = input;
+    const { artifactChanges, issueLinkChanges, ...callerColumns } = input;
+    const columnInput = bindableColumns(callerColumns, TASK_COLUMN_BINDINGS);
     const merged: Task = {
       ...existing,
       ...Object.fromEntries(Object.entries(columnInput).filter(([, value]) => value !== undefined)),
@@ -885,9 +930,10 @@ export class TaskRepository {
    * (block, warn, or allow); until it is answered this repository is the only
    * enforcement point, which is why the rule lives here rather than in the UI.
    */
-  updateOverrides(taskId: string, patch: { model_override?: string | null; effort_override?: string | null }): void {
+  updateOverrides(taskId: string, overrides: { model_override?: string | null; effort_override?: string | null }): void {
     const existing = this.getById(taskId);
     if (!existing) throw new RefusalError(`Task ${taskId} not found`);
+    const patch = bindableColumns(overrides, TASK_COLUMN_BINDINGS);
     const newModel = patch.model_override !== undefined ? patch.model_override : existing.model_override;
     const newEffort = patch.effort_override !== undefined ? patch.effort_override : existing.effort_override;
     const exclusive = applyProfileExclusivity(

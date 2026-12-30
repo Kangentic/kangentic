@@ -38,6 +38,7 @@ import type {
   SessionIdCreation,
   AgentStartupScreen,
   StartupScreenFacts,
+  RendererChoiceSource,
   SpawnFolderTrust,
   SpawnPluginMajor,
   SpawnHookTrust,
@@ -636,6 +637,15 @@ export interface AgentAdapter {
    * adopted, and would only cost a launch and the adoption's wait.
    */
   firstPromptMayBeTyped?(options: SpawnCommandOptions): boolean;
+
+  /**
+   * Optional: where this launch's choice of terminal renderer came from, for a
+   * CLI with more than one. Asked with the options the command is built from.
+   * A start that stalled sends it as its `renderer_from` tag, since a renderer
+   * `firstPromptMayBeTyped` judged wrong stalls every start (Sentry DESKTOP-93).
+   * Leave it out for a CLI with one renderer.
+   */
+  rendererChoiceSource?(options: SpawnCommandOptions): RendererChoiceSource;
 
   /** Supported permission modes with agent-specific labels. */
   readonly permissions: AgentPermissionEntry[];

@@ -199,6 +199,14 @@ const ALT_SCREEN_POLL_MS = 100;
 const STARTUP_DRAWN_IDLE_MS = 600;
 const STARTUP_DRAWN_CAP_MS = 5_000;
 /**
+ * How long after its SessionStart an agent judged fullscreen may still enter the alternate
+ * screen (`awaitInputReady`). Measured on Claude 2.1.358: at most 560 ms after the hook, and
+ * usually before it. The rest is room for a slow computer.
+ */
+const LATE_ALT_SCREEN_MS = 5_000;
+/** How often `awaitInputReady` reads the screen of an agent that started outside the alternate screen. */
+const CLASSIC_SCREEN_READ_MS = 1_000;
+/**
  * How long `hasAgentLeft` waits for the process of a launch whose agent has not
  * reported itself, and how often it looks. The launch line runs the agent within
  * a second or so, and Windows may scan the program first.
@@ -736,7 +744,8 @@ export class SessionManager extends EventEmitter {
    * Sessions whose agent draws its input box in the alternate screen
    * (`spawn({ inputInAlternateScreen })`). Until the TUI enters it, any screen
    * on show is one the agent draws first, so `awaitInputReady` holds a
-   * background paste back.
+   * background paste back. It takes a session out once the agent reported its
+   * start and never entered that screen: its renderer was misjudged.
    */
   private readonly inputInAlternateScreen = new Set<string>();
   /**
@@ -2039,23 +2048,50 @@ export class SessionManager extends EventEmitter {
    * nothing can tell its input box apart. For one that does, true once its TUI
    * is in the alternate screen, so a paste never lands in a screen the agent
    * shows first (Claude's approval of a new project MCP server), or once it
-   * has taken a prompt, which puts it past every such screen. The second
-   * matters for a launch judged fullscreen that draws classic: a renderer
-   * variable set only in the user's shell profile reaches the agent but not
-   * Kangentic, and that agent never enters the alternate screen. A queued
-   * session has no PTY yet and is about to start, so the wait holds through
-   * its promotion rather than reading it as gone.
+   * has taken a prompt, which puts it past every such screen.
+   *
+   * A launch judged fullscreen can still draw classic, and that agent never
+   * enters the alternate screen: a renderer variable set only in the user's
+   * shell profile reaches the agent but not Kangentic. Its SessionStart tells it
+   * apart. Measured on Claude 2.1.358 with
+   * `scripts/probe-claude-startup-screens.js`, on both renderers: the hook did
+   * not run while the trust prompt, the bypass warning, a new MCP server's
+   * approval, an external import, a settings error or an unapproved API key was
+   * on screen. The hook alone does not mean classic, since a fullscreen start
+   * twice entered the alternate screen after it. So the wait also gives it
+   * `LATE_ALT_SCREEN_MS`, and reads the screen for a prompt that opens after the
+   * hook (Claude's account prompt). The session then leaves
+   * `inputInAlternateScreen`, so `awaitStartupDrawn` waits for its drawing. This
+   * wait does not ask for quiet output itself: Claude's idle screen can animate,
+   * and that wait has a cap.
+   *
+   * A queued session has no PTY yet and is about to start, so the wait holds
+   * through its promotion rather than reading it as gone.
    */
   async awaitInputReady(sessionId: string, timeoutMs: number, signal?: AbortSignal): Promise<boolean> {
     if (!this.inputInAlternateScreen.has(sessionId)) return true;
     const deadline = Date.now() + timeoutMs;
+    let nextScreenReadAt = 0;
     for (;;) {
       if (this.inAltScreen.get(sessionId) === true || this.tookPrompt.has(sessionId)) return true;
       const session = this.registry.get(sessionId);
       if (!session || (session.status !== 'queued' && !session.pty)) return false;
+      if (Date.now() >= nextScreenReadAt && this.startedOutsideAltScreen(session)) {
+        nextScreenReadAt = Date.now() + CLASSIC_SCREEN_READ_MS;
+        if (await this.automatedKeysScreenBlocker(sessionId) === null && this.registry.get(sessionId)?.pty) {
+          this.inputInAlternateScreen.delete(sessionId);
+          return true;
+        }
+      }
       if (signal?.aborted || Date.now() >= deadline) return false;
       await new Promise<void>((resolve) => setTimeout(resolve, ALT_SCREEN_POLL_MS));
     }
+  }
+
+  /** Whether the agent reported its start long enough ago to have entered the alternate screen by now. */
+  private startedOutsideAltScreen(session: ManagedSession): boolean {
+    const startedAt = session.agentStartObservedAt;
+    return typeof startedAt === 'number' && Date.now() - startedAt >= LATE_ALT_SCREEN_MS;
   }
 
   /**

@@ -19,6 +19,8 @@
 import { passThroughTransaction } from './helpers/transaction-double';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
+import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
+import { openTestDatabase } from './helpers/test-database';
 import type Database from 'better-sqlite3';
 
 /** Recorded prepare call with the SQL and arguments passed to run/get/all. */
@@ -677,5 +679,30 @@ describe('TaskRepository SQL contracts', () => {
         expect(runModeArg).toBe('agent_override');
       });
     });
+  });
+});
+
+// The IPC types do not hold at run time, and SQLite binds no boolean, so a task save whose
+// flag arrived as `true` threw and the user saw "Couldn't save task" (Sentry DESKTOP-94).
+describe('TaskRepository flag columns on a real database', () => {
+  it('saves and answers a boolean use_worktree as 1 or 0, on a create and an update', () => {
+    const database = openTestDatabase();
+    try {
+      runProjectMigrations(database);
+      const lane = database.prepare('SELECT id FROM swimlanes WHERE name = ?').get('Planning') as { id: string };
+      const tasks = new TaskRepository(database);
+      const storedFlag = (taskId: string): unknown => (database.prepare('SELECT use_worktree FROM tasks WHERE id = ?').get(taskId) as { use_worktree: unknown }).use_worktree;
+      const task = tasks.create({ title: 'Flag', description: '', swimlane_id: lane.id, useWorktree: false });
+      expect(storedFlag(task.id)).toBe(0);
+
+      const updated = tasks.update({ id: task.id, use_worktree: true as unknown as number, automations_disabled: true });
+
+      expect(updated.use_worktree).toBe(1);
+      expect(storedFlag(task.id)).toBe(1);
+      expect(updated.automations_disabled).toBe(true);
+      expect(tasks.getById(task.id)?.automations_disabled).toBe(true);
+    } finally {
+      database.close();
+    }
   });
 });

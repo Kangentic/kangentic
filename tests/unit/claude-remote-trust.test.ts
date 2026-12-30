@@ -232,6 +232,23 @@ describe('ensureRemoteClaudeSpawnConfig', () => {
     expect(Object.keys(written.projects).sort()).toEqual([hostProject, hostWorktree].map((folder) => folder.replace(/\\/g, '/')).sort());
   });
 
+  // Claude reads the worktree's own copy there, and the builder falls back to the project's only without one.
+  it('pulls a worktree\'s own settings.json, and removes the copy once the branch drops the file', async () => {
+    const place = await makePlace();
+    const worktreeLocal = path.join(shellFolder, '.kangentic', 'worktrees', 'fix-login');
+    const hostSettings = path.join(hostProject, '.kangentic', 'worktrees', 'fix-login', '.claude', 'settings.json');
+    const copy = path.join(worktreeLocal, '.claude', 'settings.json');
+    fs.mkdirSync(path.dirname(hostSettings), { recursive: true });
+    fs.writeFileSync(hostSettings, '{"env":{"CLAUDE_CODE_NO_FLICKER":"0"}}');
+
+    await ensureRemoteClaudeSpawnConfig(worktreeLocal, place);
+    expect(fs.readFileSync(copy, 'utf8')).toBe('{"env":{"CLAUDE_CODE_NO_FLICKER":"0"}}');
+
+    fs.rmSync(hostSettings, { force: true });
+    await ensureRemoteClaudeSpawnConfig(worktreeLocal, place);
+    expect(fs.existsSync(copy)).toBe(false);
+  });
+
   it('refuses when the place has no connection to the host', async () => {
     const place = { ...(await makePlace()), files: undefined };
     await expect(ensureRemoteClaudeSpawnConfig(shellFolder, place)).rejects.toThrow('no connection');
