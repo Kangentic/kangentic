@@ -3190,6 +3190,9 @@ describe('Merged Settings -- TUI Fullscreen Default', () => {
       writeGlobalSettings({ axScreenReader: true });
       expect(decide()).toEqual({ fullscreen: false, source: 'settings' });
       expect(decide({ CLAUDE_AX_SCREEN_READER: '0' }).fullscreen).toBe(true);
+      // Claude lays a settings `env` block over its environment, so the block's value wins.
+      writeGlobalSettings({ env: { CLAUDE_AX_SCREEN_READER: '0' } });
+      expect(decide({ CLAUDE_AX_SCREEN_READER: '1' }).fullscreen).toBe(true);
       writeGlobalSettings({});
       writeProjectSettings({ env: { CLAUDE_AX_SCREEN_READER: '1' } });
       expect(decide()).toEqual({ fullscreen: false, source: 'settings' });

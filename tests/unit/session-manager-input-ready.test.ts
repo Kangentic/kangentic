@@ -167,6 +167,36 @@ describe('SessionManager.awaitInputReady: a prompt the agent took ends the wait'
       await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(true);
     });
 
+    // A Design agent begins its wait at the spawn, before its agent has reported anything.
+    it('releases a wait under way once the start is well past and a later screen read finds the input box', async () => {
+      vi.useFakeTimers();
+      try {
+        seedRunningRow(SESSION_ID);
+        markInputInAlternateScreen(SESSION_ID);
+        stubScreen('an empty input box');
+        let answer: boolean | undefined;
+        void manager.awaitInputReady(SESSION_ID, 30_000).then((ready) => { answer = ready; });
+
+        await vi.advanceTimersByTimeAsync(1_000);
+        reportStart(SESSION_ID, 0, { promptHoldingKeys: (frame: string) => (frame.includes('account') ? 'the account prompt is open' : null) });
+        // Short of the time a fullscreen launch is given to enter the alternate screen.
+        await vi.advanceTimersByTimeAsync(4_900);
+        expect(answer).toBeUndefined();
+
+        stubScreen('Continue with this account?');
+        await vi.advanceTimersByTimeAsync(1_500);
+        expect(answer).toBeUndefined();
+
+        // The user answers the prompt, and the same wait reads the screen again.
+        stubScreen('an empty input box');
+        await vi.advanceTimersByTimeAsync(1_100);
+        expect(answer).toBe(true);
+        expect(isHeld(SESSION_ID)).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     // An agent that has exited leaves its shell open, and a paste into it would run as commands.
     // Each case below starts from a start old enough that only the named sign holds the paste.
 
