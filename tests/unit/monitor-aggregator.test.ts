@@ -121,7 +121,7 @@ import {
 interface FakeProjectRepos {
   tasks: { getById: (id: string) => Task | undefined };
   /** The fields the row reads: the column name, and the step track's columns. */
-  swimlanes: { list: () => StepColumn[] };
+  swimlanes: { listAll: () => StepColumn[] };
   actions: object;
   attachments: object;
 }
@@ -280,7 +280,7 @@ function registerHealthyProject(
   projectRowsById.set(projectId, makeProject(projectId));
   projectReposById.set(projectId, {
     tasks: { getById: tasksGetById },
-    swimlanes: { list: swimlanesList },
+    swimlanes: { listAll: swimlanesList },
     actions: {},
     attachments: {},
   });

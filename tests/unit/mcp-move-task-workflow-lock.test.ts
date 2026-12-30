@@ -68,7 +68,7 @@ describe('handleMoveTask: workflow lock, caller identity, "next" and message val
     tasks = new TaskRepository(database);
 
     laneIds = {};
-    for (const lane of new SwimlaneRepository(database).list()) laneIds[lane.name] = lane.id;
+    for (const lane of new SwimlaneRepository(database).listAll()) laneIds[lane.name] = lane.id;
 
     const workflows = new WorkflowRepository(database);
     workflowId = workflows.create({ title: WORKFLOW_TITLE }).id;

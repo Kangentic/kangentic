@@ -3,6 +3,7 @@ import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { AutomationRepository } from '../../db/repositories/automation-repository';
 import { setColumnMessage, setColumnMessageMode } from '../../automations/column-message';
 import { resolveColumnMessage } from '../../transition-engine/column-strategy';
+import { BoardRepository } from '../../db/repositories/board-repository';
 import { pruneDeletedColumnFromProfiles } from '../../config/board-config/prune-profile-references';
 import { snapSpawnStrategyToTarget } from '../../../shared/sessions/session-track';
 import { resolveColumn, listActiveSwimlanes } from './column-resolver';
@@ -275,7 +276,7 @@ export const handleUpdateColumn: CommandHandler = (
       // straight to Done" is a real workflow. Without the flag it resolved as
       // "Column not found", which read as a typo rather than a limitation.
       // Matches handleCreateColumn.
-      const targetResolution = resolveColumn(db, String(params.planExitTargetColumn), 'todo', { includeArchivedDone: true });
+      const targetResolution = resolveColumn(db, String(params.planExitTargetColumn), 'todo', { includeArchivedDone: true, boardId: swimlane.board_id });
       if ('error' in targetResolution) {
         return { success: false, error: `planExitTargetColumn: ${targetResolution.error}` };
       }
@@ -366,16 +367,17 @@ export const handleCreateColumn: CommandHandler = (
   const swimlaneRepo = new SwimlaneRepository(db);
 
   // Case-insensitive duplicate check, matching the Column Manager's. Checked
-  // against EVERY lane, not just the resolvable ones, so a new column cannot
+  // against EVERY lane of the board, not just the resolvable ones, so a new column cannot
   // collide with archived Done or a ghost and produce two lanes sharing a name
   // (which `apply-config.ts` then rejects as an invalid config).
-  const existingLanes = swimlaneRepo.list();
+  const boardId = new BoardRepository(db).home().id;
+  const existingLanes = swimlaneRepo.listForBoard(boardId);
   const collision = existingLanes.find((lane) => lane.name.trim().toLowerCase() === name.toLowerCase());
   if (collision) {
     return { success: false, error: `A column named "${collision.name}" already exists. Column names must be unique.` };
   }
 
-  const input: SwimlaneCreateInput & { position?: number } = { name };
+  const input: SwimlaneCreateInput & { position?: number } = { name, board_id: boardId };
 
   if (params.description !== undefined && params.description !== null) {
     input.description = String(params.description).slice(0, 1000);
@@ -453,7 +455,7 @@ export const handleCreateColumn: CommandHandler = (
     );
   }
   if (params.planExitTargetColumn !== undefined && params.planExitTargetColumn !== null) {
-    const targetResolution = resolveColumn(db, String(params.planExitTargetColumn), 'todo', { includeArchivedDone: true });
+    const targetResolution = resolveColumn(db, String(params.planExitTargetColumn), 'todo', { includeArchivedDone: true, boardId });
     if ('error' in targetResolution) {
       return { success: false, error: `planExitTargetColumn: ${targetResolution.error}` };
     }
@@ -490,7 +492,7 @@ export const handleCreateColumn: CommandHandler = (
     // Manager, and `apply-config.ts` re-sorts Done last on the next project open,
     // silently relocating a column created past Done.
     //
-    // `swimlaneRepo.list()` is already `ORDER BY position ASC`, so index order is
+    // `listForBoard` is already in position order, so index order is
     // slot order and includes archived Done plus any ghosts, exactly the sequence
     // the raw positions describe.
     const todoIndex = existingLanes.findIndex((lane) => lane.role === 'todo');
@@ -507,7 +509,7 @@ export const handleCreateColumn: CommandHandler = (
   // filling the gap.
   const created = writeTransaction(db, () => {
     if (input.position !== undefined) {
-      db.prepare('UPDATE swimlanes SET position = position + 1 WHERE position >= ?').run(input.position);
+      swimlaneRepo.openSlot(boardId, input.position);
     }
     return swimlaneRepo.create(input);
   })();
@@ -603,6 +605,7 @@ export const handleDeleteColumn: CommandHandler = (
     .get(swimlane.id) as { count: number } | undefined)?.count ?? 0;
 
   const swimlaneRepo = new SwimlaneRepository(db);
+  const boardColumnIds = new Set(swimlaneRepo.listForBoard(swimlane.board_id).map((column) => column.id));
   // Re-checks both guards above. Kept as defense in depth rather than reaching
   // for the raw helper: the guards are the repository's contract, not ours.
   swimlaneRepo.delete(swimlane.id);
@@ -612,7 +615,7 @@ export const handleDeleteColumn: CommandHandler = (
   // the stale entries straight back out of the on-disk file.
   const { removedEntries, clearedPlanExitTargets } = pruneDeletedColumnFromProfiles(
     { getBoardProfiles: context.getBoardProfiles, setBoardProfiles: context.setBoardProfiles },
-    { columnId: swimlane.id, columnName: swimlane.name },
+    { columnId: swimlane.id, columnName: swimlane.name, boardColumnIds },
   );
 
   const fileNote = boardFileNote(context.onSwimlaneDeleted(swimlane));

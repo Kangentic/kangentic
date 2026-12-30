@@ -285,7 +285,7 @@ function makeDoneMoveFixture() {
   const doneLane = makeSwimlane('lane-done', { role: 'done' });
   const swimlaneRepo = {
     getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-done' ? doneLane : null)),
-    list: vi.fn(() => [execLane, doneLane]),
+    listAll: vi.fn(() => [execLane, doneLane]),
   };
   const taskRepo = {
     getById: vi.fn(() => makeTask()),
@@ -304,7 +304,7 @@ function makeNoSpawnMoveFixture() {
   const noSpawnLane = makeSwimlane('lane-no-spawn', { auto_spawn: false });
   const swimlaneRepo = {
     getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-no-spawn' ? noSpawnLane : null)),
-    list: vi.fn(() => [execLane, noSpawnLane]),
+    listAll: vi.fn(() => [execLane, noSpawnLane]),
   };
   const taskRepo = {
     getById: vi.fn(() => makeTask()),

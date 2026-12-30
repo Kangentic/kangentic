@@ -30,7 +30,7 @@ describe('SwimlaneRepository: max_agents', () => {
 
   afterEach(() => database.close());
 
-  const limitOf = (laneId: string) => repository.list().find((lane) => lane.id === laneId)?.max_agents;
+  const limitOf = (laneId: string) => repository.listAll().find((lane) => lane.id === laneId)?.max_agents;
 
   it('stores the limit a column is created with and reads it back', () => {
     const lane = repository.create({ name: 'Merge', max_agents: 1 });

@@ -97,6 +97,10 @@ msgstr "{workflowTitle} 執行期間，{label} 已鎖定。"
 msgid "{label} is not in a workflow. Its column's Plan approval decides; change that with kangentic_update_column."
 msgstr "{label} 不在工作流程中，由其所在欄的計畫核准決定；請使用 kangentic_update_column 變更。"
 
+#: src/shared/workflows/workflow-refusals.ts
+msgid "{label} waits in {columnName}, and that board has no {columnName} column. Remove the wait first."
+msgstr ""
+
 #: src/shared/automations/automation-describe.ts
 msgid "{maxRuns, plural, =1 {At most once until you move the task.} other {At most # times until you move the task.}}"
 msgstr "{maxRuns, plural, other {在你移動任務前最多執行 # 次。}}"

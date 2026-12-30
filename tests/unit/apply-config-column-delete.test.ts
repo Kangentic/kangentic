@@ -88,7 +88,7 @@ describe('applyBoardConfigToDb - column delete branch (real SQLite)', () => {
   }
 
   it('deletes an empty column omitted from config, nulls a survivor\'s plan_exit_target_id, and removes its transitions', () => {
-    const defaultLanes = repository.list();
+    const defaultLanes = repository.listAll();
     const planning = defaultLanes.find((lane) => lane.name === 'Planning')!;
     expect(planning).toBeDefined();
 
@@ -129,7 +129,7 @@ describe('applyBoardConfigToDb - column delete branch (real SQLite)', () => {
   });
 
   it('ghosts (never deletes) a column omitted from config while it still holds a task, leaving its references intact', () => {
-    const defaultLanes = repository.list();
+    const defaultLanes = repository.listAll();
     const planning = defaultLanes.find((lane) => lane.name === 'Planning')!;
 
     const legacy = repository.create({ name: 'Legacy Column' });

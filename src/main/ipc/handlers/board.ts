@@ -87,7 +87,7 @@ export function registerBoardHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.SWIMLANE_LIST, (_, projectId?: string | null) => {
     if (projectId && projectId !== context.currentProjectId && !context.projectRepo.getById(projectId)) return [];
     const { swimlanes } = getProjectRepos(context, projectId || null);
-    return swimlanes.list();
+    return swimlanes.listAll();
   });
 
   ipcMain.handle(IPC.SWIMLANE_CREATE, (_, input, expectedProjectId?: string | null) => {
@@ -162,9 +162,10 @@ export function registerBoardHandlers(context: IpcContext): void {
     refuseUnlessOpen(context, expectedProjectId);
     const projectId = context.currentProjectId;
     const { swimlanes } = getProjectRepos(context, projectId);
-    // Snapshot before the delete: pruning profiles needs the name, which is gone
-    // from the DB once the row is.
+    // Snapshot before the delete: pruning profiles needs the name and the board,
+    // which are gone from the DB once the row is.
     const swimlaneToDelete = swimlanes.getById(id);
+    const boardColumnIds = new Set(swimlanes.listForBoardOf(id).map((column) => column.id));
     swimlanes.delete(id);
     // A local-only column, or a personal override of this one, would otherwise
     // come back on the next open. Before the write-back, which reads that file.
@@ -180,7 +181,7 @@ export function registerBoardHandlers(context: IpcContext): void {
           getBoardProfiles: () => context.boardConfigManager.getBoardProfiles(),
           setBoardProfiles: (profiles) => context.boardConfigManager.setBoardProfiles(profiles),
         },
-        { columnId: swimlaneToDelete.id, columnName: swimlaneToDelete.name },
+        { columnId: swimlaneToDelete.id, columnName: swimlaneToDelete.name, boardColumnIds },
       );
     }
     triggerWriteBack(context);

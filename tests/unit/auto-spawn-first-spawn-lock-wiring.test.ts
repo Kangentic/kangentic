@@ -95,7 +95,8 @@ vi.mock('../../src/main/db/repositories/session-repository', () => ({
 
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = (...args: unknown[]) => mockSwimlaneList(...args);
+    listHome = () => this.listAll();
+    listAll = (...args: unknown[]) => mockSwimlaneList(...args);
   },
 }));
 

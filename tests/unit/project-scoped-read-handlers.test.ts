@@ -141,7 +141,7 @@ describe('the read channels a planned task on another board reads through', () =
     harness.worktreeManagerPaths.length = 0;
     vi.mocked(getProjectRepos).mockReset();
     vi.mocked(getProjectRepos).mockImplementation(((_context: unknown, projectId?: string | null) => ({
-      swimlanes: { list: () => (projectId === 'other' ? OTHER_BOARD_LANES : OPEN_BOARD_LANES) },
+      swimlanes: { listAll: () => (projectId === 'other' ? OTHER_BOARD_LANES : OPEN_BOARD_LANES) },
     })) as unknown as typeof getProjectRepos);
     context = makeContext();
     registerBoardHandlers(context as never);

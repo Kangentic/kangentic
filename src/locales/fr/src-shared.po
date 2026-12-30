@@ -112,6 +112,10 @@ msgstr "{label} est verrouillée pendant l'exécution de {workflowTitle}."
 msgid "{label} is not in a workflow. Its column's Plan approval decides; change that with kangentic_update_column."
 msgstr "{label} n'est dans aucun workflow. L'approbation du plan de sa colonne s'applique ; modifiez-la avec kangentic_update_column."
 
+#: src/shared/workflows/workflow-refusals.ts
+msgid "{label} waits in {columnName}, and that board has no {columnName} column. Remove the wait first."
+msgstr ""
+
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "{maxRuns, plural, =1 {At most once until you move the task.} other {At most # times until you move the task.}}"

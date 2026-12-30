@@ -45,7 +45,7 @@ function columnNames(database: DatabaseType.Database, tableName: string): string
 }
 
 function insertTask(database: DatabaseType.Database): { columnId: string; taskId: string } {
-  const columnId = new SwimlaneRepository(database).list()[0].id;
+  const columnId = new SwimlaneRepository(database).listAll()[0].id;
   const taskId = 'task-1';
   database
     .prepare('INSERT INTO tasks (id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')

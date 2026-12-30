@@ -147,7 +147,7 @@ describe('pause and resume name the agent that asked', () => {
     resolveWorkflow.mockReturnValue(workflow);
     database = openTestDatabase();
     runProjectMigrations(database);
-    const lane = new SwimlaneRepository(database).list().find((candidate) => candidate.role === 'todo');
+    const lane = new SwimlaneRepository(database).listAll().find((candidate) => candidate.role === 'todo');
     if (!lane) throw new Error('Seeded To Do swimlane not found');
     const tasks = new TaskRepository(database);
     // A second task, so the caller's display id is not the first one a board hands out.

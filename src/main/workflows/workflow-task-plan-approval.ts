@@ -1,4 +1,5 @@
 import type { PlanApproval, Task, TaskPlanApproval } from '../../shared/types';
+import { columnsOnSameBoard } from '../../shared/board/columns-on-board';
 import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
 import { normalizeTaskPlanApproval } from '../../shared/workflows/plan-approval';
 import { getExistingProjectDb, getProjectDb } from '../db/database';
@@ -39,7 +40,7 @@ export function setTaskPlanApproval(
   if (!task) throw new WorkflowRequestError(`No task "${input.taskId}" on that board.`);
   const label = `#${task.display_id}`;
   if (task.workflow_id !== workflow.id) throw new WorkflowRequestError(`${label} is not in "${workflow.title}".`);
-  const lanes = new SwimlaneRepository(db).list();
+  const lanes = columnsOnSameBoard(new SwimlaneRepository(db).listAll(), task.swimlane_id);
   const lane = lanes.find((candidate) => candidate.id === task.swimlane_id);
   if (task.archived_at || lane?.role === 'done') throw new WorkflowRequestError(WORKFLOW_REFUSALS.planDone(label));
   const view = readTaskPlanApproval(context, input.projectId, task, workflow.plan_approval, lanes);

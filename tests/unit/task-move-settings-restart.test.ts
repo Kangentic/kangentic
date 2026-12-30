@@ -343,7 +343,7 @@ function makeLanes(executingOverrides: Partial<Swimlane> = {}) {
       : id === EXECUTING_LANE_ID ? executingLane
       : null,
     ),
-    list: vi.fn(() => [planningLane, executingLane]),
+    listAll: vi.fn(() => [planningLane, executingLane]),
   };
   return { planningLane, executingLane, swimlaneRepo };
 }
@@ -397,7 +397,7 @@ function makeDoneOutSetup() {
       : id === EXECUTING_LANE_ID ? executingLane
       : null,
     ),
-    list: vi.fn(() => [doneLane, executingLane]),
+    listAll: vi.fn(() => [doneLane, executingLane]),
   };
   const taskRepo = {
     getById: vi.fn()

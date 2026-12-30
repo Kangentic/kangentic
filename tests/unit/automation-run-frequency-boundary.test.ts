@@ -60,7 +60,7 @@ describe('where Frequency starts counting', () => {
     openDatabases.push(database);
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     doneLane = lanes.find((lane) => lane.role === 'done')!;
     executingLane = lanes.find((lane) => lane.name === 'Executing')!;
     codeReviewLane = lanes.find((lane) => lane.name === 'Code Review')!;

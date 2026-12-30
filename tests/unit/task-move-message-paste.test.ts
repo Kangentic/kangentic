@@ -370,7 +370,7 @@ function makeHarness(
   lanes.set(LANE_PARKED, { ...makeSwimlane(LANE_PARKED), name: 'Code Review', auto_spawn: false });
   const swimlaneRepo = {
     getById: vi.fn((id: string) => lanes.get(id) ?? null),
-    list: vi.fn(() => [...lanes.values()]),
+    listAll: vi.fn(() => [...lanes.values()]),
   };
   mockGetProjectRepos.mockReturnValue({
     tasks: taskRepo,

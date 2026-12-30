@@ -126,7 +126,7 @@ const swimlaneListMock = vi.fn(() => [
 const swimlaneGetByIdMock = vi.fn((id: string) => swimlaneListMock().find((l) => l.id === id) ?? null);
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => {
   class FakeSwimlaneRepository {
-    list = () => swimlaneListMock();
+    listAll = () => swimlaneListMock();
     getById = (id: string) => swimlaneGetByIdMock(id);
   }
   return { SwimlaneRepository: FakeSwimlaneRepository };

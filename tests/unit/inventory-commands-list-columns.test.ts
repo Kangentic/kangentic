@@ -42,7 +42,8 @@ vi.mock('../../src/main/db/repositories/task-repository', () => ({
 
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = mockSwimlaneRepoList;
+    listHome = () => this.listAll();
+    listAll = mockSwimlaneRepoList;
   },
 }));
 

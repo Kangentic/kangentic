@@ -144,7 +144,7 @@ describe('handleTaskMove: a reopen pauses the workflow and takes the pause back'
     const lanes = new Map([[DONE_LANE_ID, makeLane(DONE_LANE_ID, { role: 'done' })], [TARGET_LANE_ID, makeLane(TARGET_LANE_ID)]]);
     mockGetProjectRepos.mockReturnValue({
       tasks: taskRepo,
-      swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), list: vi.fn(() => [...lanes.values()]) },
+      swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), listAll: vi.fn(() => [...lanes.values()]) },
       actions: { getTransitionsFor: vi.fn(() => []) },
       attachments: { deleteByTaskId: vi.fn() },
     });

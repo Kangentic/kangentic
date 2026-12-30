@@ -7,7 +7,7 @@
  * only adds the read-modify-write against whichever profile accessors the
  * caller has.
  */
-import { pruneProfileReferencesForColumn } from '../../../shared/board/board-profile-references';
+import { pruneProfileReferencesForColumn, type DeletedColumnReference } from '../../../shared/board/board-profile-references';
 import type { BoardProfile } from '../../../shared/types';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { BoardConfigUnreadableError } from './config-helpers';
@@ -31,7 +31,7 @@ export function pruneDeletedColumnFromProfiles(
     getBoardProfiles: () => BoardProfile[];
     setBoardProfiles: (profiles: BoardProfile[]) => void;
   },
-  column: { columnId: string; columnName: string },
+  column: DeletedColumnReference & { boardColumnIds: ReadonlySet<string> },
 ): { removedEntries: number; clearedPlanExitTargets: number } {
   const profiles = accessors.getBoardProfiles();
   if (profiles.length === 0) return { removedEntries: 0, clearedPlanExitTargets: 0 };

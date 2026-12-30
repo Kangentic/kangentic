@@ -52,7 +52,8 @@ vi.mock('../../src/main/db/database', () => ({
 
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = vi.fn(() => hoisted.lanes);
+    listAll = vi.fn(() => hoisted.lanes);
+    listHome = vi.fn(() => hoisted.lanes);
     create = vi.fn((input: Record<string, unknown>) => { hoisted.createCalls.push(input); return input; });
     update = vi.fn((input: Record<string, unknown>) => { hoisted.updateCalls.push(input); return input; });
     delete = vi.fn();
@@ -137,6 +138,8 @@ const SWIMLANE_FIELD_SHARING: Record<keyof Swimlane, FieldSharing> = {
   first_message_condition: 'team',
   // DB-only: identity / ordering / runtime state / timestamp - never team config.
   id: 'db-only',
+  // The file says which board a column is on by nesting it under that board.
+  board_id: 'db-only',
   position: 'db-only',
   is_ghost: 'db-only',
   created_at: 'db-only',

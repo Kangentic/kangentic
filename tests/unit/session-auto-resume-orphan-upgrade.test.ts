@@ -94,7 +94,7 @@ vi.mock('../../src/main/db/repositories/task-repository', () => {
 // SwimlaneRepository: one lane with auto_spawn=true (no excluded lanes)
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => {
   class FakeSwimlaneRepository {
-    list = vi.fn(() => [{ id: 'lane-1', auto_spawn: true }]);
+    listAll = vi.fn(() => [{ id: 'lane-1', auto_spawn: true }]);
     getById = vi.fn(() => ({ id: 'lane-1', auto_spawn: true }));
   }
   return { SwimlaneRepository: FakeSwimlaneRepository };

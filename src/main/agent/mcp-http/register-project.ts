@@ -481,7 +481,7 @@ function writeLocalBaseBranch(folder: string, branch: string): string | null {
 
 /** The board's visible column names, in order. */
 function boardColumns(projectId: string): string[] {
-  return new SwimlaneRepository(getProjectDb(projectId)).list()
+  return new SwimlaneRepository(getProjectDb(projectId)).listHome()
     .filter((lane) => !lane.is_ghost)
     .map((lane) => lane.name);
 }

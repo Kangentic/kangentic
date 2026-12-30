@@ -241,7 +241,7 @@ describe('a held move across the turn-end runner and workflow recovery', () => {
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
     hoisted.database = database;
-    lanes = new SwimlaneRepository(database).list().map((lane) => ({ ...lane, auto_spawn: true }));
+    lanes = new SwimlaneRepository(database).listAll().map((lane) => ({ ...lane, auto_spawn: true }));
     workingLane = lanes.find((lane) => lane.role === null)!;
     runs = new AutomationRunRepository(database);
 
@@ -280,7 +280,7 @@ describe('a held move across the turn-end runner and workflow recovery', () => {
     hoisted.workflowTasks.mockImplementation(() => []);
     hoisted.repos = {
       tasks: { getById: () => hoisted.task, list: () => [] },
-      swimlanes: { getById: (id: string) => lanes.find((lane) => lane.id === id) ?? null, list: () => lanes },
+      swimlanes: { getById: (id: string) => lanes.find((lane) => lane.id === id) ?? null, listAll: () => lanes },
       automations: { getForTrigger: () => hoisted.rows },
       automationRuns: runs,
       taskMoves: new TaskMoveRepository(database),

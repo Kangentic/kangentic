@@ -106,7 +106,7 @@ vi.mock('../../src/main/db/repositories/task-repository', () => {
 
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => {
   class FakeSwimlaneRepository {
-    list = () => swimlaneRepoList();
+    listAll = () => swimlaneRepoList();
     getById = vi.fn(() => swimlaneRepoList()[0]);
   }
   return { SwimlaneRepository: FakeSwimlaneRepository };

@@ -285,7 +285,7 @@ describe('kangentic.local.json edge cases (real SQLite)', () => {
     openProject();
     openProject();
 
-    expect(swimlanes.list().map((lane) => lane.name)).toEqual(['To Do', 'My Build', 'Review', 'Done']);
+    expect(swimlanes.listAll().map((lane) => lane.name)).toEqual(['To Do', 'My Build', 'Review', 'Done']);
     expect(teamColumn('lane-build')!.name).toBe('Build');
     expect(teamColumn('lane-review')!.automations?.onTurnEnd?.[0].targetColumn).toBe('Build');
     expect(readBytes(localPath())).toBe(localBefore);
@@ -415,7 +415,7 @@ describe('kangentic.local.json edge cases (real SQLite)', () => {
     manager.writeBackForProject(PROJECT_ID, projectDir);
 
     expect(warnings.join('\n')).not.toContain('no name');
-    expect(swimlanes.list().map((lane) => lane.name)).toEqual(['To Do', 'Build', 'Done']);
+    expect(swimlanes.listAll().map((lane) => lane.name)).toEqual(['To Do', 'Build', 'Done']);
     expect(readBytes(localPath())).toBe(localBefore);
   });
 
@@ -488,7 +488,7 @@ describe('kangentic.local.json edge cases (real SQLite)', () => {
 
       // Red trigger: drop the `this.writeBack()` call at the end of applyLocalFileChange,
       // and the next open creates a second Scratch.
-      const scratchLane = swimlanes.list().find((lane) => lane.name === 'Scratch')!;
+      const scratchLane = swimlanes.listAll().find((lane) => lane.name === 'Scratch')!;
       expect(localColumns()).toEqual([{ name: 'Scratch', id: scratchLane.id }]);
     } finally {
       vi.useRealTimers();

@@ -24,6 +24,7 @@ import type {
   WorkflowTaskRunSettings,
 } from '../../shared/types';
 import { resumeBlockReasonForTask, taskSessionStatesOf } from '../../shared/sessions/session-resume-eligibility';
+import { columnsOnSameBoard } from '../../shared/board/columns-on-board';
 import { routeCandidates, routeColumns, taskPlace, todoColumn, doneColumn, type RouteFields } from '../../shared/workflows/workflow-route';
 import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
 import { DEFAULT_RUN_SETTINGS, PERMISSION_MODES, RUN_MODES, hasRunSettings, isPermissionMode, isRunMode } from '../../shared/workflows/workflow-run-settings';
@@ -65,7 +66,7 @@ import { announceBoardChange } from './workflow-board-announce';
 import { endWorkflowAgent } from './workflow-agent';
 import { hiddenBoardsOf, linkEndState, readWorkflowTasks, workflowTasks } from './workflow-tasks';
 import { isInWorkflow } from './workflow-home';
-import { safeLanes } from './workflow-lanes';
+import { lanesOfPlanned, lanesOfTask, safeLanes } from './workflow-lanes';
 import { isNeverStarted } from './workflow-never-started';
 import { pausedWorkflowTasks } from './workflow-paused-tasks';
 import { isShownPausedByTasks } from '../../shared/workflows/workflow-shown-state';
@@ -212,14 +213,14 @@ export interface WorkflowView {
 }
 
 /**
- * A board's database, tasks and columns. The id can come from a plan, which
+ * A project's database, tasks and every board's columns. The id can come from a plan, which
  * outlives a board that is deleted later, so the read never creates the
  * database again; Start refuses such a board by name before it gets here.
  */
 function projectRepos(projectId: string): { db: Database.Database; tasks: TaskRepository; lanes: Swimlane[] } {
   const db = getExistingProjectDb(projectId);
   if (!db) throw new WorkflowRequestError('That board is no longer in Kangentic.');
-  return { db, tasks: new TaskRepository(db), lanes: new SwimlaneRepository(db).list() };
+  return { db, tasks: new TaskRepository(db), lanes: new SwimlaneRepository(db).listAll() };
 }
 
 export { workflowTasks };
@@ -235,7 +236,8 @@ export function joinRefusal(task: Task, lanes: Swimlane[], projectId: string): s
   const label = `#${task.display_id}`;
   if (isDoneOrArchived(task, lanes)) return WORKFLOW_REFUSALS.cannotJoinDone(label);
   if (isInWorkflow(task, projectId)) return WORKFLOW_REFUSALS.inAnotherWorkflow(label);
-  if (!todoColumn(lanes) || !doneColumn(lanes)) return `${label} is on a board with no To Do or no Done column, which a workflow needs.`;
+  const boardLanes = columnsOnSameBoard(lanes, task.swimlane_id);
+  if (!todoColumn(boardLanes) || !doneColumn(boardLanes)) return `${label} is on a board with no To Do or no Done column, which a workflow needs.`;
   return null;
 }
 
@@ -270,7 +272,7 @@ function startedRouteRefusal(
 ): string | null {
   const lane = lanes.find((candidate) => candidate.id === task.swimlane_id);
   if (!lane || lane.role === 'todo' || lane.role === 'done') return null;
-  if (routeColumns(lanes, route).some((column) => column.id === lane.id)) return null;
+  if (routeColumns(columnsOnSameBoard(lanes, lane.id), route).some((column) => column.id === lane.id)) return null;
   return `#${task.display_id} is in ${lane.name}, so its route must include ${lane.name}.`;
 }
 
@@ -334,7 +336,7 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
     const draft = workflow.draft ?? { tasks: [], links: [] };
     const tasks = draft.tasks.map((planned): WorkflowTaskView => {
       const projectId = planned.project_id ?? homeProjectId;
-      const lanes = safeLanes(projectId);
+      const lanes = lanesOfPlanned(projectId, planned.existing_task_id);
       // A task taken in at Start is named, so the read shows the take-in held.
       const takenIn = planned.existing_task_id ? boardTask(projectId, planned.existing_task_id) : null;
       const takenInLane = takenIn ? lanes.find((lane) => lane.id === takenIn.swimlane_id) ?? null : null;
@@ -390,7 +392,7 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
   };
   const stallOf = stallReader(workflow);
   const tasks = created.map(({ projectId, task }): WorkflowTaskView => {
-    const lanes = safeLanes(projectId);
+    const lanes = lanesOfTask(projectId, task);
     const lane = lanes.find((candidate) => candidate.id === task.swimlane_id);
     const place = task.archived_at || lane?.role === 'done' ? 'done' : lane?.role === 'todo' ? 'todo' : 'working';
     const { planApproval, planSteps } = readTaskPlan(context, projectId, task, workflow.plan_approval, lanes);
@@ -816,7 +818,7 @@ export async function checkPlannedModel(context: IpcContext, homeProjectId: stri
     agentOverride: settingText(entry.agentOverride),
     modelOverride,
     effortOverride,
-    laneAgentOverride: todoColumn(safeLanes(projectId))?.agent_override ?? null,
+    laneAgentOverride: todoColumn(lanesOfPlanned(projectId, null))?.agent_override ?? null,
     projectDefaultAgent: context.projectRepo.getById(projectId)?.default_agent ?? null,
     cliPathOverrides,
     discoveredModelsByAgent,
@@ -910,12 +912,12 @@ function validatePlan(context: IpcContext, homeProjectId: string, previous: Work
     if (typeof entry.title !== 'string' || !entry.title.trim()) throw new WorkflowRequestError(`${label} needs a title.`);
 
     const projectId = resolveProjectId(context, homeProjectId, entry.project);
-    const { tasks, lanes } = projectRepos(projectId);
+    const { tasks } = projectRepos(projectId);
 
-    let existing: Task | undefined;
-    if (entry.existingTask) {
-      existing = resolveTask(tasks, String(entry.existingTask));
-      if (!existing) throw new WorkflowRequestError(`${label}: no task "${entry.existingTask}" on that board.`);
+    const existing = entry.existingTask ? resolveTask(tasks, String(entry.existingTask)) : undefined;
+    if (entry.existingTask && !existing) throw new WorkflowRequestError(`${label}: no task "${entry.existingTask}" on that board.`);
+    const lanes = lanesOfPlanned(projectId, existing?.id);
+    if (existing) {
       const refusal = joinRefusal(existing, lanes, projectId);
       if (refusal) throw new WorkflowRequestError(`${label}: ${refusal}`);
       if (takenExisting.has(existing.id)) throw new WorkflowRequestError(`${label}: #${existing.display_id} is in the plan twice.`);
@@ -1056,7 +1058,8 @@ export function planStart(context: IpcContext, homeProjectId: string, workflowId
     if (!context.projectRepo.getById(projectId)) {
       throw new WorkflowRequestError(`"${planned.title}" goes on a board that is no longer in Kangentic. Save the plan again without it.`);
     }
-    const { tasks, lanes } = projectRepos(projectId);
+    const { tasks } = projectRepos(projectId);
+    const lanes = lanesOfPlanned(projectId, planned.existing_task_id);
     if (!todoColumn(lanes) || !doneColumn(lanes)) {
       throw new WorkflowRequestError(`"${planned.title}" goes on a board with no To Do or no Done column, which a workflow needs.`);
     }
@@ -1133,8 +1136,8 @@ export async function startWorkflow(
   let linkCount = 0;
   try {
     for (const [projectId, plannedTasks] of byProject) {
-      const { db, tasks, lanes } = projectRepos(projectId);
-      const todo = todoColumn(lanes)!;
+      const { db, tasks } = projectRepos(projectId);
+      const todo = todoColumn(new SwimlaneRepository(db).listHome())!;
       const written: StartBoardWrite = { projectId, createdTaskIds: [], takenInTaskIds: [] };
       writeTransaction(db, () => {
         for (const planned of plannedTasks) {
@@ -1244,7 +1247,8 @@ async function resetThenStart(
   const done: string[] = [];
   try {
     for (const { projectId, taskId, displayId } of resets) {
-      const todo = todoColumn(projectRepos(projectId).lanes);
+      const { tasks, lanes } = projectRepos(projectId);
+      const todo = todoColumn(columnsOnSameBoard(lanes, tasks.getById(taskId)?.swimlane_id));
       if (!todo) throw new WorkflowRequestError(`#${displayId}'s board has no To Do column.`);
       const { projectPath } = resolveProjectContext(context, projectId);
       await handleTaskMove(context, { taskId, targetSwimlaneId: todo.id }, 'workflow', projectId, projectPath, {
@@ -1296,7 +1300,7 @@ async function supersedeSourceTask(context: IpcContext, homeProjectId: string, w
   if (!source || source.archived_at) return null;
   // Only a source still in To Do: one that started meanwhile is real work.
   if (lanes.find((lane) => lane.id === source.swimlane_id)?.role !== 'todo') return null;
-  const done = doneColumn(lanes);
+  const done = doneColumn(columnsOnSameBoard(lanes, source.swimlane_id));
   if (!done) return null;
   const projectPath = context.projectRepo.getById(homeProjectId)?.path ?? null;
   await handleTaskMove(
@@ -1658,7 +1662,7 @@ function resolveWorkflowTask(context: IpcContext, homeProjectId: string, workflo
   const task = resolveTask(tasks, selector);
   if (!task) throw new WorkflowRequestError(`No task "${selector}" on that board.`);
   if (task.workflow_id !== workflow.id) throw new WorkflowRequestError(`#${task.display_id} is not in "${workflow.title}".`);
-  return { projectId, task, lanes };
+  return { projectId, task, lanes: columnsOnSameBoard(lanes, task.swimlane_id) };
 }
 
 /** One end of a link: a task of the workflow, or a board task the link takes in (`joins`). */
@@ -1680,7 +1684,7 @@ export type LinkEndSelector = string | { task: string; project?: string | null }
 function resolveLinkEnd(context: IpcContext, homeProjectId: string, workflow: Workflow, selector: string, project?: string | null): LinkEnd {
   if (!project) {
     const member = workflowTasks(context, homeProjectId, workflow.id).find((entry) => entry.task.id === selector);
-    if (member) return { projectId: member.projectId, task: member.task, lanes: projectRepos(member.projectId).lanes, joins: false };
+    if (member) return { projectId: member.projectId, task: member.task, lanes: columnsOnSameBoard(projectRepos(member.projectId).lanes, member.task.swimlane_id), joins: false };
   }
   const found = findBoardTask(context, homeProjectId, selector, project);
   if (!found) throw new WorkflowRequestError(`No task "${selector}" on that board.`);
@@ -1695,12 +1699,12 @@ function findBoardTask(context: IpcContext, homeProjectId: string, selector: str
   const projectId = resolveProjectId(context, homeProjectId, project);
   const { tasks, lanes } = projectRepos(projectId);
   const task = resolveTask(tasks, selector);
-  if (task) return { projectId, task, lanes };
+  if (task) return { projectId, task, lanes: columnsOnSameBoard(lanes, task.swimlane_id) };
   if (project) return null;
   for (const candidate of context.projectRepo.list()) {
     if (candidate.id === homeProjectId) continue;
     const onBoard = boardTask(candidate.id, selector.trim());
-    if (onBoard) return { projectId: candidate.id, task: onBoard, lanes: safeLanes(candidate.id) };
+    if (onBoard) return { projectId: candidate.id, task: onBoard, lanes: lanesOfTask(candidate.id, onBoard) };
   }
   return null;
 }
@@ -2000,7 +2004,8 @@ export function addWorkflowTask(
   requireStarted(workflow, 'adding a task');
   if (typeof input.title !== 'string' || !input.title.trim()) throw new WorkflowRequestError('The task needs a title.');
   const projectId = resolveProjectId(context, homeProjectId, input.project);
-  const { db, tasks, lanes } = projectRepos(projectId);
+  const { db, tasks } = projectRepos(projectId);
+  const lanes = lanesOfPlanned(projectId, null);
   const todo = todoColumn(lanes);
   if (!todo) throw new WorkflowRequestError('That board has no To Do column.');
   const label = `"${input.title.trim()}"`;

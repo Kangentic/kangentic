@@ -35,7 +35,7 @@ function openProject(projectId: string): Database.Database {
 
 /** A task in the seeded column with this name. */
 function taskIn(database: Database.Database, columnName: string): string {
-  const column = new SwimlaneRepository(database).list().find((lane) => lane.name === columnName);
+  const column = new SwimlaneRepository(database).listAll().find((lane) => lane.name === columnName);
   if (!column) throw new Error(`The seeded board has no ${columnName} column`);
   return new TaskRepository(database).create({ title: 'Census probe', description: '', swimlane_id: column.id }).id;
 }

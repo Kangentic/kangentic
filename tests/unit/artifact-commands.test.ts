@@ -112,7 +112,7 @@ describe('local artifact MCP handlers', () => {
   beforeEach(() => {
     db = new Database(':memory:');
     runProjectMigrations(db);
-    const lanes = new SwimlaneRepository(db).list();
+    const lanes = new SwimlaneRepository(db).listAll();
     const todo = lanes.find((lane) => lane.role === 'todo');
     const done = lanes.find((lane) => lane.role === 'done');
     // An agent saves from a column that runs one.
@@ -1241,7 +1241,7 @@ describe('local artifact MCP handlers', () => {
     });
 
     it('tells the task\'s agent when the Design agent saves a new version after the task left v1\'s column, and only then', async () => {
-      const lanes = new SwimlaneRepository(db).list();
+      const lanes = new SwimlaneRepository(db).listAll();
       const nextLane = lanes.find((lane) => lane.role !== 'todo' && lane.role !== 'done' && lane.id !== task.swimlane_id);
       if (!nextLane) throw new Error('A second agent column was not seeded');
       const notify = vi.fn();

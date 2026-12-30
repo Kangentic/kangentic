@@ -34,7 +34,7 @@ const OPENING = 'Fix the flaky login test';
 function openBoard(): { database: DatabaseType.Database; sessions: SessionRepository; laneId: string } {
   const database = openTestDatabase();
   runProjectMigrations(database);
-  const lane = new SwimlaneRepository(database).list().find((candidate) => candidate.role === null)!;
+  const lane = new SwimlaneRepository(database).listAll().find((candidate) => candidate.role === null)!;
   database
     .prepare('INSERT INTO tasks (id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)')
     .run('task-1', 'Task', '', lane.id, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');

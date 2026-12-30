@@ -25,7 +25,7 @@ describe('TaskRepository.listArchivedPreview older label counts', () => {
     database = openTestDatabase(':memory:', { prepared });
     runProjectMigrations(database);
     tasks = new TaskRepository(database);
-    laneId = new SwimlaneRepository(database).list().filter((lane) => lane.role === null)[0].id;
+    laneId = new SwimlaneRepository(database).listAll().filter((lane) => lane.role === null)[0].id;
   });
 
   afterEach(() => {

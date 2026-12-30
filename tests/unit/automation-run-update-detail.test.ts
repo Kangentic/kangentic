@@ -27,7 +27,7 @@ describe('updateDetail', () => {
     database = openTestDatabase();
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    laneId = new SwimlaneRepository(database).list()[1].id;
+    laneId = new SwimlaneRepository(database).listAll()[1].id;
     database
       .prepare('INSERT INTO tasks (id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(TASK_ID, 'Review the change', '', laneId, 0, STARTED_AT, STARTED_AT);

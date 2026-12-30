@@ -52,7 +52,7 @@ function makeRepos() {
     list: vi.fn((swimlaneId?: string) => (swimlaneId === 'lane-todo' ? [{ id: 'todo-1', title: 'Add search' }] : [{ id: 'mid-board-1', title: 'Parked' }])),
   } as unknown as TaskRepository;
   const swimlaneRepo = {
-    list: vi.fn(() => [
+    listAll: vi.fn(() => [
       { id: 'lane-todo', role: 'todo' },
       { id: 'lane-doing', role: null },
       { id: 'lane-done', role: 'done' },
@@ -98,7 +98,7 @@ function makeAsyncTail() {
     } as unknown as TaskRepository,
     taskMoveRepo: { currentVisit: vi.fn(() => null) } as unknown as TaskMoveRepository,
     swimlaneRepo: {
-      list: vi.fn(() => [
+      listAll: vi.fn(() => [
         { id: 'lane-todo', role: 'todo' },
         { id: 'lane-done', role: 'done' },
       ]),
@@ -230,7 +230,7 @@ describe('sweepTerminalTaskLeftovers', () => {
 
   it('scans nothing when the project has no terminal task', async () => {
     const taskRepo = { listArchived: vi.fn(() => []), list: vi.fn(() => []) } as unknown as TaskRepository;
-    const swimlaneRepo = { list: vi.fn(() => [{ id: 'lane-todo', role: 'todo' }]) } as unknown as SwimlaneRepository;
+    const swimlaneRepo = { listAll: vi.fn(() => [{ id: 'lane-todo', role: 'todo' }]) } as unknown as SwimlaneRepository;
     const reapTaskProcesses = vi.fn(async () => []);
     const options = leftovers();
 

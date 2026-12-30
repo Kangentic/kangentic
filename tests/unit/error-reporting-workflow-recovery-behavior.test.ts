@@ -315,7 +315,7 @@ describe('workflow failures that used to be only logged', () => {
   }
 
   const dbOf = (projectId: string): Database.Database => harness.dbs.get(projectId) as Database.Database;
-  const lanesOf = (projectId: string): Swimlane[] => new SwimlaneRepository(dbOf(projectId)).list();
+  const lanesOf = (projectId: string): Swimlane[] => new SwimlaneRepository(dbOf(projectId)).listAll();
   const todoOf = (projectId: string): Swimlane => lanesOf(projectId).find((lane) => lane.role === 'todo')!;
   const executingOf = (projectId: string): Swimlane => lanesOf(projectId).find((lane) => lane.name === 'Executing')!;
   const tasksOf = (projectId: string) => new TaskRepository(dbOf(projectId));

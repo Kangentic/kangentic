@@ -7,7 +7,7 @@ const backlogList = vi.fn();
 const workflowWireFacts = vi.fn();
 
 vi.mock('../../../src/main/ipc/helpers/project-repos', () => ({
-  getProjectRepos: vi.fn(() => ({ tasks: { list: tasksList, listArchivedPage: tasksListArchivedPage }, swimlanes: { list: swimlanesList } })),
+  getProjectRepos: vi.fn(() => ({ tasks: { list: tasksList, listArchivedPage: tasksListArchivedPage }, swimlanes: { listAll: swimlanesList } })),
 }));
 vi.mock('../../../src/main/db/database', () => ({
   getProjectDb: vi.fn(() => ({})),

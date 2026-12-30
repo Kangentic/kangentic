@@ -54,7 +54,7 @@ export function buildTaskDetailBundle(
     projectName: project.name,
     projectPath: project.path,
     defaultAgent: project.default_agent ?? null,
-    swimlanes: repos.swimlanes.list(),
+    swimlanes: repos.swimlanes.listAll(),
     shortcuts: context.boardConfigManager.getShortcutsForPath(project.path),
     config: {
       labelColors: effectiveConfig.backlog?.labelColors ?? {},

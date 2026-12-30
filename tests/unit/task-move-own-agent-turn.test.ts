@@ -231,7 +231,7 @@ function makeContext() {
   };
   const swimlaneRepo = {
     getById: vi.fn((id: string) => LANES.find((lane) => lane.id === id) ?? null),
-    list: vi.fn(() => LANES),
+    listAll: vi.fn(() => LANES),
   };
   const context = {
     currentProjectId: 'proj-test',

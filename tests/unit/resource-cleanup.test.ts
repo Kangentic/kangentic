@@ -93,7 +93,8 @@ import { clearWorktreeLinks } from '../../src/main/git/worktree-links';
  * A test that needs a restore answers once with `mockReturnValueOnce`.
  */
 const taskMoveRepo = {
-  currentVisit: vi.fn((_taskId?: string, _swimlaneId?: string): { at: string; origin: string } | null => null),
+  currentVisit: vi.fn((_taskId?: string, _swimlaneId?: string): { at: string; origin: string; from_swimlane_id?: string } | null => null),
+  listForTask: vi.fn((_taskId?: string): Array<{ origin: string; from_swimlane_id: string | null }> => []),
 };
 
 interface MockTask {
@@ -128,7 +129,7 @@ function createMockTask(overrides: Partial<MockTask> & { id: string; title: stri
 
 function createMockRepos(backlogTasks: MockTask[] = []) {
   const swimlaneRepo = {
-    list: vi.fn(() => [
+    listAll: vi.fn(() => [
       { id: 'lane-backlog', role: 'todo', name: 'To Do' },
       { id: 'lane-planning', role: null, name: 'Planning' },
     ]),
@@ -216,7 +217,7 @@ describe('cleanupStaleResources', () => {
   });
 
   it('completes without errors when no backlog lane exists', async () => {
-    const swimlaneRepo = { list: vi.fn(() => [{ id: 'lane-1', role: null }]) };
+    const swimlaneRepo = { listAll: vi.fn(() => [{ id: 'lane-1', role: null }]) };
     const taskRepo = { list: vi.fn(() => []), listArchived: vi.fn(() => []), update: vi.fn() };
     const sessionRepo = { deleteByTaskId: vi.fn(), listAllSessionIds: vi.fn(() => []) };
     const sessionManager = { remove: vi.fn(), listSessions: vi.fn(() => []) };
@@ -473,6 +474,45 @@ describe('cleanupStaleResources', () => {
     expect(mockRm).not.toHaveBeenCalled();
     expect(taskRepo.update).not.toHaveBeenCalled();
     expect(sessionRepo.deleteByTaskId).not.toHaveBeenCalled();
+  });
+
+  /**
+   * A move from one board's To Do to another's is no reset, so a task restored
+   * on the first board still has its kept checkout on the second. The move's own
+   * row says 'renderer', which reads as a reset unless it is looked through.
+   */
+  it.each([
+    ['keeps', 'unarchive', 0],
+    ['cleans', 'renderer', 1],
+  ])('%s the worktree of a task moved between To Do columns whose first arrival was %s', async (_verb, firstOrigin, expectedCleans) => {
+    const movedTask = createMockTask({
+      id: 'eeee6666-0000-0000-0000-000000000000',
+      title: 'Moved between boards',
+      worktree_path: '/home/dev/my-project/.kangentic/worktrees/13',
+      branch_name: 'moved-between-boards-eeee6666',
+    });
+    const { swimlaneRepo, taskRepo, sessionRepo, sessionManager } = createMockRepos([movedTask]);
+    swimlaneRepo.listAll.mockReturnValue([
+      { id: 'lane-backlog', role: 'todo', name: 'To Do' },
+      { id: 'lane-other-todo', role: 'todo', name: 'To Do' },
+    ] as never);
+    mockExistsSync.mockImplementation((pathArg: string) => pathArg === '/home/dev/my-project/.kangentic/worktrees/13');
+    taskMoveRepo.currentVisit.mockReturnValueOnce({ at: '2026-10-15T13:00:00.000Z', origin: 'renderer', from_swimlane_id: 'lane-other-todo' });
+    taskMoveRepo.listForTask.mockReturnValueOnce([
+      { origin: firstOrigin, from_swimlane_id: 'lane-planning' },
+      { origin: 'renderer', from_swimlane_id: 'lane-other-todo' },
+    ]);
+
+    await cleanupStaleResources(
+      ownershipOf(projectPath),
+      taskRepo as never,
+      taskMoveRepo as never,
+      swimlaneRepo as never,
+      sessionRepo as never,
+      sessionManager as never,
+    );
+
+    expect(taskRepo.update).toHaveBeenCalledTimes(expectedCleans);
   });
 
   it('finishes the session reset of a restore cut short, and still keeps its checkout', async () => {

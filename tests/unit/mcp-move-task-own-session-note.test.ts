@@ -68,7 +68,7 @@ describe('handleMoveTask: the note a task\'s own agent gets about its own sessio
     swimlanes = new SwimlaneRepository(database);
 
     laneIds = {};
-    for (const lane of swimlanes.list()) laneIds[lane.name] = lane.id;
+    for (const lane of swimlanes.listAll()) laneIds[lane.name] = lane.id;
 
     onTaskMove = vi.fn(async () => {});
     onTasksReordered = vi.fn();

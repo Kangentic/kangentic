@@ -253,7 +253,7 @@ describe('the move it decides, against a row\'s Frequency', () => {
 
   beforeEach(() => {
     const database = hoisted.database!;
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     executingLane = lanes.find((lane) => lane.name === 'Executing')!;
     codeReviewLane = lanes.find((lane) => lane.name === 'Code Review')!;
     mergeLane = lanes.find((lane) => lane.name === 'Merge')!;

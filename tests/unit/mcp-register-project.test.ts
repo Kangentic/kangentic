@@ -193,7 +193,7 @@ function patchConfigManager(patch: Record<string, unknown>): void {
 }
 
 function lanesOf(project: Project) {
-  return new SwimlaneRepository(holder.projectDbs.get(project.id) as Database.Database).list();
+  return new SwimlaneRepository(holder.projectDbs.get(project.id) as Database.Database).listAll();
 }
 
 beforeEach(() => {

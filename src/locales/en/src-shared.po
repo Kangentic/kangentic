@@ -91,6 +91,10 @@ msgstr "{label} is locked while {workflowTitle} runs."
 msgid "{label} is not in a workflow. Its column's Plan approval decides; change that with kangentic_update_column."
 msgstr "{label} is not in a workflow. Its column's Plan approval decides; change that with kangentic_update_column."
 
+#: src/shared/workflows/workflow-refusals.ts
+msgid "{label} waits in {columnName}, and that board has no {columnName} column. Remove the wait first."
+msgstr "{label} waits in {columnName}, and that board has no {columnName} column. Remove the wait first."
+
 #: src/shared/automations/automation-describe.ts
 msgid "{maxRuns, plural, =1 {At most once until you move the task.} other {At most # times until you move the task.}}"
 msgstr "{maxRuns, plural, =1 {At most once until you move the task.} other {At most # times until you move the task.}}"

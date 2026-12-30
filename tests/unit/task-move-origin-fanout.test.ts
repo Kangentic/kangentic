@@ -277,7 +277,7 @@ function makeContext(task: Task | null) {
           [DONE_LANE_ID]: makeSwimlane(DONE_LANE_ID, { role: 'done', auto_spawn: false }),
         })[id] ?? null,
       ),
-      list: vi.fn(() => []),
+      listAll: vi.fn(() => []),
     },
     actions: { getTransitionsFor: vi.fn(() => []) },
     attachments: { deleteByTaskId: vi.fn() },

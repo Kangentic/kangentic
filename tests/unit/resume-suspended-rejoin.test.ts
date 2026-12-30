@@ -119,8 +119,8 @@ beforeEach(() => {
   runProjectMigrations(database);
   holder.database = database;
   sessionRepo = new SessionRepository(database);
-  const lane = new SwimlaneRepository(database).list().find((candidate) => candidate.auto_spawn && candidate.role === null)
-    ?? new SwimlaneRepository(database).list().find((candidate) => candidate.auto_spawn)!;
+  const lane = new SwimlaneRepository(database).listAll().find((candidate) => candidate.auto_spawn && candidate.role === null)
+    ?? new SwimlaneRepository(database).listAll().find((candidate) => candidate.auto_spawn)!;
   taskId = new TaskRepository(database).create({ title: 'Fix the build on the host', description: '', swimlane_id: lane.id }).id;
   sessionType = agentRegistry.get('claude')!.sessionType;
   setRemoteLaunchResolver({
@@ -249,7 +249,7 @@ describe('a running record whose task no longer wants its agent', () => {
 
   it('is not taken back when the task was moved to Done while its host was out of reach', async () => {
     insertRecord('rec-1', { cli_target: SSH_TARGET });
-    const doneLane = new SwimlaneRepository(database).list().find((lane) => lane.role === 'done')!;
+    const doneLane = new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'done')!;
     new TaskRepository(database).update({ id: taskId, swimlane_id: doneLane.id });
     const sessionManager = makeSessionManager();
 
@@ -261,7 +261,7 @@ describe('a running record whose task no longer wants its agent', () => {
 
   it('is not taken back when the task was moved to To Do', async () => {
     insertRecord('rec-1', { cli_target: SSH_TARGET });
-    const todoLane = new SwimlaneRepository(database).list().find((lane) => lane.role === 'todo')!;
+    const todoLane = new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'todo')!;
     new TaskRepository(database).update({ id: taskId, swimlane_id: todoLane.id });
     const sessionManager = makeSessionManager();
 
@@ -411,7 +411,7 @@ describe('a task whose agent a host kept running, with another recoverable recor
   it('retires an older record on the taken-back agent\'s own track, and keeps one on another track', async () => {
     insertRecord('rec-running', { cli_target: SSH_TARGET });
     insertOlderSuspended('rec-older');
-    const isolatedLaneId = new SwimlaneRepository(database).list().find((lane) => lane.id !== new TaskRepository(database).getById(taskId)!.swimlane_id)!.id;
+    const isolatedLaneId = new SwimlaneRepository(database).listAll().find((lane) => lane.id !== new TaskRepository(database).getById(taskId)!.swimlane_id)!.id;
     insertRecord('rec-isolated', {
       cli_target: SSH_TARGET,
       cwd: recordFolder,

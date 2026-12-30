@@ -136,7 +136,7 @@ describe('avoidFolderOfAnotherTask', () => {
 
 describe('a first creation beside a folder marked for another task', () => {
   it('leaves that folder whole and makes the worktree at the spare name', async () => {
-    const task = tasks.create({ title: 'Mine', description: '', swimlane_id: swimlanes.list()[0].id });
+    const task = tasks.create({ title: 'Mine', description: '', swimlane_id: swimlanes.listAll()[0].id });
     const theirs = otherWorktree(task.display_id, OTHER_TASK_ID);
     const context = {
       currentProjectPath: null,
@@ -216,7 +216,7 @@ describe('the To Do cleanup pass', () => {
 
   // The row names no folder until the creation is recorded, so only the guessed names can find it.
   it('leaves a task whole while a creation holds the folder it stepped aside to', async () => {
-    const todoLane = swimlanes.list().find((lane) => lane.role === 'todo');
+    const todoLane = swimlanes.listAll().find((lane) => lane.role === 'todo');
     const task = tasks.create({ title: 'Stepped aside', description: '', swimlane_id: todoLane?.id ?? '' });
     tasks.update({ id: task.id, branch_name: 'stepped-aside' });
     const theirs = otherWorktree(task.display_id, OTHER_TASK_ID);
@@ -242,7 +242,7 @@ describe('the To Do cleanup pass', () => {
   });
 
   it('leaves a numeric folder marked for another task, and removes an unmarked one', async () => {
-    const todoLane = swimlanes.list().find((lane) => lane.role === 'todo');
+    const todoLane = swimlanes.listAll().find((lane) => lane.role === 'todo');
     const first = tasks.create({ title: 'First', description: '', swimlane_id: todoLane?.id ?? '' });
     const second = tasks.create({ title: 'Second', description: '', swimlane_id: todoLane?.id ?? '' });
     const theirs = otherWorktree(first.display_id, OTHER_TASK_ID);

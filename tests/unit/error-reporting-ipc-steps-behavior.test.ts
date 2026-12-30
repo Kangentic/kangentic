@@ -486,7 +486,7 @@ describe('the completed task view\'s index reads', () => {
         getProjectRepos: () => ({
           automationRuns: { listForTask: () => [] },
           automations: { listAll: () => [] },
-          swimlanes: { list: () => [] },
+          swimlanes: { listAll: () => [] },
           taskMoves: { listForTask: () => [] },
           backgroundCalls: { listForTask: () => [] },
         }),

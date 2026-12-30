@@ -1,4 +1,5 @@
 import type { Swimlane } from '../../shared/types';
+import { columnsOnSameBoard } from '../../shared/board/columns-on-board';
 import { isForwardOf, isOnRoute, nextOnRoute, type RouteFields } from '../../shared/workflows/workflow-route';
 
 /**
@@ -24,6 +25,10 @@ import { isForwardOf, isOnRoute, nextOnRoute, type RouteFields } from '../../sha
  * board draws it as its own lane), so a row can move a task there by name, and
  * "next" from the last column before it lands there, as `isBoardColumn`
  * (agent/commands/column-resolver.ts) decides for kangentic_move_task.
+ *
+ * `projectColumns` may hold every board of the project. The move stays on the
+ * board of the column the task is in: another board can have a column of the
+ * same name.
  */
 export type MoveTargetResult = { ok: true; column: Swimlane } | { ok: false; reason: string };
 
@@ -42,11 +47,12 @@ export function columnNameKey(name: string): string {
 }
 
 export function resolveMoveTarget(
-  columns: ReadonlyArray<Swimlane>,
+  projectColumns: ReadonlyArray<Swimlane>,
   fromColumnId: string,
   requested: string | null,
   route: RouteFields | null = null,
 ): MoveTargetResult {
+  const columns = columnsOnSameBoard(projectColumns, fromColumnId);
   const board = columns.filter(onBoard).slice().sort((left, right) => left.position - right.position);
   const from = columns.find((column) => column.id === fromColumnId) ?? null;
 

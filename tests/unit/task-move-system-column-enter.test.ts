@@ -235,7 +235,7 @@ function makeHarness() {
   ]);
   mockGetProjectRepos.mockReturnValue({
     tasks: taskRepo,
-    swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), list: vi.fn(() => [...lanes.values()]) },
+    swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), listAll: vi.fn(() => [...lanes.values()]) },
     actions: { getTransitionsFor: vi.fn(() => []) },
     automations: { listForColumn: vi.fn(() => []), getForTrigger: vi.fn(() => []) },
     automationRuns: { start: vi.fn(), finish: vi.fn(), recordSkipped: vi.fn(), updateDetail: vi.fn() },

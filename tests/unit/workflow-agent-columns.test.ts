@@ -43,7 +43,7 @@ describe('{{columns}}', () => {
   });
 
   function lane(name: string): string {
-    const found = new SwimlaneRepository(db).list().find((candidate) => candidate.name === name || candidate.role === name);
+    const found = new SwimlaneRepository(db).listAll().find((candidate) => candidate.name === name || candidate.role === name);
     if (!found) throw new Error(`No column ${name}`);
     return found.id;
   }
@@ -188,7 +188,7 @@ describe('{{columns}}', () => {
     it('prints a description with line breaks as one line, adding no line to the output', () => {
       new SwimlaneRepository(db).update({ id: lane('Code Review'), description: 'Reviews the branch.\r\nFixes what it verifies.' });
       const lines = describeColumnsForPlanning('home').split('\n');
-      const routeColumnCount = new SwimlaneRepository(db).list()
+      const routeColumnCount = new SwimlaneRepository(db).listAll()
         .filter((candidate) => !candidate.is_ghost && !candidate.is_archived && candidate.role !== 'todo' && candidate.role !== 'done').length;
       expect(lineOf('Code Review')).toContain('Its purpose: Reviews the branch. Fixes what it verifies.');
       expect(lines).toHaveLength(routeColumnCount);
@@ -231,7 +231,7 @@ describe('{{columns}}', () => {
       runProjectMigrations(siteDb);
       harness.dbs.set('site', siteDb);
       const lanes = new SwimlaneRepository(siteDb);
-      const design = lanes.list().find((candidate) => candidate.name === 'Code Review')!;
+      const design = lanes.listAll().find((candidate) => candidate.name === 'Code Review')!;
       lanes.update({ id: design.id, name: 'Design', description: SITE_PURPOSE });
     }
 
@@ -270,7 +270,7 @@ describe('{{columns}}', () => {
       new TaskRepository(siteDb).create({
         title: 'OAuth routes',
         description: '',
-        swimlane_id: new SwimlaneRepository(siteDb).list().find((candidate) => candidate.role === 'todo')!.id,
+        swimlane_id: new SwimlaneRepository(siteDb).listAll().find((candidate) => candidate.role === 'todo')!.id,
         workflow: {
           workflow_id: workflow.id,
           workflow_project_id: 'home',

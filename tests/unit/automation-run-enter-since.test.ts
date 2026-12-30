@@ -51,7 +51,7 @@ describe('hasEnterRunSince', () => {
     database = openTestDatabase();
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     laneId = lanes[1].id;
     otherLaneId = lanes[2].id;
     database

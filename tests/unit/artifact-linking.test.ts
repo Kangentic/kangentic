@@ -78,7 +78,7 @@ describe('linkArtifacts', () => {
     database = openTestDatabase();
     runProjectMigrations(database);
     tasks = new TaskRepository(database);
-    const laneId = new SwimlaneRepository(database).list().filter((lane) => lane.role === null)[0].id;
+    const laneId = new SwimlaneRepository(database).listAll().filter((lane) => lane.role === null)[0].id;
     taskId = tasks.create({ title: 'Task', description: '', swimlane_id: laneId }).id;
 
     mocks.databases.clear();

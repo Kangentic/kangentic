@@ -266,13 +266,13 @@ vi.mock('../../src/main/ipc/helpers/tool-breakdown-repair', () => ({
 
 // The board_snapshot analytics callback (scheduleBoardSnapshot, reached from
 // openProjectByPath and the PROJECT_OPEN handler) is the ONE place in this
-// file's exercised code paths that calls swimlaneRepo.list() /
+// file's exercised code paths that calls swimlaneRepo.listAll() /
 // taskRepo.countAll() directly rather than merely passing the repo instance
 // to an already-mocked function - every other consumer
 // (cleanupStaleResourcesAsync,
 // resumeSuspendedSessions, autoSpawnTasks) is itself mocked and never invokes
 // a method on the repo it's handed. Left as the REAL trivial-constructor
-// class (per the file header's rationale), swimlaneRepo.list()/
+// class (per the file header's rationale), swimlaneRepo.listAll()/
 // taskRepo.countAll() would call `db.prepare(...)` against the fake `{}` db
 // object from the database mock above and throw, caught by the snapshot's
 // own try/catch (which warns rather than swallowing) - which is exactly why
@@ -283,7 +283,7 @@ const mockTaskCountAll = vi.fn(() => 0);
 
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = (...args: unknown[]) => mockSwimlaneList(...args);
+    listAll = (...args: unknown[]) => mockSwimlaneList(...args);
   },
 }));
 

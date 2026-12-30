@@ -37,7 +37,7 @@ describe('tasks.automations_disabled migration and round trip', () => {
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
     tasks = new TaskRepository(database);
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     todoLaneId = lanes.find((lane) => lane.role === 'todo')!.id;
     doneLaneId = lanes.find((lane) => lane.role === 'done')!.id;
   });
@@ -123,7 +123,7 @@ describe('tasks.automations_disabled migration and round trip', () => {
       canvas_x: null,
       canvas_y: null,
     });
-    const workingLaneId = () => new SwimlaneRepository(database).list().find((lane) => lane.role === null)!.id;
+    const workingLaneId = () => new SwimlaneRepository(database).listAll().find((lane) => lane.role === null)!.id;
     /** A hold from before the rule: this database has not run the release yet. */
     const holdIt = (taskId: string) => {
       database.prepare('UPDATE tasks SET automations_disabled = 1 WHERE id = ?').run(taskId);

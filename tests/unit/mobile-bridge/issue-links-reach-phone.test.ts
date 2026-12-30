@@ -124,7 +124,7 @@ describe('a task issue link change reaches a paired phone', () => {
   beforeEach(async () => {
     projectDatabase = openTestDatabase();
     runProjectMigrations(projectDatabase);
-    const todo = new SwimlaneRepository(projectDatabase).list().find((lane) => lane.role === 'todo')!;
+    const todo = new SwimlaneRepository(projectDatabase).listAll().find((lane) => lane.role === 'todo')!;
     tasks = new TaskRepository(projectDatabase);
     taskId = tasks.create({ title: 'Fix the save crash', description: '', swimlane_id: todo.id }).id;
     context = desktop(new BoardEventBus());

@@ -1801,6 +1801,7 @@ export function buildDemoPreConfig(options: {
             state.swimlanes.push({
               id: lane.id,
               projectId: project.id,
+              board_id: project.id + '-board',
               name: lane.name, role: lane.role, color: lane.color, icon: lane.icon,
               is_archived: lane.is_archived, is_ghost: false,
               permission_mode: lane.permission_mode, permission_strategy: null,

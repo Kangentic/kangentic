@@ -64,7 +64,7 @@ describe('automationsDisabled in the MCP command handlers', () => {
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
     tasks = new TaskRepository(database);
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     todoLaneId = lanes.find((lane) => lane.role === 'todo')!.id;
     const ordinaryLanes = lanes.filter((lane) => lane.role === null);
     columnAId = ordinaryLanes[0].id;
@@ -462,7 +462,7 @@ describe('automationsDisabled in the MCP command handlers', () => {
 
     it('reports the switch for a completed (archived) task too', async () => {
       const task = ordinaryTask({ disabled: true });
-      const doneLaneId = new SwimlaneRepository(database).list().find((lane) => lane.role === 'done')!.id;
+      const doneLaneId = new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'done')!.id;
       tasks.move({ taskId: task.id, targetSwimlaneId: doneLaneId, targetPosition: 0 }, { origin: 'renderer' });
       tasks.archive(task.id);
 

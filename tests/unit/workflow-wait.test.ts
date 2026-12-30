@@ -50,7 +50,7 @@ describe('Board Waits', () => {
   });
 
   function lanes() {
-    return new SwimlaneRepository(db).list();
+    return new SwimlaneRepository(db).listAll();
   }
 
   function laneId(name: string): string {

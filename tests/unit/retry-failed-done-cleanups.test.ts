@@ -101,7 +101,7 @@ interface MockTask {
 }
 
 function makeSwimlaneRepo(lanes: Array<{ id: string; role: string | null; name: string }>) {
-  return { list: vi.fn(() => lanes) };
+  return { listAll: vi.fn(() => lanes) };
 }
 
 function makeTaskRepo(tasksByLane: Record<string, MockTask[]>) {

@@ -37,7 +37,7 @@ describe('a deleted workflow task and its links in the workflow\'s home', () => 
     const database = openTestDatabase();
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    const todo = new SwimlaneRepository(database).list().find((lane) => lane.role === 'todo')!;
+    const todo = new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'todo')!;
     return {
       database,
       todo,

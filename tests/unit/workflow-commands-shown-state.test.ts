@@ -72,7 +72,7 @@ describe('MCP workflow reads name the shown state', () => {
     commandContext = { projectId: 'home', getProjectDb: () => database } as unknown as CommandContext;
   });
 
-  const laneId = (name: string) => new SwimlaneRepository(database).list().find((lane) => lane.name === name)!.id;
+  const laneId = (name: string) => new SwimlaneRepository(database).listAll().find((lane) => lane.name === name)!.id;
 
   /** A running workflow whose one working task sits in Executing. */
   async function runningWithWorkingTask() {

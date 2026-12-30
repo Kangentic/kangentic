@@ -32,7 +32,7 @@ const dbFiles = (projectId: string) => ['', '-wal', '-shm'].map((suffix) => PATH
 const filesPresent = (projectId: string) => dbFiles(projectId).filter((file) => fs.existsSync(file)).length;
 
 function laneOf(projectId: string, name: string): string {
-  return new SwimlaneRepository(getProjectDb(projectId)).list().find((lane) => lane.name === name)!.id;
+  return new SwimlaneRepository(getProjectDb(projectId)).listAll().find((lane) => lane.name === name)!.id;
 }
 
 /** A task on `projectId`'s board, in `laneName`, a member of `workflowId` homed at `homeProjectId`. */
@@ -113,7 +113,7 @@ describe('readWorkflowPromptFacts', () => {
     expect(readWorkflowPromptFacts(task, 'home')?.ownConversation).toEqual([]);
 
     const swimlanes = new SwimlaneRepository(getProjectDb('home'));
-    const isolatedLane = swimlanes.list().find((lane) => lane.role === null && lane.name !== 'Executing' && lane.name !== 'Planning');
+    const isolatedLane = swimlanes.listAll().find((lane) => lane.role === null && lane.name !== 'Executing' && lane.name !== 'Planning');
     expect(isolatedLane).toBeDefined();
     swimlanes.update({ id: isolatedLane!.id, session_target: 'isolated' });
 

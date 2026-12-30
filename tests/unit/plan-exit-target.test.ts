@@ -72,7 +72,7 @@ function buildBoard(): Swimlane[] {
 function swimlanesOver(lanes: Swimlane[]): Pick<SwimlaneRepository, 'getById' | 'list'> {
   return {
     getById: (id: string) => lanes.find((candidate) => candidate.id === id),
-    list: () => [...lanes],
+    listAll: () => [...lanes],
   };
 }
 

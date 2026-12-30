@@ -98,7 +98,7 @@ describe('a running workflow\'s plan approval', () => {
   });
 
   const dbOf = (projectId: string) => harness.dbs.get(projectId) as Database.Database;
-  const lanesOf = (projectId: string) => new SwimlaneRepository(dbOf(projectId)).list();
+  const lanesOf = (projectId: string) => new SwimlaneRepository(dbOf(projectId)).listAll();
   const laneId = (projectId: string, name: string) => lanesOf(projectId).find((lane) => lane.name === name)!.id;
   const workflowOf = (workflowId: string) => new WorkflowRepository(dbOf('home')).getById(workflowId)!;
 

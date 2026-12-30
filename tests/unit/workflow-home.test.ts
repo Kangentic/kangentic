@@ -70,7 +70,7 @@ describe('isRunningWorkflowStepTask', () => {
 
   /** The column of this board for a place: To Do and Done by role, "between" is Executing. */
   function columnId(projectId: Board, place: Place): string {
-    const lanes = new SwimlaneRepository(databaseOf(projectId)).list();
+    const lanes = new SwimlaneRepository(databaseOf(projectId)).listAll();
     const lane = place === 'middle' ? lanes.find((candidate) => candidate.name === 'Executing') : lanes.find((candidate) => candidate.role === place);
     if (!lane) throw new Error(`No ${place} column on the ${projectId} board`);
     if (place === 'middle') expect(['todo', 'done']).not.toContain(lane.role);

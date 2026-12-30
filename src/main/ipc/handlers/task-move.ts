@@ -78,6 +78,7 @@ import {
   pasteMidTurn,
   shouldPaste,
 } from '../../automations/turn-end/agent-message-delivery';
+import { remapRouteToBoard } from '../../workflows/workflow-board-remap';
 import { checkWorkflowMove, isReopenMove, readTaskForWorkflowPrecheck } from '../../workflows/workflow-lock-check';
 import type { ReopenRecord } from '../../workflows/workflow-reopen';
 import { readWorkflowPromptFacts } from '../../workflows/workflow-prompt-facts';
@@ -647,6 +648,9 @@ export async function handleTaskMove(
         reason: options?.moveReason ?? null,
         ...(ownerRequested ? { ownerRequested: true } : {}),
       });
+      // Same tick: a workflow task that changed boards gets its route and waits
+      // on the new board's columns. The lock above refused a wait with no match.
+      remapRouteToBoard(tasks, task, swimlanes.listAll(), input.targetSwimlaneId);
 
       // A stop belongs to the visit that just ended, and a session the move
       // keeps gets no turn end to say so.
@@ -706,7 +710,10 @@ export async function handleTaskMove(
       // the old chip. `task` is the pre-move row, so the own-work gate reads the
       // task as it was; the exit automations get that same object, so their
       // `{{prUrl}}` is unchanged. Wrapped so a throw cannot skip the announce.
-      const isCrossColumnToTodo = toLane?.role === 'todo' && fromSwimlaneId !== input.targetSwimlaneId;
+      // One board's To Do to another's is no reset (`moveEndsAgent`), so the task
+      // keeps its PR and its held messages.
+      const isCrossColumnToTodo = toLane?.role === 'todo' && fromLane?.role !== 'todo'
+        && fromSwimlaneId !== input.targetSwimlaneId;
       if (isCrossColumnToTodo) {
         try {
           forgetPRLinkOnTodoReset(context, tasks, task, resolvedProjectId);
@@ -818,7 +825,7 @@ export async function handleTaskMove(
       // Whether this move ends the task's agent, and how. Read by the exit hook
       // below and by the Priority 1, 2 and 2.5 branches, so the two cannot
       // disagree about which moves stop the agent.
-      const destinationEndsAgent = moveEndsAgent(toLane);
+      const destinationEndsAgent = moveEndsAgent(toLane, fromLane);
 
       const db = getProjectDb(resolvedProjectId);
       const sessionRepo = new SessionRepository(db);
@@ -1301,7 +1308,8 @@ export async function handleTaskMove(
         return null;
       }
 
-      // --- Priority 2.5: TARGET HAS auto_spawn=false (and not To Do / Done, which are handled above) ---
+      // --- Priority 2.5: TARGET HAS auto_spawn=false (and not To Do / Done, which are handled above),
+      // or is another board's To Do and the task came from a To Do ---
       // → Suspend session if one exists, do NOT spawn new agent
       if (destinationEndsAgent === 'parked') {
         context.terminalSubmitScheduler.cancel(task.id);

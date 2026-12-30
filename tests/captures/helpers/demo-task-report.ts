@@ -112,7 +112,7 @@ const PASSED_CHECK_MS = 672_000;
 
 /** Every column of the contoso board, with the fields the assembler reads (id, name, color, icon, role, position). */
 const SWIMLANES: Swimlane[] = DEMO_LANES_BY_PROJECT[PROJECT_CONTOSO].map((lane, position) => ({
-  id: demoLaneId(PROJECT_CONTOSO, lane.slug), name: lane.name, description: null, role: lane.role, position,
+  id: demoLaneId(PROJECT_CONTOSO, lane.slug), board_id: `${PROJECT_CONTOSO}-board`, name: lane.name, description: null, role: lane.role, position,
   color: lane.color, icon: lane.icon, is_archived: lane.is_archived, is_ghost: false, permission_mode: null,
   auto_spawn: lane.auto_spawn, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null, plan_exit_target_id: null,
   plan_approval: 'manual', agent_override: lane.agent, model_override: null, effort_override: null, handoff_context: false,

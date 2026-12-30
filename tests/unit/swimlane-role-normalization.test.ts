@@ -185,7 +185,7 @@ describe('applyBoardConfigToDb - role arriving from kangentic.json', () => {
       const config: BoardConfig = {
         version: 1,
         columns: [
-          ...repository.list().map((lane) => ({
+          ...repository.listAll().map((lane) => ({
             id: lane.id,
             name: lane.name,
             role: lane.role ?? undefined,

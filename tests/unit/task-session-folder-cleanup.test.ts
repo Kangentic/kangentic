@@ -117,7 +117,7 @@ function openBoard(projectId: string): Board {
   const database = openTestDatabase();
   runProjectMigrations(database);
   databases.set(projectId, database);
-  const todoLane = new SwimlaneRepository(database).list().find((lane) => lane.role === 'todo');
+  const todoLane = new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'todo');
   if (!todoLane) throw new Error('the seeded board has no To Do column');
   return { projectPath, database, tasks: new TaskRepository(database), sessions: new SessionRepository(database), todoLaneId: todoLane.id };
 }

@@ -207,7 +207,7 @@ export function buildColumnStrategyChanges(input: {
   if (!input.projectId) return [];
   const { swimlanes, tasks } = getProjectRepos(input.context, input.projectId);
   const boardProfiles = input.context.boardConfigManager.getBoardProfiles();
-  const laneList = swimlanes.list();
+  const laneList = swimlanes.listAll();
 
   return tasks.list(input.after.id).map((task) => {
     const profile = findTaskProfile({ profiles: boardProfiles, profileId: task.profile_id, taskId: task.id });
@@ -247,7 +247,7 @@ export function propagateBoardProfileChange(
   // whose profiles were never edited.
   if (!projectId) return;
   const { swimlanes, tasks } = getProjectRepos(context, projectId);
-  const laneList = swimlanes.list();
+  const laneList = swimlanes.listAll();
   const laneById = new Map(laneList.map((lane) => [lane.id, lane]));
 
   propagateStrategyToLiveSessions(

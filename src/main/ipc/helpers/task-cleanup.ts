@@ -398,11 +398,9 @@ async function attemptDoneWorktreeRemoval(
     const project = context.projectRepo.list().find((candidate) => candidate.path === projectPath);
     if (!project || !getOpenProjectDb(project.id)) return 'nothing_to_retry';
     const { tasks, swimlanes } = getProjectRepos(context, project.id);
-    const doneLane = swimlanes.list().find((lane) => lane.role === 'done');
-    if (!doneLane) return 'nothing_to_retry';
     return await withTaskLock(taskId, async (): Promise<DoneRetryOutcome> => {
       const task = tasks.getById(taskId);
-      if (!task?.worktree_path || task.swimlane_id !== doneLane.id) return 'nothing_to_retry';
+      if (!task?.worktree_path || swimlanes.getById(task.swimlane_id)?.role !== 'done') return 'nothing_to_retry';
       const reapLeftRunning = options.reapLeftRunning === true || await reportedProcessStillInWorktree(context, projectPath, taskId);
       const removed = await deleteTaskWorktree(context, task, tasks, projectPath, {
         caller: options.caller,

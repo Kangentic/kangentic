@@ -698,7 +698,7 @@ export const handleGetColumnDetail: CommandHandler = (
   const swimlaneRepo = new SwimlaneRepository(db);
   const taskRepo = new TaskRepository(db);
 
-  const allSwimlanes = swimlaneRepo.list();
+  const allSwimlanes = swimlaneRepo.listAll();
   const matched = allSwimlanes.find(
     (swimlane) => swimlane.name.toLowerCase() === columnName.toLowerCase(),
   );

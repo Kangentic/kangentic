@@ -29,7 +29,8 @@ const { mockSwimlaneRepoList } = vi.hoisted(() => ({
 
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = mockSwimlaneRepoList;
+    listHome = () => this.listAll();
+    listAll = mockSwimlaneRepoList;
   },
 }));
 

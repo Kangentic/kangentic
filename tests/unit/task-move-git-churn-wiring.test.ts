@@ -251,7 +251,7 @@ describe('handleTaskMove git-churn capture wiring', () => {
     const doneLane = makeSwimlane('lane-done', { role: 'done' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? doingLane : id === 'lane-done' ? doneLane : null)),
-      list: vi.fn(() => [doingLane, doneLane]),
+      listAll: vi.fn(() => [doingLane, doneLane]),
     };
 
     // No active PTY; the latest record is a preserved exited session that
@@ -291,7 +291,7 @@ describe('handleTaskMove git-churn capture wiring', () => {
     const noSpawnLane = makeSwimlane('lane-no-spawn', { auto_spawn: false });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-no-spawn' ? noSpawnLane : null)),
-      list: vi.fn(() => [execLane, noSpawnLane]),
+      listAll: vi.fn(() => [execLane, noSpawnLane]),
     };
 
     hoisted.activeRecord = {
@@ -329,7 +329,7 @@ describe('handleTaskMove git-churn capture wiring', () => {
     const isolatedLane = makeSwimlane('lane-review-isolated', { session_target: 'isolated', auto_command: '/code-review' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-review-isolated' ? isolatedLane : null)),
-      list: vi.fn(() => [execLane, isolatedLane]),
+      listAll: vi.fn(() => [execLane, isolatedLane]),
     };
 
     hoisted.activeRecord = {
@@ -369,7 +369,7 @@ describe('handleTaskMove git-churn capture wiring', () => {
     const codexLane = makeSwimlane('lane-codex', { agent_override: 'codex' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-codex' ? codexLane : null)),
-      list: vi.fn(() => [execLane, codexLane]),
+      listAll: vi.fn(() => [execLane, codexLane]),
     };
 
     hoisted.activeRecord = {
@@ -410,7 +410,7 @@ describe('handleTaskMove git-churn capture wiring', () => {
     const targetLane = makeSwimlane('lane-target');
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-target' ? targetLane : null)),
-      list: vi.fn(() => [execLane, targetLane]),
+      listAll: vi.fn(() => [execLane, targetLane]),
     };
 
     hoisted.activeRecord = {
@@ -471,7 +471,7 @@ describe('handleTaskMove projectId threading into ensureTaskWorktree / ensureTas
     const targetLane = makeSwimlane('lane-target', { role: null, auto_spawn: true });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? todoLane : id === 'lane-target' ? targetLane : null)),
-      list: vi.fn(() => [todoLane, targetLane]),
+      listAll: vi.fn(() => [todoLane, targetLane]),
     };
 
     const taskRepo = {

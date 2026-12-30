@@ -187,7 +187,7 @@ async function runMoveFailingWith(failure: Error): Promise<void> {
     },
     swimlanes: {
       getById: vi.fn((id: string) => (id === SOURCE_LANE_ID ? sourceLane : id === TARGET_LANE_ID ? targetLane : null)),
-      list: vi.fn(() => [sourceLane, targetLane]),
+      listAll: vi.fn(() => [sourceLane, targetLane]),
     },
     actions: { getTransitionsFor: vi.fn(() => []) },
     attachments: { deleteByTaskId: vi.fn() },

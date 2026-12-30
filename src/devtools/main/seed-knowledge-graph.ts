@@ -139,7 +139,7 @@ export async function seedKnowledgeGraph(
   const model = resolveEmbeddingModel(context.configManager.load().knowledgeGraph?.localModel);
   const db = getProjectDb(projectId);
 
-  const todoSwimlane = new SwimlaneRepository(db).list().find((lane) => lane.role === 'todo');
+  const todoSwimlane = new SwimlaneRepository(db).listHome().find((lane) => lane.role === 'todo');
   if (!todoSwimlane) throw new Error('No To Do column to seed knowledge-graph tasks into');
 
   const taskRepo = new TaskRepository(db);

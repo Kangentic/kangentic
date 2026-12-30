@@ -30,7 +30,7 @@ const hoisted = vi.hoisted(() => ({
 
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn() }));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
-  SwimlaneRepository: class { list() { return []; } },
+  SwimlaneRepository: class { listAll() { return []; } listHome() { return []; } },
 }));
 vi.mock('../../src/main/db/repositories/action-repository', () => ({
   ActionRepository: class { list() { return []; } listTransitions() { return []; } },

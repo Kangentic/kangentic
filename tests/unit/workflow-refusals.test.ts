@@ -23,6 +23,7 @@ import { translateText } from '../../src/renderer/i18n/translate';
 
 /** The keys of the `WORKFLOW_REFUSALS` object, in its order. */
 const PRE_CHANGE_KEYS = [
+  'waitNotOnBoard',
   'cannotWait',
   'noBlockerCandidates',
   'blockerDone',
@@ -72,6 +73,7 @@ interface RefusalRow {
 const TITLE_LABEL = workflowTaskLabel(null, 'Fix login');
 
 const ROWS: RefusalRow[] = [
+  { key: 'waitNotOnBoard', args: ['#414', 'Code Review'], expected: '#414 waits in Code Review, and that board has no Code Review column. Remove the wait first.' },
   { key: 'cannotWait', args: ['#414'], expected: '#414 has started. Only a task in To Do can wait for another.' },
   // A planned task has no number yet, so its label is its title in quotes.
   { key: 'cannotWait', args: [TITLE_LABEL], expected: '"Fix login" has started. Only a task in To Do can wait for another.' },

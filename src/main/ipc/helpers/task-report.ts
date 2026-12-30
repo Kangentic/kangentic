@@ -121,7 +121,7 @@ export async function readTaskReport(context: IpcContext, projectId: string, tas
 
   return assembleTaskReport({
     sessions,
-    swimlanes: repos.swimlanes.list(),
+    swimlanes: repos.swimlanes.listAll(),
     moves: repos.taskMoves.listForTask(taskId),
     intervals,
     summary: sessionRepo.getSummaryForTask(taskId),
@@ -145,7 +145,7 @@ export async function readTaskReport(context: IpcContext, projectId: string, tas
 export function readTaskRoute(context: IpcContext, projectId: string, taskId: string): TaskReportRouteColumn[] {
   const repos = getProjectRepos(context, projectId);
   return assembleTaskRoute({
-    swimlanes: repos.swimlanes.list(),
+    swimlanes: repos.swimlanes.listAll(),
     moves: repos.taskMoves.listForTask(taskId),
     nowMs: Date.now(),
   });

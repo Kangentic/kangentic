@@ -77,12 +77,13 @@ function createMockDb(rows: SwimlaneRowDouble[]) {
       if (sql.includes('MAX(position)')) {
         return { get: vi.fn(() => ({ max: 0 })), all: vi.fn(() => []), run: vi.fn() };
       }
-      if (sql.includes('FROM swimlanes') && sql.includes('ORDER BY position')) {
-        return { all: vi.fn(() => rows), get: vi.fn(() => undefined), run: vi.fn() };
+      if (sql.includes('FROM swimlanes') && sql.includes('ORDER BY board.position')) {
+        return { all: vi.fn(() => rows.map((row) => ({ ...row, board_id: 'board-home' }))), get: vi.fn(() => undefined), run: vi.fn() };
       }
-      if (sql.includes('FROM swimlanes') && sql.includes('WHERE id = ?')) {
+      if (sql.includes('FROM swimlanes') && sql.includes('WHERE lane.id = ?')) {
         return { get: vi.fn((rowId: string) => rows.find((row) => row.id === rowId)), all: vi.fn(() => rows), run: vi.fn() };
       }
+      if (sql.includes('WHERE is_home = 1')) return { get: vi.fn(() => ({ id: 'board-home', name: null, position: 0, is_home: 1, created_at: '2026-01-01T00:00:00.000Z' })) };
       if (sql.startsWith('UPDATE swimlanes')) return { run: vi.fn() };
       if (sql.includes('FROM tasks') && sql.includes('swimlane_id = ?')) {
         return { all: vi.fn(() => []), get: vi.fn(() => undefined) };

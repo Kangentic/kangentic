@@ -1233,9 +1233,11 @@ export const handleMoveTask: CommandHandler = (
 
   // A column named exactly "next" wins; otherwise "next" means the next column
   // after the task's own, the same answer a Move to column row gets.
-  let resolution = resolveColumn(db, columnName, 'todo', { includeArchivedDone: true });
+  // Either way it is a column of the task's own board.
+  const boardId = new SwimlaneRepository(db).getById(task.swimlane_id)?.board_id;
+  let resolution = resolveColumn(db, columnName, 'todo', { includeArchivedDone: true, boardId });
   if ('error' in resolution && columnName.trim().toLowerCase() === 'next') {
-    const allSwimlanes = new SwimlaneRepository(db).list();
+    const allSwimlanes = new SwimlaneRepository(db).listAll();
     const stale = moverIsTaskAgent ? staleNextRefusal(db, context, task, allSwimlanes) : null;
     if (stale) return { success: false, error: stale };
     // A workflow task's next column is the next one on its route.
@@ -1396,7 +1398,7 @@ export const handleMoveTask: CommandHandler = (
 
   // Asked before the move fires, like the lock above: a refusal inside the
   // fire-and-forget would never reach the agent. A task's own agent skips it.
-  const teardown = teardownOfColumn(targetSwimlane);
+  const teardown = teardownOfColumn(targetSwimlane, new SwimlaneRepository(db).getById(task.swimlane_id));
   if (teardown && needsRunningWorkCheck(context, task)) {
     return approveRunningWork(context, task, teardown).then((workRefusal) => {
       if (workRefusal) return { success: false, error: workRefusal };
@@ -1501,7 +1503,10 @@ export const handleReorderTasks: CommandHandler = (
   const db = context.getProjectDb();
   const taskRepo = new TaskRepository(db);
 
-  const resolution = resolveColumn(db, columnName, 'todo', { includeArchivedDone: true });
+  // The first task names the board, since two boards can have a column of this name.
+  const firstTask = resolveTask(taskRepo, String(requestedIdParams[0]));
+  const boardId = firstTask ? new SwimlaneRepository(db).getById(firstTask.swimlane_id)?.board_id : undefined;
+  const resolution = resolveColumn(db, columnName, 'todo', { includeArchivedDone: true, boardId });
   if ('error' in resolution) {
     return { success: false, error: resolution.error };
   }

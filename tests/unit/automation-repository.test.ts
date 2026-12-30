@@ -51,7 +51,7 @@ describe('AutomationRepository', () => {
     runProjectMigrations(database);
     const lanes = new SwimlaneRepository(database);
     const automations = new AutomationRepository(database);
-    const column = lanes.list().find((lane) => lane.role === null);
+    const column = lanes.listAll().find((lane) => lane.role === null);
     if (!column) throw new Error('expected a non-role column in the seeded board');
     return { database, lanes, automations, columnId: column.id };
   }
@@ -390,7 +390,7 @@ describe('AutomationRepository', () => {
     /** The seeded Testing column, and a different column to hold the automations. */
     function renamableSetup() {
       const context = setup();
-      const testing = context.lanes.list().find((lane) => lane.name === 'Testing');
+      const testing = context.lanes.listAll().find((lane) => lane.name === 'Testing');
       if (!testing) throw new Error('expected a Testing column in the seeded board');
       expect(context.columnId).not.toBe(testing.id);
       return { ...context, testing };
@@ -488,7 +488,7 @@ describe('AutomationRunRepository', () => {
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
     const lanes = new SwimlaneRepository(database);
-    const columnId = lanes.list()[0].id;
+    const columnId = lanes.listAll()[0].id;
     const taskId = 'task-1';
     database
       .prepare('INSERT INTO tasks (id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -530,7 +530,7 @@ describe('AutomationRunRepository', () => {
     // A resumed task's catch-up asks this to tell a judged reply from one a
     // Pause or a quit left unjudged (turn-end-runner.ts).
     const { database, runs, columnId, taskId } = setup();
-    const otherColumnId = new SwimlaneRepository(database).list()[1].id;
+    const otherColumnId = new SwimlaneRepository(database).listAll()[1].id;
     const before = new Date(Date.now() - 60_000).toISOString();
     const after = new Date(Date.now() + 60_000).toISOString();
     expect(runs.hasWorkflowStepSince(taskId, columnId, before)).toBe(false);
@@ -632,7 +632,7 @@ describe('AutomationRunRepository', () => {
   // second recovery with a second notice.
   it('keeps a live workflow task\'s own rows in the column it is in, and prunes the rest as before', () => {
     const { database, runs, columnId, taskId } = setup();
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     const earlierColumnId = lanes[1].id;
     database.prepare('UPDATE tasks SET workflow_id = ? WHERE id = ?').run('workflow-1', taskId);
     database
@@ -676,7 +676,7 @@ describe('AutomationRunRepository', () => {
   // from pruneTo and the kept rows go.
   it('keeps a task\'s stop rows in the column it is in now, past the limit, until it moves or is archived', () => {
     const { database, runs, columnId, taskId } = setup();
-    const otherColumnId = new SwimlaneRepository(database).list()[1].id;
+    const otherColumnId = new SwimlaneRepository(database).listAll()[1].id;
     database
       .prepare('INSERT INTO tasks (id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run('task-plain', 'An ordinary task', '', columnId, 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
@@ -762,7 +762,7 @@ describe('AutomationRunRepository', () => {
 
     it('keeps every run of a kept workflow\'s tasks, archived or not, in any column, and prunes the rest as before', () => {
       const { database, runs, columnId, taskId } = setup();
-      const otherColumnId = new SwimlaneRepository(database).list()[1].id;
+      const otherColumnId = new SwimlaneRepository(database).listAll()[1].id;
       database.prepare('UPDATE tasks SET workflow_id = ?, archived_at = ? WHERE id = ?').run('workflow-1', '2026-01-02T00:00:00.000Z', taskId);
       const stamp = (id: string, second: number) => database
         .prepare('UPDATE automation_runs SET started_at = ? WHERE id = ?')
@@ -797,7 +797,7 @@ describe('AutomationRunRepository', () => {
   // Red-green: drop the `id IS NOT (...)` clause from pruneTo and the kept row goes.
   it('keeps the newest enter run of a task that never had an agent, in the column it is in now, and prunes the rest as before', () => {
     const { database, runs } = setup();
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     const planningId = lanes.find((lane) => lane.role === null)!.id;
     const otherColumnId = lanes.filter((lane) => lane.role === null)[1].id;
     const insertTask = (id: string) => database
@@ -845,7 +845,7 @@ describe('AutomationRunRepository', () => {
   it('prunes an enter run of a task that never had an agent once it sits in To Do', () => {
     const { database, runs, columnId, taskId } = setup();
     // `setup` puts the task in the board's first column, To Do, which never starts an agent.
-    expect(new SwimlaneRepository(database).list().find((lane) => lane.id === columnId)?.role).toBe('todo');
+    expect(new SwimlaneRepository(database).listAll().find((lane) => lane.id === columnId)?.role).toBe('todo');
     runs.start({ id: 'todo-enter', automation: automation('a1', columnId), taskId });
     database.prepare('UPDATE automation_runs SET started_at = ? WHERE id = ?').run('2026-01-01T00:00:00.000Z', 'todo-enter');
 
@@ -863,7 +863,7 @@ describe('AutomationRunRepository', () => {
     function pruneSetup() {
       const fixture = setup();
       const { database, runs } = fixture;
-      const lanes = new SwimlaneRepository(database).list();
+      const lanes = new SwimlaneRepository(database).listAll();
       // A column with no role can start an agent. Done never does.
       const agentColumnId = lanes.find((lane) => lane.role === null)!.id;
       const doneColumnId = lanes.find((lane) => lane.role === 'done')!.id;
@@ -993,7 +993,7 @@ describe('AutomationRunRepository', () => {
 
       return {
         ...fixture,
-        otherColumnId: new SwimlaneRepository(database).list()[1].id,
+        otherColumnId: new SwimlaneRepository(database).listAll()[1].id,
         stall: (second: number, reason = REASON) => stamped(second, () => runs.recordWorkflowStall({
           taskId, swimlaneId: columnId, workflowId: 'workflow-1', reason, countedNudges: 0,
         })),

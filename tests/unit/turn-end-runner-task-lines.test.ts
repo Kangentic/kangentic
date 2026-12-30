@@ -138,7 +138,7 @@ describe('a turn end and a row whose Task lines the task does not match', () => 
     openDatabases.push(database);
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    laneId = new SwimlaneRepository(database).list().find((lane) => lane.role === null)!.id;
+    laneId = new SwimlaneRepository(database).listAll().find((lane) => lane.role === null)!.id;
     runs = new AutomationRunRepository(database);
 
     taskCounter += 1;
@@ -163,7 +163,7 @@ describe('a turn end and a row whose Task lines the task does not match', () => 
     hoisted.rows = [];
     hoisted.repos = {
       tasks: { getById: () => hoisted.task, list: () => [] },
-      swimlanes: { getById: () => hoisted.column, list: () => [] },
+      swimlanes: { getById: () => hoisted.column, listAll: () => [] },
       automations: { getForTrigger: () => hoisted.rows },
       automationRuns: runs,
       taskMoves: new TaskMoveRepository(database),

@@ -85,7 +85,7 @@ describe('BACKLOG_REMAP_PRIORITIES transaction', () => {
     tasks = new TaskRepository(database);
     automations = new AutomationRepository(database);
     swimlanes = new SwimlaneRepository(database);
-    todoLaneId = swimlanes.list().find((lane) => lane.role === 'todo')!.id;
+    todoLaneId = swimlanes.listAll().find((lane) => lane.role === 'todo')!.id;
     mockGetProjectRepos.mockReturnValue({ tasks, automations, swimlanes });
     registerBacklogHandlers({ currentProjectId: 'proj-1', currentProjectPath: '/mock/project' } as never);
   });

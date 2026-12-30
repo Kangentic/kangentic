@@ -239,7 +239,7 @@ describe('handleTaskMove session switch', () => {
     const isolatedLane = makeSwimlane(REVIEW_ISOLATED_LANE_ID, { session_target: 'isolated', auto_command: '/code-review' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === REVIEW_ISOLATED_LANE_ID ? isolatedLane : null)),
-      list: vi.fn(() => [execLane, isolatedLane]),
+      listAll: vi.fn(() => [execLane, isolatedLane]),
     };
 
     // Live main session on the exec lane.
@@ -282,7 +282,7 @@ describe('handleTaskMove session switch', () => {
     const isolatedLane = makeSwimlane(REVIEW_ISOLATED_LANE_ID, { session_target: 'isolated' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === REVIEW_ISOLATED_LANE_ID ? isolatedLane : null)),
-      list: vi.fn(() => [execLane, isolatedLane]),
+      listAll: vi.fn(() => [execLane, isolatedLane]),
     };
 
     // Live ISOLATED session (line = the review lane id).
@@ -332,7 +332,7 @@ describe('handleTaskMove session switch', () => {
     const otherLane = makeSwimlane('lane-other', { session_target: 'main' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-other' ? otherLane : null)),
-      list: vi.fn(() => [execLane, otherLane]),
+      listAll: vi.fn(() => [execLane, otherLane]),
     };
 
     // The record the exit listener left behind: exited, resumable.
@@ -380,7 +380,7 @@ describe('handleTaskMove session switch', () => {
     const otherLane = makeSwimlane('lane-other', { session_target: 'main' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-other' ? otherLane : null)),
-      list: vi.fn(() => [execLane, otherLane]),
+      listAll: vi.fn(() => [execLane, otherLane]),
     };
 
     hoisted.activeRecord = {
@@ -421,7 +421,7 @@ describe('handleTaskMove session switch', () => {
     const otherLane = makeSwimlane('lane-other', { session_target: 'main' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-other' ? otherLane : null)),
-      list: vi.fn(() => [execLane, otherLane]),
+      listAll: vi.fn(() => [execLane, otherLane]),
     };
 
     // Live main session; target is another normal column, no auto_command.
@@ -462,7 +462,7 @@ describe('handleTaskMove session switch', () => {
     const resetLane = makeSwimlane('lane-reset', { session_target: 'main', session_spawn_strategy: 'always_spawn_new' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-reset' ? resetLane : null)),
-      list: vi.fn(() => [execLane, resetLane]),
+      listAll: vi.fn(() => [execLane, resetLane]),
     };
 
     // Live MAIN session (isolation null on both the active record and the target).
@@ -529,7 +529,7 @@ describe('handleTaskMove session switch', () => {
   ])('drops a plan-exit continuation on a session switch $label', async ({ planningLane, activeIsolatedSwimlaneId, targetLane }) => {
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === 'lane-planning' ? planningLane : id === 'lane-target' ? targetLane : null)),
-      list: vi.fn(() => [planningLane, targetLane]),
+      listAll: vi.fn(() => [planningLane, targetLane]),
     };
 
     hoisted.activeRecord = {

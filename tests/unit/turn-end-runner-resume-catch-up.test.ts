@@ -48,7 +48,7 @@ vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn(() => ({})) }
 vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
   getProjectRepos: vi.fn(() => ({
     tasks: { getById: () => hoisted.task, list: () => [] },
-    swimlanes: { getById: () => hoisted.column, list: () => [] },
+    swimlanes: { getById: () => hoisted.column, listAll: () => [] },
     automations: { getForTrigger: () => [{ id: 'row-keep-going', type: 'send_message', config: {}, condition: null, max_runs: null }] },
     automationRuns: {
       hasRunSince: () => false,

@@ -65,7 +65,7 @@ describe('applyBoardConfigToDb: planApproval (real SQLite)', () => {
   }
 
   function laneNamed(name: string) {
-    const lane = repository.list().find((candidate) => candidate.name === name);
+    const lane = repository.listAll().find((candidate) => candidate.name === name);
     if (!lane) throw new Error(`No column named "${name}"`);
     return lane;
   }
@@ -77,8 +77,8 @@ describe('applyBoardConfigToDb: planApproval (real SQLite)', () => {
 
   /** The seeded board's To Do and Done by id, so a config naming them takes the UPDATE path. */
   function seededSystemColumns(extra: Partial<BoardColumnConfig> = {}): { todo: BoardColumnConfig; done: BoardColumnConfig } {
-    const todo = repository.list().find((lane) => lane.role === 'todo')!;
-    const done = repository.list().find((lane) => lane.role === 'done')!;
+    const todo = repository.listAll().find((lane) => lane.role === 'todo')!;
+    const done = repository.listAll().find((lane) => lane.role === 'done')!;
     return {
       todo: { id: todo.id, name: todo.name, role: 'todo', ...extra },
       done: { id: done.id, name: done.name, role: 'done', ...extra },
@@ -144,7 +144,7 @@ describe('applyBoardConfigToDb: planApproval (real SQLite)', () => {
       db.prepare("UPDATE swimlanes SET plan_approval = 'automatic' WHERE role IN ('todo', 'done')").run();
       expect(storedPlanApproval(todo.id!)).toBe('automatic');
 
-      const otherColumns = repository.list()
+      const otherColumns = repository.listAll()
         .filter((lane) => lane.role !== 'todo' && lane.role !== 'done')
         .map((lane): BoardColumnConfig => ({
           id: lane.id,
@@ -200,8 +200,8 @@ describe('applyBoardConfigToDb: planApproval (real SQLite)', () => {
       const planning = laneNamed('Planning');
       repository.update({ id: planning.id, plan_approval: 'automatic' });
       db.prepare("UPDATE swimlanes SET plan_approval = 'automatic' WHERE role IN ('todo', 'done')").run();
-      const todo = repository.list().find((lane) => lane.role === 'todo')!;
-      const done = repository.list().find((lane) => lane.role === 'done')!;
+      const todo = repository.listAll().find((lane) => lane.role === 'todo')!;
+      const done = repository.listAll().find((lane) => lane.role === 'done')!;
       expect(storedPlanApproval(todo.id)).toBe('automatic');
       expect(storedPlanApproval(done.id)).toBe('automatic');
 
@@ -225,7 +225,7 @@ describe('applyBoardConfigToDb: planApproval (real SQLite)', () => {
       repository.update({ id: planning.id, plan_approval: 'automatic' });
       expect(storedPlanApproval(planning.id)).toBe('automatic');
       const { todo, done } = seededSystemColumns();
-      const middle = repository.list()
+      const middle = repository.listAll()
         .filter((lane) => lane.role !== 'todo' && lane.role !== 'done')
         .map((lane): BoardColumnConfig => ({ id: lane.id, name: lane.name }));
 

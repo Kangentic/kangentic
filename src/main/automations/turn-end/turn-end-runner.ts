@@ -1280,7 +1280,7 @@ async function runRows(
   reportAutomationFailures(context, summary, current.task, payload.projectId, 'turn_end');
   const heldRow = summary.heldMoveRowId ? runnable.find((row) => row.id === summary.heldMoveRowId) : undefined;
   if (heldRow && current.task.workflow_id) {
-    const target = resolveMoveTarget(repos.swimlanes.list(), column.id, automationMoveTargetName(heldRow.type, heldRow.config), routeOf(current.task));
+    const target = resolveMoveTarget(repos.swimlanes.listAll(), column.id, automationMoveTargetName(heldRow.type, heldRow.config), routeOf(current.task));
     holdRowMoveForBackgroundWork(
       context,
       { projectId: payload.projectId, taskId: task.id, sessionId: payload.sessionId, columnId: column.id, workflowId: current.task.workflow_id },

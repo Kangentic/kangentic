@@ -25,7 +25,7 @@ describe('listCappedColumnTasks', () => {
     tasks = new TaskRepository(database);
     moves = new TaskMoveRepository(database);
     const swimlanes = new SwimlaneRepository(database);
-    [limited, other] = swimlanes.list().filter((lane) => lane.role === null);
+    [limited, other] = swimlanes.listAll().filter((lane) => lane.role === null);
     swimlanes.update({ id: limited.id, max_agents: 1 });
   });
 

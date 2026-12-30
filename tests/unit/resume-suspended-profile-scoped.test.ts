@@ -144,7 +144,7 @@ vi.mock('../../src/main/db/repositories/task-repository', () => {
 const swimlaneListMock = vi.fn(() => [] as unknown[]);
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => {
   class FakeSwimlaneRepository {
-    list = () => swimlaneListMock();
+    listAll = () => swimlaneListMock();
   }
   return { SwimlaneRepository: FakeSwimlaneRepository };
 });

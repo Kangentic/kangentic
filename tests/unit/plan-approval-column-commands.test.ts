@@ -64,7 +64,7 @@ describe('planApproval on the MCP column commands', () => {
   }
 
   function columnNamed(name: string) {
-    const lane = repository.list().find((candidate) => candidate.name === name);
+    const lane = repository.listAll().find((candidate) => candidate.name === name);
     if (!lane) throw new Error(`No column named "${name}"`);
     return lane;
   }
@@ -155,15 +155,15 @@ describe('planApproval on the MCP column commands', () => {
     });
 
     it('refuses an invalid value and creates no column', async () => {
-      const columnCountBefore = repository.list().length;
+      const columnCountBefore = repository.listAll().length;
 
       const response = await handleCreateColumn({ name: 'Plan Gate', planApproval: 'bogus' }, context);
 
       expect(response.success).toBe(false);
       expect(response.error).toContain('Invalid planApproval');
       expect(response.error).toContain('automatic, manual');
-      expect(repository.list()).toHaveLength(columnCountBefore);
-      expect(repository.list().some((lane) => lane.name === 'Plan Gate')).toBe(false);
+      expect(repository.listAll()).toHaveLength(columnCountBefore);
+      expect(repository.listAll().some((lane) => lane.name === 'Plan Gate')).toBe(false);
     });
   });
 

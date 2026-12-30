@@ -412,12 +412,12 @@ export const handleRunAutomation: CommandHandler = async (
       return { success: false, error: `#${task.display_id} "${task.title}" is no longer in ${columnResolution.swimlane.name}, so this row cannot move it.` };
     }
     const target = resolveMoveTarget(
-      new SwimlaneRepository(db).list(),
+      new SwimlaneRepository(db).listAll(),
       columnResolution.swimlane.id,
       automationMoveTargetName(automation.type, automation.config),
       routeOf(task),
     );
-    const teardown = target.ok ? teardownOfColumn(target.column) : null;
+    const teardown = target.ok ? teardownOfColumn(target.column, columnResolution.swimlane) : null;
     const refusal = teardown ? await refuseRunningWork(context, task, teardown) : null;
     if (refusal) return { success: false, error: refusal };
   }

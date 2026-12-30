@@ -65,6 +65,7 @@ const MCP_UNEXPOSED_COLUMN_FIELDS: Record<string, string> = {
     'Derived state (removed from config but still holding tasks), set by the config reconciler, '
     + 'never by a caller.',
   id: 'Opaque DB identity. Columns are addressed by name over MCP.',
+  board_id: 'Which board the column is on, not a setting of the column.',
   created_at: 'Set once at insert.',
   position:
     'Exposed on create_column only, as a zero-based ordinal slot. Re-ordering an existing board is '

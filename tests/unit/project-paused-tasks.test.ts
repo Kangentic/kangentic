@@ -246,7 +246,7 @@ describe('the read the app ships, against a real project database', () => {
 
   it('takes number, title and column from the database and leaves out a card in Done or gone', () => {
     const database = getProjectDb('paused-real');
-    const [firstLane, secondLane] = new SwimlaneRepository(database).list();
+    const [firstLane, secondLane] = new SwimlaneRepository(database).listAll();
     const tasks = new TaskRepository(database);
     const later = tasks.create({ title: 'In the second column', description: '', swimlane_id: secondLane.id });
     const earlier = tasks.create({ title: 'In the first column', description: '', swimlane_id: firstLane.id });

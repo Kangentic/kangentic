@@ -17,7 +17,11 @@ describe('moveEndsAgent', () => {
     ['a plain column with Start an agent here off', { role: null, auto_spawn: false }, 'parked'],
     ['a plain column that starts an agent', { role: null, auto_spawn: true }, null],
   ] as const)('%s', (_label, lane, expected) => {
-    expect(moveEndsAgent(lane as Parameters<typeof moveEndsAgent>[0])).toBe(expected);
+    expect(moveEndsAgent(lane as Parameters<typeof moveEndsAgent>[0], { role: null })).toBe(expected);
+  });
+
+  it('stops the agent and resets nothing on a move to another board\'s To Do', () => {
+    expect(moveEndsAgent({ role: 'todo', auto_spawn: false }, { role: 'todo' })).toBe('parked');
   });
 });
 

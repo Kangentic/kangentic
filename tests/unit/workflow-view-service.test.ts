@@ -95,7 +95,7 @@ describe('the Workflows view operations', () => {
   });
 
   const homeDb = () => harness.dbs.get('home') as Database.Database;
-  const lanesOf = (projectId: string) => new SwimlaneRepository(harness.dbs.get(projectId) as Database.Database).list();
+  const lanesOf = (projectId: string) => new SwimlaneRepository(harness.dbs.get(projectId) as Database.Database).listAll();
   const laneId = (projectId: string, name: string) => lanesOf(projectId).find((lane) => lane.name === name)!.id;
 
   it('names the workflow agent\'s state for the picker: none, active, idle or paused', () => {
@@ -466,7 +466,7 @@ describe('the Workflows view operations', () => {
       const { workflow, api, ui } = await started();
       const tasks = new TaskRepository(homeDb());
       // One that left To Do and came back: the reset wiped what it ran, but not its moves.
-      const lanes = new SwimlaneRepository(homeDb()).list();
+      const lanes = new SwimlaneRepository(homeDb()).listAll();
       const planning = lanes.find((lane) => lane.name === 'Planning')!;
       const todo = lanes.find((lane) => lane.role === 'todo')!;
       tasks.move({ taskId: api.id, targetSwimlaneId: planning.id, targetPosition: 0 }, { origin: 'renderer' });

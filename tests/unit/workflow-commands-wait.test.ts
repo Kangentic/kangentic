@@ -96,7 +96,7 @@ describe('the wait list on the workflow command handlers', () => {
 
   const tasks = () => new TaskRepository(database);
   const laneId = (name: string) => {
-    const found = new SwimlaneRepository(database).list().find((lane) => lane.name === name);
+    const found = new SwimlaneRepository(database).listAll().find((lane) => lane.name === name);
     if (!found) throw new Error(`No column ${name}`);
     return found.id;
   };

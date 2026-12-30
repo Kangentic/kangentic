@@ -63,7 +63,7 @@ describe('buildTaskDetailBundle', () => {
     getProjectReposMock.mockReset();
     getProjectReposMock.mockImplementation((_context: unknown, projectId: string) => ({
       tasks: { getById: (id: string) => (projectId === TARGET_PROJECT.id && id === TASK.id ? TASK : null) },
-      swimlanes: { list: () => SWIMLANES },
+      swimlanes: { listAll: () => SWIMLANES },
     }));
   });
 

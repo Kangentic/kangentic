@@ -69,7 +69,7 @@ const repos = {
   tasks: { getById: vi.fn((): Task | undefined => (taskRowMissing ? undefined : storedTask)), update: vi.fn() },
   swimlanes: {
     getById: vi.fn((laneId: string) => LANES.get(laneId)),
-    list: vi.fn(() => [...LANES.values()]),
+    listAll: vi.fn(() => [...LANES.values()]),
   },
   automations: {},
   automationRuns: {},

@@ -66,7 +66,7 @@ function upgradableDatabase(): { database: DatabaseType.Database; columnId: stri
     if (columnInfo(database, table, column)) database.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
   }
 
-  const columnId = new SwimlaneRepository(database).list()[0].id;
+  const columnId = new SwimlaneRepository(database).listAll()[0].id;
   const taskId = 'task-old-1';
   database
     .prepare('INSERT INTO tasks (id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')

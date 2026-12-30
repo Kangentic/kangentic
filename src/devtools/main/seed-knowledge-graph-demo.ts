@@ -108,7 +108,7 @@ export function seedKnowledgeGraphDemo(context: Pick<IpcContext, 'projectRepo' |
     const project = context.projectRepo.create({ name: planned.name, path: planned.path, default_agent: planned.defaultAgent });
     const projectDatabase = getProjectDb(project.id);
     const swimlaneRepository = new SwimlaneRepository(projectDatabase);
-    const lanes = swimlaneRepository.list();
+    const lanes = swimlaneRepository.listHome();
     const todoLane = lanes.find((lane) => lane.role === 'todo');
     const doneLane = lanes.find((lane) => lane.role === 'done');
     if (!todoLane || !doneLane) throw new Error(`${planned.name}: the new board has no To Do or Done column`);

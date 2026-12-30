@@ -41,7 +41,7 @@ describe('releasing workflow members from a board (a project delete)', () => {
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
     tasks = new TaskRepository(database);
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     todoLaneId = lanes.find((lane) => lane.role === 'todo')!.id;
     const [, routeStart, skipped, routeLast] = lanes;
     // Every one of the eight columns non-null: a non-empty skipped list, an Asked Wait and a canvas position included.

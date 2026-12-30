@@ -35,7 +35,7 @@ describe('a Design agent\'s session, read through the session tools', () => {
   beforeEach(() => {
     database = new Database(':memory:');
     runProjectMigrations(database);
-    const lane = new SwimlaneRepository(database).list().find((candidate) => candidate.role !== 'todo' && candidate.role !== 'done');
+    const lane = new SwimlaneRepository(database).listAll().find((candidate) => candidate.role !== 'todo' && candidate.role !== 'done');
     if (!lane) throw new Error('No agent column seeded');
     task = new TaskRepository(database).create({ title: 'Pricing page', description: '', swimlane_id: lane.id });
     projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-design-lookup-'));

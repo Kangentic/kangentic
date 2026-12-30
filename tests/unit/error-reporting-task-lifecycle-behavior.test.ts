@@ -123,7 +123,7 @@ describe('handleTaskMove failures', () => {
     const tasks = { getById, move: vi.fn(moveImpl), update: vi.fn(), list: vi.fn(() => [{ ...task }]), archive: vi.fn() };
     mockGetProjectRepos.mockReturnValue({
       tasks,
-      swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), list: vi.fn(() => [...lanes.values()]) },
+      swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), listAll: vi.fn(() => [...lanes.values()]) },
       actions: { getTransitionsFor: vi.fn(() => []) },
       attachments: { deleteByTaskId: vi.fn() },
     });
@@ -314,7 +314,7 @@ describe('resumeTaskSession failures', () => {
       '../../src/main/ipc/helpers': () => ({
         getProjectRepos: () => ({
           tasks: harness.tasks,
-          swimlanes: { getById: () => lane(), list: () => [lane()] },
+          swimlanes: { getById: () => lane(), listAll: () => [lane()] },
           automations: {},
           automationRuns: {},
           attachments: {},
@@ -369,7 +369,7 @@ describe('resumeTaskSession failures', () => {
     database = opened;
     runProjectMigrations(opened);
     harness.tasks = new TaskRepository(opened);
-    harness.laneId = new SwimlaneRepository(opened).list().filter((row) => row.role === null)[0].id;
+    harness.laneId = new SwimlaneRepository(opened).listAll().filter((row) => row.role === null)[0].id;
     taskId = harness.tasks.create({ title: 'Fix Acme billing export', description: '', swimlane_id: harness.laneId }).id;
   });
 

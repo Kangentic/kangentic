@@ -61,7 +61,7 @@ describe('the purposes of the person gates a defaulted route reaches', () => {
   /** Make a board's Code Review a person's gate, with this purpose (or none). */
   function gateCodeReview(projectId: string, purpose: string | null): void {
     const lanes = new SwimlaneRepository(database(projectId));
-    const review = lanes.list().find((lane) => lane.name === 'Code Review')!;
+    const review = lanes.listAll().find((lane) => lane.name === 'Code Review')!;
     lanes.update({ id: review.id, description: purpose });
     new AutomationRepository(database(projectId)).replaceForColumn(review.id, [{
       name: 'Back', type: 'move_to_column', trigger: 'turn_end', enabled: true,
@@ -181,7 +181,7 @@ describe('the purposes of the person gates a defaulted route reaches', () => {
 
   /** A board's column id by name or role. */
   function laneId(projectId: string, nameOrRole: string): string {
-    const found = new SwimlaneRepository(database(projectId)).list().find((lane) => lane.name === nameOrRole || lane.role === nameOrRole);
+    const found = new SwimlaneRepository(database(projectId)).listAll().find((lane) => lane.name === nameOrRole || lane.role === nameOrRole);
     if (!found) throw new Error(`No column ${nameOrRole}`);
     return found.id;
   }

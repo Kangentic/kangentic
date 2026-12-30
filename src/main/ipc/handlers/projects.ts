@@ -1046,7 +1046,7 @@ function scheduleBoardSnapshot(context: IpcContext, project: Project): void {
     runWithProjectLogContext(project.name, () => {
       try {
         const db = getProjectDb(project.id);
-        const lanes = new SwimlaneRepository(db).list();
+        const lanes = new SwimlaneRepository(db).listAll();
         const defaultNames = new Set<string>(DEFAULT_SWIMLANES.map((lane) => lane.name));
         const taskCount = new TaskRepository(db).countAll();
         trackEvent('board_snapshot', {

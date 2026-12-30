@@ -57,7 +57,7 @@ function openInstance(name: string, sourceDatabase?: string): Instance {
   const database = openTestDatabase(databasePath);
   openDatabases.push(database);
   runProjectMigrations(database);
-  const swimlaneId = new SwimlaneRepository(database).list()[0].id;
+  const swimlaneId = new SwimlaneRepository(database).listAll()[0].id;
   return { databasePath, database, tasks: new TaskRepository(database), sessions: new SessionRepository(database), swimlaneId };
 }
 

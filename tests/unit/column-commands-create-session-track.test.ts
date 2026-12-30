@@ -27,7 +27,9 @@ const { mockSwimlaneCreate, mockSwimlaneList } = vi.hoisted(() => ({
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
     create = mockSwimlaneCreate;
-    list = mockSwimlaneList;
+    listForBoard = () => this.listAll();
+    openSlot = vi.fn();
+    listAll = mockSwimlaneList;
   },
 }));
 
@@ -37,6 +39,7 @@ import type { CommandContext } from '../../src/main/agent/commands/types';
 
 const TODO_LANE = {
   id: 'lane-todo',
+  board_id: 'board-home',
   name: 'To Do',
   role: 'todo',
   position: 0,
@@ -46,6 +49,7 @@ const TODO_LANE = {
 };
 const DONE_LANE = {
   id: 'lane-done',
+  board_id: 'board-home',
   name: 'Done',
   role: 'done',
   position: 100,
@@ -62,7 +66,8 @@ const DONE_LANE = {
 function makeDb() {
   return {
     transaction: passThroughTransaction,
-    prepare: vi.fn(() => ({ run: vi.fn(), get: vi.fn(), all: vi.fn(() => []) })),
+    // The one row read is the project's home board.
+    prepare: vi.fn(() => ({ run: vi.fn(), get: vi.fn(() => ({ id: 'board-home', name: null, position: 0, is_home: 1, created_at: '2026-01-01T00:00:00.000Z' })), all: vi.fn(() => []) })),
   };
 }
 

@@ -42,7 +42,7 @@ const apiIssue = issueLink(API_URL, '#12', 'acme/api');
 function freshProject() {
   const database = openTestDatabase();
   runProjectMigrations(database);
-  const todo = new SwimlaneRepository(database).list().find((lane) => lane.role === 'todo')!;
+  const todo = new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'todo')!;
   const tasks = new TaskRepository(database);
   const links = new IssueLinkRepository(database);
   const task = tasks.create({ title: 'Fix the crash', description: '', swimlane_id: todo.id });

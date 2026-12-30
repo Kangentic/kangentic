@@ -76,7 +76,7 @@ vi.mock('../../src/main/ipc/helpers', async () => {
   return {
     getProjectRepos: () => ({
       tasks: harness.tasks,
-      swimlanes: { getById: () => lane(), list: () => [lane()] },
+      swimlanes: { getById: () => lane(), listAll: () => [lane()] },
       automations: {},
       automationRuns: {},
       attachments: {},
@@ -171,7 +171,7 @@ describe('a Resume of a task whose recorded worktree folder is gone, with worktr
     database = openTestDatabase();
     runProjectMigrations(database);
     harness.tasks = new TaskRepository(database);
-    harness.laneId = new SwimlaneRepository(database).list().filter((row) => row.role === null)[0].id;
+    harness.laneId = new SwimlaneRepository(database).listAll().filter((row) => row.role === null)[0].id;
     harness.startedIn = [];
     harness.refusals = [];
     engine.resumeSuspendedSession.mockClear();

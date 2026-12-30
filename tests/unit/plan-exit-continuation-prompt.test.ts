@@ -127,7 +127,7 @@ function installBoard(lanes: LaneStub[]): void {
     },
     swimlanes: {
       getById: vi.fn((id: string) => lanesById.get(id)),
-      list: vi.fn(() => lanes),
+      listAll: vi.fn(() => lanes),
     },
   } as never);
 }

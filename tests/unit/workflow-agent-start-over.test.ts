@@ -617,7 +617,7 @@ describe('a workflow\'s own agent starting over', () => {
       const repository = new WorkflowRepository(homeDb);
       const id = repository.create({ title: 'Clear stale push notifications' }).id;
       repository.markStarted(id);
-      const todo = new SwimlaneRepository(homeDb).list().find((lane) => lane.role === 'todo')!;
+      const todo = new SwimlaneRepository(homeDb).listAll().find((lane) => lane.role === 'todo')!;
       new TaskRepository(homeDb).create({
         title: 'Token table',
         description: '',
@@ -661,7 +661,7 @@ describe('a workflow\'s own agent starting over', () => {
       const repository = new WorkflowRepository(homeDb);
       const id = repository.create({ title: 'Clear stale push notifications' }).id;
       repository.markStarted(id);
-      const todo = new SwimlaneRepository(homeDb).list().find((lane) => lane.role === 'todo')!;
+      const todo = new SwimlaneRepository(homeDb).listAll().find((lane) => lane.role === 'todo')!;
       new TaskRepository(homeDb).create({
         title: 'Token table',
         description: '',

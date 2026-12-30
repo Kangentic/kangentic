@@ -98,7 +98,7 @@ describe('the workflow engine host and links to gone tasks', () => {
 
   const dbOf = (projectId: string) => harness.dbs.get(projectId) as Database.Database;
   const laneOf = (projectId: string, match: (lane: { role: string | null; name: string }) => boolean) =>
-    new SwimlaneRepository(dbOf(projectId)).list().find(match)!;
+    new SwimlaneRepository(dbOf(projectId)).listAll().find(match)!;
   const todoOf = (projectId: string) => laneOf(projectId, (lane) => lane.role === 'todo');
   const planningOf = (projectId: string) => laneOf(projectId, (lane) => lane.name === 'Planning');
   const advance = (milliseconds: number) => vi.advanceTimersByTimeAsync(milliseconds);

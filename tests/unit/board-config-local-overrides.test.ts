@@ -135,14 +135,14 @@ describe('kangentic.local.json stays out of kangentic.json (real SQLite)', () =>
     const build = swimlanes.getById('lane-build')!;
     expect(build.description).toBe('local only');
     expect(build.agent_override).toBe('codex');
-    expect(swimlanes.list().map((lane) => lane.name)).toEqual(['To Do', 'Build', 'Mine', 'Scratch', 'Done']);
+    expect(swimlanes.listAll().map((lane) => lane.name)).toEqual(['To Do', 'Build', 'Mine', 'Scratch', 'Done']);
 
     // The team file is exactly what it was without a local file.
     expect(fs.readFileSync(teamPath(), 'utf-8')).toBe(canonical);
 
     // The local file is untouched, except the id a local-only column without
     // one was given, so the next open matches it instead of creating another.
-    const scratchLane = swimlanes.list().find((lane) => lane.name === 'Scratch')!;
+    const scratchLane = swimlanes.listAll().find((lane) => lane.name === 'Scratch')!;
     expect(localColumns()).toEqual([
       { id: 'lane-build', description: 'local only', agentOverride: 'codex' },
       { id: 'lane-mine', name: 'Mine' },
@@ -154,7 +154,7 @@ describe('kangentic.local.json stays out of kangentic.json (real SQLite)', () =>
     openProject();
     expect(fs.readFileSync(teamPath(), 'utf-8')).toBe(canonical);
     expect(fs.readFileSync(localPath(), 'utf-8')).toBe(localAfterFirst);
-    expect(swimlanes.list().filter((lane) => lane.name === 'Scratch')).toHaveLength(1);
+    expect(swimlanes.listAll().filter((lane) => lane.name === 'Scratch')).toHaveLength(1);
   });
 
   it('saves an edit to a locally set field in kangentic.local.json, and any other field in kangentic.json', () => {
