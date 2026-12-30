@@ -13,6 +13,8 @@ sources:
   - resource: src/main/updater.ts
   - resource: scripts/release-assets.js
   - resource: scripts/verify-release-assets.js
+  - resource: scripts/verify-official-build.js
+  - resource: build/verify-build-origin.js
   - resource: scripts/merge-mac-update-feeds.js
   - resource: scripts/patch-mac-update-info.js
   - resource: scripts/release-channels.js
@@ -409,6 +411,22 @@ carry the archives' checksums:
 A local `npm run package` has no manifest, so its Add host says the build has no host program. Run
 `npm run build:host` for a development build.
 
+### The official build mark
+
+Usage events and error reports are on by default only in a build this workflow made
+([Usage analytics](../telemetry/usage-analytics.md#environment-variables)). The "Build and publish"
+step sets `KANGENTIC_OFFICIAL_BUILD: '1'`, and `scripts/build.js` prints whether the build is
+official. After packaging, every leg runs `scripts/verify-official-build.js`, which reads the mark
+out of the packaged `app.asar` and fails the leg when the app is not official or the mark cannot be
+read. A release that lost the variable would otherwise ship an app that reports nothing, with every
+job green. The leg has uploaded to the draft by then, and a failed leg stops `publish-release`, so
+the release stays a draft.
+
+`build/afterPack.js` reads the same mark on every package and prints it, and fails only when it
+cannot be read. A local `npm run package` and `package-smoke.yml` are both unofficial.
+
+### Runners and artifacts
+
 Every leg builds on a runner of its own arch, never cross-built: npm installs only the host's
 per-arch native packages (sherpa-onnx, sqlite-vec, koffi, sharp), and `build/afterPack.js` loads
 the native modules with the packaged Electron binary. On the Linux x64 leg, onnxruntime-node's
@@ -455,7 +473,7 @@ Test the packaged app locally before releasing:
 | Command | What it does |
 |---------|-------------|
 | `npm run make` | Creates platform installers in `out/make/` |
-| `npm run package`, then `node scripts/package-smoke.mjs` | Runs the unpacked app in `out/` isolated (scratch data, user data and project) and checks a terminal, a Knowledge Graph read, a task reap and a clean quit, as the `package-smoke` workflow does. It prints the quit's `[SHUTDOWN] pty-drain:*` lines and fails on `pty-drain:timeout`, which means the quit gave up with the pty host still alive. A local package never uploads symbols, even with a token set; only CI or `KANGENTIC_SENTRY_UPLOAD=1` does |
+| `npm run package`, then `node scripts/package-smoke.mjs` | Runs the unpacked app in `out/` isolated (scratch data, user data and project) and checks a terminal, a Knowledge Graph read, a task reap and a clean quit, as the `package-smoke` workflow does. It prints the quit's `[SHUTDOWN] pty-drain:*` lines and fails on `pty-drain:timeout`, which means the quit gave up with the pty host still alive. A local package never uploads symbols, even with a token set; only CI or `KANGENTIC_SENTRY_UPLOAD=1` does. It sends no usage events or error reports by default either, since it is not an official build |
 | `npm run publish -- --dry-run` | Builds installers + simulates publishing (no upload) |
 | `npm run publish -- --from-dry-run` | Uploads previously dry-run artifacts |
 

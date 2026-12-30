@@ -298,6 +298,26 @@ describe('release.yml job graph', () => {
     expect(build).toMatch(/^ {10}KANGENTIC_SENTRY_UPLOAD: '1'$/m);
   });
 
+  // GitHub #1401: only an official build sends usage events and error reports by default. A release
+  // that lost the variable would ship an app that reports nothing, and every other job would pass.
+  // tests/unit/verify-official-build.test.ts runs the check itself.
+  it('marks the release build official, and fails any leg whose packaged app is not', () => {
+    expect(stepBody('release', 'Build and publish')).toMatch(/^ {10}KANGENTIC_OFFICIAL_BUILD: '1'$/m);
+
+    const verify = stepBody('release', 'Verify the packaged app is an official build');
+    expect(verify).toContain('node scripts/verify-official-build.js --packaged "$PLATFORM"');
+    expect(verify).not.toMatch(/^ {8}(if|continue-on-error):/m);
+    const releaseBody = jobs.find((job) => job.name === 'release')?.body ?? '';
+    expect(releaseBody.indexOf('name: Verify the packaged app is an official build'))
+      .toBeGreaterThan(releaseBody.indexOf('name: Build and publish'));
+
+    // The mark means "our release workflow made this", so no other workflow may set it.
+    const workflowsFolder = path.join(REPO_ROOT, '.github', 'workflows');
+    const settingIt = fs.readdirSync(workflowsFolder)
+      .filter((name) => fs.readFileSync(path.join(workflowsFolder, name), 'utf8').includes('KANGENTIC_OFFICIAL_BUILD'));
+    expect(settingIt).toEqual(['release.yml']);
+  });
+
   it('reaches the build matrix from the preflight, transitively', () => {
     const releaseJob = jobs.find((job) => job.name === 'release');
     // `release` does not name preflight-symbols directly; it inherits the gate through

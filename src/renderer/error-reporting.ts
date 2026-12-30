@@ -14,8 +14,8 @@ import { setRendererFailureSink } from './utils/renderer-failure';
  *
  * Init is gated on `analytics.errorReportingEnabled`, a synchronous boot value
  * preload reads from additionalArguments that mirrors main's single decision
- * (KANGENTIC_TELEMETRY / KANGENTIC_ERROR_REPORTING / packaged, plus a DSN
- * actually being configured) - so the renderer can never initialize when main
+ * (KANGENTIC_TELEMETRY / KANGENTIC_ERROR_REPORTING / a packaged official build,
+ * plus a DSN actually being configured) - so the renderer can never initialize when main
  * did not. Everything else is inherited from the main process, per the SDK
  * docs, except two options this process applies before it forwards anything.
  * `beforeBreadcrumb`: main receives renderer crumbs through the SDK's scope

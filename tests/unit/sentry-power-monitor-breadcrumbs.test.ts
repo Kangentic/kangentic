@@ -104,7 +104,8 @@ const openClients: RealClient[] = [];
 beforeEach(() => {
   sentryInit.mockReset();
   vi.stubEnv('KANGENTIC_TELEMETRY', undefined);
-  vi.stubEnv('KANGENTIC_ERROR_REPORTING', undefined);
+  // On by switch: a test run is not an official build, so nothing is on by default.
+  vi.stubEnv('KANGENTIC_ERROR_REPORTING', '1');
   sentryCore.getIsolationScope().clearBreadcrumbs();
 });
 

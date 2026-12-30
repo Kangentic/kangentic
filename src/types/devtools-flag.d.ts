@@ -13,3 +13,12 @@
  * this flag - it ships in all builds.
  */
 declare const __KANGENTIC_DEV__: boolean;
+
+/**
+ * Build-time constant injected by esbuild into the main bundles: `true` only
+ * in a build our release workflow made (`isOfficialBuild` in scripts/build.js).
+ *
+ * Read it through `src/main/analytics/build-origin.ts`, never directly. The
+ * renderer has no such constant.
+ */
+declare const __KANGENTIC_OFFICIAL_BUILD__: boolean;

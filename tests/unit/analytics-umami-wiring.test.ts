@@ -11,17 +11,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   netRequest: vi.fn(),
   sentBodies: [] as Array<{ type: string; payload: Record<string, unknown> }>,
-}));
-
-vi.mock('electron', () => ({
   app: {
     isPackaged: false,
     whenReady: () => Promise.resolve(),
     getVersion: () => '9.9.9',
     getLocale: () => 'fr-FR',
   },
-  net: { request: mocks.netRequest },
 }));
+
+vi.mock('electron', () => ({ app: mocks.app, net: { request: mocks.netRequest } }));
 
 /** Let the already-resolved whenReady callback run. */
 async function settle(): Promise<void> {
@@ -39,6 +37,7 @@ describe('analytics.ts feeds Umami', () => {
     vi.resetModules();
     mocks.netRequest.mockReset();
     mocks.sentBodies.length = 0;
+    mocks.app.isPackaged = false;
     mocks.netRequest.mockImplementation(() => ({
       setHeader: vi.fn(),
       on: vi.fn(),
@@ -50,6 +49,7 @@ describe('analytics.ts feeds Umami', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     if (originalTelemetry === undefined) delete process.env.KANGENTIC_TELEMETRY;
     else process.env.KANGENTIC_TELEMETRY = originalTelemetry;
   });
@@ -125,5 +125,56 @@ describe('analytics.ts feeds Umami', () => {
 
     analytics.trackEvent('again');
     expect(sentEventNames()).toEqual([undefined, 'later', 'again']);
+  });
+
+  /** A launch as index.ts does it, with one tracked event. */
+  async function launchAndTrack(): Promise<void> {
+    const analytics = await import('../../src/main/analytics/analytics');
+    analytics.initAnalytics();
+    analytics.setAnalyticsClientId('install-1');
+    analytics.trackEvent('x');
+    await settle();
+  }
+
+  // GitHub #1401: a copy someone packaged from source reported as an install.
+  // The build constant is false under vitest, as it is in such a copy.
+  describe('which builds send by default', () => {
+    it('sends nothing from a packaged copy our release workflow did not build', async () => {
+      delete process.env.KANGENTIC_TELEMETRY;
+      mocks.app.isPackaged = true;
+
+      await launchAndTrack();
+
+      expect(mocks.netRequest).not.toHaveBeenCalled();
+    });
+
+    it('sends from a packaged build our release workflow made', async () => {
+      delete process.env.KANGENTIC_TELEMETRY;
+      mocks.app.isPackaged = true;
+      vi.stubGlobal('__KANGENTIC_OFFICIAL_BUILD__', true);
+
+      await launchAndTrack();
+
+      expect(sentEventNames()).toEqual([undefined, 'x']);
+    });
+
+    it('sends nothing from that build when KANGENTIC_TELEMETRY=0 turns it off', async () => {
+      process.env.KANGENTIC_TELEMETRY = '0';
+      mocks.app.isPackaged = true;
+      vi.stubGlobal('__KANGENTIC_OFFICIAL_BUILD__', true);
+
+      await launchAndTrack();
+
+      expect(mocks.netRequest).not.toHaveBeenCalled();
+    });
+
+    it('still sends from a copy packaged from source when KANGENTIC_TELEMETRY=1 turns it on', async () => {
+      process.env.KANGENTIC_TELEMETRY = '1';
+      mocks.app.isPackaged = true;
+
+      await launchAndTrack();
+
+      expect(sentEventNames()).toEqual([undefined, 'x']);
+    });
   });
 });

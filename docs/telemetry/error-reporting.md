@@ -5,6 +5,7 @@ description: "How Sentry runs in main and the renderer: path scrubbing, ignoreEr
 tags: [sentry, crashes, breadcrumbs, scrubbing]
 sources:
   - resource: src/main/analytics/error-reporting.ts
+  - resource: src/main/analytics/build-origin.ts
   - resource: src/main/artifacts/artifact-domain-report.ts
   - resource: src/main/artifacts/local/artifact-publish-report.ts
   - resource: src/main/artifacts/local/artifact-picture-report.ts
@@ -143,6 +144,17 @@ in one Sentry org, one triage surface.
   offline-capable transport is the single point of egress. The renderer init is gated on a boot
   flag (`--kangentic-error-reporting` in `additionalArguments`) that mirrors main's single
   decision, so the two processes can never disagree.
+- **On by default only in official builds.** With both switches unset, Sentry starts only in a
+  packaged app our release workflow made, the same rule usage analytics follows
+  ([Environment variables](usage-analytics.md#environment-variables)). Until this rule any packaged
+  copy reported, so an error in a copy someone built from source read as one in a release, with no
+  source maps to read its stack (GitHub #1401).
+- **`environment` says which kind of build sent an event:** `production` for a packaged official
+  build, `development` for any other build a switch turned on. Main sets it, because the SDK's own
+  default is `production` for anything packaged. A renderer event carries main's value, since the
+  SDK drops the renderer's before main sends it. So does a crash main sees while it runs. A crash
+  dump found at the next start keeps the value stored by the run that crashed. Events from
+  self-packaged copies of releases before this rule are stored as `production`.
 - **Scrubbing is mostly the SDK's and Sentry's job, not custom code:** the SDK's default
   `normalizePathsIntegration` rewrites stack-frame paths and URLs relative to the app root (the
   user's home directory never reaches Sentry through an app stack frame; breadcrumbs are a separate

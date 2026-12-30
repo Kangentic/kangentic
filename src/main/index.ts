@@ -62,7 +62,8 @@ import { decideSecondInstanceAction, isStartupComplete, markStartupComplete, sho
 import { beginBoot, disposeBootSettle, noteWindowLoaded, trackBootWork, whenBootSettled } from './boot-settle';
 import { isBenignStreamWriteError } from './diagnostics/benign-stream-error';
 const windowConfigManager = new ConfigManager();
-import { initAnalytics, trackEvent, sanitizeErrorMessage, shouldEmitHeartbeat, setAnalyticsClientId, HEARTBEAT_INTERVAL_MS } from './analytics/analytics';
+import { BUILD_ORIGIN_MARKER } from './analytics/build-origin';
+import { initAnalytics, isAnalyticsEnabled, trackEvent, sanitizeErrorMessage, shouldEmitHeartbeat, setAnalyticsClientId, HEARTBEAT_INTERVAL_MS } from './analytics/analytics';
 import { readOperatingSystemProps } from './analytics/os-props';
 import { initErrorReporting, isErrorReportingActive, reportDescriptorTableHigh, reportHandledError, reportHostMemoryCensus, setErrorReportingUser, setHostMemoryCensusContext, setHostMemoryContext } from './analytics/error-reporting';
 import { classifyTaskAcrossOpenProjects, createHostMemoryCensus, createHostMemoryCensusSendRecord, registeredHostMemoryCensusRequester, reportHostMemoryCensusFailure, setOnDemandHostMemoryCensus } from './diagnostics/host-memory-census';
@@ -380,8 +381,9 @@ import { initAnnouncements, updateAnnouncementsWindow, stopAnnouncementTimers } 
 import { ensureSpawnHelperPermissions } from './pty/spawn/spawn-helper-permissions';
 
 // Initialize anonymous analytics first, so every event startup tracks waits in
-// the Umami client's queue. The analytics module decides whether to activate
-// based on app.isPackaged and the KANGENTIC_TELEMETRY env var.
+// the Umami client's queue. The analytics module decides whether to activate:
+// KANGENTIC_TELEMETRY when it is set, otherwise only in a packaged build our
+// release workflow made (analytics/build-origin.ts).
 initAnalytics();
 
 // Initialize Sentry error reporting beside it (also pre-ready: the SDK wires
@@ -495,6 +497,15 @@ if (graphicsMode.software) {
   app.commandLine.appendSwitch('in-process-gpu');
   console.warn('[GPU-HEALTH] Starting without graphics acceleration.');
 }
+
+// Says what this build sends. The release reads the marker back out of the
+// packaged bundle (build/verify-build-origin.js), and this use is what keeps the
+// minifier from dropping it. It comes after the graphics decision because the log
+// mirror loads the config for every line, and that decision must load it first.
+console.log(
+  `[telemetry] ${BUILD_ORIGIN_MARKER}, usage events ${isAnalyticsEnabled() ? 'on' : 'off'}, `
+  + `error reports ${isErrorReportingActive() ? 'on' : 'off'}`,
+);
 
 // Armed HERE, at module scope, and not only in the whenReady report block far
 // below. The renderer can invoke as soon as the synchronous createWindow()

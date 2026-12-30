@@ -202,9 +202,11 @@ handled forwards), release, environment, and the anonymous install id under `use
   `SENTRY_AUTH_TOKEN` is accepted as the fallback). A dev
   event's renderer frames are unminified module URLs (readable); a packaged event without
   uploaded maps shows minified positions - lean on message, mechanism, tags, and breadcrumbs.
-- **Environment tag** separates `development` (forced-on dev/preview runs) from `production`
-  (packaged installs). Do not chase dev-only test events (`Kangentic telemetry verification:` is
-  the preview rig's own test error).
+- **Environment tag** separates `production` (a build our release workflow made) from
+  `development` (any other build with reporting switched on: dev, preview, a copy packaged from
+  source). Up to 0.75.1 any packaged copy was `production`, so an event from one of those versions
+  whose debug ids match no uploaded maps may come from a self-built copy. Do not chase dev-only
+  test events (`Kangentic telemetry verification:` is the preview rig's own test error).
 - **The breadcrumb trail is filtered on the machine.** On a release carrying
   `src/shared/error-reporting/sentry-breadcrumbs.ts`, console crumbs appear only under its allowlisted tags
   (`[AGENT-LAUNCH]`, `[UPDATER]`, `[electron-updater]`, `[SHUTDOWN]`, `[terminal-webgl]`, `[gpu]`, `[GPU-HEALTH]`,

@@ -66,7 +66,7 @@ export function findExecutableSpawnHelper(): string | null {
  * means the helper does not change directory, so the spawn's own `cwd` option
  * still applies. In dev, node-pty's stock helper resolves: the same argv
  * contract without the reset, which keeps dev and packaged on one code path
- * (dev has no Crashpad port to inherit unless KANGENTIC_ERROR_REPORTING=1).
+ * (dev has no Crashpad port to inherit unless a switch turns Sentry on).
  *
  * What the helper changes, and why each is safe here:
  * - It execs the shell in place, so the pid is the shell's. A process-group

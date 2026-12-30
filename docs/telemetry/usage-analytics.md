@@ -5,6 +5,8 @@ description: The analytics events Kangentic sends to its own Umami server and th
 tags: [analytics, umami, privacy, events]
 sources:
   - resource: src/main/analytics/analytics.ts
+  - resource: src/main/analytics/build-origin.ts
+    title: telemetryOnByDefault
   - resource: src/main/analytics/umami.ts
   - resource: src/main/analytics/os-props.ts
   - resource: src/main/analytics/usage.ts
@@ -431,12 +433,24 @@ AND Sentry). `KANGENTIC_ERROR_REPORTING` controls Sentry alone:
 | Variable | Value | Behavior |
 |----------|-------|----------|
 | `KANGENTIC_TELEMETRY` | `0` or `false` | ALL telemetry disabled: analytics and error reporting (opt-out) |
-| `KANGENTIC_TELEMETRY` | `1` or `true` | Telemetry enabled, even in dev builds (for local debugging) |
-| `KANGENTIC_TELEMETRY` | *(unset)* | Enabled in production only (default) |
+| `KANGENTIC_TELEMETRY` | `1` or `true` | Telemetry enabled in any build, dev and self-packaged ones included (for local debugging) |
+| `KANGENTIC_TELEMETRY` | *(unset)* | Enabled only in official builds (default) |
 | `KANGENTIC_ERROR_REPORTING` | `0` or `false` | Error reporting disabled; analytics unaffected |
-| `KANGENTIC_ERROR_REPORTING` | `1` or `true` | Error reporting enabled, even in dev builds (unless `KANGENTIC_TELEMETRY=0`) |
+| `KANGENTIC_ERROR_REPORTING` | `1` or `true` | Error reporting enabled in any build (unless `KANGENTIC_TELEMETRY=0`) |
 | `KANGENTIC_ERROR_REPORTING` | *(unset)* | Inherits the `KANGENTIC_TELEMETRY` behavior |
 | `KANGENTIC_UMAMI_URL` | a server URL | Replaces `https://analytics.kangentic.com` as the Umami server, for the local sink or a local Umami (see "Local verification") |
+
+An official build is a packaged app that our release workflow made. `release.yml` sets
+`KANGENTIC_OFFICIAL_BUILD=1` on its build step, and `isOfficialBuild` in `scripts/build.js` turns
+that into a constant in the bundle when the run is in `Kangentic/kangentic`. A dev run
+(`npm start`) and a copy you package yourself with `npm run package` or `npm run make` are not
+official, so they send nothing unless a switch turns them on. Usage events and error reports read
+the same function, `telemetryOnByDefault` (`src/main/analytics/build-origin.ts`). Every launch prints
+one `[telemetry]` line to the console with the build's origin and whether each of the two is on. The
+log file has it only when Persist console logs is on (`developer.persistConsoleLogs`).
+
+This is a default, not a security control: anyone can set the variable on their own build. A
+self-packaged copy from before this change still sends both.
 
 ### Opt-out examples
 

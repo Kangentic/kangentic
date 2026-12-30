@@ -125,11 +125,30 @@ describe('resolveErrorReportingEnabled', () => {
     expect(resolveErrorReportingEnabled('0', '1', false)).toBe(false);
   });
 
-  it('unset inherits the analytics default: telemetry force-on wins, else packaged only', () => {
+  it('unset inherits the analytics default: telemetry force-on wins, else what the build does by default', () => {
     expect(resolveErrorReportingEnabled('1', undefined, false)).toBe(true);
     expect(resolveErrorReportingEnabled('true', undefined, false)).toBe(true);
     expect(resolveErrorReportingEnabled(undefined, undefined, true)).toBe(true);
     expect(resolveErrorReportingEnabled(undefined, undefined, false)).toBe(false);
+  });
+});
+
+describe('telemetryOnByDefault', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    { packaged: true, official: true, onByDefault: true },
+    { packaged: true, official: false, onByDefault: false },
+    { packaged: false, official: true, onByDefault: false },
+    { packaged: false, official: false, onByDefault: false },
+  ])('is $onByDefault for packaged=$packaged official=$official', async ({ packaged, official, onByDefault }) => {
+    vi.stubGlobal('__KANGENTIC_OFFICIAL_BUILD__', official);
+    vi.resetModules();
+    const { telemetryOnByDefault } = await import('../../src/main/analytics/build-origin');
+
+    expect(telemetryOnByDefault(packaged)).toBe(onByDefault);
   });
 });
 
@@ -776,6 +795,52 @@ describe('error reporting runtime behavior (module-state gated)', () => {
 
       expect(mocks.sentryMock.init).not.toHaveBeenCalled();
       expect(errorReporting.isErrorReportingActive()).toBe(false);
+    });
+  });
+
+  // GitHub #1401: a copy someone packaged from source reported as a release.
+  // The build constant is false under vitest, as it is in such a copy.
+  describe('which builds report by default', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('reports from a packaged build our release workflow made, as production', async () => {
+      delete process.env.KANGENTIC_ERROR_REPORTING;
+      vi.stubGlobal('__KANGENTIC_OFFICIAL_BUILD__', true);
+
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+
+      expect(mocks.sentryMock.init).toHaveBeenCalledWith(expect.objectContaining({ environment: 'production' }));
+    });
+
+    it.each(['KANGENTIC_TELEMETRY', 'KANGENTIC_ERROR_REPORTING'])('never starts Sentry in that build when %s=0', async (variable) => {
+      delete process.env.KANGENTIC_ERROR_REPORTING;
+      process.env[variable] = '0';
+      vi.stubGlobal('__KANGENTIC_OFFICIAL_BUILD__', true);
+
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+
+      expect(mocks.sentryMock.init).not.toHaveBeenCalled();
+    });
+
+    it('never starts Sentry in a packaged copy our release workflow did not build', async () => {
+      delete process.env.KANGENTIC_ERROR_REPORTING;
+
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+
+      expect(mocks.sentryMock.init).not.toHaveBeenCalled();
+      expect(errorReporting.isErrorReportingActive()).toBe(false);
+    });
+
+    it('marks that copy development when a switch turns reporting on', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+
+      expect(mocks.sentryMock.init).toHaveBeenCalledWith(expect.objectContaining({ environment: 'development' }));
     });
   });
 

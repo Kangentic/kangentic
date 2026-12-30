@@ -50,6 +50,7 @@ const require = createRequire(import.meta.url);
 const ELECTRON_FUSES_RESOLVED_PATH = require.resolve('@electron/fuses');
 const VERIFY_UNPACKED_WORKER_RESOLVED_PATH = require.resolve('../../build/verify-unpacked-worker.js');
 const VERIFY_NO_SOURCE_MAPS_RESOLVED_PATH = require.resolve('../../build/verify-no-source-maps.js');
+const VERIFY_BUILD_ORIGIN_RESOLVED_PATH = require.resolve('../../build/verify-build-origin.js');
 const INSTALL_SPAWN_HELPER_RESOLVED_PATH = require.resolve('../../build/install-spawn-helper.js');
 const MSVC_RUNTIME_RESOLVED_PATH = require.resolve('../../build/msvc-runtime.js');
 
@@ -265,6 +266,25 @@ function installFakeVerifyNoSourceMaps(): () => void {
   });
 }
 
+/** The asar paths afterPack.js read the build origin from, for the current test. */
+const readBuildOriginCalls: string[] = [];
+/** When set, the fake reader throws it, as the real one does when the marker cannot be read. */
+let readBuildOriginError: Error | undefined;
+let restoreReadBuildOrigin: () => void = () => undefined;
+
+/** Installs a fake `readBuildOrigin` at build/verify-build-origin.js's real resolved path, for
+ *  the reason above. tests/unit/verify-official-build.test.ts runs the real one against real
+ *  asars. Installed for every test in this file, by the beforeEach below. */
+function installFakeReadBuildOrigin(): () => void {
+  return replaceCachedModule(VERIFY_BUILD_ORIGIN_RESOLVED_PATH, {
+    readBuildOrigin: (asarPath: string): 'unofficial' => {
+      readBuildOriginCalls.push(asarPath);
+      if (readBuildOriginError) throw readBuildOriginError;
+      return 'unofficial';
+    },
+  });
+}
+
 interface FakeMsvcRuntimeCall {
   step: 'stage' | 'verify';
   binaryDir: string;
@@ -366,6 +386,9 @@ beforeEach(() => {
   verifyNoSourceMapsCalls.length = 0;
   verifyNoSourceMapsError = undefined;
   restoreVerifyNoSourceMaps = installFakeVerifyNoSourceMaps();
+  readBuildOriginCalls.length = 0;
+  readBuildOriginError = undefined;
+  restoreReadBuildOrigin = installFakeReadBuildOrigin();
   msvcRuntimeCalls.length = 0;
   msvcRuntimeVerifyError = undefined;
   onMsvcRuntimeStage = undefined;
@@ -374,10 +397,11 @@ beforeEach(() => {
 
 afterEach(() => {
   restoreVerifyNoSourceMaps();
+  restoreReadBuildOrigin();
   restoreMsvcRuntime();
 });
 
-describe('afterPack: the source map gate', () => {
+describe('afterPack: the gates that read app.asar', () => {
   beforeEach(() => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
   });
@@ -400,6 +424,8 @@ describe('afterPack: the source map gate', () => {
       await afterPack(buildFakeContext({ platform, appOutDir, arch: archEnum }));
 
       expect(verifyNoSourceMapsCalls).toEqual([path.join(appOutDir, ...resources, 'app.asar')]);
+      expect(readBuildOriginCalls).toEqual([path.join(appOutDir, ...resources, 'app.asar')]);
+      expect(console.log).toHaveBeenCalledWith('[afterPack] build origin: unofficial');
     } finally {
       fakeFuses.restore();
       fakeVerify.restore();
@@ -407,7 +433,25 @@ describe('afterPack: the source map gate', () => {
     }
   });
 
-  it('fails the package before any fuse flips when the gate throws', async () => {
+  it('fails the package before any fuse flips when the build origin cannot be read', async () => {
+    const fakeFuses = installFakeElectronFuses();
+    const fakeVerify = installFakeVerifyUnpackedWorker();
+    const fakeSpawnHelper = installFakeInstallSpawnHelper();
+    readBuildOriginError = new Error('no build origin marker');
+    try {
+      const afterPack = await importAfterPack();
+      const { appOutDir } = packedAppOutDir('win32', 'x64');
+
+      await expect(afterPack(buildFakeContext({ platform: 'win32', appOutDir }))).rejects.toBe(readBuildOriginError);
+      expect(fakeFuses.calls).toEqual([]);
+    } finally {
+      fakeFuses.restore();
+      fakeVerify.restore();
+      fakeSpawnHelper.restore();
+    }
+  });
+
+  it('fails the package before any fuse flips when the source map gate throws', async () => {
     const fakeFuses = installFakeElectronFuses();
     const fakeVerify = installFakeVerifyUnpackedWorker();
     const fakeSpawnHelper = installFakeInstallSpawnHelper();
