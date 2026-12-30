@@ -4,6 +4,7 @@ paths:
   - "src/main/transition-engine/resource-cleanup.ts"
   - "src/main/transition-engine/orphan-worktree-facts.ts"
   - "src/main/git/worktree-task-mark.ts"
+  - "src/main/git/task-worktree-folder.ts"
   - "src/main/transition-engine/session-startup/**"
   - "src/main/ipc/handlers/projects.ts"
   - "src/main/ipc/handlers/sessions.ts"
@@ -75,17 +76,21 @@ can do all of this, so the check lives in the app, not in a warning to whoever r
   which installation the task was in.
 - **A git worktree Kangentic did not make is not an orphan.** An agent's `git worktree add ../name`
   lands beside the task worktrees with no row, and the sweep moved it away with its uncommitted work
-  (#1396, Sentry DESKTOP-89). `keepsForeignWorktree` (`orphan-worktree-facts.ts`) keeps a folder when
-  git lists it, or a worktree inside it, and its name is not one Kangentic makes. Both halves are
-  needed: git lists Kangentic's own leftovers too. A new folder shape joins `isKangenticWorktreeFolder`
-  (`src/main/git/task-worktree-folder.ts`), or its leftovers are never cleared. When git cannot answer,
-  a foreign name is kept, except a folder on this computer with no `.git` in it. An SSH project's
-  folders here are stand-ins, so there a missing `.git` says nothing. Git runs only for a foreign name,
-  once per sweep. Never lean on the 10 minute grace for this: it reads the top folder's mtime, which an
-  edit further down does not change. Accepted costs: a foreign worktree nobody wants stays until
-  someone removes it, one named exactly like ours (`review-1a2b3c4d`) is still set aside, and so is
-  one nested in a plain folder (`fix/login`) when git cannot answer. The older slug shape needs a letter
-  in its id, so `spike-20261230` stays, and so do the 2% of older leftovers whose id is all digits.
+  (#1396, Sentry DESKTOP-89). `keepsForeignWorktree` (`orphan-worktree-facts.ts`) keeps a folder whose
+  name is not one Kangentic makes when it has a `.git` of its own, or when git lists a worktree inside
+  it. The name decides first, because Kangentic's own leftovers have a `.git` too. A new folder shape
+  joins `isKangenticWorktreeFolder` (`src/main/git/task-worktree-folder.ts`), or its leftovers are
+  never cleared. The `.git` is asked for before git's list, which leaves out another repository's
+  checkout and a pruned worktree. A listed path that is gone is looked for under this project's own
+  worktrees folder, because a moved project's worktrees stay listed at the old path. An SSH project's
+  folders here are stand-ins, so there a missing `.git` says nothing, and a foreign name stays when the
+  host lists it or cannot answer. Git runs at most once per sweep, for a foreign name with no `.git` or
+  for a refusal's counts. Never lean on the 10 minute grace for this. It reads the top folder's mtime,
+  which an edit further down does not change. Accepted costs: a foreign checkout nobody wants stays
+  until someone removes it, one named exactly like ours (`review-1a2b3c4d`) is still set aside, and so
+  is one nested in a plain folder (`fix/login`) when git cannot answer or no longer lists it. The older
+  slug shape needs a letter in its id, so `spike-20261230` stays, and so do the 2% of older leftovers
+  whose id is all digits.
 - **A task's own number never proves a folder is its own.** Two boards both have a task 5, so
   `worktrees/5` can be another installation's. Code that clears a folder it worked out from a task's
   number asks `isMarkedForAnotherTask` first. A first creation takes `<n>-<id8>` instead

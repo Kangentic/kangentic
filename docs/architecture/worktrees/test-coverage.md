@@ -116,7 +116,7 @@ Uses real temp files with mocked `os.homedir()`.
 - The records (`spare-worktree-records.test.ts`): the no-saving finding at, above and under the ratio, the ready record's and the finding's validation, `spareInputsMatch` per field, the sweep's record-file pass, and the spare folder name
 - Eligibility and wiring (`spare-worktree-eligibility.test.ts`): each exclusion of `isSpareEligible`, the refill asked only by an eligible start that made a worktree, after its script, and `yieldBuilds` only when the project has an init script
 - The wiring of the quit's `abortAllBuilds` (`shutdown-history-wiring.test.ts`), the project delete's discard (`project-delete-removed-worktrees.test.ts`) and the relocate's stop and discard (`project-relocate.test.ts`); `ownCreation` lets a holder move aside or remove its own held path (`worktree-removal-own-creation.test.ts`); the task lookup's order and misses (`worktree-task-lookup.test.ts`)
-- The orphan sweep keeps a git worktree Kangentic did not make, uncommitted file included, and still sets aside a git-listed leftover with each name Kangentic makes (`project-folder-sweep.test.ts`, on real git)
+- The orphan sweep keeps a git worktree Kangentic did not make, uncommitted file included, another repository's checkout, and a nested worktree whose project folder moved, and still sets aside a git-listed leftover with each name Kangentic makes (`project-folder-sweep.test.ts`, on real git)
 - The orphan sweep keeps a spare folder (`prune-orphaned-dirs.test.ts`); `tryHoldWorktreeCreation` holds a free path at once and refuses a held one (`worktree-creation-registry.test.ts`); the window and `/preview` titles read an adopted spare's number from its task row (`window-utils.test.ts`, `preview-task-title.test.ts`)
 
 **Removal:**

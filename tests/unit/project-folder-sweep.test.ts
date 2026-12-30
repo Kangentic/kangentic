@@ -272,8 +272,8 @@ describe('a worktree marked with a task\'s id', () => {
 });
 
 // Sentry DESKTOP-89 (#1396): an agent's `git worktree add ../name` sits beside the task worktrees,
-// and no row names it.
-describe('a git worktree Kangentic did not make', () => {
+// and no row names it. Real git starts are slow on a loaded Windows machine, past the default 5 seconds.
+describe('a git worktree Kangentic did not make', { timeout: 30_000 }, () => {
   const worktreesFolder = (): string => path.join(kangentic, 'worktrees');
 
   function runGit(directory: string, args: string[]): string {
@@ -302,6 +302,14 @@ describe('a git worktree Kangentic did not make', () => {
   function expectUntouched(folder: string): void {
     expect(fs.readFileSync(path.join(folder, 'uncommitted.ts'), 'utf-8')).toBe('real work');
   }
+
+  // A later guard also keeps a folder whose link record cannot be read, so the log says which one did.
+  function expectKeptBecause(name: string, reason: string): void {
+    expect(console.log).toHaveBeenCalledWith(`[RESOURCE_CLEANUP] Kept worktree directory ${name}: ${reason}`);
+  }
+
+  const HAS_GIT_ENTRY = 'it has a .git, and Kangentic does not use that name';
+  const HOLDS_WORKTREE = 'it holds a git worktree Kangentic did not make';
 
   afterEach(() => setRemoteGitResolver(null));
 
@@ -339,26 +347,30 @@ describe('a git worktree Kangentic did not make', () => {
     expect(setAsideNames('worktrees')).toHaveLength(1);
   });
 
-  it('is told from a folder git does not list, which is set aside', async () => {
+  it('is told from a folder git does not list, which is set aside though its name begins a worktree\'s', async () => {
     makeRepository();
-    const kept = gitWorktree('spike-login');
-    const unlisted = oldFolder('worktrees/notes');
+    const kept = gitWorktree(path.join('fix-ups', 'login'));
+    age(path.join(worktreesFolder(), 'fix-ups'));
+    const unlisted = [oldFolder('worktrees/notes'), oldFolder('worktrees/fix')];
 
     await sweep(ownershipOf(projectPath));
 
     expectUntouched(kept);
-    expect(fs.existsSync(unlisted)).toBe(false);
+    expectKeptBecause('fix-ups', HOLDS_WORKTREE);
+    expect(unlisted.filter((folder) => fs.existsSync(folder))).toEqual([]);
+    expect(setAsideNames('worktrees')).toHaveLength(2);
   });
 
-  it('stays when git cannot answer', async () => {
+  it('stays by its own .git, so it needs no answer from git', async () => {
     makeRepository();
     const folder = gitWorktree('spike-login');
-    // Not a missing .git: the sweep keeps a folder whose link record it cannot read, whoever made it.
+    // Git fails on this config. A missing .git would not do, since a later guard keeps that folder.
     fs.writeFileSync(path.join(projectPath, '.git', 'config'), '[not a config');
 
     await sweep(ownershipOf(projectPath));
 
     expectUntouched(folder);
+    expectKeptBecause('spike-login', HAS_GIT_ENTRY);
   });
 
   it('stays when its real path cannot be read, which is not git leaving it out', async () => {
@@ -366,7 +378,9 @@ describe('a git worktree Kangentic did not make', () => {
     projectPath = fs.realpathSync.native(projectPath);
     kangentic = path.join(projectPath, '.kangentic');
     makeRepository();
-    const folder = gitWorktree('spike-login');
+    // Nested, since a folder with its own .git is kept with no path resolved.
+    const folder = gitWorktree(path.join('fix', 'login'));
+    age(path.join(worktreesFolder(), 'fix'));
     const realpath = vi.spyOn(fs.promises, 'realpath')
       .mockRejectedValue(Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }));
     syncBuiltinESMExports();
@@ -379,29 +393,107 @@ describe('a git worktree Kangentic did not make', () => {
     }
 
     expectUntouched(folder);
+    expectKeptBecause('fix', HOLDS_WORKTREE);
+  });
+
+  it('stays when its .git cannot be asked about, which does not show there is none', async () => {
+    const folder = oldFolder('worktrees/notes');
+    const gitEntry = path.join(folder, '.git');
+    const originalLstat = fs.promises.lstat;
+    const lstat = vi.spyOn(fs.promises, 'lstat').mockImplementation(((target: fs.PathLike, options?: fs.StatOptions) => (
+      target === gitEntry
+        ? Promise.reject(Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }))
+        : originalLstat(target, options)
+    )) as typeof fs.promises.lstat);
+    syncBuiltinESMExports();
+    try {
+      await sweep(ownershipOf(projectPath));
+    } finally {
+      lstat.mockRestore();
+      syncBuiltinESMExports();
+    }
+
+    expect(fs.existsSync(folder)).toBe(true);
+    expectKeptBecause('notes', HAS_GIT_ENTRY);
+  });
+
+  it('stays when the project was opened through a link, and git lists the real path', async () => {
+    projectPath = fs.realpathSync.native(projectPath);
+    kangentic = path.join(projectPath, '.kangentic');
+    makeRepository();
+    const folder = gitWorktree(path.join('fix', 'login'));
+    age(path.join(worktreesFolder(), 'fix'));
+    const link = path.join(workspace, 'linked-project');
+    fs.symlinkSync(projectPath, link, 'junction');
+
+    await sweep(ownershipOf(link));
+
+    expectUntouched(folder);
+    expectKeptBecause('fix', HOLDS_WORKTREE);
+  });
+
+  it('stays after its project folder moved, though git lists it at the old path', async () => {
+    makeRepository();
+    gitWorktree(path.join('fix', 'login'));
+    age(path.join(worktreesFolder(), 'fix'));
+    const relocated = path.join(workspace, 'relocated');
+    fs.renameSync(projectPath, relocated);
+    projectPath = relocated;
+    kangentic = path.join(projectPath, '.kangentic');
+
+    await sweep(ownershipOf(projectPath));
+
+    expectUntouched(path.join(worktreesFolder(), 'fix', 'login'));
+    expectKeptBecause('fix', HOLDS_WORKTREE);
+  });
+
+  it('stays when it is another repository\'s checkout, which git does not list here', async () => {
+    runGit(projectPath, ['init', '-q']);
+    const folder = oldFolder('worktrees/other-repo', 'uncommitted.ts');
+    fs.writeFileSync(path.join(folder, 'uncommitted.ts'), 'real work');
+    runGit(folder, ['init', '-q']);
+    age(folder);
+
+    await sweep(ownershipOf(projectPath));
+
+    expectUntouched(folder);
+    expectKeptBecause('other-repo', HAS_GIT_ENTRY);
+  });
+
+  const hostLists = (worktree: string) => () => Promise.resolve({
+    code: 0,
+    stdout: Buffer.from(`worktree /home/dev/project\n\nworktree /home/dev/project/.kangentic/worktrees/${worktree}\n\n`),
+    stderr: '',
   });
 
   // The folders here are stand-ins for the host's, so an empty one proves nothing.
   it.each([
-    ['the host cannot answer', () => Promise.reject(new Error('the host did not answer'))],
-    ['the host lists it', () => Promise.resolve({
-      code: 0,
-      stdout: Buffer.from('worktree /home/dev/project\n\nworktree /home/dev/project/.kangentic/worktrees/spike-login\n\n'),
-      stderr: '',
-    })],
-  ])('stays on an SSH project when %s', async (_label, run) => {
-    const standIn = oldFolder('worktrees/spike-login');
+    [
+      'the host cannot answer', 'spike-login', () => Promise.reject(new Error('the host did not answer')),
+      'git could not say whether it is a worktree, and Kangentic does not use that name',
+    ],
+    ['the host lists it', 'spike-login', hostLists('spike-login'), 'git lists it as a worktree, and Kangentic did not make it'],
+    ['the host lists a worktree inside it', 'fix', hostLists('fix/login'), HOLDS_WORKTREE],
+  ])('stays on an SSH project when %s', async (_label, name, run, reason) => {
+    const standIn = oldFolder(path.join('worktrees', name));
     setRemoteGitResolver(() => ({ run }) as unknown as RemoteGitRunner);
 
     await sweep(ownershipOf(projectPath));
 
     expect(fs.existsSync(standIn)).toBe(true);
+    expectKeptBecause(name, reason);
   });
 
   it('counts on neither side of the refusal', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    makeRepository();
-    const kept = Array.from({ length: 6 }, (_value, index) => gitWorktree(`spike-${index}`));
+    // A folder with a .git is kept without git, so no worktree has to be made for each.
+    const kept = Array.from({ length: 6 }, (_value, index) => {
+      const folder = oldFolder(`worktrees/spike-${index}`);
+      fs.mkdirSync(path.join(folder, '.git'));
+      fs.writeFileSync(path.join(folder, 'uncommitted.ts'), 'real work');
+      age(folder);
+      return folder;
+    });
     const leftovers = ['1', '2'].map((name) => oldFolder(`worktrees/${name}`));
 
     // Eight unnamed folders of eight, and only two are orphans: no refusal.
