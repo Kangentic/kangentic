@@ -16,7 +16,9 @@ import {
   type PreparedAttachments,
 } from './attachment-input';
 import { resolveForceFresh, resolveSessionTarget } from '../../transition-engine/session-isolation';
-import { resolveColumn } from './column-resolver';
+import { boardNameOf } from '../../../shared/board/project-boards';
+import { boardIdOfTask, onBoardNote, requireBoard } from './board-resolver';
+import { isBoardColumn, resolveColumn } from './column-resolver';
 import { resolveTask } from './task-resolver';
 import { MOVE_MESSAGE_MAX_CHARS } from './move-message-limit';
 import { buildTaskEditNote, editNoteFailedReply, editNoteReply, type DescriptionChange } from './task-edit-note';
@@ -327,6 +329,11 @@ export const handleCreateTask: CommandHandler = async (
     return handleCreateBacklogTask({ ...params, priority: priority ?? 0 }, context);
   }
 
+  // First, before anything is checked against a column or fetched from a host.
+  const db = context.getProjectDb();
+  const onBoard = requireBoard(db, context, params.board, 'No task was created.');
+  if ('error' in onBoard) return { success: false, error: onBoard.error };
+
   // Refused, not cut: a path past the Zod schema reaches this, and a task with
   // the end of its prompt missing starts as if nothing happened.
   const descriptionRefusal = taskDescriptionRefusal(description, null);
@@ -365,10 +372,9 @@ export const handleCreateTask: CommandHandler = async (
     branchNote = unchecked ?? '';
   }
 
-  const db = context.getProjectDb();
   const taskRepo = new TaskRepository(db);
 
-  const resolution = resolveColumn(db, columnName, 'todo', {
+  const resolution = resolveColumn(db, columnName, onBoard.board.id, 'todo', {
     refuseDone: 'a task cannot be created there',
   });
   if ('error' in resolution) {
@@ -458,10 +464,11 @@ export const handleCreateTask: CommandHandler = async (
       displayId: createdTask.display_id,
       title: createdTask.title,
       column: targetSwimlane.name,
+      ...(onBoard.several ? { board: boardNameOf(onBoard.board) } : {}),
       automationsDisabled: createdTask.automations_disabled,
       ...(task.artifacts.length > 0 ? { artifacts: task.artifacts } : {}),
     },
-    message: `Created task "${createdTask.title}" in ${targetSwimlane.name} column (#${createdTask.display_id}, id: ${createdTask.id})`
+    message: `Created task "${createdTask.title}" in ${targetSwimlane.name} column${onBoardNote(onBoard)} (#${createdTask.display_id}, id: ${createdTask.id})`
       + (createdTask.automations_disabled ? '. Its column automations are paused.' : '')
       // Counted off the created row, so a link the description carried shows too.
       + (task.artifacts.length > 0 ? `. It has ${task.artifacts.length} ${task.artifacts.length === 1 ? 'artifact' : 'artifacts'}.` : '')
@@ -1196,12 +1203,13 @@ export const handleMoveTask: CommandHandler = (
   context: CommandContext,
 ): CommandResponse | Promise<CommandResponse> => {
   const taskIdParam = params.taskId as string | null;
-  const columnName = params.column as string | null;
+  let columnName = params.column as string | null;
+  const namesBoard = params.board !== undefined && params.board !== null && params.board !== '';
 
   if (!taskIdParam) {
     return { success: false, error: 'taskId is required' };
   }
-  if (!columnName) {
+  if (!columnName && !namesBoard) {
     return { success: false, error: 'column is required' };
   }
 
@@ -1231,12 +1239,32 @@ export const handleMoveTask: CommandHandler = (
   // The task's own agent (its main session or an isolated column's).
   const moverIsTaskAgent = context.callerTaskId === task.id;
 
+  // A column is one of the task's own board unless the call names another.
+  const ownBoardId = boardIdOfTask(db, task);
+  let boardId = ownBoardId;
+  let boardNote = '';
+  if (namesBoard) {
+    const onBoard = requireBoard(db, context, params.board, 'The task did not move.');
+    if ('error' in onBoard) return { success: false, error: onBoard.error };
+    boardId = onBoard.board.id;
+    if (boardId !== ownBoardId) boardNote = onBoardNote(onBoard);
+  }
+  if (!columnName) {
+    // Only the board: the column that does there what the task's own does here.
+    // Never a default column, since a board's To Do would reset a started task.
+    const counterpart = boardId === ownBoardId ? null : counterpartColumn(db, task, boardId);
+    if (counterpart === null) return { success: false, error: 'column is required' };
+    if ('error' in counterpart) return { success: false, error: counterpart.error };
+    columnName = counterpart.column.name;
+  }
+
   // A column named exactly "next" wins; otherwise "next" means the next column
   // after the task's own, the same answer a Move to column row gets.
-  // Either way it is a column of the task's own board.
-  const boardId = new SwimlaneRepository(db).getById(task.swimlane_id)?.board_id;
-  let resolution = resolveColumn(db, columnName, 'todo', { includeArchivedDone: true, boardId });
+  let resolution = resolveColumn(db, columnName, boardId, 'todo', { includeArchivedDone: true });
   if ('error' in resolution && columnName.trim().toLowerCase() === 'next') {
+    if (boardId !== ownBoardId) {
+      return { success: false, error: `"next" is a column of the task's own board, and this names another. Pass the column's name. ${resolution.error}` };
+    }
     const allSwimlanes = new SwimlaneRepository(db).listAll();
     const stale = moverIsTaskAgent ? staleNextRefusal(db, context, task, allSwimlanes) : null;
     if (stale) return { success: false, error: stale };
@@ -1391,7 +1419,7 @@ export const handleMoveTask: CommandHandler = (
     }
     return {
       success: true,
-      message: `Moving "${movingTask.title}" (#${movingTask.display_id}) to ${targetSwimlane.name}${placement}.${handOff}${ownSessionNote(moverSessionId, targetSwimlane)}`,
+      message: `Moving "${movingTask.title}" (#${movingTask.display_id}) to ${targetSwimlane.name}${boardNote}${placement}.${handOff}${ownSessionNote(moverSessionId, targetSwimlane)}`,
       data: { id: movingTask.id, displayId: movingTask.display_id, column: targetSwimlane.name, position: slot },
     };
   };
@@ -1412,6 +1440,22 @@ export const handleMoveTask: CommandHandler = (
   }
   return startMove(task);
 };
+
+/**
+ * The column of another board that stands for the one a task is in: the same
+ * name, else the same role, since either board's To Do or Done may be renamed.
+ */
+function counterpartColumn(db: Database.Database, task: Task, boardId: string): { column: Swimlane } | { error: string } {
+  const swimlanes = new SwimlaneRepository(db);
+  const current = swimlanes.getById(task.swimlane_id);
+  const columns = swimlanes.listForBoard(boardId).filter(isBoardColumn);
+  const column = columns.find((candidate) => candidate.name.toLowerCase() === current?.name.toLowerCase())
+    ?? (current?.role ? columns.find((candidate) => candidate.role === current.role) : undefined);
+  if (column) return { column };
+  return {
+    error: `That board has no "${current?.name ?? 'matching'}" column, so say which one to use. Its columns: ${columns.map((candidate) => candidate.name).join(', ')}. The task did not move.`,
+  };
+}
 
 /**
  * A "next" from the task's own agent, refused when the task has left the
@@ -1503,10 +1547,13 @@ export const handleReorderTasks: CommandHandler = (
   const db = context.getProjectDb();
   const taskRepo = new TaskRepository(db);
 
-  // The first task names the board, since two boards can have a column of this name.
+  // With no board named, the first task says which one, since two boards can
+  // have a column of this name.
   const firstTask = resolveTask(taskRepo, String(requestedIdParams[0]));
-  const boardId = firstTask ? new SwimlaneRepository(db).getById(firstTask.swimlane_id)?.board_id : undefined;
-  const resolution = resolveColumn(db, columnName, 'todo', { includeArchivedDone: true, boardId });
+  if (!firstTask) return { success: false, error: `Task "${String(requestedIdParams[0])}" not found` };
+  const onBoard = requireBoard(db, context, params.board ?? boardIdOfTask(db, firstTask), 'Nothing was reordered.');
+  if ('error' in onBoard) return { success: false, error: onBoard.error };
+  const resolution = resolveColumn(db, columnName, onBoard.board.id, 'todo', { includeArchivedDone: true });
   if ('error' in resolution) {
     return { success: false, error: resolution.error };
   }
@@ -1599,7 +1646,7 @@ export const handleReorderTasks: CommandHandler = (
  * worktree that cannot be moved, so the move is rejected.
  */
 export function handleMoveTaskToProject(
-  params: { taskId: string; column?: string | null },
+  params: { taskId: string; column?: string | null; board?: string | null },
   source: CommandContext,
   target: CommandContext,
 ): CommandResponse {
@@ -1643,7 +1690,9 @@ export function handleMoveTaskToProject(
   }
 
   const targetDb = target.getProjectDb();
-  const resolution = resolveColumn(targetDb, params.column ?? null, 'todo', {
+  const onBoard = requireBoard(targetDb, target, params.board, 'The task did not move.');
+  if ('error' in onBoard) return { success: false, error: onBoard.error };
+  const resolution = resolveColumn(targetDb, params.column ?? null, onBoard.board.id, 'todo', {
     refuseDone: 'a relocated task cannot land there',
   });
   if ('error' in resolution) {
@@ -1724,7 +1773,7 @@ export function handleMoveTaskToProject(
 
   return {
     success: true,
-    message: `Moved "${task.title}" (was #${task.display_id}) to the ${targetSwimlane.name} column (now #${newTask.display_id}, id: ${newTask.id}).`,
+    message: `Moved "${task.title}" (was #${task.display_id}) to the ${targetSwimlane.name} column${onBoardNote(onBoard)} (now #${newTask.display_id}, id: ${newTask.id}).`,
     data: {
       sourceTaskId: task.id,
       sourceDisplayId: task.display_id,

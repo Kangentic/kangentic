@@ -21,12 +21,15 @@ import {
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { BoardProfile, Swimlane } from '../../src/shared/types';
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
+
 const PLANNING_ID = 'lane-planning';
 const EXECUTING_ID = 'lane-executing';
 
 function makeSwimlane(id: string, name: string): Swimlane {
   return {
     id,
+    board_id: 'board-home',
     name,
     description: null,
     role: null,

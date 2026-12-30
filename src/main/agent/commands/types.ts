@@ -16,6 +16,7 @@ import type { ArtifactNotesRelayInput, ArtifactNotesRelayOutcome } from '../../a
 import type { DeliveredCapture } from '../mcp-http/browser-capture-file';
 import type { PreparedAttachments } from './attachment-input';
 import type { TaskAgentState } from './task-edit-note';
+import type { BoardElsewhere } from './board-resolver';
 
 /** What `CommandContext.readAgentSlots` reports: this computer's agent slots, all projects. */
 export interface AgentSlotsReading {
@@ -80,6 +81,12 @@ export interface CommandContext {
    * as off.
    */
   getPrRepollInFlight?: () => boolean;
+  /**
+   * Take a closed project's `kangentic.json` into its database, before a command
+   * that writes the file back. Nothing for the open project. Optional because
+   * test suites hand-build a context.
+   */
+  catchUpWithFiles?: () => Promise<void>;
   /**
    * This project's Board Profiles, read from `kangentic.json`. Profiles are
    * config-only (no DB table), so `getProjectDb` cannot reach them.
@@ -211,6 +218,19 @@ export interface CommandContext {
    * same terms as `callerTaskId`. Unset for the phone.
    */
   callerSessionId?: string | null;
+  /**
+   * The calling agent's task, set only when the call named no project. A create
+   * or a column change that names no board then means the board this task is on
+   * (`requireBoard`). Apart from `callerTaskId`, which only some tools pass and
+   * which says who may skip a guard: a call that names a project, its own
+   * included, gets no such default. An id with no task row means no default.
+   */
+  ownBoardTaskId?: string | null;
+  /**
+   * Boards of this name in other projects, for the refusal that says which
+   * project to pass. Optional because test suites hand-build a context.
+   */
+  findBoardsNamed?: (name: string) => BoardElsewhere[];
   /**
    * `'agent'` on a call an agent made through an MCP tool, set by the tool's
    * registration and never from its parameters. Unset for a person's call (the

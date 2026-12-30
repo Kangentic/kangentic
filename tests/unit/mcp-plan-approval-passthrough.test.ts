@@ -30,6 +30,7 @@ vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
   appendNoticeLine: vi.fn(),
   detectCrossProjectMention: vi.fn(),
   sanitizeProjectName: vi.fn(),
+  BOARD_SELECTOR_DESCRIPTION: 'optional board selector',
   PROJECT_SELECTOR_DESCRIPTION: 'optional project selector',
 }));
 

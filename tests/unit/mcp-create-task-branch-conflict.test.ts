@@ -38,6 +38,7 @@ const mockBacklogRepoCreate = vi.fn();
 const mockFindWorktreeHoldingBranch = vi.fn();
 const mockIsGitRepo = vi.fn();
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/task-repository', () => ({
   TaskRepository: class {
     create = mockTaskRepoCreate;

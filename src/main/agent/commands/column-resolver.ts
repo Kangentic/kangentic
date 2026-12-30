@@ -1,4 +1,7 @@
+import { BoardRepository } from '../../db/repositories/board-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
+import { boardNameOf } from '../../../shared/board/project-boards';
+import type { BoardsRead } from './board-resolver';
 import type Database from 'better-sqlite3';
 import type { Swimlane } from '../../../shared/types';
 
@@ -73,8 +76,14 @@ function listResolvableSwimlanes(db: Database.Database, includeArchivedDone: boo
 }
 
 /**
- * Resolve a column name to a swimlane. If columnName is null, returns the
- * default 'todo' column. Returns an error response if the column is not found.
+ * Resolve a column name to a swimlane of one board. If columnName is null,
+ * returns the default 'todo' column. Returns an error response if the column is
+ * not found.
+ *
+ * `boardId` is required, because two boards can each have a column of the same
+ * name. A caller acting on a task or a column that exists passes the board it
+ * is on; any other takes it from `requireBoard`. A read that covers every board
+ * uses `columnsNamed`.
  *
  * Two ways to handle the Done lane, and every caller wants one of them:
  *
@@ -90,21 +99,19 @@ function listResolvableSwimlanes(db: Database.Database, includeArchivedDone: boo
  *   `includeArchivedDone: false` alongside it does not narrow anything.
  *
  * With neither, Done does not resolve at all.
- *
- * `boardId` keeps the lookup to one board, because two boards can each have a
- * column of the same name. A caller acting on a task or a column that exists
- * passes the board it is on. Without it every board's columns are searched.
  */
 export function resolveColumn(
   db: Database.Database,
   columnName: string | null,
+  boardId: string,
   defaultRole: 'todo' | 'done' = 'todo',
-  options: { includeArchivedDone?: boolean; refuseDone?: string; boardId?: string } = {},
+  options: { includeArchivedDone?: boolean; refuseDone?: string } = {},
 ): ColumnResolution | { error: string } {
-  const allSwimlanes = listResolvableSwimlanes(
+  const everyBoardsLanes = listResolvableSwimlanes(
     db,
     (options.includeArchivedDone ?? false) || options.refuseDone !== undefined,
-  ).filter((lane) => options.boardId === undefined || lane.board_id === options.boardId);
+  );
+  const allSwimlanes = everyBoardsLanes.filter((lane) => lane.board_id === boardId);
   let swimlane = allSwimlanes.find((lane) => lane.role === defaultRole);
 
   if (columnName) {
@@ -113,9 +120,7 @@ export function resolveColumn(
     );
     if (!matched) {
       const available = allSwimlanes.map((lane) => lane.name).join(', ');
-      return {
-        error: `Column "${columnName}" not found. Available columns: ${available}. (Backlog is not a board column - pass column: "Backlog" to create_task to create a backlog item.)`,
-      };
+      return { error: `${columnNotFound(columnName, available)}${otherBoardsHint(db, everyBoardsLanes, columnName)}` };
     }
     swimlane = matched;
   }
@@ -132,4 +137,31 @@ export function resolveColumn(
   }
 
   return { swimlane, allSwimlanes };
+}
+
+function columnNotFound(columnName: string, available: string): string {
+  return `Column "${columnName}" not found. Available columns: ${available}. (Backlog is not a board column - pass column: "Backlog" to create_task to create a backlog item.)`;
+}
+
+/** Which other board has the column, when one does. */
+function otherBoardsHint(db: Database.Database, lanes: readonly Swimlane[], columnName: string): string {
+  const boardIds = new Set(lanes.filter((lane) => lane.name.toLowerCase() === columnName.toLowerCase()).map((lane) => lane.board_id));
+  if (boardIds.size === 0) return '';
+  const names = new BoardRepository(db).list().filter((board) => boardIds.has(board.id)).map((board) => `board: "${boardNameOf(board)}"`);
+  return names.length === 0 ? '' : ` Another board has a column of that name: pass ${names.join(' or ')} for it.`;
+}
+
+/**
+ * Every column of this name on the boards a read covers, Done included, since
+ * kangentic_list_columns prints it. Two boards can each have one.
+ */
+export function columnsNamed(
+  db: Database.Database,
+  read: BoardsRead,
+  columnName: string,
+): Swimlane[] | { error: string } {
+  const lanes = listBoardColumns(db).filter((lane) => read.covers(lane.id));
+  const matched = lanes.filter((lane) => lane.name.toLowerCase() === columnName.toLowerCase());
+  if (matched.length > 0) return matched;
+  return { error: columnNotFound(columnName, lanes.map((lane) => read.columnLabel(lane.id, lane.name)).join(', ')) };
 }

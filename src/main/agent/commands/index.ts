@@ -50,6 +50,18 @@ import { handleDesignGuide } from './design-guide-commands';
 import type { CommandHandler } from './types';
 
 /**
+ * A command that ends in a write of `kangentic.json` takes a closed project's
+ * files in first. That write puts the whole database in the file, so a board or
+ * a column a git pull added since the project was last open would be lost.
+ */
+function afterReadingFiles(handler: CommandHandler): CommandHandler {
+  return async (params, context) => {
+    await context.catchUpWithFiles?.();
+    return handler(params, context);
+  };
+}
+
+/**
  * Registry mapping command method names to their handler functions.
  * Used by the in-process MCP HTTP server (mcp-http-server.ts) to
  * dispatch tool calls into the right handler.
@@ -63,18 +75,18 @@ export const commandHandlers: Record<string, CommandHandler> = {
   link_pr: handleLinkPr,
   link_issue: handleLinkIssue,
   remove_attachment: handleRemoveAttachment,
-  update_column: handleUpdateColumn,
-  create_column: handleCreateColumn,
-  delete_column: handleDeleteColumn,
+  update_column: afterReadingFiles(handleUpdateColumn),
+  create_column: afterReadingFiles(handleCreateColumn),
+  delete_column: afterReadingFiles(handleDeleteColumn),
   list_columns: handleListColumns,
   list_automations: handleListAutomations,
-  set_automations: handleSetAutomations,
+  set_automations: afterReadingFiles(handleSetAutomations),
   get_automation_runs: handleGetAutomationRuns,
   run_automation: handleRunAutomation,
   list_board_profiles: handleListBoardProfiles,
-  create_board_profile: handleCreateBoardProfile,
-  update_board_profile: handleUpdateBoardProfile,
-  delete_board_profile: handleDeleteBoardProfile,
+  create_board_profile: afterReadingFiles(handleCreateBoardProfile),
+  update_board_profile: afterReadingFiles(handleUpdateBoardProfile),
+  delete_board_profile: afterReadingFiles(handleDeleteBoardProfile),
   list_prompts: handleListPrompts,
   create_prompt: handleCreatePrompt,
   update_prompt: handleUpdatePrompt,

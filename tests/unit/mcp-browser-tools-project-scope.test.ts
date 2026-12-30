@@ -86,6 +86,7 @@ const CALLER_PROJECT = 'p1';
 
 function makeResolver(): RequestResolver {
   return {
+    setCallerTask: () => undefined,
     listProjects: () => [
       { id: CALLER_PROJECT, name: 'Alpha', path: '/p1', lastOpened: '2026-01-01T00:00:00.000Z', isActive: true },
     ],

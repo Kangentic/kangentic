@@ -27,6 +27,7 @@ vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
   withProject: vi.fn((_resolver: unknown, _selector: unknown, run: (context: never) => unknown) => run({} as never)),
   detectCrossProjectMention: vi.fn(() => []),
   sanitizeProjectName: vi.fn((name: string) => name),
+  BOARD_SELECTOR_DESCRIPTION: 'optional board selector',
   PROJECT_SELECTOR_DESCRIPTION: 'optional project selector',
 }));
 

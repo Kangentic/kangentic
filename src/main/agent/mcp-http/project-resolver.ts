@@ -20,6 +20,8 @@ import type { IpcContext } from '../../ipc/ipc-context';
 import type { Project, Task, ValueLocation } from '../../../shared/types';
 import type { CommandContext } from '../commands';
 import { buildCommandContextForProject } from '../mcp-project-context';
+import { boardsElsewhereHint } from '../commands/board-resolver';
+import { findBoardsNamed, namedBoardsOf } from '../../project-boards/boards-by-name';
 import { agentPathsForProject } from '../../remote/host-paths';
 import { retrievalService } from '../../retrieval/retrieval-service';
 import type { Embedder } from '../../retrieval/types';
@@ -70,6 +72,7 @@ export class RequestResolver {
   private readonly defaultProjectName: string;
   private cachedProjects: Project[] | null = null;
   private readonly cachedTasksByProject = new Map<string, Task[]>();
+  private ownBoardTaskId: string | null = null;
 
   constructor(params: {
     ipcContext: IpcContext;
@@ -84,6 +87,15 @@ export class RequestResolver {
   }
 
   /**
+   * The calling agent's task, so a call that names no project means the board
+   * that task is on. Set once the caller is known, which is after this resolver
+   * is built. Null for a caller with no task, such as a Command Terminal.
+   */
+  setCallerTask(taskId: string | null): void {
+    this.ownBoardTaskId = taskId;
+  }
+
+  /**
    * Resolve a caller-supplied project selector. Returns a resolved
    * context + metadata on success, or `{ error }` on failure. The
    * `isDefault` flag lets the tool layer decide whether to annotate the
@@ -93,7 +105,9 @@ export class RequestResolver {
   resolveProject(selector: string | null | undefined): ResolvedProject | { error: string } {
     const trimmed = typeof selector === 'string' ? selector.trim() : '';
     if (!trimmed) {
-      return this.defaultContextResolved();
+      const resolved = this.defaultContextResolved();
+      if (!this.ownBoardTaskId) return resolved;
+      return { ...resolved, context: { ...resolved.context, ownBoardTaskId: this.ownBoardTaskId } };
     }
 
     const projects = this.loadProjects();
@@ -121,12 +135,49 @@ export class RequestResolver {
       };
     }
 
+    const elsewhere = this.notAProject(trimmed, projects);
+    if (elsewhere) return { error: elsewhere };
+
     const available = projects
       .map((project) => `"${project.name}" (id: ${project.id})`)
       .join(', ');
     return {
       error: `No project matching "${trimmed}". Available projects: ${available || '(none)'}.`,
     };
+  }
+
+  /** What to pass instead, for a selector that names a group or a board. Null when it names neither. */
+  private notAProject(selector: string, projects: readonly Project[]): string | null {
+    const lower = selector.toLowerCase();
+    const group = this.ipcContext.projectGroupRepo?.list()
+      .find((candidate) => candidate.id === selector || candidate.name.trim().toLowerCase() === lower);
+    if (group) {
+      const members = projects.filter((project) => project.group_id === group.id).map((project) => `"${project.name}"`);
+      return members.length === 0
+        ? `"${group.name}" is a group with no projects in it. Pass the name of a project.`
+        : `"${group.name}" is a group, not a project. Pass one of its projects: ${members.join(', ')}.`;
+    }
+    const boards = findBoardsNamed(projects, selector);
+    return boards.length === 0 ? null : `"${selector}" is a board, not a project. ${boardsElsewhereHint(boards)}`;
+  }
+
+  /**
+   * The user's groups in the left panel's order, and for each project the group
+   * it is in and its boards when it has several. Reads every project's file, so
+   * only `kangentic_list_projects` asks.
+   */
+  describePlaces(): { groups: Array<{ id: string; name: string }>; byProjectId: Map<string, { group?: string; boards?: string[] }> } {
+    const groups = (this.ipcContext.projectGroupRepo?.list() ?? []).map(({ id, name }) => ({ id, name }));
+    const groupName = new Map(groups.map((group) => [group.id, group.name]));
+    const byProjectId = new Map(this.loadProjects().map((project) => {
+      const group = project.group_id ? groupName.get(project.group_id) : undefined;
+      const boards = namedBoardsOf(project.id);
+      return [project.id, {
+        ...(group !== undefined ? { group } : {}),
+        ...(boards.length > 1 ? { boards: boards.map((board) => board.name) } : {}),
+      }] as const;
+    }));
+    return { groups, byProjectId };
   }
 
   /**

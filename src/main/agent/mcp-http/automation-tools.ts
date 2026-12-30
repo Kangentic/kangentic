@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod/v4';
-import { callHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
+import { callHandler, withProject, BOARD_SELECTOR_DESCRIPTION, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import {
   AUTOMATION_MANIFEST,
@@ -115,12 +115,14 @@ export function registerAutomationTools(
       description: 'Read what happens when a task enters a column, each time its agent finishes a turn there, and when it leaves: the ordered On task enter, On agent turn end and On task exit automations, their types, settings, Conditions (an agent\'s judgment, or a Text match on the agent\'s final line) and Frequency limits, whether each one can actually run, and each row\'s id. Omit `column` to read the whole board, which is the right first call for "what does this board do". Pair with kangentic_set_automations to change them.',
       inputSchema: z.object({
         column: z.string().optional().describe('Column name (case-insensitive, e.g. "Code Review"). Omit to read every column.'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ column, project }) => withProject(resolver, project, (ctx) => callHandler('list_automations', {
+    async ({ column, board, project }) => withProject(resolver, project, (ctx) => callHandler('list_automations', {
       column: column ?? null,
+      board,
     }, ctx, 'Failed to list automations')),
   );
 
@@ -132,12 +134,14 @@ export function registerAutomationTools(
       inputSchema: z.object({
         column: z.string().describe('Column name (case-insensitive) whose automations to replace.'),
         automations: z.array(AUTOMATION_ROW_SCHEMA).max(50).describe('The column\'s complete new list, in run order. This REPLACES what is there.'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ column, automations, project }) => withProject(resolver, project, (ctx) => callHandler('set_automations', {
+    async ({ column, automations, board, project }) => withProject(resolver, project, (ctx) => callHandler('set_automations', {
       column,
+      board,
       automations,
     }, ctx, 'Failed to set automations')),
   );
@@ -151,13 +155,15 @@ export function registerAutomationTools(
         task: z.string().optional().describe('Task id or #number. Returns every automation run recorded for that task, newest first.'),
         column: z.string().optional().describe('Column name. Returns runs of the automations that column holds now, newest first.'),
         limit: z.number().int().min(1).max(50).optional().describe('Maximum runs to return. Defaults to 50.'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ task, column, limit, project }) => withProject(resolver, project, (ctx) => callHandler('get_automation_runs', {
+    async ({ task, column, limit, board, project }) => withProject(resolver, project, (ctx) => callHandler('get_automation_runs', {
       task: task ?? null,
       column: column ?? null,
+      board,
       limit,
     }, ctx, 'Failed to read automation runs')),
   );
@@ -171,13 +177,15 @@ export function registerAutomationTools(
         column: z.string().describe('Column name the automation belongs to.'),
         automation: z.string().describe('Automation name on that column (case-insensitive). Read the names from kangentic_list_automations.'),
         task: z.string().describe('Task id or #number to run it against.'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
     // The caller rides the context, never the params (see `CommandContext.callerKind`).
-    async ({ column, automation, task, project }) => withProject(resolver, project, (ctx) => callHandler('run_automation', {
+    async ({ column, automation, task, board, project }) => withProject(resolver, project, (ctx) => callHandler('run_automation', {
       column,
+      board,
       automation,
       task,
     }, { ...ctx, callerKind: 'agent', callerTaskId }, 'Failed to run the automation')),

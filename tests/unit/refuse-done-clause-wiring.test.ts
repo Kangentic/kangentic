@@ -39,6 +39,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mockSwimlaneRepoList = vi.fn();
 const mockSwimlaneRepoGetById = vi.fn();
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
     listHome = () => this.listAll();
@@ -116,9 +117,9 @@ import type { CommandContext } from '../../src/main/agent/commands/types';
 // Shared fixtures
 // ---------------------------------------------------------------------------
 
-const TODO_LANE = { id: 'lane-todo', name: 'To Do', role: 'todo', is_archived: 0 };
-const MERGE_LANE = { id: 'lane-merge', name: 'Merge', role: null, is_archived: 0 };
-const DONE_LANE = { id: 'lane-done', name: 'Done', role: 'done', is_archived: 1 };
+const TODO_LANE = { id: 'lane-todo', board_id: 'board-home', name: 'To Do', role: 'todo', is_archived: 0 };
+const MERGE_LANE = { id: 'lane-merge', board_id: 'board-home', name: 'Merge', role: null, is_archived: 0 };
+const DONE_LANE = { id: 'lane-done', board_id: 'board-home', name: 'Done', role: 'done', is_archived: 1 };
 
 function makeContext(overrides: Partial<CommandContext> = {}): CommandContext {
   return {
@@ -150,7 +151,7 @@ describe('handleMoveTaskToProject refuseDone wiring', () => {
     mockSwimlaneRepoList.mockReturnValue([TODO_LANE, MERGE_LANE, DONE_LANE]);
     // The source-swimlane role check reads SwimlaneRepository.getById directly
     // (not through resolveColumn) - a todo-role lane lets that guard pass.
-    mockSwimlaneRepoGetById.mockReturnValue({ id: 'lane-todo-src', name: 'To Do', role: 'todo', is_archived: 0 });
+    mockSwimlaneRepoGetById.mockReturnValue({ id: 'lane-todo-src', board_id: 'board-home', name: 'To Do', role: 'todo', is_archived: 0 });
     mockTaskRepoGetById.mockReturnValue({
       id: 'task-1',
       display_id: 7,

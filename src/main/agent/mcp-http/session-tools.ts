@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod/v4';
-import { appendNoticeLine, callHandler, runHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
+import { appendNoticeLine, callHandler, runHandler, withProject, BOARD_SELECTOR_DESCRIPTION, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import { agentPathsOf } from '../../remote/host-paths';
 import { TRANSCRIPT_TAIL_MAX, TRANSCRIPT_CHAR_BUDGET_MAX } from '../../../shared/conversation/transcript-format';
@@ -92,13 +92,15 @@ export function registerSessionTools(
       inputSchema: z.object({
         itemIds: z.array(z.string()).describe('Backlog task IDs to move to the board.'),
         column: z.string().optional().describe('Target column name. Defaults to the To Do column.'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ itemIds, column, project }) => withProject(resolver, project, (ctx) => callHandler('promote_backlog', {
+    async ({ itemIds, column, board, project }) => withProject(resolver, project, (ctx) => callHandler('promote_backlog', {
       itemIds,
       column: column ?? null,
+      board,
     }, ctx, 'Failed to move backlog tasks')),
   );
 

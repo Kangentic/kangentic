@@ -27,6 +27,7 @@ const { mockTaskRepoList, mockTaskRepoCountArchived, mockSwimlaneRepoList, mockT
   mockTurnEndRows: vi.fn(),
 }));
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/automation-repository', () => ({
   AutomationRepository: class {
     getForTrigger = mockTurnEndRows;

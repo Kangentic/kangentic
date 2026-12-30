@@ -28,6 +28,7 @@ function makeFakeServer(): { registerTool: ReturnType<typeof vi.fn>; getHandler:
 function makeResolver(projects: ProjectSummary[]): RequestResolver {
   return {
     listProjects: vi.fn(() => projects),
+    describePlaces: vi.fn(() => ({ groups: [], byProjectId: new Map() })),
     resolveProject: vi.fn(),
     defaultContextResolved: vi.fn(),
   } as unknown as RequestResolver;

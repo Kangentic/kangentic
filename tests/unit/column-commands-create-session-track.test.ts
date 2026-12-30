@@ -24,6 +24,7 @@ const { mockSwimlaneCreate, mockSwimlaneList } = vi.hoisted(() => ({
   mockSwimlaneList: vi.fn(),
 }));
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
     create = mockSwimlaneCreate;

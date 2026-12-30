@@ -56,7 +56,7 @@ const { mockCallHandler, mockRunHandler, mockWithProject, mockDetectCrossProject
       // deliberate cross-project choice (isDefault false).
       const isDefault = selector === undefined || selector === null || selector === '';
       const resolved = {
-        context: { getProjectPath: () => '/projects/default' },
+        context: { getProjectPath: () => '/projects/default', getProjectDb: () => ({}) },
         projectId: '11111111-1111-4111-8111-111111111111',
         projectName: 'Active',
         isDefault,
@@ -75,6 +75,7 @@ const { mockCallHandler, mockRunHandler, mockWithProject, mockDetectCrossProject
 // Mock handler-helpers BEFORE importing task-tools/session-tools, which
 // pull in commandHandlers -> better-sqlite3. Stubbing the module keeps the
 // unit scope pure (no native modules, no Electron process).
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
   callHandler: mockCallHandler,
   runHandler: mockRunHandler,
@@ -100,6 +101,7 @@ vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
       limit: () => ceiling,
     };
   },
+  BOARD_SELECTOR_DESCRIPTION: 'optional board selector',
   PROJECT_SELECTOR_DESCRIPTION: 'optional project selector',
 }));
 
@@ -217,7 +219,7 @@ function makeFakeServer() {
 
 function makeDefaultContextResolved() {
   return {
-    context: { getProjectPath: () => '/projects/default' },
+    context: { getProjectPath: () => '/projects/default', getProjectDb: () => ({}) },
     projectId: '11111111-1111-4111-8111-111111111111',
     projectName: 'Active',
     isDefault: true,

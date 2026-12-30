@@ -31,6 +31,7 @@ vi.mock('../../src/main/git/worktree-list', () => ({
 }));
 
 vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
+  BOARD_SELECTOR_DESCRIPTION: 'optional board selector',
   PROJECT_SELECTOR_DESCRIPTION: 'Optional project selector (test stub).',
 }));
 

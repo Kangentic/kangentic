@@ -13,6 +13,7 @@ import type { z } from 'zod/v4';
 
 const { callHandlerMock } = vi.hoisted(() => ({ callHandlerMock: vi.fn() }));
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
   callHandler: callHandlerMock,
   runHandler: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
   appendNoticeLine: vi.fn(),
   detectCrossProjectMention: vi.fn(),
   sanitizeProjectName: vi.fn(),
+  BOARD_SELECTOR_DESCRIPTION: 'optional board selector',
   PROJECT_SELECTOR_DESCRIPTION: 'optional project selector',
 }));
 
@@ -50,7 +52,7 @@ function planningRow() {
   return {
     id: 'lane-planning', name: 'Planning', description: null, role: null, position: 1, color: '#3b82f6', icon: null,
     is_archived: 0, is_ghost: 0, permission_mode: null, auto_spawn: 1, auto_command: null, auto_command_mode: 'immediate',
-    plan_exit_target_id: null, agent_override: null, model_override: null, effort_override: null, handoff_context: 0,
+    board_id: 'board-home', plan_exit_target_id: null, agent_override: null, model_override: null, effort_override: null, handoff_context: 0,
     session_target: 'main', session_spawn_strategy: 'create_or_resume', created_at: '2026-01-01T00:00:00.000Z',
   };
 }

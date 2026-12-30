@@ -5,6 +5,8 @@ import { handleGetColumnDetail } from '../../src/main/agent/commands/analytics-c
 import { COLUMN_ENUM_FIELDS } from '../../src/main/agent/commands/column-enums';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
+
 // ---------------------------------------------------------------------------
 // Mock DB row shape
 // Mirrors the private SwimlaneRow interface in swimlane-repository.ts so that

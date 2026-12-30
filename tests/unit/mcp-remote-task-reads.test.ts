@@ -10,6 +10,7 @@ import { HOST_PROJECT, HOST_WORKTREE, remoteContextFields, SHELL_FOLDER, STAND_I
 
 const taskFixtures: Task[] = [];
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/task-repository', () => {
   class TaskRepository {
     list() {

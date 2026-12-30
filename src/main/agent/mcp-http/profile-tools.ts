@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod/v4';
-import { callHandler, runHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
+import { callHandler, runHandler, withProject, BOARD_SELECTOR_DESCRIPTION, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import type { RequestResolver } from './project-resolver';
 
@@ -61,12 +61,13 @@ export function registerProfileTools(server: McpServer, resolver: RequestResolve
     {
       description: 'List the board\'s Board Profiles - named alternate sets of per-column agent/model/effort settings that a task can ride as it moves across the board. Returns each profile\'s id, name, description, and its per-column settings keyed by column name (only the columns it overrides; every other column uses its own settings). "Default" is not listed: it is the synthetic profile meaning "every column uses its own settings", and a task on it simply has no profile. Pass `project` to read another project\'s profiles - call twice to compare two boards.',
       inputSchema: z.object({
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ project }) => withProject(resolver, project, async (ctx) => {
-      const response = await runHandler('list_board_profiles', {}, ctx);
+    async ({ board, project }) => withProject(resolver, project, async (ctx) => {
+      const response = await runHandler('list_board_profiles', { board }, ctx);
       if (!response.success) {
         return { content: [{ type: 'text' as const, text: `Failed to list board profiles: ${response.error}` }], isError: true };
       }
@@ -95,14 +96,16 @@ export function registerProfileTools(server: McpServer, resolver: RequestResolve
         name: z.string().max(100).describe('Profile name, unique on this board (e.g. "Heavy", "Frugal").'),
         description: z.string().max(500).optional().describe('What this profile is for.'),
         columns: z.record(z.string(), PROFILE_ENTRY_SCHEMA).optional().describe(COLUMNS_DESCRIPTION),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ name, description, columns, project }) => withProject(resolver, project, (ctx) => callHandler('create_board_profile', {
+    async ({ name, description, columns, board, project }) => withProject(resolver, project, (ctx) => callHandler('create_board_profile', {
       name,
       description: description ?? null,
       columns: columns ?? {},
+      board,
     }, ctx, 'Failed to create board profile'), { alwaysAnnotate: true }),
   );
 
@@ -117,11 +120,12 @@ export function registerProfileTools(server: McpServer, resolver: RequestResolve
         description: z.string().max(500).optional().describe('New description. Pass an empty string to clear it.'),
         columns: z.record(z.string(), PROFILE_ENTRY_SCHEMA).optional().describe(COLUMNS_DESCRIPTION),
         replaceColumns: z.boolean().optional().describe('Replace the profile\'s entire column set with `columns` instead of merging into it. Default false (merge).'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ profile, name, description, columns, replaceColumns, project }) => {
+    async ({ profile, name, description, columns, replaceColumns, board, project }) => {
       if (name === undefined && description === undefined && columns === undefined) {
         return { content: [{ type: 'text' as const, text: 'Provide at least one of name, description, or columns to update.' }], isError: true };
       }
@@ -131,6 +135,7 @@ export function registerProfileTools(server: McpServer, resolver: RequestResolve
         description,
         columns: columns ?? null,
         replaceColumns: replaceColumns ?? false,
+        board,
       }, ctx, 'Failed to update board profile'), { alwaysAnnotate: true });
     },
   );

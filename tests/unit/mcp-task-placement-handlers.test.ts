@@ -41,6 +41,7 @@ const {
   mockSwimlaneRepoList: vi.fn(),
 }));
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/task-repository', () => ({
   TaskRepository: class {
     list = mockTaskRepoList;
@@ -91,8 +92,8 @@ import type { CommandContext } from '../../src/main/agent/commands/types';
 // Board fixture
 // ---------------------------------------------------------------------------
 
-const TODO_LANE = { id: 'lane-todo', name: 'To Do', role: 'todo', is_archived: false, position: 0 };
-const REVIEW_LANE = { id: 'lane-review', name: 'Review', role: null, is_archived: false, position: 1 };
+const TODO_LANE = { id: 'lane-todo', board_id: 'board-home', name: 'To Do', role: 'todo', is_archived: false, position: 0 };
+const REVIEW_LANE = { id: 'lane-review', board_id: 'board-home', name: 'Review', role: null, is_archived: false, position: 1 };
 
 interface FixtureTask {
   id: string;
@@ -393,7 +394,7 @@ describe('handleMoveTask across columns', () => {
     // that would read as "held for the next agent" if the auto_spawn branch
     // were checked first. A task in Done holds no messages, so the Done
     // sentence has to win.
-    const doneLane = { id: 'lane-done', name: 'Done', role: 'done', is_archived: false, position: 2, auto_spawn: false };
+    const doneLane = { id: 'lane-done', board_id: 'board-home', name: 'Done', role: 'done', is_archived: false, position: 2, auto_spawn: false };
     mockSwimlaneRepoList.mockReturnValue([TODO_LANE, REVIEW_LANE, doneLane]);
 
     const response = handleMoveTask({ taskId: 'uuid-a', column: 'Done', message: 'Shipped, nothing left to do' }, context);
@@ -630,7 +631,7 @@ describe('handleReorderTasks', () => {
 // ---------------------------------------------------------------------------
 
 describe('handleReorderTasks REORDER_ECHO_LIMIT', () => {
-  const BULK_LANE = { id: 'lane-bulk', name: 'Bulk', role: null, is_archived: false };
+  const BULK_LANE = { id: 'lane-bulk', board_id: 'board-home', name: 'Bulk', role: null, is_archived: false };
   const BULK_TASKS: FixtureTask[] = Array.from({ length: 30 }, (_unused, index) => ({
     id: `bulk-${index}`,
     display_id: 200 + index,

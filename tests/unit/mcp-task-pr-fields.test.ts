@@ -42,6 +42,7 @@ const {
   mockLinkPRForTask: vi.fn(),
 }));
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/task-repository', () => ({
   TaskRepository: class {
     create = mockTaskRepoCreate;
