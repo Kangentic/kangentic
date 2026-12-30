@@ -13,7 +13,7 @@ const workflowGetById = vi.fn();
 const existingProjectDb = vi.fn((_projectId: string): object | null => ({}));
 
 vi.mock('../../../src/main/ipc/helpers/project-repos', () => ({
-  getProjectRepos: vi.fn(() => ({ swimlanes: { list: swimlanesList } })),
+  getProjectRepos: vi.fn(() => ({ swimlanes: { listAll: swimlanesList } })),
 }));
 vi.mock('../../../src/main/db/database', () => ({
   getExistingProjectDb: (projectId: string) => existingProjectDb(projectId),

@@ -112,7 +112,7 @@ describe('a restore of a workflow task out of Done', () => {
     ]);
     mockGetProjectRepos.mockReturnValue({
       tasks: { getById: vi.fn(() => ({ ...task })), list: vi.fn(() => []), unarchive, reorderWithinSwimlane: vi.fn() },
-      swimlanes: { list: vi.fn(() => [...lanes.values()]), getById: vi.fn((id: string) => lanes.get(id) ?? null) },
+      swimlanes: { listAll: vi.fn(() => [...lanes.values()]), getById: vi.fn((id: string) => lanes.get(id) ?? null) },
       automations: {},
       automationRuns: {},
       attachments: {},

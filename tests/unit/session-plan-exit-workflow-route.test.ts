@@ -159,7 +159,7 @@ describe('plan-exit moves the task to where its approved plan sends it', () => {
     harness.repos = { tasks, swimlanes };
 
     laneIds = {};
-    for (const lane of swimlanes.list()) laneIds[lane.name] = lane.id;
+    for (const lane of swimlanes.listAll()) laneIds[lane.name] = lane.id;
 
     const workflows = new WorkflowRepository(database);
     workflowId = workflows.create({ title: 'Usage budgets' }).id;

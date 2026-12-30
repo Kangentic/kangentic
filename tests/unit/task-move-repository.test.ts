@@ -36,7 +36,7 @@ describe('TaskMoveRepository.currentVisit and visitStartedAt', () => {
     database = openTestDatabase();
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     columnId = lanes[0].id;
     otherColumnId = lanes[1].id;
     for (const id of [taskId, otherTaskId]) {

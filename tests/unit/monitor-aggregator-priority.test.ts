@@ -124,7 +124,7 @@ function registerProject(tasksById: Map<string, Task>): void {
   const swimlanes: StepColumn[] = [];
   mockGetProjectRepos.mockImplementation(() => ({
     tasks: { getById: (id: string) => tasksById.get(id) },
-    swimlanes: { list: () => swimlanes },
+    swimlanes: { listAll: () => swimlanes },
     actions: {},
     attachments: {},
   }));

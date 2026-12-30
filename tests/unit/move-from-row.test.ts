@@ -45,7 +45,7 @@ vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
       getById: vi.fn(() => (hoisted.storedColumnId === undefined ? undefined : { id: TASK_ID, swimlane_id: hoisted.storedColumnId })),
       list: vi.fn((swimlaneId: string) => Array.from({ length: hoisted.tasksPerColumn[swimlaneId] ?? 0 }, (_unused, index) => ({ id: `task-${index}` }))),
     },
-    swimlanes: { list: vi.fn(() => COLUMNS) },
+    swimlanes: { listAll: vi.fn(() => COLUMNS) },
   })),
 }));
 

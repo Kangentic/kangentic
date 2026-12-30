@@ -69,7 +69,7 @@ describe('TransitionEngine and a task with its automations disabled', () => {
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
 
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     const executing = lanes.find((lane) => lane.name === 'Executing');
     if (!executing) throw new Error('The seeded board has no Executing column');
     column = executing;
@@ -513,7 +513,7 @@ describe('TransitionEngine and a task with its automations disabled', () => {
     let doneExitRows: ColumnAutomation[];
 
     beforeEach(() => {
-      doneColumn = new SwimlaneRepository(database).list().find((lane) => lane.role === 'done')!;
+      doneColumn = new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'done')!;
       doneExitRows = automations.replaceForColumn(doneColumn.id, [
         { name: 'Reopened ping', type: 'notify', trigger: 'exit', enabled: true, config: { title: 'Reopened', body: 'Out of Done' } },
       ]);

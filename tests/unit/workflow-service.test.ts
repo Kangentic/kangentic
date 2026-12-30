@@ -129,7 +129,7 @@ describe('workflow operations', () => {
     vi.restoreAllMocks();
   });
 
-  const lanesOf = (projectId: string) => new SwimlaneRepository(harness.dbs.get(projectId) as Database.Database).list();
+  const lanesOf = (projectId: string) => new SwimlaneRepository(harness.dbs.get(projectId) as Database.Database).listAll();
   const tasksOf = (projectId: string) => new TaskRepository(harness.dbs.get(projectId) as Database.Database);
 
   function plan(extra: Partial<service.PlanInput> = {}): service.PlanInput {

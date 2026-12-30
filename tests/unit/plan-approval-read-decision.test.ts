@@ -87,7 +87,7 @@ describe('readPlanApprovalDecision', () => {
   });
 
   const homeDb = () => harness.dbs.get('home') as Database.Database;
-  const lanesOf = (projectId: string) => new SwimlaneRepository(harness.dbs.get(projectId) as Database.Database).list();
+  const lanesOf = (projectId: string) => new SwimlaneRepository(harness.dbs.get(projectId) as Database.Database).listAll();
   const laneId = (projectId: string, name: string) => lanesOf(projectId).find((lane) => lane.name === name)!.id;
   const taskRepository = () => new TaskRepository(homeDb());
 
@@ -378,7 +378,7 @@ describe('readPlanApprovalDecision', () => {
       editColumn('Planning', { plan_approval: 'automatic' });
       const first = createTask('Planning');
       const second = createTask('Planning');
-      const listSpy = vi.spyOn(SwimlaneRepository.prototype, 'list');
+      const listSpy = vi.spyOn(SwimlaneRepository.prototype, 'listAll');
       try {
         listSpy.mockClear();
         getEffectiveConfig.mockClear();

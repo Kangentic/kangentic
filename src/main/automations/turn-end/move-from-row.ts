@@ -43,7 +43,7 @@ export async function moveTaskFromRow(
     throw new RefusalError(`The task left ${fromColumn.name} before it could be moved.`);
   }
   // A workflow task's Next column is the next one on its route.
-  const target = resolveMoveTarget(repos.swimlanes.list(), fromColumn.id, move.column, routeOf(task));
+  const target = resolveMoveTarget(repos.swimlanes.listAll(), fromColumn.id, move.column, routeOf(task));
   if (!target.ok) throw new RefusalError(target.reason);
   const message = move.message?.trim() ?? '';
 

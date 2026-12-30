@@ -22,7 +22,8 @@ vi.mock('../../src/main/db/database', () => ({
 
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = vi.fn(() => hoisted.lanes);
+    listHome = () => this.listAll();
+    listAll = vi.fn(() => hoisted.lanes);
   },
 }));
 

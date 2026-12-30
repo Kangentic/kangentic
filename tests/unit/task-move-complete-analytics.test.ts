@@ -233,7 +233,7 @@ function makeSwimlaneRepo(lanes: Swimlane[]) {
   const laneMap = new Map(lanes.map((lane) => [lane.id, lane]));
   return {
     getById: vi.fn((id: string) => laneMap.get(id) ?? null),
-    list: vi.fn(() => Array.from(laneMap.values())),
+    listAll: vi.fn(() => Array.from(laneMap.values())),
   };
 }
 

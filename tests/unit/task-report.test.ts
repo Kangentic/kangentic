@@ -156,7 +156,7 @@ beforeEach(() => {
   for (const mock of Object.values(hoisted)) mock.mockReset();
   hoisted.getProjectDb.mockReturnValue({});
   hoisted.getProjectRepos.mockReturnValue({
-    swimlanes: { list: () => [] },
+    swimlanes: { listAll: () => [] },
     taskMoves: { listForTask: () => [] },
     automationRuns: { listForTask: () => [] },
     automations: { listAll: () => [] },

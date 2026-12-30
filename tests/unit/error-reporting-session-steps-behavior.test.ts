@@ -155,7 +155,7 @@ describe('session_resume steps', () => {
     function installResumeMocks(ensureTaskWorktree: () => Promise<void>): void {
       const repos = {
         tasks: { getById: () => task },
-        swimlanes: { getById: () => lane, list: () => [lane] },
+        swimlanes: { getById: () => lane, listAll: () => [lane] },
         automations: {},
         automationRuns: {},
         attachments: {},

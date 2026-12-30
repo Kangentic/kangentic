@@ -73,7 +73,7 @@ beforeEach(() => {
   runProjectMigrations(database);
   tasks = new TaskRepository(database);
   sessions = new SessionRepository(database);
-  swimlaneId = new SwimlaneRepository(database).list()[0].id;
+  swimlaneId = new SwimlaneRepository(database).listAll()[0].id;
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
 });
 
@@ -526,7 +526,7 @@ describe('a git worktree Kangentic did not make', { timeout: 30_000 }, () => {
 describe('the To Do pass and the sweep, in one cold open', () => {
   it('leaves nothing to refuse after the pass resets five tasks with two sessions each', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const todoLane = new SwimlaneRepository(database).list().find((lane) => lane.role === 'todo');
+    const todoLane = new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'todo');
     const folders: string[] = [];
     for (let index = 0; index < 5; index++) {
       const task = tasks.create({ title: `Stale ${index}`, description: '', swimlane_id: todoLane?.id ?? '' });

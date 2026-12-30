@@ -67,7 +67,7 @@ vi.mock('../../src/main/ipc/handlers/auto-spawn-reconcile', () => ({
 }));
 vi.mock('../../src/main/ipc/helpers', () => ({
   getProjectRepos: vi.fn(() => ({
-    swimlanes: { list: () => mockSwimlaneList() },
+    swimlanes: { listAll: () => mockSwimlaneList() },
     tasks: {
       list: () => mockTaskList(),
       getById: (taskId: string) => mockTaskGetById(taskId),

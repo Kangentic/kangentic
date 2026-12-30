@@ -68,7 +68,7 @@ function doneColumnRefusal(doneColumnName: string, whatCannotHappen: string): st
 function listResolvableSwimlanes(db: Database.Database, includeArchivedDone: boolean): Swimlane[] {
   const swimlaneRepo = new SwimlaneRepository(db);
   return swimlaneRepo
-    .list()
+    .listAll()
     .filter((swimlane) => (includeArchivedDone ? isBoardColumn(swimlane) : !swimlane.is_archived));
 }
 
@@ -90,17 +90,21 @@ function listResolvableSwimlanes(db: Database.Database, includeArchivedDone: boo
  *   `includeArchivedDone: false` alongside it does not narrow anything.
  *
  * With neither, Done does not resolve at all.
+ *
+ * `boardId` keeps the lookup to one board, because two boards can each have a
+ * column of the same name. A caller acting on a task or a column that exists
+ * passes the board it is on. Without it every board's columns are searched.
  */
 export function resolveColumn(
   db: Database.Database,
   columnName: string | null,
   defaultRole: 'todo' | 'done' = 'todo',
-  options: { includeArchivedDone?: boolean; refuseDone?: string } = {},
+  options: { includeArchivedDone?: boolean; refuseDone?: string; boardId?: string } = {},
 ): ColumnResolution | { error: string } {
   const allSwimlanes = listResolvableSwimlanes(
     db,
     (options.includeArchivedDone ?? false) || options.refuseDone !== undefined,
-  );
+  ).filter((lane) => options.boardId === undefined || lane.board_id === options.boardId);
   let swimlane = allSwimlanes.find((lane) => lane.role === defaultRole);
 
   if (columnName) {

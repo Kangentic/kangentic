@@ -1,5 +1,6 @@
 import type { BoardTaskWorkflowWire } from '@kangentic/protocol';
 import type { Task, Workflow, WorkflowSummary } from '../../../shared/types';
+import { columnsOnSameBoard } from '../../../shared/board/columns-on-board';
 import { nextOnRoute, routeColumns } from '../../../shared/workflows/workflow-route';
 import { WORKFLOW_REFUSALS } from '../../../shared/workflows/workflow-refusals';
 import { getProjectRepos } from '../../ipc/helpers/project-repos';
@@ -25,7 +26,7 @@ export function workflowWireFacts(context: IpcContext, projectId: string, tasks:
   const inWorkflows = tasks.filter((task) => task.workflow_id);
   if (inWorkflows.length === 0) return facts;
 
-  const lanes = getProjectRepos(context, projectId).swimlanes.list();
+  const lanes = getProjectRepos(context, projectId).swimlanes.listAll();
   const summariesByHome = new Map<string, Map<string, WorkflowSummary>>();
   const finishedById = new Map<string, Workflow | null>();
 
@@ -72,18 +73,19 @@ export function workflowWireFacts(context: IpcContext, projectId: string, tasks:
     if (!workflow) continue;
     const boardTask = summary?.boardTasks[task.id];
     const lane = lanes.find((candidate) => candidate.id === task.swimlane_id);
+    const boardLanes = columnsOnSameBoard(lanes, task.swimlane_id);
     const stopped = workflow.state === 'running' && lane !== undefined && isWorkflowTaskStopped(context, task, lane);
     // The phone moves a card only into this column, so a stopped card names the
     // next on its route: the move a person is waiting to make. The desktop takes
     // it anywhere but To Do.
-    const gateTargetId = stopped ? nextOnRoute(lanes, task, task.swimlane_id)?.id ?? null : null;
+    const gateTargetId = stopped ? nextOnRoute(boardLanes, task, task.swimlane_id)?.id ?? null : null;
     facts.set(task.id, {
       id: workflow.id,
       title: workflow.title,
       project_id: homeId,
       state: workflow.state,
       color_slot: workflow.color_slot,
-      route: routeColumns(lanes, task).map((column) => column.id),
+      route: routeColumns(boardLanes, task).map((column) => column.id),
       waiting_for: boardTask?.waitingFor ?? [],
       // The card is locked as the desktop board locks it (`isLockedOnBoard`,
       // where a drag stays in its column): while the workflow runs and it is in

@@ -1,4 +1,5 @@
 import type { AutomationRunStatus, ColumnAutomation, Swimlane, Task } from '../../shared/types';
+import { columnsOnSameBoard } from '../../shared/board/columns-on-board';
 import { doneColumn, nextOnRoute } from '../../shared/workflows/workflow-route';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { resolveProjectDefaultBaseBranch } from '../ipc/helpers/default-base-branch';
@@ -396,7 +397,7 @@ export async function runWorkflowStep(
   if (input.signal.aborted) return;
   const { task, column } = subject;
   const repos = getProjectRepos(context, payload.projectId);
-  const route = describeStepRoute(repos.swimlanes.list(), task, column.id);
+  const route = describeStepRoute(columnsOnSameBoard(repos.swimlanes.listAll(), column.id), task, column.id);
   const projectPath = context.projectRepo.getById(payload.projectId)?.path ?? null;
   const deps = conditionCheckDeps(context, projectPath);
   const call: ConditionCheckCall = { projectId: payload.projectId, taskId: task.id, swimlaneId: column.id, job: 'workflow_step' };
@@ -472,20 +473,20 @@ export async function runWorkflowStep(
       record({ met: false, reason: blocker, detail: `Not done yet: ${blocker}` });
       return result('stopped', blocker, { blockers: [] });
     }
-    return moveOn({ met: true, reason: noChangesWhy }, null, afterBranchRead.task, repos.swimlanes.list(), { noChanges: true });
+    return moveOn({ met: true, reason: noChangesWhy }, null, afterBranchRead.task, columnsOnSameBoard(repos.swimlanes.listAll(), column.id), { noChanges: true });
   }
 
   if (input.releaseHeldMove) {
     const afterRead = settled();
     if (afterRead === null) return;
     if (afterRead === 'newer-turn') return afterRead;
-    return moveOn({ met: true, reason: HELD_MOVE_RELEASED_REASON }, null, afterRead.task, repos.swimlanes.list());
+    return moveOn({ met: true, reason: HELD_MOVE_RELEASED_REASON }, null, afterRead.task, columnsOnSameBoard(repos.swimlanes.listAll(), column.id));
   }
 
   // Read before the check, whose question it decides. The answer below reads
   // the rows again, so a column added or renamed during the check counts. A
   // person's gate by its rows and the task's own Wait ask the same question.
-  const waits = waitsAt(task, column, exitRowsForTask(repos, repos.swimlanes.list(), column, task));
+  const waits = waitsAt(task, column, exitRowsForTask(repos, columnsOnSameBoard(repos.swimlanes.listAll(), column.id), column, task));
   const outcome = await checkAutomationConditions(
     deps,
     ask([{ automationId: WORKFLOW_STEP_CHECK_ID, name: 'Step done', condition: workflowStepCondition(column, route, { waits }) }]),
@@ -516,7 +517,7 @@ export async function runWorkflowStep(
   const checked = outcome.answers.get(WORKFLOW_STEP_CHECK_ID) ?? { met: false, reason: 'No answer.' };
   // Read after the check, so a column added or renamed during it counts, and
   // only on a yes: a no never moves the task. The exit rows and the move share it.
-  const columns = checked.met ? repos.swimlanes.list() : [];
+  const columns = checked.met ? columnsOnSameBoard(repos.swimlanes.listAll(), column.id) : [];
   // The column's own exit rows outrank the check's yes: a reply none of them
   // moves forward is not done, whatever the check made of it. Nor is one only
   // a forward row its Agent evaluation holds matches (`conditionHoldResolver`).

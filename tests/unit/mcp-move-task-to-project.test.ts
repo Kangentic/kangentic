@@ -84,7 +84,7 @@ describe('handleMoveTaskToProject', () => {
     // rather than creating a second 'todo'-role lane, which would make
     // resolveColumn's role lookup ambiguous.
     const findTodo = (db: Database.Database) => {
-      const todo = new SwimlaneRepository(db).list().find((lane) => lane.role === 'todo');
+      const todo = new SwimlaneRepository(db).listAll().find((lane) => lane.role === 'todo');
       if (!todo) throw new Error('Seeded To Do swimlane not found');
       return todo;
     };

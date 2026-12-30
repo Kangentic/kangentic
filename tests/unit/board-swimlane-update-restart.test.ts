@@ -252,7 +252,8 @@ function buildProjectRepos(
   const swimlaneRepo = {
     getById: vi.fn(() => swimlaneBefore),
     update: vi.fn(() => updatedSwimlane),
-    list: vi.fn(() => [updatedSwimlane]),
+    listAll: vi.fn(() => [updatedSwimlane]),
+    listForBoardOf: vi.fn(() => [updatedSwimlane, { ...updatedSwimlane, id: 'lane-planning' }]),
     create: vi.fn(),
     delete: vi.fn(),
     reorder: vi.fn(),

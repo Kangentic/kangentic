@@ -86,7 +86,7 @@ describe('starting a workflow that resets started waiters', () => {
 
   const dbOf = (projectId: string) => harness.dbs.get(projectId) as Database.Database;
   const tasksOf = (projectId: string) => new TaskRepository(dbOf(projectId));
-  const lanesOf = (projectId: string) => new SwimlaneRepository(dbOf(projectId)).list();
+  const lanesOf = (projectId: string) => new SwimlaneRepository(dbOf(projectId)).listAll();
   const lane = (projectId: string, name: string) => lanesOf(projectId).find((candidate) => candidate.name === name)!;
   const todoLane = (projectId: string) => lanesOf(projectId).find((candidate) => candidate.role === 'todo')!;
   const createTask = (projectId: string, title: string, laneName?: string) => tasksOf(projectId).create({

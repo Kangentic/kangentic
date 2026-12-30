@@ -27,7 +27,7 @@ function issueLink(number: number, title: string | null = null): TaskIssueLink {
 function freshProject() {
   const database = openTestDatabase();
   runProjectMigrations(database);
-  const todo = new SwimlaneRepository(database).list().find((lane) => lane.role === 'todo')!;
+  const todo = new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'todo')!;
   const tasks = new TaskRepository(database);
   const links = new IssueLinkRepository(database);
   const makeTask = (title: string, linked: TaskIssueLink[]) => {

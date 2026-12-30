@@ -36,7 +36,10 @@ vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
         if (existing) taskRows.set(existing.id, { ...existing, ...patch });
       },
     },
-    swimlanes: { list: () => [{ id: 'lane-todo', role: 'todo' }, { id: 'lane-done', role: 'done' }] },
+    swimlanes: {
+      listAll: () => [{ id: 'lane-todo', role: 'todo' }, { id: 'lane-done', role: 'done' }],
+      getById: (id: string) => ({ id, role: id === 'lane-todo' ? 'todo' : 'done' }),
+    },
   })),
 }));
 vi.mock('../../src/main/git/worktree-head', () => ({ readWorktreeHead: vi.fn(async () => ({ branch: null, sha: null })) }));

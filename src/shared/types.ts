@@ -1763,8 +1763,21 @@ export type SessionSpawnStrategy = 'create_or_resume' | 'always_spawn_new';
  */
 export type PlanApproval = 'automatic' | 'manual';
 
+/** One of a project's boards (#1075). Each has its own columns, settings and automations. */
+export interface ProjectBoard {
+  id: string;
+  /** Null until the project has a second board, since a lone board shows no name. */
+  name: string | null;
+  position: number;
+  /** The board a column with no board of its own is on, whatever its position. Exactly one per project. */
+  is_home: boolean;
+  created_at: string;
+}
+
 export interface Swimlane {
   id: string;
+  /** The board the column is on. */
+  board_id: string;
   name: string;
   /** Free-form description of the column's purpose. Shown as a header tooltip and shared with the team via kangentic.json. Null when unset. */
   description: string | null;
@@ -8691,6 +8704,8 @@ export interface TaskBulkDeleteProgress {
 }
 
 export interface SwimlaneCreateInput {
+  /** The board to add the column to. Absent for the project's home board. */
+  board_id?: string;
   name: string;
   description?: string | null;
   color?: string;

@@ -132,7 +132,7 @@ describe('a turn a restart cut off, and the owner\'s message in it', () => {
     database = openMigratedProjectDatabase();
     database.exec('PRAGMA foreign_keys = ON');
     hoisted.database = database;
-    const lanes = new SwimlaneRepository(database).list().filter((lane) => lane.role === null);
+    const lanes = new SwimlaneRepository(database).listAll().filter((lane) => lane.role === null);
     designLaneId = lanes[0].id;
     planningLaneId = lanes[1].id;
     runs = new AutomationRunRepository(database);
@@ -156,7 +156,7 @@ describe('a turn a restart cut off, and the owner\'s message in it', () => {
     hoisted.rows = [onToPlanning()];
     hoisted.repos = {
       tasks: { getById: () => hoisted.task, list: () => [] },
-      swimlanes: { getById: (id: string) => hoisted.columns.get(id), list: () => [] },
+      swimlanes: { getById: (id: string) => hoisted.columns.get(id), listAll: () => [] },
       automations: { getForTrigger: (columnId: string) => (hoisted.rows as ColumnAutomation[]).filter((row) => row.swimlane_id === columnId) },
       automationRuns: runs,
       taskMoves: new TaskMoveRepository(database),

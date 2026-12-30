@@ -85,7 +85,7 @@ function describeBoardColumns(openDatabase: () => Database.Database | null): str
   try {
     database = openDatabase();
     if (!database) return '';
-    lanes = new SwimlaneRepository(database).list();
+    lanes = new SwimlaneRepository(database).listHome();
   } catch (error) {
     // The workflow agent's first message then lists no columns, so it plans routes
     // against a board it was told nothing about.

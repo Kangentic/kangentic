@@ -260,7 +260,7 @@ describe('registerAllIpc workflow title for a notification', () => {
   /** A task on `mobile`: in the given workflow, homed on the given project (null stores no home), or in none. */
   function taskOnMobile(workflow: { workflowId: string; workflowProjectId: string | null } | null): string {
     const mobileDatabase = harness.dbs.get('mobile') as Database.Database;
-    const todoLane = new SwimlaneRepository(mobileDatabase).list().find((lane) => lane.role === 'todo')!;
+    const todoLane = new SwimlaneRepository(mobileDatabase).listAll().find((lane) => lane.role === 'todo')!;
     return new TaskRepository(mobileDatabase).create({
       title: 'Budgets on the phone',
       description: '',

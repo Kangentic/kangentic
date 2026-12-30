@@ -41,7 +41,7 @@ const engine = {
 
 const repos = {
   tasks: { getById: vi.fn(() => storedTask), update: vi.fn() },
-  swimlanes: { getById: vi.fn((laneId: string) => LANES.get(laneId)), list: vi.fn(() => [...LANES.values()]) },
+  swimlanes: { getById: vi.fn((laneId: string) => LANES.get(laneId)), listAll: vi.fn(() => [...LANES.values()]) },
   automations: {},
   automationRuns: {},
   attachments: {},

@@ -138,7 +138,7 @@ describe('reads of a project id that workflow data stores, after that project is
       const { homeTaskId } = await workflowHomedOnMobile();
       deleteProject('mobile');
       const task = tasksOf('home').getById(homeTaskId)!;
-      const done = new SwimlaneRepository(dbOf('home')).list().find((lane) => lane.role === 'done')!;
+      const done = new SwimlaneRepository(dbOf('home')).listAll().find((lane) => lane.role === 'done')!;
 
       expect(checkWorkflowMoveForAgent('home', task, done.id, true)).toBeNull();
       expect(harness.getProjectDbCalls).not.toContain('mobile');
@@ -189,7 +189,7 @@ describe('reads of a project id that workflow data stores, after that project is
       async function handMoveOfHomeTask() {
         const { homeTaskId } = await workflowHomedOnMobile();
         const task = tasksOf('home').getById(homeTaskId)!;
-        const lanes = new SwimlaneRepository(dbOf('home')).list();
+        const lanes = new SwimlaneRepository(dbOf('home')).listAll();
         expect(lanes.find((lane) => lane.id === task.swimlane_id)?.role).toBe('todo');
         const planning = lanes.find((lane) => lane.name === 'Planning')!;
         const move = () => checkWorkflowMove(context, {
@@ -243,7 +243,7 @@ describe('reads of a project id that workflow data stores, after that project is
     const noRoute = { route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [], canvas_x: null, canvas_y: null };
 
     function todoTask(projectId: string) {
-      const todo = new SwimlaneRepository(dbOf(projectId)).list().find((lane) => lane.role === 'todo')!;
+      const todo = new SwimlaneRepository(dbOf(projectId)).listAll().find((lane) => lane.role === 'todo')!;
       return tasksOf(projectId).create({ title: 'Usage budgets', description: 'Cap spend per project.', swimlane_id: todo.id });
     }
 
@@ -280,7 +280,7 @@ describe('reads of a project id that workflow data stores, after that project is
 
   it('lists no supersessions for a home that is gone, and does not open it', () => {
     // The control: a source Start moved to Done is listed while its home is there.
-    const lanes = new SwimlaneRepository(dbOf('mobile')).list();
+    const lanes = new SwimlaneRepository(dbOf('mobile')).listAll();
     const source = tasksOf('mobile').create({
       title: 'Usage budgets and a hard cap',
       description: '',

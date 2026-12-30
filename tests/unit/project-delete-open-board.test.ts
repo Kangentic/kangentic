@@ -182,7 +182,7 @@ describe('deleting a project and the open board\'s files', () => {
   const writeJson = (filePath: string, value: unknown) => fs.writeFileSync(filePath, JSON.stringify(value, null, 2));
   const fileColumnNames = () =>
     (JSON.parse(fs.readFileSync(teamPath(), 'utf-8')) as BoardConfig).columns.map((column) => column.name);
-  const boardColumnNames = () => swimlanes.list().map((lane) => lane.name);
+  const boardColumnNames = () => swimlanes.listAll().map((lane) => lane.name);
 
   /** What the Column Manager's save does: write the rows, then schedule the write-back. */
   function renameBuildAndAddReview(): void {

@@ -67,8 +67,8 @@ function makeSwimlaneRow(overrides: Partial<MockSwimlaneRow> = {}): MockSwimlane
 //
 // Pattern-matches on SQL substrings exactly like inspect-commands.test.ts does
 // for its mock. The three patterns needed by these handlers are:
-//   - list()   : SELECT * FROM swimlanes ORDER BY position ASC
-//   - getById(): SELECT * FROM swimlanes WHERE id = ?
+//   - listAll(): SELECT ... FROM swimlanes lane ... ORDER BY board.position ASC
+//   - getById(): SELECT ... FROM swimlanes lane ... WHERE lane.id = ?
 //   - update() : UPDATE swimlanes SET ...
 //   - tasks    : SELECT ... FROM tasks ... swimlane_id = ? ...
 //   - archive  : SELECT COUNT(*) ... FROM tasks WHERE archived_at IS NOT NULL
@@ -84,21 +84,24 @@ function createMockDb(swimlaneRows: MockSwimlaneRow[] = [], taskRows: unknown[] 
       if (sql.includes('MAX(position)')) {
         return { get: vi.fn(() => ({ max: 0 })), all: vi.fn(() => []), run: vi.fn() };
       }
-      // SwimlaneRepository.list() - also used by listActiveSwimlanes (resolveColumn)
-      if (sql.includes('FROM swimlanes') && sql.includes('ORDER BY position')) {
+      // SwimlaneRepository.listAll() and listForBoard() - also used by listActiveSwimlanes (resolveColumn)
+      if (sql.includes('FROM swimlanes') && sql.includes('ORDER BY board.position')) {
         return {
-          all: vi.fn(() => swimlaneRows),
+          all: vi.fn(() => swimlaneRows.map((row) => ({ ...row, board_id: 'board-home' }))),
           get: vi.fn(() => undefined),
           run: vi.fn(),
         };
       }
       // SwimlaneRepository.getById() - called inside update() to fetch existing row
-      if (sql.includes('FROM swimlanes') && sql.includes('WHERE id = ?')) {
+      if (sql.includes('FROM swimlanes') && sql.includes('WHERE lane.id = ?')) {
         return {
           get: vi.fn((rowId: string) => swimlaneRows.find((row) => row.id === rowId) ?? undefined),
           all: vi.fn(() => swimlaneRows),
           run: vi.fn(),
         };
+      }
+      if (sql.includes('WHERE is_home = 1')) {
+        return { get: vi.fn(() => ({ id: 'board-home', name: null, position: 0, is_home: 1, created_at: '2026-01-01T00:00:00.000Z' })) };
       }
       // SwimlaneRepository.update() - writes the merged row back
       if (sql.startsWith('UPDATE swimlanes')) {

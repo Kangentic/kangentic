@@ -91,7 +91,7 @@ export function readProjectBoardRows(projectId: string, taskIds: readonly string
     const task = taskRepository.getById(taskId);
     if (task) tasks.push(task);
   }
-  return { tasks, lanes: new SwimlaneRepository(db).list() };
+  return { tasks, lanes: new SwimlaneRepository(db).listAll() };
 }
 
 /**

@@ -44,7 +44,7 @@ describe('the lock\'s reopen rule', () => {
     runProjectMigrations(database);
     harness.dbs.set(PROJECT_ID, database);
     laneIds = {};
-    for (const lane of new SwimlaneRepository(database).list()) laneIds[lane.name] = lane.id;
+    for (const lane of new SwimlaneRepository(database).listAll()) laneIds[lane.name] = lane.id;
     const workflows = new WorkflowRepository(database);
     workflowId = workflows.create({ title: 'Usage budgets' }).id;
     workflows.markStarted(workflowId);
@@ -55,8 +55,8 @@ describe('the lock\'s reopen rule', () => {
     database.close();
   });
 
-  const doneLaneId = () => new SwimlaneRepository(database).list().find((lane) => lane.role === 'done')!.id;
-  const todoLaneId = () => new SwimlaneRepository(database).list().find((lane) => lane.role === 'todo')!.id;
+  const doneLaneId = () => new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'done')!.id;
+  const todoLaneId = () => new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'todo')!.id;
 
   /** A task in the workflow (or in none), in `laneId`, archived when it is in Done. */
   function taskIn(laneId: string, options: { archived?: boolean; inWorkflow?: boolean } = {}): Task {

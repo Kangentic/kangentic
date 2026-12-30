@@ -100,7 +100,7 @@ const membership = (workflowId: string, homeProjectId: string) => ({
 });
 
 function laneOf(projectId: string, name: string): string {
-  return new SwimlaneRepository(getProjectDb(projectId)).list().find((lane) => lane.name === name)!.id;
+  return new SwimlaneRepository(getProjectDb(projectId)).listAll().find((lane) => lane.name === name)!.id;
 }
 
 /** A task on `projectId`'s board, in `laneName`, a member of `workflowId` homed at `homeProjectId`. */

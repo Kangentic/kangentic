@@ -1,4 +1,5 @@
 import type { Swimlane, Task } from '../../shared/types';
+import { columnsOnSameBoard } from '../../shared/board/columns-on-board';
 import { doneColumn, nextOnRoute, routeColumns } from '../../shared/workflows/workflow-route';
 import { getExistingProjectDb, getProjectDb } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
@@ -31,10 +32,11 @@ export function readWorkflowPromptFacts(task: Task, projectId: string | null): W
     if (!homeDb) return null;
     const workflow = new WorkflowRepository(homeDb).getById(task.workflow_id);
     if (!workflow) return null;
-    const ownLanes = new SwimlaneRepository(getProjectDb(projectId)).list();
+    const projectLanes = new SwimlaneRepository(getProjectDb(projectId)).listAll();
+    const ownLanes = columnsOnSameBoard(projectLanes, task.swimlane_id);
     const links = new TaskLinkRepository(homeDb);
 
-    const lanesByProject = new Map<string, Swimlane[]>([[projectId, ownLanes]]);
+    const lanesByProject = new Map<string, Swimlane[]>([[projectId, projectLanes]]);
     const describe = (otherProjectId: string, otherTaskId: string): { task: Task; column: string } | null => {
       try {
         const db = getExistingProjectDb(otherProjectId);
@@ -43,11 +45,11 @@ export function readWorkflowPromptFacts(task: Task, projectId: string | null): W
         if (!other) return null;
         let lanes = lanesByProject.get(otherProjectId);
         if (!lanes) {
-          lanes = new SwimlaneRepository(db).list();
+          lanes = new SwimlaneRepository(db).listAll();
           lanesByProject.set(otherProjectId, lanes);
         }
         const lane = lanes.find((candidate) => candidate.id === other.swimlane_id);
-        const column = lane?.name ?? (other.archived_at ? doneColumn(lanes)?.name : null) ?? 'another column';
+        const column = lane?.name ?? (other.archived_at ? doneColumn(columnsOnSameBoard(lanes, other.swimlane_id))?.name : null) ?? 'another column';
         return { task: other, column };
       } catch (error) {
         // A link whose far end cannot be read is left out of the block: the agent is

@@ -54,7 +54,8 @@ vi.mock('../../src/main/db/repositories/task-repository', () => ({
 
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = mockSwimlaneRepoList;
+    getById = (id: string) => (mockSwimlaneRepoList() as Array<{ id: string }>).find((lane) => lane.id === id);
+    listAll = mockSwimlaneRepoList;
   },
 }));
 

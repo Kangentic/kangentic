@@ -119,7 +119,7 @@ describe('the workflow engine host', () => {
   }
 
   const dbOf = (projectId: string) => harness.dbs.get(projectId) as Database.Database;
-  const lanesOf = (projectId: string) => new SwimlaneRepository(dbOf(projectId)).list();
+  const lanesOf = (projectId: string) => new SwimlaneRepository(dbOf(projectId)).listAll();
   const todoOf = (projectId: string) => lanesOf(projectId).find((lane) => lane.role === 'todo')!;
   const planningOf = (projectId: string) => lanesOf(projectId).find((lane) => lane.name === 'Planning')!;
 

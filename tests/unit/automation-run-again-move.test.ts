@@ -70,7 +70,7 @@ vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
         final_line: null,
       }]),
     },
-    swimlanes: { getById: vi.fn((id: string) => COLUMNS.find((lane) => lane.id === id)), list: vi.fn(() => COLUMNS) },
+    swimlanes: { getById: vi.fn((id: string) => COLUMNS.find((lane) => lane.id === id)), listAll: vi.fn(() => COLUMNS) },
     tasks: {
       getById: vi.fn(() => ({ id: TASK_ID, title: 'Document the board', agent: 'claude', swimlane_id: hoisted.taskColumn, session_id: 'session-1' })),
       list: vi.fn(() => []),

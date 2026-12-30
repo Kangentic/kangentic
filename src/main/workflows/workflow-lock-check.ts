@@ -9,6 +9,7 @@ import type { IpcContext } from '../ipc/ipc-context';
 import { workflowMoveRefusal, type WorkflowMoveOrigin } from '../../shared/workflows/workflow-lock';
 import { isMoveByAPerson } from '../../shared/board/task-move-origin';
 import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
+import { boardMoveWaitRefusal } from './workflow-board-remap';
 import { workflowOfTask } from './workflow-home';
 import { workflowEngineReporter } from './workflow-report';
 
@@ -56,7 +57,7 @@ export function checkWorkflowMove(
     console.warn(`[WORKFLOW-LOCK] Could not read workflow ${task.workflow_id} for task ${task.id.slice(0, 8)}, so the move is allowed:`, error);
     return null;
   }
-  const swimlanes = new SwimlaneRepository(getProjectDb(args.projectId)).list();
+  const swimlanes = new SwimlaneRepository(getProjectDb(args.projectId)).listAll();
   const toLane = swimlanes.find((lane) => lane.id === args.toSwimlaneId) ?? null;
   const fromLane = swimlanes.find((lane) => lane.id === task.swimlane_id) ?? null;
   const byHand = isMoveByAPerson(args.origin);
@@ -73,7 +74,7 @@ export function checkWorkflowMove(
     toRole: toLane?.role ?? null,
     moverIsTaskAgent: args.moverIsTaskAgent,
     taskStopped,
-  });
+  }) ?? boardMoveWaitRefusal(task, swimlanes, args.toSwimlaneId);
 }
 
 /**
@@ -124,7 +125,7 @@ export function checkWorkflowMoveForAgent(
       toRole: toLane?.role ?? null,
       moverIsTaskAgent,
       taskStopped: false,
-    });
+    }) ?? boardMoveWaitRefusal(task, lanes.listAll(), toSwimlaneId);
   } catch {
     // report-ok: fails open on purpose. The move path asks again inside the task lock
     // (checkWorkflowMove), with the same rule, and refuses there or reports its own

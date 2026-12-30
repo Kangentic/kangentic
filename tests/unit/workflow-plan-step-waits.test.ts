@@ -106,7 +106,7 @@ describe('a plan-mode column in a workflow task\'s wait list (#1352)', () => {
   const tasks = () => new TaskRepository(database);
   const lanes = () => new SwimlaneRepository(database);
   const laneId = (name: string) => {
-    const found = lanes().list().find((lane) => lane.name === name);
+    const found = lanes().listAll().find((lane) => lane.name === name);
     if (!found) throw new Error(`No column ${name}`);
     return found.id;
   };

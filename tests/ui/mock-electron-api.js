@@ -3491,6 +3491,10 @@
         // project); a row without one stays global, so single-project specs are unchanged.
         // `projectId` reads another project's board, as main's swimlane:list does.
         var boardProjectId = projectId || currentProjectId;
+        // Every column is on a board. A seeded row that names none is on its project's one board.
+        swimlanes.forEach(function (s) {
+          if (!s.board_id) s.board_id = (s.projectId || boardProjectId) + '-board';
+        });
         return swimlanes.filter(function (s) {
           return !s.projectId || s.projectId === boardProjectId;
         }).sort(function (a, b) {
@@ -3501,6 +3505,7 @@
         mockRefuseUnlessOpen(projectId);
         var swimlane = {
           id: uuid(),
+          board_id: input.board_id || currentProjectId + '-board',
           name: input.name,
           description: input.description ?? null,
           role: null,

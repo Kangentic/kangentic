@@ -1606,7 +1606,7 @@ function makeTaskRepo(task: Task) {
 
 function makeSwimlaneRepo(lanes: Swimlane[]) {
   const laneMap = new Map(lanes.map((lane) => [lane.id, lane]));
-  return { getById: vi.fn((id: string) => laneMap.get(id) ?? null) };
+  return { listAll: vi.fn(() => lanes), getById: vi.fn((id: string) => laneMap.get(id) ?? null) };
 }
 
 describe('handleTaskMove Done branch: suspend -> close windows -> reap -> deleteTaskWorktree', () => {

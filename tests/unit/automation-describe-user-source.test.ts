@@ -82,7 +82,7 @@ describe('handleGetColumnDetail words a user-source row as the user\'s message',
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
     context = { getProjectDb: () => database } as unknown as CommandContext;
-    const lane = new SwimlaneRepository(database).list().find((candidate) => candidate.name === 'Executing');
+    const lane = new SwimlaneRepository(database).listAll().find((candidate) => candidate.name === 'Executing');
     if (!lane) throw new Error('The seeded board has no Executing column');
     columnId = lane.id;
   });

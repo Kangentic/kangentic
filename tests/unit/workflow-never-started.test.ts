@@ -48,7 +48,7 @@ describe('isNeverStarted', () => {
     harness.dbs.clear();
   });
 
-  const lanes = () => new SwimlaneRepository(db).list();
+  const lanes = () => new SwimlaneRepository(db).listAll();
   const laneNamed = (name: string) => lanes().find((lane) => lane.name === name)!;
   const todo = () => lanes().find((lane) => lane.role === 'todo')!;
 

@@ -46,7 +46,10 @@ vi.mock('electron', () => ({
 vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
   getProjectRepos: vi.fn(() => ({
     tasks: { getById: () => hoisted.retryTask.current, update: vi.fn() },
-    swimlanes: { list: () => [{ id: 'lane-todo', role: 'todo' }, { id: 'lane-done', role: 'done' }] },
+    swimlanes: {
+      listAll: () => [{ id: 'lane-todo', role: 'todo' }, { id: 'lane-done', role: 'done' }],
+      getById: (id: string) => ({ id, role: id === 'lane-todo' ? 'todo' : 'done' }),
+    },
   })),
 }));
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError: hoisted.reportHandledError }));
@@ -198,7 +201,7 @@ async function coldOpenWhoseSweepLeft(entries: LeftoverProcessEntry[], stoppingE
     getById: vi.fn(() => doneTask),
     update: vi.fn(),
   };
-  const swimlaneRepo = { list: vi.fn(() => [{ id: 'lane-todo', role: 'todo' }, { id: 'lane-done', role: 'done' }]) };
+  const swimlaneRepo = { listAll: vi.fn(() => [{ id: 'lane-todo', role: 'todo' }, { id: 'lane-done', role: 'done' }]) };
   const sessionRepo = { listAllSessionIds: vi.fn(() => []), deleteByTaskId: vi.fn() };
   const sessionManager = { reapTaskProcesses: vi.fn(async () => entries), listSessions: vi.fn(() => []) };
   const automationRunRepo = { markStaleRunsInterrupted: vi.fn(() => 0), pruneTo: vi.fn() };

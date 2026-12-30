@@ -115,7 +115,7 @@ describe('kangentic.json file format version', () => {
     const lanes = new SwimlaneRepository(database);
     const automations = new AutomationRepository(database);
 
-    const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+    const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
     const everything = lanes.create({
       name: 'Everything',
       description: 'Every column field, set',

@@ -25,7 +25,7 @@ vi.mock('../../src/main/config/board-config/atomic-write', async (importOriginal
 });
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn(() => ({})) }));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
-  SwimlaneRepository: class { list = () => lanes; },
+  SwimlaneRepository: class { listHome = () => this.listAll(); listAll = () => lanes; },
 }));
 vi.mock('../../src/main/db/repositories/action-repository', () => ({ ActionRepository: class {} }));
 vi.mock('../../src/main/db/repositories/automation-repository', () => ({

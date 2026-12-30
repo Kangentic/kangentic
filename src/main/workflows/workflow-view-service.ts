@@ -20,6 +20,7 @@ import type {
   WorkflowViewLink,
   WorkflowViewTask,
 } from '../../shared/types';
+import { lanesOfPlanned, lanesOfTask } from './workflow-lanes';
 import { boardEnds, plannedRouteSteps, routeFromColumns, routeSteps, taskPlace } from '../../shared/workflows/workflow-route';
 import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
 import { DEFAULT_RUN_SETTINGS, hasRunSettings } from '../../shared/workflows/workflow-run-settings';
@@ -126,10 +127,10 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
   const workflow = adoptLegacyPlanApproval(context, homeProjectId, requireWorkflow(homeProjectId, workflowId));
   const projectNames: Record<string, string> = { [homeProjectId]: projectNameOf(context, homeProjectId) };
   // Each board's To Do and Done columns: the ends of its cards' tracks, and a Done card's color.
-  const ends: Record<string, WorkflowBoardEnds> = { [homeProjectId]: boardEnds(safeLanes(homeProjectId)) };
+  const ends: Record<string, WorkflowBoardEnds> = { [homeProjectId]: boardEnds(lanesOfPlanned(homeProjectId, null)) };
   const noteProject = (projectId: string): void => {
     projectNames[projectId] ??= projectNameOf(context, projectId);
-    if (!(projectId in ends)) ends[projectId] = boardEnds(safeLanes(projectId));
+    if (!(projectId in ends)) ends[projectId] = boardEnds(lanesOfPlanned(projectId, null));
   };
   // Each column's turn-end rows are read once for every card on its board.
   const readBoard = boardWaitReader();
@@ -139,7 +140,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
     const tasks = draft.tasks.map((planned): WorkflowViewTask => {
       const projectId = planned.project_id ?? homeProjectId;
       noteProject(projectId);
-      const lanes = safeLanes(projectId);
+      const lanes = lanesOfPlanned(projectId, planned.existing_task_id);
       const { planApproval, planSteps } = readPlannedTaskPlan(context, homeProjectId, planned, workflow.plan_approval, lanes);
       return {
         key: planned.key,
@@ -178,7 +179,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
   const stallOf = stallReader(workflow);
   const tasks = created.map(({ projectId, task }): WorkflowViewTask => {
     noteProject(projectId);
-    const lanes = safeLanes(projectId);
+    const lanes = lanesOfTask(projectId, task);
     const place = taskPlace(lanes, task);
     const { planApproval, planSteps } = readTaskPlan(context, projectId, task, workflow.plan_approval, lanes);
     return {
@@ -691,7 +692,7 @@ export function setViewRoute(context: IpcContext, homeProjectId: string, workflo
   if (workflow.state === 'draft') {
     editDraft(homeProjectId, workflowId, (draft) => {
       const planned = requirePlanned(draft, key);
-      const lanes = safeLanes(planned.project_id ?? homeProjectId);
+      const lanes = lanesOfPlanned(planned.project_id ?? homeProjectId, planned.existing_task_id);
       const route = routeFromColumns(lanes, swimlaneIds);
       if (!route) throw new WorkflowRequestError(WORKFLOW_REFUSALS.routeEmpty);
       planned.route_start_swimlane_id = route.route_start_swimlane_id;
@@ -703,7 +704,7 @@ export function setViewRoute(context: IpcContext, homeProjectId: string, workflo
     return;
   }
   const { projectId, task } = requireCreated(context, homeProjectId, workflowId, key);
-  const route = routeFromColumns(safeLanes(projectId), swimlaneIds);
+  const route = routeFromColumns(lanesOfTask(projectId, task), swimlaneIds);
   if (!route) throw new WorkflowRequestError(WORKFLOW_REFUSALS.routeEmpty);
   setTaskRouteByIds(context, homeProjectId, workflowId, { taskId: task.id, projectId, route });
 }
@@ -724,7 +725,7 @@ export function setViewWait(context: IpcContext, homeProjectId: string, workflow
     editDraft(homeProjectId, workflowId, (draft) => {
       const planned = requirePlanned(draft, key);
       const projectId = planned.project_id ?? homeProjectId;
-      const lanes = safeLanes(projectId);
+      const lanes = lanesOfPlanned(projectId, planned.existing_task_id);
       refuseWaitIds(lanes, planned, waits, `"${planned.title}"`, '');
       // A plan step's Wait is the task's plan approval, never an Asked Wait (#1352).
       const split = splitPlanStepWaits(lanes, waits, readPlannedPlanStepIds(context, homeProjectId, planned, lanes), null, '');

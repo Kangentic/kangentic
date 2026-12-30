@@ -21,7 +21,7 @@ describe('TaskRepository.remapPriorities', () => {
     database = openTestDatabase();
     runProjectMigrations(database);
     tasks = new TaskRepository(database);
-    todoLaneId = new SwimlaneRepository(database).list().find((lane) => lane.role === 'todo')!.id;
+    todoLaneId = new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'todo')!.id;
   });
 
   afterEach(() => {

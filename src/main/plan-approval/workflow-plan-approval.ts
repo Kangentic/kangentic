@@ -6,7 +6,7 @@ import { applyProfileToLane } from '../transition-engine/column-strategy';
 import { resolveTargetAgent } from '../transition-engine/agent-resolver';
 import { loadTaskProfile } from '../ipc/helpers/task-profile';
 import type { IpcContext } from '../ipc/ipc-context';
-import { safeLanes } from '../workflows/workflow-lanes';
+import { lanesOfPlanned, lanesOfTask, safeLanes } from '../workflows/workflow-lanes';
 import { readWorkflowTasks } from '../workflows/workflow-tasks';
 import { notifyWorkflowChanged } from '../workflows/workflow-changed';
 import { workflowEngineReporter } from '../workflows/workflow-report';
@@ -52,7 +52,7 @@ interface RoutedTask {
  */
 export type PlannedPlanSource = RouteFields
   & Pick<WorkflowDraftTask, 'key' | 'project_id' | 'profile_id' | 'agent_override'>
-  & { plan_approval?: PlanApproval | null };
+  & { plan_approval?: PlanApproval | null; existing_task_id?: string | null };
 
 /**
  * One started task's plan approval. `legacy` is its workflow's whole-workflow
@@ -65,7 +65,7 @@ export function readTaskPlanApproval(
   projectId: string,
   task: Task,
   legacy: PlanApproval | null,
-  lanes: Swimlane[] = safeLanes(projectId),
+  lanes: Swimlane[] = lanesOfTask(projectId, task),
 ): TaskPlanApproval | null {
   return resolveRouted(context, routedOfTask(projectId, task, lanes), legacy, lanes);
 }
@@ -79,7 +79,7 @@ export function readPlannedTaskPlanApproval(
   lanes?: Swimlane[],
 ): TaskPlanApproval | null {
   const routed = routedOfPlanned(homeProjectId, planned);
-  return resolveRouted(context, routed, legacy, lanes ?? safeLanes(routed.projectId));
+  return resolveRouted(context, routed, legacy, lanes ?? lanesOfPlanned(routed.projectId, planned.existing_task_id));
 }
 
 /**

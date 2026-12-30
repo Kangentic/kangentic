@@ -52,7 +52,7 @@ const LANES: Swimlane[] = [
 function withTasks(tasks: Task[]): void {
   vi.mocked(getProjectRepos).mockReturnValue({
     tasks: { list: () => tasks },
-    swimlanes: { list: () => LANES },
+    swimlanes: { listAll: () => LANES },
   } as never);
 }
 
@@ -187,7 +187,7 @@ describe('refreshProjectPRs eligibility', () => {
 });
 
 describe('refreshProjectPRs repo-read degradation', () => {
-  it('a throwing swimlanes.list() degrades to "no To Do lanes" but the sweep still runs', async () => {
+  it('a throwing swimlanes.listAll() degrades to "no To Do lanes" but the sweep still runs', async () => {
     // The lane gate is a filter layered on top of the eligibility check, guarded
     // separately from the task read on purpose: losing the lane read must not
     // take the whole sweep down with it. `inTodo` actually sits in the To Do
@@ -199,7 +199,7 @@ describe('refreshProjectPRs repo-read degradation', () => {
     vi.mocked(getProjectRepos).mockReturnValue({
       tasks: { list: () => [inTodo, working] },
       swimlanes: {
-        list: () => {
+        listAll: () => {
           throw new Error('swimlane read failed');
         },
       },
@@ -221,7 +221,7 @@ describe('refreshProjectPRs repo-read degradation', () => {
           throw new Error('project DB unavailable');
         },
       },
-      swimlanes: { list: () => LANES },
+      swimlanes: { listAll: () => LANES },
     } as never);
 
     await expect(refreshProjectPRs({} as never, 'proj-1')).resolves.toBeUndefined();

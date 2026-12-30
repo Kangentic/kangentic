@@ -238,7 +238,7 @@ describe('seedKnowledgeGraphDemo places a board for a recorded MCP session', () 
   });
 
   function laneNamed(name: string): string | undefined {
-    return new SwimlaneRepository(getProjectDb(result.projects[0].projectId)).list().find((lane) => lane.name === name)?.id;
+    return new SwimlaneRepository(getProjectDb(result.projects[0].projectId)).listAll().find((lane) => lane.name === name)?.id;
   }
 
   function rowFor(title: string) {
@@ -255,7 +255,7 @@ describe('seedKnowledgeGraphDemo places a board for a recorded MCP session', () 
   });
 
   it('names each planned column\'s agent and leaves the rest alone', () => {
-    const lanes = new SwimlaneRepository(getProjectDb(result.projects[0].projectId)).list();
+    const lanes = new SwimlaneRepository(getProjectDb(result.projects[0].projectId)).listAll();
     const agentOf = (name: string) => lanes.find((lane) => lane.name === name)?.agent_override ?? null;
     expect(agentOf('Code Review')).toBe('claude');
     expect(agentOf('Merge')).toBe('copilot');
@@ -323,7 +323,7 @@ describe('seedKnowledgeGraphDemo writes a valid plan', () => {
   it('puts a Done task in Done and the rest in To Do, and archives exactly the archived ones', () => {
     for (const [index, plannedProject] of planned.entries()) {
       const projectDatabase = getProjectDb(result.projects[index].projectId);
-      const lanes = new SwimlaneRepository(projectDatabase).list();
+      const lanes = new SwimlaneRepository(projectDatabase).listAll();
       const todoLaneId = lanes.find((lane) => lane.role === 'todo')?.id;
       const doneLaneId = lanes.find((lane) => lane.role === 'done')?.id;
       expect(todoLaneId, 'a new board has a To Do column').toBeTruthy();
@@ -409,8 +409,8 @@ describe('seedKnowledgeGraphDemo refuses after its first write', () => {
 
   it('refuses a new board with no To Do column, leaving the project it registered', () => {
     const plan = buildProjectPlan('no-todo-lane');
-    const realList = SwimlaneRepository.prototype.list;
-    vi.spyOn(SwimlaneRepository.prototype, 'list').mockImplementation(function (this: SwimlaneRepository) {
+    const realList = SwimlaneRepository.prototype.listHome;
+    vi.spyOn(SwimlaneRepository.prototype, 'listHome').mockImplementation(function (this: SwimlaneRepository) {
       return realList.call(this).filter((lane) => lane.role !== 'todo');
     });
 

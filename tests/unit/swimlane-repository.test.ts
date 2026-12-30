@@ -68,7 +68,7 @@ describe('SwimlaneRepository - description column round-trip', () => {
     const fromGetById = repository.getById(createdSwimlane.id);
     expect(fromGetById?.description).toBe('Handles tasks waiting for review');
 
-    const fromList = repository.list().find((lane) => lane.id === createdSwimlane.id);
+    const fromList = repository.listAll().find((lane) => lane.id === createdSwimlane.id);
     expect(fromList?.description).toBe('Handles tasks waiting for review');
   });
 

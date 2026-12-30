@@ -25,6 +25,7 @@ import { waitForChurnRead } from '../ipc/handlers/git-stats-capture';
 import { workflowKeepsRuns, type AutomationRunRepository } from '../db/repositories/automation-run-repository';
 import { WorkflowRepository } from '../db/repositories/workflow-repository';
 import { getExistingProjectDb } from '../db/database';
+import type { Task } from '../../shared/types';
 import type { LeftoverProcessEntry } from '../pty/process-tag/tagged-reap';
 import type { VerifiedOwnership } from '../project-ownership/project-ownership';
 import { moveIntoSetAside, purgeExpiredSetAside, type SetAsideKind } from '../project-ownership/set-aside';
@@ -67,7 +68,7 @@ const PROCESS_STARTED_AT = new Date().toISOString();
 export async function cleanupStaleResources(
   ownership: VerifiedOwnership,
   taskRepo: TaskRepository,
-  taskMoveRepo: Pick<TaskMoveRepository, 'currentVisit'>,
+  taskMoveRepo: Pick<TaskMoveRepository, 'currentVisit' | 'listForTask'>,
   swimlaneRepo: SwimlaneRepository,
   sessionRepo: SessionRepository,
   sessionManager: SessionManager,
@@ -99,7 +100,7 @@ export async function cleanupStaleResourcesAsync(
    * of one restored from Done. Required for the reason `automationRunRepo` is:
    * a caller that dropped it would quietly delete those branches again.
    */
-  taskMoveRepo: Pick<TaskMoveRepository, 'currentVisit'>,
+  taskMoveRepo: Pick<TaskMoveRepository, 'currentVisit' | 'listForTask'>,
   swimlaneRepo: SwimlaneRepository,
   sessionRepo: SessionRepository,
   sessionManager: SessionManager,
@@ -209,7 +210,7 @@ async function runTerminalTaskSweep(
   try {
     const terminalTasks = new Map<string, { worktreePath: string | null; title: string }>();
     for (const task of taskRepo.listArchived()) terminalTasks.set(task.id, { worktreePath: task.worktree_path, title: task.title });
-    for (const lane of swimlaneRepo.list()) {
+    for (const lane of swimlaneRepo.listAll()) {
       if (lane.role !== 'todo') continue;
       for (const task of taskRepo.list(lane.id)) terminalTasks.set(task.id, { worktreePath: task.worktree_path, title: task.title });
     }
@@ -320,8 +321,28 @@ function workflowHomedElsewhereKeepsRuns(homeProjectId: string, workflowId: stri
 // ---------------------------------------------------------------------------
 
 /**
+ * Whether the task is in To Do because it was restored from Done. Moves between
+ * boards' To Do columns are no reset, so they are looked through to the move
+ * that first brought the task into a To Do.
+ */
+function wasRestoredIntoTodo(
+  taskMoveRepo: Pick<TaskMoveRepository, 'currentVisit' | 'listForTask'>,
+  task: Task,
+  todoLaneIds: ReadonlySet<string>,
+): boolean {
+  const visit = taskMoveRepo.currentVisit(task.id, task.swimlane_id);
+  if (visit?.origin === 'unarchive') return true;
+  if (!visit?.from_swimlane_id || !todoLaneIds.has(visit.from_swimlane_id)) return false;
+  for (const move of taskMoveRepo.listForTask(task.id).reverse()) {
+    if (move.origin === 'unarchive') return true;
+    if (!move.from_swimlane_id || !todoLaneIds.has(move.from_swimlane_id)) return false;
+  }
+  return false;
+}
+
+/**
  * Remove stale worktree directories, branches, and session records for tasks
- * in the Backlog column. Backlog is the "reset everything" column - tasks
+ * in every board's To Do column. To Do is the "reset everything" column - tasks
  * there should have zero resources. The exception is a task restored from
  * Done, which keeps its checkout (see the loop).
  *
@@ -335,15 +356,13 @@ function workflowHomedElsewhereKeepsRuns(homeProjectId: string, workflowId: stri
 async function cleanBacklogTaskResources(
   projectPath: string,
   taskRepo: TaskRepository,
-  taskMoveRepo: Pick<TaskMoveRepository, 'currentVisit'>,
+  taskMoveRepo: Pick<TaskMoveRepository, 'currentVisit' | 'listForTask'>,
   swimlaneRepo: SwimlaneRepository,
   sessionRepo: SessionRepository,
   sessionManager: SessionManager,
 ): Promise<number> {
-  const todoLane = swimlaneRepo.list().find(lane => lane.role === 'todo');
-  if (!todoLane) return 0;
-
-  const backlogTasks = taskRepo.list(todoLane.id);
+  const todoLaneIds = new Set(swimlaneRepo.listAll().filter((lane) => lane.role === 'todo').map((lane) => lane.id));
+  const backlogTasks = [...todoLaneIds].flatMap((laneId) => taskRepo.list(laneId));
   let cleaned = 0;
 
   // Collect branches to delete after a single `git worktree prune`
@@ -376,7 +395,7 @@ async function cleanBacklogTaskResources(
     let endedSessionIds: string[] = [];
     const cleanTask = async (): Promise<'cleaned' | 'skipped'> => {
       const task = taskRepo.getById(listedTask.id);
-      if (!task || task.swimlane_id !== todoLane.id) return 'skipped';
+      if (!task || !todoLaneIds.has(task.swimlane_id)) return 'skipped';
       const shortId = task.id.slice(0, 8);
 
       // A task restored into To Do from Done keeps its worktree and branch on
@@ -387,7 +406,7 @@ async function cleanBacklogTaskResources(
       // the task arrived: an `unarchive` row opened this visit. A task moved out
       // and back in arrives by a move, which is a reset, and is cleaned below.
       // Only the session half of a restore cut short is finished here.
-      if (taskMoveRepo.currentVisit(task.id, todoLane.id)?.origin === 'unarchive') {
+      if (wasRestoredIntoTodo(taskMoveRepo, task, todoLaneIds)) {
         if (!task.session_id) return 'skipped';
         await endSession(task.session_id);
         endedSessionIds = sessionRepo.listIdsForTask(task.id);
@@ -573,14 +592,15 @@ export async function retryFailedDoneCleanups(
   swimlaneRepo: SwimlaneRepository,
   leftRunning: ReapVerdict,
 ): Promise<number> {
-  const doneLane = swimlaneRepo.list().find((lane) => lane.role === 'done');
-  if (!doneLane) return 0;
+  const doneLanes = swimlaneRepo.listAll().filter((lane) => lane.role === 'done');
 
   // Include archived tasks - Done-role tasks are archived synchronously on
   // move to Done (task-move.ts), so taskRepo.list() would filter them out
   // via its `archived_at IS NULL` clause and starve this retry of the very
   // tasks it exists to handle.
-  const doneTasks = taskRepo.listAllInSwimlane(doneLane.id).filter((task) => Boolean(task.worktree_path));
+  const doneTasks = doneLanes
+    .flatMap((lane) => taskRepo.listAllInSwimlane(lane.id))
+    .filter((task) => Boolean(task.worktree_path));
   if (doneTasks.length === 0) return 0;
 
   const worktreeManager = new WorktreeManager(projectPath);

@@ -68,7 +68,7 @@ describe('linkEndState', () => {
     return new TaskRepository(projectDatabase).create({
       title: 'Budget API',
       description: '',
-      swimlane_id: new SwimlaneRepository(projectDatabase).list()[0].id,
+      swimlane_id: new SwimlaneRepository(projectDatabase).listAll()[0].id,
       workflow: {
         workflow_id: workflowId,
         workflow_project_id: 'home',
@@ -206,7 +206,7 @@ describe('readWorkflowTasks', () => {
     const taskId = new TaskRepository(homeDatabase).create({
       title: 'Budget API',
       description: '',
-      swimlane_id: new SwimlaneRepository(homeDatabase).list()[0].id,
+      swimlane_id: new SwimlaneRepository(homeDatabase).listAll()[0].id,
       workflow: {
         workflow_id: WORKFLOW_ID,
         workflow_project_id: 'home',

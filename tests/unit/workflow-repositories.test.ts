@@ -29,7 +29,7 @@ describe('workflow tables', () => {
     const database = openTestDatabase();
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     const todo = lanes.find((lane) => lane.role === 'todo')!;
     return {
       database,
@@ -560,7 +560,7 @@ describe('workflow tables', () => {
 
   it('counts which columns the most recently finished tasks went through', () => {
     const { database, tasks, todo } = freshDatabase();
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     const done = lanes.find((lane) => lane.role === 'done')!;
     const middle = lanes.filter((lane) => lane.role !== 'todo' && lane.role !== 'done');
     const [first, second] = middle;
@@ -590,7 +590,7 @@ describe('workflow tables', () => {
      */
     function board() {
       const fixture = freshDatabase();
-      const lanes = new SwimlaneRepository(fixture.database).list();
+      const lanes = new SwimlaneRepository(fixture.database).listAll();
       const done = lanes.find((lane) => lane.role === 'done')!;
       const working = lanes.find((lane) => lane.role !== 'todo' && lane.role !== 'done')!;
       const at = (minute: number) => new Date(Date.parse('2026-09-01T09:00:00.000Z') + minute * 60000).toISOString();

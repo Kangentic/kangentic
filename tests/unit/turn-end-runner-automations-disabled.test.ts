@@ -154,7 +154,7 @@ describe('a turn end and a task with its automations disabled', () => {
     openDatabases.push(database);
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    laneId = new SwimlaneRepository(database).list().find((lane) => lane.role === null)!.id;
+    laneId = new SwimlaneRepository(database).listAll().find((lane) => lane.role === null)!.id;
     runs = new AutomationRunRepository(database);
 
     // The runner keeps one pass per task in a module-level map, so each test owns its task.
@@ -180,7 +180,7 @@ describe('a turn end and a task with its automations disabled', () => {
     hoisted.rows = [];
     hoisted.repos = {
       tasks: { getById: () => hoisted.task, list: () => [] },
-      swimlanes: { getById: () => hoisted.column, list: () => [] },
+      swimlanes: { getById: () => hoisted.column, listAll: () => [] },
       automations: { getForTrigger: () => hoisted.rows },
       automationRuns: runs,
       taskMoves: new TaskMoveRepository(database),

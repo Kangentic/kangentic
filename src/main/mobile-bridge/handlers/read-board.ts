@@ -188,7 +188,7 @@ export async function handleReadBoard(
   // the paused row's registry id, which is the id `send-user-message` holds a
   // message for. A restart re-registers that row under a new id, and its
   // `session-changed` reaches the phone as a board event like any other edge.
-  const swimlaneRows = repos.swimlanes.list();
+  const swimlaneRows = repos.swimlanes.listAll();
   const laneRoleById = new Map(swimlaneRows.map((swimlane) => [swimlane.id, swimlane.role]));
   const registrySessions = context.sessionManager.listSessions();
   const { liveTaskIds, pausedSessionIdByTaskId } = taskSessionStatesOf(registrySessions);

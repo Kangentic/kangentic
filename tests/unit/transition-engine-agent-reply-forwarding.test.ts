@@ -47,7 +47,7 @@ describe('TransitionEngine forwards the agent reply to the runner', () => {
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
 
-    const lane = new SwimlaneRepository(database).list().find((candidate) => candidate.name === 'Executing');
+    const lane = new SwimlaneRepository(database).listAll().find((candidate) => candidate.name === 'Executing');
     if (!lane) throw new Error('The seeded board has no Executing column');
     column = lane;
 

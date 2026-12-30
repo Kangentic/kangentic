@@ -93,6 +93,7 @@ import { ProfileBar } from './board-manager/ProfileBar';
 import { ProfileNameDialog } from './board-manager/ProfileNameDialog';
 import { TemplateVariablePicker } from '../TemplateVariablePicker';
 import { pruneProfileReferencesForColumn } from '../../../shared/board/board-profile-references';
+import { columnsOnSameBoard } from '../../../shared/board/columns-on-board';
 import { snapSpawnStrategyToTarget } from '../../../shared/sessions/session-track';
 import { asSentence, describeIpcError, ipcErrorWasReported, ipcFailureToastFields, rejectionMessage } from '../../lib/ipc-error';
 import { reportRendererFailure } from '../../utils/renderer-failure';
@@ -559,10 +560,11 @@ export function buildCreateInput(draft: Swimlane): SwimlaneCreateInput {
   };
 }
 
-function makeNewDraft(): Swimlane {
+function makeNewDraft(boardId: string): Swimlane {
   const id = `${NEW_DRAFT_PREFIX}${crypto.randomUUID()}`;
   return {
     id,
+    board_id: boardId,
     // Persisted and shared through kangentic.json: English, never translated.
     // Column names are matched by name in search-commands.ts and apply-config.ts.
     name: 'New column',
@@ -925,7 +927,7 @@ export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDia
   // Originals are intentionally not touched here - unsaved drafts have no
   // "original" entry, which is how `isDirty` returns true for them.
   const addNewDraft = useCallback(() => {
-    const draft = makeNewDraft();
+    const draft = makeNewDraft(swimlanes[0]?.board_id ?? '');
     setDrafts((previous) => ({ ...previous, [draft.id]: draft }));
     setNewDraftIds((previous) => new Set(previous).add(draft.id));
     setLaneOrder((previous) => {
@@ -1511,6 +1513,7 @@ export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDia
       // Also the key `pruneProfileReferencesForColumn` matches by name, so the
       // 'column' fallback is data, not copy, and stays English.
       const deletedColumnName = originals[id]?.name ?? 'column';
+      const boardColumnIds = new Set(columnsOnSameBoard(Object.values(originals), id).map((column) => column.id));
       try {
         await deleteSwimlane(id, editedProjectId);
         setPendingDeleteIds((previous) => {
@@ -1533,7 +1536,7 @@ export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDia
         // open for a retry.
         const prune = (list: BoardProfile[]) => pruneProfileReferencesForColumn(
           list,
-          { columnId: id, columnName: deletedColumnName },
+          { columnId: id, columnName: deletedColumnName, boardColumnIds },
         ).profiles;
         profilesToSave = prune(profilesToSave);
         setProfileDrafts(prune);

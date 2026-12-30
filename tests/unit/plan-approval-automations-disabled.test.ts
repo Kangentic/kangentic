@@ -81,7 +81,7 @@ let context: IpcContext;
 let writer: InstanceType<typeof PlanApprovalWriter>;
 
 const homeDb = () => harness.dbs.get('home') as Database.Database;
-const laneId = (name: string) => new SwimlaneRepository(homeDb()).list().find((lane) => lane.name === name)!.id;
+const laneId = (name: string) => new SwimlaneRepository(homeDb()).listAll().find((lane) => lane.name === name)!.id;
 const taskRepository = () => new TaskRepository(homeDb());
 
 function editColumn(name: string, changes: { plan_approval?: 'automatic' | 'manual'; permission_mode?: PermissionMode | null; plan_exit_target_id?: string | null }): void {

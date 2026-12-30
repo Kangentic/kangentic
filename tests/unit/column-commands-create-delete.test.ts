@@ -50,7 +50,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
    * `auto_command_mode` are retired columns no delivery path reads.
    */
   function deliveredMessage(columnName: string): { message: string; mode: string } | null {
-    const lane = repository.list().find((candidate) => candidate.name === columnName);
+    const lane = repository.listAll().find((candidate) => candidate.name === columnName);
     if (!lane) return null;
     return resolveColumnMessage(new AutomationRepository(db).listForColumn(lane.id));
   }
@@ -75,7 +75,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     const response = handleCreateColumn({ name: 'Brand Review' }, context);
 
     expect(response.success).toBe(true);
-    const names = repository.list().map((lane) => lane.name);
+    const names = repository.listAll().map((lane) => lane.name);
     const doneIndex = names.indexOf('Done');
     expect(names.indexOf('Brand Review')).toBe(doneIndex - 1);
   });
@@ -86,7 +86,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
 
     expect(response.success).toBe(false);
     expect(response.error).toContain('already exists');
-    expect(repository.list().filter((lane) => lane.name === 'Brand Review')).toHaveLength(1);
+    expect(repository.listAll().filter((lane) => lane.name === 'Brand Review')).toHaveLength(1);
   });
 
   it('refuses a name colliding with archived Done, which resolveColumn hides', () => {
@@ -111,9 +111,9 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     const response = handleCreateColumn({ name: 'Brand Review', position: 1 }, context);
 
     expect(response.success).toBe(true);
-    const positions = repository.list().map((lane) => lane.position);
+    const positions = repository.listAll().map((lane) => lane.position);
     expect(new Set(positions).size).toBe(positions.length);
-    expect(repository.list()[1].name).toBe('Brand Review');
+    expect(repository.listAll()[1].name).toBe('Brand Review');
   });
 
   it('an explicit position: 0 does not displace To Do; the new column lands at ordinal index 1', () => {
@@ -127,7 +127,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     const response = handleCreateColumn({ name: 'Brand Review', position: 0 }, context);
 
     expect(response.success).toBe(true);
-    const lanes = repository.list();
+    const lanes = repository.listAll();
     expect(lanes[0].role).toBe('todo');
     expect(lanes[1].name).toBe('Brand Review');
     const positions = lanes.map((lane) => lane.position);
@@ -142,7 +142,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     const response = handleCreateColumn({ name: 'Brand Review', position: 999 }, context);
 
     expect(response.success).toBe(true);
-    const lanes = repository.list();
+    const lanes = repository.listAll();
     expect(lanes[lanes.length - 1].role).toBe('done');
     expect(lanes[lanes.length - 2].name).toBe('Brand Review');
     const positions = lanes.map((lane) => lane.position);
@@ -160,7 +160,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     handleCreateColumn({ name: 'Column C' }, context);
     handleDeleteColumn({ column: 'Column B' }, context);
 
-    const beforeCreate = repository.list();
+    const beforeCreate = repository.listAll();
     const doneOrdinalIndex = beforeCreate.findIndex((lane) => lane.role === 'done');
 
     // Red trigger: an ordinal-blind fix would take this clamped ordinal
@@ -172,7 +172,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     const response = handleCreateColumn({ name: 'Gap Fill', position: doneOrdinalIndex }, context);
 
     expect(response.success).toBe(true);
-    const lanes = repository.list();
+    const lanes = repository.listAll();
     expect(lanes[doneOrdinalIndex].name).toBe('Gap Fill');
     expect(lanes[doneOrdinalIndex + 1].role).toBe('done');
     const positions = lanes.map((lane) => lane.position);
@@ -195,7 +195,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
       permissionMode: 'plan',
     }, context);
 
-    const created = repository.list().find((lane) => lane.name === 'Brand Review');
+    const created = repository.listAll().find((lane) => lane.name === 'Brand Review');
     expect(created?.description).toBe('Checks brand voice');
     expect(created?.color).toBe('#71717a');
     expect(created?.auto_spawn).toBe(false);
@@ -209,7 +209,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
 
     expect(response.success).toBe(false);
     expect(response.error).toContain('Invalid permissionMode');
-    expect(repository.list().some((lane) => lane.name === 'Brand Review')).toBe(false);
+    expect(repository.listAll().some((lane) => lane.name === 'Brand Review')).toBe(false);
   });
 
   // -------------------------------------------------------------------------
@@ -224,27 +224,27 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
 
     expect(response.success).toBe(false);
     expect(response.error).toContain('maxAgents');
-    expect(repository.list().some((lane) => lane.name === 'Brand Review')).toBe(false);
+    expect(repository.listAll().some((lane) => lane.name === 'Brand Review')).toBe(false);
   });
 
   it('stores a whole-number maxAgents on create', () => {
     const response = handleCreateColumn({ name: 'Brand Review', maxAgents: 1 }, context);
 
     expect(response.success).toBe(true);
-    expect(repository.list().find((lane) => lane.name === 'Brand Review')?.max_agents).toBe(1);
+    expect(repository.listAll().find((lane) => lane.name === 'Brand Review')?.max_agents).toBe(1);
   });
 
   it('reads a null maxAgents on create as no limit', () => {
     const response = handleCreateColumn({ name: 'Brand Review', maxAgents: null }, context);
 
     expect(response.success).toBe(true);
-    expect(repository.list().find((lane) => lane.name === 'Brand Review')?.max_agents).toBeNull();
+    expect(repository.listAll().find((lane) => lane.name === 'Brand Review')?.max_agents).toBeNull();
   });
 
   it('leaves a column with no maxAgents unlimited', () => {
     handleCreateColumn({ name: 'Brand Review' }, context);
 
-    expect(repository.list().find((lane) => lane.name === 'Brand Review')?.max_agents).toBeNull();
+    expect(repository.listAll().find((lane) => lane.name === 'Brand Review')?.max_agents).toBeNull();
   });
 
   // -------------------------------------------------------------------------
@@ -263,7 +263,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     // entry, not one that resumes its own previous review.
     handleCreateColumn({ name: 'Review Pass', sessionTarget: 'isolated' }, context);
 
-    const created = repository.list().find((lane) => lane.name === 'Review Pass');
+    const created = repository.listAll().find((lane) => lane.name === 'Review Pass');
     expect(created?.session_target).toBe('isolated');
     expect(created?.session_spawn_strategy).toBe('always_spawn_new');
   });
@@ -275,7 +275,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
       sessionSpawnStrategy: 'create_or_resume',
     }, context);
 
-    const created = repository.list().find((lane) => lane.name === 'Design Notes');
+    const created = repository.listAll().find((lane) => lane.name === 'Design Notes');
     expect(created?.session_target).toBe('isolated');
     expect(created?.session_spawn_strategy).toBe('create_or_resume');
   });
@@ -283,7 +283,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
   it('leaves a main-session column at the defaults', () => {
     handleCreateColumn({ name: 'Brand Review' }, context);
 
-    const created = repository.list().find((lane) => lane.name === 'Brand Review');
+    const created = repository.listAll().find((lane) => lane.name === 'Brand Review');
     expect(created?.session_target).toBe('main');
     expect(created?.session_spawn_strategy).toBe('create_or_resume');
   });
@@ -293,7 +293,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     const response = handleUpdateColumn({ column: 'Review Pass', sessionTarget: 'main' }, context);
 
     expect(response.success).toBe(true);
-    const updated = repository.list().find((lane) => lane.name === 'Review Pass');
+    const updated = repository.listAll().find((lane) => lane.name === 'Review Pass');
     expect(updated?.session_target).toBe('main');
     expect(updated?.session_spawn_strategy).toBe('create_or_resume');
     // The derived field is reported, not silently changed underneath the caller.
@@ -310,7 +310,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     }, context);
     handleUpdateColumn({ column: 'Design Notes', sessionTarget: 'isolated' }, context);
 
-    const updated = repository.list().find((lane) => lane.name === 'Design Notes');
+    const updated = repository.listAll().find((lane) => lane.name === 'Design Notes');
     expect(updated?.session_spawn_strategy).toBe('create_or_resume');
   });
 
@@ -322,7 +322,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     );
 
     expect(response.success).toBe(true);
-    const updated = repository.list().find((lane) => lane.name === 'Brand Review');
+    const updated = repository.listAll().find((lane) => lane.name === 'Brand Review');
     expect(updated?.session_target).toBe('main');
     expect(updated?.session_spawn_strategy).toBe('always_spawn_new');
   });
@@ -333,7 +333,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     expect(response.success).toBe(false);
     expect(response.error).toContain('Invalid sessionTarget');
     expect(response.error).toContain('main, isolated');
-    expect(repository.list().some((lane) => lane.name === 'Brand Review')).toBe(false);
+    expect(repository.listAll().some((lane) => lane.name === 'Brand Review')).toBe(false);
   });
 
   it('rejects an invalid sessionSpawnStrategy on update instead of storing it', () => {
@@ -348,7 +348,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
 
     expect(response.success).toBe(false);
     expect(response.error).toContain('Invalid sessionSpawnStrategy');
-    const untouched = repository.list().find((lane) => lane.name === 'Brand Review');
+    const untouched = repository.listAll().find((lane) => lane.name === 'Brand Review');
     expect(untouched?.session_spawn_strategy).toBe('create_or_resume');
   });
 
@@ -397,7 +397,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     expect(response.message).toContain('autoCommandMode');
     expect(deliveredMessage('Brand Review')?.mode).toBe('deferred');
     // The lane field is still written because the Column Manager round-trips it.
-    expect(repository.list().find((lane) => lane.name === 'Brand Review')?.auto_command_mode).toBe('deferred');
+    expect(repository.listAll().find((lane) => lane.name === 'Brand Review')?.auto_command_mode).toBe('deferred');
   });
 
   it('rejects an invalid autoCommandMode instead of coercing it to immediate', () => {
@@ -411,7 +411,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     expect(response.error).toContain('Invalid autoCommandMode');
     expect(response.error).toContain('immediate, deferred');
     expect(deliveredMessage('Brand Review')?.mode).toBe('immediate');
-    expect(repository.list().find((lane) => lane.name === 'Brand Review')?.auto_command_mode).toBe('immediate');
+    expect(repository.listAll().find((lane) => lane.name === 'Brand Review')?.auto_command_mode).toBe('immediate');
   });
 
   // -------------------------------------------------------------------------
@@ -423,7 +423,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
 
     expect(response.success).toBe(false);
     expect(response.error).toContain('todo column');
-    expect(repository.list().some((lane) => lane.role === 'todo')).toBe(true);
+    expect(repository.listAll().some((lane) => lane.role === 'todo')).toBe(true);
   });
 
   it('refuses to delete Done as a ROLE column, not as "not found"', () => {
@@ -541,12 +541,13 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     // reaches them. Red trigger: drop the pruneDeletedColumnFromProfiles call
     // and both references survive the delete.
     const lane = repository.create({ name: 'Brand Review' });
+    const otherLane = repository.create({ name: 'Drafting' });
     profiles = [{
       id: 'profile-1',
       name: 'Heavy',
       columns: {
         [lane.id]: { modelOverride: 'opus' },
-        'other-lane': { planExitTarget: 'Brand Review' },
+        [otherLane.id]: { planExitTarget: 'Brand Review' },
       },
     }];
 
@@ -554,7 +555,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
 
     expect(response.success).toBe(true);
     expect(profiles[0].columns).not.toHaveProperty(lane.id);
-    expect(profiles[0].columns['other-lane']).not.toHaveProperty('planExitTarget');
+    expect(profiles[0].columns[otherLane.id]).not.toHaveProperty('planExitTarget');
     expect(response.message).toContain('board-profile entr');
   });
 
@@ -585,7 +586,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     const response = handleCreateColumn({ name: 'Brand Review', planExitTargetColumn: 'Done' }, context);
 
     expect(response.success).toBe(true);
-    const done = repository.list().find((lane) => lane.role === 'done');
+    const done = repository.listAll().find((lane) => lane.role === 'done');
     expect(done).toBeDefined();
     const created = repository.getById((response.data as { id: string }).id);
     expect(created?.plan_exit_target_id).toBe(done!.id);
@@ -596,7 +597,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
 
     expect(response.success).toBe(false);
     expect(response.error).toContain('planExitTargetColumn');
-    expect(repository.list().some((lane) => lane.name === 'Brand Review')).toBe(false);
+    expect(repository.listAll().some((lane) => lane.name === 'Brand Review')).toBe(false);
   });
 
   it('handleUpdateColumn resolves planExitTargetColumn: "Done" via includeArchivedDone', () => {
@@ -607,7 +608,7 @@ describe('handleCreateColumn / handleDeleteColumn', () => {
     const response = handleUpdateColumn({ column: 'Brand Review', planExitTargetColumn: 'Done' }, context);
 
     expect(response.success).toBe(true);
-    const done = repository.list().find((swimlane) => swimlane.role === 'done');
+    const done = repository.listAll().find((swimlane) => swimlane.role === 'done');
     expect(done).toBeDefined();
     expect(repository.getById(lane.id)?.plan_exit_target_id).toBe(done!.id);
   });

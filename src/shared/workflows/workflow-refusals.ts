@@ -19,6 +19,9 @@ import { englishText } from '../i18n/english';
  * refusal while both read it in English.
  */
 export const WORKFLOW_REFUSAL_MESSAGES = {
+  /** A move to another board that has no column for one of the task's Asked Waits. */
+  waitNotOnBoard: (label: string, columnName: string) =>
+    withValues(msg({ message: '{label} waits in {columnName}, and that board has no {columnName} column. Remove the wait first.' }), { label, columnName }),
   /** A link onto a task that has left To Do. */
   cannotWait: (label: string) => withValues(msg({ message: '{label} has started. Only a task in To Do can wait for another.' }), { label }),
   /** Add blocker on a task whose every other task is done, already blocks it, or waits on it. */

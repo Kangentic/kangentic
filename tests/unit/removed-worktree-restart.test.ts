@@ -124,7 +124,7 @@ async function openProject(): Promise<TaskRepository> {
 
 /** A task in Done, archived as a Done move leaves it, with a worktree holding a real node_modules. */
 async function createDoneTaskWithWorktree(tasks: TaskRepository, swimlanes: SwimlaneRepository, title: string): Promise<Task> {
-  const doneLane = swimlanes.list().find((lane) => lane.role === 'done');
+  const doneLane = swimlanes.listAll().find((lane) => lane.role === 'done');
   if (!doneLane) throw new Error('Seeded Done swimlane not found');
   const created = tasks.create({ title, description: '', swimlane_id: doneLane.id });
   const manager = new WorktreeManager(projectPath);

@@ -304,7 +304,7 @@ describe('TASK_BULK_DELETE handler', () => {
     mockGetProjectRepos.mockReturnValue({
       tasks: taskRepo,
       attachments: attachmentRepo,
-      swimlanes: { list: vi.fn(() => []), getById: vi.fn() },
+      swimlanes: { listAll: vi.fn(() => []), getById: vi.fn() },
       actions: { getTransitionsFor: vi.fn(() => []) },
     });
 
@@ -343,7 +343,7 @@ describe('TASK_BULK_DELETE handler', () => {
     mockGetProjectRepos.mockReturnValue({
       tasks: taskRepo,
       attachments: attachmentRepo,
-      swimlanes: { list: vi.fn(() => []), getById: vi.fn() },
+      swimlanes: { listAll: vi.fn(() => []), getById: vi.fn() },
       actions: { getTransitionsFor: vi.fn(() => []) },
     });
 
@@ -392,7 +392,7 @@ describe('TASK_BULK_DELETE handler', () => {
     mockGetProjectRepos.mockReturnValue({
       tasks: taskRepo,
       attachments: attachmentRepo,
-      swimlanes: { list: vi.fn(() => []), getById: vi.fn() },
+      swimlanes: { listAll: vi.fn(() => []), getById: vi.fn() },
       actions: { getTransitionsFor: vi.fn(() => []) },
     });
 
@@ -427,7 +427,7 @@ describe('TASK_BULK_DELETE handler', () => {
     mockGetProjectRepos.mockReturnValue({
       tasks: taskRepo,
       attachments: attachmentRepo,
-      swimlanes: { list: vi.fn(() => []), getById: vi.fn() },
+      swimlanes: { listAll: vi.fn(() => []), getById: vi.fn() },
       actions: { getTransitionsFor: vi.fn(() => []) },
     });
 
@@ -456,7 +456,7 @@ describe('TASK_BULK_DELETE handler', () => {
     mockGetProjectRepos.mockReturnValue({
       tasks: taskRepo,
       attachments: attachmentRepo,
-      swimlanes: { list: vi.fn(() => []), getById: vi.fn() },
+      swimlanes: { listAll: vi.fn(() => []), getById: vi.fn() },
       actions: { getTransitionsFor: vi.fn(() => []) },
     });
 
@@ -502,7 +502,7 @@ describe('TASK_BULK_DELETE handler', () => {
     mockGetProjectRepos.mockReturnValue({
       tasks: taskRepo,
       attachments: attachmentRepo,
-      swimlanes: { list: vi.fn(() => []), getById: vi.fn() },
+      swimlanes: { listAll: vi.fn(() => []), getById: vi.fn() },
       actions: { getTransitionsFor: vi.fn(() => []) },
     });
 
@@ -529,7 +529,7 @@ describe('TASK_BULK_DELETE handler', () => {
     mockGetProjectRepos.mockReturnValue({
       tasks: taskRepo,
       attachments: attachmentRepo,
-      swimlanes: { list: vi.fn(() => []), getById: vi.fn() },
+      swimlanes: { listAll: vi.fn(() => []), getById: vi.fn() },
       actions: { getTransitionsFor: vi.fn(() => []) },
     });
 
@@ -560,7 +560,7 @@ describe('TASK_BULK_DELETE handler', () => {
     mockGetProjectRepos.mockReturnValue({
       tasks: taskRepo,
       attachments: attachmentRepo,
-      swimlanes: { list: vi.fn(() => []), getById: vi.fn() },
+      swimlanes: { listAll: vi.fn(() => []), getById: vi.fn() },
       actions: { getTransitionsFor: vi.fn(() => []) },
     });
     mockCleanupTaskResources.mockResolvedValue(undefined);
@@ -582,7 +582,7 @@ describe('TASK_BULK_DELETE handler', () => {
       mockGetProjectRepos.mockReturnValue({
         tasks: taskRepo,
         attachments: attachmentRepo,
-        swimlanes: { list: vi.fn(() => []), getById: vi.fn() },
+        swimlanes: { listAll: vi.fn(() => []), getById: vi.fn() },
         actions: { getTransitionsFor: vi.fn(() => []) },
       });
     }
@@ -628,7 +628,7 @@ describe('TASK_BULK_DELETE handler', () => {
       mockGetProjectRepos.mockReturnValue({
         tasks: taskRepo,
         attachments: attachmentRepo,
-        swimlanes: { list: vi.fn(() => []), getById: vi.fn() },
+        swimlanes: { listAll: vi.fn(() => []), getById: vi.fn() },
         actions: { getTransitionsFor: vi.fn(() => []) },
       });
       context.boardEvents.emitBoardChanged.mockImplementation(() => {

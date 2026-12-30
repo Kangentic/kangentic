@@ -190,7 +190,7 @@ export async function resumeSuspendedSessions(
     const remoteRunning = sessionRepo.getRunningRemote();
     if (remoteRunning.length > 0) {
       const adoptRecord = createRecordAdopter({ sessionManager, projectId, projectPath });
-      const lanesById = new Map(new SwimlaneRepository(db).list().map((lane) => [lane.id, lane]));
+      const lanesById = new Map(new SwimlaneRepository(db).listAll().map((lane) => [lane.id, lane]));
       const outcomes = await rejoinRunningRemoteSessions(remoteRunning, {
         snapshot: rejoinRemote.snapshot,
         // A task that was deleted, archived, or moved to To Do or Done while its host was out of reach no longer
@@ -276,7 +276,7 @@ export async function resumeSuspendedSessions(
   // Resolve tasks and lanes once: needed for isolation targeting (3b) and the
   // auto_spawn / deleted / paused filters below.
   const swimlaneRepo = new SwimlaneRepository(db);
-  const allLanes = swimlaneRepo.list();
+  const allLanes = swimlaneRepo.listAll();
   const laneMap = new Map(allLanes.map((lane) => [lane.id, lane]));
   const allTasks = taskRepo.list();
   const taskMap = new Map(allTasks.map((task) => [task.id, task]));

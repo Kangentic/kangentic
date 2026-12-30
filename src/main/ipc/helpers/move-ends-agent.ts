@@ -8,7 +8,9 @@ import type { LiveSessionFate } from './live-session-fate';
  * - `'todo'`: Priority 1 kills the session and removes the worktree.
  * - `'done'`: Priority 2 suspends the session and archives the task.
  * - `'parked'`: Priority 2.5, a column with "Start an agent here" off,
- *   suspends the session and starts none.
+ *   suspends the session and starts none. A move from one board's To Do to
+ *   another's is this too: the task has not started over, so a worktree kept
+ *   from before (a task restored from Done) stays.
  *
  * Null for every other destination, where the agent stays up or is respawned
  * (Priority 3 and 4; `LiveSessionFate` says which). The branches and the exit hook both read this, so the
@@ -17,9 +19,12 @@ import type { LiveSessionFate } from './live-session-fate';
  */
 export type MoveEndsAgent = 'todo' | 'done' | 'parked';
 
-export function moveEndsAgent(toLane: Pick<Swimlane, 'role' | 'auto_spawn'> | undefined): MoveEndsAgent | null {
+export function moveEndsAgent(
+  toLane: Pick<Swimlane, 'role' | 'auto_spawn'> | undefined,
+  fromLane: Pick<Swimlane, 'role'> | undefined,
+): MoveEndsAgent | null {
   if (!toLane) return null;
-  if (toLane.role === 'todo') return 'todo';
+  if (toLane.role === 'todo') return fromLane?.role === 'todo' ? 'parked' : 'todo';
   if (toLane.role === 'done') return 'done';
   if (!toLane.auto_spawn) return 'parked';
   return null;

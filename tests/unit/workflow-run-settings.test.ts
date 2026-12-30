@@ -85,7 +85,7 @@ describe('a planned task\'s run settings', () => {
   });
 
   const tasksOf = (projectId: string) => new TaskRepository(harness.dbs.get(projectId) as Database.Database);
-  const todoOf = (projectId: string) => new SwimlaneRepository(harness.dbs.get(projectId) as Database.Database).list().find((lane) => lane.role === 'todo')!;
+  const todoOf = (projectId: string) => new SwimlaneRepository(harness.dbs.get(projectId) as Database.Database).listAll().find((lane) => lane.role === 'todo')!;
   const plannedByKey = (workflowId: string): Map<string, WorkflowDraftTask> =>
     new Map((service.requireWorkflow('home', workflowId).draft?.tasks ?? []).map((task) => [task.key, task]));
 

@@ -187,14 +187,23 @@ export class AutomationRepository {
  * inside the rename's own transaction. The fields come from the manifest, so a
  * second type that names a column needs no change here.
  *
+ * Only on the renamed column's own board (`boardColumnIds`): a row names a
+ * column of its own board, and another board can have one of the same name.
+ *
  * A stored name matches through `columnNameKey`, the function
  * `resolveMoveTarget` reads it back with, so a row that would move a task to
  * the old column follows the rename. The match runs here, not in SQL: SQLite's
  * TRIM and LOWER know only ASCII, so padding JavaScript trims (a no-break
  * space) or a letter only it lowercases would leave the row on the old name.
  */
-export function renameAutomationColumnReferences(db: Database.Database, oldName: string, newName: string): number {
+export function renameAutomationColumnReferences(
+  db: Database.Database,
+  oldName: string,
+  newName: string,
+  boardColumnIds: readonly string[],
+): number {
   const oldKey = columnNameKey(oldName);
+  const onBoard = new Set(boardColumnIds);
   const update = db.prepare('UPDATE column_automations SET config_json = json_set(config_json, ?, ?) WHERE id = ?');
   let changed = 0;
   for (const [type, entry] of Object.entries(AUTOMATION_MANIFEST)) {
@@ -202,9 +211,10 @@ export function renameAutomationColumnReferences(db: Database.Database, oldName:
       if (field.kind !== 'column') continue;
       const path = `$.${field.key}`;
       const rows = db
-        .prepare('SELECT id, json_extract(config_json, ?) AS target FROM column_automations WHERE type = ? AND json_valid(config_json)')
-        .all(path, type) as Array<{ id: string; target: string | number | bigint | null }>;
+        .prepare('SELECT id, swimlane_id, json_extract(config_json, ?) AS target FROM column_automations WHERE type = ? AND json_valid(config_json)')
+        .all(path, type) as Array<{ id: string; swimlane_id: string; target: string | number | bigint | null }>;
       for (const row of rows) {
+        if (!onBoard.has(row.swimlane_id)) continue;
         if (row.target === null || columnNameKey(String(row.target)) !== oldKey) continue;
         changed += update.run(path, newName, row.id).changes;
       }

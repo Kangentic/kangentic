@@ -152,7 +152,7 @@ describe('swimlanes first message', () => {
       const columns = database.pragma('table_info(swimlanes)') as Array<{ name: string; type: string; notnull: number }>;
       expect(columns.find((column) => column.name === 'first_message_filter')).toMatchObject({ type: 'TEXT', notnull: 0 });
       expect(columns.find((column) => column.name === 'first_message_condition')).toMatchObject({ type: 'TEXT', notnull: 0 });
-      for (const lane of swimlanes.list()) {
+      for (const lane of swimlanes.listAll()) {
         expect(lane.first_message_filter).toBeNull();
         expect(lane.first_message_condition).toBeNull();
       }

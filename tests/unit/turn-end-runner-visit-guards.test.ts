@@ -200,7 +200,7 @@ describe('a turn end and the rows it may run', () => {
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
     const lanes = new SwimlaneRepository(database);
-    laneId = lanes.list().find((lane) => lane.role === null)!.id;
+    laneId = lanes.listAll().find((lane) => lane.role === null)!.id;
     runs = new AutomationRunRepository(database);
 
     // The runner keeps one pass per task in a module-level map, so each test owns its task.
@@ -223,7 +223,7 @@ describe('a turn end and the rows it may run', () => {
     hoisted.rows = [];
     hoisted.repos = {
       tasks: { getById: () => hoisted.task, list: () => [] },
-      swimlanes: { getById: () => hoisted.column, list: () => [] },
+      swimlanes: { getById: () => hoisted.column, listAll: () => [] },
       automations: { getForTrigger: () => hoisted.rows },
       automationRuns: runs,
       taskMoves: new TaskMoveRepository(database),
@@ -582,7 +582,7 @@ describe('a turn end and the rows it may run', () => {
 
     beforeEach(() => {
       const lanes = new SwimlaneRepository(database);
-      const idOf = (name: string): string => lanes.list().find((lane) => lane.name === name)!.id;
+      const idOf = (name: string): string => lanes.listAll().find((lane) => lane.name === name)!.id;
       planningId = idOf('Planning');
       executingId = idOf('Executing');
       codeReviewId = idOf('Code Review');
@@ -1359,7 +1359,7 @@ describe('a turn end and the rows it may run', () => {
 
     /** Record that the task was taken out of Done at `at`. */
     function leaveDoneAt(at: string): void {
-      const doneLaneId = new SwimlaneRepository(database).list().find((lane) => lane.role === 'done')!.id;
+      const doneLaneId = new SwimlaneRepository(database).listAll().find((lane) => lane.role === 'done')!.id;
       database
         .prepare('INSERT INTO task_moves (id, task_id, from_swimlane_id, to_swimlane_id, origin, reason, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(randomUUID(), taskId, doneLaneId, laneId, 'renderer', null, at);

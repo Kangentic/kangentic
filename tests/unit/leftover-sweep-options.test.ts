@@ -118,7 +118,7 @@ describe('leftoverSweepOptions with the real startup sweep', () => {
       listArchived: vi.fn(() => [{ id: 'task-a', title: 'Fix login', worktree_path: null }]),
       list: vi.fn(() => []),
     } as unknown as TaskRepository;
-    const swimlaneRepo = { list: vi.fn(() => [{ id: 'lane-todo', role: 'todo' }]) } as unknown as SwimlaneRepository;
+    const swimlaneRepo = { listAll: vi.fn(() => [{ id: 'lane-todo', role: 'todo' }]) } as unknown as SwimlaneRepository;
     return { taskRepo, swimlaneRepo };
   }
 

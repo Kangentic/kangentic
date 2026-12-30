@@ -290,6 +290,7 @@ describe('TASK_MOVE split-lock CAS', () => {
       archive: vi.fn(),
     };
     const swimlaneRepo = {
+      listAll: vi.fn(() => []),
       getById: vi.fn((id: string) => ({ 'lane-doing': doingLane, 'lane-todo': todoLane }[id] ?? null)),
     };
     const actionsRepo = { getTransitionsFor: vi.fn(() => []) };
@@ -430,6 +431,7 @@ describe('TASK_MOVE Priority 3a - agent handoff', () => {
       archive: vi.fn(),
     };
     const swimlaneRepo = {
+      listAll: vi.fn(() => []),
       getById: vi.fn((id: string) => ({
         'lane-doing': doingLane,
         'lane-review': reviewLane,
@@ -557,6 +559,7 @@ describe('TASK_MOVE AbortError cleanup', () => {
       archive: vi.fn(),
     };
     const swimlaneRepo = {
+      listAll: vi.fn(() => []),
       getById: vi.fn((id: string) => ({ 'lane-doing': doingLane, 'lane-todo': createMockSwimlane('lane-todo', { role: 'todo' }) }[id] ?? null)),
     };
     const actionsRepo = { getTransitionsFor: vi.fn(() => []) };
@@ -669,6 +672,7 @@ describe('SESSION_RESUME AbortError cleanup', () => {
       }),
     };
     const swimlaneRepo = {
+      listAll: vi.fn(() => []),
       getById: vi.fn((id: string) => ({ 'lane-doing': doingLane }[id] ?? null)),
     };
 
@@ -799,6 +803,7 @@ describe('TASK_MOVE Phase 2 worktree error - revert locked micro-step', () => {
       archive: vi.fn(),
     };
     const swimlaneRepo = {
+      listAll: vi.fn(() => []),
       getById: vi.fn((id: string) => ({ 'lane-doing': doingLane, 'lane-todo': todoLane }[id] ?? null)),
     };
     const actionsRepo = { getTransitionsFor: vi.fn(() => []) };
@@ -875,6 +880,7 @@ describe('SESSION_RESUME split-lock dedup', () => {
       }),
     };
     const swimlaneRepo = {
+      listAll: vi.fn(() => []),
       getById: vi.fn((id: string) => ({ 'lane-doing': doingLane }[id] ?? null)),
     };
 
@@ -1144,6 +1150,7 @@ describe('SESSION_RESUME Phase 1 self-heal (live session already exists)', () =>
       }),
     };
     const swimlaneRepo = {
+      listAll: vi.fn(() => []),
       getById: vi.fn((id: string) => ({ 'lane-doing': doingLane }[id] ?? null)),
     };
 
@@ -1259,7 +1266,7 @@ describe('SESSION_SUSPEND reconciles task.session_id before suspending', () => {
           storedTask = { ...storedTask, ...patch };
         }),
       },
-      swimlanes: { getById: vi.fn((id: string) => ({ 'lane-doing': doingLane }[id] ?? null)) },
+      swimlanes: { listAll: vi.fn(() => []), getById: vi.fn((id: string) => ({ 'lane-doing': doingLane }[id] ?? null)) },
       actions: { getTransitionsFor: vi.fn(() => []) },
       attachments: { add: vi.fn(), listForTask: vi.fn(() => []) },
     });

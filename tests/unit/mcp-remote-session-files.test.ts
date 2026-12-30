@@ -62,7 +62,7 @@ beforeEach(() => {
 
   db = new Database(':memory:');
   runProjectMigrations(db);
-  const lane = new SwimlaneRepository(db).list()[0];
+  const lane = new SwimlaneRepository(db).listAll()[0];
   const task = new TaskRepository(db).create({ title: 'Remote task', description: '', swimlane_id: lane.id });
   taskId = task.id;
   const cliTarget = serializeCliTarget({ kind: 'ssh', hostId: 'host-1', home: '/home/dev', shellName: 'bash', localHome: mirror, roots: paths.roots });

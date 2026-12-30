@@ -79,7 +79,7 @@ vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
     tasks: { getById: () => hoisted.task, list: () => [] },
     swimlanes: {
       getById: (id: string) => COLUMNS.find((column) => column.id === id) ?? null,
-      list: () => COLUMNS,
+      listAll: () => COLUMNS,
     },
     automationRuns: { recordWorkflowStep: hoisted.recordWorkflowStep, hasWorkflowStepDetailSince: hoisted.hasWorkflowStepDetailSince },
     automations: { getForTrigger: hoisted.getForTrigger },

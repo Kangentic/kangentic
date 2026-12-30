@@ -292,7 +292,7 @@ function createMockAttachmentRepo(): MockAttachmentRepo {
 function createMockSwimlaneRepo(swimlanes: MockSwimlane[]): MockSwimlaneRepo {
   const laneMap = new Map(swimlanes.map((lane) => [lane.id, lane]));
   return {
-    list: vi.fn(() => Array.from(laneMap.values())),
+    listAll: vi.fn(() => Array.from(laneMap.values())),
     getById: vi.fn((id: string) => laneMap.get(id) ?? null),
   };
 }

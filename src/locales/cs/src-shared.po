@@ -112,6 +112,10 @@ msgstr "Úloha {label} je zamčená, dokud běží pracovní postup {workflowTit
 msgid "{label} is not in a workflow. Its column's Plan approval decides; change that with kangentic_update_column."
 msgstr "Úloha {label} není v pracovním postupu. Rozhoduje nastavení Schválení plánu jejího sloupce; změňte ho pomocí kangentic_update_column."
 
+#: src/shared/workflows/workflow-refusals.ts
+msgid "{label} waits in {columnName}, and that board has no {columnName} column. Remove the wait first."
+msgstr ""
+
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "{maxRuns, plural, =1 {At most once until you move the task.} other {At most # times until you move the task.}}"

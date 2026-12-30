@@ -21,11 +21,13 @@ import { withTaskLock } from '../task-lifecycle-lock';
 import { createProgressCallback, clearSpawnProgress } from '../../transition-engine/spawn-progress';
 import { clearHeldMessages } from '../../held-messages/held-messages';
 import type { TaskRepository } from '../../db/repositories/task-repository';
-import type { SwimlaneRole, Task, TaskUnarchiveInput } from '../../../shared/types';
+import type { Swimlane, SwimlaneRole, Task, TaskUnarchiveInput } from '../../../shared/types';
+import { columnsOnSameBoard } from '../../../shared/board/columns-on-board';
 import { restoredLaneOrder } from '../../../shared/board/restore-lane-order';
 import type { IpcContext } from '../ipc-context';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { checkWorkflowMove, isReopenMove } from '../../workflows/workflow-lock-check';
+import { remapRouteToBoard } from '../../workflows/workflow-board-remap';
 import type { ReopenRecord } from '../../workflows/workflow-reopen';
 
 /**
@@ -103,6 +105,17 @@ function endKeptFreshStartForRestore(
   if (latestRecord) endKeptFreshStart(sessionRepo, latestRecord);
 }
 
+/**
+ * The Done column a restore leaves. An archived task is in Done whichever column
+ * its row names, so a row that names another falls back to the Done of the board
+ * it is restored to.
+ */
+function doneLaneOf(columns: Swimlane[], archivedTask: Task | undefined, targetSwimlaneId: string): Swimlane | undefined {
+  const archivedIn = columns.find((column) => column.id === archivedTask?.swimlane_id);
+  if (archivedIn?.role === 'done') return archivedIn;
+  return columnsOnSameBoard(columns, targetSwimlaneId).find((column) => column.role === 'done');
+}
+
 export function registerTaskArchiveHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.TASK_LIST_ARCHIVED, () => {
     const { tasks } = getProjectRepos(context);
@@ -134,7 +147,11 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
       const laneTasks = tasks.list(input.targetSwimlaneId);
       const position = laneTasks.length;
 
+      const columns = swimlanes.listAll();
+      const archivedTask = tasks.getById(input.id);
+      const doneLane = doneLaneOf(columns, archivedTask, input.targetSwimlaneId);
       const task = tasks.unarchive(input.id, input.targetSwimlaneId, position);
+      if (archivedTask) remapRouteToBoard(tasks, archivedTask, columns, input.targetSwimlaneId);
 
       // A card dragged out of Done lands where the lane's cards parted for it
       // (`position`, an index into the lane's order). Any other restore, or an
@@ -208,7 +225,6 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
         // The next normal move injects per column config. skipPromptTemplate for
         // the same reason: an unarchived task is never a fresh "do this task" run.
         if (resolvedProjectPath) {
-          const doneLane = swimlanes.list().find((l) => l.role === 'done');
           if (doneLane) {
             const db = getProjectDb(resolvedProjectId);
             const sessionRepo = new SessionRepository(db);
@@ -281,7 +297,11 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
           refuseLockedRestore(context, resolvedProjectId, tasks.getById(id), targetSwimlaneId);
           const laneTasks = tasks.list(targetSwimlaneId);
           const position = laneTasks.length;
+          const columns = swimlanes.listAll();
+          const archivedTask = tasks.getById(id);
+          const doneLane = doneLaneOf(columns, archivedTask, targetSwimlaneId);
           const task = tasks.unarchive(id, targetSwimlaneId, position);
+          if (archivedTask) remapRouteToBoard(tasks, archivedTask, columns, targetSwimlaneId);
           // Last in the lane, written back densely so a gapped lane puts it last too.
           tasks.reorderWithinSwimlane(
             targetSwimlaneId,
@@ -328,7 +348,6 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
             }
 
             if (resolvedProjectPath) {
-              const doneLane = swimlanes.list().find((lane) => lane.role === 'done');
               if (doneLane) {
                 const db = getProjectDb(resolvedProjectId);
                 const sessionRepo = new SessionRepository(db);

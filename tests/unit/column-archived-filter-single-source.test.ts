@@ -90,7 +90,7 @@ describe('swimlane archived filtering has one source of truth', () => {
   it('would catch the copy that board_summary actually carried', () => {
     // The exact line handleBoardSummary shipped, so the pattern cannot be
     // loosened into uselessness without this going red.
-    const shipped = '  const allSwimlanes = swimlaneRepo.list().filter((swimlane) => !swimlane.is_archived);';
+    const shipped = '  const allSwimlanes = swimlaneRepo.listAll().filter((swimlane) => !swimlane.is_archived);';
     expect(HAND_ROLLED.test(shipped)).toBe(true);
   });
 

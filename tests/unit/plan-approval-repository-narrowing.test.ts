@@ -50,7 +50,7 @@ describe('SwimlaneRepository reads a stored plan_approval', () => {
     storeRaw(stored);
 
     expect(repository.getById(swimlaneId)?.plan_approval).toBe(expected);
-    expect(repository.list().find((lane) => lane.id === swimlaneId)?.plan_approval).toBe(expected);
+    expect(repository.listAll().find((lane) => lane.id === swimlaneId)?.plan_approval).toBe(expected);
   });
 
   it.each([
@@ -62,7 +62,7 @@ describe('SwimlaneRepository reads a stored plan_approval', () => {
     storeRaw(stored);
 
     expect(repository.getById(swimlaneId)?.plan_approval).toBe('manual');
-    expect(repository.list().find((lane) => lane.id === swimlaneId)?.plan_approval).toBe('manual');
+    expect(repository.listAll().find((lane) => lane.id === swimlaneId)?.plan_approval).toBe('manual');
   });
 });
 

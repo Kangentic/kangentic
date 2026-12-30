@@ -926,7 +926,7 @@ describe('task archive', () => {
       { id: 'lane-done', role: 'done', auto_spawn: false, auto_command: null, permission_mode: null },
       { auto_command: null, permission_mode: null, ...load.targetLane },
     ];
-    const swimlanes = { list: vi.fn(() => lanes), getById: vi.fn((id: string) => lanes.find((lane) => lane.id === id) ?? null) };
+    const swimlanes = { listAll: vi.fn(() => lanes), getById: vi.fn((id: string) => lanes.find((lane) => lane.id === id) ?? null) };
     const spawnAgent = vi.fn(load.spawnAgent ?? (async () => undefined));
     const cleanupTaskSession = vi.fn(load.cleanupTaskSession ?? (async () => undefined));
     installMocks({
@@ -1051,7 +1051,7 @@ describe('task bulk delete', () => {
       '../../src/main/ipc/handlers/task-branch': () => ({ carryUncommittedChanges: vi.fn() }),
       '../../src/main/ipc/handlers/task-move': () => ({ handleTaskMove: vi.fn() }),
       '../../src/main/ipc/helpers': () => ({
-        getProjectRepos: vi.fn(() => ({ tasks, attachments: { deleteByTaskId: vi.fn() }, swimlanes: { list: vi.fn(() => []), getById: vi.fn() } })),
+        getProjectRepos: vi.fn(() => ({ tasks, attachments: { deleteByTaskId: vi.fn() }, swimlanes: { listAll: vi.fn(() => []), getById: vi.fn() } })),
         cleanupTaskResources: vi.fn(async () => undefined),
         ensureTaskWorktree: vi.fn(),
         ensureTaskBranchCheckout: vi.fn(),

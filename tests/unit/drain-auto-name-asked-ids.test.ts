@@ -62,7 +62,7 @@ vi.mock('../../src/main/git/git-checks', () => ({
 vi.mock('../../src/main/ipc/helpers', () => ({
   getProjectRepos: vi.fn(() => ({
     tasks: { list: vi.fn(() => []), getById: vi.fn(), create: vi.fn(), delete: vi.fn() },
-    swimlanes: { list: vi.fn(() => []) },
+    swimlanes: { listAll: vi.fn(() => []) },
     actions: { list: vi.fn(() => []) },
     attachments: {
       add: vi.fn(),

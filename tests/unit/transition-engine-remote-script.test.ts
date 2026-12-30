@@ -64,7 +64,7 @@ describe('TransitionEngine runs a remote project\'s script on the host', () => {
     database = openTestDatabase();
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    const lane = new SwimlaneRepository(database).list().find((candidate) => candidate.name === 'Executing');
+    const lane = new SwimlaneRepository(database).listAll().find((candidate) => candidate.name === 'Executing');
     if (!lane) throw new Error('The seeded board has no Executing column');
     column = lane;
     database
@@ -118,7 +118,7 @@ describe('TransitionEngine runs a remote project\'s script on the host', () => {
   // #1388: Done's enter rows run after the worktree was set aside, so a script there runs in the
   // project checkout on the host, even when a failed removal left the task row naming the worktree.
   it('runs a script on Done\'s On task enter in the host\'s project folder, with no worktree', async () => {
-    const done = new SwimlaneRepository(database).list().find((candidate) => candidate.role === 'done');
+    const done = new SwimlaneRepository(database).listAll().find((candidate) => candidate.role === 'done');
     if (!done) throw new Error('The seeded board has no Done column');
     const doneRow = new AutomationRepository(database).replaceForColumn(done.id, [{
       name: 'Fast-forward',

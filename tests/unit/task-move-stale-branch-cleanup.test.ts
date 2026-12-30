@@ -272,7 +272,7 @@ async function runFailingMove(
         if (id === TARGET_LANE_ID) return targetLane;
         return null;
       }),
-      list: vi.fn(() => [sourceLane, targetLane]),
+      listAll: vi.fn(() => [sourceLane, targetLane]),
     },
     actions: { getTransitionsFor: vi.fn(() => []) },
     attachments: { deleteByTaskId: vi.fn() },

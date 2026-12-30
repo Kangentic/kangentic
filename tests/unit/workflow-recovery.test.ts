@@ -288,7 +288,7 @@ describe('a running workflow task whose turn ends without its step done', () => 
     runProjectMigrations(database);
     hoisted.database = database;
     // Every column runs an agent, so a turn-end row can run in it.
-    lanes = new SwimlaneRepository(database).list().map((lane) => ({ ...lane, auto_spawn: true }));
+    lanes = new SwimlaneRepository(database).listAll().map((lane) => ({ ...lane, auto_spawn: true }));
     workingLane = lanes.find((lane) => lane.role === null)!;
     runs = new AutomationRunRepository(database);
 
@@ -332,7 +332,7 @@ describe('a running workflow task whose turn ends without its step done', () => 
     hoisted.workflowTasks.mockImplementation(() => []);
     hoisted.repos = {
       tasks: { getById: (id: string) => (hoisted.otherTask !== null && id === hoisted.otherTask.id ? hoisted.otherTask : hoisted.task), list: () => [] },
-      swimlanes: { getById: (id: string) => lanes.find((lane) => lane.id === id) ?? null, list: () => lanes },
+      swimlanes: { getById: (id: string) => lanes.find((lane) => lane.id === id) ?? null, listAll: () => lanes },
       automations: { getForTrigger: () => hoisted.rows },
       automationRuns: runs,
       taskMoves: new TaskMoveRepository(database),

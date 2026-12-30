@@ -23,6 +23,7 @@
 
 import { hasGuard, hasGuardBesidesTaskLines, rowMatchesTaskFilter } from '../automations/row-guards';
 import type { FilterableTaskFacts } from '../../shared/automations/automation-filter';
+import { columnsOnSameBoard } from '../../shared/board/columns-on-board';
 import { NEVER_AUTO_SPAWN_ROLES } from '../../shared/types';
 import type {
   AutoCommandMode,
@@ -145,7 +146,8 @@ function hasKey(entry: BoardProfileEntry | undefined, key: keyof BoardProfileEnt
  * as it did before this feature existed, and adding a column later does not rot
  * existing profiles.
  *
- * `columns` is needed only to resolve a profile's `planExitTarget`, which is
+ * `columns` may hold every board: only the lane's own board is matched. It is
+ * needed only to resolve a profile's `planExitTarget`, which is
  * carried by NAME (matching `BoardColumnConfig.planExitTarget`) while every
  * other profile key is addressed by swimlane uuid. Omit it when the caller does
  * not care about plan-exit routing; the lane's own target is then kept.
@@ -153,7 +155,7 @@ function hasKey(entry: BoardProfileEntry | undefined, key: keyof BoardProfileEnt
 export function resolveColumnStrategy(input: {
   lane: LaneStrategyFields | null | undefined;
   profile: BoardProfile | null | undefined;
-  columns?: ReadonlyArray<Pick<Swimlane, 'id' | 'name'>>;
+  columns?: ReadonlyArray<Pick<Swimlane, 'id' | 'name' | 'board_id'>>;
 }): ColumnStrategy {
   const { lane, profile, columns } = input;
   if (!lane) return { ...NO_LANE_STRATEGY };
@@ -185,7 +187,7 @@ export function resolveColumnStrategy(input: {
       ? entry.sessionSpawnStrategy ?? 'create_or_resume'
       : base.session_spawn_strategy,
     plan_exit_target_id: hasKey(entry, 'planExitTarget')
-      ? resolvePlanExitTargetId(entry.planExitTarget, columns, base.plan_exit_target_id)
+      ? resolvePlanExitTargetId(entry.planExitTarget, columns && columnsOnSameBoard(columns, lane.id), base.plan_exit_target_id)
       : base.plan_exit_target_id,
   };
 }
@@ -206,7 +208,7 @@ export function resolveColumnStrategy(input: {
 export function applyProfileToLane<TLane extends LaneStrategyFields>(
   lane: TLane | null | undefined,
   profile: BoardProfile | null | undefined,
-  columns?: ReadonlyArray<Pick<Swimlane, 'id' | 'name'>>,
+  columns?: ReadonlyArray<Pick<Swimlane, 'id' | 'name' | 'board_id'>>,
 ): TLane | null {
   if (!lane) return null;
   if (!profile) return lane;
@@ -308,7 +310,7 @@ export function resolveColumnMessage(
  */
 function resolvePlanExitTargetId(
   targetName: string | undefined,
-  columns: ReadonlyArray<Pick<Swimlane, 'id' | 'name'>> | undefined,
+  columns: ReadonlyArray<Pick<Swimlane, 'id' | 'name' | 'board_id'>> | undefined,
   fallback: string | null,
 ): string | null {
   if (!targetName || !columns) return fallback;

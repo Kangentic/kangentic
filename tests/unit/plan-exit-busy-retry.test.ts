@@ -130,7 +130,7 @@ function installBoard(): void {
     },
     swimlanes: {
       getById: vi.fn((id: string) => lanesById.get(id)),
-      list: vi.fn(() => lanes),
+      listAll: vi.fn(() => lanes),
     },
   } as never);
 }
@@ -278,7 +278,7 @@ describe('plan-exit auto-move that finds the database busy', () => {
   it('reports a busy database at once, and schedules no retry, when it hit before any move was resolved', async () => {
     vi.mocked(getProjectRepos).mockReturnValue({
       tasks: { getBySessionId: vi.fn(() => { throw busyError(); }) },
-      swimlanes: { getById: vi.fn(), list: vi.fn(() => lanes) },
+      swimlanes: { getById: vi.fn(), listAll: vi.fn(() => lanes) },
     } as never);
 
     await firePlanExit('sess-1');

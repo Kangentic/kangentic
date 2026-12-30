@@ -62,7 +62,7 @@ describe('kangentic.json automations round-trip', () => {
 
   it('writes two named arrays whose order is the position', () => {
     const { lanes, automations } = freshDatabase();
-    const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+    const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
 
     automations.replaceForColumn(executing.id, [
       { name: 'Setup', type: 'run_script', trigger: 'enter', enabled: true, config: { script: 'npm ci' } },
@@ -81,7 +81,7 @@ describe('kangentic.json automations round-trip', () => {
 
   it('writes the type fields flat on the row', () => {
     const { lanes, automations } = freshDatabase();
-    const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+    const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
     automations.replaceForColumn(executing.id, [
       { name: 'Ping', type: 'webhook', trigger: 'enter', enabled: true, config: { url: 'https://hooks.example.com/abc', method: 'POST' } },
     ]);
@@ -98,7 +98,7 @@ describe('kangentic.json automations round-trip', () => {
     // A draft that was briefly a webhook and became a script keeps the url in
     // its config blob so switching back is lossless. The FILE must not carry it.
     const { lanes, automations } = freshDatabase();
-    const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+    const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
     automations.replaceForColumn(executing.id, [
       { name: 'Setup', type: 'run_script', trigger: 'enter', enabled: true, config: { script: 'npm ci', url: 'https://leftover.example.com' } },
     ]);
@@ -111,12 +111,12 @@ describe('kangentic.json automations round-trip', () => {
   it('omits the key entirely for a column with no automations', () => {
     const { lanes } = freshDatabase();
     expect(columnNamed(build(), 'Planning')?.automations).toBeUndefined();
-    expect(lanes.list().length).toBeGreaterThan(0);
+    expect(lanes.listAll().length).toBeGreaterThan(0);
   });
 
   it('no longer writes the retired arrays or the legacy message keys', () => {
     const { lanes, automations } = freshDatabase();
-    const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+    const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
     automations.replaceForColumn(executing.id, [
       { name: 'Review', type: 'send_message', trigger: 'enter', enabled: true, config: { message: '/code-review' } },
     ]);
@@ -130,7 +130,7 @@ describe('kangentic.json automations round-trip', () => {
 
   it('round-trips through apply unchanged', () => {
     const { lanes, automations } = freshDatabase();
-    const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+    const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
     automations.replaceForColumn(executing.id, [
       { name: 'Setup', type: 'run_script', trigger: 'enter', enabled: true, config: { script: 'npm ci' } },
       { name: 'Ping', type: 'webhook', trigger: 'exit', enabled: false, config: { url: 'https://hooks.example.com/abc' } },
@@ -149,8 +149,8 @@ describe('kangentic.json automations round-trip', () => {
   // row on the next project open and a teammate's To Do would go quiet.
   it('keeps an On enter row in To Do and Done through build and apply', () => {
     const { lanes, automations } = freshDatabase();
-    const todo = lanes.list().find((lane) => lane.role === 'todo')!;
-    const done = lanes.list().find((lane) => lane.role === 'done')!;
+    const todo = lanes.listAll().find((lane) => lane.role === 'todo')!;
+    const done = lanes.listAll().find((lane) => lane.role === 'done')!;
     automations.replaceForColumn(todo.id, [
       { name: 'Reopened', type: 'webhook', trigger: 'enter', enabled: true, config: { url: 'https://hooks.example.com/reopened' } },
     ]);
@@ -186,7 +186,7 @@ describe('kangentic.json automations round-trip', () => {
 
     it('writes the filter by level name and both condition kinds, stamps format 2, and round-trips through apply', () => {
       const { lanes, automations } = freshDatabase();
-      const codeReview = lanes.list().find((lane) => lane.name === 'Code Review')!;
+      const codeReview = lanes.listAll().find((lane) => lane.name === 'Code Review')!;
       automations.replaceForColumn(codeReview.id, [{ ...bothKinds, filter: { ...bothKinds.filter } }]);
       const [before] = automations.listForColumn(codeReview.id);
 
@@ -213,7 +213,7 @@ describe('kangentic.json automations round-trip', () => {
 
     it('stamps format 2 for a filter alone, and format 1 for a board with neither new key', () => {
       const { lanes, automations } = freshDatabase();
-      const codeReview = lanes.list().find((lane) => lane.name === 'Code Review')!;
+      const codeReview = lanes.listAll().find((lane) => lane.name === 'Code Review')!;
       automations.replaceForColumn(codeReview.id, [
         { name: 'Judged', type: 'notify', trigger: 'turn_end', enabled: true, config: {}, condition: 'The review is clean', filter: null },
         { name: 'Texted', type: 'notify', trigger: 'turn_end', enabled: true, config: {}, final_line: 'Ready', filter: null },
@@ -271,7 +271,7 @@ describe('kangentic.json automations round-trip', () => {
 
     it('keeps the stored rows when apply meets an unknown priority name', () => {
       const { lanes, automations } = freshDatabase();
-      const codeReview = lanes.list().find((lane) => lane.name === 'Code Review')!;
+      const codeReview = lanes.listAll().find((lane) => lane.name === 'Code Review')!;
       automations.replaceForColumn(codeReview.id, [{ ...bothKinds, filter: { ...bothKinds.filter } }]);
       const file = build();
       columnNamed(file, 'Code Review')!.automations = {
@@ -288,7 +288,7 @@ describe('kangentic.json automations round-trip', () => {
     // while a kind with no Without list stays the bare list it always was.
     it('writes a Without list in the object form, stamps format 4, and round-trips it through apply', () => {
       const { lanes, automations } = freshDatabase();
-      const codeReview = lanes.list().find((lane) => lane.name === 'Code Review')!;
+      const codeReview = lanes.listAll().find((lane) => lane.name === 'Code Review')!;
       const filter = { priorities: { with: [4], without: [] }, labels: { with: [], without: ['bug', 'feature'] } };
       automations.replaceForColumn(codeReview.id, [{ name: 'Not bugs', type: 'notify', trigger: 'enter', enabled: true, config: {}, filter }]);
 
@@ -306,7 +306,7 @@ describe('kangentic.json automations round-trip', () => {
   describe('On agent turn end, Condition and Frequency', () => {
     function seedReviewLoop() {
       const fixture = freshDatabase();
-      const codeReview = fixture.lanes.list().find((lane) => lane.name === 'Code Review')!;
+      const codeReview = fixture.lanes.listAll().find((lane) => lane.name === 'Code Review')!;
       fixture.automations.replaceForColumn(codeReview.id, [
         { name: 'Review', type: 'send_message', trigger: 'enter', enabled: true, config: { message: '/code-review' } },
         {
@@ -358,7 +358,7 @@ describe('kangentic.json automations round-trip', () => {
     // launch, and a "twice only" review loop would loop forever across restarts.
     it('keeps a row\'s id, and with it its Frequency count, when the same file is applied again', () => {
       const { database, lanes, automations } = freshDatabase();
-      const codeReview = lanes.list().find((lane) => lane.name === 'Code Review')!;
+      const codeReview = lanes.listAll().find((lane) => lane.name === 'Code Review')!;
       const taskId = 'task-frequency';
       database
         .prepare('INSERT INTO tasks (id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -396,7 +396,7 @@ describe('kangentic.json automations round-trip', () => {
       // then a judged move. The file now asks every time and moves on an exact
       // last line, with the move first.
       const { lanes, automations } = freshDatabase();
-      const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+      const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
       automations.replaceForColumn(executing.id, [
         { name: 'Apply findings', type: 'send_message', trigger: 'turn_end', enabled: true, config: { message: 'Apply them.' }, condition: 'The final message lists findings it has not applied.' },
         { name: 'On to Code Review', type: 'move_to_column', trigger: 'turn_end', enabled: true, config: { targetColumn: 'Code Review' }, condition: 'The work is finished.', max_runs: 4 },
@@ -425,7 +425,7 @@ describe('kangentic.json automations round-trip', () => {
     describe('Text match (condition.text, and the legacy finalLine)', () => {
       it('writes condition.text, one pattern as a string, and round-trips it through apply with the row\'s id', () => {
         const { lanes, automations } = freshDatabase();
-        const codeReview = lanes.list().find((lane) => lane.name === 'Code Review')!;
+        const codeReview = lanes.listAll().find((lane) => lane.name === 'Code Review')!;
         automations.replaceForColumn(codeReview.id, [
           { name: 'On to Testing', type: 'move_to_column', trigger: 'turn_end', enabled: true, config: { targetColumn: 'Testing' }, final_line: 'Verdict: Ready', max_runs: 1 },
         ]);
@@ -444,7 +444,7 @@ describe('kangentic.json automations round-trip', () => {
 
       it('writes several patterns as a list, ! kept, and round-trips them', () => {
         const { lanes, automations } = freshDatabase();
-        const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+        const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
         automations.replaceForColumn(executing.id, [
           { name: 'Apply findings', type: 'send_message', trigger: 'turn_end', enabled: true, config: { message: 'Apply them.' }, final_line: '!Design: waiting on you\n!Design: shelved' },
         ]);
@@ -461,7 +461,7 @@ describe('kangentic.json automations round-trip', () => {
       // #1078: the long form says the Text match reads the user's message, and round-trips.
       it('writes a Text match on the user\'s message in the long form and round-trips it', () => {
         const { lanes, automations } = freshDatabase();
-        const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+        const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
         automations.replaceForColumn(executing.id, [
           {
             name: 'On to Code Review', type: 'move_to_column', trigger: 'turn_end', enabled: true,
@@ -586,7 +586,7 @@ describe('kangentic.json automations round-trip', () => {
 
       it('moves a row from a Condition to a Text match when the file says so, keeping its id', () => {
         const { lanes, automations } = freshDatabase();
-        const testing = lanes.list().find((lane) => lane.name === 'Testing')!;
+        const testing = lanes.listAll().find((lane) => lane.name === 'Testing')!;
         automations.replaceForColumn(testing.id, [
           { name: 'On to Merge', type: 'move_to_column', trigger: 'turn_end', enabled: true, config: {}, condition: 'The PR is ready to merge.', final_line: null },
         ]);
@@ -771,7 +771,7 @@ describe('kangentic.json automations round-trip', () => {
         };
         applyBoardConfigToDb('p1', JSON.parse(JSON.stringify(file)) as BoardConfig);
 
-        const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+        const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
         expect(automations.listForColumn(executing.id)[0]?.final_line).toBe('Ready for *\n!Ready for review');
         expect(columnNamed(build(), 'Executing')?.automations?.onTurnEnd?.[0]).toMatchObject({
           condition: { text: ['Ready for *', '!Ready for review'] },
@@ -907,7 +907,7 @@ describe('kangentic.json automations round-trip', () => {
 
         const { warnings } = applyBoardConfigToDb('p1', config);
 
-        const codeReview = lanes.list().find((lane) => lane.name === 'Code Review')!;
+        const codeReview = lanes.listAll().find((lane) => lane.name === 'Code Review')!;
         expect(automations.listForColumn(codeReview.id).map((row) => [row.name, row.max_runs])).toEqual([
           ['Unlimited', null],
           ['Floored', 2],
@@ -941,7 +941,7 @@ describe('kangentic.json automations round-trip', () => {
     // database keeps the guarded row, and the file keeps what it said.
     it('keeps the guarded row in the database when the file\'s guard for it cannot be read', () => {
       const { lanes, automations } = freshDatabase();
-      const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+      const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
       automations.replaceForColumn(executing.id, [
         { name: 'On to Code Review', type: 'move_to_column', trigger: 'turn_end', enabled: true, config: { targetColumn: 'Code Review' }, final_line: 'Ready for review', max_runs: 3 },
       ]);
@@ -1000,7 +1000,7 @@ describe('kangentic.json automations round-trip', () => {
         permissionMode: 'bypassPermissions',
         automations: { onEnter: [{ name: 'Message', type: 'send_message', message: '/code-review' }] },
       });
-      const reviewLane = lanes.list().find((lane) => lane.name === 'Code Review')!;
+      const reviewLane = lanes.listAll().find((lane) => lane.name === 'Code Review')!;
       expect(automations.listForColumn(reviewLane.id)).toHaveLength(1);
     });
 
@@ -1021,7 +1021,7 @@ describe('kangentic.json automations round-trip', () => {
   // warned about and not applied, never silently dropped or converted.
   describe('retired keys in a file of format 2', () => {
     const executingLane = (lanes: InstanceType<typeof SwimlaneRepository>) =>
-      lanes.list().find((lane) => lane.name === 'Executing')!;
+      lanes.listAll().find((lane) => lane.name === 'Executing')!;
 
     it('skips top-level actions and transitions, and warns for each', () => {
       const { database } = freshDatabase();
@@ -1100,7 +1100,7 @@ describe('kangentic.json automations round-trip', () => {
 
     function seedExecuting() {
       const fixture = freshDatabase();
-      const executing = fixture.lanes.list().find((lane) => lane.name === 'Executing')!;
+      const executing = fixture.lanes.listAll().find((lane) => lane.name === 'Executing')!;
       return { ...fixture, executing };
     }
 
@@ -1235,7 +1235,7 @@ describe('kangentic.json automations round-trip', () => {
       const { warnings } = applyBoardConfigToDb('p1', config);
 
       expect(warnings).toEqual([]);
-      const lane = lanes.list().find((candidate) => candidate.name === 'Executing')!;
+      const lane = lanes.listAll().find((candidate) => candidate.name === 'Executing')!;
       const rows = automations.listForColumn(lane.id);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ name: 'Message', type: 'send_message', trigger: 'enter', enabled: true });
@@ -1254,7 +1254,7 @@ describe('kangentic.json automations round-trip', () => {
       // for it would call `replaceForColumn(planning, [])` and delete the
       // script the migration had just rescued, on the first open after upgrade.
       const { lanes, automations } = freshDatabase();
-      const planning = lanes.list().find((lane) => lane.name === 'Planning')!;
+      const planning = lanes.listAll().find((lane) => lane.name === 'Planning')!;
       automations.replaceForColumn(planning.id, [
         {
           name: 'Move Work Item',
@@ -1286,7 +1286,7 @@ describe('kangentic.json automations round-trip', () => {
 
       applyBoardConfigToDb('p1', config);
 
-      const lane = lanes.list().find((candidate) => candidate.name === 'Executing')!;
+      const lane = lanes.listAll().find((candidate) => candidate.name === 'Executing')!;
       expect(lane.auto_command).toBeNull();
     });
 
@@ -1299,7 +1299,7 @@ describe('kangentic.json automations round-trip', () => {
 
       applyBoardConfigToDb('p1', config);
 
-      const lane = lanes.list().find((candidate) => candidate.name === 'Executing')!;
+      const lane = lanes.listAll().find((candidate) => candidate.name === 'Executing')!;
       const rows = automations.listForColumn(lane.id);
       expect(rows[0].type).toBe('send_message');
       expect(rows[0].config.message).toBe('/code-review');
@@ -1318,7 +1318,7 @@ describe('kangentic.json automations round-trip', () => {
       const { warnings } = applyBoardConfigToDb('p1', config);
 
       expect(warnings.some((warning) => warning.includes('retired type "kill_session"'))).toBe(true);
-      const lane = lanes.list().find((candidate) => candidate.name === 'Executing')!;
+      const lane = lanes.listAll().find((candidate) => candidate.name === 'Executing')!;
       // The board still loads, and the row beside it still runs.
       expect(automations.listForColumn(lane.id).map((row) => row.name)).toEqual(['Setup']);
     });
@@ -1333,7 +1333,7 @@ describe('kangentic.json automations round-trip', () => {
       const { warnings } = applyBoardConfigToDb('p1', config);
 
       expect(warnings.some((warning) => warning.includes('unknown type "teleport_task"'))).toBe(true);
-      const lane = lanes.list().find((candidate) => candidate.name === 'Executing')!;
+      const lane = lanes.listAll().find((candidate) => candidate.name === 'Executing')!;
       expect(automations.listForColumn(lane.id)).toEqual([]);
     });
 
@@ -1352,7 +1352,7 @@ describe('kangentic.json automations round-trip', () => {
 
       const { warnings } = applyBoardConfigToDb('p1', config);
 
-      const lane = lanes.list().find((candidate) => candidate.name === 'Executing')!;
+      const lane = lanes.listAll().find((candidate) => candidate.name === 'Executing')!;
       const rows = automations.listForColumn(lane.id);
       expect(rows.map((row) => [row.trigger, row.name])).toEqual([
         ['enter', 'Notify'],
@@ -1368,7 +1368,7 @@ describe('kangentic.json automations round-trip', () => {
   describe('a malformed automations container', () => {
     it('warns naming the column, keeps its automations, and applies the rest of the board', () => {
       const { lanes, automations } = freshDatabase();
-      const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+      const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
       automations.replaceForColumn(executing.id, [
         { name: 'Setup', type: 'run_script', trigger: 'enter', enabled: true, config: { script: 'npm ci' } },
       ]);
@@ -1390,7 +1390,7 @@ describe('kangentic.json automations round-trip', () => {
       // Kept, not cleared: on project open the export runs next and would
       // otherwise write the deletion into the committed file.
       expect(automations.listForColumn(executing.id).map((row) => row.name)).toEqual(['Setup']);
-      const planning = lanes.list().find((lane) => lane.name === 'Planning')!;
+      const planning = lanes.listAll().find((lane) => lane.name === 'Planning')!;
       expect(planning.description).toBe('Scoped by the file');
       expect(automations.listForColumn(planning.id).map((row) => row.name)).toEqual(['Plan ping']);
     });
@@ -1400,7 +1400,7 @@ describe('kangentic.json automations round-trip', () => {
       // is silent about keeps what the database has. `"automations": "x"` on
       // one column used to count as declaring the key and cleared every other.
       const { lanes, automations } = freshDatabase();
-      const planning = lanes.list().find((lane) => lane.name === 'Planning')!;
+      const planning = lanes.listAll().find((lane) => lane.name === 'Planning')!;
       automations.replaceForColumn(planning.id, [
         { name: 'Kept', type: 'webhook', trigger: 'enter', enabled: true, config: { url: 'https://example.com' } },
       ]);
@@ -1422,7 +1422,7 @@ describe('kangentic.json automations round-trip', () => {
       // has never mentioned automations must not silently delete the ones a
       // user built in the app.
       const { lanes, automations } = freshDatabase();
-      const executing = lanes.list().find((lane) => lane.name === 'Executing')!;
+      const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
       automations.replaceForColumn(executing.id, [
         { name: 'Mine', type: 'webhook', trigger: 'enter', enabled: true, config: { url: 'https://example.com' } },
       ]);
@@ -1437,7 +1437,7 @@ describe('kangentic.json automations round-trip', () => {
 
     it('clears a column the config has emptied, once the config is automation-aware', () => {
       const { lanes, automations } = freshDatabase();
-      const all = lanes.list();
+      const all = lanes.listAll();
       const executing = all.find((lane) => lane.name === 'Executing')!;
       const planning = all.find((lane) => lane.name === 'Planning')!;
       automations.replaceForColumn(executing.id, [

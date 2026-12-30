@@ -53,7 +53,7 @@ let evaluationAnswer: { met: boolean; reason: string | null } | null = null;
 
 const repos = {
   tasks: { getById: vi.fn(() => storedTask), update: vi.fn() },
-  swimlanes: { getById: vi.fn(() => lane), list: vi.fn(() => [lane]) },
+  swimlanes: { getById: vi.fn(() => lane), listAll: vi.fn(() => [lane]) },
   automations: {},
   automationRuns: {},
   attachments: {},

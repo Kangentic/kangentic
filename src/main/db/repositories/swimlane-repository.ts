@@ -6,12 +6,15 @@ import { isPlanApproval } from '../../../shared/workflows/plan-approval';
 import { normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../shared/automations/first-message';
 import { normalizeTaskFilter, remapTaskFilterPriorities, taskFilterFromJson, taskFilterToJson } from '../../../shared/automations/automation-filter';
 import { writeTransaction } from '../transaction';
+import { BoardRepository } from './board-repository';
 import { renameAutomationColumnReferences } from './automation-repository';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /** Raw row shape returned by better-sqlite3 for the swimlanes table. */
 interface SwimlaneRow {
   id: string;
+  // Resolved by SELECT_SWIMLANES: a row an older build wrote without one reads as the home board's.
+  board_id: string;
   name: string;
   role: string | null;
   position: number;
@@ -51,6 +54,21 @@ interface SwimlaneRow {
 }
 
 /**
+ * Every column read. A column with no board, or one naming a board that is
+ * gone, is on the home board, so no column and none of its tasks ever drop out
+ * of a read. The columns come board by board, each in its own order.
+ */
+const SELECT_SWIMLANES = `
+  SELECT lane.*, board.id AS board_id
+  FROM swimlanes lane
+  JOIN boards board ON board.id = COALESCE(
+    (SELECT id FROM boards WHERE id = lane.board_id),
+    (SELECT id FROM boards WHERE is_home = 1)
+  )
+`;
+const SWIMLANE_ORDER = 'ORDER BY board.position ASC, board.rowid ASC, lane.position ASC, lane.rowid ASC';
+
+/**
  * Delete a swimlane row and every DB reference that points at it, atomically.
  *
  * Three call sites need exactly this trio and used to each carry their own copy:
@@ -87,41 +105,63 @@ export function deleteSwimlaneRowWithReferences(db: Database.Database, id: strin
 export class SwimlaneRepository {
   constructor(private db: Database.Database) {}
 
-  list(): Swimlane[] {
-    const rows = this.db.prepare('SELECT * FROM swimlanes ORDER BY position ASC').all() as SwimlaneRow[];
+  /**
+   * The columns of every board, board by board. For a reader that looks columns
+   * up by id or must see the whole project. A name, a role or "the next column"
+   * means nothing across boards, so a reader of those asks `listForBoard`.
+   */
+  listAll(): Swimlane[] {
+    const rows = this.db.prepare(`${SELECT_SWIMLANES} ${SWIMLANE_ORDER}`).all() as SwimlaneRow[];
     return rows.map(this.mapRow);
   }
 
+  /** One board's columns, in order. */
+  listForBoard(boardId: string): Swimlane[] {
+    const rows = this.db.prepare(`${SELECT_SWIMLANES} WHERE board.id = ? ${SWIMLANE_ORDER}`).all(boardId) as SwimlaneRow[];
+    return rows.map(this.mapRow);
+  }
+
+  /** The home board's columns, in order: the board a project always has. */
+  listHome(): Swimlane[] {
+    return this.listForBoard(new BoardRepository(this.db).home().id);
+  }
+
+  /** The columns of the board a column is on, or none for a column that is gone. */
+  listForBoardOf(columnId: string): Swimlane[] {
+    const column = this.getById(columnId);
+    return column ? this.listForBoard(column.board_id) : [];
+  }
+
   getById(id: string): Swimlane | undefined {
-    const row = this.db.prepare('SELECT * FROM swimlanes WHERE id = ?').get(id) as SwimlaneRow | undefined;
+    const row = this.db.prepare(`${SELECT_SWIMLANES} WHERE lane.id = ?`).get(id) as SwimlaneRow | undefined;
     return row ? this.mapRow(row) : undefined;
   }
 
   create(input: SwimlaneCreateInput & { id?: string; is_ghost?: boolean; role?: SwimlaneRole; position?: number }): Swimlane {
     const now = new Date().toISOString();
     const id = input.id ?? uuidv4();
+    const boardId = input.board_id ?? new BoardRepository(this.db).home().id;
 
     let insertPos: number;
     if (input.position !== undefined) {
       insertPos = input.position;
     } else {
-      // Insert before the 'done' column (if any), otherwise at the end
-      const doneCol = this.db.prepare(
-        "SELECT position FROM swimlanes WHERE role = 'done' ORDER BY position ASC LIMIT 1"
-      ).get() as { position: number } | undefined;
+      // Insert before the board's 'done' column (if any), otherwise at its end
+      const boardColumns = this.listForBoard(boardId);
+      const doneColumn = boardColumns.find((column) => column.role === 'done');
 
-      if (doneCol) {
-        insertPos = doneCol.position;
+      if (doneColumn) {
+        insertPos = doneColumn.position;
         // Shift done column (and anything after) up by one
-        this.db.prepare('UPDATE swimlanes SET position = position + 1 WHERE position >= ?').run(insertPos);
+        this.openSlot(boardId, insertPos);
       } else {
-        const maxPos = this.db.prepare('SELECT COALESCE(MAX(position), -1) as max FROM swimlanes').get() as { max: number };
-        insertPos = maxPos.max + 1;
+        insertPos = (boardColumns.at(-1)?.position ?? -1) + 1;
       }
     }
 
     const swimlane: Swimlane = {
       id,
+      board_id: boardId,
       name: input.name,
       description: input.description ?? null,
       role: input.role ?? null,
@@ -151,10 +191,18 @@ export class SwimlaneRepository {
     };
 
     this.db.prepare(
-      'INSERT INTO swimlanes (id, name, description, role, position, color, icon, is_archived, is_ghost, permission_mode, auto_spawn, auto_command, auto_command_mode, first_message_enabled, first_message, first_message_filter, first_message_condition, plan_exit_target_id, plan_approval, agent_override, model_override, effort_override, handoff_context, session_target, session_spawn_strategy, max_agents, created_at) VALUES (?, ?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(swimlane.id, swimlane.name, swimlane.description, swimlane.role, swimlane.position, swimlane.color, swimlane.icon, swimlane.is_archived ? 1 : 0, swimlane.is_ghost ? 1 : 0, swimlane.permission_mode, swimlane.auto_spawn ? 1 : 0, swimlane.auto_command, swimlane.auto_command_mode, swimlane.first_message_enabled ? 1 : 0, swimlane.first_message, taskFilterToJson(swimlane.first_message_filter), swimlane.first_message_condition, swimlane.plan_exit_target_id, swimlane.plan_approval, swimlane.agent_override, swimlane.model_override, swimlane.effort_override, swimlane.handoff_context ? 1 : 0, swimlane.session_target, swimlane.session_spawn_strategy, swimlane.max_agents, swimlane.created_at);
+      'INSERT INTO swimlanes (id, board_id, name, description, role, position, color, icon, is_archived, is_ghost, permission_mode, auto_spawn, auto_command, auto_command_mode, first_message_enabled, first_message, first_message_filter, first_message_condition, plan_exit_target_id, plan_approval, agent_override, model_override, effort_override, handoff_context, session_target, session_spawn_strategy, max_agents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(swimlane.id, swimlane.board_id, swimlane.name, swimlane.description, swimlane.role, swimlane.position, swimlane.color, swimlane.icon, swimlane.is_archived ? 1 : 0, swimlane.is_ghost ? 1 : 0, swimlane.permission_mode, swimlane.auto_spawn ? 1 : 0, swimlane.auto_command, swimlane.auto_command_mode, swimlane.first_message_enabled ? 1 : 0, swimlane.first_message, taskFilterToJson(swimlane.first_message_filter), swimlane.first_message_condition, swimlane.plan_exit_target_id, swimlane.plan_approval, swimlane.agent_override, swimlane.model_override, swimlane.effort_override, swimlane.handoff_context ? 1 : 0, swimlane.session_target, swimlane.session_spawn_strategy, swimlane.max_agents, swimlane.created_at);
 
     return swimlane;
+  }
+
+  /** Make room at a position of one board: the column there and those after it move up one. */
+  openSlot(boardId: string, position: number): void {
+    const shift = this.db.prepare('UPDATE swimlanes SET position = position + 1 WHERE id = ?');
+    for (const column of this.listForBoard(boardId)) {
+      if (column.position >= position) shift.run(column.id);
+    }
   }
 
   update(input: SwimlaneUpdateInput): Swimlane {
@@ -201,16 +249,27 @@ export class SwimlaneRepository {
       // the rename, in the same transaction, so a renamed column never strands
       // a row that pointed at it.
       if (existing.name !== updated.name) {
-        renameAutomationColumnReferences(this.db, existing.name, updated.name);
+        renameAutomationColumnReferences(
+          this.db,
+          existing.name,
+          updated.name,
+          this.listForBoard(existing.board_id).map((column) => column.id),
+        );
       }
     })();
 
     return updated;
   }
 
+  /** `ids` is one board's new column order. The other boards' columns stay as they are. */
   reorder(ids: string[]): void {
+    if (ids.length === 0) return;
+    const allLanes = this.listForBoardOf(ids[0]);
+    const boardColumnIds = new Set(allLanes.map((lane) => lane.id));
+    if (ids.some((id) => !boardColumnIds.has(id))) {
+      throw new RefusalError('A new column order can only name columns of one board.');
+    }
     // Build a map of id → role for validation
-    const allLanes = this.db.prepare('SELECT id, role FROM swimlanes').all() as Array<{ id: string; role: string | null }>;
     const roleById = new Map(allLanes.map((l) => [l.id, l.role]));
 
     // Validate locked column constraints:
@@ -284,6 +343,7 @@ export class SwimlaneRepository {
   private mapRow(row: SwimlaneRow): Swimlane {
     return {
       id: row.id,
+      board_id: row.board_id,
       name: row.name,
       description: row.description || null,
       // Narrowed, not asserted, for the same reason as auto_command_mode below.

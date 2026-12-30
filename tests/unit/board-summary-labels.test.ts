@@ -32,7 +32,7 @@ vi.mock('../../src/main/db/repositories/task-repository', () => ({
   },
 }));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
-  SwimlaneRepository: class { list = mockSwimlaneList; },
+  SwimlaneRepository: class { listHome = () => this.listAll(); listAll = mockSwimlaneList; },
 }));
 vi.mock('../../src/main/db/repositories/backlog-repository', () => ({
   BacklogRepository: class { list = mockBacklogList; },

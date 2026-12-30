@@ -37,7 +37,7 @@ describe('the automations switch across moves, unarchive and workflow membership
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
     tasks = new TaskRepository(database);
-    const lanes = new SwimlaneRepository(database).list();
+    const lanes = new SwimlaneRepository(database).listAll();
     todoLaneId = lanes.find((lane) => lane.role === 'todo')!.id;
     doneLaneId = lanes.find((lane) => lane.role === 'done')!.id;
     const ordinaryLanes = lanes.filter((lane) => lane.role === null);

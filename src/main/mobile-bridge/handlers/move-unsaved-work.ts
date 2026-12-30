@@ -53,7 +53,7 @@ export async function refuseMoveOverUnsavedWork(
   // A task that is gone is handleTaskMove's to refuse, as before.
   if (!task || task.swimlane_id === payload.targetSwimlaneId) return null;
   const column = swimlanes.getById(payload.targetSwimlaneId);
-  const teardown = column ? teardownOfColumn(column) : null;
+  const teardown = column ? teardownOfColumn(column, swimlanes.getById(task.swimlane_id)) : null;
   if (!teardown) return null;
 
   // A locked workflow task is refused by the move itself. Asked first, so the

@@ -83,7 +83,7 @@ vi.mock('../../src/main/db/repositories/session-repository', () => ({
 vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
   getProjectRepos: vi.fn(() => ({
     tasks: { getById: () => hoisted.task, list: () => [] },
-    swimlanes: { getById: () => hoisted.column, list: () => [] },
+    swimlanes: { getById: () => hoisted.column, listAll: () => [] },
     automations: { getForTrigger: () => [{ id: 'row-keep-going', type: 'send_message', config: {}, condition: null, max_runs: null }] },
     automationRuns: { hasRunSince: () => false, hasSkipSince: () => false, countRuns: () => 0, hasWorkflowStepSince: () => false },
     taskMoves: { visitStartedAt: () => null, currentVisit: () => null },
@@ -308,7 +308,7 @@ describe('the workflow engine host reports a defect in its own work', () => {
 
   const dbOf = (projectId: string) => hoisted.dbs.get(projectId) as Database.Database;
   const laneOf = (projectId: string, match: (lane: { role: string | null; name: string }) => boolean) =>
-    new SwimlaneRepository(dbOf(projectId)).list().find(match)!;
+    new SwimlaneRepository(dbOf(projectId)).listAll().find(match)!;
   const todoOf = (projectId: string) => laneOf(projectId, (lane) => lane.role === 'todo');
   const doneOf = (projectId: string) => laneOf(projectId, (lane) => lane.role === 'done');
   const planningOf = (projectId: string) => laneOf(projectId, (lane) => lane.name === 'Planning');

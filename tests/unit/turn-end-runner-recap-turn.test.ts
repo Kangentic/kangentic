@@ -138,7 +138,7 @@ describe('the turn that answers an expired conversation\'s recap', () => {
     openDatabases.push(database);
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    laneId = new SwimlaneRepository(database).list().find((lane) => lane.role === null)!.id;
+    laneId = new SwimlaneRepository(database).listAll().find((lane) => lane.role === null)!.id;
     runs = new AutomationRunRepository(database);
 
     // The runner keeps one pass per task in a module-level map, so each test owns its task.
@@ -161,7 +161,7 @@ describe('the turn that answers an expired conversation\'s recap', () => {
     hoisted.rows = [row()];
     hoisted.repos = {
       tasks: { getById: () => hoisted.task, list: () => [] },
-      swimlanes: { getById: () => hoisted.column, list: () => [] },
+      swimlanes: { getById: () => hoisted.column, listAll: () => [] },
       automations: { getForTrigger: () => hoisted.rows },
       automationRuns: runs,
       taskMoves: new TaskMoveRepository(database),

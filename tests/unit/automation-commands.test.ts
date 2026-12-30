@@ -94,13 +94,13 @@ describe('automation MCP commands', () => {
   }
 
   function executingId(): string {
-    const lane = swimlanes.list().find((candidate) => candidate.name === 'Executing');
+    const lane = swimlanes.listAll().find((candidate) => candidate.name === 'Executing');
     if (!lane) throw new Error('The seeded board has no Executing column');
     return lane.id;
   }
 
   function columnIdByRole(role: 'todo' | 'done'): string {
-    const lane = swimlanes.list().find((candidate) => candidate.role === role);
+    const lane = swimlanes.listAll().find((candidate) => candidate.role === role);
     if (!lane) throw new Error(`The seeded board has no ${role === 'done' ? 'Done' : 'To Do'} column`);
     return lane.id;
   }
@@ -186,7 +186,7 @@ describe('automation MCP commands', () => {
     // it is handed, so an unguarded write hits the PRIMARY KEY and the agent
     // gets a raw SQLite string instead of a copied list.
     it('mints fresh ids for a list copied from another column', () => {
-      const planning = swimlanes.list().find((candidate) => candidate.name === 'Planning');
+      const planning = swimlanes.listAll().find((candidate) => candidate.name === 'Planning');
       if (!planning) throw new Error('The seeded board has no Planning column');
       handleSetAutomations({
         column: 'Executing',
@@ -213,7 +213,7 @@ describe('automation MCP commands', () => {
     });
 
     it('keeps this column\'s own id for a copied row that matches one of its rows, not the source id', () => {
-      const planning = swimlanes.list().find((candidate) => candidate.name === 'Planning');
+      const planning = swimlanes.listAll().find((candidate) => candidate.name === 'Planning');
       if (!planning) throw new Error('The seeded board has no Planning column');
       handleSetAutomations({
         column: 'Planning',
@@ -1137,7 +1137,7 @@ describe('automation MCP commands', () => {
       const response = handleCreateColumn({ name: 'Brand Review', autoCommand: '/brand' }, context);
       expect(response.success).toBe(true);
 
-      const lane = swimlanes.list().find((candidate) => candidate.name === 'Brand Review');
+      const lane = swimlanes.listAll().find((candidate) => candidate.name === 'Brand Review');
       expect(resolveColumnMessage(automations.listForColumn(lane!.id))?.message).toBe('/brand');
     });
 
@@ -1154,7 +1154,7 @@ describe('automation MCP commands', () => {
 
       expect(response.success).toBe(false);
       expect(response.error).toContain('autoCommandMode');
-      expect(swimlanes.list().some((lane) => lane.name === 'Misspelled Mode Column')).toBe(false);
+      expect(swimlanes.listAll().some((lane) => lane.name === 'Misspelled Mode Column')).toBe(false);
     });
 
     it('leaves other automations on the column alone', () => {

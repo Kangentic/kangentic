@@ -1,4 +1,5 @@
 import type { PermissionMode, PlanApproval, Swimlane } from '../../shared/types';
+import { columnsOnSameBoard } from '../../shared/board/columns-on-board';
 import { canTaskRunAutomations } from '../../shared/automations/automation-manifest';
 import type { SwimlaneRepository } from '../db/repositories/swimlane-repository';
 import type { PlanApprovalDecision } from '../agent/shared/plan-approval-hook';
@@ -22,7 +23,7 @@ export interface DecisionReadCache {
   /** By project path ('' for none). */
   globalModes: Map<string, PermissionMode>;
   /** By project id. */
-  boards: Map<string, BoardColumns>;
+  boards: Map<string, ProjectColumns>;
   /**
    * Workflow ids whose legacy plan approval this pass already tried to adopt.
    * Once adopted it is one null check, but a board that will not read keeps it
@@ -32,13 +33,13 @@ export interface DecisionReadCache {
 }
 
 /**
- * One board's columns, read once per pass. `getById` and `list` are the
- * repository methods `planExitTargetFor` calls.
+ * One project's columns, every board's, read once per pass. `getById` and
+ * `listAll` are the repository methods `planExitTargetFor` calls.
  */
-interface BoardColumns {
+interface ProjectColumns {
   projectPath: string | null;
   getById(id: string): Swimlane | undefined;
-  list(): Swimlane[];
+  listAll(): Swimlane[];
 }
 
 export function newDecisionReadCache(): DecisionReadCache {
@@ -48,17 +49,17 @@ export function newDecisionReadCache(): DecisionReadCache {
 function boardColumnsOf(
   context: IpcContext,
   projectId: string,
-  swimlanes: Pick<SwimlaneRepository, 'list'>,
+  swimlanes: Pick<SwimlaneRepository, 'listAll'>,
   cache: DecisionReadCache,
-): BoardColumns {
+): ProjectColumns {
   const cached = cache.boards.get(projectId);
   if (cached) return cached;
-  const lanes = swimlanes.list();
+  const lanes = swimlanes.listAll();
   const lanesById = new Map(lanes.map((lane) => [lane.id, lane]));
-  const board: BoardColumns = {
+  const board: ProjectColumns = {
     projectPath: context.projectRepo.getById(projectId)?.path ?? null,
     getById: (id) => lanesById.get(id),
-    list: () => lanes,
+    listAll: () => lanes,
   };
   cache.boards.set(projectId, board);
   return board;
@@ -93,7 +94,7 @@ export function readPlanApprovalDecision(
   if (!task || task.archived_at) return null;
   const board = boardColumnsOf(context, input.projectId, swimlanes, cache);
   const { projectPath } = board;
-  const lanes = board.list();
+  const lanes = columnsOnSameBoard(board.listAll(), task.swimlane_id);
   const profile = loadTaskProfile(context, task, projectPath);
   const column = applyProfileToLane(board.getById(task.swimlane_id), profile, lanes);
   if (!column) return null;

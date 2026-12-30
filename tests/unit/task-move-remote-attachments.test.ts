@@ -166,7 +166,7 @@ function makeContext() {
       list: vi.fn(() => [makeTask(currentLane)]),
       archive: vi.fn(),
     },
-    swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), list: vi.fn(() => [...lanes.values()]) },
+    swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), listAll: vi.fn(() => [...lanes.values()]) },
     actions: { getTransitionsFor: vi.fn(() => []) },
     automations: {
       listForColumn: vi.fn((laneId: string) => (laneId !== LANE_B ? [] : [{

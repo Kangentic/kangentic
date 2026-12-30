@@ -24,19 +24,21 @@
 import type { IpcContext } from '../ipc/ipc-context';
 import type {
   MonitorLastEvent,
+  MonitorRowTrack,
   MonitorRowWorkflow,
   MonitorSessionRow,
   MonitorSnapshot,
   SessionEvent,
   SessionUsage,
   Swimlane,
-  WorkflowBoardEnds,
+  Task,
 } from '../../shared/types';
 import { translateText } from '../i18n/main-i18n';
 import { commandTerminalDisplayName } from '../../shared/command-terminal/command-terminal-name';
 import { commandTerminalBrowserOwner } from '../../shared/browser/browser-owner';
 import { isContextOccupancyKnown } from '../../shared/sessions/context-occupancy';
 import { canTaskRunAutomations } from '../../shared/automations/automation-manifest';
+import { columnsOnSameBoard } from '../../shared/board/columns-on-board';
 import { boardEnds, routeSteps, taskPlace } from '../../shared/workflows/workflow-route';
 import { getProjectDb } from '../db/database';
 import { SessionRepository } from '../db/repositories/session-repository';
@@ -67,10 +69,8 @@ interface ProjectLookup {
   projectName: string;
   tasks: ReturnType<typeof getProjectRepos>['tasks'];
   swimlaneNames: Map<string, string>;
-  /** The board's columns, which a card's step track is drawn from. */
+  /** Every board's columns. A card's step track is drawn from its own board's. */
   swimlanes: Swimlane[];
-  /** The board's To Do and Done columns, the track's two ends. */
-  boardEnds: WorkflowBoardEnds;
   sessions: SessionRepository;
 }
 
@@ -93,7 +93,7 @@ function resolveProject(
     const project = context.projectRepo.getById(projectId);
     if (project) {
       const repos = getProjectRepos(context, projectId);
-      const swimlanes = repos.swimlanes.list();
+      const swimlanes = repos.swimlanes.listAll();
       const swimlaneNames = new Map<string, string>();
       for (const swimlane of swimlanes) {
         swimlaneNames.set(swimlane.id, swimlane.name);
@@ -103,7 +103,6 @@ function resolveProject(
         tasks: repos.tasks,
         swimlaneNames,
         swimlanes,
-        boardEnds: boardEnds(swimlanes),
         sessions: new SessionRepository(getProjectDb(projectId)),
       };
     }
@@ -135,6 +134,11 @@ function resolveContextPercent(usage: SessionUsage | undefined): number | null {
   // percent, no window, no token counts): the rule the board card draws by.
   if (!isContextOccupancyKnown(contextWindowSize, usedTokens, usedPercentage)) return null;
   return Math.min(100, Math.max(0, Math.round(usedPercentage)));
+}
+
+/** A task's track, on the columns of its own board. */
+function trackOf(columns: Swimlane[], task: Task): MonitorRowTrack {
+  return { steps: routeSteps(columns, task), ends: boardEnds(columns), place: taskPlace(columns, task) };
 }
 
 /**
@@ -261,7 +265,7 @@ export async function buildMonitorSnapshot(context: IpcContext, sources: Monitor
       // between its To Do and Done: `routeSteps` reads a null route as the
       // whole board.
       track: task
-        ? { steps: routeSteps(project.swimlanes, task), ends: project.boardEnds, place: taskPlace(project.swimlanes, task) }
+        ? trackOf(columnsOnSameBoard(project.swimlanes, task.swimlane_id), task)
         : null,
       // Distinct from `modelDisplayName`, which falls back to the spawn-time
       // `applied_model` id: the card says "Starting agent..." until this is true.

@@ -135,7 +135,7 @@ function setUp(options: { holdPrompt: boolean }) {
   };
   mockGetProjectRepos.mockReturnValue({
     tasks: taskRepo,
-    swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), list: vi.fn(() => [...lanes.values()]) },
+    swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), listAll: vi.fn(() => [...lanes.values()]) },
     actions: { getTransitionsFor: vi.fn(() => []) },
     attachments: { deleteByTaskId: vi.fn() },
   });

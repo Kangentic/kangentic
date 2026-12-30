@@ -130,7 +130,7 @@ beforeEach(() => {
   holder.database = database;
   sessionRepo = new SessionRepository(database);
   taskRepo = new TaskRepository(database);
-  const lanes = new SwimlaneRepository(database).list();
+  const lanes = new SwimlaneRepository(database).listAll();
   laneId = (lanes.find((lane) => lane.auto_spawn && lane.role === null) ?? lanes.find((lane) => lane.auto_spawn)!).id;
   taskId = taskRepo.create({ title: 'Merge the green PR', description: '', swimlane_id: laneId }).id;
   sessionType = agentRegistry.get('claude')!.sessionType;

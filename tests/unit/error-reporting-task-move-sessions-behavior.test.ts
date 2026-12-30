@@ -154,7 +154,7 @@ describe('handleTaskMove stages', () => {
     const tasks = { getById, move: vi.fn(), update: vi.fn(), list: vi.fn(() => [{ ...task }]), archive: vi.fn(), clearArchived: vi.fn() };
     mockGetProjectRepos.mockReturnValue({
       tasks,
-      swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), list: vi.fn(() => [...lanes.values()]) },
+      swimlanes: { getById: vi.fn((id: string) => lanes.get(id) ?? null), listAll: vi.fn(() => [...lanes.values()]) },
       actions: { getTransitionsFor: vi.fn(() => []) },
       attachments: { deleteByTaskId: vi.fn() },
       automations: {},

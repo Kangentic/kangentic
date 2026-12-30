@@ -316,7 +316,7 @@ describe('handleTaskMove respawn branches emit a spawn-progress label before sus
     const execLane = makeSwimlane(EXEC_LANE_ID, { permission_mode: 'auto' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === 'lane-planning' ? planningLane : id === EXEC_LANE_ID ? execLane : null)),
-      list: vi.fn(() => [planningLane, execLane]),
+      listAll: vi.fn(() => [planningLane, execLane]),
     };
     setActiveRecord();
     mockPrepareInjectionPlan.mockReturnValue({ sequence: [], verifier: null, restartReason: 'model' });
@@ -334,7 +334,7 @@ describe('handleTaskMove respawn branches emit a spawn-progress label before sus
     const toLane = makeSwimlane(EXEC_LANE_ID, { effort_override: 'xhigh' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === 'lane-from' ? fromLane : id === EXEC_LANE_ID ? toLane : null)),
-      list: vi.fn(() => [fromLane, toLane]),
+      listAll: vi.fn(() => [fromLane, toLane]),
     };
     // Session already running at 'low'; destination wants 'xhigh'. The plan
     // reports an effort restart, which reads as "Applying new settings...",
@@ -355,7 +355,7 @@ describe('handleTaskMove respawn branches emit a spawn-progress label before sus
     const isolatedLane = makeSwimlane('lane-review-isolated', { session_target: 'isolated', auto_command: '/code-review' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-review-isolated' ? isolatedLane : null)),
-      list: vi.fn(() => [execLane, isolatedLane]),
+      listAll: vi.fn(() => [execLane, isolatedLane]),
     };
     setActiveRecord({ isolated_swimlane_id: null });
     const taskRepo = makeTaskRepo(EXEC_LANE_ID, 'lane-review-isolated');
@@ -378,7 +378,7 @@ describe('handleTaskMove respawn branches emit a spawn-progress label before sus
     const resetLane = makeSwimlane('lane-reset', { session_target: 'main', session_spawn_strategy: 'always_spawn_new' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-reset' ? resetLane : null)),
-      list: vi.fn(() => [execLane, resetLane]),
+      listAll: vi.fn(() => [execLane, resetLane]),
     };
     setActiveRecord({ isolated_swimlane_id: null });
     const taskRepo = makeTaskRepo(EXEC_LANE_ID, 'lane-reset');
@@ -395,7 +395,7 @@ describe('handleTaskMove respawn branches emit a spawn-progress label before sus
     const codexLane = makeSwimlane('lane-codex', { agent_override: 'codex' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-codex' ? codexLane : null)),
-      list: vi.fn(() => [execLane, codexLane]),
+      listAll: vi.fn(() => [execLane, codexLane]),
     };
     setActiveRecord();
     mockResolveTargetAgent.mockReturnValue({ agent: 'codex', isHandoff: true });
@@ -413,7 +413,7 @@ describe('handleTaskMove respawn branches emit a spawn-progress label before sus
     const codexLane = makeSwimlane('lane-codex', { agent_override: 'codex' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-codex' ? codexLane : null)),
-      list: vi.fn(() => [execLane, codexLane]),
+      listAll: vi.fn(() => [execLane, codexLane]),
     };
     setActiveRecord();
     mockResolveTargetAgent.mockReturnValue({ agent: 'codex', isHandoff: true });
@@ -435,7 +435,7 @@ describe('handleTaskMove respawn branches emit a spawn-progress label before sus
     const codexLane = makeSwimlane('lane-codex', { agent_override: 'codex' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-codex' ? codexLane : null)),
-      list: vi.fn(() => [execLane, codexLane]),
+      listAll: vi.fn(() => [execLane, codexLane]),
     };
     setActiveRecord();
     // isHandoff true is what the mocked resolver returns here regardless of
@@ -464,7 +464,7 @@ describe('handleTaskMove respawn branches emit a spawn-progress label before sus
     const execLane = makeSwimlane(EXEC_LANE_ID, { permission_mode: 'auto' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === 'lane-planning' ? planningLane : id === EXEC_LANE_ID ? execLane : null)),
-      list: vi.fn(() => [planningLane, execLane]),
+      listAll: vi.fn(() => [planningLane, execLane]),
     };
     setActiveRecord();
     mockPrepareInjectionPlan.mockReturnValue({ sequence: [], verifier: null, restartReason: 'model' });
@@ -519,7 +519,7 @@ describe('handleTaskMove hands the move\'s message flag to spawnAgent', () => {
     const toLane = makeSwimlane(EXEC_LANE_ID, { effort_override: 'xhigh' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === 'lane-from' ? fromLane : id === EXEC_LANE_ID ? toLane : null)),
-      list: vi.fn(() => [fromLane, toLane]),
+      listAll: vi.fn(() => [fromLane, toLane]),
     };
     setActiveRecord({ applied_effort: 'low' });
     mockPrepareInjectionPlan.mockReturnValue({ sequence: [], verifier: null, restartReason: 'effort' });
@@ -573,7 +573,7 @@ describe('handleTaskMove respawn branches during shutdown', () => {
     const execLane = makeSwimlane(EXEC_LANE_ID, { permission_mode: 'auto' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === 'lane-planning' ? planningLane : id === EXEC_LANE_ID ? execLane : null)),
-      list: vi.fn(() => [planningLane, execLane]),
+      listAll: vi.fn(() => [planningLane, execLane]),
     };
     setActiveRecord();
     mockPrepareInjectionPlan.mockReturnValue({ sequence: [], verifier: null, restartReason: 'model' });
@@ -645,7 +645,7 @@ describe('handleTaskMove judges the plan boundary from the session\'s reported p
     const execLane = makeSwimlane(EXEC_LANE_ID, { permission_mode: 'auto' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === 'lane-planning' ? planningLane : id === EXEC_LANE_ID ? execLane : null)),
-      list: vi.fn(() => [planningLane, execLane]),
+      listAll: vi.fn(() => [planningLane, execLane]),
     };
     setActiveRecord();
     const context = makeContext(makeTaskRepo('lane-planning', EXEC_LANE_ID), swimlaneRepo);
@@ -711,7 +711,7 @@ describe('handleTaskMove genuine parks clear the label instead of emitting a res
     const doneLane = makeSwimlane('lane-done', { role: 'done' });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-done' ? doneLane : null)),
-      list: vi.fn(() => [execLane, doneLane]),
+      listAll: vi.fn(() => [execLane, doneLane]),
     };
     setActiveRecord();
     const taskRepo = makeTaskRepo(EXEC_LANE_ID, 'lane-done');
@@ -734,7 +734,7 @@ describe('handleTaskMove genuine parks clear the label instead of emitting a res
     const parkedLane = makeSwimlane('lane-parked', { auto_spawn: false });
     const swimlaneRepo = {
       getById: vi.fn((id: string) => (id === EXEC_LANE_ID ? execLane : id === 'lane-parked' ? parkedLane : null)),
-      list: vi.fn(() => [execLane, parkedLane]),
+      listAll: vi.fn(() => [execLane, parkedLane]),
     };
     setActiveRecord();
     const taskRepo = makeTaskRepo(EXEC_LANE_ID, 'lane-parked');

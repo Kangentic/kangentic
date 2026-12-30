@@ -50,7 +50,7 @@ function migratedFixture(): Fixture {
   openDatabases.push(database);
   database.exec('PRAGMA foreign_keys = ON');
   runProjectMigrations(database);
-  const column = new SwimlaneRepository(database).list().find((lane) => lane.role === null)!;
+  const column = new SwimlaneRepository(database).listAll().find((lane) => lane.role === null)!;
   database
     .prepare('INSERT INTO tasks (id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(TASK_ID, 'A task', '', column.id, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');

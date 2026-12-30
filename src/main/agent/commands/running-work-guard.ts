@@ -33,9 +33,14 @@ export type RunningWorkTeardown =
  * The teardown a move into this column runs, or null for a column that keeps
  * the task's work. By role, as `handleTaskMove` decides it, so a renamed To Do
  * counts. Done keeps the branch and the conversation but ends the agent and
- * deletes the worktree.
+ * deletes the worktree. One board's To Do to another's resets nothing
+ * (`moveEndsAgent`), so it is no teardown.
  */
-export function teardownOfColumn(column: Swimlane): RunningWorkTeardown | null {
+export function teardownOfColumn(
+  column: Swimlane,
+  fromColumn: Pick<Swimlane, 'role'> | null | undefined,
+): RunningWorkTeardown | null {
+  if (column.role === 'todo' && fromColumn?.role === 'todo') return null;
   if (column.role === 'todo') return { kind: 'todo', columnName: column.name };
   if (column.role === 'done') return { kind: 'done', columnName: column.name };
   return null;

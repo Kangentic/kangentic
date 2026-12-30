@@ -92,7 +92,7 @@ async function expectRefused(response: Promise<CommandResponse>, words: string |
 beforeEach(async () => {
   db = new Database(':memory:');
   runProjectMigrations(db);
-  const lane = new SwimlaneRepository(db).list().find((candidate) => candidate.role !== 'todo' && candidate.role !== 'done');
+  const lane = new SwimlaneRepository(db).listAll().find((candidate) => candidate.role !== 'todo' && candidate.role !== 'done');
   if (!lane) throw new Error('Seeded swimlanes not found');
   const tasks = new TaskRepository(db);
   task = tasks.create({ title: 'Pricing page', description: '', swimlane_id: lane.id });

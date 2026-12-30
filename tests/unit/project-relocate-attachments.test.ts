@@ -94,7 +94,7 @@ function relocationContext(): IpcContext {
 
 /** A task with one attachment and a backlog item with one, all saved at the old folder. */
 function addAttachments(): { taskId: string; taskAttachmentId: string; backlogAttachmentId: string } {
-  const swimlaneId = new SwimlaneRepository(database).list()[0].id;
+  const swimlaneId = new SwimlaneRepository(database).listAll()[0].id;
   const task = new TaskRepository(database).create({ title: 'Fix the header', description: '', swimlane_id: swimlaneId });
   const backlogItem = new BacklogRepository(database).create({ title: 'Later idea' });
   const taskAttachment = new AttachmentRepository(database)

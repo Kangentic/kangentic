@@ -115,7 +115,7 @@ export function applyBoardConfigToDb(
   const fileTransitions = transitionsReadable ? (config.transitions || []) : [];
 
   const transaction = writeTransaction(db, () => {
-    const existingLanes = swimlaneRepo.list();
+    const existingLanes = swimlaneRepo.listHome();
 
     // Normalize legacy role: "backlog" → "todo" (backlog is now a separate view).
     // This one PROMOTES rather than drops, so it has to run before the catch-all
@@ -335,7 +335,7 @@ export function applyBoardConfigToDb(
     const automationsReset = (columnId: string | undefined): boolean =>
       columnId !== undefined && resetFields.get(columnId)?.has('automations') === true;
     if (configDeclaresAutomations(config.columns) || config.columns.some((column) => automationsReset(column.id))) {
-      const lanesByName = new Map(swimlaneRepo.list().map((lane) => [lane.name, lane]));
+      const lanesByName = new Map(swimlaneRepo.listHome().map((lane) => [lane.name, lane]));
       // Whether an absent `automations` key means "none" or "this writer did not
       // know about them". Only a file that uses the key somewhere earns the
       // first reading; see `configIsAutomationAware`.
@@ -415,7 +415,7 @@ export function applyBoardConfigToDb(
     // Delete-and-replace only the (from, to) pairs that appear in config.
     // Pairs NOT mentioned in config are preserved.
     if (fileTransitions.length > 0) {
-      const reconciledLanes = swimlaneRepo.list();
+      const reconciledLanes = swimlaneRepo.listHome();
       const reconciledActions = actionRepo.list();
       const laneByName = new Map(reconciledLanes.map((lane) => [lane.name, lane]));
       const actionByName = new Map(reconciledActions.map((action) => [action.name, action]));
@@ -454,7 +454,7 @@ export function applyBoardConfigToDb(
     }
 
     // --- Resolve planExitTarget name -> UUID ---
-    const finalLanes = swimlaneRepo.list();
+    const finalLanes = swimlaneRepo.listHome();
     const finalLaneByName = new Map(finalLanes.map((lane) => [lane.name, lane]));
 
     for (const columnConfig of config.columns) {

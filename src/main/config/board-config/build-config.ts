@@ -81,7 +81,7 @@ export function readBoardLanes(projectId: string): BoardLanes {
   const swimlaneRepo = new SwimlaneRepository(db);
   const automationRepo = new AutomationRepository(db);
 
-  const lanes = swimlaneRepo.list().filter((lane) => !lane.is_ghost);
+  const lanes = swimlaneRepo.listHome().filter((lane) => !lane.is_ghost);
   const laneById = new Map(lanes.map((lane) => [lane.id, lane]));
   const automationsByLane = new Map<string, ColumnAutomation[]>();
   for (const automation of automationRepo.listAll()) {

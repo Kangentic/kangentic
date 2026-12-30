@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { LINEAGE_DELTA_SET_SQL } from '../repositories/usage-history-repository';
 import { parseStringList } from '../string-list';
 import { seedDefaultSwimlanes } from './default-data';
+import { migrateBoards } from './boards-migration';
 import { migrateSpawnAgentConfig } from './spawn-agent-config-migration';
 import { runAutomationsMigration } from './automations-migration';
 import { worktreeFolderFromPath } from '../../git/worktree-folder';
@@ -1762,6 +1763,7 @@ export function runProjectMigrations(db: Database.Database): void {
   if (laneCount.c === 0) {
     seedDefaultSwimlanes(db);
   }
+  migrateBoards(db);
 
   // Nothing seeds actions or transitions any more. Every seeded row was either
   // a no-op (`* -> Planning: Kill Session` suspends a session the task does not

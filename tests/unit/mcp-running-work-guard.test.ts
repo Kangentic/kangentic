@@ -79,7 +79,7 @@ describe('the running-work guard', () => {
     tasks = new TaskRepository(database);
 
     laneIds = {};
-    for (const lane of new SwimlaneRepository(database).list()) laneIds[lane.name] = lane.id;
+    for (const lane of new SwimlaneRepository(database).listAll()) laneIds[lane.name] = lane.id;
 
     onTaskMove = vi.fn(async () => {});
     onTaskDeleted = vi.fn();

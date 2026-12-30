@@ -81,7 +81,8 @@ vi.mock('../../src/main/db/repositories/task-repository', () => ({
 
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = () => [
+    listHome = () => this.listAll();
+    listAll = () => [
       { id: 'lane-todo', name: 'To Do', role: 'todo', auto_spawn: false },
       { id: 'lane-planning', name: 'Planning', role: null, auto_spawn: true },
     ];
@@ -305,6 +306,7 @@ function stubMoveRepos(): void {
       clearArchived: vi.fn(),
     },
     swimlanes: {
+      listAll: vi.fn(() => []),
       getById: vi.fn((id: string) => ({
         'lane-todo': { id: 'lane-todo', name: 'To Do', role: 'todo', auto_spawn: false, auto_command: null, permission_mode: null, agent_override: null },
         'lane-planning': { id: 'lane-planning', name: 'Planning', role: null, auto_spawn: true, auto_command: null, permission_mode: null, agent_override: null },

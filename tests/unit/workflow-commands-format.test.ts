@@ -261,7 +261,7 @@ describe('formatWorkflow: which board a task is on', () => {
     // printed as the wait list save_workflow takes, so a read and save back keeps it.
     it('names each Wait with its source, and prints the Asked Waits as a wait list save_workflow takes back', () => {
       const homeDb = harness.dbs.get('home') as Database.Database;
-      const reviewLane = new SwimlaneRepository(homeDb).list().find((lane) => lane.name === 'Code Review')!;
+      const reviewLane = new SwimlaneRepository(homeDb).listAll().find((lane) => lane.name === 'Code Review')!;
       new AutomationRepository(homeDb).replaceForColumn(reviewLane.id, [{
         name: 'Back', type: 'move_to_column', trigger: 'turn_end', enabled: true,
         config: { targetColumn: 'Executing' }, final_line: 'Verdict: Blocked',
@@ -283,7 +283,7 @@ describe('formatWorkflow: which board a task is on', () => {
     it('says nothing about Wait when no column waits, an Automatic plan step included', () => {
       for (const db of harness.dbs.values()) {
         const repository = new SwimlaneRepository(db as Database.Database);
-        const planning = repository.list().find((lane) => lane.name === 'Planning')!;
+        const planning = repository.listAll().find((lane) => lane.name === 'Planning')!;
         repository.update({ id: planning.id, plan_approval: 'automatic' });
       }
       const workflow = planAcrossBoards(service, context);

@@ -53,7 +53,7 @@ function makeBoard(): Board {
   runProjectMigrations(db);
   const tasks = new TaskRepository(db);
 
-  const lanes = new SwimlaneRepository(db).list().filter((lane) => !lane.is_archived);
+  const lanes = new SwimlaneRepository(db).listAll().filter((lane) => !lane.is_archived);
   const todo = lanes.find((lane) => lane.role === 'todo');
   const review = lanes.find((lane) => lane.role !== 'todo');
   if (!todo || !review) throw new Error('Migrations did not seed two usable lanes');

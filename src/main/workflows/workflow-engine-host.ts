@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import type { Swimlane, Task, Workflow } from '../../shared/types';
+import { columnsOnSameBoard } from '../../shared/board/columns-on-board';
 import { startColumn } from '../../shared/workflows/workflow-route';
 import { getExistingProjectDb, getOpenProjectDb, getProjectDb } from '../db/database';
 import { isSqliteError } from '../db/sqlite-error';
@@ -575,7 +576,7 @@ export class WorkflowEngineHost {
         projectTasks = new TaskRepository(db).listByWorkflow(workflow.id)
           .filter((task) => (task.workflow_project_id ?? projectId) === homeProjectId);
         if (projectTasks.length === 0) continue;
-        lanes = new SwimlaneRepository(db).list();
+        lanes = new SwimlaneRepository(db).listAll();
       } catch (error) {
         // report-ok: noteUnread reports a SQLite failure and rethrows anything else.
         this.noteUnread(unreadProjectIds, projectId, error);
@@ -742,7 +743,7 @@ export class WorkflowEngineHost {
     // Re-checked here, not trusted from the plan: a person may have removed it
     // from the workflow, or paused the workflow, since the pass read it.
     if (!task || task.workflow_id !== intent.workflowId || task.archived_at) return;
-    const lanes = new SwimlaneRepository(db).list();
+    const lanes = new SwimlaneRepository(db).listAll();
     if (lanes.find((lane) => lane.id === task.swimlane_id)?.role !== 'todo') return;
     const workflow = new WorkflowRepository(getProjectDb(intent.homeProjectId)).getById(intent.workflowId);
     if (workflow?.state !== 'running') return;
@@ -807,7 +808,7 @@ function sharesAny(left: ReadonlySet<string>, right: ReadonlySet<string>): boole
 function coreTask(projectId: string, task: Task, lanes: Swimlane[]): CoreTask {
   const lane = lanes.find((candidate) => candidate.id === task.swimlane_id) ?? null;
   const place: CorePlace = task.archived_at || lane?.role === 'done' ? 'done' : lane?.role === 'todo' ? 'todo' : 'working';
-  const start = place === 'todo' ? startColumn(lanes, task) : null;
+  const start = place === 'todo' ? startColumn(columnsOnSameBoard(lanes, task.swimlane_id), task) : null;
   return {
     projectId,
     taskId: task.id,

@@ -117,7 +117,7 @@ describe('a project delete and the workflows it is part of', () => {
   const dbOf = (projectId: string) => harness.dbs.get(projectId) as Database.Database;
   const tasksOf = (projectId: string) => new TaskRepository(dbOf(projectId));
   const workflowsOf = (projectId: string) => new WorkflowRepository(dbOf(projectId));
-  const laneOf = (projectId: string, role: 'todo' | 'done') => new SwimlaneRepository(dbOf(projectId)).list().find((lane) => lane.role === role)!;
+  const laneOf = (projectId: string, role: 'todo' | 'done') => new SwimlaneRepository(dbOf(projectId)).listAll().find((lane) => lane.role === role)!;
   const boardChanges = () => vi.mocked(context.boardEvents.emitBoardChanged).mock.calls.map(([event]) => event.projectId);
 
   /** A started workflow homed in `homeProjectId`, with one task per entry on that entry's board. */

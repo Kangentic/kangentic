@@ -206,7 +206,7 @@ export async function autoSpawnTasks(
 
   // Determine which columns should have active agents (auto_spawn=true)
   const swimlaneRepo = new SwimlaneRepository(db);
-  const allLanes = swimlaneRepo.list();
+  const allLanes = swimlaneRepo.listAll();
 
   // auto_spawn is profile-scoped, so a lane's own flag cannot decide alone: a
   // profile may turn it ON for a column whose base has it off, or OFF for one

@@ -243,7 +243,7 @@ export async function seedLargeConversation(context: IpcContext, turnCount: numb
 
   if (!currentSeed || currentSeed.projectId !== projectId) {
     seedRunIndex += 1;
-    const todoSwimlane = new SwimlaneRepository(db).list().find((lane) => lane.role === 'todo');
+    const todoSwimlane = new SwimlaneRepository(db).listHome().find((lane) => lane.role === 'todo');
     if (!todoSwimlane) {
       throw new Error('No To Do column to seed a large conversation task into');
     }

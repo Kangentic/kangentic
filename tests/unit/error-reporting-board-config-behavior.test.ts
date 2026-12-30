@@ -16,10 +16,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const reportHandledError = vi.hoisted(() => vi.fn());
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError }));
 
-const swimlanes = vi.hoisted(() => ({ list: (): unknown[] => [] }));
+const swimlanes = vi.hoisted(() => ({ listAll: (): unknown[] => [] }));
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn() }));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
-  SwimlaneRepository: class { list() { return swimlanes.list(); } },
+  SwimlaneRepository: class { listAll() { return swimlanes.listAll(); } listHome() { return swimlanes.listAll(); } },
 }));
 vi.mock('../../src/main/db/repositories/action-repository', () => ({
   ActionRepository: class { list() { return []; } listTransitions() { return []; } },
@@ -36,7 +36,7 @@ describe('a board write-back that throws', () => {
 
   beforeEach(() => {
     reportHandledError.mockReset();
-    swimlanes.list = () => [];
+    swimlanes.listAll = () => [];
     projectFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'board-config-report-'));
     fs.writeFileSync(
       path.join(projectFolder, TEAM_FILE),
@@ -49,7 +49,7 @@ describe('a board write-back that throws', () => {
   });
 
   it('reports the stage, keeps the file as it was, and still answers its caller', () => {
-    swimlanes.list = () => {
+    swimlanes.listAll = () => {
       throw new TypeError("Cannot read properties of undefined (reading 'Acme intake')");
     };
     const before = fs.readFileSync(path.join(projectFolder, TEAM_FILE), 'utf8');

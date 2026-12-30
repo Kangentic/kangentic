@@ -59,7 +59,7 @@ describe('an enter message whose delivery never arrived', () => {
     database = openTestDatabase();
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    const executing = new SwimlaneRepository(database).list().find((lane) => lane.name === 'Executing');
+    const executing = new SwimlaneRepository(database).listAll().find((lane) => lane.name === 'Executing');
     if (!executing) throw new Error('The seeded board has no Executing column');
     column = executing;
     tasks = new TaskRepository(database);
@@ -162,7 +162,7 @@ describe('revising a sent row on a real database', () => {
     database = openTestDatabase();
     database.exec('PRAGMA foreign_keys = ON');
     runProjectMigrations(database);
-    const executing = new SwimlaneRepository(database).list().find((lane) => lane.name === 'Executing');
+    const executing = new SwimlaneRepository(database).listAll().find((lane) => lane.name === 'Executing');
     if (!executing) throw new Error('The seeded board has no Executing column');
     tasks = new TaskRepository(database);
     runs = new AutomationRunRepository(database);

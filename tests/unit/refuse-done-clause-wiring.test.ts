@@ -41,7 +41,8 @@ const mockSwimlaneRepoList = vi.fn();
 const mockSwimlaneRepoGetById = vi.fn();
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = mockSwimlaneRepoList;
+    listHome = () => this.listAll();
+    listAll = mockSwimlaneRepoList;
     getById = mockSwimlaneRepoGetById;
   },
 }));

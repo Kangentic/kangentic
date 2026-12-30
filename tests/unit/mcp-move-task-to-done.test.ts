@@ -61,7 +61,7 @@ describe('resolving and moving a task to the Done column', () => {
     db = new Database(':memory:');
     runProjectMigrations(db);
 
-    const swimlanes = new SwimlaneRepository(db).list();
+    const swimlanes = new SwimlaneRepository(db).listAll();
     const foundTodo = swimlanes.find((lane) => lane.role === 'todo');
     const foundDone = swimlanes.find((lane) => lane.role === 'done');
     if (!foundTodo) throw new Error('Seeded To Do swimlane not found');

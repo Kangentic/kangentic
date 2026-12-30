@@ -128,7 +128,7 @@ export function listRefreshEligibleTasks(context: IpcContext, projectId: string)
     let todoLaneIds: Set<string>;
     let doneLaneIds: Set<string>;
     try {
-      const lanes = swimlanes.list();
+      const lanes = swimlanes.listAll();
       todoLaneIds = new Set(lanes.filter((lane) => lane.role === 'todo').map((lane) => lane.id));
       doneLaneIds = new Set(lanes.filter((lane) => lane.role === 'done').map((lane) => lane.id));
     } catch {

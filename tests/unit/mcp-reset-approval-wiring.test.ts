@@ -150,7 +150,7 @@ describe('which board a task\'s running work is read on', () => {
 
   const dbOf = (projectId: string) => harness.dbs.get(projectId) as Database.Database;
   const tasksOf = (projectId: string) => new TaskRepository(dbOf(projectId));
-  const laneId = (projectId: string, name: string) => new SwimlaneRepository(dbOf(projectId)).list().find((candidate) => candidate.name === name)!.id;
+  const laneId = (projectId: string, name: string) => new SwimlaneRepository(dbOf(projectId)).listAll().find((candidate) => candidate.name === name)!.id;
 
   function agentContext(): CommandContext {
     harness.runtime = { ...context, boardConfigManager: { getBoardProfiles: () => [] }, sessionManager: { listSessions: () => [] } };

@@ -304,7 +304,7 @@ export async function seedKnowledgeGraphFromRealIndex(
       options.embeddingBacklog ?? EMBEDDING_BACKLOG_CHUNKS,
     );
 
-    const targetLanes = new SwimlaneRepository(targetDb).list();
+    const targetLanes = new SwimlaneRepository(targetDb).listHome();
     const todoSwimlane = targetLanes.find((lane) => lane.role === 'todo');
     const doneSwimlane = targetLanes.find((lane) => lane.role === 'done');
     if (!todoSwimlane) throw new Error('No To Do column to hang mirrored conversations off');

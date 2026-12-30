@@ -288,7 +288,7 @@ function prepareMoveToTodo(task: Task, ambientProjectId: string = PROJECT_ID): {
         if (id === TODO_LANE_ID) return todoLane;
         return null;
       }),
-      list: vi.fn(() => [todoLane, sourceLane]),
+      listAll: vi.fn(() => [todoLane, sourceLane]),
     },
     automations: {},
     automationRuns: {},

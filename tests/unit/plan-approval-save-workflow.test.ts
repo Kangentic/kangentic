@@ -471,7 +471,7 @@ describe('kangentic_save_workflow planApproval', () => {
     // take-in that reached Done before Start is named, so its card arriving in
     // Done does not read as a fault, and the link count is the links written.
     it('name a taken-in task that was already in Done as counted finished', async () => {
-      const lanes = new SwimlaneRepository(database).list();
+      const lanes = new SwimlaneRepository(database).listAll();
       const todo = lanes.find((lane) => lane.role === 'todo')!;
       const done = lanes.find((lane) => lane.role === 'done')!;
       const landed = new TaskRepository(database).create({ title: 'Design pass', description: '', swimlane_id: todo.id });
@@ -495,7 +495,7 @@ describe('kangentic_save_workflow planApproval', () => {
     });
 
     it('join two counted-finished tasks with "and", in plan order', async () => {
-      const lanes = new SwimlaneRepository(database).list();
+      const lanes = new SwimlaneRepository(database).listAll();
       const todo = lanes.find((lane) => lane.role === 'todo')!;
       const done = lanes.find((lane) => lane.role === 'done')!;
       const tasksRepository = new TaskRepository(database);
