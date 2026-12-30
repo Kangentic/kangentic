@@ -37,11 +37,12 @@ vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
 import { resolveColumn } from '../../src/main/agent/commands/column-resolver';
 import type Database from 'better-sqlite3';
 
-const TODO_LANE = { id: 'lane-todo', name: 'To Do', role: 'todo', is_archived: false };
-const MERGE_LANE = { id: 'lane-merge', name: 'Merge', role: null, is_archived: false };
-const DONE_LANE = { id: 'lane-done', name: 'Done', role: 'done', is_archived: true };
+const BOARD_ID = 'board-home';
+const TODO_LANE = { id: 'lane-todo', board_id: BOARD_ID, name: 'To Do', role: 'todo', is_archived: false };
+const MERGE_LANE = { id: 'lane-merge', board_id: BOARD_ID, name: 'Merge', role: null, is_archived: false };
+const DONE_LANE = { id: 'lane-done', board_id: BOARD_ID, name: 'Done', role: 'done', is_archived: true };
 /** Archived by a user to hide it. Never resolvable, under any option. */
-const HIDDEN_LANE = { id: 'lane-hidden', name: 'Icebox', role: null, is_archived: true };
+const HIDDEN_LANE = { id: 'lane-hidden', board_id: BOARD_ID, name: 'Icebox', role: null, is_archived: true };
 
 const db = {} as Database.Database;
 
@@ -52,7 +53,7 @@ beforeEach(() => {
 
 describe('resolveColumn with no Done option', () => {
   it('does not resolve Done by name', () => {
-    const resolution = resolveColumn(db, 'Done');
+    const resolution = resolveColumn(db, 'Done', BOARD_ID);
 
     expect('error' in resolution).toBe(true);
     if ('error' in resolution) expect(resolution.error).toContain('not found');
@@ -61,14 +62,14 @@ describe('resolveColumn with no Done option', () => {
 
 describe('resolveColumn with includeArchivedDone', () => {
   it('resolves Done as a legal target', () => {
-    const resolution = resolveColumn(db, 'Done', 'todo', { includeArchivedDone: true });
+    const resolution = resolveColumn(db, 'Done', BOARD_ID, 'todo', { includeArchivedDone: true });
 
     expect('error' in resolution).toBe(false);
     if (!('error' in resolution)) expect(resolution.swimlane.id).toBe(DONE_LANE.id);
   });
 
   it('still refuses a lane a user archived', () => {
-    const resolution = resolveColumn(db, 'Icebox', 'todo', { includeArchivedDone: true });
+    const resolution = resolveColumn(db, 'Icebox', BOARD_ID, 'todo', { includeArchivedDone: true });
 
     // The carve-out is `role === 'done'`, never "any archived lane". Widening it
     // would leak every hidden column through move_task.
@@ -78,7 +79,7 @@ describe('resolveColumn with includeArchivedDone', () => {
 
 describe('resolveColumn with refuseDone', () => {
   it('refuses Done with the caller\'s clause instead of "not found"', () => {
-    const resolution = resolveColumn(db, 'Done', 'todo', {
+    const resolution = resolveColumn(db, 'Done', BOARD_ID, 'todo', {
       refuseDone: 'a task cannot be created there',
     });
 
@@ -92,14 +93,14 @@ describe('resolveColumn with refuseDone', () => {
   });
 
   it('matches Done case-insensitively, so "done" is refused the same way', () => {
-    const resolution = resolveColumn(db, 'done', 'todo', { refuseDone: 'nope' });
+    const resolution = resolveColumn(db, 'done', BOARD_ID, 'todo', { refuseDone: 'nope' });
 
     expect('error' in resolution).toBe(true);
     if ('error' in resolution) expect(resolution.error).not.toContain('not found');
   });
 
   it('leaves every other column resolvable', () => {
-    const resolution = resolveColumn(db, 'Merge', 'todo', { refuseDone: 'nope' });
+    const resolution = resolveColumn(db, 'Merge', BOARD_ID, 'todo', { refuseDone: 'nope' });
 
     expect('error' in resolution).toBe(false);
     if (!('error' in resolution)) expect(resolution.swimlane.id).toBe(MERGE_LANE.id);
@@ -108,14 +109,14 @@ describe('resolveColumn with refuseDone', () => {
   it('falls back to To Do when no column is named, rather than refusing', () => {
     // The default path never asked for Done, so the refusal must not fire and
     // break every create_task call that omits `column`.
-    const resolution = resolveColumn(db, null, 'todo', { refuseDone: 'nope' });
+    const resolution = resolveColumn(db, null, BOARD_ID, 'todo', { refuseDone: 'nope' });
 
     expect('error' in resolution).toBe(false);
     if (!('error' in resolution)) expect(resolution.swimlane.id).toBe(TODO_LANE.id);
   });
 
   it('does not expose a user-archived lane as a side effect of opting in', () => {
-    const resolution = resolveColumn(db, 'Icebox', 'todo', { refuseDone: 'nope' });
+    const resolution = resolveColumn(db, 'Icebox', BOARD_ID, 'todo', { refuseDone: 'nope' });
 
     expect('error' in resolution).toBe(true);
     if ('error' in resolution) {

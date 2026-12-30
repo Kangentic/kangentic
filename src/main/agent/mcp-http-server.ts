@@ -475,6 +475,7 @@ export function buildConfiguredMcpServer(
   // and so is a Design agent's, whose task stays the one it draws for.
   const caller = resolveMcpCaller(browser);
   const callerTaskId = caller.taskId;
+  resolver.setCallerTask(callerTaskId ?? null);
   const browserOwner = callerBrowserOwner(browser.projectId, caller);
   const instructions = buildServerInstructions(resolver, browserAutomationEnabled, designRole, browserOwner);
   const createdServer = new McpServer(

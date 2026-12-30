@@ -11,6 +11,8 @@ import { handleGetColumnDetail } from '../../src/main/agent/commands/analytics-c
 import { DEFAULT_FIRST_MESSAGE } from '../../src/shared/automations/first-message';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
+
 interface SwimlaneRowDouble {
   id: string;
   name: string;

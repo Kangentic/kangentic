@@ -35,6 +35,10 @@ export interface McpToolResult {
 export const PROJECT_SELECTOR_DESCRIPTION =
   'Project name (case-insensitive) or id. Set it whenever the request names another registered project; omit for the active one. Phrasings: PROJECT ROUTING RULE in the server instructions. Names: kangentic_list_projects.';
 
+/** The `board` parameter of every tool that takes one (#1075). Short for the same reason. */
+export const BOARD_SELECTOR_DESCRIPTION =
+  'Board name or id, in a project with several boards. Names: kangentic_list_projects.';
+
 /**
  * Internal runaway-loop safeguard: the maximum number of tasks one MCP
  * server launch will create before `kangentic_create_task` starts refusing.

@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
+  BOARD_SELECTOR_DESCRIPTION: 'optional board selector',
   PROJECT_SELECTOR_DESCRIPTION: 'Optional project selector (test stub).',
 }));
 vi.mock('../../src/main/diagnostics/process-metrics', () => ({ getProcessMetrics: vi.fn() }));

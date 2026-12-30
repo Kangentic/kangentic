@@ -17,6 +17,7 @@ import type { z } from 'zod/v4';
 const calls = vi.hoisted(() => [] as Array<{ key: string; params: Record<string, unknown> }>);
 
 vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
+  BOARD_SELECTOR_DESCRIPTION: 'optional board selector',
   PROJECT_SELECTOR_DESCRIPTION: 'optional project selector',
   withProject: vi.fn(async (_resolver: unknown, _selector: unknown, run: (context: unknown) => Promise<unknown>) => run({})),
   callHandler: vi.fn(async (key: string, params: Record<string, unknown>) => {

@@ -21,9 +21,10 @@
  * Callers express "clear" as an explicit JSON null and "inherit" by omitting the
  * key, which is exactly what the storage layer means. Never collapse the two.
  */
+import { boardsToRead, requireBoard, type BoardsRead } from './board-resolver';
 import { listActiveSwimlanes } from './column-resolver';
 import { COLUMN_ENUM_FIELDS, parseEnumParam } from './column-enums';
-import type { BoardProfile, BoardProfileEntry } from '../../../shared/types';
+import type { BoardProfile, BoardProfileEntry, Swimlane } from '../../../shared/types';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 
 /**
@@ -94,20 +95,45 @@ export function resolveProfileSelector(
   };
 }
 
-/** `name -> id` and `id -> name` for the board's active columns. */
-function buildColumnMaps(context: CommandContext): {
-  idByName: Map<string, string>;
+/**
+ * The active columns a profile call is about, under the names it reads and
+ * writes them by. A profile covers every board of the project, so with several
+ * boards and none named, a column reads as "Bugfix > Review".
+ */
+interface ProfileColumns {
+  read: BoardsRead;
+  columns: Swimlane[];
   nameById: Map<string, string>;
-  names: string[];
-} {
-  const swimlanes = listActiveSwimlanes(context.getProjectDb());
-  const idByName = new Map<string, string>();
-  const nameById = new Map<string, string>();
-  for (const swimlane of swimlanes) {
-    idByName.set(swimlane.name.trim().toLowerCase(), swimlane.id);
-    nameById.set(swimlane.id, swimlane.name);
+}
+
+function profileColumns(context: CommandContext, requestedBoard: unknown): ProfileColumns | { error: string } {
+  const db = context.getProjectDb();
+  const read = boardsToRead(db, context, requestedBoard);
+  if ('error' in read) return read;
+  const columns = listActiveSwimlanes(db).filter((column) => read.covers(column.id));
+  return { read, columns, nameById: new Map(columns.map((column) => [column.id, read.columnLabel(column.id, column.name)])) };
+}
+
+/** The column an entry names: as a listing prints it, or by its own name when only one board has it. */
+function columnOfEntry(
+  { columns, nameById }: ProfileColumns,
+  context: CommandContext,
+  columnName: string,
+): { id: string } | { error: string } {
+  const wanted = columnName.trim().toLowerCase();
+  const labeled = columns.find((column) => nameById.get(column.id)?.trim().toLowerCase() === wanted);
+  if (labeled) return { id: labeled.id };
+  const named = columns.filter((column) => column.name.trim().toLowerCase() === wanted);
+  if (named.length === 1) return { id: named[0].id };
+  if (named.length === 0) {
+    return {
+      error: `Unknown column "${columnName}". This board's columns are: ${[...nameById.values()].join(', ')}.`
+        + ' Profile entries are keyed by column name; nothing was saved.',
+    };
   }
-  return { idByName, nameById, names: swimlanes.map((swimlane) => swimlane.name) };
+  const onBoard = requireBoard(context.getProjectDb(), context, null, 'Nothing was saved.');
+  if ('error' in onBoard) return { error: `Several boards have a "${columnName}" column. ${onBoard.error}` };
+  return { id: (named.find((column) => column.board_id === onBoard.board.id) ?? named[0]).id };
 }
 
 /**
@@ -122,20 +148,14 @@ function buildColumnMaps(context: CommandContext): {
  */
 function translateColumnsToIds(
   rawColumns: Record<string, Record<string, unknown>>,
+  profileTargets: ProfileColumns,
   context: CommandContext,
 ): { ok: true; columns: Record<string, BoardProfileEntry> } | { ok: false; error: string } {
-  const { idByName, names } = buildColumnMaps(context);
   const columns: Record<string, BoardProfileEntry> = {};
 
   for (const [columnName, rawEntry] of Object.entries(rawColumns)) {
-    const swimlaneId = idByName.get(columnName.trim().toLowerCase());
-    if (!swimlaneId) {
-      return {
-        ok: false,
-        error: `Unknown column "${columnName}". This board's columns are: ${names.join(', ')}.`
-          + ' Profile entries are keyed by column name; nothing was saved.',
-      };
-    }
+    const target = columnOfEntry(profileTargets, context, columnName);
+    if ('error' in target) return { ok: false, error: target.error };
     for (const [retired, guidance] of Object.entries(RETIRED_ENTRY_FIELDS)) {
       if (Object.prototype.hasOwnProperty.call(rawEntry, retired)) {
         return {
@@ -169,7 +189,7 @@ function translateColumnsToIds(
       entry[field] = rawValue;
     }
     if (Object.keys(entry).length > 0) {
-      columns[swimlaneId] = entry as BoardProfileEntry;
+      columns[target.id] = entry as BoardProfileEntry;
     }
   }
 
@@ -199,14 +219,15 @@ function renderProfile(profile: BoardProfile, nameById: Map<string, string>): {
 }
 
 export const handleListBoardProfiles: CommandHandler = (
-  _params: Record<string, unknown>,
+  params: Record<string, unknown>,
   context: CommandContext,
 ): CommandResponse => {
-  const { nameById } = buildColumnMaps(context);
+  const targets = profileColumns(context, params.board);
+  if ('error' in targets) return { success: false, error: targets.error };
   const profiles = context.getBoardProfiles();
   return {
     success: true,
-    data: profiles.map((profile) => renderProfile(profile, nameById)),
+    data: profiles.map((profile) => renderProfile(profile, targets.nameById)),
   };
 };
 
@@ -223,7 +244,9 @@ export const handleCreateBoardProfile: CommandHandler = (
   }
 
   const rawColumns = (params.columns ?? {}) as Record<string, Record<string, unknown>>;
-  const translated = translateColumnsToIds(rawColumns, context);
+  const targets = profileColumns(context, params.board);
+  if ('error' in targets) return { success: false, error: `${targets.error} Nothing was saved.` };
+  const translated = translateColumnsToIds(rawColumns, targets, context);
   if (!translated.ok) return { success: false, error: translated.error };
 
   const description = params.description as string | null;
@@ -273,13 +296,19 @@ export const handleUpdateBoardProfile: CommandHandler = (
   const replaceColumns = params.replaceColumns === true;
   let nextColumns = target.columns ?? {};
   if (rawColumns) {
-    const translated = translateColumnsToIds(rawColumns, context);
+    const targets = profileColumns(context, params.board);
+    if ('error' in targets) return { success: false, error: `${targets.error} Nothing was saved.` };
+    const translated = translateColumnsToIds(rawColumns, targets, context);
     if (!translated.ok) return { success: false, error: translated.error };
     // Default is a MERGE, so "change Opus 4.8 to Opus 5 in Planning" does not
     // wipe every other column's entry. `replaceColumns` is the explicit opt-in
     // for a wholesale swap (the cross-project copy case).
+    // A board named with it swaps that board's entries and keeps every other's.
+    const otherBoardsEntries = targets.read.several && targets.read.boards.length === 1
+      ? Object.fromEntries(Object.entries(nextColumns).filter(([columnId]) => !targets.read.covers(columnId)))
+      : {};
     nextColumns = replaceColumns
-      ? translated.columns
+      ? { ...otherBoardsEntries, ...translated.columns }
       : { ...nextColumns, ...translated.columns };
   }
 

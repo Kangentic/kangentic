@@ -3,9 +3,9 @@ import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { AutomationRepository } from '../../db/repositories/automation-repository';
 import { setColumnMessage, setColumnMessageMode } from '../../automations/column-message';
 import { resolveColumnMessage } from '../../transition-engine/column-strategy';
-import { BoardRepository } from '../../db/repositories/board-repository';
 import { pruneDeletedColumnFromProfiles } from '../../config/board-config/prune-profile-references';
 import { snapSpawnStrategyToTarget } from '../../../shared/sessions/session-track';
+import { onBoardNote, requireBoard } from './board-resolver';
 import { resolveColumn, listActiveSwimlanes } from './column-resolver';
 import {
   VALID_PERMISSION_MODES,
@@ -151,7 +151,9 @@ export const handleUpdateColumn: CommandHandler = (
   // this handler never writes `role` or `is_archived`, and `auto_spawn` is inert
   // on a done lane (NEVER_AUTO_SPAWN_ROLES gates the transition engine). Renames
   // go unchecked for name collisions here, as they do for every other column.
-  const resolution = resolveColumn(db, columnName, 'todo', { includeArchivedDone: true });
+  const onBoard = requireBoard(db, context, params.board, 'No column was changed.');
+  if ('error' in onBoard) return { success: false, error: onBoard.error };
+  const resolution = resolveColumn(db, columnName, onBoard.board.id, 'todo', { includeArchivedDone: true });
   if ('error' in resolution) {
     return { success: false, error: resolution.error };
   }
@@ -276,7 +278,7 @@ export const handleUpdateColumn: CommandHandler = (
       // straight to Done" is a real workflow. Without the flag it resolved as
       // "Column not found", which read as a typo rather than a limitation.
       // Matches handleCreateColumn.
-      const targetResolution = resolveColumn(db, String(params.planExitTargetColumn), 'todo', { includeArchivedDone: true, boardId: swimlane.board_id });
+      const targetResolution = resolveColumn(db, String(params.planExitTargetColumn), swimlane.board_id, 'todo', { includeArchivedDone: true });
       if ('error' in targetResolution) {
         return { success: false, error: `planExitTargetColumn: ${targetResolution.error}` };
       }
@@ -323,7 +325,7 @@ export const handleUpdateColumn: CommandHandler = (
 
   return {
     success: true,
-    message: `Updated ${changedFields.join(', ')} for column "${updated.name}".${messageNote}${fileNote}`,
+    message: `Updated ${changedFields.join(', ')} for column "${updated.name}"${onBoardNote(onBoard)}.${messageNote}${fileNote}`,
     data: {
       id: updated.id,
       name: updated.name,
@@ -370,7 +372,9 @@ export const handleCreateColumn: CommandHandler = (
   // against EVERY lane of the board, not just the resolvable ones, so a new column cannot
   // collide with archived Done or a ghost and produce two lanes sharing a name
   // (which `apply-config.ts` then rejects as an invalid config).
-  const boardId = new BoardRepository(db).home().id;
+  const onBoard = requireBoard(db, context, params.board, 'No column was created.');
+  if ('error' in onBoard) return { success: false, error: onBoard.error };
+  const boardId = onBoard.board.id;
   const existingLanes = swimlaneRepo.listForBoard(boardId);
   const collision = existingLanes.find((lane) => lane.name.trim().toLowerCase() === name.toLowerCase());
   if (collision) {
@@ -455,7 +459,7 @@ export const handleCreateColumn: CommandHandler = (
     );
   }
   if (params.planExitTargetColumn !== undefined && params.planExitTargetColumn !== null) {
-    const targetResolution = resolveColumn(db, String(params.planExitTargetColumn), 'todo', { includeArchivedDone: true, boardId });
+    const targetResolution = resolveColumn(db, String(params.planExitTargetColumn), boardId, 'todo', { includeArchivedDone: true });
     if ('error' in targetResolution) {
       return { success: false, error: `planExitTargetColumn: ${targetResolution.error}` };
     }
@@ -524,7 +528,7 @@ export const handleCreateColumn: CommandHandler = (
 
   return {
     success: true,
-    message: `Created column "${created.name}" at position ${created.position}.${messageNote}${fileNote}`,
+    message: `Created column "${created.name}"${onBoardNote(onBoard)} at position ${created.position}.${messageNote}${fileNote}`,
     data: {
       id: created.id,
       name: created.name,
@@ -565,7 +569,9 @@ export const handleDeleteColumn: CommandHandler = (
   // includeArchivedDone is load-bearing: Done is stored archived, so without it
   // `delete_column({column: "Done"})` reports a bare "not found" instead of the
   // role refusal below, and the caller never learns WHY it cannot be deleted.
-  const resolution = resolveColumn(db, columnName, 'todo', { includeArchivedDone: true });
+  const onBoard = requireBoard(db, context, params.board, 'No column was deleted.');
+  if ('error' in onBoard) return { success: false, error: onBoard.error };
+  const resolution = resolveColumn(db, columnName, onBoard.board.id, 'todo', { includeArchivedDone: true });
   if ('error' in resolution) {
     return { success: false, error: resolution.error };
   }
@@ -628,8 +634,8 @@ export const handleDeleteColumn: CommandHandler = (
   if (clearedPlanExitTargets > 0) alsoCleaned.push(`${clearedPlanExitTargets} profile plan-exit target(s)`);
 
   const deletedMessage = alsoCleaned.length > 0
-    ? `Deleted column "${swimlane.name}". Also cleaned up ${alsoCleaned.join(', ')}.`
-    : `Deleted column "${swimlane.name}".`;
+    ? `Deleted column "${swimlane.name}"${onBoardNote(onBoard)}. Also cleaned up ${alsoCleaned.join(', ')}.`
+    : `Deleted column "${swimlane.name}"${onBoardNote(onBoard)}.`;
 
   return {
     success: true,
@@ -642,7 +648,7 @@ export const handleDeleteColumn: CommandHandler = (
       planExitReferencesCleared: planExitCount,
       profileEntriesRemoved: removedEntries,
       profilePlanExitTargetsCleared: clearedPlanExitTargets,
-      remainingColumns: listActiveSwimlanes(db).map((lane) => lane.name),
+      remainingColumns: listActiveSwimlanes(db).filter((lane) => lane.board_id === swimlane.board_id).map((lane) => lane.name),
     },
   };
 };

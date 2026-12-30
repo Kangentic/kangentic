@@ -1,9 +1,10 @@
 import type Database from 'better-sqlite3';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { BacklogRepository } from '../../db/repositories/backlog-repository';
+import { boardsToRead } from './board-resolver';
 import { listActiveSwimlanes } from './column-resolver';
 import { priorityName, priorityScaleOf } from './label-and-priority';
-import type { Task, BacklogTask, ValueLocation } from '../../../shared/types';
+import type { Task, BacklogTask, Swimlane, ValueLocation } from '../../../shared/types';
 import { parseTicketQuery, matchesTicketPrefix } from '../../../shared/board/ticket-query';
 import { isPullRequestLink } from '../../../shared/issue-links/issue-reference';
 import { issueLinkServers } from '../../issue-links/issue-link-servers';
@@ -47,6 +48,16 @@ function taskLine(task: Task, column: string, paths: AgentPaths, agentState?: Ta
   if (task.automations_disabled) parts.push('automations paused');
   parts.push(`#${task.display_id}, id: ${task.id}`);
   return `- ${parts.join(' | ')}`;
+}
+
+/** A task's column as the task reads name it, with its board in front when the project has several. */
+function columnLabeler(db: Database.Database, context: CommandContext, columns: readonly Swimlane[]): (task: Task) => string {
+  const nameById = new Map(columns.map((column) => [column.id, column.name]));
+  const read = boardsToRead(db, context);
+  return (task) => {
+    const name = task.archived_at ? 'Done' : (nameById.get(task.swimlane_id) ?? 'Unknown');
+    return 'error' in read ? name : read.columnLabel(task.swimlane_id, name);
+  };
 }
 
 /** A lone match's description is printed up to this many characters (task #952). */
@@ -106,6 +117,8 @@ export interface BoardHit {
   title: string;
   description: string;
   column: string;
+  /** The column's board, when the search covers several. */
+  board?: string;
   status: 'active' | 'completed';
   labels: string[];
 }
@@ -176,8 +189,14 @@ export const handleSearchTasks: CommandHandler = (
   let totalCompleted = 0;
 
   if (includeBoard) {
+    const read = boardsToRead(db, context, params.board);
+    if ('error' in read) return { success: false, error: read.error };
+    const boardOf = (task: Task): { board?: string } => {
+      const board = read.boardName(task.swimlane_id);
+      return board === undefined ? {} : { board };
+    };
     const taskRepo = new TaskRepository(db);
-    const allSwimlanes = listActiveSwimlanes(db);
+    const allSwimlanes = listActiveSwimlanes(db).filter((swimlane) => read.covers(swimlane.id));
     const swimlaneMap = new Map(allSwimlanes.map((swimlane) => [swimlane.id, swimlane.name]));
 
     const matchesQuery = (task: Task) =>
@@ -198,6 +217,7 @@ export const handleSearchTasks: CommandHandler = (
               title: task.title,
               description: task.description,
               column: swimlaneMap.get(task.swimlane_id) ?? 'Unknown',
+              ...boardOf(task),
               status: 'active',
               labels: task.labels,
             });
@@ -207,7 +227,7 @@ export const handleSearchTasks: CommandHandler = (
     }
 
     if (statusFilter === 'completed' || statusFilter === 'all') {
-      const archivedTasks = taskRepo.listArchived();
+      const archivedTasks = taskRepo.listArchived().filter((task) => read.covers(task.swimlane_id));
       for (const task of archivedTasks) {
         if (matchesQuery(task)) {
           totalCompleted++;
@@ -217,6 +237,7 @@ export const handleSearchTasks: CommandHandler = (
             title: task.title,
             description: task.description,
             column: 'Done',
+            ...boardOf(task),
             status: 'completed',
             labels: task.labels,
           });
@@ -273,7 +294,7 @@ export const handleFindTask: CommandHandler = async (
   const db = context.getProjectDb();
   const taskRepo = new TaskRepository(db);
   const allSwimlanes = listActiveSwimlanes(db);
-  const swimlaneMap = new Map(allSwimlanes.map((swimlane) => [swimlane.id, swimlane.name]));
+  const columnOf = columnLabeler(db, context, allSwimlanes);
 
   const activeTasks: Task[] = [];
   for (const swimlane of allSwimlanes) {
@@ -335,7 +356,7 @@ export const handleFindTask: CommandHandler = async (
     if (backlogMatches.length > 0) sections.push(`\nBoard (${taskMatches.length}):`);
     const descriptionChars = descriptionCharsFor(taskMatches.length);
     const lines = taskMatches.map((task) => {
-      const column = task.archived_at !== null ? 'Done' : (swimlaneMap.get(task.swimlane_id) ?? 'Unknown');
+      const column = columnOf(task);
       const role = swimlaneRoleById.get(task.swimlane_id) ?? null;
       const agentState = agentCanRun(task, role) ? context.readTaskAgentState?.(task, role) : undefined;
       return [taskLine(task, column, paths, agentState), ...taskDescriptionLines(task, descriptionChars), ...taskIssueLines(task), ...taskArtifactLines(task), ...(knowledge.linesByTask.get(task.id) ?? [])].join('\n');
@@ -363,7 +384,7 @@ export const handleFindTask: CommandHandler = async (
         displayId: task.display_id,
         title: task.title,
         description: task.description,
-        column: task.archived_at ? 'Done' : (swimlaneMap.get(task.swimlane_id) ?? 'Unknown'),
+        column: columnOf(task),
         branchName: task.branch_name,
         baseBranch: task.base_branch,
         ...worktreeFields(task, paths),
@@ -423,7 +444,7 @@ export const handleGetCurrentTask: CommandHandler = async (
   const db = context.getProjectDb();
   const taskRepo = new TaskRepository(db);
   const allSwimlanes = listActiveSwimlanes(db);
-  const swimlaneMap = new Map(allSwimlanes.map((swimlane) => [swimlane.id, swimlane.name]));
+  const columnOf = columnLabeler(db, context, allSwimlanes);
 
   const allTasks: Task[] = [];
   for (const swimlane of allSwimlanes) {
@@ -469,7 +490,7 @@ export const handleGetCurrentTask: CommandHandler = async (
     displayId: task.display_id,
     title: task.title,
     description: task.description,
-    column: task.archived_at ? 'Done' : (swimlaneMap.get(task.swimlane_id) ?? 'Unknown'),
+    column: columnOf(task),
     branchName: task.branch_name,
     baseBranch: task.base_branch,
     ...worktreeFields(task, paths),
@@ -502,7 +523,6 @@ export const handleGetCurrentTask: CommandHandler = async (
     context.readTaskKnowledge,
     matches.map((task) => ({ id: task.id, finished: task.archived_at !== null || doneLaneIds.has(task.swimlane_id) })),
   );
-  const columnOf = (task: Task): string => (task.archived_at ? 'Done' : (swimlaneMap.get(task.swimlane_id) ?? 'Unknown'));
   const descriptionChars = descriptionCharsFor(matches.length);
   const blockOf = (task: Task): string =>
     [taskLine(task, columnOf(task), paths), ...taskDescriptionLines(task, descriptionChars), ...taskIssueLines(task), ...taskArtifactLines(task), ...(knowledge.linesByTask.get(task.id) ?? [])].join('\n');

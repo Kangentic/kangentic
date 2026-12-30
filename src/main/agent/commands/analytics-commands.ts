@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type Database from 'better-sqlite3';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { sessionOutputPaths } from '../../transition-engine/session-paths';
 import { SessionRepository } from '../../db/repositories/session-repository';
@@ -16,13 +17,14 @@ import { agentRegistry } from '../../agent/agent-registry';
 import { placeOfRecord } from '../shared/cli-target';
 import { agentPathsOf } from '../../remote/host-paths';
 import { retrievalClient } from '../../retrieval/retrieval-client';
+import { boardsToRead, columnsByBoard } from './board-resolver';
 import { listActiveSwimlanes, listBoardColumns, isBoardColumn } from './column-resolver';
 import { columnTasksInOrder } from './column-task-order';
 import { readBoundedTail } from './bounded-tail-read';
 import { resolveTask } from './task-resolver';
 import { legDeltas } from '../../usage-stats/leg-deltas';
 import { DEFAULT_CONFIG } from '../../../shared/types';
-import type { SessionSummary, SubagentUsageTotals, Task, TaskFanOut, TaskReportAgentKind, TaskReportAgentUsage } from '../../../shared/types';
+import type { SessionSummary, SubagentUsageTotals, Swimlane, Task, TaskFanOut, TaskReportAgentKind, TaskReportAgentUsage } from '../../../shared/types';
 import { mcpCommandReporter } from '../mcp-http/tool-reporting';
 import type { AgentSlotsReading, CommandContext, CommandHandler, CommandResponse } from './types';
 import { describePriorityScale, labelColorsOf, priorityScaleOf } from './label-and-priority';
@@ -351,7 +353,7 @@ export function describeAgentSlots(slots: AgentSlotsReading): string {
 }
 
 export const handleBoardSummary: CommandHandler = async (
-  _params: Record<string, unknown>,
+  params: Record<string, unknown>,
   context: CommandContext,
 ): Promise<CommandResponse> => {
   const db = context.getProjectDb();
@@ -363,15 +365,18 @@ export const handleBoardSummary: CommandHandler = async (
   // orientation tool, and hiding the done lane here has the same effect it had
   // on kangentic_list_columns - an agent reads the ladder and takes the last
   // column it can see as the finish line.
-  const allSwimlanes = listBoardColumns(db);
-  const archivedTasks = taskRepo.listArchived();
+  const read = boardsToRead(db, context, params.board);
+  if ('error' in read) return { success: false, error: read.error };
+  const boards = columnsByBoard(read, listBoardColumns(db));
+  const archivedTasks = taskRepo.listArchived().filter((task) => read.covers(task.swimlane_id));
   const allSummaries = await sessionSummariesFor(context, sessionRepo);
   const backlogTasks = backlogRepo.list();
 
   let totalActiveTasks = 0;
   let activeSessions = 0;
+  let lastBoardId: string | null = null;
   const columnLines: string[] = [];
-  const columnData: Array<{ name: string; role: string | null; taskCount: number; completedCount?: number }> = [];
+  const columnData: Array<{ name: string; board?: string; role: string | null; taskCount: number; completedCount?: number }> = [];
   // Every label-bearing item on the board, gathered as we already walk each
   // source for its counts. No extra query and no new repository method.
   const labelLists: Array<readonly string[] | null | undefined> = [
@@ -379,9 +384,19 @@ export const handleBoardSummary: CommandHandler = async (
     ...backlogTasks.map((item) => item.labels),
   ];
 
-  for (const swimlane of allSwimlanes) {
+  const coveredTaskIds = new Set(archivedTasks.map((task) => task.id));
+
+  for (const { board, swimlane } of boards.flatMap(({ board: ofBoard, columns }) => columns.map((column) => ({ board: ofBoard, swimlane: column })))) {
+    // Several boards can each have a Review, so each board's columns go under its name.
+    const boardName = read.boardName(swimlane.id);
+    if (boardName !== undefined && board.id !== lastBoardId) columnLines.push(`  ${boardName}:`);
+    lastBoardId = board.id;
+    const indent = boardName === undefined ? '  ' : '    ';
     const tasks = taskRepo.list(swimlane.id);
-    for (const task of tasks) labelLists.push(task.labels);
+    for (const task of tasks) {
+      labelLists.push(task.labels);
+      coveredTaskIds.add(task.id);
+    }
     totalActiveTasks += tasks.length;
     const sessionsInColumn = tasks.filter((task) => task.session_id !== null).length;
     activeSessions += sessionsInColumn;
@@ -391,14 +406,16 @@ export const handleBoardSummary: CommandHandler = async (
     // the same number the `Completed tasks:` line below reports; see
     // `TaskRepository.countArchived()` for why that stands in for the lane's own.
     const isDoneLane = swimlane.role === 'done';
+    const completed = read.several ? archivedTasks.filter((task) => task.swimlane_id === swimlane.id).length : archivedTasks.length;
     columnLines.push(isDoneLane
-      ? `  ${swimlane.name}: ${archivedTasks.length} completed`
-      : `  ${swimlane.name}: ${tasks.length} task(s)${sessionNote}`);
+      ? `${indent}${swimlane.name}: ${completed} completed`
+      : `${indent}${swimlane.name}: ${tasks.length} task(s)${sessionNote}`);
     columnData.push({
       name: swimlane.name,
+      ...(boardName === undefined ? {} : { board: boardName }),
       role: swimlane.role,
       taskCount: tasks.length,
-      ...(isDoneLane ? { completedCount: archivedTasks.length } : {}),
+      ...(isDoneLane ? { completedCount: completed } : {}),
     });
   }
 
@@ -407,7 +424,11 @@ export const handleBoardSummary: CommandHandler = async (
   let totalDuration = 0;
   let tasksWithMetrics = 0;
 
-  for (const summary of Object.values(allSummaries)) {
+  // One board's figures when the call named one, else the project's.
+  const summaries = params.board && read.several
+    ? Object.entries(allSummaries).filter(([taskId]) => coveredTaskIds.has(taskId)).map(([, summary]) => summary)
+    : Object.values(allSummaries);
+  for (const summary of summaries) {
     totalCost += summary.totalCostUsd;
     totalTokens += summary.totalInputTokens + summary.totalOutputTokens;
     totalDuration += summary.durationMs;
@@ -695,28 +716,48 @@ export const handleGetColumnDetail: CommandHandler = (
   }
 
   const db = context.getProjectDb();
-  const swimlaneRepo = new SwimlaneRepository(db);
-  const taskRepo = new TaskRepository(db);
+  const read = boardsToRead(db, context, params.board);
+  if ('error' in read) return { success: false, error: read.error };
+  const allSwimlanes = new SwimlaneRepository(db).listAll().filter((swimlane) => read.covers(swimlane.id));
+  const named = allSwimlanes.filter((swimlane) => swimlane.name.toLowerCase() === columnName.toLowerCase());
 
-  const allSwimlanes = swimlaneRepo.listAll();
-  const matched = allSwimlanes.find(
-    (swimlane) => swimlane.name.toLowerCase() === columnName.toLowerCase(),
-  );
-
-  if (!matched) {
+  if (named.length === 0) {
     // isBoardColumn, not a bare !is_archived: the done lane is persisted
     // archived, and a suggestion list that omits it tells an agent the board has
     // nowhere to put finished work.
-    const available = allSwimlanes.filter(isBoardColumn).map((swimlane) => swimlane.name).join(', ');
+    const available = allSwimlanes.filter(isBoardColumn).map((swimlane) => read.columnLabel(swimlane.id, swimlane.name)).join(', ');
     return { success: false, error: `Column "${columnName}" not found. Available: ${available}` };
   }
+
+  // One a board, since a name is unique there.
+  const oneABoard = columnsByBoard(read, named).flatMap(({ columns }) => columns.slice(0, 1));
+  const details = oneABoard.map((swimlane) => describeColumn(context, db, swimlane, {
+    label: read.columnLabel(swimlane.id, swimlane.name),
+    several: read.several,
+  }));
+  if (details.length === 1) return { success: true, ...details[0] };
+  return {
+    success: true,
+    message: details.map((detail) => detail.message).join('\n\n'),
+    data: { columns: details.map((detail) => detail.data) },
+  };
+};
+
+function describeColumn(
+  context: CommandContext,
+  db: Database.Database,
+  matched: Swimlane,
+  naming: { label: string; several: boolean },
+): { message: string; data: Record<string, unknown> } {
+  const swimlaneRepo = new SwimlaneRepository(db);
+  const taskRepo = new TaskRepository(db);
 
   const tasks = matched.is_archived ? [] : columnTasksInOrder(context, taskRepo, matched);
   // Done always reports `Tasks: 0` - a task moved there is archived off the
   // board - so without this the column reads as dead. See
-  // `TaskRepository.countArchived()` for why a project-wide count stands in for
+  // `TaskRepository.countArchived()` for why the board's count stands in for
   // the lane's own.
-  const completedCount = matched.role === 'done' ? taskRepo.countArchived() : null;
+  const completedCount = matched.role === 'done' ? taskRepo.countArchived(naming.several ? matched.board_id : undefined) : null;
 
   // Resolve plan exit target name
   let planExitTargetName: string | null = null;
@@ -726,7 +767,7 @@ export const handleGetColumnDetail: CommandHandler = (
   }
 
   const lines = [
-    `Column: ${matched.name}`,
+    `Column: ${naming.label}`,
     `  Role: ${matched.role ?? 'custom'}`,
     `  Tasks: ${tasks.length}`,
     `  Auto-spawn: ${matched.auto_spawn ? 'yes' : 'no'}`,
@@ -817,7 +858,6 @@ export const handleGetColumnDetail: CommandHandler = (
   }
 
   return {
-    success: true,
     message: lines.join('\n'),
     data: {
       id: matched.id,
@@ -858,4 +898,4 @@ export const handleGetColumnDetail: CommandHandler = (
       isGhost: matched.is_ghost,
     },
   };
-};
+}

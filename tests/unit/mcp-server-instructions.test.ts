@@ -30,7 +30,9 @@ describe('buildServerInstructions', () => {
     const instructions = buildServerInstructions(makeResolver([]));
     expect(instructions).toContain('PROJECT ROUTING RULE');
     expect(instructions).toContain('`project`');
-    expect(instructions.toLowerCase()).toContain('active default');
+    expect(instructions).toContain('default to the active project');
+    // And that a board's name can be what "the X board" means (#1075).
+    expect(instructions).toContain('may mean a project or a board');
     // The rule must cover phrase-embedded selectors ("the X board"), not
     // just the explicit "create a task in X" form (cross-project fix).
     expect(instructions).toContain('phrase-embedded');

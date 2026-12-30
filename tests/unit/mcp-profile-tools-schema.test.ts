@@ -32,6 +32,7 @@ vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
   callHandler: vi.fn(),
   runHandler: vi.fn(),
   withProject: vi.fn(),
+  BOARD_SELECTOR_DESCRIPTION: 'optional board selector',
   PROJECT_SELECTOR_DESCRIPTION: 'optional project selector',
 }));
 

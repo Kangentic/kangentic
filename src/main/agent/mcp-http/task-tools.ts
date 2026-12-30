@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod/v4';
-import { callHandler, runHandler, withProject, appendNoticeLine, detectCrossProjectMention, sanitizeProjectName, PROJECT_SELECTOR_DESCRIPTION, type TaskCounter, type McpToolResult } from './handler-helpers';
+import { callHandler, runHandler, withProject, appendNoticeLine, detectCrossProjectMention, sanitizeProjectName, BOARD_SELECTOR_DESCRIPTION, PROJECT_SELECTOR_DESCRIPTION, type TaskCounter, type McpToolResult } from './handler-helpers';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import type { RequestResolver } from './project-resolver';
 import type { BoardHit, BacklogHit, SearchScope } from '../commands/search-commands';
@@ -13,6 +13,7 @@ import { resolveSpacedModelName, resolveEffortSelector } from '../../../shared/a
 import { taskDescriptionTooLong } from '../../../shared/board/task-description-limit';
 import { MAX_TASK_ARTIFACTS } from '../../../shared/artifacts/task-artifacts';
 import { validateSpawnOverrides } from './spawn-override-validation';
+import { requireBoard } from '../commands/board-resolver';
 import { resolveColumn } from '../commands/column-resolver';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
@@ -147,11 +148,10 @@ type RoutingDestination =
  * Classify the create's destination. An unresolvable column counts as To Do:
  * the handler refuses it with its own error, so the check has nothing to add.
  */
-function routingDestination(context: CommandContext, columnName: string | undefined): RoutingDestination {
-  if (isBacklogColumn(columnName)) return { kind: 'backlog' };
+function routingDestination(context: CommandContext, columnName: string | undefined, boardId: string): RoutingDestination {
   if (!columnName) return { kind: 'todo' };
   try {
-    const resolution = resolveColumn(context.getProjectDb(), columnName);
+    const resolution = resolveColumn(context.getProjectDb(), columnName, boardId);
     if ('error' in resolution || resolution.swimlane.role === 'todo') return { kind: 'todo' };
     return { kind: 'column', columnName: resolution.swimlane.name };
   } catch { // report-ok: the create handler resolves the same column and reports its own failure; a miss here only softens a refusal to a notice
@@ -278,6 +278,11 @@ function buildLabelsAbsentNotice(
     + noLabelsHint;
 }
 
+/** A listed task's column, with its board in front when the listing covers several. */
+function columnOnBoard(task: { column: string; board?: string }): string {
+  return task.board === undefined ? task.column : `${task.board} > ${task.column}`;
+}
+
 /**
  * Append the labels-absent advisory when THIS request's raw arguments tripped
  * the large-description signature for `toolName`. A no-op otherwise, so a
@@ -299,9 +304,9 @@ function withLabelsAbsentNotice(
  * second rung of the spawn ladder. Best-effort: an unresolvable column just
  * drops that rung, because the handler will produce its own error for it.
  */
-function laneAgentOverrideForColumn(context: CommandContext, columnName: string | null): string | null {
+function laneAgentOverrideForColumn(context: CommandContext, columnName: string | null, boardId: string): string | null {
   try {
-    const resolution = resolveColumn(context.getProjectDb(), columnName);
+    const resolution = resolveColumn(context.getProjectDb(), columnName, boardId);
     return 'error' in resolution ? null : resolution.swimlane.agent_override;
   } catch {
     return null;
@@ -387,11 +392,12 @@ export function registerTaskTools(
         prNumber: z.number().int().positive().optional().describe('Pull request number this task is about. Pass alongside `prUrl`. Board tasks only - ignored for backlog.'),
         artifacts: z.array(ARTIFACT_ENTRY_SCHEMA).max(MAX_TASK_ARTIFACTS).optional().describe(`Links the task starts with as artifacts. ${ARTIFACT_GUIDE} Board tasks only - ignored for backlog.`),
         automationsDisabled: z.boolean().optional().describe(AUTOMATIONS_DISABLED_DESCRIPTION),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ title, description, column, priority, labels, branchName, baseBranch, useWorktree, attachments, agentOverride, modelOverride, effortOverride, permissionMode, autoCommand, profile, runMode, prUrl, prNumber, artifacts, automationsDisabled, project }) => withProject(resolver, project, async (ctx, resolved) => {
+    async ({ title, description, column, priority, labels, branchName, baseBranch, useWorktree, attachments, agentOverride, modelOverride, effortOverride, permissionMode, autoCommand, profile, runMode, prUrl, prNumber, artifacts, automationsDisabled, board, project }) => withProject(resolver, project, async (ctx, resolved) => {
       // Rejected rather than silently resolved: the repository enforces
       // exclusivity by clearing whichever side the write did not set, so
       // accepting both would quietly discard half of what the caller asked for.
@@ -430,12 +436,18 @@ export function registerTaskTools(
       // for an explicit selector that names the active project
       // (makeResolved short-circuits to the default context), so without
       // this clause an explicit self-targeting create would be flagged.
+      // Which board, before anything is checked against a column or reserved.
+      // The handler asks again, for a caller that skips this layer.
+      const onBoard = isBacklogColumn(column) ? null : requireBoard(ctx.getProjectDb(), ctx, board, 'No task was created.');
+      if (onBoard && 'error' in onBoard) {
+        return { content: [{ type: 'text' as const, text: onBoard.error }], isError: true };
+      }
       let routingMentions: ProjectMention[] = [];
       let destination: RoutingDestination = { kind: 'todo' };
       if (resolved.isDefault && (project === undefined || project.trim() === '')) {
         routingMentions = detectCrossProjectMention(resolver, title, description ?? '');
         if (routingMentions.length > 0) {
-          destination = routingDestination(ctx, column);
+          destination = onBoard ? routingDestination(ctx, column, onBoard.board.id) : { kind: 'backlog' };
           const hasStrongMention = routingMentions.some((mention) => mention.strength === 'strong');
           if (hasStrongMention && destination.kind !== 'todo') {
             return Promise.resolve({
@@ -458,13 +470,13 @@ export function registerTaskTools(
       const normalizedEffort = effortOverride ? resolveEffortSelector(effortOverride) : null;
       // Gated on something actually being pinned, so an ordinary create - the
       // overwhelming majority - touches neither config nor the column lookup.
-      if ((agentOverride || normalizedModel || normalizedEffort) && !isBacklogColumn(column)) {
+      if ((agentOverride || normalizedModel || normalizedEffort) && onBoard) {
         const agentConfig = resolver.getAgentValidationConfig();
         const rejection = await validateSpawnOverrides({
           agentOverride,
           modelOverride: normalizedModel,
           effortOverride: normalizedEffort,
-          laneAgentOverride: laneAgentOverrideForColumn(ctx, column ?? null),
+          laneAgentOverride: laneAgentOverrideForColumn(ctx, column ?? null, onBoard.board.id),
           projectDefaultAgent: resolver.getProjectDefaultAgent(resolved.projectId),
           cliPathOverrides: agentConfig.cliPathOverrides,
           discoveredModelsByAgent: agentConfig.discoveredModelsByAgent,
@@ -487,6 +499,7 @@ export function registerTaskTools(
         title,
         description: description ?? '',
         column: column ?? null,
+        board,
         priority: priority ?? null,
         labels: labels ?? null,
         branchName: branchName ?? null,
@@ -535,17 +548,20 @@ export function registerTaskTools(
     {
       description: 'List every column (swimlane) on the Kangentic board, in board order, with names, roles, and task counts. The `(done)` column is included and is where finished work goes - it reports a completed count rather than a live task count, because moving a task there archives it off the board. Never treat the last column in this list as the finish line; read the roles. A column marked `[isolated session]` runs tasks on its own conversation rather than the task\'s main one. A plan-mode column is marked with its plan approval: `[plan approval: Manual]` stops each plan for a person in the task\'s terminal, and `[plan approval: Automatic]` approves it and moves on, where the task\'s agent can approve plans. A column whose own automations make it a person\'s gate has the line "Only a person moves a card out of it." below: a workflow card always waits for the user there. A column with a description shows it on a `Purpose:` line below: what the column does and which work needs it, so a workflow task\'s route can skip a column its work does not need. Pass `project` to list columns from a different project.',
       inputSchema: z.object({
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ project }) => withProject(resolver, project, async (ctx) => {
-      const response = await runHandler('list_columns', {}, ctx);
+    async ({ board, project }) => withProject(resolver, project, async (ctx) => {
+      const response = await runHandler('list_columns', { board }, ctx);
       if (!response.success) {
         return { content: [{ type: 'text' as const, text: `Failed to list columns: ${response.error}` }], isError: true };
       }
-      const columns = response.data as Array<{ name: string; role: string | null; taskCount: number; completedCount?: number; sessionTarget?: 'isolated'; description?: string; planApproval?: PlanApproval; personGate?: true }>;
-      const lines = columns.map((column) => {
+      const columns = response.data as Array<{ name: string; board?: string; role: string | null; taskCount: number; completedCount?: number; sessionTarget?: 'isolated'; description?: string; planApproval?: PlanApproval; personGate?: true }>;
+      const lines = columns.map((column, index) => {
+        // Two boards can use the same column names, so each board's go under its name.
+        const heading = column.board !== undefined && column.board !== columns[index - 1]?.board ? `Board "${column.board}":\n` : '';
         const roleTag = column.role ? ` (${column.role})` : '';
         // The done column breaks the "N task(s)" shape deliberately: its live
         // count is structurally zero, so printing it reads as an empty column.
@@ -562,7 +578,7 @@ export function registerTaskTools(
         const purpose = column.description ? `\n  Purpose: ${column.description}` : '';
         // Its own rows make it a person's gate: a workflow card always waits there.
         const gate = column.personGate ? `\n  ${PERSON_GATE_LINE}` : '';
-        return `- ${column.name}${roleTag}: ${count}${isolationTag}${planTag}${gate}${purpose}`;
+        return `${heading}- ${column.name}${roleTag}: ${count}${isolationTag}${planTag}${gate}${purpose}`;
       });
       return { content: [{ type: 'text' as const, text: lines.join('\n') }] };
     }),
@@ -575,12 +591,13 @@ export function registerTaskTools(
       description: 'List tasks on the Kangentic board, in board order (top to bottom within each column). Optionally filter by column name. Each task reports `position`, its zero-based ordinal slot within its own column - the same slot kangentic_move_task and kangentic_reorder_tasks accept, so a listing can be read and handed straight back. Pass `project` to list tasks from a different project.',
       inputSchema: z.object({
         column: z.string().optional().describe('Filter by column name. If omitted, returns all tasks.'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ column, project }) => withProject(resolver, project, async (ctx) => {
-      const response = await runHandler('list_tasks', { column: column ?? null }, ctx);
+    async ({ column, board, project }) => withProject(resolver, project, async (ctx) => {
+      const response = await runHandler('list_tasks', { column: column ?? null, board }, ctx);
       if (!response.success) {
         return { content: [{ type: 'text' as const, text: `Failed to list tasks: ${response.error}` }], isError: true };
       }
@@ -594,7 +611,7 @@ export function registerTaskTools(
           ? ` - ${task.description.slice(0, 100)}${task.description.length > 100 ? '...' : ''}`
           : '';
         const labelString = formatLabelSuffix(task.labels);
-        return `- [${columnWithAgentState(task.column, task.agentState)}] ${task.title}${labelString}${descriptionPreview} (#${task.displayId}, id: ${task.id}, position: ${task.position})`;
+        return `- [${columnWithAgentState(columnOnBoard(task), task.agentState)}] ${task.title}${labelString}${descriptionPreview} (#${task.displayId}, id: ${task.id}, position: ${task.position})`;
       });
       return { content: [{ type: 'text' as const, text: lines.join('\n') }] };
     }),
@@ -609,16 +626,18 @@ export function registerTaskTools(
         query: z.string().describe('Search keyword or phrase to match against task titles and descriptions (case-insensitive). Backlog hits also match on labels. A "#<number>" query (e.g. "#42") is a ticket lookup instead of a text search: it matches board tasks whose display ID prefix-matches the number ("#4" matches #4, #40, #400) and returns no backlog hits, since backlog items have no display ID. A bare number with no "#" stays a text search; for an exact single-task lookup by number, kangentic_find_task with displayId is more direct.'),
         scope: z.enum(['board', 'backlog', 'both']).optional().describe('Which surface to search. "both" (default) covers board tasks and backlog items in one call. "board" restricts to the kanban board. "backlog" restricts to backlog items - note that pairing "backlog" with a "#<number>" ticket query always returns empty, since backlog items have no display ID; drop the "#" to text-search the backlog.'),
         status: z.enum(['active', 'completed', 'all']).optional().describe('Filter board hits by status. "active" = on the board, "completed" = in Done/archived. Ignored for backlog hits. Defaults to "all".'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ query, scope, status, project }) => withProject(resolver, project, async (ctx) => {
+    async ({ query, scope, status, board, project }) => withProject(resolver, project, async (ctx) => {
       const effectiveScope: SearchScope = scope ?? 'both';
       const response = await runHandler('search_tasks', {
         query,
         status: status ?? 'all',
         scope: effectiveScope,
+        board,
       }, ctx);
       if (!response.success) {
         return { content: [{ type: 'text' as const, text: `Failed to search tasks: ${response.error}` }], isError: true };
@@ -653,7 +672,9 @@ export function registerTaskTools(
           const descriptionPreview = task.description
             ? ` - ${task.description.slice(0, 100)}${task.description.length > 100 ? '...' : ''}`
             : '';
-          const statusTag = task.status === 'completed' ? ' [completed]' : ` [${task.column}]`;
+          const statusTag = task.status === 'completed'
+            ? (task.board === undefined ? ' [completed]' : ` [${task.board}, completed]`)
+            : ` [${columnOnBoard(task)}]`;
           const labelString = formatLabelSuffix(task.labels);
           return `- ${task.title}${statusTag}${labelString}${descriptionPreview} (#${task.displayId}, id: ${task.id})`;
         });
@@ -770,11 +791,12 @@ export function registerTaskTools(
     {
       description: 'Get a high-level summary of the Kangentic board: task counts per column, the board\'s label vocabulary with use counts and colors, the label palette, the project\'s priority scale, active sessions, completed task count, and aggregate cost/token usage across all sessions. Call this before labelling a task or setting its priority to see what labels the board already uses (counted across active, completed, and backlog items) instead of inventing a near-duplicate, and what each priority number means on this project. Pass `project` to summarize a different project.',
       inputSchema: z.object({
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ project }) => withProject(resolver, project, (ctx) => callHandler('board_summary', {}, ctx, 'Failed to get board summary')),
+    async ({ board, project }) => withProject(resolver, project, (ctx) => callHandler('board_summary', { board }, ctx, 'Failed to get board summary')),
   );
 
   // --- kangentic_get_column_detail ---
@@ -784,11 +806,12 @@ export function registerTaskTools(
       description: 'Get detailed configuration for a board column: automation settings (auto-spawn, auto-command, permission mode), plan exit target, role, and visual settings. Also returns `taskOrder`, the column\'s tasks top to bottom with their zero-based ordinal `position`, which makes this a complete read-before-write call for kangentic_reorder_tasks. Pass `project` to inspect a column in a different project.',
       inputSchema: z.object({
         column: z.string().describe('Column name (case-insensitive).'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ column, project }) => withProject(resolver, project, (ctx) => callHandler('get_column_detail', { column }, ctx, 'Failed to get column detail')),
+    async ({ column, board, project }) => withProject(resolver, project, (ctx) => callHandler('get_column_detail', { column, board }, ctx, 'Failed to get column detail')),
   );
 
   // --- kangentic_update_task ---
@@ -972,16 +995,17 @@ export function registerTaskTools(
       description: 'Move a task to a different column, optionally placing it at a chosen slot in that column, and optionally handing the agent there a message. Triggers the same lifecycle as a UI drag: spawning/suspending agents, creating/cleaning up worktrees, and running the columns\' automations. Moving to the Done column auto-archives the task. Moving to To Do kills the session, removes the worktree, and drops the PR link of a task that did its own work. Moving another task to To Do when it holds running work (a live agent, commits not on its base branch, uncommitted files, or a worktree that cannot be read) resets it, so ask the user first. The first call changes nothing and says what to ask, and Kangentic reads their answer from the conversation. It is refused when you may not ask. Moving it to Done is refused for a live agent, uncommitted files or an unreadable worktree, and only the user can do it. No parameter overrides either. Your own task is never refused. `column: "next"` moves to the column after the task\'s current one. From the task\'s own agent, "next" is refused once the task has left the column the agent\'s current turn began in (a plan approval moved it on, say), and the refusal names where it is now. `message` reaches the agent in the destination column once it is ready, after that column\'s own automations: use it to hand off context with the move ("back from review, fix these findings: ..."), since a separate send cannot reach a session the move is suspending or starting. Naming the task\'s CURRENT column together with `position` repositions it in place, which changes nothing but its order - no session, worktree, or lifecycle effects, except that in a column with an agent limit the order decides which waiting task starts next. To re-sequence several tasks at once, use kangentic_reorder_tasks. If the user\'s prompt names a different Kangentic project, pass that name as `project` to route the move to that project instead of the active default. The name counts however it is phrased: "move task #7 in X to Done", "on the X board", and "in X" all target project X.',
       inputSchema: z.object({
         taskId: z.string().describe('Task ID (numeric display ID like "42" or full UUID).'),
-        column: z.string().describe('Target column name (case-insensitive, e.g. "Review", "In Progress", "Done"), or "next" for the column after the task\'s current one (refused to the task\'s own agent once the task has left the column its current turn began in).'),
+        column: z.string().optional().describe('Target column name (case-insensitive, e.g. "Review", "In Progress", "Done"), or "next" for the column after the task\'s current one (refused to the task\'s own agent once the task has left the column its current turn began in). Required unless `board` names another board, where omitting it means the column there with the same name.'),
         message: z.string().max(MOVE_MESSAGE_MAX_CHARS).optional().describe('Optional message for the agent in the destination column, delivered once it is ready (after that column\'s own On task enter automations). Kept whole, line breaks included. Where no agent runs in the destination, it is held for the task\'s next agent; a move into Done holds nothing.'),
         position: z.number().int().min(0).optional().describe('Zero-based ordinal slot among the column\'s tasks (not a raw stored position); the tasks at and below it shift down. Clamped to the column, so a value past the end lands last. Repositioning within the task\'s current column counts slots among the OTHER tasks there, so 0 is the top. In a column with an agent limit the order is its line: a waiting task is never placed above the running ones or below the paused ones, and the reply says where it landed. Omit to append to the end of the column, which is the default. Has no useful effect when moving into Done, which archives the task.'),
+        board: z.string().optional().describe('Move the task to this board of its project (name or id). Its id, number, worktree and conversation stay. Omit to stay on its board.'),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
     // The caller's task and session ride the context, never the params (see
     // `CommandContext.callerTaskId`).
-    async ({ taskId, column, position, message, project }) => withProject(resolver, project, (ctx) => callHandler('move_task', { taskId, column, position: position ?? null, message: message ?? null }, { ...ctx, callerKind: 'agent', callerTaskId, callerSessionId }, 'Failed to move task')),
+    async ({ taskId, column, position, message, board, project }) => withProject(resolver, project, (ctx) => callHandler('move_task', { taskId, column, board, position: position ?? null, message: message ?? null }, { ...ctx, callerKind: 'agent', callerTaskId, callerSessionId }, 'Failed to move task')),
   );
 
   // --- kangentic_reorder_tasks ---
@@ -992,11 +1016,12 @@ export function registerTaskTools(
       inputSchema: z.object({
         column: z.string().describe('Column name whose tasks are being reordered (case-insensitive).'),
         taskIds: z.array(z.string()).min(1).describe('Task IDs (numeric display IDs like "42" or full UUIDs), in the order they should appear from the top of the column. Every ID must already be in that column.'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ column, taskIds, project }) => withProject(resolver, project, (ctx) => callHandler('reorder_tasks', { column, taskIds }, ctx, 'Failed to reorder tasks')),
+    async ({ column, taskIds, board, project }) => withProject(resolver, project, (ctx) => callHandler('reorder_tasks', { column, taskIds, board }, ctx, 'Failed to reorder tasks')),
   );
 
   // --- kangentic_move_task_to_project ---
@@ -1008,11 +1033,12 @@ export function registerTaskTools(
         taskId: z.string().describe('Task ID (numeric display ID like "42" or full UUID) of the To Do task in the source project.'),
         targetProject: z.string().min(1, 'targetProject is required and must name a different project than the source.').describe('Destination project name (case-insensitive) or UUID. Must be a different project than the source.'),
         column: z.string().optional().describe('Target column on the destination board (case-insensitive). Defaults to the destination board\'s To Do column.'),
+        board: z.string().optional().describe('Destination board (name or id), when the target project has several.'),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ taskId, targetProject, column, project }) => {
+    async ({ taskId, targetProject, column, board, project }) => {
       const target = resolver.resolveProject(targetProject);
       if ('error' in target) {
         return { content: [{ type: 'text' as const, text: target.error }], isError: true };
@@ -1023,14 +1049,14 @@ export function registerTaskTools(
       }
       if (sourceResolved.projectId === target.projectId) {
         return {
-          content: [{ type: 'text' as const, text: 'Source and target are the same project. Use kangentic_move_task to move a task between columns within a project.' }],
+          content: [{ type: 'text' as const, text: 'Source and target are the same project. Use kangentic_move_task to move a task between columns or boards within a project.' }],
           isError: true,
         };
       }
       try {
         const artifactsRefusal = await localArtifactsMoveRefusal(taskId, sourceResolved.context);
         if (artifactsRefusal) return { content: [{ type: 'text' as const, text: artifactsRefusal }], isError: true };
-        const response = handleMoveTaskToProject({ taskId, column }, sourceResolved.context, target.context);
+        const response = handleMoveTaskToProject({ taskId, column, board }, sourceResolved.context, target.context);
         return response.success
           ? { content: [{ type: 'text' as const, text: response.message ?? JSON.stringify(response.data ?? {}) }] }
           : { content: [{ type: 'text' as const, text: response.error ?? 'Failed to move task to project' }], isError: true };
@@ -1078,12 +1104,14 @@ export function registerTaskTools(
         sessionSpawnStrategy: SESSION_SPAWN_STRATEGY_SCHEMA.optional().describe(SESSION_SPAWN_STRATEGY_DESCRIPTION),
         planExitTargetColumn: z.string().nullable().optional().describe('Column to auto-move the task to when an agent in plan mode exits planning. Null to disable.'),
         planApproval: PLAN_APPROVAL_SCHEMA.optional().describe(PLAN_APPROVAL_DESCRIPTION),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ column, name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, firstMessageFilter, firstMessageCondition, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, project }) => withProject(resolver, project, (ctx) => callHandler('update_column', {
+    async ({ column, name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, firstMessageFilter, firstMessageCondition, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, board, project }) => withProject(resolver, project, (ctx) => callHandler('update_column', {
       column,
+      board,
       name: name ?? undefined,
       description: description === undefined ? undefined : description,
       color: color ?? undefined,
@@ -1136,11 +1164,12 @@ export function registerTaskTools(
         planExitTargetColumn: z.string().optional().describe('Column to auto-move the task to when an agent in plan mode exits planning.'),
         planApproval: PLAN_APPROVAL_SCHEMA.optional().describe(PLAN_APPROVAL_DESCRIPTION),
         position: z.number().int().min(0).optional().describe('Zero-based ordinal slot among the board\'s columns (not a raw stored position); later columns shift right. Clamped between the role columns: a value below the lowest legal slot lands immediately after To Do, and a value at or past Done lands immediately before Done, never after it. Omit for the default placement just before Done.'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, firstMessageFilter, firstMessageCondition, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, position, project }) => withProject(resolver, project, (ctx) => callHandler('create_column', {
+    async ({ name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, firstMessageFilter, firstMessageCondition, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, position, board, project }) => withProject(resolver, project, (ctx) => callHandler('create_column', {
       name,
       description,
       color,
@@ -1163,6 +1192,7 @@ export function registerTaskTools(
       planExitTargetColumn,
       planApproval,
       position,
+      board,
     }, ctx, 'Failed to create column'), { alwaysAnnotate: true }),
   );
 
@@ -1173,12 +1203,14 @@ export function registerTaskTools(
       description: 'Delete a swimlane (column) from the Kangentic board. Refused in two cases, deliberately: a column that still holds tasks (move them with kangentic_move_task first - this tool never touches a task), and a role column (To Do / Done), which the board depends on. Everything pointing at the deleted column is cleaned up in the same operation: lane transitions, other columns\' plan-exit targets, and Board Profile entries. The response reports what was cleaned. Pass `project` to delete a column from a different project.',
       inputSchema: z.object({
         column: z.string().describe('Column name to delete (case-insensitive, e.g. "Brand Review").'),
+        board: z.string().optional().describe(BOARD_SELECTOR_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ column, project }) => withProject(resolver, project, (ctx) => callHandler('delete_column', {
+    async ({ column, board, project }) => withProject(resolver, project, (ctx) => callHandler('delete_column', {
       column,
+      board,
     }, ctx, 'Failed to delete column'), { alwaysAnnotate: true }),
   );
 

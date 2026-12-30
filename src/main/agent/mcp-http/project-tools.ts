@@ -21,7 +21,7 @@ export function registerProjectTools(server: McpServer, resolver: RequestResolve
   server.registerTool(
     'kangentic_list_projects',
     {
-      description: 'List every Kangentic project registered on this machine. Returns name, id, path, and last-opened timestamp for each project, plus an isActive flag marking the project the MCP client is bound to. A project on a remote host shows its path on that host. Use the returned name or id as the `project` argument on any other kangentic_* tool to route that call to a different project.',
+      description: 'List every Kangentic project registered on this machine. Returns name, id, path, and last-opened timestamp for each project, its group, its boards when it has several, plus an isActive flag marking the project the MCP client is bound to. A project on a remote host shows its path on that host. Use the returned name or id as the `project` argument on any other kangentic_* tool to route that call to a different project.',
       inputSchema: z.object({}),
       annotations: READ_ONLY_ANNOTATIONS,
     },
@@ -32,15 +32,21 @@ export function registerProjectTools(server: McpServer, resolver: RequestResolve
           content: [{ type: 'text' as const, text: 'No projects registered.' }],
         };
       }
+      const { groups, byProjectId } = resolver.describePlaces();
       const lines = projects.map((project) => {
+        const { group, boards } = byProjectId.get(project.id) ?? {};
+        const placeTag = `${group === undefined ? '' : `, group: "${group}"`}${boards === undefined ? '' : `, boards: ${boards.map((board) => `"${board}"`).join(', ')}`}`;
         const activeTag = project.isActive ? ' [active]' : '';
         const hostTag = project.hostId ? ` on host ${project.hostId}` : '';
         // host-value-ok: listProjects already holds the host path here
-        return `- ${project.name}${activeTag} (id: ${project.id}, path: ${project.path}${hostTag}, lastOpened: ${project.lastOpened})`;
+        return `- ${project.name}${activeTag} (id: ${project.id}, path: ${project.path}${hostTag}, lastOpened: ${project.lastOpened}${placeTag})`;
       });
+      if (groups.length > 0) {
+        lines.push(`Groups, in order: ${groups.map((group) => `"${group.name}" (id: ${group.id})`).join(', ')}. A group is not a \`project\` argument.`);
+      }
       return {
         content: [{ type: 'text' as const, text: lines.join('\n') }],
-        structuredContent: { items: projects },
+        structuredContent: { items: projects.map((project) => ({ ...project, ...byProjectId.get(project.id) })), ...(groups.length > 0 ? { groups } : {}) },
       };
     },
   );

@@ -11,6 +11,7 @@ import {
   withHostAttachments,
   type PreparedAttachments,
 } from './attachment-input';
+import { onBoardNote, requireBoard } from './board-resolver';
 import { resolveColumn } from './column-resolver';
 import { scheduleLinkTimeResolve } from './task-commands';
 import { linkPromotedPullRequest } from '../../pr/promoted-pull-request';
@@ -329,7 +330,9 @@ export const handlePromoteBacklog: CommandHandler = (
   const backlogRepo = new BacklogRepository(db);
   const taskRepo = new TaskRepository(db);
 
-  const resolution = resolveColumn(db, columnName, 'todo', {
+  const onBoard = requireBoard(db, context, params.board, 'Nothing left the backlog.');
+  if ('error' in onBoard) return { success: false, error: onBoard.error };
+  const resolution = resolveColumn(db, columnName, onBoard.board.id, 'todo', {
     refuseDone: 'a backlog item cannot be promoted straight there',
   });
   if ('error' in resolution) {
@@ -412,7 +415,7 @@ export const handlePromoteBacklog: CommandHandler = (
   }
 
   const lines = promoted.map((item) => `- "${item.title}" (task id: ${item.taskId})`);
-  let message = `Moved ${promoted.length} item(s) to ${targetSwimlane.name}:\n${lines.join('\n')}`;
+  let message = `Moved ${promoted.length} item(s) to ${targetSwimlane.name}${onBoardNote(onBoard)}:\n${lines.join('\n')}`;
   if (notFound.length > 0) {
     message += `\n\nNot found: ${notFound.join(', ')}`;
   }

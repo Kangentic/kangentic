@@ -218,12 +218,14 @@ export function registerBoardHandlers(context: IpcContext): void {
     return automations.listAll();
   });
 
-  ipcMain.handle(IPC.AUTOMATION_REPLACE_FOR_COLUMN, (_, swimlaneId: string, rows, projectId?: string | null) => {
+  ipcMain.handle(IPC.AUTOMATION_REPLACE_FOR_COLUMN, async (_, swimlaneId: string, rows, projectId?: string | null) => {
+    // The rows go to the board the edit was for, so its file does too. The plain
+    // write-back knows only the open project, and a closed one's file may hold
+    // more than its database until it is read.
+    const otherProject = projectId && projectId !== context.currentProjectId ? context.projectRepo.getById(projectId) : undefined;
+    if (otherProject) await context.boardConfigManager.catchUpWithFiles(otherProject.id, otherProject.path);
     const { automations } = getProjectRepos(context, projectId);
     const result = automations.replaceForColumn(swimlaneId, rows);
-    // The rows go to the board the edit was for, so its file does too. The plain
-    // write-back knows only the open project.
-    const otherProject = projectId && projectId !== context.currentProjectId ? context.projectRepo.getById(projectId) : undefined;
     if (otherProject) context.boardConfigManager.writeBackForProject(otherProject.id, otherProject.path);
     else triggerWriteBack(context);
     return result;

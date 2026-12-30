@@ -1167,11 +1167,15 @@ export class TaskRepository {
    * same tick it moves the task into a `role === 'done'` swimlane. If a second
    * archiving path is ever added, those callers need a swimlane_id filter
    * instead of this method.
+   *
+   * `boardId` counts one board's, for a project with several, each with a Done.
    */
-  countArchived(): number {
-    const { count } = this.db
-      .prepare('SELECT COUNT(*) AS count FROM tasks WHERE archived_at IS NOT NULL')
-      .get() as { count: number };
+  countArchived(boardId?: string): number {
+    const { count } = (boardId === undefined
+      ? this.db.prepare('SELECT COUNT(*) AS count FROM tasks WHERE archived_at IS NOT NULL').get()
+      : this.db.prepare(`SELECT COUNT(*) AS count FROM tasks
+          WHERE archived_at IS NOT NULL AND swimlane_id IN (SELECT id FROM swimlanes WHERE board_id = ?)`).get(boardId)
+    ) as { count: number };
     return count;
   }
 

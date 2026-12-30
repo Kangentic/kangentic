@@ -95,6 +95,7 @@ describe('kangentic_mark_background_service', () => {
 
 describe('buildConfiguredMcpServer offers the tool only with caller scope', () => {
   const resolver = {
+    setCallerTask: () => undefined,
     listProjects: () => [{ id: 'p1', name: 'Alpha', path: '/p1', lastOpened: '2026-01-01T00:00:00.000Z', isActive: true }],
     resolveProject: () => ({ error: 'unused in this test' }),
   } as unknown as RequestResolver;

@@ -4,6 +4,7 @@
  * notifications) that the in-process MCP HTTP server fires when an
  * agent tool call mutates the board.
  */
+import { findBoardsNamed } from '../project-boards/boards-by-name';
 import { IPC } from '../../shared/ipc-channels';
 import { agentSessionCap } from '../../shared/agent/agent-session-cap';
 import { getProjectDb } from '../db/database';
@@ -79,6 +80,8 @@ export function buildCommandContextForProject(
     projectId,
     getProjectDb: () => getProjectDb(projectId),
     getProjectPath: () => projectPath,
+    findBoardsNamed: (name) => findBoardsNamed(ipcContext.projectRepo.list().filter((candidate) => candidate.id !== projectId), name),
+    catchUpWithFiles: () => ipcContext.boardConfigManager.catchUpWithFiles(projectId, projectPath),
     agentPaths: () => agentPaths,
     hostAccess: () => (agentPaths.hostId ? hostAccessFor(agentPaths.hostId) : null),
     // Bound to the request's project: a cross-project create validates its

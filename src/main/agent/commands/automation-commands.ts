@@ -50,7 +50,8 @@ import {
 } from '../../../shared/automations/final-line-match';
 import { resolveMoveTarget, routeOf } from '../../automations/move-target';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
-import { resolveColumn, listActiveSwimlanes } from './column-resolver';
+import { boardIdOfTask, boardsToRead, onBoardNote, requireBoard } from './board-resolver';
+import { columnsNamed, resolveColumn, listActiveSwimlanes } from './column-resolver';
 import { boardFileNote } from './column-commands';
 import { needsRunningWorkCheck, refuseRunningWork, teardownOfColumn } from './running-work-guard';
 import { resolveTask } from './task-resolver';
@@ -82,11 +83,13 @@ export const handleListAutomations: CommandHandler = (
   // One column, or the whole board. A board-wide read is the normal first call:
   // "what does this board do" is the question, and per-column paging would make
   // an agent issue one call per column to answer it.
-  let columns = listActiveSwimlanes(db);
+  const read = boardsToRead(db, context, params.board);
+  if ('error' in read) return { success: false, error: read.error };
+  let columns = listActiveSwimlanes(db).filter((column) => read.covers(column.id));
   if (params.column !== undefined && params.column !== null) {
-    const resolution = resolveColumn(db, String(params.column), 'todo', { includeArchivedDone: true });
-    if ('error' in resolution) return { success: false, error: resolution.error };
-    columns = [resolution.swimlane];
+    const named = columnsNamed(db, read, String(params.column));
+    if ('error' in named) return { success: false, error: named.error };
+    columns = named;
   }
 
   const lines: string[] = [];
@@ -94,11 +97,12 @@ export const handleListAutomations: CommandHandler = (
 
   for (const column of columns) {
     const rows = automationRepo.listForColumn(column.id);
+    const label = read.columnLabel(column.id, column.name);
     if (rows.length === 0) {
-      lines.push(`${column.name}: no automations.`);
+      lines.push(`${label}: no automations.`);
       continue;
     }
-    lines.push(`${column.name}:`);
+    lines.push(`${label}:`);
     for (const trigger of AUTOMATION_TRIGGERS) {
       const group = rows
         .filter((row) => row.trigger === trigger)
@@ -129,7 +133,7 @@ export const handleListAutomations: CommandHandler = (
         );
       }
     }
-    data.push(...rows.map((row) => serializeRow(row, column.name, boardPriorityLevels(context.projectId))));
+    data.push(...rows.map((row) => serializeRow(row, label, boardPriorityLevels(context.projectId))));
   }
 
   return {
@@ -147,7 +151,9 @@ export const handleSetAutomations: CommandHandler = (
   if (!columnName) return { success: false, error: 'column is required' };
 
   const db = context.getProjectDb();
-  const resolution = resolveColumn(db, columnName, 'todo', { includeArchivedDone: true });
+  const onBoard = requireBoard(db, context, params.board, 'No automation was changed.');
+  if ('error' in onBoard) return { success: false, error: onBoard.error };
+  const resolution = resolveColumn(db, columnName, onBoard.board.id, 'todo', { includeArchivedDone: true });
   if ('error' in resolution) return { success: false, error: resolution.error };
   const { swimlane } = resolution;
 
@@ -318,7 +324,7 @@ export const handleSetAutomations: CommandHandler = (
   const created = saved.length - kept;
   return {
     success: true,
-    message: `Replaced "${swimlane.name}" automations: ${counts}. `
+    message: `Replaced "${swimlane.name}" automations${onBoardNote(onBoard)}: ${counts}. `
       + `${kept} kept their identity and run counts, ${created} created.${fileNote}`
       + (warnings.length > 0 ? `\nHeads up: ${warnings.join(' ')}` : ''),
     data: { automations: saved.map((row) => serializeRow(row, swimlane.name, priorityLevels)), warnings, kept, created },
@@ -343,10 +349,12 @@ export const handleGetAutomationRuns: CommandHandler = (
   }
 
   if (params.column !== undefined && params.column !== null) {
-    const resolution = resolveColumn(db, String(params.column), 'todo', { includeArchivedDone: true });
-    if ('error' in resolution) return { success: false, error: resolution.error };
+    const read = boardsToRead(db, context, params.board);
+    if ('error' in read) return { success: false, error: read.error };
+    const columns = columnsNamed(db, read, String(params.column));
+    if ('error' in columns) return { success: false, error: columns.error };
     const automationRepo = new AutomationRepository(db);
-    const ids = new Set(automationRepo.listForColumn(resolution.swimlane.id).map((row) => row.id));
+    const ids = new Set(columns.flatMap((column) => automationRepo.listForColumn(column.id)).map((row) => row.id));
     // Per automation rather than one column-wide query, because the run table
     // deliberately has no foreign key to `column_automations`: a run log that
     // empties itself on a rename or a delete is not a log, so the rows are
@@ -355,7 +363,9 @@ export const handleGetAutomationRuns: CommandHandler = (
       .flatMap((id) => runRepo.listForAutomation(id, limit))
       .sort((left, right) => (left.started_at < right.started_at ? 1 : -1))
       .slice(0, limit);
-    return renderRuns(runs, `column "${resolution.swimlane.name}"`);
+    return renderRuns(runs, columns.length === 1
+      ? `column "${read.columnLabel(columns[0].id, columns[0].name)}"`
+      : `columns ${columns.map((column) => `"${read.columnLabel(column.id, column.name)}"`).join(' and ')}`);
   }
 
   return {
@@ -379,7 +389,13 @@ export const handleRunAutomation: CommandHandler = async (
   }
 
   const db = context.getProjectDb();
-  const columnResolution = resolveColumn(db, columnName, 'todo', { includeArchivedDone: true });
+  // With no board named, the task says which one.
+  const namedTask = params.task === undefined || params.task === null
+    ? null
+    : resolveTask(new TaskRepository(db), String(params.task).replace(/^#/, ''));
+  const onBoard = requireBoard(db, context, params.board ?? (namedTask ? boardIdOfTask(db, namedTask) : null), 'Nothing ran.');
+  if ('error' in onBoard) return { success: false, error: onBoard.error };
+  const columnResolution = resolveColumn(db, columnName, onBoard.board.id, 'todo', { includeArchivedDone: true });
   if ('error' in columnResolution) return { success: false, error: columnResolution.error };
 
   const rows = new AutomationRepository(db).listForColumn(columnResolution.swimlane.id);

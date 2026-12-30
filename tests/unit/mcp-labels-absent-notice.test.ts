@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mockCreateTask = vi.fn();
 const mockUpdateTask = vi.fn();
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/agent/commands', () => ({
   commandHandlers: {
     create_task: (...args: unknown[]) => mockCreateTask(...args),

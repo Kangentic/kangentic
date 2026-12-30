@@ -6,6 +6,7 @@ import type { Task, Swimlane } from '../../src/shared/types';
 const taskFixtures: Task[] = [];
 const swimlaneFixtures: Swimlane[] = [];
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/task-repository', () => {
   class TaskRepository {
     list(swimlaneId: string) {

@@ -55,7 +55,7 @@ describe('resolving and moving a task to the Done column', () => {
   let db: Database.Database;
   let context: ReturnType<typeof makeContext>;
   let todoLane: { id: string; name: string };
-  let doneLane: { id: string; name: string; is_archived: boolean };
+  let doneLane: { id: string; board_id: string; name: string; is_archived: boolean };
 
   beforeEach(() => {
     db = new Database(':memory:');
@@ -78,7 +78,7 @@ describe('resolving and moving a task to the Done column', () => {
   });
 
   it('resolves "Done" by name when includeArchivedDone is set', () => {
-    const resolution = resolveColumn(db, 'Done', 'todo', { includeArchivedDone: true });
+    const resolution = resolveColumn(db, 'Done', doneLane.board_id, 'todo', { includeArchivedDone: true });
 
     expect('error' in resolution).toBe(false);
     if (!('error' in resolution)) {
@@ -87,7 +87,7 @@ describe('resolving and moving a task to the Done column', () => {
   });
 
   it('still rejects "Done" by name without the flag', () => {
-    const resolution = resolveColumn(db, 'Done');
+    const resolution = resolveColumn(db, 'Done', doneLane.board_id);
 
     expect('error' in resolution).toBe(true);
     if ('error' in resolution) {
@@ -147,7 +147,7 @@ describe('resolving and moving a task to the Done column', () => {
     const swimlaneRepo = new SwimlaneRepository(db);
     const hiddenLane = swimlaneRepo.create({ name: 'Retired Column', auto_spawn: false, is_archived: true });
 
-    const withFlag = resolveColumn(db, 'Retired Column', 'todo', { includeArchivedDone: true });
+    const withFlag = resolveColumn(db, 'Retired Column', doneLane.board_id, 'todo', { includeArchivedDone: true });
     expect('error' in withFlag).toBe(true);
     if ('error' in withFlag) {
       expect(withFlag.error).toContain('Column "Retired Column" not found');

@@ -98,7 +98,7 @@ describe('two boards with the same column names', () => {
 
   it.each(['home', 'other'] as const)('resolves an agent\'s column name on the %s board', (board) => {
     const boardId = project[board].id;
-    const resolved = resolveColumn(project.db, 'Done', 'todo', { includeArchivedDone: true, boardId });
+    const resolved = resolveColumn(project.db, 'Done', boardId, 'todo', { includeArchivedDone: true });
     expect('swimlane' in resolved && resolved.swimlane.id).toBe(project.column(board, 'Done').id);
   });
 

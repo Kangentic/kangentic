@@ -22,6 +22,7 @@ const mockBacklogRepoList = vi.fn();
 const mockBacklogRepoGetById = vi.fn();
 const mockListActiveSwimlanes = vi.fn();
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/task-repository', () => ({
   TaskRepository: class {
     list = mockTaskRepoList;

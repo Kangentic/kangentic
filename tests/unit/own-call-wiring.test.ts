@@ -108,6 +108,7 @@ describe('buildConfiguredMcpServer carries the request\'s caller session to the 
   /** Resolves every `project` selector to the one default project, with the spy-bearing context. */
   function makeResolver(): RequestResolver {
     return {
+      setCallerTask: () => undefined,
       listProjects: () => [
         { id: 'p1', name: 'Alpha', path: '/p1', lastOpened: '2026-01-01T00:00:00.000Z', isActive: true },
       ],

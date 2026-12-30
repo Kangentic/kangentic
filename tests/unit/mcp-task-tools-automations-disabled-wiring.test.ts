@@ -31,7 +31,7 @@ const { mockCallHandler, mockWithProject, mockDetectCrossProjectMention } = vi.h
       _options?: { alwaysAnnotate?: boolean },
     ) => {
       const resolved = {
-        context: { getProjectPath: () => '/projects/default' },
+        context: { getProjectPath: () => '/projects/default', getProjectDb: () => ({}) },
         projectId: '11111111-1111-4111-8111-111111111111',
         projectName: 'Active',
         isDefault: true,
@@ -42,12 +42,14 @@ const { mockCallHandler, mockWithProject, mockDetectCrossProjectMention } = vi.h
   return { mockCallHandler, mockWithProject, mockDetectCrossProjectMention };
 });
 
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
   callHandler: mockCallHandler,
   runHandler: vi.fn(),
   withProject: mockWithProject,
   detectCrossProjectMention: mockDetectCrossProjectMention,
   sanitizeProjectName: (name: string) => name,
+  BOARD_SELECTOR_DESCRIPTION: 'optional board selector',
   PROJECT_SELECTOR_DESCRIPTION: 'optional project selector',
 }));
 
@@ -100,7 +102,7 @@ function makeFakeServer() {
 
 function makeResolver(): RequestResolver {
   const resolved = {
-    context: { getProjectPath: () => '/projects/default' },
+    context: { getProjectPath: () => '/projects/default', getProjectDb: () => ({}) },
     projectId: '11111111-1111-4111-8111-111111111111',
     projectName: 'Active',
     isDefault: true,
