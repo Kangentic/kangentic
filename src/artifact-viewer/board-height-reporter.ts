@@ -24,6 +24,23 @@ const CONTROLS = 'a[href],button,input,select,textarea,summary,label,option,[con
 const FIELDS = `textarea,select,[contenteditable]:not([contenteditable=false]),input${['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'].map((type) => `:not([type=${type}])`).join('')}`;
 
 /**
+ * The characters that matter inside an inline script. After JSON.stringify only `<` and `>`
+ * (a `</script>` would end the script) and the two line separators can still match. The
+ * controls stay in the class because it is CodeQL's documented sanitizer
+ * (`js/bad-code-sanitization`), and a shorter class may not close the alert.
+ */
+const UNSAFE_SCRIPT_CHARACTERS = /[<>\b\f\n\r\t\0\u2028\u2029]/g;
+
+function toUnicodeEscape(character: string): string {
+  return `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`;
+}
+
+/** `value` as a string literal for the inline script. Every string put into the script goes through here. */
+function scriptLiteral(value: string): string {
+  return JSON.stringify(value).replace(UNSAFE_SCRIPT_CHARACTERS, toUnicodeEscape);
+}
+
+/**
  * With Draw or Select on, the live board's shield keeps drags for marks, so the viewer hands the board
  * a click instead (#1538 J1). The board presses what is there as a mouse would, in the order
  * `clickScript` (src/main/artifacts/local/motion-steps.ts) uses, and answers whether it found a
@@ -50,10 +67,10 @@ function livePress(target: string): string {
     // `closest` stops at a shadow root, and a button can hold a component that draws in one.
     + 'const nearest=(element,selector)=>{for(let from=element;from;from=from.getRootNode().host){const found=from.closest(selector);if(found)return found;}return null;};'
     + 'const press=({x,y,count,focused:framed},answer)=>{const element=under(x,y);if(!element)return answer(false,false);'
-    + `const control=nearest(element,${JSON.stringify(CONTROLS)})||(getComputedStyle(element).cursor==='pointer'?element:null);`
+    + `const control=nearest(element,${scriptLiteral(CONTROLS)})||(getComputedStyle(element).cursor==='pointer'?element:null);`
     + 'const labelled=control?.matches(\'label\')?control.control:null;const off=\':disabled,[aria-disabled=true]\';'
     + 'if(!control||control.matches(off)||labelled?.matches(off))return answer(false,false);'
-    + `const fields=${JSON.stringify(FIELDS)};const field=nearest(element,fields)||(labelled?.matches(fields)?labelled:null);`
+    + `const fields=${scriptLiteral(FIELDS)};const field=nearest(element,fields)||(labelled?.matches(fields)?labelled:null);`
     + 'if(field&&!framed)return answer(true,true);answer(true,false);setTimeout(()=>{'
     + 'const mouseOptions={bubbles:true,cancelable:true,composed:true,view:window,clientX:x,clientY:y,button:0,detail:count};'
     + 'const pointerOptions={...mouseOptions,detail:0,pointerId:1,pointerType:\'mouse\',isPrimary:true};'
@@ -68,23 +85,11 @@ function livePress(target: string): string {
 }
 
 /**
- * The characters that matter inside an inline script. After JSON.stringify only `<` and `>`
- * (a `</script>` would end the script) and the two line separators can still match. The
- * controls stay in the class because it is CodeQL's documented sanitizer
- * (`js/bad-code-sanitization`), and a shorter class may not close the alert.
- */
-const UNSAFE_SCRIPT_CHARACTERS = /[<>\b\f\n\r\t\0\u2028\u2029]/g;
-
-function toUnicodeEscape(character: string): string {
-  return `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`;
-}
-
-/**
  * The script, posting to `origin` only; the demo, whose origin a build cannot know, passes `*`. A
  * published page passes `*` too, with no gestures: it has no canvas to pan, and the browser's own zoom stays.
  */
 export function boardHeightReporter(origin: string, options: { gestures: boolean } = { gestures: true }): string {
-  const target = JSON.stringify(origin).replace(UNSAFE_SCRIPT_CHARACTERS, toUnicodeEscape);
+  const target = scriptLiteral(origin);
   // A live board takes the pointer and the keyboard, so it also hands the
   // canvas what stays the canvas's on a live board (#1370): a middle-button
   // drag pans, Ctrl+wheel zooms, Escape turns a lit tool off or leaves live
