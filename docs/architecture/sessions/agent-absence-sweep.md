@@ -121,8 +121,9 @@ read from its hooks alone.
 before it says the agent is gone. A slow shell can take longer, so the callers that act on that
 answer ask `isLaunchLinePending` first. They ask before the look, because the line can run during it. A
 Design agent's start whose line was pending waits for it up to the same bound (`awaitLateLaunchLine`),
-then waits for the input box again before it calls the agent exited. A message to a task's agent, or
-to a Design agent already handed over, is refused as still starting rather than as just exited.
+then waits for the input box again before it calls the agent exited. A message to a task's agent is
+refused as still starting rather than as just exited. A message to a Design agent already handed over
+is refused the same way, and its session is kept rather than started again.
 
 That wait does not reach two cases, by decision. On an SSH host and under WSL no process tree can say
 the agent is missing, and a shell that has printed nothing gives `hasAgentLeft` no evidence to judge.

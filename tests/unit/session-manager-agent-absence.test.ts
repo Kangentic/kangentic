@@ -2321,6 +2321,34 @@ describe('SessionManager agent-absence wiring', () => {
         expect(agentRan).toHaveBeenCalledTimes(1);
       });
 
+      // With no stand-in, the line running is the shell's doing alone.
+      it('counts no agent as run when the shell runs the line and nothing else has shown', async () => {
+        const agentRan = vi.fn();
+        manager.on('agent-ran', agentRan);
+        const session = seedSession({ reportsAgentStart: true, startPath: 'board', startedAt: insideStartBound() });
+
+        hostEvent({ type: 'agentOutput', sessionId: 'session-1' });
+
+        expect(session.agentOutputAt).toEqual(expect.any(Number));
+        expect(agentRan).not.toHaveBeenCalled();
+        expect(manager.agentStartPending('session-1')).toBe(true);
+        expect(await manager.mayRetryLaunch('session-1')).toBe(true);
+      });
+
+      // The order a healthy shell gives: the line runs, then the tracker makes its stand-in.
+      it('counts a stand-in as the agent running once the shell has run the line', () => {
+        const agentRan = vi.fn();
+        manager.on('agent-ran', agentRan);
+        seedSession({ reportsAgentStart: true, startedAt: insideStartBound() });
+        hostEvent({ type: 'agentOutput', sessionId: 'session-1' });
+        expect(agentRan).not.toHaveBeenCalled();
+
+        sendAgentEvent('idle', 'session-1', IdleReason.Silence);
+
+        expect(agentRan).toHaveBeenCalledExactlyOnceWith('session-1');
+        expect(manager.agentStartPending('session-1')).toBe(false);
+      });
+
       it('counts a stand-in at once for an adapter whose silence proves nothing', () => {
         const agentRan = vi.fn();
         manager.on('agent-ran', agentRan);
