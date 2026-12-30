@@ -84,10 +84,9 @@ plus two 2s cycles, since another session's background shell kept the watcher en
 paused, and retried, and the retry got the same 30s. The task stayed paused with its prompt
 undelivered. A later retry on the same install ran its agent 14s after spawn.
 
-So every launch now waits the same way. Past the grace, a session is a candidate when it has
-evidence its agent ran (`hasAgentRunEvidence`: its SessionStart, its first alt-screen entry, any
-hook line or event, including the first-frame stand-in Kangentic makes for shell output, an id it
-reported), or its start bound has passed (`AGENT_START_CEILING_MS`, 2 minutes, declared in
+So every launch now waits the same way. Past the grace, a session is a candidate when its agent
+made a sign of its own (`hasAgentOwnRunEvidence`: its SessionStart, its first alt-screen entry, a
+hook line or an event of its own, an id it reported), or its start bound has passed (`AGENT_START_CEILING_MS`, 2 minutes, declared in
 `agent-output-tracker.ts`, or later for a line that ran late, below), or its output already names a
 cause (`launchFailureIdentifiedAt`). A launch that failed in words the classifier knows is still
 judged at the grace: a conversation the CLI could not find, a line the shell refused as too long, a missing
@@ -108,9 +107,28 @@ the same read: who wrote it for `other`, the screen for `startup_screen`),
 because a quit cannot read the host's ring and `abandonedLaunchTags` records that class in its place
 (Sentry DESKTOP-2N, whose quit events all said `not_read`).
 
-The cost is an adapter that shows nothing (no hooks, no alt screen): its agent exiting inside the
-first two minutes is counted until the start bound, as a Command Terminal's always was. A launch that
-failed with no words the classifier knows waits for that bound before its retry.
+**A stand-in is not a sign.** For an agent read from its terminal output, the PTY tracker makes two
+events of its own: a Prompt when output starts, and an idle after 3s of silence
+(`isSyntheticSessionEvent`). A shell's own output makes both. Through 0.75.0 the sweep counted them
+as the agent running, so on a slow Windows PowerShell an Antigravity launch printed at 5s, read as
+an agent that ran at 8s, and was ended at 33s with its line still waiting (Sentry DESKTOP-4Z). A
+stand-in does not count once the shell runs the line (`agentOutputAt`) either: it was made before
+the line, the shell's "command not found" sets that stamp too, and a `.ps1` shim leaves the tree
+empty for a while after it. Claude gets neither event, because the pty host sends none for an agent
+read from its hooks alone.
+
+`hasAgentLeft`, asked before a paste, still counts a stand-in, and looks for a missing process for 5s
+before it says the agent is gone. A slow shell can take longer, so its two callers that act on that
+answer ask about the line too. A Design agent's start waits for the line up to the same bound
+(`awaitLateLaunchLine`) before it calls the agent exited, and a message to the task's agent is refused
+as still starting (`isLaunchLinePending`) rather than as just exited.
+
+The cost is an adapter that shows nothing of its own (no hooks, no alt screen): its agent exiting
+inside the first two minutes is counted until the start bound, as a Command Terminal's always was. A
+launch that failed with no words the classifier knows waits for that bound before its retry. At the
+bound, an adapter that does not report its start exits with no pause, even when its line never ran.
+An unset `agentOutputAt` is not proof there, because a shell whose clear is not recognized never sets
+it, and a pause could restart a conversation its user had ended.
 
 **A line the shell ran late gets a grace of its own.** On 0.74.0 a Windows PowerShell under a CPU
 limit of 50 to 74% ran the typed line 100s after the spawn (Sentry DESKTOP-2E). The launch was
@@ -521,11 +539,10 @@ that check cannot prove (a conversation whose evidence is gone, a WSL path), and
 rather than a restart.
 
 **It reports a launch that never started.** Nothing throws when a typed command never runs, so
-the sweep sees what nothing else does. `retireAgentlessSession` checks `launchNeverStarted`
+the sweep sees what nothing else does. `retireAgentlessSession` checks `launchShowedNoAgent`
 (`src/main/pty/agent-launch-report.ts`): an adapter that declares `reportsAgentStart`, on a session
-with none of the evidence in `hasAgentRunEvidence`. That is a SessionStart, an alt-screen entry, a
-SessionEnd signal, any other hook event, the first-frame stand-in Kangentic makes for shell output,
-or a session id the agent gave itself (from a hook, its
+with none of the evidence in `hasAgentOwnRunEvidence`. That is a SessionStart, an alt-screen entry, a
+SessionEnd signal, any other hook line or event of the agent's own, or a session id the agent gave itself (from a hook, its
 status line, its output or a file it wrote; an id a caller assigned at spawn proves nothing). The
 report is `stage: never_started`, one of the stages in
 [Error reporting](../../telemetry/error-reporting.md). Every session stamps
@@ -682,7 +699,12 @@ resume the CLI said found no conversation, which `markResumeMiss` left unmarked,
 (see "A failed resume is not marked" below), except on an SSH host (`host_retry`). A cause nobody identified retries, since it may be ours.
 The answer waits for the report's read of the output (`launchOutputRead`). The evidence is read
 after the pause, because a late hook can land while the session goes down, so no prompt runs twice
-and no second paid turn starts. The notice waits for that outcome. A retry is never retried, so a second failure stays paused and raises it.
+and no second paid turn starts. That test is wider than the sweep's: once the typed line ran, a
+stand-in counts as a sign too (`hasAgentRunEvidence`), so a Droid with nothing but a stand-in pauses
+and is not retried. With no sign the line ran it retries, because no agent should have had the
+prompt. A shell whose clear is not recognized gives no such sign either, so a Droid that ran there
+with its start hook, its alt screen and its id all missing could get its prompt twice. The notice
+waits for that outcome. A retry is never retried, so a second failure stays paused and raises it.
 The first failure reports at once with `attempt: 1`, a second with `attempt: 2`, and a recovery
 sends one event of its own. So does the decision: every way out of `recoverFailedLaunch` sends one
 word for what became of the retry, as a `warning` (`LaunchRetryOutcome`,

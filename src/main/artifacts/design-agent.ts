@@ -771,14 +771,25 @@ async function launchDesignAgent(
       // agent slot, so it never waits in the queue first.
       await untilEnded(context.sessionManager.awaitAgentReady(session.id, AGENT_READY_CEILING_MS), signal);
       await failResume();
-      const atInput = await untilEnded(context.sessionManager.awaitInputReady(session.id, OPENING_INPUT_WAIT_MS), signal);
-      await failResume();
-      if (atInput) await untilEnded(context.sessionManager.awaitStartupDrawn(session.id, signal), signal);
+      const reachInput = async (): Promise<boolean> => {
+        const reached = await untilEnded(context.sessionManager.awaitInputReady(session.id, OPENING_INPUT_WAIT_MS), signal);
+        await failResume();
+        if (reached) await untilEnded(context.sessionManager.awaitStartupDrawn(session.id, signal), signal);
+        return reached;
+      };
+      let atInput = await reachInput();
       const current = context.sessionManager.getSession(session.id);
       if (!current || current.status === 'exited') throw exitedAsItStarted();
       // An agent that exited and left its shell open, as a resume another adapter's CLI refuses does
       // (only some can name the refusal), would take the first message as a shell command.
-      if (await untilEnded(context.sessionManager.hasAgentLeft(session.id), signal)) {
+      let agentLeft = await untilEnded(context.sessionManager.hasAgentLeft(session.id), signal);
+      // A slow shell that has not run the launch line yet looks the same (Sentry DESKTOP-4Z). Its
+      // agent starts once the line runs, so its input box is waited for again then.
+      if (agentLeft && await untilEnded(context.sessionManager.awaitLateLaunchLine(session.id, signal), signal)) {
+        atInput = await reachInput();
+        agentLeft = await untilEnded(context.sessionManager.hasAgentLeft(session.id), signal);
+      }
+      if (agentLeft) {
         if (resumed) throw new ResumeFailedError(adapter.name, 'exited', cliTarget?.kind ?? 'local');
         throw exitedAsItStarted();
       }

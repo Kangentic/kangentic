@@ -269,7 +269,10 @@ async function taskAgentTarget(context: IpcContext, taskId: string): Promise<Tas
   const liveSessionId = sessionManager.findLiveSessionByTaskId(taskId)?.id;
   if (liveSessionId !== undefined && sessionManager.isWritable(liveSessionId) && await sessionManager.hasAgentLeft(liveSessionId)) {
     sessionManager.retireAgentlessSession(liveSessionId);
-    if (sessionManager.isWritable(liveSessionId)) throw new RefusalError('The agent just exited. Try again in a minute.');
+    // Kept: the sweep waits out a launch's start bound, whose shell may not have run its line yet.
+    if (sessionManager.isWritable(liveSessionId)) {
+      throw new RefusalError(sessionManager.isLaunchLinePending(liveSessionId) ? AGENT_STARTING_REFUSAL : 'The agent just exited. Try again in a minute.');
+    }
   }
   return taskSendTarget(context, taskId);
 }
