@@ -244,6 +244,19 @@ export class RequestResolver {
     }
   }
 
+  /**
+   * Run a change to groups, projects or boards (`board-tools.ts`,
+   * `group-tools.ts`, `kangentic_update_project`). The cached project list is
+   * dropped after it, as for a registration.
+   */
+  async changePlaces<Result>(change: (context: IpcContext) => Promise<Result>): Promise<Result> {
+    try {
+      return await change(this.ipcContext);
+    } finally {
+      this.cachedProjects = null;
+    }
+  }
+
   /** Whether conversation-memory indexing (and thus conversation search hits)
    *  is enabled in global config. Default true. */
   isMemoryIndexingEnabled(): boolean {

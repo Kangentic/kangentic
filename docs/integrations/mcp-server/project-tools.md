@@ -1,12 +1,13 @@
 ---
 type: Reference
 title: Project tools
-description: How the optional project parameter routes any MCP tool call to another registered project, the response prefix that confirms where a call landed and its exceptions, kangentic_list_projects, kangentic_register_project (an existing git folder, local or on the caller's SSH host, its kangentic.json applied at registration, the base branch it picks), and kangentic_move_task_to_project (To Do tasks only, rolled back if an attachment fails to copy).
+description: How the optional project parameter routes any MCP tool call to another registered project, the response prefix that confirms where a call landed and its exceptions, kangentic_list_projects, kangentic_register_project (an existing git folder, local or on the caller's SSH host, its kangentic.json applied at registration, the base branch it picks), kangentic_update_project (name, group and place in the left panel), and kangentic_move_task_to_project (To Do tasks only, rolled back if an attachment fails to copy).
 tags: [mcp, projects, routing]
 sources:
   - resource: src/main/agent/mcp-http/project-tools.ts
   - resource: src/main/agent/mcp-http/project-resolver.ts
   - resource: src/main/agent/mcp-http/register-project.ts
+  - resource: src/main/agent/mcp-http/left-panel-order.ts
   - resource: src/main/agent/mcp-http/task-tools.ts
     title: kangentic_move_task_to_project registration
 ---
@@ -26,13 +27,15 @@ When `project` is set the tool response is prefixed with `[Project: <name> (<sho
 
 `kangentic_move_task_to_project` is also excluded from the `[Project: ...]` prefix: it resolves two projects at once (source via `project`, destination via `targetProject`) rather than routing a single call through one target, so its response message already states the source and destination context directly (e.g. "was #7 ... now #12 in the To Do column").
 
+A project can hold several boards, so "the X board" may name a project or a board. A selector that names a group or a board is refused with the `project` and `board` to pass. [Board tools](board-tools.md) says how a tool picks the board.
+
 Use `kangentic_list_projects` (below) to discover valid selectors, and `kangentic_register_project` to add a folder as a new project.
 
 ### kangentic_list_projects
 
 List every Kangentic project registered on this machine. Use the returned name or id as the `project` argument on any other `kangentic_*` tool.
 
-No parameters. Returns each project's `name`, `id`, `path`, `lastOpened` timestamp, and an `isActive` flag marking the project the MCP client is bound to. A project on an SSH host shows its path on that host and the host's id, and `structuredContent` adds `location` and `shellFolder`, this computer's folder for it.
+No parameters. Returns each project's `name`, `id`, `path`, `lastOpened` timestamp, and an `isActive` flag marking the project the MCP client is bound to. It also names the group a project is in, its boards when it has several, and every group in the left panel's order. A project on an SSH host shows its path on that host and the host's id, and `structuredContent` adds `location` and `shellFolder`, this computer's folder for it.
 
 ### kangentic_register_project
 
@@ -44,6 +47,7 @@ Register an existing git repository folder as a new project, so an agent that ju
 | `name` | string | No | Project name. Defaults to the folder's name. |
 | `baseBranch` | string | No | The branch new task worktrees start from. |
 | `host` | string | No | SSH host id or name. Omit it and the folder is looked for where the calling agent works. |
+| `group` | string | No | Name or id of the left panel group to put it in. An unknown group is refused before anything is registered. |
 
 **Where the folder is.** An agent in a local project registers a folder on this computer. An agent in a project on an SSH host registers a folder on that host, as a remote project on the same host: Kangentic copies no code between this computer and a host, so a repository the agent made there stays there. `host` sends the path to the host it names from any project.
 
@@ -72,6 +76,17 @@ A `kangentic.json` copied from another project brings that project's column ids.
 **The reply.** The text gives the project's name and id, says it is routable now as `project`, names the board's source and columns, and gives the base branch and where it came from, then any warnings. `structuredContent` carries the same facts, `board` (source, columns, warnings) and `baseBranch` among them, with `path` and its `location` (`local` or `host`), and for a project on a host its `shellFolder` and `hostId`. On this computer the tool also keeps `.kangentic/`, `kangentic.local.json` and `.claude/settings.local.json` out of git before anything is written there, through `.kangentic/.gitignore` and the clone's own `.git/info/exclude`, never the tracked `.gitignore`. Then it writes the MCP config for the folder.
 
 The new project routes on the very next call, because every request reads the project list again. The "Registered projects" list in the server instructions is fixed for a client session, so it shows the project only after the MCP client reconnects. `kangentic_list_projects` shows it at once.
+
+### kangentic_update_project
+
+Rename a project, change its group, or move it in the left panel. The folder, the repository and the boards do not change. Every part is checked before the first write, so a refusal changes nothing.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `project` | string | No | Project name or UUID. Omit to target the active project. |
+| `name` | string | No | New name. Refused when another project has it, ignoring case and counting hidden projects. |
+| `group` | string or null | No | Name or id of the group to put it in. `null` takes it out of its group. |
+| `position` | number | No | Place among the projects of its group, or among the ungrouped ones, 1 for the first. |
 
 ### kangentic_move_task_to_project
 

@@ -52,6 +52,8 @@ import { registerAutomationTools } from './mcp-http/automation-tools';
 import { registerWorkflowTools } from './mcp-http/workflow-tools';
 import { registerSessionTools } from './mcp-http/session-tools';
 import { registerProjectTools } from './mcp-http/project-tools';
+import { registerBoardTools } from './mcp-http/board-tools';
+import { registerGroupTools } from './mcp-http/group-tools';
 import { registerSearchTools } from './mcp-http/search-tools';
 import { isAnswerCaller, workflowIdOfCaller } from './mcp-http/caller-url';
 import { scopeServerToWorkflowAgent } from './mcp-http/workflow-agent-scope';
@@ -492,6 +494,8 @@ export function buildConfiguredMcpServer(
   registerWorkflowTools(mcpServer, resolver, { taskId: callerTaskId ?? null, sessionId: browser.callerSessionId ?? null });
   registerSessionTools(mcpServer, resolver, callerTaskId ?? null);
   registerProjectTools(mcpServer, resolver);
+  registerBoardTools(mcpServer, resolver, browser.callerSessionId ?? null);
+  registerGroupTools(mcpServer, resolver, browser.callerSessionId ?? null);
   registerSearchTools(mcpServer, resolver);
   registerUsageTools(mcpServer, resolver);
   registerDiagnosticsTools(mcpServer, resolver);

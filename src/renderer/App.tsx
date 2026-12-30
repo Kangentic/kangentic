@@ -208,6 +208,8 @@ export function App() {
     // the next opens in its place instead of the board going empty.
     const cleanupListChanged = window.electronAPI.projects.onListChanged?.(async () => {
       await loadProjects();
+      // An agent can make, rename, reorder and delete a group too (#1075).
+      await useProjectStore.getState().loadGroups();
       await useProjectStore.getState().settleOpenProject();
       await loadCurrent();
     });

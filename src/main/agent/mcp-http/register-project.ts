@@ -52,6 +52,9 @@ import {
   classifyHostTeamRead,
   hostTeamFilePath,
 } from '../../remote/remote-board-config';
+import { BoardRepository } from '../../db/repositories/board-repository';
+import { boardNameOf } from '../../../shared/board/project-boards';
+import { requireGroup } from './left-panel-order';
 import { mcpCommandReporter } from './tool-reporting';
 
 /** A git read here or on a host. Each is one short command, so a slow one is a host that cannot answer. */
@@ -64,6 +67,8 @@ export interface RegisterProjectInput {
   baseBranch?: string;
   /** An SSH host's id or name. Omitted, the folder is where the calling project is. */
   host?: string;
+  /** The left panel group to put it in, by name or id. */
+  group?: string;
 }
 
 /** Why a base branch was chosen, in the order the choice is made. */
@@ -78,9 +83,14 @@ export interface RegisterProjectOutcome {
   shellFolder?: string;
   hostId?: string;
   hostName?: string;
+  /** The group it was put in, when the caller named one. */
+  groupName?: string;
   board: {
     source: 'kangentic.json' | 'default columns';
+    /** The first board's columns. */
     columns: string[];
+    /** Every board's name, when kangentic.json sets up several. */
+    names?: string[];
     warnings: string[];
   };
   baseBranch: {
@@ -129,9 +139,22 @@ async function registerOnce(
   if (input.baseBranch !== undefined && !isPlainBranchName(requestedBranch ?? '')) {
     throw new RefusalError(`"${input.baseBranch}" is not a branch name. Pass a branch such as main, or omit baseBranch.`);
   }
+  // Refused before anything is registered, not after.
+  const group = input.group === undefined ? null : requireGroup(context, input.group);
   const hostId = resolveTargetHost(context, caller, input.host);
-  if (hostId) return registerOnHost(context, hostId, input.path, requestedName, requestedBranch);
-  return registerHere(context, input.path, requestedName, requestedBranch);
+  const outcome = await (hostId
+    ? registerOnHost(context, hostId, input.path, requestedName, requestedBranch)
+    : registerHere(context, input.path, requestedName, requestedBranch));
+  if (group) {
+    context.projectRepo.setGroup(outcome.project.id, group.id);
+    notifyProjectListChanged(context);
+  }
+  const boards = new BoardRepository(getProjectDb(outcome.project.id)).list();
+  return {
+    ...outcome,
+    ...(group ? { groupName: group.name } : {}),
+    ...(boards.length > 1 ? { board: { ...outcome.board, names: boards.map(boardNameOf) } } : {}),
+  };
 }
 
 async function registerHere(
@@ -336,9 +359,10 @@ function refuseKangenticWorktree(folder: string): void {
  * the same name could never be reached by name. Hidden projects count: their
  * host may come back.
  */
-function refuseTakenName(context: IpcContext, name: string): void {
+export function refuseTakenName(context: IpcContext, name: string, exceptProjectId?: string): void {
   const lower = name.toLowerCase();
-  const taken = context.projectRepo.listIncludingHidden().find((project) => project.name.toLowerCase() === lower);
+  const taken = context.projectRepo.listIncludingHidden()
+    .find((project) => project.id !== exceptProjectId && project.name.toLowerCase() === lower);
   if (taken) {
     throw new RefusalError(`A project named "${taken.name}" already exists (id: ${taken.id}). Pass name with a different project name.`);
   }
@@ -479,7 +503,7 @@ function writeLocalBaseBranch(folder: string, branch: string): string | null {
   }
 }
 
-/** The board's visible column names, in order. */
+/** The first board's visible column names, in order. */
 function boardColumns(projectId: string): string[] {
   return new SwimlaneRepository(getProjectDb(projectId)).listHome()
     .filter((lane) => !lane.is_ghost)

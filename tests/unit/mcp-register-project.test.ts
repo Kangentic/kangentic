@@ -97,6 +97,7 @@ vi.mock('../../src/main/agent/mcp-project-context', () => ({
 }));
 
 import { runGlobalMigrations } from '../../src/main/db/migrations/global-schema';
+import { ProjectGroupRepository } from '../../src/main/db/repositories/project-group-repository';
 import { ProjectRepository } from '../../src/main/db/repositories/project-repository';
 import { SshHostRepository } from '../../src/main/db/repositories/ssh-host-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
@@ -177,6 +178,7 @@ function makeContext(remoteHosting?: IpcContext['remoteHosting']): IpcContext {
   };
   return {
     projectRepo,
+    projectGroupRepo: new ProjectGroupRepository(),
     configManager,
     boardConfigManager: new BoardConfigManager({ ephemeral: false }),
     mainWindow: { isDestroyed: () => false, webContents: { send: (channel: string) => sent.push(channel) } },
@@ -271,6 +273,19 @@ describe('registering a folder on this computer', () => {
     for (const task of tasks.list()) {
       expect(lanes.find((lane) => lane.id === task.swimlane_id)?.is_ghost).toBe(false);
     }
+  });
+
+  it('puts the project in the group named, and registers nothing when there is no such group', async () => {
+    const folder = makeRepo('analytics');
+    await expect(registerProjectForAgent(context, undefined, { path: folder, group: 'Clients' })).rejects.toThrow('There are no groups.');
+    expect(projectRepo.list()).toEqual([]);
+
+    const group = context.projectGroupRepo.create({ name: 'Clients' });
+    const outcome = await registerProjectForAgent(context, undefined, { path: folder, group: 'clients' });
+
+    expect(outcome.groupName).toBe('Clients');
+    expect(projectRepo.getById(outcome.project.id)?.group_id).toBe(group.id);
+    expect(sent).toContain(IPC.PROJECT_LIST_CHANGED);
   });
 
   it('refuses each folder it cannot register, with the fix in the message', async () => {
