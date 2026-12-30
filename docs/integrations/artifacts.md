@@ -106,7 +106,8 @@ typed is not read. The tracker announces each link once per session.
 
 A link found in text loses the punctuation after it (`trimLinkTail`). An underscore
 after a letter, a digit or a dash goes only when it closes emphasis opened earlier in the paragraph
-(`_see https://..._`), because a Drive folder id can end in one.
+(`_see https://..._`), because a Drive folder id can end in one. Inside a Markdown link's
+parentheses it always stays.
 
 Two agents have no transcript reader. For those, `registerArtifactDetection` scans the newest
 256 KB of the session's own output at each turn end.

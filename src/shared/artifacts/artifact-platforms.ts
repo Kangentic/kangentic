@@ -432,9 +432,13 @@ const UNDERSCORES_OR_BLANK_LINE = /_+|\n[ \t]*\r?\n/g;
 /** What an underscore that opens emphasis never follows: a word, or the middle of an address. */
 const NOT_BEFORE_EMPHASIS = /[\p{L}\p{N}/=&?#%+.-]/u;
 
+/** What comes just before a Markdown link's address: `](`, then a space or `<` at most. */
+const MARKDOWN_ADDRESS_START = /\]\([ \t]*<?$/;
+
 /**
  * Reads how many underscores of emphasis are open at a place in `source`: 1 inside `_see
- * https://...`, 0 where none opened or the last was closed. Ask in ascending order: the reader
+ * https://...`, 0 where none opened or the last was closed. It is also 0 for a Markdown link's
+ * address, which emphasis cannot close inside. Ask in ascending order: the reader
  * moves forward only, so a text full of links is read once. The answer depends on the text and
  * the place alone, so every reader over one text trims a link the same way.
  */
@@ -452,7 +456,7 @@ function openUnderscoresReader(source: string): (index: number) => number {
       else if (/\S/.test(before) && !/[\p{L}\p{N}]/u.test(after)) open = 0;
       token = tokens.next();
     }
-    return open;
+    return MARKDOWN_ADDRESS_START.test(source.slice(Math.max(0, index - 4), index)) ? 0 : open;
   };
 }
 
