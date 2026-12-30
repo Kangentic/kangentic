@@ -225,6 +225,11 @@ msgstr "{count} 分钟会话"
 msgid "{days}d"
 msgstr "{days} 天"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{entryName} inside it can't be deleted."
+msgstr "无法删除此文件夹中的 {entryName}。"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -738,6 +743,11 @@ msgstr "无法删除任务"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't delete the workflow"
 msgstr "无法删除工作流"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete worktree folder"
+msgstr "无法删除工作树文件夹"
 
 #: src/renderer/components/NameFromPromptButton.tsx
 msgid "Couldn't generate title"

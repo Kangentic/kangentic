@@ -264,6 +264,11 @@ msgstr "{count} perces munkamenet"
 msgid "{days}d"
 msgstr "{days} n"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{entryName} inside it can't be deleted."
+msgstr "A mappában lévő {entryName} nem törölhető."
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -861,6 +866,11 @@ msgstr "Nem sikerült törölni a feladatokat"
 #, fuzzy
 msgid "Couldn't delete the workflow"
 msgstr "Nem sikerült törölni a munkafolyamatot"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete worktree folder"
+msgstr "Nem sikerült törölni a worktree mappáját"
 
 #: src/renderer/components/NameFromPromptButton.tsx
 #, fuzzy

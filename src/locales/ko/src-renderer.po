@@ -264,6 +264,11 @@ msgstr "{count}분 세션"
 msgid "{days}d"
 msgstr "{days}일"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{entryName} inside it can't be deleted."
+msgstr "이 폴더 안의 {entryName}을(를) 삭제할 수 없습니다."
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -861,6 +866,11 @@ msgstr "작업을 삭제할 수 없음"
 #, fuzzy
 msgid "Couldn't delete the workflow"
 msgstr "워크플로를 삭제할 수 없음"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete worktree folder"
+msgstr "worktree 폴더를 삭제할 수 없음"
 
 #: src/renderer/components/NameFromPromptButton.tsx
 #, fuzzy

@@ -19,6 +19,9 @@ export const IPC = {
   PROJECT_RELOCATE: 'project:relocate',
   PROJECT_MOVE_PROGRESS: 'project:moveProgress',
   PROJECT_PATH_MISSING: 'project:pathMissing',
+  // A Done task's worktree folder stays on disk because access to something in
+  // it is refused (`ProjectFolderLeft`). Main window only, once per folder a run.
+  WORKTREE_FOLDER_LEFT: 'worktree:folderLeft',
   PROJECT_LIST_CHANGED: 'project:listChanged',
   /** Every project's paused cards, for the project sidebar's paused count. */
   PROJECT_PAUSED_TASKS: 'project:pausedTasks',

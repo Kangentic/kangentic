@@ -23,6 +23,7 @@ sources:
   - resource: src/main/shared/git-file-pointer.ts
   - resource: src/main/ipc/helpers/session-folders.ts
   - resource: src/main/git/removed-worktrees.ts
+  - resource: src/main/git/removal-block.ts
   - resource: src/main/git/remove-folder-within-budget.ts
   - resource: src/main/ipc/helpers/project-folder-removal.ts
   - resource: src/main/project-ownership/project-ownership.ts
@@ -610,11 +611,41 @@ of 8. Before each batch it waits while any Post-Worktree Script runs, in any pro
 the delete began before the install. It never enters a link: pnpm's junctions name absolute
 targets under the worktree's old path, which a restored worktree re-creates. On Windows, where
 `lstat` can report a junction as a directory, an entry counts as a real directory only when
-`readlink` answers EINVAL (not a link); any other error leaves that copy for the next open. On macOS and Linux it makes a
+`readlink` answers EINVAL (not a link); on any other error it is not entered and not deleted. On macOS and Linux it makes a
 read-only parent writable before it removes an entry, except for the folder the delete was asked
 for: that folder's parent is outside the tree (a project delete's is the user's own project
 folder), so its mode is never changed. Measured on Windows over 6,239 entries, it
 takes about 1.5 times as long as `fs.promises.rm`, and nothing waits on it.
+
+An entry that will not go keeps only itself and its parents. The walk notes it, removes everything
+else, and then fails with that entry's own error, whose `path` names it. Once three entries have
+used up their retries, the rest get one try each, so a folder of held files does not cost 700 ms a
+file.
+
+#### A folder Windows denies access to
+
+One such folder used to end the walk at its first batch, so everything after it stayed, and a
+project delete then left all of `.kangentic/` behind (Sentry DESKTOP-86, DESKTOP-96). Kangentic
+never changes the rights or the owner of a folder to force a delete.
+
+Measured on Windows 11 with Electron 45.8.2, what each call answers:
+
+| Entry | `lstat` | `readlink` | `readdir` | `unlink` | `rmdir` |
+|---|---|---|---|---|---|
+| A folder with no rights | ok | `EPERM` | `EPERM` | `EPERM` | `EPERM` |
+| A file that may be read, not deleted | ok | `EINVAL` | `ENOTDIR` | `EPERM` | `EPERM` |
+| Marked for deletion, still open in a program | ok | `EPERM` | `EPERM` | `EPERM` | `EPERM` |
+| The same, once the program let go | `ENOENT` | `ENOENT` | `ENOENT` | | |
+| A running `.exe` or a loaded `.node` | ok | `EINVAL` | `ENOTDIR` | `EPERM` | `ENOENT` |
+| A process's working directory | ok | `EINVAL` | ok | `EBUSY` | `EBUSY` |
+
+A folder that is about to go answers exactly like one that never will. So no removal gives up early
+on a denied folder, and a project delete keeps its 30 seconds of retries for one. The deleter waits
+the same 30 seconds before it says anything: when access to a copy set aside in this run is refused,
+it looks again after that, and if the same entry is still refused it reports it and the user gets one
+toast naming the entry (`setRemovedWorktreeLeftListener`, the `worktree:folderLeft` push). A copy
+another program holds, and one set aside in an earlier run, are retried at each project open with a
+log line only. There is no backoff, since what is left of such a copy is a few folders.
 
 A rename fails when something still holds the directory (Windows refuses to rename a folder with a
 file open in it). Then the worktree is removed in place as before, with the scheduled retries
@@ -622,11 +653,12 @@ file open in it). Then the worktree is removed in place as before, with the sche
 next project open sweeps the folder. Project relocation stops it before the folder moves, and a
 project delete runs it to the end, without the gate, before it removes `.kangentic/`. A Done move
 that lands while the deleter is stopping starts no new one inside that folder; the next open
-deletes its copy. A copy that fails to delete is skipped for the rest of that run and retried at
-the next open.
+deletes its copy. A copy that fails to delete is skipped for the rest of that pass and retried at
+the next open, or at the second look above. Stopping the deleter cancels that second look.
 
 A link that will not come out refuses the removal. When a `node_modules` junction or symlink, or a
-linked folder the record names, cannot be removed, or the link record itself cannot be read,
+linked folder the record names, cannot be removed, when Windows refuses to say whether
+`node_modules` is a link (any `readlink` error but `EINVAL`), or the link record itself cannot be read,
 `clearWorktreeLinks` answers false and `tryGitRemoval` stops before `git worktree remove --force`
 and the recursive delete: the worktree stays where it is, with its links. The removal then fails
 like any other (`removed: false`), and its failure report carries `refused: true`. A worktree is
@@ -661,7 +693,7 @@ With no valid marker (every project before this shipped, a copied folder, a move
 
 - **`stripKangenticHooks()`** -- Removes all Kangentic hooks from `.claude/settings.local.json`. Backs up the file before modification, restores on error. Removes empty settings files and `.claude/` directories if they only contained our hooks.
 - **`cleanupProject()`** -- Kills all PTYs, closes each task's pop-out windows and offscreen browser lane (`closeTaskWindows`, or `closeProjectTaskWindows` when the task list cannot be read), reaps their leftover processes (`reapTaskLeftovers`), detaches worktrees, strips hooks, removes the DB files, removes Kangentic's block from `.git/info/exclude` (never the tracked `.gitignore`), and removes `kangentic.json` only when git does not track it. It returns the last step, removing `.kangentic/`, which the caller runs once the project's row is gone. A project that is itself a worktree has no such step.
-- **`removeProjectFolder()`** (`src/main/ipc/helpers/project-folder-removal.ts`) is that step. It deletes the worktrees a Done move set aside (`deleteRemovedWorktreesNow`, without the init-script gate), clears each worktree's links, then removes `.kangentic/` with the walker that never enters a link (`removeFolderWithinBudget`). A folder another program holds is retried for 30 seconds without blocking main (Sentry DESKTOP-86). `project:delete` answers with a folder that stayed, and the renderer, which took the row away at once, names it in a toast. The folder also stays when a link may still be live under it: a worktree's link would not come out, the worktree folders could not be listed, or a set-aside copy still holds a link. Adding a project at the same path, or relocating one there, ends the retries first (`settleProjectDeletion`), or they would delete the new project's files. A quit does not wait, so a folder still held then stays with no word.
+- **`removeProjectFolder()`** (`src/main/ipc/helpers/project-folder-removal.ts`) is that step. It deletes the worktrees a Done move set aside (`deleteRemovedWorktreesNow`, without the init-script gate), clears each worktree's links, then removes `.kangentic/` with the walker that never enters a link (`removeFolderWithinBudget`). A folder another program holds is retried for 30 seconds without blocking main (Sentry DESKTOP-86). `project:delete` answers with a folder that stayed and the entry inside that kept it (`blockedPath`), and the renderer, which took the row away at once, names that entry in a toast whose card shows it. A link that would not come out first, or worktree folders that could not be listed, no longer keep the rest: the walker removes a link as a link and never enters an entry it cannot identify. The report's `links_cleared` says it happened. Adding a project at the same path, or relocating one there, ends the retries first (`settleProjectDeletion`), or they would delete the new project's files. A quit does not wait, so a folder still held then stays with no word.
 - **`detachProjectFromWorkflows()`** runs first in `cleanupProject()`, before any PTY is killed and whether or not the folder still exists. It takes the project's tasks out of every workflow, drops links in other homes that name them, and releases the tasks on other boards of a workflow the project was home to. A running or paused workflow homed elsewhere that is left with no task is deleted, but only when every board could be read. `cleanupProject()` ends the project's workflow agents (`endWorkflowAgentsOfProject`) on both paths, before the project's database closes.
 
 ### On Task Delete

@@ -15,6 +15,7 @@
 
 import fs from '../../git/original-fs';
 import path from 'node:path';
+import { blockedPathInside, removalBlockOf } from '../../git/removal-block';
 import { removeFolderWithinBudget } from '../../git/remove-folder-within-budget';
 import { deleteRemovedWorktreesNow } from '../../git/removed-worktrees';
 import { clearWorktreeLinks } from '../../git/worktree-links';
@@ -46,8 +47,9 @@ export async function removeProjectFolder(removal: ProjectFolderRemoval, signal?
   // waiting for init scripts.
   const removedCopyHoldsLink = await deleteRemovedWorktreesNow(removal.projectPath);
   // The delete detached the worktrees a task on the board named. An archived task's or an
-  // unrecorded one still holds its links. One that will not come out keeps the folder: what
-  // it points at is live code in the main checkout.
+  // unrecorded one still holds its links. One that will not come out no longer keeps the
+  // folder: the removal below takes a link out as a link and never enters an entry it cannot
+  // identify, so live code in the main checkout stays out of its reach.
   let linksCleared = removal.worktreePathsListed && !removedCopyHoldsLink;
   for (const worktreePath of removal.worktreePaths) {
     // One attempt at a real node_modules, which the retries below cover under one clock.
@@ -55,9 +57,7 @@ export async function removeProjectFolder(removal: ProjectFolderRemoval, signal?
   }
   if (!fs.existsSync(kangenticDir)) return null;
   if (!linksCleared) {
-    // Not reported again: the unreadable listing and each stuck link reported themselves.
-    console.error(`[PROJECT_DELETE] Left ${kangenticDir}: a linked folder would not come out`);
-    return { path: kangenticDir, reported: false };
+    console.warn(`[PROJECT_DELETE] A linked folder in ${kangenticDir} would not come out; removing the rest`);
   }
 
   const startedAt = Date.now();
@@ -68,19 +68,23 @@ export async function removeProjectFolder(removal: ProjectFolderRemoval, signal?
     const ranFor = ranForBucket(Date.now() - startedAt);
     // Named by command line only, so `none` means no holder was seen, not that there is none.
     const holders = process.env.NODE_ENV === 'test' ? [] : await describeWorktreeHolders(kangenticDir);
+    const blockedBy = await removalBlockOf(error);
     if (signal?.aborted || isShuttingDown()) return null;
-    // The project is gone from the list while its `.kangentic` folder, worktrees
-    // included, stays on disk with nothing left to sweep it.
+    // The project is gone from the list while part of its `.kangentic` folder
+    // stays on disk with nothing left to sweep it.
     handlerStepReporter.report(error, {
       tags: { area: 'projects', step: 'delete_kangentic_folder' },
       detailTags: {
         ran_for: ranFor,
         holder_tree: holderTreeOf(holders),
         reap_left_running: removal.reapLeftRunning ? 'yes' : 'no',
+        blocked_by: blockedBy,
+        links_cleared: linksCleared ? 'yes' : 'no',
       },
     });
     console.error(`[PROJECT_DELETE] Failed to remove ${kangenticDir}:`, error);
-    return { path: kangenticDir, reported: wasSentToErrorReporting(error) };
+    const blockedPath = blockedPathInside(kangenticDir, error);
+    return { path: kangenticDir, reported: wasSentToErrorReporting(error), ...(blockedPath ? { blockedPath } : {}) };
   }
 }
 

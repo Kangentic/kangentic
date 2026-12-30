@@ -70,6 +70,7 @@ import * as rendererFailureModule from './utils/renderer-failure';
 import { changesFileDiffPaneLoader } from './pop-out/roots/changes-file-diff-pane-loader';
 import * as afterSignInSavedModule from './utils/after-sign-in-saved';
 import { reportRendererFailure } from './utils/renderer-failure';
+import { toastWorktreeFolderLeft } from './utils/project-folder-toast';
 import {
   autoNameTimers,
   scheduleAutoNameSuggestion,
@@ -1154,6 +1155,12 @@ export function App() {
           durationMs: 12000,
         });
       }));
+    }
+
+    // A Done task's worktree folder that something inside keeps on disk. Not
+    // project-filtered: the folder is on this computer whichever project is open.
+    if (window.electronAPI?.projects?.onWorktreeFolderLeft) {
+      cleanups.push(window.electronAPI.projects.onWorktreeFolderLeft(toastWorktreeFolderLeft));
     }
 
     // What a task left running when it reached Done or To Do, or was deleted

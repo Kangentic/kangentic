@@ -212,8 +212,9 @@ async function removeLinks(worktreePath: string, folders: string[]): Promise<boo
  * recorded links, then its node_modules in whatever form it takes. Every removal
  * of a worktree goes through this. Returns false when a link would not come out
  * or the record cannot be read, and the caller then leaves the worktree where it
- * is. The node_modules link counts as one: left in place, a recursive delete
- * walks through it into the main checkout's node_modules. A real node_modules
+ * is. The node_modules link counts as one, and so does a node_modules that
+ * cannot be read far enough to tell: left in place, a recursive delete walks
+ * through a link into the main checkout's node_modules. A real node_modules
  * directory that would not delete does not, since nothing leads out of it.
  * Never throws.
  */

@@ -264,6 +264,11 @@ msgstr "Сеанс {count} мин"
 msgid "{days}d"
 msgstr "{days} д"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{entryName} inside it can't be deleted."
+msgstr "Не удаётся удалить {entryName} в этой папке."
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -861,6 +866,11 @@ msgstr "Не удалось удалить задачи"
 #, fuzzy
 msgid "Couldn't delete the workflow"
 msgstr "Не удалось удалить рабочий процесс"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete worktree folder"
+msgstr "Не удалось удалить папку worktree"
 
 #: src/renderer/components/NameFromPromptButton.tsx
 #, fuzzy

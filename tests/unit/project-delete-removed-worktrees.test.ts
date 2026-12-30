@@ -450,14 +450,14 @@ describe('cleanupProject clears the links of a worktree no board task names', ()
     ]);
   });
 
-  it('leaves .kangentic in place when a link will not come out', async () => {
+  it('still removes the rest of .kangentic when a link will not come out', async () => {
     state.existingPaths.add(path.join(KANGENTIC_DIR, 'worktrees'));
     state.unlistedWorktrees = ['archived-task'];
     vi.mocked(clearWorktreeLinks).mockResolvedValueOnce(false);
 
     await cleanupProject(makeContext(), PROJECT_ID, PROJECT_PATH);
 
-    expect(callOrder).not.toContain(KANGENTIC_REMOVAL);
+    expect(callOrder).toContain(KANGENTIC_REMOVAL);
   });
 });
 
@@ -584,14 +584,14 @@ describe('project:delete keeps trying a .kangentic folder another program holds'
     expect(reportHandledError).not.toHaveBeenCalled();
   });
 
-  it('names a folder it kept because a link inside would not come out', async () => {
+  it('still removes the folder when a link inside would not come out first', async () => {
     state.existingPaths.add(path.join(KANGENTIC_DIR, 'worktrees'));
     state.unlistedWorktrees = ['archived-task'];
     vi.mocked(clearWorktreeLinks).mockResolvedValueOnce(false);
 
-    await expect(requestDelete()).resolves.toEqual({ folderLeft: { path: KANGENTIC_DIR, reported: false } });
+    await expect(requestDelete()).resolves.toEqual({ folderLeft: null });
 
-    expect(callOrder).not.toContain(KANGENTIC_REMOVAL);
+    expect(callOrder).toContain(KANGENTIC_REMOVAL);
   });
 });
 

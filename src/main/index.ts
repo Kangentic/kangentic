@@ -150,6 +150,7 @@ import { ProjectRepository } from './db/repositories/project-repository';
 import { createWindowNotifier, setSyncWriteFailureNotifier } from './config/write-failure-notice';
 import { sendToRenderer } from './ipc/send-to-renderer';
 import { setWorktreeRemovedListener, setWorktreeRemovingListener } from './git/worktree-manager';
+import { setRemovedWorktreeLeftListener } from './git/removed-worktrees';
 import { notifyAdaptersWorktreeRemoved, sweepAdaptersRemovedFolderTrust } from './ipc/helpers/task-cleanup';
 import { writeClipboardImage } from './ipc/helpers/clipboard-image';
 import { showNativeContextMenu } from './native-context-menu';
@@ -2106,6 +2107,13 @@ app.whenReady().then(async () => {
     const removalContext = getOptionalIpcContext();
     removalContext?.diffWatcher.releaseUnder(worktreePath);
     removalContext?.mobileBridgeService.releaseDiffHandlesUnder(worktreePath);
+  });
+
+  // A Done task's worktree folder that access is refused to stays on disk, and nothing on
+  // the board shows it. Not project-filtered: it is on this computer whichever project is open.
+  setRemovedWorktreeLeftListener((folderLeft) => {
+    if (isShuttingDown() || !mainWindow || mainWindow.isDestroyed()) return;
+    sendToRenderer(mainWindow, IPC.WORKTREE_FOLDER_LEFT, folderLeft);
   });
 
   // Redundant AUMID call inside whenReady -- ensures the ID is set even if

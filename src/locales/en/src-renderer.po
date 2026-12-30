@@ -213,6 +213,10 @@ msgstr "{count}m session"
 msgid "{days}d"
 msgstr "{days}d"
 
+#: src/renderer/utils/project-folder-toast.ts
+msgid "{entryName} inside it can't be deleted."
+msgstr "{entryName} inside it can't be deleted."
+
 #: src/renderer/lib/account-toasts.ts
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
 msgstr "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -694,6 +698,10 @@ msgstr "Couldn't delete tasks"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't delete the workflow"
 msgstr "Couldn't delete the workflow"
+
+#: src/renderer/utils/project-folder-toast.ts
+msgid "Couldn't delete worktree folder"
+msgstr "Couldn't delete worktree folder"
 
 #: src/renderer/components/NameFromPromptButton.tsx
 msgid "Couldn't generate title"

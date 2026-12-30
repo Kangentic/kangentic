@@ -264,6 +264,11 @@ msgstr "Sessione di {count} min"
 msgid "{days}d"
 msgstr "{days} g"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{entryName} inside it can't be deleted."
+msgstr "{entryName} in questa cartella non può essere eliminato."
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -861,6 +866,11 @@ msgstr "Impossibile eliminare le attività"
 #, fuzzy
 msgid "Couldn't delete the workflow"
 msgstr "Impossibile eliminare il flusso di lavoro"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete worktree folder"
+msgstr "Impossibile eliminare la cartella del worktree"
 
 #: src/renderer/components/NameFromPromptButton.tsx
 #, fuzzy

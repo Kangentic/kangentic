@@ -197,7 +197,7 @@ describe('worktree removal failure report', () => {
     expect(hoisted.trackEvent).not.toHaveBeenCalledWith('app_error', expect.objectContaining({ source: 'worktree_removal' }));
     expect(hoisted.reportHandledError).toHaveBeenCalledTimes(1);
     const tags = hoisted.reportHandledError.mock.calls[0][1] as Record<string, string>;
-    expect(tags).toMatchObject({ caller: 'cleanup', path_class: 'node_modules', syscall: 'unlink' });
+    expect(tags).toMatchObject({ caller: 'cleanup', path_class: 'node_modules', syscall: 'unlink', blocked_by: 'held' });
     // The path never leaves: it holds the task's folder name.
     expect(JSON.stringify(tags)).not.toContain('task-moderate');
   });
@@ -230,7 +230,8 @@ describe('worktree removal failure report', () => {
     ['cleanup', 'error'],
     ['stale_cleanup', 'error'],
     ['mcp_delete', 'error'],
-    ['project_delete', 'error'],
+    // The delete's last step removes the whole folder again, and reports what stays as the error.
+    ['project_delete', 'warning'],
     ['spare', 'error'],
     ['create_clear', 'error'],
     ['other', 'error'],

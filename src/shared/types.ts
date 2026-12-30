@@ -697,9 +697,11 @@ export interface ProjectRelocateOptions {
  */
 export type ProjectRelocateWarning = 'source-delete-failed';
 
-/** A deleted project's folder that is still on this computer. */
+/** A folder Kangentic was deleting that is still on this computer: a deleted project's, or a Done task's worktree. */
 export interface ProjectFolderLeft {
   path: string;
+  /** The entry inside `path` that would not go. Absent when that is not known, or is `path` itself. */
+  blockedPath?: string;
   /** Main sent the failure to error reporting in this run. */
   reported: boolean;
 }
@@ -11244,6 +11246,8 @@ export interface ElectronAPI {
     onMoveProgress: (callback: (progress: ProjectMoveProgress) => void) => () => void;
     onAutoOpened: (callback: (project: Project) => void) => () => void;
     onPathMissing: (callback: (project: Project) => void) => () => void;
+    /** A Done task's worktree folder is still on this computer, since access to something in it is refused. */
+    onWorktreeFolderLeft: (callback: (folderLeft: ProjectFolderLeft) => void) => () => void;
     /**
      * Main deleted or reconciled project rows the renderer's list did not
      * know about (a dev-only boot prune, or a global-DB recovery that

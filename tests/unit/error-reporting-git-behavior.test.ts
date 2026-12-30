@@ -589,16 +589,23 @@ describe('worktrees a Done move set aside', () => {
     return path.join(projectPath, '.kangentic', 'removed-worktrees');
   }
 
-  /** A removed copy holding one file the filesystem refuses to delete. */
-  function prepareStuckCopy(): string {
+  /** A removed copy holding one file the filesystem refuses to delete, and any other entry named here. */
+  function prepareStuckCopy(alsoRefused?: string): string {
     const copy = path.join(removedRoot(), `${USER_SLUG}-mabc123-0a1b2c`);
     fs.mkdirSync(copy, { recursive: true });
     const stuck = path.join(copy, 'stuck.txt');
     fs.writeFileSync(stuck, 'held open');
+    const refused = [stuck, ...(alsoRefused ? [path.join(copy, alsoRefused)] : [])];
     const realUnlink = fs.promises.unlink.bind(fs.promises);
     vi.spyOn(fs.promises, 'unlink').mockImplementation(async (target) => {
-      if (String(target) === stuck) throw errnoError('EIO', 'unlink', stuck);
+      if (refused.includes(String(target))) throw errnoError('EIO', 'unlink', String(target));
       await realUnlink(target);
+    });
+    // A junction comes out with rmdir.
+    const realRmdir = fs.promises.rmdir.bind(fs.promises);
+    vi.spyOn(fs.promises, 'rmdir').mockImplementation(async (target) => {
+      if (refused.includes(String(target))) throw errnoError('EIO', 'rmdir', String(target));
+      await realRmdir(target);
     });
     return copy;
   }
@@ -615,7 +622,7 @@ describe('worktrees a Done move set aside', () => {
   });
 
   it('reports a copy a project delete could not remove as removed_delete, and answers that a link is still under it', async () => {
-    const copy = prepareStuckCopy();
+    const copy = prepareStuckCopy(path.join('nested', 'datasets'));
     const mainData = path.join(workspace, 'main-data');
     fs.mkdirSync(mainData);
     const sentinel = path.join(mainData, 'sentinel.txt');
@@ -628,7 +635,9 @@ describe('worktrees a Done move set aside', () => {
 
     expect(linkLeft).toBe(true);
     expect(fs.existsSync(sentinel)).toBe(true);
-    expect(onlyGitWorktreeTags()).toMatchObject({ source: 'git_worktree', stage: 'removed_delete', errno: 'EIO' });
+    expect(onlyGitWorktreeTags()).toMatchObject({ source: 'git_worktree', stage: 'removed_delete', errno: 'EIO', blocked_by: 'other' });
+    // The delete's last step tries again, and reports as an error what still stays.
+    expect(hoisted.reportHandledError.mock.calls[0][4]).toBe('warning');
     expectNoUserText();
   });
 

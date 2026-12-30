@@ -223,6 +223,24 @@ describe('linkNodeModules', () => {
     expect(mockSymlinkSync).toHaveBeenCalledWith(ROOT_MODULES, WORKTREE_MODULES, 'junction');
   });
 
+  it('Windows: deletes nothing when what is already there cannot be read', async () => {
+    setPlatform('win32');
+    mockLstatSync.mockReturnValue(makeStat({ isDirectory: true }));
+    mockReadlinkSync.mockImplementation(() => {
+      throw makeErrnoException('EPERM', 'EPERM: operation not permitted, readlink');
+    });
+
+    await linkNodeModules(WORKTREE_PATH, ROOT_PATH);
+
+    expect(mockRemoveWithRetry).not.toHaveBeenCalled();
+    expect(mockRmdirSync).not.toHaveBeenCalled();
+    expect(mockRmSync).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[WORKTREE] Failed to check existing node_modules'),
+      expect.anything(),
+    );
+  });
+
   it('Windows: no-op when junction already points to the correct root node_modules', async () => {
     setPlatform('win32');
     // Windows junction: lstatSync reports isDirectory=true, readlinkSync succeeds.
