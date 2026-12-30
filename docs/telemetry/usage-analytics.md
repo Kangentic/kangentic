@@ -7,6 +7,8 @@ sources:
   - resource: src/main/analytics/analytics.ts
   - resource: src/main/analytics/build-origin.ts
     title: telemetryOnByDefault
+  - resource: scripts/build.js
+    title: isOfficialBuild
   - resource: src/main/analytics/umami.ts
   - resource: src/main/analytics/os-props.ts
   - resource: src/main/analytics/usage.ts
@@ -449,8 +451,8 @@ the same function, `telemetryOnByDefault` (`src/main/analytics/build-origin.ts`)
 one `[telemetry]` line to the console with the build's origin and whether each of the two is on. The
 log file has it only when Persist console logs is on (`developer.persistConsoleLogs`).
 
-This is a default, not a security control: anyone can set the variable on their own build. A
-self-packaged copy from before this change still sends both.
+This is a default, not a security control. Anyone can set `KANGENTIC_OFFICIAL_BUILD` and
+`GITHUB_REPOSITORY` on their own build. A self-packaged copy of 0.75.1 or earlier still sends both.
 
 ### Opt-out examples
 

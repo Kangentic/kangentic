@@ -37,7 +37,7 @@ export default defineConfig({
   // would in a packaged build.
   define: {
     __KANGENTIC_DEV__: 'false',
-    // Tests run as a copy built from source does: nothing is sent by default.
+    // Tests run as a copy built from source does. Nothing is sent by default.
     // A test of an official build stubs this global and imports the module fresh.
     __KANGENTIC_OFFICIAL_BUILD__: 'false',
   },

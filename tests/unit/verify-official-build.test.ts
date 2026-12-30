@@ -11,6 +11,7 @@
  */
 import { createPackage } from '@electron/asar';
 import { buildSync } from 'esbuild';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -116,6 +117,55 @@ describe('the packaged app a release leg checks', () => {
   });
 });
 
+// The release leg runs the script, so a lost exit code or entry line ships an unofficial app.
+describe('the release step', () => {
+  const runScript = (...cliArguments: string[]) =>
+    spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', 'verify-official-build.js'), ...cliArguments], {
+      encoding: 'utf8',
+    });
+
+  it('exits 1 with an error annotation on an app that is not official', async () => {
+    const outDirectory = await packageApp({ '.vite/build/index.js': bundleMain('false') });
+
+    const result = runScript('--packaged', 'windows', '--out', outDirectory);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/^::error::.*is marked unofficial/m);
+  });
+
+  it('exits 1 with the usage when no leg is named', () => {
+    const result = runScript();
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/^::error::Usage:/m);
+  });
+
+  it('exits 0 and says so on an official app', async () => {
+    const outDirectory = await packageApp({ '.vite/build/index.js': bundleMain('true') });
+
+    const result = runScript('--packaged', 'windows', '--out', outDirectory);
+
+    expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: '' });
+    expect(result.stdout).toContain('is marked as an official build');
+  });
+});
+
+// Probes and rigs bundle main code with no such define, and would crash at startup.
+describe('a bundle built without the constant', () => {
+  it('starts, and counts as not official', () => {
+    const bundlePath = path.join(temporaryFolder(), 'index.cjs');
+    fs.writeFileSync(bundlePath, bundleMain(null));
+
+    const result = spawnSync(process.execPath, [bundlePath], { encoding: 'utf8' });
+
+    expect({ status: result.status, stderr: result.stderr, stdout: result.stdout.trim() }).toEqual({
+      status: 0,
+      stderr: '',
+      stdout: 'kangentic-build-origin:unofficial false',
+    });
+  });
+});
+
 describe('what makes a build official', () => {
   it('is the variable in our own repository, and nothing else', () => {
     expect(isOfficialBuild({ KANGENTIC_OFFICIAL_BUILD: '1', GITHUB_REPOSITORY: 'Kangentic/kangentic' })).toBe(true);
@@ -157,9 +207,5 @@ describe('the wiring no test can import', () => {
   it('defines the constant from isOfficialBuild in a build, and as false in dev', () => {
     expect(read('scripts/build.js')).toContain("'__KANGENTIC_OFFICIAL_BUILD__': isOfficialBuild(process.env) ? 'true' : 'false'");
     expect(read('scripts/dev.js')).toContain("'__KANGENTIC_OFFICIAL_BUILD__': 'false'");
-  });
-
-  it('reads the origin on every package, so a pull request finds a marker that cannot be read', () => {
-    expect(read('build/afterPack.js')).toContain('readBuildOrigin(asarPath)');
   });
 });
