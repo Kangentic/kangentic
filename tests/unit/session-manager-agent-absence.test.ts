@@ -327,16 +327,40 @@ describe('SessionManager agent-absence wiring', () => {
       expect(await ran).toBe(false);
     });
 
-    it.each<{ label: string; overrides: Partial<ManagedSession> }>([
-      { label: 'whose line already ran', overrides: { agentOutputAt: 1 } },
-      { label: 'whose agent showed a sign of its own', overrides: { agentOwnEventAt: 1 } },
-      { label: 'whose output named why it failed', overrides: { launchFailureIdentifiedAt: 1 } },
-      { label: 'whose shell is gone', overrides: { pty: null } },
-      { label: 'past its bound', overrides: { startedAt: new Date(Date.now() - (AGENT_START_CEILING_MS + 1)).toISOString() } },
-    ])('answers false at once for a launch $label', async ({ overrides }) => {
+    it.each<{ label: string; overrides: Partial<ManagedSession>; answer: boolean }>([
+      { label: 'whose line already ran', overrides: { agentOutputAt: 1 }, answer: true },
+      { label: 'whose agent showed a sign of its own', overrides: { agentOwnEventAt: 1 }, answer: true },
+      { label: 'whose output named why it failed', overrides: { launchFailureIdentifiedAt: 1 }, answer: false },
+      { label: 'whose shell is gone', overrides: { pty: null }, answer: false },
+      { label: 'that has exited', overrides: { status: 'exited' }, answer: false },
+      { label: 'past its bound', overrides: { startedAt: new Date(Date.now() - (AGENT_START_CEILING_MS + 1)).toISOString() }, answer: false },
+    ])('answers $answer at once for a launch $label', async ({ overrides, answer }) => {
       seedSession({ startedAt: new Date().toISOString(), ...overrides });
       expect(manager.isLaunchLinePending('session-1')).toBe(false);
-      expect(await manager.awaitLateLaunchLine('session-1', signal)).toBe(false);
+      expect(await manager.awaitLateLaunchLine('session-1', signal)).toBe(answer);
+    });
+
+    it('answers true when the agent shows a sign of its own mid-wait, its line never seen', async () => {
+      vi.useFakeTimers();
+      const session = seedSession({ startedAt: new Date().toISOString() });
+      const ran = manager.awaitLateLaunchLine('session-1', signal);
+      await vi.advanceTimersByTimeAsync(1_000);
+      sendAgentEvent('tool_start');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await ran).toBe(true);
+      expect(session.agentOutputAt).toBeUndefined();
+    });
+
+    // The line and the exit land between two polls, so only the status check can answer false.
+    it('answers false when the session exits mid-wait', async () => {
+      vi.useFakeTimers();
+      const session = seedSession({ startedAt: new Date().toISOString() });
+      const ran = manager.awaitLateLaunchLine('session-1', signal);
+      await vi.advanceTimersByTimeAsync(1_000);
+      session.agentOutputAt = Date.now();
+      session.status = 'exited';
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await ran).toBe(false);
     });
 
     it('stops waiting when the start is called off', async () => {
@@ -2269,6 +2293,64 @@ describe('SessionManager agent-absence wiring', () => {
         // The report waits for its own read of the output.
         await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
         expect(reportHandledError.mock.calls[0][1]).toMatchObject({ stage: 'never_started' });
+      });
+
+      function hostEvent(event: { type: 'agentOutput'; sessionId: string } | { type: 'altScreen'; sessionId: string; inAltScreen: boolean }): void {
+        (manager as unknown as { handleHostEvent(received: typeof event): void }).handleHostEvent(event);
+      }
+
+      it.each<{ by: string; show: () => void }>([
+        { by: 'the shell running the line', show: () => hostEvent({ type: 'agentOutput', sessionId: 'session-1' }) },
+        { by: 'an alt screen', show: () => hostEvent({ type: 'altScreen', sessionId: 'session-1', inAltScreen: true }) },
+      ])('counts no agent as run on a stand-in until $by, and says so once', ({ show }) => {
+        const agentRan = vi.fn();
+        manager.on('agent-ran', agentRan);
+        seedStandInOnly({ reportsAgentStart: true });
+
+        expect(agentRan).not.toHaveBeenCalled();
+        expect(manager.agentStartPending('session-1')).toBe(true);
+        expect(manager.automatedKeysBlocker('session-1')).toBe('the agent has not shown it started');
+
+        show();
+        expect(agentRan).toHaveBeenCalledExactlyOnceWith('session-1');
+        expect(manager.agentStartPending('session-1')).toBe(false);
+        expect(manager.automatedKeysBlocker('session-1')).toBeNull();
+
+        show();
+        sendAgentEvent('session_start');
+        expect(agentRan).toHaveBeenCalledTimes(1);
+      });
+
+      it('counts a stand-in at once for an adapter whose silence proves nothing', () => {
+        const agentRan = vi.fn();
+        manager.on('agent-ran', agentRan);
+        seedStandInOnly({ reportsAgentStart: false });
+        expect(agentRan).toHaveBeenCalledExactlyOnceWith('session-1');
+      });
+
+      it('reports no recovery for a retry on a stand-in alone, and does on its first real hook', () => {
+        seedStandInOnly({ reportsAgentStart: true, startPath: 'retry' });
+        expect(reportHandledError).not.toHaveBeenCalled();
+
+        sendAgentEvent('session_start');
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect((reportHandledError.mock.calls[0][0] as Error).name).toBe('AgentLaunchRecoveredError');
+      });
+
+      // The call takes the session's one launch report even when it sends nothing, and a launch
+      // with a stand-in still owes its session-id answer.
+      it.each([
+        { label: 'keeps', sign: 'only a stand-in', standIn: true, taken: undefined },
+        { label: 'takes', sign: 'no sign at all', standIn: false, taken: true },
+      ])('$label the launch report when it retires an adapter whose silence proves nothing, with $sign', ({ standIn, taken }) => {
+        const overrides: Partial<ManagedSession> = { reportsAgentStart: false, startedAt: pastBound() };
+        const session = standIn ? seedStandInOnly(overrides) : seedSession(overrides);
+        vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue('PS C:\\project> ');
+
+        retire();
+
+        expect(session.status).toBe('exited');
+        expect(session.launchFailureNoted).toBe(taken);
       });
 
       it.each([

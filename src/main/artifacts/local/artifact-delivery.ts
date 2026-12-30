@@ -267,11 +267,15 @@ export function inDeliveryOrder<T>(projectId: string, taskId: string, deliver: (
 async function taskAgentTarget(context: IpcContext, taskId: string): Promise<TaskSendTarget> {
   const { sessionManager } = context;
   const liveSessionId = sessionManager.findLiveSessionByTaskId(taskId)?.id;
-  if (liveSessionId !== undefined && sessionManager.isWritable(liveSessionId) && await sessionManager.hasAgentLeft(liveSessionId)) {
+  if (liveSessionId === undefined || !sessionManager.isWritable(liveSessionId)) return taskSendTarget(context, taskId);
+  // Read before the look, which the shell can run the launch line during.
+  const lineWasPending = sessionManager.isLaunchLinePending(liveSessionId);
+  if (await sessionManager.hasAgentLeft(liveSessionId)) {
     sessionManager.retireAgentlessSession(liveSessionId);
-    // Kept: the sweep waits out a launch's start bound, whose shell may not have run its line yet.
+    // Still writable: the sweep keeps a launch inside its start bound, because its shell may not
+    // have run the line yet.
     if (sessionManager.isWritable(liveSessionId)) {
-      throw new RefusalError(sessionManager.isLaunchLinePending(liveSessionId) ? AGENT_STARTING_REFUSAL : 'The agent just exited. Try again in a minute.');
+      throw new RefusalError(lineWasPending ? AGENT_STARTING_REFUSAL : 'The agent just exited. Try again in a minute.');
     }
   }
   return taskSendTarget(context, taskId);

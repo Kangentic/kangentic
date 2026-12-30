@@ -189,15 +189,19 @@ function deferred<T>() {
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /** The task's own agent, with no Design agent set. */
-function taskAgentRig(agentLeft: boolean, state: { writable?: boolean; starting?: boolean; retires?: boolean; linePending?: boolean } = {}) {
+function taskAgentRig(agentLeft: boolean, state: { writable?: boolean; starting?: boolean; retires?: boolean; linePending?: boolean; lineRunsDuringLook?: boolean } = {}) {
   const { pasted, context } = rig(() => Promise.resolve());
   const retired: string[] = [];
+  let linePending = state.linePending === true;
   Object.assign(context.sessionManager, {
     findLiveSessionByTaskId: () => (retired.length === 0 ? { id: 'session-1' } : undefined),
     isWritable: () => retired.length === 0 && state.writable !== false,
     agentStartPending: () => state.starting === true,
-    hasAgentLeft: async () => agentLeft,
-    isLaunchLinePending: () => state.linePending === true,
+    hasAgentLeft: async () => {
+      if (state.lineRunsDuringLook) linePending = false;
+      return agentLeft;
+    },
+    isLaunchLinePending: () => linePending,
     retireAgentlessSession: (sessionId: string) => { if (state.retires !== false) retired.push(sessionId); },
   });
   return { pasted, context, retired };
@@ -222,10 +226,11 @@ describe('a message for the task agent', () => {
 
   // The sweep keeps a launch inside its start bound, so the retirement does nothing there (DESKTOP-4Z).
   it.each([
-    { label: 'still starting while its shell has not run the launch line', linePending: true, refusal: 'The agent is still starting. Try again in a moment.' },
-    { label: 'just exited once it has', linePending: false, refusal: 'The agent just exited. Try again in a minute.' },
-  ])('is refused, never pasted, when no agent process is there yet: $label', async ({ linePending, refusal }) => {
-    const { pasted, context } = taskAgentRig(true, { retires: false, linePending });
+    { label: 'still starting while its shell has not run the launch line', linePending: true, lineRunsDuringLook: false, refusal: 'The agent is still starting. Try again in a moment.' },
+    { label: 'still starting when its shell ran the line during the look', linePending: true, lineRunsDuringLook: true, refusal: 'The agent is still starting. Try again in a moment.' },
+    { label: 'just exited once it has', linePending: false, lineRunsDuringLook: false, refusal: 'The agent just exited. Try again in a minute.' },
+  ])('is refused, never pasted, when no agent process is there yet: $label', async ({ linePending, lineRunsDuringLook, refusal }) => {
+    const { pasted, context } = taskAgentRig(true, { retires: false, linePending, lineRunsDuringLook });
     const caught = await sendArtifactMessage(context, scopeFor('task-1', () => Promise.resolve(null)), notes('bluer')).catch((thrown: unknown) => thrown);
     expect(caught).toBeInstanceOf(RefusalError);
     expect((caught as RefusalError).message).toBe(refusal);

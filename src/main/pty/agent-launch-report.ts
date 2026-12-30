@@ -458,13 +458,11 @@ export function preflightTagsOf(input: {
 /**
  * True when anything shows the agent ran: its start hook, its first frame, an end
  * signal, a line its hooks wrote (a SessionEnd line among them), any other event,
- * or a session id it gave itself. The retry reads this,
- * so once the shell ran the typed line, a run that left any of it is never started a
- * second time. Any event includes a stand-in Kangentic made with no hook behind it
- * (`isSyntheticSessionEvent`), such as the PTY tracker's Prompt for a session's first
- * frame or its idle after 3 s of silence, which shell output alone also produces.
- * Counting it keeps the retry from ever running a prompt twice. The sweep does not
- * count it (`hasAgentOwnRunEvidence`).
+ * or a session id it gave itself. Any event includes a stand-in Kangentic made with
+ * no hook behind it (`isSyntheticSessionEvent`), such as the PTY tracker's Prompt for
+ * a session's first frame or its idle after 3 s of silence, which shell output alone
+ * also produces. The sweep does not count a stand-in (`hasAgentOwnRunEvidence`). The
+ * retry counts one only once the shell ran the typed line (`launchOwesAgentSign`).
  */
 export function hasAgentRunEvidence(session: ManagedSession): boolean {
   return hasAgentOwnRunEvidence(session) || typeof session.agentHookObservedAt === 'number';
@@ -499,10 +497,30 @@ export function launchNeverStarted(session: ManagedSession): boolean {
  * `launchNeverStarted` with the stand-ins set aside: the adapter reports its start,
  * and the agent made no sign of its own. The sweep's pause reads this, so a stand-in
  * the shell's output made does not cost a launch its Resume (Sentry DESKTOP-4Z). It
- * does not say the typed line never ran, so the retry asks for that too.
+ * does not say the typed line never ran, which `launchOwesAgentSign` asks too.
  */
 export function launchShowedNoAgent(session: ManagedSession): boolean {
   return session.reportsAgentStart === true && !hasAgentOwnRunEvidence(session);
+}
+
+/**
+ * Whether a launch that reports its start still owes any sign its agent ran: it showed
+ * none of its own, and it has no stand-in or its shell was not seen to run the typed
+ * line. Before that line no agent had the prompt, so a stand-in says nothing. The one
+ * retry, the hold on messages and typed keys, and `'agent-ran'` all read this, so a
+ * launch the retry starts again never had its held messages counted as delivered.
+ */
+export function launchOwesAgentSign(session: ManagedSession): boolean {
+  return launchShowedNoAgent(session)
+    && (typeof session.agentOutputAt !== 'number' || typeof session.agentHookObservedAt !== 'number');
+}
+
+/**
+ * True until the shell is seen to run the typed line or the agent makes a sign of its
+ * own. A shell whose clear is not recognized never shows the line.
+ */
+export function typedLineUnseen(session: ManagedSession): boolean {
+  return typeof session.agentOutputAt !== 'number' && !hasAgentOwnRunEvidence(session);
 }
 
 /**
@@ -1693,13 +1711,13 @@ function settledSessionIdPrint(pending: PendingSessionIdReport, waitingForLineRe
 
 /**
  * True for a never-captured launch whose shell never ran the typed line by
- * Kangentic's measure (`agentOutputAt` unset) and whose agent showed no sign of
- * its own (`hasAgentOwnRunEvidence`): its print is read again at the outcome.
+ * Kangentic's measure and whose agent showed no sign of its own
+ * (`typedLineUnseen`): its print is read again at the outcome.
  * However it settled: a removed or paused row's report says what its shell
  * showed last too. `mayHaveNeverRanAtCeiling` narrows it to the ceiling.
  */
 function readsAtOutcome(session: ManagedSession, outcome: SessionIdCaptureOutcome): boolean {
-  return outcome.kind === 'never' && typeof session.agentOutputAt !== 'number' && !hasAgentOwnRunEvidence(session);
+  return outcome.kind === 'never' && typedLineUnseen(session);
 }
 
 /** From the spawn to the shell running the typed line, as a bucket, or `not_run`. */
@@ -2298,10 +2316,12 @@ function exitedAtPrintWithNoConversation(
  * A print read after Kangentic or a person stopped it (`stoppedAtRead`) shows the
  * stop, so it does not count.
  *
- * Not a launch the timer and the sweep judge (`launchNeverStarted`, an adapter
- * that reports its start with no sign at all) and not one whose output named a
- * cause (`launchFailureIdentifiedAt`): those own the pause and the retry, which
- * read `launchFailureNoted`, so this route never takes the launch report first.
+ * Not a launch that reports its start and showed no sign at all (`launchNeverStarted`),
+ * and not one whose output named a cause (`launchFailureIdentifiedAt`). The timer and
+ * the sweep judge those, and the sweep's pause reads `launchFailureNoted`, so this
+ * route must not take the launch report first. The sweep also judges a launch with only
+ * a stand-in, at its start bound, minutes before this ceiling. The timer does not, so
+ * where no sweep runs this route is that launch's only report.
  */
 function neverRanAtCeiling(
   session: ManagedSession,

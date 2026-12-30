@@ -118,6 +118,7 @@ import {
   isIdentifiedFailureClass,
   isLaunchRetryPointless,
   launchNeverStarted,
+  launchOwesAgentSign,
   launchRetryReporterOf,
   launchShowedNoAgent,
   launchTagsOf,
@@ -131,6 +132,7 @@ import {
   reportStalledStart,
   launcherTag,
   stoppedBeforeShellsUsualLine,
+  typedLineUnseen,
   type LaunchEndedBy,
   type LaunchOutputClass,
   type LaunchOutputReader,
@@ -210,7 +212,8 @@ const CLASSIC_SCREEN_READ_MS = 1_000;
 /**
  * How long `hasAgentLeft` waits for the process of a launch whose agent has not
  * reported itself, and how often it looks. The launch line runs the agent within
- * a second or so, and Windows may scan the program first.
+ * a second or so, and Windows may scan the program first. `awaitLateLaunchLine`
+ * looks as often while a slow shell has not run that line.
  */
 const AGENT_PROCESS_WAIT_MS = 5_000;
 const AGENT_PROCESS_POLL_MS = 250;
@@ -1166,7 +1169,10 @@ export class SessionManager extends EventEmitter {
           hookSession.agentHookObservedAt ??= Date.now();
           const synthetic = isSyntheticSessionEvent(event);
           if (!synthetic) hookSession.agentOwnEventAt ??= Date.now();
-          this.noteAgentRan(hookSession, synthetic ? 'synthetic_event' : 'hook');
+          // A stand-in made before the shell ran the typed line is no agent yet, for an
+          // adapter that reports its start. It counts when that line runs (`agentOutput`).
+          if (!synthetic) this.noteAgentRan(hookSession, 'hook');
+          else if (!launchOwesAgentSign(hookSession)) this.noteAgentRan(hookSession, 'synthetic_event');
         }
         if (event.type === EventType.Prompt) {
           this.tookPrompt.add(sessionId);
@@ -1641,6 +1647,10 @@ export class SessionManager extends EventEmitter {
           launchedSession.agentOutputAt = Date.now();
           logLaunchStep(launchedSession, 'typed_line_ran');
           noteTypedLineRan(launchedSession);
+          // The stand-in kept back above counts from here, so whoever waits on it is told.
+          if (launchedSession.reportsAgentStart === true && typeof launchedSession.agentHookObservedAt === 'number') {
+            this.noteAgentRan(launchedSession, 'synthetic_event');
+          }
         }
         this.markAgentReady(event.sessionId);
         return;
@@ -2265,9 +2275,9 @@ export class SessionManager extends EventEmitter {
    * retry is never retried. A shell that died before its typed line ran proves
    * the agent never started whatever its adapter reports. A stand-in the shell's
    * output made is a sign only once the shell is seen to run the typed line, since
-   * before that no agent had the prompt (Sentry DESKTOP-4Z). A shell whose clear is
-   * not recognized never shows it, so this rests on an adapter that reports its
-   * start having shown nothing too, as `agentNeverRanIn` does.
+   * before that no agent had the prompt (`launchOwesAgentSign`, Sentry DESKTOP-4Z).
+   * A shell whose clear is not recognized never shows the line. So the adapter must
+   * also report its start and have shown no sign of its own.
    */
   async mayRetryLaunch(sessionId: string): Promise<boolean> {
     const session = this.registry.get(sessionId);
@@ -2275,9 +2285,7 @@ export class SessionManager extends EventEmitter {
     const outputClass = await session.launchOutputRead;
     if (outputClass && isLaunchRetryPointless(outputClass)) return false;
     if (isShuttingDown()) return false;
-    const lineNotSeenToRun = typeof session.agentOutputAt !== 'number';
-    return launchNeverStarted(session)
-      || (launchShowedNoAgent(session) && lineNotSeenToRun)
+    return launchOwesAgentSign(session)
       || (session.shellDiedBeforeLaunch === true && !hasAgentRunEvidence(session));
   }
 
@@ -2368,10 +2376,10 @@ export class SessionManager extends EventEmitter {
     return this.registry.get(sessionId)?.launchOutputRead;
   }
 
-  /** True while an adapter that reports its start has not shown this launch ran. */
+  /** True while an adapter that reports its start has not shown this launch ran (`launchOwesAgentSign`). */
   agentStartPending(sessionId: string): boolean {
     const session = this.registry.get(sessionId);
-    return session !== undefined && launchNeverStarted(session);
+    return session !== undefined && launchOwesAgentSign(session);
   }
 
   /**
@@ -5628,8 +5636,8 @@ export class SessionManager extends EventEmitter {
    * makes too. A listing then can be taken before the shell has started the agent,
    * so for a launch still inside its start bound a missing process is looked for
    * again before it counts as gone. That look is short, and a slow shell can take
-   * longer to run the line: a caller that would end the session on a true asks
-   * `isLaunchLinePending` or `awaitLateLaunchLine` too.
+   * longer to run the line. So a caller that acts on a true asks `isLaunchLinePending`
+   * first, before this look, because the line can run during it.
    */
   async hasAgentLeft(sessionId: string): Promise<boolean> {
     const session = this.registry.get(sessionId);
@@ -5659,28 +5667,25 @@ export class SessionManager extends EventEmitter {
   isLaunchLinePending(sessionId: string): boolean {
     const session = this.registry.get(sessionId);
     if (!session?.agentParser || session.status !== 'running' || session.pty === null) return false;
-    if (typeof session.agentOutputAt === 'number' || hasAgentOwnRunEvidence(session)) return false;
-    if (typeof session.launchFailureIdentifiedAt === 'number') return false;
+    if (!typedLineUnseen(session) || typeof session.launchFailureIdentifiedAt === 'number') return false;
     const elapsedMs = launchElapsedMs(session);
     return elapsedMs !== null && elapsedMs < launchStartBoundMs(session);
   }
 
   /**
    * Wait for a slow shell to run a launch's typed line (`isLaunchLinePending`), for a
-   * caller whose agent looks gone as it starts. True once the line ran or the agent
-   * made a sign of its own during the wait. False at once when no line is pending,
-   * and when the bound passes, the output names a cause, the session ends or `signal`
-   * fires.
+   * caller that saw it pending and whose agent then looks gone. True once the line ran
+   * or the agent made a sign of its own, at once when that already happened. False when
+   * the bound passes, the output names a cause, the session ends or `signal` fires.
    */
   async awaitLateLaunchLine(sessionId: string, signal: AbortSignal): Promise<boolean> {
-    if (!this.isLaunchLinePending(sessionId)) return false;
     while (this.isLaunchLinePending(sessionId)) {
       if (signal.aborted) return false;
       await new Promise<void>((resolve) => setTimeout(resolve, AGENT_PROCESS_POLL_MS));
     }
     const session = this.registry.get(sessionId);
     if (!session || session.status !== 'running' || session.pty === null) return false;
-    return typeof session.agentOutputAt === 'number' || hasAgentOwnRunEvidence(session);
+    return !typedLineUnseen(session);
   }
 
   /**
@@ -5700,7 +5705,7 @@ export class SessionManager extends EventEmitter {
    * A host launch whose agent exited at start in words no class matched: the
    * output read `other`, and after the typed line the shell's own bare prompt is
    * the newest line again (`other_from=agent_exited` and `shellAtBarePrompt`),
-   * with no sign the agent ran and the link up. The prompt coming back is the
+   * with no sign of the agent's own and the link up. The prompt coming back is the
    * shell's word that the command ended, so it is judged like a named cause
    * (Sentry DESKTOP-2E: a Claude on a host exited in under a second and the task
    * kept a bare remote shell). `agent_running` and `unknown` say nothing of the
@@ -5852,9 +5857,9 @@ export class SessionManager extends EventEmitter {
     if (!session) return;
     if (session.reportsAgentStart !== true && !hasAgentRunEvidence(session)) {
       // This adapter's silence proves nothing, so only the shell's own words
-      // make this a failed launch. It retires as usual either way. A stand-in keeps
-      // it out of here: this takes the session's one launch report even when it sends
-      // nothing, and the session-id report still owes such a launch its answer.
+      // make this a failed launch. It retires as usual either way. A launch with a
+      // stand-in skips this call. The call takes the session's one launch report even
+      // when it sends nothing, and the session-id report still owes that launch its answer.
       this.reportLaunchOf(session, 'never_started', { extraTags: { judge: 'sweep' }, onlyWhenIdentified: true });
     }
     if (launchShowedNoAgent(session) && session.launchFailureNoted !== true) {
@@ -6933,7 +6938,7 @@ export class SessionManager extends EventEmitter {
     // 30 s fallback could type a column message into one (read from the code, beside
     // Sentry DESKTOP-2E). The keys wait for the start.
     const session = this.registry.get(sessionId);
-    if (session && launchNeverStarted(session)) return 'the agent has not shown it started';
+    if (session && launchOwesAgentSign(session)) return 'the agent has not shown it started';
     const openCall = this.telemetry.getOpenWork(sessionId).toolCalls[0];
     if (openCall) return `the ${openCall.tool} tool call has not ended`;
     return null;
