@@ -61,6 +61,11 @@ export interface ArtifactPlatform {
    * fragment is the document itself, as for Excalidraw, draw.io and Mermaid.
    */
   fragmentIsAnchor?: true;
+  /**
+   * The query parameters that say which page a link opens, for a link whose path is the same for
+   * every page (`/open?id=<id>`). The short link keeps the first one the link carries.
+   */
+  identityParameters?: readonly string[];
 }
 
 function words(slug: string): string | null {
@@ -228,7 +233,7 @@ export const ARTIFACT_PLATFORMS: readonly ArtifactPlatform[] = [
   { id: 'googleforms', name: 'Google Forms', kind: 'document', detection: 'description', patterns: [{ host: 'docs.google.com', path: /^\/forms\/d\// }] },
   { id: 'googledrawings', name: 'Google Drawings', kind: 'document', detection: 'description', patterns: [{ host: 'docs.google.com', path: /^\/drawings\/(u\/\d+\/)?d\// }] },
   {
-    id: 'googledrive', name: 'Google Drive', kind: 'document', detection: 'description',
+    id: 'googledrive', name: 'Google Drive', kind: 'document', detection: 'description', identityParameters: ['id'],
     // A file, a folder (as Google's Vertex AI SDK and its garf library write one), and the older
     // open link, which BigQuery's docs still give and which holds its id in the query.
     patterns: [
@@ -260,7 +265,7 @@ export const ARTIFACT_PLATFORMS: readonly ArtifactPlatform[] = [
   },
   { id: 'loom', name: 'Loom', kind: 'document', detection: 'description', patterns: [{ host: 'loom.com', path: /^\/(share|embed)\// }] },
   {
-    id: 'youtube', name: 'YouTube', kind: 'document', detection: 'description',
+    id: 'youtube', name: 'YouTube', kind: 'document', detection: 'description', identityParameters: ['v', 'list'],
     // The mobile host is listed on its own: `*.youtube.com` would also claim
     // YouTube Music and Studio. A channel page (`/@handle`, `/channel/`) is not
     // an artifact.
@@ -396,11 +401,20 @@ export function artifactNameFromUrl(link: string): string | null {
   return artifactPlatformOf(url)?.nameFromUrl?.(url) ?? null;
 }
 
-/** The link cut down to host and path, for a row with no name: `docs.google.com/document/d/1xR4`. */
+/**
+ * The link cut down to host and path, for a row with no name: `docs.google.com/document/d/1xR4`.
+ * A platform's identity parameter stays, or every Drive open link would read `drive.google.com/open`.
+ */
 export function artifactShortLink(link: string): string {
   const url = parseArtifactUrl(link);
   if (!url) return link;
-  return `${url.hostname.replace(/^www\./, '')}${url.pathname === '/' ? '' : url.pathname}`;
+  const hostAndPath = `${url.hostname.replace(/^www\./, '')}${url.pathname === '/' ? '' : url.pathname}`;
+  for (const parameter of artifactPlatformOf(url)?.identityParameters ?? []) {
+    // Read from the raw query: a decoded value could put a newline in a name an agent reads.
+    const value = new RegExp(`[?&]${parameter}=([\\w-]+)`).exec(url.search)?.[1];
+    if (value) return `${hostAndPath}?${parameter}=${value}`;
+  }
+  return hostAndPath;
 }
 
 // A control character ends a link: terminal output wraps a coloured or
@@ -412,22 +426,67 @@ const URL_IN_TEXT = /https?:\/\/(?:[^\s<>"'`\p{Cc}\]]|\](?!\())+/gu;
 
 const CLOSING_BRACKET_OPENERS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 
+/** A run of underscores, or the blank line that ends a paragraph and any emphasis in it. */
+const UNDERSCORES_OR_BLANK_LINE = /_+|\n[ \t]*\r?\n/g;
+
+/** What an underscore that opens emphasis never follows: a word, or the middle of an address. */
+const NOT_BEFORE_EMPHASIS = /[\p{L}\p{N}/=&?#%+.-]/u;
+
+/**
+ * Reads how many underscores of emphasis are open at a place in `source`: 1 inside `_see
+ * https://...`, 0 where none opened or the last was closed. Ask in ascending order: the reader
+ * moves forward only, so a text full of links is read once. The answer depends on the text and
+ * the place alone, so every reader over one text trims a link the same way.
+ */
+function openUnderscoresReader(source: string): (index: number) => number {
+  const tokens = source.matchAll(UNDERSCORES_OR_BLANK_LINE);
+  let token = tokens.next();
+  let open = 0;
+  return (index) => {
+    while (!token.done && token.value.index < index) {
+      const run = token.value[0];
+      const before = source[token.value.index - 1] ?? ' ';
+      const after = source[token.value.index + run.length] ?? ' ';
+      if (run[0] !== '_') open = 0;
+      else if (/\S/.test(after) && !NOT_BEFORE_EMPHASIS.test(before)) open = run.length;
+      else if (/\S/.test(before) && !/[\p{L}\p{N}]/u.test(after)) open = 0;
+      token = tokens.next();
+    }
+    return open;
+  };
+}
+
 /**
  * Punctuation that ends a sentence or wraps a link, not the link itself.
+ *
+ * A trailing underscore can be the last character of an id (a Drive folder's, whose id ends its
+ * link), and cutting it points the link at another page. So after a character an id can hold, only
+ * the underscores that close emphasis opened before `start`, the link's place in the text, go.
  *
  * One pass to count the brackets, one backward pass to trim, and one slice:
  * agent output can hold a link-shaped run hundreds of kilobytes long, and a
  * trim that rescans the candidate for every character it drops is quadratic.
  */
-function trimLinkTail(candidate: string): string {
+function trimLinkTail(candidate: string, start: number, openUnderscoresAt: (index: number) => number): string {
   const counts: Record<string, number> = { '(': 0, ')': 0, '[': 0, ']': 0, '{': 0, '}': 0 };
   for (const character of candidate) {
     if (character in counts) counts[character] += 1;
   }
+  let closable = candidate.includes('_') ? openUnderscoresAt(start) : 0;
   let end = candidate.length;
   while (end > 0) {
     const last = candidate[end - 1];
-    if ('.,;:!?*_~'.includes(last)) {
+    if (last === '_') {
+      let runStart = end - 1;
+      while (runStart > 0 && candidate[runStart - 1] === '_') runStart -= 1;
+      const endsAnId = runStart > 0 && /[\w-]/.test(candidate[runStart - 1]);
+      const trimmed = endsAnId ? Math.min(end - runStart, closable) : end - runStart;
+      closable -= Math.min(trimmed, closable);
+      end -= trimmed;
+      if (end > runStart) break;
+      continue;
+    }
+    if ('.,;:!?*~'.includes(last)) {
       end -= 1;
       continue;
     }
@@ -446,7 +505,8 @@ function trimLinkTail(candidate: string): string {
 
 /** Every link-shaped run in a piece of text, in the order written, with its trailing punctuation off. */
 function* linkCandidates(text: string): Generator<string> {
-  for (const match of text.matchAll(URL_IN_TEXT)) yield trimLinkTail(match[0]);
+  const openUnderscoresAt = openUnderscoresReader(text);
+  for (const match of text.matchAll(URL_IN_TEXT)) yield trimLinkTail(match[0], match.index, openUnderscoresAt);
 }
 
 /**
@@ -614,17 +674,23 @@ function markdownLinkMentions(source: string): Array<{ index: number; text: stri
     const start = (match.index ?? 0) + 1;
     return source.slice(start, start + match[1].length).replace(/`+/g, '');
   };
+  // The address ends its match in both patterns. It is trimmed against the source, as
+  // `linkCandidates` trims it, or a name would be filed under a link no one found.
+  const trimmedAddress = (match: RegExpExecArray, openUnderscoresAt: (index: number) => number): string =>
+    trimLinkTail(match[2], match.index + match[0].length - match[2].length, openUnderscoresAt);
   if (text.includes('](')) {
+    const openUnderscoresAt = openUnderscoresReader(source);
     for (const match of text.matchAll(MARKDOWN_LINK)) {
-      mentions.push({ index: match.index, text: writtenText(match), url: trimLinkTail(match[2]) });
+      mentions.push({ index: match.index, text: writtenText(match), url: trimmedAddress(match, openUnderscoresAt) });
     }
   }
   if (text.includes(']:')) {
     // The first definition of a label is the one that counts.
     const definitions = new Map<string, string>();
+    const openUnderscoresAt = openUnderscoresReader(source);
     for (const match of text.matchAll(LINK_DEFINITION)) {
       const label = normalizeLinkLabel(match[1]);
-      if (!definitions.has(label)) definitions.set(label, trimLinkTail(match[2]));
+      if (!definitions.has(label)) definitions.set(label, trimmedAddress(match, openUnderscoresAt));
     }
     if (definitions.size > 0) {
       for (const match of text.matchAll(REFERENCE_LINK)) {

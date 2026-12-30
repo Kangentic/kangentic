@@ -256,8 +256,8 @@ export function parseStoredArtifacts(raw: string | null | undefined): TaskArtifa
 
 /**
  * What an artifact is called where it shows: the name it was given, else the
- * name its link carries (a Figma file's), else the link cut down to host and
- * path.
+ * name its link carries (a Figma file's), else the short link
+ * (`artifactShortLink`).
  */
 export function artifactDisplayName(artifact: Pick<TaskArtifact, 'url' | 'name'>): string {
   return artifact.name ?? artifactNameFromUrl(artifact.url) ?? artifactShortLink(artifact.url);

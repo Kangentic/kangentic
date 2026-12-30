@@ -12,7 +12,10 @@
  * fails; drop `trimLinkTail`'s bracket rule and the bracket test fails; skip
  * `withoutCode` or the `!` lookbehind and the code-and-image case fails; drop
  * the blank-line bound on code spans and the backtick case fails; find the next
- * blank line by walking the list and the linear-time case times out.
+ * blank line by walking the list and the linear-time case times out. Trim every
+ * trailing `_` and the Drive folder cases fail; never trim one and the emphasis
+ * cases fail; build the underscore reader per link and the 20,000-link case
+ * times out.
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
@@ -117,6 +120,8 @@ describe('artifactPlatformOf', () => {
     ['a Google Drive open link with no file id', 'https://drive.google.com/open?usp=sharing'],
     ['a Google Drive open link whose file id is empty', 'https://drive.google.com/open?id='],
     ['a Google Drive open link with only a parameter that ends in id', 'https://drive.google.com/open?userid=1xR4abc'],
+    ['a Drive path that only starts like the open link', 'https://drive.google.com/openfolder?id=1xR4abc'],
+    ['a Google Forms link with an account number, a shape no source shows', 'https://docs.google.com/forms/u/1/d/1xR4abc/edit'],
     ['a Google developer docs page', 'https://developers.google.com/workspace/drive/api/guides/folder'],
     ['a Google Cloud console page', 'https://console.cloud.google.com/storage/browser?project=acme-web'],
     ['a Google support page', 'https://support.google.com/drive/answer/2494822?id=2'],
@@ -317,6 +322,52 @@ describe('findArtifactLinks', () => {
   it('trims a run of 200,000 stray closing brackets and still finds the link', () => {
     const link = 'https://www.figma.com/design/AbC123xyz/F';
     expect(findArtifactLinks(link + ')'.repeat(200000), { documents: false })).toEqual([link]);
+  });
+});
+
+// A Drive folder's id ends its link, so a trailing `_` can be the id's last character.
+describe('a trailing underscore', () => {
+  const folder = 'https://drive.google.com/drive/folders/1xR4abc_';
+  const file = 'https://drive.google.com/drive/folders/1xR4abc';
+
+  it.each([
+    ['bare', folder],
+    ['before a full stop', `Assets are in ${folder}.`],
+    ['as a Markdown link', `[Assets](${folder})`],
+    ['inside asterisks', `*${folder}*`],
+    ['after a word that holds one', `Set my_var from ${folder}`],
+    ['after emphasis that already closed', `The _word_ then ${folder}`],
+  ])('stays on a link that is %s', (_label, text) => {
+    expect(findArtifactLinks(text, { documents: true })).toEqual([folder]);
+    expect(findLinks(text)).toEqual([folder]);
+  });
+
+  it('stays on a named link, inline or by reference, which keeps its name', () => {
+    const named = [{ url: folder, name: 'Assets', nameFrom: 'link' }];
+    expect(findNamedArtifactLinks(`[Assets](${folder})`, { documents: true })).toEqual(named);
+    expect(findNamedArtifactLinks(`[Assets][1]\n\n[1]: ${folder}`, { documents: true })).toEqual(named);
+  });
+
+  it.each([
+    ['around a link', `_${file}_`, file],
+    ['doubled around a link', `__${file}__`, file],
+    ['closing a phrase that ends in a link', `_see ${file}_`, file],
+    ['closing emphasis after an id that ends in one', `_${folder}_`, folder],
+    ['opened in an earlier paragraph, which closes nothing', `_see this\n\n${folder}`, folder],
+  ])('is trimmed only as emphasis: %s', (_label, text, expected) => {
+    expect(findArtifactLinks(text, { documents: true })).toEqual([expected]);
+    expect(findLinks(text)).toEqual([expected]);
+  });
+
+  // Reading the text again for each link is quadratic here: the default test timeout is the signal.
+  it('reads many links that end in one, and a long run of them, in linear time', () => {
+    const links = Array.from({ length: 20_000 }, (_value, index) => `${file}${index}_`);
+    expect(findLinks(links.join(' '))).toHaveLength(links.length);
+    const named = links.map((link, index) => `[Assets ${index}](${link})`).join(' ');
+    expect(findNamedArtifactLinks(named, { documents: true })).toHaveLength(links.length);
+    const run = '_'.repeat(200_000);
+    expect(findLinks(file + run)).toEqual([file + run]);
+    expect(findLinks(`${run}see ${file}${run}`)).toEqual([file]);
   });
 });
 
@@ -536,6 +587,18 @@ describe('artifactNameFromUrl and artifactShortLink', () => {
     expect(artifactShortLink('https://docs.google.com/document/d/1xR4/edit?usp=sharing')).toBe('docs.google.com/document/d/1xR4/edit');
     expect(artifactShortLink('https://www.example.org/')).toBe('example.org');
     expect(artifactShortLink('not a link')).toBe('not a link');
+  });
+
+  it.each([
+    ['a Drive open link', 'https://drive.google.com/open?id=AAA', 'drive.google.com/open?id=AAA'],
+    ['a Drive open link whose id comes second', 'https://drive.google.com/open?usp=drive_fs&id=BBB', 'drive.google.com/open?id=BBB'],
+    ['a YouTube video', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10s', 'youtube.com/watch?v=dQw4w9WgXcQ'],
+    ['a YouTube playlist', 'https://www.youtube.com/playlist?list=PLFgquLnL59a', 'youtube.com/playlist?list=PLFgquLnL59a'],
+    ['a shared Drive folder', 'https://drive.google.com/drive/folders/1xR4abc?usp=sharing', 'drive.google.com/drive/folders/1xR4abc'],
+    // An agent reads this label, so an encoded newline is never decoded into it.
+    ['an id holding an encoded newline', 'https://drive.google.com/open?id=a%0Ab', 'drive.google.com/open?id=a'],
+  ])('keeps only what says which page %s opens', (_label, link, expected) => {
+    expect(artifactShortLink(link)).toBe(expected);
   });
 });
 
