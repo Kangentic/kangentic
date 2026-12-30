@@ -160,9 +160,18 @@ export function planBoardExport(projectId: string, existingTeamConfig: BoardConf
   return { top: resolved?.kind === 'board' ? resolved.board : home, topPosition: 0, others: null };
 }
 
+/** The team file with each copied board it does not list yet, for the split (`setUnwrittenTeamColumns`). */
+export function withUnwrittenTeamBoards(projectId: string, team: BoardConfig | null): BoardConfig | null {
+  if (!team) return team;
+  const inFile = otherBoardSections(team);
+  const listed = new Set([team.board?.id, ...inFile.map((section) => section.id)]);
+  const unwritten = new BoardRepository(getProjectDb(projectId)).unwrittenTeamSections().filter((section) => !listed.has(section.id));
+  return unwritten.length === 0 ? team : { ...team, boards: [...inFile, ...unwritten] };
+}
+
 /** Every board's changes are in the file now. */
 export function noteBoardsWritten(projectId: string): void {
-  new BoardRepository(getProjectDb(projectId)).setNeedingWrite([]);
+  new BoardRepository(getProjectDb(projectId)).noteWritten();
 }
 
 /** The file's current columns for a board, wherever it has them. A board just promoted to home is still under `boards`. */

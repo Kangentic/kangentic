@@ -11,6 +11,7 @@ import { DEFAULT_SWIMLANES } from '../db/migrations/default-data';
 import { BoardRepository } from '../db/repositories/board-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';
 import { writeTransaction } from '../db/transaction';
+import { handlerStepReporter } from '../ipc/helpers/handler-step-report';
 import { announceTaskBoardChange } from '../ipc/helpers/task-write-announce';
 import type { IpcContext } from '../ipc/ipc-context';
 
@@ -26,7 +27,7 @@ import type { IpcContext } from '../ipc/ipc-context';
  * Not `src/main/boards/`, which is the tracker integrations.
  */
 
-export function requireProject(context: IpcContext, projectId: string): Project {
+function requireProject(context: IpcContext, projectId: string): Project {
   const project = context.projectRepo.getById(projectId);
   if (!project) throw new RefusalError(`Project ${projectId} not found`);
   return project;
@@ -36,6 +37,13 @@ export function requireBoard(boards: BoardRepository, boardId: string): ProjectB
   const board = boards.getById(boardId);
   if (!board) throw new RefusalError('This board no longer exists.');
   return board;
+}
+
+/** `requireProject`, with its files taken in first when it is not open. Every board write starts here. */
+export async function requireCurrentProject(context: IpcContext, projectId: string): Promise<Project> {
+  const project = requireProject(context, projectId);
+  await context.boardConfigManager.catchUpWithFiles(project.id, project.path);
+  return project;
 }
 
 /** Tell every listener that a project's boards or their columns changed. */
@@ -93,8 +101,8 @@ function insertBoard(
 }
 
 /** A new board with a To Do and a Done column. */
-export function createProjectBoard(context: IpcContext, projectId: string, name: string): CreatedProjectBoard {
-  const project = requireProject(context, projectId);
+export async function createProjectBoard(context: IpcContext, projectId: string, name: string): Promise<CreatedProjectBoard> {
+  const project = await requireCurrentProject(context, projectId);
   const freeName = requireFreeName(new BoardRepository(getProjectDb(projectId)), name);
   return insertBoard(context, project, { id: uuidv4(), name: freeName, columns: withSystemColumns([]) });
 }
@@ -104,8 +112,8 @@ export function createProjectBoard(context: IpcContext, projectId: string, name:
  * of its tasks. Personal settings stay personal: the copies get their own
  * entries in `kangentic.local.json`.
  */
-export function duplicateProjectBoard(context: IpcContext, projectId: string, sourceBoardId: string, name: string): CreatedProjectBoard {
-  const project = requireProject(context, projectId);
+export async function duplicateProjectBoard(context: IpcContext, projectId: string, sourceBoardId: string, name: string): Promise<CreatedProjectBoard> {
+  const project = await requireCurrentProject(context, projectId);
   const manager = context.boardConfigManager;
   const boards = new BoardRepository(getProjectDb(projectId));
   const source = requireBoard(boards, sourceBoardId);
@@ -140,11 +148,36 @@ export function duplicateProjectBoard(context: IpcContext, projectId: string, so
       alsoWrite: () => manager.copyLocalColumns(projectId, project.path, source, { boardId, columns: copies }),
     });
   } catch (error) {
-    if (profilesCopied) {
-      const boardColumnIds = new Set(copies.map((copy) => copy.id));
-      pruneDeletedColumnsFromProfiles(profileAccessors, copies.map((copy) => ({ columnId: copy.id, columnName: copy.sourceName, boardColumnIds })));
-    }
+    if (profilesCopied) pruneBoardFromProfiles(context, project, copies.map((copy) => ({ id: copy.id, name: copy.sourceName })));
     throw error;
+  }
+}
+
+/**
+ * Drop a board's columns from every Board Profile. Returns why it could not,
+ * and never throws: the board is gone by then, and the rest of its removal has
+ * to go on. An entry left behind names a column that does not exist, which
+ * nothing reads.
+ */
+export function pruneBoardFromProfiles(
+  context: IpcContext,
+  project: Project,
+  columns: ReadonlyArray<{ id: string; name: string }>,
+): string | null {
+  const manager = context.boardConfigManager;
+  const boardColumnIds = new Set(columns.map((column) => column.id));
+  try {
+    pruneDeletedColumnsFromProfiles(
+      {
+        getBoardProfiles: () => manager.getBoardProfiles(project.path),
+        setBoardProfiles: (profiles) => manager.setBoardProfiles(profiles, project.path),
+      },
+      columns.map((column) => ({ columnId: column.id, columnName: column.name, boardColumnIds })),
+    );
+    return null;
+  } catch (error) {
+    handlerStepReporter.report(error, { tags: { area: 'project_boards', step: 'prune_profiles' } });
+    return error instanceof Error ? error.message : String(error);
   }
 }
 
@@ -172,13 +205,13 @@ function copyProfileEntries(
  * shares goes along: `notes` says what was left out and what may not work
  * there.
  */
-export function copyBoardToProject(
+export async function copyBoardToProject(
   context: IpcContext,
   source: { projectId: string; boardId: string },
   target: { projectId: string; name: string },
-): CreatedProjectBoard {
-  const sourceProject = requireProject(context, source.projectId);
-  const targetProject = requireProject(context, target.projectId);
+): Promise<CreatedProjectBoard> {
+  const sourceProject = await requireCurrentProject(context, source.projectId);
+  const targetProject = await requireCurrentProject(context, target.projectId);
   const board = requireBoard(new BoardRepository(getProjectDb(source.projectId)), source.boardId);
   const freeName = requireFreeName(new BoardRepository(getProjectDb(target.projectId)), target.name);
 
@@ -208,8 +241,13 @@ export function copyBoardToProject(
   return { ...created, notes };
 }
 
-export function renameProjectBoard(context: IpcContext, projectId: string, boardId: string, name: string): { board: ProjectBoard; notSavedReason: string | null } {
-  const project = requireProject(context, projectId);
+export async function renameProjectBoard(
+  context: IpcContext,
+  projectId: string,
+  boardId: string,
+  name: string,
+): Promise<{ board: ProjectBoard; notSavedReason: string | null }> {
+  const project = await requireCurrentProject(context, projectId);
   const boards = new BoardRepository(getProjectDb(projectId));
   requireBoard(boards, boardId);
   const board = boards.rename(boardId, requireFreeName(boards, name, boardId));
@@ -219,8 +257,8 @@ export function renameProjectBoard(context: IpcContext, projectId: string, board
 }
 
 /** `boardIds` is the whole new order. */
-export function reorderProjectBoards(context: IpcContext, projectId: string, boardIds: string[]): { notSavedReason: string | null } {
-  const project = requireProject(context, projectId);
+export async function reorderProjectBoards(context: IpcContext, projectId: string, boardIds: string[]): Promise<{ notSavedReason: string | null }> {
+  const project = await requireCurrentProject(context, projectId);
   new BoardRepository(getProjectDb(projectId)).reorder(boardIds);
   const notSavedReason = context.boardConfigManager.writeBackForProject(project.id, project.path);
   announceBoards(context, projectId, []);

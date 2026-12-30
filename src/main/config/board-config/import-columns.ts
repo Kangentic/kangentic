@@ -23,16 +23,18 @@ export function importBoardColumns(projectId: string, boardId: string, columns: 
   const priorityLevels = boardPriorityLevels(projectId);
   const warnings: string[] = [];
 
+  const columnIds: string[] = [];
   const idByName = new Map<string, string>();
   columns.forEach((column, position) => {
     const rules = readColumnRules(column, priorityLevels);
     if (rules.firstMessageProblem) warnings.push(englishText(firstMessageConditionWarning(column.name, rules.firstMessageProblem)));
-    idByName.set(column.name, createColumnFromConfig(swimlanes, boardId, column, position, rules).id);
+    const { id } = createColumnFromConfig(swimlanes, boardId, column, position, rules);
+    columnIds.push(id);
+    if (!idByName.has(column.name)) idByName.set(column.name, id);
   });
 
-  for (const column of columns) {
-    const columnId = idByName.get(column.name);
-    if (!columnId) continue;
+  columns.forEach((column, index) => {
+    const columnId = columnIds[index];
     const plan = planColumnAutomations(column, { formatVersion: CURRENT_VERSION, priorityLevels, translate: englishText });
     warnings.push(...plan.warnings);
     // A guard this project cannot read. Without its guard a row would run for
@@ -42,6 +44,6 @@ export function importBoardColumns(projectId: string, boardId: string, columns: 
 
     const targetId = column.planExitTarget ? idByName.get(column.planExitTarget) : undefined;
     if (targetId) swimlanes.update({ id: columnId, plan_exit_target_id: targetId });
-  }
+  });
   return warnings;
 }

@@ -1,5 +1,4 @@
 import type { ProjectBoardDeleteBlock, ProjectBoardDeleteResult, Task } from '../../shared/types';
-import { pruneDeletedColumnsFromProfiles } from '../config/board-config/prune-profile-references';
 import { getProjectDb } from '../db/database';
 import { BoardRepository } from '../db/repositories/board-repository';
 import { SwimlaneRepository, deleteSwimlaneRowWithReferences } from '../db/repositories/swimlane-repository';
@@ -10,7 +9,7 @@ import { deleteTaskWithCleanup } from '../ipc/helpers/task-delete';
 import { announceTaskBoardChange } from '../ipc/helpers/task-write-announce';
 import type { IpcContext } from '../ipc/ipc-context';
 import { workflowOfTask } from '../workflows/workflow-home';
-import { announceBoards, requireBoard, requireProject } from './project-board-service';
+import { announceBoards, pruneBoardFromProfiles, requireBoard, requireCurrentProject } from './project-board-service';
 
 /** The same two at a time a bulk delete runs, since git work queues per project anyway. */
 const DELETE_CONCURRENCY = 2;
@@ -49,7 +48,7 @@ export function boardDeleteBlock(context: IpcContext, projectId: string, boardId
  * together after that, so no half of a board is ever left.
  */
 export async function deleteProjectBoard(context: IpcContext, projectId: string, boardId: string): Promise<ProjectBoardDeleteResult> {
-  const project = requireProject(context, projectId);
+  const project = await requireCurrentProject(context, projectId);
   const db = getProjectDb(projectId);
   const boards = new BoardRepository(db);
   const swimlanes = new SwimlaneRepository(db);
@@ -75,18 +74,13 @@ export async function deleteProjectBoard(context: IpcContext, projectId: string,
   if (block) return { deleted: false, block };
 
   const manager = context.boardConfigManager;
-  const boardColumnIds = new Set(columns.map((column) => column.id));
-  // Both before the write-back, which reads these files.
-  manager.removeLocalColumns(projectId, project.path, [...boardColumnIds]);
-  pruneDeletedColumnsFromProfiles(
-    {
-      getBoardProfiles: () => manager.getBoardProfiles(project.path),
-      setBoardProfiles: (profiles) => manager.setBoardProfiles(profiles, project.path),
-    },
-    columns.map((column) => ({ columnId: column.id, columnName: column.name, boardColumnIds })),
-  );
-  const notSavedReason = manager.writeBackForProject(projectId, project.path);
-  announceBoards(context, projectId, [...boardColumnIds]);
+  const columnIds = columns.map((column) => column.id);
+  // Both before the write-back, which reads these files. The board is gone, so
+  // neither may stop what follows.
+  manager.removeLocalColumns(projectId, project.path, columnIds);
+  const notPrunedReason = pruneBoardFromProfiles(context, project, columns);
+  const notSavedReason = manager.writeBackForProject(projectId, project.path) ?? notPrunedReason;
+  announceBoards(context, projectId, columnIds);
   return { deleted: true, notSavedReason };
 }
 
