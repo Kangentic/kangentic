@@ -132,8 +132,8 @@ export function identifyClaudeUserSetupFailure(finalOutput: string): UserSetupMa
  *   this folder?", with the same choices.
  * - The MCP approval shows for a server in the project's `.mcp.json` nobody has
  *   answered for, in bypass too (`mcp-approval-bypass`), so a Design agent can stop
- *   at it. Several new servers share one screen (`mcp-approval-several`). A bare
- *   Enter starts Claude without a single one.
+ *   at it. A bare Enter at a single server's approval starts Claude without that
+ *   server. Several new servers share one screen (`mcp-approval-several`).
  */
 const STARTUP_SCREENS: readonly StartupScreenWords[] = [
   {

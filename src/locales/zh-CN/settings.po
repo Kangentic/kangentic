@@ -1513,6 +1513,11 @@ msgstr "已删除项目的文件夹无法移除时，应用尝试的时长范围
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a Designer that stalled at its start, whether its agent had started and where its screen mode was set (never the setting's value)"
+msgstr "对于启动时卡住的设计师，其智能体是否已启动，以及其屏幕模式在何处设置（绝不包含该设置的值）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "失败的自动化的触发方式；对于粘贴的消息，还包括描述粘贴所见情况的固定代码，以及之后输出的大小范围（绝不包含输出内容）"
 

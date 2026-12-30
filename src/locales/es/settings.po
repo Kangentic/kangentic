@@ -1749,6 +1749,11 @@ msgstr "En la carpeta de un proyecto eliminado que no se pudo quitar, un interva
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a Designer that stalled at its start, whether its agent had started and where its screen mode was set (never the setting's value)"
+msgstr "Para un diseñador que se atascó al iniciarse, si su agente había arrancado y dónde se configuró su modo de pantalla (nunca el valor del ajuste)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "En una automatización fallida, su desencadenante y, en un mensaje pegado, códigos fijos sobre lo que observó el pegado y un rango de tamaño de la salida posterior (nunca la salida)"
 

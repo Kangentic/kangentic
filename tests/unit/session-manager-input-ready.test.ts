@@ -166,6 +166,101 @@ describe('SessionManager.awaitInputReady: a prompt the agent took ends the wait'
       stubScreen('an empty input box');
       await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(true);
     });
+
+    // An agent that has exited leaves its shell open, and a paste into it would run as commands.
+    // Each case below starts from a start old enough that only the named sign holds the paste.
+
+    function rowOf(id: string): ManagedSession {
+      const session = (manager as unknown as { registry: SessionRegistry }).registry.get(id);
+      if (!session) throw new Error('no such session');
+      return session;
+    }
+
+    /** Events the agent's own hook wrote, through the path that stamps `agentAnnouncedEndAt`. */
+    function reportHookEvents(id: string, ...types: EventType[]): void {
+      const reader = (manager as unknown as { statusFileReader: { callbacks: { onEventsParsed(sessionId: string, rawLines: string[], events: unknown[]): void } } }).statusFileReader;
+      const events = types.map((type) => ({ ts: Date.now(), type }));
+      reader.callbacks.onEventsParsed(id, events.map((event) => JSON.stringify(event)), events);
+    }
+
+    /** A screen read that stays in flight until the returned function answers it with an empty input box. */
+    function stubScreenInFlight(): { read: ReturnType<typeof vi.fn>; answer: () => void } {
+      let answer: () => void = () => undefined;
+      const pending = new Promise<{ frame: string }>((resolve) => { answer = () => resolve({ frame: 'an empty input box' }); });
+      const read = vi.fn(() => pending);
+      (manager as unknown as { host: { getSeedFrame: unknown } }).host.getSeedFrame = read;
+      return { read, answer };
+    }
+
+    function seedStartedAgent(): void {
+      seedRunningRow(SESSION_ID);
+      markInputInAlternateScreen(SESSION_ID);
+      reportStart(SESSION_ID, 6_000, { promptHoldingKeys: () => null });
+      stubScreen('an empty input box');
+    }
+
+    it('holds the paste for an agent that entered the alternate screen and is out of it again', async () => {
+      seedStartedAgent();
+      rowOf(SESSION_ID).altScreenEnteredAt = Date.now() - 5_000;
+
+      await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(false);
+      expect(isHeld(SESSION_ID)).toBe(true);
+    });
+
+    it('holds the paste for an agent whose hook announced its end', async () => {
+      seedStartedAgent();
+      reportHookEvents(SESSION_ID, EventType.SessionStart, EventType.SessionEnd);
+      expect(rowOf(SESSION_ID).agentAnnouncedEndAt).toEqual(expect.any(Number));
+
+      await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(false);
+      expect(isHeld(SESSION_ID)).toBe(true);
+    });
+
+    it('lets the paste go when a new start follows the end, as a /clear reports it', async () => {
+      seedStartedAgent();
+      reportHookEvents(SESSION_ID, EventType.SessionStart, EventType.SessionEnd);
+      reportHookEvents(SESSION_ID, EventType.SessionStart);
+
+      await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(true);
+      expect(isHeld(SESSION_ID)).toBe(false);
+    });
+
+    it('holds the paste for an agent gone from the process tree without announcing its end', async () => {
+      seedStartedAgent();
+      const hasAgentLeft = vi.spyOn(manager, 'hasAgentLeft').mockResolvedValue(true);
+
+      await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(false);
+      expect(hasAgentLeft).toHaveBeenCalledWith(SESSION_ID);
+      expect(isHeld(SESSION_ID)).toBe(true);
+    });
+
+    it('answers false, without throwing, for a session removed while its screen was being read', async () => {
+      seedStartedAgent();
+      const screen = stubScreenInFlight();
+      const waiting = manager.awaitInputReady(SESSION_ID, 0);
+      await vi.waitFor(() => expect(screen.read).toHaveBeenCalled());
+
+      manager.remove(SESSION_ID);
+      screen.answer();
+
+      await expect(waiting).resolves.toBe(false);
+    });
+
+    it.each<[string, () => void]>([
+      ['enters the alternate screen', () => { rowOf(SESSION_ID).altScreenEnteredAt = Date.now(); }],
+      ['announces its end', () => { reportHookEvents(SESSION_ID, EventType.SessionEnd); }],
+    ])('does not release an agent that %s while its screen is being read', async (_label, change) => {
+      seedStartedAgent();
+      const screen = stubScreenInFlight();
+      const waiting = manager.awaitInputReady(SESSION_ID, 0);
+      await vi.waitFor(() => expect(screen.read).toHaveBeenCalled());
+
+      change();
+      screen.answer();
+
+      await expect(waiting).resolves.toBe(false);
+      expect(isHeld(SESSION_ID)).toBe(true);
+    });
   });
 
   it('ends a stalled start once the agent takes a prompt typed into its terminal, and pushes it', () => {

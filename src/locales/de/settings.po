@@ -1749,6 +1749,11 @@ msgstr "Beim Ordner eines gelöschten Projekts, der nicht entfernt werden konnte
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a Designer that stalled at its start, whether its agent had started and where its screen mode was set (never the setting's value)"
+msgstr "Bei einem Designer, der beim Start hängen blieb, ob sein Agent gestartet war und wo sein Bildschirmmodus festgelegt wurde (nie der Wert der Einstellung)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "Bei einer fehlgeschlagenen Automatisierung ihr Auslöser und bei einer eingefügten Nachricht feste Codes dazu, was das Einfügen erkannt hat, sowie ein Größenbereich der Ausgabe danach (nie die Ausgabe selbst)"
 

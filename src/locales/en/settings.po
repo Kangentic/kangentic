@@ -1416,6 +1416,10 @@ msgid "For a deleted project's folder that could not be removed, a range for how
 msgstr "For a deleted project's folder that could not be removed, a range for how long the app tried, whether a process was left running there and whether what held it was the app's own (never which program)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For a Designer that stalled at its start, whether its agent had started and where its screen mode was set (never the setting's value)"
+msgstr "For a Designer that stalled at its start, whether its agent had started and where its screen mode was set (never the setting's value)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 

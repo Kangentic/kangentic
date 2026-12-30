@@ -1513,6 +1513,11 @@ msgstr "已刪除專案的資料夾無法移除時，應用程式嘗試的時間
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a Designer that stalled at its start, whether its agent had started and where its screen mode was set (never the setting's value)"
+msgstr "對於啟動時卡住的設計師，其代理是否已啟動，以及其螢幕模式在何處設定（絕不包含該設定的值）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "失敗的自動化的觸發方式；對於貼上的訊息，還包括描述貼上所見情況的固定代碼，以及之後輸出的大小範圍（絕不包含輸出內容）"
 

@@ -1749,6 +1749,11 @@ msgstr "Silinen bir projenin kaldırılamayan klasörü için uygulamanın ne ka
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a Designer that stalled at its start, whether its agent had started and where its screen mode was set (never the setting's value)"
+msgstr "Başlangıçta takılan bir tasarımcı için, ajanının başlayıp başlamadığı ve ekran modunun nerede ayarlandığı (ayarın değeri asla)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "Başarısız bir otomasyon için tetikleyicisi ve yapıştırılan bir mesaj için yapıştırma işleminin gördüklerine dair sabit kodlar ile sonrasındaki çıktının boyut aralığı (çıktının kendisi asla)"
 

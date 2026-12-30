@@ -2480,6 +2480,24 @@ describe('Merged Settings: project settings read on every spawn', () => {
     return (hooks?.[event] ?? []).flatMap((entry) => entry.hooks.map((hook) => hook.command));
   }
 
+  it('reads project, root local and worktree local files saved with a byte order mark', () => {
+    // The worktree has no settings.json of its own, so the root's is the project file.
+    const worktreeDir = path.join(tmpDir, '.kangentic', 'worktrees', 'marked');
+    fs.mkdirSync(path.join(worktreeDir, '.claude'), { recursive: true });
+    const writeMarked = (directory: string, fileName: string, rule: string): void => {
+      fs.writeFileSync(path.join(directory, '.claude', fileName), '\uFEFF' + JSON.stringify({ permissions: { allow: [rule] } }));
+    };
+    writeMarked(tmpDir, 'settings.json', 'Bash(project:*)');
+    writeMarked(tmpDir, 'settings.local.json', 'Bash(root-local:*)');
+    writeMarked(worktreeDir, 'settings.local.json', 'Bash(worktree-local:*)');
+
+    const merged = buildSession(new CommandBuilder(), 'marked', worktreeDir);
+
+    expect((merged.permissions as { allow: string[] }).allow).toEqual(
+      expect.arrayContaining(['Bash(project:*)', 'Bash(root-local:*)', 'Bash(worktree-local:*)']),
+    );
+  });
+
   it('a change to .claude/settings.json after the first session reaches the next one', () => {
     writeClaudeFile(tmpDir, 'settings.json', {
       permissions: { allow: ['mcp__docs', 'Bash(npm run old:*)'] },
@@ -3182,6 +3200,81 @@ describe('Merged Settings -- TUI Fullscreen Default', () => {
       fs.mkdirSync(path.join(worktreeDir, '.claude'), { recursive: true });
       fs.writeFileSync(path.join(worktreeDir, '.claude', 'settings.local.json'), JSON.stringify({ env: { CLAUDE_AX_SCREEN_READER: '1' } }));
       expect(new CommandBuilder().drawsInAlternateScreen({ cwd: worktreeDir, projectRoot: tmpDir }, {})).toBe(true);
+    });
+
+    // Windows PowerShell 5.1 writes the mark with `-Encoding utf8`, and Claude reads such a file.
+    it('reads a user file saved with a byte order mark', () => {
+      fs.mkdirSync(path.join(tempHome, '.claude'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tempHome, '.claude', 'settings.json'),
+        '\uFEFF' + JSON.stringify({ env: { CLAUDE_CODE_NO_FLICKER: '0' } }),
+      );
+      expect(decide()).toEqual({ fullscreen: false, source: 'settings' });
+    });
+
+    /** Decide with `process.platform` stubbed, since Windows alone ignores the case of a variable's name. */
+    function decideOn(platform: NodeJS.Platform, cliTarget?: SshCliPlace & { linuxCliPath: string }): { fullscreen: boolean; source: string } {
+      const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')!;
+      Object.defineProperty(process, 'platform', { value: platform });
+      try {
+        return new CommandBuilder().rendererDecision({ cwd: tmpDir, cliTarget }, {});
+      } finally {
+        Object.defineProperty(process, 'platform', originalPlatformDescriptor);
+      }
+    }
+
+    it('reads a variable name in any letter case for a Claude on Windows, and for no other', () => {
+      // localHome is this test's home, so the SSH place reads the same user file.
+      const cliTarget = {
+        kind: 'ssh' as const, hostId: 'host-a', home: '/home/dev', shellName: 'bash', localHome: tempHome, roots: [], linuxCliPath: 'claude',
+      };
+      writeGlobalSettings({ env: { claude_code_no_flicker: '0' } });
+      expect(decideOn('win32')).toEqual({ fullscreen: false, source: 'settings' });
+      expect(decideOn('linux')).toEqual({ fullscreen: true, source: 'default' });
+      expect(decideOn('win32', cliTarget)).toEqual({ fullscreen: true, source: 'default' });
+      // The host's Claude does read that file: the exact name counts there.
+      writeGlobalSettings({ env: { CLAUDE_CODE_NO_FLICKER: '0' } });
+      expect(decideOn('win32', cliTarget)).toEqual({ fullscreen: false, source: 'settings' });
+
+      writeGlobalSettings({ env: { claude_ax_screen_reader: '1' } });
+      expect(decideOn('win32')).toEqual({ fullscreen: false, source: 'settings' });
+    });
+
+    it('takes the exact name over one in another case in the same block', () => {
+      // The other case comes first, so a plain first match would take it.
+      writeGlobalSettings({ env: { claude_code_no_flicker: '0', CLAUDE_CODE_NO_FLICKER: '1' } });
+      expect(decideOn('win32')).toEqual({ fullscreen: true, source: 'settings' });
+    });
+
+    it('draws classic in screen reader mode from the user\'s env block or the project\'s setting', () => {
+      writeGlobalSettings({ env: { CLAUDE_AX_SCREEN_READER: '1' } });
+      expect(decide()).toEqual({ fullscreen: false, source: 'settings' });
+      writeGlobalSettings({});
+      writeProjectSettings({ axScreenReader: true });
+      expect(decide()).toEqual({ fullscreen: false, source: 'settings' });
+    });
+
+    it('takes no screen reader mode from this computer\'s environment for a Claude on a host', () => {
+      const cliTarget = {
+        kind: 'ssh' as const, hostId: 'host-a', home: '/home/dev', shellName: 'bash', localHome: tempHome, roots: [], linuxCliPath: 'claude',
+      };
+      expect(new CommandBuilder().rendererDecision({ cwd: tmpDir, cliTarget }, { CLAUDE_AX_SCREEN_READER: '1' }))
+        .toEqual({ fullscreen: true, source: 'default' });
+    });
+
+    it('ranks a worktree\'s own local file below what --settings carries and above the user\'s file', () => {
+      const worktreeDir = path.join(tmpDir, '.kangentic', 'worktrees', 'rank-worktree');
+      fs.mkdirSync(path.join(worktreeDir, '.claude'), { recursive: true });
+      fs.writeFileSync(path.join(worktreeDir, '.claude', 'settings.local.json'), JSON.stringify({ env: { CLAUDE_CODE_NO_FLICKER: '0' } }));
+      const decideInWorktree = () => new CommandBuilder().rendererDecision({ cwd: worktreeDir, projectRoot: tmpDir }, {});
+
+      writeGlobalSettings({ env: { CLAUDE_CODE_NO_FLICKER: '1' } });
+      expect(decideInWorktree()).toEqual({ fullscreen: false, source: 'settings' });
+
+      // The root's local file is carried in --settings, so its value wins.
+      writeGlobalSettings({ env: { CLAUDE_CODE_NO_FLICKER: '0' } });
+      writeLocalSettings({ env: { CLAUDE_CODE_NO_FLICKER: '1' } });
+      expect(decideInWorktree()).toEqual({ fullscreen: true, source: 'settings' });
     });
   });
 });

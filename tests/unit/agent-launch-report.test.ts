@@ -4310,6 +4310,17 @@ describe('the session id capture reports', () => {
         expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_read: 'at_outcome', clear_shape: 'ed2' });
       });
 
+      it('keeps the capture report for a print that handed off to the agent and ends in a question', async () => {
+        const handedOffThenAsked = 'dev@host:~/project$ clear; codex\r\n\x1b[H\x1b[2J\x1b[3JWould you like to update the plugins? [Y/n] ';
+        const { readTags } = classifiedOutputOf(session(), handedOffThenAsked);
+        expect(readTags).toMatchObject({ clear_shape: 'ed2', other_from: 'agent_running' });
+
+        await settleNeverRan({ shell: '/bin/bash' }, { outcomeText: handedOffThenAsked });
+
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_read: 'at_outcome', clear_shape: 'ed2' });
+      });
+
       it('keeps the capture report when the store holds a conversation', async () => {
         await settleNeverRan({}, { store: 'present' });
         expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);

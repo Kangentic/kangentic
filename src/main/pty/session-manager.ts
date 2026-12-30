@@ -745,7 +745,7 @@ export class SessionManager extends EventEmitter {
    * (`spawn({ inputInAlternateScreen })`). Until the TUI enters it, any screen
    * on show is one the agent draws first, so `awaitInputReady` holds a
    * background paste back. It takes a session out once the agent reported its
-   * start and never entered that screen: its renderer was misjudged.
+   * start and never entered that screen, since its renderer was misjudged.
    */
   private readonly inputInAlternateScreen = new Set<string>();
   /**
@@ -2051,8 +2051,8 @@ export class SessionManager extends EventEmitter {
    * has taken a prompt, which puts it past every such screen.
    *
    * A launch judged fullscreen can still draw classic, and that agent never
-   * enters the alternate screen: a renderer variable set only in the user's
-   * shell profile reaches the agent but not Kangentic. Its SessionStart tells it
+   * enters the alternate screen. A renderer variable set only in the user's
+   * shell profile does that, since it reaches the agent but not Kangentic. Its SessionStart tells it
    * apart. Measured on Claude 2.1.358 with
    * `scripts/probe-claude-startup-screens.js`, on both renderers: the hook did
    * not run while the trust prompt, the bypass warning, a new MCP server's
@@ -2060,7 +2060,10 @@ export class SessionManager extends EventEmitter {
    * on screen. The hook alone does not mean classic, since a fullscreen start
    * twice entered the alternate screen after it. So the wait also gives it
    * `LATE_ALT_SCREEN_MS`, and reads the screen for a prompt that opens after the
-   * hook (Claude's account prompt). The session then leaves
+   * hook (Claude's account prompt). An agent that has exited and left its shell
+   * open looks the same, so the wait also turns down one that entered the
+   * alternate screen before, announced its end, or is gone from the process
+   * tree. The session then leaves
    * `inputInAlternateScreen`, so `awaitStartupDrawn` waits for its drawing. This
    * wait does not ask for quiet output itself: Claude's idle screen can animate,
    * and that wait has a cap.
@@ -2078,7 +2081,10 @@ export class SessionManager extends EventEmitter {
       if (!session || (session.status !== 'queued' && !session.pty)) return false;
       if (Date.now() >= nextScreenReadAt && this.startedOutsideAltScreen(session)) {
         nextScreenReadAt = Date.now() + CLASSIC_SCREEN_READ_MS;
-        if (await this.automatedKeysScreenBlocker(sessionId) === null && this.registry.get(sessionId)?.pty) {
+        const isAtClassicInputBox = await this.automatedKeysScreenBlocker(sessionId) === null && !await this.hasAgentLeft(sessionId);
+        // Read again: the agent can have ended, or entered the alternate screen, during those reads.
+        const current = this.registry.get(sessionId);
+        if (isAtClassicInputBox && current?.pty && this.startedOutsideAltScreen(current)) {
           this.inputInAlternateScreen.delete(sessionId);
           return true;
         }
@@ -2088,10 +2094,17 @@ export class SessionManager extends EventEmitter {
     }
   }
 
-  /** Whether the agent reported its start long enough ago to have entered the alternate screen by now. */
+  /**
+   * Whether the agent reported its start long enough ago to have entered the
+   * alternate screen by now, never did, and has not said it ended. One that
+   * entered it and is out of it again has likely exited, and a paste would run
+   * in the shell it left.
+   */
   private startedOutsideAltScreen(session: ManagedSession): boolean {
     const startedAt = session.agentStartObservedAt;
-    return typeof startedAt === 'number' && Date.now() - startedAt >= LATE_ALT_SCREEN_MS;
+    return typeof startedAt === 'number' && Date.now() - startedAt >= LATE_ALT_SCREEN_MS
+      && session.altScreenEnteredAt === undefined
+      && typeof session.agentAnnouncedEndAt !== 'number';
   }
 
   /**

@@ -1749,6 +1749,11 @@ msgstr "Per la cartella di un progetto eliminato che non è stato possibile rimu
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a Designer that stalled at its start, whether its agent had started and where its screen mode was set (never the setting's value)"
+msgstr "Per un Designer bloccato all'avvio, se il suo agente era partito e dove è stata impostata la sua modalità schermo (mai il valore dell'impostazione)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)"
 msgstr "Per un'automazione non riuscita, il suo trigger e, per un messaggio incollato, codici fissi su ciò che l'incollaggio ha rilevato e un intervallo di dimensioni dell'output successivo (mai l'output)"
 
