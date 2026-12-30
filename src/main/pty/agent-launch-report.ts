@@ -459,10 +459,12 @@ export function preflightTagsOf(input: {
  * True when anything shows the agent ran: its start hook, its first frame, an end
  * signal, a line its hooks wrote (a SessionEnd line among them), any other event,
  * or a session id it gave itself. The retry reads this,
- * so a run that left any of it is never started a second time. Any event includes
- * a stand-in Kangentic made with no hook behind it (`isSyntheticSessionEvent`),
- * such as the PTY tracker's Prompt for a session's first frame, which shell output
- * alone also produces. Counting it keeps the retry from ever running a prompt twice.
+ * so once the shell ran the typed line, a run that left any of it is never started a
+ * second time. Any event includes a stand-in Kangentic made with no hook behind it
+ * (`isSyntheticSessionEvent`), such as the PTY tracker's Prompt for a session's first
+ * frame or its idle after 3 s of silence, which shell output alone also produces.
+ * Counting it keeps the retry from ever running a prompt twice. The sweep does not
+ * count it (`hasAgentOwnRunEvidence`).
  */
 export function hasAgentRunEvidence(session: ManagedSession): boolean {
   return hasAgentOwnRunEvidence(session) || typeof session.agentHookObservedAt === 'number';
@@ -491,6 +493,16 @@ export function hasAgentOwnRunEvidence(session: ManagedSession): boolean {
  */
 export function launchNeverStarted(session: ManagedSession): boolean {
   return session.reportsAgentStart === true && !hasAgentRunEvidence(session);
+}
+
+/**
+ * `launchNeverStarted` with the stand-ins set aside: the adapter reports its start,
+ * and the agent made no sign of its own. The sweep's pause reads this, so a stand-in
+ * the shell's output made does not cost a launch its Resume (Sentry DESKTOP-4Z). It
+ * does not say the typed line never ran, so the retry asks for that too.
+ */
+export function launchShowedNoAgent(session: ManagedSession): boolean {
+  return session.reportsAgentStart === true && !hasAgentOwnRunEvidence(session);
 }
 
 /**

@@ -356,17 +356,20 @@ export interface ManagedSession {
   /**
    * Epoch ms of the first event of any kind on the session's event stream,
    * SessionEnd aside (a kill synthesizes one). Stand-ins count: the PTY
-   * tracker's first-frame Prompt and the engine's watchdog idles, which is
-   * right for `hasAgentRunEvidence` (a drawn frame is the agent running) and
-   * wrong for asking whether a hook fired (`agentHookLineAt`).
+   * tracker's first-frame Prompt and silence idle, and the engine's watchdog
+   * idles. That is right for `hasAgentRunEvidence`, which must never miss an
+   * agent that may have run. It is wrong for asking whether a hook fired
+   * (`agentHookLineAt`) and for proof the agent ran (`agentOwnEventAt`), since a
+   * shell's own output makes both of the tracker's.
    */
   agentHookObservedAt?: number | null;
   /**
    * Epoch ms of the first event on the session's event stream that Kangentic did
    * not make (`isSyntheticSessionEvent` false), SessionEnd aside. A hook's line and
    * a status line's event both count, which `agentHookLineAt` misses for the
-   * second. Read by `hasAgentOwnRunEvidence`: a stand-in for shell output that
-   * never ran the typed line is no sign the agent ran (Sentry DESKTOP-36 on 0.69.0).
+   * second. Read by `hasAgentOwnRunEvidence`, which the agent-absence sweep
+   * judges by: a stand-in for shell output that never ran the typed line is no
+   * sign the agent ran (Sentry DESKTOP-36 on 0.69.0, DESKTOP-4Z on 0.75.0).
    */
   agentOwnEventAt?: number | null;
   /**

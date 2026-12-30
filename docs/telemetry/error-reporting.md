@@ -1729,8 +1729,9 @@ in one Sentry org, one triage surface.
     minutes and still running at the ceiling, with no handoff clear in five minutes. The only sign
     it ran was `agent_ran_by` `synthetic_event`: the PTY tracker's stand-in Prompt for shell output,
     which zsh's own startup output can produce. For this route a stand-in no longer counts as the
-    agent running. It still counts for `hasAgentRunEvidence`, which the never-started timer, the
-    sweep's pause and the one retry read, so a run that left a stand-in is never started twice.
+    agent running, nor for the sweep and its pause since DESKTOP-4Z on 0.75.0. It still counts for
+    `hasAgentRunEvidence`, which the never-started timer and the one retry read, so a run that left a
+    stand-in after its line ran is never started twice.
     Those read it only for an adapter that reports its start (Claude, Droid). Codex does not, so
     none of them would have acted on this launch either way. A launch they own (such an adapter
     with no sign at all) and one whose output named a cause stay theirs. This route never takes

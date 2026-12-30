@@ -189,7 +189,7 @@ function deferred<T>() {
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /** The task's own agent, with no Design agent set. */
-function taskAgentRig(agentLeft: boolean, state: { writable?: boolean; starting?: boolean } = {}) {
+function taskAgentRig(agentLeft: boolean, state: { writable?: boolean; starting?: boolean; retires?: boolean; linePending?: boolean } = {}) {
   const { pasted, context } = rig(() => Promise.resolve());
   const retired: string[] = [];
   Object.assign(context.sessionManager, {
@@ -197,7 +197,8 @@ function taskAgentRig(agentLeft: boolean, state: { writable?: boolean; starting?
     isWritable: () => retired.length === 0 && state.writable !== false,
     agentStartPending: () => state.starting === true,
     hasAgentLeft: async () => agentLeft,
-    retireAgentlessSession: (sessionId: string) => { retired.push(sessionId); },
+    isLaunchLinePending: () => state.linePending === true,
+    retireAgentlessSession: (sessionId: string) => { if (state.retires !== false) retired.push(sessionId); },
   });
   return { pasted, context, retired };
 }
@@ -217,6 +218,18 @@ describe('a message for the task agent', () => {
     expect(held.messages).toHaveLength(1);
     expect(pasted).toEqual([]);
     expect(retired).toEqual(['session-1']);
+  });
+
+  // The sweep keeps a launch inside its start bound, so the retirement does nothing there (DESKTOP-4Z).
+  it.each([
+    { label: 'still starting while its shell has not run the launch line', linePending: true, refusal: 'The agent is still starting. Try again in a moment.' },
+    { label: 'just exited once it has', linePending: false, refusal: 'The agent just exited. Try again in a minute.' },
+  ])('is refused, never pasted, when no agent process is there yet: $label', async ({ linePending, refusal }) => {
+    const { pasted, context } = taskAgentRig(true, { retires: false, linePending });
+    const caught = await sendArtifactMessage(context, scopeFor('task-1', () => Promise.resolve(null)), notes('bluer')).catch((thrown: unknown) => thrown);
+    expect(caught).toBeInstanceOf(RefusalError);
+    expect((caught as RefusalError).message).toBe(refusal);
+    expect(pasted).toEqual([]);
   });
 });
 
