@@ -24,7 +24,7 @@ export function groupHeaderId(groupId: string): string {
 }
 
 export interface SidebarContainers {
-  /** Containers in sidebar order: every group by position, then the ungrouped rows. */
+  /** Containers in sidebar order: the ungrouped rows, then every group by position. */
   containerOrder: string[];
   /** Each container's projects top to bottom, a collapsed group's included. */
   idsByContainer: Map<string, string[]>;
@@ -47,10 +47,10 @@ export function sidebarContainers(grouping: SidebarProjectGrouping): SidebarCont
     idsByContainer.set(key, projectIds);
     for (const projectId of projectIds) containerByProjectId.set(projectId, key);
   };
+  addContainer(UNGROUPED_CONTAINER, grouping.ungroupedProjects.map((project) => project.id));
   for (const group of grouping.sortedGroups) {
     addContainer(group.id, (grouping.groupedProjectsMap.get(group.id) ?? []).map((project) => project.id));
   }
-  addContainer(UNGROUPED_CONTAINER, grouping.ungroupedProjects.map((project) => project.id));
   return { containerOrder, idsByContainer, containerByProjectId };
 }
 

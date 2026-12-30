@@ -20,10 +20,12 @@ export interface PanelSessionsInput {
    *  and the tab returns the moment the phone lets go. A task-detail window
    *  still shows these: the detail is the primary surface and takes the grid. */
   mobileTerminalStreamedSessionIds?: readonly string[];
+  /** Tasks on the project's other boards (`selectOtherBoardTaskIds`). The panel shows the open board's terminals. */
+  otherBoardTaskIds: ReadonlySet<string>;
 }
 
 export interface PanelSessions {
-  /** Running, non-transient sessions for the current project: everything the
+  /** Running, non-transient sessions for the open board: everything the
    *  bottom panel could show. */
   active: Session[];
   /** Of all known sessions, the ones whose terminal already lives on another
@@ -58,7 +60,8 @@ export function derivePanelSessions(input: PanelSessionsInput): PanelSessions {
     (session) =>
       session.status === 'running' &&
       session.projectId === input.currentProjectId &&
-      !session.transient,
+      !session.transient &&
+      !input.otherBoardTaskIds.has(session.taskId),
   );
 
   const owned = new Set(input.dialogSessionIds);

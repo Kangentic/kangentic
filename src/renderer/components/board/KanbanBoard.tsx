@@ -19,6 +19,9 @@ import { BoardDialogs } from './BoardDialogs';
 import { WorkflowLinksOverlay } from './WorkflowLinksOverlay';
 import { NewTaskDialog } from '../dialogs/NewTaskDialog';
 import { useBoardStore } from '../../stores/board-store';
+import {
+  selectOpenBoardArchivedCount, selectOpenBoardArchivedTasks, selectOpenBoardLanes, selectOpenBoardTasks,
+} from '../../stores/board-store/open-board-slice';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
@@ -98,7 +101,7 @@ const SortableSwimlane = React.memo(function SortableSwimlane({ swimlane, tasks,
   const isDone = swimlane.role === 'done';
   // Done's completed tasks are archived, so its strip counts those: its lane
   // holds a card only for the moment before one is archived.
-  const archivedTotalCount = useBoardStore((state) => (isDone ? state.archivedTotalCount : 0));
+  const archivedTotalCount = useBoardStore((state) => (isDone ? selectOpenBoardArchivedCount(state) : 0));
 
   if (shape === 'collapsed') {
     return (
@@ -297,9 +300,9 @@ const EMPTY_TASK_IDS: string[] = [];
 
 export function KanbanBoard() {
   const hydrated = useBoardStore((s) => s.hydrated);
-  const swimlanes = useBoardStore((s) => s.swimlanes);
-  const tasks = useBoardStore((s) => s.tasks);
-  const archivedTasks = useBoardStore((s) => s.archivedTasks);
+  const swimlanes = useBoardStore(selectOpenBoardLanes);
+  const tasks = useBoardStore(selectOpenBoardTasks);
+  const archivedTasks = useBoardStore(selectOpenBoardArchivedTasks);
   // Remount FlyingCard per completion so its `flying`/delta/timer state never
   // leaks across drops. Without a fresh instance, the second card mounts at the
   // prior fly's end frame (opacity:0) and flies invisibly. Keying on the task id

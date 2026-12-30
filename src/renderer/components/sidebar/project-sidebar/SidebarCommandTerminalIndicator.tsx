@@ -62,7 +62,7 @@ export const SidebarCommandTerminalIndicator = React.memo(function SidebarComman
           event.stopPropagation();
           onOpen(projectId);
         }}
-        className={`flex-shrink-0 flex items-center gap-1 rounded px-0.5 text-[11px] tabular-nums outline-none transition-colors hover:bg-surface-hover/60 ${toneClass}`}
+        className={`-mx-0.5 flex-shrink-0 flex items-center gap-1 rounded px-0.5 text-[11px] tabular-nums outline-none transition-colors hover:bg-surface-hover/60 ${toneClass}`}
         aria-label={t`${projectName}: ${label}`}
         data-testid={`project-terminals-${projectId}`}
         data-activity={tone}

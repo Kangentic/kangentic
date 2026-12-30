@@ -124,8 +124,8 @@ field of the same dialog drops it.
 
 The seven `DndContext` sites that sort by keyboard (`useBoardDragDrop`, `useBacklogDragDrop`,
 `ColumnRail`, `AutomationsPane`, `PrioritiesPopover`, `ShortcutsTab`, `BoardPromptsTab`), the sensor module, and the
-board's `DragOverlay`. The sidebar's project list (`useSidebarDragDrop`) is the one pointer-only
-site, for the reason above. Escape is pinned by `tests/ui/board-keyboard-drag-intent.spec.ts`
+board's `DragOverlay`. The sidebar's project list (`useSidebarDragDrop`) and the boards
+under a project (`ProjectBoardList`) are the two pointer-only sites, for the reason above. Escape is pinned by `tests/ui/board-keyboard-drag-intent.spec.ts`
 against a `BaseDialog` (Board Manager): the lift cancels, the dialog stays open, and the next
 Escape closes it. The settings panel (Shortcuts) and a capture-phase popover (Priorities) share
 that document-capture ordering and were checked live, but no test pins them: their row grips

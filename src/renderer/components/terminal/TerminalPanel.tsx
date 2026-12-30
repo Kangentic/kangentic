@@ -18,6 +18,7 @@ import { shownActivitySessionId } from '../../stores/session-store/design-agent-
 import { slugify } from '../../utils/slugify';
 import { shellDisplayName } from '../../utils/shell-display-name';
 import { derivePanelSessions } from '../../utils/panel-sessions';
+import { selectOtherBoardTaskIds } from '../../stores/board-store/open-board-slice';
 import { derivePanelSessionId } from '../../utils/focused-sessions';
 import { isEveryPanelSessionDetached } from '../../utils/terminal-force-collapse';
 import { ACTIVITY_TAB } from '../../../shared/types';
@@ -56,6 +57,7 @@ export function TerminalPanel({ collapsed = false, showContent = true, onToggleC
   // opened it on, so leaving a tab behind would mean a tab that selects an empty
   // pane. Memoized so the downstream useMemo hooks are not defeated by a fresh
   // array reference every render.
+  const otherBoardTaskIds = useBoardStore(selectOtherBoardTaskIds);
   const {
     active: activeSessions,
     owned: ownedSessionIds,
@@ -67,8 +69,9 @@ export function TerminalPanel({ collapsed = false, showContent = true, onToggleC
       dialogSessionIds,
       remoteDetailTaskIds,
       mobileTerminalStreamedSessionIds,
+      otherBoardTaskIds,
     }),
-    [allSessions, currentProjectId, dialogSessionIds, remoteDetailTaskIds, mobileTerminalStreamedSessionIds],
+    [allSessions, currentProjectId, dialogSessionIds, remoteDetailTaskIds, mobileTerminalStreamedSessionIds, otherBoardTaskIds],
   );
 
   // Narrow the activity selector to only the panel's visible sessions.
@@ -100,6 +103,7 @@ export function TerminalPanel({ collapsed = false, showContent = true, onToggleC
           currentProjectId,
           sessionActivity,
           ownedSessionIds,
+          otherBoardTaskIds,
         });
 
   // A tab that vanished because its detail window took the terminal is not a stale

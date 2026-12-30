@@ -76,6 +76,7 @@ function makePanelInput(
     sessions: [],
     currentProjectId: 'proj-default',
     sessionActivity: {},
+    otherBoardTaskIds: new Set(),
     ...overrides,
   };
 }
@@ -348,6 +349,13 @@ describe('deriveFocusedSessionIds', () => {
 // ---------------------------------------------------------------------------
 
 describe('derivePanelSessionId', () => {
+  it('never picks a terminal of another of the project\'s boards', () => {
+    const elsewhere = makeSession({ id: 'sess-there', taskId: 'task-there', projectId: 'proj-default', status: 'running' });
+    const input = makePanelInput({ activeSessionId: 'sess-there', sessions: [elsewhere] });
+    expect(derivePanelSessionId(input)).toBe('sess-there');
+    expect(derivePanelSessionId({ ...input, otherBoardTaskIds: new Set(['task-there']) })).toBeNull();
+  });
+
   it('returns null when activeSessionId is the ACTIVITY_TAB sentinel', () => {
     const result = derivePanelSessionId(
       makePanelInput({

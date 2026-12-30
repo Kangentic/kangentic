@@ -8,6 +8,7 @@ import { useSessionStore } from '../../stores/session-store';
 import { useToastStore } from '../../stores/toast-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
+import { projectCycleOrder } from '../../utils/cycle-targets';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { useKeybinding } from '../../hooks/useKeybinding';
@@ -26,8 +27,6 @@ import { useBranchSettings, type BranchSettingsInitial } from '../../hooks/useBr
 import {
   DEFAULT_AGENT,
   type PermissionMode,
-  type Project,
-  type ProjectGroup,
   type TaskRunMode,
   type WorkflowTaskInput,
   type WorkflowTaskRunSettings,
@@ -85,18 +84,6 @@ const NEW_TASK_ENTITY_ID = 'new-task-dialog';
 
 /** A new task starts with nothing pinned: base, branch name, and worktree all inherit. */
 const EMPTY_BRANCH_SETTINGS: BranchSettingsInitial = { baseBranch: '', customBranchName: '', useWorktree: null };
-
-/** The registered projects in the sidebar's order: each group's by position, groups by position, then the ungrouped. */
-function projectsInSidebarOrder(projects: readonly Project[], groups: readonly ProjectGroup[]): Project[] {
-  if (groups.length === 0) return [...projects];
-  const ordered: Project[] = [];
-  for (const group of [...groups].sort((left, right) => left.position - right.position)) {
-    ordered.push(...projects.filter((project) => project.group_id === group.id).sort((left, right) => left.position - right.position));
-  }
-  // The ungrouped, and any whose group is gone: every project stays choosable.
-  ordered.push(...projects.filter((project) => !ordered.includes(project)));
-  return ordered;
-}
 
 export function NewTaskDialog({ swimlaneId, onClose, workflow }: NewTaskDialogProps) {
   const { t } = useLingui();
@@ -160,7 +147,7 @@ export function NewTaskDialog({ swimlaneId, onClose, workflow }: NewTaskDialogPr
   const boardFacts = useTaskBoardFacts(workflow ? taskProjectId : null);
   const { defaultBaseBranch, worktreesEnabled } = boardFacts;
   const projectOptions = useMemo(
-    () => projectsInSidebarOrder(projects, projectGroups).map((project) => ({ value: project.id, label: project.name })),
+    () => projectCycleOrder(projects, projectGroups).map((project) => ({ value: project.id, label: project.name })),
     [projects, projectGroups],
   );
 

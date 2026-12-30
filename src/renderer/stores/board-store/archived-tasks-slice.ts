@@ -69,11 +69,11 @@ export async function fetchArchivedReconcile(
     if (!isFullyLoaded()) return preview;
   }
   const tasks = await window.electronAPI.tasks.listArchived();
-  return { tasks, totalCount: tasks.length, olderLabelCounts: [] };
+  return { tasks, totalCount: tasks.length, olderLabelCounts: [], olderCountByBoard: {} };
 }
 
 /** The store fields that describe the Done cards the board holds. They are one fact, so they are written together. */
-type HeldArchive = Pick<ArchivedTasksSlice, 'archivedTasks' | 'archivedTotalCount' | 'olderLabelCounts' | 'archivedFullyLoaded'>;
+type HeldArchive = Pick<ArchivedTasksSlice, 'archivedTasks' | 'archivedTotalCount' | 'olderLabelCounts' | 'olderCountByBoard' | 'archivedFullyLoaded'>;
 
 /** A fetched archive payload as a store patch, reusing the held rows and counts that did not change. */
 export function applyArchivePayload(state: HeldArchive, payload: BoardArchivedPreview): Omit<HeldArchive, 'archivedFullyLoaded'> {
@@ -81,13 +81,14 @@ export function applyArchivePayload(state: HeldArchive, payload: BoardArchivedPr
     archivedTasks: applyStructuralSharing(state.archivedTasks, payload.tasks),
     archivedTotalCount: payload.totalCount,
     olderLabelCounts: keepIfSameJson(state.olderLabelCounts, payload.olderLabelCounts),
+    olderCountByBoard: keepIfSameJson(state.olderCountByBoard, payload.olderCountByBoard),
   };
 }
 
 /** The held archive before an optimistic change, for `restoreArchive` to put back. */
 export function snapshotArchive(state: HeldArchive): HeldArchive {
-  const { archivedTasks, archivedTotalCount, olderLabelCounts, archivedFullyLoaded } = state;
-  return { archivedTasks, archivedTotalCount, olderLabelCounts, archivedFullyLoaded };
+  const { archivedTasks, archivedTotalCount, olderLabelCounts, olderCountByBoard, archivedFullyLoaded } = state;
+  return { archivedTasks, archivedTotalCount, olderLabelCounts, olderCountByBoard, archivedFullyLoaded };
 }
 
 /**
@@ -131,6 +132,8 @@ export interface ArchivedTasksSlice {
    * at all. An optimistic edit touches held rows only, so it leaves this alone.
    */
   olderLabelCounts: BoardArchivedPreview['olderLabelCounts'];
+  /** How many Done cards missing from `archivedTasks` each board has. Written with `olderLabelCounts`, for the same reason. */
+  olderCountByBoard: BoardArchivedPreview['olderCountByBoard'];
   /** True while `archivedTasks` holds the full archive rather than the preview. */
   archivedFullyLoaded: boolean;
   /**
@@ -157,6 +160,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
   archivedTasks: [],
   archivedTotalCount: 0,
   olderLabelCounts: [],
+  olderCountByBoard: {},
   archivedFullyLoaded: false,
   archiveViewers: 0,
   bulkDeleteProgress: null,
@@ -176,7 +180,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
         // Structural sharing keeps the preview objects' identity when the full
         // list lands, so their already-mounted TaskCards don't churn.
         set((state) => ({
-          ...applyArchivePayload(state, { tasks: fullList, totalCount: fullList.length, olderLabelCounts: [] }),
+          ...applyArchivePayload(state, { tasks: fullList, totalCount: fullList.length, olderLabelCounts: [], olderCountByBoard: {} }),
           archivedFullyLoaded: true,
         }));
       })

@@ -625,7 +625,7 @@ describe('unarchiveTask - result', () => {
   it('resolves ok: true on a restore that lands', async () => {
     tasksApi.unarchive.mockResolvedValueOnce(undefined);
     tasksApi.list.mockResolvedValueOnce([]);
-    tasksApi.listArchivedPreview.mockResolvedValueOnce({ tasks: [], totalCount: 0, olderLabelCounts: [] });
+    tasksApi.listArchivedPreview.mockResolvedValueOnce({ tasks: [], totalCount: 0, olderLabelCounts: [], olderCountByBoard: {} });
     const { getState } = restoreHarness();
 
     const result = await getState().unarchiveTask({ id: 'held', targetSwimlaneId: 'lane-executing' });

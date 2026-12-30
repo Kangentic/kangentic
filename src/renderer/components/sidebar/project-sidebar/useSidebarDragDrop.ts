@@ -15,6 +15,7 @@ import {
 } from '@dnd-kit/core';
 import { POINTER_SENSOR_OPTIONS } from '../../../utils/dnd-sensor-options';
 import type { Project, ProjectGroup } from '../../../../shared/types';
+import type { ProjectRowDragData } from './ProjectListItem';
 import { groupSidebarProjects } from './sidebar-project-order';
 import {
   UNGROUPED_CONTAINER,
@@ -178,9 +179,10 @@ export function useSidebarDragDrop(
       ? { headerId: groupHeaderId(target.container), extendPx: closingSlot.heightPx }
       : null;
     if (target && anchorId !== null && over && isCrossContainerTarget(target, draggedId, containers)) {
-      // The slot row takes the dragged row's own height, so the static map
-      // moves everything under it by exactly what the layout does.
-      const heightPx = active.rect.current.initial?.height ?? active.rect.current.translated?.height ?? 0;
+      // The slot row takes the dragged project's own row height, without the
+      // boards under it, and the static map moves everything below by the same.
+      const { rowHeight } = (active.data.current ?? {}) as Partial<ProjectRowDragData>;
+      const heightPx = rowHeight?.() ?? active.rect.current.initial?.height ?? 0;
       openSlotRef.current = { target: { ...target, anchorId }, heightPx, anchorRect: over.rect };
       setDropPreview({
         container: target.container,
@@ -222,6 +224,7 @@ export function useSidebarDragDrop(
   return {
     sensors,
     collisionDetection,
+    grouping,
     sortedGroups,
     groupedProjectsMap,
     ungroupedProjects,

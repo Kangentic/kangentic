@@ -53,6 +53,7 @@ function harness() {
     totalCount: served.done.length,
     tasks: structuredClone(served.done.slice(0, limit)),
     olderLabelCounts: [...tallyLabelUsage(served.done.slice(limit).map((task) => task.labels)).counts],
+    olderCountByBoard: {},
   }));
   const deleteTask = vi.fn();
   const bulkDelete = vi.fn();
@@ -255,6 +256,7 @@ describe('boardLabelUsage', () => {
     const usage = boardLabelUsage({
       itemLabelLists: [['bug'], undefined, null],
       olderLabelCounts: [['bug', 2], ['constructor', 1]],
+      olderCountByBoard: {},
       coloredLabels: ['bug', 'unused'],
     });
     expect([...usage]).toEqual([['bug', 3], ['constructor', 1], ['unused', 0]]);

@@ -69,8 +69,8 @@ test.beforeAll(async () => {
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 30_000 });
 
   // Open Project Settings > General once; tests reuse the open panel.
-  await page.locator('.truncate.font-medium:text("Mover")').first().click({ button: 'right' });
-  await page.locator('.fixed.bg-surface-raised').locator('text=Project Settings').click();
+  await page.locator('[data-testid^="project-name-"]:text("Mover")').first().click({ button: 'right' });
+  await page.locator('.fixed.bg-surface-raised').locator('text=Project settings').click();
   await page.locator('h2:has-text("Settings")').waitFor({ state: 'visible', timeout: 5000 });
   await page.getByRole('button', { name: 'General', exact: true }).click();
   await page.getByTestId('project-location-move').waitFor({ state: 'visible', timeout: 5000 });
@@ -245,8 +245,8 @@ test.describe('Project Move - no active sessions', () => {
     await noSessionPage.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 30_000 });
 
     // Open Project Settings > General.
-    await noSessionPage.locator('.truncate.font-medium:text("Quiet")').first().click({ button: 'right' });
-    await noSessionPage.locator('.fixed.bg-surface-raised').locator('text=Project Settings').click();
+    await noSessionPage.locator('[data-testid^="project-name-"]:text("Quiet")').first().click({ button: 'right' });
+    await noSessionPage.locator('.fixed.bg-surface-raised').locator('text=Project settings').click();
     await noSessionPage.locator('h2:has-text("Settings")').waitFor({ state: 'visible', timeout: 5000 });
     await noSessionPage.getByRole('button', { name: 'General', exact: true }).click();
     await noSessionPage.getByTestId('project-location-move').waitFor({ state: 'visible', timeout: 5000 });

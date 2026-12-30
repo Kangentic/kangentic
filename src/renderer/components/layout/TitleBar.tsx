@@ -1,7 +1,10 @@
 import React from 'react';
-import { Minus, Square, X } from 'lucide-react';
+import { ChevronRight, Minus, Square, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { useBoardStore } from '../../stores/board-store';
+import { openBoardIdOf } from '../../stores/board-store/open-board-slice';
 import { useProjectStore } from '../../stores/project-store';
+import { boardNameOf } from '../../../shared/board/project-boards';
 import { isWorktreePath } from '../../../shared/git/git-utils';
 import { BrandMark } from '../BrandMark';
 import { Tooltip } from '../Tooltip';
@@ -23,6 +26,13 @@ export function TitleBar({ showProjectContext = true }: TitleBarProps) {
   const isWorktree = currentProject?.path ? isWorktreePath(currentProject.path) : false;
   // The project the bar speaks for: none on a page that spans projects.
   const contextProject = showProjectContext ? currentProject : null;
+  // The open board, named only while the project has several. The backlog is the whole project's.
+  const shownBoardId = useBoardStore((store) => (store.activeView === 'board' ? openBoardIdOf(store) : null));
+  const projectBoards = useProjectStore((store) => (contextProject ? store.boardsByProject[contextProject.id]?.boards : undefined));
+  const shownBoard = projectBoards && projectBoards.length > 1
+    ? projectBoards.find((board) => board.id === shownBoardId)
+    : undefined;
+  const boardName = shownBoard ? boardNameOf(shownBoard) : null;
 
   return (
     // The title bar carries no `data-dismiss-layer`, and neither does AppLayout's root
@@ -93,10 +103,18 @@ export function TitleBar({ showProjectContext = true }: TitleBarProps) {
         {contextProject && (
           <div className="min-w-0 flex items-center gap-2" data-testid="titlebar-project-name">
             <Tooltip label={contextProject.name}>
-              <span className="text-base font-semibold text-fg truncate">
+              <span className={`text-base font-semibold truncate ${boardName === null ? 'text-fg' : 'text-fg-muted'}`}>
                 {contextProject.name}
               </span>
             </Tooltip>
+            {boardName !== null && (
+              <>
+                <span className="text-fg-faint flex-shrink-0"><ChevronRight size={16} /></span>
+                <Tooltip label={boardName}>
+                  <span className="text-base font-semibold text-fg truncate" data-testid="titlebar-board-name">{boardName}</span>
+                </Tooltip>
+              </>
+            )}
             {isWorktree && (
               <span className="text-xs text-amber-500/70 flex-shrink-0"><Trans>(worktree)</Trans></span>
             )}

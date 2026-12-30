@@ -291,7 +291,7 @@ describe('TaskRepository SQL contracts', () => {
 
       // The mock get() yields count 0 and all() yields []. The label counts run on real
       // SQLite in task-repository-archived-label-counts.test.ts.
-      expect(result).toEqual({ totalCount: 0, tasks: [], olderLabelCounts: [] });
+      expect(result).toEqual({ totalCount: 0, tasks: [], olderLabelCounts: [], olderCountByBoard: {} });
 
       const countStatement = tracker.statements.find((s) => /COUNT\(\*\)/i.test(s.sql));
       expect(countStatement).toBeDefined();

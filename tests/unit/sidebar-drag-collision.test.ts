@@ -82,7 +82,7 @@ function useRenderedHook() {
  */
 function openSlotAfterA2(hook: ReturnType<typeof useRenderedHook>): void {
   hook.handleDragMove({
-    active: { id: 'b1', rect: { current: { initial: rect(160), translated: rect(50) } } },
+    active: { id: 'b1', data: { current: undefined }, rect: { current: { initial: rect(160), translated: rect(50) } } },
     over: { id: 'a2', rect: rect(40) },
   } as unknown as DragMoveEvent);
 }

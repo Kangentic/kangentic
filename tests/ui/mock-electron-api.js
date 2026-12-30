@@ -2602,17 +2602,31 @@
         var sorted = visible.slice().sort(function (a, b) {
           return String(b.archived_at || '').localeCompare(String(a.archived_at || ''));
         });
+        // The newest `limit` of each board, as the repo reads them.
+        var heldByBoard = {};
+        var olderCountByBoard = {};
+        var preview = [];
+        var older = [];
+        sorted.forEach(function (task) {
+          var lane = swimlanes.find(function (candidate) { return candidate.id === task.swimlane_id; });
+          var boardId = (lane && lane.board_id) || currentProjectId + '-board';
+          heldByBoard[boardId] = (heldByBoard[boardId] || 0) + 1;
+          if (heldByBoard[boardId] <= boundedLimit) { preview.push(task); return; }
+          older.push(task);
+          olderCountByBoard[boardId] = (olderCountByBoard[boardId] || 0) + 1;
+        });
         // The labels of the Done cards left out of the preview, counted per label.
         var olderLabelCounts = new Map();
-        sorted.slice(boundedLimit).forEach(function (task) {
+        older.forEach(function (task) {
           (task.labels || []).forEach(function (label) {
             olderLabelCounts.set(label, (olderLabelCounts.get(label) || 0) + 1);
           });
         });
         return {
           totalCount: visible.length,
-          tasks: withAttachmentCounts(sorted.slice(0, boundedLimit)),
+          tasks: withAttachmentCounts(preview),
           olderLabelCounts: Array.from(olderLabelCounts),
+          olderCountByBoard: olderCountByBoard,
         };
       },
       onAutoMoved: function (callback) {

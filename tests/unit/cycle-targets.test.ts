@@ -15,6 +15,8 @@ import {
 } from '../../src/renderer/utils/cycle-targets';
 import {
   groupSidebarProjects,
+  moveProjectByStep,
+  siblingProjects,
   sidebarVisualOrder,
 } from '../../src/renderer/components/sidebar/project-sidebar/sidebar-project-order';
 
@@ -88,7 +90,7 @@ describe('sidebar project order', () => {
     expect(projectIdsOf(sidebarVisualOrder(groupSidebarProjects(projects, [])))).toEqual(['b', 'a']);
   });
 
-  it('lists groups by position, each by project position, then the ungrouped projects', () => {
+  it('lists the ungrouped projects, then groups by position, each by project position', () => {
     const projects = [
       makeProject('loose'),
       makeProject('g2-first', { group_id: 'g2', position: 0 }),
@@ -97,14 +99,14 @@ describe('sidebar project order', () => {
     ];
     const groups = [makeGroup('g2', 1), makeGroup('g1', 0)];
     expect(projectIdsOf(sidebarVisualOrder(groupSidebarProjects(projects, groups)))).toEqual([
-      'g1-first', 'g1-second', 'g2-first', 'loose',
+      'loose', 'g1-first', 'g1-second', 'g2-first',
     ]);
   });
 
   it('keeps a collapsed group in the order', () => {
     const projects = [makeProject('hidden', { group_id: 'g1' }), makeProject('loose')];
     const groups = [makeGroup('g1', 0, true)];
-    expect(projectIdsOf(projectCycleOrder(projects, groups))).toEqual(['hidden', 'loose']);
+    expect(projectIdsOf(projectCycleOrder(projects, groups))).toEqual(['loose', 'hidden']);
   });
 
   it('appends a project whose group was deleted, so the cycle still reaches it', () => {
@@ -114,6 +116,25 @@ describe('sidebar project order', () => {
     expect(projectIdsOf(sidebarVisualOrder(groupSidebarProjects(projects, groups)))).toEqual(['grouped']);
     // ...but the cycle does not lose it.
     expect(projectIdsOf(projectCycleOrder(projects, groups))).toEqual(['grouped', 'orphan']);
+  });
+});
+
+describe('a menu\'s Move up and Move down', () => {
+  const grouping = groupSidebarProjects(
+    [makeProject('loose'), makeProject('a1', { group_id: 'a', position: 1 }), makeProject('a2', { group_id: 'a', position: 2 }), makeProject('b1', { group_id: 'b', position: 3 })],
+    [makeGroup('a', 0), makeGroup('b', 1)],
+  );
+
+  it('swaps a project with its neighbor in the same group and keeps every other project', () => {
+    expect(moveProjectByStep(grouping, 'a1', 1)).toEqual(['loose', 'a2', 'a1', 'b1']);
+    expect(moveProjectByStep(grouping, 'a2', -1)).toEqual(['loose', 'a2', 'a1', 'b1']);
+  });
+
+  it('never moves a project out of its group', () => {
+    expect(moveProjectByStep(grouping, 'a2', 1)).toBeNull();
+    expect(moveProjectByStep(grouping, 'loose', 1)).toBeNull();
+    expect(moveProjectByStep(grouping, 'unknown', 1)).toBeNull();
+    expect(projectIdsOf(siblingProjects(grouping, 'a2'))).toEqual(['a1', 'a2']);
   });
 });
 

@@ -17,7 +17,7 @@ export function SidebarDropSlot({ projectName, heightPx, isGrouped }: SidebarDro
       aria-hidden
       data-testid="sidebar-drop-slot"
       style={{ height: heightPx, opacity: 0.4 }}
-      className={`mx-1.5 box-border flex items-center rounded-md pr-1.5 text-sm text-fg-muted ${isGrouped ? 'pl-6' : 'pl-2'}`}
+      className={`mx-1 box-border flex items-center rounded-md pr-1 text-sm text-fg-muted ${isGrouped ? 'pl-[31px]' : 'pl-[23px]'}`}
     >
       <span className="truncate font-medium min-w-0 select-none">{projectName}</span>
     </div>

@@ -13,6 +13,8 @@ import { useSessionStore } from '../stores/session-store';
 import { findSessionForTask } from '../stores/session-store/session-index';
 import { useProjectStore } from '../stores/project-store';
 import { derivePanelSessionId } from './focused-sessions';
+import { useBoardStore } from '../stores/board-store';
+import { selectOtherBoardTaskIds } from '../stores/board-store/open-board-slice';
 import { transientKey, type TransientSessionEntry } from '../stores/session-store/transient-session-slice';
 import {
   isPasswordField,
@@ -270,6 +272,7 @@ export function resolveDictationTarget(): DictationTarget | null {
     sessions: sessionState.sessions,
     currentProjectId,
     sessionActivity: sessionState.sessionActivity,
+    otherBoardTaskIds: selectOtherBoardTaskIds(useBoardStore.getState()),
   });
   if (isRunningSession(panelSessionId)) return { kind: 'terminal', sessionId: panelSessionId };
 

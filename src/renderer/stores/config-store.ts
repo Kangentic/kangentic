@@ -99,6 +99,10 @@ interface ConfigStore {
    *  Per project and per machine (`collapsedColumnsByProject`), never the team's
    *  board file. Applied to the store first, so the board reads back what it wrote. */
   setColumnCollapsed: (projectId: string, swimlaneId: string, collapsed: boolean) => void;
+  /** Remember the board a project was left on (`openBoardByProject`). */
+  setOpenBoard: (projectId: string, boardId: string) => void;
+  /** Fold a project's boards away in the left panel, or show them (`foldedProjects`). */
+  setProjectFolded: (projectId: string, folded: boolean) => void;
   /** Persist the GLOBAL command-terminal window layout (one blob shared across all
    *  projects) into global config via `config.set`, like saveWorkspaceForProject but
    *  not keyed by project. The renderer owns this blob once seeded. */
@@ -478,6 +482,28 @@ const configStoreInitializer: StateCreator<ConfigStore> = (set, get) => {
         globalConfig: { ...state.globalConfig, collapsedColumnsByProject },
       }));
       window.electronAPI.config.set({ collapsedColumnsByProject });
+    },
+
+    setOpenBoard: (projectId, boardId) => {
+      const existing = get().globalConfig.openBoardByProject ?? {};
+      if (existing[projectId] === boardId) return;
+      const openBoardByProject = { ...existing, [projectId]: boardId };
+      set((state) => ({
+        config: { ...state.config, openBoardByProject },
+        globalConfig: { ...state.globalConfig, openBoardByProject },
+      }));
+      window.electronAPI.config.set({ openBoardByProject });
+    },
+
+    setProjectFolded: (projectId, folded) => {
+      const existing = get().globalConfig.foldedProjects ?? [];
+      if (existing.includes(projectId) === folded) return;
+      const foldedProjects = folded ? [...existing, projectId] : existing.filter((id) => id !== projectId);
+      set((state) => ({
+        config: { ...state.config, foldedProjects },
+        globalConfig: { ...state.globalConfig, foldedProjects },
+      }));
+      window.electronAPI.config.set({ foldedProjects });
     },
 
     saveCommandTerminalWorkspace: (workspace) => {

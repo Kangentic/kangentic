@@ -10,6 +10,7 @@ import { openCompletedTask } from './task-detail/open-completed-task';
 import { formatCost } from '../../utils/format-session';
 import { formatTokenCount } from '../../utils/format-tokens';
 import { useBoardStore } from '../../stores/board-store';
+import { selectOpenBoardArchivedCount, selectOpenBoardArchivedTasks, selectOpenBoardLanes } from '../../stores/board-store/open-board-slice';
 import { useSessionStore } from '../../stores/session-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useConfigStore } from '../../stores/config-store';
@@ -23,9 +24,9 @@ interface CompletedTasksDialogProps {
 
 export function CompletedTasksDialog({ onClose }: CompletedTasksDialogProps) {
   const { t } = useLingui();
-  const archivedTasks = useBoardStore((state) => state.archivedTasks);
-  const archivedTotalCount = useBoardStore((state) => state.archivedTotalCount);
-  const swimlanes = useBoardStore((state) => state.swimlanes);
+  const archivedTasks = useBoardStore(selectOpenBoardArchivedTasks);
+  const archivedTotalCount = useBoardStore(selectOpenBoardArchivedCount);
+  const swimlanes = useBoardStore(selectOpenBoardLanes);
   const unarchiveTask = useBoardStore((state) => state.unarchiveTask);
   const deleteArchivedTask = useBoardStore((state) => state.deleteArchivedTask);
   const bulkDeleteArchivedTasks = useBoardStore((state) => state.bulkDeleteArchivedTasks);

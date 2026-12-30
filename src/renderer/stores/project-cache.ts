@@ -57,6 +57,7 @@ interface ProjectSnapshot {
     archivedTotalCount: number;
     /** Label counts of the Done cards `archivedTasks` leaves out; the two are one fact. */
     olderLabelCounts: BoardArchivedPreview['olderLabelCounts'];
+    olderCountByBoard: BoardArchivedPreview['olderCountByBoard'];
     /** Whether archivedTasks holds the full archive vs the newest-N preview. */
     archivedFullyLoaded: boolean;
     /**

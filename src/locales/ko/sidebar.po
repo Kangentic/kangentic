@@ -32,7 +32,7 @@ msgstr "{count, plural, other {명령 터미널 #개 실행 중(대기 중)}}"
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, other {명령 터미널 #개 실행 중(작업 중)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
 msgid "{count, plural, one {# paused task} other {# paused tasks}}"
 msgstr "{count, plural, other {일시 중지된 작업 #개}}"
@@ -57,7 +57,7 @@ msgstr "유휴 {idleCount}개"
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "유휴 {idleCount}개, 생각 중 {thinkingCount}개"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
 msgid "{moreCount, plural, one {and # more} other {and # more}}"
 msgstr "{moreCount, plural, other {외 #개}}"
@@ -72,6 +72,21 @@ msgstr "{projectName}: {label}"
 msgid "{thinkingCount} thinking"
 msgstr "생각 중 {thinkingCount}개"
 
+#: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+msgid "Add board"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
+msgid "Add board to <0>{projectName}</0>"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+msgid "Add group"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
 #, fuzzy
@@ -82,6 +97,19 @@ msgstr "프로젝트 추가"
 #, fuzzy
 msgid "Are you sure you want to delete <0>\"{projectName}\"</0>?"
 msgstr "<0>\"{projectName}\"</0>을(를) 삭제하시겠습니까?"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "Board name"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+msgid "Boards of {projectName}"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Cancel"
+msgstr "취소"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -98,17 +126,67 @@ msgstr "연결됨"
 msgid "Connecting…"
 msgstr "연결 중…"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "Copies the columns from {sourceName}."
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+msgid "Couldn't create board"
+msgstr ""
+
+#: src/renderer/components/sidebar/ProjectSidebar.tsx
+msgid "Couldn't create group"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+msgid "Couldn't delete board"
+msgstr ""
+
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
 msgid "Couldn't delete project"
 msgstr "프로젝트를 삭제할 수 없음"
 
+#: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+msgid "Couldn't rename board"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+msgid "Couldn't reorder boards"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+msgid "Couldn't update kangentic.json"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Create"
+msgstr "만들기"
+
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
 msgid "Delete"
 msgstr "삭제"
+
+#: src/renderer/components/sidebar/ProjectSidebar.tsx
+msgid "Delete <0>{boardName}</0> and its {taskCount, plural, one {# task} other {# tasks}}?"
+msgstr ""
+
+#: src/renderer/components/sidebar/ProjectSidebar.tsx
+msgid "Delete <0>{boardName}</0>?"
+msgstr ""
+
+#: src/renderer/components/sidebar/ProjectSidebar.tsx
+msgid "Delete board"
+msgstr ""
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -125,7 +203,18 @@ msgstr "<0>\"{groupName}\"</0> 그룹을 삭제하시겠습니까?"
 msgid "Delete Project"
 msgstr "프로젝트 삭제"
 
-#: src/renderer/components/sidebar/ProjectSidebar.tsx
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "Duplicate board"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+msgid "Edit columns"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "Group name"
 msgstr "그룹 이름"
@@ -140,6 +229,7 @@ msgstr "그룹 옵션(또는 마우스 오른쪽 클릭)"
 msgid "Hide projects"
 msgstr "프로젝트 숨기기"
 
+#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
 msgid "More options"
@@ -150,23 +240,29 @@ msgstr "추가 옵션"
 msgid "More project actions"
 msgstr "추가 프로젝트 작업"
 
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
 msgid "Move down"
 msgstr "아래로 이동"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
-#, fuzzy
-msgid "Move to"
-msgstr "이동"
+msgid "Move to group"
+msgstr ""
 
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
 msgid "Move up"
 msgstr "위로 이동"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
-#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "New board"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "New group"
 msgstr "새 그룹"
@@ -181,10 +277,15 @@ msgstr "일치하는 프로젝트 없음"
 msgid "No projects yet"
 msgstr "아직 프로젝트 없음"
 
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
 msgid "Open in Explorer"
 msgstr "탐색기에서 열기"
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
+msgid "Open menu for {boardName}"
+msgstr ""
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
@@ -196,13 +297,13 @@ msgstr "{projectName} 메뉴 열기"
 msgid "Open menu for group {groupName}"
 msgstr "{groupName} 그룹 메뉴 열기"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "일시 중지됨"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused while idle"
@@ -214,9 +315,8 @@ msgid "Project deleted"
 msgstr "프로젝트가 삭제됨"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
-#, fuzzy
-msgid "Project Settings"
-msgstr "프로젝트 설정"
+msgid "Project settings"
+msgstr ""
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -233,6 +333,7 @@ msgstr "다시 연결 중…"
 msgid "Remove from group"
 msgstr "그룹에서 제거"
 
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
@@ -263,3 +364,7 @@ msgstr "연결 불가"
 #, fuzzy
 msgid "Use Add project below to open a folder"
 msgstr "아래의 프로젝트 추가를 사용하여 폴더를 여세요"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "Your current board will be called {firstBoardName}."
+msgstr ""

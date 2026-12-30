@@ -4,6 +4,8 @@ import { startPanelDrag } from './panel-drag';
 import { claimArrivalFocus } from '../utils/terminal-arrival-focus';
 import { runTerminalLayoutChange } from '../utils/terminal-layout-transition';
 import { derivePanelSessions } from '../utils/panel-sessions';
+import { useBoardStore } from '../stores/board-store';
+import { selectOtherBoardTaskIds } from '../stores/board-store/open-board-slice';
 import { derivePanelSessionId } from '../utils/focused-sessions';
 import { useSessionStore } from '../stores/session-store';
 import { useProjectStore } from '../stores/project-store';
@@ -88,12 +90,14 @@ export interface TerminalResizeState {
 export function panelArrivalSessionId(): string | null {
   const sessionState = useSessionStore.getState();
   const currentProjectId = useProjectStore.getState().currentProject?.id ?? null;
+  const otherBoardTaskIds = selectOtherBoardTaskIds(useBoardStore.getState());
   const { owned } = derivePanelSessions({
     sessions: sessionState.sessions,
     currentProjectId,
     dialogSessionIds: sessionState.dialogSessionIds,
     remoteDetailTaskIds: sessionState.remoteDetailTaskIds,
     mobileTerminalStreamedSessionIds: sessionState.mobileTerminalStreamedSessionIds,
+    otherBoardTaskIds,
   });
   return derivePanelSessionId({
     activeSessionId: sessionState.activeSessionId,
@@ -101,6 +105,7 @@ export function panelArrivalSessionId(): string | null {
     currentProjectId,
     sessionActivity: sessionState.sessionActivity,
     ownedSessionIds: owned,
+    otherBoardTaskIds,
   });
 }
 

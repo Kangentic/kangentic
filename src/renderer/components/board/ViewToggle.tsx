@@ -11,6 +11,7 @@ import { CommandTerminalSplitButton } from './CommandTerminalSplitButton';
 import { LabelsPopover } from '../backlog/manage-labels/LabelsPopover';
 import { PrioritiesPopover } from '../backlog/manage-labels/PrioritiesPopover';
 import { useBoardStore } from '../../stores/board-store';
+import { selectOpenBoardTasks } from '../../stores/board-store/open-board-slice';
 import { useBacklogStore } from '../../stores/backlog-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
@@ -46,6 +47,7 @@ export const ViewToggle = React.memo(function ViewToggle({
 
   // Board search/filter state (shared with KanbanBoard.tasksPerLane).
   const boardTasks = useBoardStore((state) => state.tasks);
+  const openBoardTasks = useBoardStore(selectOpenBoardTasks);
   const boardSearchQuery = useBoardStore((state) => state.boardSearchQuery);
   const setBoardSearchQuery = useBoardStore((state) => state.setBoardSearchQuery);
   const boardSearchFocusNonce = useBoardStore((state) => state.boardSearchFocusNonce);
@@ -112,11 +114,11 @@ export const ViewToggle = React.memo(function ViewToggle({
 
   const boardLabels = useMemo(() => {
     const labelSet = new Set<string>();
-    for (const task of boardTasks) {
+    for (const task of openBoardTasks) {
       for (const label of (task.labels ?? [])) labelSet.add(label);
     }
     return [...labelSet].sort();
-  }, [boardTasks]);
+  }, [openBoardTasks]);
 
   // Backlog filter spans backlog + board labels (a label may live on either).
   const backlogLabels = useMemo(() => {

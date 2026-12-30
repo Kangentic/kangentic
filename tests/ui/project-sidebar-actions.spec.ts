@@ -37,7 +37,7 @@ test.describe('Project Sidebar Actions', () => {
 
   test('context menu shows core actions without groups', async () => {
     // Right-click project (no groups exist)
-    await page.locator('.truncate.font-medium:text("TestProject")').first().click({ button: 'right' });
+    await page.locator('[data-testid^="project-name-"]:text("TestProject")').first().click({ button: 'right' });
 
     const contextMenu = page.locator('.fixed.bg-surface-raised');
     await expect(contextMenu).toBeVisible();
@@ -45,16 +45,16 @@ test.describe('Project Sidebar Actions', () => {
     // Core actions should be present
     await expect(contextMenu.locator('text=Rename')).toBeVisible();
     await expect(contextMenu.locator('text=Open in Explorer')).toBeVisible();
-    await expect(contextMenu.locator('text=Project Settings')).toBeVisible();
+    await expect(contextMenu.locator('text=Project settings')).toBeVisible();
     await expect(contextMenu.locator('text=Delete')).toBeVisible();
 
     // Group actions should NOT be present (no groups)
-    await expect(contextMenu.locator('text=Move to')).toBeHidden();
+    await expect(contextMenu.locator('text=Move to group')).toBeHidden();
   });
 
   test('context menu Rename triggers inline editing', async () => {
     // Right-click and select Rename
-    await page.locator('.truncate.font-medium:text("TestProject")').first().click({ button: 'right' });
+    await page.locator('[data-testid^="project-name-"]:text("TestProject")').first().click({ button: 'right' });
     const contextMenu = page.locator('.fixed.bg-surface-raised');
     await contextMenu.locator('text=Rename').click();
 
@@ -70,7 +70,7 @@ test.describe('Project Sidebar Actions', () => {
 
   test('inline rename saves on Enter', async () => {
     // Trigger rename
-    await page.locator('.truncate.font-medium:text("TestProject")').first().click({ button: 'right' });
+    await page.locator('[data-testid^="project-name-"]:text("TestProject")').first().click({ button: 'right' });
     await page.locator('.fixed.bg-surface-raised').locator('text=Rename').click();
 
     const sidebar = page.locator('.bg-surface-raised').first();
@@ -80,12 +80,12 @@ test.describe('Project Sidebar Actions', () => {
 
     // Input should be gone, new name should be visible
     await expect(renameInput).toBeHidden();
-    await expect(sidebar.locator('.truncate.font-medium:text("RenamedProject")')).toBeVisible();
+    await expect(sidebar.locator('[data-testid^="project-name-"]:text("RenamedProject")')).toBeVisible();
   });
 
   test('inline rename cancels on Escape', async () => {
     // Trigger rename
-    await page.locator('.truncate.font-medium:text("TestProject")').first().click({ button: 'right' });
+    await page.locator('[data-testid^="project-name-"]:text("TestProject")').first().click({ button: 'right' });
     await page.locator('.fixed.bg-surface-raised').locator('text=Rename').click();
 
     const sidebar = page.locator('.bg-surface-raised').first();
@@ -95,24 +95,24 @@ test.describe('Project Sidebar Actions', () => {
 
     // Input should be gone, original name should remain
     await expect(renameInput).toBeHidden();
-    await expect(sidebar.locator('.truncate.font-medium:text("TestProject")')).toBeVisible();
+    await expect(sidebar.locator('[data-testid^="project-name-"]:text("TestProject")')).toBeVisible();
   });
 
   test('context menu Delete opens confirmation dialog', async () => {
-    await page.locator('.truncate.font-medium:text("TestProject")').first().click({ button: 'right' });
+    await page.locator('[data-testid^="project-name-"]:text("TestProject")').first().click({ button: 'right' });
     await page.locator('.fixed.bg-surface-raised').locator('text=Delete').click();
 
     await expect(page.getByRole('heading', { name: 'Delete Project' })).toBeVisible();
 
     // Cancel to preserve the project
     await page.locator('button:has-text("Cancel")').click();
-    await expect(page.locator('.truncate.font-medium:text("TestProject")').first()).toBeVisible();
+    await expect(page.locator('[data-testid^="project-name-"]:text("TestProject")').first()).toBeVisible();
   });
 
   test('a delete answers in one toast, which names the folder when it stayed on disk', async () => {
     const folderPath = '/mock/projects/HeldProject/.kangentic';
     const toasts = page.getByTestId('toast');
-    const row = (name: string) => page.locator(`.truncate.font-medium:text("${name}")`);
+    const row = (name: string) => page.locator(`[data-testid^="project-name-"]:text("${name}")`);
     const confirmDelete = async (name: string) => {
       await row(name).first().click({ button: 'right' });
       await page.locator('.fixed.bg-surface-raised').locator('text=Delete').click();
@@ -195,7 +195,7 @@ test.describe('Project Sidebar Actions', () => {
   });
 
   test('deleting the open project opens the most recently opened project left, and only that one', async () => {
-    const row = (name: string) => page.locator('[role="button"]').filter({ has: page.locator(`.truncate.font-medium:text("${name}")`) }).first();
+    const row = (name: string) => page.locator('[role="button"]').filter({ has: page.locator(`[data-testid^="project-name-"]:text("${name}")`) }).first();
     // Created in this order, so RecentProject is the newest and OpenProject (open) the newest of all.
     await createProject(page, 'RecentProject');
     await createProject(page, 'OpenProject');
@@ -234,7 +234,7 @@ test.describe('Project Sidebar Actions', () => {
 
   test('the open project removed by main: the next project opens in its place', async () => {
     await createProject(page, 'RemovedProject');
-    const row = (name: string) => page.locator('[role="button"]').filter({ has: page.locator(`.truncate.font-medium:text("${name}")`) }).first();
+    const row = (name: string) => page.locator('[role="button"]').filter({ has: page.locator(`[data-testid^="project-name-"]:text("${name}")`) }).first();
     await expect(row('RemovedProject')).toHaveAttribute('data-active', 'true');
 
     // Main drops the row itself, as Clear data for a host does, and only then says the list changed.
@@ -283,7 +283,7 @@ test.describe('Project Sidebar Actions', () => {
     // Same items as right-click context menu
     await expect(contextMenu.locator('text=Rename')).toBeVisible();
     await expect(contextMenu.locator('text=Open in Explorer')).toBeVisible();
-    await expect(contextMenu.locator('text=Project Settings')).toBeVisible();
+    await expect(contextMenu.locator('text=Project settings')).toBeVisible();
     await expect(contextMenu.locator('text=Delete')).toBeVisible();
   });
 });
@@ -298,8 +298,8 @@ test.describe('Project Relocation', () => {
 
     // Relocation lives in Project Settings > General (the context-menu entry
     // was removed). Open it from the right-click menu.
-    await page.locator('.truncate.font-medium:text("TestProject")').first().click({ button: 'right' });
-    await page.locator('.fixed.bg-surface-raised').locator('text=Project Settings').click();
+    await page.locator('[data-testid^="project-name-"]:text("TestProject")').first().click({ button: 'right' });
+    await page.locator('.fixed.bg-surface-raised').locator('text=Project settings').click();
     await page.locator('h2:has-text("Settings")').waitFor({ state: 'visible', timeout: 3000 });
     await page.getByRole('button', { name: 'General', exact: true }).click();
     await page.getByTestId('project-location-move').click();
@@ -318,14 +318,14 @@ test.describe('Project Relocation', () => {
     // the new location and no longer by the old one.
     const searchInput = page.locator('[data-testid="project-sidebar-search"]');
     await searchInput.fill('new-location');
-    await expect(page.locator('.truncate.font-medium:text("TestProject")').first()).toBeVisible();
+    await expect(page.locator('[data-testid^="project-name-"]:text("TestProject")').first()).toBeVisible();
     await searchInput.fill('/mock/projects/');
-    await expect(page.locator('.truncate.font-medium:text("TestProject")')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="project-name-"]:text("TestProject")')).toHaveCount(0);
   });
 
   test('settings General tab shows the location and a Move button', async () => {
-    await page.locator('.truncate.font-medium:text("TestProject")').first().click({ button: 'right' });
-    await page.locator('.fixed.bg-surface-raised').locator('text=Project Settings').click();
+    await page.locator('[data-testid^="project-name-"]:text("TestProject")').first().click({ button: 'right' });
+    await page.locator('.fixed.bg-surface-raised').locator('text=Project settings').click();
     await page.locator('h2:has-text("Settings")').waitFor({ state: 'visible', timeout: 3000 });
 
     await page.getByRole('button', { name: 'General', exact: true }).click();

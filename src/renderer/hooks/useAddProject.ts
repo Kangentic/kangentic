@@ -8,6 +8,16 @@ import { useSshStore } from '../stores/ssh-store';
 import { useToastStore } from '../stores/toast-store';
 import { ipcFailureToastFields } from '../lib/ipc-error';
 
+/** Put a project in a group, and unfold the group so its row shows. */
+export async function placeProjectInGroup(projectId: string, groupId: string): Promise<void> {
+  const { groups, setProjectGroup, toggleGroupCollapsed } = useProjectStore.getState();
+  const group = groups.find((candidate) => candidate.id === groupId);
+  // Deleted while the folder was being picked: the project stays ungrouped.
+  if (!group) return;
+  await setProjectGroup(projectId, groupId);
+  if (group.is_collapsed) await toggleGroupCollapsed(groupId);
+}
+
 /**
  * Pick a folder and open it as a project, in one step.
  *
@@ -35,7 +45,7 @@ export function useAddProject() {
   const openProject = useProjectStore((state) => state.openProject);
   const openProjectByPath = useProjectStore((state) => state.openProjectByPath);
 
-  const startLocalAddProject = useCallback(async () => {
+  const startLocalAddProject = useCallback(async (groupId?: string) => {
     const selectedPath = await window.electronAPI.dialog.selectFolder({
       title: i18n._(msg`Choose a project folder`),
       buttonLabel: i18n._(msg`Choose folder`),
@@ -61,7 +71,8 @@ export function useAddProject() {
     if (probe.alreadyRegisteredProjectId) {
       // openProject has already reported any failure itself (a toast, or
       // the missing-path dialog); nothing further to raise here.
-      await openProject(probe.alreadyRegisteredProjectId);
+      const outcome = await openProject(probe.alreadyRegisteredProjectId);
+      if (groupId !== undefined && outcome === 'opened') await placeProjectInGroup(probe.alreadyRegisteredProjectId, groupId);
       return;
     }
 
@@ -105,6 +116,7 @@ export function useAddProject() {
     // missing-path dialog), so stop rather than showing the git toasts
     // below over a board that never opened.
     if (!added) return;
+    if (groupId !== undefined) await placeProjectInGroup(added.id, groupId);
 
     // Raised after the open, so it lands on the board the user is now looking at rather
     // than over the folder picker they have already moved on from.
@@ -129,12 +141,12 @@ export function useAddProject() {
 
   // With a host set up (#913) Add project asks where first: This computer or a host. With none it is
   // the folder picker, exactly as before, so nobody who never adds a host sees a new step.
-  const startAddProject = useCallback(async () => {
+  const startAddProject = useCallback(async (groupId?: string) => {
     if (useSshStore.getState().hosts.length > 0) {
-      useSshStore.getState().openAddProjectChooser();
+      useSshStore.getState().openAddProjectChooser(groupId);
       return;
     }
-    await startLocalAddProject();
+    await startLocalAddProject(groupId);
   }, [startLocalAddProject]);
 
   return { startAddProject, startLocalAddProject };

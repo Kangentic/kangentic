@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { launchPage, createProject } from './helpers';
 
 // Each describe is isolated per worker (separate process; per-test page launch / goto reset),
@@ -18,11 +18,8 @@ test.afterEach(async () => {
   await page.context().browser()?.close();
 });
 
-/**
- * "New group" is a rare action and now sits behind the footer split button's
- * caret, so the constantly-used "Add project" stands alone in the footer.
- */
-async function clickNewGroup(page: Page): Promise<void> {
+/** The footer menu's Add group, which opens the name dialog. */
+async function openNewGroupDialog(page: Page): Promise<Locator> {
   await page.getByTestId('sidebar-footer-more-button').click();
   await page.getByTestId('sidebar-new-group-button').click();
   // The popover stays mounted through its exit animation. Later assertions in
@@ -30,15 +27,27 @@ async function clickNewGroup(page: Page): Promise<void> {
   // closing footer menu also matches, so wait it out rather than leaving a
   // second match behind for whichever test runs next.
   await page.getByTestId('sidebar-footer-menu').waitFor({ state: 'detached', timeout: 5000 });
+  const dialog = page.getByTestId('sidebar-name-dialog');
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 async function createGroup(page: Page, name: string): Promise<void> {
-  await clickNewGroup(page);
-  const input = page.locator('input[placeholder="Group name"]');
-  await expect(input).toBeVisible();
+  const dialog = await openNewGroupDialog(page);
+  const input = page.getByTestId('sidebar-name-input');
+  await expect(input).toBeFocused();
   await input.fill(name);
   await input.press('Enter');
-  await expect(input).toBeHidden();
+  await expect(dialog).toHaveCount(0);
+}
+
+/** The project menu's Move to group flyout. */
+async function moveToGroup(page: Page, projectName: string, groupName: string): Promise<void> {
+  await page.locator('[data-testid^="project-name-"]', { hasText: projectName }).click({ button: 'right' });
+  const menu = page.getByTestId('project-context-menu');
+  await menu.getByText('Move to group').hover();
+  await page.getByTestId('project-move-to-group-list').getByText(groupName).click();
+  await expect(menu).toHaveCount(0);
 }
 
 test.describe('Project Groups', () => {
@@ -59,8 +68,8 @@ test.describe('Project Groups', () => {
     await expect(menu.getByTestId('sidebar-background-add-project')).toBeVisible();
 
     await menu.getByTestId('sidebar-background-new-group').click();
-    const input = page.locator('input[placeholder="Group name"]');
-    await expect(input).toBeVisible();
+    const input = page.getByTestId('sidebar-name-input');
+    await expect(input).toBeFocused();
     await input.fill('FromBackgroundMenu');
     await input.press('Enter');
     await expect(page.locator('text=FromBackgroundMenu').first()).toBeVisible();
@@ -96,7 +105,7 @@ test.describe('Project Groups', () => {
   test('right-clicking a project row does not open the background menu', async () => {
     // Rows stopPropagation their own context-menu event; the list container's
     // onContextMenu handler underneath must never also fire for a row click.
-    await page.locator('.truncate.font-medium:text("Alpha")').click({ button: 'right' });
+    await page.locator('[data-testid^="project-name-"]:text("Alpha")').click({ button: 'right' });
 
     // Scoped by an item only ProjectContextMenu renders - both menus share
     // the ".fixed.bg-surface-raised" shell, so a bare selector on that class
@@ -106,42 +115,17 @@ test.describe('Project Groups', () => {
     await expect(page.getByTestId('sidebar-background-menu')).toHaveCount(0);
   });
 
-  test('right-clicking the inline group-name input does not open the background menu', async () => {
-    // The input lives inside the list container, so without its own
-    // stopPropagation the container's onContextMenu would preventDefault the
-    // event and swallow the text field's native Copy / Paste menu - the third
-    // sibling of the row/group-header guards above, and the only one that
-    // costs the user a working control if it regresses.
-    await clickNewGroup(page);
-    const input = page.locator('input[placeholder="Group name"]');
-    await expect(input).toBeVisible();
-
-    await input.click({ button: 'right' });
-
-    await expect(page.getByTestId('sidebar-background-menu')).toHaveCount(0);
-    // Guards the vacuous pass: if the right-click had blurred the input away
-    // instead of being stopped, the count assertion above would hold for the
-    // wrong reason.
-    await expect(input).toBeVisible();
+  test('the group dialog creates nothing until it has a name, and Escape leaves', async () => {
+    const dialog = await openNewGroupDialog(page);
+    await expect(page.getByTestId('sidebar-name-confirm')).toBeDisabled();
+    await page.getByTestId('sidebar-name-input').fill('   ');
+    await expect(page.getByTestId('sidebar-name-confirm')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-testid^="project-group-"]')).toHaveCount(0);
   });
 
-  test('Escape cancels group creation', async () => {
-    await clickNewGroup(page);
-    const input = page.locator('input[placeholder="Group name"]');
-    await expect(input).toBeVisible();
-    await input.press('Escape');
-    await expect(input).toBeHidden();
-  });
-
-  test('choosing New group again cancels creation', async () => {
-    await clickNewGroup(page);
-    const input = page.locator('input[placeholder="Group name"]');
-    await expect(input).toBeVisible();
-    await clickNewGroup(page);
-    await expect(input).toBeHidden();
-  });
-
-  test('collapse hides projects and shows count', async () => {
+  test('collapse hides the group\'s projects', async () => {
     await test.step('shows project count badge in header when projects exist', async () => {
       // The "Projects" header renders a CountBadge next to the label when projects.length > 0.
       await expect(page.getByTestId('sidebar-projects-count')).toHaveText('2');
@@ -150,40 +134,29 @@ test.describe('Project Groups', () => {
     const sidebar = page.locator('.bg-surface-raised').first();
     await createGroup(page, 'MyGroup');
 
-    // Move Alpha to MyGroup via context menu
-    await sidebar.locator('.truncate.font-medium:text("Alpha")').click({ button: 'right' });
-    await page.locator('.fixed.bg-surface-raised').locator('text=MyGroup').click();
-
-    // Move Beta to MyGroup via context menu
-    await sidebar.locator('.truncate.font-medium:text("Beta")').click({ button: 'right' });
-    await page.locator('.fixed.bg-surface-raised').locator('text=MyGroup').click();
+    await moveToGroup(page, 'Alpha', 'MyGroup');
+    await moveToGroup(page, 'Beta', 'MyGroup');
 
     // Both projects should be visible under the group
-    await expect(sidebar.locator('.truncate.font-medium:text("Alpha")')).toBeVisible();
-    await expect(sidebar.locator('.truncate.font-medium:text("Beta")')).toBeVisible();
+    await expect(sidebar.locator('[data-testid^="project-name-"]:text("Alpha")')).toBeVisible();
+    await expect(sidebar.locator('[data-testid^="project-name-"]:text("Beta")')).toBeVisible();
 
     // Click the group header's text area to collapse (avoid action buttons)
     const groupHeader = page.locator('[data-testid^="project-group-"]');
-
-    await test.step('group count badge is visible when expanded', async () => {
-      // GroupHeader renders CountBadge regardless of collapsed state. The group is expanded
-      // by default, so this reads the expanded state before the collapse below.
-      await expect(groupHeader.locator('[data-testid^="group-count-"]')).toHaveText('2');
-    });
     const groupName = groupHeader.locator('text=MyGroup');
     await groupName.click();
 
     // Projects should be hidden in sidebar
-    await expect(sidebar.locator('.truncate.font-medium:text("Alpha")')).toBeHidden();
-    await expect(sidebar.locator('.truncate.font-medium:text("Beta")')).toBeHidden();
+    await expect(sidebar.locator('[data-testid^="project-name-"]:text("Alpha")')).toBeHidden();
+    await expect(sidebar.locator('[data-testid^="project-name-"]:text("Beta")')).toBeHidden();
 
-    // Count badge should show "2" in the group header
-    await expect(groupHeader.locator('[data-testid^="group-count-"]')).toHaveText('2');
+    // A folded group counts what is going on in it, and nothing is.
+    await expect(groupHeader).toHaveText('MyGroup');
 
     // Click again to expand
     await groupName.click();
-    await expect(sidebar.locator('.truncate.font-medium:text("Alpha")')).toBeVisible();
-    await expect(sidebar.locator('.truncate.font-medium:text("Beta")')).toBeVisible();
+    await expect(sidebar.locator('[data-testid^="project-name-"]:text("Alpha")')).toBeVisible();
+    await expect(sidebar.locator('[data-testid^="project-name-"]:text("Beta")')).toBeVisible();
   });
 
   test('can rename a group via context menu', async () => {
@@ -221,9 +194,7 @@ test.describe('Project Groups', () => {
   test('can delete a group and projects become ungrouped', async () => {
     await createGroup(page, 'Temp');
 
-    // Move Alpha to Temp via context menu
-    await page.locator('text=Alpha').first().click({ button: 'right' });
-    await page.locator('text=Temp').last().click();
+    await moveToGroup(page, 'Alpha', 'Temp');
 
     // Delete the group via right-click menu
     const groupHeader = page.locator('[data-testid^="project-group-"]');
@@ -244,9 +215,7 @@ test.describe('Project Groups', () => {
   test('context menu removes project from group', async () => {
     await createGroup(page, 'Team');
 
-    // Move Alpha to Team
-    await page.locator('text=Alpha').first().click({ button: 'right' });
-    await page.locator('text=Team').last().click();
+    await moveToGroup(page, 'Alpha', 'Team');
 
     // Right-click Alpha again to remove from group
     await page.locator('text=Alpha').first().click({ button: 'right' });
@@ -277,7 +246,7 @@ test.describe('Sidebar Footer Actions', () => {
 
     await page.getByTestId('sidebar-new-project-button').click();
 
-    // The popover stays mounted through its exit animation (see clickNewGroup above).
+    // The popover stays mounted through its exit animation (see openNewGroupDialog above).
     await menu.waitFor({ state: 'detached', timeout: 5000 });
   });
 
@@ -302,7 +271,7 @@ test.describe('Sidebar Footer Actions', () => {
 
     await page.keyboard.press('Escape');
 
-    // The popover stays mounted through its exit animation (see clickNewGroup above).
+    // The popover stays mounted through its exit animation (see openNewGroupDialog above).
     await menu.waitFor({ state: 'detached', timeout: 5000 });
   });
 
@@ -315,7 +284,7 @@ test.describe('Sidebar Footer Actions', () => {
     // the outside-click point the group context menu test below uses.
     await page.mouse.click(900, 300);
 
-    // The popover stays mounted through its exit animation (see clickNewGroup above).
+    // The popover stays mounted through its exit animation (see openNewGroupDialog above).
     await menu.waitFor({ state: 'detached', timeout: 5000 });
   });
 });
@@ -323,17 +292,8 @@ test.describe('Sidebar Footer Actions', () => {
 test.describe('GroupContextMenu - move up/down', () => {
   test('Move down reorders the group one position later', async () => {
     // Create two groups so we can move First down
-    await clickNewGroup(page);
-    const input = page.locator('input[placeholder="Group name"]');
-    await input.fill('First');
-    await input.press('Enter');
-    await expect(input).toBeHidden();
-
-    await clickNewGroup(page);
-    const input2 = page.locator('input[placeholder="Group name"]');
-    await input2.fill('Second');
-    await input2.press('Enter');
-    await expect(input2).toBeHidden();
+    await createGroup(page, 'First');
+    await createGroup(page, 'Second');
 
     // Right-click First group header and choose Move down
     const groupHeaders = page.locator('[data-testid^="project-group-"]');
@@ -353,17 +313,8 @@ test.describe('GroupContextMenu - move up/down', () => {
   });
 
   test('Move up reorders the group one position earlier', async () => {
-    await clickNewGroup(page);
-    const input = page.locator('input[placeholder="Group name"]');
-    await input.fill('GroupA');
-    await input.press('Enter');
-    await expect(input).toBeHidden();
-
-    await clickNewGroup(page);
-    const input2 = page.locator('input[placeholder="Group name"]');
-    await input2.fill('GroupB');
-    await input2.press('Enter');
-    await expect(input2).toBeHidden();
+    await createGroup(page, 'GroupA');
+    await createGroup(page, 'GroupB');
 
     // Right-click GroupB (second/last) and choose Move up
     const groupHeaders = page.locator('[data-testid^="project-group-"]');
@@ -444,7 +395,7 @@ test.describe('Drag and drop', () => {
   }
 
   /**
-   * GroupA: Alpha, Beta. GroupB: Gamma, Delta. Ungrouped: Epsilon. Seeded
+   * Ungrouped, listed first: Epsilon. GroupA: Alpha, Beta. GroupB: Gamma, Delta. Seeded
    * through the project store, the same actions the context menu calls.
    */
   async function seedGroups(): Promise<DragSeed> {
@@ -546,7 +497,7 @@ test.describe('Drag and drop', () => {
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     await page.mouse.move(start.x, start.y + 10, { steps: 3 });
-    await expect(page.getByTestId(`project-row-${projectId}`)).toHaveCSS('opacity', '0.4');
+    await expect(page.getByTestId(`project-block-${projectId}`)).toHaveCSS('opacity', '0.4');
     return start;
   }
 
@@ -562,7 +513,7 @@ test.describe('Drag and drop', () => {
       await expect(slotInGroupA).toHaveCount(1);
       // The slot is the whole preview in another group: no row there slides to
       // make room, which would push Beta down across GroupB's header.
-      await expect(page.getByTestId(`project-row-${seed.idByName.Beta}`)).toHaveCSS('transform', 'none');
+      await expect(page.getByTestId(`project-block-${seed.idByName.Beta}`)).toHaveCSS('transform', 'none');
 
       // Drift onto the slot row itself. It sits where GroupB's header was
       // measured, and the drop must stay last in GroupA rather than hand over
@@ -587,11 +538,18 @@ test.describe('Drag and drop', () => {
 
     const pointer = await startDrag(seed.idByName.Epsilon);
     try {
+      const slotInGroupB = page.locator(`[data-sidebar-group-list="${seed.groupB}"] [data-testid="sidebar-drop-slot"]`);
+      const before = await rowBox(seed.idByName.Delta);
+      await page.mouse.move(pointer.x, before.y + before.height * 0.75, { steps: 12 });
+      await expect(slotInGroupB).toHaveCount(1);
+      // The drag came from above, so the slot it opened on the way sits over
+      // Delta and has pushed it down a row.
       const delta = await rowBox(seed.idByName.Delta);
-      await page.mouse.move(pointer.x, delta.y + delta.height * 0.75, { steps: 12 });
-      await expect(
-        page.locator(`[data-sidebar-group-list="${seed.groupB}"] [data-testid="sidebar-drop-slot"]`),
-      ).toHaveCount(1);
+      await page.mouse.move(pointer.x, delta.y + delta.height * 0.75, { steps: 6 });
+      await expect.poll(async () => {
+        const slot = await slotInGroupB.boundingBox();
+        return slot !== null && slot.y > (await rowBox(seed.idByName.Delta)).y;
+      }).toBe(true);
     } finally {
       await page.mouse.up();
     }
@@ -667,7 +625,7 @@ test.describe('Drag and drop', () => {
     }
 
     await expect(page.getByTestId('sidebar-drop-slot')).toHaveCount(0);
-    await expect(page.getByTestId(`project-row-${seed.idByName.Gamma}`)).toHaveCSS('opacity', '1');
+    await expect(page.getByTestId(`project-block-${seed.idByName.Gamma}`)).toHaveCSS('opacity', '1');
     await expect.poll(() => listedNames(seed.groupA)).toEqual(['Alpha', 'Beta']);
     await expect.poll(() => listedNames(seed.groupB)).toEqual(['Gamma', 'Delta']);
     await expect.poll(() => listedNames('ungrouped')).toEqual(['Epsilon']);
@@ -687,7 +645,7 @@ test.describe('Drag and drop', () => {
     await startDrag(seed.idByName.Alpha);
     await page.mouse.up();
 
-    await expect(page.getByTestId(`project-row-${seed.idByName.Alpha}`)).toHaveCSS('opacity', '1');
+    await expect(page.getByTestId(`project-block-${seed.idByName.Alpha}`)).toHaveCSS('opacity', '1');
     expect(await storeRows()).toEqual(rowsBefore);
     expect(await bridgeWrites()).toEqual({ reorder: 0, setGroup: 0 });
   });
@@ -700,8 +658,8 @@ test.describe('Drag and drop', () => {
     const pointer = await startDrag(seed.idByName.Gamma);
     try {
       const epsilon = await rowBox(seed.idByName.Epsilon);
-      // The upper half of Epsilon's row, reached from above: the slot opens
-      // before it, in the ungrouped list.
+      // The upper half of Epsilon's row: the slot opens before it, in the
+      // ungrouped list.
       await page.mouse.move(pointer.x, epsilon.y + epsilon.height * 0.25, { steps: 14 });
       await expect(
         page.locator('[data-sidebar-group-list="ungrouped"] [data-testid="sidebar-drop-slot"]'),
@@ -714,7 +672,7 @@ test.describe('Drag and drop', () => {
     await expect.poll(() => listedNames(seed.groupB)).toEqual(['Delta']);
     const rows = await storeRows();
     expect(rows.find((row) => row.name === 'Gamma')?.group_id).toBeNull();
-    expect(rows.map((row) => row.name)).toEqual(['Alpha', 'Beta', 'Delta', 'Gamma', 'Epsilon']);
+    expect(rows.map((row) => row.name)).toEqual(['Gamma', 'Epsilon', 'Alpha', 'Beta', 'Delta']);
     // The project changed group, so the group and the order are each written once.
     expect(await bridgeWrites()).toEqual({ reorder: 1, setGroup: 1 });
   });
@@ -750,7 +708,7 @@ test.describe('Drag and drop', () => {
     await expect.poll(() => listedNames(seed.groupA)).toEqual(['Alpha', 'Beta', 'Delta']);
     await expect.poll(() => listedNames(seed.groupB)).toEqual(['Gamma']);
     const rows = await storeRows();
-    expect(rows.map((row) => row.name)).toEqual(['Alpha', 'Beta', 'Delta', 'Gamma', 'Epsilon']);
+    expect(rows.map((row) => row.name)).toEqual(['Epsilon', 'Alpha', 'Beta', 'Delta', 'Gamma']);
     expect(rows.find((row) => row.name === 'Delta')?.group_id).toBe(seed.groupA);
   });
 

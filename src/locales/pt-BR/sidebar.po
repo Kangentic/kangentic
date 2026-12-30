@@ -32,7 +32,7 @@ msgstr "{count, plural, one {# terminal de comando em execução (em repouso)} m
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, one {# terminal de comando em execução (trabalhando)} many {# terminais de comando em execução (trabalhando)} other {# terminais de comando em execução (trabalhando)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
 msgid "{count, plural, one {# paused task} other {# paused tasks}}"
 msgstr "{count, plural, one {# tarefa pausada} many {# de tarefas pausadas} other {# tarefas pausadas}}"
@@ -57,7 +57,7 @@ msgstr "{idleCount} em espera"
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "{idleCount} em espera, {thinkingCount} pensando"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
 msgid "{moreCount, plural, one {and # more} other {and # more}}"
 msgstr "{moreCount, plural, one {e mais #} many {e mais #} other {e mais #}}"
@@ -72,6 +72,21 @@ msgstr "{projectName}: {label}"
 msgid "{thinkingCount} thinking"
 msgstr "{thinkingCount} pensando"
 
+#: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+msgid "Add board"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
+msgid "Add board to <0>{projectName}</0>"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+msgid "Add group"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
 #, fuzzy
@@ -82,6 +97,19 @@ msgstr "Adicionar projeto"
 #, fuzzy
 msgid "Are you sure you want to delete <0>\"{projectName}\"</0>?"
 msgstr "Tem certeza de que deseja excluir <0>\"{projectName}\"</0>?"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "Board name"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+msgid "Boards of {projectName}"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Cancel"
+msgstr "Cancelar"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -98,17 +126,67 @@ msgstr "Conectado"
 msgid "Connecting…"
 msgstr "Conectando…"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "Copies the columns from {sourceName}."
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+msgid "Couldn't create board"
+msgstr ""
+
+#: src/renderer/components/sidebar/ProjectSidebar.tsx
+msgid "Couldn't create group"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+msgid "Couldn't delete board"
+msgstr ""
+
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
 msgid "Couldn't delete project"
 msgstr "Não foi possível excluir o projeto"
 
+#: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+msgid "Couldn't rename board"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+msgid "Couldn't reorder boards"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+msgid "Couldn't update kangentic.json"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Create"
+msgstr "Criar"
+
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
 msgid "Delete"
 msgstr "Excluir"
+
+#: src/renderer/components/sidebar/ProjectSidebar.tsx
+msgid "Delete <0>{boardName}</0> and its {taskCount, plural, one {# task} other {# tasks}}?"
+msgstr ""
+
+#: src/renderer/components/sidebar/ProjectSidebar.tsx
+msgid "Delete <0>{boardName}</0>?"
+msgstr ""
+
+#: src/renderer/components/sidebar/ProjectSidebar.tsx
+msgid "Delete board"
+msgstr ""
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -125,7 +203,18 @@ msgstr "Excluir o grupo <0>\"{groupName}\"</0>?"
 msgid "Delete Project"
 msgstr "Excluir projeto"
 
-#: src/renderer/components/sidebar/ProjectSidebar.tsx
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "Duplicate board"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+msgid "Edit columns"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "Group name"
 msgstr "Nome do grupo"
@@ -140,6 +229,7 @@ msgstr "Opções do grupo (ou clique com o botão direito)"
 msgid "Hide projects"
 msgstr "Ocultar projetos"
 
+#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
 msgid "More options"
@@ -150,23 +240,29 @@ msgstr "Mais opções"
 msgid "More project actions"
 msgstr "Mais ações do projeto"
 
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
 msgid "Move down"
 msgstr "Mover para baixo"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
-#, fuzzy
-msgid "Move to"
-msgstr "Mover para"
+msgid "Move to group"
+msgstr ""
 
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
 msgid "Move up"
 msgstr "Mover para cima"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
-#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "New board"
+msgstr ""
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "New group"
 msgstr "Novo grupo"
@@ -181,10 +277,15 @@ msgstr "Nenhum projeto corresponde"
 msgid "No projects yet"
 msgstr "Nenhum projeto ainda"
 
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
 msgid "Open in Explorer"
 msgstr "Abrir no Explorer"
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
+msgid "Open menu for {boardName}"
+msgstr ""
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
@@ -196,13 +297,13 @@ msgstr "Abrir menu de {projectName}"
 msgid "Open menu for group {groupName}"
 msgstr "Abrir menu do grupo {groupName}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "Pausado"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused while idle"
@@ -214,9 +315,8 @@ msgid "Project deleted"
 msgstr "Projeto excluído"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
-#, fuzzy
-msgid "Project Settings"
-msgstr "Configurações do projeto"
+msgid "Project settings"
+msgstr ""
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -233,6 +333,7 @@ msgstr "Reconectando…"
 msgid "Remove from group"
 msgstr "Remover do grupo"
 
+#: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
@@ -263,3 +364,7 @@ msgstr "Inacessível"
 #, fuzzy
 msgid "Use Add project below to open a folder"
 msgstr "Use Adicionar projeto abaixo para abrir uma pasta"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "Your current board will be called {firstBoardName}."
+msgstr ""

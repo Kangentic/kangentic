@@ -4,24 +4,24 @@
  * the array it had or its row re-renders on every push.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { mergePausedTasks, useProjectStore } from '../../src/renderer/stores/project-store';
+import { mergeByProject, useProjectStore } from '../../src/renderer/stores/project-store';
 import type { PausedTasksByProject, ProjectPausedTask } from '../../src/shared/types';
 
 function entry(taskId: string, title: string): ProjectPausedTask {
   return { taskId, displayId: 1, title, columnName: 'Planning', suspendedBy: 'user' };
 }
 
-describe('mergePausedTasks', () => {
+describe('mergeByProject', () => {
   it('returns the previous map itself when nothing changed', () => {
     const previous: PausedTasksByProject = { a: [entry('t1', 'One')], b: [entry('t2', 'Two')] };
     const next: PausedTasksByProject = { a: [entry('t1', 'One')], b: [entry('t2', 'Two')] };
-    expect(mergePausedTasks(previous, next)).toBe(previous);
+    expect(mergeByProject(previous, next)).toBe(previous);
   });
 
   it('gives a changed project the new array and keeps an unchanged project\'s old array', () => {
     const previous: PausedTasksByProject = { a: [entry('t1', 'One')], b: [entry('t2', 'Two')] };
     const next: PausedTasksByProject = { a: [entry('t1', 'Renamed')], b: [entry('t2', 'Two')] };
-    const merged = mergePausedTasks(previous, next);
+    const merged = mergeByProject(previous, next);
     expect(merged).not.toBe(previous);
     expect(merged.a).toBe(next.a);
     expect(merged.b).toBe(previous.b);
@@ -30,7 +30,7 @@ describe('mergePausedTasks', () => {
   it('drops a project that is absent from the new map, in a new object', () => {
     const previous: PausedTasksByProject = { a: [entry('t1', 'One')], b: [entry('t2', 'Two')] };
     const next: PausedTasksByProject = { a: [entry('t1', 'One')] };
-    const merged = mergePausedTasks(previous, next);
+    const merged = mergeByProject(previous, next);
     expect(merged).not.toBe(previous);
     expect(Object.keys(merged)).toEqual(['a']);
     expect(merged.a).toBe(previous.a);
@@ -39,7 +39,7 @@ describe('mergePausedTasks', () => {
   it('takes the new entry when a different project replaces one at the same key count', () => {
     const previous: PausedTasksByProject = { a: [entry('t1', 'One')] };
     const next: PausedTasksByProject = { b: [entry('t2', 'Two')] };
-    const merged = mergePausedTasks(previous, next);
+    const merged = mergeByProject(previous, next);
     expect(merged).not.toBe(previous);
     expect(Object.keys(merged)).toEqual(['b']);
     expect(merged.b).toBe(next.b);

@@ -205,7 +205,7 @@ beforeEach(() => {
   useSessionStore.setState.mockImplementation(() => {});
   // fetchArchivedReconcile (archivedFullyLoaded: false in every fixture here)
   // always takes this path; an empty preview keeps it a no-op for these tests.
-  tasksApi.listArchivedPreview.mockResolvedValue({ tasks: [], totalCount: 0, olderLabelCounts: [] });
+  tasksApi.listArchivedPreview.mockResolvedValue({ tasks: [], totalCount: 0, olderLabelCounts: [], olderCountByBoard: {} });
 });
 
 /**

@@ -8,6 +8,7 @@ import { CompletedTasksDialog } from '../dialogs/CompletedTasksDialog';
 import { ConfirmDialog } from '../dialogs/ConfirmDialog';
 import { SwimlaneIcon } from '../../utils/swimlane-icons';
 import { useBoardStore } from '../../stores/board-store';
+import { selectOpenBoardArchivedCount, selectOpenBoardArchivedTasks } from '../../stores/board-store/open-board-slice';
 import { ARCHIVED_PREVIEW_LIMIT } from '../../stores/board-store/archived-tasks-slice';
 import { useConfigStore } from '../../stores/config-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
@@ -49,10 +50,10 @@ export const DoneSwimlane = React.memo(function DoneSwimlane({ swimlane, tasks }
   const [showCompletedDialog, setShowCompletedDialog] = useState(false);
 
   const openBoardManager = useBoardStore((state) => state.openBoardManager);
-  const archivedTasks = useBoardStore((state) => state.archivedTasks);
+  const archivedTasks = useBoardStore(selectOpenBoardArchivedTasks);
   // Authoritative count for the header/badges. archivedTasks may hold only the
   // newest-N preview, so its length is not the true archived total.
-  const archivedTotalCount = useBoardStore((state) => state.archivedTotalCount);
+  const archivedTotalCount = useBoardStore(selectOpenBoardArchivedCount);
   const deleteArchivedTask = useBoardStore((state) => state.deleteArchivedTask);
   const recentlyArchivedId = useBoardStore((state) => state.recentlyArchivedId);
   const clearRecentlyArchived = useBoardStore((state) => state.clearRecentlyArchived);

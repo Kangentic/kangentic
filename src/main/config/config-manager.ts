@@ -52,6 +52,7 @@ const CONFIG_DICTIONARY_PATHS = [
   'hotkeyOverrides',
   'workspaceByProject',
   'collapsedColumnsByProject',
+  'openBoardByProject',
   'commandTerminalWorkspace',
   'commandTerminalPanel',
   'commandTerminalPanelByShape',
