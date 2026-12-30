@@ -34,9 +34,9 @@ describe('addRelayDialBreadcrumb', () => {
   beforeEach(() => {
     mocks.addBreadcrumb.mockReset();
     mocks.init.mockReset();
-    // Reporting is enabled for a packaged app unless a kill switch says otherwise.
+    // On by switch: a test run is not an official build, so nothing is on by default.
     vi.stubEnv('KANGENTIC_TELEMETRY', undefined);
-    vi.stubEnv('KANGENTIC_ERROR_REPORTING', undefined);
+    vi.stubEnv('KANGENTIC_ERROR_REPORTING', '1');
   });
 
   afterEach(() => {

@@ -88,6 +88,37 @@ function isSentryUploadAuthorized(env) {
   return typeof env.KANGENTIC_SENTRY_UPLOAD === 'string' && env.KANGENTIC_SENTRY_UPLOAD.trim() === '1';
 }
 
+/** The repository whose release workflow makes official builds. */
+const OFFICIAL_REPOSITORY = 'Kangentic/kangentic';
+
+/**
+ * Whether this is a build our release workflow is making, which is the only kind
+ * that sends usage events and error reports by default
+ * (src/main/analytics/build-origin.ts, GitHub #1401).
+ *
+ * It takes a variable of its own, which only release.yml's build step sets. CI is
+ * true in every fork and in package-smoke.yml, and KANGENTIC_SENTRY_UPLOAD is
+ * something a local build may set, so neither says who made the build. The
+ * repository check keeps a fork that runs our workflow file unofficial.
+ *
+ * Exported for test.
+ */
+function isOfficialBuild(env) {
+  return env.KANGENTIC_OFFICIAL_BUILD === '1' && env.GITHUB_REPOSITORY === OFFICIAL_REPOSITORY;
+}
+
+/** Say which kind of build this is, on every build, and why when it is not official. */
+function announceBuildOrigin(env = process.env) {
+  if (isOfficialBuild(env)) {
+    console.log('[build] Build origin: official (sends usage events and error reports by default)');
+    return;
+  }
+  const reason = env.KANGENTIC_OFFICIAL_BUILD === '1'
+    ? `KANGENTIC_OFFICIAL_BUILD=1, but GITHUB_REPOSITORY is not ${OFFICIAL_REPOSITORY}`
+    : 'KANGENTIC_OFFICIAL_BUILD is not 1';
+  console.log(`[build] Build origin: unofficial (${reason}; sends nothing by default)`);
+}
+
 const sentryAuthToken = resolveSentryAuthToken(process.env);
 const uploadSourcemaps = Boolean(sentryAuthToken) && isSentryUploadAuthorized(process.env);
 // One Sentry project receives both the sourcemaps and the native debug files.
@@ -536,6 +567,10 @@ const esbuildCommon = {
     // src/devtools/ entirely from the production main + preload bundles
     // via esbuild's dead-code elimination. See scripts/dev.js for the dev value.
     '__KANGENTIC_DEV__': keepDevtools ? 'true' : 'false',
+    // Whether usage events and error reports are on by default. Always set, so
+    // the bundle carries one origin marker: build/verify-build-origin.js fails a
+    // package that carries both.
+    '__KANGENTIC_OFFICIAL_BUILD__': isOfficialBuild(process.env) ? 'true' : 'false',
   },
   sourcemap: uploadSourcemaps ? 'external' : false,
   minify: true,
@@ -572,6 +607,7 @@ async function runEsbuildBundles(bundleOptions, buildBundle, { sequential }) {
 
 async function build() {
   announceSentryUploadMode();
+  announceBuildOrigin();
   // The i18n catalogs first, since the check costs seconds and a stale catalog
   // ships raw message IDs: a production renderer keeps only each message's ID.
   // This is the release gate too, since release.yml builds through here. The
@@ -771,6 +807,8 @@ module.exports = {
   resolveSentryAuthToken,
   isSentryUploadAuthorized,
   announceSentryUploadMode,
+  isOfficialBuild,
+  announceBuildOrigin,
   assertUploadCanActuallyRun,
   resolveSentryEsbuildPlugins,
   runEsbuildBundles,

@@ -233,6 +233,8 @@ const esbuildCommon = {
     // elimination drops `if (__KANGENTIC_DEV__) { ... }` blocks in production
     // builds where this is `false`. See scripts/build.js for the prod value.
     '__KANGENTIC_DEV__': 'true',
+    // A dev run is never an official build. See isOfficialBuild in scripts/build.js.
+    '__KANGENTIC_OFFICIAL_BUILD__': 'false',
   },
   sourcemap: true,
 };

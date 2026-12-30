@@ -525,6 +525,10 @@ jobs:
           # or this flag does. The runner's own CI=true would do, but the release
           # states its intent rather than lean on an ambient variable.
           KANGENTIC_SENTRY_UPLOAD: '1'
+          # Marks the app as one we released, which is what turns usage events
+          # and error reports on by default (isOfficialBuild in scripts/build.js).
+          # Set here and nowhere else. The next step checks the packaged app.
+          KANGENTIC_OFFICIAL_BUILD: '1'
           # macOS notarization
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
@@ -535,6 +539,15 @@ jobs:
           AZURE_SIGNING_ENDPOINT: https://eus.codesigning.azure.net/
           AZURE_SIGNING_ACCOUNT: sign-kangentic
           AZURE_CERT_PROFILE: kangentic-signing
+
+      # Fail the leg if the packaged app is not marked as an official build. It would send no usage
+      # events and no error reports, and nothing else would notice. Runs on every leg, so it carries
+      # no `if:`.
+      - name: Verify the packaged app is an official build
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: node scripts/verify-official-build.js --packaged "$PLATFORM"
 
       # Fail the leg if the host program's manifest is not in the packaged app, or is for another
       # version or half written. Runs on every leg, so it carries no `if:`.

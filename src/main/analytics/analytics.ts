@@ -1,4 +1,5 @@
 import { app } from 'electron';
+import { telemetryOnByDefault } from './build-origin';
 import { UmamiClient, buildUmamiUserAgent, postToUmami, resolveUmamiUrl, type UmamiSendBody } from './umami';
 
 let enabled = false;
@@ -82,14 +83,16 @@ export const HEARTBEAT_INTERVAL_MS = 55 * 60_000;
  * Determine whether analytics should be enabled.
  *
  * - KANGENTIC_TELEMETRY=0 or false  --> always off (opt-out)
- * - KANGENTIC_TELEMETRY=1 or true   --> always on (force-enable in dev)
- * - unset                           --> on in packaged builds only (dev is off)
+ * - KANGENTIC_TELEMETRY=1 or true   --> always on, in any build
+ * - unset                           --> on in packaged official builds only
+ *                                       (build-origin.ts); dev and a copy
+ *                                       packaged from source are off
  */
 function shouldEnable(): boolean {
   const telemetryEnv = process.env.KANGENTIC_TELEMETRY;
   if (telemetryEnv === '0' || telemetryEnv === 'false') return false;
   if (telemetryEnv === '1' || telemetryEnv === 'true') return true;
-  return app.isPackaged;
+  return telemetryOnByDefault(app.isPackaged);
 }
 
 /**
@@ -100,6 +103,11 @@ export function initAnalytics(): void {
   if (!shouldEnable()) return;
   enabled = true;
   umamiClient = new UmamiClient({ send: (body) => sendUmamiBody(body) });
+}
+
+/** Whether usage events are on for this run. */
+export function isAnalyticsEnabled(): boolean {
+  return enabled;
 }
 
 /**

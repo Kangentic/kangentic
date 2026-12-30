@@ -4,6 +4,8 @@ paths:
   - "scripts/build.js"
   - "scripts/sentry-upload-gate.js"
   - "build/verify-no-source-maps.js"
+  - "build/verify-build-origin.js"
+  - "scripts/verify-official-build.js"
   - "vite.config.mts"
 ---
 # Rule: a release gate fails, it never skips quietly
@@ -153,6 +155,15 @@ Any step in the release path that exists to guarantee something must fail when i
   positive pattern in `electron-builder.yml`'s `files`, and `afterPack: build/afterPack.js`, the
   line that runs the gate. It runs in `afterPack` rather than as a workflow step so it stops a leg
   before that leg uploads to the draft.
+- **Test (mechanical, CI):** `tests/unit/verify-official-build.test.ts` pins that a release ships
+  an app marked official, which is what turns usage events and error reports on by default (GitHub
+  #1401). `scripts/verify-official-build.js` runs on every leg and reads the mark out of the
+  packaged `app.asar`, never from the variable. The test bundles the real
+  `src/main/analytics/build-origin.ts` with the constant true, false and absent, packs each into a
+  real asar, and only the first passes. Absent leaves both marks in the bundle, so the check fails
+  on that too. `release-workflow-gates.test.ts` pins the variable on the build step, the check
+  after it with no `if:`, and that no other workflow sets it. `build/afterPack.js` reads the mark
+  on every package, so `package-smoke.yml` finds an unreadable one before a tag does.
 - **Test (mechanical, CI):** `tests/unit/verify-unpacked-worker.test.ts` pins the packaged
   embed-worker gate in `build/verify-unpacked-worker.js` (run from `build/afterPack.js`): it
   throws with the child's stderr when the worker's externals do not load from the

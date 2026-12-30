@@ -2,6 +2,7 @@ import path from 'node:path';
 import { app } from 'electron';
 import * as Sentry from '@sentry/electron/main';
 import type { ErrorEvent, EventHint } from '@sentry/electron/main';
+import { telemetryOnByDefault } from './build-origin';
 import { crashNoticeHolder } from './crash-notice';
 import { isUserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
 import { BENIGN_RENDERER_ERRORS } from '../../shared/error-reporting/benign-renderer-errors';
@@ -52,28 +53,29 @@ let previousRunForCrashReports: PreviousRun | null = null;
 
 /**
  * Decide whether Sentry error reporting should be enabled, as a pure function
- * of the two env switches and the packaged state.
+ * of the two env switches and what this build does when neither is set.
  *
  * The contract (docs/telemetry/error-reporting.md):
  * - KANGENTIC_TELEMETRY=0/false is the superset kill switch: it disables ALL
  *   telemetry egress, usage analytics and Sentry both. Users who set it were
  *   promised "disables analytics entirely" before Sentry existed; that promise holds.
  * - KANGENTIC_ERROR_REPORTING=0/false disables Sentry alone (usage analytics unaffected).
- * - KANGENTIC_ERROR_REPORTING=1/true force-enables Sentry (e.g. in dev), unless
+ * - KANGENTIC_ERROR_REPORTING=1/true force-enables Sentry in any build, unless
  *   the superset kill switch is set.
  * - Unset inherits the analytics default: KANGENTIC_TELEMETRY=1/true forces on,
- *   otherwise on in packaged builds only.
+ *   otherwise `onByDefault`, which is telemetryOnByDefault (build-origin.ts):
+ *   on in packaged official builds only.
  */
 export function resolveErrorReportingEnabled(
   telemetryValue: string | undefined,
   errorReportingValue: string | undefined,
-  isPackaged: boolean
+  onByDefault: boolean
 ): boolean {
   if (telemetryValue === '0' || telemetryValue === 'false') return false;
   if (errorReportingValue === '0' || errorReportingValue === 'false') return false;
   if (errorReportingValue === '1' || errorReportingValue === 'true') return true;
   if (telemetryValue === '1' || telemetryValue === 'true') return true;
-  return isPackaged;
+  return onByDefault;
 }
 
 /**
@@ -632,11 +634,12 @@ export function tagRunState(event: ErrorEvent, hint: EventHint): ErrorEvent {
 export function initErrorReporting(options: { previousRun?: PreviousRun | null } = {}): void {
   previousRunForCrashReports = options.previousRun ?? null;
   if (!SENTRY_DSN) return;
+  const onByDefault = telemetryOnByDefault(app.isPackaged);
   if (
     !resolveErrorReportingEnabled(
       process.env.KANGENTIC_TELEMETRY,
       process.env.KANGENTIC_ERROR_REPORTING,
-      app.isPackaged
+      onByDefault
     )
   ) {
     return;
@@ -645,6 +648,11 @@ export function initErrorReporting(options: { previousRun?: PreviousRun | null }
   try {
     Sentry.init({
       dsn: SENTRY_DSN,
+      // The SDK's own default is `production` for anything packaged, which put
+      // a copy built from source beside our releases. Renderer events take this
+      // value too: main drops the renderer's before it sends. A crash found at
+      // startup keeps the one stored by the run that crashed.
+      environment: onByDefault ? 'production' : 'development',
       // Every field spelled out and off: Sentry 8 collects whatever is left
       // out (src/shared/error-reporting/sentry-data-collection.ts).
       dataCollection: SENTRY_DATA_COLLECTION,

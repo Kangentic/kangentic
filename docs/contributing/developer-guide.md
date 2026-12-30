@@ -315,10 +315,11 @@ The shortcut signs before `npm run dev` installs, so the launch that installs a 
 
 ### Production (`npm run build` / `scripts/build.js`)
 
-0. Sets `NODE_ENV=production` and prints whether the Sentry symbol upload is enabled or skipped.
-   Both are load-bearing. The Sentry bundler plugins skip their upload when `NODE_ENV` is
-   `development` and say so only at debug level, and printing nothing at all when the token was
-   absent is how two releases shipped with unreadable stacks.
+0. Sets `NODE_ENV=production`, prints whether the Sentry symbol upload is enabled or skipped, and
+   prints whether the build is official (`KANGENTIC_OFFICIAL_BUILD=1` in `Kangentic/kangentic`,
+   which only `release.yml` sets). The first two are load-bearing. The Sentry bundler plugins skip
+   their upload when `NODE_ENV` is `development` and say so only at debug level, and printing
+   nothing at all when the token was absent is how two releases shipped with unreadable stacks.
 1. `tsc --noEmit` (type check)
 2. Vite builds renderer → `.vite/build/renderer/main_window/`
 3. esbuild bundles main + preload + the six utility-process workers (embed, line-count, worktree-copy, dictation, retrieval, pty-host) and four worker threads (the pty host's spawn worker and transcript worker, the retrieval worker's checkpoint thread, and main's artifact picture thread), minified.
@@ -767,3 +768,7 @@ npm run make:mac   # Build, then the macOS DMG and ZIP only
 npm run make:linux # Build, then the Linux deb and rpm only
 npm run publish    # Publish to GitHub (draft release)
 ```
+
+A copy you package yourself sends no usage events and no error reports by default. Set
+`KANGENTIC_TELEMETRY=1` when you run it to turn both on; its errors then arrive in Sentry as
+`development`. See [Usage analytics](../telemetry/usage-analytics.md#environment-variables).
