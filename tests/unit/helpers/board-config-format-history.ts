@@ -172,6 +172,20 @@ const VERSION_6_SIGNATURE: readonly string[] = [
   'serve.url:string',
 ].sort();
 
+/**
+ * Version 7 was recorded on 2026-12-30 for #1075: `board`, the home board's
+ * identity, and `boards`, the project's other boards with their own columns.
+ */
+const VERSION_7_SIGNATURE: readonly string[] = [
+  ...VERSION_6_SIGNATURE,
+  'board.id:string',
+  'board.name:string',
+  'board.position:number',
+  ...VERSION_6_SIGNATURE.filter((line) => line.startsWith('columns[].')).map((line) => `boards[].${line}`),
+  'boards[].id:string',
+  'boards[].name:string',
+].sort();
+
 export const FORMAT_SIGNATURE_BY_VERSION: Record<number, readonly string[]> = {
   1: VERSION_1_SIGNATURE,
   2: VERSION_2_SIGNATURE,
@@ -179,4 +193,5 @@ export const FORMAT_SIGNATURE_BY_VERSION: Record<number, readonly string[]> = {
   4: VERSION_4_SIGNATURE,
   5: VERSION_5_SIGNATURE,
   6: VERSION_6_SIGNATURE,
+  7: VERSION_7_SIGNATURE,
 };

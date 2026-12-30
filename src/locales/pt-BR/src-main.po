@@ -677,6 +677,22 @@ msgid "kangentic.json could not be read, so board edits are not saved to it unti
 msgstr "Não foi possível ler kangentic.json, portanto as edições do quadro não serão salvas nele até que seja corrigido. {reason}"
 
 #: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a board that is not an object."
+msgstr ""
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a board value that is not an object."
+msgstr ""
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a board with no name."
+msgstr ""
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a boards value that is not a list."
+msgstr ""
+
+#: src/main/config/board-config/config-helpers.ts
 #, fuzzy
 msgid "kangentic.json has a column that is not an object."
 msgstr "kangentic.json tem uma coluna que não é um objeto."
@@ -717,9 +733,17 @@ msgid "kangentic.json has an actions value that is not a list."
 msgstr "kangentic.json tem um valor de actions que não é uma lista."
 
 #: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
+msgstr ""
+
+#: src/main/config/board-config/config-helpers.ts
 #, fuzzy
 msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "kangentic.json tem o nome de ação duplicado \"{actionName}\"."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has duplicate board name \"{boardName}\"."
+msgstr ""
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -736,10 +760,18 @@ msgstr "kangentic.json não tem colunas definidas."
 msgid "kangentic.json has not been read from the host yet."
 msgstr "O kangentic.json ainda não foi lido do host."
 
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has two boards with the same id."
+msgstr ""
+
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
 msgstr "kangentic.json contém automações que esta compilação não consegue ler, portanto as edições do quadro não serão salvas nele até que o arquivo seja corrigido."
+
+#: src/main/config/board-config/board-sections.ts
+msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
+msgstr ""
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy

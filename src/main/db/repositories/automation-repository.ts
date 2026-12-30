@@ -13,6 +13,7 @@ import { conditionKindsAsStored, normalizeTextMatch } from '../../../shared/auto
 import { remapTaskFilterPriorities, taskFilterFromJson, taskFilterToJson } from '../../../shared/automations/automation-filter';
 import { columnNameKey } from '../../automations/move-target';
 import { dbReporter } from '../db-report';
+import { noteColumnEdited } from './board-repository';
 import { writeTransaction } from '../transaction';
 
 interface AutomationRow {
@@ -145,6 +146,7 @@ export class AutomationRepository {
         );
         nextPosition[automation.trigger] += 1;
       }
+      noteColumnEdited(this.db, swimlaneId);
     });
     tx();
 

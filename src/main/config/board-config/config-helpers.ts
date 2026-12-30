@@ -5,6 +5,7 @@ import type {
   BoardAutomationFilter,
   BoardConfig,
   BoardColumnConfig,
+  BoardSectionConfig,
   BoardServeConfig,
   BoardTransitionConfig,
   PermissionMode,
@@ -63,8 +64,12 @@ export function collectBoardWarnings(translate: TextTranslator): BoardWarnings {
  * Format 6 (#1495) added the top-level `serve` (the command a task's Design
  * agent captures the app from). Stamped only on a file that names one, for
  * format 5's reason: an older build rebuilds the file without it.
+ *
+ * Format 7 (#1075) added `board` and `boards`, a project's other boards.
+ * Stamped only on a file that lists its boards, an empty list included: an
+ * older build would rebuild the file without them.
  */
-export const CURRENT_VERSION = 6;
+export const CURRENT_VERSION = 7;
 
 /** The last format that wrote none of format 2's keys. */
 const FORMAT_WITHOUT_CONDITION_LINES = 1;
@@ -83,6 +88,9 @@ export const FORMAT_WITH_PROMPTS = 5;
 
 /** The format that added the top-level `serve`. */
 export const FORMAT_WITH_SERVE = 6;
+
+/** The format that added `board` and `boards`. */
+const FORMAT_WITH_BOARDS = 7;
 
 /**
  * A file's `serve`, trimmed, or null when it is none: anything but an object with a non-empty
@@ -103,14 +111,16 @@ export const FIRST_MESSAGE_FILE_KEY = 'firstMessage';
 
 /**
  * The format a file of these columns needs: the oldest one that can hold
- * everything in them. Format 6 when the file names a serve command. Format 5
+ * everything in them. Format 7 when the file lists its boards. Format 6 when
+ * the file names a serve command. Format 5
  * when the file holds a prompt. Format 4 when some
  * column's first message has a Condition, or some filter kind is written in its
  * two-list form. Format 3 when some column carries a first message. Format 2
  * when some row has a `filter`, or a `condition` with both kinds, since an older
  * build reads either one as a guard it does not know and keeps its column instead.
  */
-export function fileFormatVersionFor(columns: readonly BoardColumnConfig[], prompts?: unknown, serve?: unknown): number {
+export function fileFormatVersionFor(columns: readonly BoardColumnConfig[], prompts?: unknown, serve?: unknown, boards?: unknown): number {
+  if (Array.isArray(boards)) return FORMAT_WITH_BOARDS;
   if (readServeConfig(serve) !== null) return FORMAT_WITH_SERVE;
   if (Array.isArray(prompts) && prompts.length > 0) return FORMAT_WITH_PROMPTS;
   let version = FORMAT_WITHOUT_CONDITION_LINES;
@@ -241,7 +251,7 @@ const PERMISSION_VALUE_MIGRATION: Record<string, PermissionMode> = {
 export function migrateBoardColumnFields(config: BoardConfig): void {
   const migrateStrategy = legacyKeyReadable('permissionStrategy', config.version);
   const migrateValues = legacyKeyReadable('legacyPermissionValue', config.version);
-  for (const column of readObjectList<BoardColumnConfig>(config.columns)) {
+  for (const column of allFileColumns(config)) {
     const legacy = column as unknown as Record<string, unknown>;
     if (migrateStrategy && !column.permissionMode && legacy.permissionStrategy) {
       column.permissionMode = legacy.permissionStrategy as PermissionMode;
@@ -307,6 +317,29 @@ export function readObjectList<Entry>(value: unknown): Entry[] {
   return value.filter(isJsonObject) as Entry[];
 }
 
+/** A project's boards other than its home board, as the file has them. */
+export function otherBoardSections(config: Partial<BoardConfig> | null | undefined): BoardSectionConfig[] {
+  return readObjectList<BoardSectionConfig>(config?.boards);
+}
+
+/** Does the file list the project's boards? An empty list does: it says there are no others. */
+export function fileNamesBoards(config: Partial<BoardConfig> | null | undefined): boolean {
+  return Array.isArray(config?.boards);
+}
+
+/** The column entries of every board in the file, the home board's first. */
+export function allFileColumns(config: Partial<BoardConfig> | null | undefined): BoardColumnConfig[] {
+  return [config?.columns, ...otherBoardSections(config).map((section) => section.columns)]
+    .flatMap((columns) => readObjectList<BoardColumnConfig>(columns));
+}
+
+/** Does this file hold a board, as opposed to a settings-save stub with no columns? */
+export function carriesColumns(config: BoardConfig): boolean {
+  const columns: unknown = config.columns;
+  if (columns === undefined || columns === null) return false;
+  return !Array.isArray(columns) || columns.length > 0;
+}
+
 /** Present, and not a list. Null and absent both read as none. */
 export function isMalformedList(value: unknown): boolean {
   return value !== undefined && value !== null && !Array.isArray(value);
@@ -350,21 +383,8 @@ function boardConfigProblem(config: BoardConfig): MessageDescriptor | null {
     return msg`kangentic.json is missing the version field.`;
   }
 
-  const columns: unknown = config.columns;
-  if (isMalformedList(columns)) {
-    return msg`kangentic.json has a columns value that is not a list.`;
-  }
-  if (!Array.isArray(columns) || columns.length === 0) {
-    return msg`kangentic.json has no columns defined.`;
-  }
-  for (const column of columns) {
-    if (!isJsonObject(column)) {
-      return msg`kangentic.json has a column that is not an object.`;
-    }
-    if (typeof column.name !== 'string') {
-      return msg`kangentic.json has a column with no name.`;
-    }
-  }
+  const problem = columnListProblem(config.columns) ?? boardListProblem(config);
+  if (problem !== null) return problem;
 
   const actions: unknown = config.actions;
   if (isMalformedList(actions)) {
@@ -389,13 +409,15 @@ function boardConfigProblem(config: BoardConfig): MessageDescriptor | null {
     }
   }
 
-  const columnNames = new Set<string>();
-  for (const column of config.columns) {
-    if (columnNames.has(column.name)) {
-      const columnName = column.name;
-      return msg`kangentic.json has duplicate column name "${{ columnName }}".`;
+  for (const boardColumns of [config.columns, ...otherBoardSections(config).map((section) => section.columns)]) {
+    const columnNames = new Set<string>();
+    for (const column of boardColumns) {
+      if (columnNames.has(column.name)) {
+        const columnName = column.name;
+        return msg`kangentic.json has duplicate column name "${{ columnName }}".`;
+      }
+      columnNames.add(column.name);
     }
-    columnNames.add(column.name);
   }
 
   if (config.actions) {
@@ -409,6 +431,72 @@ function boardConfigProblem(config: BoardConfig): MessageDescriptor | null {
     }
   }
 
+  return null;
+}
+
+/** What is wrong with one board's `columns`, or null. */
+function columnListProblem(columns: unknown): MessageDescriptor | null {
+  if (isMalformedList(columns)) {
+    return msg`kangentic.json has a columns value that is not a list.`;
+  }
+  if (!Array.isArray(columns) || columns.length === 0) {
+    return msg`kangentic.json has no columns defined.`;
+  }
+  for (const column of columns) {
+    if (!isJsonObject(column)) {
+      return msg`kangentic.json has a column that is not an object.`;
+    }
+    if (typeof column.name !== 'string') {
+      return msg`kangentic.json has a column with no name.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * What is wrong with the file's `board` and `boards`, or null. One bad board
+ * rejects the whole file: skipping only that one would read as its delete.
+ */
+function boardListProblem(config: BoardConfig): MessageDescriptor | null {
+  const home: unknown = config.board;
+  const boards: unknown = config.boards;
+  if (home !== undefined && home !== null && !isJsonObject(home)) {
+    return msg`kangentic.json has a board value that is not an object.`;
+  }
+  if (isMalformedList(boards)) {
+    return msg`kangentic.json has a boards value that is not a list.`;
+  }
+  if (!Array.isArray(boards)) return null;
+
+  const boardNames = new Set<string>();
+  const boardIds = new Set<string>();
+  const boardByColumnId = new Map<string, number>();
+  const entries: unknown[] = [{ ...(home as Record<string, unknown> | undefined), columns: config.columns }, ...boards];
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index];
+    if (!isJsonObject(entry)) return msg`kangentic.json has a board that is not an object.`;
+    const boardName = typeof entry.name === 'string' ? entry.name.trim() : '';
+    // The home board may have no name yet.
+    if (boardName === '' && index > 0) return msg`kangentic.json has a board with no name.`;
+    if (boardName !== '') {
+      if (boardNames.has(boardName.toLowerCase())) return msg`kangentic.json has duplicate board name "${{ boardName }}".`;
+      boardNames.add(boardName.toLowerCase());
+    }
+    if (typeof entry.id === 'string') {
+      if (boardIds.has(entry.id)) return msg`kangentic.json has two boards with the same id.`;
+      boardIds.add(entry.id);
+    }
+    const problem = columnListProblem(entry.columns);
+    if (problem !== null) return problem;
+    for (const column of entry.columns as BoardColumnConfig[]) {
+      if (typeof column.id !== 'string') continue;
+      if ((boardByColumnId.get(column.id) ?? index) !== index) {
+        const columnName = column.name;
+        return msg`kangentic.json has column "${{ columnName }}" on two boards with the same id. Remove the id from the copy.`;
+      }
+      boardByColumnId.set(column.id, index);
+    }
+  }
   return null;
 }
 
@@ -465,10 +553,67 @@ function renameTeamPointers(
 }
 
 /**
+ * The local file's entries for one board, as written. The home board's are the
+ * top-level `columns`, plus any still under `boards` from before it was home.
+ */
+export function localEntriesOf(local: Partial<BoardConfig> | null, boardId: string | undefined, isTop: boolean): BoardColumnConfig[] {
+  const own = isTop ? local?.columns : undefined;
+  const section = boardId === undefined ? undefined : otherBoardSections(local).find((candidate) => candidate.id === boardId);
+  return [own, section?.columns].flatMap((entries) => (Array.isArray(entries) ? entries : []));
+}
+
+/** One board's team columns with the developer's own entries merged in. */
+function mergeColumns(teamColumns: BoardColumnConfig[], localEntries: BoardColumnConfig[]): BoardColumnConfig[] {
+  const localColumns = readObjectList<BoardColumnConfig>(localEntries);
+  if (localColumns.length === 0 || !Array.isArray(teamColumns) || !teamColumns.every(isJsonObject)) return teamColumns;
+  const mergedColumns: BoardColumnConfig[] = [];
+  const usedIds = new Set<string>();
+  const localEntryByTeamIndex: (BoardColumnConfig | undefined)[] = [];
+  const localNameByTeamName = new Map<string, string>();
+
+  for (const teamColumn of teamColumns) {
+    if (teamColumn.id) usedIds.add(teamColumn.id);
+    const localColumn = localColumns.find((candidate) => candidate.id && candidate.id === teamColumn.id);
+    localEntryByTeamIndex.push(localColumn);
+    if (localColumn) {
+      mergedColumns.push({ ...teamColumn, ...localColumn });
+      if (typeof localColumn.name === 'string' && localColumn.name !== teamColumn.name) {
+        localNameByTeamName.set(teamColumn.name, localColumn.name);
+      }
+    } else {
+      mergedColumns.push(teamColumn);
+    }
+  }
+
+  // A local name for a team column renames the team file's pointers at it
+  // too, or they would name a column this board does not have. A pointer the
+  // local entry sets is already in local names. The write-back turns them
+  // back into team names (split-config.ts).
+  if (localNameByTeamName.size > 0) {
+    for (let index = 0; index < mergedColumns.length; index++) {
+      mergedColumns[index] = renameTeamPointers(mergedColumns[index], localEntryByTeamIndex[index], localNameByTeamName);
+    }
+  }
+
+  // An unmatched entry with no name is an override of a column the team
+  // file no longer has (a teammate removed it). It is not a column, and
+  // merged as one it would fail validation and stop the whole apply.
+  const localOnlyColumns = localColumns.filter(
+    (candidate) => (!candidate.id || !usedIds.has(candidate.id)) && typeof candidate.name === 'string',
+  );
+  if (localOnlyColumns.length > 0) {
+    const doneIndex = mergedColumns.findIndex((column) => column.role === 'done');
+    const insertIndex = doneIndex >= 0 ? doneIndex : mergedColumns.length;
+    mergedColumns.splice(insertIndex, 0, ...localOnlyColumns);
+  }
+  return mergedColumns;
+}
+
+/**
  * Merge team-shared BoardConfig with the developer's local overrides.
  *
  * Merge strategy per field:
- *   - columns: matched by id. Local override replaces team entry in-place;
+ *   - columns, and each board's under `boards`: matched by id. Local override replaces team entry in-place;
  *     local-only columns are inserted before the 'done' column (or appended
  *     if no done column exists) so they don't disturb the terminal column.
  *     An unmatched local entry with no name is skipped: it overrides a
@@ -496,50 +641,11 @@ function renameTeamPointers(
 export function mergeBoardConfigs(team: BoardConfig, local: Partial<BoardConfig>): BoardConfig {
   const result: BoardConfig = { ...team };
 
-  if (Array.isArray(local.columns) && Array.isArray(team.columns) && team.columns.every(isJsonObject)) {
-    const localColumns = readObjectList<BoardColumnConfig>(local.columns);
-    const mergedColumns: BoardColumnConfig[] = [];
-    const usedIds = new Set<string>();
-    const localEntryByTeamIndex: (BoardColumnConfig | undefined)[] = [];
-    const localNameByTeamName = new Map<string, string>();
-
-    for (const teamColumn of team.columns) {
-      if (teamColumn.id) usedIds.add(teamColumn.id);
-      const localColumn = localColumns.find((candidate) => candidate.id && candidate.id === teamColumn.id);
-      localEntryByTeamIndex.push(localColumn);
-      if (localColumn) {
-        mergedColumns.push({ ...teamColumn, ...localColumn });
-        if (typeof localColumn.name === 'string' && localColumn.name !== teamColumn.name) {
-          localNameByTeamName.set(teamColumn.name, localColumn.name);
-        }
-      } else {
-        mergedColumns.push(teamColumn);
-      }
-    }
-
-    // A local name for a team column renames the team file's pointers at it
-    // too, or they would name a column this board does not have. A pointer the
-    // local entry sets is already in local names. The write-back turns them
-    // back into team names (split-config.ts).
-    if (localNameByTeamName.size > 0) {
-      for (let index = 0; index < mergedColumns.length; index++) {
-        mergedColumns[index] = renameTeamPointers(mergedColumns[index], localEntryByTeamIndex[index], localNameByTeamName);
-      }
-    }
-
-    // An unmatched entry with no name is an override of a column the team
-    // file no longer has (a teammate removed it). It is not a column, and
-    // merged as one it would fail validation and stop the whole apply.
-    const localOnlyColumns = localColumns.filter(
-      (candidate) => (!candidate.id || !usedIds.has(candidate.id)) && typeof candidate.name === 'string',
-    );
-    if (localOnlyColumns.length > 0) {
-      const doneIndex = mergedColumns.findIndex((column) => column.role === 'done');
-      const insertIndex = doneIndex >= 0 ? doneIndex : mergedColumns.length;
-      mergedColumns.splice(insertIndex, 0, ...localOnlyColumns);
-    }
-
-    result.columns = mergedColumns;
+  result.columns = mergeColumns(team.columns, localEntriesOf(local, team.board?.id, true));
+  if (Array.isArray(team.boards)) {
+    result.boards = team.boards.map((section) => (
+      isJsonObject(section) ? { ...section, columns: mergeColumns(section.columns, localEntriesOf(local, section.id, false)) } : section
+    ));
   }
 
   if (Array.isArray(local.actions) && isMergeableTeamList(team.actions)) {

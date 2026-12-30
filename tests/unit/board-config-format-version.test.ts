@@ -37,6 +37,7 @@ const { AUTOMATION_MANIFEST, AUTOMATION_TRIGGERS, AUTOMATION_TRIGGER_FILE_KEYS, 
   await import('../../src/shared/automations/automation-manifest');
 const { CURRENT_VERSION, LEGACY_FILE_KEYS, fileFormatVersionFor, isLegacyPermissionValue } = await import('../../src/main/config/board-config/config-helpers');
 
+import { BoardRepository } from '../../src/main/db/repositories/board-repository';
 import { openTestDatabase } from './helpers/test-database';
 import { readInterfaceFieldNames } from './helpers/shared-type-source';
 import { FORMAT_SIGNATURE_BY_VERSION } from './helpers/board-config-format-history';
@@ -116,7 +117,7 @@ describe('kangentic.json file format version', () => {
     const automations = new AutomationRepository(database);
 
     const executing = lanes.listAll().find((lane) => lane.name === 'Executing')!;
-    const everything = lanes.create({
+    const everythingInput = {
       name: 'Everything',
       description: 'Every column field, set',
       color: '#123456',
@@ -124,7 +125,6 @@ describe('kangentic.json file format version', () => {
       is_archived: true,
       permission_mode: 'plan',
       auto_spawn: true,
-      plan_exit_target_id: executing.id,
       plan_approval: 'automatic',
       agent_override: 'claude',
       model_override: 'opus',
@@ -139,7 +139,8 @@ describe('kangentic.json file format version', () => {
       // Format 4 (#1303): the first message Condition, With and Without on each kind.
       first_message_filter: { priorities: { with: [4], without: [1] }, labels: { with: ['feature'], without: ['bug'] } },
       first_message_condition: 'The task is a bug fix',
-    });
+    } as const;
+    const everything = lanes.create({ ...everythingInput, plan_exit_target_id: executing.id });
 
     const rows: AutomationWriteInput[] = [];
     for (const [type, entry] of Object.entries(AUTOMATION_MANIFEST)) {
@@ -178,6 +179,17 @@ describe('kangentic.json file format version', () => {
       },
     );
     automations.replaceForColumn(everything.id, rows);
+
+    // Format 7 (#1075): a second board, first in order, holding every column key again.
+    const boards = new BoardRepository(database);
+    const home = boards.home();
+    const other = boards.create({ name: 'Bugfix' });
+    boards.reorder([other.id, home.id]);
+    lanes.create({ board_id: other.id, name: 'To Do', role: 'todo', position: 0 });
+    const otherExecuting = lanes.create({ board_id: other.id, name: 'Executing' });
+    const otherEverything = lanes.create({ ...everythingInput, board_id: other.id, plan_exit_target_id: otherExecuting.id });
+    lanes.create({ board_id: other.id, name: 'Done', role: 'done', is_archived: true });
+    automations.replaceForColumn(otherEverything.id, rows);
 
     // The keys with no database representation, carried across from the file.
     const existingTeamConfig: BoardConfig = {
@@ -312,8 +324,10 @@ describe('kangentic.json file format version', () => {
 
     // The file says 2 or 3 only when a column needs it, so a build that predates
     // the new keys keeps reading and writing every board that does not use them.
-    it('stamps the format a board needs: 6 for a serve command, 5 for a prompt, 4 for a Without list or a first message Condition, 3 for a first message, 2 for a Task filter or both kinds, otherwise 1', () => {
-      expect(buildMaximalBoard().version).toBe(6);
+    it('stamps the format a board needs: 7 for a list of boards, 6 for a serve command, 5 for a prompt, 4 for a Without list or a first message Condition, 3 for a first message, 2 for a Task filter or both kinds, otherwise 1', () => {
+      expect(buildMaximalBoard().version).toBe(7);
+      // An empty list too: an older build would drop it, and the deleted boards would come back.
+      expect(fileFormatVersionFor([], [], undefined, [])).toBe(7);
       expect(fileFormatVersionFor([], [], { command: 'npm run dev', url: 'http://127.0.0.1:{{port}}/' })).toBe(6);
       expect(fileFormatVersionFor([], [{ starter: 'review-board' }])).toBe(5);
       expect(fileFormatVersionFor([], [])).toBe(1);

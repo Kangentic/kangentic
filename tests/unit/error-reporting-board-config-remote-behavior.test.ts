@@ -21,8 +21,9 @@ const reportHandledError = vi.hoisted(() => vi.fn());
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError }));
 
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn(() => ({})) }));
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
-  SwimlaneRepository: class { listAll() { return []; } listHome() { return []; } },
+  SwimlaneRepository: class { listAll() { return []; } listHome() { return []; } listForBoard() { return []; } },
 }));
 vi.mock('../../src/main/db/repositories/action-repository', () => ({
   ActionRepository: class { list() { return []; } listTransitions() { return []; } },

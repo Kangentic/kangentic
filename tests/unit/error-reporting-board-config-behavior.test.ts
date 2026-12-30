@@ -18,8 +18,9 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError 
 
 const swimlanes = vi.hoisted(() => ({ listAll: (): unknown[] => [] }));
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn() }));
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
-  SwimlaneRepository: class { listAll() { return swimlanes.listAll(); } listHome() { return swimlanes.listAll(); } },
+  SwimlaneRepository: class { listAll() { return swimlanes.listAll(); } listHome() { return swimlanes.listAll(); } listForBoard() { return swimlanes.listAll(); } },
 }));
 vi.mock('../../src/main/db/repositories/action-repository', () => ({
   ActionRepository: class { list() { return []; } listTransitions() { return []; } },

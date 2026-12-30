@@ -2,15 +2,17 @@ import type {
   BoardColumnAutomations,
   BoardColumnConfig,
   BoardConfig,
+  BoardSectionConfig,
   Swimlane,
 } from '../../../shared/types';
 import { AUTOMATION_TRIGGER_FILE_KEYS } from '../../../shared/automations/automation-manifest';
-import { AUTOMATION_OWNERSHIP_KEYS, isJsonObject, readObjectList } from './config-helpers';
+import { allFileColumns, AUTOMATION_OWNERSHIP_KEYS, isJsonObject, localEntriesOf, readObjectList } from './config-helpers';
+import { planBoardExport } from './board-sections';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
 import { serializeFirstMessage } from '../../../shared/automations/first-message';
 import {
-  assembleBoardConfig,
   buildBoardConfigFromDb,
+  exportBoards,
   findExistingColumn,
   readBoardLanes,
   readColumnFieldValue,
@@ -22,14 +24,14 @@ import {
 
 /**
  * What a write-back puts in each file: the team file whole, and the local
- * file's new `columns`, or null when they are unchanged (the caller then
- * leaves `kangentic.local.json` as it is).
+ * file's new `columns` and `boards`, each null when it is unchanged (the
+ * caller then leaves that key of `kangentic.local.json` as it is).
  */
 export interface SplitBoardConfig {
   team: BoardConfig;
   localColumns: BoardColumnConfig[] | null;
+  localBoards?: BoardSectionConfig[] | null;
 }
-
 
 /**
  * Build both config files from the database, keeping what came from
@@ -68,8 +70,8 @@ export function buildSplitBoardConfigFromDb(params: {
 }): SplitBoardConfig {
   // With no local columns there is nothing to keep out, and the team file is
   // the whole board, as it always was.
-  const localColumns: unknown = params.existingLocalOverrides?.columns;
-  if (!Array.isArray(localColumns) || localColumns.length === 0) {
+  const local = params.existingLocalOverrides;
+  if (local === null || allFileColumns(local).length === 0) {
     return {
       team: buildBoardConfigFromDb({
         projectId: params.projectId,
@@ -79,25 +81,65 @@ export function buildSplitBoardConfigFromDb(params: {
       localColumns: null,
     };
   }
-  return splitBoardConfig({
-    boardLanes: readBoardLanes(params.projectId),
-    existingTeamConfig: params.existingTeamConfig,
-    existingLocalOverrides: params.existingLocalOverrides,
-    fingerprint: params.fingerprint,
+
+  const plan = planBoardExport(params.projectId, params.existingTeamConfig);
+  const rewritten = new Map<BoardColumnConfig, BoardColumnConfig>();
+  const addedByBoard = new Map<string, BoardColumnConfig[]>();
+  const team = exportBoards(plan, params.existingTeamConfig, params.fingerprint, (board, existingColumns, isTop) => {
+    const split = splitBoardColumns(
+      readBoardLanes(params.projectId, board.id),
+      readObjectList<BoardColumnConfig>(existingColumns),
+      readObjectList<BoardColumnConfig>(localEntriesOf(local, board.id, isTop)),
+    );
+    for (const [entry, next] of split.rewritten) rewritten.set(entry, next);
+    if (split.added.length > 0) addedByBoard.set(board.id, split.added);
+    return split.teamColumns;
   });
+
+  // The local file keeps its own order and every entry this write-back did not
+  // touch, including one that is not an object (the merge ignores it), so a
+  // stray value in a hand-edited file is not a reason to rewrite it. A pointer
+  // moved local for a column with no entry yet is appended to its board's.
+  const nextEntries = (entries: unknown, added: BoardColumnConfig[]): BoardColumnConfig[] => [
+    ...(Array.isArray(entries) ? (entries as BoardColumnConfig[]) : []).map((entry) => rewritten.get(entry) ?? entry),
+    ...added,
+  ];
+  const nextColumns = nextEntries(local.columns, addedByBoard.get(plan.top.id) ?? []);
+  addedByBoard.delete(plan.top.id);
+  const columnsUnchanged = jsonEqual(local.columns, nextColumns) || (!Array.isArray(local.columns) && nextColumns.length === 0);
+
+  const nextBoards = (Array.isArray(local.boards) ? local.boards : []).map((section) => {
+    if (!isJsonObject(section)) return section;
+    const added = (section.id && addedByBoard.get(section.id)) || [];
+    if (section.id) addedByBoard.delete(section.id);
+    return { ...section, columns: nextEntries(section.columns, added) };
+  });
+  for (const [id, columns] of addedByBoard) nextBoards.push({ id, columns });
+  const boardsUnchanged = nextBoards.length === 0 || jsonEqual(local.boards, nextBoards);
+
+  return {
+    team,
+    localColumns: columnsUnchanged ? null : nextColumns,
+    localBoards: boardsUnchanged ? null : nextBoards,
+  };
 }
 
-/** The pure half of `buildSplitBoardConfigFromDb`, over lanes already read. */
-export function splitBoardConfig(params: {
-  boardLanes: BoardLanes;
-  existingTeamConfig: BoardConfig | null;
-  existingLocalOverrides: Partial<BoardConfig> | null;
-  fingerprint: string;
-}): SplitBoardConfig {
-  const { lanes, laneById, automationsByLane, priorityLevels } = params.boardLanes;
-  const teamColumns = readObjectList<BoardColumnConfig>(params.existingTeamConfig?.columns);
-  const existingLocalColumns: unknown = params.existingLocalOverrides?.columns;
-  const localColumns = Array.isArray(existingLocalColumns) ? readObjectList<BoardColumnConfig>(existingLocalColumns) : [];
+/** One board's columns, divided between the two files. */
+interface SplitColumns {
+  teamColumns: BoardColumnConfig[];
+  /** Each local entry of a column on the board, and what it becomes. */
+  rewritten: Map<BoardColumnConfig, BoardColumnConfig>;
+  /** Entries for columns that had none. */
+  added: BoardColumnConfig[];
+}
+
+/** The per-board half of `buildSplitBoardConfigFromDb`, over lanes already read. */
+function splitBoardColumns(
+  boardLanes: BoardLanes,
+  teamColumns: BoardColumnConfig[],
+  localColumns: BoardColumnConfig[],
+): SplitColumns {
+  const { lanes, laneById, automationsByLane, priorityLevels } = boardLanes;
 
   const teamColumnIds = new Set(teamColumns.map((column) => column.id).filter((id): id is string => typeof id === 'string'));
   const teamColumnById = new Map(teamColumns.filter((column) => typeof column.id === 'string').map((column) => [column.id!, column]));
@@ -219,36 +261,14 @@ export function splitBoardConfig(params: {
     outputEntryByLane.set(lane.id, entry);
   }
 
-  const team = assembleBoardConfig(outputTeamColumns, params.existingTeamConfig, params.fingerprint);
-
-  // The local file keeps its own order and every entry this write-back did not
-  // touch, including one that is not an object (the merge ignores it), so a
-  // stray value in a hand-edited file is not a reason to rewrite it. A pointer
-  // moved local for a column with no entry yet is appended.
-  if (!params.existingLocalOverrides) return { team, localColumns: null };
-  const nextLocalColumns: BoardColumnConfig[] = [];
-  const written = new Set<string>();
-  const rawLocalColumns: unknown[] = Array.isArray(existingLocalColumns) ? existingLocalColumns : [];
-  for (const rawEntry of rawLocalColumns) {
-    if (!isJsonObject(rawEntry)) {
-      nextLocalColumns.push(rawEntry as unknown as BoardColumnConfig);
-      continue;
-    }
-    const entry = rawEntry as unknown as BoardColumnConfig;
-    const lane = lanes.find((candidate) => localEntryByLane.get(candidate.id) === entry);
-    if (lane && outputEntryByLane.has(lane.id)) {
-      nextLocalColumns.push(outputEntryByLane.get(lane.id)!);
-      written.add(lane.id);
-    } else {
-      nextLocalColumns.push(entry);
-    }
-  }
+  const rewritten = new Map<BoardColumnConfig, BoardColumnConfig>();
+  const added: BoardColumnConfig[] = [];
   for (const [laneId, entry] of outputEntryByLane) {
-    if (!written.has(laneId)) nextLocalColumns.push(entry);
+    const existingEntry = localEntryByLane.get(laneId);
+    if (existingEntry) rewritten.set(existingEntry, entry);
+    else added.push(entry);
   }
-
-  const unchanged = Array.isArray(existingLocalColumns) && jsonEqual(existingLocalColumns, nextLocalColumns);
-  return { team, localColumns: unchanged ? null : nextLocalColumns };
+  return { teamColumns: outputTeamColumns, rewritten, added };
 }
 
 /**

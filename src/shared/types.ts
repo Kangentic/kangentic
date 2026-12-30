@@ -10892,9 +10892,36 @@ export interface BoardProfile {
   columns: Record<string, BoardProfileEntry>;
 }
 
+/**
+ * One of a project's boards in `kangentic.json`, other than its home board.
+ * `name` is always there in the team file. `kangentic.local.json` holds only
+ * the id and the columns it overrides.
+ */
+export interface BoardSectionConfig {
+  id?: string;
+  name?: string;
+  columns: BoardColumnConfig[];
+}
+
 export interface BoardConfig {
   version: number;
+  /**
+   * The home board's columns. In `kangentic.local.json`, the overrides of
+   * them. A project's other boards are in `boards`.
+   */
   columns: BoardColumnConfig[];
+  /**
+   * The home board's identity, once the project has had a second board.
+   * `position` is its place among the boards, left out when it is first.
+   * Format 7 (#1075).
+   */
+  board?: { id?: string; name?: string; position?: number };
+  /**
+   * The project's other boards, in order (#1075). An absent key says nothing
+   * about them, since an older branch may be checked out. An empty list says
+   * there are none. Format 7.
+   */
+  boards?: BoardSectionConfig[];
   /**
    * LEGACY, read-only. Named actions and `from -> to` transitions, from before
    * automations belonged to a column. Still READ on apply so a file written by

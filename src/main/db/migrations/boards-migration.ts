@@ -26,6 +26,7 @@ export function migrateBoards(db: Database.Database): void {
         name TEXT,
         position INTEGER NOT NULL,
         is_home INTEGER NOT NULL DEFAULT 0,
+        needs_write INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL
       )
     `);

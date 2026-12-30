@@ -24,8 +24,9 @@ vi.mock('../../src/main/config/board-config/atomic-write', async (importOriginal
   return { ...actual, atomicWriteJson: (...args: unknown[]) => atomicWrite.spy(...args) };
 });
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn(() => ({})) }));
+vi.mock('../../src/main/db/repositories/board-repository', () => import('./helpers/one-board-mock'));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
-  SwimlaneRepository: class { listHome = () => this.listAll(); listAll = () => lanes; },
+  SwimlaneRepository: class { listHome = () => this.listAll(); listForBoard = () => this.listAll(); listAll = () => lanes; },
 }));
 vi.mock('../../src/main/db/repositories/action-repository', () => ({ ActionRepository: class {} }));
 vi.mock('../../src/main/db/repositories/automation-repository', () => ({
