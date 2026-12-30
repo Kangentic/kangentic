@@ -132,7 +132,7 @@ describe('removeNodeModulesPath', () => {
     report.mockRestore();
   });
 
-  it('Windows volume with no reparse points (EISDIR): a real directory, removed recursively', async () => {
+  it('Windows volume that does not support the query (EISDIR): taken as a real directory, removed recursively', async () => {
     setPlatform('win32');
     mockLstat.mockReturnValue(makeStat({ isDirectory: true }));
     mockReadlink.mockImplementation(() => {

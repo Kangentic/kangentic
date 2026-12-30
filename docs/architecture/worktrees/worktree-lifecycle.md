@@ -661,8 +661,8 @@ the next open, or at the second look above. Stopping the deleter cancels that se
 
 A link that will not come out refuses the removal. When a `node_modules` junction or symlink, or a
 linked folder the record names, cannot be removed, when Windows refuses to say whether
-`node_modules` is a link (any `readlink` error but `EINVAL` and `EISDIR`, which is how libuv reports a
-volume that does not support the call and so holds no junction), or the link record itself cannot be read,
+`node_modules` is a link (any `readlink` error but `EINVAL`, and `EISDIR`, which libuv answers for a file
+system that does not support the query; no such volume was measured), or the link record itself cannot be read,
 `clearWorktreeLinks` answers false and `tryGitRemoval` stops before `git worktree remove --force`
 and the recursive delete: the worktree stays where it is, with its links. The removal then fails
 like any other (`removed: false`), and its failure report carries `refused: true`. A worktree is

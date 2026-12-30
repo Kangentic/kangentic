@@ -8,8 +8,8 @@ import fs from './original-fs';
  * `isJunction` in `node-modules-link.ts` does. This fails closed: only EINVAL
  * (libuv's answer for a directory that is not a reparse point) means a real
  * directory. Any other error leaves the caller unable to tell, and entering a
- * junction reaches what it points at, so it throws. `isJunction` also takes
- * EISDIR, a volume that does not support the call, for a real directory.
+ * junction reaches what it points at, so it throws. That includes EISDIR, which
+ * `isJunction` lets through for a reason of its own.
  */
 export async function isLinkEntry(entryPath: string, stats: Stats): Promise<boolean> {
   if (stats.isSymbolicLink()) return true;
