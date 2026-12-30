@@ -81,8 +81,8 @@ export class TranscriptSync {
    * Marks the current transcript as already-known without emitting
    * anything - called at subscribe time. The phone bootstraps its view via
    * a transcript-window request; deltas cover only what changes after.
-   * No-ops if a diff already ran (a session event can race the async
-   * subscribe-time seed) - regressing lastRevision would re-send deltas.
+   * No-ops once the sync has state: lowering lastRevision would re-send
+   * deltas. read-stream holds its diffs until the seed is in, so this is a guard.
    */
   seed(resolved: PhoneTranscript): void {
     if (this.lastRevision !== -1) return;

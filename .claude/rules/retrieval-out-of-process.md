@@ -2,6 +2,7 @@
 paths:
   - "src/main/retrieval/**"
   - "src/main/agent/transcript-*.ts"
+  - "src/main/agent/command-terminal-transcript.ts"
   - "src/main/agent/message-trail-*.ts"
   - "src/main/agent/commands/structured-transcript.ts"
 ---

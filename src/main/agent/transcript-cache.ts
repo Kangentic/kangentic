@@ -91,10 +91,57 @@ export function truncateEntries(entries: TranscriptEntry[]): TranscriptEntry[] {
   return entries.map(clampEntry);
 }
 
-interface CacheRecord {
+/** What a conversation's file looked like by stat, to tell later whether it changed. */
+export interface FileSignature {
   sourcePath: string;
   mtimeMs: number;
+  /** The file's own size, without its WAL: the byte budgets charge it. */
   size: number;
+  /** The write-ahead log beside a SQLite source, or null for none (or an empty one). */
+  wal: { mtimeMs: number; size: number } | null;
+}
+
+/**
+ * An agent that keeps its conversations in SQLite names the database as their
+ * source. In WAL mode a new row goes to `<database>-wal`, and the database file
+ * does not change until a checkpoint, so its stat alone calls a conversation
+ * that grew unchanged.
+ */
+const SQLITE_SOURCE = /\.db$/i;
+
+async function readWalSignature(sourcePath: string): Promise<FileSignature['wal']> {
+  if (!SQLITE_SOURCE.test(sourcePath)) return null;
+  try {
+    const { mtimeMs, size } = await fs.stat(`${sourcePath}-wal`);
+    // Our own read-only open can leave an empty one, which holds no row.
+    return size > 0 ? { mtimeMs, size } : null;
+  } catch {
+    // report-ok: a database has no WAL once its last connection closes
+    return null;
+  }
+}
+
+/** The file's signature now, or null when there is no such file. */
+async function readFileSignature(sourcePath: string): Promise<FileSignature | null> {
+  try {
+    const [{ mtimeMs, size }, wal] = await Promise.all([fs.stat(sourcePath), readWalSignature(sourcePath)]);
+    return { sourcePath, mtimeMs, size, wal };
+  } catch {
+    // report-ok: a missing file is an expected outcome, and any other failed stat only costs a parse
+    return null;
+  }
+}
+
+function sameSignature(left: FileSignature, right: FileSignature): boolean {
+  return left.sourcePath === right.sourcePath
+    && left.mtimeMs === right.mtimeMs
+    && left.size === right.size
+    && left.wal?.mtimeMs === right.wal?.mtimeMs
+    && left.wal?.size === right.wal?.size;
+}
+
+interface CacheRecord {
+  signature: FileSignature;
   /** The conversation's size in its adapter's position unit (the file's size by default). */
   totalPosition: number;
   truncatedEntries: TranscriptEntry[];
@@ -121,7 +168,7 @@ function touch(key: string, record: CacheRecord): void {
   touchBounded(cache, key, record, {
     limit: CACHE_LIMIT,
     byteBudget: CACHE_BYTE_BUDGET,
-    sizeOf: (held) => retainedSourceBytes(held.size),
+    sizeOf: (held) => retainedSourceBytes(held.signature.size),
     minRetained: 1,
   });
 }
@@ -155,37 +202,31 @@ export async function getCachedTranscript(
 ): Promise<ParsedTranscriptResult> {
   const key = `${sessionType}:${agentSessionId}`;
   const cached = cache.get(key);
+  // Taken before the parse, so it can only be older than what the parse reads.
+  const beforeParse = cached ? await readFileSignature(cached.signature.sourcePath) : null;
 
-  if (cached) {
-    let stat: { mtimeMs: number; size: number } | null;
-    try {
-      stat = await fs.stat(cached.sourcePath);
-    } catch {
-      stat = null;
-    }
-    if (stat && stat.mtimeMs === cached.mtimeMs && stat.size === cached.size) {
-      touch(key, cached);
-      return { entries: cached.truncatedEntries, sourcePath: cached.sourcePath, totalPosition: cached.totalPosition };
-    }
+  if (cached && beforeParse && sameSignature(beforeParse, cached.signature)) {
+    touch(key, cached);
+    return { entries: cached.truncatedEntries, sourcePath: cached.signature.sourcePath, totalPosition: cached.totalPosition };
   }
 
   const parsed = await parse();
   const truncatedEntries = timeSyncWork('transcript:truncate', () => truncateEntries(parsed.entries));
 
   let totalPosition = parsed.totalPosition;
-  if (parsed.sourcePath) {
-    try {
-      const stat = await fs.stat(parsed.sourcePath);
-      totalPosition ??= stat.size;
-      touch(key, { sourcePath: parsed.sourcePath, mtimeMs: stat.mtimeMs, size: stat.size, totalPosition, truncatedEntries });
-    } catch {
-      // File disappeared between the parse and this stat (a genuine race, or
-      // the parser located a path that does not actually exist): nothing
-      // stable to cache against, so leave any prior entry in place rather
-      // than caching a record we cannot validate next time.
-      cache.delete(key);
-    }
+  const afterParse = parsed.sourcePath ? await readFileSignature(parsed.sourcePath) : null;
+  if (afterParse) {
+    totalPosition ??= afterParse.size;
+    // A line written after the parser read the file and before this stat is in
+    // `afterParse` but not in the entries. Kept as the signature, it would hide
+    // that line until the next write, and a turn's last line has no next write.
+    // The first read of a path has only the stat after it.
+    const signature = beforeParse?.sourcePath === afterParse.sourcePath ? beforeParse : afterParse;
+    touch(key, { signature, totalPosition, truncatedEntries });
   } else {
+    // No file, or one that disappeared between the parse and this stat (or a
+    // source that is no file, such as an export command): the next read could
+    // not validate a record, so none is kept.
     cache.delete(key);
   }
 
@@ -202,27 +243,14 @@ export async function getCachedTranscript(
  * the memo exists to avoid - a task with five resumed sessions re-read
  * hundreds of megabytes of near-identical JSONL to serve one tail request.
  */
-export function peekCachedFileSignature(
-  sessionType: string,
-  agentSessionId: string,
-): { sourcePath: string; mtimeMs: number; size: number } | null {
-  const cached = cache.get(`${sessionType}:${agentSessionId}`);
-  if (!cached) return null;
-  return { sourcePath: cached.sourcePath, mtimeMs: cached.mtimeMs, size: cached.size };
+export function peekCachedFileSignature(sessionType: string, agentSessionId: string): FileSignature | null {
+  return cache.get(`${sessionType}:${agentSessionId}`)?.signature ?? null;
 }
 
 /** True when the file behind a signature is still byte-identical by stat. */
-export async function isCachedFileUnchanged(signature: {
-  sourcePath: string;
-  mtimeMs: number;
-  size: number;
-}): Promise<boolean> {
-  try {
-    const stat = await fs.stat(signature.sourcePath);
-    return stat.mtimeMs === signature.mtimeMs && stat.size === signature.size;
-  } catch {
-    return false;
-  }
+export async function isCachedFileUnchanged(signature: FileSignature): Promise<boolean> {
+  const current = await readFileSignature(signature.sourcePath);
+  return current !== null && sameSignature(current, signature);
 }
 
 /** Test-only: clear the module-scope cache between test cases. */

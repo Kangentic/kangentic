@@ -17,6 +17,7 @@ import { SessionRepository } from '../../db/repositories/session-repository';
 import { getProjectRepos } from '../../ipc/helpers/project-repos';
 import { isPausedTaskSession, isResumeOffered, isTaskPaused } from '../../../shared/sessions/session-resume-eligibility';
 import { agentRegistry } from '../../agent/agent-registry';
+import { liveSessionFacts } from '../../agent/live-session-facts';
 import type { MessageTrailSessionFacts } from '../../agent/message-trail-tracker';
 import { retrievalClient } from '../../retrieval/retrieval-client';
 import { collectRemoteTargets } from '../../retrieval/remote-targets';
@@ -141,14 +142,7 @@ function commandTerminalConversation(context: IpcContext, sessionId: string): Me
   const { sessionManager } = context;
   const session = sessionManager.getSession(sessionId);
   if (!session || !isCommandTerminalSession(session)) return undefined;
-  return {
-    // An agent no adapter answers for has no parser: the worker reads nothing.
-    sessionType: agentRegistry.get(sessionManager.getSessionAgentName(sessionId) ?? '')?.sessionType ?? '',
-    agentSessionId: session.agentSessionId ?? null,
-    cwd: session.cwd,
-    cliTarget: sessionManager.getSessionCliTarget(sessionId),
-    transcriptPath: sessionManager.getAgentReportedTranscriptPath(sessionId),
-  };
+  return liveSessionFacts(sessionManager, session);
 }
 
 /** Whether a reason carries the board's stopped mark, the one bit of a reason refresh a phone is told about. */
@@ -735,9 +729,9 @@ function subscribeReadStream(
       // and its card would otherwise have nothing to show.
       if (!disposed) pushMessagePreviewIfChanged(preview);
     } catch (error) {
-      // An unseeded sync just means the first post-subscribe change diffs
-      // against nothing and streams as plain appends. An idle session's card
-      // also loses its one preview line, and may never get another change to
+      // The worker holds no state for an unseeded sync, so the first change
+      // after the subscribe sends a reset. An idle session's card also loses
+      // its one preview line, and may never get another change to
       // retry on, so a read the worker's handler failed is reported. A worker
       // that is down is an expected class the reporter skips, a failure
       // retrievalClient.call already reported arrives marked, and a seed that

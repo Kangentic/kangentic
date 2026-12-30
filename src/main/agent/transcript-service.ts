@@ -26,6 +26,7 @@ import {
   resetForTests as resetTranscriptCacheForTests,
   retainedSourceBytes,
   truncateEntries,
+  type FileSignature,
 } from './transcript-cache';
 import {
   archiveRowLineStart,
@@ -411,7 +412,7 @@ interface StitchMemoRecord {
    * index/none source), which disables the fast path for that task rather
    * than letting it return a stitch it cannot prove is current.
    */
-  fileSignatures: Array<{ sourcePath: string; mtimeMs: number; size: number }>;
+  fileSignatures: FileSignature[];
   /** File-derived fields, safe to reuse when every file is untouched. */
   fileDerived: {
     source: TranscriptSource;
@@ -426,7 +427,7 @@ interface StitchMemoRecord {
 
 /** Task-level stitch memo, capped so a long-running app does not grow this
  *  unbounded across many opened tasks. */
-const STITCH_MEMO_LIMIT = 64;
+export const STITCH_MEMO_LIMIT = 64;
 
 /**
  * Byte budget across all retained stitch memos, in SOURCE bytes, summed from
@@ -452,7 +453,7 @@ const STITCH_MEMO_LIMIT = 64;
  * entries instead of writing 192MB of temp transcripts (mirrors
  * `incrementalStateByteBudget` in the Claude transcript parser).
  */
-const STITCH_MEMO_BYTE_BUDGET = 192 * 1024 * 1024;
+export const STITCH_MEMO_BYTE_BUDGET = 192 * 1024 * 1024;
 let stitchMemoByteBudget = STITCH_MEMO_BYTE_BUDGET;
 const stitchMemoByTaskId = new Map<string, StitchMemoRecord>();
 
@@ -823,7 +824,7 @@ export async function resolveTaskTranscript(
     // has no file to stat, so it cannot be revalidated cheaply - leaving the
     // list empty disables the stat-only fast path for this task rather than
     // letting it return a stitch it cannot prove is current.
-    const fileSignatures: Array<{ sourcePath: string; mtimeMs: number; size: number }> = [];
+    const fileSignatures: FileSignature[] = [];
     let everySessionHasFile = resolvedBySession.length === sessions.length;
     for (const { session } of resolvedBySession) {
       const agentSessionId = session.agent_session_id;
