@@ -147,6 +147,34 @@ test.describe('Project Sidebar Actions', () => {
       await expect(toasts).toHaveCount(0);
     });
 
+    await test.step('one entry kept it: the toast names that entry, and a click shows it', async () => {
+      const blockedPath = `${folderPath}/worktrees/42/cache`;
+      await createProject(page, 'DeniedProject');
+      await setHook({ __mockShowItemInFolderCalls: [], __mockProjectFolderLeft: { path: folderPath, blockedPath, reported: true } });
+      await confirmDelete('DeniedProject');
+      await expect(toasts.getByTestId('toast-title')).toHaveText("Couldn't delete project folder");
+      await expect(toasts.getByTestId('toast-body')).toHaveText("cache inside it can't be deleted.");
+      await toasts.getByTestId('toast-body').click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __mockShowItemInFolderCalls?: string[] }).__mockShowItemInFolderCalls ?? []))
+        .toEqual([blockedPath]);
+      // toast-count-ok: a persistent toast never times out, so the retry waits for the click to close it, not for a timer
+      await expect(toasts).toHaveCount(0);
+    });
+
+    await test.step("a Done task's worktree that stayed gets the same toast from main's push", async () => {
+      const worktreePath = '/mock/projects/Any/.kangentic/removed-worktrees/42';
+      const blockedPath = `${worktreePath}/out/locked`;
+      await setHook({ __mockShowItemInFolderCalls: [] });
+      await page.evaluate((folderLeft) => window.__mockFireWorktreeFolderLeft?.(folderLeft), { path: worktreePath, blockedPath, reported: true });
+      await expect(toasts.getByTestId('toast-title')).toHaveText("Couldn't delete worktree folder");
+      await expect(toasts.getByTestId('toast-body')).toHaveText("locked inside it can't be deleted.");
+      await toasts.getByTestId('toast-body').click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __mockShowItemInFolderCalls?: string[] }).__mockShowItemInFolderCalls ?? []))
+        .toEqual([blockedPath]);
+      // toast-count-ok: a persistent toast never times out, so the retry waits for the click to close it, not for a timer
+      await expect(toasts).toHaveCount(0);
+    });
+
     await test.step('a failed delete says why, and the project is back', async () => {
       await createProject(page, 'LockedProject');
       await setHook({ __mockProjectDeleteThrow: 'database is locked' });

@@ -1703,7 +1703,7 @@
         return Object.assign({}, project);
       },
       // window.__mockProjectDeleteThrow = 'message': the delete fails and the project stays.
-      // window.__mockProjectFolderLeft = { path, reported }: main could not remove the project's folder.
+      // window.__mockProjectFolderLeft = { path, reported, blockedPath? }: main could not remove the project's folder.
       // window.__mockProjectDeleteDeferred = true: the project goes at once and the answer waits for
       // window.__mockProjectDeleteResolve(), as it does while another program holds the folder.
       delete: async function (id) {
@@ -2005,6 +2005,18 @@
         return function () {
           var index = pausedTasksListeners.indexOf(callback);
           if (index >= 0) pausedTasksListeners.splice(index, 1);
+        };
+      },
+      onWorktreeFolderLeft: function (callback) {
+        // Tests fire this via window.__mockFireWorktreeFolderLeft(folderLeft).
+        if (!window.__mockWorktreeFolderLeftListeners) window.__mockWorktreeFolderLeftListeners = [];
+        window.__mockWorktreeFolderLeftListeners.push(callback);
+        window.__mockFireWorktreeFolderLeft = function (folderLeft) {
+          window.__mockWorktreeFolderLeftListeners.slice().forEach(function (listener) { listener(folderLeft); });
+        };
+        return function () {
+          var index = window.__mockWorktreeFolderLeftListeners.indexOf(callback);
+          if (index !== -1) window.__mockWorktreeFolderLeftListeners.splice(index, 1);
         };
       },
       onAutoOpened: function (callback) {

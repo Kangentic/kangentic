@@ -30,6 +30,7 @@ import type {
   SshClearHostDataResult,
 } from '../../shared/types';
 import { wasSentToErrorReporting } from '../analytics/handled-report';
+import { blockedPathInside } from '../git/removal-block';
 import { removeFolderWithinBudget } from '../git/remove-folder-within-budget';
 import { renameWithRetry } from '../fs/directory-move';
 import { childProcessEnv } from '../shared/child-env';
@@ -678,7 +679,8 @@ export class SshHostAdmin {
       // A deleted project's shell folder (its session files and attachments) stays on this
       // computer with no project row naming it, and nothing sweeps it later.
       remoteHostReporter.report(error, { tags: { stage: 'shell_folder_remove' } });
-      return { path: target, reported: wasSentToErrorReporting(error) };
+      const blockedPath = blockedPathInside(target, error);
+      return { path: target, reported: wasSentToErrorReporting(error), ...(blockedPath ? { blockedPath } : {}) };
     }
   }
 

@@ -5,8 +5,11 @@ import fs from './original-fs';
 import { renameWithRetry, TRANSIENT_HANDLE_CODES } from '../fs/directory-move';
 import { gitWorktreeReporter } from './git-worktree-report';
 import { isLinkEntry } from './link-check';
+import { blockedPathInside, removalBlockOf } from './removal-block';
 import { isAnyInitScriptRunning, whenNoInitScriptRuns } from './run-init-script';
 import { isShuttingDown } from '../shutdown-state';
+import { wasSentToErrorReporting } from '../analytics/handled-report';
+import type { ProjectFolderLeft } from '../../shared/types';
 
 /**
  * Worktrees a Done move set aside, and the deleter that empties them.
@@ -170,9 +173,55 @@ async function withWritableParent(entryPath: string, position: EntryPosition, op
 /** Whether an entry is the folder a delete was asked for, or something under it. */
 type EntryPosition = 'root' | 'inside';
 
+/**
+ * How many entries of one walk may use up their retries. A walk goes on past an
+ * entry that stays, so without a bound a folder of a thousand held files would
+ * spend 700 ms on each. The entries after these get one try.
+ */
+const MAX_LASTING_FAILURES_RETRIED = 3;
+
+interface TreeDeletion {
+  /** Resolves false to stop before the next batch. */
+  beforeBatch: () => Promise<boolean>;
+  onRemoved: () => void;
+}
+
+/** One walk: what it was asked, and what it could not remove so far. */
+interface TreeWalk extends TreeDeletion {
+  /** The first entry's own error, which the walk rejects with. */
+  firstFailure: NodeJS.ErrnoException | null;
+  /** Entries that failed through every retry. */
+  lastingFailures: number;
+}
+
+/** `retryTransient`, until enough entries of this walk have used it up. */
+async function retryWithin(walk: TreeWalk, operation: () => Promise<void>): Promise<void> {
+  if (walk.lastingFailures >= MAX_LASTING_FAILURES_RETRIED) return operation();
+  try {
+    await retryTransient(operation);
+  } catch (error) {
+    if (TRANSIENT_HANDLE_CODES.has(errorCode(error) ?? '')) walk.lastingFailures += 1;
+    throw error;
+  }
+}
+
+/**
+ * Note an entry that would not go, so the walk can go on without it. Only an
+ * errno the filesystem answered: any other error is a defect and ends the walk.
+ * The error keeps its own errno and stack, and always names the entry.
+ */
+function recordFailure(walk: TreeWalk, entryPath: string, error: unknown): void {
+  const code = errorCode(error);
+  if (typeof code !== 'string' || code.startsWith('ERR_')) throw error;
+  if (walk.firstFailure) return;
+  const failure = error as NodeJS.ErrnoException;
+  failure.path ??= entryPath;
+  walk.firstFailure = failure;
+}
+
 /** Remove a link itself, never what it points at. */
-async function removeLink(entryPath: string, stats: Stats, position: EntryPosition): Promise<void> {
-  await retryTransient(() => withWritableParent(entryPath, position, async () => {
+async function removeLink(walk: TreeWalk, entryPath: string, stats: Stats, position: EntryPosition): Promise<void> {
+  await retryWithin(walk, () => withWritableParent(entryPath, position, async () => {
     // A junction `lstat` reported as a directory: rmdir removes the reparse
     // point and leaves the target alone.
     if (process.platform === 'win32' && stats.isDirectory()) {
@@ -192,8 +241,8 @@ async function removeLink(entryPath: string, stats: Stats, position: EntryPositi
   }));
 }
 
-async function removeFile(entryPath: string, position: EntryPosition): Promise<void> {
-  await retryTransient(() => withWritableParent(entryPath, position, async () => {
+async function removeFile(walk: TreeWalk, entryPath: string, position: EntryPosition): Promise<void> {
+  await retryWithin(walk, () => withWritableParent(entryPath, position, async () => {
     try {
       await fs.promises.unlink(entryPath);
     } catch (error) {
@@ -208,18 +257,12 @@ async function removeFile(entryPath: string, position: EntryPosition): Promise<v
   }));
 }
 
-interface TreeDeletion {
-  /** Resolves false to stop before the next batch. */
-  beforeBatch: () => Promise<boolean>;
-  onRemoved: () => void;
-}
-
 /**
  * Remove one entry that is not a real directory: a link, a file, or a path
  * already gone. Returns 'directory' for a real directory, which the caller
  * empties and removes itself.
  */
-async function removeUnlessDirectory(entryPath: string, position: EntryPosition): Promise<'removed' | 'directory'> {
+async function removeUnlessDirectory(walk: TreeWalk, entryPath: string, position: EntryPosition): Promise<'removed' | 'directory'> {
   let stats: Stats;
   try {
     stats = await fs.promises.lstat(entryPath);
@@ -228,13 +271,13 @@ async function removeUnlessDirectory(entryPath: string, position: EntryPosition)
     throw error;
   }
   try {
-    // A throw here leaves the copy for the next project open.
+    // A throw here leaves the entry where it is: not entered, and not deleted.
     if (await isLinkEntry(entryPath, stats)) {
-      await removeLink(entryPath, stats, position);
+      await removeLink(walk, entryPath, stats, position);
       return 'removed';
     }
     if (stats.isDirectory()) return 'directory';
-    await removeFile(entryPath, position);
+    await removeFile(walk, entryPath, position);
     return 'removed';
   } catch (error) {
     if (errorCode(error) === 'ENOENT') return 'removed';
@@ -242,50 +285,76 @@ async function removeUnlessDirectory(entryPath: string, position: EntryPosition)
   }
 }
 
-async function removeEmptyDirectory(directoryPath: string, position: EntryPosition): Promise<void> {
+async function removeEmptyDirectory(walk: TreeWalk, directoryPath: string, position: EntryPosition): Promise<void> {
   try {
-    await retryTransient(() => withWritableParent(directoryPath, position, () => fs.promises.rmdir(directoryPath)));
+    await retryWithin(walk, () => withWritableParent(directoryPath, position, () => fs.promises.rmdir(directoryPath)));
   } catch (error) {
     if (errorCode(error) !== 'ENOENT') throw error;
   }
 }
 
-/** Empty `directoryPath`, batch by batch. Returns false when told to stop. */
-async function deleteDirectoryContents(directoryPath: string, deletion: TreeDeletion): Promise<boolean> {
+/** What came of emptying a directory: nothing left in it, something that would not go, or a stop. */
+type DirectoryOutcome = 'emptied' | 'left' | 'stopped';
+
+/**
+ * Empty `directoryPath`, batch by batch. An entry that will not go is recorded
+ * and the rest is still removed: one folder Windows denies access to used to
+ * keep everything after it on disk (Sentry DESKTOP-86, DESKTOP-96).
+ */
+async function deleteDirectoryContents(directoryPath: string, walk: TreeWalk): Promise<DirectoryOutcome> {
   let names: string[];
   try {
     names = await fs.promises.readdir(directoryPath);
   } catch (error) {
-    if (errorCode(error) === 'ENOENT') return true;
-    throw error;
+    // report-ok: recorded, and thrown from the walk's root once the rest is removed.
+    if (errorCode(error) === 'ENOENT') return 'emptied';
+    recordFailure(walk, directoryPath, error);
+    return 'left';
   }
+  let somethingLeft = false;
   for (let batchStart = 0; batchStart < names.length; batchStart += DELETE_BATCH_SIZE) {
-    if (!(await deletion.beforeBatch())) return false;
-    const batch = names.slice(batchStart, batchStart + DELETE_BATCH_SIZE);
+    if (!(await walk.beforeBatch())) return 'stopped';
+    const batch = names.slice(batchStart, batchStart + DELETE_BATCH_SIZE)
+      .map((name) => path.join(directoryPath, name));
     // Counted the moment each one goes, whatever order `readdir` returned
     // them in, so a stop or a look at the count mid-tree sees every removal.
-    // allSettled, so a failed entry ends the delete only once its siblings
-    // have settled: nothing of the batch is still running when a stop
-    // resolves or the drain moves on.
-    const outcomes = await Promise.allSettled(batch.map(async (name) => {
-      const entryPath = path.join(directoryPath, name);
-      if (await removeUnlessDirectory(entryPath, 'inside') === 'removed') {
-        deletion.onRemoved();
-        return null;
-      }
-      return entryPath;
+    // allSettled, so nothing of the batch is still running when a stop
+    // resolves, an error ends the walk or the drain moves on.
+    const outcomes = await Promise.allSettled(batch.map(async (entryPath) => {
+      const outcome = await removeUnlessDirectory(walk, entryPath, 'inside');
+      if (outcome === 'removed') walk.onRemoved();
+      return outcome;
     }));
     const subdirectories: string[] = [];
-    for (const outcome of outcomes) {
-      if (outcome.status === 'rejected') throw outcome.reason;
-      if (outcome.value !== null) subdirectories.push(outcome.value);
+    for (const [index, outcome] of outcomes.entries()) {
+      if (outcome.status === 'rejected') {
+        recordFailure(walk, batch[index], outcome.reason);
+        somethingLeft = true;
+      } else if (outcome.value === 'directory') {
+        subdirectories.push(batch[index]);
+      }
     }
     for (const subdirectory of subdirectories) {
-      if (!(await deleteDirectoryContents(subdirectory, deletion))) return false;
-      await removeEmptyDirectory(subdirectory, 'inside');
-      deletion.onRemoved();
+      const outcome = await deleteDirectoryContents(subdirectory, walk);
+      if (outcome === 'stopped') return 'stopped';
+      // Not tried when something is left in it: its `rmdir` can only answer ENOTEMPTY,
+      // and every parent up to the root would spend its retries on that.
+      if (outcome === 'left' || !(await removeEmptiedDirectory(walk, subdirectory))) somethingLeft = true;
     }
   }
+  return somethingLeft ? 'left' : 'emptied';
+}
+
+/** Remove a directory whose contents went. False when it would not go. */
+async function removeEmptiedDirectory(walk: TreeWalk, directoryPath: string): Promise<boolean> {
+  try {
+    await removeEmptyDirectory(walk, directoryPath, 'inside');
+  } catch (error) {
+    // report-ok: recorded, and thrown from the walk's root once the rest is removed.
+    recordFailure(walk, directoryPath, error);
+    return false;
+  }
+  walk.onRemoved();
   return true;
 }
 
@@ -297,14 +366,21 @@ async function deleteDirectoryContents(directoryPath: string, deletion: TreeDele
  * promise about junctions on Windows, so this walks the tree itself: it `lstat`s
  * every entry, removes a link as a link, and enters only real directories.
  * Returns 'stopped' when `beforeBatch` said to stop, with the rest left on disk.
+ *
+ * An entry that will not go does not keep its siblings: everything else is
+ * removed first, and then this rejects with the first such entry's own error,
+ * whose `path` names it.
  */
 export async function deleteTreeWithoutFollowingLinks(
   rootPath: string,
   deletion: TreeDeletion,
 ): Promise<'deleted' | 'stopped'> {
-  if (await removeUnlessDirectory(rootPath, 'root') === 'removed') return 'deleted';
-  if (!(await deleteDirectoryContents(rootPath, deletion))) return 'stopped';
-  await removeEmptyDirectory(rootPath, 'root');
+  const walk: TreeWalk = { ...deletion, firstFailure: null, lastingFailures: 0 };
+  if (await removeUnlessDirectory(walk, rootPath, 'root') === 'removed') return 'deleted';
+  const outcome = await deleteDirectoryContents(rootPath, walk);
+  if (outcome === 'stopped') return 'stopped';
+  if (walk.firstFailure) throw walk.firstFailure;
+  await removeEmptyDirectory(walk, rootPath, 'root');
   return 'deleted';
 }
 
@@ -333,6 +409,96 @@ interface ProjectDrain {
 }
 
 const drains = new Map<string, ProjectDrain>();
+
+// ---------------------------------------------------------------------------
+// Telling the user about a copy that will not go
+// ---------------------------------------------------------------------------
+
+/**
+ * How long access to a copy has to stay refused before the user is told. A folder
+ * another program is about to let go of answers exactly like one whose rights
+ * deny this user (`removal-block.ts`), so one refusal says nothing yet.
+ */
+export const REFUSAL_CONFIRM_MS = 30_000;
+
+/** The second look runs a little after that, so the wait has always passed when it lands. */
+const CONFIRM_TIMER_SLACK_MS = 1000;
+
+/** A copy from an earlier run is retried in silence: the user was told then, or not at all. */
+const RUN_STARTED_AT_MS = Date.now() - process.uptime() * 1000;
+
+interface RefusedCopy {
+  /** The entry the delete stopped at, which has to be the same one the next time. */
+  blockedPath: string | undefined;
+  firstRefusedAt: number;
+  told: boolean;
+}
+
+/** Copies this run was refused access to, by their path. */
+const refusedCopies = new Map<string, RefusedCopy>();
+/** One pending second look per project, by `drainKey`. */
+const confirmTimers = new Map<string, NodeJS.Timeout>();
+
+type RemovedWorktreeLeftListener = (folderLeft: ProjectFolderLeft) => void;
+let removedWorktreeLeftListener: RemovedWorktreeLeftListener | null = null;
+
+/** Called once per copy that stays on disk because access to it is refused. */
+export function setRemovedWorktreeLeftListener(listener: RemovedWorktreeLeftListener | null): void {
+  removedWorktreeLeftListener = listener;
+}
+
+function cancelConfirmation(key: string): void {
+  clearTimeout(confirmTimers.get(key));
+  confirmTimers.delete(key);
+}
+
+/** Look at this project's copies again once a refusal has had time to end. */
+function scheduleConfirmation(projectPath: string): void {
+  const key = drainKey(projectPath);
+  if (confirmTimers.has(key)) return;
+  const timer = setTimeout(() => {
+    confirmTimers.delete(key);
+    if (isShuttingDown()) return;
+    // A drain still running skips what failed in it, which is the copy to look at.
+    drains.get(key)?.failedNames.clear();
+    scheduleRemovedWorktreeDeletion(projectPath);
+  }, REFUSAL_CONFIRM_MS + CONFIRM_TIMER_SLACK_MS);
+  timer.unref();
+  confirmTimers.set(key, timer);
+}
+
+/**
+ * A copy set aside in this run was refused. The first time, plan a second look.
+ * When the same entry is still refused after `REFUSAL_CONFIRM_MS`, report it and
+ * tell the user where it is, once. Every later project open retries it in silence.
+ */
+async function noteRefusedCopy(drain: ProjectDrain, entryPath: string, name: string, error: unknown): Promise<void> {
+  const setAsideAt = asideTimeOf(name);
+  if (setAsideAt === null || setAsideAt < RUN_STARTED_AT_MS) return;
+  const blockedBy = await removalBlockOf(error);
+  if (blockedBy !== 'no_access' && blockedBy !== 'no_delete') return;
+  if (drain.stopRequested || isShuttingDown()) return;
+
+  const blockedPath = blockedPathInside(entryPath, error);
+  const known = refusedCopies.get(entryPath);
+  if (known?.told) return;
+  if (!known || known.blockedPath !== blockedPath) {
+    refusedCopies.set(entryPath, { blockedPath, firstRefusedAt: Date.now(), told: false });
+    scheduleConfirmation(drain.projectPath);
+    return;
+  }
+  if (Date.now() - known.firstRefusedAt < REFUSAL_CONFIRM_MS) {
+    scheduleConfirmation(drain.projectPath);
+    return;
+  }
+  known.told = true;
+  gitWorktreeReporter.report(error, { tags: { stage: 'removed_drain' }, detailTags: { blocked_by: blockedBy } });
+  removedWorktreeLeftListener?.({
+    path: entryPath,
+    reported: wasSentToErrorReporting(error),
+    ...(blockedPath ? { blockedPath } : {}),
+  });
+}
 
 /** Test seam: awaited before every batch, so a test can hold the deleter mid-delete. */
 let batchHookForTests: (() => Promise<void>) | null = null;
@@ -395,7 +561,11 @@ export function scheduleRemovedWorktreeDeletion(projectPath: string): void {
  * while it stops starts nothing (see `scheduleRemovedWorktreeDeletion`).
  */
 export async function stopRemovedWorktreeDeletion(projectPath: string): Promise<void> {
-  const drain = drains.get(drainKey(projectPath));
+  const key = drainKey(projectPath);
+  const drain = drains.get(key);
+  // A second look at a refused copy would start a deleter inside the folder later, whether or
+  // not one runs now. The drain below plans none once it is told to stop.
+  cancelConfirmation(key);
   if (!drain) return;
   drain.stopRequested = true;
   drain.resolveStop();
@@ -440,8 +610,7 @@ async function mayHoldLink(rootPath: string): Promise<boolean> {
  *
  * Resolves true when a copy that may still hold a link is left on disk: its
  * delete failed, and a link sits under it or it could not be read far enough to
- * tell. The caller then leaves `.kangentic/` in place. A copy left with no link
- * in it resolves false: nothing leads out of it.
+ * tell. A copy left with no link in it resolves false: nothing leads out of it.
  */
 export async function deleteRemovedWorktreesNow(projectPath: string): Promise<boolean> {
   await stopRemovedWorktreeDeletion(projectPath);
@@ -452,9 +621,13 @@ export async function deleteRemovedWorktreesNow(projectPath: string): Promise<bo
       assertRemovedWorktreeEntry(projectPath, entryPath);
       await deleteTreeWithoutFollowingLinks(entryPath, { beforeBatch: async () => true, onRemoved: () => undefined });
     } catch (error) {
-      // No next project open retries this one: the project is being deleted, and a link
-      // this copy still holds keeps the whole `.kangentic/` on disk.
-      gitWorktreeReporter.report(error, { tags: { stage: 'removed_delete' } });
+      gitWorktreeReporter.report(error, {
+        tags: { stage: 'removed_delete' },
+        detailTags: { blocked_by: await removalBlockOf(error) },
+        // report-warning: the `.kangentic` removal that follows walks this copy again for 30
+        // seconds, and reports as an error whatever still stays and the user is told about.
+        level: 'warning',
+      });
       console.warn(`[REMOVED-WORKTREES] Could not delete ${name} (code=${errorCode(error) ?? 'unknown'}): ${(error as Error).message}`);
     }
   }
@@ -533,11 +706,13 @@ async function deleteOneEntry(drain: ProjectDrain, entryPath: string, name: stri
   } catch (error) {
     // report-ok: a held handle or a read-only entry keeps the copy on disk. It is left for
     // the next project open, which lists the folder again. This drain's reruns skip it.
+    // One that stays refused is reported by noteRefusedCopy, which tells the user too.
     drain.failedNames.add(name);
     console.warn(
       `[REMOVED-WORKTREES] Could not delete ${name} (code=${errorCode(error) ?? 'unknown'}), `
       + `will retry on next project open: ${(error as Error).message}`,
     );
+    await noteRefusedCopy(drain, entryPath, name, error);
   }
 }
 
@@ -572,5 +747,8 @@ export function _resetRemovedWorktreeDeletionForTests(): void {
     drain.resolveStop();
   }
   drains.clear();
+  for (const key of [...confirmTimers.keys()]) cancelConfirmation(key);
+  refusedCopies.clear();
+  removedWorktreeLeftListener = null;
   batchHookForTests = null;
 }

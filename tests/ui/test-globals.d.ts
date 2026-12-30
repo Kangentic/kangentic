@@ -143,6 +143,9 @@ declare global {
     /** Pushes `config:writeFailed`, which App.tsx toasts verbatim as the body under its title, at variant 'error', durationMs 12000. Installed once `config.onWriteFailed` has a subscriber, so wait for the app to mount. */
     __mockFireConfigWriteFailed?: (message: string) => void;
 
+    /** Pushes `worktree:folderLeft`, which App.tsx turns into the "Couldn't delete worktree folder" toast. Installed once `projects.onWorktreeFolderLeft` has a subscriber, so wait for the app to mount. */
+    __mockFireWorktreeFolderLeft?: (folderLeft: import('../../src/shared/types').ProjectFolderLeft) => void;
+
     /** Pushes `leftoverProcesses:report`, which App.tsx turns into the leftover-process toast. Installed once `leftoverProcesses.onReport` has a subscriber, so wait for the app to mount. */
     __mockFireLeftoverReport?: (report: import('../../src/shared/types').LeftoverProcessReport) => void;
     /** Pushes `leftoverProcesses:stopSettled`: the outcome of a Stop the host finished after main stopped waiting. Installed once `leftoverProcesses.onStopSettled` has a subscriber. */

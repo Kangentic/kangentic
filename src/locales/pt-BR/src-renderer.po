@@ -264,6 +264,11 @@ msgstr "Sessão de {count}min"
 msgid "{days}d"
 msgstr "{days}d"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{entryName} inside it can't be deleted."
+msgstr "{entryName}, dentro desta pasta, não pode ser excluído."
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -861,6 +866,11 @@ msgstr "Não foi possível excluir as tarefas"
 #, fuzzy
 msgid "Couldn't delete the workflow"
 msgstr "Não foi possível excluir o fluxo de trabalho"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete worktree folder"
+msgstr "Não foi possível excluir a pasta do worktree"
 
 #: src/renderer/components/NameFromPromptButton.tsx
 #, fuzzy

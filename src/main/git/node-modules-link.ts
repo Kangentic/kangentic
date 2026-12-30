@@ -20,14 +20,20 @@ import { removeWithRetry, type RemoveWithRetryOptions } from './rm-with-retry';
  * node_modules. `removeNodeModulesPath` avoids this.
  */
 
-/** Check whether a path is a junction (Windows) by attempting readlink. */
+/**
+ * Check whether a path is a junction (Windows) by attempting readlink. Only
+ * EINVAL, the answer for an entry that is no reparse point, means it is not one.
+ * Any other error throws, as in `isLinkEntry` (`link-check.ts`): a folder access
+ * is refused to may be a junction, and a recursive delete would empty its target.
+ */
 function isJunction(targetPath: string): boolean {
   try {
     fs.readlinkSync(targetPath);
     return true;
-  } catch {
-    // report-ok: readlink throws for a path that is not a link, which is the answer.
-    return false;
+  } catch (error) {
+    // report-ok: EINVAL is the answer for a path that is not a link. The rest is thrown.
+    if ((error as NodeJS.ErrnoException).code === 'EINVAL') return false;
+    throw error;
   }
 }
 
@@ -64,8 +70,9 @@ function isJunction(targetPath: string): boolean {
  * (a reparse point or file-like removal completes in microseconds), so the
  * option does not apply to them.
  *
- * Never throws. Resolves true when a LINK is still at the path afterwards: a
- * junction or a symlink whose removal failed. A recursive delete of the
+ * Never throws. Resolves true when a LINK may still be at the path afterwards: a
+ * junction or a symlink whose removal failed, or on Windows an entry that could
+ * not be read far enough to tell, which is left alone. A recursive delete of the
  * worktree would walk through it into the main checkout's node_modules, so
  * `clearWorktreeLinks` refuses the removal on true. Every other failure
  * resolves false, as nothing leads out of a real directory or a file, and the
@@ -75,8 +82,9 @@ export async function removeNodeModulesPath(
   targetPath: string,
   options?: { removeOptions?: RemoveWithRetryOptions },
 ): Promise<boolean> {
-  // Set once the path is known to hold a link, just before the link is removed.
-  let removingLink = false;
+  // True while the path may hold a link: from the Windows probe until it says
+  // otherwise, and while a link is being removed.
+  let mayHoldLink = false;
   try {
     const stat = fs.lstatSync(targetPath);
     // Windows junction check MUST come first - lstatSync().isSymbolicLink()
@@ -84,13 +92,15 @@ export async function removeNodeModulesPath(
     // version, and .isDirectory() returns true for junctions, so only the
     // readlinkSync probe reliably identifies them. rmdirSync removes the
     // reparse point without following it into the target.
-    if (process.platform === 'win32' && isJunction(targetPath)) {
-      removingLink = true;
+    mayHoldLink = process.platform === 'win32';
+    if (mayHoldLink && isJunction(targetPath)) {
       fs.rmdirSync(targetPath);
-    } else if (stat.isSymbolicLink()) {
+      return false;
+    }
+    mayHoldLink = stat.isSymbolicLink();
+    if (mayHoldLink) {
       // POSIX symlinks (and Windows symlinks, not junctions): file-like,
       // non-recursive rmSync works and doesn't follow the link.
-      removingLink = true;
       fs.rmSync(targetPath, { force: true });
     } else if (stat.isDirectory()) {
       // Real directory - e.g. worktree ran `npm install` instead of
@@ -109,13 +119,13 @@ export async function removeNodeModulesPath(
   } catch (error) {
     // ENOENT is expected (already gone)
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-    // A link left in place is the failure that can cost the main checkout its
-    // node_modules, so it is reported here. A real directory that would not
+    // A link left in place, or what may be one, is the failure that can cost the
+    // main checkout its node_modules, so it is reported here. A real directory that would not
     // delete is a held folder, which the worktree removal that follows reports
     // itself (`worktreeRemovalReporter`), so it is not reported twice.
-    if (removingLink) gitWorktreeReporter.report(error, { tags: { stage: 'link_remove' } });
+    if (mayHoldLink) gitWorktreeReporter.report(error, { tags: { stage: 'link_remove' } });
     console.warn(`[WORKTREE] Failed to remove ${targetPath}: ${(error as Error).message}`);
-    return removingLink;
+    return mayHoldLink;
   }
 }
 
@@ -184,7 +194,7 @@ export async function linkNodeModules(worktreePath: string, rootPath: string): P
     }
   } catch (error: unknown) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      // What was already at the path would not come out, so the link below cannot be
+      // What was already at the path would not come out or could not be read, so the link below cannot be
       // made over it. This is the cause: the attempt below only says the path is taken.
       gitWorktreeReporter.report(error, { tags: { stage: 'link_precheck' } });
       console.warn('[WORKTREE] Failed to check existing node_modules, will try to create link:', error);

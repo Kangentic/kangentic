@@ -18,6 +18,7 @@ import { hasGlobMagic, isClaudePath, linkedFoldersOf, normalizeEntry } from './w
 import { copyEntries } from './worktree-copy/copy-entries';
 import { worktreeCopyClient } from './worktree-copy/worktree-copy-client';
 import { moveIntoRemovedWorktrees } from './removed-worktrees';
+import { removalBlockOf, type RemovalBlock } from './removal-block';
 import { fetchIfStale, type FetchIfStaleOutcome } from './fetch-throttle';
 import {
   removeWithRetry,
@@ -292,6 +293,8 @@ interface GitRemovalAttempt {
   syscall?: string;
   /** Where in the worktree that last failure was (`removalPathClassOf`). */
   pathClass?: RemovalPathClass;
+  /** What kept that entry on disk (`removalBlockOf`). */
+  blockedBy?: RemovalBlock;
 }
 
 /** The syscalls a removal makes. Any other reads as `other`, so a tag never carries free text. */
@@ -336,8 +339,14 @@ const NO_HOLDER_COUNTED_CALLERS: ReadonlySet<WorktreeRemovalCaller> = new Set<Wo
  * moved: the Done move's own removal, every scheduled retry and the cold open's
  * retry. Their failures report as `warning`. A user's own removal (a delete, a
  * move back that clears the folder) stays `error`.
+ *
+ * A project delete is in the list for another reason: its last step removes the
+ * whole `.kangentic` folder, this worktree with it, for another 30 seconds. What
+ * still stays is reported there as an `error`, with the toast, so one delete
+ * raises one. A project that is itself a worktree has no such step, and its
+ * user is shown nothing about this folder either.
  */
-const BACKGROUND_REMOVAL_CALLERS: ReadonlySet<WorktreeRemovalCaller> = new Set<WorktreeRemovalCaller>(['done_fallback', 'done_retry_delayed', 'done_retry_final', 'startup_retry']);
+const BACKGROUND_REMOVAL_CALLERS: ReadonlySet<WorktreeRemovalCaller> = new Set<WorktreeRemovalCaller>(['done_fallback', 'done_retry_delayed', 'done_retry_final', 'startup_retry', 'project_delete']);
 
 /** Send a failed removal to usage analytics as a count, in place of a Sentry report. */
 function countWorktreeRemovalFailure(
@@ -469,11 +478,13 @@ function reportWorktreeRemovalFailure(input: {
     // the latch key.
     detailTags: {
       reaped: input.reapedAny ? 'some' : 'none',
+      ...(input.attempt.blockedBy ? { blocked_by: input.attempt.blockedBy } : {}),
       ...(input.caller === 'done_retry_final' && input.stayedForMs !== undefined
         ? { stayed_for: stayedForBucket(input.stayedForMs) }
         : {}),
     },
-    // report-warning: the board already moved, and the folder stays on disk for a later retry; no user sees it.
+    // report-warning: the board already moved, and the folder stays on disk for a later retry, or a project
+    // delete's last step tries it again and reports what stays; no user sees this one.
     level: BACKGROUND_REMOVAL_CALLERS.has(input.caller) ? 'warning' : 'error',
   });
 }
@@ -2243,6 +2254,7 @@ export class WorktreeManager {
         errno: typeof diagnosticError.code === 'string' ? diagnosticError.code : undefined,
         syscall: removalSyscallOf(diagnosticError.syscall),
         pathClass: removalPathClassOf(worktreePath, diagnosticError.path),
+        blockedBy: await removalBlockOf(diagnosticError),
       };
     }
     // The folder is gone, which is what a removal is. The prune only tidies git's records, so its

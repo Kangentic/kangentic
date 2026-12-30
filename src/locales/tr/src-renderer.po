@@ -264,6 +264,11 @@ msgstr "{count} dk oturum"
 msgid "{days}d"
 msgstr "{days} g"
 
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "{entryName} inside it can't be deleted."
+msgstr "Bu klasördeki {entryName} silinemiyor."
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -861,6 +866,11 @@ msgstr "Görevler silinemedi"
 #, fuzzy
 msgid "Couldn't delete the workflow"
 msgstr "İş akışı silinemedi"
+
+#: src/renderer/utils/project-folder-toast.ts
+#, fuzzy
+msgid "Couldn't delete worktree folder"
+msgstr "Worktree klasörü silinemedi"
 
 #: src/renderer/components/NameFromPromptButton.tsx
 #, fuzzy

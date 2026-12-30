@@ -49,6 +49,7 @@ sources:
 | `project:moveProgress` | on | Event: progress during a one-step project move (`phase`: `moving`/`copying`, `copiedEntries`, `totalEntries`) |
 | `project:autoOpened` | on | Event: project auto-opened on launch |
 | `project:pathMissing` | on | Event: a registered project path no longer exists on disk |
+| `worktree:folderLeft` | on | Event, main window only: a Done task's worktree folder stays on disk because access to something in it is still refused 30 seconds after the first try. Carries the folder, the entry that would not go when it is known (`blockedPath`), and whether main reported it (`ProjectFolderLeft`). At most once per folder in an app run, raised by `setRemovedWorktreeLeftListener` ([Worktree lifecycle](../worktrees/worktree-lifecycle.md)) |
 | `project:listChanged` | on | Event: the project list changed server-side (a stale project pruned, a recovered global DB, the projects of an SSH host hidden, deleted or shown again, or a project an agent registered with `kangentic_register_project`); tells the renderer to refetch `project:list` and `project:getCurrent` |
 | `project:pausedTasks` | invoke | Every project's paused cards (`PausedTasksByProject`) for the sidebar's paused count: each card whose latest session is suspended with no `startBlockedReason`, not archived, in board order |
 | `project:pausedTasksChanged` | on | Event: the whole paused-cards map again, pushed 250ms after a session event or a board write changed it, and only when it differs from the last one sent |

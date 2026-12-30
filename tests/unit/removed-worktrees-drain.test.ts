@@ -4,7 +4,9 @@
  *
  * The drain: a stop while it is parked on a running init script, a schedule
  * that lands while a stop is ending, a quit mid-tree, one copy that cannot be
- * deleted, and a rerun that must not walk that copy again. The walker: a failed
+ * deleted, a rerun that must not walk that copy again, and the one notice about
+ * a copy access is still refused to 30 seconds later. The walker: a denied entry
+ * stays alone and is never entered while everything beside it goes, a failed
  * batch settles its siblings first, the Windows-only branches (faked here on
  * any OS by stubbing `process.platform`), a read-only parent on macOS and
  * Linux, and the name check for a child whose name starts with two dots.
@@ -19,10 +21,11 @@
  *   "running" for exactly as long as the test wants, with no child process to
  *   clean up. `runInitScript` itself, and so `isAnyInitScriptRunning`, is real.
  *
- * Nothing waits on a timer: every wait polls a condition with a bound, or
- * rides a deferred the test controls.
+ * Nothing waits on real time: every wait polls a condition with a bound, rides a
+ * deferred the test controls, or moves a fake clock (the 30 second notice).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -87,12 +90,15 @@ vi.mock('../../src/main/git/spawn-with-abort', async (importOriginal) => {
   };
 });
 
+import { gitWorktreeReporter } from '../../src/main/git/git-worktree-report';
 import { isAnyInitScriptRunning, runInitScript } from '../../src/main/git/run-init-script';
 import {
   assertRemovedWorktreeEntry,
   deleteTreeWithoutFollowingLinks,
+  REFUSAL_CONFIRM_MS,
   removedWorktreesRootFor,
   scheduleRemovedWorktreeDeletion,
+  setRemovedWorktreeLeftListener,
   stopRemovedWorktreeDeletion,
   _removedWorktreeDeletionStateForTests,
   _resetRemovedWorktreeDeletionForTests,
@@ -132,6 +138,7 @@ afterEach(async () => {
   _setRemovedWorktreeBatchHookForTests(null);
   if (currentProject) await _whenRemovedWorktreeDeletionIdleForTests(currentProject);
   _resetRemovedWorktreeDeletionForTests();
+  vi.useRealTimers();
   Object.defineProperty(process, 'platform', realPlatformDescriptor);
   for (const directory of readOnlyDirectories.splice(0)) {
     try { fs.chmodSync(directory, 0o700); } catch { /* already gone */ }
@@ -360,6 +367,118 @@ describe('the removed-worktrees drain', () => {
   });
 });
 
+describe('telling the user about a copy access is refused to', () => {
+  /** The confirm wait plus the slack its timer adds. */
+  const PAST_CONFIRM_MS = REFUSAL_CONFIRM_MS + 2_000;
+
+  /** One set-aside copy with one entry whose `readlink` answers `code` until `allow` is called. */
+  function makeRefusedCopy(code: string, asideAt = Date.now()): {
+    projectPath: string; copy: string; blockedPath: string; allow: () => void; told: unknown[]; reported: ReturnType<typeof vi.spyOn>;
+  } {
+    pretendPlatform('win32');
+    const projectPath = makeProject();
+    const copy = makeCopy(projectPath, `42-${asideAt.toString(36)}-0a1b2c`, 3);
+    const blockedPath = path.join(copy, 'out', 'locked');
+    fs.mkdirSync(blockedPath, { recursive: true });
+    fsControl.interceptors.readlink = (targetPath) => (path.resolve(targetPath) === blockedPath
+      ? Promise.reject(Object.assign(simulatedError(code), { syscall: 'readlink' }))
+      : undefined);
+    const told: unknown[] = [];
+    setRemovedWorktreeLeftListener((folderLeft) => { told.push(folderLeft); });
+    const reported = vi.spyOn(gitWorktreeReporter, 'report').mockImplementation(() => undefined);
+    // The clock still runs, so a retry's short delay passes by itself.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
+    return { projectPath, copy, blockedPath, allow: () => { fsControl.interceptors.readlink = undefined; }, told, reported };
+  }
+
+  async function openProject(projectPath: string): Promise<void> {
+    scheduleRemovedWorktreeDeletion(projectPath);
+    await _whenRemovedWorktreeDeletionIdleForTests(projectPath);
+  }
+
+  async function passConfirmWait(projectPath: string): Promise<void> {
+    await vi.advanceTimersByTimeAsync(PAST_CONFIRM_MS);
+    await _whenRemovedWorktreeDeletionIdleForTests(projectPath);
+  }
+
+  it('says it once, when the same entry is still refused on the second look', async () => {
+    const { projectPath, copy, blockedPath, told, reported } = makeRefusedCopy('EPERM');
+
+    await openProject(projectPath);
+    expect(told).toEqual([]);
+    await passConfirmWait(projectPath);
+
+    expect(told).toEqual([{ path: copy, blockedPath, reported: false }]);
+    expect(reported).toHaveBeenCalledTimes(1);
+    expect(reported.mock.calls[0][1]).toEqual({ tags: { stage: 'removed_drain' }, detailTags: { blocked_by: 'no_access' } });
+
+    // Later opens try again and say nothing.
+    await openProject(projectPath);
+    await passConfirmWait(projectPath);
+    expect(told).toHaveLength(1);
+    expect(reported).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing when the refusal ends before the second look, which deletes the copy', async () => {
+    const { projectPath, copy, allow, told, reported } = makeRefusedCopy('EPERM');
+
+    await openProject(projectPath);
+    allow();
+    await passConfirmWait(projectPath);
+
+    expect(fs.existsSync(copy)).toBe(false);
+    expect(told).toEqual([]);
+    expect(reported).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about a copy another program holds, or one set aside in an earlier run', async () => {
+    const held = makeRefusedCopy('EBUSY');
+    await openProject(held.projectPath);
+    await passConfirmWait(held.projectPath);
+    await openProject(held.projectPath);
+    expect(fs.existsSync(held.copy)).toBe(true);
+    expect(held.told).toEqual([]);
+
+    vi.useRealTimers();
+    fs.rmSync(scratch, { recursive: true, force: true });
+    const earlier = makeRefusedCopy('EPERM', Date.now() - 24 * 60 * 60 * 1000);
+    await openProject(earlier.projectPath);
+    await passConfirmWait(earlier.projectPath);
+    await openProject(earlier.projectPath);
+    expect(fs.existsSync(earlier.copy)).toBe(true);
+    expect(earlier.told).toEqual([]);
+  });
+
+  it('looks again at a copy a drain still running has already failed on', async () => {
+    const { projectPath, told } = makeRefusedCopy('EPERM');
+    makeCopy(projectPath, 'z-slow', 3);
+    // Batch 1 is the refused copy's files, batch 2 its `out` folder, batch 3 the slow copy.
+    const hold = holdDeleterAtBatch(3);
+
+    scheduleRemovedWorktreeDeletion(projectPath);
+    await hold.reached;
+    await vi.advanceTimersByTimeAsync(PAST_CONFIRM_MS);
+    expect(told).toEqual([]);
+    hold.release();
+    await _whenRemovedWorktreeDeletionIdleForTests(projectPath);
+
+    expect(told).toHaveLength(1);
+  });
+
+  it('a stop cancels the second look, with no drain left running', async () => {
+    const { projectPath, copy, told } = makeRefusedCopy('EPERM');
+    await openProject(projectPath);
+
+    await stopRemovedWorktreeDeletion(projectPath);
+    fsControl.calls.length = 0;
+    await passConfirmWait(projectPath);
+
+    expect(fsControl.calls).toEqual([]);
+    expect(told).toEqual([]);
+    expect(fs.existsSync(copy)).toBe(true);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // The tree walker
 // ---------------------------------------------------------------------------
@@ -401,6 +520,126 @@ describe('the link-safe tree walker', () => {
     expect(events.slice(0, 3).sort()).toEqual(['unlinked file-1.txt', 'unlinked file-2.txt', 'unlinked file-3.txt']);
     expect(events[3]).toBe('delete rejected');
     expect(fs.readdirSync(tree)).toEqual(['file-0.txt']);
+  });
+
+  /**
+   * One entry that cannot be read, in the first batch, among more siblings than two
+   * batches hold, a later folder and a link. Named so `readdir` visits it first.
+   */
+  function makeTreeWithDeniedEntry(): { tree: string; denied: string; link: string; linkTarget: string } {
+    const base = makeScratch();
+    const linkTarget = path.join(base, 'outside');
+    fs.mkdirSync(linkTarget);
+    fs.writeFileSync(path.join(linkTarget, 'keep.txt'), 'keep\n');
+    const parent = path.join(base, 'tree', 'nested');
+    const denied = path.join(parent, 'a-denied');
+    fs.mkdirSync(denied, { recursive: true });
+    fs.writeFileSync(path.join(denied, 'inner.txt'), '\n');
+    const link = path.join(parent, 'b-link');
+    fs.symlinkSync(linkTarget, link, realPlatform === 'win32' ? 'junction' : 'dir');
+    writeNumberedFiles(parent, 20);
+    fs.mkdirSync(path.join(parent, 'z-later', 'deeper'), { recursive: true });
+    fs.writeFileSync(path.join(parent, 'z-later', 'deeper', 'last.txt'), '\n');
+    fs.writeFileSync(path.join(base, 'tree', 'z-after.txt'), '\n');
+    return { tree: path.join(base, 'tree'), denied, link, linkTarget };
+  }
+
+  function writeNumberedFiles(directory: string, fileCount: number): void {
+    for (let fileIndex = 0; fileIndex < fileCount; fileIndex += 1) {
+      fs.writeFileSync(path.join(directory, `file-${String(fileIndex).padStart(2, '0')}.txt`), '\n');
+    }
+  }
+
+  it('a denied entry stays alone: every sibling, later batch and link goes, and the rejection names it', async () => {
+    const { tree, denied, link, linkTarget } = makeTreeWithDeniedEntry();
+    fsControl.interceptors.readlink = (targetPath) =>
+      (path.resolve(targetPath) === path.resolve(denied) ? Promise.reject(simulatedError('EPERM')) : undefined);
+    pretendPlatform('win32');
+    let removedEntries = 0;
+
+    await expect(deleteTreeWithoutFollowingLinks(tree, {
+      beforeBatch: async () => true,
+      onRemoved: () => { removedEntries += 1; },
+    })).rejects.toMatchObject({ code: 'EPERM', path: denied });
+
+    const parent = path.dirname(denied);
+    expect(fs.readdirSync(tree)).toEqual(['nested']);
+    expect(fs.readdirSync(parent)).toEqual(['a-denied']);
+    expect(fs.existsSync(path.join(denied, 'inner.txt'))).toBe(true);
+    // Never entered and never deleted: it may be a link into live code.
+    expect(callsWithin('readdir', denied)).toEqual([]);
+    expect(callsWithin('unlink', denied)).toEqual([]);
+    expect(callsWithin('rmdir', denied)).toEqual([]);
+    // Its parents cannot go, so nothing spends retries on them.
+    expect(callsOn('rmdir', parent)).toEqual([]);
+    expect(callsOn('rmdir', tree)).toEqual([]);
+    // The link went as a link.
+    expect(callsWithin('readdir', link)).toEqual([]);
+    expect(fs.readFileSync(path.join(linkTarget, 'keep.txt'), 'utf8')).toBe('keep\n');
+    // The link, 20 files, last.txt, deeper, z-later and z-after.txt.
+    expect(removedEntries).toBe(25);
+  });
+
+  it('a stop after a failed entry still stops, and answers stopped', async () => {
+    const tree = path.join(makeScratch(), 'tree');
+    fs.mkdirSync(tree);
+    writeNumberedFiles(tree, 20);
+    fsControl.interceptors.unlink = (targetPath) =>
+      (path.basename(targetPath) === 'file-00.txt' ? Promise.reject(simulatedError('EIO')) : undefined);
+    let batchesSeen = 0;
+
+    await expect(deleteTreeWithoutFollowingLinks(tree, {
+      beforeBatch: async () => { batchesSeen += 1; return batchesSeen < 2; },
+      onRemoved: () => undefined,
+    })).resolves.toBe('stopped');
+
+    // The first batch's other 7 files went, and nothing after the stop.
+    expect(fs.readdirSync(tree)).toHaveLength(13);
+  });
+
+  it('an error that is not the filesystem\'s ends the walk at once', async () => {
+    const tree = path.join(makeScratch(), 'tree');
+    fs.mkdirSync(tree);
+    writeNumberedFiles(tree, 20);
+    const defect = new TypeError('a defect, not the filesystem');
+    fsControl.interceptors.unlink = (targetPath) =>
+      (path.basename(targetPath) === 'file-00.txt' ? Promise.reject(defect) : undefined);
+
+    await expect(deleteTreeWithoutFollowingLinks(tree, noStop)).rejects.toBe(defect);
+
+    expect(fs.readdirSync(tree)).toHaveLength(13);
+  });
+
+  it('tries a held entry once when three before it have used up their retries', async () => {
+    const tree = path.join(makeScratch(), 'tree');
+    // One entry per folder, so they fail one after another and not in one batch.
+    const heldFiles = ['a', 'b', 'c', 'd', 'e'].map((name) => path.join(tree, name, 'held.txt'));
+    for (const heldFile of heldFiles) {
+      fs.mkdirSync(path.dirname(heldFile), { recursive: true });
+      fs.writeFileSync(heldFile, '\n');
+    }
+    fsControl.interceptors.unlink = () => Promise.reject(simulatedError('EBUSY'));
+
+    await expect(deleteTreeWithoutFollowingLinks(tree, noStop)).rejects.toMatchObject({ code: 'EBUSY' });
+
+    // The first try and three retries, then a single try each.
+    expect(heldFiles.map((heldFile) => callsOn('unlink', heldFile).length)).toEqual([4, 4, 4, 1, 1]);
+  });
+
+  it.skipIf(process.platform !== 'win32')('a folder Windows really denies stays alone, with its rights untouched', async () => {
+    const { tree, denied } = makeTreeWithDeniedEntry();
+    // No inherited rights and none of its own: the shape Sentry DESKTOP-86 met.
+    execFileSync('icacls', [denied, '/inheritance:r'], { stdio: 'pipe', windowsHide: true });
+    try {
+      await expect(deleteTreeWithoutFollowingLinks(tree, noStop))
+        .rejects.toMatchObject({ code: 'EPERM', syscall: 'readlink', path: denied });
+      expect(fs.readdirSync(tree)).toEqual(['nested']);
+      expect(fs.readdirSync(path.dirname(denied))).toEqual(['a-denied']);
+      expect(() => fs.readdirSync(denied)).toThrow(/EPERM/);
+    } finally {
+      execFileSync('icacls', [denied, '/reset'], { stdio: 'pipe', windowsHide: true });
+    }
+    expect(fs.readdirSync(denied)).toEqual(['inner.txt']);
   });
 
   describe('on Windows (the platform is stubbed, so it runs on any OS)', () => {
@@ -512,6 +751,21 @@ describe('the link-safe tree walker', () => {
       await expect(deleteTreeWithoutFollowingLinks(copy, noStop)).resolves.toBe('deleted');
 
       expect(fs.existsSync(copy)).toBe(false);
+    });
+
+    it.skipIf(cannotShowReadOnlyParent)('a folder that cannot be listed stays alone, and its mode is not changed', async () => {
+      const tree = path.join(makeScratch(), 'tree');
+      const denied = path.join(tree, 'a-denied');
+      fs.mkdirSync(denied, { recursive: true });
+      fs.writeFileSync(path.join(denied, 'inner.txt'), '\n');
+      writeNumberedFiles(tree, 20);
+      fs.chmodSync(denied, 0o000);
+      readOnlyDirectories.push(denied);
+
+      await expect(deleteTreeWithoutFollowingLinks(tree, noStop)).rejects.toMatchObject({ code: 'EACCES', path: denied });
+
+      expect(fs.readdirSync(tree)).toEqual(['a-denied']);
+      expect(fs.statSync(denied).mode & 0o777).toBe(0);
     });
   });
 

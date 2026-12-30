@@ -107,6 +107,37 @@ describe('removeNodeModulesPath', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
+  it('Windows entry that cannot be read: left alone, and answers that a link may be left', async () => {
+    // A denied folder answers EPERM, and so may a junction. A recursive delete of
+    // the second would empty the main checkout's node_modules.
+    setPlatform('win32');
+    mockLstat.mockReturnValue(makeStat({ isDirectory: true }));
+    mockReadlink.mockImplementation(() => {
+      throw makeErrnoException('EPERM', 'EPERM: operation not permitted, readlink');
+    });
+
+    const linkLeft = await removeNodeModulesPath('C:\\Users\\dev\\project\\.kangentic\\worktrees\\task-abc\\node_modules');
+
+    expect(linkLeft).toBe(true);
+    expect(mockPromisesRm).not.toHaveBeenCalled();
+    expect(mockRm).not.toHaveBeenCalled();
+    expect(mockRmdir).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('Windows entry gone by the time it is probed: nothing left, no warning', async () => {
+    setPlatform('win32');
+    mockLstat.mockReturnValue(makeStat({ isDirectory: true }));
+    mockReadlink.mockImplementation(() => {
+      throw makeErrnoException('ENOENT', 'ENOENT: no such file or directory, readlink');
+    });
+
+    const linkLeft = await removeNodeModulesPath('C:\\Users\\dev\\project\\.kangentic\\worktrees\\task-abc\\node_modules');
+
+    expect(linkLeft).toBe(false);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
   it('POSIX symlink: removes via non-recursive rmSync (file-like)', () => {
     setPlatform('linux');
     mockLstat.mockReturnValue(makeStat({ isSymbolicLink: true }));

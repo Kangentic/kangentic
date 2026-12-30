@@ -786,7 +786,7 @@ describe('project delete', () => {
     };
   }
 
-  it('leaves .kangentic on disk and reports when the worktree folders cannot be listed', async () => {
+  it('reports when the worktree folders cannot be listed, and still removes .kangentic', async () => {
     const harness = makeHarness();
     harness.existingPaths.add(WORKTREES_DIR);
     harness.listWorktrees = () => { throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }); };
@@ -794,9 +794,9 @@ describe('project delete', () => {
 
     await cleanup();
 
-    // Before, the failed listing read as "no worktrees" and the recursive delete ran,
-    // following any link an unlisted worktree still held.
-    expect(harness.removedPaths).not.toContain(KANGENTIC_DIR);
+    // The walk that removes it takes a link out as a link, so one an unlisted worktree
+    // still holds is not followed.
+    expect(harness.removedPaths).toContain(KANGENTIC_DIR);
     expectOnlyStepReport('projects', 'delete_links_unreadable', 'Error');
   });
 
@@ -812,15 +812,15 @@ describe('project delete', () => {
     expect(reportHandledError).not.toHaveBeenCalled();
   });
 
-  it('leaves .kangentic on disk when a set-aside copy that may hold a link is still there', async () => {
+  it('removes .kangentic when a set-aside copy that may hold a link is still there', async () => {
     const harness = makeHarness();
     harness.removedCopyHoldsLink = true;
     const cleanup = await loadCleanupProject(harness);
 
     await cleanup();
 
-    expect(harness.removedPaths).not.toContain(KANGENTIC_DIR);
-    // The deleter reports its own failed delete: this site only keeps the folder.
+    expect(harness.removedPaths).toContain(KANGENTIC_DIR);
+    // The deleter reports its own failed delete.
     expect(stepReports()).toHaveLength(0);
   });
 
