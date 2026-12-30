@@ -645,7 +645,7 @@ A folder that is about to go answers exactly like one that never will. So no rem
 on a denied folder, and a project delete keeps its 30 seconds of retries for one. The deleter waits
 the same 30 seconds before it says anything: when access to a copy set aside in this run is refused,
 it looks again after that, and if the same entry is still refused it reports it and the user gets one
-toast naming the entry (`setRemovedWorktreeLeftListener`, the `worktree:folderLeft` push). With no
+persistent toast naming the entry (`setRemovedWorktreeLeftListener`, the `worktree:folderLeft` push). With no
 window open, as on macOS after the last one closes, the push waits for the next window to load. A copy
 another program holds, and one set aside in an earlier run, are retried at each project open with a
 log line only. There is no backoff, since what is left of such a copy is a few folders.
@@ -661,12 +661,17 @@ the next open, or at the second look above. Stopping the deleter cancels that se
 
 A link that will not come out refuses the removal. When a `node_modules` junction or symlink, or a
 linked folder the record names, cannot be removed, when Windows refuses to say whether
-`node_modules` is a link (any `readlink` error but `EINVAL`, and `EISDIR`, which libuv answers for a file
-system that does not support the query; no such volume was measured), or the link record itself cannot be read,
+`node_modules` is a link (any `readlink` error but `EINVAL` or `EISDIR`; libuv answers `EISDIR` for a
+file system that does not support the query, so it reads as not a link here, and no such volume was
+measured), or the link record itself cannot be read,
 `clearWorktreeLinks` answers false and `tryGitRemoval` stops before `git worktree remove --force`
 and the recursive delete: the worktree stays where it is, with its links. The removal then fails
 like any other (`removed: false`), and its failure report carries `refused: true`. A worktree is
 never removed through a live link, since that delete would empty the project's own `node_modules`.
+
+A project delete does not stop there. Its last step removes `.kangentic/` with the deleter's walker,
+which takes a link out as a link and never enters an entry it cannot identify. So a link that may be
+left is logged, the rest goes, and whatever still stays is named in the toast.
 
 A removal in place counts as done once the folder is gone, even when the `git worktree prune` after
 it fails. The registration it leaves is cleared by the next creation on that path.

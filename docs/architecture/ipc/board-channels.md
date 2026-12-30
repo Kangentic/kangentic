@@ -29,7 +29,7 @@ sources:
 ---
 # Board IPC channels
 
-## Projects (22 channels)
+## Projects (23 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `project:list` | invoke | Fetch all projects (ordered by position) |
