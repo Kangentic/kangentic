@@ -29,6 +29,8 @@ sources:
   - resource: src/main/agent/adapters/grok/accounts.ts
   - resource: src/main/db/repositories/agent-account-repository.ts
   - resource: src/main/ipc/handlers/accounts.ts
+  - resource: src/main/ipc/handlers/sessions.ts
+    title: the idle pause skipping a session that waits at its limit
   - resource: src/renderer/components/settings/tabs/AccountsTab.tsx
   - resource: src/renderer/components/settings/accounts/
   - resource: src/renderer/stores/accounts-store.ts
@@ -800,7 +802,7 @@ within 72 seconds, and the next column move spawned on the spent account again.
 **An idle read can find an early reset** (`keepFullWindowsOfIdleRead`, task #1541). The provider can
 reset an account before its time. Its usage goes to 0% and its reset time stays as it was, so the
 hold above kept a freed account at 100, and no session at a limit moved to it. An idle read now
-lowers a stored 100 with the same reset when both of these hold:
+lowers a stored 100 when both of these hold:
 
 - It reads under 95% (`NEAR_FULL_PERCENT`), since a 99 can be a spent window.
 - It was fetched after the stored reading was written. Claude's cache can be up to 10 minutes old,
