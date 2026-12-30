@@ -89,8 +89,8 @@ can do all of this, so the check lives in the app, not in a warning to whoever r
   which an edit further down does not change. Accepted costs: a foreign checkout nobody wants stays
   until someone removes it, one named exactly like ours (`review-1a2b3c4d`) is still set aside, and so
   is one nested in a plain folder (`fix/login`) when git cannot answer or no longer lists it. The older
-  slug shape needs a letter in its id, so `spike-20261230` stays, and so do the 2% of older leftovers
-  whose id is all digits.
+  slug shape needs a letter in its id, so `spike-20261230` reads as a person's, and the 2% of older
+  leftovers whose id is all digits stay on disk.
 - **A task's own number never proves a folder is its own.** Two boards both have a task 5, so
   `worktrees/5` can be another installation's. Code that clears a folder it worked out from a task's
   number asks `isMarkedForAnotherTask` first. A first creation takes `<n>-<id8>` instead
