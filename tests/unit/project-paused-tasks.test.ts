@@ -29,9 +29,9 @@ function makeSession(overrides: Partial<Session> & Pick<Session, 'id' | 'taskId'
 }
 
 const LANES = [
-  { id: 'lane-todo', name: 'To Do', position: 0 },
-  { id: 'lane-planning', name: 'Planning', position: 1 },
-  { id: 'lane-executing', name: 'Executing', position: 2 },
+  { id: 'lane-todo', name: 'To Do', position: 0, board_id: 'board-1' },
+  { id: 'lane-planning', name: 'Planning', position: 1, board_id: 'board-1' },
+  { id: 'lane-executing', name: 'Executing', position: 2, board_id: 'board-1' },
 ];
 
 function makeTask(id: string, displayId: number, swimlaneId: string, position: number, archivedAt: string | null = null) {
@@ -103,8 +103,8 @@ describe('buildPausedTasksByProject', () => {
       (projectId) => rowsByProject[projectId] ?? null,
     );
     expect(result.p1.map((entry) => entry.displayId)).toEqual([3, 2, 1]);
-    expect(result.p1[1]).toEqual({ taskId: 't2', displayId: 2, title: 'Task 2', columnName: 'Planning', suspendedBy: 'auto' });
-    expect(result.p2).toEqual([{ taskId: 't9', displayId: 9, title: 'Task 9', columnName: 'To Do', suspendedBy: 'system' }]);
+    expect(result.p1[1]).toEqual({ taskId: 't2', displayId: 2, title: 'Task 2', columnName: 'Planning', boardId: 'board-1', suspendedBy: 'auto' });
+    expect(result.p2).toEqual([{ taskId: 't9', displayId: 9, title: 'Task 9', columnName: 'To Do', boardId: 'board-1', suspendedBy: 'system' }]);
   });
 
   it('gives a card whose lane is unknown an empty column name and sorts it after every real lane', () => {
@@ -262,8 +262,8 @@ describe('the read the app ships, against a real project database', () => {
 
     expect(tracker.current()).toEqual({
       'paused-real': [
-        { taskId: earlier.id, displayId: earlier.display_id, title: 'In the first column', columnName: firstLane.name, suspendedBy: 'user' },
-        { taskId: later.id, displayId: later.display_id, title: 'In the second column', columnName: secondLane.name, suspendedBy: 'user' },
+        { taskId: earlier.id, displayId: earlier.display_id, title: 'In the first column', columnName: firstLane.name, boardId: firstLane.board_id, suspendedBy: 'user' },
+        { taskId: later.id, displayId: later.display_id, title: 'In the second column', columnName: secondLane.name, boardId: secondLane.board_id, suspendedBy: 'user' },
       ],
     });
   });

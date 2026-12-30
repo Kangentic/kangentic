@@ -32,6 +32,14 @@ msgstr "Sloupec {columnName} neleží na trase úlohy {label}, která vede ze sl
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
 msgstr "Sloupec {columnName} běží v režimu plánování, takže čekání v něm znamená ruční schválení plánu. Předejte planApproval \"manual\" nebo odeberte sloupec {columnName} z čekání."
 
+#: src/shared/board/project-boards.ts
+msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
+msgstr ""
+
+#: src/shared/board/project-boards.ts
+msgid "{count, plural, one {An unfinished workflow has} other {Unfinished workflows have}} tasks on this board: {titles}."
+msgstr ""
+
 #: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
@@ -146,6 +154,14 @@ msgstr "{state, select, open {PR {number} otevřený} draft {PR {number} koncept
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
 msgstr "Pracovní postup {workflowTitle} má úlohy na nástěnkách {boards}, jejichž hostitel SSH byl odebrán. Pro obnovení postupu hostitele znovu přidejte."
 
+#: src/shared/board/project-boards.ts
+msgid "A board named \"{name}\" already exists."
+msgstr ""
+
+#: src/shared/board/project-boards.ts
+msgid "A project keeps at least one board."
+msgstr ""
+
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "A task cannot wait for itself."
@@ -160,6 +176,10 @@ msgstr "Úkol ve sloupci {columnName} nemá pracovní strom, ve kterém by mohl 
 #, fuzzy
 msgid "A task visits at least one column."
 msgstr "Úloha prochází alespoň jedním sloupcem."
+
+#: src/shared/board/project-boards.ts
+msgid "A task was added to this board while it was being deleted."
+msgstr ""
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1507,6 +1527,10 @@ msgstr "Přepnout nástěnka / backlog"
 #, fuzzy
 msgid "Task"
 msgstr "Úkol"
+
+#: src/shared/board/project-boards.ts
+msgid "Task #{displayId} could not be deleted. {reason}"
+msgstr ""
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy

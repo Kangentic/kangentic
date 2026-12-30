@@ -9,7 +9,9 @@ import type {
   BoardColumnConfig,
   BoardConfig,
   BoardProfile,
+  BoardSectionConfig,
   BoardServeConfig,
+  ProjectBoard,
   ShortcutConfig,
 } from '../../shared/types';
 import type { BoardPromptEntry } from '../../shared/board/board-prompts';
@@ -25,12 +27,14 @@ import {
   LOCAL_FILE,
   migrateBoardColumnFields,
   mergeBoardConfigs,
+  otherBoardSections,
   readObjectList,
   isJsonObject,
   validateBoardConfig,
   parseConfigJson,
   BoardConfigUnreadableError,
   isNewerFileFormat,
+  localEntriesOf,
   newerFormatReason,
   readServeConfig,
 } from './board-config/config-helpers';
@@ -47,7 +51,7 @@ import {
 import { applyBoardConfigToDb, type ColumnFieldResets } from './board-config/apply-config';
 import { isUnknownBoardFile, noteBoardsWritten, UNKNOWN_BOARD_REASON } from './board-config/board-sections';
 import { COLUMN_FIELD_DEFAULTS } from './board-config/column-field-defaults';
-import { buildSplitBoardConfigFromDb, jsonEqual } from './board-config/split-config';
+import { buildSplitBoardConfigFromDb, jsonEqual, readTeamBoardColumns, type TeamBoardColumns } from './board-config/split-config';
 import { RefusalError } from '../../shared/error-reporting/refusal';
 import { englishText } from '../../shared/i18n/english';
 import type { LocalizedText, TextTranslator } from '../../shared/i18n/text';
@@ -320,6 +324,14 @@ export class BoardConfigManager {
    *  closed is not seen, and the docs say so. */
   private readonly appliedLocalByProject = new Map<string, Partial<BoardConfig> | null>();
   private onConfigApplied: (() => void) | null = null;
+  private readonly appliedListeners: Array<(projectId: string) => void> = [];
+  /**
+   * The team's columns of each duplicated board that no `kangentic.json` holds
+   * yet, by project. A column with a local entry and no team one reads as a
+   * column only this computer has, so a write-back without these would leave the
+   * copies of overridden columns out of the team file.
+   */
+  private readonly unwrittenTeamBoards = new Map<string, BoardSectionConfig[]>();
   /**
    * Last known host team file, by this computer's shell folder for that
    * project. Never pruned: an entry may hold an unsaved edit, and there is
@@ -1071,7 +1083,7 @@ export class BoardConfigManager {
     // validator rejected used none of the resets, and moving it anyway would
     // lose them for good.
     if (localProblem === null && result.applied) this.appliedLocalByProject.set(projectId, currentLocal);
-    this.onConfigApplied?.();
+    this.announceApplied(projectId);
     return { warnings: [...warnings, ...result.warnings], applied: result.applied };
   }
 
@@ -1106,13 +1118,23 @@ export class BoardConfigManager {
       ? team.defaultBaseBranch
       : undefined;
     const result = applyBoardConfigToDb(projectId, team, { translate: englishText });
-    this.onConfigApplied?.();
+    this.announceApplied(projectId);
     return { warnings: result.warnings, applied: result.applied, defaultBaseBranch };
   }
 
   /** Called after a config reaches a database: a column's agent limit may have changed. */
   setOnConfigApplied(listener: () => void): void {
     this.onConfigApplied = listener;
+  }
+
+  /** Also called after a config reaches a database, with the project it was for. */
+  onApplied(listener: (projectId: string) => void): void {
+    this.appliedListeners.push(listener);
+  }
+
+  private announceApplied(projectId: string): void {
+    this.onConfigApplied?.();
+    for (const listener of this.appliedListeners) listener(projectId);
   }
 
   // --- Default Base Branch ---
@@ -1667,12 +1689,10 @@ export class BoardConfigManager {
       // deliver), routing by the file on disk would send a value it no longer
       // claims into kangentic.json. So route by the applied version, and leave
       // the local file alone until the next apply catches up with it.
-      const localApplied = !this.appliedLocalByProject.has(projectId)
-        || (jsonEqual(this.appliedLocalByProject.get(projectId)?.columns, existingLocal?.columns)
-          && jsonEqual(this.appliedLocalByProject.get(projectId)?.boards, existingLocal?.boards));
+      const localApplied = this.isLocalFileApplied(projectId, existingLocal);
       const split = buildSplitBoardConfigFromDb({
         projectId,
-        existingTeamConfig: existingTeam,
+        existingTeamConfig: this.withUnwrittenTeamBoards(projectId, existingTeam),
         existingLocalOverrides: localApplied ? existingLocal : (this.appliedLocalByProject.get(projectId) ?? null),
         fingerprint: this.fingerprint,
       });
@@ -1698,6 +1718,7 @@ export class BoardConfigManager {
       // next write-back clears the note when this one's push is still going.
       if (split.team.boards && (!remote || (remote.pushesInFlight === 0 && remote.confirmed === remote.content))) {
         noteBoardsWritten(projectId);
+        this.unwrittenTeamBoards.delete(projectId);
       }
 
       // Only an existing local file is rewritten: the split returns columns
@@ -1752,6 +1773,89 @@ export class BoardConfigManager {
     if (isActive) this.lastLocalContentHash = contentHash;
   }
 
+  private withUnwrittenTeamBoards(projectId: string, team: BoardConfig | null): BoardConfig | null {
+    const unwritten = this.unwrittenTeamBoards.get(projectId);
+    if (!team || !unwritten) return team;
+    const inFile = otherBoardSections(team);
+    return { ...team, boards: [...inFile, ...unwritten.filter((section) => !inFile.some((existing) => existing.id === section.id))] };
+  }
+
+  /** Does the database hold what this local file says about columns, as far as this run knows? */
+  private isLocalFileApplied(projectId: string, local: Partial<BoardConfig> | null): boolean {
+    if (!this.appliedLocalByProject.has(projectId)) return true;
+    const applied = this.appliedLocalByProject.get(projectId);
+    return jsonEqual(applied?.columns, local?.columns) && jsonEqual(applied?.boards, local?.boards);
+  }
+
+  /**
+   * The local file, for a board copy that has to tell personal settings from
+   * the team's. Throws when it cannot be read, or holds an edit the database
+   * has not taken: the copy would then put a personal value in the team file.
+   */
+  private readAppliedLocalFile(projectId: string, projectPath: string, operation: string): Partial<BoardConfig> | null {
+    if (this.isEphemeral) return null;
+    this.assertWritable(projectPath, LOCAL_FILE, operation);
+    const local = this.loadLocalOverridesForPath(projectPath);
+    if (!this.isLocalFileApplied(projectId, local)) {
+      throw new RefusalError(`${LOCAL_FILE} has changes that are not on the board yet. Apply or undo them, then copy the board.`);
+    }
+    return local;
+  }
+
+  /** A board's columns as its team has them, with this computer's own settings left out. */
+  teamColumnsOfBoard(projectId: string, projectPath: string, board: ProjectBoard): TeamBoardColumns {
+    const problem = this.readProblem(projectPath, TEAM_FILE);
+    if (problem !== null && !problem.newerFormat) throw new BoardConfigUnreadableError(TEAM_FILE, englishText(problem.reason));
+    return readTeamBoardColumns({
+      projectId,
+      board,
+      existingTeamConfig: this.loadTeamConfigForPath(projectPath),
+      existingLocalOverrides: this.readAppliedLocalFile(projectId, projectPath, 'teamColumnsOfBoard'),
+    });
+  }
+
+  /** Throw when `copyLocalColumns` could not run, before anything is changed. */
+  assertLocalColumnsCopyable(projectId: string, projectPath: string): void {
+    this.readAppliedLocalFile(projectId, projectPath, 'copyLocalColumns');
+  }
+
+  /**
+   * Give a duplicated board its own copy of each personal setting the source
+   * has in kangentic.local.json. Without it the next write-back finds no local
+   * entry for the new columns and saves those values to kangentic.json. Throws
+   * when it cannot write, so the caller drops the duplicate.
+   */
+  copyLocalColumns(
+    projectId: string,
+    projectPath: string,
+    source: ProjectBoard,
+    copy: { boardId: string; columns: ReadonlyArray<{ sourceId: string; sourceName: string; id: string }> },
+  ): void {
+    const local = this.readAppliedLocalFile(projectId, projectPath, 'copyLocalColumns');
+    const entries = readObjectList<BoardColumnConfig>(localEntriesOf(local, source.id, source.is_home));
+    const copied = entries.flatMap((entry) => {
+      const column = copy.columns.find((candidate) => (entry.id ? candidate.sourceId === entry.id : candidate.sourceName === entry.name));
+      return column ? [{ ...structuredClone(entry), id: column.id }] : [];
+    });
+    if (local === null || copied.length === 0) return;
+    const newIdOf = new Map(copy.columns.map((column) => [column.sourceId, column.id]));
+    const teamColumns = this.teamColumnsOfBoard(projectId, projectPath, source).columns
+      .map((column) => ({ ...structuredClone(column), id: column.id && newIdOf.get(column.id) }));
+    const isActive = projectId === this.activeProjectId && projectPath === this.activeProjectPath;
+    try {
+      this.writeLocalOverrides(projectId, projectPath, {
+        ...local,
+        boards: [...(Array.isArray(local.boards) ? local.boards : []), { id: copy.boardId, columns: copied }],
+      });
+      this.unwrittenTeamBoards.set(projectId, [...(this.unwrittenTeamBoards.get(projectId) ?? []), { id: copy.boardId, columns: teamColumns }]);
+    } finally {
+      if (isActive) {
+        this.invalidateConfigCache();
+        if (this.isWritingBack) this.releaseWriteSuppressionSoon();
+      }
+    }
+  }
+
   /**
    * Drop a deleted column's entry from kangentic.local.json: a local-only
    * column, or a team column's personal override. Run by both delete paths
@@ -1762,13 +1866,19 @@ export class BoardConfigManager {
    * on the next open. Best-effort: never throws, because the delete already
    * happened. A lock that clears on its own is retried like the write-back's.
    */
-  removeLocalColumn(projectId: string, projectPath: string, columnId: string, attempt = 0): void {
+  removeLocalColumn(projectId: string, projectPath: string, columnId: string): void {
+    this.removeLocalColumns(projectId, projectPath, [columnId]);
+  }
+
+  /** `removeLocalColumn` for every column of a deleted board, in one write. */
+  removeLocalColumns(projectId: string, projectPath: string, columnIds: readonly string[], attempt = 0): void {
     if (this.isEphemeral) return;
+    const removed = new Set(columnIds);
     const isActive = projectId === this.activeProjectId && projectPath === this.activeProjectPath;
     const problem = this.readProblem(projectPath, LOCAL_FILE);
     if (problem !== null) {
       if (problem.transient && attempt < WRITE_BACK_RETRIES) {
-        setTimeout(() => this.removeLocalColumn(projectId, projectPath, columnId, attempt + 1), WRITE_BACK_LOCK_RETRY_MS);
+        setTimeout(() => this.removeLocalColumns(projectId, projectPath, columnIds, attempt + 1), WRITE_BACK_LOCK_RETRY_MS);
         return;
       }
       console.warn(`[BOARD_CONFIG] ${LOCAL_FILE} could not be read, so the deleted column's entry was left in it. ${englishText(problem.reason)}`);
@@ -1776,9 +1886,10 @@ export class BoardConfigManager {
     }
     try {
       const existing = this.readExistingForWrite(projectPath, LOCAL_FILE, {});
-      if (!allFileColumns(existing).some((column) => column.id === columnId)) return;
+      const isRemoved = (column: BoardColumnConfig): boolean => typeof column.id === 'string' && removed.has(column.id);
+      if (!allFileColumns(existing).some(isRemoved)) return;
       const withoutColumn = (columns: BoardColumnConfig[]): BoardColumnConfig[] =>
-        Array.isArray(columns) ? columns.filter((column) => !(isJsonObject(column) && column.id === columnId)) : columns;
+        Array.isArray(columns) ? columns.filter((column) => !(isJsonObject(column) && isRemoved(column))) : columns;
       this.writeLocalOverrides(projectId, projectPath, {
         ...existing,
         ...(existing.columns ? { columns: withoutColumn(existing.columns) } : {}),

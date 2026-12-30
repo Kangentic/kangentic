@@ -225,6 +225,7 @@
           title: task.title,
           columnName: lane ? lane.name : '',
           suspendedBy: session.suspendedBy || null,
+          boardId: lane ? lane.board_id || projectId + '-board' : null,
         },
         lanePosition: lane ? lane.position : Number.MAX_SAFE_INTEGER,
         taskPosition: task.position || 0,
@@ -255,6 +256,69 @@
   function notePausedRemoved(sessionId) {
     pausedRemovedIds[sessionId] = true;
     pushMockPausedTasks();
+  }
+  // The boards a spec or the user made, by project. A project absent here has
+  // the one unnamed board every project starts with. A spec seeds more by
+  // writing window.__mockProjectBoards = { <projectId>: [{ id, name }] } and
+  // giving each swimlane its board_id.
+  var projectBoards = {};
+  var projectBoardsListeners = [];
+  function mockBoardsOf(projectId) {
+    if (!projectBoards[projectId]) {
+      var seeded = (window.__mockProjectBoards || {})[projectId];
+      projectBoards[projectId] = seeded
+        ? seeded.map(function (board) { return { id: board.id, name: board.name }; })
+        : [{ id: projectId + '-board', name: null }];
+    }
+    return projectBoards[projectId];
+  }
+  function mockBoardIdOfLane(lane, projectId) {
+    return lane.board_id || projectId + '-board';
+  }
+  // An untagged column or task belongs to the open project, as list() shows it.
+  function mockLanesOfBoard(projectId, boardId) {
+    return swimlanes.filter(function (lane) {
+      return (lane.projectId || currentProjectId) === projectId && mockBoardIdOfLane(lane, projectId) === boardId;
+    });
+  }
+  function mockTasksOfBoard(projectId, boardId) {
+    var laneIds = mockLanesOfBoard(projectId, boardId).map(function (lane) { return lane.id; });
+    return tasks.filter(function (task) { return laneIds.indexOf(task.swimlane_id) >= 0; });
+  }
+  function mockBoardsByProject() {
+    var result = {};
+    projects.forEach(function (project) {
+      var boards = mockBoardsOf(project.id);
+      var boardIdByTaskId = {};
+      if (boards.length > 1) {
+        boards.forEach(function (board) {
+          mockTasksOfBoard(project.id, board.id).forEach(function (task) {
+            if (sessions.some(function (session) { return session.taskId === task.id; })) boardIdByTaskId[task.id] = board.id;
+          });
+        });
+      }
+      result[project.id] = {
+        boards: boards.map(function (board) {
+          return { id: board.id, name: board.name, taskCount: mockTasksOfBoard(project.id, board.id).length };
+        }),
+        boardIdByTaskId: boardIdByTaskId,
+      };
+    });
+    return result;
+  }
+  function pushMockProjectBoards() {
+    var boards = mockBoardsByProject();
+    projectBoardsListeners.slice().forEach(function (listener) { listener(JSON.parse(JSON.stringify(boards))); });
+  }
+  // Main's own refusals (project-board-service.ts), in its words.
+  function mockFreeBoardName(projectId, name, exceptBoardId) {
+    var trimmed = String(name || '').trim();
+    if (!trimmed) throw new Error('A board needs a name.');
+    var taken = mockBoardsOf(projectId).find(function (board) {
+      return board.id !== exceptBoardId && (board.name || 'Default').toLowerCase() === trimmed.toLowerCase();
+    });
+    if (taken) throw new Error('A board named "' + (taken.name || 'Default') + '" already exists.');
+    return trimmed;
   }
   let projectConfigs = {};
   let nextDisplayId = 1;
@@ -2044,6 +2108,82 @@
           var idx = listeners.indexOf(callback);
           if (idx >= 0) listeners.splice(idx, 1);
         };
+      },
+    },
+
+    projectBoards: {
+      list: async function () {
+        return mockBoardsByProject();
+      },
+      onChanged: function (callback) {
+        projectBoardsListeners.push(callback);
+        window.__mockFireProjectBoardsChanged = pushMockProjectBoards;
+        return function () {
+          var index = projectBoardsListeners.indexOf(callback);
+          if (index >= 0) projectBoardsListeners.splice(index, 1);
+        };
+      },
+      create: async function (projectId, input) {
+        var boards = mockBoardsOf(projectId);
+        var name = mockFreeBoardName(projectId, input.name);
+        var namedFirstBoard = boards[0].name === null;
+        if (namedFirstBoard) boards[0].name = 'Default';
+        var board = { id: uuid(), name: name };
+        var source = input.sourceBoardId ? mockLanesOfBoard(projectId, input.sourceBoardId) : [];
+        var idBySourceId = {};
+        source.forEach(function (lane) { idBySourceId[lane.id] = uuid(); });
+        var lanes = input.sourceBoardId
+          ? source.map(function (lane) {
+            return Object.assign({}, lane, { id: idBySourceId[lane.id], plan_exit_target_id: idBySourceId[lane.plan_exit_target_id] || null });
+          })
+          : mockLanesOfBoard(projectId, boards[0].id)
+            .filter(function (lane) { return lane.role; })
+            .map(function (lane) {
+              return Object.assign({}, lane, { id: uuid(), name: lane.role === 'todo' ? 'To Do' : 'Done', plan_exit_target_id: null });
+            });
+        lanes.sort(function (left, right) { return left.position - right.position; }).forEach(function (lane, position) {
+          swimlanes.push(Object.assign(lane, { board_id: board.id, position: position, created_at: now() }));
+        });
+        boards.push(board);
+        pushMockProjectBoards();
+        return {
+          board: { id: board.id, name: name, position: boards.length - 1, is_home: false, created_at: now() },
+          namedFirstBoard: namedFirstBoard,
+          notes: [],
+          notSavedReason: null,
+        };
+      },
+      rename: async function (projectId, boardId, name) {
+        var boards = mockBoardsOf(projectId);
+        var index = boards.findIndex(function (board) { return board.id === boardId; });
+        if (index < 0) throw new Error('This board no longer exists.');
+        boards[index].name = mockFreeBoardName(projectId, name, boardId);
+        pushMockProjectBoards();
+        return { id: boardId, name: boards[index].name, position: index, is_home: index === 0, created_at: now() };
+      },
+      reorder: async function (projectId, boardIds) {
+        mockBoardsOf(projectId).sort(function (left, right) { return boardIds.indexOf(left.id) - boardIds.indexOf(right.id); });
+        pushMockProjectBoards();
+      },
+      delete: async function (projectId, boardId) {
+        var boards = mockBoardsOf(projectId);
+        if (boards.length <= 1) return { deleted: false, block: { kind: 'last-board' } };
+        var doomed = mockTasksOfBoard(projectId, boardId);
+        var working = doomed.filter(function (task) {
+          return sessions.some(function (session) { return session.taskId === task.id && LIVE_SESSION_STATUSES.indexOf(session.status) >= 0; });
+        });
+        if (working.length > 0) {
+          return {
+            deleted: false,
+            block: { kind: 'agents', tasks: working.map(function (task) { return { displayId: task.display_id, title: task.title }; }) },
+          };
+        }
+        var laneIds = mockLanesOfBoard(projectId, boardId).map(function (lane) { return lane.id; });
+        tasks = tasks.filter(function (task) { return doomed.indexOf(task) < 0; });
+        swimlanes = swimlanes.filter(function (lane) { return laneIds.indexOf(lane.id) < 0; });
+        projectBoards[projectId] = boards.filter(function (board) { return board.id !== boardId; });
+        pushMockProjectBoards();
+        return { deleted: true, notSavedReason: null };
       },
     },
 

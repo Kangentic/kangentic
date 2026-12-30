@@ -621,17 +621,17 @@ msgstr "\"{columnName}\"에서 {keys}은(는) 모두 목록이어야 합니다. 
 msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
 msgstr "\"{columnName}\"에서 자동화는 {keys} 목록이 있는 객체여야 합니다. 열의 현재 자동화를 유지했습니다."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
 msgstr "\"{columnName}\" 열의 첫 메시지에 텍스트가 아닌 조건이 있습니다. 열의 현재 첫 메시지 조건을 유지했습니다."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
 msgstr "\"{columnName}\" 열의 첫 메시지에 있는 필터 우선순위 {priorities}은(는) 이 프로젝트의 우선순위 수준이 아닙니다. 열의 현재 첫 메시지 조건을 유지했습니다."
 
-#: src/main/config/board-config/apply-config.ts
+#: src/main/config/board-config/column-from-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
 msgstr "\"{columnName}\" 열의 첫 메시지에 {shape}이(가) 아닌 필터가 있습니다. 열의 현재 첫 메시지 조건을 유지했습니다."

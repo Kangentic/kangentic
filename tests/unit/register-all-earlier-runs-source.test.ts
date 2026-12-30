@@ -187,6 +187,7 @@ vi.mock('../../src/main/config/board-config-manager', () => ({
     attach = vi.fn();
     detach = vi.fn();
     setOnConfigApplied = vi.fn();
+    onApplied = vi.fn();
   },
 }));
 vi.mock('../../src/main/transition-engine/terminal-submit-scheduler', () => ({

@@ -1774,6 +1774,49 @@ export interface ProjectBoard {
   created_at: string;
 }
 
+/** A board that was just made. */
+export interface CreatedProjectBoard {
+  board: ProjectBoard;
+  /** The project's first board had no name and took `FIRST_BOARD_NAME` for this. */
+  namedFirstBoard: boolean;
+  /** What a copy left out or may not run, in English for an agent's reply. */
+  notes: string[];
+  /** Why `kangentic.json` was not written, or null. The board exists either way. */
+  notSavedReason: string | null;
+}
+
+/** Why a board was not deleted (`boardDeleteBlockMessage`). */
+export type ProjectBoardDeleteBlock =
+  | { kind: 'last-board' }
+  | { kind: 'agents'; tasks: Array<{ displayId: number; title: string }> }
+  | { kind: 'workflows'; titles: string[] }
+  /** One of its tasks could not be deleted. The tasks deleted before it are gone. */
+  | { kind: 'task-failed'; displayId: number; reason: string }
+  | { kind: 'tasks-added' };
+
+export type ProjectBoardDeleteResult =
+  | { deleted: true; notSavedReason: string | null }
+  | { deleted: false; block: ProjectBoardDeleteBlock };
+
+/** A board as the project sidebar lists it. */
+export interface ProjectBoardSummary {
+  id: string;
+  /** Null for a lone board nobody named. */
+  name: string | null;
+  /** Every task on it, the ones in Done included: what deleting the board deletes. */
+  taskCount: number;
+}
+
+/** One project's boards in order, and which board each task with a session is on. */
+export interface ProjectBoards {
+  boards: ProjectBoardSummary[];
+  /** Empty while the project has one board. */
+  boardIdByTaskId: Record<string, string>;
+}
+
+/** Every registered project's boards, keyed by project id. One whose database cannot be read is absent. */
+export type BoardsByProject = Record<string, ProjectBoards>;
+
 export interface Swimlane {
   id: string;
   /** The board the column is on. */
@@ -8500,6 +8543,8 @@ export interface ProjectPausedTask {
   title: string;
   /** The column the card sits in. */
   columnName: string;
+  /** The board that column is on. */
+  boardId: string | null;
   /** `auto` reads "Paused while idle"; any other cause reads "Paused". */
   suspendedBy: SuspendedBy | null;
 }
@@ -11301,6 +11346,21 @@ export interface ElectronAPI {
     pausedTasks: () => Promise<PausedTasksByProject>;
     /** The whole map again, pushed when any project's paused cards change. */
     onPausedTasksChanged: (callback: (pausedTasks: PausedTasksByProject) => void) => () => void;
+  };
+
+  // A project's boards (#1075). Each write names its project, since the sidebar reaches a project that is not open.
+  projectBoards: {
+    /** Every project's boards, for the sidebar. */
+    list: () => Promise<BoardsByProject>;
+    /** The whole map again, pushed when any project's boards, or the board of a task with a session, change. */
+    onChanged: (callback: (boards: BoardsByProject) => void) => () => void;
+    /** A board with To Do and Done, or a copy of `sourceBoardId` without its tasks. */
+    create: (projectId: string, input: { name: string; sourceBoardId?: string }) => Promise<CreatedProjectBoard>;
+    rename: (projectId: string, boardId: string, name: string) => Promise<ProjectBoard>;
+    /** `boardIds` is the whole new order. */
+    reorder: (projectId: string, boardIds: string[]) => Promise<void>;
+    /** Deletes the board's tasks with it. A refusal resolves with why. */
+    delete: (projectId: string, boardId: string) => Promise<ProjectBoardDeleteResult>;
   };
 
   // Project Groups

@@ -43,7 +43,9 @@ task of a project the board is not on); board config `setBoardProfiles` (it repl
 project's `kangentic.json`, so the Column Manager stamps the project it opened on, and main refuses
 an unknown id); automations `replaceForColumn` (it replaces a column's whole list, on the project
 the Column Manager opened on); columns `create`/`update`/`delete`/`reorder` (their id is the board
-the edit was made on, and main refuses the write once another board is open); sessions `spawn`/`suspend`/`resume`/`resumeOnOpen`/`reset`/`reconcile`. Reads (`list`, `listArchived`, `listPrChecks`, the `get*` probes) and
+the edit was made on, and main refuses the write once another board is open); boards
+`create`/`rename`/`reorder`/`delete` (`projectBoards`, whose `projectId` comes first and never falls back to the
+open project, since the sidebar reaches closed ones); sessions `spawn`/`suspend`/`resume`/`resumeOnOpen`/`reset`/`reconcile`. Reads (`list`, `listArchived`, `listPrChecks`, the `get*` probes) and
 by-session-id / project-agnostic channels (`kill`, `write`, `resize`, `resetTerminal`,
 `openHistoryView`, `closeHistoryView`, the transient session channels) are NOT stamped: a read against the wrong project shows stale data for a frame
 (reconciled by the warm cache), it does not corrupt the wrong project.

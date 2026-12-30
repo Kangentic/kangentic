@@ -1,0 +1,130 @@
+import type { ProjectBoardDeleteBlock, ProjectBoardDeleteResult, Task } from '../../shared/types';
+import { pruneDeletedColumnsFromProfiles } from '../config/board-config/prune-profile-references';
+import { getProjectDb } from '../db/database';
+import { BoardRepository } from '../db/repositories/board-repository';
+import { SwimlaneRepository, deleteSwimlaneRowWithReferences } from '../db/repositories/swimlane-repository';
+import { TaskRepository } from '../db/repositories/task-repository';
+import { writeTransaction } from '../db/transaction';
+import { handlerStepReporter } from '../ipc/helpers/handler-step-report';
+import { deleteTaskWithCleanup } from '../ipc/helpers/task-delete';
+import { announceTaskBoardChange } from '../ipc/helpers/task-write-announce';
+import type { IpcContext } from '../ipc/ipc-context';
+import { workflowOfTask } from '../workflows/workflow-home';
+import { announceBoards, requireBoard, requireProject } from './project-board-service';
+
+/** The same two at a time a bulk delete runs, since git work queues per project anyway. */
+const DELETE_CONCURRENCY = 2;
+
+/** Every task on a board, the ones in Done included. */
+export function tasksOnBoard(projectId: string, boardId: string): Task[] {
+  const db = getProjectDb(projectId);
+  const tasks = new TaskRepository(db);
+  return new SwimlaneRepository(db).listForBoard(boardId).flatMap((column) => tasks.listAllInSwimlane(column.id));
+}
+
+/** Why the board may not be deleted now, or null. An agent's tool asks this before it asks the user. */
+export function boardDeleteBlock(context: IpcContext, projectId: string, boardId: string): ProjectBoardDeleteBlock | null {
+  if (new BoardRepository(getProjectDb(projectId)).list().length <= 1) return { kind: 'last-board' };
+  const tasks = tasksOnBoard(projectId, boardId);
+  const working = tasks.filter((task) => context.sessionManager.hasLiveOrStartingSession(task.id));
+  if (working.length > 0) return { kind: 'agents', tasks: working.map((task) => ({ displayId: task.display_id, title: task.title })) };
+
+  // A workflow that cannot be read throws out of here: deleting its tasks on a
+  // failed read is the one answer that cannot be undone.
+  const titleByWorkflow = new Map<string, string>();
+  for (const task of tasks) {
+    const workflow = workflowOfTask(task, projectId);
+    if (workflow && workflow.state !== 'done') titleByWorkflow.set(workflow.id, workflow.title);
+  }
+  return titleByWorkflow.size > 0 ? { kind: 'workflows', titles: [...titleByWorkflow.values()] } : null;
+}
+
+/**
+ * Delete a board with every task on it (#1075). The confirmation is the
+ * caller's: the left panel's dialog, or the owner's yes to an agent.
+ *
+ * Tasks go first, each through the delete a card's own menu runs, so its
+ * session, worktree and attachments go with it. One that fails stops the rest
+ * and keeps the board, with what is left on it. The columns and the board go
+ * together after that, so no half of a board is ever left.
+ */
+export async function deleteProjectBoard(context: IpcContext, projectId: string, boardId: string): Promise<ProjectBoardDeleteResult> {
+  const project = requireProject(context, projectId);
+  const db = getProjectDb(projectId);
+  const boards = new BoardRepository(db);
+  const swimlanes = new SwimlaneRepository(db);
+  requireBoard(boards, boardId);
+  const refusal = boardDeleteBlock(context, projectId, boardId);
+  if (refusal) return { deleted: false, block: refusal };
+
+  const failure = await deleteTasksOfBoard(context, projectId, project.path, boardId);
+  if (failure) return { deleted: false, block: failure };
+
+  const columns = swimlanes.listForBoard(boardId);
+  const block = writeTransaction(db, (): ProjectBoardDeleteBlock | null => {
+    // Asked again: a task or a second delete can have come in while the tasks
+    // were going.
+    const remaining = boards.list().filter((board) => board.id !== boardId);
+    if (remaining.length === 0) return { kind: 'last-board' };
+    if (tasksOnBoard(projectId, boardId).length > 0) return { kind: 'tasks-added' };
+    if (boards.getById(boardId)?.is_home) boards.setHome(remaining[0].id);
+    for (const column of columns) deleteSwimlaneRowWithReferences(db, column.id);
+    boards.deleteIfEmpty(boardId);
+    return null;
+  })();
+  if (block) return { deleted: false, block };
+
+  const manager = context.boardConfigManager;
+  const boardColumnIds = new Set(columns.map((column) => column.id));
+  // Both before the write-back, which reads these files.
+  manager.removeLocalColumns(projectId, project.path, [...boardColumnIds]);
+  pruneDeletedColumnsFromProfiles(
+    {
+      getBoardProfiles: () => manager.getBoardProfiles(project.path),
+      setBoardProfiles: (profiles) => manager.setBoardProfiles(profiles, project.path),
+    },
+    columns.map((column) => ({ columnId: column.id, columnName: column.name, boardColumnIds })),
+  );
+  const notSavedReason = manager.writeBackForProject(projectId, project.path);
+  announceBoards(context, projectId, [...boardColumnIds]);
+  return { deleted: true, notSavedReason };
+}
+
+/** Delete the board's tasks. Returns why it stopped, or null when all went. */
+async function deleteTasksOfBoard(
+  context: IpcContext,
+  projectId: string,
+  projectPath: string,
+  boardId: string,
+): Promise<ProjectBoardDeleteBlock | null> {
+  const columnIds = new Set(new SwimlaneRepository(getProjectDb(projectId)).listForBoard(boardId).map((column) => column.id));
+  const waiting = tasksOnBoard(projectId, boardId);
+  const attempted: string[] = [];
+  let stopped: ProjectBoardDeleteBlock | null = null;
+
+  const worker = async (): Promise<void> => {
+    for (let task = waiting.shift(); task && !stopped; task = waiting.shift()) {
+      const { id, display_id: displayId, title } = task;
+      try {
+        // Asked inside the task's lock. A task moved to another board in the
+        // meantime is not this board's to delete, and an agent that started
+        // since the check stops the whole delete.
+        const deleted = await deleteTaskWithCleanup(context, projectId, projectPath, id, (current) => {
+          if (!columnIds.has(current.swimlane_id)) return false;
+          if (!context.sessionManager.hasLiveOrStartingSession(id)) return true;
+          stopped = { kind: 'agents', tasks: [{ displayId, title }] };
+          return false;
+        });
+        if (deleted) attempted.push(id);
+      } catch (error) {
+        handlerStepReporter.report(error, { tags: { area: 'project_boards', step: 'delete_task' } });
+        // Its attachments may be gone though the row stayed, as for a failed TASK_DELETE.
+        attempted.push(id);
+        stopped = { kind: 'task-failed', displayId, reason: error instanceof Error ? error.message : String(error) };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: DELETE_CONCURRENCY }, worker));
+  if (attempted.length > 0) announceTaskBoardChange(context, projectId, { change: 'task-deleted', ids: attempted });
+  return stopped;
+}

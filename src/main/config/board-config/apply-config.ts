@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { SwimlaneRepository, deleteSwimlaneRowWithReferences } from '../../db/repositories/swimlane-repository';
 import { ActionRepository } from '../../db/repositories/action-repository';
 import { getProjectDb } from '../../db/database';
-import type { BoardColumnConfig, BoardConfig, PlanApproval, SwimlaneRole } from '../../../shared/types';
+import type { BoardColumnConfig, BoardConfig, SwimlaneRole } from '../../../shared/types';
 import { normalizeSwimlaneRole } from '../../../shared/types';
 import {
   allFileColumns,
@@ -18,7 +18,6 @@ import {
   readObjectList,
   validateBoardConfig,
 } from './config-helpers';
-import { BOARD_FILTER_SHAPE } from '../../../shared/automations/automation-filter';
 import { englishText } from '../../../shared/i18n/english';
 import type { TextTranslator } from '../../../shared/i18n/text';
 import { AutomationRepository } from '../../db/repositories/automation-repository';
@@ -28,7 +27,7 @@ import { claimBoardSections, columnIdsInFile, isUnknownBoardFile, UNKNOWN_BOARD_
 import { BoardRepository } from '../../db/repositories/board-repository';
 import { writeTransaction } from '../../db/transaction';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
-import { readFirstMessageConfig, type FirstMessageConditionProblem } from '../../../shared/automations/first-message';
+import { createColumnFromConfig, firstMessageConditionWarning, readColumnRules } from './column-from-config';
 
 /**
  * Column keys, by column id, whose value must be reset to the default rather
@@ -238,40 +237,11 @@ export function applyBoardConfigToDb(
         const columnConfig = columns[index];
         const existing = columnConfig.id ? existingById.get(columnConfig.id) : undefined;
 
-        const isTodo = columnConfig.role === 'todo';
-        const isDone = columnConfig.role === 'done';
-        // Not `?? existing` like its siblings: build omits the default, so a
-        // teammate turning Automatic off removes the key, and keeping the old
-        // value would leave plans approving on every other machine. An absent
-        // key is Manual.
-        const planApproval: PlanApproval = !isTodo && !isDone && columnConfig.planApproval === 'automatic' ? 'automatic' : 'manual';
-        // An absent key is no limit, not "keep what is here": no limit is what
-        // build-config omits, so a teammate turning the limit off must reach this
-        // machine. A bad value in a hand-edited file reads as no limit too.
-        const maxAgents = !isTodo && !isDone && typeof columnConfig.maxAgents === 'number' && columnConfig.maxAgents >= 1
-          ? Math.floor(columnConfig.maxAgents)
-          : null;
-        // An absent key is the default, not "keep what is here", for the reason
-        // above: the export omits the default. To Do and Done start no agent.
-        // A Condition this build cannot read keeps the column's current one, as
-        // an unreadable row guard keeps the column's rows, and the write-back
-        // refuses the file (`fileHoldsUnreadableAutomations`).
-        const firstMessageRead = isTodo || isDone
-          ? null
-          : readFirstMessageConfig(columnConfig.automations, firstMessagePriorityLevels);
-        if (firstMessageRead?.conditionProblem) {
-          warnings.push(firstMessageConditionWarning(columnConfig.name, firstMessageRead.conditionProblem));
+        const rules = readColumnRules(columnConfig, firstMessagePriorityLevels, existing);
+        const { isTodo, isDone } = rules;
+        if (rules.firstMessageProblem) {
+          warnings.push(firstMessageConditionWarning(columnConfig.name, rules.firstMessageProblem));
         }
-        const firstMessage = firstMessageRead === null
-          ? { first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null }
-          : firstMessageRead.conditionProblem === null
-            ? firstMessageRead.fields
-            : {
-              first_message_enabled: firstMessageRead.fields.first_message_enabled,
-              first_message: firstMessageRead.fields.first_message,
-              first_message_filter: existing?.first_message_filter ?? null,
-              first_message_condition: existing?.first_message_condition ?? null,
-            };
 
         if (existing) {
           if (existing.board_id !== boardId) swimlaneRepo.setBoard(existing.id, boardId);
@@ -308,36 +278,12 @@ export function applyBoardConfigToDb(
             handoff_context: columnConfig.handoffContext ?? kept('handoffContext', existing.handoff_context),
             session_target: (isTodo || isDone) ? 'main' : (columnConfig.sessionTarget ?? kept('sessionTarget', existing.session_target)),
             session_spawn_strategy: (isTodo || isDone) ? 'create_or_resume' : (columnConfig.sessionSpawnStrategy ?? kept('sessionSpawnStrategy', existing.session_spawn_strategy)),
-            plan_approval: planApproval,
-            max_agents: maxAgents,
-            ...firstMessage,
+            plan_approval: rules.planApproval,
+            max_agents: rules.maxAgents,
+            ...rules.firstMessage,
           });
         } else {
-          swimlaneRepo.create({
-            id: columnConfig.id,
-            board_id: boardId,
-            name: columnConfig.name,
-            description: columnConfig.description ?? COLUMN_FIELD_DEFAULTS.description,
-            role: columnConfig.role,
-            color: columnConfig.color ?? COLUMN_FIELD_DEFAULTS.color,
-            icon: columnConfig.icon ?? COLUMN_FIELD_DEFAULTS.icon,
-            is_archived: isDone ? true : (isTodo ? false : (columnConfig.archived ?? COLUMN_FIELD_DEFAULTS.archived)),
-            is_ghost: false,
-            permission_mode: (isTodo || isDone) ? null : (columnConfig.permissionMode ?? COLUMN_FIELD_DEFAULTS.permissionMode),
-            auto_spawn: (isTodo || isDone) ? false : (columnConfig.autoSpawn ?? COLUMN_FIELD_DEFAULTS.autoSpawn),
-            auto_command: null,
-            auto_command_mode: 'immediate',
-            agent_override: (isTodo || isDone) ? null : (columnConfig.agentOverride ?? COLUMN_FIELD_DEFAULTS.agentOverride),
-            model_override: (isTodo || isDone) ? null : (columnConfig.modelOverride ?? COLUMN_FIELD_DEFAULTS.modelOverride),
-            effort_override: (isTodo || isDone) ? null : (columnConfig.effortOverride ?? COLUMN_FIELD_DEFAULTS.effortOverride),
-            handoff_context: columnConfig.handoffContext ?? COLUMN_FIELD_DEFAULTS.handoffContext,
-            session_target: (isTodo || isDone) ? 'main' : (columnConfig.sessionTarget ?? COLUMN_FIELD_DEFAULTS.sessionTarget),
-            session_spawn_strategy: (isTodo || isDone) ? 'create_or_resume' : (columnConfig.sessionSpawnStrategy ?? COLUMN_FIELD_DEFAULTS.sessionSpawnStrategy),
-            plan_approval: planApproval,
-            max_agents: maxAgents,
-            ...firstMessage,
-            position: index,
-          });
+          createColumnFromConfig(swimlaneRepo, boardId, columnConfig, index, rules);
         }
       }
 
@@ -525,20 +471,4 @@ export function applyBoardConfigToDb(
 /** A top-level list an older file format wrote, in a file past it. */
 function retiredTopLevelList(key: 'actions' | 'transitions', version: string): MessageDescriptor {
   return msg`kangentic.json uses ${{ key }}, which file format ${{ version }} no longer reads. Skipped.`;
-}
-
-/** Why a column's first message kept the Condition it has. */
-function firstMessageConditionWarning(columnName: string, problem: FirstMessageConditionProblem): MessageDescriptor {
-  switch (problem.kind) {
-    case 'filter-shape': {
-      const shape = BOARD_FILTER_SHAPE;
-      return msg`In "${{ columnName }}", its first message has a filter that is not ${{ shape }}. Kept the column's current first message Condition.`;
-    }
-    case 'unknown-priorities': {
-      const priorities = problem.priorities.map((priority) => `"${priority}"`).join(', ');
-      return msg`In "${{ columnName }}", its first message has a filter priority ${{ priorities }} that is not one of this project's priority levels. Kept the column's current first message Condition.`;
-    }
-    case 'condition-not-text':
-      return msg`In "${{ columnName }}", its first message has a condition that is not text. Kept the column's current first message Condition.`;
-  }
 }

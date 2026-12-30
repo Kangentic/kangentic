@@ -68,7 +68,7 @@ export function pausedSessionsKey(sources: ReadonlyArray<PausedSessionSource>): 
 /** What the tip needs from one project's database. */
 export interface ProjectBoardRows {
   tasks: ReadonlyArray<Pick<Task, 'id' | 'display_id' | 'title' | 'swimlane_id' | 'position' | 'archived_at'>>;
-  lanes: ReadonlyArray<Pick<Swimlane, 'id' | 'name' | 'position'>>;
+  lanes: ReadonlyArray<Pick<Swimlane, 'id' | 'name' | 'position' | 'board_id'>>;
 }
 
 /** Reads one project's rows for the given tasks, or null when its database is gone. A seam for tests. */
@@ -142,6 +142,7 @@ export function buildPausedTasksByProject(
           displayId: task.display_id,
           title: task.title,
           columnName: lane?.name ?? '',
+          boardId: lane?.board_id ?? null,
           suspendedBy: source.suspendedBy,
         },
         lanePosition: lane?.position ?? Number.MAX_SAFE_INTEGER,

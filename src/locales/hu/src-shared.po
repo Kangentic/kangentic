@@ -32,6 +32,14 @@ msgstr "{columnName} nem része {label} útvonalának, amely {routeFirst} és {r
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
 msgstr "{columnName} tervmódban fut, így az ottani várakozás kézi tervjóváhagyást jelent. Adja meg a planApproval \"manual\" értéket, vagy vegye ki a wait listából ezt az oszlopot: {columnName}."
 
+#: src/shared/board/project-boards.ts
+msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
+msgstr ""
+
+#: src/shared/board/project-boards.ts
+msgid "{count, plural, one {An unfinished workflow has} other {Unfinished workflows have}} tasks on this board: {titles}."
+msgstr ""
+
 #: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
@@ -146,6 +154,14 @@ msgstr "{state, select, open {PR {number} nyitott} draft {PR {number} piszkozat}
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
 msgstr "A(z) {workflowTitle} munkafolyamatnak vannak feladatai a következőkön: {boards}, amelyek SSH-gazdagépét eltávolították. A folytatáshoz adja hozzá újra a gazdagépet."
 
+#: src/shared/board/project-boards.ts
+msgid "A board named \"{name}\" already exists."
+msgstr ""
+
+#: src/shared/board/project-boards.ts
+msgid "A project keeps at least one board."
+msgstr ""
+
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "A task cannot wait for itself."
@@ -160,6 +176,10 @@ msgstr "Egy feladatnak nincs munkafája, amelyben futhatna itt: {columnName}."
 #, fuzzy
 msgid "A task visits at least one column."
 msgstr "Egy feladat legalább egy oszlopot érint."
+
+#: src/shared/board/project-boards.ts
+msgid "A task was added to this board while it was being deleted."
+msgstr ""
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1507,6 +1527,10 @@ msgstr "Váltás tábla / backlog"
 #, fuzzy
 msgid "Task"
 msgstr "Feladat"
+
+#: src/shared/board/project-boards.ts
+msgid "Task #{displayId} could not be deleted. {reason}"
+msgstr ""
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy

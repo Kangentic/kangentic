@@ -198,6 +198,10 @@ describe('project-scoped IPC parity', () => {
     'SWIMLANE_DELETE',
     'SWIMLANE_REORDER',
     'AUTOMATION_REPLACE_FOR_COLUMN',
+    'PROJECT_BOARDS_CREATE',
+    'PROJECT_BOARDS_RENAME',
+    'PROJECT_BOARDS_REORDER',
+    'PROJECT_BOARDS_DELETE',
   ])('the board write %s forwards an explicit projectId', (channel) => {
     const call = new RegExp(`ipcRenderer\\.invoke\\(\\s*IPC\\.${channel}\\b([^)]*)\\)`).exec(source);
     expect(call?.[1]).toMatch(/\bprojectId\b/);
