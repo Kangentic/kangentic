@@ -719,6 +719,7 @@ async function launchDesignAgent(
       accountKind: commandOptions.account?.kind ?? null,
       permissionMode,
       inputInAlternateScreen: adapter.firstPromptMayBeTyped?.(commandOptions) === true,
+      rendererFrom: adapter.rendererChoiceSource?.(commandOptions) ?? null,
       exitSequence: adapter.getExitSequence?.() ?? ['\x03'],
       agentSessionId: agentSessionId ?? undefined,
       // A resumed one has had a message, so its bar shows and its conversation stays recorded.

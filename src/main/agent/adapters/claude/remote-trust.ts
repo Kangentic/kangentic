@@ -13,7 +13,8 @@ const LOG_TAG = '[CLAUDE_REMOTE_TRUST]';
  *   `kangentic` MCP server enabled for it, the diff panel kept closed), but applied by the helper, on
  *   the host, under Claude's own `~/.claude.json.lock`, since the app cannot do a read-modify-write
  *   across the link. The edit is declarative (`json-patch.ts`), so the helper knows nothing of Claude.
- * - The host's project settings, `settings.local.json` and the user's `~/.claude/settings.json` are
+ * - The host's project settings and `settings.local.json`, a worktree's own copies of both, and the
+ *   user's `~/.claude/settings.json` are
  *   copied into the folders the command builder reads on this computer, so the session's merged
  *   settings carry the project's own hooks and permissions. A file the host does not have removes the
  *   copy, so a deleted setting does not linger.
@@ -87,10 +88,13 @@ export async function ensureRemoteClaudeSpawnConfig(workingDirectory: string, pl
     pulls.push({ hostPath: `${root.host}/.claude/settings.json`, localPath: path.join(root.local, '.claude', 'settings.json') });
     pulls.push({ hostPath: `${root.host}/.claude/settings.local.json`, localPath: path.join(root.local, '.claude', 'settings.local.json') });
   }
-  // A worktree keeps its own "always allow" grants, which the merged settings carry on resume.
-  const worktreeLocal = path.join(path.resolve(workingDirectory), '.claude', 'settings.local.json');
-  if (!pulls.some((pull) => pull.localPath === worktreeLocal)) {
-    pulls.push({ hostPath: cliPathForTarget(worktreeLocal, place), localPath: worktreeLocal });
+  // A worktree's checkout has its own committed settings, which Claude reads there and the builder
+  // reads before the project's, and its own "always allow" grants, which the merged settings carry on resume.
+  for (const fileName of ['settings.json', 'settings.local.json']) {
+    const ownSettings = path.join(path.resolve(workingDirectory), '.claude', fileName);
+    if (!pulls.some((pull) => pull.localPath === ownSettings)) {
+      pulls.push({ hostPath: cliPathForTarget(ownSettings, place), localPath: ownSettings });
+    }
   }
   const [result] = await Promise.all([patched, ...pulls.map((pull) => pullFile(place, pull.hostPath, pull.localPath))]);
   if (!result.applied) {

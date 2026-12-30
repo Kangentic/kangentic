@@ -1129,6 +1129,32 @@ describe('reportSessionLaunchFailure', () => {
     });
   });
 
+  // Sentry DESKTOP-93: three stalls of one Design agent could not say whether Claude had started,
+  // or where the renderer Kangentic waited for was chosen.
+  describe('a stalled start\'s agent_started and renderer_from', () => {
+    async function stalledTags(overrides: Partial<ManagedSession>): Promise<Record<string, string>> {
+      reportStalledStart(session({ resuming: false, ...overrides }), async () => 'an input box Kangentic did not recognize\r\n', false);
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      return reportHandledError.mock.calls[0][1];
+    }
+
+    it.each(['environment', 'settings', 'default'] as const)('says the agent started, and that its renderer came from %s', async (rendererFrom) => {
+      expect(await stalledTags({ agentStartObservedAt: STARTED_AT_MS + 2_000, rendererFrom })).toMatchObject({ stage: 'start_stalled', agent_started: 'yes', renderer_from: rendererFrom });
+    });
+
+    it('says the agent had not started, with no renderer tag for an agent that does not say', async () => {
+      const tags = await stalledTags({ agentStartObservedAt: undefined, rendererFrom: null });
+      expect(tags.agent_started).toBe('no');
+      expect(tags).not.toHaveProperty('renderer_from');
+    });
+
+    it('sends other for a renderer source outside the known words, and not its text', async () => {
+      const tags = await stalledTags({ rendererFrom: 'C:\\Users\\dev\\settings.json' as unknown as ManagedSession['rendererFrom'] });
+      expect(tags.renderer_from).toBe('other');
+      expect(JSON.stringify(tags)).not.toContain('settings.json');
+    });
+  });
+
   // Sentry DESKTOP-76 and 3Q on 0.72.0: cmd could not run a term that is nowhere in the typed line, and the
   // report said only `unrecognized_term=other`. A `.cmd` head whose own program is gone prints exactly that.
   describe('a .cmd head whose shim starts a program cmd cannot find', () => {
@@ -4247,6 +4273,41 @@ describe('the session id capture reports', () => {
         expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
         expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_read: 'at_outcome', window_output_class: 'other' });
         expect(reportHandledError.mock.calls[0][1].clear_shape).not.toBe('none');
+      });
+
+      // Sentry DESKTOP-36 on 0.75.0: a workflow's Codex under zsh on Ubuntu 22.04. The event held only
+      // tags, so this print is a stand-in for them: a question from a startup file, under the rows it erased.
+      const zshQuestionUnderErasedRows = `${zshStillLoading}${'\x1b[K\r\n'.repeat(4)}Would you like to update the plugins? [Y/n] `;
+
+      it('sends it as never_started when the shell stopped at a question under rows it had erased', async () => {
+        const { readTags } = classifiedOutputOf(session({ agentName: 'codex', resuming: false }), zshQuestionUnderErasedRows);
+        expect(readTags).toMatchObject({ clear_shape: 'row_erases', other_unknown_by: 'no_handoff', newest_line: 'question' });
+
+        await settleNeverRan({ startPath: 'workflow' }, { outcomeText: zshQuestionUnderErasedRows });
+
+        expect(sentNames()).toEqual(['AgentLaunchNeverStartedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ stage: 'never_started', judge: 'id_ceiling', clear_shape: 'row_erases', newest_line: 'question' });
+      });
+
+      it('keeps the capture report for erased rows with no question after them, which can be a clear Kangentic does not know', async () => {
+        const erasedRowsThenText = `${zshStillLoading}${'\x1b[K\r\n'.repeat(4)}something the agent drew\r\n`;
+        expect(classifiedOutputOf(session(), erasedRowsThenText).readTags).toMatchObject({ clear_shape: 'row_erases', other_unknown_by: 'no_handoff' });
+
+        await settleNeverRan({}, { outcomeText: erasedRowsThenText });
+
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+      });
+
+      // Five Debian 12 events of 2026-12-24 (0.73.1, bash): the shell ran the line and Codex drew nothing.
+      it('keeps the capture report for a bash that ran the line and an agent that then drew nothing', async () => {
+        const bashRanTheLine = 'dev@host:~/project$ clear; codex\r\n\x1b[H\x1b[2J\x1b[3J';
+        expect(classifiedOutputOf(session(), bashRanTheLine).readTags).toMatchObject({ clear_shape: 'ed2', other_from: 'agent_running' });
+
+        // `agentOutputAt` stays unset, so the print alone decides.
+        await settleNeverRan({ shell: '/bin/bash' }, { outcomeText: bashRanTheLine });
+
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_read: 'at_outcome', clear_shape: 'ed2' });
       });
 
       it('keeps the capture report when the store holds a conversation', async () => {

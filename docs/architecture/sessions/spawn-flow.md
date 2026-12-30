@@ -162,7 +162,8 @@ modes and their failure handling: [Worktree creation](../worktrees/worktree-crea
    `hiddenUntilAdopted`, `seedIdle`, `inputInAlternateScreen` and `mintedAgentSessionId` (it is a
    fresh launch, so the id it was given is minted for it and its record, once adopted, is marked
    when it ends before its CLI ran). Nothing is written to the database. Every spawn the engine makes carries that last flag when the adapter answers true, so
-   a later background paste waits for the alternate screen too (`awaitInputReady`).
+   a later background paste waits for the alternate screen too, or for a sign the agent is past its
+   boot screens (`awaitInputReady`).
 2. **Hidden.** `SessionManager.emit` keeps every event of a hidden session from listeners except
    the raw output signals; its `exit` reaches `awaitExit` alone. It is left out of
    `listSessions`, the caches a renderer syncs from, `findLiveSessionByTaskId` and the idle sweep,

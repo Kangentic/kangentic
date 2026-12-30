@@ -872,6 +872,7 @@ export async function performSpawn(
     hookTrust: input.agentParser?.takeSpawnHookTrust?.(id) ?? null,
     folderTrust: input.agentParser?.takeSpawnFolderTrust?.(id) ?? null,
     pluginMajor: input.agentParser?.takeSpawnPluginMajor?.(id) ?? null,
+    rendererFrom: input.rendererFrom ?? null,
     nodeOnPathAtSpawn,
     agentParser: input.agentParser,
     agentName: input.agentName ?? 'agent',

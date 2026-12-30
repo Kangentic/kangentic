@@ -343,7 +343,9 @@ sets the variable only when the project's and the user's settings name no render
 fullscreen, and a user's own exported `CLAUDE_CODE_NO_FLICKER` or
 `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` is passed on instead of it (the spawn environment would
 otherwise strip it with every inherited `CLAUDE_CODE_*` key). Inherited values are ignored when
-Kangentic itself runs inside a Claude session (`CLAUDECODE` set): they are that session's.
+Kangentic itself runs inside a Claude session (`CLAUDECODE` set): they are that session's. Either
+variable in the `env` block of Claude's settings beats what the spawn sets, and
+[The renderer](../../integrations/agents/claude-code.md#the-renderer) has the whole order.
 
 So Claude on Windows is closed, never typed into (`consoleCloseIsGraceful`, see [SessionManager.kill()
 and the young-session grace](suspend-and-cleanup.md#sessionmanagerkill-and-the-young-session-grace)), and the Esc sequence is its exit sequence where a console cannot

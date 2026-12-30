@@ -8,7 +8,9 @@
  * only in the user's shell profile reaches the agent but not Kangentic, and
  * that agent never enters the alternate screen. Its hook reporting a prompt
  * puts it past every boot screen, so the paste goes on instead of waiting out
- * the hour-long turn budget and failing.
+ * the hour-long turn budget and failing. So does its SessionStart, which Claude
+ * does not report while such a screen is up, once it has had time to enter the
+ * alternate screen and never did.
  *
  * The same report ends a Design agent's stalled start (`Session.startStalled`).
  */
@@ -22,6 +24,7 @@ vi.mock('electron', () => ({
 import { SessionManager } from '../../src/main/pty/session-manager';
 import type { ManagedSession, SessionRegistry } from '../../src/main/pty/session-registry';
 import type { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
+import type { AgentParser } from '../../src/shared/types';
 import { EventType, PromptReason } from '../../src/shared/types';
 import type { Session } from '../../src/shared/types';
 
@@ -113,6 +116,56 @@ describe('SessionManager.awaitInputReady: a prompt the agent took ends the wait'
     markInputInAlternateScreen(SESSION_ID);
 
     await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(false);
+  });
+
+  // A launch judged fullscreen that draws classic never enters the alternate screen, and a Design
+  // agent takes no prompt before its first paste, so its SessionStart is the only sign.
+  describe('an agent that reported its start outside the alternate screen', () => {
+    function reportStart(id: string, agoMs: number, agentParser?: Partial<AgentParser>): void {
+      const registry = (manager as unknown as { registry: SessionRegistry }).registry;
+      const session = registry.get(id);
+      if (!session) throw new Error('no such session');
+      session.agentStartObservedAt = Date.now() - agoMs;
+      if (agentParser) session.agentParser = agentParser as AgentParser;
+    }
+
+    function stubScreen(frame: string): void {
+      const host = (manager as unknown as { host: { getSeedFrame: unknown } }).host;
+      host.getSeedFrame = vi.fn(async () => ({ frame }));
+    }
+
+    const isHeld = (id: string): boolean => (manager as unknown as { inputInAlternateScreen: Set<string> }).inputInAlternateScreen.has(id);
+
+    it('lets the paste go once the start is well past, and has the drawing wait take over', async () => {
+      seedRunningRow(SESSION_ID);
+      markInputInAlternateScreen(SESSION_ID);
+      reportStart(SESSION_ID, 6_000);
+
+      await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(true);
+      // `awaitStartupDrawn` returns at once for a session still in the set.
+      expect(isHeld(SESSION_ID)).toBe(false);
+    });
+
+    it('holds the paste right after the start, when a fullscreen launch may still be entering that screen', async () => {
+      seedRunningRow(SESSION_ID);
+      markInputInAlternateScreen(SESSION_ID);
+      reportStart(SESSION_ID, 1_000);
+
+      await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(false);
+      expect(isHeld(SESSION_ID)).toBe(true);
+    });
+
+    it('holds the paste while a prompt that opened after the start is on the screen', async () => {
+      seedRunningRow(SESSION_ID);
+      markInputInAlternateScreen(SESSION_ID);
+      reportStart(SESSION_ID, 6_000, { promptHoldingKeys: (frame: string) => (frame.includes('account') ? 'the account prompt is open' : null) });
+      stubScreen('Continue with this account?');
+      await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(false);
+      expect(isHeld(SESSION_ID)).toBe(true);
+
+      stubScreen('an empty input box');
+      await expect(manager.awaitInputReady(SESSION_ID, 0)).resolves.toBe(true);
+    });
   });
 
   it('ends a stalled start once the agent takes a prompt typed into its terminal, and pushes it', () => {

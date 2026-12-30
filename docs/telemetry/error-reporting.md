@@ -1100,7 +1100,11 @@ in one Sentry org, one triage surface.
   - `db` (tag `stage`, `src/main/db/db-report.ts`): `soft_read` (a `softly()` access that asks
     for no dialog fell back with nobody told), `dialog_show` (the unreadable-database dialog
     itself failed), `automation_config_parse`, `draft_parse` (a stored workflow plan that will
-    not parse reads as an empty one) and `dev_port_listener`. No writer replaces a stored plan
+    not parse reads as an empty one), `dev_port_listener` and `unbindable_column`. The last is a
+    task create, update or override change refused because one column held a value SQLite cannot
+    store (`UnbindableColumnError`, `src/main/db/bindable-columns.ts`). It carries `column`, the
+    column's name, and `value_type`, the value's `typeof`, never the value. Sentry DESKTOP-94 was
+    better-sqlite3's own `TypeError` for such a save, which names neither. No writer replaces a stored plan
     that will not parse (`storedPlanIsUnreadable` in `workflow-repository.ts`): a save is
     refused with the reason and the two layout writes are skipped, so the text a person shaped
     stays in the row.
@@ -1698,10 +1702,16 @@ in one Sentry org, one triage surface.
       id, and no event Kangentic did not make (a status line's event is one);
     - the store is not `present`;
     - the print read at the outcome was read before anyone stopped the session, and is `other`
-      with `clear_shape` `none`.
+      with either `clear_shape` `none`, or `other_unknown_by` `no_handoff` and `newest_line`
+      `question`.
 
     A clear Kangentic does not recognize means a line did run, so that session keeps the capture
-    report. There was never an agent to give an id. DESKTOP-36 came back on 0.69.0 as a board
+    report. The question is the exception. A shell stopped at one in its startup files ran nothing,
+    and the rows it erased around the question read as `clear_shape` `row_erases`. DESKTOP-36 on
+    0.75.0 was that, a workflow's Codex under zsh on Ubuntu, and it was filed as a missed id. A
+    print that did hand off stays a capture report, such as the bash launches on Debian (0.73.1)
+    that read `ed2` with `other_from` `agent_running`: the shell ran the line and Codex drew nothing.
+    There was never an agent to give an id. DESKTOP-36 came back on 0.69.0 as a board
     Codex 0.172.0 under zsh, on the same Mac as DESKTOP-4C. It was in the background for over 30
     minutes and still running at the ceiling, with no handoff clear in five minutes. The only sign
     it ran was `agent_ran_by` `synthetic_event`: the PTY tracker's stand-in Prompt for shell output,
@@ -2358,7 +2368,7 @@ in one Sentry org, one triage surface.
   | `never_started` | The sweep, or a timer where the sweep cannot judge, found no agent and no sign one ran; or a launch on an SSH host whose adapter reports its start and whose output named its cause; or a never-captured launch whose shell never ran the typed line, whose agent showed no sign of its own and that is still running at the ceiling (`judge` `id_ceiling`, sent from the `agent_session_id` report) | `AgentLaunchNeverStartedError` |
   | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure or with records of its own that prove it had no conversation, with no prompt, no session store and no deliberate kill, or a never-captured session's settled print, read before any stop, showed its agent exited (`other_from` `agent_exited`) with no prompt and no session store, and with nothing typed into it or records of its own that prove it had no conversation. A session whose record says `working` takes none of these capture routes (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
   | `abandoned` | A person, or a quit an update or the OS began, ended a launch that had shown nothing for 15 s | `AgentLaunchAbandonedError` |
-  | `start_stalled` | A Design agent did not reach its input box in its start's wait and its output named no screen its user answers. Sent at the stall, with `resumed` (`yes`, `no`), so its later kill or exit sends nothing. A stall on a screen the user answers (a trust prompt, a bypass warning) is counted in usage analytics instead (`agent_launch`, `start_stalled_on_user_screen`). Before this, DESKTOP-2J reported only at a kill minutes later, as `abandoned (other)` | `AgentLaunchStartStalledError` |
+  | `start_stalled` | A Design agent did not reach its input box in its start's wait and its output named no screen its user answers. Sent at the stall, with `resumed` (`yes`, `no`), `agent_started` and `renderer_from` (below), so its later kill or exit sends nothing. A stall on a screen the user answers (a trust prompt, a bypass warning, an MCP server's approval) is counted in usage analytics instead (`agent_launch`, `start_stalled_on_user_screen`). Before this, DESKTOP-2J reported only at a kill minutes later, as `abandoned (other)` | `AgentLaunchStartStalledError` |
   | `retry_outcome` | The one retry of a failed launch was made or skipped (`retry`, below). A second event, always a `warning` | `AgentLaunchRetryOutcomeError` |
   | `pty_port` | A renderer that stays open never got its terminal port | `PtyPortDeliveryError` |
 
@@ -2431,8 +2441,8 @@ in one Sentry org, one triage surface.
   `login_required` and `bad_configuration` are the user's own setup, so a launch classed as either
   is counted in the usage analytics event `spawn_failed` and never sent (`AgentUserSetupError`, below).
   `startup_screen` is a screen the CLI drew before it started and waited on, named by its adapter
-  (`AgentParser.namesStartupScreen`), and it adds `startup_screen`: `bypass_warning` or
-  `trust_prompt` for Claude Code, `trust_prompt`, `hooks_review` or `model_migration` for Codex,
+  (`AgentParser.namesStartupScreen`), and it adds `startup_screen`: `bypass_warning`,
+  `trust_prompt` or `mcp_approval` for Claude Code, `trust_prompt`, `hooks_review` or `model_migration` for Codex,
   and `trust_prompt` or `sign_in` for Antigravity. Such a screen holds the agent before its hooks, status line and
   alt screen, so the launch shows no sign it ran. It names no failure (`isIdentifiedFailureClass`
   is false for it): a person watching can answer it, so the sweep still judges the launch, and it
@@ -2498,6 +2508,17 @@ in one Sentry org, one triage surface.
   screen that left it and exited, one that stayed there, and a file that is no program) pin each
   answer, as `cmd*` does for cmd. The SSH host judgment (`shellAtBarePrompt`) still reads only a POSIX shell's prompt, so a
   PowerShell or cmd launch's answer is sent and never judges one.
+
+  A `start_stalled` report adds two tags of its own. `agent_started` (`yes`, `no`) says whether the
+  agent reported its start (`agentStartObservedAt`). Claude does not while a screen it draws first is
+  up, so `yes` is a Claude at its input box that Kangentic did not recognize, and `no` one that
+  never got there. `renderer_from` says where Kangentic read the launch's renderer choice
+  (`AgentAdapter.rendererChoiceSource`): `environment` (a variable Kangentic itself runs with),
+  `settings` (Claude's settings files) or `default` (nobody chose, so Kangentic turned fullscreen
+  on). An agent that does not say sends none. Sentry DESKTOP-93 and DESKTOP-90 were Design agents
+  that stalled at every start, and their events could not say either. A renderer variable in the
+  `env` block of Claude's settings was not read then, so Kangentic waited for an alternate screen
+  the classic renderer never enters ([The renderer](../integrations/agents/claude-code.md#the-renderer)).
 
   Output that is `other` also adds `clear_shape`, the shell's clear as the output shows it
   (`spawnClearShapeOf`, `src/main/pty/buffer/spawn-handoff.ts`): `ed2` (`\x1b[2J`, a POSIX
@@ -2731,7 +2752,7 @@ in one Sentry org, one triage surface.
   a line that never ran). It says whether a launch was judged at the ceiling or a minute after a late
   line. It was added because DESKTOP-2E on 0.74.0 could only be read off its breadcrumbs. Its
   `60-300` bucket does not tell a line that ran at 72 s from one at 100 s.
-  `never_started` adds `judge` (`sweep`, `timer`, `prompt_back`, `id_ceiling`). `id_ceiling` is a launch the session-id report found still running at its ceiling with its typed line never run, which also carries that report's tags and `host_gap` (`agent_session_id` above, Sentry DESKTOP-36 on 0.69.0). A launch on an SSH host judged on its output sends `sweep` though no sweep ran, with no `agent_process` tag and a `typed_line_bytes` of 0. One judged because its output read `other` and the shell's prompt came back after the typed line (`other_from=agent_exited`, Sentry DESKTOP-2E) sends `prompt_back`. An `agent_exited` report with cause
+  `never_started` adds `judge` (`sweep`, `timer`, `prompt_back`, `id_ceiling`). `id_ceiling` is a launch the session-id report found still running at its ceiling with its typed line never run, which also carries that report's tags and `host_gap` (`agent_session_id` above, Sentry DESKTOP-36 on 0.69.0 and 0.75.0). A launch on an SSH host judged on its output sends `sweep` though no sweep ran, with no `agent_process` tag and a `typed_line_bytes` of 0. One judged because its output read `other` and the shell's prompt came back after the typed line (`other_from=agent_exited`, Sentry DESKTOP-2E) sends `prompt_back`. An `agent_exited` report with cause
   `no_conversation` carries this list, read when the report is made and before its output is read, with the `agent_session_id` report's
   tags over it, which win where both name a fact (`agent`, `agent_cli_version`, `start_path`,
   `shell`), then `output_class`, `other_from` and `clear_shape` as above, `exit_code` (`unknown` with

@@ -14,7 +14,7 @@ import type {
 } from '../../shared/types';
 import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { EventType, IdleReason, PromptReason } from '../../shared/types';
-import type { LaunchStartPath, OpeningPromptDelivery, ResumeEvidenceSummary, SessionEvent, SessionIdCreationOutcome, ShellPaneOwner, SpawnFolderTrust, SpawnHookTrust, SpawnPluginMajor, StartBlockedReason, SuspendedBy } from '../../shared/types';
+import type { LaunchStartPath, OpeningPromptDelivery, RendererChoiceSource, ResumeEvidenceSummary, SessionEvent, SessionIdCreationOutcome, ShellPaneOwner, SpawnFolderTrust, SpawnHookTrust, SpawnPluginMajor, StartBlockedReason, SuspendedBy } from '../../shared/types';
 import type { LaunchOutputClass } from './launch-output-class';
 import type { HookNodeState } from '../agent/shared/hook-node';
 import type { AgentAccountKind } from '../../shared/agent/agent-accounts';
@@ -213,6 +213,8 @@ export interface ManagedSession {
    * taken at spawn). Null for an agent that does not say.
    */
   pluginMajor?: SpawnPluginMajor | null;
+  /** Where the launch's renderer choice came from (`SpawnSessionInput.rendererFrom`). Null when nobody said. */
+  rendererFrom?: RendererChoiceSource | null;
   /**
    * Where a bare `node` came from for this session's hooks, stamped at spawn from the
    * hook-node lookup (`hookNodeStateNow`) so the quit's synchronous record has it.

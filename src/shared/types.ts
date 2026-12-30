@@ -8917,13 +8917,14 @@ export type HistoryViewOpenResult =
  *
  *  - `bypass_warning`: Claude Code's "running in Bypass Permissions mode" warning.
  *  - `trust_prompt`: a folder trust prompt, Claude Code's "Is this a project you
- *    created or one you trust?", Codex's "Trust this folder?" or Antigravity's "Do
- *    you trust the contents of this project?".
+ *    created or one you trust?" ("Trust this folder?" by 2.1.358), Codex's "Trust this
+ *    folder?" or Antigravity's "Do you trust the contents of this project?".
+ *  - `mcp_approval`: Claude Code's "New MCP server found in this project".
  *  - `hooks_review`: Codex's "Hooks need review" for hooks new or changed since trusted.
  *  - `model_migration`: Codex's "Codex just got an upgrade. Introducing ...".
  *  - `sign_in`: a sign-in screen, Antigravity's "Select login method:".
  */
-export const AGENT_STARTUP_SCREENS = ['bypass_warning', 'trust_prompt', 'hooks_review', 'model_migration', 'sign_in'] as const;
+export const AGENT_STARTUP_SCREENS = ['bypass_warning', 'trust_prompt', 'mcp_approval', 'hooks_review', 'model_migration', 'sign_in'] as const;
 export type AgentStartupScreen = typeof AGENT_STARTUP_SCREENS[number];
 
 /** The states a CLI's program status record can name, beside `clear`, which only takes a record back. */
@@ -10210,6 +10211,14 @@ export type SpawnHookTrust = 'confirmed' | 'not_confirmed' | 'read_failed' | 'un
 export type SpawnPluginMajor = '1' | '2' | 'none';
 
 /**
+ * Where a launch's choice of terminal renderer came from (`AgentAdapter.rendererChoiceSource`), for an
+ * agent with more than one: a variable in Kangentic's own `environment`, the CLI's `settings` files, or
+ * Kangentic's `default`. A start that stalled then says whether a choice Kangentic misread could explain
+ * it (Sentry DESKTOP-93).
+ */
+export type RendererChoiceSource = 'environment' | 'settings' | 'default';
+
+/**
  * What the session layer knew about a spawn when it asks whether a startup screen waits on the
  * user (`AgentAdapter.startupScreenWaitsOnUser`). `hookTrust` is the session's own
  * `SpawnHookTrust`, null for an agent that reads none.
@@ -10499,11 +10508,16 @@ export interface SpawnSessionInput {
    * The agent draws its input box in the alternate screen, and any screen it
    * shows first (Claude's approval of a new project MCP server) outside it
    * (`AgentAdapter.firstPromptMayBeTyped` answered true for this launch). A
-   * background paste then waits for the alternate screen, or for the agent to
-   * take a prompt (`SessionManager.awaitInputReady`), so it never answers that
-   * screen.
+   * background paste then waits for the alternate screen, or for a sign the agent
+   * is past every such screen (`SessionManager.awaitInputReady`), so it never
+   * answers that screen.
    */
   inputInAlternateScreen?: boolean;
+  /**
+   * Where the launch's renderer choice came from (`AgentAdapter.rendererChoiceSource`),
+   * sent as a stalled start's `renderer_from` tag. Absent for an agent that does not say.
+   */
+  rendererFrom?: RendererChoiceSource | null;
 }
 
 /**

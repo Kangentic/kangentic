@@ -177,6 +177,17 @@ describe('claudeNamesStartupScreen', () => {
     expect(claudeNamesStartupScreen(bypassThenTrust)).toBe('trust_prompt');
   });
 
+  // 2.1.358 renamed the trust prompt, and the read by its old title named nothing.
+  it('names the trust prompt Claude Code 2.1.358 draws under its new title', () => {
+    expect(claudeNamesStartupScreen(launchCaptures.conptyTrustPrompt2_1_358)).toBe('trust_prompt');
+  });
+
+  // A Design agent can stop at this one in bypass mode too, and its stall read `other`.
+  it('names the approval of one new MCP server, and of several on one screen', () => {
+    expect(claudeNamesStartupScreen(launchCaptures.conptyMcpApproval2_1_358)).toBe('mcp_approval');
+    expect(claudeNamesStartupScreen(launchCaptures.conptyMcpApprovalSeveral2_1_358)).toBe('mcp_approval');
+  });
+
   it('names nothing in a launch that drew neither', () => {
     expect(claudeNamesStartupScreen(launchCaptures.bashCommandPrintedAndExited)).toBeNull();
     expect(claudeNamesStartupScreen(launchCaptures.bashShellRefusedLine)).toBeNull();

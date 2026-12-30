@@ -95,7 +95,8 @@ needs a run to check. The spawn adopts the early agent only once its TUI has ent
 screen, and launches it as before otherwise, because a typed prompt's Enter would answer such a
 screen. A launch that will not draw in the alternate screen at all answers false and is not
 started early: Claude's does on its classic renderer (a `tui` choice of `default`, or the user's
-own `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`). An agent without the capability starts after the
+own renderer variable, exported or in a settings file's `env` block, see
+[The renderer](claude-code.md#the-renderer)). An agent without the capability starts after the
 script, as before, unless the project turns `git.holdPromptForInitScript` off, which needs no
 typing.
 
@@ -109,14 +110,23 @@ opening starts on the first message alone and the message is handed back (`Spawn
 
 The same answer marks the session (`SpawnSessionInput.inputInAlternateScreen`), so a background
 paste (a held message, a Send message row, the setup-failure note) waits until the TUI has entered
-the alternate screen or the agent has taken a prompt (`SessionManager.awaitInputReady`). An agent
+the alternate screen, the agent has taken a prompt, or the agent reported its start 5 s ago and
+still draws outside the alternate screen (`SessionManager.awaitInputReady`). An agent
 left on a boot screen otherwise reads as idle once the stale-thinking reclaim fires, 3 minutes in,
 and the paste would answer the screen. The answer reads the environment Kangentic runs with, and
 on macOS and Linux that is the login shell's `PATH` plus each folder adapter's home variable
 (`homeEnvVars`) that the shell exports, which `adoptShellHomeVariables` sets at boot. So a home
 variable set only in a shell profile reaches Claude's answer, and any other renderer variable set
 only in a profile reaches Claude but not the answer. Such a launch draws classic and never enters the
-alternate screen, which is why a prompt the agent has taken also ends the wait.
+alternate screen, which is why a prompt the agent has taken and a start it reported also end the
+wait. The start counts because Claude runs its SessionStart hook at none of its boot screens
+([measured](claude-code.md#the-bypass-warning)). The 5 s is for a fullscreen start, which may enter
+the alternate screen just after the hook. The screen is read first, so a prompt that opens after the
+start (`promptHoldingKeys`) still holds the paste.
+
+`rendererChoiceSource` says where that answer was read (`environment`, `settings` or `default`), and a
+Design agent start that stalls sends it as `renderer_from`
+([Error reporting](../../telemetry/error-reporting.md)).
 
 The verdicts for the other agents were measured on 2026-10-31 by launching each installed CLI with
 no prompt in a fresh git repository on Windows (120 by 32 cells), watching for 14 s; no turn ran.

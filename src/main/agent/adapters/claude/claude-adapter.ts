@@ -96,6 +96,7 @@ import type {
   ExitSequenceStep,
   StoredCliTarget,
   AgentStartupScreen,
+  RendererChoiceSource,
   ConversationGoneAnswer,
   ResumeTranscriptFacts,
 } from '../../../../shared/types';
@@ -352,6 +353,12 @@ export class ClaudeAdapter implements AgentAdapter {
   firstPromptMayBeTyped(options: SpawnCommandOptions): boolean {
     return this.commandBuilder.drawsInAlternateScreen(options);
   }
+
+  /** Where that renderer was chosen (`CommandBuilder.rendererDecision`). */
+  rendererChoiceSource(options: SpawnCommandOptions): RendererChoiceSource {
+    return this.commandBuilder.rendererDecision(options).source;
+  }
+
   // A Claude installed in a WSL distro, configured by its \\wsl.localhost path:
   // run in the distro's shell, its hooks through the WSL transport, its trust,
   // settings and transcripts in the distro's home (cli-target.ts).
