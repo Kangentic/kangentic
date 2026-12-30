@@ -195,6 +195,31 @@ describe('getCachedTranscript', () => {
     expect(next.entries.map((entry) => entry.uuid)).toEqual(['line-one', 'line-two', 'line-three']);
   });
 
+  // One conversation id can resolve to another file while the old one is still
+  // on disk. The old file's signature would hide every later line of the new one.
+  it('follows a conversation to another file, and sees the lines that file gets later', async () => {
+    const oldFile = writeFile(tmpDir, 'old.jsonl', 'line-one\n');
+    let locatedFile = oldFile;
+    const parse = async () => {
+      const lines = fs.readFileSync(locatedFile, 'utf-8').split('\n').filter(Boolean);
+      return {
+        entries: lines.map((line): TranscriptEntry => ({ kind: 'user', uuid: line, ts: 1, text: line })),
+        sourcePath: locatedFile,
+      };
+    };
+    await getCachedTranscript('claude_agent', 'agent-1', parse);
+
+    // The old file changes once, which is what gets it parsed again.
+    fs.appendFileSync(oldFile, 'line-two\n');
+    locatedFile = writeFile(tmpDir, 'new.jsonl', 'line-one\nline-two\n');
+    const moved = await getCachedTranscript('claude_agent', 'agent-1', parse);
+    fs.appendFileSync(locatedFile, 'line-three\n');
+    const grown = await getCachedTranscript('claude_agent', 'agent-1', parse);
+
+    expect(moved.sourcePath).toBe(locatedFile);
+    expect(grown.entries.map((entry) => entry.uuid)).toEqual(['line-one', 'line-two', 'line-three']);
+  });
+
   /**
    * The cap has to clear a realistic working set, not just be non-zero. A
    * `--resume` writes a NEW transcript file replaying its parent's history,
