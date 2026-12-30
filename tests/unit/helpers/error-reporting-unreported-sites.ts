@@ -221,7 +221,6 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/agent/shared/transcript-tail-cache.ts': 2,
   'src/main/agent/shared/workspace-bridge-copy.ts': 1,
   'src/main/agent/shared/wsl-hook-transport.ts': 1,
-  'src/main/agent/transcript-cache.ts': 3,
   'src/main/agent/transcript-history.ts': 3,
   'src/main/agent/transcript-service.ts': 4,
   'src/main/analytics/client-id.ts': 3,

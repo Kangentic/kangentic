@@ -35,6 +35,7 @@ import { handleReadStream, terminalStreamKeyFor } from '../../../src/main/mobile
 import { agentRegistry } from '../../../src/main/agent/agent-registry';
 import { retrievalClient } from '../../../src/main/retrieval/retrieval-client';
 import type { IpcContext } from '../../../src/main/ipc/ipc-context';
+import type { StoredCliTarget } from '../../../src/shared/types';
 import type { BridgeSession } from '../../../src/main/mobile-bridge/session/bridge-session';
 import { SubscriptionRegistry } from '../../../src/main/mobile-bridge/session/subscription-registry';
 import { createProgressCallback, emitSpawnProgress, __resetSpawnProgressForTest } from '../../../src/main/transition-engine/spawn-progress';
@@ -101,7 +102,7 @@ class FakeSessionManager extends EventEmitter {
   getActivityStatsSnapshot = vi.fn(() => ({ permissionPending: false, permissionAwaitedToolId: null }));
   getSessionProjectId = vi.fn(() => 'proj-1');
   getSessionAgentName = vi.fn((_sessionId: string): string | undefined => 'stub');
-  getSessionCliTarget = vi.fn((_sessionId: string) => null);
+  getSessionCliTarget = vi.fn((_sessionId: string): StoredCliTarget | null => null);
   getAgentReportedTranscriptPath = vi.fn((_sessionId: string): string | null => null);
   getDimensions = vi.fn((): { cols: number; rows: number } | null => ({ cols: 120, rows: 30 }));
   parkRestingGridForMobileSubscriber = vi.fn();
@@ -2086,7 +2087,7 @@ describe('handleReadStream', () => {
    * on every read. The worker's own reader runs here, over an agent whose
    * conversations are the arrays below.
    */
-  describe('a Command Terminal\u0027s conversation', () => {
+  describe("a Command Terminal's conversation", () => {
     let conversations: Record<string, unknown[]>;
     let terminalRow: Record<string, unknown>;
     let terminalNumber = 0;
@@ -2186,6 +2187,26 @@ describe('handleReadStream', () => {
       conversations['conversation-b'] = [{ ...userEntry, uuid: 'entry-user-2' }];
       await agentEvent();
       expect(transcriptPayloads(session)[1]).toMatchObject({ mode: 'delta', totalEntries: 1, upserts: [{ index: 0 }] });
+
+      // The same id announced again (a status edge) is not a move: no read.
+      const readsBefore = vi.mocked(retrievalClient.call).mock.calls.length;
+      sessionManager.emit('session-changed', terminalId(), { ...terminalRow });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(retrievalClient.call).toHaveBeenCalledTimes(readsBefore);
+    });
+
+    it('starts no read when a task session reports a new agent session id', async () => {
+      resolveTaskTranscriptMock.mockResolvedValue(liveTranscript(1, [userEntry]));
+      terminalRow.transient = false;
+      terminalRow.agentSessionId = 'conversation-a';
+      await subscribeTerminal();
+      const readsBefore = vi.mocked(retrievalClient.call).mock.calls.length;
+
+      terminalRow.agentSessionId = 'conversation-b';
+      sessionManager.emit('session-changed', terminalId(), { ...terminalRow });
+      await vi.advanceTimersByTimeAsync(300);
+
+      expect(retrievalClient.call).toHaveBeenCalledTimes(readsBefore);
     });
 
     it('holds an event that lands during a slow seed until the seed is in, so it sends a delta and no reset', async () => {
@@ -2211,12 +2232,16 @@ describe('handleReadStream', () => {
     it('names the folder, the host and the reported transcript path the session has now', async () => {
       terminalRow.agentSessionId = 'conversation-a';
       sessionManager.getAgentReportedTranscriptPath.mockReturnValue('/mock/reported.jsonl');
+      const cliTarget: StoredCliTarget = { kind: 'wsl', distro: 'Ubuntu' };
+      sessionManager.getSessionCliTarget.mockReturnValue(cliTarget);
 
       await readWindow();
 
       expect(retrievalClient.call).toHaveBeenLastCalledWith('transcript.window', expect.objectContaining({
-        commandTerminal: { sessionType: 'stub_agent', agentSessionId: 'conversation-a', cwd: '/mock/project', cliTarget: null, transcriptPath: '/mock/reported.jsonl' },
+        commandTerminal: { sessionType: 'stub_agent', agentSessionId: 'conversation-a', cwd: '/mock/project', cliTarget, transcriptPath: '/mock/reported.jsonl' },
       }));
+      // The adapter is asked for by the session's own agent name.
+      expect(agentRegistry.get).toHaveBeenCalledWith('stub');
       expect(resolveTaskTranscriptMock).not.toHaveBeenCalled();
     });
 

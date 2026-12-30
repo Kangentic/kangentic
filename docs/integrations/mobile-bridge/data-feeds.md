@@ -10,6 +10,7 @@ sources:
   - resource: src/main/mobile-bridge/handlers/read-diff.ts
   - resource: src/main/mobile-bridge/handlers/transcript-sync.ts
   - resource: src/main/agent/command-terminal-transcript.ts
+  - resource: src/main/agent/live-session-facts.ts
   - resource: src/main/retrieval/worker/transcript-methods.ts
   - resource: src/main/mobile-bridge/handlers/wire-mappers.ts
   - resource: src/main/mobile-bridge/handlers/workflow-wire.ts
@@ -39,7 +40,7 @@ Each `read-*` handler subscribes to a live main-process source and pushes `Bridg
   - The facts are built again for each read, because the agent's session id can be captured after the subscribe and Claude's `/clear` moves the terminal to a new one. A changed id starts a read by itself.
   - A terminal with no messages yet is an empty window, not an unknown one, so its first message arrives as deltas from index 0. A move to another conversation sends a `reset`, and so does a restarted worker, which holds no sync state.
   - `revision` is a clock value that always rises, across a worker restart too, because a phone drops an event below the revision it holds.
-  - An unchanged file costs one stat. Reads of one terminal run one after another, so the seed and the window that open Chat share one parse.
+  - An unchanged file costs one stat, or two for an agent that keeps its conversations in a SQLite database, where new rows go to the `-wal` file first. Reads of one terminal run one after another, so the seed and the window that open Chat share one parse.
   - An agent with no transcript parser keeps answering an empty window, and the phone draws Chat from the live terminal.
   - Only the phone reads a Command Terminal this way. `resolveTaskTranscript` is unchanged, so the MCP transcript tools and the Conversation window still do not.
 

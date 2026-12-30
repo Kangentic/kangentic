@@ -16,8 +16,8 @@ import { agentRegistry } from './agent-registry';
 import type { MessageTrailSessionFacts } from './message-trail-tracker';
 import { touchBounded } from './shared/bounded-lru';
 import { placeFromStored } from './shared/cli-target';
-import { getCachedTranscript, isCachedFileUnchanged, peekCachedFileSignature, retainedSourceBytes } from './transcript-cache';
-import { sameEntry, stampAgent, type ResolvedTaskTranscript } from './transcript-service';
+import { getCachedTranscript, isCachedFileUnchanged, peekCachedFileSignature, retainedSourceBytes, type FileSignature } from './transcript-cache';
+import { sameEntry, stampAgent, STITCH_MEMO_BYTE_BUDGET, STITCH_MEMO_LIMIT, type ResolvedTaskTranscript } from './transcript-service';
 
 /** What the phone's window and delta sync read of a resolved transcript. */
 export type PhoneTranscript = Pick<ResolvedTaskTranscript, 'revision' | 'entries' | 'source' | 'degraded'>;
@@ -27,16 +27,13 @@ interface TerminalMemo {
   revision: number;
   entries: TranscriptEntry[];
   /** The file the entries were read from, or null with none to stat: the next read parses. */
-  signature: { sourcePath: string; mtimeMs: number; size: number } | null;
+  signature: FileSignature | null;
 }
-
-/** The task stitch memo's bounds, since a memo holds the same entry objects the file cache does. */
-const MEMO_LIMIT = 64;
-const MEMO_BYTE_BUDGET = 192 * 1024 * 1024;
 
 /**
  * By PTY session id, which is one spawn's. The terminal's made-up task id is not:
- * a restart restore and an account move reuse it for the next session.
+ * a restart restore and an account move reuse it for the next session. Held to the
+ * task stitch memo's bounds, which are what drops an ended terminal's memo.
  */
 const memoByTerminal = new Map<string, TerminalMemo>();
 /** Each terminal's newest read, so the next one waits for it. */
@@ -102,7 +99,8 @@ async function readTerminal(sessionId: string, facts: MessageTrailSessionFacts):
     ));
     parsed = cached.entries;
   } catch (error) {
-    // report-ok: the worker cannot reach Sentry, and the phone keeps what it has until the next read, as below
+    // report-ok: logged, as the task read logs its own parse failure. The phone keeps the conversation
+    // held here, or gets an empty one when none is held, until the next read.
     console.warn(`command terminal transcript read failed for session ${agentSessionId}:`, error);
   }
   // A conversation never goes back to empty, so a read that found nothing
@@ -138,8 +136,8 @@ function uniqueEntries(parsed: TranscriptEntry[], agentName: string): Transcript
 
 function remember(sessionId: string, memo: TerminalMemo): void {
   touchBounded(memoByTerminal, sessionId, memo, {
-    limit: MEMO_LIMIT,
-    byteBudget: MEMO_BYTE_BUDGET,
+    limit: STITCH_MEMO_LIMIT,
+    byteBudget: STITCH_MEMO_BYTE_BUDGET,
     sizeOf: (record) => (record.signature ? retainedSourceBytes(record.signature.size) : 0),
     minRetained: 1,
   });

@@ -4,8 +4,9 @@
  * bridge module) subscribe SessionManager/transcript-service/DiffService to
  * a session's live state. Six kinds:
  *
- * - transcript: a revision-gated delta from resolveTaskTranscript, for the
- *   phone's transcript-styled conversation view.
+ * - transcript: a revision-gated delta of the session's conversation (a
+ *   task's, or a Command Terminal's), for the phone's transcript-styled
+ *   conversation view.
  * - activity: a discriminated union consolidating SessionManager's
  *   separate `activity`/`usage`/`event` emissions plus permission state
  *   (carrying the synthesized prompt id `answer-permission-prompt` binds

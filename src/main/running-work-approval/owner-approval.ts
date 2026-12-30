@@ -1,4 +1,5 @@
 import { agentRegistry } from '../agent/agent-registry';
+import { liveSessionFacts } from '../agent/live-session-facts';
 import type { MessageTrailReadFacts } from '../agent/message-trail-tracker';
 import type { OwnerReply } from '../agent/shared/agent-reply';
 import { canReadTurnUserMessages } from '../agent/shared/transcript-reader-capability';
@@ -64,13 +65,7 @@ export function conversationFactsOf(sessions: Omit<ApprovalSessions, 'currentTur
   const session = sessions.getSession(sessionId);
   const adapter = agentRegistry.get(sessions.getSessionAgentName(sessionId) ?? '');
   if (!session?.agentSessionId || !adapter || !canReadTurnUserMessages(adapter)) return null;
-  return {
-    sessionType: adapter.sessionType,
-    agentSessionId: session.agentSessionId,
-    cwd: session.cwd,
-    cliTarget: sessions.getSessionCliTarget(sessionId),
-    transcriptPath: sessions.getAgentReportedTranscriptPath(sessionId),
-  };
+  return { ...liveSessionFacts(sessions, session), agentSessionId: session.agentSessionId };
 }
 
 /** The caller's conversation, or null when it may not ask or cannot be read. */

@@ -22,6 +22,7 @@ vi.mock('../../src/main/agent/agent-registry', () => ({
 }));
 
 import { agentRegistry } from '../../src/main/agent/agent-registry';
+import { placeFromStored } from '../../src/main/agent/shared/cli-target';
 import { resetForTests as resetTranscriptCache } from '../../src/main/agent/transcript-cache';
 import { resetForTests, resolveCommandTerminalTranscript as resolveOrNull } from '../../src/main/agent/command-terminal-transcript';
 
@@ -232,5 +233,57 @@ describe('resolveCommandTerminalTranscript', () => {
     await resolveCommandTerminalTranscript('pty-1', { ...factsOf('conversation-a'), transcriptPath: '/reported/path.jsonl' });
 
     expect(parseTranscript).toHaveBeenCalledWith('conversation-a', folder, null, '/reported/path.jsonl');
+  });
+
+  it('hands the agent a place that is not this computer, built from the stored target', async () => {
+    const cliTarget = {
+      kind: 'wsl' as const,
+      distro: 'Ubuntu',
+      homeLinux: '/home/dev',
+      homeUnc: '\\\\wsl.localhost\\Ubuntu\\home\\dev',
+      uncRoot: '\\\\wsl.localhost\\Ubuntu',
+    };
+
+    await resolveCommandTerminalTranscript('pty-1', { ...factsOf('conversation-a'), cliTarget });
+
+    const place = placeFromStored(cliTarget);
+    expect(place).toMatchObject({ kind: 'wsl', distro: 'Ubuntu' });
+    expect(parseTranscript).toHaveBeenCalledWith('conversation-a', folder, place, null);
+  });
+
+  // Each read of a terminal waits for the one before it, a failed one included.
+  it('answers the read after one that rejected', async () => {
+    append('conversation-a', user('u1'));
+    getBySessionType.mockImplementationOnce(() => {
+      throw new Error('registry unavailable');
+    });
+
+    await expect(resolveOrNull('pty-1', factsOf('conversation-a'))).rejects.toThrow('registry unavailable');
+
+    expect(uuidsOf(await resolveCommandTerminalTranscript('pty-1', factsOf('conversation-a')))).toEqual(['u1']);
+  });
+
+  // The terminal's own memo compares the same signature as the file cache, so a
+  // SQLite source that grew only in its write-ahead log is read again.
+  it('reads again when a SQLite source grew only in its write-ahead log', async () => {
+    const sourcePath = path.join(folder, 'sessions.db');
+    const writeAheadLog = `${sourcePath}-wal`;
+    const lineFor = (entry: TranscriptEntry): string => `${JSON.stringify(entry)}\n`;
+    fs.writeFileSync(sourcePath, lineFor(user('u1')));
+    parseTranscript.mockImplementation(async () => {
+      const text = [sourcePath, writeAheadLog]
+        .filter((file) => fs.existsSync(file))
+        .map((file) => fs.readFileSync(file, 'utf-8'))
+        .join('');
+      return { entries: text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as TranscriptEntry), sourcePath };
+    });
+    const first = await resolveCommandTerminalTranscript('pty-1', factsOf('conversation-a'));
+
+    fs.writeFileSync(writeAheadLog, lineFor(user('u2')));
+    resetTranscriptCache();
+    const second = await resolveCommandTerminalTranscript('pty-1', factsOf('conversation-a'));
+
+    expect(uuidsOf(second)).toEqual(['u1', 'u2']);
+    expect(second.revision).toBeGreaterThan(first.revision);
   });
 });

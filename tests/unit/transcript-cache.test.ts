@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 import { getCachedTranscript, truncateEntries, resetForTests } from '../../src/main/agent/transcript-cache';
 import type { TranscriptEntry } from '../../src/shared/types';
 
@@ -103,6 +104,95 @@ describe('getCachedTranscript', () => {
 
     expect(secondParseCalled).toBe(true);
     expect(result.entries).toEqual([]);
+  });
+
+  // Goose, OpenCode and Kilo keep conversations in SQLite, where a new row
+  // reaches only `<database>-wal` until a checkpoint.
+  it('re-parses a SQLite source whose new row reached only the write-ahead log', async () => {
+    const databasePath = path.join(tmpDir, 'sessions.db');
+    const writer = new Database(databasePath);
+    try {
+      writer.pragma('journal_mode = WAL');
+      writer.pragma('wal_autocheckpoint = 0');
+      writer.exec('CREATE TABLE message (id TEXT PRIMARY KEY, text TEXT)');
+      const insert = writer.prepare('INSERT INTO message VALUES (?, ?)');
+      insert.run('u1', 'first');
+      writer.pragma('wal_checkpoint(TRUNCATE)');
+
+      let parseCalls = 0;
+      const parse = async () => {
+        parseCalls += 1;
+        const reader = new Database(databasePath, { readonly: true });
+        try {
+          const rows = reader.prepare('SELECT id, text FROM message ORDER BY rowid').all() as Array<{ id: string; text: string }>;
+          return {
+            entries: rows.map((row): TranscriptEntry => ({ kind: 'user', uuid: row.id, ts: 1, text: row.text })),
+            sourcePath: databasePath,
+          };
+        } finally {
+          reader.close();
+        }
+      };
+
+      const first = await getCachedTranscript('goose_agent', 'agent-1', parse);
+      const before = fs.statSync(databasePath);
+      insert.run('u2', 'second');
+      const after = fs.statSync(databasePath);
+      // The premise: the database file itself says nothing changed.
+      expect({ mtimeMs: after.mtimeMs, size: after.size }).toEqual({ mtimeMs: before.mtimeMs, size: before.size });
+
+      const second = await getCachedTranscript('goose_agent', 'agent-1', parse);
+      const third = await getCachedTranscript('goose_agent', 'agent-1', parse);
+
+      expect(first.entries.map((entry) => entry.uuid)).toEqual(['u1']);
+      expect(second.entries.map((entry) => entry.uuid)).toEqual(['u1', 'u2']);
+      expect(third.entries).toBe(second.entries);
+      expect(parseCalls).toBe(2);
+    } finally {
+      writer.close();
+    }
+  });
+
+  // Our own read-only open of a WAL database can leave an empty log behind.
+  it('does not count an empty write-ahead log that appears after the read as a change', async () => {
+    const file = writeFile(tmpDir, 'sessions.db', 'rows');
+    let parseCalls = 0;
+    const parse = async () => {
+      parseCalls += 1;
+      return { entries: [{ kind: 'user', uuid: 'u1', ts: 1, text: 'hello' }] as TranscriptEntry[], sourcePath: file };
+    };
+
+    const first = await getCachedTranscript('goose_agent', 'agent-1', parse);
+    writeFile(tmpDir, 'sessions.db-wal', '');
+    const second = await getCachedTranscript('goose_agent', 'agent-1', parse);
+
+    expect(parseCalls).toBe(1);
+    expect(second.entries).toBe(first.entries);
+  });
+
+  // A turn's last line has no next write, so a signature that already covers it
+  // while the entries do not would hide it for good.
+  it('parses again for a line written after the parser read the file and before the stat after it', async () => {
+    const file = writeFile(tmpDir, 'session.jsonl', 'line-one\n');
+    let parseCalls = 0;
+    const parse = async () => {
+      parseCalls += 1;
+      const lines = fs.readFileSync(file, 'utf-8').split('\n').filter(Boolean);
+      if (parseCalls === 2) fs.appendFileSync(file, 'line-three\n');
+      return {
+        entries: lines.map((line): TranscriptEntry => ({ kind: 'user', uuid: line, ts: 1, text: line })),
+        sourcePath: file,
+      };
+    };
+
+    await getCachedTranscript('claude_agent', 'agent-1', parse);
+    fs.appendFileSync(file, 'line-two\n');
+    const raced = await getCachedTranscript('claude_agent', 'agent-1', parse);
+    const next = await getCachedTranscript('claude_agent', 'agent-1', parse);
+
+    expect(raced.entries.map((entry) => entry.uuid)).toEqual(['line-one', 'line-two']);
+    expect(parseCalls).toBe(3);
+    expect(next.entries.map((entry) => entry.uuid)).toEqual(['line-one', 'line-two', 'line-three']);
   });
 
   /**
