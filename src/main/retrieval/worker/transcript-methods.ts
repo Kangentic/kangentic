@@ -19,12 +19,13 @@ import {
   sameEntry,
   type ResolvedTaskTranscript,
 } from '../../agent/transcript-service';
+import { resolveCommandTerminalTranscript, type PhoneTranscript } from '../../agent/command-terminal-transcript';
 import { formatConversationTail } from '../../agent/shared/conversation-tail';
 import { renderStructuredTranscript, type StructuredTranscriptRequest } from '../../agent/commands/structured-transcript';
 import { readFinalReply, readLatestTurnMessages, readOwnerReplies, readTrail, readTurnUserMessages } from '../../agent/message-trail-read';
 import type { AgentReply, OwnerReply, TurnUserMessages } from '../../agent/shared/agent-reply';
 import type { TranscriptAnchor } from '../../agent/shared/transcript-anchor';
-import type { MessageTrailReadFacts, TrailRead } from '../../agent/message-trail-tracker';
+import type { MessageTrailReadFacts, MessageTrailSessionFacts, TrailRead } from '../../agent/message-trail-tracker';
 import type { CommandResponse } from '../../agent/commands/types';
 import { lastAssistantPreview } from '../../agent/shared/message-preview';
 import { sliceTranscriptWindow, TranscriptSync, type TranscriptWindowSlice } from '../../mobile-bridge/handlers/transcript-sync';
@@ -89,9 +90,14 @@ export interface TranscriptMethods {
     params: { projectId: string; request: Omit<TranscriptTimelineRequest, 'projectId'>; remoteTargets: RemoteTargets };
     result: TranscriptTimelineResponse;
   };
-  /** The phone's page of a task's conversation: the newest entries before an index. */
+  /**
+   * The phone's page of a session's conversation: the newest entries before an
+   * index. `commandTerminal`, on this and the sync below, is a live Command
+   * Terminal's conversation as main's registry has it now, since no session
+   * record names one (`resolveCommandTerminalTranscript`).
+   */
   'transcript.window': {
-    params: { projectId: string; sessionId: string; taskId?: string; beforeIndex?: number; limit?: number; remoteTargets: RemoteTargets };
+    params: { projectId: string; sessionId: string; taskId?: string; commandTerminal?: MessageTrailSessionFacts; beforeIndex?: number; limit?: number; remoteTargets: RemoteTargets };
     result: TranscriptWindowSlice;
   };
   /**
@@ -101,7 +107,7 @@ export interface TranscriptMethods {
    * know (it restarted) answers `diff` with a reset.
    */
   'transcript.mobileSync': {
-    params: { syncId: string; projectId: string; sessionId: string; taskId?: string; mode: 'seed' | 'diff'; remoteTargets: RemoteTargets };
+    params: { syncId: string; projectId: string; sessionId: string; taskId?: string; commandTerminal?: MessageTrailSessionFacts; mode: 'seed' | 'diff'; remoteTargets: RemoteTargets };
     result: { payloads: TranscriptEventPayload[]; preview: string | null };
   };
   /** Forget a phone subscription's sync state. */
@@ -320,6 +326,15 @@ function emptyTaskJson(sessionId: string): string {
   });
 }
 
+/** The conversation behind one phone read: a Command Terminal's own, else the task's. */
+async function resolveForPhone(
+  { projectId, sessionId, taskId, commandTerminal }: { projectId: string; sessionId: string; taskId?: string; commandTerminal?: MessageTrailSessionFacts },
+  context: WorkerContext,
+): Promise<PhoneTranscript | null> {
+  if (commandTerminal) return resolveCommandTerminalTranscript(sessionId, commandTerminal);
+  return resolveTaskTranscript(context.getDb(projectId), sessionId, taskId);
+}
+
 export const transcriptHandlers: TranscriptHandlers = {
   'transcript.task': async ({ projectId, sessionId, taskId, knownRevision, remoteTargets }, context) => {
     adoptRemoteTargets(agentRegistry, remoteTargets);
@@ -353,21 +368,21 @@ export const transcriptHandlers: TranscriptHandlers = {
     return outcome.ran ? outcome.value : { status: outcome.reason };
   },
 
-  'transcript.window': async ({ projectId, sessionId, taskId, beforeIndex, limit, remoteTargets }, context) => {
+  'transcript.window': async ({ beforeIndex, limit, remoteTargets, ...read }, context) => {
     adoptRemoteTargets(agentRegistry, remoteTargets);
-    const resolved = await resolveTaskTranscript(context.getDb(projectId), sessionId, taskId);
+    const resolved = await resolveForPhone(read, context);
     return resolved
       ? sliceTranscriptWindow(resolved, beforeIndex, limit)
       : { revision: 0, totalEntries: 0, startIndex: 0, entries: [] };
   },
 
-  'transcript.mobileSync': async ({ syncId, projectId, sessionId, taskId, mode, remoteTargets }, context) => {
+  'transcript.mobileSync': async ({ syncId, mode, remoteTargets, ...read }, context) => {
     adoptRemoteTargets(agentRegistry, remoteTargets);
     mobileReadsInFlight.set(syncId, (mobileReadsInFlight.get(syncId) ?? 0) + 1);
-    let resolved: Awaited<ReturnType<typeof resolveTaskTranscript>>;
+    let resolved: PhoneTranscript | null;
     let releasedDuringRead: boolean;
     try {
-      resolved = await resolveTaskTranscript(context.getDb(projectId), sessionId, taskId);
+      resolved = await resolveForPhone(read, context);
     } finally {
       const remaining = (mobileReadsInFlight.get(syncId) ?? 1) - 1;
       releasedDuringRead = releasedMidRead.has(syncId);

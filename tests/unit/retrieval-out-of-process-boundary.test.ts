@@ -173,6 +173,7 @@ describe('retrieval out-of-process boundary', () => {
       // MCP render, the board trail and the phone's window.
       'resolveTaskTranscript',
       'resolveSessionTranscript',
+      'resolveCommandTerminalTranscript',
       'getCachedTranscript',
       'truncateEntries',
       'renderStructuredTranscript',

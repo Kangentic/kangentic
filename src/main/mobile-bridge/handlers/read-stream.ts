@@ -1,4 +1,4 @@
-import { isShellPaneSession } from '../../../shared/sessions/session-owner';
+import { isCommandTerminalSession, isShellPaneSession } from '../../../shared/sessions/session-owner';
 import {
   encodeMessageFailure,
   MAX_DECODED_LENGTH,
@@ -17,6 +17,7 @@ import { SessionRepository } from '../../db/repositories/session-repository';
 import { getProjectRepos } from '../../ipc/helpers/project-repos';
 import { isPausedTaskSession, isResumeOffered, isTaskPaused } from '../../../shared/sessions/session-resume-eligibility';
 import { agentRegistry } from '../../agent/agent-registry';
+import type { MessageTrailSessionFacts } from '../../agent/message-trail-tracker';
 import { retrievalClient } from '../../retrieval/retrieval-client';
 import { collectRemoteTargets } from '../../retrieval/remote-targets';
 import type { IpcContext } from '../../ipc/ipc-context';
@@ -128,6 +129,28 @@ function resolveProjectIdForSession(context: IpcContext, sessionId: string): str
   return null;
 }
 
+/**
+ * Where a live Command Terminal's conversation is, for the worker's transcript
+ * reads: it has no session record to look one up by. Undefined for every other
+ * session, which the worker finds by its record.
+ *
+ * Built again for each read. The agent's session id can be captured after the
+ * phone subscribed, and Claude's `/clear` moves the terminal to a new one.
+ */
+function commandTerminalConversation(context: IpcContext, sessionId: string): MessageTrailSessionFacts | undefined {
+  const { sessionManager } = context;
+  const session = sessionManager.getSession(sessionId);
+  if (!session || !isCommandTerminalSession(session)) return undefined;
+  return {
+    // An agent no adapter answers for has no parser: the worker reads nothing.
+    sessionType: agentRegistry.get(sessionManager.getSessionAgentName(sessionId) ?? '')?.sessionType ?? '',
+    agentSessionId: session.agentSessionId ?? null,
+    cwd: session.cwd,
+    cliTarget: sessionManager.getSessionCliTarget(sessionId),
+    transcriptPath: sessionManager.getAgentReportedTranscriptPath(sessionId),
+  };
+}
+
 /** Whether a reason carries the board's stopped mark, the one bit of a reason refresh a phone is told about. */
 function isStoppedIdle(reason: ActivityReason | null | undefined): boolean {
   return reason?.kind === 'idle' && reason.stopped === true;
@@ -226,9 +249,11 @@ function subscribeReadStream(
   // one used to open the database named '' instead, which creates a stray
   // `projects/.db` file. Every live session has a project, a Command Terminal
   // included (its spawn stamps the project it runs in), so this guards only a
-  // row that has already gone. A Command Terminal's transcript read still finds
-  // nothing: its made-up task id has no session record, so the worker returns
-  // an empty window and the phone's Chat tab draws from the live terminal.
+  // row that has already gone. A Command Terminal's made-up task id has no
+  // session record, so each transcript read names its live conversation instead
+  // (commandTerminalConversation). An agent with no transcript parser still
+  // answers an empty window, and the phone's Chat tab then draws from the live
+  // terminal.
   const ownerProjectId = resolveProjectIdForSession(context, sessionId);
   // The transcript diff runs in the retrieval worker, which keeps this
   // subscription's sync state under this id (`transcript.mobileSync`).
@@ -245,6 +270,7 @@ function subscribeReadStream(
   let lastSentStatus: SessionStatus = snapshotSession.status;
   let lastSentResuming = snapshotSession.resuming;
   let lastSentResumable = snapshotResumable;
+  let lastAgentSessionId = snapshotSession.agentSessionId;
   // A Command Terminal session belongs to no task, so no other session can
   // be its successor.
   const tracksSuccessor = taskId !== '' && snapshotSession.transient !== true;
@@ -289,6 +315,7 @@ function subscribeReadStream(
         projectId: ownerProjectId,
         sessionId,
         taskId: taskId || undefined,
+        commandTerminal: commandTerminalConversation(context, sessionId),
         mode: 'diff',
         remoteTargets: collectRemoteTargets(agentRegistry),
       });
@@ -310,12 +337,15 @@ function subscribeReadStream(
       // no phone left to miss it, so it is not reported.
       if (!disposed) mobileBridgeReporter.report(error, { tags: { stage: 'transcript_read' } });
     } finally {
-      transcriptReadInFlight = false;
-      if (transcriptRereadWanted && !disposed) {
-        transcriptRereadWanted = false;
-        pushTranscriptIfChanged();
-      }
+      finishTranscriptRead();
     }
+  };
+
+  const finishTranscriptRead = (): void => {
+    transcriptReadInFlight = false;
+    if (!transcriptRereadWanted || disposed) return;
+    transcriptRereadWanted = false;
+    pushTranscriptIfChanged();
   };
 
   // Coalesced: a burst of events becomes one read at its end, and an event
@@ -585,6 +615,12 @@ function subscribeReadStream(
   const onSessionChanged = (changedSessionId: string, changedSession: Session): void => {
     if (changedSessionId === sessionId) {
       pushStatusIfChanged(changedSession);
+      // A `/clear` in a Command Terminal: read now, so the phone's Chat drops
+      // the old conversation without waiting for the next message.
+      if (isCommandTerminalSession(changedSession) && changedSession.agentSessionId !== lastAgentSessionId) {
+        lastAgentSessionId = changedSession.agentSessionId;
+        pushTranscriptIfChanged();
+      }
       return;
     }
     if (!tracksSuccessor || changedSession.taskId !== taskId || changedSession.transient === true) return;
@@ -677,14 +713,20 @@ function subscribeReadStream(
   // older pages on demand), so pushing the whole transcript here would be
   // redundant - and for long sessions impossible within the frame cap.
   // Deltas cover only what changes from this point on.
+  //
+  // A read like any other: an event meanwhile waits for it. A diff that
+  // overtook the seed of a large file would find no sync state and send a
+  // reset the phone did not need.
   void (async (): Promise<void> => {
     if (!ownerProjectId) return;
+    transcriptReadInFlight = true;
     try {
       const { preview } = await retrievalClient.call('transcript.mobileSync', {
         syncId,
         projectId: ownerProjectId,
         sessionId,
         taskId: taskId || undefined,
+        commandTerminal: commandTerminalConversation(context, sessionId),
         mode: 'seed',
         remoteTargets: collectRemoteTargets(agentRegistry),
       });
@@ -701,6 +743,8 @@ function subscribeReadStream(
       // retrievalClient.call already reported arrives marked, and a seed that
       // fails after the subscription ended has no phone left to miss it.
       if (!disposed) mobileBridgeReporter.report(error, { tags: { stage: 'transcript_seed' } });
+    } finally {
+      finishTranscriptRead();
     }
   })();
 }
@@ -775,6 +819,7 @@ export async function handleReadStream(
       // A paused task's placeholder id has no session record after a restart;
       // the registry still names its task.
       taskId: context.sessionManager.getSession(payload.sessionId)?.taskId || undefined,
+      commandTerminal: commandTerminalConversation(context, payload.sessionId),
       beforeIndex: payload.beforeIndex,
       limit: payload.limit,
       remoteTargets: collectRemoteTargets(agentRegistry),

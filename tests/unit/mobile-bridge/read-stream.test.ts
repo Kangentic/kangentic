@@ -32,6 +32,8 @@ import { isBridgeEvent, MAX_DECODED_LENGTH, MAX_FRAME_LENGTH, parseActivityEvent
 import type { BrowserWindow } from 'electron';
 import { SERIALIZED_SCROLLBACK_LINES } from '../../../src/main/pty/host/protocol';
 import { handleReadStream, terminalStreamKeyFor } from '../../../src/main/mobile-bridge/handlers/read-stream';
+import { agentRegistry } from '../../../src/main/agent/agent-registry';
+import { retrievalClient } from '../../../src/main/retrieval/retrieval-client';
 import type { IpcContext } from '../../../src/main/ipc/ipc-context';
 import type { BridgeSession } from '../../../src/main/mobile-bridge/session/bridge-session';
 import { SubscriptionRegistry } from '../../../src/main/mobile-bridge/session/subscription-registry';
@@ -98,6 +100,9 @@ class FakeSessionManager extends EventEmitter {
   getUsageCache = vi.fn(() => ({ 'sess-1': usageFixture }));
   getActivityStatsSnapshot = vi.fn(() => ({ permissionPending: false, permissionAwaitedToolId: null }));
   getSessionProjectId = vi.fn(() => 'proj-1');
+  getSessionAgentName = vi.fn((_sessionId: string): string | undefined => 'stub');
+  getSessionCliTarget = vi.fn((_sessionId: string) => null);
+  getAgentReportedTranscriptPath = vi.fn((_sessionId: string): string | null => null);
   getDimensions = vi.fn((): { cols: number; rows: number } | null => ({ cols: 120, rows: 30 }));
   parkRestingGridForMobileSubscriber = vi.fn();
   isSessionTeardownInFlight = vi.fn(() => false);
@@ -2074,6 +2079,155 @@ describe('handleReadStream', () => {
     resolveTaskTranscriptMock.mockClear();
     await handleReadStream(fakeRequest({ sessionId: 'sess-1', action: 'subscribe' }), fakeSession(), context, new SubscriptionRegistry());
     await vi.waitFor(() => expect(resolveTaskTranscriptMock).toHaveBeenCalledWith(expect.anything(), 'sess-1', 'task-1'));
+  });
+
+  /**
+   * A Command Terminal has no session record, so main names its conversation
+   * on every read. The worker's own reader runs here, over an agent whose
+   * conversations are the arrays below.
+   */
+  describe('a Command Terminal\u0027s conversation', () => {
+    let conversations: Record<string, unknown[]>;
+    let terminalRow: Record<string, unknown>;
+    let terminalNumber = 0;
+    let parseTranscript: ReturnType<typeof vi.fn>;
+    let registrySpies: MockInstance[];
+    let subscriptions: SubscriptionRegistry;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      terminalNumber += 1;
+      conversations = {};
+      subscriptions = new SubscriptionRegistry();
+      // Its own id per test: the worker's reader remembers a terminal by it.
+      terminalRow = { id: `terminal-${terminalNumber}`, taskId: 'made-up-task', status: 'running', resuming: false, transient: true, cwd: '/mock/project', agentSessionId: null };
+      sessionManager.getSession.mockImplementation((() => ({ ...terminalRow })) as never);
+      parseTranscript = vi.fn(async (agentSessionId: string) => ({ entries: [...(conversations[agentSessionId] ?? [])], sourcePath: null }));
+      const adapter = { sessionType: 'stub_agent', displayName: 'Stub Agent', parseTranscript };
+      registrySpies = [
+        vi.spyOn(agentRegistry, 'get').mockReturnValue(adapter as never),
+        vi.spyOn(agentRegistry, 'getBySessionType').mockReturnValue(adapter as never),
+      ];
+      vi.mocked(retrievalClient.call).mockClear();
+    });
+
+    afterEach(() => {
+      subscriptions.dispose();
+      for (const spy of registrySpies) spy.mockRestore();
+      vi.useRealTimers();
+    });
+
+    function terminalId(): string {
+      return terminalRow.id as string;
+    }
+
+    async function subscribeTerminal(): Promise<BridgeSession> {
+      const session = fakeSession();
+      await handleReadStream(fakeRequest({ sessionId: terminalId(), action: 'subscribe', terminal: false }), session, { sessionManager } as unknown as IpcContext, subscriptions);
+      await vi.advanceTimersByTimeAsync(0);
+      return session;
+    }
+
+    async function readWindow(page: Record<string, unknown> = {}): Promise<{ totalEntries: number; startIndex: number; entries: Array<{ uuid: string }> }> {
+      const response = await handleReadStream(fakeRequest({ sessionId: terminalId(), action: 'transcript-window', ...page }), fakeSession(), { sessionManager } as unknown as IpcContext, new SubscriptionRegistry());
+      return response.payload as never;
+    }
+
+    function transcriptPayloads(session: BridgeSession): unknown[] {
+      return transcriptPushesOf(session).map(([message]) => (message as { event: { payload: unknown } }).event.payload);
+    }
+
+    function previewsOf(session: BridgeSession): string[] {
+      return vi.mocked(session.sendMessage).mock.calls
+        .map((call) => (call[0] as { event: { payload: { type?: string; text?: string } } }).event.payload)
+        .filter((payload) => payload.type === 'message-preview')
+        .map((payload) => payload.text ?? '');
+    }
+
+    /** One session event, and the coalesced read it starts. */
+    async function agentEvent(): Promise<void> {
+      sessionManager.emit('event', terminalId(), { ts: 1, type: 'tool_end' });
+      await vi.advanceTimersByTimeAsync(300);
+    }
+
+    it('answers the window, pages back, and sends its last message as the preview', async () => {
+      terminalRow.agentSessionId = 'conversation-a';
+      conversations['conversation-a'] = [userEntry, assistantEntry];
+
+      const session = await subscribeTerminal();
+      expect(previewsOf(session)).toEqual(['hi there']);
+
+      const tail = await readWindow({ limit: 1 });
+      expect(tail).toMatchObject({ totalEntries: 2, startIndex: 1, entries: [{ uuid: 'entry-assistant-1' }] });
+      const older = await readWindow({ limit: 1, beforeIndex: 1 });
+      expect(older).toMatchObject({ totalEntries: 2, startIndex: 0, entries: [{ uuid: 'entry-user-1' }] });
+    });
+
+    it('follows an agent session id captured after the subscribe, with a delta and no reset', async () => {
+      const session = await subscribeTerminal();
+      terminalRow.agentSessionId = 'conversation-a';
+      conversations['conversation-a'] = [userEntry];
+
+      await agentEvent();
+
+      expect(transcriptPayloads(session)).toMatchObject([{ mode: 'delta', totalEntries: 1, upserts: [{ index: 0 }] }]);
+    });
+
+    it('reads as soon as a /clear moves it to another conversation, with no session event', async () => {
+      terminalRow.agentSessionId = 'conversation-a';
+      conversations['conversation-a'] = [userEntry, assistantEntry];
+      const session = await subscribeTerminal();
+
+      terminalRow.agentSessionId = 'conversation-b';
+      sessionManager.emit('session-changed', terminalId(), { ...terminalRow });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(transcriptPayloads(session)).toMatchObject([{ mode: 'reset', totalEntries: 0 }]);
+
+      conversations['conversation-b'] = [{ ...userEntry, uuid: 'entry-user-2' }];
+      await agentEvent();
+      expect(transcriptPayloads(session)[1]).toMatchObject({ mode: 'delta', totalEntries: 1, upserts: [{ index: 0 }] });
+    });
+
+    it('holds an event that lands during a slow seed until the seed is in, so it sends a delta and no reset', async () => {
+      terminalRow.agentSessionId = 'conversation-a';
+      conversations['conversation-a'] = [userEntry];
+      let finishSeed: () => void = () => undefined;
+      parseTranscript.mockImplementationOnce(() => new Promise((resolve) => {
+        finishSeed = () => resolve({ entries: [userEntry], sourcePath: null });
+      }));
+      const session = await subscribeTerminal();
+
+      conversations['conversation-a'] = [userEntry, assistantEntry];
+      await agentEvent();
+      const modes = (): unknown[] => vi.mocked(retrievalClient.call).mock.calls.map(([, params]) => (params as { mode?: string }).mode);
+      expect(modes()).toEqual(['seed']);
+
+      finishSeed();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(modes()).toEqual(['seed', 'diff']);
+      expect(transcriptPayloads(session)).toMatchObject([{ mode: 'delta', totalEntries: 2, upserts: [{ index: 1 }] }]);
+    });
+
+    it('names the folder, the host and the reported transcript path the session has now', async () => {
+      terminalRow.agentSessionId = 'conversation-a';
+      sessionManager.getAgentReportedTranscriptPath.mockReturnValue('/mock/reported.jsonl');
+
+      await readWindow();
+
+      expect(retrievalClient.call).toHaveBeenLastCalledWith('transcript.window', expect.objectContaining({
+        commandTerminal: { sessionType: 'stub_agent', agentSessionId: 'conversation-a', cwd: '/mock/project', cliTarget: null, transcriptPath: '/mock/reported.jsonl' },
+      }));
+      expect(resolveTaskTranscriptMock).not.toHaveBeenCalled();
+    });
+
+    it('leaves a task session and a Design agent to their session records', async () => {
+      resolveTaskTranscriptMock.mockResolvedValue(liveTranscript(1, [userEntry]));
+      for (const row of [{ transient: false }, { designAgentFor: 'task-1' }]) {
+        terminalRow = { ...terminalRow, transient: true, ...row };
+        await readWindow();
+        expect(vi.mocked(retrievalClient.call).mock.lastCall?.[1]).toMatchObject({ commandTerminal: undefined });
+      }
+    });
   });
 
   it('transcript-window answers the unknown-session code when no project has the session on record', async () => {
