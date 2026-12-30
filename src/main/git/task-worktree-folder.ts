@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { slugify, computeAutoBranchName } from '../../shared/utils/slugify';
+import { slugify, computeAutoBranchName, hasAutoBranchShape } from '../../shared/utils/slugify';
 import { worktreeFolderFromPath } from './worktree-folder';
 import type { TaskRepository } from '../db/repositories/task-repository';
 import type { Task } from '../../shared/types';
@@ -35,6 +35,20 @@ export function taskWorktreePathFor(
  */
 export function numberTakenFolderFor(task: Pick<Task, 'id' | 'display_id'>): string {
   return `${task.display_id}-${task.id.slice(0, 8)}`;
+}
+
+/**
+ * Whether a folder's name is one Kangentic gives a task's worktree: `<n>`, `<n>-<id8>`
+ * (`numberTakenFolderFor`), or `<slug>-<id8>` from before folders were numbers (`legacyAutoBranchNameFor`),
+ * where a custom branch's name kept its capitals. The orphan sweep leaves any other worktree alone, so a new
+ * shape joins here. A spare's name is `isSpareWorktreeFolder`'s, which the sweep asks first.
+ *
+ * The slug shape wants a letter in its id (`hasAutoBranchShape`), or a person's `spike-20261230` would read
+ * as Kangentic's. The 2% of ids that are all digits read as a person's.
+ */
+export function isKangenticWorktreeFolder(folderName: string): boolean {
+  if (/^\d+(-[0-9a-f]{8})?$/.test(folderName)) return true;
+  return /^[A-Za-z0-9-]+$/.test(folderName) && hasAutoBranchShape(folderName);
 }
 
 /**
