@@ -75,6 +75,31 @@ describe('the open board', () => {
   });
 });
 
+describe('showing the board of a task', () => {
+  function loadedStore() {
+    const useStore = createBoardStore();
+    useStore.setState({ ...state({ openBoardId: 'home' }), activeView: 'backlog' });
+    return useStore;
+  }
+
+  it('opens the board of a live task and of one in Done, and leaves the view alone', () => {
+    const useStore = loadedStore();
+    useStore.getState().showBoardOfTask('bugs-card');
+    expect(openBoardIdOf(useStore.getState())).toBe('bugs');
+    useStore.getState().showBoardOfTask('home-old');
+    expect(openBoardIdOf(useStore.getState())).toBe('home');
+    expect(useStore.getState().activeView).toBe('backlog');
+  });
+
+  it('writes nothing for a task on the open board, or one that is not loaded', () => {
+    const useStore = loadedStore();
+    const before = useStore.getState();
+    before.showBoardOfTask('home-card');
+    before.showBoardOfTask('gone');
+    expect(useStore.getState()).toBe(before);
+  });
+});
+
 describe('reordering one board\'s columns', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -86,5 +111,38 @@ describe('reordering one board\'s columns', () => {
     await store.getState().reorderSwimlanes(['bugs-done', 'bugs-todo']);
     expect(idsOf(store.getState().swimlanes)).toEqual(['home-todo', 'home-done', 'bugs-done', 'bugs-todo']);
     expect(store.getState().swimlanes.map((entry) => entry.position)).toEqual([0, 1, 0, 1]);
+  });
+});
+
+describe('moving a started task into a To Do', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The store with a task that has a worktree in `fromLaneId`, on a bridge that reports unsaved work. */
+  function startedTask(fromLaneId: string) {
+    const checkPendingChanges = vi.fn(async () => ({ hasPendingChanges: true, uncommittedFileCount: 2, unpushedCommitCount: 0 }));
+    // Never settles: what follows main's answer is another test's.
+    const move = vi.fn(() => new Promise<void>(() => {}));
+    vi.stubGlobal('window', { electronAPI: { git: { checkPendingChanges }, tasks: { move } } });
+    const store = createBoardStore();
+    store.setState({
+      swimlanes: [
+        { ...LANES[0], role: 'todo' }, lane('home-build', 'home', 1), { ...LANES[2], role: 'todo' },
+      ],
+      tasks: [{ ...task('card', fromLaneId), worktree_path: '/mock/worktree' } as Task],
+    });
+    void store.getState().moveTask({ taskId: 'card', targetSwimlaneId: 'bugs-todo', targetPosition: 0 });
+    return { checkPendingChanges, move };
+  }
+
+  it('asks about unsaved work when it comes from a working column, since main resets it', async () => {
+    const { checkPendingChanges, move } = startedTask('home-build');
+    await vi.waitFor(() => expect(checkPendingChanges).toHaveBeenCalled());
+    expect(move).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing between two To Do columns, since main keeps the worktree', async () => {
+    const { checkPendingChanges, move } = startedTask('home-todo');
+    await vi.waitFor(() => expect(move).toHaveBeenCalled());
+    expect(checkPendingChanges).not.toHaveBeenCalled();
   });
 });

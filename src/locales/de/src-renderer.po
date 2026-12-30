@@ -92,6 +92,10 @@ msgstr "„{taskTitle}“ ist wieder in {columnName}."
 msgid "\"{taskTitle}\" is back on the board."
 msgstr "„{taskTitle}“ ist wieder auf dem Board."
 
+#: src/renderer/utils/move-targets.ts
+msgid "\"{taskTitle}\" is now in {columnName} on {boardName}."
+msgstr ""
+
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy

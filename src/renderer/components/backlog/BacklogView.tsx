@@ -11,7 +11,10 @@ import { ImportPopover } from './ImportPopover';
 import { useBacklogDragDrop } from '../../hooks/useBacklogDragDrop';
 import { useBacklogStore } from '../../stores/backlog-store';
 import { useBoardStore } from '../../stores/board-store';
+import { openBoardIdOf } from '../../stores/board-store/open-board-slice';
 import { useConfigStore } from '../../stores/config-store';
+import { useProjectStore } from '../../stores/project-store';
+import { moveBoardsOf, moveTargetsOf } from '../../utils/move-targets';
 import { useHmrGeneration } from '../../utils/hmr-generation';
 import { DEFAULT_PRIORITY_CONFIG, type BacklogTask } from '../../../shared/types';
 import { useBacklogColumns, backlogMinTableWidth, type SortKey } from './view/useBacklogColumns';
@@ -44,6 +47,16 @@ export function BacklogView() {
   const setPendingBulkDelete = useBacklogStore((state) => state.setPendingBulkDelete);
   const setImportSource = useBacklogStore((state) => state.setImportSource);
   const swimlanes = useBoardStore((state) => state.swimlanes);
+  // The backlog is the project's, so an item can go to any of its boards. The
+  // open board's columns come first.
+  const openBoardId = useBoardStore(openBoardIdOf);
+  const boards = useProjectStore((state) => moveBoardsOf(state.boardsByProject, state.currentProject?.id));
+  const moveTargets = useMemo(() => moveTargetsOf({
+    lanes: swimlanes,
+    boards,
+    boardId: openBoardId,
+    accepts: (lane) => lane.role !== 'done' && !lane.is_archived && !lane.is_ghost,
+  }), [swimlanes, boards, openBoardId]);
   // Narrow config subscriptions: previously subscribed to the whole `config`
   // object, so any unrelated config change (notification toggle, theme,
   // statusBarPeriod) re-rendered the whole backlog view. Split into the
@@ -283,7 +296,7 @@ export function BacklogView() {
             {selectedIds.size > 0 && (
               <BacklogBulkToolbar
                 selectedCount={selectedIds.size}
-                swimlanes={swimlanes}
+                targets={moveTargets}
                 onMoveToBoard={handleBulkMove}
                 onDelete={handleBulkDelete}
               />
@@ -298,7 +311,7 @@ export function BacklogView() {
           position={contextMenu.position}
           align={contextMenu.align}
           trigger={contextMenu.trigger}
-          swimlanes={swimlanes}
+          targets={moveTargets}
           selectedCount={contextMenuIsMultiSelect ? selectedIds.size : 1}
           onMoveToBoard={(swimlaneId) => {
             if (contextMenuIsMultiSelect) {

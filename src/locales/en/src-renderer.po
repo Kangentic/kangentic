@@ -75,6 +75,10 @@ msgstr "\"{taskTitle}\" is back in {columnName}."
 msgid "\"{taskTitle}\" is back on the board."
 msgstr "\"{taskTitle}\" is back on the board."
 
+#: src/renderer/utils/move-targets.ts
+msgid "\"{taskTitle}\" is now in {columnName} on {boardName}."
+msgstr "\"{taskTitle}\" is now in {columnName} on {boardName}."
+
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts
 msgid "\"{taskTitle}\" is running."

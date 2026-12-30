@@ -388,9 +388,10 @@ describe('reads of a project id that workflow data stores, after that project is
 
       expect(phone.projectId).toBe('mobile');
       expect(phone.steps).toEqual([]);
-      expect(detail.boardEnds.mobile).toEqual({ todo: null, done: null });
+      expect(phone.boardId).toBeNull();
+      expect(Object.keys(detail.boardEnds)).toEqual([detail.homeBoardId]);
       // The control: the board that is still there keeps its columns.
-      expect(detail.boardEnds.home.todo).not.toBeNull();
+      expect(detail.boardEnds[detail.homeBoardId!].todo).not.toBeNull();
       expect(detail.projectNames.mobile).toBe('Another project');
       expect(detail.tasks).toHaveLength(3);
       expect(harness.getProjectDbCalls).not.toContain('mobile');

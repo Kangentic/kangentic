@@ -5,6 +5,7 @@ import { usePopoverPosition } from '../hooks/usePopoverPosition';
 import { OverlayPopover } from './OverlayPopover';
 import { Tooltip } from './Tooltip';
 import { tipLabel } from '../utils/tooltip';
+import { isInMenuFlyout } from '../utils/menu-flyout';
 
 interface KebabMenuProps {
   /** Render menu items. Call `close` to dismiss the menu after an action. */
@@ -77,7 +78,7 @@ return () => observer.disconnect();
     const handleClick = (event: MouseEvent) => {
       const target = event.target as Node;
       const insideTrigger = containerRef.current?.contains(target);
-      const insidePopover = popoverRef.current?.contains(target);
+      const insidePopover = popoverRef.current?.contains(target) || isInMenuFlyout(target);
       if (!insideTrigger && !insidePopover) {
         setOpen(false);
       }

@@ -44,13 +44,14 @@ export function TaskWorkflowPanel({ task, taskProjectId, onClose }: TaskWorkflow
   const detail = watched?.detail ?? null;
   const boardProjectId = useProjectStore((state) => state.currentProject?.id ?? null);
   // The workflow's home board's Done color, which the inspector's rail ends
-  // in: live from the board store when that board is open, else as the
+  // in: live from the board store when that project is open, else as the
   // workflow read it. A task on yet another board wears its own board's.
-  const openBoardDoneColor = useBoardStore((state) => (homeProjectId === boardProjectId
-    ? state.swimlanes.find((lane) => lane.role === 'done')?.color
+  const homeBoardId = detail?.homeBoardId ?? null;
+  const openBoardDoneColor = useBoardStore((state) => (homeProjectId === boardProjectId && homeBoardId !== null
+    ? state.swimlanes.find((lane) => lane.role === 'done' && lane.board_id === homeBoardId)?.color
     : undefined));
   const doneColumnColor = openBoardDoneColor
-    ?? (homeProjectId ? detail?.boardEnds[homeProjectId]?.done?.color : null)
+    ?? (homeBoardId !== null ? detail?.boardEnds[homeBoardId]?.done?.color : null)
     ?? DONE_COLOR_FALLBACK;
   const [removing, setRemoving] = useState(false);
   const inPopOut = isPopOutWindow();

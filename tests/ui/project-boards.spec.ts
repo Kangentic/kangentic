@@ -239,3 +239,128 @@ test('boards reorder by dragging, and the project stays where it is', async () =
   await expect(page.getByTestId('titlebar-board-name')).toHaveText('Features');
   await expect(page.locator(`[data-sidebar-group-list="${SHOP_GROUP}"]`).getByTestId(`project-row-${STOREFRONT}`)).toBeVisible();
 });
+
+const card = (taskId: string) => page.locator(`[data-task-id="${taskId}"]`).first();
+const flyout = () => page.getByTestId('move-to-board-flyout');
+const openBoardName = () => page.getByTestId('titlebar-board-name');
+
+/** Where the bridge has a task now. */
+const columnOf = (taskId: string) => page.evaluate(async (id) => {
+  const bridge = window as unknown as { electronAPI: { tasks: { list: () => Promise<Array<{ id: string; swimlane_id: string }>> } } };
+  return (await bridge.electronAPI.tasks.list()).find((task) => task.id === id)?.swimlane_id ?? null;
+}, taskId);
+
+test('a card moves to another board from its menu', async () => {
+  await card('task-cart').click({ button: 'right' });
+  const ownColumns = page.getByTestId('context-move-to');
+  // Its own column is left out, and Archive covers its own Done.
+  await expect(ownColumns).toHaveText(['To Do']);
+  await expect(page.getByTestId('move-to-board')).toHaveText(['Bugfix']);
+
+  await page.getByTestId('move-to-board').hover();
+  const columns = flyout().getByTestId('context-move-to');
+  await expect(columns).toHaveText(['To Do', 'Reproduce', 'Done']);
+
+  await test.step('the flyout is outside the menu that scrolls, and inside the window', async () => {
+    expect(await flyout().evaluate((element) => element.parentElement === document.body)).toBe(true);
+    const box = await flyout().boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(1600);
+  });
+
+  await columns.filter({ hasText: 'Reproduce' }).click();
+  await expect(flyout()).toHaveCount(0);
+  await expect(card('task-cart')).toHaveCount(0);
+  await expect(page.getByText('"Build the cart" is now in Reproduce on Bugfix.')).toBeVisible();
+  expect(await columnOf('task-cart')).toBe(`${BUGFIX}-1`);
+  await expect(openBoardName()).toHaveText('Features');
+});
+
+test('the keyboard opens a board\'s columns, and a project with one board lists none', async () => {
+  await card('task-cart').click({ button: 'right' });
+  await page.getByTestId('move-to-board').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(flyout().getByTestId('context-move-to').filter({ hasText: 'To Do' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(flyout().getByTestId('context-move-to').filter({ hasText: 'Reproduce' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(flyout()).toHaveCount(0);
+  await expect(page.getByTestId('move-to-board')).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await projectRow(BLOG).click();
+  await expect(openBoardName()).toHaveCount(0);
+  await page.getByTestId('view-toggle-backlog').click();
+  await page.evaluate(async () => {
+    const bridge = window as unknown as { electronAPI: { backlog: { create: (input: { title: string }) => Promise<unknown> } }; __mockFireBacklogChangedByAgent: (projectId: string) => void };
+    await bridge.electronAPI.backlog.create({ title: 'Write a post' });
+    bridge.__mockFireBacklogChangedByAgent('project-blog');
+  });
+  await page.getByTestId('backlog-task-row').filter({ hasText: 'Write a post' }).click({ button: 'right' });
+  await expect(page.getByTestId('backlog-row-menu')).toBeVisible();
+  await expect(page.getByTestId('move-to-board')).toHaveCount(0);
+});
+
+test('a backlog item is promoted to a column of any board', async () => {
+  await page.getByTestId('view-toggle-backlog').click();
+  await page.evaluate(async () => {
+    const bridge = window as unknown as { electronAPI: { backlog: { create: (input: { title: string }) => Promise<unknown> } }; __mockFireBacklogChangedByAgent: (projectId: string) => void };
+    await bridge.electronAPI.backlog.create({ title: 'Refund twice' });
+    bridge.__mockFireBacklogChangedByAgent('project-storefront');
+  });
+  const row = page.getByTestId('backlog-task-row').filter({ hasText: 'Refund twice' });
+  await row.click({ button: 'right' });
+  // The open board's columns, without Done.
+  await expect(page.getByTestId('context-move-to-board')).toHaveText(['To Do', 'Planning']);
+  await page.getByTestId('move-to-board').hover();
+  const columns = flyout().getByTestId('context-move-to-board');
+  await expect(columns).toHaveText(['To Do', 'Reproduce']);
+  await columns.filter({ hasText: 'Reproduce' }).click();
+  await expect(row).toHaveCount(0);
+
+  await boardRow(BUGFIX).click();
+  await expect(page.locator('[data-swimlane-name="Reproduce"]').getByText('Refund twice')).toBeVisible();
+});
+
+test('opening a task shows its board, and coming back to the project does not', async () => {
+  const setDetailTaskId = (taskId: string | null) => page.evaluate((id) => {
+    const stores = (window as unknown as { __zustandStores: { session: { getState: () => { setDetailTaskId: (taskId: string | null) => void } } } }).__zustandStores;
+    stores.session.getState().setDetailTaskId(id);
+  }, taskId);
+
+  await setDetailTaskId('task-totals');
+  await expect(page.getByTestId('task-title-text')).toHaveText('Fix totals');
+  await expect(openBoardName()).toHaveText('Bugfix');
+
+  await test.step('the window stays as another board is opened, and a project switch keeps that board', async () => {
+    await boardRow(FEATURES).click();
+    await expect(openBoardName()).toHaveText('Features');
+    await expect(page.getByTestId('task-title-text')).toHaveText('Fix totals');
+    await projectRow(BLOG).click();
+    await expect(openBoardName()).toHaveCount(0);
+    await projectRow(STOREFRONT).click();
+    await expect(page.getByTestId('task-title-text')).toHaveText('Fix totals');
+    await expect(openBoardName()).toHaveText('Features');
+  });
+
+  await test.step('opening it again brings its board back', async () => {
+    await setDetailTaskId('task-totals');
+    await expect(openBoardName()).toHaveText('Bugfix');
+  });
+});
+
+test('the Column Manager edits the open board, and a new column lands on it', async () => {
+  await boardRow(BUGFIX).click();
+  await expect(openBoardName()).toHaveText('Bugfix');
+  await page.getByTestId('column-manager-button').click();
+  const rows = page.getByTestId('board-manager-overview-row');
+  await expect(rows.filter({ hasText: 'Reproduce' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Planning' })).toHaveCount(0);
+
+  await page.getByTestId('board-manager-add-column').click();
+  await page.keyboard.type('Verify');
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(page.locator('[data-swimlane-name="Verify"]')).toBeVisible();
+  await boardRow(FEATURES).click();
+  await expect(page.locator('[data-swimlane-name="Planning"]')).toBeVisible();
+  await expect(page.locator('[data-swimlane-name="Verify"]')).toHaveCount(0);
+});

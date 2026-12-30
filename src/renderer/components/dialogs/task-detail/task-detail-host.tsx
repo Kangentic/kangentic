@@ -33,6 +33,7 @@ import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
 import type {
   AgentProjectExecution,
+  ProjectBoard,
   ShortcutConfig,
   Swimlane,
   Task,
@@ -69,6 +70,8 @@ export interface TaskDetailHostValue {
   defaultAgent: string | null;
 
   swimlanes: Swimlane[];
+  /** The project's boards, in order, for a Move to list. Empty until they load. */
+  boards: readonly Pick<ProjectBoard, 'id' | 'name'>[];
   shortcuts: (ShortcutConfig & { source: 'team' | 'local' })[];
   config: TaskDetailHostConfig;
 

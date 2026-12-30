@@ -56,6 +56,14 @@ describe('adjacentSwimlane', () => {
     expect(adjacentSwimlane(BOARD, TODO.id, 'left')).toBeNull();
   });
 
+  it('stays on the column\'s own board, whose positions another board repeats', () => {
+    const home = BOARD.map((column) => ({ ...column, board_id: 'home' }));
+    const bugs = BOARD.map((column) => ({ ...column, id: `bugs-${column.id}`, board_id: 'bugs' }));
+    expect(adjacentSwimlane([...home, ...bugs], 'executing', 'right')?.id).toBe('code-review');
+    expect(adjacentSwimlane([...home, ...bugs], 'bugs-executing', 'left')?.id).toBe('bugs-planning');
+    expect(adjacentSwimlane([...home, ...bugs], 'bugs-code-review', 'right')).toBeNull();
+  });
+
   it('stops at the last board column stepping right, never reaching an archived Done', () => {
     expect(adjacentSwimlane(BOARD, CODE_REVIEW.id, 'right')).toBeNull();
   });

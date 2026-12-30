@@ -3,7 +3,10 @@ import { createPortal } from 'react-dom';
 import { Pencil, Trash2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
-import type { Swimlane } from '../../../shared/types';
+import type { MoveTargets } from '../../utils/move-targets';
+import { hasMoveTargets } from '../../utils/move-targets';
+import { isInMenuFlyout } from '../../utils/menu-flyout';
+import { MOVE_HEADER_CLASS, MoveToRows } from '../board/MoveToRows';
 
 /** Space kept between the menu and the window's edges, in px. */
 const EDGE_GAP_PX = 8;
@@ -28,7 +31,8 @@ interface BacklogContextMenuProps {
    * has left the page (its row scrolled out of the virtualized table) counts as none.
    */
   trigger?: HTMLElement | null;
-  swimlanes: Swimlane[];
+  /** Where the items can go: the open board's columns, then the other boards'. */
+  targets: MoveTargets;
   selectedCount: number;
   onMoveToBoard: (swimlaneId: string) => void;
   onEdit: () => void;
@@ -43,13 +47,14 @@ function connectedTrigger(trigger: HTMLElement | null): HTMLElement | null {
 
 /**
  * A backlog row's menu, opened by a right-click or the row's menu button. Its order matches
- * the board's task menu: Edit, then Move to with the columns, then Delete at the bottom.
+ * the board's task menu: Edit, then Move to with the columns and the other boards, then
+ * Delete at the bottom.
  */
 export function BacklogContextMenu({
   position,
   align = 'start',
   trigger = null,
-  swimlanes,
+  targets,
   selectedCount,
   onMoveToBoard,
   onEdit,
@@ -70,7 +75,7 @@ export function BacklogContextMenu({
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
       if (connectedTrigger(trigger)?.contains(target)) return;
-      if (menuRef.current && !menuRef.current.contains(target)) {
+      if (menuRef.current && !menuRef.current.contains(target) && !isInMenuFlyout(target)) {
         onClose();
       }
     };
@@ -85,9 +90,7 @@ export function BacklogContextMenu({
     };
   }, [onClose, closeToTrigger, trigger]);
 
-  const targets = swimlanes.filter(
-    (lane) => lane.role !== 'done' && !lane.is_archived && !lane.is_ghost,
-  );
+  const targetRowCount = targets.own.length + targets.others.length;
 
   // Placed from the menu's measured height, before paint: under the button, or above it when
   // the window has no room below (the last rows at the 900x600 floor); at the pointer for a
@@ -106,7 +109,7 @@ export function BacklogContextMenu({
       }
     }
     setTop(Math.max(EDGE_GAP_PX, Math.min(position.y, bottomLimit - height)));
-  }, [position.y, trigger, targets.length, selectedCount]);
+  }, [position.y, trigger, targetRowCount, selectedCount]);
 
   // A menu opened from its button is a keyboard target: its first item takes focus.
   useEffect(() => {
@@ -162,30 +165,20 @@ export function BacklogContextMenu({
         <Trans context="button">Edit</Trans>
       </button>
 
-      {targets.length > 0 && (
+      {hasMoveTargets(targets) && (
         <>
           <div className="border-t border-edge my-1" />
-          <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-faint">
+          <div className={MOVE_HEADER_CLASS}>
             {selectedCount > 1
               ? t`Move ${plural(selectedCount, { one: '# item', other: '# items' })} to`
               : t({ message: 'Move to', context: 'menu header' })}
           </div>
-          {targets.map((lane) => (
-            <button
-              key={lane.id}
-              type="button"
-              role="menuitem"
-              onClick={() => { onMoveToBoard(lane.id); closeToTrigger(); }}
-              className={MENU_ITEM_DEFAULT_CLASS}
-              data-testid="context-move-to-board"
-            >
-              <div
-                className="w-2 h-2 rounded-full flex-shrink-0"
-                style={{ backgroundColor: lane.color }}
-              />
-              {lane.name}
-            </button>
-          ))}
+          <MoveToRows
+            targets={targets}
+            onPick={(laneId) => { onMoveToBoard(laneId); closeToTrigger(); }}
+            role="menuitem"
+            rowTestId="context-move-to-board"
+          />
         </>
       )}
 

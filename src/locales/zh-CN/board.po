@@ -320,6 +320,10 @@ msgstr "移动"
 msgid "Move to"
 msgstr "移至"
 
+#: src/renderer/components/board/MoveToRows.tsx
+msgid "Move to board"
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Move to Done?"
 msgstr "移至已完成？"

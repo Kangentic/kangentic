@@ -487,7 +487,7 @@ test.describe('To Do Edit Branch Config', () => {
       const stores = (window as any).__zustandStores;
       const tasks = await api.tasks.list();
       const task = tasks.find((t: { title: string }) => t.title === 'Planning Branch Task');
-      const swimlanes = await api.swimlanes.listAll();
+      const swimlanes = await api.swimlanes.list();
       const planning = swimlanes.find((s: { name: string }) => s.name === 'Planning');
       if (task && planning) {
         await api.tasks.move({
@@ -532,7 +532,7 @@ test.describe('To Do Edit Branch Config', () => {
       const stores = (window as any).__zustandStores;
       const tasks = await api.tasks.list();
       const task = tasks.find((t: { title: string }) => t.title === title);
-      const swimlanes = await api.swimlanes.listAll();
+      const swimlanes = await api.swimlanes.list();
       const planning = swimlanes.find((s: { name: string }) => s.name === 'Planning');
       if (task && planning) {
         await api.tasks.move({
@@ -579,7 +579,7 @@ test.describe('To Do Edit Branch Config', () => {
       const stores = (window as any).__zustandStores;
       const tasks = await api.tasks.list();
       const task = tasks.find((t: { title: string }) => t.title === title);
-      const swimlanes = await api.swimlanes.listAll();
+      const swimlanes = await api.swimlanes.list();
       const planning = swimlanes.find((s: { name: string }) => s.name === 'Planning');
       if (task && planning) {
         await api.tasks.move({

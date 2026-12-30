@@ -1,11 +1,13 @@
 import type { Swimlane } from '../../../../shared/types';
+import { columnsOnSameBoard } from '../../../../shared/board/columns-on-board';
 
 /** Which way `taskDetail.moveColumnLeft` / `.moveColumnRight` steps. */
 export type ColumnStepDirection = 'left' | 'right';
 
 /**
  * The swimlane one step left/right of `currentSwimlaneId`, or `null` at an
- * edge (no wraparound) or if the current lane cannot be found.
+ * edge (no wraparound) or if the current lane cannot be found. It stays on the
+ * lane's own board: another board's columns are reached from Move to, by name.
  *
  * Candidates use the same filter as `PromotePopover` / `RestorePopover`
  * (`role !== 'done' && !is_archived && !is_ghost`). Done is never a hotkey
@@ -23,7 +25,7 @@ export function adjacentSwimlane(
   currentSwimlaneId: string,
   direction: ColumnStepDirection,
 ): Swimlane | null {
-  const ordered = [...swimlanes].sort((laneA, laneB) => laneA.position - laneB.position);
+  const ordered = columnsOnSameBoard(swimlanes, currentSwimlaneId).sort((laneA, laneB) => laneA.position - laneB.position);
   const currentIndex = ordered.findIndex((lane) => lane.id === currentSwimlaneId);
   if (currentIndex === -1) return null;
 

@@ -237,6 +237,7 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   detailTaskInitialEdit: false,
   taskEditRequest: null,
   artifactsViewRequest: null,
+  taskBoardRequest: null,
   dialogSessionIds: [],
   remoteDetailTaskIds: [],
   mobileTerminalStreamedSessionIds: [],
@@ -697,6 +698,7 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
       taskEditRequest: editRequested ? { taskId: id } : state.taskEditRequest,
       // Only the chip's open carries it, and every other open drops it.
       artifactsViewRequest: id !== null && options?.artifactsView ? { taskId: id } : null,
+      taskBoardRequest: id !== null ? { taskId: id } : null,
     }));
     if (id) useUpdaterStore.getState().closePage();
     if (id && !options?.initialEdit) get().resumeOnOpen(id);
@@ -705,6 +707,11 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   requestTaskEdit: (taskId) => set({ taskEditRequest: { taskId } }),
   takeArtifactsViewRequest: (taskId) => {
     if (get().artifactsViewRequest?.taskId === taskId) set({ artifactsViewRequest: null });
+  },
+  takeTaskBoardRequest: (taskId) => {
+    if (get().taskBoardRequest?.taskId !== taskId) return false;
+    set({ taskBoardRequest: null });
+    return true;
   },
   claimDialogSession: (sessionId) =>
     set((state) =>

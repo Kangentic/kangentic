@@ -8977,9 +8977,15 @@
       // Where the lanes are tagged by project (the web build's sample install
       // seeds three boards), a project has only its own; untagged lanes (a UI
       // spec's one set) belong to every project.
-      function boardLanes(projectId) {
+      // Then one board of it: the task's own once it has a column, else the
+      // project's first, where Start creates a planned task.
+      function boardLanes(projectId, task) {
         var tagged = swimlanes.filter(function (lane) { return lane.projectId === projectId; });
-        return tagged.length > 0 ? tagged : swimlanes.filter(function (lane) { return !lane.projectId; });
+        var lanes = tagged.length > 0 ? tagged : swimlanes.filter(function (lane) { return !lane.projectId; });
+        var own = task && task.swimlane_id ? lanes.find(function (lane) { return lane.id === task.swimlane_id; }) : null;
+        var boardId = own ? mockBoardIdOfLane(own, projectId) : mockBoardsOf(projectId)[0].id;
+        var ofBoard = lanes.filter(function (lane) { return mockBoardIdOfLane(lane, projectId) === boardId; });
+        return ofBoard.length > 0 ? ofBoard : lanes;
       }
       // The board a workflow task sits on, as main's read model names it: a task
       // row's projectId tag (tasks.list scopes a row by it), a planned task's
@@ -8995,13 +9001,13 @@
       }
 
       // KEEP IN SYNC with src/shared/workflows/workflow-route.ts.
-      function candidates(projectId) {
-        return boardLanes(projectId).filter(function (lane) {
+      function candidates(projectId, task) {
+        return boardLanes(projectId, task).filter(function (lane) {
           return !lane.is_archived && !lane.is_ghost && lane.role !== 'todo' && lane.role !== 'done';
         }).sort(function (left, right) { return left.position - right.position; });
       }
       function routeColumns(route, projectId) {
-        var list = candidates(projectId);
+        var list = candidates(projectId, route);
         if (list.length === 0) return [];
         var start = route.route_start_swimlane_id ? list.findIndex(function (lane) { return lane.id === route.route_start_swimlane_id; }) : 0;
         var last = route.route_last_swimlane_id ? list.findIndex(function (lane) { return lane.id === route.route_last_swimlane_id; }) : list.length - 1;
@@ -9026,8 +9032,8 @@
       // A lane id is unique across boards, so finding one needs no board.
       function laneOf(id) { return swimlanes.find(function (lane) { return lane.id === id; }); }
       // KEEP IN SYNC with todoColumn and doneColumn in src/shared/workflows/workflow-route.ts.
-      function todoLane(projectId) { return boardLanes(projectId).find(function (lane) { return lane.role === 'todo' && !lane.is_ghost; }); }
-      function doneLane(projectId) { return boardLanes(projectId).find(function (lane) { return lane.role === 'done' && !lane.is_ghost; }); }
+      function todoLane(projectId, task) { return boardLanes(projectId, task).find(function (lane) { return lane.role === 'todo' && !lane.is_ghost; }); }
+      function doneLane(projectId, task) { return boardLanes(projectId, task).find(function (lane) { return lane.role === 'done' && !lane.is_ghost; }); }
       // `waits` is { asked: ids, board: ids }; a skipped step waits for no one.
       // KEEP IN SYNC with step() in src/shared/workflows/workflow-route.ts.
       function step(lane, state, waits) {
@@ -9172,11 +9178,11 @@
 
       // A board's To Do and Done columns, as main's readWorkflowDetail reads
       // them (boardEnds), on that board's own lanes (boardLanes).
-      function boardEndsOf(projectId) {
+      function boardEndsOf(projectId, task) {
         function endOf(lane) {
           return lane ? { swimlaneId: lane.id, name: lane.name, color: lane.color || null, icon: lane.icon || null } : null;
         }
-        return { todo: endOf(todoLane(projectId)), done: endOf(doneLane(projectId)) };
+        return { todo: endOf(todoLane(projectId, task)), done: endOf(doneLane(projectId, task)) };
       }
 
       // KEEP IN SYNC with taskPlanApproval (src/shared/workflows/plan-approval.ts) and its
@@ -9235,13 +9241,19 @@
         var boardEnds = {};
         var project = projects.find(function (candidate) { return candidate.id === home; });
         names[home] = project ? project.name : 'Project';
-        boardEnds[home] = boardEndsOf(home);
+        function noteBoard(projectId, task) {
+          var lanes = boardLanes(projectId, task);
+          if (lanes.length === 0) return null;
+          var boardId = mockBoardIdOfLane(lanes[0], projectId);
+          if (!Object.prototype.hasOwnProperty.call(boardEnds, boardId)) boardEnds[boardId] = boardEndsOf(projectId, task);
+          return boardId;
+        }
+        var homeBoardId = noteBoard(home, null);
         function noteProject(taskProjectId) {
           if (!names[taskProjectId]) {
             var other = projects.find(function (candidate) { return candidate.id === taskProjectId; });
             names[taskProjectId] = other ? other.name : 'Another project';
           }
-          if (!Object.prototype.hasOwnProperty.call(boardEnds, taskProjectId)) boardEnds[taskProjectId] = boardEndsOf(taskProjectId);
         }
         if (workflow.state === 'draft') {
           var draft = workflow.draft || { tasks: [], links: [] };
@@ -9249,12 +9261,13 @@
             workflow: JSON.parse(JSON.stringify(workflow)),
             homeProjectId: home,
             projectNames: names,
+            homeBoardId: homeBoardId,
             boardEnds: boardEnds,
             tasks: draft.tasks.map(function (planned) {
               var taskProjectId = boardOf(entry, planned);
               noteProject(taskProjectId);
               return {
-                key: planned.key, projectId: taskProjectId, task: null, planned: Object.assign({}, planned),
+                key: planned.key, projectId: taskProjectId, boardId: noteBoard(taskProjectId, planned), task: null, planned: Object.assign({}, planned),
                 title: planned.title, displayId: null, place: 'planned', swimlaneId: null,
                 steps: stepsOf(planned, 'planned', taskProjectId), canvasX: planned.canvas_x, canvasY: planned.canvas_y,
                 unnamedBlockerCount: 0,
@@ -9272,6 +9285,7 @@
           workflow: JSON.parse(JSON.stringify(workflow)),
           homeProjectId: home,
           projectNames: names,
+          homeBoardId: homeBoardId,
           boardEnds: boardEnds,
           startedWaiters: [],
           tasks: created.map(function (task) {
@@ -9279,7 +9293,7 @@
             var taskProjectId = boardOf(entry, task);
             noteProject(taskProjectId);
             return {
-              key: task.id, projectId: taskProjectId, task: withAttachmentCount(task), planned: null,
+              key: task.id, projectId: taskProjectId, boardId: noteBoard(taskProjectId, task), task: withAttachmentCount(task), planned: null,
               title: task.title, displayId: task.display_id, place: place, swimlaneId: task.swimlane_id,
               steps: stepsOf(task, place, taskProjectId), canvasX: task.canvas_x == null ? null : task.canvas_x, canvasY: task.canvas_y == null ? null : task.canvas_y,
               unnamedBlockerCount: links.filter(function (link) {
@@ -10138,6 +10152,7 @@
           projectPath: project.path,
           defaultAgent: project.default_agent || null,
           swimlanes: swimlanes.slice(),
+          boards: mockBoardsOf(projectId).map(function (board) { return { id: board.id, name: board.name }; }),
           // Matches boardConfig.getShortcuts() above, so the monitor-hosted
           // detail and the board-hosted one agree on custom shortcuts.
           shortcuts: [],

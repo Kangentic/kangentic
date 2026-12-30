@@ -2,18 +2,18 @@ import { useState, useRef } from 'react';
 import { SquareArrowRight, Trash2 } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import { PromotePopover } from './PromotePopover';
-import type { Swimlane } from '../../../shared/types';
+import type { MoveTargets } from '../../utils/move-targets';
 
 interface BacklogBulkToolbarProps {
   selectedCount: number;
-  swimlanes: Swimlane[];
+  targets: MoveTargets;
   onMoveToBoard: (swimlaneId: string) => void;
   onDelete: () => void;
 }
 
 export function BacklogBulkToolbar({
   selectedCount,
-  swimlanes,
+  targets,
   onMoveToBoard,
   onDelete,
 }: BacklogBulkToolbarProps) {
@@ -51,7 +51,7 @@ export function BacklogBulkToolbar({
       {showColumnPicker && (
         <PromotePopover
           triggerRef={toolbarRef}
-          swimlanes={swimlanes}
+          targets={targets}
           onSelect={(swimlaneId) => {
             setShowColumnPicker(false);
             onMoveToBoard(swimlaneId);

@@ -26,7 +26,7 @@ import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals'
 
 function viewTask(key: string, displayId: number, place: WorkflowTaskPlace, steps: WorkflowRouteStep[] = [], unnamedBlockerCount = 0): WorkflowViewTask {
   return {
-    key, projectId: 'p', task: null, planned: null, title: `Task ${key}`, displayId, place,
+    key, projectId: 'p', boardId: 'p-board', task: null, planned: null, title: `Task ${key}`, displayId, place,
     swimlaneId: null, steps, canvasX: null, canvasY: null, unnamedBlockerCount,
   };
 }
@@ -45,22 +45,25 @@ function detail(state: WorkflowDetail['workflow']['state'], tasks: WorkflowViewT
     tasks,
     links: links.map(([blockerKey, blockedKey]) => ({ blockerKey, blockedKey })),
     projectNames: { p: 'kangentic' },
-    boardEnds: { p: { todo: null, done: { swimlaneId: 'p-done', name: 'Done', color: '#10b981', icon: null } } },
+    homeBoardId: 'p-board',
+    boardEnds: { 'p-board': { todo: null, done: { swimlaneId: 'p-done', name: 'Done', color: '#10b981', icon: null } } },
   };
 }
 
 describe('otherBoardDoneColor', () => {
   const done = (color: string | null) => ({ todo: null, done: { swimlaneId: 'done', name: 'Done', color, icon: null } });
-  const home = { homeProjectId: 'p', boardEnds: { p: done('#10b981'), mobile: done('#a855f7'), bare: done(null) } };
+  const home = { homeBoardId: 'p-board', boardEnds: { 'p-board': done('#10b981'), mobile: done('#a855f7'), bare: done(null) } };
 
   it('leaves a home-board card on the canvas\'s live color, and gives another board\'s card its own Done color', () => {
-    expect(otherBoardDoneColor(home, { projectId: 'p' })).toBeNull();
-    expect(otherBoardDoneColor(home, { projectId: 'mobile' })).toBe('#a855f7');
+    expect(otherBoardDoneColor(home, { boardId: 'p-board' })).toBeNull();
+    expect(otherBoardDoneColor(home, { boardId: 'mobile' })).toBe('#a855f7');
   });
 
   it('draws a board with no Done color in the board\'s own fallback, never in the home board\'s', () => {
-    expect(otherBoardDoneColor(home, { projectId: 'bare' })).toBe(DONE_COLOR_FALLBACK);
-    expect(otherBoardDoneColor(home, { projectId: 'unknown' })).toBe(DONE_COLOR_FALLBACK);
+    expect(otherBoardDoneColor(home, { boardId: 'bare' })).toBe(DONE_COLOR_FALLBACK);
+    expect(otherBoardDoneColor(home, { boardId: 'unknown' })).toBe(DONE_COLOR_FALLBACK);
+    // A project whose columns cannot be read names no board, the home one included.
+    expect(otherBoardDoneColor({ homeBoardId: null, boardEnds: {} }, { boardId: null })).toBe(DONE_COLOR_FALLBACK);
   });
 });
 

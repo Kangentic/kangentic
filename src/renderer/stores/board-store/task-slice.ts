@@ -311,6 +311,9 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
     // remove the task from state.tasks so it doesn't flash as an active card
     // while the IPC is in flight.
     const targetLane = get().swimlanes.find((lane) => lane.id === input.targetSwimlaneId);
+    // To Do on another board is no reset: main keeps the worktree and the branch.
+    const fromLane = get().swimlanes.find((lane) => lane.id === prevTask?.swimlane_id);
+    const resetsTask = targetLane?.role === 'todo' && fromLane?.role !== 'todo';
     const isCrossColumnToDone = targetLane?.role === 'done' && prevTask?.swimlane_id !== input.targetSwimlaneId;
     if (isCrossColumnToDone) {
       get().addCompletingTaskId(input.taskId);
@@ -376,9 +379,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
     // Runs before claiming this task's generation so cancelled confirmations
     // don't burn generation numbers or interfere with stale-reload guards.
     if (!skipConfirmation) {
-      const isColumnChange = prevTask?.swimlane_id !== input.targetSwimlaneId;
-      const targetLane = get().swimlanes.find((s) => s.id === input.targetSwimlaneId);
-      if (isColumnChange && targetLane?.role === 'todo' && prevTask && (prevTask.worktree_path || prevTask.branch_name)) {
+      if (resetsTask && prevTask && (prevTask.worktree_path || prevTask.branch_name)) {
         const checkPath = prevTask.worktree_path || useProjectStore.getState().currentProject?.path;
         if (checkPath) {
           try {
@@ -440,7 +441,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
     // "Initializing..." / "Starting agent..." indicator from an in-flight
     // spawn disappears the instant the card lands in To Do, without
     // waiting for the backend's clearSpawnProgress push to arrive.
-    if (isColumnChange && targetLane?.role === 'todo') {
+    if (resetsTask) {
       useSessionStore.setState((state) => {
         const { [input.taskId]: _removedProgress, ...nextSpawnProgress } = state.spawnProgress;
         const { [input.taskId]: _removedLabel, ...nextPendingCommandLabel } = state.pendingCommandLabel;

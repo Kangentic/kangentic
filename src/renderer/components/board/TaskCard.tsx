@@ -31,6 +31,8 @@ import { offersAutomationsSwitch, toggleTaskAutomations } from '../../utils/task
 import { runSessionToggle, sessionToggleRowFor, type SessionToggleDirection } from '../../utils/session-toggle';
 import { resyncBoardAfterMonitorWrite } from '../monitor/resync-board-after-monitor-write';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
+import { moveBoardsOf, movedToBoardMessage } from '../../utils/move-targets';
+import { columnsOnSameBoard } from '../../../shared/board/columns-on-board';
 
 interface TaskCardProps {
   task: Task;
@@ -123,17 +125,24 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
     // project the card was on.
     const moveProjectId = useProjectStore.getState().currentProject?.id ?? null;
     const movedTaskId = task.id;
+    const movedTaskTitle = task.title;
+    const otherBoardMessage = movedToBoardMessage({
+      taskTitle: movedTaskTitle,
+      fromLaneId: task.swimlane_id,
+      toLaneId: targetSwimlaneId,
+      lanes: currentSwimlanes,
+      boards: moveBoardsOf(useProjectStore.getState().boardsByProject, moveProjectId),
+    });
     await moveTask({ taskId: movedTaskId, targetSwimlaneId }, false, moveProjectId);
     // If a confirmation dialog was triggered, moveTask returns early without
     // moving. Don't show a success toast in that case.
     if (useBoardStore.getState().pendingMoveConfirm) return;
-    const movedTaskTitle = task.title;
     useToastStore.getState().addToast({
       title: t`Task moved`,
       // A lane that is gone by now reads "column" in its place, as one sentence.
-      message: targetName === undefined
+      message: otherBoardMessage ?? (targetName === undefined
         ? t`"${movedTaskTitle}" is now in column.`
-        : t`"${movedTaskTitle}" is now in ${targetName}.`,
+        : t`"${movedTaskTitle}" is now in ${targetName}.`),
       variant: 'success',
       onOpen: moveProjectId !== null ? () => openTaskFromNotification(moveProjectId, movedTaskId) : undefined,
     });
@@ -141,7 +150,7 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
 
   const handleArchive = async () => {
     const { swimlanes: currentSwimlanes, archiveTask } = useBoardStore.getState();
-    const doneLane = currentSwimlanes.find((lane) => lane.role === 'done');
+    const doneLane = columnsOnSameBoard(currentSwimlanes, task.swimlane_id).find((lane) => lane.role === 'done');
     if (!doneLane) return;
     const taskTitle = task.title;
     const taskId = task.id;
@@ -244,7 +253,7 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
           <ArchivedTaskContextMenu
             position={contextMenu}
             task={task}
-            swimlanes={useBoardStore.getState().swimlanes}
+            swimlanes={columnsOnSameBoard(useBoardStore.getState().swimlanes, task.swimlane_id)}
             onOpen={() => setDetailTaskId(task.id)}
             onViewConversation={() => openCompletedTask(task.id, 'conversation')}
             onShowChanges={() => openCompletedTask(task.id, 'changes')}
@@ -281,6 +290,7 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
           position={contextMenu}
           task={task}
           swimlanes={useBoardStore.getState().swimlanes}
+          boards={moveBoardsOf(useProjectStore.getState().boardsByProject, useProjectStore.getState().currentProject?.id)}
           navigationItem={menuWorkflow && (
             <OpenWorkflowMenuItem workflow={menuWorkflow} onOpen={() => openTaskWorkflow(menuWorkflow)} onClose={() => setContextMenu(null)} />
           )}

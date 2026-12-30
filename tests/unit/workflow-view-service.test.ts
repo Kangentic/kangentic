@@ -371,13 +371,14 @@ describe('the Workflows view operations', () => {
     expect(homeDone).not.toBe('#a855f7');
     const checkEndsAndReadDoneColors = (projectIds: string[]) => {
       const ends = view.readWorkflowDetail(context, 'home', workflow.id).boardEnds;
-      expect(Object.keys(ends).sort()).toEqual([...projectIds].sort());
+      const boardIdOf = (projectId: string) => lanesOf(projectId)[0].board_id;
+      expect(Object.keys(ends).sort()).toEqual(projectIds.map(boardIdOf).sort());
       // Each board names both ends, with its own columns.
       for (const projectId of projectIds) {
-        expect(ends[projectId].todo?.swimlaneId).toBe(lanesOf(projectId).find((lane) => lane.role === 'todo')!.id);
-        expect(ends[projectId].done?.swimlaneId).toBe(lanesOf(projectId).find((lane) => lane.role === 'done')!.id);
+        expect(ends[boardIdOf(projectId)].todo?.swimlaneId).toBe(lanesOf(projectId).find((lane) => lane.role === 'todo')!.id);
+        expect(ends[boardIdOf(projectId)].done?.swimlaneId).toBe(lanesOf(projectId).find((lane) => lane.role === 'done')!.id);
       }
-      return Object.fromEntries(projectIds.map((projectId) => [projectId, ends[projectId].done?.color ?? null]));
+      return Object.fromEntries(projectIds.map((projectId) => [projectId, ends[boardIdOf(projectId)].done?.color ?? null]));
     };
     const workflow = service.createWorkflow('home', {});
     // A workflow on one board carries that board's alone.

@@ -17,6 +17,8 @@ export interface OpenBoardSlice {
   openBoardId: string | null;
   /** Show a board of the open project, leaving the backlog when it is up. */
   showBoard: (boardId: string) => void;
+  /** Show the board a loaded task is on, under whatever view is up. Nothing changes when it is the open one. */
+  showBoardOfTask: (taskId: string) => void;
 }
 
 export const createOpenBoardSlice: StateCreator<BoardStore, [], [], OpenBoardSlice> = (set, get) => ({
@@ -25,6 +27,16 @@ export const createOpenBoardSlice: StateCreator<BoardStore, [], [], OpenBoardSli
     const projectId = currentProjectId();
     if (projectId) useConfigStore.getState().setOpenBoard(projectId, boardId);
     if (get().openBoardId !== boardId || get().activeView !== 'board') set({ openBoardId: boardId, activeView: 'board' });
+  },
+  showBoardOfTask: (taskId) => {
+    const state = get();
+    const task = state.tasks.find((candidate) => candidate.id === taskId)
+      ?? state.archivedTasks.find((candidate) => candidate.id === taskId);
+    const boardId = state.swimlanes.find((lane) => lane.id === task?.swimlane_id)?.board_id;
+    if (!boardId || boardId === openBoardIdOf(state)) return;
+    const projectId = currentProjectId();
+    if (projectId) useConfigStore.getState().setOpenBoard(projectId, boardId);
+    set({ openBoardId: boardId });
   },
 });
 

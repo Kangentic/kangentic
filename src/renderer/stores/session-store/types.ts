@@ -61,6 +61,11 @@ export interface CoreSessionSlice {
   artifactsViewRequest: { taskId: string } | null;
   /** Clear `artifactsViewRequest` once the window it names has read it. */
   takeArtifactsViewRequest: (taskId: string) => void;
+  /** The task whose board a user's open asked to see. A project switch that puts `detailTaskId`
+   *  back raises none, so it leaves the board the user last had open. */
+  taskBoardRequest: { taskId: string } | null;
+  /** Take the request if it names this task. True once per open. */
+  takeTaskBoardRequest: (taskId: string) => boolean;
   /** Sessions currently owned by an open task-detail window. Each window claims
    *  its own session; the bottom panel renders no terminal while this is
    *  non-empty (the panel and the windows are mutually exclusive terminal

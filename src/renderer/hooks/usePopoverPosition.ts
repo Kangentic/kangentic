@@ -25,13 +25,14 @@ interface PopoverOptions {
    */
   preferVertical?: 'below' | 'above';
   /**
-   * Positioning strategy for dropdown mode.
+   * Positioning strategy.
    * - `'absolute'` (default): `position: absolute` offsets (`top: 100%`, `right: 0`)
    *   relative to the trigger's positioned ancestor. The popover must NOT be
    *   portaled and is clipped by any ancestor `overflow: hidden`.
    * - `'fixed'`: `position: fixed` viewport coordinates computed from the trigger
    *   rect. Use together with a body portal so the popover escapes a clipping
-   *   ancestor (e.g. a window frame's `overflow-hidden`). Flyout mode is unaffected.
+   *   ancestor (e.g. a window frame's `overflow-hidden`). In flyout mode it is for a
+   *   parent menu that can scroll, which would clip a flyout inside it.
    *   The side is decided once, at open, but the popover is anchored on the edge
    *   facing its trigger, so content that arrives later grows away from it. The
    *   room on the chosen side is published as `--popover-available-height` and
@@ -221,6 +222,23 @@ export function usePopoverPosition(
       // Flyout mode
       const fitsRight = triggerRect.right + popoverWidth + viewportPadding <= viewportWidth;
       const fitsLeft = triggerRect.left - popoverWidth >= viewportPadding;
+
+      if (strategy === 'fixed') {
+        // The side is picked as below. The flyout meets its trigger with a 1px
+        // overlap, so the pointer crosses from one to the other over no gap.
+        const opensRight = fitsRight || (!fitsLeft && triggerRect.left <= viewportWidth - triggerRect.right);
+        resolvedHorizontal = opensRight ? 'right' : 'left';
+        popover.style.position = 'fixed';
+        popover.style.marginLeft = '';
+        popover.style.marginRight = '';
+        popover.style.left = opensRight ? `${triggerRect.right - 1}px` : '';
+        popover.style.right = opensRight ? '' : `${document.documentElement.clientWidth - triggerRect.left - 1}px`;
+        const lowestTop = viewportHeight - viewportPadding - popoverHeight;
+        popover.style.top = `${Math.max(viewportPadding, Math.min(triggerRect.top, lowestTop))}px`;
+        popover.style.visibility = 'visible';
+        setPlacement({ vertical: resolvedVertical, horizontal: resolvedHorizontal });
+        return;
+      }
 
       if (fitsRight) {
         resolvedHorizontal = 'right';

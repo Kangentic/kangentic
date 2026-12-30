@@ -21,6 +21,7 @@ import { useSessionStore } from '../../../stores/session-store';
 import { useAppPageShowing } from '../../../hooks/useCrossProjectPage';
 import { TaskDetailHostProvider } from './task-detail-host';
 import type { TaskDetailHostValue } from './task-detail-host';
+import { moveBoardsOf } from '../../../utils/move-targets';
 
 /** The open board's live title for a task, subscribed so a rename redraws the row. */
 function useBoardTaskTitle(taskId: string): string | undefined {
@@ -33,6 +34,7 @@ export function BoardTaskDetailHost({ children }: { children: ReactNode }) {
   const defaultAgent = useProjectStore((state) => state.currentProject?.default_agent ?? null);
 
   const swimlanes = useBoardStore((state) => state.swimlanes);
+  const boards = useProjectStore((state) => moveBoardsOf(state.boardsByProject, state.currentProject?.id));
   const shortcuts = useBoardStore((state) => state.shortcuts);
   const updateTask = useBoardStore((state) => state.updateTask);
   const deleteTask = useBoardStore((state) => state.deleteTask);
@@ -74,6 +76,7 @@ export function BoardTaskDetailHost({ children }: { children: ReactNode }) {
     projectPath,
     defaultAgent,
     swimlanes,
+    boards,
     shortcuts,
     config,
     updateTask,
@@ -96,7 +99,7 @@ export function BoardTaskDetailHost({ children }: { children: ReactNode }) {
     openColumnManager: (swimlaneId: string) => useBoardStore.getState().openBoardManager(swimlaneId),
     useLiveTaskTitle: useBoardTaskTitle,
   }), [
-    projectId, projectPath, defaultAgent, swimlanes, shortcuts, config,
+    projectId, projectPath, defaultAgent, swimlanes, boards, shortcuts, config,
     updateTask, deleteTask, moveTask, unarchiveTask, archiveTask, updateAttachmentCount, loadBoard,
     boardManagerOpen, settingsOpen, commandTerminalOpen, pageShowing,
   ]);

@@ -24,7 +24,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, SquareTerminal } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import type { MonitorSessionRow, Swimlane, Task } from '../../../shared/types';
+import type { MonitorSessionRow, TaskDetailBundle } from '../../../shared/types';
 import { TaskContextMenu } from '../board/TaskContextMenu';
 import { DeleteTaskDialog } from '../board/DeleteTaskDialog';
 import { SendToBacklogDialog } from '../board/SendToBacklogDialog';
@@ -40,6 +40,7 @@ import { describeIpcError, asSentence, ipcErrorWasReported } from '../../lib/ipc
 import { useTaskDisplayKind } from '../../utils/task-progress';
 import { runSessionToggle, sessionToggleRowFor } from '../../utils/session-toggle';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
+import { columnsOnSameBoard } from '../../../shared/board/columns-on-board';
 
 interface MonitorRowContextMenuProps {
   row: MonitorSessionRow;
@@ -58,7 +59,7 @@ export function MonitorRowContextMenu({
   onClose,
 }: MonitorRowContextMenuProps) {
   const { t } = useLingui();
-  const [resolved, setResolved] = useState<{ task: Task; swimlanes: Swimlane[] } | null>(null);
+  const [resolved, setResolved] = useState<Pick<TaskDetailBundle, 'task' | 'swimlanes' | 'boards'> | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   // Read by the menu's own close, in the same click that set it: `TaskContextMenu`
   // runs `onDelete(); onClose();` back to back, before the state above re-renders.
@@ -72,7 +73,7 @@ export function MonitorRowContextMenu({
     void window.electronAPI?.monitor?.getTaskDetail(row.projectId, row.taskId)
       .then((bundle) => {
         if (cancelled || !bundle) return;
-        setResolved({ task: bundle.task, swimlanes: bundle.swimlanes });
+        setResolved({ task: bundle.task, swimlanes: bundle.swimlanes, boards: bundle.boards });
       })
       .catch(() => {
         // report-ok: main's IPC wrap reports a handler's rejection. The menu simply does not
@@ -213,6 +214,7 @@ export function MonitorRowContextMenu({
       position={position}
       task={resolved.task}
       swimlanes={resolved.swimlanes}
+      boards={resolved.boards}
       navigationItem={openOnBoard}
       onClose={closeMenu}
       // Stamped with the row's own project, then the rows and the board catch up
@@ -258,7 +260,7 @@ export function MonitorRowContextMenu({
         onClose();
       }}
       onArchive={() => {
-        const doneLane = resolved.swimlanes.find((lane) => lane.role === 'done');
+        const doneLane = columnsOnSameBoard(resolved.swimlanes, resolved.task.swimlane_id).find((lane) => lane.role === 'done');
         if (!doneLane) return;
         runWrite(t`Couldn't archive task`, window.electronAPI.tasks.move({ taskId: row.taskId, targetSwimlaneId: doneLane.id }, row.projectId));
       }}

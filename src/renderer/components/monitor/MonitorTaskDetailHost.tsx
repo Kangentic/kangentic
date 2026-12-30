@@ -167,6 +167,7 @@ function MonitorTaskDetailHostValue({
       projectPath: bundle.projectPath,
       defaultAgent: bundle.defaultAgent,
       swimlanes: bundle.swimlanes,
+      boards: bundle.boards,
       shortcuts: bundle.shortcuts,
       // `agentExecution` is defaulted here the way the board host defaults it
       // from its config store: `useBranchConfig` indexes it without a guard, so

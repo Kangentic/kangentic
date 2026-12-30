@@ -378,6 +378,10 @@ msgstr "移動"
 msgid "Move to"
 msgstr "移動先"
 
+#: src/renderer/components/board/MoveToRows.tsx
+msgid "Move to board"
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
 msgid "Move to Done?"

@@ -5629,7 +5629,10 @@ export interface TaskDetailBundle {
   projectName: string;
   projectPath: string;
   defaultAgent: string | null;
+  /** Every board's columns, each naming its board. */
   swimlanes: Swimlane[];
+  /** The project's boards, in order, so a Move to list can name them. */
+  boards: Pick<ProjectBoard, 'id' | 'name'>[];
   shortcuts: (ShortcutConfig & { source: 'team' | 'local' })[];
   config: {
     labelColors: Record<string, string>;
@@ -8385,6 +8388,8 @@ export interface WorkflowJoinCandidate {
 export interface WorkflowViewTask {
   key: string;
   projectId: string;
+  /** The board it is on, or will be on once created. Null when its project's columns cannot be read. */
+  boardId: string | null;
   /** The board task, once created. A home-project card reads its live row from the board store by id. */
   task: Task | null;
   /** The planned task, while the workflow has not started. */
@@ -8463,8 +8468,10 @@ export interface WorkflowDetail {
   links: WorkflowViewLink[];
   /** Each project a task is on, by id; more than one is a workflow across boards. */
   projectNames: Record<string, string>;
+  /** The home project's home board, where Start creates its planned tasks. Null when its columns cannot be read. */
+  homeBoardId: string | null;
   /**
-   * Each of those projects' boards' To Do and Done columns, by id: the two
+   * The To Do and Done columns of each board a task is on, by board id: the two
    * ends a card's step track draws, and the Done color a Done card wears (its
    * own board's, not the open board's).
    */
