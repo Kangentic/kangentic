@@ -196,6 +196,22 @@ describe('resolveCommandTerminalTranscript', () => {
     warn.mockRestore();
   });
 
+  // An error here would fail the phone's seed, and the next diff would then
+  // send a reset where deltas from index 0 will do.
+  it('is empty, not an error, when the first read of a conversation fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    append('conversation-a', user('u1'));
+    parseTranscript.mockRejectedValueOnce(new Error('EBUSY'));
+
+    const failed = await resolveCommandTerminalTranscript('pty-1', factsOf('conversation-a'));
+    const retried = await resolveCommandTerminalTranscript('pty-1', factsOf('conversation-a'));
+
+    expect(failed.entries).toEqual([]);
+    expect(uuidsOf(retried)).toEqual(['u1']);
+    expect(retried.revision).toBeGreaterThan(failed.revision);
+    warn.mockRestore();
+  });
+
   it('sends one entry for a turn the file holds twice', async () => {
     append('conversation-a', user('u1'), assistant('a1'), user('u1'));
 
