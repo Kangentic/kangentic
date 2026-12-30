@@ -886,6 +886,17 @@ describe('AccountContinuation: a refused account', () => {
     expect(readSetup.notifySwitched).toHaveBeenCalledWith(SESSION, expect.objectContaining({ id: 'three' }), 'no-subscription');
   });
 
+  // The second refusal finds the first decision running, so that decision has to carry on.
+  it('still moves when the session is answered and then refused again before the decision ends', async () => {
+    const { continuation, readUsageNow, continueOn } = rig([account('one', 1), account('two', 2)]);
+    readUsageNow.mockImplementationOnce(async () => {
+      continuation.noteAnswered('session-1');
+      expect(await continuation.onTurnFailure('session-1', 'oauth_org_not_allowed')).toBe('ignored');
+    });
+    expect(await continuation.onTurnFailure('session-1', 'oauth_org_not_allowed')).toBe('continued');
+    expect(continueOn.mock.calls).toEqual([[SESSION, 'two', CONTINUE_PROMPT]]);
+  });
+
   it('ignores the refusal when the restart on the next account did not happen', async () => {
     const { continuation, continueOn, notifySwitched } = rig([account('one', 1), account('two', 2)]);
     continueOn.mockResolvedValue(false);

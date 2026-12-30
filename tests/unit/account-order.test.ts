@@ -5,6 +5,7 @@ import {
   hasRoom,
   isNearFull,
   keepFullWindows,
+  keepFullWindowsOfIdleRead,
   nextAccountWithRoom,
   SAME_WINDOW_SLACK_SECONDS,
   topAccountWithRoom,
@@ -172,5 +173,15 @@ describe('keepFullWindows', () => {
     const fiveHour = window('five-hour', 30, 600);
     expect(keepFullWindows([full], [fiveHour], NOW)).toEqual([fiveHour]);
     expect(keepFullWindows([window('seven-day', 80, 86_400)], [{ ...full, usedPercentage: 60 }], NOW)).toEqual([{ ...full, usedPercentage: 60 }]);
+  });
+});
+
+describe('keepFullWindowsOfIdleRead', () => {
+  // A read gives every window at once. A quiet 5-hour window says nothing about a spent week.
+  it('decides each window of one read by its own percentage', () => {
+    const stored = [window('five-hour', 100, 3_600), window('seven-day', 100, 2 * 86_400)];
+    const read = [{ ...stored[0], usedPercentage: 0 }, { ...stored[1], usedPercentage: 99 }];
+    const fetchedSince = { storedAtMs: NOW * 1000 - 60_000, fetchedAtMs: NOW * 1000 };
+    expect(keepFullWindowsOfIdleRead(stored, read, fetchedSince, NOW)).toEqual([read[0], stored[1]]);
   });
 });
