@@ -39,6 +39,8 @@ export interface ArtifactLinkPattern {
   host: string;
   /** Tested against the URL's path. Absent: any path. */
   path?: RegExp;
+  /** Tested against the URL's query, `?` included. Absent: any query. */
+  search?: RegExp;
   /** Tested against the URL's fragment, `#` included. Absent: any fragment. */
   hash?: RegExp;
 }
@@ -216,11 +218,25 @@ export const ARTIFACT_PLATFORMS: readonly ArtifactPlatform[] = [
   { id: 'mermaid', name: 'Mermaid', kind: 'whiteboard', detection: 'messages', patterns: [{ host: 'mermaid.live', path: /^\/(edit|view)/, hash: /^#(pako|base64):/ }] },
 
   // ── Documents and wikis ──
-  { id: 'googledocs', name: 'Google Docs', kind: 'document', detection: 'description', patterns: [{ host: 'docs.google.com', path: /^\/document\/d\// }] },
-  { id: 'googleslides', name: 'Google Slides', kind: 'document', detection: 'description', patterns: [{ host: 'docs.google.com', path: /^\/presentation\/d\// }] },
-  { id: 'googlesheets', name: 'Google Sheets', kind: 'document', detection: 'description', patterns: [{ host: 'docs.google.com', path: /^\/spreadsheets\/d\// }] },
+  // Google: never `*.google.com`, which would make every developer docs, console and support link in
+  // a description an artifact. `/u/<n>/` names one of several signed-in accounts. Chromium's own docs
+  // link Docs, Sheets, Slides and Drawings files that way.
+  { id: 'googledocs', name: 'Google Docs', kind: 'document', detection: 'description', patterns: [{ host: 'docs.google.com', path: /^\/document\/(u\/\d+\/)?d\// }] },
+  { id: 'googleslides', name: 'Google Slides', kind: 'document', detection: 'description', patterns: [{ host: 'docs.google.com', path: /^\/presentation\/(u\/\d+\/)?d\// }] },
+  { id: 'googlesheets', name: 'Google Sheets', kind: 'document', detection: 'description', patterns: [{ host: 'docs.google.com', path: /^\/spreadsheets\/(u\/\d+\/)?d\// }] },
+  // No Google source shows a form's own link with an account number (`/forms/u/<n>/d/<id>`), so it is left out.
   { id: 'googleforms', name: 'Google Forms', kind: 'document', detection: 'description', patterns: [{ host: 'docs.google.com', path: /^\/forms\/d\// }] },
-  { id: 'googledrive', name: 'Google Drive', kind: 'document', detection: 'description', patterns: [{ host: 'drive.google.com', path: /^\/file\/d\// }] },
+  { id: 'googledrawings', name: 'Google Drawings', kind: 'document', detection: 'description', patterns: [{ host: 'docs.google.com', path: /^\/drawings\/(u\/\d+\/)?d\// }] },
+  {
+    id: 'googledrive', name: 'Google Drive', kind: 'document', detection: 'description',
+    // A file, a folder (as Google's Vertex AI SDK and its garf library write one), and the older
+    // open link, which BigQuery's docs still give and which holds its id in the query.
+    patterns: [
+      { host: 'drive.google.com', path: /^\/file\/d\// },
+      { host: 'drive.google.com', path: /^\/drive\/(u\/\d+\/)?folders\/[\w-]+/ },
+      { host: 'drive.google.com', path: /^\/open$/, search: /[?&]id=[\w-]+/ },
+    ],
+  },
   {
     id: 'notion', name: 'Notion', kind: 'document', detection: 'description', nameFromUrl: slugBeforeId,
     patterns: [{ host: 'app.notion.com', path: /^\/p\// }, { host: 'notion.so', path: /^\/.+/ }, { host: '*.notion.site', path: /^\/.+/ }],
@@ -348,6 +364,7 @@ export function artifactPlatformOf(link: string | URL): ArtifactPlatform | null 
     for (const pattern of platform.patterns) {
       if (!hostMatches(pattern.host, host)) continue;
       if (pattern.path && !pattern.path.test(url.pathname)) continue;
+      if (pattern.search && !pattern.search.test(url.search)) continue;
       if (pattern.hash && !pattern.hash.test(url.hash)) continue;
       return platform;
     }
@@ -626,7 +643,7 @@ function markdownLinkMentions(source: string): Array<{ index: number; text: stri
 const GENERIC_LINK_TEXT = new Set(['here', 'click here', 'link', 'this link', 'the link', 'this', 'that', 'it', 'open', 'open it', 'view', 'view it', 'see', 'url', 'page', 'this page', 'the page']);
 
 /** What a link's text may add to its platform's name and still name only the platform: `[Figma file](...)`. */
-const PLATFORM_NOUNS = new Set(['board', 'canvas', 'deck', 'design', 'diagram', 'doc', 'document', 'file', 'link', 'page', 'project', 'prototype', 'sheet', 'site', 'whiteboard']);
+const PLATFORM_NOUNS = new Set(['board', 'canvas', 'deck', 'design', 'diagram', 'doc', 'document', 'file', 'folder', 'link', 'page', 'project', 'prototype', 'sheet', 'site', 'whiteboard']);
 
 /** Text that names only the link's platform (`Figma`, `the Miro board`, `Google Doc`), which the platform's logo already says. */
 function namesOnlyPlatform(lowered: string, platformName: string): boolean {

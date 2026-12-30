@@ -147,11 +147,12 @@ Two agents have no transcript reader. For those, `registerArtifactDetection` sca
 | Mermaid | messages | `mermaid.live/edit#pako:` and `/view#base64:` |
 | Storybook | messages | `*.chromatic.com` |
 | zeroheight | messages | `zeroheight.com/<id>/v/` and `/p/` |
-| Google Docs | description | `docs.google.com/document/d/` |
-| Google Slides | description | `docs.google.com/presentation/d/` |
-| Google Sheets | description | `docs.google.com/spreadsheets/d/` |
+| Google Docs | description | `docs.google.com/document/d/` and `/document/u/<n>/d/` |
+| Google Slides | description | `docs.google.com/presentation/d/` and `/presentation/u/<n>/d/` |
+| Google Sheets | description | `docs.google.com/spreadsheets/d/` and `/spreadsheets/u/<n>/d/` |
 | Google Forms | description | `docs.google.com/forms/d/` |
-| Google Drive | description | `drive.google.com/file/d/` |
+| Google Drawings | description | `docs.google.com/drawings/d/` and `/drawings/u/<n>/d/` |
+| Google Drive | description | `drive.google.com/file/d/`, `/drive/folders/<id>` and `/drive/u/<n>/folders/<id>`, `/open?id=<id>` |
 | Notion | description | `app.notion.com/p/`, `notion.so/`, `*.notion.site/` |
 | Confluence | description | `<site>.atlassian.net/wiki/` |
 | Outline | description | `<team>.getoutline.com/doc/<slug>-<10-character id>`, `<team>.getoutline.com/s/<share>` |
@@ -172,8 +173,8 @@ Two agents have no transcript reader. For those, `registerArtifactDetection` sca
 | Bitbucket | manual | `bitbucket.org/<workspace>/<repo>/pull-requests/<n>` |
 
 Not matched, because no share link shape could be confirmed: Cursor shared canvases, Mural,
-Microsoft Loop's own links, Lucidspark paths and Google Drawings. InVision and Abstract have shut
-down.
+Microsoft Loop's own links, Lucidspark paths and a Google Forms link with an account number
+(`/forms/u/<n>/d/`). InVision and Abstract have shut down.
 
 Any other link can still be added by hand or by an agent. It shows the plain link icon and its host
 where a tool's logo and name would be.
@@ -183,7 +184,8 @@ where a tool's logo and name would be.
 `src/renderer/components/artifact-platform-marks.ts` holds one mark per platform, drawn by
 `ArtifactPlatformLogo` (`VendorMark.tsx`) in `currentColor`. 38 platforms have one, from Simple
 Icons and lobehub/lobe-icons. Zeplin, Canva, UXPin, Axure, ProtoPie, Balsamiq, Uizard, Stitch,
-Bolt, Whimsical, zeroheight, Granola and Azure DevOps have none in either set and draw the link icon.
+Bolt, Whimsical, zeroheight, Google Drawings, Granola and Azure DevOps have none in either set and
+draw the link icon.
 
 ### Adding a platform
 
