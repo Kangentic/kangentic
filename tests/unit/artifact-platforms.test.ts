@@ -336,7 +336,10 @@ describe('a trailing underscore', () => {
     ['as a Markdown link', `[Assets](${folder})`],
     ['inside asterisks', `*${folder}*`],
     ['after a word that holds one', `Set my_var from ${folder}`],
+    ['after a path that holds one', `Copy src/_shared to ${folder}`],
     ['after emphasis that already closed', `The _word_ then ${folder}`],
+    ['the address of a Markdown link in an italic sentence', `_see [Assets](${folder}) today_`],
+    ['the address of a Markdown link in angle brackets, in italics', `_see [Assets](<${folder}>) today_`],
   ])('stays on a link that is %s', (_label, text) => {
     expect(findArtifactLinks(text, { documents: true })).toEqual([folder]);
     expect(findLinks(text)).toEqual([folder]);
@@ -353,6 +356,7 @@ describe('a trailing underscore', () => {
     ['doubled around a link', `__${file}__`, file],
     ['closing a phrase that ends in a link', `_see ${file}_`, file],
     ['closing emphasis after an id that ends in one', `_${folder}_`, folder],
+    ['closing emphasis past a full stop, after an id that ends in one', `_see ${folder}._`, folder],
     ['opened in an earlier paragraph, which closes nothing', `_see this\n\n${folder}`, folder],
   ])('is trimmed only as emphasis: %s', (_label, text, expected) => {
     expect(findArtifactLinks(text, { documents: true })).toEqual([expected]);
@@ -594,6 +598,8 @@ describe('artifactNameFromUrl and artifactShortLink', () => {
     ['a Drive open link whose id comes second', 'https://drive.google.com/open?usp=drive_fs&id=BBB', 'drive.google.com/open?id=BBB'],
     ['a YouTube video', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10s', 'youtube.com/watch?v=dQw4w9WgXcQ'],
     ['a YouTube playlist', 'https://www.youtube.com/playlist?list=PLFgquLnL59a', 'youtube.com/playlist?list=PLFgquLnL59a'],
+    // Two videos of one playlist would read the same if the playlist won.
+    ['a YouTube video in a playlist', 'https://www.youtube.com/watch?list=PLFgquLnL59a&v=dQw4w9WgXcQ', 'youtube.com/watch?v=dQw4w9WgXcQ'],
     ['a shared Drive folder', 'https://drive.google.com/drive/folders/1xR4abc?usp=sharing', 'drive.google.com/drive/folders/1xR4abc'],
     // An agent reads this label, so an encoded newline is never decoded into it.
     ['an id holding an encoded newline', 'https://drive.google.com/open?id=a%0Ab', 'drive.google.com/open?id=a'],
