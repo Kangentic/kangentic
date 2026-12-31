@@ -506,6 +506,114 @@ describe('SessionTelemetry: ingestEvents - named vs anonymous BackgroundShellSta
     expect(ledgerIds()).toEqual([]);
   });
 
+  describe('a start hook read seconds after its shell started', () => {
+    // Both holds of one incident. A busy computer read each start hook about
+    // 4.5 s late, so two polls had filed the command's shell as a helper, and
+    // another shell's exit ended the hold and its ledger entry.
+    const ROOT_PID = 9995;
+    const SESSION_ID = 's-late-hook';
+    const SHELL_ID = 'blate0001';
+    const agent = { pid: 34000, ppid: ROOT_PID, comm: 'claude' };
+    const mcpShim = { pid: 34001, ppid: agent.pid, comm: 'cmd' };
+    const commandShell = { pid: 34002, ppid: agent.pid, comm: 'bash' };
+    const otherShell = { pid: 34003, ppid: agent.pid, comm: 'bash' };
+    let lateHookTelemetry: SessionTelemetry;
+
+    const pollWith = async (...shells: ProcessInfo[]) => {
+      probe.trees.set(ROOT_PID, [agent, mcpShim, ...shells]);
+      vi.setSystemTime(Date.now() + 2_000);
+      await lateHookTelemetry.bgShellWatcher!.pollNow();
+    };
+    const ingest = (event: Omit<SessionEvent, 'ts'>) =>
+      lateHookTelemetry.ingestEvents(SESSION_ID, [{ ts: Date.now(), ...event }]);
+    const holders = () => ({
+      engine: [...(lateHookTelemetry.activityEngine.getState(SESSION_ID)?.activeBackgroundShellIds ?? [])],
+      ledger: lateHookTelemetry.getOpenWork(SESSION_ID).backgroundShells.map((shell) => shell.id),
+    });
+    const HELD = { engine: [SHELL_ID], ledger: [SHELL_ID] };
+    const ENDED = { engine: [], ledger: [] };
+
+    let endedShellIds: string[];
+
+    /** The hold follows the command's own PID: polls that see it move the hold's deadline, for as long as it lives. */
+    async function expectLiveCommandKeepsDeadlineMoving() {
+      ingest({ type: EventType.Idle });
+      await pollWith(commandShell);
+      const heldSince = lateHookTelemetry.activityEngine.getState(SESSION_ID)?.bgShellHoldSince ?? 0;
+      await pollWith(commandShell);
+      expect(lateHookTelemetry.activityEngine.getState(SESSION_ID)?.bgShellHoldSince ?? 0).toBeGreaterThan(heldSince);
+      expect(holders()).toEqual(HELD);
+    }
+
+    /** The command exits, and its agent reports the end. */
+    async function expectReportEndsHold() {
+      endedShellIds = [SHELL_ID];
+      await pollWith();
+      expect(holders()).toEqual(ENDED);
+    }
+
+    /** The agent's prompt, then two polls that see the command's shell with no start read. */
+    async function startWithUnreadHook() {
+      endedShellIds = [];
+      const extraCallbacks = { reportsBackgroundShellEnds: () => true, reportTerminatedBackgroundShells: () => endedShellIds };
+      lateHookTelemetry = new SessionTelemetry(
+        { ...makeCallbacks(log), getSessionRootPid: () => ROOT_PID, ...extraCallbacks },
+        { processTreeProbe: probe, disableBgShellWatcher: false, activityEngineOptions: { idleStabilityWindowMs: 0 } },
+      );
+      probe.alive.add(ROOT_PID);
+      probe.alive.add(commandShell.pid);
+      lateHookTelemetry.initSession(SESSION_ID);
+      await pollWith(); // anchor
+      ingest({ type: EventType.Prompt });
+      await pollWith(commandShell);
+      await pollWith(commandShell);
+    }
+
+    afterEach(() => lateHookTelemetry.dispose());
+
+    it('a background launch keeps its hold when a hook\'s shell beside it exits', async () => {
+      await startWithUnreadHook();
+      ingest({ type: EventType.BackgroundShellStart, tool: 'Bash', toolId: 'toolu_example_01', detail: 'gh run watch 123', detailIsCommand: true });
+      await pollWith(commandShell);
+      ingest({ type: EventType.BackgroundShellStart, tool: 'Bash', toolId: 'toolu_example_01', detail: SHELL_ID });
+      await pollWith(commandShell, otherShell);
+      await pollWith(commandShell);
+      expect(holders()).toEqual(HELD);
+      await expectLiveCommandKeepsDeadlineMoving();
+      await expectReportEndsHold();
+    });
+
+    it('a call the CLI moved to the background keeps its hold when the next foreground call ends', async () => {
+      await startWithUnreadHook();
+      ingest({ type: EventType.ToolStart, tool: 'Bash', toolId: 'toolu_example_02', detail: 'gh run watch 123' });
+      await pollWith(commandShell);
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      await pollWith(commandShell);
+      ingest({ type: EventType.BackgroundShellStart, tool: 'Bash', toolId: 'toolu_example_02', detail: SHELL_ID });
+
+      ingest({ type: EventType.ToolStart, tool: 'Bash', toolId: 'toolu_example_03', detail: 'git status' });
+      await pollWith(commandShell, otherShell);
+      ingest({ type: EventType.ToolEnd, tool: 'Bash', toolId: 'toolu_example_03' });
+      await pollWith(commandShell);
+      expect(holders()).toEqual(HELD);
+      await expectLiveCommandKeepsDeadlineMoving();
+      await expectReportEndsHold();
+    });
+
+    it('keeps the hold past a wrong PID\'s exit, until the agent reports the end', async () => {
+      // The hook is later than any helper is taken back, so the PID is wrong.
+      await startWithUnreadHook();
+      vi.setSystemTime(Date.now() + 60_000);
+      ingest({ type: EventType.BackgroundShellStart, tool: 'Bash', toolId: 'toolu_example_01', detail: SHELL_ID });
+      await pollWith(commandShell, otherShell);
+      await pollWith(commandShell);
+      await pollWith(commandShell);
+      expect(holders()).toEqual(HELD);
+
+      await expectReportEndsHold();
+    });
+  });
+
   it('a BackgroundShellStart with a long command-string detail does NOT trigger noteBackgroundShellStarted', async () => {
     // A non-id detail (a command string, or undefined) must NOT call
     // noteBackgroundShellStarted. The engine still counts the anonymous shell,

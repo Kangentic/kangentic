@@ -1408,6 +1408,10 @@ export class SessionManager extends EventEmitter {
             transcriptPath: this.telemetry.getReportedTranscriptPath(sessionId),
           }) ?? [];
       },
+      reportsBackgroundShellEnds: (sessionId) => {
+        const session = this.registry.get(sessionId);
+        return Boolean(session?.agentSessionId && session.agentParser?.runtime?.backgroundShells?.reportTerminatedShells);
+      },
       reportRejectedPermissionTools: (sessionId, toolIds, sinceMs) => {
         const session = this.registry.get(sessionId);
         if (!session?.agentSessionId) return [];

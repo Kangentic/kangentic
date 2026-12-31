@@ -9758,7 +9758,9 @@ export interface AdapterRuntimeStrategy {
      * fires `UserPromptSubmit`) is still recorded in the transcript, so this
      * is the reliable drain path for a NAMED shell whose OS PID was never
      * captured and whose exit the process tree cannot show
-     * (task #386). Matching against the
+     * (task #386). Declare it only for an agent that reports EVERY shell's end,
+     * here or through an end hook: with it declared, the exit of a PID the
+     * watcher only guessed ends nothing. Matching against the
      * caller's own tracked `shellIds` means an unrelated notification (e.g.
      * a subagent/Task completion, whose id is never a tracked shell) can
      * never match.

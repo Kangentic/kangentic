@@ -197,11 +197,17 @@ interface SessionTelemetryCallbacks {
   /**
    * Report which of `shellIds` have a terminal notification in the agent's
    * durable session transcript - definitive proof of completion for a NAMED
-   * shell whose OS PID was never captured (task #386). The bg-shell watcher
-   * calls this every cycle a PID-less named shell exists. Agent-specific
+   * shell whose OS PID was never captured, or only guessed (task #386). The
+   * bg-shell watcher calls this every cycle such a shell exists. Agent-specific
    * transcript knowledge stays behind this generic callback.
    */
   reportTerminatedBackgroundShells?(sessionId: string, shellIds: string[]): string[];
+  /**
+   * Can `reportTerminatedBackgroundShells` answer for this session: its agent
+   * writes each shell's end, and the transcript to read is known? The bg-shell
+   * watcher then ends no hold at the exit of a PID it guessed. Default false.
+   */
+  reportsBackgroundShellEnds?(sessionId: string): boolean;
   /**
    * Report which of `toolIds` ended without running, a user's denial or the
    * CLI's own, per a terminal marker in the agent's durable session transcript
@@ -554,6 +560,7 @@ export class SessionTelemetry {
             callbacks.resolveBackgroundShellOutputFile?.(sessionId, shellId) ?? null,
           reportTerminatedShellsFromTranscript: (sessionId, shellIds) =>
             callbacks.reportTerminatedBackgroundShells?.(sessionId, shellIds) ?? [],
+          reportsShellEnds: (sessionId) => callbacks.reportsBackgroundShellEnds?.(sessionId) ?? false,
           onNamedShellTerminated: (sessionId, shellId) => {
             // Watcher confirmed the shell's terminal notification directly in
             // the durable transcript - definitive proof of completion,
@@ -1495,6 +1502,10 @@ export class SessionTelemetry {
       if (startedShellId !== undefined) {
         if (event.shellOutputPath) this.noteReportedShellOutputPath(sessionId, startedShellId, event.shellOutputPath);
         this.bgShellWatcher?.noteBackgroundShellStarted(sessionId, startedShellId, { movedFromForeground });
+      } else if (event.type === EventType.ToolStart || event.type === EventType.BackgroundShellStart) {
+        // The start of a command whose shell the watcher may have listed already:
+        // on a busy computer this hook is read seconds after the shell started.
+        this.bgShellWatcher?.noteCommandAnnounced(sessionId);
       }
     }
     if (cached.length > MAX_EVENTS_PER_SESSION) {

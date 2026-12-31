@@ -94,6 +94,7 @@ async function makeRig() {
   const watcher = (manager as unknown as { telemetry: { bgShellWatcher: WatcherInternals } }).telemetry.bgShellWatcher;
   watcher.pollIntervalMs = POLL_MS;
   const rootDied = vi.spyOn(watcher.callbacks, 'onRootProcessDied');
+  const endExpiredHolders = watcher.callbacks.endExpiredHolders.bind(watcher.callbacks);
   const drained = vi.spyOn(watcher.callbacks, 'endExpiredHolders');
 
   const service = new RemoteHostService({
@@ -202,6 +203,18 @@ async function makeRig() {
     watched: () => watcher.states.has(SESSION),
     links: () => helperRig.linkStreams.length,
     dropLink: () => helperRig.linkStreams[helperRig.linkStreams.length - 1].destroy(),
+    /**
+     * The watcher asks which holders ran out as if this much later. Only that call sees the clock moved:
+     * the link reads the same clock to tell a dead peer, so moved for everything it can drop first, and a
+     * limit that runs out while the link is down is put off.
+     */
+    checkExpiryAhead: (aheadMs: number) => {
+      drained.mockImplementation((sessionId) => {
+        const realNow = Date.now.bind(Date);
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + aheadMs);
+        try { endExpiredHolders(sessionId); } finally { clock.mockRestore(); }
+      });
+    },
     /** Let the watcher look `count` more times, so a claim that nothing changed has had its chance to fail. */
     afterPolls: async (count: number) => {
       const target = drained.mock.calls.length + count;
@@ -371,8 +384,7 @@ describe('background shells of a session on an SSH host', () => {
     expect(rig.ledger()).toEqual(['bmonitor1']);
 
     // Past the limit and its grace, and well inside the engine's own five minute cap.
-    const realNow = Date.now.bind(Date);
-    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 90_000);
+    rig.checkExpiryAhead(90_000);
     await waitFor('the Monitor ended', () => rig.held().length === 0 && rig.ledger().length === 0);
   }, 30_000);
 
