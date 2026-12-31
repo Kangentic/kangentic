@@ -81,24 +81,10 @@ export interface BgShellWatcherCallbacks {
   /** Tier A: a tracked shell PID is no longer alive. */
   onShellPidExited(sessionId: string, shellId: string): void;
   /**
-   * A NAMED bg shell with no captured Tier A PID has been reclaimed by the
-   * output-quiescence path: its on-disk output file has not grown for
-   * `NAMED_SHELL_QUIESCENT_RECLAIM_CYCLES` consecutive cycles AND the OS process
-   * tree shows a persistent deficit (its shell process is gone). This is the
-   * dropped-`background_shell_end` case (a fast command like `npm run build`
-   * that exited without the engine ever draining its named id). The engine
-   * should drain the named shell by id. Distinct from `onShellPidExited` (no OS
-   * PID was ever tracked) and from `onNaturalExit` (whose anonymous count drain
-   * deliberately refuses named ids).
-   */
-  onNamedShellLikelyExited(sessionId: string, shellId: string): void;
-  /**
    * A NAMED bg shell's terminal state was observed directly in the agent's
    * durable session transcript (task #386's definitive drain) - not a
-   * process-tree inference. Distinct from `onNamedShellLikelyExited` (a
-   * heuristic reclaim requiring output quiescence AND a process-tree
-   * deficit): this fires the instant the transcript confirms completion,
-   * regardless of output/count state. The engine should drain the named
+   * process-tree inference. It fires the instant the transcript confirms
+   * completion, regardless of output/count state. The engine should drain the named
    * shell by id.
    */
   onNamedShellTerminated(sessionId: string, shellId: string): void;
@@ -164,8 +150,8 @@ export interface BgShellWatcherCallbacks {
   reportTerminatedShellsFromTranscript(sessionId: string, shellIds: string[]): string[];
   /**
    * Shell ids the session's open-work ledger still holds that the engine no
-   * longer tracks: drained by an engine-only guess (a quiet output file, the
-   * escape hatch), so only their real end may close them. Asked about in the
+   * longer tracks: drained by an engine-only guess (the escape hatch), so only
+   * their real end may close them. Asked about in the
    * transcript beside the PID-less named shells, in the same read. Optional:
    * a watcher built without a ledger asks nothing more.
    */
@@ -327,16 +313,13 @@ interface SessionWatchState {
   consecutiveDeficitCycles: number;
   /**
    * Per-named-shell output-file samples. The resolved path is cached after the
-   * first hit (the session-id segment is globbed, which is the costly part);
-   * growth in size or mtime since the previous cycle is positive liveness for
-   * a named shell whose OS PID was never captured (Incident B). `quiescentCycles`
-   * counts consecutive cycles with NO growth (reset to 0 on any growth); once it
-   * reaches `NAMED_SHELL_QUIESCENT_RECLAIM_CYCLES` and the process tree also
-   * shows a persistent deficit, the shell is reclaimed as a dropped-end-hook
-   * orphan. Entries are pruned when the engine stops tracking the shell, and
-   * dropped (to force a re-resolve) if the file vanishes.
+   * first hit (an adapter may list folders to find it); growth in size or mtime
+   * since the previous cycle is positive liveness for a named shell whose OS PID
+   * was never captured (Incident B). No growth says nothing. Entries are pruned
+   * when the engine stops tracking the shell, and dropped (to force a
+   * re-resolve) if the file vanishes.
    */
-  shellOutputFiles: Map<string, { filePath: string; sizeBytes: number; mtimeMs: number; quiescentCycles: number }>;
+  shellOutputFiles: Map<string, OutputFileSample & { filePath: string }>;
   /**
    * Consecutive HEALTHY probes on which this session's shell showed no
    * non-console descendant. Requiring `AGENT_ABSENCE_CONFIRM_CYCLES` of them
@@ -405,21 +388,6 @@ function unaccountedShellPids(
     return true;
   });
 }
-
-/**
- * How many consecutive poll cycles a NAMED bg shell's output file must show NO
- * growth (size and mtime both unchanged) before it becomes eligible for the
- * output-quiescence reclaim. This is the slow, safe half of the discriminator;
- * the fast half is a persistent process-tree deficit (the shell's OS process is
- * gone). A dead PID-less named shell whose `background_shell_end` hook was
- * dropped is the ONLY state that is BOTH quiescent AND in deficit, so requiring
- * both protects a genuinely-quiet-but-alive shell (process still present, so no
- * deficit) and a live-but-churning shell (#216 Incident B, output still
- * growing). At the 2s default poll cadence ~30 cycles is ~60s: 5x faster than
- * the 5-min named cap and far safer than either signal alone. Must stay > 2 so
- * the short-horizon "stops growing, falls back to caps" behavior is unchanged.
- */
-export const NAMED_SHELL_QUIESCENT_RECLAIM_CYCLES = 30;
 
 /**
  * Adaptive poll backoff. The full host-process enumeration (`listAllProcesses`)
@@ -1195,13 +1163,8 @@ export class BgShellWatcher {
     // ANY growing shell suffices: the hold anchor is session-level and one
     // genuinely-running bg shell justifies ACTIVE; a phantom sibling is
     // reclaimed once the live shell ends (task-notification end or Tier A exit)
-    // and stops refreshing. Growth-STOPPED is not an exit signal ON ITS OWN - a
-    // quiet live shell is indistinguishable from a dead one by output alone. But
-    // sustained quiescence is COUNTED per shell in `sampleNamedShellOutputGrowth`
-    // (the `quiescentCycles` field); when it coincides with a persistent
-    // process-tree deficit (the shell's OS process is gone) the deficit branch
-    // reclaims it as a dropped-end-hook orphan.
-    // Quiescence WITHOUT a deficit still just falls through to the caps.
+    // and stops refreshing. Growth-STOPPED is not an exit signal: a quiet live
+    // shell looks the same as a dead one, short process count included.
     if (!livenessConfirmed && namedIds.length > 0) {
       if (this.sampleNamedShellOutputGrowth(sessionId, state, namedIds)) {
         this.callbacks.onShellsObservedAlive(sessionId);
@@ -1298,8 +1261,7 @@ export class BgShellWatcher {
       // cycles (~4 seconds) before firing natural-exit. The probe-
       // failure guard upstream independently protects against probe
       // timeouts dropping shellLikeCount to 0, and the 5-min escape
-      // hatch and the output-quiescence reclaim backstop any permanent
-      // miscount.
+      // hatch backstops any permanent miscount.
       state.consecutiveDeficitCycles += 1;
       if (state.consecutiveDeficitCycles < 2) {
         return;
@@ -1332,32 +1294,17 @@ export class BgShellWatcher {
           this.callbacks.onNaturalExit(sessionId, reported);
         }
       } else if (namedIds.length > 0) {
-        // Only named shells are tracked and none has a captured PID to
-        // attribute this deficit to. Two sub-cases:
-        //  - Helper churn under a genuinely-live shell (e.g. the app-under-test
-        //    shells of a backgrounded E2E exiting): that shell keeps writing
-        //    output, so its `quiescentCycles` stays 0 and it is NOT reclaimed.
-        //  - A dead PID-less named shell whose `background_shell_end` hook was
-        //    dropped (e.g. a fast `npm run build` that exited without the engine
-        //    draining its id): its output file has been frozen for many cycles.
-        // Reclaim the latter: a named shell with no Tier A PID whose output has
-        // been quiescent past the threshold, most-quiescent first, bounded by
-        // the deficit so we never drain more than the count says vanished. Do
-        // NOT rebase `preExistingHelpers` down (that would corrupt the re-sync
-        // once a still-live named shell clears).
-        const reclaimable: Array<{ shellId: string; quiescentCycles: number }> = [];
-        for (const shellId of namedIds) {
-          if (state.trackedShellPids.has(shellId)) continue; // has a Tier A PID
-          const entry = state.shellOutputFiles.get(shellId);
-          if (entry === undefined) continue; // no on-disk output to judge by
-          if (entry.quiescentCycles < NAMED_SHELL_QUIESCENT_RECLAIM_CYCLES) continue;
-          reclaimable.push({ shellId, quiescentCycles: entry.quiescentCycles });
-        }
-        reclaimable.sort((a, b) => b.quiescentCycles - a.quiescentCycles);
-        for (const candidate of reclaimable.slice(0, delta)) {
-          state.shellOutputFiles.delete(candidate.shellId);
-          this.callbacks.onNamedShellLikelyExited(sessionId, candidate.shellId);
-        }
+        // Only named shells are tracked, and a short count cannot say one of
+        // them exited. A command whose PID was missed shows the same deficit for
+        // as long as it runs, and going quiet does not tell it from a dead one:
+        // a `gh run watch` prints once a minute, a test run can print nothing
+        // for ten. A release on both signs together ran from task #225 until
+        // the output file was found again, and on a replay it let go of a live
+        // command after 60 s. The end is the transcript's notice
+        // (`drainFromTranscript`), Tier A, or the engine's 5-min named cap.
+        //
+        // Nothing is rebased either. `preExistingHelpers` lowered here would
+        // put the count back in sync and confirm a dead shell alive every cycle.
       } else {
         // No engine-tracked shells to attribute the exit to. A
         // pre-existing helper (MCP server, statusline worker)
@@ -1415,7 +1362,6 @@ export class BgShellWatcher {
           filePath,
           sizeBytes: sample.sizeBytes,
           mtimeMs: sample.mtimeMs,
-          quiescentCycles: 0,
         });
         continue;
       }
@@ -1427,13 +1373,6 @@ export class BgShellWatcher {
       }
       if (sample.sizeBytes > entry.sizeBytes || sample.mtimeMs > entry.mtimeMs) {
         grew = true;
-        entry.quiescentCycles = 0;
-      } else {
-        // No advance in size or mtime: the shell produced no output this cycle.
-        // Accrue toward the output-quiescence reclaim threshold (acted on only
-        // when the process tree also shows a persistent deficit; see the named
-        // arm of the deficit branch in cycleSession).
-        entry.quiescentCycles += 1;
       }
       entry.sizeBytes = sample.sizeBytes;
       entry.mtimeMs = sample.mtimeMs;

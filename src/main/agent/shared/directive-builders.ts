@@ -194,6 +194,21 @@ export function extractHolderTimeout(
 }
 
 /**
+ * Set `event.shellOutputPath` from the string at `ctx[nested][field]`: the file
+ * the agent says a background command's output goes to. Read only on a named
+ * `background_shell_start`, so the field name must be one the agent uses for
+ * nothing else.
+ *
+ * Its own kind, so a stale `event-bridge.js` copy rejects it via `default` (a
+ * logged no-op): the adapter then looks for the file itself, as before.
+ */
+export function extractShellOutputPath(field: string, options: { nested?: string } = {}): string {
+  const payload: { field: string; nested?: string } = { field };
+  if (options.nested) payload.nested = options.nested;
+  return encodeDirective('extractShellOutputPath', payload);
+}
+
+/**
  * A tool whose result is a published thing with a link. An adapter's hook manager names its own (Claude's `CLAUDE_ARTIFACT_PUBLISH_SPEC`).
  * `tools` are the tool names. With `actionPath`, the call counts only when the
  * value there is one of `actions`, or is absent and `allowNoAction` is set: a

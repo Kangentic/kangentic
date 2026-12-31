@@ -29,7 +29,7 @@ import os from 'node:os';
 import { AgentTool, EventType } from '../../src/shared/types';
 import { buildHooks } from '../../src/main/agent/adapters/claude';
 import { buildHooks as buildGeminiHooks } from '../../src/main/agent/adapters/gemini';
-import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, extractDetail, extractHolderTimeout, extractToolUrls, markCommandDetail, markSubagentLaunch, setToolWhen, setTypeWhen, setTypeWhenDetailContains, setTypeWhenDetailMatches } from '../../src/main/agent/shared/directive-builders';
+import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, extractDetail, extractHolderTimeout, extractShellOutputPath, extractToolUrls, markCommandDetail, markSubagentLaunch, setToolWhen, setTypeWhen, setTypeWhenDetailContains, setTypeWhenDetailMatches } from '../../src/main/agent/shared/directive-builders';
 
 const BRIDGE = path.resolve(__dirname, '../../src/main/agent/event-bridge.js');
 
@@ -102,6 +102,8 @@ const POSTTOOLUSE_DIRECTIVES = [
   extractDetail(['taskId'], { nested: 'tool_response', whenTool: 'Monitor' }),
   // A Monitor's own limit, so an end notice the CLI rewords cannot hold it open.
   extractHolderTimeout('timeoutMs', { whenTool: 'Monitor', nested: 'tool_response', unlessField: 'persistent' }),
+  // Where Claude writes the command's output.
+  extractShellOutputPath('backgroundOutputPath', { nested: 'tool_response' }),
   // A published artifact's link, for the task's Artifacts (#1056).
   extractToolUrls({
     toolField: 'tool_name',
@@ -395,6 +397,25 @@ describe('event-bridge tool completions (PostToolUse)', () => {
     expect(emitted.tool).toBe('Bash');
     expect(emitted.detail).toBe('bjosycg6w');
     expect(emitted.toolId).toBe('toolu_01JLj1ZAx1vs4d1qbAP3J7t1');
+  });
+
+  it('T6b: a launch carries the output path Claude reported, whole or not at all', () => {
+    // A real PostToolUse payload from Claude Code 2.1.358, with names and ids replaced.
+    const captured = fs.readFileSync(path.resolve(__dirname, '../fixtures/claude-posttooluse-background-output-path.jsonl'), 'utf8').trim();
+    const payload = JSON.parse(captured) as { tool_response: { backgroundOutputPath: string } };
+    runBridge(captured, [outputFile, 'tool_end', ...POSTTOOLUSE_DIRECTIVES]);
+    const emitted = readEvent();
+    expect(emitted.type).toBe('background_shell_start');
+    expect(emitted.detail).toBe('be9prqggh');
+    expect(emitted.shellOutputPath).toBe(payload.tool_response.backgroundOutputPath);
+    expect(emitted.shellOutputPath).toMatch(/\\claude\\[0-9a-f]{16}\\.+\\tasks\\be9prqggh\.output$/);
+
+    // Cut to the field cap, a path would name another file.
+    fs.rmSync(outputFile);
+    payload.tool_response.backgroundOutputPath = `C:\\${'a'.repeat(2000)}\\tasks\\be9prqggh.output`;
+    runBridge(JSON.stringify(payload), [outputFile, 'tool_end', ...POSTTOOLUSE_DIRECTIVES]);
+    expect(readEvent().type).toBe('background_shell_start');
+    expect(readEvent().shellOutputPath).toBeUndefined();
   });
 
   it('T7: a Monitor launch promotes via tool_response.taskId, so its wait is a tracked hold', () => {

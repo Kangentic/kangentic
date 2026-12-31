@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { EventType } from '../../../../shared/types';
 import { filterKangenticHooks, buildBridgeCommand, safelyUpdateSettingsFile, type HookShell } from '../../shared/hook-utils';
-import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, extractDetail, extractHolderTimeout, extractPlanMode, extractToolUrls, markCommandDetail, markSubagentLaunch, replyJson, type ToolUrlsSpec, setDetail, setTypeWhen, setTypeWhenDetailContains, setTypeWhenDetailMatches, setWaitKind, setWaitKindWhen } from '../../shared/directive-builders';
+import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, extractDetail, extractHolderTimeout, extractPlanMode, extractShellOutputPath, extractToolUrls, markCommandDetail, markSubagentLaunch, replyJson, type ToolUrlsSpec, setDetail, setTypeWhen, setTypeWhenDetailContains, setTypeWhenDetailMatches, setWaitKind, setWaitKindWhen } from '../../shared/directive-builders';
 import { PLAN_APPROVAL_MODE, PLAN_APPROVAL_TOOL_INPUT, type PlanApprovalHookSpec } from '../../shared/plan-approval-hook';
 import { BACKGROUND_SHELL_HINT_TEXT, type BackgroundShellHintSpec } from '../../shared/background-shell-hint-hook';
 import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec } from '../../shared/browser-policy-hook';
@@ -449,6 +449,10 @@ export function buildHooks(
         // response shape is a retained transcript's tool result:
         // `{"taskId":"blwse3kzw","timeoutMs":1800000,"persistent":false}`.
         extractHolderTimeout('timeoutMs', { whenTool: 'Monitor', nested: 'tool_response', unlessField: 'persistent' }),
+        // Where Claude writes the command's output, reported from 2.1.334 on. The
+        // folder is 16 hex characters since 2026-11-02, and no hash of the cwd that
+        // was tried gives its name (`background-task-output.ts`).
+        extractShellOutputPath('backgroundOutputPath', { nested: 'tool_response' }),
         // A published artifact's link, for the task's Artifacts (#1056).
         extractToolUrls(CLAUDE_ARTIFACT_PUBLISH_SPEC),
         setTypeWhenDetailMatches('^[\\w-]{1,64}$', EventType.BackgroundShellStart),

@@ -21,6 +21,7 @@ import {
   extractToolPath,
   extractDetail,
   extractDetailPath,
+  extractShellOutputPath,
   captureHookContext,
   captureHookContextFields,
   setDetail,
@@ -62,6 +63,7 @@ describe('directive builders - wire format contract', () => {
     // optional alongside `whenTool`.
     ['extractDetail whenTool-only (no nested)', extractDetail(['taskId'], { whenTool: 'Monitor' }), 'extractDetailWhenTool', { fields: ['taskId'], whenTool: 'Monitor' }],
     ['extractDetail nested + whenTool', extractDetail(['taskId'], { nested: 'tool_response', whenTool: 'Monitor' }), 'extractDetailWhenTool', { fields: ['taskId'], nested: 'tool_response', whenTool: 'Monitor' }],
+    ['extractShellOutputPath', extractShellOutputPath('backgroundOutputPath', { nested: 'tool_response' }), 'extractShellOutputPath', { field: 'backgroundOutputPath', nested: 'tool_response' }],
     ['setDetail', setDetail('permission'), 'setDetail', { value: 'permission' }],
     ['setTypeWhen', setTypeWhen({ whenTool: 'Bash', nested: ['tool_input', 'run_in_background'], equals: 'true', to: EventType.BackgroundShellStart }), 'setTypeWhen', { whenTool: 'Bash', nested: ['tool_input', 'run_in_background'], equals: 'true', to: 'background_shell_start' }],
     ['setTypeWhenDetailContains', setTypeWhenDetailContains('waiting for your input', EventType.IdleHint), 'setTypeWhenDetailContains', { contains: 'waiting for your input', to: 'idle_hint' }],

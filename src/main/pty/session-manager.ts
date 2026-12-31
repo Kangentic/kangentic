@@ -1395,13 +1395,7 @@ export class SessionManager extends EventEmitter {
         const session = this.registry.get(sessionId);
         return session?.pty ? session.pty.pid : undefined;
       },
-      resolveBackgroundShellOutputFile: (sessionId, shellId) => {
-        const session = this.registry.get(sessionId);
-        if (!session) return null;
-        // A CLI in a WSL distro (`cliTarget`) keeps these files in the distro.
-        return session.agentParser?.runtime?.backgroundShells
-          ?.resolveOutputFile({ cwd: session.cwd, shellId, cliTarget: session.cliTarget }) ?? null;
-      },
+      resolveBackgroundShellOutputFile: (sessionId, shellId) => this.backgroundShellOutputFile(sessionId, shellId),
       reportTerminatedBackgroundShells: (sessionId, shellIds) => {
         const session = this.registry.get(sessionId);
         if (!session?.agentSessionId) return [];
@@ -6796,6 +6790,19 @@ export class SessionManager extends EventEmitter {
     return this.telemetry.getHeldBackgroundShellIds(sessionId);
   }
 
+  /** A background shell's output file as this computer can open it, or null when there is none to read. */
+  private backgroundShellOutputFile(sessionId: string, shellId: string): string | null {
+    const session = this.registry.get(sessionId);
+    if (!session) return null;
+    // A CLI in a WSL distro (`cliTarget`) keeps these files in the distro.
+    return session.agentParser?.runtime?.backgroundShells?.resolveOutputFile({
+      cwd: session.cwd,
+      shellId,
+      cliTarget: session.cliTarget,
+      reportedPath: this.telemetry.getReportedShellOutputPath(sessionId, shellId),
+    }) ?? null;
+  }
+
   /**
    * How many bytes a background shell's output file holds, or null when the
    * agent keeps none Kangentic can find. A hint for a person or an agent
@@ -6803,10 +6810,7 @@ export class SessionManager extends EventEmitter {
    * own log holds 0 bytes here while it runs fine.
    */
   async getBackgroundShellOutputBytes(sessionId: string, shellId: string): Promise<number | null> {
-    const session = this.registry.get(sessionId);
-    if (!session) return null;
-    const outputFile = session.agentParser?.runtime?.backgroundShells
-      ?.resolveOutputFile({ cwd: session.cwd, shellId, cliTarget: session.cliTarget }) ?? null;
+    const outputFile = this.backgroundShellOutputFile(sessionId, shellId);
     if (!outputFile) return null;
     try {
       return (await fsPromises.stat(outputFile)).size;

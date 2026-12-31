@@ -903,8 +903,8 @@ export class ActivityEngine {
    *
    * `options.source: 'transcript'` labels a definitive drain confirmed
    * directly from the agent's durable session transcript (task #386) -
-   * distinct from a Tier A PID-exit or a heuristic quiescence reclaim,
-   * both of which also pass an id but carry no source. `'expired'` labels a
+   * distinct from a Tier A PID-exit, which also passes an id but carries no
+   * source. `'expired'` labels a
    * holder whose own time limit ran out (a Monitor's `timeoutMs`).
    */
   markBackgroundShellEnded(sessionId: string, shellId?: string, options?: { source?: 'transcript' | 'expired' }): void {
@@ -918,9 +918,8 @@ export class ActivityEngine {
       // falling through would silently corrupt the anonymous count.
       //
       // Exempt shells drain through here too: this is the path every
-      // watcher-driven exit takes (Tier A PID exit, transcript termination,
-      // quiescence reclaim), so it is what actually releases the preview
-      // watcher when the preview stops.
+      // watcher-driven exit takes (Tier A PID exit, transcript termination), so
+      // it is what actually releases the preview watcher when the preview stops.
       if (state.activeBackgroundShellIds.has(shellId)) {
         state.activeBackgroundShellIds.delete(shellId);
       } else if (state.exemptBackgroundShellIds.has(shellId)) {

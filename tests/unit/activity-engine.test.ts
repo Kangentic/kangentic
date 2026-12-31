@@ -2437,9 +2437,8 @@ describe('ActivityEngine', () => {
     it('markBackgroundShellEnded with source "transcript" drains by id and labels a distinct trigger (task #386)', () => {
       // The transcript drain is definitive proof of completion (a tracked
       // shell's own terminal <task-notification> observed in the durable
-      // session transcript), distinct from a Tier A PID-exit or the
-      // heuristic quiescence reclaim - both of which also pass an id but no
-      // `source` and so keep the existing `event:bg-shell-ended:<shellId>`
+      // session transcript), distinct from a Tier A PID-exit, which
+      // also passes an id but no `source` and so keeps the existing `event:bg-shell-ended:<shellId>`
       // label. Give it its own trigger label so a debug-overlay/replay trace
       // can tell the two apart at a glance.
       engine.processEvent(SESSION_ID, event(EventType.BackgroundShellStart, { detail: 'bvqiw3a6s' }));

@@ -563,136 +563,101 @@ describe('SessionTelemetry: ingestEvents - named vs anonymous BackgroundShellSta
 });
 
 // ---------------------------------------------------------------------------
-// Gap 1: onNamedShellLikelyExited wiring (output-quiescence reclaim -> engine drain)
+// Gap 1: the output file the agent reported, for a named shell with no PID
 // ---------------------------------------------------------------------------
 
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { resolveBackgroundTaskOutputFile } from '../../src/main/agent/adapters/claude/background-task-output';
 
-describe('SessionTelemetry: onNamedShellLikelyExited -> BackgroundShellEnd + markBackgroundShellEnded wiring', () => {
-  // Exercises the onNamedShellLikelyExited closure in session-telemetry.ts end-
-  // to-end: drives the full path from watcher output-quiescence reclaim through
-  // SessionTelemetry's closure body, verifying:
-  //   a) a BackgroundShellEnd synthetic event with detail === shellId appears in
-  //      the session log (not the NaturalExit sentinel used by onNaturalExit).
-  //   b) activityEngine.markBackgroundShellEnded(sessionId, shellId) is called,
-  //      draining the named shell by identity and transitioning to idle.
-  //
-  // Red-green: deleting the onNamedShellLikelyExited body in session-telemetry.ts
-  // leaves the engine holding the orphaned named shell, so assertion (b)
-  // "activity === idle" stays 'thinking'.
-  //
-  // The watcher's statOutputFile is wired to fs.statSync inside SessionTelemetry
-  // (not injectable through its public API). We therefore use a real temp file
-  // whose stat stays frozen between polls, causing quiescentCycles to accumulate
-  // to the reclaim threshold naturally.
+describe('SessionTelemetry: a PID-less background command whose output file the agent reported', () => {
+  // The start event's path, the real Claude resolver, the watcher's file samples
+  // and the engine's five minute cap, together. The file sits under a hex folder
+  // that nothing about the cwd names, so only the reported path finds it.
+  const SESSION_ID = 's-output';
+  const SHELL_ID = 'bhwzn2afx';
+  const ROOT_PID = 8001;
+  const CAP_MS = 300_000;
 
-  const ORPHANED_SHELL_ID = 'bld9x3r2q';
-  const QUIESCENT_RECLAIM_CYCLES = 30;
-
-  let probe: MockProcessTreeProbe;
-  let rootPids: Map<string, number>;
   let log: CallbackLog;
   let telemetry: SessionTelemetry;
-  let tmpOutputFile: string;
+  let baseTmpDir: string;
+  let outputFile: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.useFakeTimers();
-    probe = new MockProcessTreeProbe();
-    rootPids = new Map();
+    baseTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'telemetry-output-'));
+    const tasksDir = path.join(baseTmpDir, 'claude', 'd2de7f4d8522912b', '00000000-0000-4000-8000-000000000001', 'tasks');
+    fs.mkdirSync(tasksDir, { recursive: true });
+    outputFile = path.join(tasksDir, `${SHELL_ID}.output`);
+    fs.writeFileSync(outputFile, 'started\n');
+
+    const probe = new MockProcessTreeProbe();
+    probe.alive.add(ROOT_PID);
+    // No shell in the tree: the command's PID was missed and the count stays short.
+    probe.trees.set(ROOT_PID, []);
     log = { activityChanges: [], events: [], usageChanges: [] };
-    const callbacks = makeCallbacks(log);
-
-    // Create a real temp file. Its stat will never change between polls,
-    // so the watcher accumulates quiescentCycles on every cycle.
-    const tmpDir = os.tmpdir();
-    tmpOutputFile = path.join(tmpDir, `kangentic-test-${Date.now()}-bgshell.output`);
-    fs.writeFileSync(tmpOutputFile, 'initial build output');
-
     telemetry = new SessionTelemetry(
       {
-        ...callbacks,
-        getSessionRootPid: (sessionId) => rootPids.get(sessionId),
-        resolveBackgroundShellOutputFile: (_sessionId, shellId) =>
-          shellId === ORPHANED_SHELL_ID ? tmpOutputFile : null,
+        ...makeCallbacks(log),
+        getSessionRootPid: () => ROOT_PID,
+        resolveBackgroundShellOutputFile: (sessionId, shellId) => resolveBackgroundTaskOutputFile({
+          cwd: '/mock/project',
+          shellId,
+          reportedPath: telemetry.getReportedShellOutputPath(sessionId, shellId),
+        }, baseTmpDir),
       },
       {
         processTreeProbe: probe,
         disableBgShellWatcher: false,
-        activityEngineOptions: {
-          bgShellEscapeHatchMs: 300_000,
-          staleThinkingTimeoutMs: 300_000,
-          idleStabilityWindowMs: 0,
-        },
+        activityEngineOptions: { bgShellEscapeHatchMs: CAP_MS, staleThinkingTimeoutMs: CAP_MS, idleStabilityWindowMs: 0 },
       },
     );
+    telemetry.initSession(SESSION_ID);
+    await telemetry.bgShellWatcher!.pollNow(); // anchor: no helpers
+    telemetry.ingestEvents(SESSION_ID, [
+      { ts: Date.now(), type: EventType.Prompt },
+      { ts: Date.now(), type: EventType.BackgroundShellStart, detail: SHELL_ID, shellOutputPath: outputFile },
+      { ts: Date.now(), type: EventType.Idle },
+    ]);
   });
 
   afterEach(() => {
     telemetry.dispose();
     vi.useRealTimers();
-    try { fs.unlinkSync(tmpOutputFile); } catch { /* already deleted */ }
+    fs.rmSync(baseTmpDir, { recursive: true, force: true });
   });
 
-  it('onNamedShellLikelyExited pushes BackgroundShellEnd with shellId detail and drains the named shell from the engine', async () => {
-    // Full end-to-end wiring: after QUIESCENT_RECLAIM_CYCLES + margin polls
-    // with no output-file growth AND a persistent process-tree deficit,
-    // the watcher fires onNamedShellLikelyExited(sessionId, shellId).
-    // SessionTelemetry's closure must push the event with detail === shellId
-    // and drain the shell via markBackgroundShellEnded(sessionId, shellId).
+  const activity = () => telemetry.activityEngine.getState(SESSION_ID)?.activity;
 
-    const rootPid = 8001;
-    rootPids.set('s-orphan', rootPid);
-    probe.alive.add(rootPid);
-    // The named shell's OS process is already gone (permanent deficit).
-    probe.trees.set(rootPid, []);
-
-    telemetry.initSession('s-orphan');
-
-    // Anchor cycle: no bg shells yet (preExisting=0).
-    await telemetry.bgShellWatcher!.pollNow();
-
-    // Engine: Prompt activates a turn; BackgroundShellStart registers the
-    // orphaned named shell (its end hook was never delivered); Idle closes
-    // the turn but the bg shell keeps the predicate active ('thinking').
-    // This is the exact false-active symptom from task #225.
-    telemetry.ingestEvents('s-orphan', [
-      { ts: Date.now(), type: EventType.Prompt },
-      { ts: Date.now(), type: EventType.BackgroundShellStart, detail: ORPHANED_SHELL_ID },
-      { ts: Date.now(), type: EventType.Idle },
-    ]);
-
-    const stateAfterIngest = telemetry.activityEngine.getState('s-orphan');
-    expect(stateAfterIngest?.activeBackgroundShellIds.has(ORPHANED_SHELL_ID)).toBe(true);
-    expect(stateAfterIngest?.activity).toBe('thinking');
-
-    const eventsBefore = log.events.length;
-
-    // Poll through the quiescence threshold. The output file never changes
-    // (we do not write to it), so every cycle increments quiescentCycles.
-    // The deficit branch re-checks every 2 cycles after the lag-tolerance
-    // window, so allow QUIESCENT_RECLAIM_CYCLES + 10 cycles for margin.
-    for (let cycle = 0; cycle < QUIESCENT_RECLAIM_CYCLES + 10; cycle++) {
-      await telemetry.bgShellWatcher!.pollNow();
+  it('stays active past the five minute cap while the file keeps growing, then goes idle once it stops', async () => {
+    // `gh run watch` prints about once a minute.
+    for (let minute = 0; minute < 12; minute++) {
+      fs.appendFileSync(outputFile, `still running, minute ${minute}\n`);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(activity(), `after ${minute + 1} minutes`).toBe('thinking');
     }
+    await vi.advanceTimersByTimeAsync(CAP_MS + 60_000);
+    expect(activity()).toBe('idle');
+  });
 
-    // a) A BackgroundShellEnd event was pushed with detail === shellId.
-    const newEvents = log.events.slice(eventsBefore);
-    const bgShellEndEvents = newEvents.filter(
-      (entry) =>
-        entry.sessionId === 's-orphan' &&
-        entry.event.type === EventType.BackgroundShellEnd,
-    );
-    expect(bgShellEndEvents).toHaveLength(1);
-    // The detail must be the named shell id, NOT the anonymous NaturalExit sentinel.
-    expect(bgShellEndEvents[0]?.event.detail).toBe(ORPHANED_SHELL_ID);
-    expect(bgShellEndEvents[0]?.event.detail).not.toBe('natural-exit');
+  it('holds a command that prints nothing until the cap and no sooner, which also releases one whose end was lost', async () => {
+    await vi.advanceTimersByTimeAsync(CAP_MS - 10_000);
+    expect(activity()).toBe('thinking');
+    expect(log.events.filter((entry) => entry.event.type === EventType.BackgroundShellEnd)).toEqual([]);
 
-    // b) The engine drained the named shell by identity.
-    const stateAfterDrain = telemetry.activityEngine.getState('s-orphan');
-    expect(stateAfterDrain?.activeBackgroundShellIds.has(ORPHANED_SHELL_ID)).toBe(false);
-    expect(stateAfterDrain?.activity).toBe('idle');
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(activity()).toBe('idle');
+  });
+
+  it('keeps the reported path after the engine lets the shell go, and forgets it with the session', async () => {
+    await vi.advanceTimersByTimeAsync(CAP_MS + 60_000);
+    expect(telemetry.activityEngine.getState(SESSION_ID)?.activeBackgroundShellIds.has(SHELL_ID)).toBe(false);
+    expect(telemetry.getReportedShellOutputPath(SESSION_ID, SHELL_ID)).toBe(outputFile);
+
+    telemetry.clearSessionTracking(SESSION_ID);
+    expect(telemetry.getReportedShellOutputPath(SESSION_ID, SHELL_ID)).toBeNull();
   });
 });
 
@@ -709,11 +674,10 @@ describe('SessionTelemetry: onNamedShellTerminated -> BackgroundShellEnd + markB
   //   b) activityEngine.markBackgroundShellEnded(sessionId, shellId, { source:
   //      'transcript' }) is called, draining the named shell by identity and
   //      transitioning to idle, with the distinct 'event:bg-shell-ended:transcript'
-  //      trigger label (not the Tier A / quiescence-reclaim label, which
-  //      passes an id too but no source).
+  //      trigger label (not the Tier A label, which passes an id
+  //      too but no source).
   //
-  // Unlike the quiescence-reclaim wiring above (Gap 1), this drain does not
-  // require sustained output quiescence or a poll-count threshold: it fires
+  // The drain needs no quiet output and no poll count: it fires
   // the cycle the reportTerminatedBackgroundShells callback reports the id -
   // the whole point of a definitive, transcript-confirmed drain (task #386:
   // the shell's terminal notification is delivered as a queued_command
