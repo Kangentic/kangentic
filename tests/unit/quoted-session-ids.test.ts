@@ -148,8 +148,10 @@ describe('the host\'s output scan', () => {
     expect(session.capturedIds()).toEqual([OWN_NATIVE]);
   });
 
-  it('passes over a glued native id that the command held right after a PowerShell newline', () => {
-    const command = `agent "The last run was\`n${QUOTED_NATIVE} before it died."`;
+  it.each([
+    { quoting: 'PowerShell', command: `agent "The last run was\`n${QUOTED_NATIVE} before it died."` },
+    { quoting: 'ANSI-C', command: `agent $'The last run was\\n${QUOTED_NATIVE} before it died.'` },
+  ])('passes over a glued native id that the command held right after an escaped newline ($quoting)', ({ command }) => {
     const session = startSession(adapterOf('opencode'), { quotedSessionIds: quotedIdTokens(command) });
     session.feed(`session id: ${QUOTED_NATIVE}\x1b[5;1HBuild\x1b[6;1Hsession id: ${OWN_NATIVE}\r\n`);
     expect(session.capturedIds()).toEqual([OWN_NATIVE]);
@@ -172,6 +174,14 @@ describe('the host\'s output scan', () => {
   it.each([16, 19, 22])('passes over a quoted native id the screen cut to %i characters with other text stuck to it', (kept) => {
     const session = startSession(adapterOf('opencode'), { quotedSessionIds: quotedIdTokens(QUOTED_NATIVE) });
     session.feed(`session id: ${QUOTED_NATIVE.slice(0, kept)}\x1b[5;1HBuild\x1b[6;1Hsession id: ${OWN_NATIVE}\r\n`);
+    expect(session.capturedIds()).toEqual([OWN_NATIVE]);
+  });
+
+  it('passes over a cut quoted native id whose stuck text makes it as long as the quoted one', () => {
+    const glued = `${QUOTED_NATIVE.slice(0, 25)}Build`;
+    expect(glued).toHaveLength(QUOTED_NATIVE.length);
+    const session = startSession(adapterOf('opencode'), { quotedSessionIds: quotedIdTokens(QUOTED_NATIVE) });
+    session.feed(`session id: ${QUOTED_NATIVE.slice(0, 25)}\x1b[5;1HBuild\r\nsession id: ${OWN_NATIVE}\r\n`);
     expect(session.capturedIds()).toEqual([OWN_NATIVE]);
   });
 
