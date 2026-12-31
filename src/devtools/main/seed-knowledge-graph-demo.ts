@@ -19,11 +19,12 @@
  * The second caller is scripts/capture-demo-sessions.mjs, for a recording whose agent calls
  * Kangentic's own MCP tools (a manifest entry marked `mcp`). Those calls read the board, so the plan
  * then places each task in its own column (`lane`), names each column's agent (`columnAgents`), and
- * gives the recorded task its branch and worktree, and the result carries the MCP server's URL for
- * the project and its token, which the capture writes into the agent's mcp.json. Rows are still
- * written straight to the database, so the placement starts nothing either; the project is never
- * opened, because opening writes `kangentic.json` into the repository root and the recorded agent
- * would read that change in its own diff.
+ * gives the recorded task its branch and worktree. A project with several boards also names its home
+ * board and lists the others (`homeBoardName`, `otherBoards`), whose names those calls print. The
+ * result carries the MCP server's URL for the project and its token, which the capture writes into the
+ * agent's mcp.json. Rows are still written straight to the database, so the placement starts nothing
+ * either; the project is never opened, because opening writes `kangentic.json` into the repository
+ * root and the recorded agent would read that change in its own diff.
  *
  * Build-excluded from production (`__KANGENTIC_DEV__`); see
  * `.claude/rules/dev-tooling-build-exclusion.md`.
@@ -36,11 +37,12 @@ import { getProjectDb } from '../../main/db/database';
 import { agentRegistry } from '../../main/agent/agent-registry';
 import { TaskRepository } from '../../main/db/repositories/task-repository';
 import { SessionRepository } from '../../main/db/repositories/session-repository';
+import { BoardRepository } from '../../main/db/repositories/board-repository';
 import { SwimlaneRepository } from '../../main/db/repositories/swimlane-repository';
 import { BacklogRepository } from '../../main/db/repositories/backlog-repository';
 import { DEFAULT_SWIMLANES } from '../../main/db/migrations/default-data';
 import { isSamePath } from '../../main/shared/paths';
-import type { DevSeedKnowledgeGraphDemoPlan, DevSeedKnowledgeGraphDemoResult } from '../../shared/types';
+import type { DevSeedKnowledgeGraphDemoPlan, DevSeedKnowledgeGraphDemoResult, Swimlane } from '../../shared/types';
 import type { IpcContext } from '../../main/ipc/ipc-context';
 
 /** The first value that appears twice in `values`, or undefined when every value is distinct. */
@@ -53,6 +55,20 @@ function firstRepeat(values: string[]): string | undefined {
   return undefined;
 }
 
+/** One board's columns, as a planned task is placed in them. */
+interface PlacedLanes {
+  idByName: Map<string, string>;
+  todoId: string;
+  doneId: string;
+}
+
+function readPlacedLanes(projectName: string, lanes: Swimlane[]): PlacedLanes {
+  const todoLane = lanes.find((lane) => lane.role === 'todo');
+  const doneLane = lanes.find((lane) => lane.role === 'done');
+  if (!todoLane || !doneLane) throw new Error(`${projectName}: the new board has no To Do or Done column`);
+  return { idByName: new Map(lanes.map((lane) => [lane.name, lane.id])), todoId: todoLane.id, doneId: doneLane.id };
+}
+
 /**
  * Write every planned project's rows. The whole plan is checked before the first write, and a
  * plan that fails a check throws with nothing written: a project row already at a planned path (a
@@ -60,8 +76,9 @@ function firstRepeat(values: string[]): string | undefined {
  * planned projects at one path (the same doubling, from one seed), two sessions pointing at one
  * history (that conversation drawn twice), a project, task or session key the plan carries twice
  * (the id maps would hand one key two rows), an agent with no adapter (a session's or a column's),
- * tickets not numbered 1 to n, a session naming a task the plan lacks, or a column the new board
- * does not have.
+ * tickets not numbered 1 to n, a session naming a task the plan lacks, a second board with no name
+ * for the home board, a board name the plan carries twice, a board with no To Do or Done column, a
+ * task on a board the plan lacks, or a column its board does not have.
  * A throw after that (a new board with no To Do or Done column, the allocator numbering a task
  * other than the plan does) leaves the rows already written, so restart the preview to seed again.
  */
@@ -88,7 +105,25 @@ export function seedKnowledgeGraphDemo(context: Pick<IpcContext, 'projectRepo' |
     const displayIds = planned.tasks.map((task) => task.displayId).sort((left, right) => left - right);
     const gapAt = displayIds.findIndex((displayId, position) => displayId !== position + 1);
     if (gapAt !== -1) throw new Error(`${planned.name}: the plan's tickets are not numbered 1 to ${displayIds.length} (found #${displayIds[gapAt]} at position ${gapAt + 1})`);
-    const unknownTaskLane = planned.tasks.find((task) => task.lane !== undefined && !defaultLaneNames.has(task.lane))?.lane;
+    const otherBoards = planned.otherBoards ?? [];
+    if (otherBoards.length > 0 && !planned.homeBoardName) throw new Error(`${planned.name}: the plan carries ${otherBoards.length + 1} boards and names no home board`);
+    const repeatedBoard = firstRepeat([planned.homeBoardName ?? '', ...otherBoards.map((board) => board.name)]);
+    if (repeatedBoard !== undefined) throw new Error(`${planned.name}: the plan carries board "${repeatedBoard}" twice`);
+    for (const board of otherBoards) {
+      for (const role of ['todo', 'done']) {
+        if (!board.columns.some((column) => column.role === role)) throw new Error(`${planned.name}: board "${board.name}" has no ${role} column`);
+      }
+      for (const column of board.columns) {
+        if (column.agent !== null && !agentRegistry.get(column.agent)) throw new Error(`${planned.name}: the plan names agent "${column.agent}" on ${column.name}, and no adapter is registered for it`);
+      }
+    }
+    const unknownBoard = planned.tasks.find((task) => task.board !== undefined && !otherBoards.some((board) => board.name === task.board))?.board;
+    if (unknownBoard !== undefined) throw new Error(`${planned.name}: the plan puts a task on board "${unknownBoard}", which it does not carry`);
+    const laneNamesOf = (boardName: string | undefined): Set<string> => {
+      const board = otherBoards.find((candidate) => candidate.name === boardName);
+      return board ? new Set(board.columns.map((column) => column.name)) : defaultLaneNames;
+    };
+    const unknownTaskLane = planned.tasks.find((task) => task.lane !== undefined && !laneNamesOf(task.board).has(task.lane))?.lane;
     const unknownAgentColumn = Object.keys(planned.columnAgents ?? {}).find((name) => !defaultLaneNames.has(name));
     const unknownLane = unknownTaskLane ?? unknownAgentColumn;
     if (unknownLane !== undefined) throw new Error(`${planned.name}: the plan names a column "${unknownLane}" the new board does not have`);
@@ -108,14 +143,33 @@ export function seedKnowledgeGraphDemo(context: Pick<IpcContext, 'projectRepo' |
     const project = context.projectRepo.create({ name: planned.name, path: planned.path, default_agent: planned.defaultAgent });
     const projectDatabase = getProjectDb(project.id);
     const swimlaneRepository = new SwimlaneRepository(projectDatabase);
-    const lanes = swimlaneRepository.listHome();
-    const todoLane = lanes.find((lane) => lane.role === 'todo');
-    const doneLane = lanes.find((lane) => lane.role === 'done');
-    if (!todoLane || !doneLane) throw new Error(`${planned.name}: the new board has no To Do or Done column`);
-    const laneIdByName = new Map(lanes.map((lane) => [lane.name, lane.id]));
+    const boardRepository = new BoardRepository(projectDatabase);
+    const homeBoard = boardRepository.home();
+    const homeLanes = readPlacedLanes(planned.name, swimlaneRepository.listHome());
     for (const [columnName, agent] of Object.entries(planned.columnAgents ?? {})) {
       // Present: every planned column name was checked against the default board above.
-      swimlaneRepository.update({ id: laneIdByName.get(columnName)!, agent_override: agent });
+      swimlaneRepository.update({ id: homeLanes.idByName.get(columnName)!, agent_override: agent });
+    }
+    if (planned.homeBoardName) boardRepository.rename(homeBoard.id, planned.homeBoardName);
+    const lanesByBoardName = new Map<string, PlacedLanes>();
+    for (const plannedBoard of planned.otherBoards ?? []) {
+      const board = boardRepository.create({ name: plannedBoard.name });
+      for (const [position, column] of plannedBoard.columns.entries()) {
+        swimlaneRepository.create({
+          board_id: board.id,
+          position,
+          name: column.name,
+          role: column.role ?? undefined,
+          color: column.color,
+          icon: column.icon,
+          description: column.description,
+          is_archived: column.role === 'done',
+          permission_mode: column.permissionMode,
+          auto_spawn: column.autoSpawn,
+          agent_override: column.agent,
+        });
+      }
+      lanesByBoardName.set(plannedBoard.name, readPlacedLanes(planned.name, swimlaneRepository.listForBoard(board.id)));
     }
 
     const taskRepository = new TaskRepository(projectDatabase);
@@ -126,12 +180,14 @@ export function seedKnowledgeGraphDemo(context: Pick<IpcContext, 'projectRepo' |
     // than re-stamped: it would mean the plan is not the dataset.
     const ordered = [...planned.tasks].sort((left, right) => left.displayId - right.displayId);
     for (const task of ordered) {
-      const placedLaneId = task.lane !== undefined ? laneIdByName.get(task.lane)! : todoLane.id;
+      // Present: every task's board and column were checked before the first write.
+      const boardLanes = task.board !== undefined ? lanesByBoardName.get(task.board)! : homeLanes;
+      const placedLaneId = task.lane !== undefined ? boardLanes.idByName.get(task.lane)! : boardLanes.todoId;
       const created = taskRepository.create({
         title: task.title,
         description: task.description,
         labels: task.labels,
-        swimlane_id: task.done ? doneLane.id : placedLaneId,
+        swimlane_id: task.done ? boardLanes.doneId : placedLaneId,
       });
       if (created.display_id !== task.displayId) {
         throw new Error(`${planned.name}: "${task.title}" was numbered #${created.display_id}, the dataset says #${task.displayId}`);

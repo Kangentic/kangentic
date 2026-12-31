@@ -23,11 +23,27 @@ import { closeAll, getProjectDb } from '../../src/main/db/database';
 import { ProjectRepository } from '../../src/main/db/repositories/project-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { SessionRepository } from '../../src/main/db/repositories/session-repository';
+import { BoardRepository } from '../../src/main/db/repositories/board-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { BacklogRepository } from '../../src/main/db/repositories/backlog-repository';
 import type { DevSeedKnowledgeGraphDemoPlan, DevSeedKnowledgeGraphDemoResult } from '../../src/shared/types';
 
 type PlannedProject = DevSeedKnowledgeGraphDemoPlan['projects'][number];
+type PlannedBoard = NonNullable<PlannedProject['otherBoards']>[number];
+
+/** A second board whose To Do and Done share the home board's names, with one column of its own. */
+function buildBoard(overrides: Partial<PlannedBoard> = {}): PlannedBoard {
+  const column = { color: '#6b7280', icon: 'layers', description: null, permissionMode: null, autoSpawn: false, agent: null };
+  return {
+    name: 'Bugfixes',
+    columns: [
+      { ...column, name: 'To Do', role: 'todo' },
+      { ...column, name: 'Diagnose', role: null, color: '#a16207', icon: 'stethoscope', description: 'Find the root cause.', permissionMode: 'plan', autoSpawn: true, agent: 'claude' },
+      { ...column, name: 'Done', role: 'done' },
+    ],
+    ...overrides,
+  };
+}
 
 const projectRepo = new ProjectRepository();
 // The seeder reads `projectRepo` and `mcpServerHandle` off the context. The graph capture never
@@ -191,6 +207,30 @@ describe('seedKnowledgeGraphDemo refuses a plan before writing anything', () => 
     expectRefusal({ projects: [good, bad] }, 'Sample refuse-lane-bad: the plan names a column "Staging" the new board does not have');
   });
 
+  // A recorded call prints each board's name, so a plan that leaves one out is not the sample install.
+  it.each<[string, Partial<PlannedProject>, string]>([
+    ['a second board while the home board has no name', { otherBoards: [buildBoard()] }, 'the plan carries 2 boards and names no home board'],
+    ['two boards of one name', { homeBoardName: 'Bugfixes', otherBoards: [buildBoard()] }, 'the plan carries board "Bugfixes" twice'],
+    ['a board with no Done column', { homeBoardName: 'Features', otherBoards: [buildBoard({ columns: buildBoard().columns.slice(0, 2) })] }, 'board "Bugfixes" has no done column'],
+  ])('refuses %s', (_label, overrides, message) => {
+    const good = buildProjectPlan('refuse-board-good');
+    const bad = buildProjectPlan('refuse-board-bad', overrides);
+
+    expectRefusal({ projects: [good, bad] }, `Sample refuse-board-bad: ${message}`);
+  });
+
+  it('refuses a task on a board the plan lacks, and one in a column only another board has', () => {
+    const good = buildProjectPlan('refuse-task-board-good');
+    const boards = { homeBoardName: 'Features', otherBoards: [buildBoard()] };
+    const noBoard = buildProjectPlan('refuse-task-board-bad', boards);
+    noBoard.tasks[0] = { ...noBoard.tasks[0], board: 'Chores' };
+    expectRefusal({ projects: [good, noBoard] }, 'the plan puts a task on board "Chores", which it does not carry');
+
+    const wrongBoard = buildProjectPlan('refuse-task-column-bad', boards);
+    wrongBoard.tasks[0] = { ...wrongBoard.tasks[0], lane: 'Diagnose' };
+    expectRefusal({ projects: [good, wrongBoard] }, 'the plan names a column "Diagnose" the new board does not have');
+  });
+
   it('refuses an agent named on a column the new board does not have', () => {
     const good = buildProjectPlan('refuse-column-agent-good');
     const bad = buildProjectPlan('refuse-column-agent-bad', { columnAgents: { QA: 'claude' } });
@@ -280,6 +320,52 @@ describe('seedKnowledgeGraphDemo places a board for a recorded MCP session', () 
     const offResult = seedKnowledgeGraphDemo({ projectRepo, mcpServerHandle: null }, { projects: [offPlan] });
     expect(offResult.mcpToken).toBeNull();
     expect(offResult.projects[0].mcpUrl).toBeNull();
+  });
+});
+
+describe('seedKnowledgeGraphDemo seeds a project with a second board', () => {
+  const task = { description: '', labels: [], done: false, archived: false };
+  const plan = buildProjectPlan('boards', {
+    homeBoardName: 'Features',
+    otherBoards: [buildBoard()],
+    tasks: [
+      { ...task, key: 'home-todo', title: 'On Features', displayId: 1, lane: 'To Do' },
+      { ...task, key: 'bug-todo', title: 'On Bugfixes', displayId: 2, board: 'Bugfixes', lane: 'To Do' },
+      { ...task, key: 'bug-diagnose', title: 'Being diagnosed', displayId: 3, board: 'Bugfixes', lane: 'Diagnose' },
+      { ...task, key: 'bug-done', title: 'Fixed', displayId: 4, board: 'Bugfixes', lane: 'Done', done: true, archived: true },
+    ],
+    sessions: [],
+  });
+  let projectId = '';
+
+  beforeAll(() => {
+    projectId = seedKnowledgeGraphDemo(context, { projects: [plan] }).projects[0].projectId;
+  });
+
+  it('names both boards, the home board first, and keeps the planned columns in order', () => {
+    const boards = new BoardRepository(getProjectDb(projectId)).list();
+    expect(boards.map((board) => [board.name, board.is_home])).toEqual([['Features', true], ['Bugfixes', false]]);
+
+    const columns = new SwimlaneRepository(getProjectDb(projectId)).listForBoard(boards[1].id);
+    expect(columns.map((column) => column.name)).toEqual(['To Do', 'Diagnose', 'Done']);
+    expect(columns.map((column) => column.role)).toEqual(['todo', null, 'done']);
+    expect(columns[1]).toMatchObject({ color: '#a16207', icon: 'stethoscope', description: 'Find the root cause.', permission_mode: 'plan', auto_spawn: true, agent_override: 'claude' });
+  });
+
+  // Both boards have a To Do and a Done, so a lookup by name alone puts a bug on Features.
+  it('puts each task in its own board\'s column where the two share a name', () => {
+    const boards = new BoardRepository(getProjectDb(projectId)).list();
+    const columns = new SwimlaneRepository(getProjectDb(projectId)).listAll();
+    const tasks = new TaskRepository(getProjectDb(projectId));
+    const placeOf = (title: string) => {
+      const row = [...tasks.list(), ...tasks.listArchived()].find((candidate) => candidate.title === title);
+      const column = columns.find((candidate) => candidate.id === row?.swimlane_id);
+      return [boards.find((board) => board.id === column?.board_id)?.name, column?.name];
+    };
+    expect(placeOf('On Features')).toEqual(['Features', 'To Do']);
+    expect(placeOf('On Bugfixes')).toEqual(['Bugfixes', 'To Do']);
+    expect(placeOf('Being diagnosed')).toEqual(['Bugfixes', 'Diagnose']);
+    expect(placeOf('Fixed')).toEqual(['Bugfixes', 'Done']);
   });
 });
 

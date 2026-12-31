@@ -11171,8 +11171,24 @@ export interface DevSeedKnowledgeGraphDemoPlan {
     /** A repository whose history is the one the demo's History pane shows. */
     path: string;
     defaultAgent: string;
-    /** Column name to the agent the column names, as the board's own Column Manager sets it. */
+    /** Home board column name to the agent the column names, as the board's own Column Manager sets it. */
     columnAgents?: Record<string, string>;
+    /** What the home board is called, which a project with a second board gives it. */
+    homeBoardName?: string;
+    /** The boards after the home board, each with its columns in order, To Do first and Done last. */
+    otherBoards?: Array<{
+      name: string;
+      columns: Array<{
+        name: string;
+        role: SwimlaneRole | null;
+        color: string;
+        icon: string;
+        description: string | null;
+        permissionMode: PermissionMode | null;
+        autoSpawn: boolean;
+        agent: string | null;
+      }>;
+    }>;
     tasks: Array<{
       key: string;
       title: string;
@@ -11181,6 +11197,8 @@ export interface DevSeedKnowledgeGraphDemoPlan {
       displayId: number;
       done: boolean;
       archived: boolean;
+      /** The one of `otherBoards` the task is on, by name. Absent, it is on the home board. */
+      board?: string;
       /**
        * The column the task sits in, by name. Absent, a task that is not done lands in To Do,
        * which starts nothing, as the graph capture wants. Set, it lands where the demo board
