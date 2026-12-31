@@ -196,7 +196,7 @@ describe('SessionTelemetry: a background holder\'s end reaches the open-work led
 
   it('closes the ledger on the transcript\'s end notice even after the engine drained the shell on a guess', async () => {
     telemetry.ingestEvents(SESSION_ID, monitorLaunch('bguessed1'));
-    // An engine-only drain, as the quiet-output reclaim does: the ledger keeps it.
+    // An engine-only drain, as the escape hatch makes: the ledger keeps it.
     telemetry.activityEngine.markBackgroundShellEnded(SESSION_ID, 'bguessed1');
     expect(telemetry.activityEngine.getState(SESSION_ID)!.activeBackgroundShellIds.has('bguessed1')).toBe(false);
     await vi.advanceTimersByTimeAsync(10_000);
