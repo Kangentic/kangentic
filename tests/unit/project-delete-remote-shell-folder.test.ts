@@ -213,8 +213,8 @@ vi.mock('../../src/main/workflows/workflow-agent', async (importOriginal) => ({
 }));
 
 import { ipcMain } from 'electron';
-import { registerProjectHandlers } from '../../src/main/ipc/handlers/projects';
-import { IPC } from '../../src/shared/ipc-channels';
+import { deleteProject, registerProjectHandlers } from '../../src/main/ipc/handlers/projects';
+import { IPC, PROJECT_NOT_FOUND_PREFIX } from '../../src/shared/ipc-channels';
 import type { ProjectDeleteResult, ProjectFolderLeft } from '../../src/shared/types';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 
@@ -318,6 +318,28 @@ describe('project:delete answers for a remote project\'s shell folder', () => {
     await expect(requestDelete(makeContext({ remote: true }))).resolves.toEqual({ folderLeft: null });
 
     expect(removeShellFolder).toHaveBeenCalledWith(SHELL_PATH);
+  });
+
+  it('runs one delete for two that overlap, and refuses to open the project meanwhile', async () => {
+    let finishRemoval: (left: ProjectFolderLeft | null) => void = () => {};
+    removeProjectFolderMock.mockImplementation(() => new Promise((resolve) => { finishRemoval = resolve; }));
+    const context = makeContext({ remote: false });
+    const listed: boolean[] = [];
+
+    const byAgent = deleteProject(context, PROJECT_ID, () => listed.push(projectRows.has(PROJECT_ID)));
+    const byUser = requestDelete(context);
+    const open = vi.mocked(ipcMain.handle).mock.calls.findLast(([channel]) => channel === IPC.PROJECT_OPEN)![1];
+    // The row is still there while the delete stops the project's sessions.
+    expect(projectRows.has(PROJECT_ID)).toBe(true);
+    await expect(open({} as Electron.IpcMainInvokeEvent, PROJECT_ID)).rejects.toThrow(PROJECT_NOT_FOUND_PREFIX);
+
+    // Told once the row is gone, while the folder's removal still waits.
+    await vi.waitFor(() => expect(removeProjectFolderMock).toHaveBeenCalled());
+    expect(listed).toEqual([false]);
+    finishRemoval(null);
+
+    await expect(Promise.all([byAgent, byUser])).resolves.toEqual([{ folderLeft: null }, { folderLeft: null }]);
+    expect(removeProjectFolderMock).toHaveBeenCalledTimes(1);
   });
 
   it('leaves a local project\'s folder alone: no shell folder removal runs', async () => {

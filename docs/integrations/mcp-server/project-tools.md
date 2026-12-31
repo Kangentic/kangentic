@@ -1,11 +1,12 @@
 ---
 type: Reference
 title: Project tools
-description: How the optional project parameter routes any MCP tool call to another registered project, the response prefix that confirms where a call landed and its exceptions, kangentic_list_projects, kangentic_register_project (an existing git folder, local or on the caller's SSH host, its kangentic.json applied at registration, the base branch it picks), kangentic_update_project (name, group and place in the left panel), and kangentic_move_task_to_project (a started task needs the user's yes, rolled back if an attachment fails to copy).
+description: How the optional project parameter routes any MCP tool call to another registered project, the response prefix that confirms where a call landed and its exceptions, kangentic_list_projects, kangentic_register_project (an existing git folder, local or on the caller's SSH host, its kangentic.json applied at registration, the base branch it picks), kangentic_update_project (name, group and place in the left panel), kangentic_delete_project (after the user's yes, and what refuses it), and kangentic_move_task_to_project (a started task needs the user's yes, rolled back if an attachment fails to copy).
 tags: [mcp, projects, routing]
 sources:
   - resource: src/main/agent/mcp-http/project-tools.ts
   - resource: src/main/agent/mcp-http/project-resolver.ts
+  - resource: src/main/agent/mcp-http/delete-project.ts
   - resource: src/main/agent/mcp-http/register-project.ts
   - resource: src/main/agent/mcp-http/left-panel-order.ts
   - resource: src/main/agent/mcp-http/task-tools.ts
@@ -87,6 +88,26 @@ Rename a project, change its group, or move it in the left panel. The folder, th
 | `name` | string | No | New name. Refused when another project has it, ignoring case and counting hidden projects. |
 | `group` | string or null | No | Name or id of the group to put it in. `null` takes it out of its group. |
 | `position` | number | No | Place among the projects of its group, or among the ungrouped ones, 1 for the first. |
+
+### kangentic_delete_project
+
+Delete a project from Kangentic, with its boards, tasks, backlog, attachments and worktrees. The repository and its branches stay, and so does a `kangentic.json` that git tracks. For a project on an SSH host nothing on the host is touched, so its worktrees stay there too.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `project` | string | Yes | Project name or UUID. It has no default. |
+
+It needs the user's yes, read the same way as for [kangentic_delete_board](board-tools.md#kangentic_delete_board). The question gives the project's name and path, and how many boards, tasks, backlog items and worktrees it has.
+
+**What it refuses.** Every check runs before the question and again after the yes, and a check that cannot be answered refuses. The user can still delete the project in the left panel, which has none of these checks.
+
+- The project the calling agent works in, and the project open in Kangentic.
+- A folder another Kangentic install owns.
+- A project where an agent, a Command Terminal or a shell is running or starting.
+- A project an unfinished workflow uses. The workflow can be the project's own, or one in another project that has a task here or, before it starts, plans one here.
+- A worktree with uncommitted files, with commits on no branch, or that cannot be read. Worktrees no task names count too, such as one an agent made by hand and one the [orphan sweep](../../architecture/worktrees/worktree-lifecycle.md) set aside. When the project's folder is missing, its worktrees count as unread. Files git ignores do not count.
+
+When another program holds a file in `.kangentic/`, the project is deleted and the reply names the folder that stayed.
 
 ### kangentic_move_task_to_project
 

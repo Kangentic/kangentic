@@ -245,6 +245,12 @@ describe('projects.ts keeps its global-database list reads soft', () => {
     const pattern = /ipcMain\.handle\((IPC\.\w+)/g;
     for (const match of SOURCE.matchAll(pattern)) {
       const start = match.index;
+      const firstLine = SOURCE.slice(start, SOURCE.indexOf('\n', start)).trimEnd();
+      // Registered on one line, it is closed there too.
+      if (firstLine.endsWith(');')) {
+        bodies.push({ channel: match[1], body: firstLine });
+        continue;
+      }
       const closes = ['\n  });', '\n  ));']
         .map((marker) => SOURCE.indexOf(marker, start))
         .filter((index) => index !== -1);

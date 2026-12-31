@@ -187,6 +187,48 @@ async function resolvedPath(target: string): Promise<string> {
   }
 }
 
+/** The folder's marker, and how it and this database compare, with links resolved. */
+async function readMarkerFacts(
+  projectPath: string,
+  databasePath: string,
+  database: Database.Database,
+): Promise<{ marker: ProjectOwnerMarker | null; facts: Pick<OwnershipFacts, 'marker' | 'projectPath' | 'databasePath' | 'databaseToken' | 'markerDatabaseExists'> }> {
+  const marker = await readOwnerMarker(projectPath);
+  // Links resolved, so one folder or database reached through a junction or a
+  // symlink never reads as a second one: a copied database opening the owner's
+  // folder through a link would otherwise claim it.
+  const resolvedMarker = marker && {
+    ...marker,
+    database: await resolvedPath(marker.database),
+    projectPath: await resolvedPath(marker.projectPath),
+  };
+  return {
+    marker,
+    facts: {
+      marker: resolvedMarker,
+      projectPath: await resolvedPath(projectPath),
+      databasePath: await resolvedPath(databasePath),
+      databaseToken: readDatabaseToken(database),
+      markerDatabaseExists: marker !== null && fs.existsSync(marker.database),
+    },
+  };
+}
+
+/**
+ * Whether another live database owns the folder, for an agent's project delete.
+ * Reads only: it never claims, so it gives no proof either. Throws when the
+ * marker cannot be read, since "could not tell" must not delete anything.
+ */
+export async function isFolderOfAnotherInstall(
+  projectPath: string,
+  databasePath: string,
+  database: Database.Database,
+): Promise<boolean> {
+  const { facts } = await readMarkerFacts(projectPath, databasePath, database);
+  // The evidence decides only between a claim and none, never whether a folder is foreign.
+  return decideOwnership({ ...facts, hasTasks: false, sharesFolderEntry: false, folderEmpty: false }) === 'foreign';
+}
+
 function grantOwnership(projectPath: string): VerifiedOwnership {
   return { projectPath } as VerifiedOwnership;
 }
@@ -225,30 +267,13 @@ export async function verifyProjectOwnership(
   sessions: Pick<SessionRepository, 'listAllSessionIds'>,
 ): Promise<ProjectStanding> {
   try {
-    const marker = await readOwnerMarker(projectPath);
-    // Links resolved, so one folder or database reached through a junction or a
-    // symlink never reads as a second one: a copied database opening the owner's
-    // folder through a link would otherwise claim it.
-    const resolvedProjectPath = await resolvedPath(projectPath);
-    const resolvedMarker = marker && {
-      ...marker,
-      database: await resolvedPath(marker.database),
-      projectPath: await resolvedPath(marker.projectPath),
-    };
-    const databaseToken = readDatabaseToken(database);
-    const decision = decideOwnership({
-      marker: resolvedMarker,
-      projectPath: resolvedProjectPath,
-      databasePath: await resolvedPath(databasePath),
-      databaseToken,
-      markerDatabaseExists: marker !== null && fs.existsSync(marker.database),
-      ...await readFolderEvidence(projectPath, tasks, sessions),
-    });
+    const { marker, facts } = await readMarkerFacts(projectPath, databasePath, database);
+    const decision = decideOwnership({ ...facts, ...await readFolderEvidence(projectPath, tasks, sessions) });
     switch (decision) {
       case 'owned':
         // The marker moved with the folder (a relocate). Stale text costs nothing,
         // so a failed refresh does not undo what the token proved.
-        if (marker && resolvedMarker && !isSamePath(resolvedMarker.projectPath, resolvedProjectPath)) {
+        if (marker && facts.marker && !isSamePath(facts.marker.projectPath, facts.projectPath)) {
           await openReadBlockingRename(markerPathFor(projectPath));
           safeWriteJson(markerPathFor(projectPath), { ...marker, projectPath }, 'project_owner');
         }
@@ -256,7 +281,7 @@ export async function verifyProjectOwnership(
       case 'claim':
         // Another open of this project may be reading the marker (`open-reads.ts`).
         await openReadBlockingRename(markerPathFor(projectPath));
-        return writeClaim(projectPath, databasePath, database, databaseToken)
+        return writeClaim(projectPath, databasePath, database, facts.databaseToken)
           ? { kind: 'owned', ownership: grantOwnership(projectPath) }
           : { kind: 'unclaimed' };
       case 'foreign':

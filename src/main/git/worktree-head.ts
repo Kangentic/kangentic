@@ -365,6 +365,34 @@ export async function readWorktreeWork(worktreePath: string, baseBranch: string)
   });
 }
 
+/** What removing a checkout would destroy that is nowhere else. */
+export type CheckoutLoss = 'none' | 'uncommitted' | 'commits-on-no-branch' | 'unreadable';
+
+/**
+ * Whether removing this checkout loses work, with its repository and branches
+ * kept. Ignored files do not count, as everywhere a worktree is removed.
+ *
+ * `--show-prefix` is empty only at the top of a checkout. Git climbs out of a
+ * folder that is none, and would answer for the repository around it.
+ *
+ * Never throws, and what cannot be read is `unreadable`, never `none`.
+ */
+export async function readCheckoutLoss(directory: string): Promise<CheckoutLoss> {
+  return viaGitRead(async () => {
+    try {
+      const git = gitAt(directory);
+      if ((await git.revparse(['--show-prefix'])).trim()) return 'unreadable';
+      if ((await git.status()).files.length > 0) return 'uncommitted';
+      const unreachable = (await git.raw(['rev-list', '--count', 'HEAD', '--not', '--branches', '--remotes', '--tags'])).trim();
+      if (!/^\d+$/.test(unreachable)) return 'unreadable';
+      return unreachable === '0' ? 'none' : 'commits-on-no-branch';
+    } catch {
+      // report-ok: the caller refuses the delete and names the folder that could not be read.
+      return 'unreadable';
+    }
+  });
+}
+
 /** Which refs, if any, have a given commit as their exact tip. */
 export interface RefsPointingAtSha {
   /**

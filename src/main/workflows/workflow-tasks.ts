@@ -1,4 +1,4 @@
-import type { Project, Task, Workflow } from '../../shared/types';
+import type { Project, Task, Workflow, WorkflowDraftTask } from '../../shared/types';
 import { getExistingProjectDb } from '../db/database';
 import { isSqliteError } from '../db/sqlite-error';
 import { TaskRepository } from '../db/repositories/task-repository';
@@ -94,21 +94,35 @@ export function workflowBoardProjectIds(context: IpcContext, homeProjectId: stri
  * the board, so nothing on it shows them.
  */
 export function draftsPlannedOnBoard(context: IpcContext, projectId: string, boardId: string): string[] {
+  const isOnBoard = (planned: WorkflowDraftTask): boolean => lanesOfPlanned(projectId, planned)[0]?.board_id === boardId;
   return context.projectRepo.list().flatMap((project) => {
     try {
-      const db = getExistingProjectDb(project.id);
-      if (!db) return [];
-      return new WorkflowRepository(db).listOpen()
-        .filter((workflow) => (workflow.draft?.tasks ?? []).some((planned) =>
-          (planned.project_id ?? project.id) === projectId && lanesOfPlanned(projectId, planned)[0]?.board_id === boardId))
-        .map((workflow) => workflow.title);
+      return draftsPlanning(project.id, projectId, isOnBoard).map((workflow) => workflow.title);
     } catch (error) {
       if (!isSqliteError(error)) throw error;
-      // A plan missed here is not lost: its Start refuses and names the deleted board.
+      // A plan missed here is not lost: its Start refuses and names what is gone.
       workflowEngineReporter.report(error, { tags: { stage: 'drafts_read' } });
       return [];
     }
   });
+}
+
+/**
+ * The workflows, not started yet, that plan a task in this project, whichever
+ * project they belong to, one hidden with its SSH host included. Throws when a
+ * project cannot be read, because an agent's project delete is refused then.
+ */
+export function draftsPlannedInProject(context: IpcContext, projectId: string): Workflow[] {
+  return context.projectRepo.listIncludingHidden().flatMap((project) => draftsPlanning(project.id, projectId, () => true));
+}
+
+/** The workflows of one project, not started yet, that plan a matching task in another or in itself. */
+function draftsPlanning(homeProjectId: string, projectId: string, matches: (planned: WorkflowDraftTask) => boolean): Workflow[] {
+  const db = getExistingProjectDb(homeProjectId);
+  if (!db) return [];
+  return new WorkflowRepository(db).listOpen()
+    .filter((workflow) => (workflow.draft?.tasks ?? []).some((planned) =>
+      (planned.project_id ?? homeProjectId) === projectId && matches(planned)));
 }
 
 /** The names of the hidden boards among these tasks, each once. */
