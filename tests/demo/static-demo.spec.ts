@@ -1321,6 +1321,32 @@ test('a scene the site embeds under its earlier name lands on the renamed one', 
   await expect(page.locator('[data-testid="demo-error"]')).toHaveCount(0);
 });
 
+test('view=board-config-change raises its dialog however late the config read lands', async ({ page }) => {
+  // The scene turns skipBoardConfigConfirm off, and its default applies the change with no dialog.
+  // The seeded push once landed before the app had read that config, so the frame waited out its
+  // boot for a dialog nothing would raise. Holding the read back makes that order certain.
+  await page.addInitScript(() => {
+    type Bridge = { config: Record<'get' | 'getGlobal', (...values: unknown[]) => Promise<unknown>> };
+    let bridge: Bridge;
+    Object.defineProperty(window, 'electronAPI', {
+      configurable: true,
+      get: () => bridge,
+      set: (value: Bridge) => {
+        bridge = value;
+        for (const method of ['get', 'getGlobal'] as const) {
+          const read = value.config[method];
+          value.config[method] = async (...values) => {
+            await new Promise((resolve) => { setTimeout(resolve, 300); });
+            return read(...values);
+          };
+        }
+      },
+    });
+  });
+  await gotoScene(page, { view: 'board-config-change', embed: '1', still: '1' });
+  await expect(page.locator('[data-testid="config-change-dialog"]')).toBeVisible();
+});
+
 // ---- the display language switch ---------------------------------------------------------------
 // A page cannot restart, so Restart now on a display language switches the frame in place
 // (demo/README.md, Display language). Lingui re-renders its subscribers and everything they render;
