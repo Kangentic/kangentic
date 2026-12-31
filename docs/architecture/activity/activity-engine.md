@@ -506,7 +506,7 @@ Each entry in `recentTransitions` (the ring of 50 returned by `getStatsSnapshot`
 | `event:bg-shell-ended:expired` | Time-limit drain - a held shell's own time limit (`SessionEvent.expiresAfterMs`, a Monitor's `timeoutMs`) passed a minute ago and no end notice closed it (`SessionTelemetry.endExpiredHolders`). |
 | `event:bg-shell-ended:watcher` | Tier B count-heuristic drain - an anonymous shell reclaimed by the descendant-count drop. |
 | `event:bg-shells-adopted` | Resume reconciliation adopted living descendants as anonymous shells. |
-| `event:bg-shell-service:mcp` | The agent marked background shells as services through `kangentic_mark_background_service`, moving them from the holding set to `exemptBackgroundShellIds` (see [Opting a background shell out of the hold](background-shells.md#opting-a-background-shell-out-of-the-hold)). |
+| `event:bg-shell-service:mcp` | The agent marked background shells as services through `kangentic_mark_background_service`, moving them from the holding set to `exemptBackgroundShellIds` and closing the open-work entry of each id it names (see [Opting a background shell out of the hold](background-shells.md#opting-a-background-shell-out-of-the-hold)). |
 | `event:permission-rejected:transcript` | A denied permission prompt (task #640) - the transcript poll found an error `tool_result` for the awaited tool id in the agent's durable session transcript, a signal no hook can deliver. See [Permission flag](predicate.md#permission-flag). |
 | `force-thinking` | PTY tracker / heartbeat recovery forced thinking (predicate saw no holder). |
 | `force-idle` | PTY silence timer, Esc, or shutdown forced idle. |
