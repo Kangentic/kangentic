@@ -45,10 +45,13 @@ function closeUpdateToast(): void {
  * The toast's Restart to update, the same restart the Updates page's button asks
  * for. It opens the page only when agents still work, since the page has the wait
  * and Cancel. A call that failed (already reported) leaves the toast up to try again.
+ * So does a restart that asks for a password: a cancelled prompt leaves the app
+ * open, and this version is never toasted again.
  */
 async function restartFromToast(): Promise<void> {
   const answer = await useUpdaterStore.getState().restartToUpdate();
   if (answer === null) return;
+  if (answer === 'restarting' && useUpdaterStore.getState().status.passwordRequired) return;
   closeUpdateToast();
   if (answer === 'waiting') openUpdatesPage();
 }

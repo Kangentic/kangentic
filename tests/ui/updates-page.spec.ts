@@ -290,10 +290,40 @@ test('Restart to update on the toast restarts from there, and opens the page onl
       await expect(toast).toHaveCount(0);
     });
 
-    await test.step('an install that asks for a password says so, and one that gets blocked takes the toast down', async () => {
-      await fireStatus(page, { ...READY, version: '0.2.2', passwordRequired: true });
+    await test.step('a restart the app could not ask for leaves the toast up, with no page', async () => {
+      await page.evaluate(() => {
+        window.__mockInstallUpdateAnswer = 'restarting';
+        window.__mockInstallUpdateError = 'No handler registered';
+      });
+      await fireStatus(page, { ...READY, version: '0.2.2' });
+      // The toast has to be up first, or the missing lock proves nothing.
+      await expect(toast.getByTestId('toast-body')).toHaveText('Version 0.2.2 is ready to install.');
+      await expect(restart.locator('svg.lucide-lock')).toHaveCount(0);
+      const callsBefore = await mockCalls(page, '__mockInstallUpdateCalls');
+      await restart.click();
+      await expect.poll(() => mockCalls(page, '__mockInstallUpdateCalls')).toBe(callsBefore + 1);
+      // Intentional fixed wait: a toast that closes or a page that opens after the
+      // rejection cannot be polled for by their absence.
+      await page.waitForTimeout(500);
+      await expect(toast).toBeVisible();
+      await expect(updatesPage).toHaveCount(0);
+      await page.evaluate(() => { window.__mockInstallUpdateError = undefined; });
+    });
+
+    await test.step('an install that asks for a password says so and keeps the toast, and one that gets blocked takes it down', async () => {
+      await fireStatus(page, { ...READY, version: '0.2.3', passwordRequired: true });
+      await expect(toast.getByTestId('toast-body')).toHaveText('Version 0.2.3 is ready to install.');
       await expect(restart).toHaveAccessibleDescription('Asks for your password');
-      await fireStatus(page, { ...READY, version: '0.2.2', phase: 'blocked', blocked: { message: 'Free up disk space to install this update.' } });
+      await expect(restart.locator('svg.lucide-lock')).toHaveCount(1);
+      // A cancelled prompt leaves the app open, and this version is never toasted again.
+      const callsBefore = await mockCalls(page, '__mockInstallUpdateCalls');
+      await restart.click();
+      await expect.poll(() => mockCalls(page, '__mockInstallUpdateCalls')).toBe(callsBefore + 1);
+      // Intentional fixed wait, as above: a toast that closes after the answer.
+      await page.waitForTimeout(500);
+      await expect(toast).toBeVisible();
+      await expect(updatesPage).toHaveCount(0);
+      await fireStatus(page, { ...READY, version: '0.2.3', phase: 'blocked', blocked: { message: 'Free up disk space to install this update.' } });
       // toast-count-ok: this toast is persistent, so the count reaches 0 only when it was dismissed.
       await expect(toast).toHaveCount(0);
       await expect(updatesPage).toHaveCount(0);

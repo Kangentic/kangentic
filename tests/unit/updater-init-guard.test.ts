@@ -565,7 +565,8 @@ describe('the Updates page flow', () => {
     updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => false, agents });
     fireDownloaded();
 
-    ipcHandler(IPC.UPDATE_INSTALL)();
+    // The toast reads this answer to open the page on the wait.
+    expect(ipcHandler(IPC.UPDATE_INSTALL)()).toBe('waiting');
     expect(mocks.autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled();
     expect(updater.getUpdateStatus()).toMatchObject({ phase: 'waiting', waitingAgentCount: 2 });
 
@@ -609,6 +610,52 @@ describe('the Updates page flow', () => {
     setting.applyAutoUpdateSetting(true);
     expect(mocks.autoUpdaterMock.autoInstallOnAppQuit).toBe(false);
     updater.stopUpdaterTimers();
+  });
+
+  // Turned on after a download made with the switch off, the cached package is announced again
+  // (the real updaters are driven in updater-late-auto-update.test.ts). Just after a download,
+  // electron-updater answers with that download and announces nothing, so it is asked once more.
+  describe('arming a download made with Automatic updates off', () => {
+    async function downloadWithSwitchOff() {
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const updater = await import('../../src/main/updater');
+      updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => false, agents: new FakeAgents() });
+      updater.stopUpdaterTimers();
+      fireDownloaded();
+      mocks.autoUpdaterMock.downloadUpdate.mockResolvedValue(undefined);
+      return updater;
+    }
+
+    const blockInstall = (): void => listenerFor('error')(new Error(READ_ONLY_ERROR_TEXT));
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('asks once more, and only once, when the first ask announces nothing', async () => {
+      const updater = await downloadWithSwitchOff();
+      updater.followAutoUpdateSetting(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mocks.autoUpdaterMock.downloadUpdate).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ask again when the install was blocked in between', async () => {
+      const updater = await downloadWithSwitchOff();
+      mocks.autoUpdaterMock.downloadUpdate.mockImplementationOnce(async () => blockInstall());
+      updater.followAutoUpdateSetting(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(updater.getUpdateStatus().phase).toBe('blocked');
+      expect(mocks.autoUpdaterMock.downloadUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for nothing while the install is blocked', async () => {
+      const updater = await downloadWithSwitchOff();
+      blockInstall();
+      updater.followAutoUpdateSetting(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mocks.autoUpdaterMock.downloadUpdate).not.toHaveBeenCalled();
+    });
   });
 
   it('joins a check already in flight instead of starting a second one', async () => {
@@ -954,10 +1001,38 @@ describe('the Updates page flow', () => {
       expect(readUpdateInstallRecord().trigger).toMatchObject({ word: 'restart', version: '9.9.9' });
     });
 
+    // A restart whose install fails leaves the app open, so the next quit that installs is a plain one.
+    it('is quit after a Restart to update that failed, then a plain quit', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await initWith('win32', true);
+      fireDownloaded();
+      ipcHandler(IPC.UPDATE_INSTALL)();
+      expect(readUpdateInstallRecord().trigger?.word).toBe('restart');
+      listenerFor('error')(new Error('net::ERR_CONNECTION_RESET'));
+      quitWith(0);
+      expect(readUpdateInstallRecord().trigger).toMatchObject({ word: 'quit', version: '9.9.9' });
+    });
+
+    // A check can still fail while the restart's own quit is running.
+    it('stays restart when the error arrives after the quit began', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await initWith('win32', true);
+      // Imported after the reset above, so it is the instance the updater reads.
+      const shutdownState = await import('../../src/main/shutdown-state');
+      fireDownloaded();
+      ipcHandler(IPC.UPDATE_INSTALL)();
+      shutdownState.setShuttingDown();
+      listenerFor('error')(new Error('net::ERR_CONNECTION_RESET'));
+      quitWith(0);
+      expect(readUpdateInstallRecord().trigger?.word).toBe('restart');
+    });
+
     it.each<[string, NodeJS.Platform, boolean, boolean, number]>([
       ['nothing downloaded', 'win32', true, false, 0],
       ['the app quit with an error code', 'win32', true, true, 1],
       ['Automatic updates is off', 'win32', false, true, 0],
+      // macOS does not read the switch as it quits, so only what the download armed counts.
+      ['a Mac downloaded it with Automatic updates off', 'darwin', false, true, 0],
       ['Linux never installs on quit', 'linux', true, true, 0],
     ])('is not saved when %s', async (_label, platform, autoUpdateEnabled, downloaded, exitCode) => {
       await initWith(platform, autoUpdateEnabled);

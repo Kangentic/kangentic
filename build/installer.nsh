@@ -131,6 +131,10 @@ Var pid
 ; itself, so that case is left to it. The start is the template's own StartApp
 ; (common.nsh), which cannot be inserted twice because it declares a variable.
 ; It runs after the grant above, which the new version may need to start.
+;
+; One gap is accepted: a click in the moment between this check and the
+; installer's end leaves a file nobody reads, so it opens nothing. The next
+; click opens the new version.
 
 !macro openAfterQuitUpdate
   ${if} ${isUpdated}

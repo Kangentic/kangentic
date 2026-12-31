@@ -1,7 +1,8 @@
 /**
  * Liveness probe for a child process id, shared by the shutdown drain
- * (src/main/pty/shutdown/exit-callback-drain.ts) and the background-shell
- * process-tree probes.
+ * (src/main/pty/shutdown/exit-callback-drain.ts), the background-shell
+ * process-tree probes, and the Windows launch install, which asks whether its
+ * installer still runs (src/main/updater-launch-install.ts).
  *
  * POSIX signal-0 semantics, which Node implements on Windows too (OpenProcess
  * plus GetExitCodeProcess, so a terminated process reads as dead even while

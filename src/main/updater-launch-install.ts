@@ -18,6 +18,7 @@ import { autoUpdater } from 'electron-updater';
 import { compareVersions } from '../shared/release/version-compare';
 import { createChokepointReporter } from './analytics/handled-report';
 import { childProcessEnv } from './shared/child-env';
+import { isProcessAlive } from './shared/process-liveness';
 import { patchUpdateInstallRecord, readUpdateInstallRecord, type UpdateTrigger } from './update-install-record';
 import { manifestExists, manifestPath, updaterLogger } from './updater';
 
@@ -77,25 +78,31 @@ function readPendingPackage(): PendingPackage | null {
   }
 }
 
-async function sha512Of(file: string): Promise<string> {
+async function sha512Of(file: string, signal: AbortSignal): Promise<string> {
   const hash = createHash('sha512');
-  for await (const chunk of fs.createReadStream(file)) hash.update(chunk as Buffer);
+  for await (const chunk of fs.createReadStream(file, { signal })) hash.update(chunk as Buffer);
   return hash.digest('base64');
 }
 
 /** The feed still offers exactly this package as `version`, and the file is whole. */
-async function isPackageCurrent(pending: PendingPackage, version: string): Promise<boolean> {
+async function isPackageCurrent(pending: PendingPackage, version: string, signal: AbortSignal): Promise<boolean> {
   autoUpdater.logger = updaterLogger;
   autoUpdater.autoDownload = false;
-  const [check, fileHash] = await Promise.all([autoUpdater.checkForUpdates(), sha512Of(pending.file)]);
-  return check?.isUpdateAvailable === true
+  // Read while the feed answers, since both have to fit the time limit.
+  const fileHash = sha512Of(pending.file, signal);
+  // report-ok: awaited below when the feed offers the package. Until then a failed or stopped read needs a handler.
+  fileHash.catch(() => {});
+  const check = await autoUpdater.checkForUpdates();
+  const isOffered = check?.isUpdateAvailable === true
     && check.updateInfo.version === version
-    && fileHash === pending.sha512
-    && check.updateInfo.files.some((file) => file.sha512 === fileHash);
+    && check.updateInfo.files.some((file) => file.sha512 === pending.sha512);
+  return isOffered && (await fileHash) === pending.sha512;
 }
 
 /** `isPackageCurrent`, answering false when it fails or runs past the limit. */
 async function isPackageCurrentInTime(pending: PendingPackage, version: string): Promise<boolean> {
+  // Stops reading the package once the answer is known, so the read does not slow the app as it opens.
+  const reading = new AbortController();
   let limit: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<false>((resolve) => {
     limit = setTimeout(() => {
@@ -103,25 +110,16 @@ async function isPackageCurrentInTime(pending: PendingPackage, version: string):
       resolve(false);
     }, LAUNCH_CHECK_LIMIT_MS);
   });
-  const current = isPackageCurrent(pending, version).catch((error: unknown) => {
-    // report-ok: offline is the usual cause, and the normal check a few seconds later reports a feed that is broken
-    console.log('[UPDATER] Launch install: the check failed, so the app opens:', error);
+  const current = isPackageCurrent(pending, version, reading.signal).catch((error: unknown) => {
+    // report-ok: offline is the usual cause, and the normal check a few seconds later reads the same feed and package and reports what is broken
+    if (!reading.signal.aborted) console.log('[UPDATER] Launch install: the check failed, so the app opens:', error);
     return false;
   });
   try {
     return await Promise.race([current, timedOut]);
   } finally {
     clearTimeout(limit);
-  }
-}
-
-function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    // report-ok: the errno is the answer. EPERM means the process is there and another user's.
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
+    reading.abort();
   }
 }
 
@@ -142,7 +140,7 @@ async function leaveReopenNote(file: string): Promise<boolean> {
     await fs.promises.writeFile(path.join(path.dirname(file), REOPEN_NOTE_NAME), '');
     return true;
   } catch (error) {
-    // report-ok: the app then opens as it would with no installer running
+    // report-ok: a full or locked disk. The app opens, the installer closes it, and the user opens the new version by hand.
     console.log('[UPDATER] Could not ask the running installer to open the new version:', error);
     return false;
   }
@@ -172,6 +170,37 @@ function startInstaller(file: string): Promise<number | undefined> {
 }
 
 /**
+ * What an install of a newer version that already started means for this launch.
+ * Null when it is over, so this launch may install.
+ */
+async function answerForEarlierInstall(trigger: UpdateTrigger): Promise<LaunchInstallResult | null> {
+  const isRecent = Date.now() - trigger.startedAt < INSTALLER_RUN_LIMIT_MS;
+  if (trigger.word === 'launch') {
+    // This is the old version, opened again while a launch install may still run.
+    // Its window is on screen and it opens the new version, so leave it the files.
+    if (!isRecent || trigger.installerPid === undefined || !isProcessAlive(trigger.installerPid)) return null;
+    console.log('[UPDATER] Launch install: its installer is still running, so this launch ends.');
+    return 'exit';
+  }
+
+  const installer = readPendingPackage()?.file;
+  if (installer && (await isInstallerRunning(installer))) {
+    // Hung, so the app opens beside it. Only one installer may run: a second would
+    // end itself at once, with no app left open and the one try spent.
+    if (!isRecent) return 'open';
+    // A quit or a restart started this silent installer. It closes any copy of the
+    // app it finds, so this launch ends before it opens anything. A restart's
+    // installer opens the new version itself, and a quit's has to be asked.
+    if (trigger.word === 'quit' && !(await leaveReopenNote(installer))) return 'open';
+    console.log('[UPDATER] Launch install: a silent installer is still running and opens the new version, so this launch ends.');
+    return 'exit';
+  }
+  if (installer) await clearReopenNote(installer);
+  // This soon, the first installer may only be starting, and a second would end itself as above.
+  return isRecent ? 'open' : null;
+}
+
+/**
  * Install the downloaded update now, when there is one. `exit` means the caller
  * must end this process without opening anything.
  */
@@ -182,30 +211,8 @@ export async function installUpdateAtLaunch(autoUpdateEnabled: boolean): Promise
 
   const { trigger } = record;
   if (trigger && isNewer(trigger.version)) {
-    const isRecent = Date.now() - trigger.startedAt < INSTALLER_RUN_LIMIT_MS;
-    // This is the old version, opened again while a launch install may still run.
-    // Its window is on screen and it opens the new version, so leave it the files.
-    if (isRecent && trigger.word === 'launch' && trigger.installerPid !== undefined && isProcessAlive(trigger.installerPid)) {
-      console.log('[UPDATER] Launch install: its installer is still running, so this launch ends.');
-      return 'exit';
-    }
-    // A quit or a restart started a silent installer. While it runs it closes any
-    // copy of the app it finds, so this launch ends before it opens anything. A
-    // restart's installer opens the new version itself, and a quit's has to be asked.
-    if (trigger.word !== 'launch') {
-      const installer = readPendingPackage()?.file;
-      if (installer && isRecent && (await isInstallerRunning(installer))) {
-        if (trigger.word === 'restart' || (await leaveReopenNote(installer))) {
-          console.log('[UPDATER] Launch install: a silent installer is still running and opens the new version, so this launch ends.');
-          return 'exit';
-        }
-      } else if (installer) {
-        await clearReopenNote(installer);
-      }
-      // No second installer this soon: it would end itself at once if the first
-      // is only starting, with no app left open and the one try spent.
-      if (isRecent) return 'open';
-    }
+    const answer = await answerForEarlierInstall(trigger);
+    if (answer !== null) return answer;
   }
 
   const version = record.downloadedVersion;
