@@ -75,17 +75,38 @@ Operates on a per-project DB.
 | `countArchived()` | Bare `COUNT(*)` over archived tasks, the `listArchived()` counterpart of `countAll()`. `kangentic_list_columns` and `kangentic_get_column_detail` call it to report the done column's completed count (`kangentic_board_summary` prints the same number from the `listArchived()` it already loads for its label tally). A project-wide count stands in for one lane's because `archive()` has a single caller, the move-to-Done branch in `ipc/handlers/task-move.ts`, which runs only once the task's `swimlane_id` is the `role = 'done'` lane |
 | `delete(id)` | Hard delete with position shift in the owning swimlane. Deletes the task's `session_messages_sent` rows first, held ones included, in the same transaction, without relying on the cascade |
 
+## BoardRepository
+
+Operates on a per-project DB. The service behind create, duplicate, rename, reorder and delete is `src/main/project-boards/`, which the app and the MCP tools both call.
+
+| Method | Description |
+|--------|-------------|
+| `list()` | Every board, in order. The first is the one a phone and an unnamed read get. |
+| `getById(id)` | Single board by ID |
+| `home()` | The home board, which every project has |
+| `create(input)` | Add a board at the end |
+| `rename(id, name)` | Set the name |
+| `reorder(ids)` | Set the order. The ids must be every board of the project. |
+| `setHome(id)` | Make another board the home board, before the current one is deleted |
+| `takeFileIdentity(currentId, identity)` | Give a board the id and name `kangentic.json` holds for it, and move its columns along |
+| `idsNeedingWrite()`, `setNeedingWrite(ids)`, `noteWritten()` | Which boards have a change the file does not hold yet |
+| `setUnwrittenTeamColumns(id, columns)`, `unwrittenTeamSections()` | A duplicated board's team columns, kept until the file is written |
+| `deleteIfEmpty(id)` | Delete a board and its columns, only when no task is on them |
+
 ## SwimlaneRepository
 
 Operates on a per-project DB.
 
 | Method | Description |
 |--------|-------------|
-| `list()` | All swimlanes ordered by position ASC. Maps integer columns to booleans (`is_archived`, `auto_spawn`). |
+| `listAll()` | Every board's columns, ordered by board, then position. Maps integer columns to booleans (`is_archived`, `auto_spawn`). |
+| `listForBoard(boardId)` | One board's columns, in order |
+| `listHome()` | The home board's columns |
+| `listForBoardOf(columnId)` | The columns of the board that column is on |
 | `getById(id)` | Single swimlane by ID |
-| `create(input)` | Insert before the `done` column (if any), otherwise at the end, shifting existing columns right. An explicit `position` is taken raw with no shift -- the caller (e.g. `handleCreateColumn`) is responsible for making room. |
+| `create(input)` | Insert on `board_id`, or on the home board when it is omitted. Goes before that board's `done` column (if any), otherwise at the end, shifting existing columns right. An explicit `position` is taken raw with no shift -- the caller (e.g. `handleCreateColumn`) is responsible for making room. |
 | `update(input)` | Partial update -- only provided fields are changed |
-| `reorder(ids)` | Set positions from ordered array. Enforces constraints: todo must be position 0, custom columns (role=null) cannot be position 0. |
+| `reorder(ids)` | Set positions from ordered array. The ids must be every column of one board. Enforces constraints: todo must be position 0, custom columns (role=null) cannot be position 0. |
 | `delete(id)` | Delete a custom column. System columns (`todo`, `done`) cannot be deleted. Columns with tasks cannot be deleted. Also cleans up related transitions and dangling `plan_exit_target_id` references. |
 | `remapFirstMessageFilterPriorities(mapping)` | Remap the priority levels in every column's `first_message_filter` (the first message's Condition) with the mapping the tasks take, in the remap's transaction (#1303). |
 

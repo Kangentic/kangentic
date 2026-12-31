@@ -198,7 +198,7 @@ Right-click any task card on the board to open a context menu with:
   not offer it: to stop work there, pause the workflow (see [Workflows](workflows.md#workflows))
 - **Open workflow** - on a task in a workflow (see [Workflows](workflows.md#workflows))
 - **New workflow** - on a To Do task in no workflow: a new workflow with this task as its brief
-- **Move to** - submenu listing all other columns as move targets
+- **Move to** - submenu listing the board's other columns as move targets. When the project has several boards, each other one is listed below with its own columns
 - **Backlog** - send the task back to the backlog (cleans up session and worktree, and removes its local artifacts)
 - **Archive** - move the task to Done and archive it
 - **Delete** - permanently delete the task, session, worktree and local artifacts

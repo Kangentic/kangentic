@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Board config files
-description: How kangentic.json and kangentic.local.json define the shared board, which way each sync runs, how a hand edit ghosts or deletes a column, the file schema with its onEnter, onTurnEnd and onExit arrays and a column's firstMessage, the file format version and what an older build does with a newer file, which bad rows are skipped or keep their column, and where Shortcuts, saved Prompts and Board Profiles are stored.
+description: How kangentic.json and kangentic.local.json define the shared board, which way each sync runs, how a hand edit ghosts or deletes a column, the file schema with its boards, onEnter, onTurnEnd and onExit arrays and a column's firstMessage, the file format version and what an older build does with a newer file, which bad rows are skipped or keep their column, and where Shortcuts, saved Prompts and Board Profiles are stored.
 tags: [board, kangentic-json, sync, profiles, shortcuts, prompts]
 sources:
   - resource: src/main/config/board-config/
@@ -247,6 +247,39 @@ its `profiles[].columns` entries in the same edit.
   saving it applies it over whatever the database picked up meanwhile. Two exceptions write over
   a file that holds no board: an empty file, and the `"columns": []` stub a settings save creates
   on a project that had no `kangentic.json`.
+
+### Several boards
+
+A project with one board writes the file it always wrote. From the second board on, the file names
+them:
+
+```json
+{
+  "version": 7,
+  "columns": [{ "id": "uuid", "name": "To Do", "role": "todo" }],
+  "board": { "id": "uuid", "name": "Default" },
+  "boards": [
+    { "id": "uuid", "name": "Bugfix", "columns": [{ "id": "uuid", "name": "To Do", "role": "todo" }] }
+  ]
+}
+```
+
+- The top-level `columns` are the home board's, and `board` is its id and name. Its `position` is
+  written only when it is not first.
+- `boards` lists the others, in order, each with its own `columns` in the same shape. Column names
+  only have to be unique within a board, and `planExitTarget` and a move row's `targetColumn` name a
+  column of the same board.
+- A board matches one in the database by `id`, then by `name`. A teammate whose single board has no
+  name takes the file's id and name for it.
+- A file with no `boards` key says nothing about them, so checking out an older branch deletes no
+  board, and opening it writes none into it. `"boards": []` says there are none, which is how a
+  delete reaches a teammate. A board that still holds tasks is kept, as a column is.
+- `kangentic.local.json` takes a `boards` list too, with only the id and the columns it overrides.
+  A duplicated board's local values are copied there, never into the team file.
+
+A build from before version 7 applies the home board and never writes the file. Its database drops
+the other boards' empty columns and keeps a column that holds a task as a ghost. They come back
+from the file the next time a current build opens the project.
 
 ### File Watching and Reconciliation
 
@@ -519,7 +552,9 @@ top-level `prompts` list and stopped writing a shortcut's `display`. The export 
 the file holds a prompt. A version 4 build reads a shortcut with no `display` as shown in both
 places, which is what every shortcut now does. Version 6 (#1495) added the top-level `serve`
 command. The export stamps it only when the file names one, and a version 5 build carries no serve
-command, so its Design agent captures no served page.
+command, so its Design agent captures no served page. Version 7 (#1075) added `board` and `boards`,
+and the export stamps it only when the project has, or has had, a second board
+([Several boards](#several-boards)).
 
 A build that opens a file of a newer version than it reads:
 

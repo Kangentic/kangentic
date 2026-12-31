@@ -56,6 +56,19 @@ sources:
 | `project:pausedTasks` | invoke | Every project's paused cards (`PausedTasksByProject`) for the sidebar's paused count: each card whose latest session is suspended with no `startBlockedReason`, not archived, in board order |
 | `project:pausedTasksChanged` | on | Event: the whole paused-cards map again, pushed 250ms after a session event or a board write changed it, and only when it differs from the last one sent |
 
+## Project Boards (6 channels)
+
+A project's boards. The main window's sidebar reads them for every project, closed ones included. Create, rename, reorder and delete run in `src/main/project-boards/`, which the MCP board tools call too.
+
+| Channel | Pattern | Purpose |
+|---------|---------|---------|
+| `projectBoards:list` | invoke | Every project's boards (`BoardsByProject`), and the board of each task that has a session, for the sidebar's rows and counts |
+| `projectBoards:changed` | on | Event: the whole map again, pushed 250ms after a session event or a board write changed it, and only when it differs from the last one sent |
+| `projectBoards:create` | invoke | Create a board with To Do and Done, or duplicate one when `sourceBoardId` is given |
+| `projectBoards:rename` | invoke | Rename a board |
+| `projectBoards:reorder` | invoke | Put a project's boards in the order given |
+| `projectBoards:delete` | invoke | Delete a board and its tasks. Refused for the last board, while an agent works on one of its tasks, and while an unfinished workflow uses it |
+
 ## Project Groups (6 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
@@ -288,7 +301,7 @@ The four column writes act on the open project. An optional `projectId` names th
 
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
-| `swimlane:list` | invoke | Fetch all swimlanes. An optional `projectId` reads another registered project's board (a workflow's planned task on it) |
+| `swimlane:list` | invoke | Fetch the swimlanes of every board. An optional `projectId` reads another registered project's board (a workflow's planned task on it) |
 | `swimlane:create` | invoke | Create swimlane with name, color, icon, role |
 | `swimlane:update` | invoke | Update swimlane properties |
 | `swimlane:delete` | invoke | Delete swimlane (blocked if has tasks) |

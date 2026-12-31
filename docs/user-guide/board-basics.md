@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Board basics
-description: "First launch and the welcome screen, the seven default columns, the Quick Find search palette (Ctrl+Shift+F, #42 ticket search) and filter popover, kangentic.json team sharing, the app rail, the project sidebar, announcements, the status bar and the npx kangentic CLI."
+description: "First launch and the welcome screen, the seven default columns, the Quick Find search palette (Ctrl+Shift+F, #42 ticket search) and filter popover, kangentic.json team sharing, the app rail, the project sidebar with its groups and boards, announcements, the status bar and the npx kangentic CLI."
 tags: [board, sidebar, search, columns]
 sources:
   - resource: src/main/ipc/helpers/project-setup.ts
@@ -150,11 +150,24 @@ Monitor, Graph, Usage and News each open as a page beside the rail, so the rail 
 
 The sidebar shows all your projects. Click to switch between them. Each project has its own board, columns, and sessions. Drag projects to reorder them. A project dropped on a group's header goes to the top of that group. Dropped on a row in another group or among the ungrouped projects, it lands above or below that row, whichever half you hold it over, and a dimmed copy shows the spot before you let go. The order persists across app restarts. New projects appear at the top.
 
-**Add project** is at the foot of the sidebar, and the caret beside it opens **New group**. Right-clicking the list offers the same two. To hide the sidebar, click the panel icon at the right end of its header, click **Projects** on the app rail, or press `Mod+Shift+E`. Hidden, only the app rail shows, and Projects brings the sidebar back.
+**Add project** is at the foot of the sidebar, and the caret beside it opens **Add group**. Right-clicking the list offers the same two. To hide the sidebar, click the panel icon at the right end of its header, click **Projects** on the app rail, or press `Mod+Shift+E`. Hidden, only the app rail shows, and Projects brings the sidebar back.
 
 The selected project is the lit row, and its **...** button opens the same menu a right-click does. Right-click any project to open a context menu with Rename, Open in Explorer, Project Settings, and Delete. Inline rename is supported via the context menu - press Enter to save, Escape to cancel.
 
 If a project's folder is moved or renamed while Kangentic is closed, opening it shows a "Project Folder Not Found" dialog with a "Locate Folder..." button to re-point the project at its new location. To relocate proactively, Project Settings > General > **Move...** has Kangentic move the folder itself (see [Moving a project](settings.md#moving-a-project)). Because tasks and board history are keyed by project id, they are preserved across a relocation. Each agent's session data and per-project settings that live outside the project folder keyed by the old path (Claude transcripts, Codex/Gemini/Qwen trust and chats, OpenCode's session DB, Droid session dirs, Copilot workspaces) are migrated automatically, so suspended sessions still resume at the new location. See [Project relocation](../integrations/agents/project-relocation.md#project-relocation) for the per-agent details.
+
+### Several boards in a project
+
+A project starts with one board. Add another when some of its tasks need different steps, such as a short board for bug fixes. Each board has its own columns, column settings and automations. The backlog, labels, priorities, Board Profiles and workflows belong to the project, so every board shares them.
+
+- **Add one** with **Add board** in the project's menu. It asks for a name, and starts with To Do and Done. The board you already had is called Default from then on, and you can rename it.
+- **Duplicate board** copies a board's columns, settings and automations. It never copies tasks.
+- **The boards are listed under their project.** Click one to open it, drag to reorder, and use the chevron on the project's row to fold them away. The title bar names the open board.
+- **A board's menu** has Rename, Edit columns, Open in Explorer, Duplicate board, Move up, Move down and Delete.
+- **Delete** asks first, with the number of tasks, and deletes them too, the ones in Done included. It is refused while an agent works on one of them, and a project always keeps one board.
+- **Move a card to another board** with **Move to** in its menu. The task keeps its number, worktree and conversation, and the column it lands in decides what runs.
+
+A project with one board shows no board rows. An agent can do all of this too ([Board tools](../integrations/mcp-server/board-tools.md)).
 
 ### Idle Badges
 
