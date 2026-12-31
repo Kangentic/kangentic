@@ -7,8 +7,9 @@
  * recording machine's own home and user name, so it is stood in for here by a fake that rewrites
  * one marker; what this pins is the walk.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
+import os from 'node:os';
 import { DEMO_SCENE_PROJECTS, DEMO_SSH_HOSTS } from '../captures/helpers/demo-dataset';
 
 interface DistroIdentity {
@@ -73,6 +74,8 @@ describe('notices about the recording machine\'s install', () => {
     expect(() => sanitizer.assertClean('✻install\x1b[1Cgh\x1b[1Cfor PR status', 'stream')).toThrow(/install the GitHub CLI/);
     expect(() => sanitizer.assertClean('Updated: 26 features, 422 fixes', 'stream')).toThrow(/update notice/);
     expect(() => sanitizer.assertClean('Update installed · Restart to update', 'stream')).toThrow(/update notice/);
+    expect(() => sanitizer.assertClean('✉ You\'ve\x1b[1Cgot\x1b[1Cmail', 'stream')).toThrow(/letter or a referral offer/);
+    expect(() => sanitizer.assertClean('Share Claude Code and earn extra usage', 'stream')).toThrow(/letter or a referral offer/);
   });
 
   it('leaves an ordinary session alone', () => {
@@ -92,6 +95,43 @@ describe('a capture under one of the recording machine\'s agent accounts', () =>
 
   it('refuses an account folder that survived', () => {
     expect(() => sanitizer.assertClean('C:\\Users\\dev\\AppData\\Roaming\\kangentic\\accounts\\claude\\2\\plans', 'frame')).toThrow(/agent account folders/);
+  });
+
+  function sanitizerFor(claudeConfigDir?: string) {
+    return buildSanitizer({ project: 'contoso-web', cwd: process.cwd(), claudeConfigDir });
+  }
+
+  it('rewrites the same folder however the option spells it', () => {
+    const forwardAccount = 'D:/state/kangentic/accounts/claude/4';
+    for (const spelling of [`${account}\\`, `${forwardAccount}/`, forwardAccount]) {
+      expect(sanitizerFor(spelling).apply(`${account}\\plans\\a-plan.md`), spelling).toBe('C:\\Users\\dev\\.claude\\plans\\a-plan.md');
+      expect(sanitizerFor(spelling).apply(`${forwardAccount}/plans/a-plan.md`), spelling).toBe('C:/Users/dev/.claude/plans/a-plan.md');
+    }
+  });
+
+  // The home directory differs on each OS, so these build the folder from it and hold the output.
+  it('rewrites an account folder under the home directory, absolute and from "~"', () => {
+    const relative = 'state/kangentic/accounts/claude/4';
+    const forwardAccount = `${os.homedir().replace(/\\/g, '/')}/${relative}`;
+    const backAccount = forwardAccount.replace(/\//g, '\\');
+    const relativeBack = relative.replace(/\//g, '\\');
+    const underHome = sanitizerFor(backAccount);
+
+    expect(underHome.apply(`${backAccount}\\plans\\a.md`)).toBe('C:\\Users\\dev\\.claude\\plans\\a.md');
+    expect(underHome.apply(`${forwardAccount}/plans/a.md`)).toBe('C:/Users/dev/.claude/plans/a.md');
+    expect(underHome.apply(JSON.stringify(`${backAccount}\\plans`))).toBe(JSON.stringify('C:\\Users\\dev\\.claude\\plans'));
+    expect(underHome.apply(`~\\${relativeBack}\\plans\\a.md`)).toBe('~\\.claude\\plans\\a.md');
+    expect(underHome.apply(JSON.stringify(`~\\${relativeBack}\\plans`))).toBe(JSON.stringify('~\\.claude\\plans'));
+    expect(underHome.apply(`~/${relative}/plans/a.md`)).toBe('~/.claude/plans/a.md');
+  });
+
+  it('takes the folder from CLAUDE_CONFIG_DIR when the option names none', () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', 'E:\\env-state\\claude-account');
+    try {
+      expect(sanitizerFor().apply('E:\\env-state\\claude-account\\plans\\a.md')).toBe('C:\\Users\\dev\\.claude\\plans\\a.md');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

@@ -57,6 +57,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { buildScaffoldRepo } from './lib/demo-scaffold-repo.mjs';
 import { importTsModule } from './lib/bundle-ts-module.mjs';
 import { archivedClonePath, scratchClonePath, scratchRootFromArgv } from './lib/demo-archived-clone.mjs';
+import { laneOf } from './lib/demo-mcp-capture.mjs';
 import { gitOutput } from './lib/git-output.mjs';
 import { evaluateInPreview, readPreviewPort } from './lib/preview-bridge.mjs';
 
@@ -120,13 +121,6 @@ function prepareProjectRepo(project) {
 }
 
 // ---------------------------------------------------------------- the plan
-/** The role of the column a task sits in; a second board's Done column has a slug of its own. */
-function laneRoleOf(task) {
-  const lane = dataset.DEMO_LANES_BY_PROJECT[task.projectId].find((candidate) => candidate.slug === task.lane);
-  if (!lane) throw new Error(`${task.id} sits in lane "${task.lane}", which its project does not have`);
-  return lane.role;
-}
-
 async function planProject(project) {
   const tasks = dataset.DEMO_TASKS.filter((task) => task.projectId === project.id);
   const sessions = [];
@@ -178,7 +172,7 @@ async function planProject(project) {
         description: task.description ?? '',
         labels: task.labels ?? [],
         displayId: task.display_id,
-        done: laneRoleOf(task) === 'done',
+        done: laneOf(dataset, task).role === 'done',
         archived: Boolean(task.archivedDaysAgo),
       })),
       backlog: dataset.DEMO_BACKLOG
@@ -254,6 +248,9 @@ function withCardsAddedSince(graph) {
   for (const project of dataset.DEMO_PROJECTS) {
     const kept = graph.projects[project.id];
     const known = new Set([...kept.projection.nodes, ...kept.withoutNode].map((entry) => entry.sessionId));
+    // An archived task's run has a node of its own on the map, which only the pipeline can place.
+    const unmapped = dataset.DEMO_ARCHIVED_TASKS.filter((task) => task.projectId === project.id && !known.has(dataset.archivedSessionIdOf(task.id)));
+    if (unmapped.length > 0) throw new Error(`${project.name}: ${unmapped.map((task) => task.id).join(', ')} archived since these maps were built; only a rebuild can draw an archived run`);
     const added = dataset.DEMO_SESSIONS.filter((session) => session.projectId === project.id && session.taskId && !session.transient && !known.has(session.id));
     for (const session of added) {
       kept.withoutNode.push({ sessionId: session.id, reason: 'recorded after this map was built, and a rebuild would drop every older conversation whose history is gone from the recording machine' });

@@ -452,10 +452,10 @@ export const DEMO_BOARDS_BY_PROJECT: Record<string, Array<{ id: string; name: st
  */
 const BUGFIXES_LANES: DemoLane[] = [
   { ...DEFAULT_LANES[0], slug: 'bugfixes-todo' },
-  { slug: 'bugfixes-reproduce', name: 'Reproduce', description: 'Write a failing test that shows the bug.', role: null, color: '#ec4899', icon: 'bug', is_archived: false, auto_spawn: true, permission_mode: null, agent: null },
-  { slug: 'bugfixes-diagnose', name: 'Diagnose', description: 'Find the root cause before changing code.', role: null, color: '#a16207', icon: 'stethoscope', is_archived: false, auto_spawn: true, permission_mode: 'plan', agent: null },
-  { slug: 'bugfixes-fix', name: 'Fix', description: 'Make the smallest change that turns the failing test green.', role: null, color: '#84cc16', icon: 'wrench', is_archived: false, auto_spawn: true, permission_mode: null, agent: null },
-  { slug: 'bugfixes-verify', name: 'Verify', description: 'Review the diff, run the full suite, and check the original report again.', role: null, color: '#d946ef', icon: 'clipboard-check', is_archived: false, auto_spawn: true, permission_mode: null, agent: null },
+  { slug: 'bugfixes-reproduce', name: 'Reproduce', description: 'Write a failing test that shows the bug.', role: null, color: '#ec4899', icon: 'bug', is_archived: false, auto_spawn: true, permission_mode: null },
+  { slug: 'bugfixes-diagnose', name: 'Diagnose', description: 'Find the root cause before changing code.', role: null, color: '#a16207', icon: 'stethoscope', is_archived: false, auto_spawn: true, permission_mode: 'plan' },
+  { slug: 'bugfixes-fix', name: 'Fix', description: 'Make the smallest change that turns the failing test green.', role: null, color: '#84cc16', icon: 'wrench', is_archived: false, auto_spawn: true, permission_mode: null },
+  { slug: 'bugfixes-verify', name: 'Verify', description: 'Review the diff, run the full suite, and check the original report again.', role: null, color: '#d946ef', icon: 'clipboard-check', is_archived: false, auto_spawn: true, permission_mode: null },
   { ...DEFAULT_LANES[DEFAULT_LANES.length - 1], slug: 'bugfixes-done' },
 ].map((lane) => ({ ...lane, board: BOARD_CONTOSO_BUGFIXES, agent: lane.auto_spawn ? 'claude' : null }));
 

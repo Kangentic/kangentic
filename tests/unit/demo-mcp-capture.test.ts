@@ -409,7 +409,7 @@ describe('seedPlanFor over the real sample install', () => {
   const plan = seedPlanFor(dataset, contosoProject, SEED_ROOT, recordedTask, worktree) as SeedPlan;
   const [seededProject] = plan.projects;
 
-  // The board task-mcp paints: the install's tasks and the recorded one, no other scene's.
+  // The board task-mcp paints: the install's tasks and the recorded one, and no later scene's.
   const contosoTasks = [...dataset.DEMO_TASKS, recordedTask].filter((task) => task.projectId === dataset.PROJECT_CONTOSO);
   const projectOfTask = new Map(dataset.DEMO_ALL_TASKS.map((task) => [task.id, task.projectId]));
   const contosoLanes = dataset.DEMO_LANES_BY_PROJECT[dataset.PROJECT_CONTOSO];
@@ -448,6 +448,41 @@ describe('seedPlanFor over the real sample install', () => {
   it('reads the scene-only rows: Validate is #71, a row the install\'s own task list does not carry', () => {
     expect(dataset.DEMO_TASKS.some((task) => task.id === dataset.TASK_VALIDATE)).toBe(false);
     expect(seededTask(dataset.TASK_VALIDATE).displayId).toBe(71);
+  });
+
+  // The preview numbers its tasks from 1 without a gap and the seeder refuses any other numbering,
+  // so every recording the manifest marks `mcp` needs a plan that ends on its own task's ticket.
+  it('numbers every MCP capture\'s plan 1 to n, ending on the task it records', () => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.resolve(FIXTURES_DIRECTORY, '..', 'captures', 'fixtures', 'demo', 'manifest.json'), 'utf-8'),
+    ) as { captures: Array<{ sessionId: string; mcp?: boolean }> };
+    const recordedTasks = manifest.captures
+      .filter((capture) => capture.mcp)
+      .map((capture) => {
+        const session = mustFind(dataset.DEMO_ALL_SESSIONS, (candidate) => candidate.id === capture.sessionId, `session ${capture.sessionId}`);
+        return mustFind(dataset.DEMO_ALL_TASKS, (task) => task.id === session.taskId, `task ${session.taskId}`);
+      });
+    // Vacuity guard: with one recorded task there is no earlier scene-only card to keep.
+    expect(recordedTasks.filter((task) => task.projectId === dataset.PROJECT_CONTOSO).length).toBeGreaterThan(1);
+
+    for (const task of recordedTasks) {
+      const project = mustFind(dataset.DEMO_PROJECTS, (candidate) => candidate.id === task.projectId, `project ${task.projectId}`);
+      const [planned] = (seedPlanFor(dataset, project, SEED_ROOT, task, worktree) as SeedPlan).projects;
+      const displayIds = planned.tasks.map((candidate) => candidate.displayId).sort((left, right) => left - right);
+      expect(displayIds, `${task.id}'s plan`).toEqual(displayIds.map((_displayId, position) => position + 1));
+      expect(displayIds.at(-1), `${task.id} is the last task numbered`).toBe(task.display_id);
+    }
+  });
+
+  it('seeds every scene-only task, numbered 1 to n, when a workflow agent records with none of its own', () => {
+    const [planned] = (seedPlanFor(dataset, contosoProject, SEED_ROOT, null, null) as SeedPlan).projects;
+    const everyContosoTask = dataset.DEMO_ALL_TASKS.filter((task) => task.projectId === dataset.PROJECT_CONTOSO);
+    // Vacuity guard: without scene-only tasks, the whole install and the shipped one are the same.
+    expect(dataset.DEMO_SCENE_TASKS.some((task) => task.projectId === dataset.PROJECT_CONTOSO)).toBe(true);
+
+    expect(planned.tasks.map((task) => task.key).sort()).toEqual(everyContosoTask.map((task) => task.id).sort());
+    const displayIds = planned.tasks.map((task) => task.displayId).sort((left, right) => left - right);
+    expect(displayIds).toEqual(displayIds.map((_displayId, position) => position + 1));
   });
 
   it('seeds no task of another project', () => {
@@ -509,7 +544,7 @@ describe('seedPlanFor over the real sample install', () => {
 
     for (const source of contosoTasks) {
       const planned = seededTask(source.id);
-      expect(planned.done, `${source.id} done`).toBe(source.lane === 'done');
+      expect(planned.done, `${source.id} done`).toBe(contosoLanes.find((lane) => lane.slug === source.lane)?.role === 'done');
       expect(planned.archived, `${source.id} archived`).toBe(Boolean(source.archivedDaysAgo));
     }
     expect(seededTask(dataset.TASK_SCHEMA)).toMatchObject({ done: true, archived: true });
@@ -671,6 +706,50 @@ describe('seedPlanFor over a board where the flags and the agents come apart', (
     expect(seededTask('alpha-parked').worktreePath).toBe(alphaWorktree);
     expect(seededTask('alpha-shipped-live')).not.toHaveProperty('worktreePath');
     expect(seededTask('alpha-archived-in-build')).not.toHaveProperty('worktreePath');
+  });
+});
+
+describe('seedPlanFor over a project with several boards', () => {
+  const ALPHA = 'proj-alpha';
+  const HOME_BOARD = 'board-alpha-home';
+  const boardProject = { id: ALPHA, name: 'alpha', default_agent: 'claude' };
+  const boardRoot = path.join(os.tmpdir(), 'kangentic-demo-mcp-boards-root');
+
+  function datasetWith(laneOfTheTask: string) {
+    return {
+      DEMO_BOARDS_BY_PROJECT: {
+        [ALPHA]: [{ id: HOME_BOARD, name: 'Home' }, { id: 'board-alpha-second', name: 'Second' }],
+      },
+      DEMO_LANES_BY_PROJECT: {
+        [ALPHA]: [
+          { slug: 'todo', name: 'Parked', agent: null },
+          // Names the home board, where the other home columns name none.
+          { slug: 'build', name: 'Build Zone', agent: 'claude', board: HOME_BOARD },
+          { slug: 'second-work', name: 'Second Work', agent: 'codex', board: 'board-alpha-second' },
+          { slug: 'stray', name: 'Stray', agent: null, board: 'board-alpha-unlisted' },
+        ],
+      },
+      DEMO_ALL_TASKS: [{
+        id: 'alpha-task', projectId: ALPHA, title: 'Task', description: '', labels: [], display_id: 1,
+        lane: laneOfTheTask, branch_name: null, base_branch: null,
+      }],
+      DEMO_SCENE_TASKS: [],
+      DEMO_BACKLOG: [],
+    };
+  }
+
+  it('treats a column that names the home board as a home column', () => {
+    const [planned] = (seedPlanFor(datasetWith('build'), boardProject, boardRoot, null, null) as SeedPlan).projects;
+
+    expect(planned.tasks[0]).toMatchObject({ lane: 'Build Zone' });
+    expect(planned.tasks[0]).not.toHaveProperty('board');
+    expect(planned.columnAgents).toStrictEqual({ 'Build Zone': 'claude' });
+    expect(planned.otherBoards?.map((board) => [board.name, board.columns.map((column) => column.name)])).toEqual([['Second', ['Second Work']]]);
+  });
+
+  it('refuses a task in a column on a board the project does not list, naming that board', () => {
+    expect(() => seedPlanFor(datasetWith('stray'), boardProject, boardRoot, null, null))
+      .toThrow('[mcp] alpha-task sits on board "board-alpha-unlisted", which its project does not name');
   });
 });
 
