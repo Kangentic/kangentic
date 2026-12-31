@@ -8347,12 +8347,18 @@
         // The push main sends when kangentic.json changes on disk. A demo scene
         // seeds the projectId through `window.__mockBoardConfigChanged` and this
         // fires it once, on the first registration, so the app raises its own
-        // reconciliation dialog rather than the demo drawing one. Same shape as
-        // the seeded activity push in sessions.onActivity above.
+        // reconciliation dialog rather than the demo drawing one. The file
+        // changes under a running app, so the push waits for a board lane, which
+        // draws only once the config has loaded. Sent earlier, it could land
+        // while skipBoardConfigConfirm still held its default, and the app then
+        // applied the change with no dialog (1 boot in 80 when measured).
         if (window.__mockBoardConfigChanged && !window.__mockBoardConfigChangedFired) {
           window.__mockBoardConfigChangedFired = true;
           var projectId = window.__mockBoardConfigChanged;
-          window.setTimeout(function () { callback(projectId); }, 0);
+          (function pushOnceBoardIsUp() {
+            if (document.querySelector('[data-swimlane-name]')) callback(projectId);
+            else window.setTimeout(pushOnceBoardIsUp, 16);
+          })();
         }
         return noop;
       },
