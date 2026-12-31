@@ -316,6 +316,8 @@ test('a backlog item is promoted to a column of any board', async () => {
   await expect(columns).toHaveText(['To Do', 'Reproduce']);
   await columns.filter({ hasText: 'Reproduce' }).click();
   await expect(row).toHaveCount(0);
+  // It went to a board that is not in view, so the toast says which.
+  await expect(page.getByTestId('toast').filter({ hasText: '"Refund twice" is now in Reproduce on Bugfix.' })).toBeVisible();
 
   await boardRow(BUGFIX).click();
   await expect(page.locator('[data-swimlane-name="Reproduce"]').getByText('Refund twice')).toBeVisible();

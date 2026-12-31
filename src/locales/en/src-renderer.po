@@ -353,6 +353,10 @@ msgstr "{taskCount, plural, one {# task is back in {columnName}.} other {# tasks
 msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are back on the board.}}"
 msgstr "{taskCount, plural, one {# task is back on the board.} other {# tasks are back on the board.}}"
 
+#: src/renderer/utils/move-targets.ts
+msgid "{taskCount, plural, one {# task is now in {columnName} on {boardName}.} other {# tasks are now in {columnName} on {boardName}.}}"
+msgstr "{taskCount, plural, one {# task is now in {columnName} on {boardName}.} other {# tasks are now in {columnName} on {boardName}.}}"
+
 #: src/renderer/App.tsx
 msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"
 msgstr "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"

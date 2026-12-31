@@ -1067,10 +1067,20 @@ msgstr "Хранится в зашифрованном виде в связке 
 msgid "Syncing..."
 msgstr "Синхронизация..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Task moved"
+msgstr "Задача перемещена"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Task title"
 msgstr "Название задачи"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Tasks moved"
+msgstr "Задачи перемещены"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy

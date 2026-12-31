@@ -439,6 +439,11 @@ msgstr "{taskCount, plural, other {작업 #개가 {columnName} 열로 돌아왔�
 msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are back on the board.}}"
 msgstr "{taskCount, plural, other {작업 #개가 보드로 돌아왔습니다.}}"
 
+#: src/renderer/utils/move-targets.ts
+#, fuzzy
+msgid "{taskCount, plural, one {# task is now in {columnName} on {boardName}.} other {# tasks are now in {columnName} on {boardName}.}}"
+msgstr "{taskCount, plural, other {작업 #개가 이제 {boardName}의 {columnName}에 있습니다.}}"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"

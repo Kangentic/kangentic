@@ -1067,10 +1067,20 @@ msgstr "OS 키체인에 암호화되어 저장됩니다."
 msgid "Syncing..."
 msgstr "동기화 중..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Task moved"
+msgstr "작업 이동됨"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Task title"
 msgstr "작업 제목"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Tasks moved"
+msgstr "작업 이동됨"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy

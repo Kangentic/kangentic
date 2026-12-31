@@ -1067,10 +1067,20 @@ msgstr "İşletim sistemi anahtar zincirinizde şifreli olarak saklanır."
 msgid "Syncing..."
 msgstr "Eşitleniyor..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Task moved"
+msgstr "Görev taşındı"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Task title"
 msgstr "Görev başlığı"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Tasks moved"
+msgstr "Görevler taşındı"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy

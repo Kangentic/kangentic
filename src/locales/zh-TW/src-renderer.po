@@ -376,6 +376,11 @@ msgstr "{taskCount, plural, other {# 個任務已回到 {columnName}。}}"
 msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are back on the board.}}"
 msgstr "{taskCount, plural, other {# 個任務已回到看板。}}"
 
+#: src/renderer/utils/move-targets.ts
+#, fuzzy
+msgid "{taskCount, plural, one {# task is now in {columnName} on {boardName}.} other {# tasks are now in {columnName} on {boardName}.}}"
+msgstr "{taskCount, plural, other {# 個任務現在位於 {boardName} 的 {columnName}。}}"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"

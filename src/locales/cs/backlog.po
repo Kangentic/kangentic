@@ -1067,10 +1067,20 @@ msgstr "Uloženo šifrovaně v klíčence systému."
 msgid "Syncing..."
 msgstr "Synchronizace..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Task moved"
+msgstr "Úloha přesunuta"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Task title"
 msgstr "Název úkolu"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Tasks moved"
+msgstr "Úkoly přesunuty"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy

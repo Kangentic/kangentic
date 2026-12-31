@@ -874,9 +874,17 @@ msgstr "Stored encrypted in your OS keychain."
 msgid "Syncing..."
 msgstr "Syncing..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+msgid "Task moved"
+msgstr "Task moved"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 msgid "Task title"
 msgstr "Task title"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+msgid "Tasks moved"
+msgstr "Tasks moved"
 
 #: src/renderer/components/backlog/import-providers.tsx
 msgctxt "import source type"

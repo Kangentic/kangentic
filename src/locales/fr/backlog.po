@@ -1067,10 +1067,20 @@ msgstr "Stockée chiffrée dans le trousseau de votre OS."
 msgid "Syncing..."
 msgstr "Synchronisation..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Task moved"
+msgstr "Tâche déplacée"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Task title"
 msgstr "Titre de la tâche"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Tasks moved"
+msgstr "Tâches déplacées"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy

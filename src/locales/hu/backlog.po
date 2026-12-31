@@ -1067,10 +1067,20 @@ msgstr "Titkosítva tárolva az operációs rendszer kulcstartójában."
 msgid "Syncing..."
 msgstr "Szinkronizálás..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Task moved"
+msgstr "Feladat áthelyezve"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Task title"
 msgstr "Feladat címe"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Tasks moved"
+msgstr "Feladatok áthelyezve"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy

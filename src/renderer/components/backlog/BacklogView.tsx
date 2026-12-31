@@ -14,7 +14,9 @@ import { useBoardStore } from '../../stores/board-store';
 import { openBoardIdOf } from '../../stores/board-store/open-board-slice';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
-import { moveBoardsOf, moveTargetsOf } from '../../utils/move-targets';
+import { useToastStore } from '../../stores/toast-store';
+import { arrivedOnBoardMessage, moveBoardsOf, moveTargetsOf } from '../../utils/move-targets';
+import { openTaskFromNotification } from '../../utils/open-task-from-notification';
 import { useHmrGeneration } from '../../utils/hmr-generation';
 import { DEFAULT_PRIORITY_CONFIG, type BacklogTask } from '../../../shared/types';
 import { useBacklogColumns, backlogMinTableWidth, type SortKey } from './view/useBacklogColumns';
@@ -127,15 +129,37 @@ export function BacklogView() {
 
   // --- Action handlers ---
 
+  const promoteTo = useCallback(async (itemIds: string[], swimlaneId: string) => {
+    const projectId = useProjectStore.getState().currentProject?.id ?? null;
+    const createdTasks = await promoteItems(itemIds, swimlaneId);
+    // The open board shows its own arrivals. A task on another board is out of
+    // sight there too, so the toast says where it went.
+    const message = arrivedOnBoardMessage({
+      taskTitles: createdTasks.map((task) => task.title),
+      fromBoardId: openBoardId,
+      toLaneId: swimlaneId,
+      lanes: swimlanes,
+      boards,
+    });
+    if (message === null) return;
+    const onlyTask = createdTasks.length === 1 ? createdTasks[0] : null;
+    useToastStore.getState().addToast({
+      title: onlyTask ? t`Task moved` : t`Tasks moved`,
+      message,
+      variant: 'success',
+      onOpen: onlyTask && projectId !== null ? () => openTaskFromNotification(projectId, onlyTask.id) : undefined,
+    });
+  }, [promoteItems, openBoardId, swimlanes, boards, t]);
+
   const handleMoveSingle = useCallback(async (itemId: string, swimlaneId: string) => {
-    await promoteItems([itemId], swimlaneId);
-  }, [promoteItems]);
+    await promoteTo([itemId], swimlaneId);
+  }, [promoteTo]);
 
   const handleBulkMove = useCallback(async (swimlaneId: string) => {
     const ids = [...selectedIds];
     if (ids.length === 0) return;
-    await promoteItems(ids, swimlaneId);
-  }, [selectedIds, promoteItems]);
+    await promoteTo(ids, swimlaneId);
+  }, [selectedIds, promoteTo]);
 
   const handleEdit = useCallback((itemId: string) => {
     const item = items.find((backlogItem) => backlogItem.id === itemId);

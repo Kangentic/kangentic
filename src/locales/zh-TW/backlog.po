@@ -943,9 +943,19 @@ msgstr "已加密儲存在作業系統的金鑰鏈中。"
 msgid "Syncing..."
 msgstr "正在同步..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Task moved"
+msgstr "已移動任務"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 msgid "Task title"
 msgstr "任務標題"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Tasks moved"
+msgstr "已移動任務"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy

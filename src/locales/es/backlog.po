@@ -1067,10 +1067,20 @@ msgstr "Se almacena cifrada en el llavero del sistema operativo."
 msgid "Syncing..."
 msgstr "Sincronizando..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Task moved"
+msgstr "Tarea movida"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Task title"
 msgstr "Título de la tarea"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Tasks moved"
+msgstr "Tareas movidas"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
