@@ -418,7 +418,7 @@ test('Clear data raises one toast for each project folder that stayed on disk, n
   await expect(toasts.filter({ hasText: `${secondFolder} is still on disk.` })).toHaveCount(1);
 
   // Close them: a toast that stays until closed would cover a later test on this shared page. Settings
-  // is closed first, since no toast takes a click while it is open.
+  // is closed first, since a toast's card takes no click while it is open.
   await closeSettings();
   await toasts.first().getByTestId('toast-body').click();
   await expect(toasts).toHaveCount(1);

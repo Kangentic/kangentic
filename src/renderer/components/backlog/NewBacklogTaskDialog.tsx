@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
-import { Plus, Pencil, ExternalLink, Trash2, X } from 'lucide-react';
+import { Plus, Pencil, ExternalLink, Trash2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { BaseDialog } from '../dialogs/BaseDialog';
 import { ConfirmDialog } from '../dialogs/ConfirmDialog';
@@ -19,10 +19,10 @@ import { DescriptionEditor } from '../DescriptionEditor';
 import { AttachmentChipStrip } from '../dialogs/AttachmentChipStrip';
 import { MAX_ATTACHMENT_BYTES, MEDIA_TYPE_EXT, resolveMediaType, isImageMediaType, pastedAttachmentPrefix, reserveNextPastedIndex, openAttachmentWithToast } from '../dialogs/attachment-utils';
 import { compressClipboardImage } from '../dialogs/image-compress';
+import { ImagePreviewOverlay } from '../dialogs/task-detail/ImagePreviewOverlay';
 import { formatRelativeTime } from '../../lib/datetime';
 import type { BacklogTask, BacklogTaskCreateInput, BacklogTaskUpdateInput } from '../../../shared/types';
 import { getProviderLabel } from './import-providers';
-import { isPressOnToast } from '../../utils/backdrop-press';
 import { isLocalNoteLink, openExternalIssueLink } from '../../utils/external-issue-link';
 
 interface PendingAttachment {
@@ -582,25 +582,11 @@ export function NewBacklogTaskDialog({ onClose, onCreate, editTask, onUpdate, on
 
       {/* Full-size preview overlay (images only) */}
       {previewAttachment && isImageMediaType(previewAttachment.media_type) && (
-        <div
-          data-testid="attachment-preview-overlay"
-          className="fixed inset-0 bg-black/80 flex flex-col items-center justify-center z-[60]"
-          onClick={(event) => { if (!isPressOnToast(event)) setPreviewAttachment(null); }}
-        >
-          <button
-            className="absolute top-4 right-4 p-2 text-fg-muted hover:text-fg-secondary transition-colors"
-            onClick={() => setPreviewAttachment(null)}
-          >
-            <X size={24} />
-          </button>
-          <img
-            src={previewAttachment.previewUrl}
-            alt={previewAttachment.filename}
-            className="max-w-[90vw] max-h-[85vh] object-contain"
-            onClick={(event) => event.stopPropagation()}
-          />
-          <p className="mt-2 text-sm text-fg-muted">{previewAttachment.filename}</p>
-        </div>
+        <ImagePreviewOverlay
+          url={previewAttachment.previewUrl}
+          filename={previewAttachment.filename}
+          onClose={() => setPreviewAttachment(null)}
+        />
       )}
     </>
   );

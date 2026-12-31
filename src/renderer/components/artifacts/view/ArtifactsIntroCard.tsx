@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ArrowRight, ArrowUp, Check, Maximize, Maximize2 } from 'lucide-react';
+import { isPressOnToast } from '../../../utils/backdrop-press';
 import { focusIsInTypingSurface } from '../../../utils/terminal-arrival-focus';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArtifactSourceIcon } from './ArtifactCard';
@@ -55,7 +56,7 @@ function MiniWindow({ terminal }: { terminal: boolean }) {
 /**
  * The Artifacts view's first-run card (#1370 [22]): six features over the dimmed
  * view, shown once per computer. Got it, a click outside the card, or Escape
- * dismisses it for good.
+ * dismisses it for good. A click on a toast is not a click outside.
  */
 export function ArtifactsIntroCard({ onDismiss }: ArtifactsIntroCardProps) {
   const { t, i18n } = useLingui();
@@ -76,6 +77,7 @@ export function ArtifactsIntroCard({ onDismiss }: ArtifactsIntroCardProps) {
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target;
       if (target instanceof Node && cardRef.current?.contains(target)) return;
+      if (isPressOnToast(event)) return;
       onDismiss();
     };
     document.addEventListener('keydown', onKeyDown, true);

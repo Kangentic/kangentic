@@ -204,12 +204,10 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
   }, [copied]);
 
   const opens = toast.onOpen !== undefined && interactive;
-  // The X and Copy act on the toast alone, so they work whatever is open.
-  const ownControlPointer = 'pointer-events-auto';
   // The action button works only while no dialog is open, since what it does can
   // cost the user the text in one. Off, it looks disabled, and `interactivity:
   // inert` (Chromium 135) keeps it out of the tab order as well.
-  const controlPointer = interactive ? 'pointer-events-auto' : 'pointer-events-none opacity-50 [interactivity:inert]';
+  const actionButtonState = interactive ? 'pointer-events-auto' : 'pointer-events-none opacity-50 [interactivity:inert]';
   const ActionIcon = toast.action?.icon ? ACTION_ICONS[toast.action.icon] : null;
   const styles = variantStyles[toast.variant];
 
@@ -267,7 +265,8 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
             </span>
           )}
           <span className="flex-1" />
-          {/* The press is prevented so that focus stays where the user is typing,
+          {/* The X and Copy act on the toast alone, so they work whatever is open.
+              The press is prevented so that focus stays where the user is typing,
               a dialog's field among them, while they close or copy a toast. */}
           <span
             className="flex h-5 shrink-0 items-center gap-2 self-start"
@@ -280,7 +279,7 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
                   onClick={handleCopyClick}
                   data-testid="toast-copy"
                   aria-label={copied ? t`Message copied` : t`Copy message`}
-                  className={`${ownControlPointer} flex flex-shrink-0 p-0.5 text-fg-faint transition-colors hover:text-fg-tertiary`}
+                  className="pointer-events-auto flex flex-shrink-0 p-0.5 text-fg-faint transition-colors hover:text-fg-tertiary"
                 >
                   {copied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
                 </button>
@@ -291,7 +290,7 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
               onClick={handleDismissClick}
               data-testid="toast-dismiss"
               aria-label={t`Dismiss`}
-              className={`${ownControlPointer} flex flex-shrink-0 p-0.5 text-fg-faint transition-colors hover:text-fg-tertiary`}
+              className="pointer-events-auto flex flex-shrink-0 p-0.5 text-fg-faint transition-colors hover:text-fg-tertiary"
             >
               <X size={14} />
             </button>
@@ -321,7 +320,7 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
                 type="button"
                 onClick={toast.action.onClick}
                 data-testid="toast-action"
-                className={`${controlPointer} inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-[5px] border border-edge-input bg-surface-hover/45 px-2.5 text-xs text-fg-secondary transition-colors hover:bg-surface-hover`}
+                className={`${actionButtonState} inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-[5px] border border-edge-input bg-surface-hover/45 px-2.5 text-xs text-fg-secondary transition-colors hover:bg-surface-hover`}
               >
                 {ActionIcon ? <ActionIcon size={13} aria-hidden="true" /> : null}
                 {toast.action.label}
