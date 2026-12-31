@@ -3788,10 +3788,10 @@
             "embeds": true
           },
           {
-            "chunks": 70,
+            "chunks": 73,
             "corpus": "task",
-            "documents": 70,
-            "embeddedChunks": 70,
+            "documents": 73,
+            "embeddedChunks": 73,
             "embeds": true
           },
           {
@@ -3836,6 +3836,14 @@
         {
           "sessionId": "sess-cw-rate-limit",
           "reason": "copilot keeps no transcript Kangentic can read (copilot-adapter.ts returns null from locateSessionHistoryFile and has no parseTranscript)"
+        },
+        {
+          "sessionId": "sess-cw-retry-401",
+          "reason": "recorded after this map was built, and a rebuild would drop every older conversation whose history is gone from the recording machine"
+        },
+        {
+          "sessionId": "sess-cw-live-https",
+          "reason": "recorded after this map was built, and a rebuild would drop every older conversation whose history is gone from the recording machine"
         }
       ]
     },

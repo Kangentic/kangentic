@@ -1,5 +1,5 @@
 {
-  "id": "elz8laqg1362",
+  "id": "si43saksh7k3",
   "taskId": "task-cw-subscriptions-layout",
   "name": "Subscriptions layout",
   "kind": "canvas",
@@ -7,27 +7,30 @@
   "versions": [
     {
       "number": 1,
-      "savedAt": "2026-11-09T11:58:12.699Z",
-      "bytes": 9883
+      "savedAt": "2026-11-09T11:58:01.015Z",
+      "bytes": 11534,
+      "savedInLane": "d79fc696-59ea-4b77-9873-817a79e9457b"
     },
     {
       "number": 2,
-      "savedAt": "2026-11-09T11:58:48.877Z",
-      "bytes": 9915,
+      "savedAt": "2026-11-09T11:58:35.193Z",
+      "bytes": 11564,
       "prompt": [
         "Keep the status chips but move the search to the right"
-      ]
+      ],
+      "savedInLane": "88805999-1e62-4606-9175-b0d495c6696c"
     },
     {
       "number": 3,
       "savedAt": "2026-11-09T11:59:00.000Z",
-      "bytes": 10141,
+      "bytes": 12027,
       "prompt": [
         "Make the past due rows stand out"
-      ]
+      ],
+      "savedInLane": "7f71d32c-39e2-4c92-ac06-6317047e348c"
     }
   ],
   "nextVersion": 4,
-  "createdAt": "2026-11-09T11:58:12.699Z",
+  "createdAt": "2026-11-09T11:58:01.015Z",
   "updatedAt": "2026-11-09T11:59:00.000Z"
 }

@@ -34,10 +34,11 @@ import DEMO_MANIFEST from '../captures/fixtures/demo/manifest.json';
 import { NO_GPU_FALLBACKS, waitForSettled } from '../captures/helpers/scene-page';
 import { measureFrame, type MeasuredTerminal } from '../captures/helpers/frame-measure';
 import {
-  DEMO_ARCHIVED_SUMMARIES, DEMO_DICTATION_RECORDING, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_PROJECTS, DEMO_SESSIONS, DEMO_TASKS, PROJECT_CONTOSO,
+  BOARD_CONTOSO_BUGFIXES, DEMO_ARCHIVED_SUMMARIES, DEMO_DICTATION_RECORDING, DEMO_KNOWLEDGE_GRAPH, DEMO_PROJECTS, DEMO_SESSIONS, DEMO_TASKS, PROJECT_CONTOSO,
   SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET,
   DEMO_SCENE_TASKS, TASK_API_ERRORS, TASK_AUTH, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET,
   DEMO_HOST_AGENT_MODELS, DEMO_HOST_AGENT_VERSIONS, DEMO_SSH_HOSTS, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_OBJECT_FREQ, TASK_REDIS_SLOWLOG,
+  demoLanesByBoard,
 } from '../captures/helpers/demo-dataset';
 import { DEMO_COMPLETED_TASK_REPORT, DEMO_COMPLETED_TASK_SUMMARY } from '../captures/helpers/demo-task-report';
 import { readAppVersion } from '../captures/helpers/demo-scrollback';
@@ -54,7 +55,8 @@ const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
 const READY_TIMEOUT_MS = 25_000;
 
 /** The opening project's columns, in board order, straight from the sample install. */
-const SWIMLANE_NAMES = DEMO_LANES_BY_PROJECT[PROJECT_CONTOSO].map((lane) => lane.name);
+const FEATURES_LANES = demoLanesByBoard(PROJECT_CONTOSO)[0].lanes;
+const SWIMLANE_NAMES = FEATURES_LANES.map((lane) => lane.name);
 
 /** Every session in the sample install is a Monitor row, whichever project it belongs to. */
 const MONITOR_ROW_COUNT = DEMO_SESSIONS.length;
@@ -64,7 +66,7 @@ const MONITOR_ROW_COUNT = DEMO_SESSIONS.length;
  * contoso's route columns (neither To Do nor Done, and not archived), and Done. A route read
  * across every project's columns drew about seventeen.
  */
-const CONTOSO_FULL_TRACK_STOPS = DEMO_LANES_BY_PROJECT[PROJECT_CONTOSO].filter((lane) => lane.role === null && !lane.is_archived).length + 2;
+const CONTOSO_FULL_TRACK_STOPS = FEATURES_LANES.filter((lane) => lane.role === null && !lane.is_archived).length + 2;
 
 /**
  * How many stops each Harden the API card's step track draws (the workflows scenes' seed).
@@ -271,7 +273,13 @@ const SCENE_MARKERS: Record<string, (page: Page) => Promise<void>> = {
   },
   monitor: async (page) => {
     await expect(page.locator('[data-testid="monitor-page"]')).toBeVisible();
-    await expect(page.locator('[data-testid="monitor-card"]')).toHaveCount(MONITOR_ROW_COUNT);
+    // The list is virtualized, so its last cards may not be drawn at this height. The tiles count
+    // every row the Monitor holds.
+    await expect(page.locator('[data-testid="monitor-card"]').first()).toBeVisible();
+    await expect.poll(async () => {
+      const counts = await Promise.all(['needs-you', 'working', 'idle'].map((tile) => page.locator(`[data-testid="monitor-summary-${tile}-value"]`).innerText()));
+      return counts.reduce((total, count) => total + Number(count), 0);
+    }).toBe(MONITOR_ROW_COUNT);
   },
   'column-handoff': async (page) => {
     // The scene's __mockSwimlanePatches seed only takes effect if hydrateSeededSwimlanePatches
@@ -360,26 +368,27 @@ const SCENE_MARKERS: Record<string, (page: Page) => Promise<void>> = {
     await expect(editor.locator('[data-testid="edit-automation-condition-line-reply"]')).toHaveCount(0);
     await expect(editor.locator('[data-testid="edit-automation-condition"]')).toHaveValue('The review found work the implementer can do');
     // A dialog, not a menu: no menu or popover is left open over it. The open card's own header is
-    // a disclosure (`aria-expanded` on `edit-automation-card-<section>-header`), not a menu.
-    await expect(page.locator('[aria-expanded="true"]:not([data-testid^="edit-automation-card-"])')).toHaveCount(0);
+    // a disclosure (`aria-expanded` on `edit-automation-card-<section>-header`), not a menu, and so
+    // is the sidebar row of a project with several boards, unfolded over them.
+    await expect(page.locator('[aria-expanded="true"]:not([data-testid^="edit-automation-card-"]):not([data-testid^="project-row-"])')).toHaveCount(0);
   },
   'task-mcp': async (page) => {
     // The scene-only task's window, maximized, over a board that now carries its card in Code
-    // Review. As a still, the terminal paints the session's opening moment: the first three
+    // Review. As a still, the terminal paints the session's opening moment: the first two
     // kangentic_* calls with their results, the first naming the card by the number it carries, and
     // not yet the move, which the live frame plays from there.
     const sceneTask = DEMO_SCENE_TASKS.find((task) => task.id === TASK_VALIDATE);
     await expect(page.locator('[data-testid="task-title-text"]')).toHaveText(sceneTask?.title ?? '');
     await expect(page.locator(`[data-task-id="${TASK_VALIDATE}"]`).first()).toBeAttached();
     const painted = stripAnsi(await page.evaluate((sessionId) => (window as unknown as DemoElectronWindow).electronAPI.sessions.getScrollback(sessionId), SESSION_VALIDATE));
-    for (const tool of ['kangentic_get_current_task', 'kangentic_list_columns', 'kangentic_list_automations']) {
+    for (const tool of ['kangentic_get_current_task', 'kangentic_list_columns']) {
       expect(painted, `the still shows ${tool}`).toContain(`${tool} (MCP)`);
     }
     expect(painted).toContain(`#${sceneTask?.display_id}`);
     expect(painted, 'the still is the opening moment, before the move').not.toContain('kangentic_move_task (MCP)');
     // The context bar names the Claude Code the recording ran on, which its header prints too.
-    expect(painted).toContain('Claude Code v2.1.302');
-    await expect(page.locator('[data-testid="task-detail-dialog"]')).toContainText('v2.1.302');
+    expect(painted).toContain('Claude Code v2.1.358');
+    await expect(page.locator('[data-testid="task-detail-dialog"]')).toContainText('v2.1.358');
   },
   'ssh-remote-project': async (page) => {
     // The frame opens on redis, a project on a host: one host chip, connected, on its sidebar row,
@@ -440,7 +449,7 @@ const SCENE_MARKERS: Record<string, (page: Page) => Promise<void>> = {
     const cards = view.locator('[data-testid="workflow-canvas-card"]');
     await expect(cards).toHaveCount(INVOICE_PDF_PLAN.tasks.length);
     await expect(view.locator('[data-testid="workflow-canvas-card"][data-selected="true"]')).toHaveAttribute('data-workflow-task-key', PLANNED_BILLING_PAGE);
-    await expect(view.locator('[data-testid="workflow-inspector-title"]')).toContainText('Billing page invoice downloads');
+    await expect(view.locator('[data-testid="workflow-inspector-title"]')).toContainText('Invoice PDF export: billing page');
     await expect(view.locator('[data-testid="workflow-start"]')).toBeVisible();
     await expect(view.locator('path.react-flow__edge-path[data-link-relation="blocker"]')).toHaveCount(1);
     // Planned tracks run over contoso's own columns too, every column of it on this plan.
@@ -2996,14 +3005,14 @@ function laneOfCard(page: Page, taskId: string): Promise<string | null> {
 }
 
 test('task-mcp plays its kangentic_* calls through to the move, and loop=1 opens them again', async ({ page }) => {
-  // The still paints the moment the first three calls have printed (the scene marker holds that);
-  // live, the session's clock runs on from there to kangentic_move_task, about eleven seconds, and
+  // The still paints the moment the first two calls have printed (the scene marker holds that);
+  // live, the session's clock runs on from there to kangentic_move_task, about eight seconds, and
   // loop=1 starts the same stretch over after its pause. The Monitor peek follows the replay
   // whether or not the window's terminal shows it, so it is what this reads. The move is read by
   // its printed result, which holds from the recording's end until the loop restarts: the peek
   // naming kangentic_move_task itself lasts about a second, which a poll on a loaded runner can miss.
   test.setTimeout(120_000);
-  const moveResult = 'Moving "Validate request bodies" (#68) to Testing';
+  const moveResult = 'Moving "Validate request bodies" (#71) to Testing';
   const getUnexpectedErrors = collectUnexpectedErrors(page);
   const peekOf = (): Promise<string> => page.evaluate((id) => {
     const row = ((window as unknown as DemoMonitorWindow).__mockMonitorRows ?? []).find((candidate) => candidate.sessionId === id);
@@ -3015,13 +3024,13 @@ test('task-mcp plays its kangentic_* calls through to the move, and loop=1 opens
   await gotoScene(page, { view: 'task-mcp', embed: '1', loop: '1' });
   await expect(page.locator('[data-testid="task-title-text"]')).toHaveText('Validate request bodies');
   const opening = await peekOf();
-  expect(opening, 'the session opens on the third call\'s result').toContain('Merge: no automations.');
+  expect(opening, 'the session opens on the second call\'s result').toContain('Done (done): 0 completed');
   expect(opening, 'the session opens before the move').not.toContain(moveResult);
   expect(await validateLane(), 'the card opens in Code Review').toBe('Code Review');
   await expect.poll(peekOf, { timeout: 30_000, message: 'the replay reaches the move' }).toContain(moveResult);
   await expect.poll(validateLane, { timeout: 5_000, message: 'the move\'s result moves the card' }).toBe('Testing');
   await expect.poll(async () => (await monitorRow(page, SESSION_VALIDATE))?.columnName, { timeout: 5_000 }).toBe('Testing');
-  await expect.poll(peekOf, { timeout: 40_000, message: 'loop=1 opens the calls again' }).toContain('Merge: no automations.');
+  await expect.poll(peekOf, { timeout: 40_000, message: 'loop=1 opens the calls again' }).toContain('Done (done): 0 completed');
   await expect.poll(validateLane, { timeout: 5_000, message: 'the restart puts the card back' }).toBe('Code Review');
   expect((await monitorRow(page, SESSION_VALIDATE))?.columnName).toBe('Code Review');
   expect((await monitorRow(page, SESSION_VALIDATE))?.activity).toBe('thinking');
@@ -3295,9 +3304,10 @@ test('view=artifacts-timeline draws each version\'s own still on its Timeline ca
 });
 
 /** The table board inside the Artifacts view's canvas page (ARTIFACT_VIEWER_FRAME). */
-const TABLE_BOARD_FRAME = 'iframe[title="A. Table"]';
-/** The width the subscriptions boards lay out at, in their own pixels (canvas.json). */
+const TABLE_BOARD_FRAME = 'iframe[title="Table layout"]';
+/** The size the subscriptions boards lay out at, in their own pixels: canvas.json's width, and the height the table board takes there. */
 const SUBSCRIPTIONS_BOARD_WIDTH = 1280;
+const SUBSCRIPTIONS_BOARD_HEIGHT = 666;
 
 /** One note of a Send, as the mock keeps it. */
 type SentNote = { selector?: string; elementText?: string; text: string };
@@ -3325,9 +3335,10 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1600, height: 100
       await page.getByTestId('artifact-notes-send').click();
       await expect.poll(() => sentNotes(page)).toHaveLength(1);
       const [note] = await sentNotes(page);
-      // The search field and the chips group, named by their own labels (fixtures/demo/artifacts).
-      expect(note.selector).toBe('main > div.tools > input, main > div.tools > div.chips');
-      expect(note.elementText).toBe('Search subscriptions; Filter by status');
+      // The search field's label, which has no text of its own, and the chips group, named by its own
+      // label (fixtures/demo/artifacts).
+      expect(note.selector).toBe('main > div.tools > label.search, main > div.tools > div.chips');
+      expect(note.elementText).toBe('Filter by status');
       expect(getUnexpectedErrors()).toEqual([]);
     } finally {
       await context.close();
@@ -3342,10 +3353,10 @@ test('view=artifacts-canvas: a Select click marks the element under the pointer'
   const box = await board.boundingBox();
   expect(box, 'the table board is on screen').not.toBeNull();
   if (!box) return;
-  // The page's heading, at (120, 100) on the board's own page (fixtures/demo/artifact-pictures),
+  // The page's heading, at (120, 47) on the board's own page (fixtures/demo/artifact-pictures),
   // outside the scene's box, whose mark a click inside would land on instead.
   const zoom = box.width / SUBSCRIPTIONS_BOARD_WIDTH;
-  await page.mouse.click(box.x + 120 * zoom, box.y + 100 * zoom);
+  await page.mouse.click(box.x + 120 * zoom, box.y + 47 * zoom);
   const field = page.getByTestId('artifact-mark-note-input');
   await expect(field).toBeFocused();
   await field.fill('Make this a link');
@@ -3408,7 +3419,7 @@ test('view=artifacts-canvas: Copy puts main\'s recorded picture of the board on 
       return { width: bitmap.width, height: bitmap.height };
     });
     // The board at its own width, as main draws a copy (artifact-pictures/<id>/v1-0.png).
-    expect(copied).toEqual({ width: SUBSCRIPTIONS_BOARD_WIDTH, height: 824 });
+    expect(copied).toEqual({ width: SUBSCRIPTIONS_BOARD_WIDTH, height: SUBSCRIPTIONS_BOARD_HEIGHT });
     expect(getUnexpectedErrors()).toEqual([]);
   } finally {
     await context.close();
@@ -3452,11 +3463,11 @@ test('view=artifacts-canvas: Copy image on a mark puts main\'s picture cut to th
       return { width: bitmap.width, height: bitmap.height };
     });
     // The recorded picture is the whole board at its own width (the Copy test above).
-    const expected = cropOnPage(markBoxOnBoard, { width: SUBSCRIPTIONS_BOARD_WIDTH, height: 824 });
+    const expected = cropOnPage(markBoxOnBoard, { width: SUBSCRIPTIONS_BOARD_WIDTH, height: SUBSCRIPTIONS_BOARD_HEIGHT });
     expect(expected, 'the mark is on the board').not.toBeNull();
     if (!expected) return;
     expect(copied.width).toBeLessThan(SUBSCRIPTIONS_BOARD_WIDTH);
-    expect(copied.height).toBeLessThan(824);
+    expect(copied.height).toBeLessThan(SUBSCRIPTIONS_BOARD_HEIGHT);
     // A pixel or two of slack for the fractions the viewer's layout leaves on the outline's style.
     expect(Math.abs(copied.width - expected.width)).toBeLessThanOrEqual(2);
     expect(Math.abs(copied.height - expected.height)).toBeLessThanOrEqual(2);
@@ -3950,13 +3961,12 @@ test('view=workflow-create types its recorded request: the agent asks, plans, th
   expect(WORKFLOW_DARK_MODE_REQUEST).toContain('account.');
   expect(streamed, 'the request echoed in the agent\'s terminal').toContain('account.');
   // The apostrophe goes in as keyCode 186 plus a keypress (legacyKeyCode), the one key of the
-  // request that is not a letter, a space or a plain mark. The question, the plan and the turn's
-  // reply all print "the user's" too, so the echo is read from the raw bytes: the recording's input
-  // box repaints each typed word with a one-column cursor move for every space, which no other
-  // text does ("choice", "to", "the", "user's" and the typed start of "account" in one frame).
+  // request that is not a letter, a space or a plain mark. The seed takes Enter only once the whole
+  // request was typed (takeRequestKeys), so the turn that starts above already proves the key landed,
+  // and this reads that the terminal shows it.
   expect(WORKFLOW_DARK_MODE_REQUEST).toContain('choice to the user\'s account.');
   const rawStream = bytes.filter((entry) => entry.phase === 'none').map((entry) => entry.bytes).join('');
-  expect(rawStream, 'the apostrophe typed into the request is echoed in the input box').toMatch(/choice\x1b\[1Cto\x1b\[1Cthe\x1b\[1Cuser's\x1b\[1Cac/);
+  expect(rawStream, 'the apostrophe typed into the request is echoed in the input box').toContain('choice to the user\'s acc');
   expect(streamed, 'the recorded turn saves its plan').toContain('kangentic_save_workflow');
   expect(bytes.filter((entry) => entry.phase === 'in'), 'nothing reaches a terminal while the frame fades back in').toEqual([]);
   expect(cycle.rows.filter((row) => row.toLowerCase().includes('dark mode')), `the deleted draft ${WORKFLOW_DARK_MODE} is gone from the list`).toEqual([]);
@@ -4891,6 +4901,12 @@ test('a state= blob naming only part of a nested config block is refused', async
   await expect(page.locator('html')).toHaveAttribute('data-demo-scene', 'state');
 });
 
+/** contoso-web opens on Features; the WebSocket card is on its other board. */
+async function openBugfixes(page: Page): Promise<void> {
+  await page.getByTestId(`board-row-${BOARD_CONTOSO_BUGFIXES}`).click();
+  await expect(page.locator('[data-swimlane-name="Diagnose"]')).toBeVisible();
+}
+
 test('a state= blob that resumes a stopped session is refused', async ({ page }) => {
   // Main marks only a live respawn as resuming, so a resume on a paused session is a state the
   // desktop never draws. validateState refuses it before anything is seeded.
@@ -4903,6 +4919,7 @@ test('a state= blob that resumes a stopped session is refused', async ({ page })
 
   // Positive control, same plumbing: a resume alone boots, and the card reads it.
   await gotoScene(page, { state: encodeState({ sessions: { [SESSION_WEBSOCKET]: { resuming: true } } }), embed: '1', still: '1' });
+  await openBugfixes(page);
   await expect(page.locator(`[data-task-id="${TASK_WEBSOCKET}"] [data-testid="usage-bar"]`)).toContainText('Resuming agent...');
 });
 
@@ -5009,6 +5026,7 @@ test('resuming a session paused at its recording\'s end replays the recorded res
   const getUnexpectedErrors = collectUnexpectedErrors(page);
   const getRecordingRequests = recordingRequests(page);
   await gotoScene(page, { view: 'board', embed: '1' });
+  await openBugfixes(page);
   const card = page.locator(`[data-task-id="${TASK_WEBSOCKET}"]`);
   const toggle = page.locator('[data-testid="header-toggle-session-btn"]');
   await card.click();
@@ -5041,6 +5059,7 @@ test('a second Pause then Resume on that same session replays the recorded resum
   const getUnexpectedErrors = collectUnexpectedErrors(page);
   const getRecordingRequests = recordingRequests(page);
   await gotoScene(page, { view: 'board', embed: '1' });
+  await openBugfixes(page);
   const card = page.locator(`[data-task-id="${TASK_WEBSOCKET}"]`);
   const toggle = page.locator('[data-testid="header-toggle-session-btn"]');
 

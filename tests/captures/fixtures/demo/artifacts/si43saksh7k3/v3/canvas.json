@@ -1,0 +1,28 @@
+{
+  "title": "Subscriptions layout",
+  "boards": [
+    {
+      "id": "table",
+      "title": "Table layout",
+      "file": "table.html",
+      "width": 1280,
+      "options": [
+        {
+          "label": "A1",
+          "recommended": true
+        }
+      ]
+    },
+    {
+      "id": "cards",
+      "title": "Cards layout",
+      "file": "cards.html",
+      "width": 1280,
+      "options": [
+        {
+          "label": "B1"
+        }
+      ]
+    }
+  ]
+}

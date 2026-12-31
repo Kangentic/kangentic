@@ -52,6 +52,7 @@ const MACHINE_NOTICES = [
   ['an offer on the recording account\'s plan', /Claimthemat|clau\.de\//i],
   ['the hint to install the GitHub CLI', /installghfor/i],
   ['an update notice', /Updateinstalled|Restarttoupdate|Updated:\d+features|changelogfordetails/i],
+  ['a letter or a referral offer to the recording account', /You'vegotmail|ShareClaudeCodeandearn/i],
 ];
 
 /**
@@ -91,9 +92,14 @@ function compactText(text) {
  * host's address in the SSH tab. `options.wsl` carries `user`, `host`, `home` (the distro's
  * $HOME), `homeUnc` (that home as Windows reaches it) and `linuxCwd` (the scratch clone as the
  * distro sees it; `options.cwd` is the same folder as Windows reaches it).
+ *
+ * `options.claudeConfigDir` is the folder Claude kept its state in, by default the one
+ * CLAUDE_CONFIG_DIR names. Recorded under one of Kangentic's own account folders, Claude prints
+ * paths inside it (a plan's file), where the sample install has the ordinary ~/.claude.
  */
 function buildSanitizer(options) {
   const home = os.homedir();
+  const claudeConfigDir = options.claudeConfigDir ?? process.env.CLAUDE_CONFIG_DIR ?? null;
   const user = os.userInfo().username;
   const host = os.hostname();
   const wsl = options.wsl || null;
@@ -151,6 +157,12 @@ function buildSanitizer(options) {
     [forwardSlash(os.tmpdir()), forwardSlash(demoTemp)],
     [`~\\${tempRelative}`, `~\\AppData\\Local\\Temp`],
     [`~/${forwardSlash(tempRelative)}`, '~/AppData/Local/Temp'],
+    // Ahead of the home directory, which the account folder sits in.
+    ...(claudeConfigDir ? [
+      [claudeConfigDir, `${demoHome}\\.claude`],
+      [doubled(claudeConfigDir), doubled(`${demoHome}\\.claude`)],
+      [forwardSlash(claudeConfigDir), `${forwardSlash(demoHome)}/.claude`],
+    ] : []),
     [home, demoHome],
     [doubled(home), doubled(demoHome)],
     [forwardSlash(home), forwardSlash(demoHome)],
@@ -188,6 +200,7 @@ function buildSanitizer(options) {
     ['a home directory other than dev', /C:[\\/]{1,2}Users[\\/]{1,2}(?!dev\b)[A-Za-z0-9._-]+/i],
     ['a home directory other than dev', /\/(?:Users|home)\/(?!dev\b)[A-Za-z0-9._-]+/],
     ['the capture scratch root', /kng-demo/],
+    ['one of the recording machine\'s agent account folders', /kangentic[\\/]{1,2}accounts[\\/]/i],
     [`the user name "${user}"`, new RegExp(`\\b${escape(user)}\\b`, 'i')],
     [`the host name "${host}"`, new RegExp(`\\b${escape(host)}\\b`, 'i')],
     ['an email address', FIXTURE_EMAIL_PATTERN],

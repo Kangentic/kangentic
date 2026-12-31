@@ -24,7 +24,7 @@ const { sanitizeDeep, stripAccountLinks, buildSanitizer, HOST_IDENTITY } = requi
   sanitizeDeep: (value: unknown, sanitizer: { apply: (text: string) => string }) => unknown;
   stripAccountLinks: (text: string) => string;
   HOST_IDENTITY: { user: string; host: string; home: string };
-  buildSanitizer: (options: { project: string; cwd: string; wsl?: DistroIdentity | null; demoPath?: string | null }) => { apply: (text: string) => string; assertClean: (text: string, label: string) => void };
+  buildSanitizer: (options: { project: string; cwd: string; wsl?: DistroIdentity | null; demoPath?: string | null; claudeConfigDir?: string | null }) => { apply: (text: string) => string; assertClean: (text: string, label: string) => void };
 };
 
 describe('a capture in a WSL distro', () => {
@@ -77,6 +77,21 @@ describe('notices about the recording machine\'s install', () => {
 
   it('leaves an ordinary session alone', () => {
     expect(() => sanitizer.assertClean('● Bash(gh pr view 42)\n  ⎿  Update the README', 'stream')).not.toThrow();
+  });
+});
+
+describe('a capture under one of the recording machine\'s agent accounts', () => {
+  const account = 'D:\\state\\kangentic\\accounts\\claude\\4';
+  const sanitizer = buildSanitizer({ project: 'contoso-web', cwd: process.cwd(), claudeConfigDir: account });
+
+  it('prints the account\'s files where the sample install keeps them', () => {
+    expect(sanitizer.apply(`Planning: ${account}\\plans\\a-plan.md`)).toBe('Planning: C:\\Users\\dev\\.claude\\plans\\a-plan.md');
+    expect(sanitizer.apply('file:///D:/state/kangentic/accounts/claude/4/plans/a-plan.md')).toBe('file:///C:/Users/dev/.claude/plans/a-plan.md');
+    expect(sanitizer.apply(JSON.stringify(`${account}\\plans`))).toBe(JSON.stringify('C:\\Users\\dev\\.claude\\plans'));
+  });
+
+  it('refuses an account folder that survived', () => {
+    expect(() => sanitizer.assertClean('C:\\Users\\dev\\AppData\\Roaming\\kangentic\\accounts\\claude\\2\\plans', 'frame')).toThrow(/agent account folders/);
   });
 });
 

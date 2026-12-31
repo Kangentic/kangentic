@@ -53,36 +53,71 @@ function sameDirectory(left, right) {
   return normalize(left) === normalize(right);
 }
 
-/** The column a dataset task sits in, by name, from its project's lanes. */
-export function laneNameOf(dataset, task) {
+/** The column a dataset task sits in, from its project's lanes. */
+function laneOf(dataset, task) {
   const lane = (dataset.DEMO_LANES_BY_PROJECT[task.projectId] || []).find((candidate) => candidate.slug === task.lane);
   if (!lane) throw new Error(`[mcp] ${task.id} sits in lane "${task.lane}", which its project's board does not have`);
-  return lane.name;
+  return lane;
+}
+
+/** That column's name. */
+export function laneNameOf(dataset, task) {
+  return laneOf(dataset, task).name;
 }
 
 /**
- * The board the preview is seeded with: the project's whole install (live tasks, the archived
- * history, the backlog) plus its scene-only tasks, each in its own column, and the recorded task
- * at the worktree the agent runs in. A workflow agent records with no task of its own (null).
+ * A project's boards with their columns, home board first. A dataset column names its board only
+ * when that is not the home board, and only a project with several boards names them.
+ */
+function boardsOf(dataset, projectId) {
+  const lanes = dataset.DEMO_LANES_BY_PROJECT[projectId] || [];
+  const named = dataset.DEMO_BOARDS_BY_PROJECT?.[projectId] ?? [{ id: null, name: null }];
+  return named.map((board, index) => ({ ...board, lanes: lanes.filter((lane) => (index === 0 ? !lane.board : lane.board === board.id)) }));
+}
+
+/**
+ * The boards the preview is seeded with: the project's whole install (live tasks, the archived
+ * history, the backlog), each task in its own column, and the recorded task at the worktree the
+ * agent runs in. Another scene's scene-only task stays out: the recorded task's frame does not show
+ * it, so a column count the agent prints would be one too high. A workflow agent records with no
+ * task of its own (null), on a board with every scene-only task.
  */
 export function seedPlanFor(dataset, project, root, recordedTask, worktree) {
-  const tasks = dataset.DEMO_ALL_TASKS.filter((task) => task.projectId === project.id);
-  const lanes = dataset.DEMO_LANES_BY_PROJECT[project.id] || [];
+  const otherScenes = new Set(recordedTask ? dataset.DEMO_SCENE_TASKS.map((task) => task.id).filter((id) => id !== recordedTask.id) : []);
+  const tasks = dataset.DEMO_ALL_TASKS.filter((task) => task.projectId === project.id && !otherScenes.has(task.id));
+  const [homeBoard, ...otherBoards] = boardsOf(dataset, project.id);
   return {
     projects: [{
       key: project.id,
       name: project.name,
       path: root,
       defaultAgent: project.default_agent,
-      columnAgents: Object.fromEntries(lanes.filter((lane) => lane.agent).map((lane) => [lane.name, lane.agent])),
+      columnAgents: Object.fromEntries(homeBoard.lanes.filter((lane) => lane.agent).map((lane) => [lane.name, lane.agent])),
+      ...(otherBoards.length > 0 ? {
+        homeBoardName: homeBoard.name,
+        otherBoards: otherBoards.map((board) => ({
+          name: board.name,
+          columns: board.lanes.map((lane) => ({
+            name: lane.name,
+            role: lane.role,
+            color: lane.color,
+            icon: lane.icon,
+            description: lane.description ?? null,
+            permissionMode: lane.permission_mode,
+            autoSpawn: lane.auto_spawn,
+            agent: lane.agent,
+          })),
+        })),
+      } : {}),
       tasks: tasks.map((task) => ({
         key: task.id,
         title: task.title,
         description: task.description,
         labels: task.labels,
         displayId: task.display_id,
-        done: task.lane === 'done',
+        done: laneOf(dataset, task).role === 'done',
         archived: Boolean(task.archivedDaysAgo),
+        ...(laneOf(dataset, task).board ? { board: otherBoards.find((board) => board.id === laneOf(dataset, task).board).name } : {}),
         lane: laneNameOf(dataset, task),
         branchName: task.branch_name,
         baseBranch: task.base_branch,
@@ -519,8 +554,8 @@ async function writeSavedArtifact({ port, root, entry, projectId, previewTaskId,
  * The plan a workflow agent saved, in the sample install's terms: each column by its name rather
  * than the preview's id, and every other field as saved. The web build seeds the workflow-draft
  * scene from it, so the canvas draws the plan the recording shows being saved. A plan this cannot
- * show the same way is refused rather than bent: a task on another board, a task the plan takes
- * over from the board, or a Board Profile, none of which the sample install's draft carries.
+ * show the same way is refused rather than bent: a task on another project or
+ * on a board past the home one, a task the plan takes over from the board, or a Board Profile, none of which the sample install's draft carries.
  */
 export function planFixtureOf(workflow, lanes) {
   if (!workflow.draft) throw new Error('[workflow] the workflow has no plan: it was started, or the agent saved none');
@@ -535,6 +570,7 @@ export function planFixtureOf(workflow, lanes) {
     brief: workflow.brief,
     tasks: workflow.draft.tasks.map((task) => {
       if (task.project_id) throw new Error(`[workflow] "${task.title}" is planned on another project's board`);
+      if (task.board_id && task.board_id !== lanes[0].board_id) throw new Error(`[workflow] "${task.title}" is planned on another board of the project`);
       if (task.existing_task_id) throw new Error(`[workflow] "${task.title}" takes over a task already on the board`);
       if (task.profile_id) throw new Error(`[workflow] "${task.title}" runs on a Board Profile`);
       return {
@@ -606,6 +642,7 @@ export async function prepareWorkflowAgentCapture({ repoRoot, dataset, entry, ro
     const lanes = await evaluateInPreview(port, `window.electronAPI.swimlanes.list(${JSON.stringify(projectId)})`);
     let card = null;
     if (item) {
+      // The columns come board by board with the home board's first, so this is its To Do.
       const todo = lanes.find((lane) => lane.role === 'todo');
       if (!todo) throw new Error(`[workflow] ${project.name}'s board has no To Do column`);
       // To Do starts no agent, so the card is a card and nothing else.

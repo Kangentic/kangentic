@@ -3,7 +3,7 @@
 The desktop renderer built for a plain browser, so kangentic.com and the docs can embed the actual
 app, live and clickable, instead of a screenshot or a hand-built silhouette. It is the same
 `src/renderer` bundle the Electron app ships, running against the in-browser mock of the bridge
-(`tests/ui/mock-electron-api.js`) and seeded with a sample install of three projects.
+(`tests/ui/mock-electron-api.js`) and seeded with a sample install of three projects and four boards.
 
 Kangentic stays a desktop app. Nothing here changes how it runs locally.
 
@@ -435,9 +435,9 @@ lists it, with no other file touched. What the catalog holds, and where each com
 | `welcome` | state | `install: 'empty'`: no project seeded, so the boot gate is the app having rendered at all. Under `loop=1` it opens Show setup, clicks Refresh (every row reads Checking for the app's own 800 ms), and closes the list again |
 | `welcome-setup` | boot | the same empty install plus `__mockAgentListOverrides`, one agent signed out and several not installed. Three agents are ready, so the screen keeps its setup list closed; a boot click on Show setup opens it. Under `loop=1` it clicks Refresh, the one control that puts every row through its check: each reads Checking for the app's own 800 ms and resolves to the same report |
 | `board` | boot | one click on the panel tab for the working middleware session |
-| `project-boards` | boot | contoso-web with three boards: `__mockProjectBoards` names Feature (the install's own columns), Bugfix and Chore, `__mockAddedSwimlanes` gives the last two their shorter columns, and `tasks` moves four of the install's cards onto them, so each keeps its recorded session. A scene seed, since a second board in the dataset would change every figure already placed. Under `loop=1` the pointer opens Bugfix, Chore, and Feature again |
+| `project-boards` | boot | contoso-web's two boards, the install's own (The sample install, below), so the scene seeds nothing. The boot rests on Features with the auth-middleware session in the panel. Under `loop=1` the pointer opens Bugfixes, holds it about 4 seconds, and comes back to Features and that session |
 | `session-states` | boot | `sessions` patches: one session to `suspended` (a paused card in Planning), one to `queued` (Code Review). Both columns are in frame at 1600px, which Merge is not. Its `motion` is the panel's stream and the api-client flip; no cycle pauses a card to start the queued one, since the card has no pause control, the sample install's cap leaves a slot free, and a resume mints a new session |
-| `session-resume` | boot | `sessions` patches: the Planning WebSocket session `resuming` and `idle` (a resumed agent starts idle and keeps its trail), the card below it `suspended`. `focus` names both cards, so the rect is the box around the pair. Show it as a still or its poster: live, the resume resolves about 1.5 seconds after page open, as the desktop's does, and only once. No choreography cycles it: the card has no pause control (the task window does), and a demo resume starts a session under a new id |
+| `session-resume` | boot | a `tasks` patch that puts the WebSocket card, which the install keeps on Bugfixes, back in Planning above the empty states card, and `sessions` patches: the WebSocket session `resuming` and `idle` (a resumed agent starts idle and keeps its trail), the card below it `suspended`. `focus` names both cards, so the rect is the box around the pair. Show it as a still or its poster: live, the resume resolves about 1.5 seconds after page open, as the desktop's does, and only once. No choreography cycles it: the card has no pause control (the task window does), and a demo resume starts a session under a new id |
 | `activity-overlay` | state | `config.developer.activityDebugOverlay`; the snapshot each panel draws is derived from that session's own seeded events by `activityStatsFor` (Activity stats below). Live, the snapshot follows the session clock: main takes it when the overlay asks, so the time since a session's last signal counts up between polls, and a session the clock flips turns idle with the engine's `event:idle` step logged (`event:prompt` when `loop=1` starts it again). A still keeps the snapshot the seed built |
 | `notification-toast` | state | `__mockInitialExit`, fired once when `sessions.onExit` registers, so App.tsx raises the toast itself; `notifications.toasts.durationSeconds` holds it up. Its `motion` is that toast's countdown line filling and the board's own idle toasts as its sessions finish on their clocks; raising the exit toast again would take a push main never sends twice. A still pauses the line where it starts: in still mode `boot.js` freezes the one Web Animation under `toast-countdown`, since its clock would otherwise put a different fill in each shot, and leaves every other Web Animation running (dnd-kit's drop animation has to finish for a held card to let go) |
 | `board-config-change` | state | `__mockBoardConfigChanged`, fired once, when the first board lane is drawn and so after the config has loaded, which App.tsx turns into its own reconciliation dialog. Under `loop=1` the always-apply box is ticked, and the frame cuts and unticks it behind the veil; neither Apply nor Dismiss is pressed, and raising the dialog again would take a file change that never happened |
@@ -445,13 +445,13 @@ lists it, with no other file touched. What the catalog holds, and where each com
 | `column-automation-edit` | boot | the same board and rows as `column-automation-turn-end`, Testing's edit button, then the first turn-end row's edit button, then the Condition card's header, so the Edit automation dialog shows Send findings back with its Condition open on one Evaluation line. The dialog opens one card at a time, so Trigger, Action and Frequency are closed and name their values in their headers. The first row, because its Condition is an Evaluation in plain words where the second quotes one specific final line. It also seeds `config.automation` (Claude on Sonnet 5), since with no Automation agent the Evaluation line shows its setup notice in place of its field, and the sample install chooses none. No menu is left open, so it boots in a frame. The dialog keeps the app's own size and type. Under `loop=1` its choreography opens Add condition, adds a Reply line, types the reviewer's last line for it, and rests the pointer on Done; then the frame cuts, and behind it the pattern is cleared and the Reply line removed, so the cycle ends on the poster's one Evaluation line, and Done is never pressed |
 | `workflows` | boot | `__mockWorkflows` and `__mockWorkflowLinks` plus `tasks` patches that join six existing contoso cards to one running workflow (Workflows below); Workflows on the app rail, the workflow's row, the agent pane's collapse, back to the list, the row again, then a click on empty canvas. It also seeds `config.automation`, since a workflow step needs an Automation agent to judge it. Under `loop=1` a card is dragged up into empty canvas and Auto layout slides it home (the button turns itself off once no card is hand-placed), and when the middleware session's recorded turn ends (about 90 s in) its timeline does what main does: the step is done at the route's last column, Executing, so the card moves to Done, and with its one blocker done the engine starts Add user auth flow in Planning, which plays its recorded plan-mode boot. The restart six seconds later undoes both |
 | `board-workflow` | state | the same seed, on the board: each member card's strip and step track, the To Do cards' waiting line, and the toggle's running mark. It carries the same timeline and `config.automation` as `workflows`, so live, about 90 s in, the middleware card leaves Executing for Done and Add user auth flow moves into Planning and starts its agent. Under `loop=1` the pointer rests on Refactor API error handling and then on Add user auth flow, so the board draws each one's workflow links in turn, and leaves the board |
-| `workflow-draft` | boot | a second `__mockWorkflows` seed, a workflow planned but not started (its tasks live in the draft, so nothing reaches the board), read from the plan its recorded agent saved, and `config.workflows` naming Claude, so the agent pane opens on that recording's end (Workflow agent below); the view, then a click that selects the billing page task, so the inspector shows its route switches and the route task it waits for. Under `loop=1` the pointer goes over the agent's reply, selects the server route task and then the billing page again, and switches off the billing page's Planning stop, the column the recorded reply offers to skip; then the frame cuts and Planning goes back on behind it. Start is never pressed |
+| `workflow-draft` | boot | a second `__mockWorkflows` seed, a workflow planned but not started (its tasks live in the draft, so nothing reaches the board), read from the plan its recorded agent saved, and `config.workflows` naming Claude, so the agent pane opens on that recording's end (Workflow agent below); the view, then a click that selects the billing page task, so the inspector shows its route switches and the endpoint task it waits for. Under `loop=1` the pointer goes over the agent's reply, selects the server endpoint task and then the billing page again, and switches off the billing page's Planning stop, the column the recorded reply says waits for plan approval; then the frame cuts and Planning goes back on behind it. Start is never pressed |
 | `workflow-create` | boot | the Workflows page list: four workflows on three projects as scene seeds (two running and a draft above one finished whose tasks span two projects, each state in its own section, Workflows below), `config.workflows` naming Claude, and `__mockNewWorkflowId`, the id the mock gives the next new workflow; one click, Workflows on the app rail. Under `loop=1` it makes a workflow from nothing: New workflow, contoso-web, the agent asking what to build, the recorded request typed into its terminal and sent (`send`), its recorded planning turn, and the plan that turn saved landing on the canvas when the turn ends (a `workflowAgent` timeline event), then a click on the header toggle task so the inspector shows it. The frame cuts and the draft is deleted behind the veil, which ends its agent, so the frame is back on the list. Start is never pressed |
 | `board-filter`, `activity-tab` | boot | one click each (the Filter button, the panel's Activity tab). Under `loop=1` `board-filter` turns on High priority and the feature label, each narrowing the board behind it, and the frame cuts and turns them off behind the veil; `activity-tab` narrows the list to the middleware session's events, to api-client's, and back to All with its filter. The events are seeded once: no recording carries tool events to put on its clock, and the transcripts that would carry them are not committed |
 | `announcements`, `announcement-dialog` | state, boot | `__mockAnnouncementHistory` seeded unread from the app's own `announcements.json` (dates dropped, `links` normalized); the Announcements page is one click on News on the app rail. Under `loop=1` the pointer goes over News, and over the page's links and QR code, each showing its hover; nothing is pressed, since opening the page marks the announcement read and a link opens a browser |
 | `task`, `browser` | state | `workspaceByProject` (a floating window sized to its session's recording, a maximized one) and `detail_view_state.browserOpen`; the guest is the project's dev URL (Browser guest below). `browser` patches the middleware session idle, so its terminal rests on the frame its recorded Send starts from. Under `loop=1` it types that recording's note into the pane's own field and presses Send: the recording plays on (the payload pasted and echoed whole, the screenshot read, the agent working), and a few seconds in the frame cuts and the seed takes the Send back behind the veil (Live replay below) |
 | `browser-annotations` | state | the `browser` scene's window and pane, plus a `__mockBrowserAnnotationDrafts` seed that `browser.loadAnnotations` serves once for the middleware task: three element annotations on the contoso page (`tests/captures/helpers/demo-browser-annotations.ts`), each the fingerprint Inspect takes of that element, with a note. The badges are the renderer's own annotation layer, which `executeJavaScript` runs in the guest (Browser guest below). The session stays working, since an idle one would load `browser`'s send frame. Under `loop=1` the pointer goes over two rows, which shows each annotation's badge alone, makes the first active, switches Draw on and off, makes the third active again and clicks the page, which leaves no field focused. Send is never pressed: the one recorded Send carries a note and no annotations |
-| `task-mcp` | state | `rows` adds the scene-only Validate request bodies task (Scene-only rows below), and `workspaceByProject` restores its window maximized. Its session is the MCP recording (An agent calling Kangentic's MCP tools below), working, with a `liveTailMs` cut to that recording: a still paints the moment `kangentic_get_current_task`, `kangentic_list_columns` and `kangentic_list_automations` have printed their results, and live, the agent then reads Testing with `kangentic_get_column_detail` and moves the card with `kangentic_move_task`, about eleven seconds that `loop=1` replays. The whole `terminal` block is spelled out with a larger font, the one exception to the type rule above (One viewport, one scale). It also seeds `__mockAgentListOverrides` with the dataset's agent list and Claude Code at 2.1.302, the version the recording ran on, so the context bar and the terminal's header agree. Its `timeline` moves the card to Testing when the recording ends, which is where the move's result lands (the manifest's `stopWhen` cut it there), through the push main sends for an agent's move; `loop=1` puts the card back in Code Review as the stretch starts over. The session stays: on this board Testing names the same agent, changes no model or effort, and sends no column message, which is `handleTaskMove`'s keep-alive case for a live session (Priority 3 in `task-move.ts`). The capture's preview did spawn there, because the recorded agent ran in the rig's own terminal, so the preview's task had no live session to keep |
+| `task-mcp` | state | `rows` adds the scene-only Validate request bodies task (Scene-only rows below), and `workspaceByProject` restores its window maximized. Its session is the MCP recording (An agent calling Kangentic's MCP tools below), working, with a `liveTailMs` cut to that recording: a still paints the moment `kangentic_get_current_task` and `kangentic_list_columns` have printed their results, the second naming both boards, and live, the agent then reads Testing with `kangentic_get_column_detail`, checks its automations with `kangentic_list_automations` and moves the card with `kangentic_move_task`, about eight seconds that `loop=1` replays. The whole `terminal` block is spelled out with a larger font, the one exception to the type rule above (One viewport, one scale). It also seeds `__mockAgentListOverrides` with the dataset's agent list and Claude Code at 2.1.358, the version the recording ran on, so the context bar and the terminal's header agree. Its `timeline` moves the card to Testing when the recording ends, which is where the move's result lands (the manifest's `stopWhen` cut it there), through the push main sends for an agent's move; `loop=1` puts the card back in Code Review as the stretch starts over. The session stays: on this board Testing names the same agent, changes no model or effort, and sends no column message, which is `handleTaskMove`'s keep-alive case for a live session (Priority 3 in `task-move.ts`). The capture's preview did spawn there, because the recorded agent ran in the rig's own terminal, so the preview's task had no live session to keep |
 | `artifacts-canvas` | boot | `rows` adds the scene-only Subscriptions page layout task, `tasks` opens its window on the Artifacts view, and `__mockLocalArtifacts` seeds the recorded canvas as its first turn saved it (`artifactAsOfVersion(..., 1)`), with the card's index patched to that record. `sessions` finishes the subscriptions session, so it rests on the frame before its recorded Send. Under `loop=1` the pointer picks Select, boxes the table's search field and status chips (a box in the board's own pixels), types a note and adds it as note 1, which is the pose; the cut removes the note and puts the tool back on Draw. A visitor's Send with that note plays the recorded turn and lands v2 |
 | `artifacts-timeline` | boot | the same task and window, with the whole recorded canvas: v1 from the first turn, and v2 and v3 from two recorded sends (Artifact sends below), each version's Prompt the note that asked for it. Every card's picture is main's still of that version, served as a file beside the artifact (`fixtures/demo/artifact-stills/`). Under `loop=1` the pointer opens the Timeline on v3, the arrow keys step back to v1 and forward to v2, and the Prompt toggle opens v2's note, which is the pose; the cycle then closes the Prompt, steps to v3 and closes the Timeline. Nothing is written, so there is no cut |
 | `ssh-remote-project` | state | `rows` names the redis board's five cards (`DEMO_REDIS_ROWS`), scene-only rows on a scene-only project (Scene-only rows below), so the seed brings redis in, opens the frame on it and seeds the Build server host as connected. `workspaceByProject` floats the Executing card's window, fitted to its 110-column recording with `fitAnchor: 'right'`: it keeps the frame's right edge, so the Planning column and its waiting plan stay clear. The terminals are Claude Code on Linux (A project on a Linux host below), and the context bar reads bash, the host's login shell. Under `loop=1` the pointer rests on the host chip, whose tip names the host and its state, and on the Planning card's mark, whose tip says the plan waits for approval |
@@ -792,7 +792,7 @@ the server side first, then the billing page on top of it), and the agent saved 
 tasks the canvas draws. The pane opens on the recording's end, idle, with the scene naming Claude as
 the Workflow agent so the pane opens it rather than asking for one. The scene's draft names no
 source task: the sample install keeps the item in its backlog, and the card it was made from exists
-only on the preview's board, which is why the reply mentions #69. A workflow agent passes Claude no
+only on the preview's board, which is why the plan mentions #73. A workflow agent passes Claude no
 permission-mode flag, so Claude starts in the user's own default mode; the rig's settings layer
 names Claude's built-in default instead, since the recording machine's preference is not the
 sample install's.
@@ -806,7 +806,11 @@ agent then plans on that request and saves `workflow-plans/wf-cw-dark-mode.json`
 three tasks because the prompt asks for as few tasks as the work allows: asked for dark mode with
 a five-task cap, the agent saved one. The capture also marks the installed Claude's release notes
 seen (`lastReleaseNotesSeen` in `~/.claude.json`, under Claude's own lock), since an update notice
-in the first frame refuses the recording.
+in the first frame refuses the recording. It turns Claude's server feature flags off for the
+recorded process too (`CLAUDE_CODE_DISABLE_FEATURE_FLAGS`), because one puts a seasonal letter to
+the account in that same corner. An offer the flags do not cover, such as the referral line, refuses
+the recording (`MACHINE_NOTICES` in `scripts/lib/demo-sanitizer.js`); Claude shows it a few times
+and then stops, so recording again gets past it.
 
 The seed plays it live (`bootWorkflowRequest` in `demo-dataset.ts`). The mock gives the new
 workflow the recorded id (`__mockNewWorkflowId`), the pane opens it, and the recording plays from
@@ -845,7 +849,7 @@ so a poster could be shot before the frame painted. A row script that does not l
 the error card naming the row, and the seed refuses a named row whose sessions are not on the page.
 The marketing captures write no row scripts, so their seed carries the rows inline.
 
-One is Validate request bodies, #68 in contoso-web's Code Review, whose Claude Code session is the
+One is Validate request bodies, #71 in contoso-web's Code Review, whose Claude Code session is the
 MCP recording (An agent calling Kangentic's MCP tools, below). Its ticket is the next free one after
 the archived history, and it is a literal rather than computed: the recording prints it, so
 `tests/unit/scene-registry.test.ts` fails when a dataset change moves the next free ticket, and
@@ -926,7 +930,11 @@ reads the same counts through `getStatus`, summed with main's shared helpers
 (`DEMO_KNOWLEDGE_GRAPH_STATUS`), with semantic search on and the default model (Granite R2)
 present. The committed maps were embedded with bge-base, before Granite R2 became the default.
 Nothing a visitor sees reads the model tag, so the frame stays consistent, and a fresh run of the
-capture re-embeds them with the default. No Ask agent is chosen, so Enter in the Ask box opens
+capture re-embeds them with the default. The two Bugfixes sessions were recorded after the maps were
+built, and by then Claude Code had deleted the archived runs' histories, so a rebuild would have
+dropped every node those runs have. `--keep-maps` leaves the maps as drawn, names each session added
+since in `withoutNode`, and adds its card to the Index's task count, with no preview running. Those
+two conversations are therefore on the board and not on the map. No Ask agent is chosen, so Enter in the Ask box opens
 Settings, as on a desktop where nobody picked one. An Ask answer is not seeded: an honest one needs
 a recorded answer run and a mock that refuses every other question.
 
@@ -1566,7 +1574,31 @@ repos from being labelled as leftovers, which is what "Other projects" would do 
 | Open source | `spring-petclinic` | Java, Spring | Codex CLI | The most-forked sample on GitHub (30.5k forks, since 2013); one session runs on Gemini CLI |
 | Open source | `online-boutique` | Go, Kubernetes, gRPC | Codex CLI | The cloud-native reference app (20.9k stars, pushed this month) |
 
-Across the three boards the agents are the five people actually use: Claude Code, Codex CLI,
+contoso-web has two boards, to show that one project can hold two different layouts. Features is its
+home board, with the stock seven columns. Bugfixes shares only To Do and Done with it:
+
+| Board | Columns |
+|---|---|
+| Features | To Do, Planning, Executing, Code Review, Testing, Merge, Done |
+| Bugfixes | To Do, Reproduce, Diagnose, Fix, Verify, Done |
+
+The four middle columns of Bugfixes have names, colors and icons no Features column has, and
+`tests/unit/demo-board-layouts.test.ts` keeps it that way. They carry descriptions and no
+automations, because the boots a drag plays were recorded with the plain task prompt. Its cards are
+real bugs in the scaffold the recordings run on (`scripts/demo-repos/contoso-web`): a socket that
+never reconnects, a failed load shown as 0 subscriptions, a rejected token retried three times, and
+a `ws://` socket an https page blocks. So never fix one in the scaffold without replacing its card.
+
+A project's lanes are one list in `DEMO_LANES_BY_PROJECT`, each naming its board, so a lane slug is
+unique within the project (`bugfixes-todo`) and code asks a lane for its role, never for the slug
+`todo` or `done`. The boards reach the mock through `__mockProjectBoards`. A scene's own seed of that
+key replaces the whole value, so `scene-registry.test.ts` fails a scene that leaves the install's
+boards out. With two boards, Kangentic's MCP tools name the board beside each column, so a recording
+whose agent reads this board (the `mcp` entries, the `workflowAgents` and the `artifactSends`) prints
+those names, and changing a board, a column or a card here means recording them again. The capture
+seeds the preview with both boards (`seedPlanFor`).
+
+Across the four boards the agents are the five people actually use: Claude Code, Codex CLI,
 Gemini CLI, Cursor, and Copilot CLI, plus OpenCode. A card's model name is not a label anyone
 chose: it is what that session's agent reports, so the two cannot disagree. The default board
 therefore reads Opus 5 on the Claude tasks, GPT-5.6 Luna on the Copilot one, and Claude Sonnet 4.5
@@ -1785,15 +1817,15 @@ offer each stopped after a few launches.
 
 One recording shows what no other can: an agent calling `kangentic_*` tools.
 `contoso-web-claude-validate-mcp.json` is Claude Code reviewing the Validate request bodies task's
-branch on the Code Review column message ("Review the diff on this branch. When it is clean, move
-this card on with kangentic_move_task."). It reads the diff, the files, and the tests, then finds
-its own card with `kangentic_get_current_task`, reads the board with `kangentic_list_columns` and
-`kangentic_list_automations`, checks the next column with `kangentic_get_column_detail`, and moves
-the card with `kangentic_move_task`. The recording is cut when the move's result lands
-(`stopWhen`). The task is a scene-only row (Scene-only rows above), which only the `task-mcp`
+branch. Its prompt asks it to read the diff and run the tests, then to find its card, check the board
+and what the next column runs, and move the card on (the manifest has the exact words). It finds its
+own card with `kangentic_get_current_task`, reads both boards with `kangentic_list_columns`, checks
+the next column with `kangentic_get_column_detail` and `kangentic_list_automations`, and moves the
+card with `kangentic_move_task`.
+The recording is cut when the move's result lands (`stopWhen`). The task is a scene-only row (Scene-only rows above), which only the `task-mcp`
 scene adds.
 
-Claude Code 2.1.302 folds consecutive MCP calls into one "Called kangentic 4 times (ctrl+o to
+Claude Code folds consecutive MCP calls into one "Called kangentic 4 times (ctrl+o to
 expand)" line in its default view, even while they run, so a default recording shows no tool name
 at all. The entry therefore turns on Claude's own Verbose output (`claudeSettings` in the manifest,
 `"verbose": true`), the documented display preference a user sets in Claude's `/config`, which
@@ -1813,7 +1845,7 @@ marked `mcp`, and `scripts/lib/demo-mcp-capture.mjs` does four things before the
   dogfooding app, whose server answers from the recording machine's real projects. It seeds the
   preview with contoso-web as the scene paints it, through the Knowledge Graph capture's seeder in
   its lane placement mode: every task in its own column, each column's agent, the archived history,
-  and the recorded task last, so the preview's allocator hands it the ticket the scene's card
+  no other scene's scene-only task, and the recorded task last, so the preview's allocator hands it the ticket the scene's card
   carries. The project is never opened, because opening adds `.kangentic/` to the clone's
   `.gitignore` and the agent would read that in its diff.
 - It points the preview's Claude CLI at the repo's mock, so the auto-spawn the move starts in the
@@ -1911,6 +1943,7 @@ content-hashed and a build has to be reproducible. What each working session get
 | `sess-cw-middleware` | 128 s | 26 |
 | `sess-ob-otel` | 152 s | 25 |
 | `sess-ob-currency-a11y` | 35 s | 12 |
+| `sess-cw-live-https` | 29 s, a 20 s tail | 7 |
 | `sess-pc-flaky-tests` | 20 s | 5 |
 
 Which sessions the board shows as WORKING is chosen for this, not at random, and a recording's
@@ -1999,7 +2032,7 @@ already played into `messageTrailCache` before the renderer mounts, because `syn
 reconciles the store against the `getMessageTrails()` snapshot and a push-only seed would be
 dropped; the rest ride `scheduleSessionClock` beside the peeks.
 
-Eleven of the sample install's sixteen sessions carry one, and so does the scene-only session
+Thirteen of the sample install's eighteen sessions carry one, and so does the scene-only session
 (Scene-only rows above). The other five show a description, exactly as they would
 on the desktop: Cursor and Copilot have no transcript parser at all, a Command Terminal's session is
 transient and `MessageTrailTracker` skips those, and the Gemini capture put all its prose in
@@ -2397,7 +2430,7 @@ that number reads.
 lucide-react's whole icon map was the largest single cost on that list, and it no longer loads at
 startup. A column's icon (and a command shortcut's) is persisted as a kebab-case name, so any glyph
 can come back by name, which is why the map was imported whole. `src/renderer/utils/icon-registry.ts`
-now resolves the 13 icons the default board, the shortcut presets and the sample install name
+now resolves the 19 icons the default board, the shortcut presets and the sample install name
 from named imports, and loads the map (`icon-catalog-<hash>.js`, 563 KB raw, 150 KB gzipped)
 only when the icon picker opens or a column names an icon outside that set. `loadBoard` waits for
 it before it paints such a column, so a project switch still paints every icon on its first frame.
@@ -2450,7 +2483,10 @@ adds 236 KB raw and 32 KB gzipped, fetched only when its pane opens. The browser
 adds 297 KB raw and 30 KB gzipped, fetched when the `browser` scene's terminal mounts on the frame
 it rests on. That frame is a 42 KB script of its own, which only a frame showing the session
 finished loads; inline it took the seed from 1,030 to 1,072 KB raw and cost every frame on a page
-about 0.07 MB of heap. Each recording carries its timed
+about 0.07 MB of heap. contoso-web's Bugfixes board added six (two sessions, their resume boots, and
+the two boots of its To Do card), 271 KB raw and 33 KB gzipped. They bring the folder to 66 files,
+and the seed went from 1,054 to 1,090 KB raw and from 160 to 166 KB gzipped (level 9) with the three
+cards, the columns and the two sessions' frames. Each recording carries its timed
 stream, final frame and grid. They were 38.3 MB and 832 KB while each also shipped its frame
 timeline, which the page's emulator made redundant (Live replay); the fixtures keep it. The
 largest single file is the Codex OpenTelemetry session at 70 KB gzipped. The emulator is a 4 KB
@@ -2531,7 +2567,7 @@ The cut is lucide's whole icon map (Before first paint, above). Every case lost 
 2.8 MB on a page's first board frame and 0.8 MB on each frame after it, since frames on a page share
 compiled code.
 
-`tests/demo/heap-budget.spec.ts` holds one board frame to 26.1 MB still and 32.4 MB looping, through
+`tests/demo/heap-budget.spec.ts` holds one board frame to 26.3 MB still and 32.4 MB looping, through
 `demo/heap.mjs`. That was 21 and 29 MB at first, about 15 percent over what it read on 2026-10-20: 18.3 and 24.5 MB here,
 and 18.2 and 23.9 to 24.4 MB on Ubuntu 24.04 with the same Chromium build (Playwright 1.63's
 headless shell, run under WSL, three runs each). Repeated reads agree to 0.1 MB still and 0.6 MB
@@ -2560,7 +2596,11 @@ Chromium 159.0.8154.6 (revision 1255) to 160.0.8195.19 (revision 1259). The app 
 and 30 MB, and CI's Ubuntu runner read the same pairs. A blank page, a bare WebGL2 context and plain
 ArrayBuffers read the same on both, and a heap snapshot shows the same JS objects, so Chromium 160
 holds more off-heap memory behind something the frame does. Which buffers was not narrowed further.
-A visitor on Chrome 160 holds the same 3.4 MB more. The test
+A visitor on Chrome 160 holds the same 3.4 MB more. The still budget went from 26.1 to 26.3 MB with
+contoso-web's Bugfixes board, read back to back against the commit before it on 2026-12-31, three
+interleaved runs each: a still board frame 25.8 MB before (16.6 V8 heap and 9.2 array buffers) and
+26.0 after (16.7 and 9.3), a looping one 30.9 and 31.1, four still frames 50.6 and 50.9. That is the
+three cards, six columns and two recorded sessions in the seed every frame loads. The test
 also fails when the frame's terminal draws without WebGL: headless Chromium has WebGL on both
 platforms, as a visitor's browser does, and a runner without it would measure the DOM renderer,
 which no visitor's tab runs. The icon map coming back reads 21.1 MB, right at the still budget, so

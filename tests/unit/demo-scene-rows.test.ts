@@ -36,7 +36,7 @@ import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import {
   DEMO_ALL_SESSIONS, DEMO_PROJECTS, DEMO_REDIS_ROWS, DEMO_SCENE_PROJECTS, DEMO_SCENE_SESSIONS, DEMO_SCENE_TASKS, DEMO_SESSIONS, DEMO_SSH_HOSTS, DEMO_TASKS,
-  HOST_BUILD_SERVER, PROJECT_CONTOSO, PROJECT_REDIS, SESSION_VALIDATE, TASK_VALIDATE, buildDemoPreConfig, buildDemoSceneRowScripts,
+  HOST_BUILD_SERVER, PROJECT_CONTOSO, PROJECT_REDIS, SESSION_REDIS_SLOWLOG, SESSION_VALIDATE, TASK_REDIS_SLOWLOG, TASK_VALIDATE, buildDemoPreConfig, buildDemoSceneRowScripts,
 } from '../../tests/captures/helpers/demo-dataset';
 import type { DemoHistory } from '../../tests/captures/helpers/demo-dataset';
 import { loadDemoEnds, loadDemoMessageTrails } from '../../tests/captures/helpers/demo-scrollback';
@@ -195,7 +195,7 @@ describe('the seed\'s scene rows', () => {
     expect(carried).toHaveLength(1);
     expect(carried[0].projectId).toBe(PROJECT_CONTOSO);
     // The ticket the recording prints, which the card has to agree with.
-    expect(carried[0].display_id).toBe(68);
+    expect(carried[0].display_id).toBe(71);
 
     const reviewLanes = state.swimlanes.filter((lane) => lane.projectId === PROJECT_CONTOSO && lane.name === 'Code Review');
     expect(reviewLanes).toHaveLength(1);
@@ -448,17 +448,18 @@ describe('a scene-only row\'s recorded sessions, apart from the seed', () => {
   });
 
   it('seed what the inline seed does once the row\'s script has run ahead of the seed', () => {
-    // The real trail and clock, so the trail seeded at the session's opening moment is the one the
-    // task-mcp card shows. It is read back from what the seed hands the mock.
+    // The real trail and clock, so the trail seeded at the session's opening moment is the one its
+    // card shows. The redis plan session rests at its end, so its whole trail is in by then. It is
+    // read back from what the seed hands the mock.
     const options: SeedOptions = { scrollback: recordingsFor(ALL_SESSION_IDS), messageTrails: loadDemoMessageTrails(), ends: loadDemoEnds(), knowledgeGraph: 'fetched' };
-    const inline = runSeed({ sceneRows: [TASK_VALIDATE] }, { options });
-    const separate = runSeed({ sceneRows: [TASK_VALIDATE] }, {
+    const inline = runSeed({ sceneRows: [TASK_REDIS_SLOWLOG] }, { options });
+    const separate = runSeed({ sceneRows: [TASK_REDIS_SLOWLOG] }, {
       options: { ...options, sceneRowData: 'separate' },
-      rowScripts: [buildDemoSceneRowScripts(options)[TASK_VALIDATE]],
+      rowScripts: [buildDemoSceneRowScripts(options)[TASK_REDIS_SLOWLOG]],
     });
     // Vacuity guard: the session opens with a trail, so equality below compares something.
-    expect(inline.messageTrailCache[SESSION_VALIDATE]?.length ?? 0).toBeGreaterThan(0);
-    expect(separate.messageTrailCache[SESSION_VALIDATE]).toEqual(inline.messageTrailCache[SESSION_VALIDATE]);
+    expect(inline.messageTrailCache[SESSION_REDIS_SLOWLOG]?.length ?? 0).toBeGreaterThan(0);
+    expect(separate.messageTrailCache[SESSION_REDIS_SLOWLOG]).toEqual(inline.messageTrailCache[SESSION_REDIS_SLOWLOG]);
     expect(separate.sessions.map((session) => session.id)).toEqual(inline.sessions.map((session) => session.id));
   });
 

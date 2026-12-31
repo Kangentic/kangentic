@@ -30,7 +30,7 @@
  * completed-task report reaches main's assembler, whose import chain is Node-safe and side-effect
  * free. tests/unit/scene-registry.test.ts pins the shape.
  */
-import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, DEMO_SUBSCRIPTIONS_ARTIFACT, artifactAsOfVersion, SESSION_SUBSCRIPTIONS_LAYOUT, TASK_SUBSCRIPTIONS_LAYOUT, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
+import { BOARD_CONTOSO_BUGFIXES, BOARD_CONTOSO_FEATURES, DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, DEMO_SUBSCRIPTIONS_ARTIFACT, artifactAsOfVersion, SESSION_SUBSCRIPTIONS_LAYOUT, TASK_SUBSCRIPTIONS_LAYOUT, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
 import { DEMO_COMPLETED_TASK_CHANGES, DEMO_COMPLETED_TASK_ID, DEMO_COMPLETED_TASK_REPORT } from './helpers/demo-task-report';
 import { DEMO_BROWSER_ANNOTATION_DRAFT } from './helpers/demo-browser-annotations';
 import { ADD_NOTE_FIELD } from '../../demo/add-note';
@@ -404,7 +404,7 @@ const SUBSCRIPTIONS_NOTE = 'Keep the status chips but move the search to the rig
  * In board pixels rather than fractions of the frame, because the canvas opens at 100 percent or
  * zoomed to fit, centred, so a fraction of the frame lands on other content at every other size.
  */
-const SUBSCRIPTIONS_BOX = { left: 48, top: 158, right: 860, bottom: 222 };
+const SUBSCRIPTIONS_BOX = { left: 28, top: 98, right: 936, bottom: 156 };
 
 /** The Artifacts view's viewer page: the iframe the webview stand-in makes (demo/webview-shim.js). */
 export const ARTIFACT_VIEWER_FRAME = '[data-testid="artifact-viewer-webview"] iframe';
@@ -420,7 +420,7 @@ export const ARTIFACT_VIEWER_LAID_OUT = `${ARTIFACT_VIEWER_FRAME}[data-demo-view
 
 /** A point on the subscriptions canvas's table board, through the viewer page to the board's frame. */
 function subscriptionsTableAt(x: number, y: number): ChoreographyElementPoint {
-  return { on: [ARTIFACT_VIEWER_FRAME, 'iframe[title="A. Table"]'], x, y };
+  return { on: [ARTIFACT_VIEWER_FRAME, 'iframe[title="Table layout"]'], x, y };
 }
 
 /**
@@ -453,11 +453,11 @@ function redisWindowWorkspace() {
 
 const MCP_SCENE_AGENT_LIST = {
   // The context bar's version pill reads the agent list, so the scene reports the Claude Code its
-  // recording ran on (the terminal's own header prints 2.1.302), where the sample install's other
+  // recording ran on (the terminal's own header prints 2.1.358), where the sample install's other
   // Claude recordings were made on 2.1.270. The seed's map is replaced whole by a scene seed, so
   // every other agent is restated from it unchanged.
   ...DEMO_AGENT_OVERRIDES,
-  claude: { ...DEMO_AGENT_OVERRIDES.claude, version: '2.1.302' },
+  claude: { ...DEMO_AGENT_OVERRIDES.claude, version: '2.1.358' },
 };
 
 /**
@@ -875,7 +875,10 @@ function contosoLaneByName(name: string): string {
   return demoLaneId(PROJECT_CONTOSO, lane.slug);
 }
 
-/** The draft a recorded plan becomes on contoso's board: its columns by the install's ids. */
+/**
+ * The draft a recorded plan becomes on contoso's Features board: its columns by the install's ids,
+ * and the board named on each task, as main's savePlan stores it once a project has several boards.
+ */
 export function draftOfRecordedPlan(plan: RecordedWorkflowPlan): Record<string, unknown> {
   return {
     tasks: plan.tasks.map((task) => ({
@@ -885,7 +888,7 @@ export function draftOfRecordedPlan(plan: RecordedWorkflowPlan): Record<string, 
       labels: task.labels,
       priority: task.priority,
       project_id: null,
-      board_id: null,
+      board_id: BOARD_CONTOSO_FEATURES,
       existing_task_id: null,
       route_start_swimlane_id: task.routeStart === null ? null : contosoLaneByName(task.routeStart),
       route_last_swimlane_id: task.routeLast === null ? null : contosoLaneByName(task.routeLast),
@@ -902,8 +905,8 @@ export function draftOfRecordedPlan(plan: RecordedWorkflowPlan): Record<string, 
 const INVOICE_PDF_PLAN: RecordedWorkflowPlan = invoicePdfPlan;
 /** The planned task the workflow-draft scene selects: the client half, which waits for the server half. */
 export const PLANNED_BILLING_PAGE = 'billing-page';
-const PLANNED_PDF_ROUTE = 'pdf-route';
-/** The selected task's Planning stop in the inspector's route, the column the agent's reply offers to skip. */
+const PLANNED_PDF_ENDPOINT = 'invoice-pdf-api';
+/** The selected task's Planning stop in the inspector's route, the column the agent's reply says waits for plan approval. */
 const PLANNED_ROUTE_PLANNING = `[data-testid="workflow-route-switch-${contosoLaneByName('Planning')}"]`;
 const WORKFLOW_INVOICE_DRAFT_SEEDS = {
   __mockWorkflows: [{
@@ -1653,49 +1656,7 @@ const DICTATION_FIELD_LISTENING = '[data-testid="dictation-live-chip"][data-plac
 const WORKFLOW_AUTH_CARD = `[data-testid="workflow-canvas-card"][data-workflow-task-key="${TASK_AUTH}"]`;
 const AUTH_CARD = `[data-task-id="${TASK_AUTH}"]`;
 
-/**
- * contoso-web with a board per kind of work, for the `project-boards` scene. The sample install
- * keeps one board per project, so every figure already placed stays as it is. The Feature board is
- * the install's own; the other two are the shorter paths a bug and a chore take. Their cards are
- * the install's, moved by `tasks` patches, so each keeps its recorded session.
- */
-const BOARD_FEATURE = `${PROJECT_CONTOSO}-board`;
-const BOARD_BUGFIX = 'board-cw-bugfix';
-const BOARD_CHORE = 'board-cw-chore';
-/** Slugs with a look the install's columns share, so one column reads the same on every board. */
-const BOARD_PATHS: Array<{ board: string; prefix: string; columns: Array<{ slug: string; like: string; name?: string; icon?: string; color?: string }> }> = [
-  {
-    board: BOARD_BUGFIX,
-    prefix: 'bugfix',
-    columns: [
-      { slug: 'todo', like: 'todo' },
-      { slug: 'debug', like: 'executing', name: 'Debug', icon: 'bug', color: '#ef4444' },
-      { slug: 'review', like: 'review' },
-      { slug: 'merge', like: 'merge' },
-      { slug: 'done', like: 'done' },
-    ],
-  },
-  {
-    board: BOARD_CHORE,
-    prefix: 'chore',
-    columns: [
-      { slug: 'todo', like: 'todo' },
-      { slug: 'executing', like: 'executing' },
-      { slug: 'merge', like: 'merge' },
-      { slug: 'done', like: 'done' },
-    ],
-  },
-];
-const addedLaneId = (prefix: string, slug: string): string => demoLaneId(PROJECT_CONTOSO, `${prefix}-${slug}`);
-const ADDED_BOARD_SWIMLANES = BOARD_PATHS.flatMap(({ board, prefix, columns }) => columns.map((column, position) => {
-  const like = DEMO_LANES_BY_PROJECT[PROJECT_CONTOSO].find((lane) => lane.slug === column.like);
-  if (!like) throw new Error(`contoso-web has no ${column.like} column`);
-  return {
-    id: addedLaneId(prefix, column.slug), projectId: PROJECT_CONTOSO, board_id: board, position,
-    name: column.name ?? like.name, role: like.role, color: column.color ?? like.color, icon: column.icon ?? like.icon,
-    is_archived: like.is_archived, auto_spawn: like.auto_spawn, permission_mode: like.permission_mode, agent_override: like.agent,
-  };
-}));
+/** A board's row under its project in the sidebar, which opens that board and its project. */
 const boardRow = (boardId: string): string => `[data-testid="board-row-${boardId}"]`;
 /** Where a drag takes hold of the task window: its title, since the title bar's own centre is under a header button. */
 const TASK_WINDOW_GRIP = '[data-testid="task-detail-titlebar"] [data-testid="task-title-text"]';
@@ -1782,28 +1743,16 @@ export const SCENES: Record<string, SceneDefinition> = {
   'project-boards': {
     name: 'project-boards',
     reach: 'boot',
-    description: 'contoso-web with a board per kind of work, listed under it in the sidebar with their own counts: Feature (the install\'s columns), Bugfix and Chore, each with its own columns. The cards are the install\'s, moved to the board their work belongs on. Live, the pointer opens Bugfix, then Chore, then goes back to Feature.',
-    alt: 'contoso-web with three boards under it in the sidebar, Feature, Bugfix, and Chore, each counting its own agents. Feature is open, with columns from To Do to Testing, and the title bar names the project and the board.',
-    seeds: {
-      __mockProjectBoards: { [PROJECT_CONTOSO]: [{ id: BOARD_FEATURE, name: 'Feature' }, { id: BOARD_BUGFIX, name: 'Bugfix' }, { id: BOARD_CHORE, name: 'Chore' }] },
-      __mockAddedSwimlanes: ADDED_BOARD_SWIMLANES,
-    },
-    tasks: [
-      { id: TASK_WEBSOCKET, swimlane_id: addedLaneId('bugfix', 'debug'), position: 0 },
-      // Its linked issue reports that the public API has no request limits.
-      { id: TASK_RATE_LIMIT, swimlane_id: addedLaneId('bugfix', 'review'), position: 0, labels: ['bug'] },
-      { id: TASK_API_ERRORS, swimlane_id: addedLaneId('chore', 'todo'), position: 0 },
-      { id: 'task-cw-vite8', swimlane_id: addedLaneId('chore', 'merge'), position: 0 },
-    ],
-    ready: `${boardRow(BOARD_FEATURE)}[data-active="true"]`,
+    description: 'contoso-web with its two boards, listed under it in the sidebar with their own counts: Features, the stock seven columns, and Bugfixes, which takes a bug through Reproduce, Diagnose, Fix and Verify. They share only To Do and Done. Both are the sample install\'s own, so the scene seeds nothing. Live, the pointer opens Bugfixes, rests on it, then goes back to Features.',
+    alt: 'contoso-web with two boards under it in the sidebar, Features and Bugfixes, each counting its own agents. Features is open, with the columns To Do, Planning, Executing, and Code Review in view, and the title bar names the project and the board.',
+    ready: `${boardRow(BOARD_CONTOSO_FEATURES)}[data-active="true"]`,
     steps: [{ click: '[data-session-id="sess-cw-middleware"]', waitFor: '[data-session-id="sess-cw-middleware"]' }],
-    // Each board brings its own columns. The panel lists the open board's sessions, so the last
-    // click puts it back on the middleware session the frame opened on.
+    // Long enough on Bugfixes to read the columns of its own. The panel lists the open board's
+    // sessions, so the last click puts it back on the one the frame opened on.
     choreography: [
-      { click: boardRow(BOARD_BUGFIX), waitFor: '[data-swimlane-name="Debug"]', ms: 3200 },
-      { click: boardRow(BOARD_CHORE), waitFor: `${boardRow(BOARD_CHORE)}[data-active="true"]`, ms: 2800 },
-      { click: boardRow(BOARD_FEATURE), waitFor: '[data-swimlane-name="Planning"]', ms: 900 },
-      { click: '[data-session-id="sess-cw-middleware"]', waitFor: '[data-session-id="sess-cw-middleware"]', ms: 1800 },
+      { click: boardRow(BOARD_CONTOSO_BUGFIXES), waitFor: '[data-swimlane-name="Reproduce"]', ms: 4200 },
+      { click: boardRow(BOARD_CONTOSO_FEATURES), waitFor: '[data-swimlane-name="Planning"]', ms: 900 },
+      { click: '[data-session-id="sess-cw-middleware"]', waitFor: '[data-session-id="sess-cw-middleware"]', ms: 2800 },
     ],
   },
   'board-filter': {
@@ -1845,7 +1794,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     name: 'session-states',
     reach: 'boot',
     description: 'The contoso-web board with a paused card in Planning and a queued one in Code Review, for the Session Persistence page. The sample install has neither: its one suspended session is in online-boutique and nothing is queued. Both are session patches, not dataset rows, so every other figure is unchanged, and the seed folds them in before it builds the Monitor, which shows the two stopped as the board does.',
-    alt: 'The contoso-web board with two agents stopped: the Onboarding empty states card in Planning reads Paused, the Add rate limiting card in Code Review reads Queued, and the status bar counts six agents with one of them queued.',
+    alt: 'The contoso-web board with two agents stopped: the Onboarding empty states card in Planning reads Paused, the Add rate limiting card in Code Review reads Queued, and the status bar counts eight agents and one queued.',
     // Both columns are in frame at 1600px. Merge is not, which is why the paused card is not the
     // Vite 8 task: its card passed every check and sat off the right edge of the figure.
     //
@@ -1868,7 +1817,12 @@ export const SCENES: Record<string, SceneDefinition> = {
     alt: 'The contoso-web board in Planning: the Fix WebSocket reconnection card shows its agent\'s last message and reads Resuming agent..., the Onboarding empty states card below it reads Paused, and the agents in Executing are working.',
     // A resumed agent starts idle and waiting for the user (resume-suspended.ts marks the spawn
     // resuming so the engine seeds idle), and it keeps its trail: the tracker reads the previous
-    // run's messages at once. The paused card is the one session-states pauses, directly below.
+    // run's messages at once. The paused card is the one session-states pauses, directly below. The
+    // install keeps the WebSocket card on Bugfixes, so this scene puts it in Planning above the other.
+    tasks: [
+      { id: TASK_WEBSOCKET, swimlane_id: demoLaneId(PROJECT_CONTOSO, 'planning'), position: 0 },
+      { id: 'task-cw-empty-states', position: 1 },
+    ],
     sessions: {
       [SESSION_WEBSOCKET]: { resuming: true, activity: 'idle' },
       [SESSION_EMPTY_STATES]: { status: 'suspended' },
@@ -2095,8 +2049,8 @@ export const SCENES: Record<string, SceneDefinition> = {
   'task-mcp': {
     name: 'task-mcp',
     reach: 'state',
-    description: 'A maximized task window whose Claude Code session reviews its branch and moves its own card on through Kangentic\'s MCP tools, for the landing page\'s MCP tools tab. The task and session are scene-only rows (rows), and the recording ran against a preview seeded with this board, so the ticket number, the column counts and the column settings the calls print are this frame\'s. A still paints the moment kangentic_get_current_task, kangentic_list_columns and kangentic_list_automations have printed their results; live, the agent then reads Testing with kangentic_get_column_detail and moves the card with kangentic_move_task, about eleven seconds. When the move\'s result lands, the timeline moves the card to Testing through the push main sends for an agent\'s move, so the window\'s header and the board say Testing, and loop=1 puts it back in Code Review as the stretch starts over. The terminal is the one scene above native type: the site shows it at 56 percent, where native type is under 7px, so the scene raises the font and the seed holds the 154-column recording across the whole pane.',
-    alt: 'A task window filled by its Claude Code session reviewing its branch with Kangentic\'s MCP tools: kangentic_get_current_task finds its card, #68 in Code Review, then kangentic_list_columns and kangentic_list_automations read the board before the move.',
+    description: 'A maximized task window whose Claude Code session reviews its branch and moves its own card on through Kangentic\'s MCP tools, for the landing page\'s MCP tools tab. The task and session are scene-only rows (rows), and the recording ran against a preview seeded with this board, so the ticket number, the column counts and the column settings the calls print are this frame\'s. A still paints the moment kangentic_get_current_task and kangentic_list_columns have printed their results, the second listing both of contoso-web\'s boards and filling the pane; live, the agent then reads Testing with kangentic_get_column_detail, checks its automations with kangentic_list_automations and moves the card with kangentic_move_task, about eight seconds. When the move\'s result lands, the timeline moves the card to Testing through the push main sends for an agent\'s move, so the window\'s header and the board say Testing, and loop=1 puts it back in Code Review as the stretch starts over. The terminal is the one scene above native type: the site shows it at 56 percent, where native type is under 7px, so the scene raises the font and the seed holds the 154-column recording across the whole pane.',
+    alt: 'A task window filled by its Claude Code session reviewing its branch with Kangentic\'s MCP tools: kangentic_list_columns lists the columns of both boards, Features and Bugfixes, with their card counts and, on Bugfixes, their purposes.',
     rows: [TASK_VALIDATE],
     config: {
       workspaceByProject: { [PROJECT_CONTOSO]: validateWindowWorkspace() },
@@ -2116,7 +2070,7 @@ export const SCENES: Record<string, SceneDefinition> = {
   'artifacts-canvas': {
     name: 'artifacts-canvas',
     reach: 'boot',
-    description: 'A maximized task window on its Artifacts view, opened on the canvas its Claude Code session saved with kangentic_artifact_save. The canvas holds a table layout and a cards layout for the subscriptions page, and the view opens at 100 percent on the first, A. Table, with the cards board below it. The task and session are scene-only rows (rows), and the canvas is the recorded save, served beside the real viewer page the web build emits. Live, the pointer picks Select, boxes the table board\'s search field and status chips, types a note and presses Enter, which puts it in the notes bar at the foot of the canvas as note 1 and sends nothing. That is the pose a still paints. The cut removes the note and puts the tool back on Draw.',
+    description: 'A maximized task window on its Artifacts view, opened on the canvas its Claude Code session saved with kangentic_artifact_save. The canvas holds a table layout and a cards layout for the subscriptions page, and the view opens at 100 percent on the first, Table layout, with the cards board below it. The task and session are scene-only rows (rows), and the canvas is the recorded save, served beside the real viewer page the web build emits. Live, the pointer picks Select, boxes the table board\'s search field and status chips, types a note and presses Enter, which puts it in the notes bar at the foot of the canvas as note 1 and sends nothing. That is the pose a still paints. The cut removes the note and puts the tool back on Draw.',
     alt: 'A task window open on its Artifacts view: a table layout for a subscriptions page, its search field and status chips boxed as mark 1, and the note for that mark in the bar at the foot of the canvas.',
     rows: [TASK_SUBSCRIPTIONS_LAYOUT],
     tasks: SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS_V1,
@@ -2897,8 +2851,8 @@ export const SCENES: Record<string, SceneDefinition> = {
   'workflow-draft': {
     name: 'workflow-draft',
     reach: 'boot',
-    description: 'The Workflows page open on a workflow planned but not started, for the part of the Workflows docs that shows how one is made: the workflow agent in its pane beside the plan it saved, the planned cards and the link between them, the selected task\'s route and what it waits for in the inspector, and Start in the header. The pane is the recorded agent at the end of its planning: it saved one task, the user asked for the server and the page apart, and it saved the two linked tasks the canvas draws. The last click selects the billing page task, so its link is lit and the inspector names the route task it waits for.',
-    alt: 'The Workflows page open on Invoice PDF export, planned but not started: the workflow agent\'s reply after saving two linked tasks, the server route and billing page cards, and the billing page selected, with its route and what it waits for.',
+    description: 'The Workflows page open on a workflow planned but not started, for the part of the Workflows docs that shows how one is made: the workflow agent in its pane beside the plan it saved, the planned cards and the link between them, the selected task\'s route and what it waits for in the inspector, and Start in the header. The pane is the recorded agent at the end of its planning: it saved one task, the user asked for the server and the page apart, and it saved the two linked tasks the canvas draws. The last click selects the billing page task, so its link is lit and the inspector names the endpoint task it waits for.',
+    alt: 'The Workflows page open on Invoice PDF export, planned but not started: the workflow agent\'s reply after saving two linked tasks, the server endpoint and billing page cards, and the billing page selected, with its route and what it waits for.',
     config: WORKFLOW_AGENT_CHOICE,
     seeds: WORKFLOW_INVOICE_DRAFT_SEEDS,
     ready: `${draftCard(PLANNED_BILLING_PAGE)}[data-selected="true"]`,
@@ -2912,11 +2866,11 @@ export const SCENES: Record<string, SceneDefinition> = {
     ],
     // The plan reviewed where the recording leaves it: the pointer over the agent's reply, the
     // server task looked over, the billing page again, and its Planning stop switched off, the
-    // column the reply offers to skip. Then the cut, and Planning on again behind it. Start is
+    // column the reply says waits for plan approval. Then the cut, and Planning on again behind it. Start is
     // never pressed.
     choreography: [
       { hover: '[data-testid="workflow-agent-pane"] .xterm', ms: 1800 },
-      { click: draftCard(PLANNED_PDF_ROUTE), waitFor: `${draftCard(PLANNED_PDF_ROUTE)}[data-selected="true"]`, ms: 2400 },
+      { click: draftCard(PLANNED_PDF_ENDPOINT), waitFor: `${draftCard(PLANNED_PDF_ENDPOINT)}[data-selected="true"]`, ms: 2400 },
       { click: draftCard(PLANNED_BILLING_PAGE), waitFor: `${draftCard(PLANNED_BILLING_PAGE)}[data-selected="true"]`, ms: 1200 },
       { click: PLANNED_ROUTE_PLANNING, waitFor: `${PLANNED_ROUTE_PLANNING}[aria-checked="false"]`, ms: 2600 },
       { cut: true },
