@@ -195,6 +195,7 @@ vi.mock('../../src/main/agent/mcp-http/project-resolver', () => {
 });
 
 import { createRequestResolver, buildCommandContextForProject } from '../../src/main/agent/mcp-project-context';
+import { IPC } from '../../src/shared/ipc-channels';
 import {
   propagateStrategyToLiveSessions,
   buildColumnStrategyChanges,
@@ -2119,6 +2120,23 @@ describe('buildCommandContextForProject - onTaskDeleted worktree teardown orderi
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(prepareWorktreeForRemoval).not.toHaveBeenCalled();
     expect(WorktreeManager).not.toHaveBeenCalled();
+  });
+});
+
+// #1510: drop the task id on the way to the store and the window of the task whose agent changed
+// the guide never says so.
+describe('buildCommandContextForProject - designGuide.save', () => {
+  it('names the task in what the window hears about an agent\'s change', () => {
+    const send = vi.fn();
+    const ipcContext = Object.assign(makeIpcContext(makeProject({ id: DEFAULT_ID })), {
+      mainWindow: { isDestroyed: () => false, webContents: { send } },
+      configManager: { load: vi.fn(() => ({ artifacts: { designGuideChanges: [] } })), save: vi.fn(() => true) },
+    });
+    const context = buildCommandContextForProject(ipcContext, DEFAULT_ID)!;
+
+    context.designGuide?.save('Recommended goes first', (current) => current, 'task-1');
+
+    expect(send).toHaveBeenCalledWith(IPC.ARTIFACTS_DESIGN_GUIDE_CHANGED, { summary: 'Recommended goes first', taskId: 'task-1' });
   });
 });
 

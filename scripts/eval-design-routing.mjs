@@ -51,8 +51,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importTsModule } from './lib/bundle-ts-module.mjs';
+import { listOption, parseOptions } from './lib/cli-options.mjs';
 import { pathKindOf } from './lib/design-routing-stub.mjs';
-import { assertCliStarts, removeDirectory, runOnce } from './lib/headless-cli.mjs';
+import { assertCliStarts, removeDirectory, resultRecordIn, runOnce, withoutSessionEnv } from './lib/headless-cli.mjs';
 import { isEntrypoint } from './lib/is-entrypoint.mjs';
 import { PROJECT_FILES, SCENARIOS } from './eval-design-routing-scenarios.mjs';
 
@@ -321,25 +322,16 @@ export function toolCallsIn(stdout) {
 
 /** The closing `result` record of a stream: the last reply, what it cost and how it ended. */
 export function resultIn(stdout) {
-  const lines = String(stdout).trim().split(/\r?\n/);
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    try {
-      const record = JSON.parse(lines[index]);
-      if (record?.type === 'result') {
-        return {
-          finalText: typeof record.result === 'string' ? record.result : '',
-          costUsd: typeof record.total_cost_usd === 'number' ? record.total_cost_usd : null,
-          durationMs: typeof record.duration_ms === 'number' ? record.duration_ms : null,
-          turns: typeof record.num_turns === 'number' ? record.num_turns : null,
-          subtype: typeof record.subtype === 'string' ? record.subtype : null,
-          isError: record.is_error === true,
-        };
-      }
-    } catch {
-      // Not a JSON line.
-    }
-  }
-  return null;
+  const record = resultRecordIn(stdout);
+  if (!record) return null;
+  return {
+    finalText: typeof record.result === 'string' ? record.result : '',
+    costUsd: typeof record.total_cost_usd === 'number' ? record.total_cost_usd : null,
+    durationMs: typeof record.duration_ms === 'number' ? record.duration_ms : null,
+    turns: typeof record.num_turns === 'number' ? record.num_turns : null,
+    subtype: typeof record.subtype === 'string' ? record.subtype : null,
+    isError: record.is_error === true,
+  };
 }
 
 /** The flags one agent under test runs with: its file tools, the stand-in server and nothing else. */
@@ -363,34 +355,6 @@ export function agentArgs({ mcpConfigPath, settingsPath, model, effort, budgetUs
     '--max-budget-usd', String(budgetUsd),
     ...(systemPrompt ? ['--append-system-prompt', systemPrompt] : []),
   ];
-}
-
-/** This shell's env minus the markers of the Claude session the script was started from. */
-function agentEnv(baseEnv) {
-  const env = { ...baseEnv };
-  for (const name of Object.keys(env)) if (name.startsWith('CLAUDE')) delete env[name];
-  delete env.MAX_THINKING_TOKENS;
-  return env;
-}
-
-function parseOptions(argv) {
-  const options = {};
-  for (let index = 0; index < argv.length; index += 1) {
-    const flag = argv[index];
-    if (!flag.startsWith('--')) throw new Error(`Unexpected argument ${flag}`);
-    const name = flag.slice(2);
-    const next = argv[index + 1];
-    if (next === undefined || next.startsWith('--')) options[name] = true;
-    else {
-      options[name] = next;
-      index += 1;
-    }
-  }
-  return options;
-}
-
-function listOption(value) {
-  return typeof value === 'string' ? value.split(',').map((item) => item.trim()).filter(Boolean) : null;
 }
 
 function writeFiles(root, files) {
@@ -580,7 +544,7 @@ async function run(options) {
       budgetUsd,
       systemPrompt: scenario.role === 'drawer' ? designAgentPrompt : null,
     });
-    const outcome = await runOnce(cli, argv, prompt, agentEnv(process.env), {
+    const outcome = await runOnce(cli, argv, prompt, withoutSessionEnv(process.env), {
       tempPrefix: 'eval-design-routing-',
       timeoutMs: RUN_TIMEOUT_MS,
       prepare: (workingDirectory) => {

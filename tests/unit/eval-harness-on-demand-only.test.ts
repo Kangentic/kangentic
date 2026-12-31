@@ -7,9 +7,10 @@
  * `npm run eval`, and a pull request quietly costs ten agent calls per push. By
  * the time anyone notices, it has been billing for weeks.
  *
- * It covers the four harnesses that spend quota this way: `eval-ask`, the model-replay harness
+ * It covers the five harnesses that spend quota this way: `eval-ask`, the model-replay harness
  * `eval-answer-models` (which imports the first for its grader), the Condition-check replay
- * `eval-condition-check`, and the design routing test `eval-design-routing`.
+ * `eval-condition-check`, the design routing test `eval-design-routing`, and the design guide test
+ * `eval-design-guide`.
  *
  * So the rule is enforced from three directions rather than trusted:
  *   1. this scan, which fails if anything automated references the runner,
@@ -51,6 +52,11 @@ const CONDITION_HARNESS = 'eval-condition-check';
  * design to a task's Design agent. Every scenario is an agent call, so it is held to the same rule.
  */
 const ROUTING_HARNESS = 'eval-design-routing';
+/**
+ * The design guide test (`scripts/eval-design-guide.mjs`), which measures whether a Design agent turns
+ * the owner's notes into the right rules. Every case is an agent call, so it is held to the same rule.
+ */
+const GUIDE_HARNESS = 'eval-design-guide';
 /** Where a test, a helper or a fixture can live, whatever its folder depth. */
 const TEST_EXTENSIONS = ['.ts', '.js', '.mjs'] as const;
 const SCRIPT_EXTENSIONS = ['.js', '.mjs'] as const;
@@ -74,14 +80,31 @@ const SIBLING_IMPORTING_TESTS: ReadonlySet<string> = new Set(['tests/unit/eval-a
 const CONDITION_HARNESS_IMPORTING_TESTS: ReadonlySet<string> = new Set(['tests/unit/eval-condition-check.test.ts']);
 /** The same for the design routing test. */
 const ROUTING_HARNESS_IMPORTING_TESTS: ReadonlySet<string> = new Set(['tests/unit/eval-design-routing.test.ts']);
+/** The same for the design guide test. */
+const GUIDE_HARNESS_IMPORTING_TESTS: ReadonlySet<string> = new Set(['tests/unit/eval-design-guide.test.ts']);
 
 /** The importing tests that may name `name`, and nothing else. */
 function importingTestsFor(name: string): ReadonlySet<string> {
   if (name === SIBLING) return SIBLING_IMPORTING_TESTS;
   if (name === CONDITION_HARNESS) return CONDITION_HARNESS_IMPORTING_TESTS;
   if (name === ROUTING_HARNESS) return ROUTING_HARNESS_IMPORTING_TESTS;
+  if (name === GUIDE_HARNESS) return GUIDE_HARNESS_IMPORTING_TESTS;
   return IMPORTING_TESTS;
 }
+
+/** Each file is read once: every harness scans the same trees, and one read of tests/ takes seconds. */
+const fileTexts = new Map<string, string>();
+
+function textOf(filePath: string): string {
+  const known = fileTexts.get(filePath);
+  if (known !== undefined) return known;
+  const text = fs.readFileSync(filePath, 'utf-8');
+  fileTexts.set(filePath, text);
+  return text;
+}
+
+/** The first scan of tests/ reads a cold disk, beside whatever else the machine runs. */
+const COLD_SCAN_TIMEOUT_MS = 30_000;
 
 /** Every file under `directory`, at any depth, as '/'-separated paths relative to it. */
 function listFiles(directory: string, extensions?: ReadonlyArray<string>): string[] {
@@ -126,7 +149,7 @@ function scanFiles(
   for (const file of files) {
     const reported = `${label}/${file}`;
     scan.scanned.push(reported);
-    if (names(fs.readFileSync(path.join(directory, file), 'utf-8'), reported)) scan.offenders.push(reported);
+    if (names(textOf(path.join(directory, file)), reported)) scan.offenders.push(reported);
   }
   return scan;
 }
@@ -180,7 +203,7 @@ function testScan(name: string = RUNNER): Scan {
   return scanFiles(tests, 'tests', files, (text) => mentionsRunner(text, name));
 }
 
-describe.each([RUNNER, SIBLING, CONDITION_HARNESS, ROUTING_HARNESS])('the %s harness runs on demand only', (harness) => {
+describe.each([RUNNER, SIBLING, CONDITION_HARNESS, ROUTING_HARNESS, GUIDE_HARNESS])('the %s harness runs on demand only', (harness) => {
   it('is referenced by no npm script, workflow, or test runner config, nor by a script that is not the harness', () => {
     const scans = automatedScans(harness);
     const offenders = scans.flatMap((scan) => scan.offenders);
@@ -193,7 +216,7 @@ describe.each([RUNNER, SIBLING, CONDITION_HARNESS, ROUTING_HARNESS])('the %s har
     expect(scanned.some((file) => file.startsWith('scripts/'))).toBe(true);
   });
 
-  it('is named by no test, helper or fixture in the suite', () => {
+  it('is named by no test, helper or fixture in the suite', { timeout: COLD_SCAN_TIMEOUT_MS }, () => {
     // The tests that import the module for its pure halves are the only ones
     // exempt, and they may only import it (checked below).
     const { scanned, offenders } = testScan(harness);
@@ -283,6 +306,24 @@ describe('the design routing test', () => {
   it('does not run when it is only imported', async () => {
     const before = process.exitCode;
     await import('../../scripts/eval-design-routing.mjs');
+    expect(process.exitCode).toBe(before);
+  });
+});
+
+describe('the design guide test', () => {
+  it('refuses to call an agent when a CI environment variable is set, before it reads or spawns anything', () => {
+    const result = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'eval-design-guide.mjs'),
+      'run', '--out', 'no-such-output', '--label', 'x',
+    ], { env: { ...process.env, CI: 'true' }, encoding: 'utf-8', timeout: 30_000 });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/Refusing to run/);
+  });
+
+  it('does not run when it is only imported', async () => {
+    const before = process.exitCode;
+    await import('../../scripts/eval-design-guide.mjs');
     expect(process.exitCode).toBe(before);
   });
 });

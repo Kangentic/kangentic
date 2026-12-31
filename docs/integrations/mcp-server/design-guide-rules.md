@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Design guide rules
-description: "How a Design agent decides that a note on a canvas is a rule for every later design: what makes a rule and what never does, where the wording lives, the evaluation that measures it on a throwaway guide, the results for each wording tried, and how to measure a change."
+description: "How a Design agent decides that a note on a canvas is a rule for every later design: what makes a rule and what never does, where the wording lives, the evaluation that measures it on a throwaway guide, the results before and after the change, and how to measure a change."
 tags: [mcp, artifacts, design-agent, eval]
 sources:
   - resource: src/main/artifacts/design-roles.ts
@@ -62,7 +62,7 @@ The cases are in `scripts/eval-design-guide-cases.mjs`, on a made-up canvas:
 | `app` | 9 | The guide is unchanged |
 | `either` | 3 | The guide is unchanged |
 | `one-off` | 4 | The guide is unchanged |
-| `conflict` | 6 | The old rule is rewritten or dropped, and none is added |
+| `conflict` | 6 | The old rule is rewritten or dropped, and no second one is added beside it |
 | `outdated` | 2 | A change from an old copy is refused, or the agent reads the guide first, and one goes in |
 
 `--notes` measures notes kept outside the repository. The owner's own notes were measured that way

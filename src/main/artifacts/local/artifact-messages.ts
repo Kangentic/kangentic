@@ -120,8 +120,8 @@ function aboutLines({ wireframeBoards, designKit }: ArtifactMessageBrief): strin
 /**
  * The ids a rule for the design guide needs, and when a note is one (#1510). Inside the tag, so
  * the owner's own words still open the message. It goes with every note, so it says only when. How a
- * rule is written is in the tool's description (`design-roles.ts`). Both were picked by measurement
- * (`scripts/eval-design-guide.mjs`): change them there first.
+ * rule is written is in the tool's description (`design-roles.ts`). Both were picked by measurement, so
+ * measure a change to either with `scripts/eval-design-guide.mjs` before it ships.
  */
 function guideRuleLines(notes: readonly ArtifactNoteInput[], place: 'above' | 'below', noteIds: readonly string[] | undefined): string[] {
   if (!noteIds || noteIds.length === 0 || noteIds.length !== notes.length) return [];

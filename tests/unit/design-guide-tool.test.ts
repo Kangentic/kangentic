@@ -139,6 +139,15 @@ describe('from the owner\'s note', () => {
     expect((await add()).success).toBe(true);
   });
 
+  it('refuses a near copy, on add and on replace', async () => {
+    const longNote = 'Every board should show the current screen before any new option';
+    await store().addPendingPrompt(task.id, artifactId, [longNote]);
+    const fromNote = { noteId: noteId(longNote) };
+    await expectRefused(add({ ...fromNote, rule: `${longNote} drawn.` }), 'note copied');
+    const target = FIRST_RULE.text.split(' ').slice(0, 5).join(' ');
+    await expectRefused(add({ ...fromNote, action: 'replace', target, rule: longNote }), 'note copied');
+  });
+
   it('still finds the note once a save took it into a version', async () => {
     const page = path.join(root, 'pricing-2.html');
     fs.writeFileSync(page, '<h1>Pricing, again</h1>');
