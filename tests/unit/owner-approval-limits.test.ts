@@ -10,8 +10,7 @@
  *
  * Real resolveOwnerApproval, real marker read, real judge, real typed-message ledger over migrated
  * SQLite. Only the retrieval worker's transport and the agent registry are stubbed, as in the main
- * suite. The contrast case, a yes naming a task outside the question, is pinned there too
- * ('yes, but leave #215 running').
+ * suite.
  *
  * Tier: Unit.
  */
@@ -235,13 +234,6 @@ describe('a yes that names a task of the question', () => {
 
     expect([first.kind, second.kind]).toEqual(['unapproved', 'unapproved']);
     expect(replyOf(second)).toContain('not a yes or a no');
-  });
-
-  it('still approves a yes that names a task outside the question', async () => {
-    await askAboutBothTasks();
-    ownerSays('yes, but leave #215 running');
-
-    expect([(await call([TASK_212])).kind]).toEqual(['approved']);
   });
 });
 
