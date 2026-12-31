@@ -7,6 +7,7 @@
  *
  * Pure: the template resolvers import it, and they run with plain objects in tests.
  */
+import { designGuideVersion } from './design-guide-version';
 
 const GUIDE_OPEN = '<design_guide>';
 const GUIDE_CLOSE = '</design_guide>';
@@ -17,13 +18,18 @@ const GUIDE_CLOSE = '</design_guide>';
  */
 export const GUIDE_REPLACES = 'This guide replaces any design guide you were given before it.';
 
+/** The line that says which text this copy is, for a change made from it (`design-guide-version.ts`). */
+const versionLine = (guide: string): string => `Guide version: ${designGuideVersion(guide)}`;
+const VERSION_LINE = /^Guide version: [0-9a-f]{8}\n/;
+
 /**
- * The block's lines: the tag, the line that retires an older copy, the guide, the closing tag. A guide
- * the owner edited as text may hold the tag itself, which would end the block early, so it is escaped.
+ * The block's lines: the tag, the line that retires an older copy, the version, the guide, the closing
+ * tag. A guide the owner edited as text may hold the tag itself, which would end the block early, so it is
+ * escaped. The version is of the guide itself, not of the escaped text.
  */
 export function designGuideBlockLines(guide: string): string[] {
   const body = guide.trim().replace(/<(?=\/?design_guide\b)/gi, '&lt;');
-  return [GUIDE_OPEN, GUIDE_REPLACES, body, GUIDE_CLOSE];
+  return [GUIDE_OPEN, GUIDE_REPLACES, versionLine(guide), body, GUIDE_CLOSE];
 }
 
 /** The block as one text. */
@@ -51,7 +57,8 @@ export function withOneGuide(texts: readonly string[]): string[] {
 
 /**
  * The guide a text carries in a block, or null when it carries none. The last block wins, as it does
- * for the agent that reads them. Line endings are read as `\n`, since a typed message may carry `\r\n`.
+ * for the agent that reads them. The version line is not part of the guide, and a block written before
+ * there was one is read too. Line endings are read as `\n`, since a typed message may carry `\r\n`.
  */
 export function guideInText(text: string): string | null {
   // Most texts carry no block: skip the copy below for them.
@@ -63,6 +70,6 @@ export function guideInText(text: string): string | null {
   const guideStart = start + opening.length;
   const end = normalized.indexOf(`\n${GUIDE_CLOSE}`, guideStart);
   if (end === -1) return null;
-  const guide = normalized.slice(guideStart, end).trim();
+  const guide = normalized.slice(guideStart, end).replace(VERSION_LINE, '').trim();
   return guide === '' ? null : guide;
 }

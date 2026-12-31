@@ -1,4 +1,5 @@
 import { handleArtifactsChanged } from '../../components/artifacts/artifacts-first-save';
+import { showDesignGuideToast } from '../../components/artifacts/design-guide-toast';
 import { enqueueEvent, enqueueSessionUpdate, enqueueUsage } from '../../lib/session-update-coalescer';
 import { useConfigStore } from '../../stores/config-store';
 import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
@@ -53,6 +54,10 @@ export const taskDetailSurface: SurfaceDescriptor<'task-detail'> = {
       }),
       localArtifacts.onPublishEnded((ended) => useLocalArtifactsStore.getState().applyPublishEnded(ended)),
       localArtifacts.onBuildEnded((ended) => useLocalArtifactsStore.getState().applyBuildEnded(ended)),
+      // The owner stays on the canvas, so the window it is in says what this task's agent changed (#1510).
+      localArtifacts.onDesignGuideChanged((changed) => {
+        if (changed.taskId === taskId) showDesignGuideToast(changed);
+      }),
       sessions.onStatus((_sessionId, session) => {
         enqueueSessionUpdate(() => useSessionStore.getState().upsertSession(session));
       }),

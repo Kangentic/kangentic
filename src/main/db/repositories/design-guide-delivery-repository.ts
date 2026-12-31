@@ -1,14 +1,9 @@
-import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
+import { designGuideKey } from '../../artifacts/design-guide-version';
 import { writeTransaction } from '../transaction';
 
 /** How long a delivery is remembered. A conversation left that long costs one more copy of the guide. */
 export const GUIDE_DELIVERY_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
-
-/** The key a guide's text is recorded under: a SHA-256 of the text as sent. */
-export function designGuideKey(guide: string): string {
-  return createHash('sha256').update(guide.trim()).digest('hex');
-}
 
 /**
  * Which agent conversations have the design guide (#1370), so a restart does

@@ -5146,6 +5146,8 @@ export interface DesignGuideEdit {
 export interface DesignGuideChangedEvent {
   /** What it says, in the agent's few words. */
   summary: string;
+  /** The task whose agent changed it, whose own window says so too. Absent for a Command Terminal's change. */
+  taskId?: string;
 }
 
 /** Settings > Artifacts > Design agent. Every field optional: an absent one is unset. */

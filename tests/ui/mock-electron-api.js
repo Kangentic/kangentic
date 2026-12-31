@@ -3600,14 +3600,15 @@
         config = deepMerge(config, { artifacts: { designGuideChanges: JSON.parse(JSON.stringify(edit.changes)) } });
         return configSetResult();
       },
-      // A test plays an agent's change with __mockDesignGuideChanged(changes, summary).
+      // A test plays an agent's change with __mockDesignGuideChanged(changes, summary, taskId). A
+      // Command Terminal's has no task.
       onDesignGuideChanged: function (callback) {
         if (typeof window === 'undefined') return function () {};
         if (!window.__mockDesignGuideListeners) {
           window.__mockDesignGuideListeners = [];
-          window.__mockDesignGuideChanged = function (changes, summary) {
+          window.__mockDesignGuideChanged = function (changes, summary, taskId) {
             config = deepMerge(config, { artifacts: { designGuideChanges: changes } });
-            window.__mockDesignGuideListeners.slice().forEach(function (listener) { listener({ summary: summary }); });
+            window.__mockDesignGuideListeners.slice().forEach(function (listener) { listener(taskId ? { summary: summary, taskId: taskId } : { summary: summary }); });
           };
         }
         window.__mockDesignGuideListeners.push(callback);

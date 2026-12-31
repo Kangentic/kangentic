@@ -11,7 +11,6 @@ import { DEFAULT_DESIGN_GUIDE_RULES } from '../../shared/artifacts/design-guide'
 import { applyGuideChanges, guideChangesFromText, isStoredGuideChange, mergeGuideEdit, storedGuideChanges } from '../../shared/artifacts/design-guide-changes';
 import { broadcast } from '../pop-out/window-broadcast';
 import type { IpcContext } from '../ipc/ipc-context';
-import { sendToRenderer } from '../ipc/send-to-renderer';
 
 /** What a write needs of the app: the settings, and the window that hears about it. */
 export type DesignGuideContext = Pick<IpcContext, 'configManager' | 'mainWindow'>;
@@ -50,16 +49,18 @@ export function saveEditedDesignGuide(context: DesignGuideContext, raw: unknown,
 
 /**
  * An agent's change. `change` gets the changes as they are now and answers the new ones, with no wait in
- * between. The main window then reads them again and says what changed. False when the settings file could
- * not be written: the change then holds until the app closes.
+ * between. The main window then reads them again and says what changed, and so does the window of the task
+ * whose agent it was (`taskId`). False when the settings file could not be written: the change then holds
+ * until the app closes.
  */
 export function saveAgentGuideChange(
   context: DesignGuideContext,
   summary: string,
   change: (current: DesignGuideChange[]) => DesignGuideChange[],
+  taskId?: string,
 ): boolean {
   const persisted = save(context, change(storedDesignGuideChanges(context)));
-  const event: DesignGuideChangedEvent = { summary };
-  sendToRenderer(context.mainWindow, IPC.ARTIFACTS_DESIGN_GUIDE_CHANGED, event);
+  const event: DesignGuideChangedEvent = taskId === undefined ? { summary } : { summary, taskId };
+  broadcast(context.mainWindow, IPC.ARTIFACTS_DESIGN_GUIDE_CHANGED, event);
   return persisted;
 }

@@ -20,6 +20,7 @@ import { DesignGuideDeliveryRepository, GUIDE_DELIVERY_KEPT_MS } from '../../src
 import { configuredDesignGuide, forgetGuide, guideDelivery, guideNotDelivered, registerDesignGuideDelivery } from '../../src/main/artifacts/design-guide-delivery';
 import { designGuideBlock, guideInText, GUIDE_REPLACES } from '../../src/main/artifacts/design-guide-block';
 import { recordKangenticTypedFailed, recordKangenticTypedInProject } from '../../src/main/automations/turn-end/typed-message-ledger';
+import { designGuideVersion } from '../../src/main/artifacts/design-guide-version';
 import { DEFAULT_DESIGN_GUIDE, DEFAULT_DESIGN_GUIDE_RULES } from '../../src/shared/artifacts/design-guide';
 import { guideChangesFromText } from '../../src/shared/artifacts/design-guide-changes';
 import type { AppConfig } from '../../src/shared/types';
@@ -284,6 +285,13 @@ describe('the design guide delivery', () => {
       expect(block.match(/<design_guide>/gi)).toHaveLength(1);
       expect(block.match(/<\/design_guide>/gi)).toHaveLength(1);
       expect(guideInText(`Before.\n${block}\nAfter.`)).toBe('Never write &lt;/design_guide> or &lt;DESIGN_GUIDE> by hand.');
+    });
+
+    it('leaves the version line out, whose version is the guide\'s own, and reads a block written before there was one', () => {
+      const tagged = 'Never write </design_guide> by hand.';
+      expect(designGuideBlock(tagged)).toContain(`\nGuide version: ${designGuideVersion(tagged)}\n`);
+      expect(guideInText(designGuideBlock(GUIDE))).toBe(GUIDE);
+      expect(guideInText(`<design_guide>\n${GUIDE_REPLACES}\n${GUIDE}\n</design_guide>`)).toBe(GUIDE);
     });
 
     it('reads the guide from a lone carriage return line ending', () => {

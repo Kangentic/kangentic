@@ -176,8 +176,11 @@ export interface CommandContext {
    */
   designGuide?: {
     changes: () => DesignGuideChange[];
-    /** Save what `change` makes of the changes as they are now, and show the owner `summary`. False when the settings file could not be written. */
-    save: (summary: string, change: (current: DesignGuideChange[]) => DesignGuideChange[]) => boolean;
+    /**
+     * Save what `change` makes of the changes as they are now, and show the owner `summary`, in the
+     * window of the task `taskId` too. False when the settings file could not be written.
+     */
+    save: (summary: string, change: (current: DesignGuideChange[]) => DesignGuideChange[], taskId?: string) => boolean;
     /** Whether the calling session is a Command Terminal, and whether its owner typed in this turn. */
     sourceOf: (sessionId: string) => Promise<DesignGuideSource>;
   };

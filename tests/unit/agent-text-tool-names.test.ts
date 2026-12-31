@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_DESIGN_GUIDE } from '../../src/shared/artifacts/design-guide';
 import { DESIGN_AGENT_PROMPT, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
-import { DESIGN_SEND } from '../../src/main/artifacts/design-roles';
+import { DESIGN_SEND, designGuideDescription } from '../../src/main/artifacts/design-roles';
 import { registeredDevtoolsToolNames, registeredMcpToolNames } from './helpers/mcp-registered-tools';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -70,6 +70,11 @@ describe('tool names in agent-facing text', () => {
     expect(unregisteredToolNames('capture it with kangentic_artifact_capture.', known)).toEqual(['kangentic_artifact_capture']);
     expect(unregisteredToolNames('save with kangentic_artifact_save, drive kangentic_browser_* tools', known)).toEqual([]);
     expect(unregisteredToolNames('the kangentic_shell_* tools', known)).toEqual(['kangentic_shell_']);
+  });
+
+  it('keeps the design guide tool\'s description whole: Claude Code cuts one off at 2 KB', () => {
+    expect(designGuideDescription('drawer', true).length).toBeLessThan(2048);
+    expect(designGuideDescription('unset', false).length).toBeLessThan(2048);
   });
 
   it.each(AGENT_TEXTS)('$source names only registered tools', ({ source, text }) => {

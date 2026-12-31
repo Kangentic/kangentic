@@ -17,6 +17,7 @@ const { boardLetter, optionCode, parseCanvasManifest } = await import('../../src
 
 const { buildBriefMessage, buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
 const { GUIDE_REPLACES, designGuideBlock, guideInText } = await import('../../src/main/artifacts/design-guide-block');
+const { designGuideVersion } = await import('../../src/main/artifacts/design-guide-version');
 const { noteIdOf } = await import('../../src/main/artifacts/design-note-id');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-note-input');
 const { FIGMA_PICTURE_FILE, figmaOriginal, findClaudeContentFrame, isClaudeContentHost, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
@@ -188,7 +189,7 @@ describe('the design guide', () => {
     const original = artifact({ versions: [], original: { kind: 'image', bytes: 1, savedAt: '' } });
     const about = { brief: 'Only draw.', guide: 'One decision per board.\n' };
     // A copy can go again after an edit or a compaction, so each one says it replaces what came before.
-    const tagged = `<design_guide>\n${GUIDE_REPLACES}\nOne decision per board.\n</design_guide>`;
+    const tagged = `<design_guide>\n${GUIDE_REPLACES}\nGuide version: ${designGuideVersion('One decision per board.')}\nOne decision per board.\n</design_guide>`;
     expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, about)).toMatch(/^<artifact [^>]*>\nOnly draw\.\n<design_guide>\n/m);
     expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, about)).toContain(`${tagged}\n`);
     expect(buildEditMessage(original, [], null, about)).toContain(tagged);
@@ -197,7 +198,7 @@ describe('the design guide', () => {
 
   it('is one block wherever it rides, and a message that carries it gives the guide back', () => {
     // A column's message carries `designGuideBlock`; a note carries the same lines.
-    expect(designGuideBlock('One decision per board.\n')).toBe(`<design_guide>\n${GUIDE_REPLACES}\nOne decision per board.\n</design_guide>`);
+    expect(designGuideBlock('One decision per board.\n')).toBe(`<design_guide>\n${GUIDE_REPLACES}\nGuide version: ${designGuideVersion('One decision per board.')}\nOne decision per board.\n</design_guide>`);
     const notes = buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, { guide: 'One decision per board.\n' });
     expect(guideInText(notes)).toBe('One decision per board.');
     expect(guideInText(`Design phase.\r\n\r\n${designGuideBlock('Draw it.').replace(/\n/g, '\r\n')}`)).toBe('Draw it.');

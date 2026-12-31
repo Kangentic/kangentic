@@ -410,7 +410,7 @@ describe('the design guide', () => {
     await sendArtifactMessage(context, scope, notes('Recommended first'));
     await sendArtifactMessage(context, scope, notes('Recommended first'), { from: 'task_agent' });
     const id = noteIdOf('artifact-1', 'Recommended first');
-    expect(pasted[0]).toContain(`save it as a rule with kangentic_design_guide, without asking. Its noteId: the text above is ${id}.`);
+    expect(pasted[0]).toMatch(new RegExp(`save it with kangentic_design_guide, .*Its noteId: the text above is ${id}\\.`));
     // The owner's own words still open the message, for a column that matches them.
     expect(pasted[0].startsWith('Recommended first\n')).toBe(true);
     expect(pasted[1]).not.toContain(id);

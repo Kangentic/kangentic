@@ -2,8 +2,9 @@
  * `kangentic_design_guide` (#1510) on a real project database and real artifact records: who may make a
  * rule, from which note, and what a call that cannot go through tells the agent.
  *
- * What a user loses if these go: an agent's own idea, or a note another agent relayed, becoming a rule
- * every later design follows.
+ * What a user loses if these go: an agent's own idea, a note another agent relayed, or their note word for
+ * word becoming a rule every later design follows, and a change made from an old copy of the guide undoing a
+ * newer one.
  *
  * Tier: Unit. Only the settings write and the Command Terminal check are stand-ins; the check has a test
  * of its own (`design-guide-source.test.ts`).
@@ -22,7 +23,9 @@ import { noteIdOf } from '../../src/main/artifacts/design-note-id';
 import type { DesignGuideSource } from '../../src/main/artifacts/design-guide-source';
 import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
 import { LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
+import { designGuideVersion } from '../../src/main/artifacts/design-guide-version';
 import { DEFAULT_DESIGN_GUIDE_RULES } from '../../src/shared/artifacts/design-guide';
+import { applyGuideChanges } from '../../src/shared/artifacts/design-guide-changes';
 import type { CommandContext, CommandResponse } from '../../src/main/agent/commands/types';
 import type { DesignGuideChange, Task } from '../../src/shared/types';
 
@@ -38,6 +41,7 @@ let otherTask: Task;
 let artifactId: string;
 let changes: DesignGuideChange[];
 let summaries: string[];
+let shownTasks: (string | undefined)[];
 let source: DesignGuideSource;
 
 function contextFor(callerTaskId: string | undefined, extra: Partial<CommandContext> = {}): CommandContext {
@@ -60,9 +64,10 @@ function contextFor(callerTaskId: string | undefined, extra: Partial<CommandCont
     designRole: 'design_agent',
     designGuide: {
       changes: () => changes,
-      save: (summary, change) => {
+      save: (summary, change, taskId) => {
         changes = change(changes);
         summaries.push(summary);
+        shownTasks.push(taskId);
         return true;
       },
       sourceOf: async () => source,
@@ -74,9 +79,10 @@ function contextFor(callerTaskId: string | undefined, extra: Partial<CommandCont
 const store = (): LocalArtifactStore => new LocalArtifactStore(localArtifactFs(projectPath));
 const recordPath = (): string => path.join(projectPath, '.kangentic', 'artifacts', task.id, artifactId, 'artifact.json');
 const noteId = (text = NOTE): string => noteIdOf(artifactId, text);
+const currentVersion = (): string => designGuideVersion(applyGuideChanges(DEFAULT_DESIGN_GUIDE_RULES, changes));
 
 async function add(overrides: Record<string, unknown> = {}, context = contextFor(task.id)): Promise<CommandResponse> {
-  return handleDesignGuide({ action: 'add', rule: RULE, summary: 'Recommended goes first', noteId: noteId(), ...overrides }, context);
+  return handleDesignGuide({ action: 'add', rule: RULE, summary: 'Recommended goes first', noteId: noteId(), guideVersion: currentVersion(), ...overrides }, context);
 }
 
 /** A refused call changes nothing and tells the owner nothing. */
@@ -104,6 +110,7 @@ beforeEach(async () => {
   fs.writeFileSync(page, '<h1>Pricing</h1>');
   changes = [];
   summaries = [];
+  shownTasks = [];
   source = 'not_terminal';
   const saved = await handleArtifactSave({ path: page, name: 'Pricing page' }, contextFor(task.id));
   artifactId = (saved.data as { artifactId: string }).artifactId;
@@ -122,6 +129,14 @@ describe('from the owner\'s note', () => {
     expect(response.message).toContain('The owner has been shown it and can undo it');
     expect(changes).toEqual([expect.objectContaining({ text: RULE, after: DEFAULT_DESIGN_GUIDE_RULES[DEFAULT_DESIGN_GUIDE_RULES.length - 1].key })]);
     expect(summaries).toEqual(['Recommended goes first']);
+    expect(shownTasks).toEqual([task.id]);
+  });
+
+  it('refuses the note copied, whatever its case and punctuation, and says to rewrite it or save nothing', async () => {
+    await expectRefused(add({ rule: NOTE }), /note copied.*If nothing general is left, save no rule/);
+    await expectRefused(add({ rule: `${NOTE.toUpperCase()}!` }), 'note copied');
+    // `RULE` shares most of the note's words and is still a rewrite.
+    expect((await add()).success).toBe(true);
   });
 
   it('still finds the note once a save took it into a version', async () => {
@@ -227,6 +242,39 @@ describe('from a Command Terminal', () => {
     await expectRefused(add({ noteId: undefined }, terminal()), 'cannot read this conversation');
     source = 'owner';
     expect((await add({ noteId: undefined }, terminal())).success).toBe(true);
+    // No task's window shows it: the main one does.
+    expect(shownTasks).toEqual([undefined]);
+  });
+
+  it('has no note to compare a rule with, and still works from the current guide', async () => {
+    source = 'owner';
+    await expectRefused(add({ noteId: undefined, guideVersion: undefined }, terminal()), 'Pass guideVersion');
+    expect((await add({ noteId: undefined, rule: NOTE }, terminal())).success).toBe(true);
+  });
+});
+
+describe('a change made from an old copy of the guide', () => {
+  it.each(['add', 'replace', 'drop'])('refuses %s, hands over the guide as it is now, and takes the retry', async (action) => {
+    const old = currentVersion();
+    changes = [{ id: 'added-1', at: null, text: 'A rule another agent added since.', after: null }];
+    const call = { action, target: 'A rule another agent', rule: action === 'drop' ? undefined : RULE };
+    for (const guideVersion of [old, undefined]) {
+      const { success, error } = await add({ ...call, guideVersion });
+      expect(success).toBe(false);
+      expect(error).toContain(`version ${currentVersion()}`);
+      expect(error).toContain('A rule another agent added since.');
+      expect(error).toContain(FIRST_RULE.text);
+    }
+    expect(summaries).toEqual([]);
+    expect((await add(call)).success).toBe(true);
+  });
+
+  it('gives the version for the next change with each answer, so two in a row go through', async () => {
+    const { message } = await add();
+    expect(message).toContain(`version ${currentVersion()}`);
+    const next = /now version ([0-9a-f]{8})/.exec(message ?? '')?.[1];
+    expect((await add({ action: 'drop', rule: undefined, target: 'Put the recommended option', guideVersion: next })).success).toBe(true);
+    expect(changes).toEqual([]);
   });
 });
 
@@ -266,4 +314,5 @@ it('reads the guide in effect to any caller', async () => {
   const response = await handleDesignGuide({ action: 'read' }, contextFor(undefined, { designRole: undefined }));
   expect(response.message).toContain(FIRST_RULE.text);
   expect(response.message).toContain(RULE);
+  expect(response.message).toContain(`version ${currentVersion()}`);
 });

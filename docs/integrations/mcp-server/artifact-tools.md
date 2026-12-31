@@ -42,6 +42,7 @@ sources:
   - resource: src/main/artifacts/drawing-folder.ts
   - resource: src/shared/artifacts/design-guide.ts
   - resource: src/shared/artifacts/design-guide-changes.ts
+  - resource: src/main/artifacts/design-guide-version.ts
   - resource: src/main/artifacts/design-guide-block.ts
   - resource: src/main/artifacts/design-guide-store.ts
   - resource: src/main/artifacts/design-guide-source.ts
@@ -784,9 +785,16 @@ read one line saying the tool is not theirs, so the tools they draw with read as
 ## kangentic_design_guide
 
 Keep what the owner said about how designs are presented as a rule in the design guide (#1510), so the
-next design follows it without being told again. An agent calls it without asking first. A rule is about
-presenting any design ("Put the recommended option first after Current"), never about one screen or the
-project ("The sidebar is 240px wide").
+next design follows it without being told again. A rule is about presenting any design ("Put the
+recommended option first after Current"), never about one screen or the project ("The sidebar is 240px
+wide").
+
+The agent judges each note itself and never asks the owner about it. A note about how the canvas is
+presented (its order, its size, how much detail it holds, how options compare) makes a rule, even when it
+is about that one canvas. A pick, feedback on the app being designed and a request for one design make
+none, and when unsure the agent saves nothing. The message that brings the notes says when, and the tool's
+description says how a rule is written. Both texts were picked by measurement:
+[Design guide rules](design-guide-rules.md).
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -795,6 +803,7 @@ project ("The sidebar is 240px wide").
 | `target` | string | For `replace` and `drop` | The opening words of the rule to change. They have to match exactly one rule |
 | `summary` | string | For every change | What the change says, in at most 60 characters. The owner reads it in a notification |
 | `noteId` | string | From a task | The id of the owner's note the change comes from |
+| `guideVersion` | string | For every change | The version of the guide the agent compared its change with |
 
 Only the owner's words make a rule, and main checks it (`design-guide-commands.ts`):
 
@@ -818,20 +827,32 @@ For a Command Terminal, `design-guide-source.ts` reads the newest turn in the re
 owner spoke in this turn, not that they asked for this rule. The notification and Undo cover the rest. A
 conversation that cannot be read is refused.
 
+Two more checks keep the guide right, because nobody approves a rule:
+
+- **A rule is not the note copied.** A rule that shares 90% of its wording with the note (`sharedWording`)
+  is refused, and the refusal says to write the lasting preference in it or save nothing. A Command Terminal
+  has no note to compare with. An option code or a name left in a rule is not caught here.
+- **A change is made from the current guide.** An agent is sent the guide once per conversation, so its copy
+  can be old. The guide block and the `read` answer carry a version, the first 8 hex digits of a SHA-256
+  over the guide's text (`design-guide-version.ts`), and a change passes it back as `guideVersion`. An older
+  or missing version is refused with the current guide and its version, so the agent compares again and
+  retries in the same turn. A change that goes in answers with the new version, for the next one.
+
 The owner's changes hold at most 12,000 characters together, and the default's own length does not count.
 Past that a call that would add text is refused until rules are merged or dropped. A hand edit in Settings
 is not capped. A rule with a blank line in it, one that holds a `<design_guide>` tag, and a change the
 guide already says are refused too. Every refusal says how to correct the call.
 
-A change is saved at once. The main window shows "Design guide updated" over the summary, and a click on
-it opens Settings > Artifacts, where the change is listed with Undo.
+A change is saved at once. The main window shows "Design guide updated" over the summary, and so does the
+task's own window when it is popped out and the change came from a note there. A click on it opens
+Settings > Artifacts in the main window, where the change is listed with Undo.
 
 ## The design guide
 
 How an agent lays out a canvas is the design guide: the built-in `DEFAULT_DESIGN_GUIDE_RULES`
 (`src/shared/artifacts/design-guide.ts`), one paragraph per rule, with the owner's changes on top. It
 reaches an agent
-inside a `<design_guide>` block that opens by saying it replaces any earlier guide
+inside a `<design_guide>` block that opens by saying it replaces any earlier guide, then names its version
 (`designGuideBlock`, `src/main/artifacts/design-guide-block.ts`), three ways:
 
 - **With the first notes or Edit** an agent conversation gets from the Artifacts view.

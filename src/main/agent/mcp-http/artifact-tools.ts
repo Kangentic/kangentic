@@ -340,20 +340,22 @@ export function registerArtifactTools(
       description: designGuideDescription(designRole, callerTaskId !== null),
       inputSchema: z.object({
         action: z.enum(['read', 'add', 'replace', 'drop']).describe('What to do with the guide.'),
-        rule: z.string().max(8000).optional().describe('For add and replace, the whole rule as one paragraph an agent that never saw the note can follow. 1,200 characters at most.'),
+        rule: z.string().max(8000).optional().describe('For add and replace, the whole rule as one paragraph, rewritten so an agent that never saw the owner\'s words can follow it on any design. Never the note copied. 1,200 characters at most.'),
         target: z.string().max(2000).optional().describe('For replace and drop, the opening words of the rule to change, enough to match only that one.'),
         summary: z.string().max(400).optional().describe('For every change, what it says in one line of 60 characters at most, like "Recommended option first". The owner reads it in a notification.'),
         noteId: z.string().max(40).optional().describe('The id of the owner\'s note the change comes from, as the message that brought the notes gives it. A Command Terminal passes none.'),
+        guideVersion: z.string().max(40).optional().describe('For every change, the version of the guide you compared it with: the "Guide version" in your copy, or the one the last answer gave. A change made from an older copy is refused, and the refusal holds the current guide.'),
       }),
       annotations: MUTATING_ANNOTATIONS,
       ...drawingMeta,
     },
-    async ({ action, rule, target, summary, noteId }) => withProject(resolver, undefined, (ctx) => callHandler('design_guide', {
+    async ({ action, rule, target, summary, noteId, guideVersion }) => withProject(resolver, undefined, (ctx) => callHandler('design_guide', {
       action,
       rule,
       target,
       summary,
       noteId,
+      guideVersion,
     }, { ...ctx, designRole, callerTaskId, callerSessionId }, 'Failed to change the design guide')),
   );
 }

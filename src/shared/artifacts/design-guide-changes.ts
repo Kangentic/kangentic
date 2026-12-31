@@ -126,6 +126,11 @@ function similarity(left: readonly string[], right: readonly string[]): number {
   return (2 * shared) / (left.length + right.length);
 }
 
+/** How much of two texts' wording is shared, 0 to 1. Case, order and punctuation do not count. */
+export function sharedWording(left: string, right: string): number {
+  return similarity(wordsOf(left), wordsOf(right));
+}
+
 /** An unchanged rule outweighs any run of merely similar ones around it. */
 const SAME_TEXT_SCORE = 100;
 /** Below this, a paragraph is another rule and not an edit of this one. */
