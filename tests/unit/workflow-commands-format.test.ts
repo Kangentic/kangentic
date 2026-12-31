@@ -127,6 +127,27 @@ describe('formatWorkflow: which board a task is on', () => {
       );
     });
 
+    // A take-in can reach Done before Start. The same reply calls it finished, so naming it
+    // as waiting too sends the user to a card with nothing to approve.
+    it('names no task already in Done as waiting for a person', async () => {
+      const workflow = planAcrossBoards(service, context);
+      await service.startWorkflow(context, 'home', workflow.id);
+      const view = service.readWorkflow(context, 'home', workflow.id);
+      const tasks = view.tasks.map((task) => ({
+        ...task,
+        planWait: [],
+        boardWait: ['Planning'],
+        place: task.title === 'Budgets UI' ? 'done' as const : task.place,
+      }));
+      const ui = taskTitled(view, 'Budgets UI');
+      const api = taskTitled(view, 'Budgets API');
+
+      for (const clause of [describePlanApprovalForReply({ ...view, tasks }), describeWaitsForReply(tasks, false)]) {
+        expect(clause).toContain(`#${api.displayId} `);
+        expect(clause).not.toContain(`#${ui.displayId} `);
+      }
+    });
+
     it('names a Manual task with no number by its key, never as #null', async () => {
       const workflow = planAcrossBoards(service, context);
       await service.startWorkflow(context, 'home', workflow.id);

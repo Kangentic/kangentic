@@ -178,7 +178,7 @@ describe('buildServerInstructions - browser section', () => {
     // so the section must not advertise tools the agent cannot call (and its
     // tokens are shed). The rest of the instructions are unaffected.
     fakeList.mockReturnValue([makePane({ taskId: 'task-abc' })]);
-    const instructions = buildServerInstructions(ACTIVE_RESOLVER, false);
+    const instructions = buildServerInstructions(ACTIVE_RESOLVER, { browserAutomationEnabled: false });
 
     expect(instructions).not.toContain('BROWSER (kangentic_browser_* tools)');
     expect(instructions).not.toContain('kangentic_browser_list_panes');
@@ -189,7 +189,7 @@ describe('buildServerInstructions - browser section', () => {
   });
 
   it('includes the BROWSER section when browser automation is enabled', () => {
-    const instructions = buildServerInstructions(ACTIVE_RESOLVER, true);
+    const instructions = buildServerInstructions(ACTIVE_RESOLVER, { browserAutomationEnabled: true });
     expect(instructions).toContain('BROWSER (kangentic_browser_* tools):');
   });
 
@@ -393,7 +393,7 @@ describe('buildServerInstructions - browser section', () => {
   describe("for a task's Design agent", () => {
     const DESIGNER = designAgentBrowserOwner('task-1');
     const designerPage = makePane({ sessionId: 'lane_dddddddd', taskId: DESIGNER, url: 'http://127.0.0.1:7123/' });
-    const forDesigner = (): string => buildServerInstructions(ACTIVE_RESOLVER, true, 'drawer', DESIGNER);
+    const forDesigner = (): string => buildServerInstructions(ACTIVE_RESOLVER, { designRole: 'drawer', browserOwner: DESIGNER });
 
     it('says its browser is a hidden page of its own that closes at the turn end, and what to do at a sign-in page', () => {
       const instructions = forDesigner();
@@ -420,10 +420,10 @@ describe('buildServerInstructions - browser section', () => {
       // Red before: the lane was registered under the task id and read "A Browser pane is currently open".
       fakeList.mockReturnValue([designerPage]);
       expect(buildServerInstructions(ACTIVE_RESOLVER)).not.toContain('currently open');
-      expect(buildServerInstructions(ACTIVE_RESOLVER, true, 'task_agent', 'task-1')).not.toContain('currently open');
+      expect(buildServerInstructions(ACTIVE_RESOLVER, { designRole: 'task_agent', browserOwner: 'task-1' })).not.toContain('currently open');
 
       fakeList.mockReturnValue([makePane({ taskId: 'task-1', url: 'http://localhost:3000' }), designerPage]);
-      const forTaskAgent = buildServerInstructions(ACTIVE_RESOLVER, true, 'task_agent', 'task-1');
+      const forTaskAgent = buildServerInstructions(ACTIVE_RESOLVER, { designRole: 'task_agent', browserOwner: 'task-1' });
       expect(forTaskAgent).toContain('A Browser pane is currently open at http://localhost:3000 (task task-1).');
       expect(forTaskAgent).not.toContain(DESIGNER);
     });
@@ -432,7 +432,7 @@ describe('buildServerInstructions - browser section', () => {
       const names = Array.from({ length: 16 }, (_, index) => `project-name-${index}`);
       const resolver = makeResolver(names.map((name, index) => makeProject({ id: `proj-${index}`, name, isActive: index === 0 })));
 
-      const instructions = buildServerInstructions(resolver, true, 'drawer', DESIGNER);
+      const instructions = buildServerInstructions(resolver, { designRole: 'drawer', browserOwner: DESIGNER });
 
       expect(instructions.length).toBeLessThanOrEqual(MCP_INSTRUCTIONS_CHARACTER_CAP);
       for (const name of names) expect(instructions).toContain(`- ${name}`);
