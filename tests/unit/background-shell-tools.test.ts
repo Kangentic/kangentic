@@ -71,7 +71,7 @@ describe('kangentic_mark_background_service', () => {
     const lines = result.content[0].text.split('\n');
     expect(lines[0]).toMatch(/^bserver01: marked as a service/);
     expect(lines[1]).toMatch(/^bflagged01: already marked/);
-    expect(lines[2]).toMatch(/^bnotyet01: Kangentic has not seen this shell start yet/);
+    expect(lines[2]).toMatch(/^bnotyet01: Kangentic is not tracking this shell/);
   });
 
   it('refuses an id that is not shell-shaped, naming it, and changes nothing', async () => {

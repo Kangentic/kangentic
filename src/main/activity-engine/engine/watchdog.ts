@@ -187,9 +187,10 @@ export function buildWatchdogHolds(config: WatchdogConfig): readonly WatchdogHol
       // Held by a NAMED bg shell (alone). A `background_shell_start` hook
       // positively declared this shell, so absence of watcher confirmation
       // must EXTEND, not shorten, the hold: it is reclaimed only at the long
-      // 5-min cap. Positive exit evidence (a `BackgroundShellEnd` event or a
-      // Tier A PID-death from the watcher) reclaims it sooner via the normal
-      // event path; a genuinely-running shell is held active by
+      // 5-min cap. Positive exit evidence (a `BackgroundShellEnd` event, the
+      // transcript's notice, or a Tier A PID-death from the watcher, bar a
+      // guessed PID of an agent that reports its shells' ends) reclaims it
+      // sooner; a genuinely-running shell is held active by
       // `markBackgroundShellsAlive` refreshing the anchor each cycle the
       // watcher (Tier A) confirms its PID alive. Measured off
       // `bgShellHoldSince` so signal-only keep-alives cannot move it.

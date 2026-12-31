@@ -226,6 +226,28 @@ describe('SessionTelemetry: a background holder\'s end reaches the open-work led
     expect(logged.filter((event) => event.type === EventType.BackgroundShellEnd).map((event) => event.detail)).toEqual([BACKGROUND_HOLD_ID]);
   });
 
+  it('closes the ledger entry of an already drained shell the agent marks a service', () => {
+    // The engine's cap drops a shell the ledger keeps, and a workflow's nudge
+    // still tells the agent to mark it.
+    telemetry.ingestEvents(SESSION_ID, monitorLaunch('bsvcdrain'));
+    telemetry.activityEngine.markBackgroundShellEnded(SESSION_ID, 'bsvcdrain');
+    expect(openShellIds()).toEqual(['bsvcdrain']);
+
+    const outcomes = telemetry.markBackgroundShellsAsServices(SESSION_ID, ['bsvcdrain']);
+
+    expect(outcomes).toEqual([{ shellId: 'bsvcdrain', outcome: 'pending' }]);
+    expect(openShellIds()).toEqual([]);
+  });
+
+  it('opens no ledger entry for a shell marked a service before its start', () => {
+    telemetry.markBackgroundShellsAsServices(SESSION_ID, ['bsvcearly']);
+    telemetry.ingestEvents(SESSION_ID, monitorLaunch('bsvcearly'));
+
+    // The engine tracks the shell as a service, so the start was processed.
+    expect(telemetry.activityEngine.getState(SESSION_ID)!.exemptBackgroundShellIds.has('bsvcearly')).toBe(true);
+    expect(openShellIds()).toEqual([]);
+  });
+
   // An agent that says only whether everything is done (Antigravity's `fullyIdle`), on its turn end,
   // as `appendBackgroundHold` writes it. Nothing fires when the work ends by itself, so a missed
   // close must end some other way, or it holds the task and a workflow's step check for good.
