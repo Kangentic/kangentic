@@ -1,7 +1,9 @@
 import type Database from 'better-sqlite3';
-import type { Swimlane, Task } from '../../shared/types';
+import type { ProjectBoard, Swimlane, Task, WorkflowDraftTask } from '../../shared/types';
+import { boardNameOf } from '../../shared/board/project-boards';
 import { columnsOnSameBoard } from '../../shared/board/columns-on-board';
 import { getExistingProjectDb } from '../db/database';
+import { BoardRepository } from '../db/repositories/board-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { workflowEngineReporter } from './workflow-report';
@@ -24,16 +26,49 @@ export function lanesOfTask(projectId: string, task: Pick<Task, 'swimlane_id'>):
   return columnsOnSameBoard(safeLanes(projectId), task.swimlane_id);
 }
 
+/** Which board a planned task runs on: the one it is planned on, or that of the task it takes in. */
+export type PlannedPlace = Partial<Pick<WorkflowDraftTask, 'board_id' | 'existing_task_id'>>;
+
 /**
  * The columns a planned task will run through: the board of the task it takes
- * in, or the home board for one Start creates.
+ * in, or the one Start creates it on. The project's first board for a plan that
+ * names none, and no columns for one whose board is gone.
  */
-export function lanesOfPlanned(projectId: string, existingTaskId: string | null | undefined): Swimlane[] {
+export function lanesOfPlanned(projectId: string, planned: PlannedPlace): Swimlane[] {
   return readLanes(projectId, (db) => {
     const lanes = new SwimlaneRepository(db);
-    const existing = existingTaskId ? takenInTask(db, existingTaskId) : undefined;
-    return existing ? columnsOnSameBoard(lanes.listAll(), existing.swimlane_id) : lanes.listHome();
+    const existing = planned.existing_task_id ? takenInTask(db, planned.existing_task_id) : undefined;
+    if (existing) return columnsOnSameBoard(lanes.listAll(), existing.swimlane_id);
+    return planned.board_id ? lanes.listForBoard(planned.board_id) : lanes.listHome();
   });
+}
+
+/**
+ * The name of the board these columns are on, or null in a project with one
+ * board, where a board's name means nothing. Reads each project's boards once.
+ */
+export function boardNameReader(): (projectId: string, lanes: readonly Swimlane[]) => string | null {
+  const boardsByProject = new Map<string, ProjectBoard[]>();
+  return (projectId, lanes) => {
+    let boards = boardsByProject.get(projectId);
+    if (!boards) {
+      boards = readBoards(projectId);
+      boardsByProject.set(projectId, boards);
+    }
+    const board = boards.length > 1 ? boards.find((candidate) => candidate.id === lanes[0]?.board_id) : undefined;
+    return board ? boardNameOf(board) : null;
+  };
+}
+
+function readBoards(projectId: string): ProjectBoard[] {
+  try {
+    const db = getExistingProjectDb(projectId);
+    return db ? new BoardRepository(db).list() : [];
+  } catch (error) {
+    // The task is then named without its board, as in a project with one.
+    workflowEngineReporter.report(error, { tags: { stage: 'boards_read' } });
+    return [];
+  }
 }
 
 /** The task a plan takes in, or undefined when it is gone or cannot be read, which leaves the home board's columns. */

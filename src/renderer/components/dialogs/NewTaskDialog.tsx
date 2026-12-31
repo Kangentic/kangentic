@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
-import { FolderOpen, Pencil, Plus, X } from 'lucide-react';
+import { FolderOpen, Pencil, Plus, SquareKanban, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useBoardStore } from '../../stores/board-store';
 import { useConfigStore } from '../../stores/config-store';
@@ -32,9 +32,10 @@ import {
   type WorkflowTaskRunSettings,
 } from '../../../shared/types';
 import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflows/workflow-refusals';
+import { boardNameOf } from '../../../shared/board/project-boards';
 import { translateText } from '../../i18n/translate';
 import { isPermissionMode } from '../../../shared/workflows/workflow-run-settings';
-import { runSettingsFrom, showsPlannedTaskRows, type WorkflowTaskInitial } from './workflow-task-form';
+import { openingBoardId, runSettingsFrom, showsPlannedTaskRows, type WorkflowTaskInitial } from './workflow-task-form';
 import { DescriptionEditor } from '../DescriptionEditor';
 import { DescriptionLimitNote } from './DescriptionLimitNote';
 import { taskDescriptionOverage } from '../../../shared/board/task-description-limit';
@@ -140,11 +141,24 @@ export function NewTaskDialog({ swimlaneId, onClose, workflow }: NewTaskDialogPr
   const [taskProjectId, setTaskProjectId] = useState<string | null>(initialProjectId);
   const showsWorkflowRows = showsPlannedTaskRows(workflow !== undefined, initial);
   const taskProject = projects.find((project) => project.id === taskProjectId) ?? currentProject;
+  // The board of that project, once it has several (#1075).
+  const loadProjectBoards = useProjectStore((s) => s.loadProjectBoards);
+  const inWorkflow = workflow !== undefined;
+  // The detached Workflows window gets no board pushes, so the form reads them as it opens.
+  useEffect(() => { if (inWorkflow) void loadProjectBoards(); }, [inWorkflow, loadProjectBoards]);
+  const taskProjectBoards = useProjectStore((s) => (inWorkflow && taskProjectId ? s.boardsByProject[taskProjectId]?.boards : undefined));
+  const [pickedBoardId, setPickedBoardId] = useState<string | null>(null);
+  const openingBoard = openingBoardId(taskProjectBoards ?? [], taskProjectId === initialProjectId ? initial?.board_id ?? null : null);
+  const taskBoardId = openingBoard !== null && taskProjectBoards?.some((board) => board.id === pickedBoardId) ? pickedBoardId : openingBoard;
+  const boardOptions = useMemo(
+    () => (taskProjectBoards ?? []).map((board) => ({ value: board.id, label: boardNameOf(board) })),
+    [taskProjectBoards],
+  );
   // Everything the rows below inherit comes from the board the task goes on,
   // which for a workflow task may be another project's: its default base
   // branch, Worktrees switch, To Do column, profiles and default agent. The
   // board's own form reads the open board, as it always has.
-  const boardFacts = useTaskBoardFacts(workflow ? taskProjectId : null);
+  const boardFacts = useTaskBoardFacts(workflow ? taskProjectId : null, taskBoardId);
   const { defaultBaseBranch, worktreesEnabled } = boardFacts;
   const projectOptions = useMemo(
     () => projectCycleOrder(projects, projectGroups).map((project) => ({ value: project.id, label: project.name })),
@@ -200,6 +214,7 @@ export function NewTaskDialog({ swimlaneId, onClose, workflow }: NewTaskDialogPr
   const handleProjectChange = (nextProjectId: string) => {
     if (!nextProjectId || nextProjectId === taskProjectId) return;
     setTaskProjectId(nextProjectId);
+    setPickedBoardId(null);
     setBaseBranch('');
     setProfileId(null);
   };
@@ -222,6 +237,7 @@ export function NewTaskDialog({ swimlaneId, onClose, workflow }: NewTaskDialogPr
     || profileId !== initialRun.profile_id || runMode !== initialRun.run_mode
     || (workflow !== undefined && (
       taskProjectId !== initialProjectId
+      || taskBoardId !== openingBoard
       || baseBranch.trim() !== (initialRun.base_branch ?? '')
       || useWorktree !== branchInitial.useWorktree
     ));
@@ -440,7 +456,7 @@ export function NewTaskDialog({ swimlaneId, onClose, workflow }: NewTaskDialogPr
           description: description.trim(),
           labels,
           priority,
-          ...(showsWorkflowRows ? { projectId: taskProjectId, ...runSettings } : {}),
+          ...(showsWorkflowRows ? { projectId: taskProjectId, ...(taskBoardId === null ? {} : { boardId: taskBoardId }), ...runSettings } : {}),
         });
         if (saved) onClose();
         return;
@@ -568,15 +584,28 @@ export function NewTaskDialog({ swimlaneId, onClose, workflow }: NewTaskDialogPr
               {/* Which board the task goes on, first, since it decides the base
                   branch and the columns its route can use (board 17b). Full
                   width, then a full-bleed divider before the board's own form. */}
-              <Combobox
-                value={taskProjectId ?? ''}
-                onChange={handleProjectChange}
-                options={projectOptions}
-                allowClear={false}
-                leadingIcon={<FolderOpen size={14} />}
-                className="w-full"
-                testId="workflow-task-project"
-              />
+              <div className="flex items-center gap-2">
+                <Combobox
+                  value={taskProjectId ?? ''}
+                  onChange={handleProjectChange}
+                  options={projectOptions}
+                  allowClear={false}
+                  leadingIcon={<FolderOpen size={14} />}
+                  className="flex-1 min-w-0"
+                  testId="workflow-task-project"
+                />
+                {taskBoardId !== null && (
+                  <Combobox
+                    value={taskBoardId}
+                    onChange={setPickedBoardId}
+                    options={boardOptions}
+                    allowClear={false}
+                    leadingIcon={<SquareKanban size={14} />}
+                    className="flex-1 min-w-0"
+                    testId="workflow-task-board"
+                  />
+                )}
+              </div>
               <div className="-mx-4 border-t border-edge" role="separator" data-testid="workflow-task-project-divider" />
             </>)}
             <div className="flex items-center gap-2">

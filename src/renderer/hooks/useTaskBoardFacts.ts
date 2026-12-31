@@ -57,13 +57,15 @@ async function fetchBoard(projectId: string): Promise<FetchedBoard> {
 
 /**
  * The facts of the board `projectId` names, or of the open board when it is
- * null or the open one. A response that lands after the pick moved on is
+ * null or the open one. `boardId` picks one of the project's boards; null is
+ * the one board it has, or the open one. A response that lands after the pick moved on is
  * dropped, so a fast change of project never shows the previous board's.
  */
-export function useTaskBoardFacts(projectId: string | null): TaskBoardFacts {
+export function useTaskBoardFacts(projectId: string | null, boardId: string | null = null): TaskBoardFacts {
   const currentProject = useProjectStore((state) => state.currentProject);
   const projects = useProjectStore((state) => state.projects);
-  const swimlanes = useBoardStore(selectOpenBoardLanes);
+  const openLanes = useBoardStore(selectOpenBoardLanes);
+  const projectLanes = useBoardStore((state) => state.swimlanes);
   const openBoardProfiles = useBoardStore((state) => state.boardProfiles);
   const openConfig = useConfigStore((state) => state.config);
   const globalConfig = useConfigStore((state) => state.globalConfig);
@@ -78,10 +80,12 @@ export function useTaskBoardFacts(projectId: string | null): TaskBoardFacts {
   }, [isOpenBoard, projectId]);
 
   return useMemo<TaskBoardFacts>(() => {
+    const todoOf = (lanes: readonly Swimlane[]): Swimlane | null =>
+      lanes.find((lane) => lane.role === 'todo' && (boardId === null || lane.board_id === boardId)) ?? null;
     if (isOpenBoard) {
       return {
         project: currentProject,
-        todoLane: swimlanes.find((lane) => lane.role === 'todo') ?? null,
+        todoLane: todoOf(boardId === null ? openLanes : projectLanes),
         boardProfiles: openBoardProfiles,
         defaultBaseBranch: openConfig.git.defaultBaseBranch,
         worktreesEnabled: openConfig.git.worktreesEnabled,
@@ -97,7 +101,7 @@ export function useTaskBoardFacts(projectId: string | null): TaskBoardFacts {
     const config = board?.config ?? globalConfig;
     return {
       project: projects.find((project) => project.id === projectId) ?? null,
-      todoLane: board?.lanes.find((lane) => lane.role === 'todo') ?? null,
+      todoLane: todoOf(board?.lanes ?? []),
       boardProfiles: board?.boardProfiles ?? NO_PROFILES,
       defaultBaseBranch: config.git.defaultBaseBranch,
       worktreesEnabled: config.git.worktreesEnabled,
@@ -106,5 +110,5 @@ export function useTaskBoardFacts(projectId: string | null): TaskBoardFacts {
       isOpenBoard: false,
       loading: board === null,
     };
-  }, [isOpenBoard, projectId, fetched, currentProject, projects, swimlanes, openBoardProfiles, openConfig, globalConfig]);
+  }, [isOpenBoard, projectId, boardId, fetched, currentProject, projects, openLanes, projectLanes, openBoardProfiles, openConfig, globalConfig]);
 }

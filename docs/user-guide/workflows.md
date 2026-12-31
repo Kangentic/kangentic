@@ -88,7 +88,8 @@ no #id, and double-clicking one opens it in the task form: the board's own New T
 by the project the task goes on, with Base branch, Worktree or Project, and Column Settings or
 Agent Override, as a task on the board has them. Each of those reads the chosen project: its
 branches and default base branch, its Worktrees setting, its default agent, and its Board
-Profiles. Choosing another project resets the task's route to every column of that board, and its
+Profiles. When that project has several boards, the form also asks which one. Choosing another project
+or board resets the task's route to every column of that board, and another project also resets its
 base branch and profile. Start creates the tasks, with those settings, in To Do
 (the ones with nothing to wait for start at once) and moves the To Do task the workflow was made
 from, if any, to Done. When the plan makes a task wait that has already started, the confirm lists

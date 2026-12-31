@@ -8978,12 +8978,12 @@
       // seeds three boards), a project has only its own; untagged lanes (a UI
       // spec's one set) belong to every project.
       // Then one board of it: the task's own once it has a column, else the
-      // project's first, where Start creates a planned task.
+      // one a planned task names, else the project's first.
       function boardLanes(projectId, task) {
         var tagged = swimlanes.filter(function (lane) { return lane.projectId === projectId; });
         var lanes = tagged.length > 0 ? tagged : swimlanes.filter(function (lane) { return !lane.projectId; });
         var own = task && task.swimlane_id ? lanes.find(function (lane) { return lane.id === task.swimlane_id; }) : null;
-        var boardId = own ? mockBoardIdOfLane(own, projectId) : mockBoardsOf(projectId)[0].id;
+        var boardId = own ? mockBoardIdOfLane(own, projectId) : (task && task.board_id) || mockBoardsOf(projectId)[0].id;
         var ofBoard = lanes.filter(function (lane) { return mockBoardIdOfLane(lane, projectId) === boardId; });
         return ofBoard.length > 0 ? ofBoard : lanes;
       }
@@ -9234,11 +9234,18 @@
         };
       }
 
+      // A board's name, or null in a project with one board, as main's boardNameReader answers.
+      function boardNameIn(projectId, boardId) {
+        var boards = mockBoardsOf(projectId);
+        var board = boards.length > 1 ? boards.find(function (candidate) { return candidate.id === boardId; }) : null;
+        return board ? board.name || 'Default' : null;
+      }
       function detail(entry) {
         var workflow = entry.workflow;
         var home = homeOf(entry);
         var names = {};
         var boardEnds = {};
+        var boardNames = {};
         var project = projects.find(function (candidate) { return candidate.id === home; });
         names[home] = project ? project.name : 'Project';
         function noteBoard(projectId, task) {
@@ -9246,6 +9253,8 @@
           if (lanes.length === 0) return null;
           var boardId = mockBoardIdOfLane(lanes[0], projectId);
           if (!Object.prototype.hasOwnProperty.call(boardEnds, boardId)) boardEnds[boardId] = boardEndsOf(projectId, task);
+          var name = boardNameIn(projectId, boardId);
+          if (name !== null) boardNames[boardId] = name;
           return boardId;
         }
         var homeBoardId = noteBoard(home, null);
@@ -9261,6 +9270,7 @@
             workflow: JSON.parse(JSON.stringify(workflow)),
             homeProjectId: home,
             projectNames: names,
+            boardNames: boardNames,
             homeBoardId: homeBoardId,
             boardEnds: boardEnds,
             tasks: draft.tasks.map(function (planned) {
@@ -9285,6 +9295,7 @@
           workflow: JSON.parse(JSON.stringify(workflow)),
           homeProjectId: home,
           projectNames: names,
+          boardNames: boardNames,
           homeBoardId: homeBoardId,
           boardEnds: boardEnds,
           startedWaiters: [],
@@ -9695,7 +9706,7 @@
           draft.tasks.forEach(function (planned) {
             // Each task starts in its own board's To Do.
             var board = boardOf(entry, planned);
-            var todo = todoLane(board);
+            var todo = todoLane(board, planned);
             var row;
             if (planned.existing_task_id) {
               // Main's Start takes a board task in where it is (setWorkflowMembership)
@@ -9792,6 +9803,7 @@
                 key: key, title: title, description: input.description || '',
                 // Main stores the workflow's own project as null.
                 project_id: input.projectId && input.projectId !== homeOf(entry) ? input.projectId : null,
+                board_id: input.boardId || null,
                 existing_task_id: null,
                 route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [], wait_swimlane_ids: [],
                 labels: input.labels || [], priority: input.priority || 0, canvas_x: null, canvas_y: null,
@@ -9800,7 +9812,7 @@
             });
             return key;
           }
-          var todo = todoLane(input.projectId || homeOf(entry));
+          var todo = todoLane(input.projectId || homeOf(entry), { board_id: input.boardId });
           // A real task in To Do with the settings the form chose, as main's addViewTask makes it.
           var row = buildTaskRow(Object.assign(
             { title: title, description: input.description, swimlane_id: todo.id, labels: input.labels, priority: input.priority },
@@ -9828,16 +9840,21 @@
             var current = runSettingsOver(planned, null);
             if (input.projectId !== undefined) {
               var storedProject = input.projectId && input.projectId !== homeOf(entry) ? input.projectId : null;
-              if (storedProject !== (planned.project_id || null)) {
-                // Main's updatePlannedTask: a new board resets the route, and the
-                // base branch and profile that named the old one's.
+              var projectChanges = storedProject !== (planned.project_id || null);
+              var plannedBoard = planned.board_id || mockBoardsOf(boardOf(entry, planned))[0].id;
+              if (projectChanges || (input.boardId && input.boardId !== plannedBoard)) {
+                // Main's updatePlannedTask: a new board resets the route, and a new
+                // project the base branch and profile that named the old one's.
                 planned.project_id = storedProject;
+                planned.board_id = input.boardId || null;
                 planned.route_start_swimlane_id = null;
                 planned.route_last_swimlane_id = null;
                 planned.skipped_swimlane_ids = [];
                 planned.wait_swimlane_ids = [];
-                current.base_branch = null;
-                current.profile_id = null;
+                if (projectChanges) {
+                  current.base_branch = null;
+                  current.profile_id = null;
+                }
               }
             }
             Object.assign(planned, runSettingsOver(current, input));
@@ -9878,6 +9895,7 @@
               title: task.title,
               place: placeOf(task) === 'todo' ? 'todo' : 'working',
               column: { name: lane ? lane.name : '', color: (lane && lane.color) || null, icon: (lane && lane.icon) || null },
+              boardName: lane ? boardNameIn(boardProjectId, mockBoardIdOfLane(lane, boardProjectId)) : null,
             };
           });
         },
@@ -9901,7 +9919,7 @@
               while (used.indexOf('task-' + index) !== -1) index += 1;
               var key = 'task-' + index;
               draft.tasks.push({
-                key: key, title: card.title, description: '', project_id: cardProjectId === homeOf(entry) ? null : cardProjectId,
+                key: key, title: card.title, description: '', project_id: cardProjectId === homeOf(entry) ? null : cardProjectId, board_id: null,
                 existing_task_id: card.id, route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [], wait_swimlane_ids: [],
                 labels: [], priority: 0, canvas_x: null, canvas_y: null, plan_approval: null,
                 base_branch: null, use_worktree: null, run_mode: 'column_settings', profile_id: null, agent_override: null,

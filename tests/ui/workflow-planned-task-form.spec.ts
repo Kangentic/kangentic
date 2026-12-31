@@ -32,7 +32,15 @@ function plannedTask(key: string, title: string, settings: Record<string, unknow
   };
 }
 
-function seedScript(): string {
+/** The other project with a second board, whose columns have the same names as the first's. */
+const TWO_BOARDS_SEED = `
+      ['mobile-main', 'mobile-bugs'].forEach(function (boardId) {
+        state.DEFAULT_SWIMLANES.forEach(function (swimlane, index) {
+          state.swimlanes.push(Object.assign({}, swimlane, { id: boardId + '-' + index, board_id: boardId, projectId: '${OTHER_PROJECT_ID}', position: index, created_at: ts }));
+        });
+      });`;
+
+function seedScript(twoBoards: boolean): string {
   const workflow = {
     workflow: {
       // Planned by its own workflow agent, so the pane starts it on open.
@@ -58,6 +66,7 @@ function seedScript(): string {
   };
   return `
     window.__mockWorkflows = ${JSON.stringify([workflow])};
+    ${twoBoards ? `window.__mockProjectBoards = { '${OTHER_PROJECT_ID}': [{ id: 'mobile-main', name: 'Default' }, { id: 'mobile-bugs', name: 'Bugfix' }] };` : ''}
     // The other board's own facts: its branches and its profiles.
     window.__mockGitBranchesByProject = { '${OTHER_PROJECT_ID}': ['trunk', 'release/phone'] };
     window.__mockBoardProfilesByProject = { '${OTHER_PROJECT_ID}': [{ id: 'profile-phone', name: 'Phone', columns: {} }] };
@@ -72,12 +81,13 @@ function seedScript(): string {
       state.DEFAULT_SWIMLANES.forEach(function (swimlane, index) {
         state.swimlanes.push(Object.assign({}, swimlane, { id: 'lane-' + index, position: index, created_at: ts }));
       });
+      ${twoBoards ? TWO_BOARDS_SEED : ''}
       return { currentProjectId: '${PROJECT_ID}' };
     });
   `;
 }
 
-async function launch(): Promise<{ browser: Browser; page: Page }> {
+async function launch({ twoBoards = false } = {}): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
   const page = await (await browser.newContext({ viewport: { width: 1700, height: 1000 } })).newPage();
@@ -86,7 +96,7 @@ async function launch(): Promise<{ browser: Browser; page: Page }> {
     (window as unknown as Record<string, unknown>).__mockBoardProfiles = [{ id: 'profile-heavy', name: 'Heavy', columns: {} }];
   });
   await page.addInitScript({ path: MOCK_SCRIPT });
-  await page.addInitScript(seedScript());
+  await page.addInitScript(seedScript(twoBoards));
   await gotoVite(page, VITE_URL);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
   await openWorkflowOnPage(page, 'Theme tokens');
@@ -260,6 +270,33 @@ test('on another board the form reads that board: its branches, base branch, Wor
     await expect.poll(() => plannedRow(page, 'Token contrast on the phone')).toMatchObject({
       project_id: OTHER_PROJECT_ID, base_branch: 'release/phone', use_worktree: null, run_mode: 'column_settings', profile_id: 'profile-phone',
     });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a project with several boards shows a board beside it, and the plan keeps the one picked', async () => {
+  const { browser, page } = await launch({ twoBoards: true });
+  try {
+    await byTestId(page, 'workflow-add-task').click();
+    const dialog = byTestId(page, 'new-task-dialog');
+    const boardInput = dialog.locator('input[data-testid="workflow-task-board"]');
+    await expect(dialog.locator('input[data-testid="workflow-task-project"]')).toHaveValue('kangentic');
+    await expect(boardInput).toHaveCount(0);
+
+    await selectCombobox(page, 'workflow-task-project', OTHER_PROJECT_ID);
+    await expect(boardInput).toHaveValue('Default');
+    await selectCombobox(page, 'workflow-task-board', 'mobile-bugs');
+    await dialog.locator('input[placeholder="Task title"]').fill('Crash on launch');
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect.poll(() => plannedRow(page, 'Crash on launch')).toMatchObject({ project_id: OTHER_PROJECT_ID, board_id: 'mobile-bugs' });
+    const added = page.locator('[data-testid="workflow-canvas-card"]', { hasText: 'Crash on launch' });
+    await expect(added.locator('[data-testid="workflow-card-project"]')).toHaveText('kangentic-mobile > Bugfix');
+
+    await added.dblclick();
+    await expect(boardInput).toHaveValue('Bugfix');
   } finally {
     await browser.close();
   }

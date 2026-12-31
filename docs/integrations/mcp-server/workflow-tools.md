@@ -86,7 +86,8 @@ A running or paused workflow's task cannot pause its automations: `kangentic_upd
 start on its own, leave it out of the workflow. To stop work, pause the workflow.
 
 A workflow lives in the project it was made in (pass `project` to reach another). Its tasks can sit
-on other registered projects' boards: name the project on the planned task. Of these tools the
+on other registered projects' boards: name the project on the planned task, and the board when that
+project has several ([Which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)). Of these tools the
 phone's board-tool path reaches only list, get, pause and resume; planning, Start and Delete stay
 on the desktop (see [Capability verbs](../mobile-bridge/capability-verbs.md#board-tool-surface)).
 
@@ -117,7 +118,9 @@ The task's settings name it as `existingTask "<id>"`, so a plan read and sent ba
 same task rather than planning a new one, and a started task's route must include the column it
 is in. A started task on
 another project's board says which (`#7 ... In Review on board "API"`), and so does a blocker
-there (`Waits for #7 on "API"`), since task numbers count per board. A blocker whose project's
+there (`Waits for #7 on "API"`), since task numbers count per project. In a project with several
+boards every task names its own: `board "Bugfix"` in a planned task's settings, `on the "Bugfix"
+board` once started. A blocker whose project's
 database will not open reads `a task on "API" that could not be read`, and still holds its task. A
 link to a deleted task, to one in a removed project, or to one that has left the workflow is left
 out: the engine drops it on its next pass. A task a running workflow is stalled on (its recovery
@@ -185,7 +188,9 @@ task, and the links. Omit `workflow` to create one. Nothing reaches a board unti
 
 Each planned task takes `key` (unique in the plan), `title`, `description` (max 27500 chars: it
 rides the agent's command line), and optionally
-`project` (another board, by name), `existingTask` (a task on that board to take in instead of
+`project` (another project, by name), `board` (the board of that project it goes on, by name or id;
+its route's columns are that board's, and with several boards and none named the save is refused with
+their names), `existingTask` (a task on that board to take in instead of
 creating one, by number or id: in To Do or already started, not in Done, archived or another
 workflow; it joins where it is, so a plan can wait on work already in flight by linking to its key.
 A started one can also be a link's `blocked` end: Start resets it to To Do first, with the owner's
@@ -359,7 +364,8 @@ Add a task to a started workflow. It lands in To Do and starts once nothing it w
 | `workflow` | string | Yes | The workflow's id or exact title. |
 | `title` | string | Yes | The task's title. |
 | `description` | string | No | What its agent should do (max 27500 chars: it rides the agent's command line). |
-| `taskProject` | string | No | Another project's board to put it on. |
+| `taskProject` | string | No | Another project to put it in. |
+| `board` | string | No | The board of that project, by name or id. Needed when the project has several. |
 | `routeStart` / `routeLast` | string | No | First and last columns it visits. Without `routeStart` it starts in the first column after To Do, which keeps every column on its route unless `skip` or `routeLast` leaves it out. |
 | `skip` | string[] | No | Columns inside its route it skips, chosen from the columns' purposes by the routing rule in [Workflows](#workflows). |
 | `wait` | string[] | No | Columns where its card stops for the user once that column's agent is done (see [Workflows](#workflows)). A column that runs in plan mode here means `planApproval` `manual`. Omit for none. |

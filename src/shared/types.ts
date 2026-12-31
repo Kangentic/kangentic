@@ -8121,6 +8121,12 @@ export interface WorkflowDraftTask extends WorkflowTaskRunSettings {
   /** The project the task is created in; null is the workflow's home project. */
   project_id: string | null;
   /**
+   * The board of that project it is created on (#1075); null is the project's
+   * first board, which is all a project with one board stores. A task taken in
+   * with `existing_task_id` is on whatever board it is on, so its is null.
+   */
+  board_id: string | null;
+  /**
    * A task already on the board that the workflow takes in at Start, instead
    * of creating one. It must still be in To Do then, and it keeps its own run
    * settings: this entry's stay at their defaults.
@@ -8379,6 +8385,8 @@ export interface WorkflowJoinCandidate {
   place: 'todo' | 'working';
   /** The column it is in. */
   column: { name: string; color: string | null; icon: string | null };
+  /** The board it is on, by name; null in a project with one board. */
+  boardName: string | null;
 }
 
 /**
@@ -8468,7 +8476,9 @@ export interface WorkflowDetail {
   links: WorkflowViewLink[];
   /** Each project a task is on, by id; more than one is a workflow across boards. */
   projectNames: Record<string, string>;
-  /** The home project's home board, where Start creates its planned tasks. Null when its columns cannot be read. */
+  /** The name of each board a task is on, by board id. Only boards of a project that has several. */
+  boardNames: Record<string, string>;
+  /** The home project's home board, where a planned task that names no board goes. Null when its columns cannot be read. */
   homeBoardId: string | null;
   /**
    * The To Do and Done columns of each board a task is on, by board id: the two
@@ -8633,6 +8643,11 @@ export interface WorkflowTaskInput extends Partial<WorkflowTaskRunSettings> {
    * the old one, unless the same edit sets them.
    */
   projectId?: string | null;
+  /**
+   * The board of that project; omitted is its first. Changing it on a planned
+   * task resets its route, as changing the project does.
+   */
+  boardId?: string | null;
 }
 
 /** A card's place on the canvas, by `WorkflowViewTask.key`. */

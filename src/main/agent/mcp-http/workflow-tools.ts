@@ -80,6 +80,7 @@ const PLANNED_TASK_SCHEMA = z.object({
   title: z.string().max(300).describe('The task\'s title.'),
   description: z.string().max(TASK_DESCRIPTION_MAX_LENGTH).optional().describe(`What the task's agent should do. Write the plan into it: the agent reads it as its brief. At most ${TASK_DESCRIPTION_MAX_LENGTH} characters: it rides the agent's command line.`),
   project: z.string().optional().describe('Put the task on another registered project\'s board (name or id) when its work is in that repository. Omit for this project. Use only projects the user named.'),
+  board: z.string().optional().describe('The board of that project it goes on (name or id). Needed when the project has several.'),
   existingTask: z.string().optional().describe('Take in a task already on that board (its number or id) instead of creating one: in To Do or already started, not in Done or another workflow. It joins where it is, and links name it by this key. Use it to wait on work already in flight. A started one can also be the task that waits: starting the workflow then resets it to To Do, and the user approves that first.'),
   routeStart: z.string().optional().describe(`The first column it visits. ${COLUMN_NAME_DESCRIPTION} ${ROUTE_START_DEFAULT}`),
   routeLast: z.string().optional().describe(`The last column it visits before Done. ${COLUMN_NAME_DESCRIPTION} Omit to visit through the column before Done. A Move to column automation that names a column past it moves the task to the next column on its route instead, which is Done from this column.`),
@@ -120,7 +121,7 @@ export function registerWorkflowTools(
   server.registerTool(
     'kangentic_get_workflow',
     {
-      description: 'Read one workflow: its state, its revision (pass it back to kangentic_save_workflow), and each task with its column, its board when that is another project\'s, route, where it waits for the user (its own wait list, and the columns that always wait), what it waits for, its plan approval and where that comes from, and, before Start, any settings that are not the default (project, base branch, worktree, profile, agent override or planApproval) in kangentic_save_workflow\'s own names.',
+      description: 'Read one workflow: its state, its revision (pass it back to kangentic_save_workflow), and each task with its column, its board when that is another project\'s, route, where it waits for the user (its own wait list, and the columns that always wait), what it waits for, its plan approval and where that comes from, and, before Start, any settings that are not the default (project, board, base branch, worktree, profile, agent override or planApproval) in kangentic_save_workflow\'s own names.',
       inputSchema: z.object({
         workflow: z.string().describe(WORKFLOW_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
@@ -222,6 +223,7 @@ export function registerWorkflowTools(
         title: z.string().max(300),
         description: z.string().max(TASK_DESCRIPTION_MAX_LENGTH).optional(),
         taskProject: z.string().optional().describe('Put it on another project\'s board (name or id). Omit for this workflow\'s project.'),
+        board: z.string().optional().describe('The board of that project it goes on (name or id). Needed when the project has several.'),
         routeStart: z.string().optional().describe(`${COLUMN_NAME_DESCRIPTION} ${ROUTE_START_DEFAULT}`),
         routeLast: z.string().optional().describe(COLUMN_NAME_DESCRIPTION),
         skip: z.array(z.string()).optional().describe(SKIP_DESCRIPTION),
@@ -236,10 +238,10 @@ export function registerWorkflowTools(
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ workflow, title, description, taskProject, routeStart, routeLast, skip, wait, waitsFor, project, ...runSettings }) => withProject(resolver, project, (ctx) => callHandler(
+    async ({ workflow, title, description, taskProject, board, routeStart, routeLast, skip, wait, waitsFor, project, ...runSettings }) => withProject(resolver, project, (ctx) => callHandler(
       'add_workflow_task',
       {
-        workflow, title, description: description ?? null, taskProject: taskProject ?? null, routeStart: routeStart ?? null,
+        workflow, title, description: description ?? null, taskProject: taskProject ?? null, board: board ?? null, routeStart: routeStart ?? null,
         routeLast: routeLast ?? null, skip: skip ?? null, wait: wait ?? null, waitsFor: waitsFor ?? null,
         // The run settings as given; an absent one stays absent, which the handler reads as its default.
         ...runSettings,

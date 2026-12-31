@@ -58,8 +58,8 @@ export function formatWorkflow(view: WorkflowView, shownState?: WorkflowState): 
       const waits = task.waitsFor.length > 0 ? ` Waits for ${task.waitsFor.join(', ')}.` : '';
       const route = task.route.length > 0 ? task.route.join(' > ') : '(no columns: straight to Done)';
       const settings = workflow.state === 'draft' ? describeRunSettings(task) : '';
-      // A planned task's board is in its settings, as save_workflow's `project`.
-      const board = task.board !== null && workflow.state !== 'draft' ? ` on board "${task.board}"` : '';
+      // A planned task's board is in its settings, as save_workflow's `project` and `board`.
+      const board = workflow.state !== 'draft' ? onBoard(task.board, task.boardName, ' on board') : '';
       const stalled = task.stalled ? ` Stalled: ${task.stalled}` : '';
       // What happens and where it comes from, so an agent never reads a board's columns to learn it.
       const planApproval = ` ${taskPlanApprovalSentence(task.planApproval)}`;
@@ -67,6 +67,15 @@ export function formatWorkflow(view: WorkflowView, shownState?: WorkflowState): 
     }
   }
   return lines.join('\n');
+}
+
+/**
+ * Where a task's column is, after its name. `project` is another project's
+ * name, which is all that is said while that project has one board.
+ */
+function onBoard(project: string | null, boardName: string | null | undefined, projectWords: string): string {
+  if (!boardName) return project === null ? '' : `${projectWords} "${project}"`;
+  return ` on the "${boardName}" board${project === null ? '' : ` of "${project}"`}`;
 }
 
 /** Where the card stops for the user once a column's agent is done (#1333), and why. */
@@ -116,20 +125,20 @@ export function describeWaitsForReply(tasks: readonly WorkflowTaskView[], isDraf
  * a purpose. Empty when no defaulted route reaches a gate with a purpose.
  */
 function describeDefaultRouteGatesForReply(tasks: readonly WorkflowTaskView[], isDraft: boolean): string {
-  const groups = new Map<string, { column: string; board: string | null; purpose: string; names: string[] }>();
+  const groups = new Map<string, { column: string; board: string | null; boardName?: string | null; purpose: string; names: string[] }>();
   for (const task of tasks) {
     const name = replyTaskName(task, isDraft);
     for (const gate of task.defaultRouteGates ?? []) {
       // Grouped per board: two boards can each have a column of that name, with different purposes.
-      const groupKey = JSON.stringify([task.board, gate.column, gate.purpose]);
-      const group = groups.get(groupKey) ?? { column: gate.column, board: task.board, purpose: gate.purpose, names: [] };
+      const groupKey = JSON.stringify([task.board, task.boardName ?? null, gate.column, gate.purpose]);
+      const group = groups.get(groupKey) ?? { column: gate.column, board: task.board, boardName: task.boardName, purpose: gate.purpose, names: [] };
       group.names.push(name);
       groups.set(groupKey, group);
     }
   }
   if (groups.size === 0) return '';
   const stops = [...groups.values()].map((group) => {
-    const where = group.board === null ? group.column : `${group.column} on "${group.board}"`;
+    const where = `${group.column}${onBoard(group.board, group.boardName, ' on')}`;
     // Unquoted, as `{{columns}}` prints it: a purpose often quotes words and ends its own sentence.
     const purpose = /[.!?]$/.test(group.purpose) ? group.purpose : `${group.purpose}.`;
     return `${listOf(group.names)} in ${where}. Its purpose: ${purpose}`;
@@ -231,6 +240,8 @@ function describeRunSettings(task: WorkflowTaskView): string {
   const settings = task.runSettings;
   const parts: string[] = [];
   if (task.board !== null) parts.push(`project "${task.board}"`);
+  // A task taken in is on the board it is on.
+  if (task.boardName && !task.taskId) parts.push(`board "${task.boardName}"`);
   // A task the plan takes in at Start, by its id (an id names it on any board).
   // Without it a read and save back would plan a new task in its place.
   if (task.taskId) parts.push(`existingTask "${task.taskId}"`);
