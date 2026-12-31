@@ -75,7 +75,8 @@ Any step in the release path that exists to guarantee something must fail when i
   `environment:` approval gate, or when `release` loses the clause it inherits the gate through.
   It also pins the web demo's deploy by evaluating `deploy-demo.yml`'s own `if:` expressions:
   `assemble` cannot run after a failed or skipped shoot, smoke or gate, it does run for a rollback
-  whose gate `plan` skipped, and `deploy` runs only for an assembled site that is to be published.
+  whose gate `plan` skipped, and `deploy` runs only for an assembled site that is to be published,
+  after `recheck` has found the live demo unchanged since the plan (a re-run of failed jobs keeps the old plan).
   The gate downloads the artifact the shoot uploaded, checks out the ref it was shot from, and runs
   every shard on all three OSes with `fail-fast: false`. `attach-posters` runs only after a successful
   deploy, uploads with `--clobber`, says whether it attached or replaced, and can fail. The file still

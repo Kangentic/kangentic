@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { README_STILLS } from '../../scripts/lib/demo-refresh.mjs';
 
 // A gate that stops gating without saying so is worse than no gate, because it still reads as
 // coverage. release.yml has been bitten by that four times now. The first two shapes are below;
@@ -14,7 +15,7 @@ import { createRequire } from 'node:module';
 // implied success() gate, so a job listed in `needs:` and NOT also named in the `if:` still runs
 // when its dependency FAILED. release.yml carries always() on the three jobs that tolerate the
 // conditional create-tag, and `!cancelled()` on the jobs below them: the two publish jobs, the demo
-// deploy, the poster job, the poster gate and the Homebrew tap job. Every future `needs:` entry added to any of them has
+// deploy, the poster job and the Homebrew tap job. Every future `needs:` entry added to any of them has
 // to be repeated in the `if:` by hand. The comment above create-draft-release warns about this;
 // this test is what makes the warning binding.
 //
@@ -80,6 +81,14 @@ function buildJob(raw: { name: string; lines: string[] }): WorkflowJob {
 }
 
 const jobs = parseJobs(workflowSource);
+
+/** An if: naming one of these replaces GitHub's implied success(). */
+const STATUS_FUNCTION_PATTERN = /\b(always|cancelled|failure)\(\)/;
+
+/** YAML with its comment lines gone, so a comment naming a key cannot trip or satisfy a check. */
+function withoutComments(source: string): string {
+  return source.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
+}
 
 const deployDemoSource = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'deploy-demo.yml'), 'utf8').replace(/\r\n/g, '\n');
 const deployDemoJobs = parseJobs(deployDemoSource);
@@ -157,7 +166,6 @@ describe('release.yml job graph', () => {
   // failure() replaces it, so every such job has to re-state each needs: entry by hand.
   // `!cancelled()` is the easy one to miss: it reads like a cancellation guard rather than a
   // dependency gate, but it defeats the implicit skip exactly the way always() does.
-  const STATUS_FUNCTION_PATTERN = /\b(always|cancelled|failure)\(\)/;
   const selfGatedJobs = jobs.filter((job) => STATUS_FUNCTION_PATTERN.test(job.condition ?? ''));
 
   // An empty or shrunken filter would turn the it.each below into zero tests, which passes. The
@@ -580,11 +588,6 @@ describe('release.yml package manager channels', () => {
     return job;
   }
 
-  /** The job's YAML with its comments gone, so a comment naming a banned key cannot trip a check. */
-  function withoutComments(job: WorkflowJob): string {
-    return job.body.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
-  }
-
   it.each(CHANNEL_JOBS)('$name runs only once the release is published', ({ name }) => {
     const job = channelJob(name);
     expect(job.needs).toEqual(['publish-release']);
@@ -596,7 +599,7 @@ describe('release.yml package manager channels', () => {
   });
 
   it.each(CHANNEL_JOBS)('$name fails where it can be seen', ({ name }) => {
-    const body = withoutComments(channelJob(name));
+    const body = withoutComments(channelJob(name).body);
     expect(body).not.toMatch(/^\s*continue-on-error:/m);
     // An approval gate would park the job with the run looking merely unfinished.
     expect(body).not.toMatch(/^\s*environment:/m);
@@ -1034,8 +1037,6 @@ describe.runIf(RUNNING_ON_CI)('release.yml upgrade baseline program, executed (C
 // release and for a refresh between releases. Everything is shot, smoked and gated first, so a red
 // check leaves the previous site up whole. Before that, every release from v0.73.0
 // to v0.76.0 shipped a demo whose poster gate was red.
-const assembleSource = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'assemble-demo-site.mjs'), 'utf8');
-
 const README_FILES = [
   'README.md',
   path.join('packages', 'launcher', 'README.md'),
@@ -1074,7 +1075,7 @@ describe('deploy-demo.yml publishes only what was shot, smoked and gated', () =>
   it('has the jobs these cases read', () => {
     expect(deployDemoJobs.map((job) => job.name)).toEqual(['dispatch-ref', 'shoot', 'smoke', 'gate', 'assemble', 'deploy']);
     expect(demoJob('assemble').needs).toEqual(['dispatch-ref', 'shoot', 'smoke', 'gate']);
-    expect(demoJob('deploy').needs).toEqual(['assemble']);
+    expect(demoJob('deploy').needs).toEqual(['dispatch-ref', 'assemble']);
   });
 
   it('assembles after everything passed, and after a rollback whose gate the plan skipped', () => {
@@ -1097,11 +1098,58 @@ describe('deploy-demo.yml publishes only what was shot, smoked and gated', () =>
   });
 
   it('deploys only an assembled site, and never a preview', () => {
-    const deploy = (assemble: Result, publish: boolean): boolean => evaluate('deploy', { needs: { assemble: { result: assemble } }, inputs: { publish } });
+    const deploy = (assemble: Result, publish: boolean, dispatchRef: Result = 'success'): boolean => evaluate('deploy', { needs: { 'dispatch-ref': { result: dispatchRef }, assemble: { result: assemble } }, inputs: { publish } });
     expect(deploy('success', true)).toBe(true);
     expect(deploy('success', false)).toBe(false);
     expect(deploy('failure', true)).toBe(false);
     expect(deploy('skipped', true)).toBe(false);
+    expect(deploy('success', true, 'failure')).toBe(false);
+  });
+
+  // `evaluate` does not model the implied success(), which reads every job upstream, so a rollback's
+  // skipped gate would skip both. Each if: has to carry a status function of its own.
+  it.each(['assemble', 'deploy'])('%s replaces the implied success(), and still stops on a cancelled run', (name) => {
+    expect(demoJob(name).condition).toMatch(STATUS_FUNCTION_PATTERN);
+    expect(demoJob(name).condition).toContain('!cancelled()');
+    const needs = { ...results({}, 'required'), assemble: { result: 'success' as const } };
+    expect(evaluate(name, { needs, inputs: { publish: true }, cancelled: true })).toBe(false);
+  });
+
+  // `gh run rerun --failed` keeps the plan of the first attempt, so the deploy asks again.
+  it('rechecks the live demo against the plan before it replaces the site', () => {
+    const recheck = stepBody('deploy', 'Check that the live demo is still the one the plan saw', deployDemoJobs, 'deploy-demo.yml');
+    expect(recheck).toMatch(/^ {8}run: node scripts\/demo-refresh\.mjs recheck$/m);
+    expect(recheck).toContain('PLANNED_LIVE: ${{ needs.dispatch-ref.outputs.live }}');
+    expect(recheck).not.toMatch(/^ {8}(if|continue-on-error):/m);
+    const body = demoJob('deploy').body;
+    const recheckAt = body.indexOf('run: node scripts/demo-refresh.mjs recheck');
+    const deployAt = body.indexOf('uses: actions/deploy-pages@');
+    expect(recheckAt).toBeGreaterThan(-1);
+    expect(deployAt).toBeGreaterThan(recheckAt);
+    expect(demoJob('dispatch-ref').body).toContain('      live: ${{ steps.plan.outputs.live }}');
+  });
+
+  // release.yml passes neither input, so these defaults are what a release runs with.
+  it('publishes, and does not roll back, when a caller says neither', () => {
+    const callAt = deployDemoSource.indexOf('\n  workflow_call:\n');
+    const dispatchAt = deployDemoSource.indexOf('\n  workflow_dispatch:\n');
+    expect(callAt).toBeGreaterThan(-1);
+    expect(dispatchAt).toBeGreaterThan(callAt);
+    const call = withoutComments(deployDemoSource.slice(callAt, dispatchAt));
+    const defaultOf = (input: string): string | undefined => new RegExp(`^ {6}${input}:\\n(?: {8}.*\\n)*? {8}default: (\\S+)$`, 'm').exec(call)?.[1];
+    expect(defaultOf('publish')).toBe('true');
+    expect(defaultOf('rollback')).toBe('false');
+  });
+
+  // The jobs that run the ref's own install scripts and build hold nothing that could publish a site.
+  it.each([
+    ['pages: write', ['dispatch-ref', 'deploy']],
+    ['id-token: write', ['deploy']],
+  ])('grants %s only where nothing from the ref runs', (permission, holders) => {
+    const granted = new RegExp(`^ +${permission}$`, 'gm');
+    expect(deployDemoJobs.filter((job) => withoutComments(job.body).match(granted)).map((job) => job.name)).toEqual(holders);
+    // Counted over the whole file too, so a workflow-level grant fails as well.
+    expect(withoutComments(deployDemoSource).match(granted)).toHaveLength(holders.length);
   });
 
   it('runs the gate whenever the plan asks, and reads the rollback input nowhere but in the plan', () => {
@@ -1177,7 +1225,7 @@ describe('deploy-demo.yml publishes only what was shot, smoked and gated', () =>
 describe('the README board images come from the demo site', () => {
   it('every README loads an image the assembled site writes, and none loads a committed copy', () => {
     expect(README_FILES.length).toBeGreaterThan(2);
-    const written = [...assembleSource.matchAll(/served: '([\w.-]+\.png)'/g)].map((match) => `readme/${match[1]}`);
+    const written = README_STILLS.map(({ served }) => served);
     expect(written).toEqual(['readme/board-dark.png', 'readme/board-light.png']);
     for (const readmeFile of README_FILES) {
       const text = fs.readFileSync(path.join(REPO_ROOT, readmeFile), 'utf8');

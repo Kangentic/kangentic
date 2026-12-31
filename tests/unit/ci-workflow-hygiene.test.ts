@@ -18,8 +18,8 @@ import path from 'node:path';
 // 3. Every Playwright run in ci.yml and deploy-demo.yml passes --fail-on-flaky-tests. CI retries
 //    each test once, and without the flag a test that fails and then passes on that retry leaves
 //    its check green. The project keeps no flaky tests, and before the flag a flake reached main
-//    and was caught only by /release scanning the whole run log. release.yml is out of scope on
-//    purpose: its poster captures' retry is how a slow shot lands.
+//    and was caught only by /release scanning the whole run log. deploy-demo.yml's shoot is out of
+//    scope on purpose: its retry is how a slow shot lands.
 //
 // 4. Every workflow whose `npm ci` runs install scripts sets `ONNXRUNTIME_NODE_INSTALL: skip` in its
 //    top-level `env:`, and every node_modules cache key in ci.yml is the same string. On Linux x64
@@ -1111,6 +1111,18 @@ function findUnguardedDispatchRefs(workflow: WorkflowFile): CheckoutRef[] {
   });
 }
 
+/** The lines of the step whose `id:` is `stepId`, or '' when the workflow has no such step. */
+function stepWithId(source: string, stepId: string): string {
+  const lines = normalizeLineEndings(source).split('\n');
+  const idIndex = lines.findIndex((line) => new RegExp(`^\\s*(-\\s+)?id:\\s*${stepId}\\s*$`).test(line));
+  if (idIndex === -1) return '';
+  let start = idIndex;
+  while (start > 0 && !/^\s*-\s/.test(lines[start])) start -= 1;
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => !isBlankOrComment(line) && indentOf(line) <= indentOf(lines[start]));
+  return [lines[start], ...rest.slice(0, end === -1 ? rest.length : end)].join('\n');
+}
+
 /** A workflow that checks out the guarded ref must define the job that produces it, running the guard. */
 function findMissingGuardJobs(workflow: WorkflowFile): string[] {
   const checkouts = collectCheckoutRefs(workflow.name, workflow.source).filter((checkout) => checkout.ref === GUARDED_REF);
@@ -1119,7 +1131,8 @@ function findMissingGuardJobs(workflow: WorkflowFile): string[] {
   if (!/^ {2}dispatch-ref:\s*$/m.test(workflow.source)) problems.push(`${workflow.name}: no dispatch-ref job`);
   if (!workflow.source.includes(GUARD_COMMAND)) problems.push(`${workflow.name}: nothing runs ${GUARD_COMMAND}`);
   if (!workflow.source.includes('sha: ${{ steps.verify.outputs.sha }}')) problems.push(`${workflow.name}: dispatch-ref does not output steps.verify.outputs.sha`);
-  if (!workflow.source.includes('REF: ${{ inputs.ref }}')) problems.push(`${workflow.name}: the guard step does not read inputs.ref as REF`);
+  // The guard step's own env: a later step reads the same input under the same name.
+  if (!stepWithId(workflow.source, 'verify').includes('REF: ${{ inputs.ref }}')) problems.push(`${workflow.name}: the guard step does not read inputs.ref as REF`);
   return problems;
 }
 
@@ -1173,6 +1186,18 @@ describe('a checkout never reads a workflow_dispatch input as its ref', () => {
     const regressed = replaceExactly(readWorkflowSource('deploy-demo.yml'), GUARD_COMMAND, 'run: echo "sha=$REF" >> "$GITHUB_OUTPUT"');
     expect(findMissingGuardJobs({ name: 'deploy-demo.yml', source: regressed })).toEqual([
       `deploy-demo.yml: nothing runs ${GUARD_COMMAND}`,
+    ]);
+  });
+
+  it('catches REF dropped from the guard step alone, though the plan step reads the same input', () => {
+    const regressed = replaceExactly(
+      readWorkflowSource('deploy-demo.yml'),
+      'id: verify\n        env:\n          REF: ${{ inputs.ref }}\n',
+      'id: verify\n        env:\n',
+    );
+    expect(regressed).toContain('REF: ${{ inputs.ref }}');
+    expect(findMissingGuardJobs({ name: 'deploy-demo.yml', source: regressed })).toEqual([
+      'deploy-demo.yml: the guard step does not read inputs.ref as REF',
     ]);
   });
 

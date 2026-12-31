@@ -24,14 +24,12 @@ import { parseArgs } from 'node:util';
 import { buildSync } from 'esbuild';
 import { strFromU8, unzipSync } from 'fflate';
 import { PNG } from 'pngjs';
+import { posterZipName } from '../scripts/lib/demo-posters.mjs';
 import { DEMO_SITE_URL, readLiveDemo, releaseTagName } from '../scripts/lib/demo-refresh.mjs';
 import { isEntrypoint } from '../scripts/lib/is-entrypoint.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RELEASE_DOWNLOADS = 'https://github.com/Kangentic/kangentic/releases/download';
-
-/** Kinds of GATE_KNOWN_DIFFERENCES whose pixels move from one shoot to the next with nothing changed. */
-const REDRAWN_KINDS = ['graph-labels', 'pixels'];
 
 /**
  * The gate's own pixel comparison and its known differences (tests/captures/helpers/poster-gate.ts),
@@ -75,7 +73,7 @@ export function comparePosterSets(liveEntries, candidateEntries, { comparePixels
     const live = liveEntries[file];
     const candidate = candidateEntries[file];
     const still = describeStill(file);
-    const redrawn = (GATE_KNOWN_DIFFERENCES[still.scene] ?? []).some(({ kind }) => REDRAWN_KINDS.includes(kind));
+    const redrawn = (GATE_KNOWN_DIFFERENCES[still.scene] ?? []).some(({ redrawnEachShoot }) => redrawnEachShoot === true);
     if (live === undefined || candidate === undefined) {
       changes.push({ file, ...still, change: live === undefined ? 'added' : 'removed', pixels: null, redrawn });
       continue;
@@ -122,10 +120,10 @@ function escapeHtml(text) {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-const CHANGE_WORDS = { added: 'new still', removed: 'no longer in the set', changed: 'changed' };
+const CHANGE_WORDS = { added: 'new still', removed: 'no longer in the set' };
 
 function describeChange({ change, pixels }) {
-  if (change !== 'changed') return CHANGE_WORDS[change];
+  if (change in CHANGE_WORDS) return CHANGE_WORDS[change];
   return pixels === null ? 'changed size' : `${pixels.toLocaleString('en-US')} pixels changed`;
 }
 
@@ -165,7 +163,7 @@ async function downloadLiveSet() {
   };
   const live = readLiveDemo(await (await fetchOk(new URL(`scenes.json?t=${Date.now()}`, DEMO_SITE_URL))).json());
   const url = live.posters === null
-    ? `${RELEASE_DOWNLOADS}/${releaseTagName(live.version)}/demo-posters-${live.version}.zip`
+    ? `${RELEASE_DOWNLOADS}/${releaseTagName(live.version)}/${posterZipName(live.version)}`
     : new URL(live.posters.file, DEMO_SITE_URL).href;
   const bytes = new Uint8Array(await (await fetchOk(url)).arrayBuffer());
   if (live.posters !== null) {

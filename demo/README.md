@@ -935,7 +935,7 @@ The map draws with three.js on WebGL 2. A browser that cannot give it a context 
 a drawn frame places them. So the scene's `settle` names those labels: the rig shoots only once one
 is shown and none moves (the camera flies to the three islands after the scope click), and it
 refuses to write a poster while the no-GPU card is up (`NO_GPU_FALLBACKS`). The smoke tier asserts
-the same on the headless shell CI runs, which is the browser and launcher the release's poster job
+the same on the headless shell CI runs, which is the browser and launcher `deploy-demo.yml`'s `shoot`
 uses: Playwright's Chromium launcher passes `--enable-unsafe-swiftshader`, so the shell gets WebGL 2
 on SwiftShader.
 
@@ -1138,7 +1138,8 @@ demo change that never landed would disappear with it. `/release` checks this be
 `live`), and `deploy-demo.yml` runs its `plan` first. That refuses a publish of anything but
 `demo/<version>` or a release's own tag, a version that is not the newest release, an unlanded commit,
 a live revision with no tag, and a release re-run that would replace a later revision. With
-`publish: false` it takes any ref and deploys nothing. The stamping and the deploy run from the
+`publish: false` it takes any ref and deploys nothing. Right before the deploy, `recheck` stops the run when
+the live demo is no longer the one `plan` read, because `gh run rerun --failed` keeps the old plan. The stamping and the deploy run from the
 workflow's own commit, so a demo branch cut from an older release needs none of these scripts.
 
 A demo branch carries `demo/`, `tests/captures/`, `tests/demo/` and the demo's unit tests.

@@ -31,7 +31,7 @@ In a refresh card, take the scenes `npm run demo:compare` listed.
 Run this with `run_in_background`, and keep the comment at its end. Without it the board shows this card as working for as long as the server lives.
 
 - This checkout's build: `npm run demo:serve # --kangentic-no-activity-hold`
-- A downloaded build: `npm run demo:serve -- --dist=.kangentic/demo-compare/<runId>/build/demo # --kangentic-no-activity-hold`
+- A downloaded build: `node demo/measure.mjs --serve --dist=.kangentic/demo-compare/<runId>/build/demo # --kangentic-no-activity-hold`. Not through `npm run`: PowerShell can drop the bare `--`, and the server would then show this checkout's build
 
 Its output names the address, such as `http://127.0.0.1:55701/demo/` (`/kangentic/` for a downloaded build). Note the background task's id: it is how the server is stopped.
 
@@ -77,8 +77,8 @@ The frames and the posters are pointed at the local demo separately:
 In PowerShell, with the address from step 3, the first line and then the second with `run_in_background`:
 
 ```powershell
-$env:PUBLIC_DEMO_ORIGIN='<address>'; Push-Location .kangentic/demo-site; node scripts/sync-figures.mjs --zip <absolute path of the zip>; Pop-Location
+$env:PUBLIC_DEMO_ORIGIN='<address>'; Push-Location .kangentic/demo-site; node scripts/sync-figures.mjs --zip '<absolute path of the zip>'; Pop-Location
 $env:PUBLIC_DEMO_ORIGIN='<address>'; Set-Location .kangentic/demo-site; npx astro dev --port <free port> # --kangentic-no-activity-hold
 ```
 
-Find the pages with `git -C .kangentic/demo-site grep -n "scene=\"<scene>\"" -- src`. A page at `src/content/docs/features/changes.mdx` is at `http://localhost:<port>/features/changes/`, with no `/docs`. A new scene is on no page yet, so say so: the kangentic.com card places it. Stop this server the same way, by its own id.
+Find the pages with this, in Bash: `git -C .kangentic/demo-site grep -n "scene=\"<scene>\"" -- src`. A page at `src/content/docs/features/changes.mdx` is at `http://localhost:<port>/features/changes/`, with no `/docs`. A new scene is on no page yet, so say so: the kangentic.com card places it. Stop this server the same way, by its own id.

@@ -20,6 +20,7 @@ sources:
   - resource: scripts/sign-dev-electron.js
   - resource: src/main/platform/show-minimized-inactive.ts
   - resource: demo/vite.config.mts
+  - resource: demo/compare-posters.mjs
   - resource: vitest.config.mts
   - resource: playwright.config.ts
   - resource: scripts/build-ui-bundle.mjs
@@ -412,7 +413,7 @@ and 2x (`hero.capture.ts`). The rig shoots in the full Chromium build with its s
 frame stops changing, and in the faces the demo ships, so a set shot on any OS is the release set.
 `deploy-demo.yml` shoots the set, runs `npm run demo:poster-gate` on Windows, macOS and Linux, which
 fails when a live frame lays out differently from its poster, and deploys the demo with that set only
-when it passes. `npm run demo:compare` lists the stills that differ between a set and the live one, and
+when it passes. A rollback skips the gate, since that demo passed it before it was tagged. `npm run demo:compare` lists the stills that differ between a set and the live one, and
 writes a page showing them side by side; `demo/README.md`
 ("The poster set", "Fonts", "The poster gate") carries the manifest shape and the reasons.
 

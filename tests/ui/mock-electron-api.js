@@ -1618,7 +1618,7 @@
   //   - window.__mockBrowserAnnotationDrafts: a Browser pane's saved annotation draft by task id,
   //     served once by browser.loadAnnotations while the task has none of its own
   //   - window.__mockInitialExit: one session-exit push fired when sessions.onExit registers
-  //   - window.__mockBoardConfigChanged: a projectId pushed when boardConfig.onChanged registers
+  //   - window.__mockBoardConfigChanged: a projectId pushed once by boardConfig.onChanged, when the first board lane is drawn
   //   - window.__mockFolderPath: path returned by dialog.selectFolder() (consume-once)
   //   - window.__mockSelectFolderCancel: dialog.selectFolder() answers null, as a dismissed dialog does
   //   - window.__mockSelectFolderError: dialog.selectFolder() rejects with this message, as a dialog that fails to open does
@@ -8346,19 +8346,25 @@
       onChanged: function (callback) {
         // The push main sends when kangentic.json changes on disk. A demo scene
         // seeds the projectId through `window.__mockBoardConfigChanged` and this
-        // fires it once, on the first registration, so the app raises its own
+        // fires it once, to a listener still registered, so the app raises its own
         // reconciliation dialog rather than the demo drawing one. The file
         // changes under a running app, so the push waits for a board lane, which
         // draws only once the config has loaded. Sent earlier, it could land
         // while skipBoardConfigConfirm still held its default, and the app then
         // applied the change with no dialog (1 boot in 80 when measured).
         if (window.__mockBoardConfigChanged && !window.__mockBoardConfigChangedFired) {
-          window.__mockBoardConfigChangedFired = true;
           var projectId = window.__mockBoardConfigChanged;
+          var boardPoll = null;
           (function pushOnceBoardIsUp() {
-            if (document.querySelector('[data-swimlane-name]')) callback(projectId);
-            else window.setTimeout(pushOnceBoardIsUp, 16);
+            if (window.__mockBoardConfigChangedFired) return;
+            if (document.querySelector('[data-swimlane-name]')) {
+              window.__mockBoardConfigChangedFired = true;
+              callback(projectId);
+            } else {
+              boardPoll = window.setTimeout(pushOnceBoardIsUp, 16);
+            }
           })();
+          return function () { window.clearTimeout(boardPoll); };
         }
         return noop;
       },

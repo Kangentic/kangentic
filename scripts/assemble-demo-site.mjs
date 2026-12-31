@@ -15,19 +15,14 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { posterSiteFile, stampScenes } from './lib/demo-refresh.mjs';
+import { README_STILLS, posterSiteFile, stampScenes } from './lib/demo-refresh.mjs';
 import { isEntrypoint } from './lib/is-entrypoint.mjs';
 
-/** The README's dark image is the board in rust, its light one the board in clay. */
-const README_STILLS = [
-  { shot: 'board.rust.frame.png', served: 'board-dark.png' },
-  { shot: 'board.clay.frame.png', served: 'board-light.png' },
-];
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /**
  * @param {{ distDir: string, version: string, revision: number }} options
- * @returns {{ revision: number, posters: { file: string, sha256: string, bytes: number } }}
+ * @returns {{ posters: { file: string, sha256: string, bytes: number } }}
  */
 export function assembleDemoSite({ distDir, version, revision }) {
   const siteDir = path.join(distDir, 'demo');
@@ -52,11 +47,13 @@ export function assembleDemoSite({ distDir, version, revision }) {
   const zipPath = path.join(siteDir, ...posters.file.split('/'));
   fs.mkdirSync(path.dirname(zipPath), { recursive: true });
   fs.writeFileSync(zipPath, zip);
-  const readmeDir = path.join(siteDir, 'readme');
-  fs.mkdirSync(readmeDir, { recursive: true });
-  for (const { served, bytes } of stills) fs.writeFileSync(path.join(readmeDir, served), bytes);
+  for (const { served, bytes } of stills) {
+    const imagePath = path.join(siteDir, ...served.split('/'));
+    fs.mkdirSync(path.dirname(imagePath), { recursive: true });
+    fs.writeFileSync(imagePath, bytes);
+  }
   fs.writeFileSync(scenesPath, `${JSON.stringify(stamped, null, 2)}\n`);
-  return { revision, posters };
+  return { posters };
 }
 
 function main() {
@@ -68,7 +65,7 @@ function main() {
     if (!/^\d+$/.test(revisionText)) throw new Error(`REVISION is '${revisionText}', not a whole number`);
     const { posters } = assembleDemoSite({ distDir, version, revision: Number(revisionText) });
     console.log(`[assemble-demo-site] ${version} r${revisionText}: ${posters.file}, ${posters.bytes} bytes, sha256 ${posters.sha256}.`);
-    console.log(`[assemble-demo-site] README images from the same set: ${README_STILLS.map(({ served }) => `readme/${served}`).join(', ')}.`);
+    console.log(`[assemble-demo-site] README images from the same set: ${README_STILLS.map(({ served }) => served).join(', ')}.`);
   } catch (error) {
     console.log(`::error::The demo site was not assembled: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;

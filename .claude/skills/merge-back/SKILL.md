@@ -43,6 +43,7 @@ All git commands below run from the **current working directory** - never use `c
      in one line. When `origin/HEAD` is not set (`symbolic-ref` fails), use `main`, or `master`
      when only that one is on origin.
    - **Main repo mode:** same as the current branch (push to own remote tracking branch)
+   - If the source branch starts with `demo/` or `demo-candidate/`, stop with step 2's message. `/refresh-demo` alone pushes those.
 5. Run `git status --porcelain` to check for uncommitted changes.
 
 Report the mode, branch name, source branch, and working tree status before proceeding.

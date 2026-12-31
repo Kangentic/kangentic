@@ -1,7 +1,7 @@
 ---
 name: release
 description: Version bump, changelog, tag, push release, and mark the Sentry issues it fixes
-allowed-tools: Read, Glob, Grep, Edit, Write, Bash(git:*), Bash(gh:*), Bash(npm:*), Bash(npx:*), Bash(curl:*), PowerShell, Agent
+allowed-tools: Read, Glob, Grep, Edit, Write, Bash(git:*), Bash(gh:*), Bash(npm:*), Bash(npx:*), Bash(node:*), Bash(curl:*), PowerShell, Agent
 argument-hint: [patch|minor|major]
 ---
 
@@ -784,7 +784,7 @@ them.
 - `gh api repos/Kangentic/kangentic/releases/tags/vX.Y.Z --jq '{draft, asset_count: (.assets | length)}'` must report `draft: false` and 21 assets: the 20 build assets `scripts/release-assets.js` lists (18 from the desktop builds, 2 host program archives from `build-host`), plus `demo-posters-X.Y.Z.zip` from the `attach-posters` job, which runs after the demo is live. 20 means the demo did not ship ("When the demo did not ship" below) or that job failed; read its log.
 - `npm view kangentic version` must report the new version.
 - `gh api repos/Kangentic/homebrew-tap/contents/Casks/kangentic.rb --jq .content` decodes (base64) to a cask at the new version.
-- `node scripts/demo-refresh.mjs live X.Y.Z-r0` must exit 0. It waits up to 9 minutes for GitHub's cache.
+- `node scripts/demo-refresh.mjs live X.Y.Z-r0` must exit 0. Run it with a 600000 timeout: it waits up to 9 minutes, and GitHub's cache can hold the old demo for 10, so run it a second time before calling it a failure.
 
 **Then tag the demo and clear the old branch.** The release's own demo is revision 0:
 `git tag -a demo-vX.Y.Z-r0 "vX.Y.Z^{commit}" -m "Web demo X.Y.Z r0"` and
@@ -799,10 +799,11 @@ A red `bump-homebrew` does not mean a failed release: the release is live and st
 
 ### When the demo did not ship
 
-A failed `shoot`, `smoke` or `gate` job under `deploy-demo` skips its `assemble` and `deploy`, and
-`attach-posters` with them. The app release is live and stands. The previous demo, its posters and the
-README images are still up together, so nothing is broken for a visitor. But kangentic.com's
-`/sync-release` waits for this version's demo and poster zip, so repair it before that starts.
+A failed `dispatch-ref`, `shoot`, `smoke`, `gate` or `assemble` job under `deploy-demo` skips its
+`deploy`, and `attach-posters` with it. Read which `deploy-demo /` job failed first. The app release
+is live and stands. The previous demo, its posters and the README images are still up together, so
+nothing is broken for a visitor. But kangentic.com's `/sync-release` waits for this version's demo and
+poster zip, so repair it before that starts.
 
 1. **No runner, or an outside service that dropped the connection.** The job has no steps, or its error
    names the service. Once the run has ended, `gh run rerun <runId> --repo Kangentic/kangentic
@@ -819,6 +820,8 @@ README images are still up together, so nothing is broken for a visitor. But kan
    uploaded frame ends in `.not-ready.png`. A retry that passed does not clear it: the scene can fail
    the same way for a visitor. Find the race and fix it.
 4. **A smoke test or the shoot itself failed.** Fix what its log names.
+5. **`dispatch-ref`, `assemble` or `deploy` failed.** Its `::error::` line says why and what to
+   do. A `deploy` that says another demo is live now is right to stop, and a re-run stops there again.
 
 A fix for 2, 3 or 4 is a commit, and the release tag cannot take one, so it ships as revision 1. Stop and
 tell the user the scene, the cause and the fix, and go on when they agree:

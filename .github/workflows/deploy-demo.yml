@@ -104,6 +104,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       revision: ${{ steps.plan.outputs.revision }}
       gate: ${{ steps.plan.outputs.gate }}
+      live: ${{ steps.plan.outputs.live }}
     steps:
       - uses: actions/configure-pages@v6
 
@@ -296,9 +297,13 @@ jobs:
   #
   # Its own status function too: a rollback skips the gate, and the implied success()
   # reads every job upstream.
+  #
+  # The recheck comes first because `gh run rerun --failed` keeps the plan the first attempt
+  # made. Without it, repairing an old release run after a refresh would put the release's
+  # own demo back over the refresh.
   deploy:
-    needs: [assemble]
-    if: ${{ !cancelled() && needs.assemble.result == 'success' && inputs.publish }}
+    needs: [dispatch-ref, assemble]
+    if: ${{ !cancelled() && needs.dispatch-ref.result == 'success' && needs.assemble.result == 'success' && inputs.publish }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -309,6 +314,21 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/demo-refresh.mjs
+            scripts/lib/demo-refresh.mjs
+            scripts/lib/is-entrypoint.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Check that the live demo is still the one the plan saw
+        env:
+          PLANNED_LIVE: ${{ needs.dispatch-ref.outputs.live }}
+          VERSION: ${{ needs.dispatch-ref.outputs.version }}
+          REVISION: ${{ needs.dispatch-ref.outputs.revision }}
+        run: node scripts/demo-refresh.mjs recheck
+
       - id: deployment
         uses: actions/deploy-pages@v5
 

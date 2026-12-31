@@ -1017,7 +1017,6 @@ jobs:
     uses: ./.github/workflows/deploy-demo.yml
     with:
       ref: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref }}
-    secrets: inherit
     permissions:
       contents: read
       pages: write
@@ -1026,7 +1025,8 @@ jobs:
   # The same poster zip the demo now serves, on the release under its old name,
   # demo-posters-<version>.zip. kangentic.com read posters there by version before the
   # demo's scenes.json named its own set, and still falls back to it. Only after a
-  # successful deploy, so the release never offers a set the live demo does not match.
+  # successful deploy, so at release time the asset and the live demo are one set. A later
+  # refresh ships its own set on the site and leaves this asset alone.
   #
   # It is NOT in scripts/release-assets.js: that manifest is checked before this job
   # runs (in publish-release, and in create-draft-release's re-run check), so listing
