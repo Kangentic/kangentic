@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Subscriptions, table layout</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+body{width:1280px;background:#f6f7f9;color:#1a1f29;font:14px/1.45 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{padding:32px 40px 40px}
+h1{margin:0;font-size:24px;line-height:1.25;font-weight:650}
+.count{margin:4px 0 24px;color:#5b6472}
+.tools{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+.search{position:relative;width:320px;flex:none}
+.search svg{position:absolute;left:11px;top:10px}
+.search input{width:100%;height:36px;padding:0 12px 0 34px;border:1px solid #c5cbd5;border-radius:8px;background:#fff;color:#1a1f29;font:inherit}
+.search input::placeholder{color:#6b7482}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{height:32px;padding:0 12px;border:1px solid #c5cbd5;border-radius:16px;background:#fff;color:#333b48;font:inherit;font-weight:500;white-space:nowrap}
+.chip span{margin-left:6px;color:#6b7482;font-weight:400}
+.chip[aria-pressed=true]{background:#1a1f29;border-color:#1a1f29;color:#fff}
+.chip[aria-pressed=true] span{color:#c9ced8}
+.status{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 8px;border-radius:12px;font-size:13px;font-weight:550;white-space:nowrap}
+.status i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.active{background:#e3f4e8;color:#136534}
+.trialing{background:#e4edfb;color:#1b4f9e}
+.pastdue{background:#fbe6e3;color:#a12a1c}
+.paused{background:#f6ecd2;color:#73500a}
+.canceled{background:#e9ebef;color:#4a5261}
+.id{font:13px/1.4 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;color:#5b6472}
+.muted{color:#5b6472}
+
+.panel{background:#fff;border:1px solid #dde1e7;border-radius:10px;overflow:hidden}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{padding:10px 20px;text-align:left;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#5b6472;background:#fafbfc;border-bottom:1px solid #dde1e7}
+td{padding:14px 20px;border-bottom:1px solid #eceef2;vertical-align:middle;overflow-wrap:anywhere}
+tr:last-child td{border-bottom:0}
+td.plan{font-weight:600}
+td.date{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<main>
+  <h1>Subscriptions</h1>
+  <p class="count">8 subscriptions</p>
+  <div class="tools">
+    <label class="search">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#6b7482" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+      <input type="search" placeholder="Search by plan or ID" aria-label="Search subscriptions">
+    </label>
+    <div class="chips" role="group" aria-label="Filter by status">
+      <button type="button" class="chip" aria-pressed="true">All<span>8</span></button>
+      <button type="button" class="chip" aria-pressed="false">Active<span>4</span></button>
+      <button type="button" class="chip" aria-pressed="false">Trialing<span>1</span></button>
+      <button type="button" class="chip" aria-pressed="false">Past due<span>1</span></button>
+      <button type="button" class="chip" aria-pressed="false">Paused<span>1</span></button>
+      <button type="button" class="chip" aria-pressed="false">Canceled<span>1</span></button>
+    </div>
+  </div>
+  <div class="panel">
+    <table>
+      <colgroup><col style="width:34%"><col style="width:20%"><col style="width:18%"><col style="width:28%"></colgroup>
+      <thead><tr><th>Plan</th><th>Subscription ID</th><th>Status</th><th>Renewal</th></tr></thead>
+      <tbody>
+        <tr><td class="plan">Team Annual</td><td class="id">sub_8Kq2Lm</td><td><span class="status active"><i></i>Active</span></td><td class="date"><span class="muted">Renews</span> Mar 14, 2027</td></tr>
+        <tr><td class="plan">Analytics Add-on</td><td class="id">sub_3Xv9Tn</td><td><span class="status active"><i></i>Active</span></td><td class="date"><span class="muted">Renews</span> Jan 14, 2027</td></tr>
+        <tr><td class="plan">Priority Support</td><td class="id">sub_1Hd4Zp</td><td><span class="status trialing"><i></i>Trialing</span></td><td class="date"><span class="muted">Trial ends</span> Jan 9, 2027</td></tr>
+        <tr><td class="plan">Sandbox Environment</td><td class="id">sub_9Jm6Qs</td><td><span class="status pastdue"><i></i>Past due</span></td><td class="date"><span class="muted">Was due</span> Dec 28, 2026</td></tr>
+        <tr><td class="plan">Storage 500 GB</td><td class="id">sub_5Rb7Wc</td><td><span class="status active"><i></i>Active</span></td><td class="date"><span class="muted">Renews</span> Jan 22, 2027</td></tr>
+        <tr><td class="plan">SSO Connector</td><td class="id">sub_4Tc1Ub</td><td><span class="status active"><i></i>Active</span></td><td class="date"><span class="muted">Renews</span> Feb 3, 2027</td></tr>
+        <tr><td class="plan">Audit Log Export</td><td class="id">sub_2Fy8Ek</td><td><span class="status paused"><i></i>Paused</span></td><td class="date"><span class="muted">Resumes</span> Feb 1, 2027</td></tr>
+        <tr><td class="plan">Starter Monthly</td><td class="id">sub_7Ng3Va</td><td><span class="status canceled"><i></i>Canceled</span></td><td class="date"><span class="muted">Ended</span> Nov 30, 2026</td></tr>
+      </tbody>
+    </table>
+  </div>
+</main>
+</body>
+</html>

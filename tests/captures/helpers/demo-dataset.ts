@@ -33,7 +33,7 @@ import archivedRunsFixture from '../fixtures/demo/archived/runs.json';
 import historyFixture from '../fixtures/demo/archived/history.json';
 import knowledgeGraphFixture from '../fixtures/demo/graph/knowledge-graph.json';
 import dictationRecordingFixture from '../fixtures/demo/dictation/settings-search.json';
-import subscriptionsLayoutArtifactFixture from '../fixtures/demo/artifacts/elz8laqg1362/artifact.json';
+import subscriptionsLayoutArtifactFixture from '../fixtures/demo/artifacts/si43saksh7k3/artifact.json';
 import { summarizeLocalArtifact } from '../../../src/shared/artifacts/local-artifacts';
 
 export interface DemoScrollbackMap {
@@ -145,8 +145,13 @@ interface DemoSshHost {
 }
 
 interface DemoLane {
+  /** Unique across a project's boards, since a task names its column by project and slug. */
   slug: string;
+  /** The board the column is on, when it is not the project's home board. */
+  board?: string;
   name: string;
+  /** What the column is for, which its header shows as a tip. */
+  description?: string;
   role: 'todo' | 'done' | null;
   color: string;
   icon: string;
@@ -264,7 +269,7 @@ export const GROUP_OSS = 'group-open-source';
 
 export const TASK_MIDDLEWARE = 'task-cw-middleware';
 // The other tasks a scene names: the second working session (tiled beside the middleware
-// window), the Planning card a drag scene lifts, and the To Do card a context-menu scene opens on.
+// window), the Bugfixes card in Diagnose, and the To Do card a context-menu scene opens on.
 export const TASK_API_CLIENT = 'task-cw-api-client';
 export const TASK_WEBSOCKET = 'task-cw-websocket';
 export const TASK_AUTH = 'task-cw-auth';
@@ -291,6 +296,8 @@ export const SESSION_BOUTIQUE_A11Y = 'sess-ob-currency-a11y';
 export const SESSION_BOUTIQUE_OTEL = 'sess-ob-otel';
 export const SESSION_EMPTY_STATES = 'sess-cw-empty-states';
 export const SESSION_VITE8 = 'sess-cw-vite8';
+export const SESSION_RETRY_401 = 'sess-cw-retry-401';
+export const SESSION_LIVE_HTTPS = 'sess-cw-live-https';
 export const SESSION_PETCLINIC_BOOT35 = 'sess-pc-boot-35';
 // The one scene-only task and its session (DEMO_SCENE_TASKS below): a review that calls
 // Kangentic's own MCP tools, which only the task-mcp scene seeds.
@@ -415,8 +422,46 @@ const CONTOSO_LANES: DemoLane[] = [
   ...DEFAULT_LANES.slice(3).map((lane) => (lane.auto_spawn ? { ...lane, agent: 'claude' } : lane)),
 ];
 
+/** The home board's id, which a project with one board has without naming it. */
+function homeBoardId(projectId: string): string {
+  return `${projectId}-board`;
+}
+
+export const BOARD_CONTOSO_FEATURES = homeBoardId(PROJECT_CONTOSO);
+export const BOARD_CONTOSO_BUGFIXES = 'board-cw-bugfixes';
+
+/**
+ * The named boards of each project that has more than one, home board first. contoso-web shows that
+ * one project can hold two different layouts: Features is the stock seven columns, and Bugfixes
+ * takes a bug from a failing test to a checked fix. A recording whose agent reads this board through
+ * `kangentic_*` prints the board names, so a change here means recording those again.
+ */
+export const DEMO_BOARDS_BY_PROJECT: Record<string, Array<{ id: string; name: string }>> = {
+  [PROJECT_CONTOSO]: [
+    { id: BOARD_CONTOSO_FEATURES, name: 'Features' },
+    { id: BOARD_CONTOSO_BUGFIXES, name: 'Bugfixes' },
+  ],
+};
+
+/**
+ * Bugfixes shares To Do and Done with Features and nothing else: no name, color or icon of the four
+ * between appears there (tests/unit/demo-board-layouts.test.ts). The purposes are descriptions and
+ * not automations, because a card dragged here replays a boot recorded with the plain task prompt.
+ * Diagnose is a plan mode column, since it reads code and changes none. Every column that starts an
+ * agent names Claude, as Features' do.
+ */
+const BUGFIXES_LANES: DemoLane[] = [
+  { ...DEFAULT_LANES[0], slug: 'bugfixes-todo' },
+  { slug: 'bugfixes-reproduce', name: 'Reproduce', description: 'Write a failing test that shows the bug.', role: null, color: '#ec4899', icon: 'bug', is_archived: false, auto_spawn: true, permission_mode: null, agent: null },
+  { slug: 'bugfixes-diagnose', name: 'Diagnose', description: 'Find the root cause before changing code.', role: null, color: '#a16207', icon: 'stethoscope', is_archived: false, auto_spawn: true, permission_mode: 'plan', agent: null },
+  { slug: 'bugfixes-fix', name: 'Fix', description: 'Make the smallest change that turns the failing test green.', role: null, color: '#84cc16', icon: 'wrench', is_archived: false, auto_spawn: true, permission_mode: null, agent: null },
+  { slug: 'bugfixes-verify', name: 'Verify', description: 'Review the diff, run the full suite, and check the original report again.', role: null, color: '#d946ef', icon: 'clipboard-check', is_archived: false, auto_spawn: true, permission_mode: null, agent: null },
+  { ...DEFAULT_LANES[DEFAULT_LANES.length - 1], slug: 'bugfixes-done' },
+].map((lane) => ({ ...lane, board: BOARD_CONTOSO_BUGFIXES, agent: lane.auto_spawn ? 'claude' : null }));
+
+/** Every column of each project, its home board's first. `demoLanesByBoard` splits them by board. */
 export const DEMO_LANES_BY_PROJECT: Record<string, DemoLane[]> = {
-  [PROJECT_CONTOSO]: CONTOSO_LANES,
+  [PROJECT_CONTOSO]: [...CONTOSO_LANES, ...BUGFIXES_LANES],
   [PROJECT_PETCLINIC]: DEFAULT_LANES,
   [PROJECT_BOUTIQUE]: DEFAULT_LANES,
   [PROJECT_REDIS]: DEFAULT_LANES,
@@ -435,6 +480,18 @@ export function demoLaneId(projectId: string, slug: string): string {
   return `lane-${projectId.replace(/^proj-/, '')}-${slug}`;
 }
 
+/** A project's columns split by board, in board order. A column's position is its place in its own board. */
+export function demoLanesByBoard(projectId: string): Array<{ boardId: string; lanes: DemoLane[] }> {
+  const boards: Array<{ boardId: string; lanes: DemoLane[] }> = [];
+  for (const lane of DEMO_LANES_BY_PROJECT[projectId] ?? []) {
+    const boardId = lane.board ?? homeBoardId(projectId);
+    const board = boards.find((candidate) => candidate.boardId === boardId);
+    if (board) board.lanes.push(lane);
+    else boards.push({ boardId, lanes: [lane] });
+  }
+  return boards;
+}
+
 /** Every column id the sample install seeds, for that guard. */
 export function demoLaneIds(): string[] {
   return Object.entries(DEMO_LANES_BY_PROJECT).flatMap(
@@ -450,18 +507,20 @@ export function demoLaneIds(): string[] {
  */
 export function demoMonitorTracksByLane(): Record<string, MonitorRowTrack> {
   const tracks: Record<string, MonitorRowTrack> = {};
-  for (const [projectId, lanes] of Object.entries(DEMO_LANES_BY_PROJECT)) {
-    const columns: StepColumn[] = lanes.map((lane, index) => ({
-      id: demoLaneId(projectId, lane.slug), name: lane.name, color: lane.color, icon: lane.icon,
-      role: lane.role, position: index, is_archived: lane.is_archived, is_ghost: false,
-    }));
-    const ends = boardEnds(columns);
-    for (const column of columns) {
-      const plainTask = {
-        swimlane_id: column.id, archived_at: null,
-        route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [],
-      };
-      tracks[column.id] = { steps: routeSteps(columns, plainTask), ends, place: taskPlace(columns, plainTask) };
+  for (const projectId of Object.keys(DEMO_LANES_BY_PROJECT)) {
+    for (const { lanes } of demoLanesByBoard(projectId)) {
+      const columns: StepColumn[] = lanes.map((lane, index) => ({
+        id: demoLaneId(projectId, lane.slug), name: lane.name, color: lane.color, icon: lane.icon,
+        role: lane.role, position: index, is_archived: lane.is_archived, is_ghost: false,
+      }));
+      const ends = boardEnds(columns);
+      for (const column of columns) {
+        const plainTask = {
+          swimlane_id: column.id, archived_at: null,
+          route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [],
+        };
+        tracks[column.id] = { steps: routeSteps(columns, plainTask), ends, place: taskPlace(columns, plainTask) };
+      }
     }
   }
   return tracks;
@@ -545,16 +604,22 @@ const DEMO_BOARD_TASKS: DemoTask[] = [
   // contoso-web
   { id: TASK_AUTH, projectId: PROJECT_CONTOSO, display_id: 1, title: 'Add user auth flow', description: 'Implement OAuth2 login with GitHub and Google providers', lane: 'todo', position: 0, agent: null, session_id: null, worktree_folder: null, branch_name: null, pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: null, labels: ['feature', 'security'], priority: 2, attachment_count: 1, createdDaysAgo: 3, updatedMinutesAgo: 340 },
   { id: TASK_API_ERRORS, projectId: PROJECT_CONTOSO, display_id: 2, title: 'Refactor API error handling', description: 'Standardize error responses and add error codes', lane: 'todo', position: 1, agent: null, session_id: null, worktree_folder: null, branch_name: null, pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: null, labels: ['refactor'], priority: 1, attachment_count: 0, createdDaysAgo: 5, updatedMinutesAgo: 1500 },
-  { id: TASK_WEBSOCKET, projectId: PROJECT_CONTOSO, display_id: 3, title: 'Fix WebSocket reconnection', description: 'Handle dropped connections with exponential backoff', lane: 'planning', position: 0, agent: 'claude', session_id: SESSION_WEBSOCKET, worktree_folder: 'fix-websocket-abc123', branch_name: 'fix-websocket-reconnection', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['bug'], priority: 3, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 4 },
+  { id: TASK_WEBSOCKET, projectId: PROJECT_CONTOSO, display_id: 3, title: 'Fix WebSocket reconnection', description: 'Handle dropped connections with exponential backoff', lane: 'bugfixes-diagnose', position: 0, agent: 'claude', session_id: SESSION_WEBSOCKET, worktree_folder: 'fix-websocket-abc123', branch_name: 'fix-websocket-reconnection', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['bug'], priority: 3, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 4 },
   { id: TASK_MIDDLEWARE, projectId: PROJECT_CONTOSO, display_id: 4, title: 'Extract auth middleware', description: 'Move auth logic into reusable Express middleware', lane: 'executing', position: 0, agent: 'claude', session_id: SESSION_MIDDLEWARE, worktree_folder: 'auth-middleware-def456', branch_name: 'extract-auth-middleware', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['refactor'], priority: 2, attachment_count: 0, createdDaysAgo: 2, updatedMinutesAgo: 1 },
   { id: TASK_API_CLIENT, projectId: PROJECT_CONTOSO, display_id: 5, title: 'Generate API client types', description: 'Request and response interfaces for every route in server/routes.ts, and apiFetch generic over them', lane: 'executing', position: 1, agent: 'claude', session_id: SESSION_API_CLIENT, worktree_folder: 'api-types-ghi789', branch_name: 'generate-api-types', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['feature'], priority: 1, attachment_count: 0, createdDaysAgo: 2, updatedMinutesAgo: 12 },
-  { id: 'task-cw-empty-states', projectId: PROJECT_CONTOSO, display_id: 8, title: 'Onboarding empty states', description: 'First-run screens for the dashboard, projects, and billing pages before any data exists', lane: 'planning', position: 1, agent: null, session_id: SESSION_EMPTY_STATES, worktree_folder: 'empty-states-stu901', branch_name: 'onboarding-empty-states', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['design'], priority: 2, attachment_count: 3, createdDaysAgo: 4, updatedMinutesAgo: 95 },
+  { id: 'task-cw-empty-states', projectId: PROJECT_CONTOSO, display_id: 8, title: 'Onboarding empty states', description: 'First-run screens for the dashboard, projects, and billing pages before any data exists', lane: 'planning', position: 0, agent: null, session_id: SESSION_EMPTY_STATES, worktree_folder: 'empty-states-stu901', branch_name: 'onboarding-empty-states', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['design'], priority: 2, attachment_count: 3, createdDaysAgo: 4, updatedMinutesAgo: 95 },
   { id: TASK_RATE_LIMIT, projectId: PROJECT_CONTOSO, display_id: 6, title: 'Add rate limiting', description: 'Implement per-user rate limiting on API endpoints', lane: 'review', position: 0, agent: 'copilot', session_id: SESSION_RATE_LIMIT, worktree_folder: 'rate-limit-jkl012', branch_name: 'add-rate-limiting', pr_number: 42, pr_url: 'https://github.com/contoso/contoso-web/pull/42', pr_state: 'open', pr_merge_readiness: null, base_branch: 'main', labels: ['feature'], priority: 2, attachment_count: 0, createdDaysAgo: 3, updatedMinutesAgo: 22, issue_links: [{ url: 'https://github.com/contoso/contoso-web/issues/29', tracker: 'github', issue_id: '29', display_id: '#29', repository: 'contoso/contoso-web', title: 'Public API has no request limits' }] },
   { id: 'task-cw-integration', projectId: PROJECT_CONTOSO, display_id: 7, title: 'Integration test coverage', description: 'Add integration tests for auth and billing flows', lane: 'testing', position: 0, agent: 'cursor', session_id: SESSION_INTEGRATION, worktree_folder: 'integration-tests-mno345', branch_name: 'integration-tests', pr_number: 38, pr_url: 'https://github.com/contoso/contoso-web/pull/38', pr_state: 'open', pr_merge_readiness: 'failing', base_branch: 'main', labels: ['tests'], priority: 1, attachment_count: 0, createdDaysAgo: 4, updatedMinutesAgo: 6 },
   { id: 'task-cw-vite8', projectId: PROJECT_CONTOSO, display_id: 9, title: 'Upgrade to Vite 8', description: 'Move the build to Vite 8 and drop the legacy Rollup plugins', lane: 'merge', position: 0, agent: null, session_id: SESSION_VITE8, worktree_folder: 'vite-8-pqr678', branch_name: 'upgrade-vite-8', pr_number: 45, pr_url: 'https://github.com/contoso/contoso-web/pull/45', pr_state: 'open', pr_merge_readiness: 'ready', base_branch: 'main', labels: [], priority: 1, attachment_count: 0, createdDaysAgo: 6, updatedMinutesAgo: 48 },
   { id: 'task-cw-done-deploy', projectId: PROJECT_CONTOSO, display_id: 10, title: 'Set up CI/CD pipeline', description: 'GitHub Actions for build, test, deploy', lane: 'done', position: 0, agent: 'claude', session_id: null, worktree_folder: null, branch_name: 'setup-cicd', pr_number: 31, pr_url: 'https://github.com/contoso/contoso-web/pull/31', pr_state: 'merged', pr_merge_readiness: null, base_branch: 'main', labels: [], priority: 0, attachment_count: 0, createdDaysAgo: 12, updatedMinutesAgo: 4300, archivedDaysAgo: 3 },
   { id: TASK_SCHEMA, projectId: PROJECT_CONTOSO, display_id: 11, title: 'Database schema migration', description: 'Add billing tables and indexes', lane: 'done', position: 1, agent: 'claude', session_id: null, worktree_folder: null, branch_name: 'billing-schema', pr_number: 35, pr_url: 'https://github.com/contoso/contoso-web/pull/35', pr_state: 'merged', pr_merge_readiness: null, base_branch: 'main', labels: ['feature'], priority: 0, attachment_count: 0, createdDaysAgo: 10, updatedMinutesAgo: 2900, archivedDaysAgo: 2 },
   { id: TASK_LOGGING, projectId: PROJECT_CONTOSO, display_id: 12, title: 'Structured logging', description: 'Replace console.log with pino structured logging', lane: 'done', position: 2, agent: 'claude', session_id: null, worktree_folder: null, branch_name: 'structured-logging', pr_number: 37, pr_url: 'https://github.com/contoso/contoso-web/pull/37', pr_state: 'merged', pr_merge_readiness: null, base_branch: 'main', labels: ['refactor'], priority: 0, attachment_count: 0, createdDaysAgo: 8, updatedMinutesAgo: 1450, archivedDaysAgo: 1 },
+
+  // Three bugs that are in the repo the matrix records against (scripts/demo-repos/contoso-web), on
+  // the Bugfixes board beside Fix WebSocket reconnection.
+  { id: 'task-cw-load-error', projectId: PROJECT_CONTOSO, display_id: 13, title: 'Failed load shows 0 subscriptions', description: 'When the request fails, App.tsx sets the error status but never shows it, so the page reads 0 subscriptions', lane: 'bugfixes-todo', position: 0, agent: null, session_id: null, worktree_folder: null, branch_name: null, pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: null, labels: ['bug'], priority: 2, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 310 },
+  { id: 'task-cw-retry-401', projectId: PROJECT_CONTOSO, display_id: 14, title: 'apiFetch retries a rejected token', description: 'A 401 is retried three times with backoff, so an expired session waits over a second before it fails', lane: 'bugfixes-reproduce', position: 0, agent: null, session_id: SESSION_RETRY_401, worktree_folder: 'retry-401-vwx234', branch_name: 'no-retry-on-401', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['bug'], priority: 2, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 14 },
+  { id: 'task-cw-live-https', projectId: PROJECT_CONTOSO, display_id: 15, title: 'Live updates blocked over HTTPS', description: 'App.tsx always opens a ws:// socket, which browsers block as mixed content on an https page', lane: 'bugfixes-fix', position: 0, agent: null, session_id: SESSION_LIVE_HTTPS, worktree_folder: 'live-https-yzb890', branch_name: 'live-updates-over-https', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['bug'], priority: 3, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 6 },
 
   // spring-petclinic
   { id: 'task-pc-vets-paging', projectId: PROJECT_PETCLINIC, display_id: 1, title: 'Add pagination to the vets list', description: 'The /vets page renders every vet; page it like the owners list and keep the JSON endpoint stable', lane: 'todo', position: 0, agent: null, session_id: null, worktree_folder: null, branch_name: null, pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: null, labels: ['feature'], priority: 1, attachment_count: 0, createdDaysAgo: 2, updatedMinutesAgo: 600 },
@@ -683,6 +748,9 @@ export const DEMO_SESSIONS: DemoSession[] = [
   { id: SESSION_CONTOSO_TERMINAL, taskId: null, projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'idle', startedMinutesAgo: 9, model: OPUS, effort: 'medium', permissionMode: 'acceptEdits', contextPercent: 4, contextWindowSize: 1000000, costUsd: 0.06, durationMinutes: 9, peek: ['Summarize what this repository does', 'Baked for 13s'], events: [], transient: true, commandTerminalSlot: 'slot-1', commandTerminalBranch: 'main' },
   { id: SESSION_EMPTY_STATES, taskId: 'task-cw-empty-states', projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'permission', waitKind: 'approval', startedMinutesAgo: 98, model: OPUS, effort: 'medium', permissionMode: 'plan', contextPercent: 16, contextWindowSize: 1000000, costUsd: 0.38, durationMinutes: 98, peek: ['Read src/App.tsx', 'Claude has written up a plan and is ready to execute'], events: [{ minutesAgo: 12, tool: 'Read', detail: 'src/App.tsx' }, { minutesAgo: 9, tool: 'Grep', detail: 'empty' }, { minutesAgo: 6, tool: 'ExitPlanMode', detail: 'Plan ready for approval' }], rateLimits: true },
   { id: SESSION_VITE8, taskId: 'task-cw-vite8', projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'permission', waitKind: 'approval', startedMinutesAgo: 51, model: OPUS, effort: 'medium', permissionMode: 'acceptEdits', contextPercent: 31, contextWindowSize: 1000000, costUsd: 1.05, durationMinutes: 51, peek: ['Bash npx tsc --noEmit', 'Claude wants to fetch content from vitest.dev'], events: [{ minutesAgo: 14, tool: 'Read', detail: 'package.json' }, { minutesAgo: 6, tool: 'Bash', detail: 'npx tsc --noEmit' }, { minutesAgo: 2, tool: 'WebFetch', detail: 'https://vitest.dev/guide/migration.html' }] },
+  { id: SESSION_RETRY_401, taskId: 'task-cw-retry-401', projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'idle', startedMinutesAgo: 18, model: OPUS, effort: 'medium', permissionMode: 'acceptEdits', contextPercent: 5, contextWindowSize: 1000000, costUsd: 0.41, durationMinutes: 18, peek: ['Write tests/http-client.test.ts', 'Bash npm test'], events: [{ minutesAgo: 16, tool: 'Read', detail: 'src/lib/http-client.ts' }, { minutesAgo: 15, tool: 'Write', detail: 'tests/http-client.test.ts' }, { minutesAgo: 14, tool: 'Bash', detail: 'npm test' }] },
+  // The run took 29 s. A 20 s tail opens it still reading, so the edit and the test run land live.
+  { id: SESSION_LIVE_HTTPS, taskId: 'task-cw-live-https', projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'thinking', liveTailMs: 20000, startedMinutesAgo: 11, model: OPUS, effort: 'medium', permissionMode: 'acceptEdits', contextPercent: 7, contextWindowSize: 1000000, costUsd: 0.6, durationMinutes: 11, peek: ['Read src/App.tsx', 'Bash ls src tests'], events: [{ minutesAgo: 1, tool: 'Grep', detail: 'ws://' }, { minutesAgo: 0.5, tool: 'Read', detail: 'src/App.tsx' }] },
 
   { id: SESSION_PETCLINIC_FLAKY, taskId: 'task-pc-flaky-tests', projectId: PROJECT_PETCLINIC, agent: 'codex', status: 'running', activity: 'thinking', startedMinutesAgo: 21, model: CODEX, effort: 'high', permissionMode: 'bypassPermissions', contextPercent: 34, contextWindowSize: 400000, costUsd: 0.91, durationMinutes: 21, peek: ['Read PetClinicIntegrationTests.java', 'rg -n @OrderBy src/main/java'], events: [{ minutesAgo: 8, tool: 'Read', detail: 'src/test/java/org/springframework/samples/petclinic/PetClinicIntegrationTests.java' }, { minutesAgo: 2, tool: 'Bash', detail: 'rg -n "@OrderBy\\(" src/main/java' }] },
   { id: SESSION_PETCLINIC_SEARCH, taskId: 'task-pc-owner-search', projectId: PROJECT_PETCLINIC, agent: 'gemini', status: 'running', activity: 'permission', waitKind: 'approval', startedMinutesAgo: 39, model: GEMINI, effort: null, permissionMode: 'default', contextPercent: 18, contextWindowSize: 1000000, costUsd: 0.33, durationMinutes: 39, peek: ['ReadFolder src/main/java/org/springframework/samples/petclinic/owner', 'Allow execution of [Shell] .\\gradlew.bat test?'], events: [{ minutesAgo: 12, tool: 'ReadFile', detail: 'src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java' }, { minutesAgo: 9, tool: 'Shell', detail: '.\\gradlew.bat test' }] },
@@ -717,8 +785,8 @@ export const DEMO_SESSIONS: DemoSession[] = [
  * boots the matrix recorded on the host.
  */
 export const DEMO_SCENE_TASKS: DemoTask[] = [
-  { id: TASK_VALIDATE, projectId: PROJECT_CONTOSO, display_id: 68, title: 'Validate request bodies', description: 'Reject malformed request bodies on the API routes with a 400 that names the fields that failed', lane: 'review', position: 1, agent: 'claude', session_id: SESSION_VALIDATE, worktree_folder: 'validate-requests-yza567', branch_name: 'validate-request-bodies', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['feature'], priority: 2, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 2 },
-  { id: TASK_SUBSCRIPTIONS_LAYOUT, projectId: PROJECT_CONTOSO, display_id: 69, title: 'Subscriptions page layout', description: 'Draw two layouts for the subscriptions page, a table and cards, so the team can pick one before anyone builds it', lane: 'executing', position: 1, agent: 'claude', session_id: SESSION_SUBSCRIPTIONS_LAYOUT, worktree_folder: 'subscriptions-page-layout-c3d8f1', branch_name: 'subscriptions-page-layout', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['design'], priority: 1, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 1, local_artifacts: [summarizeLocalArtifact(DEMO_SUBSCRIPTIONS_ARTIFACT)] },
+  { id: TASK_VALIDATE, projectId: PROJECT_CONTOSO, display_id: 71, title: 'Validate request bodies', description: 'Reject malformed request bodies on the API routes with a 400 that names the fields that failed', lane: 'review', position: 1, agent: 'claude', session_id: SESSION_VALIDATE, worktree_folder: 'validate-requests-yza567', branch_name: 'validate-request-bodies', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['feature'], priority: 2, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 2 },
+  { id: TASK_SUBSCRIPTIONS_LAYOUT, projectId: PROJECT_CONTOSO, display_id: 72, title: 'Subscriptions page layout', description: 'Draw two layouts for the subscriptions page, a table and cards, so the team can pick one before anyone builds it', lane: 'executing', position: 1, agent: 'claude', session_id: SESSION_SUBSCRIPTIONS_LAYOUT, worktree_folder: 'subscriptions-page-layout-c3d8f1', branch_name: 'subscriptions-page-layout', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['design'], priority: 1, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 1, local_artifacts: [summarizeLocalArtifact(DEMO_SUBSCRIPTIONS_ARTIFACT)] },
 
   // redis, on the Build server host
   { id: TASK_REDIS_SLOWLOG, projectId: PROJECT_REDIS, display_id: 6, title: 'Per-command slowlog threshold', description: 'Let one command have its own slowlog threshold, so a command that is slow by design, such as KEYS, is logged above a higher threshold than slowlog-log-slower-than', lane: 'planning', position: 0, agent: 'claude', session_id: SESSION_REDIS_SLOWLOG, worktree_folder: 'per-command-slowlog-7be2d0', branch_name: 'per-command-slowlog', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'unstable', labels: ['feature'], priority: 2, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 3 },
@@ -741,24 +809,24 @@ export const DEMO_SCENE_TASKS: DemoTask[] = [
  *
  * Validate's session runs on the model its recording ran on (the CLI's header reads Opus 5.5 at
  * high effort, and its transcript names claude-opus-5-5). Its `liveTailMs` is cut to this
- * recording: the live frame opens the moment the first three `kangentic_*` calls have printed their
- * results (kangentic_get_current_task, kangentic_list_columns, kangentic_list_automations), which is
- * what a still paints, and plays the column check and the move from there. The two minutes before
- * that are the review itself, the verbose diff and file reads, which would bury the tool calls a
- * figure of this scene is about. The open frame was cut from the stream at this tail by
+ * recording: the live frame opens once the first two `kangentic_*` calls have printed their results
+ * (kangentic_get_current_task and kangentic_list_columns, which lists both of contoso's boards),
+ * which is what a still paints, and plays the column check and the move from there. The half minute
+ * before that is the review itself, the verbose diff and file reads, which would bury the tool
+ * calls a figure of this scene is about. The open frame was cut from the stream at this tail by
  * scripts/backfill-demo-timelines.mjs, so a re-record has to choose the tail again.
  */
 export const DEMO_SCENE_SESSIONS: DemoSession[] = [
   { id: SESSION_REDIS_SLOWLOG, taskId: TASK_REDIS_SLOWLOG, projectId: PROJECT_REDIS, agent: 'claude', status: 'running', activity: 'permission', waitKind: 'approval', startedMinutesAgo: 5, model: DEMO_HOST_AGENT_MODELS.claude.model, effort: 'medium', permissionMode: 'plan', contextPercent: 24, contextWindowSize: DEMO_HOST_AGENT_MODELS.claude.contextWindowSize, costUsd: 0.74, durationMinutes: 2, peek: ['Read src/slowlog.c', 'Claude has written up a plan and is ready to execute'], events: [{ minutesAgo: 4.6, tool: 'Read', detail: 'src/slowlog.c' }, { minutesAgo: 4.2, tool: 'Bash', detail: 'grep -rn slowlogWouldLog src/' }, { minutesAgo: 3.4, tool: 'ExitPlanMode', detail: 'Plan ready for approval' }] },
   { id: SESSION_REDIS_EXPIRE, taskId: TASK_REDIS_EXPIRE, projectId: PROJECT_REDIS, agent: 'claude', status: 'running', activity: 'thinking', liveTailMs: 10000, startedMinutesAgo: 1, model: DEMO_HOST_AGENT_MODELS.claude.model, effort: 'medium', permissionMode: 'acceptEdits', contextPercent: 8, contextWindowSize: DEMO_HOST_AGENT_MODELS.claude.contextWindowSize, costUsd: 0.18, durationMinutes: 1, peek: ['Bash git log --oneline -15 -- src/expire.c', 'Read src/expire.c'], events: [{ minutesAgo: 0.2, tool: 'Bash', detail: 'git log --oneline -15 -- src/expire.c' }, { minutesAgo: 0.1, tool: 'Read', detail: 'src/expire.c' }] },
-  { id: SESSION_VALIDATE, taskId: TASK_VALIDATE, projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'thinking', liveTailMs: 11438, startedMinutesAgo: 3, model: { id: 'claude-opus-5-5', displayName: 'Opus 5.5 (1M)' }, effort: 'high', permissionMode: 'acceptEdits', contextPercent: 7, contextWindowSize: 1000000, costUsd: 0.64, durationMinutes: 3, peek: ['Merge: no automations.'], events: [{ minutesAgo: 1.4, tool: 'Bash', detail: 'npm test' }, { minutesAgo: 0.1, tool: 'kangentic_get_current_task', detail: '#68' }, { minutesAgo: 0.1, tool: 'kangentic_list_columns', detail: 'contoso-web' }], rateLimits: true },
+  { id: SESSION_VALIDATE, taskId: TASK_VALIDATE, projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'thinking', liveTailMs: 8000, startedMinutesAgo: 1, model: { id: 'claude-opus-5-5', displayName: 'Opus 5.5 (1M)' }, effort: 'high', permissionMode: 'acceptEdits', contextPercent: 6, contextWindowSize: 1000000, costUsd: 0.42, durationMinutes: 1, peek: ['- Done (done): 0 completed'], events: [{ minutesAgo: 0.4, tool: 'Bash', detail: 'npm test' }, { minutesAgo: 0.06, tool: 'kangentic_get_current_task', detail: '#71' }, { minutesAgo: 0.05, tool: 'kangentic_list_columns', detail: 'contoso-web' }], rateLimits: true },
   // The recording stops on the save's result (the manifest's stopWhen) with the turn still going, as
   // Validate's stops on its move, so the session is working. It ran on Fable 5.2 at medium effort,
   // as the CLI's banner reads and the transcript names claude-fable-5-2, with its 1M window. Its
-  // context is the recording's last status line (69,132 tokens, a minute in), its cost the
+  // context is the recording's last status line (61,164 tokens, a minute in), its cost the
   // transcript's usage up to the save at Fable 5.2's published prices, and its events the
   // recording's own calls, timed back from where it was cut.
-  { id: SESSION_SUBSCRIPTIONS_LAYOUT, taskId: TASK_SUBSCRIPTIONS_LAYOUT, projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'thinking', startedMinutesAgo: 1, model: { id: 'claude-fable-5-2', displayName: 'Fable 5.2 (1M)' }, effort: 'medium', permissionMode: 'acceptEdits', contextPercent: 7, contextWindowSize: 1000000, costUsd: 1.05, durationMinutes: 1, peek: ['You saved a design yourself. From here, send every change to it to the task\'s Design agent: k...', '✻ Meandering… (1m 6s · ↓ 8.1k tokens)'], events: [{ minutesAgo: 1.0, tool: 'kangentic_get_current_task', detail: '#69' }, { minutesAgo: 0.4, tool: 'Write', detail: 'design/subscriptions-layout/table.html' }, { minutesAgo: 0.1, tool: 'Write', detail: 'design/subscriptions-layout/cards.html' }, { minutesAgo: 0.02, tool: 'kangentic_artifact_save', detail: 'Subscriptions layout' }] },
+  { id: SESSION_SUBSCRIPTIONS_LAYOUT, taskId: TASK_SUBSCRIPTIONS_LAYOUT, projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'thinking', startedMinutesAgo: 1, model: { id: 'claude-fable-5-2', displayName: 'Fable 5.2 (1M)' }, effort: 'medium', permissionMode: 'acceptEdits', contextPercent: 6, contextWindowSize: 1000000, costUsd: 0.69, durationMinutes: 1, peek: ['kangentic_send_session_message with agent: "task" and that task\'s taskId.', '✽ Effecting… (1m 14s · ↓ 6.0k tokens)'], events: [{ minutesAgo: 1.1, tool: 'kangentic_get_current_task', detail: '#72' }, { minutesAgo: 1.1, tool: 'kangentic_design_guide', detail: 'read' }, { minutesAgo: 0.2, tool: 'Bash', detail: 'python gen.py' }, { minutesAgo: 0.02, tool: 'kangentic_artifact_save', detail: 'Subscriptions layout' }] },
 ];
 
 /** Every task the build carries: the sample install's, then the scene-only rows. */
@@ -1390,11 +1458,14 @@ export function buildDemoPreConfig(options: {
     // `demoLaneId` and the guard that resolves a scene's seeded ids would drift from what the
     // seed actually writes. Precomputing keeps it one function.
     lanesByProject: Object.fromEntries(
-      Object.entries(DEMO_LANES_BY_PROJECT).map(([projectId, lanes]) => [
+      Object.keys(DEMO_LANES_BY_PROJECT).map((projectId) => [
         projectId,
-        lanes.map((lane) => ({ ...lane, id: demoLaneId(projectId, lane.slug) })),
+        demoLanesByBoard(projectId).flatMap(({ boardId, lanes }) => lanes.map((lane, position) => ({
+          ...lane, id: demoLaneId(projectId, lane.slug), board_id: boardId, position,
+        }))),
       ]),
     ),
+    boardsByProject: DEMO_BOARDS_BY_PROJECT,
     tasks: DEMO_TASKS.map((task) => ({ ...task, swimlane_id: demoLaneId(task.projectId, task.lane) })),
     // Each column's Monitor step track, computed here for the reason the column ids are: the
     // applier cannot import the route functions, and a copy written there would drift.
@@ -1797,17 +1868,17 @@ export function buildDemoPreConfig(options: {
           if (project.dev_url) {
             state.projectConfigs[project.path] = Object.assign({}, state.projectConfigs[project.path], { browser: { defaultUrl: project.dev_url } });
           }
-          (data.lanesByProject[project.id] || []).forEach(function (lane, index) {
+          (data.lanesByProject[project.id] || []).forEach(function (lane) {
             state.swimlanes.push({
               id: lane.id,
               projectId: project.id,
-              board_id: project.id + '-board',
-              name: lane.name, role: lane.role, color: lane.color, icon: lane.icon,
+              board_id: lane.board_id,
+              name: lane.name, description: lane.description || null, role: lane.role, color: lane.color, icon: lane.icon,
               is_archived: lane.is_archived, is_ghost: false,
               permission_mode: lane.permission_mode, permission_strategy: null,
               auto_spawn: lane.auto_spawn, auto_command: null, plan_exit_target_id: null, plan_approval: 'manual',
               agent_override: lane.agent || null, handoff_context: false, max_agents: null,
-              position: index, created_at: daysAgo(project.createdDaysAgo),
+              position: lane.position, created_at: daysAgo(project.createdDaysAgo),
             });
           });
         });
@@ -1928,6 +1999,9 @@ export function buildDemoPreConfig(options: {
         window.electronAPI.app.getVersion = function () { return Promise.resolve(data.appVersion); };
       }
       window.__mockAgentListOverrides = data.agentOverrides;
+      // The boards of a project that has several. A scene that seeds its own map replaces this one
+      // whole (demo/boot.js assigns it after this script), so it has to carry these too.
+      window.__mockProjectBoards = data.boardsByProject;
       // A host's Kangentic program is this app's own version, the one a connection installs, and it
       // holds the terminals running for the host's projects. The mock's fixed answer would print an
       // older program and a count no board in the frame matches.
@@ -4534,7 +4608,9 @@ export function buildDemoPreConfig(options: {
           var indexed = recordings && recordings.workflowAgents ? recordings.workflowAgents[workflowId] || null : null;
           var session = status ? status.session : null;
           if (!indexed || !session || replays[session.id]) return status;
-          if (live && indexed.followUp) {
+          // Only the workflow the scene makes opens on its agent's question. A recorded second turn
+          // on a plan the scene shows already saved is behind it, so that pane opens on the end.
+          if (live && indexed.followUp && window.__mockNewWorkflowId === workflowId) {
             bootWorkflowRequest(session.id, indexed, projectId, workflowId);
             return status;
           }

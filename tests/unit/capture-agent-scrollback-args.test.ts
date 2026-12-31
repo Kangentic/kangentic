@@ -286,6 +286,12 @@ describe('buildCommand: Kangentic MCP server on a claude launch', () => {
     expect(command.args).toEqual(['--permission-mode', 'acceptEdits', '--resume', 'session-1234']);
   });
 
+  it('names the model on a resume, after --resume as the desktop orders it', () => {
+    const command = buildCommand('claude', SCRATCH_ROOT, '', null, 'claude-opus-5', 'session-1234', NO_MCP);
+
+    expect(command.args).toEqual(['--permission-mode', 'acceptEdits', '--resume', 'session-1234', '--model', 'claude-opus-5']);
+  });
+
   it('adds no MCP flag at all when neither option is set', () => {
     const command = buildCommand('claude', SCRATCH_ROOT, PROMPT, null, null, null, NO_MCP);
 

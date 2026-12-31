@@ -182,6 +182,7 @@ const WSL_AGENT_ENV = {
   // As buildEnv sets them for a launch on this computer.
   CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1',
   CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1',
+  CLAUDE_CODE_DISABLE_FEATURE_FLAGS: '1',
   // The distro's Claude updated itself between two recordings once, which put an update notice in
   // the next and a different version in each.
   DISABLE_AUTOUPDATER: '1',
@@ -330,7 +331,8 @@ function buildCommand(agent, cwd, prompt, mode, model, resume, mcp) {
   const claudeExit = ['\x1b', '\x03', '/exit\r'];
   switch (agent) {
     case 'claude':
-      if (resume) return { exe: 'claude', args: [...modeArgs, ...mcpArgs, ...readOnlyArgs, '--resume', resume], exit: claudeExit };
+      // A resume names its model too, as the desktop's does on every spawn.
+      if (resume) return { exe: 'claude', args: [...modeArgs, ...mcpArgs, ...readOnlyArgs, '--resume', resume, ...(model ? ['--model', model] : [])], exit: claudeExit };
       // A manifest entry that names a model pins it, as a column's model override does; without
       // one Claude starts on the recording machine's own default.
       return { exe: 'claude', args: withPrompt([...modeArgs, ...(model ? ['--model', model] : []), ...mcpArgs, ...readOnlyArgs], ['--', prompt]), exit: claudeExit };
@@ -502,6 +504,9 @@ function buildEnv() {
   // The recording machine's own setup is not the sample install's: its advisor setting prints a
   // notice in Claude's footer.
   env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL = '1';
+  // Anthropic's feature flags put notices to the signed-in account under the banner (a holiday
+  // letter, for one), which the sanitizer refuses.
+  env.CLAUDE_CODE_DISABLE_FEATURE_FLAGS = '1';
   return env;
 }
 

@@ -87,6 +87,18 @@ const manifest = JSON.parse(fs.readFileSync(path.join(fixturesDir, 'manifest.jso
 const dataset = await importTsModule(path.join(repoRoot, 'tests', 'captures', 'helpers', 'demo-dataset.ts'));
 
 const argv = process.argv.slice(2);
+// A flag nobody reads would fall through to recording every session over the committed ones.
+const VALUE_FLAGS = ['--only', '--root', '--wsl'];
+const SWITCHES = ['--skip-existing', '--artifact-stills'];
+for (let index = 0; index < argv.length; index += 1) {
+  if (SWITCHES.includes(argv[index])) continue;
+  if (VALUE_FLAGS.includes(argv[index]) && argv[index + 1] && !argv[index + 1].startsWith('--')) {
+    index += 1;
+    continue;
+  }
+  console.error(`[matrix] ${argv[index]}: not an option, or its value is missing. The options are in this file's header.`);
+  process.exit(1);
+}
 const readFlag = (name) => { const index = argv.indexOf(name); return index === -1 ? null : argv[index + 1]; };
 const only = readFlag('--only');
 const skipExisting = argv.includes('--skip-existing');
@@ -132,6 +144,16 @@ function captureMode(agent, permissionMode) {
   return null;
 }
 
+/**
+ * The model a Claude boot runs on: the one the install names for it, a host's own on a project
+ * there. Without it a boot runs on the recording machine's current default, which moves on, and its
+ * terminal then prints another model than the card and the context bar name.
+ */
+function bootModel(agent, project) {
+  if (agent !== 'claude') return undefined;
+  return project.remote ? dataset.DEMO_HOST_AGENT_MODELS.claude.model.id : dataset.DEMO_COLUMN_MODELS.opus;
+}
+
 function laneOf(task) {
   return (dataset.DEMO_LANES_BY_PROJECT[task.projectId] || []).find((lane) => lane.slug === task.lane) || null;
 }
@@ -152,7 +174,7 @@ function derivedSpawnEntries() {
     // The default spawn_agent template is {{title}}{{description}}{{attachments}}, and the
     // description resolver prefixes ": " (src/main/agent/shared/task-template-resolvers.ts).
     const prompt = task.description ? `${task.title}: ${task.description}` : task.title;
-    const modes = lane.slug === 'todo' ? ['plan', 'acceptEdits'] : [lane.permission_mode || 'acceptEdits'];
+    const modes = lane.role === 'todo' ? ['plan', 'acceptEdits'] : [lane.permission_mode || 'acceptEdits'];
     for (const permissionMode of modes) {
       entries.push({
         kind: 'spawn',
@@ -162,6 +184,7 @@ function derivedSpawnEntries() {
         project: project.name,
         agent,
         mode: captureMode(agent, permissionMode),
+        model: bootModel(agent, project),
         prompt,
         stopAfter: SPAWN_BOOT_SECONDS,
       });
@@ -186,6 +209,7 @@ function derivedTerminalEntries() {
     project: project.name,
     agent: project.default_agent,
     mode: captureMode(project.default_agent, 'acceptEdits'),
+    model: bootModel(project.default_agent, project),
     prompt: '',
     stopAfter: TERMINAL_BOOT_SECONDS,
   })));
@@ -210,6 +234,7 @@ function derivedResumeEntries() {
       project: entry.project,
       agent: 'claude',
       mode: captureMode('claude', session.permissionMode),
+      model: session.model?.id,
       prompt: '',
       min: 5,
       idle: 4,

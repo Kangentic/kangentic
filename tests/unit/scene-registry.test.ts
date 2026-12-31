@@ -17,7 +17,7 @@ import { ADD_NOTE_FIELD } from '../../demo/add-note';
 import { ARTIFACT_VIEWER_FRAME, ARTIFACT_VIEWER_LAID_OUT, CHOREOGRAPHY_KEYS, DEMO_FRAME_CLOCK_MS, SCENES, WORKFLOW_AGENT_TERMINAL, WORKFLOW_DARK_MODE, WORKFLOW_INVOICE_PDF, draftOfRecordedPlan, hasPose, newWorkflowIdOf, playsCycle, type ChoreographyStep, type ChoreographyTarget, type DemoBootStep, type SceneDefinition } from '../../tests/captures/scenes';
 import {
   DEMO_AGENT_OVERRIDES, DEMO_ALL_SESSIONS, DEMO_LANES_BY_PROJECT, DEMO_PROJECTS, DEMO_SCENE_PROJECTS, DEMO_SCENE_SESSIONS, DEMO_SCENE_TASKS,
-  DEMO_SESSIONS, DEMO_SSH_HOSTS, DEMO_TASKS, PROJECT_CONTOSO, demoLaneId, demoLaneIds,
+  DEMO_BOARDS_BY_PROJECT, DEMO_SESSIONS, DEMO_SSH_HOSTS, DEMO_TASKS, PROJECT_CONTOSO, demoLaneId, demoLaneIds, demoLanesByBoard,
 } from '../../tests/captures/helpers/demo-dataset';
 import { loadDemoEnds, loadDemoRecordings } from '../../tests/captures/helpers/demo-scrollback';
 import { DEFAULT_CONFIG, type SerializedTileNode, type SerializedWorkspace } from '../../src/shared/types';
@@ -128,15 +128,19 @@ function sceneTaskIds(scene: SceneDefinition): Set<string> {
   return new Set([...DEMO_TASKS.map((task) => task.id), ...(scene.rows ?? [])]);
 }
 
-/** A sample project's columns in the shape the route helpers read: ids, board order, and roles. */
-function routeColumnsOf(projectId: string): RouteColumn[] {
-  return (DEMO_LANES_BY_PROJECT[projectId] ?? []).map((lane, position) => ({
+/**
+ * The columns of the board that holds `columnId`, in the shape the route helpers read: ids, board
+ * order, and roles. A route stays on one board, as main's does (columnsOnSameBoard).
+ */
+function routeColumnsOf(projectId: string, columnId: string): RouteColumn[] {
+  const boards = demoLanesByBoard(projectId).map(({ lanes }) => lanes.map((lane, position) => ({
     id: demoLaneId(projectId, lane.slug),
     position,
     role: lane.role,
     is_archived: lane.is_archived,
     is_ghost: false,
-  }));
+  })));
+  return boards.find((columns) => columns.some((column) => column.id === columnId)) ?? [];
 }
 
 /** The session ids a scene's install holds: the sample install's, plus those of the rows it adds. */
@@ -512,8 +516,8 @@ describe('scene registry', () => {
         const patch = patches.get(move.task) as (RouteFields & { workflow_id?: string }) | undefined;
         expect(patch?.workflow_id, `${where} moves ${move.task}, which is not in the scene's workflow`).toBeTruthy();
         const task = DEMO_TASKS.find((candidate) => candidate.id === move.task);
-        const columns = routeColumnsOf(task?.projectId ?? '');
         const from = lanesByTask.get(move.task) ?? '';
+        const columns = routeColumnsOf(task?.projectId ?? '', from);
         const fromColumn = columns.find((column) => column.id === from);
         if (fromColumn?.role === 'todo') {
           // A start: every link into the task has its blocker in Done by now.
@@ -840,19 +844,10 @@ describe('scene registry', () => {
       const seeds = (scene.seeds ?? {}) as {
         __mockSwimlanePatches?: Record<string, unknown>;
         __mockAutomations?: Array<{ swimlane_id?: string }>;
-        __mockProjectBoards?: Record<string, Array<{ id: string }>>;
-        __mockAddedSwimlanes?: Array<{ id: string; projectId: string; board_id: string }>;
       };
-      // A scene with several boards brings their columns, each on a board it lists, and a card it
-      // moves goes to a column one of them has.
-      const addedLanes = seeds.__mockAddedSwimlanes ?? [];
-      for (const lane of addedLanes) {
-        expect(laneIds.has(lane.id), `${scene.name} adds ${lane.id}, which the install has`).toBe(false);
-        expect((seeds.__mockProjectBoards?.[lane.projectId] ?? []).map((board) => board.id), `${scene.name} adds ${lane.id} to no board`).toContain(lane.board_id);
-      }
       for (const patch of scene.tasks ?? []) {
         if (typeof patch.swimlane_id !== 'string') continue;
-        expect(laneIds.has(patch.swimlane_id) || addedLanes.some((lane) => lane.id === patch.swimlane_id), `${scene.name} moves ${patch.id} to unknown column ${patch.swimlane_id}`).toBe(true);
+        expect(laneIds.has(patch.swimlane_id), `${scene.name} moves ${patch.id} to unknown column ${patch.swimlane_id}`).toBe(true);
       }
       for (const laneId of Object.keys(seeds.__mockSwimlanePatches ?? {})) {
         checked += 1;
@@ -868,6 +863,21 @@ describe('scene registry', () => {
     }
     // Vacuity guard: the column-automation and column-handoff scenes both seed one.
     expect(checked).toBeGreaterThanOrEqual(2);
+  });
+
+  it('keeps the sample install\'s boards in a scene that seeds its own', () => {
+    // demo/boot.js assigns a scene's seed over the install's whole value, so a scene that lists only
+    // its own boards leaves contoso-web with one, and every Bugfixes card on no board.
+    const installBoardsLost = (seeds: Record<string, unknown> | undefined): string[] => {
+      if (!seeds || !('__mockProjectBoards' in seeds)) return [];
+      const seeded = seeds.__mockProjectBoards as Record<string, Array<{ id: string }>>;
+      return Object.entries(DEMO_BOARDS_BY_PROJECT).flatMap(([projectId, boards]) => boards
+        .filter((board) => !(seeded[projectId] ?? []).some((candidate) => candidate.id === board.id))
+        .map((board) => board.id));
+    };
+    // No scene seeds boards today, so the check is shown to catch one that would drop them.
+    expect(installBoardsLost({ __mockProjectBoards: { [PROJECT_CONTOSO]: [{ id: 'board-other' }] } })).not.toEqual([]);
+    for (const scene of scenes) expect(installBoardsLost(scene.seeds), `${scene.name} drops boards of the sample install`).toEqual([]);
   });
 
   it('seeds a task report only for an archived task of the open project', () => {

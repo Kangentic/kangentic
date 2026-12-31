@@ -22,8 +22,8 @@
  */
 import type React from 'react';
 import {
-  Brush, CircleCheckBig, Code, FlaskConical, FolderOpen, GitBranch, GitCommitHorizontal, GitFork, Hammer, Layers,
-  Map as MapGlyph, Merge, SquareTerminal, Terminal, Zap,
+  Brush, Bug, CircleCheckBig, ClipboardCheck, Code, FlaskConical, FolderOpen, GitBranch, GitCommitHorizontal, GitFork,
+  Hammer, Layers, Map as MapGlyph, Merge, SquareTerminal, Stethoscope, Terminal, Wrench, Zap,
 } from 'lucide-react';
 import { sharedModuleState } from '../stores/hmr-store-pin';
 
@@ -57,15 +57,15 @@ export function toDisplayLabel(value: string): string {
 
 /**
  * The icons a board, a shortcut or the web demo names out of the box: the default columns
- * (`src/main/db/migrations/default-data.ts`), Hammer (a shortcut with no icon), Zap and the
- * shortcut presets' icons. Zap was the default before #1368, so a shortcut saved earlier may
- * still name it. The full map holds these same component objects, so nothing remounts when it
- * arrives.
+ * (`src/main/db/migrations/default-data.ts`), the web demo's Bugfixes columns (Bug, Stethoscope,
+ * Wrench, ClipboardCheck), Hammer (a shortcut with no icon), Zap and the shortcut presets' icons.
+ * Zap was the default before #1368, so a shortcut saved earlier may still name it. The full map
+ * holds these same component objects, so nothing remounts when it arrives.
  */
 export const CORE_ICONS: ReadonlyMap<string, IconComponent> = new Map<string, IconComponent>(
   Object.entries({
-    Brush, CircleCheckBig, Code, FlaskConical, FolderOpen, GitBranch, GitCommitHorizontal, GitFork, Hammer, Layers,
-    Map: MapGlyph, Merge, SquareTerminal, Terminal, Zap,
+    Brush, Bug, CircleCheckBig, ClipboardCheck, Code, FlaskConical, FolderOpen, GitBranch, GitCommitHorizontal, GitFork,
+    Hammer, Layers, Map: MapGlyph, Merge, SquareTerminal, Stethoscope, Terminal, Wrench, Zap,
   }).map(([key, component]) => [toKebabCase(key), component as IconComponent]),
 );
 

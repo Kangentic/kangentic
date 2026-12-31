@@ -43,8 +43,10 @@ const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
  * 0.2 MB more V8 heap for the same build: the same dist/demo read 22.1 still and 26.6 looping on
  * Chromium 159 and 25.5 and 30 on Chromium 160, three interleaved runs each on 2026-12-13, and CI's
  * Ubuntu runner read the same pairs. The app did not grow, so the headroom is what it was.
+ * The still budget rose to 26.3 MB by the 0.2 MB a second board on contoso-web costs a still board
+ * frame (25.8 to 26.0 MB, three interleaved runs each against the commit before it on 2026-12-31).
  */
-const BOARD_STILL_BUDGET_MB = 26.1;
+const BOARD_STILL_BUDGET_MB = 26.3;
 const BOARD_LOOP_BUDGET_MB = 32.4;
 /** Below this the read is broken, not light: a blank page reads about 0.5 MB. */
 const FLOOR_MB = 5;

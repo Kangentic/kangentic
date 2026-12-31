@@ -67,6 +67,7 @@ interface SeededTask {
   branchName: string | null;
   baseBranch: string | null;
   worktreePath?: string;
+  board?: string;
 }
 
 interface SeededBacklogItem {
@@ -82,6 +83,8 @@ interface SeededProject {
   path: string;
   defaultAgent: string;
   columnAgents: Record<string, string>;
+  homeBoardName?: string;
+  otherBoards?: Array<{ name: string; columns: Array<Record<string, unknown>> }>;
   tasks: SeededTask[];
   backlog: SeededBacklogItem[];
   sessions: unknown[];
@@ -174,9 +177,9 @@ describe('preparedRunSucceeded', () => {
 
 describe('planFixtureOf', () => {
   const lanes = [
-    { id: 'lane-uuid-todo', name: 'To Do' },
-    { id: 'lane-uuid-planning', name: 'Planning' },
-    { id: 'lane-uuid-executing', name: 'Executing' },
+    { id: 'lane-uuid-todo', name: 'To Do', board_id: 'board-uuid-home' },
+    { id: 'lane-uuid-planning', name: 'Planning', board_id: 'board-uuid-home' },
+    { id: 'lane-uuid-executing', name: 'Executing', board_id: 'board-uuid-home' },
   ];
   const runSettings = {
     base_branch: null, use_worktree: null, run_mode: 'column_settings', profile_id: null,
@@ -214,12 +217,19 @@ describe('planFixtureOf', () => {
     expect(plan.tasks[1].runSettings).toEqual({ ...Object.fromEntries(Object.entries(runSettings).filter(([key]) => key !== 'profile_id')), model_override: 'claude-opus-5' });
   });
 
+  // With several boards the desktop names every planned task's board, the home board included.
+  it('takes a task on the home board, named or not', () => {
+    const [unnamed, named] = [null, 'board-uuid-home'].map((boardId) => planFixtureOf(workflowWith([plannedTask({ board_id: boardId })]), lanes));
+    expect(named).toEqual(unnamed);
+  });
+
   it('refuses a column its board does not have, rather than dropping it from the route', () => {
     expect(() => planFixtureOf(workflowWith([plannedTask({ route_last_swimlane_id: 'lane-uuid-gone' })]), lanes)).toThrow('which its board does not have');
   });
 
   it.each([
     [{ project_id: 'proj-other' }, 'another project'],
+    [{ board_id: 'board-uuid-bugfixes' }, 'another board of the project'],
     [{ existing_task_id: 'task-on-board' }, 'takes over a task already on the board'],
     [{ profile_id: 'profile-1' }, 'Board Profile'],
   ])('refuses a plan the sample install\'s draft cannot show the same way: %j', (overrides, message) => {
@@ -399,9 +409,11 @@ describe('seedPlanFor over the real sample install', () => {
   const plan = seedPlanFor(dataset, contosoProject, SEED_ROOT, recordedTask, worktree) as SeedPlan;
   const [seededProject] = plan.projects;
 
-  const contosoTasks = dataset.DEMO_ALL_TASKS.filter((task) => task.projectId === dataset.PROJECT_CONTOSO);
+  // The board task-mcp paints: the install's tasks and the recorded one, no other scene's.
+  const contosoTasks = [...dataset.DEMO_TASKS, recordedTask].filter((task) => task.projectId === dataset.PROJECT_CONTOSO);
   const projectOfTask = new Map(dataset.DEMO_ALL_TASKS.map((task) => [task.id, task.projectId]));
   const contosoLanes = dataset.DEMO_LANES_BY_PROJECT[dataset.PROJECT_CONTOSO];
+  const [featuresBoard, bugfixesBoard] = dataset.demoLanesByBoard(dataset.PROJECT_CONTOSO);
   const seededTaskById = new Map(seededProject.tasks.map((task) => [task.key, task]));
 
   function seededTask(taskId: string): SeededTask {
@@ -420,7 +432,7 @@ describe('seedPlanFor over the real sample install', () => {
     expect(seededProject.sessions).toEqual([]);
   });
 
-  it('seeds every contoso task, the scene-only Validate task included, once each', () => {
+  it('seeds every contoso task and the recorded scene-only one, once each, and no other scene\'s', () => {
     // Vacuity guard: the board is not trivially small, and the scene-only task is one of its tasks.
     expect(contosoTasks.length).toBeGreaterThan(10);
     expect(contosoTasks.some((task) => task.id === dataset.TASK_VALIDATE)).toBe(true);
@@ -428,11 +440,14 @@ describe('seedPlanFor over the real sample install', () => {
     const seededKeys = seededProject.tasks.map((task) => task.key);
     expect(new Set(seededKeys).size).toBe(seededKeys.length);
     expect([...seededKeys].sort()).toEqual(contosoTasks.map((task) => task.id).sort());
+    // Another scene's card on this project, which would raise a column count the agent prints.
+    expect(dataset.DEMO_SCENE_TASKS.some((task) => task.id === dataset.TASK_SUBSCRIPTIONS_LAYOUT && task.projectId === dataset.PROJECT_CONTOSO)).toBe(true);
+    expect(seededKeys).not.toContain(dataset.TASK_SUBSCRIPTIONS_LAYOUT);
   });
 
-  it('reads the scene-only rows: Validate is #68, a row the install\'s own task list does not carry', () => {
+  it('reads the scene-only rows: Validate is #71, a row the install\'s own task list does not carry', () => {
     expect(dataset.DEMO_TASKS.some((task) => task.id === dataset.TASK_VALIDATE)).toBe(false);
-    expect(seededTask(dataset.TASK_VALIDATE).displayId).toBe(68);
+    expect(seededTask(dataset.TASK_VALIDATE).displayId).toBe(71);
   });
 
   it('seeds no task of another project', () => {
@@ -446,7 +461,7 @@ describe('seedPlanFor over the real sample install', () => {
 
   it('places each task in its column by the column\'s NAME', () => {
     expect(seededTask(dataset.TASK_AUTH).lane).toBe('To Do');
-    expect(seededTask(dataset.TASK_WEBSOCKET).lane).toBe('Planning');
+    expect(seededTask(dataset.TASK_WEBSOCKET).lane).toBe('Diagnose');
     expect(seededTask(dataset.TASK_MIDDLEWARE).lane).toBe('Executing');
     expect(seededTask(dataset.TASK_RATE_LIMIT).lane).toBe('Code Review');
     expect(seededTask(dataset.TASK_VALIDATE).lane).toBe('Code Review');
@@ -459,6 +474,30 @@ describe('seedPlanFor over the real sample install', () => {
       expect(laneNames.has(task.lane)).toBe(true);
       expect(laneSlugs.has(task.lane)).toBe(false);
     }
+  });
+
+  it('sends both boards by name, and names the board of each task that is not on the home one', () => {
+    expect(seededProject.homeBoardName).toBe('Features');
+    expect(seededProject.otherBoards).toHaveLength(1);
+    expect(seededProject.otherBoards?.[0].name).toBe('Bugfixes');
+    expect(seededProject.otherBoards?.[0].columns).toEqual(bugfixesBoard.lanes.map((lane) => ({
+      name: lane.name, role: lane.role, color: lane.color, icon: lane.icon, description: lane.description ?? null,
+      permissionMode: lane.permission_mode, autoSpawn: lane.auto_spawn, agent: lane.agent,
+    })));
+
+    const bugfixesSlugs = new Set(bugfixesBoard.lanes.map((lane) => lane.slug));
+    expect(contosoTasks.some((task) => bugfixesSlugs.has(task.lane))).toBe(true);
+    for (const source of contosoTasks) {
+      expect(seededTask(source.id).board, source.id).toBe(bugfixesSlugs.has(source.lane) ? 'Bugfixes' : undefined);
+    }
+  });
+
+  it('sends no board names for a project with one board', () => {
+    const petclinic = mustFind(dataset.DEMO_PROJECTS, (project) => project.id === dataset.PROJECT_PETCLINIC, 'spring-petclinic project');
+    const [onlyProject] = (seedPlanFor(dataset, petclinic, SEED_ROOT, null, null) as SeedPlan).projects;
+    expect(onlyProject).not.toHaveProperty('homeBoardName');
+    expect(onlyProject).not.toHaveProperty('otherBoards');
+    expect(onlyProject.tasks.some((task) => 'board' in task)).toBe(false);
   });
 
   it('marks a task done exactly when it sits in the done lane, and archived exactly when it has an archive age', () => {
@@ -491,8 +530,9 @@ describe('seedPlanFor over the real sample install', () => {
   });
 
   it('builds columnAgents only from the lanes that name an agent, keyed by lane name', () => {
-    const lanesWithAgent = contosoLanes.filter((lane) => lane.agent);
-    const lanesWithoutAgent = contosoLanes.filter((lane) => !lane.agent);
+    // Bugfixes' columns carry their own agent in `otherBoards`.
+    const lanesWithAgent = featuresBoard.lanes.filter((lane) => lane.agent);
+    const lanesWithoutAgent = featuresBoard.lanes.filter((lane) => !lane.agent);
     // Vacuity guards: the board has both kinds of lane, so "only" and "all" are both exercised.
     expect(lanesWithAgent.length).toBeGreaterThan(0);
     expect(lanesWithoutAgent.length).toBeGreaterThan(0);
@@ -504,7 +544,7 @@ describe('seedPlanFor over the real sample install', () => {
     for (const lane of lanesWithoutAgent) {
       expect(seededProject.columnAgents, lane.name).not.toHaveProperty(lane.name);
     }
-    for (const lane of contosoLanes) {
+    for (const lane of featuresBoard.lanes) {
       expect(seededProject.columnAgents, `slug ${lane.slug}`).not.toHaveProperty(lane.slug);
     }
     expect(seededProject.columnAgents['Code Review']).toBe('claude');
@@ -569,7 +609,8 @@ describe('seedPlanFor over a board where the flags and the agents come apart', (
       [ALPHA]: [
         { slug: 'todo', name: 'Parked', agent: null },
         { slug: 'build', name: 'Build Zone', agent: 'claude' },
-        { slug: 'done', name: 'Shipped', agent: null },
+        // Done is the role, not the slug: a second board's Done column has a slug of its own.
+        { slug: 'shipped', name: 'Shipped', role: 'done', agent: null },
       ],
       [BETA]: [
         { slug: 'todo', name: 'Beta Parked', agent: 'codex' },
@@ -578,12 +619,13 @@ describe('seedPlanFor over a board where the flags and the agents come apart', (
     },
     DEMO_ALL_TASKS: [
       // In the done lane with no archive age: done, but not archived.
-      syntheticTask({ id: 'alpha-shipped-live', projectId: ALPHA, lane: 'done', display_id: 1 }),
+      syntheticTask({ id: 'alpha-shipped-live', projectId: ALPHA, lane: 'shipped', display_id: 1 }),
       // Archived, but sitting in a lane that is not the done lane: archived, but not done.
       syntheticTask({ id: 'alpha-archived-in-build', projectId: ALPHA, lane: 'build', display_id: 2, archivedDaysAgo: 4 }),
       syntheticTask({ id: 'alpha-parked', projectId: ALPHA, lane: 'todo', display_id: 3 }),
       syntheticTask({ id: 'beta-parked', projectId: BETA, lane: 'todo', display_id: 1 }),
     ],
+    DEMO_SCENE_TASKS: [],
     DEMO_BACKLOG: [
       { projectId: ALPHA, title: 'Alpha idea', description: 'Alpha details', priority: 1, labels: ['idea'] },
       { projectId: BETA, title: 'Beta idea', description: 'Beta details', priority: 3, labels: [] },

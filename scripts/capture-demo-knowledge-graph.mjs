@@ -34,6 +34,13 @@
  *
  *   node scripts/capture-demo-knowledge-graph.mjs
  *   node scripts/capture-demo-knowledge-graph.mjs --check        build and report, write nothing
+ *   node scripts/capture-demo-knowledge-graph.mjs --keep-maps    leave the drawn maps as they are and
+ *                                                                count the cards added since: a new
+ *                                                                session goes in withoutNode, a new
+ *                                                                card in the Index. Needs no preview.
+ *                                                                For a machine that no longer has the
+ *                                                                older histories, where a rebuild
+ *                                                                would drop their nodes
  *   node scripts/capture-demo-knowledge-graph.mjs --root <dir>   where the archived runs' clones
  *                                                                were (default: the home dir); the
  *                                                                root capture-demo-archived-runs.mjs
@@ -61,6 +68,7 @@ const fixturesDir = path.join(repoRoot, 'tests', 'captures', 'fixtures', 'demo')
 const outPath = path.join(fixturesDir, 'graph', 'knowledge-graph.json');
 const argv = process.argv.slice(2);
 const checkOnly = argv.includes('--check');
+const keepMaps = argv.includes('--keep-maps');
 /** Where the archived runs' clones were, as scripts/capture-demo-archived-runs.mjs was told. */
 const archivedRoot = scratchRootFromArgv(argv);
 
@@ -112,6 +120,13 @@ function prepareProjectRepo(project) {
 }
 
 // ---------------------------------------------------------------- the plan
+/** The role of the column a task sits in; a second board's Done column has a slug of its own. */
+function laneRoleOf(task) {
+  const lane = dataset.DEMO_LANES_BY_PROJECT[task.projectId].find((candidate) => candidate.slug === task.lane);
+  if (!lane) throw new Error(`${task.id} sits in lane "${task.lane}", which its project does not have`);
+  return lane.role;
+}
+
 async function planProject(project) {
   const tasks = dataset.DEMO_TASKS.filter((task) => task.projectId === project.id);
   const sessions = [];
@@ -163,7 +178,7 @@ async function planProject(project) {
         description: task.description ?? '',
         labels: task.labels ?? [],
         displayId: task.display_id,
-        done: task.lane === 'done',
+        done: laneRoleOf(task) === 'done',
         archived: Boolean(task.archivedDaysAgo),
       })),
       backlog: dataset.DEMO_BACKLOG
@@ -217,6 +232,47 @@ function stateOf(databasePath, agentSessionId) {
   } finally {
     database.close();
   }
+}
+
+/** Write the fixture, or only report under --check, once every project's sanitizer passes it. */
+function writeGraph(graph) {
+  const serialized = `${JSON.stringify(graph, null, 2)}\n`;
+  for (const project of dataset.DEMO_PROJECTS) {
+    buildSanitizer({ project: project.name, cwd: captureCwd(project) }).assertClean(serialized, `knowledge-graph.json (${project.name})`);
+  }
+  if (checkOnly) {
+    console.error('[graph] --check: nothing written');
+    return;
+  }
+  fs.writeFileSync(outPath, serialized, 'utf-8');
+  console.error(`[graph] wrote ${path.relative(repoRoot, outPath)}`);
+}
+
+// ---------------------------------------------------------------- --keep-maps
+/** The committed fixture with the cards and sessions added since its maps were built counted in. */
+function withCardsAddedSince(graph) {
+  for (const project of dataset.DEMO_PROJECTS) {
+    const kept = graph.projects[project.id];
+    const known = new Set([...kept.projection.nodes, ...kept.withoutNode].map((entry) => entry.sessionId));
+    const added = dataset.DEMO_SESSIONS.filter((session) => session.projectId === project.id && session.taskId && !session.transient && !known.has(session.id));
+    for (const session of added) {
+      kept.withoutNode.push({ sessionId: session.id, reason: 'recorded after this map was built, and a rebuild would drop every older conversation whose history is gone from the recording machine' });
+    }
+    const taskCorpus = corpusOf(kept, 'task');
+    const records = [...dataset.DEMO_TASKS, ...dataset.DEMO_BACKLOG].filter((item) => item.projectId === project.id).length;
+    const addedRecords = records - taskCorpus.documents;
+    if (addedRecords < 0) throw new Error(`${project.name}: ${-addedRecords} task record(s) fewer than the index counts; only a rebuild can remove them`);
+    // A task record this short is one chunk, which every record the pipeline indexed here was.
+    if (taskCorpus.chunks !== taskCorpus.documents) throw new Error(`${project.name}: a task record takes more than one chunk, so new ones cannot be counted without a rebuild`);
+    for (const count of ['documents', 'chunks', 'embeddedChunks']) taskCorpus[count] += addedRecords;
+    console.error(`[graph] ${project.name}: ${added.length} session(s) named without a node, ${addedRecords} task record(s) added`);
+  }
+  return graph;
+}
+
+if (keepMaps) {
+  writeGraph(withCardsAddedSince(JSON.parse(fs.readFileSync(outPath, 'utf-8'))));
+  process.exit(0);
 }
 
 // ---------------------------------------------------------------- run
@@ -322,13 +378,4 @@ for (const entry of planned) {
   console.error(`[graph] ${entry.project.name}: ${nodes.length} nodes, ${projection.edges.length} links\n  ${regions.join('\n  ')}\n  no node: ${withoutNode.map((item) => `${item.sessionId} (${item.reason})`).join('; ') || 'none'}`);
 }
 
-const serialized = `${JSON.stringify(output, null, 2)}\n`;
-for (const project of dataset.DEMO_PROJECTS) {
-  buildSanitizer({ project: project.name, cwd: captureCwd(project) }).assertClean(serialized, `knowledge-graph.json (${project.name})`);
-}
-if (checkOnly) {
-  console.error('[graph] --check: nothing written');
-} else {
-  fs.writeFileSync(outPath, serialized, 'utf-8');
-  console.error(`[graph] wrote ${path.relative(repoRoot, outPath)}`);
-}
+writeGraph(output);
