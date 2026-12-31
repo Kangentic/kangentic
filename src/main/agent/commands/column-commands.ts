@@ -368,13 +368,13 @@ export const handleCreateColumn: CommandHandler = (
   const db = context.getProjectDb();
   const swimlaneRepo = new SwimlaneRepository(db);
 
+  const onBoard = requireBoard(db, context, params.board, 'No column was created.');
+  if ('error' in onBoard) return { success: false, error: onBoard.error };
+  const boardId = onBoard.board.id;
   // Case-insensitive duplicate check, matching the Column Manager's. Checked
   // against EVERY lane of the board, not just the resolvable ones, so a new column cannot
   // collide with archived Done or a ghost and produce two lanes sharing a name
   // (which `apply-config.ts` then rejects as an invalid config).
-  const onBoard = requireBoard(db, context, params.board, 'No column was created.');
-  if ('error' in onBoard) return { success: false, error: onBoard.error };
-  const boardId = onBoard.board.id;
   const existingLanes = swimlaneRepo.listForBoard(boardId);
   const collision = existingLanes.find((lane) => lane.name.trim().toLowerCase() === name.toLowerCase());
   if (collision) {

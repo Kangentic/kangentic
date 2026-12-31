@@ -27,6 +27,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createBoardStore } from '../../src/renderer/stores/board-store';
 import { openBoardIdOf } from '../../src/renderer/stores/board-store/open-board-slice';
+import { useConfigStore } from '../../src/renderer/stores/config-store';
 import { useProjectStore } from '../../src/renderer/stores/project-store';
 import type {
   BoardProfile,
@@ -439,6 +440,29 @@ describe('board store reload identity', () => {
     });
 
     // With no board ever picked the first one shows, and a reorder must not swap the view.
+    it('does not open a saved board the project no longer has', async () => {
+      const { served, store } = harness();
+      const [template] = served.swimlanes;
+      served.swimlanes = ['default', 'bugfix'].map((boardId) => ({ ...template, id: `${boardId}-todo`, board_id: boardId }));
+      const configBefore = useConfigStore.getState().globalConfig;
+      const saveBoard = (boardId: string) => useConfigStore.setState({
+        globalConfig: { ...configBefore, openBoardByProject: { 'project-a': boardId } },
+      });
+      useProjectStore.setState({ currentProject: { id: 'project-a' } as Project });
+      try {
+        saveBoard('bugfix');
+        await loadBoardAndSettle(store);
+        expect(store.getState().openBoardId).toBe('bugfix');
+
+        saveBoard('deleted');
+        await loadBoardAndSettle(store);
+        expect(store.getState().openBoardId).toBe('bugfix');
+      } finally {
+        useProjectStore.setState({ currentProject: null });
+        useConfigStore.setState({ globalConfig: configBefore });
+      }
+    });
+
     it('keeps the board on screen when another becomes the first', async () => {
       const { served, store } = harness();
       const [template] = served.swimlanes;

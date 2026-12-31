@@ -230,7 +230,9 @@ test('the board menu renames, duplicates and deletes', async () => {
     await expect(page.getByText('Delete Hotfix?')).toBeVisible();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect.poll(boardNames).toEqual(['Features', 'Defects']);
-    await expect(page.locator('[data-swimlane-name="To Do"]')).toBeVisible();
+    // Hotfix was open, and only Features has a Planning column of the two that are left.
+    await expect(page.getByTestId('titlebar-board-name')).toHaveText('Features');
+    await expect(page.locator('[data-swimlane-name="Planning"]')).toBeVisible();
   });
 });
 
@@ -247,11 +249,28 @@ test('boards reorder by dragging, and the project stays where it is', async () =
   // A drag is not a click: the open board is still the one that was open.
   await expect(page.getByTestId('titlebar-board-name')).toHaveText('Features');
   await expect(page.locator(`[data-sidebar-group-list="${SHOP_GROUP}"]`).getByTestId(`project-row-${STOREFRONT}`)).toBeVisible();
+
+  await test.step('Move down and Move up in a board\'s menu reorder them too', async () => {
+    const menu = page.getByTestId('board-context-menu');
+    await boardRow(BUGFIX).click({ button: 'right' });
+    await expect(menu.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+    await menu.getByRole('menuitem', { name: 'Move down' }).click();
+    await expect.poll(boardNames).toEqual(['Features', 'Bugfix']);
+    await boardRow(BUGFIX).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Move up' }).click();
+    await expect.poll(boardNames).toEqual(['Bugfix', 'Features']);
+  });
 });
 
 const card = (taskId: string) => page.locator(`[data-task-id="${taskId}"]`).first();
 const flyout = () => page.getByTestId('move-to-board-flyout');
 const openBoardName = () => page.getByTestId('titlebar-board-name');
+
+/** Open a task's window as a notification or search result does. */
+const openTask = (taskId: string) => page.evaluate((id) => {
+  const stores = (window as unknown as { __zustandStores: { session: { getState: () => { setDetailTaskId: (taskId: string) => void } } } }).__zustandStores;
+  stores.session.getState().setDetailTaskId(id);
+}, taskId);
 
 /** Where the bridge has a task now. */
 const columnOf = (taskId: string) => page.evaluate(async (id) => {
@@ -282,6 +301,22 @@ test('a card moves to another board from its menu', async () => {
   await expect(page.getByText('"Build the cart" is now in Reproduce on Bugfix.')).toBeVisible();
   expect(await columnOf('task-cart')).toBe(`${BUGFIX}-1`);
   await expect(openBoardName()).toHaveText('Features');
+
+  await test.step('the task window\'s Move to reaches another board\'s column too', async () => {
+    await openTask('task-search');
+    await page.getByRole('button', { name: 'Actions', exact: true }).click();
+    await page.getByRole('button', { name: 'Move to', exact: true }).hover();
+    await page.getByTestId('move-to-board').hover();
+    const rows = flyout().getByTestId('kebab-move-to');
+    await expect(rows).toHaveText(['To Do', 'Reproduce', 'Done']);
+    // Pressed and held, then released. A menu that took the press as outside it
+    // still lets a fast click land while it fades out.
+    await rows.filter({ hasText: 'Reproduce' }).hover();
+    await page.mouse.down();
+    await expect(page.getByRole('button', { name: 'Actions', exact: true })).toHaveAttribute('aria-expanded', 'true');
+    await page.mouse.up();
+    await expect.poll(() => columnOf('task-search')).toBe(`${BUGFIX}-1`);
+  });
 });
 
 test('the keyboard opens a board\'s columns, and a project with one board lists none', async () => {
@@ -330,6 +365,24 @@ test('a backlog item is promoted to a column of any board', async () => {
 
   await boardRow(BUGFIX).click();
   await expect(page.locator('[data-swimlane-name="Reproduce"]').getByText('Refund twice')).toBeVisible();
+
+  await test.step('the selection toolbar\'s Move to reaches another board\'s column too', async () => {
+    await boardRow(FEATURES).click();
+    await page.getByTestId('view-toggle-backlog').click();
+    await page.evaluate(async () => {
+      const bridge = window as unknown as { electronAPI: { backlog: { create: (input: { title: string }) => Promise<unknown> } }; __mockFireBacklogChangedByAgent: (projectId: string) => void };
+      await bridge.electronAPI.backlog.create({ title: 'Refund thrice' });
+      bridge.__mockFireBacklogChangedByAgent('project-storefront');
+    });
+    const selected = page.getByTestId('backlog-task-row').filter({ hasText: 'Refund thrice' });
+    await selected.getByTestId('backlog-task-checkbox').check();
+    await page.getByTestId('bulk-move-to-board-btn').click();
+    await page.getByTestId('promote-popover').getByTestId('move-to-board').hover();
+    await flyout().getByTestId('promote-move-to').filter({ hasText: 'Reproduce' }).click();
+    await expect(selected).toHaveCount(0);
+    await boardRow(BUGFIX).click();
+    await expect(page.locator('[data-swimlane-name="Reproduce"]').getByText('Refund thrice')).toBeVisible();
+  });
 });
 
 test('a project dragged past one that shows its boards moves through the list and drops in the group', async () => {
@@ -530,4 +583,171 @@ test('the Column Manager edits the open board, and a new column lands on it', as
   await boardRow(FEATURES).click();
   await expect(page.locator('[data-swimlane-name="Planning"]')).toBeVisible();
   await expect(page.locator('[data-swimlane-name="Verify"]')).toHaveCount(0);
+});
+
+/** The column a finished task finished in. `tasks.list` no longer has it. */
+const finishedColumnOf = (taskId: string) => page.evaluate(async (id) => {
+  const bridge = window as unknown as { electronAPI: { tasks: { listArchived: () => Promise<Array<{ id: string; swimlane_id: string }>> } } };
+  return (await bridge.electronAPI.tasks.listArchived()).find((task) => task.id === id)?.swimlane_id ?? null;
+}, taskId);
+
+test('a finished task stays with its own board', async () => {
+  const completedHeader = page.getByTestId('expand-completed-btn');
+  const actions = page.getByRole('button', { name: 'Actions', exact: true });
+  const archiveFromCard = async (taskId: string) => {
+    await card(taskId).click({ button: 'right' });
+    await page.getByTestId('context-archive-task').click();
+  };
+
+  // One finished on Features, so "only this board's" has something to leave out.
+  await archiveFromCard('task-search');
+  await expect(completedHeader).toHaveText('Completed (1)');
+  await boardRow(BUGFIX).click();
+  await expect(completedHeader).toHaveText('Completed (0)');
+
+  await test.step('Archive on a card goes to that board\'s Done', async () => {
+    await archiveFromCard('task-totals');
+    await expect.poll(() => finishedColumnOf('task-totals')).toBe(`${BUGFIX}-2`);
+  });
+
+  await test.step('Archive in the task window goes to that board\'s Done', async () => {
+    await openTask('task-login');
+    await actions.click();
+    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    await expect.poll(() => finishedColumnOf('task-login')).toBe(`${BUGFIX}-2`);
+  });
+
+  await test.step('the Done column and Completed Tasks list the open board\'s tasks only', async () => {
+    await expect(completedHeader).toHaveText('Completed (2)');
+    await expect(card('task-totals')).toBeVisible();
+    await expect(card('task-search')).toHaveCount(0);
+    await completedHeader.click();
+    await expect(page.getByTestId('completed-tasks-search')).toBeVisible();
+    await expect(page.getByTestId('restore-task-btn')).toHaveCount(2);
+  });
+
+  await test.step('Completed Tasks restores to the board\'s own columns', async () => {
+    await page.getByTestId('restore-task-btn').first().click();
+    await expect(page.getByTestId('restore-popover').getByRole('button')).toHaveText(['To Do', 'Reproduce']);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('restore-popover')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('completed-tasks-search')).toHaveCount(0);
+  });
+
+  await test.step('a finished card\'s menu restores to the board\'s own columns', async () => {
+    await card('task-totals').click({ button: 'right' });
+    await expect(page.getByTestId('archived-context-restore-to')).toHaveText(['To Do', 'Reproduce']);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('archived-context-restore-to')).toHaveCount(0);
+  });
+
+  await test.step('a finished task\'s window offers its own board\'s columns and no other board', async () => {
+    await openTask('task-totals');
+    await actions.click();
+    await page.getByRole('button', { name: 'Move to', exact: true }).hover();
+    await expect(page.getByTestId('kebab-move-to')).toHaveText(['To Do', 'Reproduce']);
+    await expect(page.getByTestId('move-to-board')).toHaveCount(0);
+  });
+});
+
+test('the Column Manager opens on the board asked for, and stays on it', async () => {
+  const rows = page.getByTestId('board-manager-overview-row');
+
+  await test.step('Edit columns in another board\'s menu', async () => {
+    await boardRow(BUGFIX).click({ button: 'right' });
+    await page.getByTestId('board-context-menu').getByRole('menuitem', { name: 'Edit columns' }).click();
+    await expect(rows.filter({ hasText: 'Reproduce' })).toHaveCount(1);
+    await expect(rows.filter({ hasText: 'Planning' })).toHaveCount(0);
+  });
+
+  await test.step('the open board changing under it', async () => {
+    // As an agent's move or a notification does, since the dialog covers the sidebar.
+    await page.evaluate((boardId) => {
+      const stores = (window as unknown as { __zustandStores: { board: { getState: () => { showBoard: (boardId: string) => void } } } }).__zustandStores;
+      stores.board.getState().showBoard(boardId);
+    }, FEATURES);
+    await expect(openBoardName()).toHaveText('Features');
+    await expect(rows.filter({ hasText: 'Reproduce' })).toHaveCount(1);
+    await expect(rows.filter({ hasText: 'Planning' })).toHaveCount(0);
+  });
+});
+
+test('the terminal panel, the label filter and the cycle keys follow the open board', async () => {
+  const tab = (taskId: string) => page.locator(`[data-testid="terminal-session-tab"][data-session-id="${taskId}-session"]`);
+  const filter = page.getByTestId('board-filter-btn');
+  const pickedLabel = page.getByTestId('board-filter-btn-popover').locator('[data-testid="filter-label"][data-label="ui"]');
+
+  await test.step('the panel has tabs for the open board\'s agents only', async () => {
+    await expect(tab('task-cart')).toBeVisible();
+    await expect(tab('task-search')).toBeVisible();
+    await expect(tab('task-totals')).toHaveCount(0);
+    await boardRow(BUGFIX).click();
+    await expect(tab('task-totals')).toBeVisible();
+    await expect(tab('task-cart')).toHaveCount(0);
+    await boardRow(FEATURES).click();
+    await expect(tab('task-cart')).toBeVisible();
+  });
+
+  await test.step('a picked label stays listed on a board where no card has it', async () => {
+    await page.evaluate(async () => {
+      const bridge = window as unknown as {
+        electronAPI: { tasks: { update: (input: { id: string; labels: string[] }) => Promise<unknown> } };
+        __zustandStores: { board: { getState: () => { loadBoard: () => Promise<void> } } };
+      };
+      await bridge.electronAPI.tasks.update({ id: 'task-cart', labels: ['ui'] });
+      await bridge.__zustandStores.board.getState().loadBoard();
+    });
+    await filter.click();
+    await pickedLabel.click();
+    await boardRow(BUGFIX).click();
+    await expect(card('task-totals')).toHaveCount(0);
+    await filter.click();
+    await expect(pickedLabel).toBeVisible();
+    await pickedLabel.click();
+    await expect(card('task-totals')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await boardRow(FEATURES).click();
+    await expect(tab('task-cart')).toBeVisible();
+  });
+
+  await test.step('cycling to an agent on the other board brings that board up', async () => {
+    await tab('task-search').click();
+    await page.keyboard.press('Control+Tab');
+    await expect(openBoardName()).toHaveText('Bugfix');
+    await expect.poll(() => page.evaluate(() => {
+      const stores = (window as unknown as { __zustandStores: { session: { getState: () => { activeSessionId: string | null } } } }).__zustandStores;
+      return stores.session.getState().activeSessionId;
+    })).toBe('task-totals-session');
+    // Landed on the panel's tab, not by the fallback that opens a task window.
+    await expect(tab('task-totals')).toBeVisible();
+    await expect(page.getByTestId('task-title-text')).toHaveCount(0);
+  });
+});
+
+test('a group\'s menu adds a project to it, and a group made elsewhere shows up', async () => {
+  const shopList = page.locator(`[data-sidebar-group-list="${SHOP_GROUP}"]`);
+  const groups = page.locator('[data-testid^="project-group-"]');
+
+  await test.step('a group made elsewhere arrives with the project list push', async () => {
+    await expect(groups).toHaveCount(1);
+    await page.evaluate(async () => {
+      const bridge = window as unknown as {
+        electronAPI: { projectGroups: { create: (input: { name: string }) => Promise<unknown> } };
+        __mockFireProjectListChanged: () => void;
+      };
+      await bridge.electronAPI.projectGroups.create({ name: 'Elsewhere' });
+      bridge.__mockFireProjectListChanged();
+    });
+    await expect(groups.filter({ hasText: 'Elsewhere' })).toBeVisible();
+  });
+
+  await test.step('Add project from a group\'s menu', async () => {
+    await page.evaluate(() => {
+      (window as unknown as { __mockFolderPath: string }).__mockFolderPath = '/mock/toolshed';
+    });
+    await page.getByTestId(`project-group-${SHOP_GROUP}`).click({ button: 'right' });
+    await page.getByTestId('group-context-menu').getByRole('menuitem', { name: 'Add project' }).click();
+    await expect(shopList.locator('[data-testid^="project-row-"]').filter({ hasText: 'toolshed' })).toBeVisible();
+  });
 });

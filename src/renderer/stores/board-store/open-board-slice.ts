@@ -48,7 +48,7 @@ export function savedOpenBoardId(projectId: string | null): string | null {
 
 type OpenBoardState = Pick<BoardStore, 'swimlanes' | 'openBoardId'>;
 
-/** The open board: the one asked for while it exists, else the project's first. Null before columns load. */
+/** The open board: the one asked for while it exists, else the project's home board. Null before columns load. */
 export function openBoardIdOf(state: OpenBoardState): string | null {
   const { swimlanes, openBoardId } = state;
   if (openBoardId !== null && swimlanes.some((lane) => lane.board_id === openBoardId)) return openBoardId;
@@ -63,6 +63,7 @@ export function openBoardIdOf(state: OpenBoardState): string | null {
 function rememberLast<Inputs extends readonly unknown[], Result>(
   compute: (...inputs: Inputs) => Result,
 ): (...inputs: Inputs) => Result {
+  // hmr-safe: it only remembers a result its own inputs give, so a copy an update left behind computes the same thing.
   let last: { inputs: Inputs; result: Result } | null = null;
   return (...inputs) => {
     if (last && last.inputs.every((input, index) => Object.is(input, inputs[index]))) return last.result;

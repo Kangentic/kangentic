@@ -1,8 +1,8 @@
 /**
  * kangentic_delete_workflow (`handleDeleteWorkflow`): with `deleteNeverStarted`
  * it also deletes the started workflow's tasks that never started, and its
- * reply names the tasks it kept and the ones it deleted, a task on another
- * board with its board, since task numbers count per board.
+ * reply names the tasks it kept and the ones it deleted, a task of another
+ * project with its project, since task numbers count per project.
  *
  * The service is doubled: which tasks never started, and how each is deleted,
  * are pinned in workflow-service.test.ts on real SQLite.
@@ -32,8 +32,8 @@ import type { ReleasedWorkflowTask } from '../../src/main/workflows/workflow-ser
 const context = { projectId: 'home' } as unknown as CommandContext;
 const started = { id: 'wf-1', title: 'Usage budgets', state: 'running' };
 
-function released(displayId: number, neverStarted: boolean, board: string | null = null): ReleasedWorkflowTask {
-  return { projectId: board ? 'mobile' : 'home', taskId: `task-${displayId}`, displayId, board, neverStarted };
+function released(displayId: number, neverStarted: boolean, otherProject: string | null = null): ReleasedWorkflowTask {
+  return { projectId: otherProject ? 'mobile' : 'home', taskId: `task-${displayId}`, displayId, otherProject, neverStarted };
 }
 
 describe('kangentic_delete_workflow', () => {
@@ -67,10 +67,10 @@ describe('kangentic_delete_workflow', () => {
       success: true,
       message: 'Deleted "Usage budgets". #12 stays where it is, as an ordinary task. Deleted #14 and "kangentic-mobile" #3, which never started.',
       data: {
-        kept: [{ taskId: 'task-12', displayId: 12, projectId: 'home', board: null }],
+        kept: [{ taskId: 'task-12', displayId: 12, projectId: 'home', otherProject: null }],
         deleted: [
-          { taskId: 'task-14', displayId: 14, projectId: 'home', board: null },
-          { taskId: 'task-3', displayId: 3, projectId: 'mobile', board: 'kangentic-mobile' },
+          { taskId: 'task-14', displayId: 14, projectId: 'home', otherProject: null },
+          { taskId: 'task-3', displayId: 3, projectId: 'mobile', otherProject: 'kangentic-mobile' },
         ],
         failed: [],
       },

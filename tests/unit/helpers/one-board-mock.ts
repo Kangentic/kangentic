@@ -13,6 +13,7 @@ const HOME: ProjectBoard = { id: ONE_BOARD_ID, name: null, position: 0, is_home:
 export class BoardRepository {
   list(): ProjectBoard[] { return [HOME]; }
   home(): ProjectBoard { return HOME; }
+  getById(id: string): ProjectBoard | undefined { return id === ONE_BOARD_ID ? HOME : undefined; }
   idsNeedingWrite(): string[] { return []; }
   setNeedingWrite(): void { /* nothing to note with one board */ }
   unwrittenTeamSections(): never[] { return []; }

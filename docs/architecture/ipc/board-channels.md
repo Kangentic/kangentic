@@ -281,7 +281,7 @@ The Workflows page and the board's workflow cards. Every call but `workflow:list
 | `workflow:start` | invoke | Create the planned tasks in To Do and their links. `resetTaskIds` names the started tasks the plan makes wait (`WorkflowDetail.startedWaiters`): Start resets each to To Do first, and a missing id refuses the start with nothing reset. Answers a `WorkflowStartReport` (`countedFinished`); the renderer toasts the take-ins already in Done that it counted as finished |
 | `workflow:pause` | invoke | Pause every task's agent, a held task's included. Answers a `WorkflowPauseReport` (`paused`, `notLive`, `failed`); the renderer toasts the tasks it could not pause |
 | `workflow:resume` | invoke | Resume every paused agent in its task's current column, and start one for an agent-column task with none (not a held task). A task waiting in a column that starts no agent stays as it is, unless a pause stopped its agent. Answers a `WorkflowResumeReport` (`resumed`, `started`, `alreadyRunning`, `failed`) |
-| `workflow:addTask` | invoke | Add task: a planned task before Start, a task in To Do after. `boardId` names the board of its project; omitted is the project's first |
+| `workflow:addTask` | invoke | Add task: a planned task before Start, a task in To Do after. `boardId` names the board of its project; omitted is the project's home board |
 | `workflow:updateTask` | invoke | Edit a planned task before Start. A changed `projectId` or `boardId` resets its route |
 | `workflow:removeTask` | invoke | Remove a task from the workflow (a planned one is gone; a created one stays on its board) |
 | `workflow:setLink` | invoke | Link or unlink two tasks (one waits for the other to reach Done) |

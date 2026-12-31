@@ -131,11 +131,6 @@ msgstr "接続中…"
 msgid "Copies the columns from {sourceName}."
 msgstr "{sourceName} から列をコピーします。"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
-#, fuzzy
-msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr "現在のボードから列をコピーします。<0/>現在のボードの名前は {firstBoardName} になります。"
-
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
 #, fuzzy
 msgid "Couldn't create board"
@@ -242,8 +237,7 @@ msgstr "グループのオプション (または右クリック)"
 msgid "Hide projects"
 msgstr "プロジェクトを非表示"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarRowMenuButton.tsx
 #, fuzzy
 msgid "More options"
 msgstr "その他のオプション"
@@ -292,6 +286,12 @@ msgstr "一致するプロジェクトはありません"
 msgid "No projects yet"
 msgstr "プロジェクトはまだありません"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
+msgid "Open a project first"
+msgstr "先にプロジェクトを開いてください"
+
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
@@ -312,6 +312,11 @@ msgstr "{projectName} のメニューを開く"
 #, fuzzy
 msgid "Open menu for group {groupName}"
 msgstr "グループ {groupName} のメニューを開く"
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
+msgid "Open this project first"
+msgstr "先にこのプロジェクトを開いてください"
 
 #: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
@@ -381,6 +386,11 @@ msgstr "接続不可"
 #, fuzzy
 msgid "Use Add project below to open a folder"
 msgstr "下の [プロジェクトを追加] でフォルダーを開きます"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Your current board will be {firstBoardName}, and this copies its columns."
+msgstr "現在のボードは {firstBoardName} になり、その列がコピーされます。"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy

@@ -34,6 +34,11 @@ msgstr "{columnName} tervmódban fut, így az ottani várakozás kézi tervjóv�
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, one {# feladat már törölve lett.} other {# feladat már törölve lett.}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, one {Egy ügynök dolgozik a következőkön: {tasks}.} other {Ügynökök dolgoznak a következőkön: {tasks}.}}"
 

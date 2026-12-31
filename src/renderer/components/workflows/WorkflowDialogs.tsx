@@ -24,11 +24,11 @@ function TintedWorkflowIcon({ summary }: { summary: WorkflowSummary }) {
  * in To Do, since it is the one place the user learns a task of theirs is
  * leaving the board.
  */
-export function StartWorkflowDialog({ summary, startedWaiters, boardNameOf, sourceTaskLabel, onConfirm, onCancel }: {
+export function StartWorkflowDialog({ summary, startedWaiters, otherProjectNameOf, sourceTaskLabel, onConfirm, onCancel }: {
   summary: WorkflowSummary;
   startedWaiters: WorkflowStartedWaiter[];
   /** The name of a board that is not the workflow's own, since two boards can each hold a #212. */
-  boardNameOf: (projectId: string) => string | null;
+  otherProjectNameOf: (projectId: string) => string | null;
   /** "#409" when the workflow was made from a task still in To Do; null otherwise. */
   sourceTaskLabel: string | null;
   onConfirm: () => void;
@@ -56,8 +56,8 @@ export function StartWorkflowDialog({ summary, startedWaiters, boardNameOf, sour
               </p>
               <ul className="list-disc list-inside text-fg space-y-1" data-testid="workflow-start-resets">
                 {startedWaiters.map(({ projectId, taskId, displayId }) => {
-                  const boardName = boardNameOf(projectId);
-                  return <li key={taskId}><Trans>Task #{displayId}</Trans>{boardName && ` (${boardName})`}</li>;
+                  const otherProjectName = otherProjectNameOf(projectId);
+                  return <li key={taskId}><Trans>Task #{displayId}</Trans>{otherProjectName && ` (${otherProjectName})`}</li>;
                 })}
               </ul>
             </>

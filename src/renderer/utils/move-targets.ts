@@ -6,6 +6,15 @@ import { boardNameOf } from '../../shared/board/project-boards';
 /** A board as a move list names it. */
 export type MoveBoard = Pick<ProjectBoard, 'id' | 'name'>;
 
+/**
+ * A column a task can be moved to by a list or a hotkey: not Done, not hidden,
+ * not a ghost. Every write path stores Done as archived, but nothing in the
+ * schema holds the two together, so the role is checked too.
+ */
+export function isMoveDestination(lane: Pick<Swimlane, 'role' | 'is_archived' | 'is_ghost'>): boolean {
+  return lane.role !== 'done' && !lane.is_archived && !lane.is_ghost;
+}
+
 const NO_BOARDS: readonly MoveBoard[] = [];
 
 /** A project's boards out of the project store, as one stable empty list until they load. */

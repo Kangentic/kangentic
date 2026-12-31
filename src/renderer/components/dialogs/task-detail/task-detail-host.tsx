@@ -33,7 +33,7 @@ import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
 import type {
   AgentProjectExecution,
-  ProjectBoard,
+
   ShortcutConfig,
   Swimlane,
   Task,
@@ -41,6 +41,7 @@ import type {
   TaskUnarchiveInput,
   TaskUpdateInput,
 } from '../../../../shared/types';
+import type { MoveBoard } from '../../../utils/move-targets';
 import type { MoveTaskResult } from '../../../stores/board-store/task-slice';
 
 /** The per-project config values the task-detail surface actually reads. */
@@ -71,7 +72,7 @@ export interface TaskDetailHostValue {
 
   swimlanes: Swimlane[];
   /** The project's boards, in order, for a Move to list. Empty until they load. */
-  boards: readonly Pick<ProjectBoard, 'id' | 'name'>[];
+  boards: readonly MoveBoard[];
   shortcuts: (ShortcutConfig & { source: 'team' | 'local' })[];
   config: TaskDetailHostConfig;
 

@@ -748,7 +748,7 @@ describe('project delete', () => {
       '../../src/main/ipc/helpers/tool-breakdown-repair': () => ({
         repairToolBreakdownDurations: vi.fn(async () => ({ completed: true, scanned: 0, repaired: 0, unreadable: 0 })),
       }),
-      '../../src/main/db/repositories/swimlane-repository': () => ({ SwimlaneRepository: class { list = () => []; } }),
+      '../../src/main/db/repositories/swimlane-repository': () => ({ SwimlaneRepository: class { listAll = () => []; } }),
       '../../src/main/db/repositories/task-repository': () => ({
         TaskRepository: class {
           list = () => harness.listTasks();

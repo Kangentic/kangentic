@@ -2338,6 +2338,11 @@ msgstr "Questa azione non può essere annullata."
 msgid "This host is in use by another Kangentic installation ({ownerName})."
 msgstr "Questo host è in uso da parte di un'altra installazione di Kangentic ({ownerName})."
 
+#: src/renderer/stores/project-store.ts
+#, fuzzy
+msgid "This project is being deleted."
+msgstr "Questo progetto è in fase di eliminazione."
+
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 #, fuzzy
 msgid "This project is no longer in Kangentic."

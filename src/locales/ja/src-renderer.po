@@ -2338,6 +2338,11 @@ msgstr "この操作は元に戻せません。"
 msgid "This host is in use by another Kangentic installation ({ownerName})."
 msgstr "このホストは別の Kangentic インストール ({ownerName}) が使用中です。"
 
+#: src/renderer/stores/project-store.ts
+#, fuzzy
+msgid "This project is being deleted."
+msgstr "このプロジェクトは削除中です。"
+
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 #, fuzzy
 msgid "This project is no longer in Kangentic."

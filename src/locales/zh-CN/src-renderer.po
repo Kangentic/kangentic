@@ -1990,6 +1990,11 @@ msgstr "此操作无法撤销。"
 msgid "This host is in use by another Kangentic installation ({ownerName})."
 msgstr "这台主机正在被另一份 Kangentic（{ownerName}）使用。"
 
+#: src/renderer/stores/project-store.ts
+#, fuzzy
+msgid "This project is being deleted."
+msgstr "此项目正在删除。"
+
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 msgid "This project is no longer in Kangentic."
 msgstr "此项目已不在 Kangentic 中。"

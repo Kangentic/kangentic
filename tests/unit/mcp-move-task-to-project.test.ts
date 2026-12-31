@@ -393,6 +393,7 @@ describe('handleMoveTaskToProject', () => {
       },
     };
     const resolver = {
+      withFolderIfNameShared: (resolved: unknown) => resolved,
       resolveProject: (selector?: string) => (selector === 'target'
         ? { projectId: 'target', context: target }
         : { projectId: 'source', context: source }),
@@ -459,6 +460,9 @@ describe('handleMoveTaskToProject', () => {
       approval.resolveDeedApproval.mockReset().mockResolvedValue({ kind: 'approved' });
     });
 
+    let folderIfNameShared: string | undefined;
+    beforeEach(() => { folderIfNameShared = undefined; });
+
     async function moves(callerTaskId: string | null = null): Promise<{ text: string; isError?: boolean }> {
       type Handler = (args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
       const tools = new Map<string, Handler>();
@@ -467,6 +471,7 @@ describe('handleMoveTaskToProject', () => {
         resolveProject: (selector?: string) => (selector === 'mobile'
           ? { projectId: 'target', projectName: 'mobile', context: target }
           : { projectId: 'source', projectName: 'storefront', context: source }),
+        withFolderIfNameShared: (resolved: { projectId: string }) => (resolved.projectId === 'target' ? { ...resolved, folderIfNameShared } : resolved),
         changePlaces: (change: (context: unknown) => unknown) => change({ sessionManager: {} }),
       };
       registerTaskTools(server as never, resolver as never, {} as never, undefined, callerTaskId, 'session-1');
@@ -488,6 +493,31 @@ describe('handleMoveTaskToProject', () => {
       expect(deed.question).toContain('a live agent, 3 commits on task/login not on main and 2 uncommitted files, which would be lost');
       expect(deed.verb).toBe('move');
       expect(deed.names).toEqual([{ kind: 'task', displayId: task.display_id }, { kind: 'project', name: 'storefront' }, { kind: 'project', name: 'mobile' }]);
+      expect(verdictsOfYes(deed)).toEqual(['approved', 'approved']);
+    });
+
+    it('is asked about while its session is only starting, which its row does not say yet', async () => {
+      const starting = new TaskRepository(sourceDb).create({ title: 'Starting', description: '', swimlane_id: sourceTodo.id });
+      source.hasLiveOrStartingSession = (taskId) => taskId === starting.id;
+      task = starting;
+      approval.resolveDeedApproval.mockResolvedValue({ kind: 'unapproved', reply: 'Ask them.' });
+      expect((await moves()).text).toBe('Ask them.');
+      stays();
+    });
+
+    it('says before and after that the pull request link stays behind', async () => {
+      const url = 'https://github.com/example/storefront/pull/12';
+      new TaskRepository(sourceDb).update({ id: task.id, pr_number: 12, pr_url: url });
+      expect((await moves()).text).toContain(`Its link to ${url} does not go with it.`);
+      expect((approval.resolveDeedApproval.mock.calls[0][2] as ApprovalDeed).question).toContain(`Its link to ${url} does not go with it.`);
+    });
+
+    it('names the folder when another project is called the same', async () => {
+      folderIfNameShared = 'C:\\Users\\dev\\second\\mobile';
+      await moves();
+      const deed = approval.resolveDeedApproval.mock.calls[0][2] as ApprovalDeed;
+      expect(deed.question).toContain('to the project "mobile" at C:\\Users\\dev\\second\\mobile.');
+      expect(deed.names).toContainEqual({ kind: 'folder', path: folderIfNameShared });
       expect(verdictsOfYes(deed)).toEqual(['approved', 'approved']);
     });
 

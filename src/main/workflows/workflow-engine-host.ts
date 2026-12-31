@@ -744,7 +744,10 @@ export class WorkflowEngineHost {
     // from the workflow, or paused the workflow, since the pass read it.
     if (!task || task.workflow_id !== intent.workflowId || task.archived_at) return;
     const lanes = new SwimlaneRepository(db).listAll();
-    if (lanes.find((lane) => lane.id === task.swimlane_id)?.role !== 'todo') return;
+    const fromLane = lanes.find((lane) => lane.id === task.swimlane_id);
+    if (fromLane?.role !== 'todo') return;
+    // Moved to another board since the pass read it. The next pass starts it there.
+    if (lanes.find((lane) => lane.id === intent.toSwimlaneId)?.board_id !== fromLane.board_id) return;
     const workflow = new WorkflowRepository(getProjectDb(intent.homeProjectId)).getById(intent.workflowId);
     if (workflow?.state !== 'running') return;
 

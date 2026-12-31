@@ -1091,7 +1091,7 @@ describe('project delete and open steps', () => {
       }),
       // The title pass reads trackers over a real database, which the fake one here cannot serve.
       '../../src/main/issue-links/issue-link-refresh': () => ({ refreshIssueLinkTitles: vi.fn(async () => []) }),
-      '../../src/main/db/repositories/swimlane-repository': () => ({ SwimlaneRepository: class { list = () => []; } }),
+      '../../src/main/db/repositories/swimlane-repository': () => ({ SwimlaneRepository: class { listAll = () => []; } }),
       '../../src/main/db/repositories/task-repository': () => ({
         TaskRepository: class {
           list = () => [{ id: 'task-aaa00001', title: USER_TEXT, worktree_path: WORKTREE_PATH }];
@@ -1491,7 +1491,7 @@ describe('registerAllIpc closures', () => {
       '../../src/main/db/repositories/session-repository': () => ({ SessionRepository: class { getEarlierRunToolTotals = vi.fn(); } }),
       '../../src/main/db/repositories/task-repository': () => ({ TaskRepository: class { list = vi.fn(() => []); } }),
       '../../src/main/db/repositories/action-repository': () => ({ ActionRepository: class { getTransitionsFor = vi.fn(() => []); } }),
-      '../../src/main/db/repositories/swimlane-repository': () => ({ SwimlaneRepository: class { list = vi.fn(() => []); getById = vi.fn(); } }),
+      '../../src/main/db/repositories/swimlane-repository': () => ({ SwimlaneRepository: class { listAll = vi.fn(() => []); getById = vi.fn(); } }),
       '../../src/main/pty/session-manager': async () => {
         const { EventEmitter } = await import('node:events');
         return {
@@ -1533,7 +1533,7 @@ describe('registerAllIpc closures', () => {
         },
       }),
       '../../src/main/config/board-config-manager': () => ({
-        BoardConfigManager: class { attach = vi.fn(); detach = vi.fn(); setOnConfigApplied = vi.fn(); onApplied = vi.fn(); },
+        BoardConfigManager: class { attach = vi.fn(); detach = vi.fn(); onApplied = vi.fn(); },
       }),
       '../../src/main/transition-engine/terminal-submit-scheduler': () => ({ TerminalSubmitScheduler: class { cancelAll = vi.fn(); } }),
       '../../src/main/pty/terminal-submit': () => ({ TerminalSubmit: class { submitContent = vi.fn(); submitKeystrokes = vi.fn(); } }),

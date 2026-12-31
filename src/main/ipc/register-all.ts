@@ -332,7 +332,7 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   const boardConfigManager = new BoardConfigManager({
     ephemeral: process.argv.includes('--ephemeral'),
   });
-  boardConfigManager.setOnConfigApplied(() => sessionManager.drainQueue());
+  boardConfigManager.onApplied(() => sessionManager.drainQueue());
   const diffWatcher = new DiffWatcher();
   // Placeholder config -- reconciled to the real effective config right
   // after `context` (and its configManager getter) is constructed below,

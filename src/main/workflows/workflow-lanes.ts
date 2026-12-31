@@ -31,7 +31,7 @@ export type PlannedPlace = Partial<Pick<WorkflowDraftTask, 'board_id' | 'existin
 
 /**
  * The columns a planned task will run through: the board of the task it takes
- * in, or the one Start creates it on. The project's first board for a plan that
+ * in, or the one Start creates it on. The project's home board for a plan that
  * names none, and no columns for one whose board is gone.
  */
 export function lanesOfPlanned(projectId: string, planned: PlannedPlace): Swimlane[] {

@@ -2338,6 +2338,11 @@ msgstr "Cette action est irréversible."
 msgid "This host is in use by another Kangentic installation ({ownerName})."
 msgstr "Cet hôte est utilisé par une autre installation de Kangentic ({ownerName})."
 
+#: src/renderer/stores/project-store.ts
+#, fuzzy
+msgid "This project is being deleted."
+msgstr "Ce projet est en cours de suppression."
+
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 #, fuzzy
 msgid "This project is no longer in Kangentic."

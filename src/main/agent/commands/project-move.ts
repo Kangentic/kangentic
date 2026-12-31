@@ -62,10 +62,35 @@ export function planProjectMove(params: ProjectMoveParams, source: CommandContex
   if ('error' in resolution) return { error: resolution.error };
 
   const started = Boolean(task.session_id)
+    || source.hasLiveOrStartingSession?.(task.id) === true
     // host-value-ok: a stand-in exists exactly while its worktree does on the host
     || Boolean(task.worktree_path && fs.existsSync(task.worktree_path))
     || (sourceColumn?.role !== 'todo' && new SessionRepository(sourceDb).listIdsForTask(task.id).length > 0);
   return { task, onBoard, column: resolution.swimlane, started };
+}
+
+interface ProjectInMove {
+  context: CommandContext;
+  projectName: string;
+  /** Set when another project has the same name (`ResolvedProject`). */
+  folderIfNameShared?: string;
+}
+
+/** A project as the question writes it, with its folder when the name is not enough. */
+function projectInWords(project: ProjectInMove): string {
+  return `the project "${project.projectName}"${project.folderIfNameShared ? ` at ${project.folderIfNameShared}` : ''}`;
+}
+
+function namesOf(project: ProjectInMove): ApprovalDeed['names'] {
+  return [
+    { kind: 'project', name: project.projectName },
+    ...(project.folderIfNameShared ? [{ kind: 'folder' as const, path: project.folderIfNameShared }] : []),
+  ];
+}
+
+/** Said to the user before the move and to the agent after it. The link is a pull request of the old project's repository. */
+export function pullRequestStaysNote(task: Pick<Task, 'pr_url'>): string {
+  return task.pr_url ? ` Its link to ${task.pr_url} does not go with it.` : '';
 }
 
 /**
@@ -74,8 +99,8 @@ export function planProjectMove(params: ProjectMoveParams, source: CommandContex
  */
 export async function describeProjectMove(
   params: ProjectMoveParams,
-  source: { context: CommandContext; projectName: string },
-  target: { context: CommandContext; projectName: string },
+  source: ProjectInMove,
+  target: ProjectInMove,
   callerTaskId: string | null,
 ): Promise<{ deed: ApprovalDeed | null } | { error: string }> {
   const move = planProjectMove(params, source.context, target.context);
@@ -93,7 +118,7 @@ export async function describeProjectMove(
   if (!work) return { error: `Task #${task.display_id}'s running work could not be read, so it was not moved.` };
   const lost = workAtRisk(work, { kind: 'delete' });
   const board = boardNameOf(onBoard.board);
-  const place = `${onBoard.several ? `the board "${board}" in ` : ''}the project "${target.projectName}"`;
+  const place = `${onBoard.several ? `the board "${board}" in ` : ''}${projectInWords(target)}`;
   const subject = `project-move:${source.context.projectId}:${task.id}`;
   return {
     deed: {
@@ -102,12 +127,12 @@ export async function describeProjectMove(
       key: [subject, target.context.projectId, onBoard.board.id, column.id, ...lost].join('\n'),
       names: [
         { kind: 'task', displayId: task.display_id },
-        { kind: 'project', name: source.projectName },
-        { kind: 'project', name: target.projectName },
+        ...namesOf(source),
+        ...namesOf(target),
         ...(onBoard.several ? [{ kind: 'board' as const, name: board }] : []),
       ],
-      question: `This moves task #${task.display_id} "${task.title}" from the project "${source.projectName}" to ${place}. `
-        + 'It becomes a new task there. Its conversation and worktree do not go with it.'
+      question: `This moves task #${task.display_id} "${task.title}" from ${projectInWords(source)} to ${place}. `
+        + `It becomes a new task there. Its conversation and worktree do not go with it.${pullRequestStaysNote(task)}`
         + (lost.length > 0 ? ` It has ${listOf(lost)}, which would be lost.` : '')
         + '\nDo you want to move it?',
     },

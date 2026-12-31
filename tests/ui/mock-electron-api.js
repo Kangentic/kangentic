@@ -225,7 +225,7 @@
           title: task.title,
           columnName: lane ? lane.name : '',
           suspendedBy: session.suspendedBy || null,
-          boardId: lane ? lane.board_id || projectId + '-board' : null,
+          boardId: lane ? mockBoardIdOfLane(lane, projectId) : null,
         },
         lanePosition: lane ? lane.position : Number.MAX_SAFE_INTEGER,
         taskPosition: task.position || 0,
@@ -260,20 +260,25 @@
   // The boards a spec or the user made, by project. A project absent here has
   // the one unnamed board every project starts with. A spec seeds more by
   // writing window.__mockProjectBoards = { <projectId>: [{ id, name }] } and
-  // giving each swimlane its board_id.
+  // giving each swimlane its board_id. The home board is the one seeded with
+  // is_home, else the first.
   var projectBoards = {};
   var projectBoardsListeners = [];
   function mockBoardsOf(projectId) {
     if (!projectBoards[projectId]) {
       var seeded = (window.__mockProjectBoards || {})[projectId];
       projectBoards[projectId] = seeded
-        ? seeded.map(function (board) { return { id: board.id, name: board.name }; })
-        : [{ id: projectId + '-board', name: null }];
+        ? seeded.map(function (board) { return { id: board.id, name: board.name, is_home: Boolean(board.is_home) }; })
+        : [{ id: projectId + '-board', name: null, is_home: true }];
+      if (!projectBoards[projectId].some(function (board) { return board.is_home; })) projectBoards[projectId][0].is_home = true;
     }
     return projectBoards[projectId];
   }
+  function mockHomeBoardIdOf(projectId) {
+    return mockBoardsOf(projectId).find(function (board) { return board.is_home; }).id;
+  }
   function mockBoardIdOfLane(lane, projectId) {
-    return lane.board_id || projectId + '-board';
+    return lane.board_id || mockHomeBoardIdOf(projectId);
   }
   // An untagged column or task belongs to the open project, as list() shows it.
   function mockLanesOfBoard(projectId, boardId) {
@@ -299,7 +304,7 @@
       }
       result[project.id] = {
         boards: boards.map(function (board) {
-          return { id: board.id, name: board.name, taskCount: mockTasksOfBoard(project.id, board.id).length };
+          return { id: board.id, name: board.name, isHome: board.is_home, taskCount: mockTasksOfBoard(project.id, board.id).length };
         }),
         boardIdByTaskId: boardIdByTaskId,
       };
@@ -2140,7 +2145,7 @@
         var name = mockFreeBoardName(projectId, input.name);
         var namedFirstBoard = boards[0].name === null;
         if (namedFirstBoard) boards[0].name = 'Default';
-        var board = { id: uuid(), name: name };
+        var board = { id: uuid(), name: name, is_home: false };
         var source = input.sourceBoardId ? mockLanesOfBoard(projectId, input.sourceBoardId) : [];
         var idBySourceId = {};
         source.forEach(function (lane) { idBySourceId[lane.id] = uuid(); });
@@ -2148,13 +2153,11 @@
           ? source.map(function (lane) {
             return Object.assign({}, lane, { id: idBySourceId[lane.id], plan_exit_target_id: idBySourceId[lane.plan_exit_target_id] || null });
           })
-          : mockLanesOfBoard(projectId, boards[0].id)
+          : DEFAULT_SWIMLANES
             .filter(function (lane) { return lane.role; })
-            .map(function (lane) {
-              return Object.assign({}, lane, { id: uuid(), name: lane.role === 'todo' ? 'To Do' : 'Done', plan_exit_target_id: null });
-            });
+            .map(function (lane, position) { return Object.assign({}, lane, { id: uuid(), position: position }); });
         lanes.sort(function (left, right) { return left.position - right.position; }).forEach(function (lane, position) {
-          swimlanes.push(Object.assign(lane, { board_id: board.id, position: position, created_at: now() }));
+          swimlanes.push(Object.assign(lane, { projectId: projectId, board_id: board.id, position: position, created_at: now() }));
         });
         boards.push(board);
         pushMockProjectBoards();
@@ -2171,15 +2174,23 @@
         if (index < 0) throw new Error('This board no longer exists.');
         boards[index].name = mockFreeBoardName(projectId, name, boardId);
         pushMockProjectBoards();
-        return { id: boardId, name: boards[index].name, position: index, is_home: index === 0, created_at: now() };
+        return {
+          board: { id: boardId, name: boards[index].name, position: index, is_home: boards[index].is_home, created_at: now() },
+          notSavedReason: null,
+        };
       },
       reorder: async function (projectId, boardIds) {
-        mockBoardsOf(projectId).sort(function (left, right) { return boardIds.indexOf(left.id) - boardIds.indexOf(right.id); });
+        var boards = mockBoardsOf(projectId);
+        if (boardIds.length !== boards.length || boards.some(function (board) { return boardIds.indexOf(board.id) < 0; })) {
+          throw new Error('The new order must list every board of the project once.');
+        }
+        boards.sort(function (left, right) { return boardIds.indexOf(left.id) - boardIds.indexOf(right.id); });
         pushMockProjectBoards();
+        return { notSavedReason: null };
       },
       delete: async function (projectId, boardId) {
         var boards = mockBoardsOf(projectId);
-        if (boards.length <= 1) return { deleted: false, block: { kind: 'last-board' } };
+        if (boards.length <= 1) return { deleted: false, block: { kind: 'last-board' }, deletedTaskCount: 0 };
         var doomed = mockTasksOfBoard(projectId, boardId);
         var working = doomed.filter(function (task) {
           return sessions.some(function (session) { return session.taskId === task.id && LIVE_SESSION_STATUSES.indexOf(session.status) >= 0; });
@@ -2187,13 +2198,18 @@
         if (working.length > 0) {
           return {
             deleted: false,
+            deletedTaskCount: 0,
             block: { kind: 'agents', tasks: working.map(function (task) { return { displayId: task.display_id, title: task.title }; }) },
           };
         }
+        var titles = window.__mockUnfinishedWorkflowsOnBoard ? window.__mockUnfinishedWorkflowsOnBoard(projectId, boardId, doomed) : [];
+        if (titles.length > 0) return { deleted: false, block: { kind: 'workflows', titles: titles }, deletedTaskCount: 0 };
         var laneIds = mockLanesOfBoard(projectId, boardId).map(function (lane) { return lane.id; });
+        var wasHome = boardId === mockHomeBoardIdOf(projectId);
         tasks = tasks.filter(function (task) { return doomed.indexOf(task) < 0; });
         swimlanes = swimlanes.filter(function (lane) { return laneIds.indexOf(lane.id) < 0; });
         projectBoards[projectId] = boards.filter(function (board) { return board.id !== boardId; });
+        if (wasHome) projectBoards[projectId][0].is_home = true;
         pushMockProjectBoards();
         return { deleted: true, notSavedReason: null };
       },
@@ -2621,7 +2637,7 @@
         var older = [];
         sorted.forEach(function (task) {
           var lane = swimlanes.find(function (candidate) { return candidate.id === task.swimlane_id; });
-          var boardId = (lane && lane.board_id) || currentProjectId + '-board';
+          var boardId = lane ? mockBoardIdOfLane(lane, currentProjectId) : mockHomeBoardIdOf(currentProjectId);
           heldByBoard[boardId] = (heldByBoard[boardId] || 0) + 1;
           if (heldByBoard[boardId] <= boundedLimit) { preview.push(task); return; }
           older.push(task);
@@ -3657,21 +3673,21 @@
         // project); a row without one stays global, so single-project specs are unchanged.
         // `projectId` reads another project's board, as main's swimlane:list does.
         var boardProjectId = projectId || currentProjectId;
-        // Every column is on a board. A seeded row that names none is on its project's one board.
-        swimlanes.forEach(function (s) {
-          if (!s.board_id) s.board_id = (s.projectId || boardProjectId) + '-board';
-        });
         return swimlanes.filter(function (s) {
           return !s.projectId || s.projectId === boardProjectId;
         }).sort(function (a, b) {
           return a.position - b.position;
+        }).map(function (s) {
+          // Every column is on a board. A seeded row that names none is on the home board of
+          // whichever project reads it, so the row itself is left without one.
+          return s.board_id ? s : Object.assign({}, s, { board_id: mockHomeBoardIdOf(boardProjectId) });
         });
       },
       create: async function (input, projectId) {
         mockRefuseUnlessOpen(projectId);
         var swimlane = {
           id: uuid(),
-          board_id: input.board_id || currentProjectId + '-board',
+          board_id: input.board_id || mockHomeBoardIdOf(currentProjectId),
           name: input.name,
           description: input.description ?? null,
           role: null,
@@ -8919,6 +8935,21 @@
         return entry.workflow.title;
       };
 
+      // projectBoards.delete asks this, as main's boardDeleteBlock does: the titles of the
+      // unfinished workflows with a task on the board, or a draft that plans one there.
+      window.__mockUnfinishedWorkflowsOnBoard = function (projectId, boardId, boardTasks) {
+        hydrate();
+        return entries.filter(function (entry) {
+          if (entry.workflow.state === 'done') return false;
+          if (boardTasks.some(function (task) { return task.workflow_id === entry.workflow.id; })) return true;
+          var planned = (entry.workflow.draft && entry.workflow.draft.tasks) || [];
+          return entry.workflow.state === 'draft' && planned.some(function (task) {
+            if (task.existing_task_id) return boardTasks.some(function (card) { return card.id === task.existing_task_id; });
+            return (task.project_id || homeOf(entry)) === projectId && (task.board_id || mockHomeBoardIdOf(projectId)) === boardId;
+          });
+        }).map(function (entry) { return entry.workflow.title; });
+      };
+
       function blockerHeld(link) {
         return (window.__mockUnreadableProjects || []).indexOf(link.blocker_project_id) !== -1;
       }
@@ -8990,12 +9021,12 @@
       // seeds three boards), a project has only its own; untagged lanes (a UI
       // spec's one set) belong to every project.
       // Then one board of it: the task's own once it has a column, else the
-      // one a planned task names, else the project's first.
+      // one a planned task names, else the project's home board.
       function boardLanes(projectId, task) {
         var tagged = swimlanes.filter(function (lane) { return lane.projectId === projectId; });
         var lanes = tagged.length > 0 ? tagged : swimlanes.filter(function (lane) { return !lane.projectId; });
         var own = task && task.swimlane_id ? lanes.find(function (lane) { return lane.id === task.swimlane_id; }) : null;
-        var boardId = own ? mockBoardIdOfLane(own, projectId) : (task && task.board_id) || mockBoardsOf(projectId)[0].id;
+        var boardId = own ? mockBoardIdOfLane(own, projectId) : (task && task.board_id) || mockHomeBoardIdOf(projectId);
         var ofBoard = lanes.filter(function (lane) { return mockBoardIdOfLane(lane, projectId) === boardId; });
         return ofBoard.length > 0 ? ofBoard : lanes;
       }
@@ -9853,7 +9884,7 @@
             if (input.projectId !== undefined) {
               var storedProject = input.projectId && input.projectId !== homeOf(entry) ? input.projectId : null;
               var projectChanges = storedProject !== (planned.project_id || null);
-              var plannedBoard = planned.board_id || mockBoardsOf(boardOf(entry, planned))[0].id;
+              var plannedBoard = planned.board_id || mockHomeBoardIdOf(boardOf(entry, planned));
               if (projectChanges || (input.boardId && input.boardId !== plannedBoard)) {
                 // Main's updatePlannedTask: a new board resets the route, and a new
                 // project the base branch and profile that named the old one's.

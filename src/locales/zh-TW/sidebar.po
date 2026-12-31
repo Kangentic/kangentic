@@ -117,11 +117,6 @@ msgstr "正在連線…"
 msgid "Copies the columns from {sourceName}."
 msgstr "從 {sourceName} 複製欄位。"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
-#, fuzzy
-msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr "從目前的看板複製欄位，<0/>目前的看板將命名為 {firstBoardName}。"
-
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
 #, fuzzy
 msgid "Couldn't create board"
@@ -221,8 +216,7 @@ msgstr "群組選項（或按右鍵）"
 msgid "Hide projects"
 msgstr "隱藏專案"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarRowMenuButton.tsx
 msgid "More options"
 msgstr "更多選項"
 
@@ -264,6 +258,12 @@ msgstr "沒有符合的專案"
 msgid "No projects yet"
 msgstr "尚無專案"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
+msgid "Open a project first"
+msgstr "請先開啟專案"
+
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 msgid "Open in Explorer"
@@ -281,6 +281,11 @@ msgstr "開啟 {projectName} 的選單"
 #: src/renderer/components/sidebar/project-sidebar/GroupHeader.tsx
 msgid "Open menu for group {groupName}"
 msgstr "開啟群組 {groupName} 的選單"
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
+msgid "Open this project first"
+msgstr "請先開啟此專案"
 
 #: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
@@ -343,6 +348,11 @@ msgstr "無法連線"
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 msgid "Use Add project below to open a folder"
 msgstr "使用下方的「新增專案」開啟資料夾"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Your current board will be {firstBoardName}, and this copies its columns."
+msgstr "目前的看板將命名為 {firstBoardName}，並複製其欄位。"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy

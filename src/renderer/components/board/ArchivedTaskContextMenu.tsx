@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Trash2, FolderOpen, Copy, GitCompare, RotateCcw, MessageSquare } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useToastStore } from '../../stores/toast-store';
+import { isMoveDestination } from '../../utils/move-targets';
 import type { Task, Swimlane } from '../../../shared/types';
 
 /**
@@ -57,9 +58,7 @@ export function ArchivedTaskContextMenu({
     };
   }, [onClose]);
 
-  const restoreTargets = swimlanes.filter(
-    (lane) => lane.role !== 'done' && !lane.is_archived && !lane.is_ghost,
-  );
+  const restoreTargets = swimlanes.filter(isMoveDestination);
 
   const menuStyle: React.CSSProperties = {
     left: Math.min(position.x, window.innerWidth - 200),

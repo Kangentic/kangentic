@@ -27,6 +27,7 @@ vi.mock('../../src/main/workflows/workflow-runtime', async (importOriginal) => (
 }));
 
 const { commandHandlers } = await import('../../src/main/agent/commands');
+const { handleTaskMove } = await import('../../src/main/ipc/handlers/task-move');
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
 const { WorkflowRepository } = await import('../../src/main/db/repositories/workflow-repository');
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
@@ -140,6 +141,42 @@ describe('a workflow in a project with two boards', () => {
     expect(plannedIn('shop')).toMatchObject({ existing_task_id: card.id, board_id: null, route_start_swimlane_id: shop.column('other', 'Executing').id });
   });
 
+  it('follows a card it takes in to the board it moved to before Start', async () => {
+    const tasks = new TaskRepository(shop.db);
+    const card = tasks.create({ title: 'Known bug', description: '', swimlane_id: shop.column('other', 'To Do').id });
+    expect((await save({ existingTask: card.id, routeStart: 'Executing', wait: ['Code Review'] })).error).toBeUndefined();
+    tasks.move({ taskId: card.id, targetSwimlaneId: shop.column('home', 'To Do').id, targetPosition: 0 }, { origin: 'renderer' });
+    const workflowId = workflowsOf('shop')[0].id;
+
+    const steps = view.readWorkflowDetail(context, 'shop', workflowId).tasks[0].steps;
+    expect(steps.find((step) => step.swimlaneId === shop.column('home', 'Code Review').id)?.wait).toBe('asked');
+    await service.startWorkflow(context, 'shop', workflowId, {});
+    expect(tasks.getById(card.id)).toMatchObject({
+      route_start_swimlane_id: shop.column('home', 'Executing').id,
+      wait_swimlane_ids: [shop.column('home', 'Code Review').id],
+    });
+  });
+
+  it('refuses Start when the board a taken-in card moved to has no column for its wait', async () => {
+    const tasks = new TaskRepository(shop.db);
+    const card = tasks.create({ title: 'Known bug', description: '', swimlane_id: shop.column('other', 'To Do').id });
+    await save({ existingTask: card.id, wait: ['Code Review'] });
+    tasks.move({ taskId: card.id, targetSwimlaneId: shop.column('home', 'To Do').id, targetPosition: 0 }, { origin: 'renderer' });
+    shop.swimlanes.delete(shop.column('home', 'Code Review').id);
+    const workflowId = workflowsOf('shop')[0].id;
+    expect(() => service.planStart(context, 'shop', workflowId)).toThrow('has no Code Review column');
+  });
+
+  it('puts a planned task whose board was deleted on the home board when the form saves it', () => {
+    const workflow = service.createWorkflow('shop', {});
+    const key = view.addViewTask(context, 'shop', workflow.id, { title: 'Fix it', projectId: 'shop', boardId: shop.other.id });
+    shop.db.prepare('DELETE FROM swimlanes WHERE board_id = ?').run(shop.other.id);
+    shop.boards.deleteIfEmpty(shop.other.id);
+    view.updatePlannedTask(context, 'shop', workflow.id, key, { projectId: 'shop', title: 'Fix it now' });
+    expect(plannedIn('shop').board_id).toBeNull();
+    expect(() => service.planStart(context, 'shop', workflow.id)).not.toThrow();
+  });
+
   it('adds a task to a started workflow on the board it names, and refuses without one', async () => {
     await save({ board: 'Default' });
     const [workflow] = workflowsOf('shop');
@@ -195,5 +232,46 @@ describe('a workflow in a project with two boards', () => {
     const detail = view.readWorkflowDetail(context, 'shop', workflow.id);
     expect(detail.tasks[0].boardId).toBe(shop.other.id);
     expect(detail.boardNames[shop.other.id]).toBe('Bugfix');
+  });
+
+  // Start moves cards itself in two places. A move aimed at the home board's
+  // column of the same role takes the card off its board.
+  describe('the moves Start makes', () => {
+    const cardOn = (column: string, title: string) =>
+      new TaskRepository(shop.db).create({ title, description: '', swimlane_id: shop.column('other', column).id });
+
+    beforeEach(() => {
+      vi.mocked(handleTaskMove).mockReset();
+      vi.mocked(handleTaskMove).mockImplementation(async (_context, input) => {
+        new TaskRepository(shop.db).move({ taskId: input.taskId, targetSwimlaneId: input.targetSwimlaneId, targetPosition: 0 }, { origin: 'workflow' });
+      });
+    });
+
+    const moves = () => vi.mocked(handleTaskMove).mock.calls.map(([, input]) => [input.taskId, input.targetSwimlaneId]);
+
+    it('resets a started task that must wait to its own board\'s To Do', async () => {
+      const blocker = cardOn('To Do', 'First');
+      const waiter = cardOn('Executing', 'Second');
+      const workflow = service.createWorkflow('shop', {});
+      service.savePlan(context, 'shop', workflow.id, {
+        tasks: [
+          { key: 'first', title: 'First', existingTask: blocker.id },
+          { key: 'second', title: 'Second', existingTask: waiter.id },
+        ],
+        links: [{ blocker: 'first', blocked: 'second' }],
+      });
+
+      await service.startWorkflow(context, 'shop', workflow.id, { resetTaskIds: [waiter.id] });
+      expect(moves()).toEqual([[waiter.id, shop.column('other', 'To Do').id]]);
+    });
+
+    it('moves the task the workflow was made from to its own board\'s Done', async () => {
+      const source = cardOn('To Do', 'Too big');
+      const workflow = service.createWorkflow('shop', { sourceTaskId: source.id });
+      service.savePlan(context, 'shop', workflow.id, { tasks: [{ key: 'part', title: 'Part', boardId: shop.other.id }], links: [] });
+
+      await service.startWorkflow(context, 'shop', workflow.id);
+      expect(moves()).toEqual([[source.id, shop.column('other', 'Done').id]]);
+    });
   });
 });

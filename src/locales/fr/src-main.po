@@ -688,6 +688,11 @@ msgstr "kangentic.json contient une valeur board qui n'est pas un objet."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
+msgid "kangentic.json has a board whose name or id is not text."
+msgstr "kangentic.json contient un tableau dont le nom ou l'id n'est pas du texte."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board with no name."
 msgstr "kangentic.json contient un tableau sans nom."
 
@@ -738,11 +743,6 @@ msgstr "kangentic.json contient une valeur actions qui n'est pas une liste."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
-msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr "kangentic.json contient la colonne \"{columnName}\" sur deux tableaux avec le même id. Supprimez l'id de la copie."
-
-#: src/main/config/board-config/config-helpers.ts
-#, fuzzy
 msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "kangentic.json contient un nom d'action en double : « {actionName} »."
 
@@ -778,8 +778,8 @@ msgstr "kangentic.json contient des automatisations que cette version ne peut pa
 
 #: src/main/config/board-config/board-sections.ts
 #, fuzzy
-msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr "kangentic.json contient les colonnes d'un tableau que ce projet n'a plus : il n'a donc pas été appliqué et les modifications du tableau n'y sont pas enregistrées."
+msgid "kangentic.json holds columns of a deleted board, so it was not applied and edits are not saved to it."
+msgstr "kangentic.json contient les colonnes d'un tableau supprimé : il n'a donc pas été appliqué et les modifications n'y sont pas enregistrées."
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
@@ -810,6 +810,11 @@ msgstr "kangentic.json utilise {key}, que le format de fichier {version} ne lit 
 #, fuzzy
 msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
 msgstr "kangentic.json utilise un réglage d'affichage de raccourci (display), que le format de fichier {version} ne lit plus. Tous les raccourcis s'affichent dans l'en-tête et le menu."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json uses one column id for \"{columnName}\" on two boards. Remove the id from the copy."
+msgstr "kangentic.json utilise le même id de colonne pour \"{columnName}\" sur deux tableaux. Supprimez l'id de la copie."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy

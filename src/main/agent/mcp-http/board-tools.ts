@@ -9,7 +9,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod/v4';
 import { englishText } from '../../../shared/i18n/english';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
-import { FIRST_BOARD_NAME, boardDeleteBlockMessage, boardNameOf } from '../../../shared/board/project-boards';
+import { FIRST_BOARD_NAME, boardDeleteBlockMessage, boardNameOf, tasksAlreadyDeletedMessage } from '../../../shared/board/project-boards';
 import type { ProjectBoard } from '../../../shared/types';
 import { BoardRepository } from '../../db/repositories/board-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
@@ -59,7 +59,7 @@ export function registerBoardTools(server: McpServer, resolver: RequestResolver,
       const boardName = boardNameOf(created.board);
       return answer([
         `Created board "${boardName}" in "${target.projectName}" (id: ${created.board.id})${source ? `, a copy of "${boardNameOf(source.board)}" without its tasks` : ''}. Columns: ${columns.join(', ')}.`,
-        created.namedFirstBoard ? `The project now has several boards, so its first one is called "${FIRST_BOARD_NAME}". Pass \`board\` to the task and column tools from now on.` : null,
+        created.namedFirstBoard ? `The project now has several boards, so the one it had is called "${FIRST_BOARD_NAME}". Pass \`board\` to the task and column tools from now on.` : null,
         ...created.notes,
         notSaved(created.notSavedReason),
       ], { id: created.board.id, name: boardName, projectId: target.projectId, columns });
@@ -110,7 +110,7 @@ export function registerBoardTools(server: McpServer, resolver: RequestResolver,
       annotations: MUTATING_ANNOTATIONS,
     },
     async ({ board, project }): Promise<McpToolResult> => {
-      const target = boardIn(requireProject(resolver, project), board, 'No board was deleted.');
+      const target = boardIn(resolver.withFolderIfNameShared(requireProject(resolver, project)), board, 'No board was deleted.');
       return resolver.changePlaces((context) => withOwnersYes(
         context,
         callerSessionId,
@@ -118,7 +118,10 @@ export function registerBoardTools(server: McpServer, resolver: RequestResolver,
         () => describeBoardDelete(context, target),
         async ({ taskIds }) => {
           const result = await deleteProjectBoard(context, target.projectId, target.board.id, new Set(taskIds));
-          if (!result.deleted) throw new RefusalError(`The board was not deleted. ${englishText(boardDeleteBlockMessage(result.block))}`);
+          if (!result.deleted) {
+            const alreadyDeleted = result.deletedTaskCount > 0 ? ` ${englishText(tasksAlreadyDeletedMessage(result.deletedTaskCount))}` : '';
+            throw new RefusalError(`The board was not deleted. ${englishText(boardDeleteBlockMessage(result.block))}${alreadyDeleted}`);
+          }
           return answer([
             `Deleted board "${boardNameOf(target.board)}" from "${target.projectName}"${taskIds.length > 0 ? ` and its ${counted(taskIds.length, 'task')}` : ''}.`,
             notSaved(result.notSavedReason),
@@ -143,12 +146,13 @@ async function describeBoardDelete(context: IpcContext, target: BoardInProject):
   const taskIds = tasksOnBoard(target.projectId, board.id).map((task) => task.id).sort();
   const subject = `board:${target.projectId}:${board.id}`;
   const goes = taskIds.length > 0 ? ` and its ${counted(taskIds.length, 'task')}, with their worktrees and unmerged work` : '';
+  const folder = target.folderIfNameShared;
   return {
     verb: 'delete',
     subject,
     key: [subject, name, ...taskIds].join('\n'),
-    names: [{ kind: 'board', name }, { kind: 'project', name: target.projectName }],
-    question: `This deletes the board "${name}" in the project "${target.projectName}"${goes}. It cannot be undone.\nDo you want to delete it?`,
+    names: [{ kind: 'board', name }, { kind: 'project', name: target.projectName }, ...(folder ? [{ kind: 'folder' as const, path: folder }] : [])],
+    question: `This deletes the board "${name}" in the project "${target.projectName}"${folder ? ` at ${folder}` : ''}${goes}. It cannot be undone.\nDo you want to delete it?`,
     taskIds,
   };
 }
@@ -164,6 +168,8 @@ function requireProject(resolver: RequestResolver, selector: string | undefined)
 }
 
 function boardIn(project: ResolvedProject, selector: string | undefined, consequence: string): BoardInProject {
+  // Blank would mean the caller's own board, or the only one, which nobody named.
+  if (selector !== undefined && !selector.trim()) throw new RefusalError(`The board's name is blank. ${consequence}`);
   const resolved = requireBoard(project.context.getProjectDb(), project.context, selector, consequence);
   if ('error' in resolved) throw new RefusalError(resolved.error);
   return { ...project, board: resolved.board };

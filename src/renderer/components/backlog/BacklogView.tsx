@@ -15,7 +15,7 @@ import { openBoardIdOf } from '../../stores/board-store/open-board-slice';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useToastStore } from '../../stores/toast-store';
-import { arrivedOnBoardMessage, moveBoardsOf, moveTargetsOf } from '../../utils/move-targets';
+import { arrivedOnBoardMessage, isMoveDestination, moveBoardsOf, moveTargetsOf } from '../../utils/move-targets';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
 import { useHmrGeneration } from '../../utils/hmr-generation';
 import { DEFAULT_PRIORITY_CONFIG, type BacklogTask } from '../../../shared/types';
@@ -57,7 +57,7 @@ export function BacklogView() {
     lanes: swimlanes,
     boards,
     boardId: openBoardId,
-    accepts: (lane) => lane.role !== 'done' && !lane.is_archived && !lane.is_ghost,
+    accepts: isMoveDestination,
   }), [swimlanes, boards, openBoardId]);
   // Narrow config subscriptions: previously subscribed to the whole `config`
   // object, so any unrelated config change (notification toggle, theme,

@@ -45,7 +45,7 @@ export function readBoards(db: Database.Database, taskIds: readonly string[]): P
     }
   }
   return {
-    boards: rows.map(({ id, name }) => ({ id, name, taskCount: countByBoard.get(id) ?? 0 })),
+    boards: rows.map(({ id, name }) => ({ id, name, isHome: id === homeId, taskCount: countByBoard.get(id) ?? 0 })),
     boardIdByTaskId,
   };
 }
@@ -63,6 +63,8 @@ export interface ProjectBoardsTracker {
 
 interface CachedBoards {
   boards: ProjectBoards | null;
+  /** Read from a closed database with no boards table yet. Opening the project adds the table. */
+  fromBeforeBoards: boolean;
   /** The tasks with sessions it was read for. */
   taskKey: string;
 }
@@ -75,9 +77,11 @@ export function createProjectBoardsTracker(deps: {
   listProjectIds: () => string[];
   listSessions: () => ReadonlyArray<Pick<Session, 'taskId' | 'projectId' | 'transient'>>;
   readBoards?: ProjectBoardsReader;
+  isOpen?: (projectId: string) => boolean;
   onReadFailure: (error: unknown) => void;
 }): ProjectBoardsTracker {
   const read = deps.readBoards ?? readProjectBoards;
+  const isOpen = deps.isOpen ?? ((projectId: string) => getOpenProjectDb(projectId) !== undefined);
   const cache = new Map<string, CachedBoards>();
   const changed = new Set<string>();
 
@@ -99,17 +103,19 @@ export function createProjectBoardsTracker(deps: {
         const taskKey = taskIds.join('\n');
         // With one board, no task's board is ever asked for.
         const tasksMoved = cached !== undefined && cached.taskKey !== taskKey && (cached.boards?.boards.length ?? 0) > 1;
-        if (cached !== undefined && !changed.has(projectId) && !tasksMoved) continue;
+        const migratedSince = cached !== undefined && cached.fromBeforeBoards && isOpen(projectId);
+        if (cached !== undefined && !changed.has(projectId) && !tasksMoved && !migratedSince) continue;
         // The first answer reads every project's file. One at a time, so a long
         // list never holds main for all of them at once.
         if (readOne) await new Promise<void>((resolve) => { setImmediate(resolve); });
         readOne = true;
         changed.delete(projectId);
         try {
-          cache.set(projectId, { boards: read(projectId, taskIds), taskKey });
+          const boards = read(projectId, taskIds);
+          cache.set(projectId, { boards, taskKey, fromBeforeBoards: boards === null && !isOpen(projectId) });
         } catch (error) { // report-ok: handed to onReadFailure; registerProjectBoardHandlers reports it through handlerStepReporter
           deps.onReadFailure(error);
-          cache.set(projectId, { boards: cached?.boards ?? null, taskKey });
+          cache.set(projectId, { boards: cached?.boards ?? null, taskKey, fromBeforeBoards: false });
         }
       }
       const byProject: BoardsByProject = {};

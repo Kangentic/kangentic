@@ -288,6 +288,20 @@ describe('registering a folder on this computer', () => {
     expect(sent).toContain(IPC.PROJECT_LIST_CHANGED);
   });
 
+  it('leaves the project in no group, and says so, when the group went while it was registered', async () => {
+    const group = context.projectGroupRepo.create({ name: 'Clients' });
+    const create = projectRepo.create.bind(projectRepo);
+    vi.spyOn(projectRepo, 'create').mockImplementationOnce((input) => {
+      context.projectGroupRepo.delete(group.id);
+      return create(input);
+    });
+    const outcome = await registerProjectForAgent(context, undefined, { path: makeRepo('billing'), group: 'Clients' });
+
+    expect(outcome.goneGroupName).toBe('Clients');
+    expect(outcome.groupName).toBeUndefined();
+    expect(projectRepo.getById(outcome.project.id)?.group_id).toBeNull();
+  });
+
   it('refuses each folder it cannot register, with the fix in the message', async () => {
     const notGit = path.join(tempRoot, 'not-git');
     fs.mkdirSync(notGit);

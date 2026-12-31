@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from '../../git/original-fs';
 import { ipcMain } from 'electron';
 import type Database from 'better-sqlite3';
-import { IPC, PROJECT_PATH_MISSING_PREFIX, PROJECT_NOT_FOUND_PREFIX } from '../../../shared/ipc-channels';
+import { IPC, PROJECT_BEING_DELETED_PREFIX, PROJECT_PATH_MISSING_PREFIX, PROJECT_NOT_FOUND_PREFIX } from '../../../shared/ipc-channels';
 import { relocateProject } from './project-relocate';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { SessionRepository } from '../../db/repositories/session-repository';
@@ -1399,8 +1399,9 @@ export function registerProjectHandlers(context: IpcContext): void {
     // or a dev-only boot prune) hit this and had no way to tell "gone" from
     // any other failure. The sentinel lets the renderer refetch its list
     // instead of surfacing a raw error with nothing to do about it.
-    // One being deleted still has its row, and opening it would make its database again.
-    if (!project || projectDeletions.has(id)) throw new RefusalError(PROJECT_NOT_FOUND_PREFIX + id);
+    if (!project) throw new RefusalError(PROJECT_NOT_FOUND_PREFIX + id);
+    // Its row is still there, and opening it would make its database again.
+    if (projectDeletions.has(id)) throw new RefusalError(PROJECT_BEING_DELETED_PREFIX + id);
 
     // The project folder was moved or renamed on disk. Bail before any
     // directory-creating side effect below recreates an empty folder at the

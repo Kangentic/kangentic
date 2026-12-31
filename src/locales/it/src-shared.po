@@ -34,6 +34,11 @@ msgstr "{columnName} viene eseguita in modalità piano, quindi un'attesa lì equ
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, one {# attività è già stata eliminata.} many {# di attività sono già state eliminate.} other {# attività sono già state eliminate.}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, one {Un agente sta lavorando su {tasks}.} many {Alcuni agenti stanno lavorando su {tasks}.} other {Alcuni agenti stanno lavorando su {tasks}.}}"
 

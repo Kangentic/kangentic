@@ -1,3 +1,4 @@
+import PQueue from 'p-queue';
 import type { ProjectBoardDeleteBlock, ProjectBoardDeleteResult, Task } from '../../shared/types';
 import { getProjectDb } from '../db/database';
 import { BoardRepository } from '../db/repositories/board-repository';
@@ -10,10 +11,16 @@ import { announceTaskBoardChange, reloadInMainWindow } from '../ipc/helpers/task
 import type { IpcContext } from '../ipc/ipc-context';
 import { workflowOfTask } from '../workflows/workflow-home';
 import { draftsPlannedOnBoard } from '../workflows/workflow-tasks';
-import { announceBoards, pruneBoardFromProfiles, requireBoard, requireCurrentProject } from './project-board-service';
+import { announceBoards, boardRowOrThrow, pruneBoardFromProfiles, requireCurrentProject } from './project-board-service';
 
 /** The same two at a time a bulk delete runs, since git work queues per project anyway. */
 const DELETE_CONCURRENCY = 2;
+
+/**
+ * One board at a time. Two deletes that overlap would each see the other's board
+ * still there, and delete the tasks of both before one is refused as the last.
+ */
+const boardDeletes = new PQueue({ concurrency: 1 });
 
 /** Every task on a board, the ones in Done included. */
 export function tasksOnBoard(projectId: string, boardId: string): Task[] {
@@ -52,7 +59,17 @@ export function boardDeleteBlock(context: IpcContext, projectId: string, boardId
  * `agreedTaskIds` is what an agent's user said yes to. A task that is not in it
  * stops the delete before anything goes.
  */
-export async function deleteProjectBoard(
+export function deleteProjectBoard(
+  context: IpcContext,
+  projectId: string,
+  boardId: string,
+  agreedTaskIds?: ReadonlySet<string>,
+): Promise<ProjectBoardDeleteResult> {
+  // `add` types its answer as possibly void, for a queued job that is aborted. None is here.
+  return boardDeletes.add(() => deleteBoardNow(context, projectId, boardId, agreedTaskIds)) as Promise<ProjectBoardDeleteResult>;
+}
+
+async function deleteBoardNow(
   context: IpcContext,
   projectId: string,
   boardId: string,
@@ -62,15 +79,15 @@ export async function deleteProjectBoard(
   const db = getProjectDb(projectId);
   const boards = new BoardRepository(db);
   const swimlanes = new SwimlaneRepository(db);
-  requireBoard(boards, boardId);
+  boardRowOrThrow(boards, boardId);
   const refusal = boardDeleteBlock(context, projectId, boardId);
-  if (refusal) return { deleted: false, block: refusal };
+  if (refusal) return { deleted: false, block: refusal, deletedTaskCount: 0 };
   if (agreedTaskIds && tasksOnBoard(projectId, boardId).some((task) => !agreedTaskIds.has(task.id))) {
-    return { deleted: false, block: { kind: 'tasks-added' } };
+    return { deleted: false, block: { kind: 'tasks-added' }, deletedTaskCount: 0 };
   }
 
-  const failure = await deleteTasksOfBoard(context, projectId, project.path, boardId);
-  if (failure) return { deleted: false, block: failure };
+  const { stopped, deletedTaskCount } = await deleteTasksOfBoard(context, projectId, project.path, boardId);
+  if (stopped) return { deleted: false, block: stopped, deletedTaskCount };
 
   const columns = swimlanes.listForBoard(boardId);
   const block = writeTransaction(db, (): ProjectBoardDeleteBlock | null => {
@@ -84,7 +101,7 @@ export async function deleteProjectBoard(
     boards.deleteIfEmpty(boardId);
     return null;
   })();
-  if (block) return { deleted: false, block };
+  if (block) return { deleted: false, block, deletedTaskCount };
 
   const manager = context.boardConfigManager;
   const columnIds = columns.map((column) => column.id);
@@ -97,16 +114,17 @@ export async function deleteProjectBoard(
   return { deleted: true, notSavedReason };
 }
 
-/** Delete the board's tasks. Returns why it stopped, or null when all went. */
+/** Delete the board's tasks. `stopped` is why it did not get through them, or null when all went. */
 async function deleteTasksOfBoard(
   context: IpcContext,
   projectId: string,
   projectPath: string,
   boardId: string,
-): Promise<ProjectBoardDeleteBlock | null> {
+): Promise<{ stopped: ProjectBoardDeleteBlock | null; deletedTaskCount: number }> {
   const columnIds = new Set(new SwimlaneRepository(getProjectDb(projectId)).listForBoard(boardId).map((column) => column.id));
   const waiting = tasksOnBoard(projectId, boardId);
   const attempted: string[] = [];
+  let deletedTaskCount = 0;
   let stopped: ProjectBoardDeleteBlock | null = null;
 
   const worker = async (): Promise<void> => {
@@ -122,7 +140,10 @@ async function deleteTasksOfBoard(
           stopped = { kind: 'agents', tasks: [{ displayId, title }] };
           return false;
         });
-        if (deleted) attempted.push(id);
+        if (deleted) {
+          attempted.push(id);
+          deletedTaskCount += 1;
+        }
       } catch (error) {
         handlerStepReporter.report(error, { tags: { area: 'project_boards', step: 'delete_task' } });
         // Its attachments may be gone though the row stayed, as for a failed TASK_DELETE.
@@ -137,5 +158,5 @@ async function deleteTasksOfBoard(
     // Here too, for a delete that stops part way.
     reloadInMainWindow(context, projectId);
   }
-  return stopped;
+  return { stopped, deletedTaskCount };
 }

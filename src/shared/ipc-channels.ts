@@ -993,6 +993,13 @@ export const PROJECT_PATH_MISSING_PREFIX = 'PROJECT_PATH_MISSING:';
 export const PROJECT_NOT_FOUND_PREFIX = 'PROJECT_NOT_FOUND:';
 
 /**
+ * Sentinel prefix for "this project is being deleted". Its row stays until the
+ * delete ends, so the project list still has it and `PROJECT_NOT_FOUND_PREFIX`
+ * would read as main disagreeing with its own list.
+ */
+export const PROJECT_BEING_DELETED_PREFIX = 'PROJECT_BEING_DELETED:';
+
+/**
  * Sentinel prefix for "a folder being added cannot hold `.kangentic`". Nothing
  * is registered, since a project there could not run. Electron wraps handler
  * errors in its own Error, so the renderer detects this case via

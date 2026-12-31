@@ -259,11 +259,11 @@ A phone's message to a starting agent is held, and what cannot be held says why.
 
 A project can hold several boards, and a phone can tell them apart.
 
-- Protocol: `ReadBoardSnapshotResponsePayload` gains `boards?`, a list of `ReadBoardProjectBoard` (`id`, `name`, `columns`) in the desktop's order. `columns` is the first board's. Additive; `PROTOCOL_VERSION` stays '3'. Absent means one board, or an older desktop.
-- Desktop: `read-board` sends `boards` only for a project with several, and the tasks of every board in both projections. `move-task` to the first board's Done uses the Done of the task's own board. The board tools take a `board` parameter, and a create or a promote that names none uses the first board. No phone tool makes, renames or deletes a board.
+- Protocol: `ReadBoardSnapshotResponsePayload` gains `boards?`, a list of `ReadBoardProjectBoard` (`id`, `name`, `columns`) in the desktop's order. `columns` is the home board's. Additive; `PROTOCOL_VERSION` stays '3'. Absent means one board, or an older desktop.
+- Desktop: `read-board` sends `boards` only for a project with several, and the tasks of every board in both projections. `move-task` to the home board's Done uses the Done of the task's own board. The board tools take a `board` parameter, and a create or a promote that names none uses the home board. No phone tool makes, renames or deletes a board.
 - Grants: none. The field rides the board snapshot a phone already reads.
 - Why: today's phone app draws one board per project. Without this it would mix the columns of all of them, two To Do columns included.
-- The phone half (a board switcher) is the mobile app's own change, gated on this package publishing. Until then the phone's Board shows a project's first board. The Agents feed lists the agents of every board, with no column name on a task of another board.
+- The phone half (a board switcher) is the mobile app's own change, gated on this package publishing. Until then the phone's Board shows a project's home board. The Agents feed lists the agents of every board, with no column name on a task of another board.
 
 ## Out of scope: later phases
 

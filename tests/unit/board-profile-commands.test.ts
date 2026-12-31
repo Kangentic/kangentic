@@ -56,7 +56,7 @@ const SWIMLANES = [makeSwimlane(PLANNING_ID, 'Planning'), makeSwimlane(EXECUTING
 
 /**
  * Minimal db double: the handlers only reach SQLite for the swimlane list (via
- * SwimlaneRepository.list) and, on delete, the riding-task count.
+ * SwimlaneRepository.listAll) and, on delete, the riding-task count.
  */
 function createMockDb(profileTaskCount = 0) {
   return {

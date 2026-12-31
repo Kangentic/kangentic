@@ -131,11 +131,6 @@ msgstr "Připojování…"
 msgid "Copies the columns from {sourceName}."
 msgstr "Zkopíruje sloupce z nástěnky {sourceName}."
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
-#, fuzzy
-msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr "Zkopíruje sloupce z aktuální nástěnky,<0/>která se bude jmenovat {firstBoardName}."
-
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
 #, fuzzy
 msgid "Couldn't create board"
@@ -242,8 +237,7 @@ msgstr "Možnosti skupiny (nebo klikněte pravým tlačítkem)"
 msgid "Hide projects"
 msgstr "Skrýt projekty"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarRowMenuButton.tsx
 #, fuzzy
 msgid "More options"
 msgstr "Další možnosti"
@@ -292,6 +286,12 @@ msgstr "Žádné odpovídající projekty"
 msgid "No projects yet"
 msgstr "Zatím žádné projekty"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
+msgid "Open a project first"
+msgstr "Nejprve otevřete projekt"
+
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
@@ -312,6 +312,11 @@ msgstr "Otevřít nabídku pro {projectName}"
 #, fuzzy
 msgid "Open menu for group {groupName}"
 msgstr "Otevřít nabídku skupiny {groupName}"
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
+msgid "Open this project first"
+msgstr "Nejprve otevřete tento projekt"
 
 #: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
@@ -381,6 +386,11 @@ msgstr "Nedostupné"
 #, fuzzy
 msgid "Use Add project below to open a folder"
 msgstr "Složku otevřete pomocí tlačítka Přidat projekt níže"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Your current board will be {firstBoardName}, and this copies its columns."
+msgstr "Aktuální nástěnka bude {firstBoardName} a zkopírují se její sloupce."
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy

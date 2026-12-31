@@ -28,7 +28,7 @@ When `project` is set the tool response is prefixed with `[Project: <name> (<sho
 
 `kangentic_move_task_to_project` is also excluded from the `[Project: ...]` prefix: it resolves two projects at once (source via `project`, destination via `targetProject`) rather than routing a single call through one target, so its response message already states the source and destination context directly (e.g. "was #7 ... now #12 in the To Do column").
 
-A project can hold several boards, so "the X board" may name a project or a board. A selector that names a group or a board is refused with the `project` and `board` to pass. [Board tools](board-tools.md) says how a tool picks the board.
+A project can hold several boards, so "the X board" may name a project or a board. A selector that names a board is refused with the `project` and `board` to pass, and one that names a group is refused with the group's projects. [Board tools](board-tools.md) says how a tool picks the board.
 
 Use `kangentic_list_projects` (below) to discover valid selectors, and `kangentic_register_project` to add a folder as a new project.
 

@@ -39,8 +39,8 @@ import { hasJsxOptOutMarker, hasLineOnlyOptOutMarker } from './helpers/opt-out-m
 //     StatsCustomRangePicker, ImportPopover, ToolBreakdownPopover) - scan 1
 //     alone would have caught only 4 of the 12, and would not have caught
 //     ToolBreakdownPopover even though it is a scrollable, height-capped menu.
-//     `mode: 'flyout'` is correctly exempt: the hook ignores `strategy` entirely
-//     in flyout mode, so a flyout call never trips this.
+//     `mode: 'flyout'` is exempt: most flyouts sit inside a portaled parent. One
+//     in a menu that scrolls passes `strategy: 'fixed'` itself (`MoveToRows`).
 //
 // A popover that genuinely has no clipping ancestor at any of its mount sites
 // opts out of EITHER scan with a `popover-inflow-ok: <reason>` marker on the

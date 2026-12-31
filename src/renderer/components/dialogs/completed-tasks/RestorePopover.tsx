@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { OverlayPopover } from '../../OverlayPopover';
+import { isMoveDestination } from '../../../utils/move-targets';
 import type { Swimlane } from '../../../../shared/types';
 
 /**
@@ -55,7 +56,7 @@ export function RestorePopover({
     return () => document.removeEventListener('keydown', handleEscape, true);
   }, [onClose]);
 
-  const targets = swimlanes.filter((lane) => lane.role !== 'done' && !lane.is_archived && !lane.is_ghost);
+  const targets = swimlanes.filter(isMoveDestination);
 
   return (
     <OverlayPopover

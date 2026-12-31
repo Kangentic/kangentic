@@ -31,7 +31,7 @@ vi.mock('../../src/main/ipc/send-to-renderer', () => ({ sendToRenderer: vi.fn() 
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
 const service = await import('../../src/main/workflows/workflow-service');
-const { formatWorkflow, describePlanApprovalForReply, describeWaitsForReply, listOf, boardTaskLabel } = await import('../../src/main/workflows/workflow-format');
+const { formatWorkflow, describePlanApprovalForReply, describeWaitsForReply, listOf, projectTaskLabel } = await import('../../src/main/workflows/workflow-format');
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { AutomationRepository } = await import('../../src/main/db/repositories/automation-repository');
 
@@ -365,7 +365,7 @@ describe('formatWorkflow: which board a task is on', () => {
   });
 });
 
-describe('listOf and boardTaskLabel', () => {
+describe('listOf and projectTaskLabel', () => {
   it('joins labels as "a", "a and b", "a, b and c", and gives nothing for none', () => {
     expect(listOf([])).toBe('');
     expect(listOf(['#1'])).toBe('#1');
@@ -374,7 +374,7 @@ describe('listOf and boardTaskLabel', () => {
   });
 
   it('gives a bare number on the home board and a quoted board name on another', () => {
-    expect(boardTaskLabel(null, 12)).toBe('#12');
-    expect(boardTaskLabel('kangentic-mobile', 3)).toBe('"kangentic-mobile" #3');
+    expect(projectTaskLabel(null, 12)).toBe('#12');
+    expect(projectTaskLabel('kangentic-mobile', 3)).toBe('"kangentic-mobile" #3');
   });
 });

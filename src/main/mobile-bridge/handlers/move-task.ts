@@ -8,7 +8,7 @@ import type { IpcContext } from '../../ipc/ipc-context';
 
 /**
  * The column a phone's move means. Archiving on a phone is a move to the Done
- * column it was sent, which is the first board's. A task on another board is
+ * column it was sent, which is the home board's. A task on another board is
  * finished on its own board, whose Done list a person looks for it in. Any
  * other board's Done was named on purpose, as the desktop's Move to allows.
  */

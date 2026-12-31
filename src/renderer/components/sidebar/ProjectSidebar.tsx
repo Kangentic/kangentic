@@ -58,26 +58,26 @@ interface ProjectSidebarProps {
 
 export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
   const { t } = useLingui();
-  const projects = useProjectStore((s) => s.projects);
-  const groups = useProjectStore((s) => s.groups);
-  const currentProject = useProjectStore((s) => s.currentProject);
-  const openProject = useProjectStore((s) => s.openProject);
-  const deleteProject = useProjectStore((s) => s.deleteProject);
-  const reorderProjects = useProjectStore((s) => s.reorderProjects);
-  const setProjectGroup = useProjectStore((s) => s.setProjectGroup);
-  const createGroup = useProjectStore((s) => s.createGroup);
-  const updateGroup = useProjectStore((s) => s.updateGroup);
-  const deleteGroup = useProjectStore((s) => s.deleteGroup);
-  const reorderGroups = useProjectStore((s) => s.reorderGroups);
-  const toggleGroupCollapsed = useProjectStore((s) => s.toggleGroupCollapsed);
+  const projects = useProjectStore((state) => state.projects);
+  const groups = useProjectStore((state) => state.groups);
+  const currentProject = useProjectStore((state) => state.currentProject);
+  const openProject = useProjectStore((state) => state.openProject);
+  const deleteProject = useProjectStore((state) => state.deleteProject);
+  const reorderProjects = useProjectStore((state) => state.reorderProjects);
+  const setProjectGroup = useProjectStore((state) => state.setProjectGroup);
+  const createGroup = useProjectStore((state) => state.createGroup);
+  const updateGroup = useProjectStore((state) => state.updateGroup);
+  const deleteGroup = useProjectStore((state) => state.deleteGroup);
+  const reorderGroups = useProjectStore((state) => state.reorderGroups);
+  const toggleGroupCollapsed = useProjectStore((state) => state.toggleGroupCollapsed);
   const openProjectSettings = useConfigStore((state) => state.openProjectSettings);
   const { startAddProject } = useAddProject();
 
-  const renameProject = useProjectStore((s) => s.renameProject);
-  const boardsByProject = useProjectStore((s) => s.boardsByProject);
+  const renameProject = useProjectStore((state) => state.renameProject);
+  const boardsByProject = useProjectStore((state) => state.boardsByProject);
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
   const [groupToDelete, setGroupToDelete] = useState<ProjectGroup | null>(null);
-  const [boardToDelete, setBoardToDelete] = useState<{ projectId: string; board: ProjectBoardSummary } | null>(null);
+  const [boardToDelete, setBoardToDelete] = useState<{ projectId: string; boardId: string } | null>(null);
   const [nameSubject, setNameSubject] = useState<SidebarNameSubject | null>(null);
   const [projectMenu, setProjectMenu] = useState<MenuTarget | null>(null);
   const [groupMenu, setGroupMenu] = useState<MenuTarget | null>(null);
@@ -477,7 +477,7 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
               if (group) {
                 return <GroupDragGhost group={group} projects={filteredGroupedProjects.get(group.id) ?? []} isExpanded={isGroupExpanded(group)} />;
               }
-              const project = projects.find((p) => p.id === activeId);
+              const project = projects.find((project) => project.id === activeId);
               if (!project) return null;
               const isGrouped = !ungroupedProjects.some((candidate) => candidate.id === project.id);
               return <ProjectDragGhost project={project} isActive={currentProject?.id === project.id} isGrouped={isGrouped} />;
@@ -529,6 +529,7 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
             project={project}
             groups={sortedGroups}
             hasSeveralBoards={boards.length > 1}
+            canDuplicateBoard={boards.length > 0}
             isFirst={siblings[0]?.id === project.id}
             isLast={siblings.at(-1)?.id === project.id}
             onRename={() => setRenamingProjectId(project.id)}
@@ -536,9 +537,7 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
             onOpenSettings={() => handleOpenSettings(project)}
             onOpenInExplorer={() => window.electronAPI.shell.openPath(project.path)}
             onAddBoard={() => setNameSubject({ kind: 'board', projectId: project.id })}
-            onDuplicateBoard={() => {
-              if (boards[0]) setNameSubject({ kind: 'duplicate', projectId: project.id, sourceBoardId: boards[0].id });
-            }}
+            onDuplicateBoard={() => setNameSubject({ kind: 'duplicate', projectId: project.id, sourceBoardId: boards[0].id })}
             onMoveUp={() => moveProject(project.id, -1)}
             onMoveDown={() => moveProject(project.id, 1)}
             onMoveToGroup={(groupId) => setProjectGroup(project.id, groupId)}
@@ -565,7 +564,7 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
             onDuplicate={() => setNameSubject({ kind: 'duplicate', projectId, sourceBoardId: board.id })}
             onMoveUp={() => moveBoard(projectId, board.id, -1)}
             onMoveDown={() => moveBoard(projectId, board.id, 1)}
-            onDelete={() => setBoardToDelete({ projectId, board })}
+            onDelete={() => setBoardToDelete({ projectId, boardId: board.id })}
             onClose={() => setBoardMenu(null)}
           />
         );
@@ -599,7 +598,10 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
       )}
 
       {boardToDelete && (() => {
-        const { projectId, board } = boardToDelete;
+        // Read as the dialog shows, so its count follows a task that comes or goes meanwhile.
+        const { projectId, boardId } = boardToDelete;
+        const board = boardsByProject[projectId]?.boards.find((candidate) => candidate.id === boardId);
+        if (!board) return null;
         const boardName = boardNameOf(board);
         const { taskCount } = board;
         return (
@@ -616,7 +618,7 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
             variant="danger"
             onConfirm={() => {
               setBoardToDelete(null);
-              void deleteBoard(projectId, board.id);
+              void deleteBoard(projectId, boardId);
             }}
             onCancel={() => setBoardToDelete(null)}
           />
@@ -644,7 +646,7 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
       })()}
 
       {groupToDelete && (() => {
-        const groupProjectCount = projects.filter((p) => p.group_id === groupToDelete.id).length;
+        const groupProjectCount = projects.filter((project) => project.group_id === groupToDelete.id).length;
         const groupName = groupToDelete.name;
         return (
         <ConfirmDialog

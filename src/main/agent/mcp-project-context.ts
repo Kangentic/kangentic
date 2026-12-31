@@ -80,7 +80,7 @@ export function buildCommandContextForProject(
     projectId,
     getProjectDb: () => getProjectDb(projectId),
     getProjectPath: () => projectPath,
-    findBoardsNamed: (name) => findBoardsNamed(ipcContext.projectRepo.list().filter((candidate) => candidate.id !== projectId), name),
+    findBoardsNamed: (name) => findBoardsNamed(ipcContext.projectRepo.list(), name, projectId),
     catchUpWithFiles: () => ipcContext.boardConfigManager.catchUpWithFiles(projectId, projectPath),
     agentPaths: () => agentPaths,
     hostAccess: () => (agentPaths.hostId ? hostAccessFor(agentPaths.hostId) : null),
@@ -498,6 +498,7 @@ export function buildCommandContextForProject(
         ownerProjectId === projectId ? projectPath : ipcContext.projectRepo.getById(ownerProjectId)?.path ?? projectPath,
       ),
     }),
+    hasLiveOrStartingSession: (taskId) => ipcContext.sessionManager.hasLiveOrStartingSession(taskId),
     resolveOwnerApproval: (callerSessionId, tasks) => resolveOwnerApproval({
       sessions: ipcContext.sessionManager,
       projectNameOf: (id) => ipcContext.projectRepo.getById(id)?.name ?? null,

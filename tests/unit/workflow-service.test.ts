@@ -839,9 +839,9 @@ describe('workflow operations', () => {
 
       const view = service.readWorkflow(context, 'home', workflow.id);
 
-      expect(taskTitled(view, 'Budgets on the phone').board).toBe('kangentic-mobile');
-      expect(taskTitled(view, 'Budgets API').board).toBeNull();
-      expect(taskTitled(view, 'Budgets UI').board).toBeNull();
+      expect(taskTitled(view, 'Budgets on the phone').otherProject).toBe('kangentic-mobile');
+      expect(taskTitled(view, 'Budgets API').otherProject).toBeNull();
+      expect(taskTitled(view, 'Budgets UI').otherProject).toBeNull();
     });
 
     it('names the board of a started task on another board, and names a blocker there by it when its number matches a home task', async () => {
@@ -855,9 +855,9 @@ describe('workflow operations', () => {
       const ui = taskTitled(view, 'Budgets UI');
       // The pinned ambiguity: each board's first task is #1.
       expect(phone.displayId).toBe(api.displayId);
-      expect(phone.board).toBe('kangentic-mobile');
-      expect(api.board).toBeNull();
-      expect(ui.board).toBeNull();
+      expect(phone.otherProject).toBe('kangentic-mobile');
+      expect(api.otherProject).toBeNull();
+      expect(ui.otherProject).toBeNull();
       expect(api.waitsFor).toEqual([`#${phone.displayId} on "kangentic-mobile"`]);
       // A blocker on the home board stays a bare number.
       expect(ui.waitsFor).toEqual([`#${api.displayId}`]);
@@ -875,7 +875,7 @@ describe('workflow operations', () => {
 
       const api = taskTitled(view, 'Budgets API');
       const phone = taskTitled(view, 'Budgets on the phone');
-      expect(phone.board).toBe('mobile');
+      expect(phone.otherProject).toBe('mobile');
       expect(api.waitsFor).toEqual([`#${phone.displayId} on "mobile"`]);
     });
   });
@@ -2185,8 +2185,8 @@ describe('workflow operations', () => {
       const { released } = service.deleteWorkflow(context, 'home', workflow.id);
 
       expect(released.filter((task) => task.neverStarted).map((task) => task.taskId).sort()).toEqual([fresh.id, phone.id].sort());
-      expect(released.find((task) => task.taskId === phone.id)).toMatchObject({ board: 'kangentic-mobile', displayId: phone.display_id });
-      expect(released.find((task) => task.taskId === fresh.id)?.board).toBeNull();
+      expect(released.find((task) => task.taskId === phone.id)).toMatchObject({ otherProject: 'kangentic-mobile', displayId: phone.display_id });
+      expect(released.find((task) => task.taskId === fresh.id)?.otherProject).toBeNull();
       // Released: nothing is deleted until the caller asks.
       expect(tasksOf('home').getById(fresh.id)?.workflow_id).toBeNull();
       expect(deleteTaskWithCleanup).not.toHaveBeenCalled();

@@ -513,8 +513,8 @@ msgstr "Désactivé : cette colonne est ignorée."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
-msgid "Open on {otherBoardName}"
-msgstr "Ouvrir dans {otherBoardName}"
+msgid "Open on {otherProjectName}"
+msgstr "Ouvrir dans {otherProjectName}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

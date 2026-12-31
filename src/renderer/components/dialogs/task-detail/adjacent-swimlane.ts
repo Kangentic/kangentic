@@ -1,5 +1,6 @@
 import type { Swimlane } from '../../../../shared/types';
 import { columnsOnSameBoard } from '../../../../shared/board/columns-on-board';
+import { isMoveDestination } from '../../../utils/move-targets';
 
 /** Which way `taskDetail.moveColumnLeft` / `.moveColumnRight` steps. */
 export type ColumnStepDirection = 'left' | 'right';
@@ -9,12 +10,10 @@ export type ColumnStepDirection = 'left' | 'right';
  * edge (no wraparound) or if the current lane cannot be found. It stays on the
  * lane's own board: another board's columns are reached from Move to, by name.
  *
- * Candidates use the same filter as `PromotePopover` / `RestorePopover`
- * (`role !== 'done' && !is_archived && !is_ghost`). Done is never a hotkey
- * target: a Done move archives the task and closes the window
- * (`useWindowAutoCloseOnDone`), the opposite of what this hotkey is for. The
- * Done lane is persisted `is_archived: true` by every write path today, but
- * nothing in the schema enforces that coupling, so the role is checked too.
+ * Candidates pass `isMoveDestination`, the filter the promote and restore lists
+ * use. Done is never a hotkey target: a Done move archives the task and closes
+ * the window (`useWindowAutoCloseOnDone`), the opposite of what this hotkey is
+ * for.
  *
  * Walks the FULL ordered list (not a pre-filtered one) so a task sitting in a
  * ghost/archived lane can still step out to the nearest real neighbour, one
@@ -32,7 +31,7 @@ export function adjacentSwimlane(
   const step = direction === 'left' ? -1 : 1;
   for (let index = currentIndex + step; index >= 0 && index < ordered.length; index += step) {
     const candidate = ordered[index];
-    if (candidate.role !== 'done' && !candidate.is_archived && !candidate.is_ghost) return candidate;
+    if (isMoveDestination(candidate)) return candidate;
   }
   return null;
 }

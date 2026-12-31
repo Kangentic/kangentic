@@ -25,6 +25,7 @@ vi.mock('../../src/main/db/database', () => ({
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
 const { buildBoardConfigFromDb } = await import('../../src/main/config/board-config/build-config');
 const { applyBoardConfigToDb } = await import('../../src/main/config/board-config/apply-config');
+const { importBoardColumns } = await import('../../src/main/config/board-config/import-columns');
 
 import { openTestDatabase } from './helpers/test-database';
 import { BOARD_FILTER_SHAPE } from '../../src/shared/automations/automation-filter';
@@ -84,6 +85,22 @@ describe('first message Condition warnings from a config apply', () => {
     expect(warningsFor({ condition: 42 })).toEqual([
       `In "Executing", its first message has a condition that is not text. ${KEPT}`,
     ]);
+  });
+
+  it('starts a column new to the board with its message off, since no Condition holds it back', () => {
+    const firstMessage = { filter: { priorities: ['Bogus'] } };
+    const config = configWithFirstMessage(firstMessage);
+    config.columns.splice(-1, 0, { id: 'ship', name: 'Ship', automations: { firstMessage } } as unknown as BoardConfig['columns'][number]);
+    const database = harness.db as DatabaseType.Database;
+    const enabledByName = () => Object.fromEntries((database.prepare("SELECT name, first_message_enabled FROM swimlanes WHERE name IN ('Executing', 'Ship')")
+      .all() as Array<{ name: string; first_message_enabled: number }>).map((row) => [row.name, row.first_message_enabled]));
+    applyBoardConfigToDb('p1', config);
+    expect(enabledByName()).toEqual({ Executing: 1, Ship: 0 });
+
+    const [{ id: boardId }] = database.prepare('SELECT id FROM boards').all() as Array<{ id: string }>;
+    const notes = importBoardColumns('p1', boardId, [{ id: 'copied', name: 'Copied', automations: { firstMessage } } as unknown as BoardConfig['columns'][number]]);
+    expect(notes).toEqual(['The first message of "Copied" is off on the copy, because this project cannot read its Condition.']);
+    expect(database.prepare("SELECT first_message_enabled FROM swimlanes WHERE id = 'copied'").get()).toEqual({ first_message_enabled: 0 });
   });
 
   it('warns about nothing when the first message reads cleanly', () => {

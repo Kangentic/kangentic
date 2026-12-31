@@ -85,9 +85,11 @@ export interface RegisterProjectOutcome {
   hostName?: string;
   /** The group it was put in, when the caller named one. */
   groupName?: string;
+  /** The group the caller named, when it was deleted while the project was registered. */
+  goneGroupName?: string;
   board: {
     source: 'kangentic.json' | 'default columns';
-    /** The first board's columns. */
+    /** The home board's columns. */
     columns: string[];
     /** Every board's name, when kangentic.json sets up several. */
     names?: string[];
@@ -140,11 +142,12 @@ async function registerOnce(
     throw new RefusalError(`"${input.baseBranch}" is not a branch name. Pass a branch such as main, or omit baseBranch.`);
   }
   // Refused before anything is registered, not after.
-  const group = input.group === undefined ? null : requireGroup(context, input.group);
+  const requestedGroup = input.group === undefined ? null : requireGroup(context, input.group);
   const hostId = resolveTargetHost(context, caller, input.host);
   const outcome = await (hostId
     ? registerOnHost(context, hostId, input.path, requestedName, requestedBranch)
     : registerHere(context, input.path, requestedName, requestedBranch));
+  const group = requestedGroup && context.projectGroupRepo.list().find((candidate) => candidate.id === requestedGroup.id);
   if (group) {
     context.projectRepo.setGroup(outcome.project.id, group.id);
     notifyProjectListChanged(context);
@@ -153,6 +156,7 @@ async function registerOnce(
   return {
     ...outcome,
     ...(group ? { groupName: group.name } : {}),
+    ...(requestedGroup && !group ? { goneGroupName: requestedGroup.name } : {}),
     ...(boards.length > 1 ? { board: { ...outcome.board, names: boards.map(boardNameOf) } } : {}),
   };
 }
@@ -503,7 +507,7 @@ function writeLocalBaseBranch(folder: string, branch: string): string | null {
   }
 }
 
-/** The first board's visible column names, in order. */
+/** The home board's visible column names, in order. */
 function boardColumns(projectId: string): string[] {
   return new SwimlaneRepository(getProjectDb(projectId)).listHome()
     .filter((lane) => !lane.is_ghost)

@@ -34,6 +34,11 @@ msgstr "{columnName} はプラン モードで実行されるため、そこで�
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, other {# 件のタスクはすでに削除されました。}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, other {エージェントが {tasks} で作業中です。}}"
 

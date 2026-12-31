@@ -4,6 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { OverlayPopover } from '../../OverlayPopover';
 import { Tooltip } from '../../Tooltip';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
+import { tipLabel } from '../../../utils/tooltip';
 import { PANEL_FOOTER_HEIGHT_PX } from '../../layout/app-chrome';
 import { AddBoardLabel } from './AddBoardLabel';
 
@@ -130,6 +131,7 @@ export function SidebarFooterActions({ onAddProject, onAddGroup, onAddBoard, ope
         <FooterMenuItem
           icon={SquareKanban}
           disabled={openProjectName === null}
+          disabledReason={t`Open a project first`}
           onSelect={closeThen(onAddBoard)}
           testId="sidebar-add-board-button"
         >
@@ -140,25 +142,29 @@ export function SidebarFooterActions({ onAddProject, onAddGroup, onAddBoard, ope
   );
 }
 
-function FooterMenuItem({ icon: Icon, onSelect, disabled, testId, children }: {
+function FooterMenuItem({ icon: Icon, onSelect, disabled, disabledReason, testId, children }: {
   icon: LucideIcon;
   onSelect: () => void;
   disabled?: boolean;
+  /** Why it is disabled, in its tip. */
+  disabledReason?: string;
   testId: string;
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={disabled}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onSelect}
-      className="w-full text-left px-3 py-1.5 text-xs transition-colors flex items-center gap-2 text-fg-tertiary enabled:hover:bg-surface-hover enabled:hover:text-fg disabled:opacity-40"
-      data-testid={testId}
-    >
-      <Icon size={14} className="flex-shrink-0 text-fg-faint" />
-      <span className="truncate">{children}</span>
-    </button>
+    <Tooltip label={tipLabel({ disabled, disabledReason })} side="right">
+      <button
+        type="button"
+        role="menuitem"
+        disabled={disabled}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onSelect}
+        className="w-full text-left px-3 py-1.5 text-xs transition-colors flex items-center gap-2 text-fg-tertiary enabled:hover:bg-surface-hover enabled:hover:text-fg disabled:opacity-40"
+        data-testid={testId}
+      >
+        <Icon size={14} className="flex-shrink-0 text-fg-faint" />
+        <span className="truncate">{children}</span>
+      </button>
+    </Tooltip>
   );
 }

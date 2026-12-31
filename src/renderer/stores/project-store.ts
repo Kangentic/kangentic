@@ -3,7 +3,7 @@ import { refreshPinnedStore, sharedModuleState } from './hmr-store-pin';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import type { BoardsByProject, CreatedProjectBoard, PausedTasksByProject, ProjectBoardDeleteResult, Project, ProjectCreateInput, ProjectFolderLeft, ProjectGroup, ProjectGroupCreateInput, ProjectRelocateOptions, ProjectRelocateResult, ProjectOpenByPathOverrides, ProjectPathProbe, ProjectEnsureGitResult } from '../../shared/types';
-import { PROJECT_PATH_MISSING_PREFIX, PROJECT_NOT_FOUND_PREFIX } from '../../shared/ipc-channels';
+import { PROJECT_BEING_DELETED_PREFIX, PROJECT_PATH_MISSING_PREFIX, PROJECT_NOT_FOUND_PREFIX } from '../../shared/ipc-channels';
 import { describeIpcError, ipcFailureToastFields } from '../lib/ipc-error';
 import { reportRendererFailure } from '../utils/renderer-failure';
 // Not `./session-store` directly: that would close an import cycle whose
@@ -121,8 +121,9 @@ interface ProjectStore {
   applyProjectBoards: (boards: BoardsByProject) => void;
   /** Make a board, copying `sourceBoardId`'s columns when given. The caller shows a failure. */
   createBoard: (projectId: string, input: { name: string; sourceBoardId?: string }) => Promise<CreatedProjectBoard>;
-  renameBoard: (projectId: string, boardId: string, name: string) => Promise<void>;
-  reorderBoards: (projectId: string, boardIds: string[]) => Promise<void>;
+  /** `notSavedReason` says why `kangentic.json` was not written, or null. */
+  renameBoard: (projectId: string, boardId: string, name: string) => Promise<{ notSavedReason: string | null }>;
+  reorderBoards: (projectId: string, boardIds: string[]) => Promise<{ notSavedReason: string | null }>;
   deleteBoard: (projectId: string, boardId: string) => Promise<ProjectBoardDeleteResult>;
 
   // Group actions
@@ -252,15 +253,7 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
       }));
       window.electronAPI.config.set({ collapsedColumnsByProject });
     }
-    const openBoards = useConfigStore.getState().globalConfig.openBoardByProject ?? {};
-    if (openBoards[id] !== undefined) {
-      const { [id]: _removedBoard, ...openBoardByProject } = openBoards;
-      useConfigStore.setState((state) => ({
-        config: { ...state.config, openBoardByProject },
-        globalConfig: { ...state.globalConfig, openBoardByProject },
-      }));
-      window.electronAPI.config.set({ openBoardByProject });
-    }
+    useConfigStore.getState().clearOpenBoard(id);
     useConfigStore.getState().setProjectFolded(id, false);
     // Drop the warm-switch cache entry. Mirrors the main-side
     // `recoveredProjects.delete(id)` in cleanupProject so a future project
@@ -342,6 +335,16 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
           variant: 'error',
         });
         return 'not-found';
+      }
+
+      // Its row is listed until the delete ends, so there is nothing to refetch.
+      if (err instanceof Error && err.message.includes(PROJECT_BEING_DELETED_PREFIX)) {
+        useToastStore.getState().addToast({
+          title: i18n._(msg`Couldn't open project`),
+          message: i18n._(msg`This project is being deleted.`),
+          variant: 'error',
+        });
+        return 'failed';
       }
 
       useToastStore.getState().addToast({
@@ -572,8 +575,9 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
   },
 
   renameBoard: async (projectId, boardId, name) => {
-    await window.electronAPI.projectBoards.rename(projectId, boardId, name);
+    const result = await window.electronAPI.projectBoards.rename(projectId, boardId, name);
     await get().loadProjectBoards();
+    return result;
   },
 
   reorderBoards: async (projectId, boardIds) => {
@@ -585,7 +589,7 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
       set((state) => ({ boardsByProject: { ...state.boardsByProject, [projectId]: { ...current, boards } } }));
     }
     try {
-      await window.electronAPI.projectBoards.reorder(projectId, boardIds);
+      return await window.electronAPI.projectBoards.reorder(projectId, boardIds);
     } finally {
       await get().loadProjectBoards();
     }

@@ -255,6 +255,14 @@ describe('project boards', () => {
       expect(source.boards.list().map((entry) => entry.name)).toEqual([null]);
     });
 
+    it('is refused while the team file cannot be read, since its Board Profiles cannot be copied', async () => {
+      const source = project('storefront');
+      const home = source.boards.home();
+      fs.writeFileSync(path.join(source.path, TEAM_FILE), '{ "columns": [');
+      await expect(duplicateProjectBoard(context, source.id, home.id, 'Copy')).rejects.toThrow(TEAM_FILE);
+      expect(source.boards.list()).toHaveLength(1);
+    });
+
     it('rolls the board and the profile entries back when the local copy cannot be written', async () => {
       const source = project('storefront');
       const home = source.boards.home();
@@ -347,10 +355,21 @@ describe('project boards', () => {
       return { target, home, board, kept, open, finished };
     }
 
+    it('keeps the second of two boards deleted at the same time, with its tasks', async () => {
+      const { target, home, board, kept } = await twoBoards();
+      const [first, second] = await Promise.all([
+        deleteProjectBoard(context, target.id, board.id),
+        deleteProjectBoard(context, target.id, home.id),
+      ]);
+      expect(first.deleted).toBe(true);
+      expect(second).toEqual({ deleted: false, block: { kind: 'last-board' }, deletedTaskCount: 0 });
+      expect(target.tasks.getById(kept.id)).toBeDefined();
+    });
+
     it('deletes nothing when a task is not among the ones the user agreed to', async () => {
       const { target, board, open, finished } = await twoBoards();
       expect(await deleteProjectBoard(context, target.id, board.id, new Set([open.id])))
-        .toEqual({ deleted: false, block: { kind: 'tasks-added' } });
+        .toEqual({ deleted: false, block: { kind: 'tasks-added' }, deletedTaskCount: 0 });
       expect(target.tasks.getById(open.id)).toBeDefined();
       expect(target.tasks.getById(finished.id)).toBeDefined();
     });
@@ -414,7 +433,7 @@ describe('project boards', () => {
     it('never deletes the last board', async () => {
       const only = project('storefront');
       const task = only.addTask(only.boards.home().id, 'To Do', 'Kept');
-      expect(await deleteProjectBoard(context, only.id, only.boards.home().id)).toEqual({ deleted: false, block: { kind: 'last-board' } });
+      expect(await deleteProjectBoard(context, only.id, only.boards.home().id)).toEqual({ deleted: false, block: { kind: 'last-board' }, deletedTaskCount: 0 });
       expect(only.tasks.getById(task.id)).toBeDefined();
     });
 
@@ -422,7 +441,7 @@ describe('project boards', () => {
       const { target, board, open, finished } = await twoBoards();
       liveTaskIds.add(open.id);
       expect(await deleteProjectBoard(context, target.id, board.id))
-        .toEqual({ deleted: false, block: { kind: 'agents', tasks: [{ displayId: open.display_id, title: 'Open' }] } });
+        .toEqual({ deleted: false, block: { kind: 'agents', tasks: [{ displayId: open.display_id, title: 'Open' }] }, deletedTaskCount: 0 });
       expect(target.tasks.getById(finished.id)).toBeDefined();
     });
 
@@ -445,7 +464,7 @@ describe('project boards', () => {
       const { target, board, open } = await twoBoards();
       hoisted.deleteTask.current = (taskId) => { if (taskId === open.id) throw new Error('The folder is in use.'); };
       expect(await deleteProjectBoard(context, target.id, board.id))
-        .toEqual({ deleted: false, block: { kind: 'task-failed', displayId: open.display_id, reason: 'The folder is in use.' } });
+        .toEqual({ deleted: false, block: { kind: 'task-failed', displayId: open.display_id, reason: 'The folder is in use.' }, deletedTaskCount: 1 });
       expect(target.boards.getById(board.id)).toBeDefined();
       expect(target.columnsOf(board.id).length).toBeGreaterThan(0);
       expect(target.tasks.getById(open.id)).toBeDefined();
@@ -463,7 +482,7 @@ describe('project boards', () => {
       const late = target.addTask(second.id, 'To Do', 'Late');
       hoisted.deleteTask.current = (taskId) => { liveTaskIds.add(taskId); };
       expect(await deleteProjectBoard(context, target.id, second.id))
-        .toEqual({ deleted: false, block: { kind: 'agents', tasks: [{ displayId: late.display_id, title: 'Late' }] } });
+        .toEqual({ deleted: false, block: { kind: 'agents', tasks: [{ displayId: late.display_id, title: 'Late' }] }, deletedTaskCount: 0 });
       expect(target.tasks.getById(late.id)).toBeDefined();
     });
 
@@ -472,7 +491,7 @@ describe('project boards', () => {
       hoisted.deleteTask.current = (taskId) => {
         if (taskId === open.id) target.addTask(board.id, 'To Do', 'New arrival');
       };
-      expect(await deleteProjectBoard(context, target.id, board.id)).toEqual({ deleted: false, block: { kind: 'tasks-added' } });
+      expect(await deleteProjectBoard(context, target.id, board.id)).toEqual({ deleted: false, block: { kind: 'tasks-added' }, deletedTaskCount: 2 });
       expect(target.boards.getById(board.id)).toBeDefined();
     });
 
@@ -571,6 +590,57 @@ describe('project boards', () => {
         expect(written.columns.map((column) => column.id)).toContain('pulled-column');
       });
     });
+
+    describe('over SSH, when the host stops answering', () => {
+      /** A project on a host whose reads and writes can each be made to fail. */
+      async function onHost() {
+        const target = project('storefront');
+        const hostFile = '/home/dev/storefront/' + TEAM_FILE;
+        const hostFiles = new Map([[hostFile, fs.readFileSync(path.join(target.path, TEAM_FILE), 'utf-8')]]);
+        fs.rmSync(path.join(target.path, TEAM_FILE));
+        const failing = { reads: false, writes: false };
+        setRemoteProjectLookup((projectPath) => (projectPath === target.path ? { hostId: 'host-1', path: '/home/dev/storefront' } : null));
+        setRemoteTeamFileHost({
+          readFile: async (_hostId, filePath) => {
+            if (failing.reads) throw new Error('no answer');
+            return { exists: hostFiles.has(filePath), content: hostFiles.get(filePath) ?? null };
+          },
+          writeFiles: async (_hostId, files) => {
+            if (failing.writes) throw new Error('no answer');
+            for (const file of files) hostFiles.set(file.path, file.content ?? '');
+            return { conflicts: [] };
+          },
+        } as never);
+        restart();
+        const { board } = await createProjectBoard(context, target.id, 'Bugfix');
+        const onHostNames = () => (JSON.parse(hostFiles.get(hostFile) ?? '{}') as BoardConfig).boards?.map((entry) => entry.name);
+        await vi.waitFor(() => expect(onHostNames()).toEqual(['Bugfix']));
+        return { target, board, failing, onHostNames };
+      }
+
+      it('notes the boards as written once the host has them, and not when the write failed', async () => {
+        const { target, board, failing, onHostNames } = await onHost();
+        await vi.waitFor(() => expect(target.boards.idsNeedingWrite()).toEqual([]));
+
+        failing.writes = true;
+        await renameProjectBoard(context, target.id, board.id, 'Bugs');
+        await vi.waitFor(() => expect(console.warn).toHaveBeenCalled());
+        expect(target.boards.idsNeedingWrite()).toEqual([board.id]);
+        expect(onHostNames()).toEqual(['Bugfix']);
+      });
+
+      it('keeps an edit made while it was down through the next one', async () => {
+        const { target, board, failing, onHostNames } = await onHost();
+        failing.reads = true;
+        const { notSavedReason } = await renameProjectBoard(context, target.id, board.id, 'Bugs');
+        expect(notSavedReason).toEqual(expect.any(String));
+
+        failing.reads = false;
+        await createProjectBoard(context, target.id, 'Spike');
+        expect(target.boards.list().map((entry) => entry.name)).toEqual(['Default', 'Bugs', 'Spike']);
+        await vi.waitFor(() => expect(onHostNames()).toEqual(['Bugs', 'Spike']));
+      });
+    });
   });
 
   it.each([['lists boards', true], ['has one board', false]])(
@@ -585,6 +655,11 @@ describe('project boards', () => {
       const { board, notSavedReason } = await duplicateProjectBoard(context, target.id, home.id, 'Copy');
       expect(notSavedReason).toEqual(expect.any(String));
       const names = target.columnsOf(board.id).map((column) => column.name);
+      // An agent's copy into another project leaves this computer's value behind.
+      const elsewhere = project('mobile');
+      const { board: sent } = await copyBoardToProject(context, { projectId: target.id, boardId: board.id }, { projectId: elsewhere.id, name: 'Sent' });
+      expect(elsewhere.columnsOf(sent.id).map((column) => column.name)).toEqual(names);
+      expect(elsewhere.column(sent.id, 'Planning').model_override).toBeNull();
 
       restart();
       manager.applyConfig(target.id, target.path);

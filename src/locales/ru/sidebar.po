@@ -131,11 +131,6 @@ msgstr "Подключение…"
 msgid "Copies the columns from {sourceName}."
 msgstr "Копирует столбцы из {sourceName}."
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
-#, fuzzy
-msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr "Копирует столбцы из текущей доски,<0/>которая будет называться {firstBoardName}."
-
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
 #, fuzzy
 msgid "Couldn't create board"
@@ -242,8 +237,7 @@ msgstr "Параметры группы (или щелчок правой кно
 msgid "Hide projects"
 msgstr "Скрыть проекты"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarRowMenuButton.tsx
 #, fuzzy
 msgid "More options"
 msgstr "Другие действия"
@@ -292,6 +286,12 @@ msgstr "Нет подходящих проектов"
 msgid "No projects yet"
 msgstr "Проектов пока нет"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
+msgid "Open a project first"
+msgstr "Сначала откройте проект"
+
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
@@ -312,6 +312,11 @@ msgstr "Открыть меню проекта {projectName}"
 #, fuzzy
 msgid "Open menu for group {groupName}"
 msgstr "Открыть меню группы {groupName}"
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
+msgid "Open this project first"
+msgstr "Сначала откройте этот проект"
 
 #: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
@@ -381,6 +386,11 @@ msgstr "Недоступен"
 #, fuzzy
 msgid "Use Add project below to open a folder"
 msgstr "Нажмите «Добавить проект» ниже, чтобы открыть папку"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Your current board will be {firstBoardName}, and this copies its columns."
+msgstr "Текущая доска будет называться {firstBoardName}, а её колонки копируются."
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy

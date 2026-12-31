@@ -117,11 +117,6 @@ msgstr "正在连接…"
 msgid "Copies the columns from {sourceName}."
 msgstr "复制 {sourceName} 中的列。"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
-#, fuzzy
-msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr "复制当前看板中的列，<0/>当前看板将命名为 {firstBoardName}。"
-
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
 #, fuzzy
 msgid "Couldn't create board"
@@ -221,8 +216,7 @@ msgstr "分组选项（或右键单击）"
 msgid "Hide projects"
 msgstr "隐藏项目"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarRowMenuButton.tsx
 msgid "More options"
 msgstr "更多选项"
 
@@ -264,6 +258,12 @@ msgstr "没有匹配的项目"
 msgid "No projects yet"
 msgstr "暂无项目"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
+msgid "Open a project first"
+msgstr "请先打开一个项目"
+
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 msgid "Open in Explorer"
@@ -281,6 +281,11 @@ msgstr "打开 {projectName} 的菜单"
 #: src/renderer/components/sidebar/project-sidebar/GroupHeader.tsx
 msgid "Open menu for group {groupName}"
 msgstr "打开分组 {groupName} 的菜单"
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
+msgid "Open this project first"
+msgstr "请先打开此项目"
 
 #: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
@@ -343,6 +348,11 @@ msgstr "无法连接"
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 msgid "Use Add project below to open a folder"
 msgstr "使用下方的「添加项目」打开文件夹"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Your current board will be {firstBoardName}, and this copies its columns."
+msgstr "当前看板将命名为 {firstBoardName}，并复制其中的列。"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy

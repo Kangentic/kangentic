@@ -33,7 +33,7 @@ function requireProject(context: IpcContext, projectId: string): Project {
   return project;
 }
 
-export function requireBoard(boards: BoardRepository, boardId: string): ProjectBoard {
+export function boardRowOrThrow(boards: BoardRepository, boardId: string): ProjectBoard {
   const board = boards.getById(boardId);
   if (!board) throw new RefusalError('This board no longer exists.');
   return board;
@@ -76,7 +76,7 @@ function withSystemColumns(columns: BoardColumnConfig[]): BoardColumnConfig[] {
 }
 
 /**
- * Add a board and its columns in one transaction, and name the first board when
+ * Add a board and its columns in one transaction, and name the home board when
  * this is the second. `alsoWrite` runs last inside it, so a throw there leaves
  * no board behind.
  */
@@ -117,9 +117,11 @@ export async function duplicateProjectBoard(context: IpcContext, projectId: stri
   const project = await requireCurrentProject(context, projectId);
   const manager = context.boardConfigManager;
   const boards = new BoardRepository(getProjectDb(projectId));
-  const source = requireBoard(boards, sourceBoardId);
+  const source = boardRowOrThrow(boards, sourceBoardId);
   const freeName = requireFreeName(boards, name);
   manager.assertLocalColumnsCopyable(projectId, project.path);
+  // Read as holding no Board Profile, it would leave the copy without its settings and not say so.
+  manager.assertTeamFileReadable(project.path);
 
   const { lanes, laneById, automationsByLane, priorityLevels } = readBoardLanes(projectId, source.id);
   const copies = lanes.map((lane) => ({ sourceId: lane.id, sourceName: lane.name, id: uuidv4() }));
@@ -213,7 +215,7 @@ export async function copyBoardToProject(
 ): Promise<CreatedProjectBoard> {
   const sourceProject = await requireCurrentProject(context, source.projectId);
   const targetProject = await requireCurrentProject(context, target.projectId);
-  const board = requireBoard(new BoardRepository(getProjectDb(source.projectId)), source.boardId);
+  const board = boardRowOrThrow(new BoardRepository(getProjectDb(source.projectId)), source.boardId);
   const freeName = requireFreeName(new BoardRepository(getProjectDb(target.projectId)), target.name);
 
   const team = context.boardConfigManager.teamColumnsOfBoard(source.projectId, sourceProject.path, board);
@@ -250,7 +252,7 @@ export async function renameProjectBoard(
 ): Promise<{ board: ProjectBoard; notSavedReason: string | null }> {
   const project = await requireCurrentProject(context, projectId);
   const boards = new BoardRepository(getProjectDb(projectId));
-  requireBoard(boards, boardId);
+  boardRowOrThrow(boards, boardId);
   const board = boards.rename(boardId, requireFreeName(boards, name, boardId));
   const notSavedReason = context.boardConfigManager.writeBackForProject(project.id, project.path);
   announceBoards(context, projectId, []);

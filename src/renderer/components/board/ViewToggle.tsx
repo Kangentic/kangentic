@@ -112,13 +112,14 @@ export const ViewToggle = React.memo(function ViewToggle({
   const primaryLabelHidden = primaryCollapsed(collapseStep);
   const boardSearch = activeView !== 'backlog';
 
+  // A picked label stays listed on a board where no card has it, or it could not be unpicked there.
   const boardLabels = useMemo(() => {
-    const labelSet = new Set<string>();
+    const labelSet = new Set<string>(boardLabelFilters);
     for (const task of openBoardTasks) {
       for (const label of (task.labels ?? [])) labelSet.add(label);
     }
     return [...labelSet].sort();
-  }, [openBoardTasks]);
+  }, [openBoardTasks, boardLabelFilters]);
 
   // Backlog filter spans backlog + board labels (a label may live on either).
   const backlogLabels = useMemo(() => {

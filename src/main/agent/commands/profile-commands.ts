@@ -21,6 +21,7 @@
  * Callers express "clear" as an explicit JSON null and "inherit" by omitting the
  * key, which is exactly what the storage layer means. Never collapse the two.
  */
+import { boardNameOf } from '../../../shared/board/project-boards';
 import { boardsToRead, requireBoard, type BoardsRead } from './board-resolver';
 import { listActiveSwimlanes } from './column-resolver';
 import { COLUMN_ENUM_FIELDS, parseEnumParam } from './column-enums';
@@ -133,7 +134,12 @@ function columnOfEntry(
   }
   const onBoard = requireBoard(context.getProjectDb(), context, null, 'Nothing was saved.');
   if ('error' in onBoard) return { error: `Several boards have a "${columnName}" column. ${onBoard.error}` };
-  return { id: (named.find((column) => column.board_id === onBoard.board.id) ?? named[0]).id };
+  const onNamedBoard = named.find((column) => column.board_id === onBoard.board.id);
+  if (onNamedBoard) return { id: onNamedBoard.id };
+  return {
+    error: `Several boards have a "${columnName}" column, and the "${boardNameOf(onBoard.board)}" board has none.`
+      + ` Name the one you mean: ${named.map((column) => `"${nameById.get(column.id)}"`).join(', ')}. Nothing was saved.`,
+  };
 }
 
 /**
@@ -304,7 +310,7 @@ export const handleUpdateBoardProfile: CommandHandler = (
     // wipe every other column's entry. `replaceColumns` is the explicit opt-in
     // for a wholesale swap (the cross-project copy case).
     // A board named with it swaps that board's entries and keeps every other's.
-    const otherBoardsEntries = targets.read.several && targets.read.boards.length === 1
+    const otherBoardsEntries = targets.read.isOneOfSeveral
       ? Object.fromEntries(Object.entries(nextColumns).filter(([columnId]) => !targets.read.covers(columnId)))
       : {};
     nextColumns = replaceColumns

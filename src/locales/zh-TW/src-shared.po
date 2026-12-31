@@ -32,6 +32,11 @@ msgstr "{columnName} 以計畫模式執行，因此在該處 Wait 即為手動�
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, other {已刪除 # 個任務。}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, other {代理程式正在處理 {tasks}。}}"
 
@@ -110,7 +115,7 @@ msgstr "{label} 不在工作流程中，由其所在欄的計畫核准決定；�
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} waits in {columnName}, and that board has no {columnName} column. Remove the wait first."
-msgstr "{label} 正在等待進入「{columnName}」，但該看板沒有「{columnName}」欄。請先移除等待。"
+msgstr "{label} 在「{columnName}」欄中等待，但該看板沒有「{columnName}」欄。請先移除等待。"
 
 #: src/shared/automations/automation-describe.ts
 msgid "{maxRuns, plural, =1 {At most once until you move the task.} other {At most # times until you move the task.}}"

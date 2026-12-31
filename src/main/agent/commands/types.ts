@@ -257,6 +257,12 @@ export interface CommandContext {
    */
   readTaskRunningWork?: (task: Task, ownerProjectId?: string) => Promise<TaskRunningWork>;
   /**
+   * Whether the task has a session that runs or is on its way, which its row
+   * names only once it has started. Optional because test suites hand-build a
+   * context.
+   */
+  hasLiveOrStartingSession?: (taskId: string) => boolean;
+  /**
    * Whether the owner has said yes, in the calling session's conversation, to
    * resetting these tasks (`src/main/running-work-approval/`). Optional because
    * test suites hand-build a context; without it the reset is refused.

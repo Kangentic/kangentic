@@ -18,7 +18,7 @@ sources:
 
 List every column on the board, in board order, with names, roles, and task counts.
 
-No parameters beyond the optional `project` selector.
+No parameters beyond the optional `project` selector and `board`, which narrows the list to one board of a project with several ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)).
 
 **The done-role column is included, and it is the one an agent most needs.** It reports a completed
 count rather than a live task count, because moving a task there archives it off the board, so its
@@ -62,6 +62,7 @@ Get detailed column configuration: description, auto-spawn, permission mode, ses
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `column` | string | Yes | Column name (case-insensitive) |
+| `board` | string | No | Name or id of the board, when the project has several ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)). |
 
 `Session`, `On enter`, `Handoff context`, `Agents at once`, and `Plan approval` always print, even at their defaults. `Agents at once` reads `no limit` or the number.
 The overrides below them print only when set, because "no override" is the absence of a value; a
@@ -104,6 +105,7 @@ The role columns (To Do, Done) are editable here like any other: rename, describ
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `column` | string | Yes | Column name to update (case-insensitive) |
+| `board` | string | No | Name or id of the board, when the project has several ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)). |
 | `name` | string | No | New column name (max 100 chars) |
 | `description` | string \| null | No | What the column does and which work needs it (max 1000 chars). Shown as a header tooltip, shared via `kangentic.json`, read by a workflow's planning agent as the column's purpose when it chooses a route, and printed by `kangentic_list_columns`. `null` clears. |
 | `color` | string | No | Hex color (e.g. `"#71717a"`) |
@@ -166,6 +168,7 @@ every lane, including the archived Done lane.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `name` | string | Yes | Column name, unique on this board (max 100 chars) |
+| `board` | string | No | Name or id of the board, when the project has several ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)). |
 | `description` | string | No | What the column does and which work needs it (max 1000 chars). Shown as a header tooltip, shared via `kangentic.json`, read by a workflow's planning agent as the column's purpose when it chooses a route, and printed by `kangentic_list_columns` |
 | `color` | string | No | Hex color (e.g. `"#71717a"`). Defaults to blue. |
 | `icon` | string | No | Lucide icon name |
@@ -227,5 +230,6 @@ database on project open, so a delete that left the file alone would be undone o
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `column` | string | Yes | Column name to delete (case-insensitive) |
+| `board` | string | No | Name or id of the board, when the project has several ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)). |
 
 This cannot be undone.

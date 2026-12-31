@@ -513,8 +513,8 @@ msgstr "Kikapcsolva ez az oszlop kimarad."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
-msgid "Open on {otherBoardName}"
-msgstr "Megnyitás itt: {otherBoardName}"
+msgid "Open on {otherProjectName}"
+msgstr "Megnyitás itt: {otherProjectName}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

@@ -69,7 +69,7 @@ function buildBoard(): Swimlane[] {
 }
 
 /** The two methods `planExitTargetFor` reads, over a fixed board. */
-function swimlanesOver(lanes: Swimlane[]): Pick<SwimlaneRepository, 'getById' | 'list'> {
+function swimlanesOver(lanes: Swimlane[]): Pick<SwimlaneRepository, 'getById' | 'listAll'> {
   return {
     getById: (id: string) => lanes.find((candidate) => candidate.id === id),
     listAll: () => [...lanes],

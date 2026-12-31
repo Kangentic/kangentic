@@ -5,6 +5,7 @@ import { boardNameOf, boardNameTakenMessage, boardWithName, FIRST_BOARD_NAME } f
 import type { ProjectBoardSummary } from '../../../../shared/types';
 import { translateText } from '../../../i18n/translate';
 import { BaseDialog } from '../../dialogs/BaseDialog';
+import { FIELD_CONTROL_CLASS } from '../../Field';
 
 /** What is being made. A board names the project it goes to, and a copy the board it comes from. */
 export type SidebarNameSubject =
@@ -69,14 +70,14 @@ export function SidebarNameDialog({ subject, boards, onCreate, onClose }: Sideba
           maxLength={60}
           onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter') return;
+            // The Enter that ends an IME composition is the composition's.
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
             event.preventDefault();
             void create();
           }}
           placeholder={isGroup ? t`Group name` : t`Board name`}
           aria-label={isGroup ? t`Group name` : t`Board name`}
-          className="w-full px-3 py-2 bg-surface-control border border-edge-input rounded text-sm text-fg-tertiary
-            placeholder-fg-muted focus:outline-none focus:border-accent"
+          className={FIELD_CONTROL_CLASS}
           data-testid="sidebar-name-input"
         />
 
@@ -113,7 +114,7 @@ export function SidebarNameDialog({ subject, boards, onCreate, onClose }: Sideba
   );
 }
 
-/** What the new board starts from, and the name a first board nobody named is about to take. */
+/** What the new board starts from, and the name a home board nobody named is about to take. */
 function NameDialogNote({ subject, boards }: Pick<SidebarNameDialogProps, 'subject' | 'boards'>) {
   if (subject.kind === 'group') return null;
   const firstBoardName = FIRST_BOARD_NAME;
@@ -126,19 +127,17 @@ function NameDialogNote({ subject, boards }: Pick<SidebarNameDialogProps, 'subje
   const sourceName = boards.find((board) => board.id === subject.sourceBoardId)?.name ?? null;
   if (sourceName !== null) return <DialogNote><Trans>Copies the columns from {sourceName}.</Trans></DialogNote>;
   return (
-    <DialogNote twoLines>
-      <Trans>Copies the columns from your current board,<br />which will be called {firstBoardName}.</Trans>
-    </DialogNote>
+    <DialogNote><Trans>Your current board will be {firstBoardName}, and this copies its columns.</Trans></DialogNote>
   );
 }
 
-function DialogNote({ twoLines = false, children }: { twoLines?: boolean; children: React.ReactNode }) {
+function DialogNote({ children }: { children: React.ReactNode }) {
   return (
     <div
-      className={`flex gap-2 px-3 py-2 rounded bg-surface/60 border border-edge/50 ${twoLines ? 'items-start' : 'items-center'}`}
+      className="flex items-center gap-2 px-3 py-2 rounded bg-surface/60 border border-edge/50"
       data-testid="sidebar-name-note"
     >
-      <Info size={14} className={`flex-shrink-0 text-fg-faint ${twoLines ? 'mt-[3px]' : ''}`} />
+      <Info size={14} className="flex-shrink-0 text-fg-faint" />
       <span className="text-sm text-fg-muted">{children}</span>
     </div>
   );

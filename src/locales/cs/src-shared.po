@@ -34,6 +34,11 @@ msgstr "Sloupec {columnName} běží v režimu plánování, takže čekání v 
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, one {# úloha už byla smazána.} few {# úlohy už byly smazány.} many {# úlohy už bylo smazáno.} other {# úloh už bylo smazáno.}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, one {Agent pracuje na {tasks}.} few {Agenti pracují na {tasks}.} many {Agenti pracují na {tasks}.} other {Agenti pracují na {tasks}.}}"
 

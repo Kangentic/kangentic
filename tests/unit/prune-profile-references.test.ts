@@ -11,6 +11,8 @@ import type { BoardProfile } from '../../src/shared/types';
 import { BoardConfigUnreadableError } from '../../src/main/config/board-config/config-helpers';
 import { isReported } from '../../src/main/analytics/handled-report';
 
+const BOARD_COLUMN_IDS = new Set(['lane-doomed', 'lane-keep', 'lane-planning', 'lane-malformed']);
+
 function makeProfile(overrides: Partial<BoardProfile> = {}): BoardProfile {
   return {
     id: 'profile-1',
@@ -32,6 +34,7 @@ describe('pruneProfileReferencesForColumn', () => {
     const result = pruneProfileReferencesForColumn(profiles, {
       columnId: 'lane-doomed',
       columnName: 'Brand Review',
+      boardColumnIds: BOARD_COLUMN_IDS,
     });
 
     expect(Object.keys(result.profiles[0].columns)).toEqual(['lane-keep']);
@@ -49,6 +52,7 @@ describe('pruneProfileReferencesForColumn', () => {
     const result = pruneProfileReferencesForColumn(profiles, {
       columnId: 'lane-doomed',
       columnName: 'Brand Review',
+      boardColumnIds: BOARD_COLUMN_IDS,
     });
 
     // The key is DROPPED, not set to null: absent means "inherit the column's
@@ -67,6 +71,7 @@ describe('pruneProfileReferencesForColumn', () => {
     const result = pruneProfileReferencesForColumn(profiles, {
       columnId: 'lane-doomed',
       columnName: 'Brand Review',
+      boardColumnIds: BOARD_COLUMN_IDS,
     });
 
     expect(result.profiles[0].columns['lane-planning'].planExitTarget).toBe('Executing');
@@ -82,6 +87,7 @@ describe('pruneProfileReferencesForColumn', () => {
     const result = pruneProfileReferencesForColumn(profiles, {
       columnId: 'lane-doomed',
       columnName: 'Brand Review',
+      boardColumnIds: BOARD_COLUMN_IDS,
     });
 
     expect(result.removedEntries).toBe(2);
@@ -91,7 +97,7 @@ describe('pruneProfileReferencesForColumn', () => {
   it('never mutates the input', () => {
     const profiles = [makeProfile({ columns: { 'lane-doomed': { modelOverride: 'opus' } } })];
 
-    pruneProfileReferencesForColumn(profiles, { columnId: 'lane-doomed', columnName: 'Brand Review' });
+    pruneProfileReferencesForColumn(profiles, { columnId: 'lane-doomed', columnName: 'Brand Review', boardColumnIds: BOARD_COLUMN_IDS });
 
     expect(profiles[0].columns).toHaveProperty('lane-doomed');
   });
@@ -119,11 +125,13 @@ describe('pruneProfileReferencesForColumn', () => {
     expect(() => pruneProfileReferencesForColumn(profiles, {
       columnId: 'lane-doomed',
       columnName: 'Brand Review',
+      boardColumnIds: BOARD_COLUMN_IDS,
     })).not.toThrow();
 
     const result = pruneProfileReferencesForColumn(profiles, {
       columnId: 'lane-doomed',
       columnName: 'Brand Review',
+      boardColumnIds: BOARD_COLUMN_IDS,
     });
 
     expect(result.profiles[0].columns).not.toHaveProperty('lane-doomed');
@@ -148,11 +156,13 @@ describe('pruneProfileReferencesForColumn', () => {
     expect(() => pruneProfileReferencesForColumn(profiles, {
       columnId: 'lane-doomed',
       columnName: 'Brand Review',
+      boardColumnIds: BOARD_COLUMN_IDS,
     })).not.toThrow();
 
     const result = pruneProfileReferencesForColumn(profiles, {
       columnId: 'lane-doomed',
       columnName: 'Brand Review',
+      boardColumnIds: BOARD_COLUMN_IDS,
     });
 
     expect(result.profiles[0].columns['lane-planning'].planExitTarget).toBe(42);
@@ -167,7 +177,7 @@ describe('pruneDeletedColumnFromProfiles', () => {
 
     const result = pruneDeletedColumnFromProfiles(
       { getBoardProfiles: () => profiles, setBoardProfiles },
-      { columnId: 'lane-doomed', columnName: 'Brand Review' },
+      { columnId: 'lane-doomed', columnName: 'Brand Review', boardColumnIds: BOARD_COLUMN_IDS },
     );
 
     expect(setBoardProfiles).not.toHaveBeenCalled();
@@ -179,7 +189,7 @@ describe('pruneDeletedColumnFromProfiles', () => {
 
     pruneDeletedColumnFromProfiles(
       { getBoardProfiles: () => [], setBoardProfiles },
-      { columnId: 'lane-doomed', columnName: 'Brand Review' },
+      { columnId: 'lane-doomed', columnName: 'Brand Review', boardColumnIds: BOARD_COLUMN_IDS },
     );
 
     expect(setBoardProfiles).not.toHaveBeenCalled();
@@ -191,7 +201,7 @@ describe('pruneDeletedColumnFromProfiles', () => {
 
     const result = pruneDeletedColumnFromProfiles(
       { getBoardProfiles: () => profiles, setBoardProfiles },
-      { columnId: 'lane-doomed', columnName: 'Brand Review' },
+      { columnId: 'lane-doomed', columnName: 'Brand Review', boardColumnIds: BOARD_COLUMN_IDS },
     );
 
     expect(setBoardProfiles).toHaveBeenCalledOnce();
@@ -212,7 +222,7 @@ describe('pruneDeletedColumnFromProfiles', () => {
           throw new BoardConfigUnreadableError('kangentic.json', 'The file is not a JSON object.');
         },
       },
-      { columnId: 'lane-doomed', columnName: 'Brand Review' },
+      { columnId: 'lane-doomed', columnName: 'Brand Review', boardColumnIds: BOARD_COLUMN_IDS },
     );
 
     expect(result).toEqual({ removedEntries: 0, clearedPlanExitTargets: 0 });
@@ -234,7 +244,7 @@ describe('pruneDeletedColumnFromProfiles', () => {
           throw failure;
         },
       },
-      { columnId: 'lane-doomed', columnName: 'Brand Review' },
+      { columnId: 'lane-doomed', columnName: 'Brand Review', boardColumnIds: BOARD_COLUMN_IDS },
     );
 
     expect(result).toEqual({ removedEntries: 0, clearedPlanExitTargets: 0 });

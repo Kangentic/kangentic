@@ -142,11 +142,11 @@ export function NewTaskDialog({ swimlaneId, onClose, workflow }: NewTaskDialogPr
   const showsWorkflowRows = showsPlannedTaskRows(workflow !== undefined, initial);
   const taskProject = projects.find((project) => project.id === taskProjectId) ?? currentProject;
   // The board of that project, once it has several (#1075).
-  const loadProjectBoards = useProjectStore((s) => s.loadProjectBoards);
+  const loadProjectBoards = useProjectStore((state) => state.loadProjectBoards);
   const inWorkflow = workflow !== undefined;
   // The detached Workflows window gets no board pushes, so the form reads them as it opens.
   useEffect(() => { if (inWorkflow) void loadProjectBoards(); }, [inWorkflow, loadProjectBoards]);
-  const taskProjectBoards = useProjectStore((s) => (inWorkflow && taskProjectId ? s.boardsByProject[taskProjectId]?.boards : undefined));
+  const taskProjectBoards = useProjectStore((state) => (inWorkflow && taskProjectId ? state.boardsByProject[taskProjectId]?.boards : undefined));
   const [pickedBoardId, setPickedBoardId] = useState<string | null>(null);
   const openingBoard = openingBoardId(taskProjectBoards ?? [], taskProjectId === initialProjectId ? initial?.board_id ?? null : null);
   const taskBoardId = openingBoard !== null && taskProjectBoards?.some((board) => board.id === pickedBoardId) ? pickedBoardId : openingBoard;

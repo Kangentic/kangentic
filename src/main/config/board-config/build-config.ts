@@ -35,7 +35,7 @@ import { understoodRowKeys } from './apply-automations';
  * Build a BoardConfig object from the current SQLite state for a project.
  *
  * The write-back (DB -> kangentic.json) uses it when kangentic.local.json has
- * no columns. When it has some, `splitBoardConfig` (split-config.ts) builds
+ * no columns. When it has some, `buildSplitBoardConfigFromDb` (split-config.ts) builds
  * the team file instead, from the same `serializeColumn`. The resulting
  * BoardConfig is stamped with `_modifiedBy = fingerprint` as last-writer
  * provenance (which device last wrote the file); it is not used to suppress

@@ -32,6 +32,11 @@ msgstr "{columnName} 以计划模式运行，因此在此处等待即为手动�
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, other {已删除 # 个任务。}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, other {有代理正在处理{tasks}。}}"
 

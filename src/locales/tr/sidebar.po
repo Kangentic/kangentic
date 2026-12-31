@@ -131,11 +131,6 @@ msgstr "Bağlanıyor…"
 msgid "Copies the columns from {sourceName}."
 msgstr "Sütunları şuradan kopyalar: {sourceName}."
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
-#, fuzzy
-msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr "Mevcut panonuzun sütunlarını kopyalar,<0/>bu panonun adı {firstBoardName} olacak."
-
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
 #, fuzzy
 msgid "Couldn't create board"
@@ -242,8 +237,7 @@ msgstr "Grup seçenekleri (veya sağ tıklayın)"
 msgid "Hide projects"
 msgstr "Projeleri gizle"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarRowMenuButton.tsx
 #, fuzzy
 msgid "More options"
 msgstr "Diğer seçenekler"
@@ -292,6 +286,12 @@ msgstr "Eşleşen proje yok"
 msgid "No projects yet"
 msgstr "Henüz proje yok"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
+msgid "Open a project first"
+msgstr "Önce bir proje açın"
+
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
@@ -312,6 +312,11 @@ msgstr "{projectName} menüsünü aç"
 #, fuzzy
 msgid "Open menu for group {groupName}"
 msgstr "{groupName} grubunun menüsünü aç"
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
+msgid "Open this project first"
+msgstr "Önce bu projeyi açın"
 
 #: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
@@ -381,6 +386,11 @@ msgstr "Erişilemiyor"
 #, fuzzy
 msgid "Use Add project below to open a folder"
 msgstr "Klasör açmak için aşağıdaki Proje ekle seçeneğini kullanın"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Your current board will be {firstBoardName}, and this copies its columns."
+msgstr "Mevcut panonuzun adı {firstBoardName} olacak ve sütunları kopyalanacak."
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy

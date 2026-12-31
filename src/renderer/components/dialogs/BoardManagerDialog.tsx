@@ -779,7 +779,7 @@ interface BoardManagerDialogProps {
 
 export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDialogProps) {
   const { t } = useLingui();
-  const projectLanes = useBoardStore((s) => s.swimlanes);
+  const projectLanes = useBoardStore((state) => state.swimlanes);
   // One board's columns: the asked-for column's board, else the open one. Fixed
   // while the dialog is open, so opening another board under it (an agent's
   // move, a notification) cannot swap the columns out from under its drafts.

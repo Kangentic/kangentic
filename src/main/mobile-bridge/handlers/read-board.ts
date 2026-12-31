@@ -276,7 +276,7 @@ export async function handleReadBoard(
   const sessionTasksOnly = view === 'sessions';
   const backlog = view === undefined ? new BacklogRepository(getProjectDb(projectId)).list().map(toBacklogItemWire) : undefined;
 
-  // A phone that does not read `boards` draws the first board alone, the one
+  // A phone that does not read `boards` draws the home board alone, the one
   // its creates go to (`requireBoard`). The tasks are never narrowed to it: a
   // phone takes a task missing from the full view as closed, and would drop
   // the alert of an agent waiting on another board.

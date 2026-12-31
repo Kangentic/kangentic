@@ -131,11 +131,6 @@ msgstr "Csatlakozás…"
 msgid "Copies the columns from {sourceName}."
 msgstr "Átmásolja az oszlopokat innen: {sourceName}."
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
-#, fuzzy
-msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr "Átmásolja az oszlopokat a jelenlegi tábláról,<0/>amelynek új neve {firstBoardName} lesz."
-
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
 #, fuzzy
 msgid "Couldn't create board"
@@ -242,8 +237,7 @@ msgstr "Csoportbeállítások (vagy jobb kattintás)"
 msgid "Hide projects"
 msgstr "Projektek elrejtése"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarRowMenuButton.tsx
 #, fuzzy
 msgid "More options"
 msgstr "További lehetőségek"
@@ -292,6 +286,12 @@ msgstr "Nincs egyező projekt"
 msgid "No projects yet"
 msgstr "Még nincsenek projektek"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
+msgid "Open a project first"
+msgstr "Először nyisson meg egy projektet"
+
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
@@ -312,6 +312,11 @@ msgstr "Menü megnyitása: {projectName}"
 #, fuzzy
 msgid "Open menu for group {groupName}"
 msgstr "A(z) {groupName} csoport menüjének megnyitása"
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
+msgid "Open this project first"
+msgstr "Először nyissa meg ezt a projektet"
 
 #: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
@@ -381,6 +386,11 @@ msgstr "Nem érhető el"
 #, fuzzy
 msgid "Use Add project below to open a folder"
 msgstr "Mappa megnyitásához használja a lenti Projekt hozzáadása gombot"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Your current board will be {firstBoardName}, and this copies its columns."
+msgstr "A jelenlegi tábla neve {firstBoardName} lesz, és az oszlopai átmásolódnak."
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy

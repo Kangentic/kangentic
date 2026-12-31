@@ -40,14 +40,15 @@ export function readColumnRules(
   // above: the export omits the default. To Do and Done start no agent.
   // A Condition this build cannot read keeps the column's current one, as
   // an unreadable row guard keeps the column's rows, and the write-back
-  // refuses the file (`fileHoldsUnreadableAutomations`).
+  // refuses the file (`fileHoldsUnreadableAutomations`). A column with no
+  // current one has its message off, or every task would get it.
   const read = isTodo || isDone ? null : readFirstMessageConfig(columnConfig.automations, priorityLevels);
   const firstMessage = read === null
     ? { first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null }
     : read.conditionProblem === null
       ? read.fields
       : {
-        first_message_enabled: read.fields.first_message_enabled,
+        first_message_enabled: read.fields.first_message_enabled && (existing?.first_message_enabled ?? false),
         first_message: read.fields.first_message,
         first_message_filter: existing?.first_message_filter ?? null,
         first_message_condition: existing?.first_message_condition ?? null,

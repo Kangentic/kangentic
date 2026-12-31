@@ -34,6 +34,11 @@ msgstr "{columnName} plan modunda çalışır, bu yüzden oradaki bir Bekle manu
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, one {# görev zaten silindi.} other {# görev zaten silindi.}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, one {{tasks} üzerinde bir ajan çalışıyor.} other {{tasks} üzerinde ajanlar çalışıyor.}}"
 

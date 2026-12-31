@@ -223,7 +223,7 @@ export function App() {
 
     // The sidebar's board rows, every project's at once (#1075).
     void useProjectStore.getState().loadProjectBoards();
-    const cleanupProjectBoards = window.electronAPI.projectBoards.onChanged((boards) => {
+    const cleanupProjectBoards = window.electronAPI.projectBoards?.onChanged((boards) => {
       useProjectStore.getState().applyProjectBoards(boards);
     });
 
@@ -367,7 +367,7 @@ export function App() {
       cleanupPathMissing?.();
       cleanupListChanged?.();
       cleanupPausedTasks?.();
-      cleanupProjectBoards();
+      cleanupProjectBoards?.();
       cleanupPopOutChanged?.();
       cleanupUpdateListener?.();
       window.removeEventListener('online', checkForUpdateOnline);

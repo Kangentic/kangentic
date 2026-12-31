@@ -78,7 +78,7 @@ import {
   pasteMidTurn,
   shouldPaste,
 } from '../../automations/turn-end/agent-message-delivery';
-import { remapRouteToBoard } from '../../workflows/workflow-board-remap';
+import { remapRouteToBoard, restoreRouteAfterRollback } from '../../workflows/workflow-board-remap';
 import { checkWorkflowMove, isReopenMove, readTaskForWorkflowPrecheck } from '../../workflows/workflow-lock-check';
 import type { ReopenRecord } from '../../workflows/workflow-reopen';
 import { readWorkflowPromptFacts } from '../../workflows/workflow-prompt-facts';
@@ -674,7 +674,9 @@ export async function handleTaskMove(
       // Without this, a failure or hang in the downstream suspend/worktree-delete
       // leaves the task stuck as an active Done-column card.
       const isCrossColumnToDone = toLane?.role === 'done' && fromSwimlaneId !== input.targetSwimlaneId;
-      if (isCrossColumnToDone) {
+      // Moved from one board's Done to another's: it keeps the day it finished.
+      const wasAlreadyFinished = fromLane?.role === 'done' && Boolean(task.archived_at);
+      if (isCrossColumnToDone && !wasAlreadyFinished) {
         tasks.archive(input.taskId);
         console.log(`[TASK_MOVE] Auto-archived task ${input.taskId.slice(0, 8)} (moved to Done)`);
       }
@@ -1100,7 +1102,7 @@ export async function handleTaskMove(
       // spawned, exited before any usage was recorded) - omit absent props.
       // These are properties on an existing event (budget-neutral), not new
       // events.
-      if (toLane?.role === 'done') {
+      if (toLane?.role === 'done' && !wasAlreadyFinished) {
         const completeProps: Record<string, string | number | boolean> = {};
         if (task.agent) completeProps.agent = task.agent;
         const latestSessionRecord = sessionRepo.getLatestForTask(task.id);
@@ -2172,7 +2174,7 @@ export async function handleTaskMove(
         try {
           // A failed move undoes its own spawn, never the user's shell pane.
           context.sessionManager.removeByTaskId(task.id, { keepShellPanes: true });
-          const { tasks: tasksRollback } = getProjectRepos(context, resolvedProjectId);
+          const { tasks: tasksRollback, swimlanes: swimlanesRollback } = getProjectRepos(context, resolvedProjectId);
           const current = tasksRollback.getById(task.id);
           if (!current) return;
           if (current.session_id) {
@@ -2184,6 +2186,7 @@ export async function handleTaskMove(
               targetSwimlaneId: fromSwimlaneId,
               targetPosition: originalPosition,
             }, { origin: 'rollback', reason: 'The move into the column failed.' });
+            restoreRouteAfterRollback(tasksRollback, task, swimlanesRollback.listAll(), input.targetSwimlaneId);
           }
         } catch (rollbackError) {
           console.error('[TASK_MOVE] Rollback after move failure failed:', rollbackError);

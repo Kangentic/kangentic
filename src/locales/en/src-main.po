@@ -558,6 +558,10 @@ msgid "kangentic.json has a board value that is not an object."
 msgstr "kangentic.json has a board value that is not an object."
 
 #: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a board whose name or id is not text."
+msgstr "kangentic.json has a board whose name or id is not text."
+
+#: src/main/config/board-config/config-helpers.ts
 msgid "kangentic.json has a board with no name."
 msgstr "kangentic.json has a board with no name."
 
@@ -598,10 +602,6 @@ msgid "kangentic.json has an actions value that is not a list."
 msgstr "kangentic.json has an actions value that is not a list."
 
 #: src/main/config/board-config/config-helpers.ts
-msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-
-#: src/main/config/board-config/config-helpers.ts
 msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "kangentic.json has duplicate action name \"{actionName}\"."
 
@@ -630,8 +630,8 @@ msgid "kangentic.json holds automations this build cannot read, so board edits a
 msgstr "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
 
 #: src/main/config/board-config/board-sections.ts
-msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
+msgid "kangentic.json holds columns of a deleted board, so it was not applied and edits are not saved to it."
+msgstr "kangentic.json holds columns of a deleted board, so it was not applied and edits are not saved to it."
 
 #: src/main/remote/remote-board-config.ts
 msgid "kangentic.json is 1 MB or larger, more than Kangentic reads from a host."
@@ -656,6 +656,10 @@ msgstr "kangentic.json uses {key}, which file format {version} no longer reads. 
 #: src/main/config/board-config/apply-config.ts
 msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
 msgstr "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json uses one column id for \"{columnName}\" on two boards. Remove the id from the copy."
+msgstr "kangentic.json uses one column id for \"{columnName}\" on two boards. Remove the id from the copy."
 
 #: src/main/config/board-config/config-helpers.ts
 msgid "kangentic.json was saved by a newer version of Kangentic (file format {fileFormat}, this build reads format {readableFormat}). The board shows what this build can read, and board edits are not saved to the file until you update."

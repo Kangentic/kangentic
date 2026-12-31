@@ -15,7 +15,7 @@ import { resolvePlanApprovalDecision } from './resolve-decision';
 
 /**
  * What one refresh pass reads once and every session in it shares. The
- * effective config is a synchronous read, and a board's columns are the same
+ * effective config is a synchronous read, and a project's columns are the same
  * for every session on it, so neither is repeated per session. A workflow
  * task's plan approval is its own, read from its own route each time.
  */
@@ -23,7 +23,7 @@ export interface DecisionReadCache {
   /** By project path ('' for none). */
   globalModes: Map<string, PermissionMode>;
   /** By project id. */
-  boards: Map<string, ProjectColumns>;
+  projects: Map<string, ProjectColumns>;
   /**
    * Workflow ids whose legacy plan approval this pass already tried to adopt.
    * Once adopted it is one null check, but a board that will not read keeps it
@@ -43,26 +43,26 @@ interface ProjectColumns {
 }
 
 export function newDecisionReadCache(): DecisionReadCache {
-  return { globalModes: new Map(), boards: new Map(), legacyAdoptionsTried: new Set() };
+  return { globalModes: new Map(), projects: new Map(), legacyAdoptionsTried: new Set() };
 }
 
-function boardColumnsOf(
+function projectColumnsOf(
   context: IpcContext,
   projectId: string,
   swimlanes: Pick<SwimlaneRepository, 'listAll'>,
   cache: DecisionReadCache,
 ): ProjectColumns {
-  const cached = cache.boards.get(projectId);
+  const cached = cache.projects.get(projectId);
   if (cached) return cached;
   const lanes = swimlanes.listAll();
   const lanesById = new Map(lanes.map((lane) => [lane.id, lane]));
-  const board: ProjectColumns = {
+  const projectColumns: ProjectColumns = {
     projectPath: context.projectRepo.getById(projectId)?.path ?? null,
     getById: (id) => lanesById.get(id),
     listAll: () => lanes,
   };
-  cache.boards.set(projectId, board);
-  return board;
+  cache.projects.set(projectId, projectColumns);
+  return projectColumns;
 }
 
 /**
@@ -92,11 +92,11 @@ export function readPlanApprovalDecision(
   const { tasks, swimlanes } = getProjectRepos(context, input.projectId);
   const task = tasks.getById(input.taskId);
   if (!task || task.archived_at) return null;
-  const board = boardColumnsOf(context, input.projectId, swimlanes, cache);
-  const { projectPath } = board;
-  const lanes = columnsOnSameBoard(board.listAll(), task.swimlane_id);
+  const projectColumns = projectColumnsOf(context, input.projectId, swimlanes, cache);
+  const { projectPath } = projectColumns;
+  const lanes = columnsOnSameBoard(projectColumns.listAll(), task.swimlane_id);
   const profile = loadTaskProfile(context, task, projectPath);
-  const column = applyProfileToLane(board.getById(task.swimlane_id), profile, lanes);
+  const column = applyProfileToLane(projectColumns.getById(task.swimlane_id), profile, lanes);
   if (!column) return null;
 
   // A workflow task keeps or overrides its plan columns, whatever state its
@@ -119,7 +119,7 @@ export function readPlanApprovalDecision(
     }
   }
 
-  const rawTarget = planExitTargetFor(context, task, task.swimlane_id, board, projectPath);
+  const rawTarget = planExitTargetFor(context, task, task.swimlane_id, projectColumns, projectPath);
   const target = rawTarget ? applyProfileToLane(rawTarget, profile, lanes) : null;
 
   const configKey = projectPath ?? '';

@@ -65,6 +65,9 @@ export const createBoardHydrationSlice: StateCreator<BoardStore, [], [], BoardHy
       // set them directly, every card and column re-renders on every agent event
       // even when only one row actually changed.
       const keepFull = get().archiveViewers > 0 && get().archivedFullyLoaded;
+      // A saved board that was deleted is no pick.
+      const savedBoardId = savedOpenBoardId(projectId);
+      const isSavedBoardHere = nextSwimlanes.some((lane) => lane.board_id === savedBoardId);
       set((state) => ({
         // Through applyTaskListPayload, not applyStructuralSharing directly:
         // loadBoard has no staleness guard, so an in-flight move's optimistic
@@ -73,7 +76,7 @@ export const createBoardHydrationSlice: StateCreator<BoardStore, [], [], BoardHy
         ...applyTaskListPayload(state, nextTasks),
         swimlanes: applySwimlaneStructuralSharing(state.swimlanes, nextSwimlanes),
         // With none ever picked, the board on screen stays when a reorder puts another one first.
-        openBoardId: savedOpenBoardId(projectId) ?? openBoardIdOf(state),
+        openBoardId: isSavedBoardHere ? savedBoardId : openBoardIdOf(state),
         // While a viewer holds the full archive, keep it (reconciled out-of-band
         // below); otherwise downgrade to the preview.
         // The same array when the preview did not change, so the Done column does

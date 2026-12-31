@@ -72,7 +72,7 @@ describe('board tools with several boards', () => {
       onLabelColorsChanged: vi.fn(),
       getBoardProfiles: () => profiles,
       setBoardProfiles: (next: BoardProfile[]) => { profiles = next.map((profile) => ({ ...profile, id: profile.id || `profile-${profile.name}` })); },
-      findBoardsNamed: (name: string) => findBoardsNamed(PROJECTS.filter((candidate) => candidate.id !== project.id), name),
+      findBoardsNamed: (name: string) => findBoardsNamed(PROJECTS, name, project.id),
     } as unknown as CommandContext;
   }
 
@@ -177,6 +177,28 @@ describe('board tools with several boards', () => {
       expect(text(result)).toContain('This project has no board named "invoices". "billing" has one: pass project: "billing" and board: "Invoices". No task was created.');
     });
 
+    it('names the project by its id when another project has its name', async () => {
+      const twin = openTwoBoards();
+      twin.boards.rename(twin.other.id, 'Refunds');
+      hoisted.databases.set('billing-2', twin.db);
+      PROJECTS.push({ ...PROJECTS[2], id: 'billing-2' });
+      try {
+        const result = await tools()('kangentic_create_task', { title: 'Refund', board: 'refunds' });
+        expect(text(result)).toContain('"billing" has one: pass project: "billing-2" and board: "Refunds".');
+      } finally {
+        PROJECTS.pop();
+        twin.db.close();
+      }
+    });
+
+    it('names both when a group and a board have the name passed as the project', async () => {
+      billing.boards.rename(billing.other.id, 'Client work');
+      expect(text(await tools()('kangentic_list_tasks', { project: 'client work' }))).toBe(
+        '"Client work" is a group, not a project. Pass one of its projects: "storefront". '
+        + 'It is a board\'s name too. "billing" has one: pass project: "billing" and board: "Client work".',
+      );
+    });
+
     it('refuses a board or a group passed as the project, saying what to pass', async () => {
       expect(text(await tools()('kangentic_list_tasks', { project: 'Invoices' })))
         .toBe('"Invoices" is a board, not a project. "billing" has one: pass project: "billing" and board: "Invoices".');
@@ -184,7 +206,7 @@ describe('board tools with several boards', () => {
         .toBe('"Client work" is a group, not a project. Pass one of its projects: "storefront".');
     });
 
-    it('gives a phone the first board, the one it shows', async () => {
+    it('gives a phone the home board, the one it shows', async () => {
       const context = { ...hoisted.contexts.get('storefront') as CommandContext, via: 'phone' as const };
       storefront.boards.reorder([storefront.other.id, storefront.home.id]);
       expect(await commandHandlers.create_task({ title: 'From a phone' }, context)).toMatchObject({ success: true });
@@ -196,9 +218,10 @@ describe('board tools with several boards', () => {
     it.each([
       ['kangentic_update_column', { column: 'Planning', color: '#abcdef' }, 'No column was changed.'],
       ['kangentic_create_column', { name: 'QA' }, 'No column was created.'],
-      ['kangentic_delete_column', { column: 'Code Review' }, 'No column was deleted.'],
+      ['kangentic_delete_column', { column: 'Triage' }, 'No column was deleted.'],
       ['kangentic_set_automations', { column: 'Planning', automations: [] }, 'No automation was changed.'],
     ])('%s refuses without a board, even for a name only one of them has', async (tool, args, consequence) => {
+      storefront.swimlanes.create({ board_id: storefront.other.id, name: 'Triage' });
       const before = storefront.swimlanes.listAll();
       const result = await tools()(tool, args);
       expect(result.isError).toBe(true);
@@ -333,7 +356,9 @@ describe('board tools with several boards', () => {
         { name: 'Say hello', type: 'send_message', trigger: 'enter', enabled: true, config: { message: 'hello' } },
       ]);
       expect(text(await tools()('kangentic_list_automations', { column: 'Planning' }))).toMatch(/Default > Planning: no automations\.[\s\S]*Bugfix > Planning:/);
-      expect(text(await tools()('kangentic_list_automations', { column: 'Planning', board: 'Default' }))).toContain('Planning: no automations.');
+      const homeOnly = text(await tools()('kangentic_list_automations', { column: 'Planning', board: 'Default' }));
+      expect(homeOnly).toContain('Planning: no automations.');
+      expect(homeOnly).not.toContain('Bugfix');
     });
 
     it('prints groups, projects and boards', async () => {
@@ -364,6 +389,15 @@ describe('board tools with several boards', () => {
     });
   });
 
+  it('never sets a column of a board nobody named, for an agent whose own board has none of that name', async () => {
+    const ideas = storefront.boards.create({ name: 'Ideas' });
+    const inbox = storefront.swimlanes.create({ board_id: ideas.id, name: 'Inbox', role: 'todo' });
+    const task = new TaskRepository(storefront.db).create({ title: 'Idea', description: '', swimlane_id: inbox.id });
+    const refused = await tools(task.id)('kangentic_create_board_profile', { name: 'Heavy', columns: { Planning: { modelOverride: 'big' } } });
+    expect(text(refused)).toContain('the "Ideas" board has none. Name the one you mean: "Default > Planning", "Bugfix > Planning". Nothing was saved.');
+    expect(profiles).toEqual([]);
+  });
+
   it('says nothing about boards in a project with one', async () => {
     const call = tools(null, 'docs');
     const created = await call('kangentic_create_task', { title: 'Typo' });
@@ -375,6 +409,6 @@ describe('board tools with several boards', () => {
       await call('kangentic_update_column', { column: 'Planning', color: '#abcdee' }), await call('kangentic_list_automations'),
     ].map(text);
     for (const reply of replies) expect(reply).not.toMatch(/Default|Bugfix|on the "| > /);
-    expect(text(await call('kangentic_list_tasks', { board: 'Bugfix' }))).not.toContain('Typo');
+    expect(text(await call('kangentic_list_tasks', { board: 'Bugfix' }))).toContain('This project has no board named "Bugfix"');
   });
 });

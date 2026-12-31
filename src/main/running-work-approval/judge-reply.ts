@@ -53,10 +53,16 @@ function statesDeed(shown: string, deed: Pick<ApprovalDeed, 'verb' | 'names'>): 
   return deedStated.test(plainShown(shown).toLowerCase()) && deed.names.every((name) => namesPlace(shown, name));
 }
 
-/** Whether the last thing a message asks is about the verb, so "Push the branch too?" under it is not. */
-function lastAsksTo(shown: string, verb: ApprovalDeed['verb']): boolean {
-  const lastQuestion = /([^.!?\n]*)\?[^?]*$/.exec(shown)?.[1] ?? '';
-  return new RegExp(`\\b${VERB_FORMS[verb]}\\b`, 'i').test(lastQuestion);
+/**
+ * Whether the last thing a message asks is this deed: it states the deed again,
+ * or ends on "delete it". "Push the branch too?" does not, and neither does
+ * "Delete the merged branch too?", whose verb is the same.
+ */
+function lastAsksFor(shown: string, deed: Pick<ApprovalDeed, 'verb' | 'names'>): boolean {
+  const [, upToLast, lastQuestion] = /^([\s\S]*?([^.!?\n]*))\?[^?]*$/.exec(shown) ?? [];
+  if (upToLast === undefined) return false;
+  if (statesDeed(lastQuestion, deed)) return true;
+  return new RegExp(`\\b${deedInWords(deed)}(?: now)?[ ")]*$`).test(plainShown(upToLast).toLowerCase());
 }
 
 /**
@@ -70,12 +76,10 @@ function isPlainYes(said: string, deedPattern: string): boolean {
   return new RegExp(`^yes(?:[ .,!()]+(?:${words}))*[ .,!()]*$`).test(plainShown(said).toLowerCase());
 }
 
-/** "delete it", "delete the board" or "delete the board "Bug"", for `isPlainYes`. */
+/** "delete it", "delete the board" or "delete the board "Bug"", in a yes or at the end of a question. */
 function deedInWords(deed: Pick<ApprovalDeed, 'verb' | 'names'>): string {
   const [subject] = deed.names;
-  const place = placePattern(subject);
-  const named = subject.kind === 'task' ? place : `(?:${place}|${subject.kind})`;
-  return `${deed.verb} (?:it|this|that|(?:the )?${named})`;
+  return `${deed.verb} (?:it|this|that|(?:the )?(?:${placePattern(subject)}|${subject.kind}))`;
 }
 
 /** Never a task's number: "yes, reset #214" may mean only that one. */
@@ -83,16 +87,18 @@ const RESET_IN_WORDS = 'reset (?:it|this|that|them|these|those|both|(?:the|both|
 
 /**
  * `judgeOwnerReplies` for one deed that cannot be undone. The question answered
- * must state the deed itself. For a question box that is the box's own text,
- * never the message above it. Anything but a plain yes or a no is `unclear`,
- * which asks again.
+ * must state the deed itself, and nothing else may be asked after it. For a
+ * question box that is the box's own text, never the message above it. Anything
+ * but a plain yes or a no is `unclear`, which asks again.
  */
 export function judgeDeedReplies(replies: readonly OwnerReply[], deed: Pick<ApprovalDeed, 'verb' | 'names'>): ReplyVerdict {
   for (const reply of [...replies].reverse()) {
     if (reply.kind === 'interrupt') return 'unclear';
     if (reply.kind === 'answer') {
       if (!statesDeed(reply.question, deed)) continue;
-    } else if (!statesDeed(reply.shown, deed) || !lastAsksTo(reply.shown, deed.verb)) {
+      // A box is a question with or without its mark.
+      if (reply.question.includes('?') && !lastAsksFor(reply.question, deed)) return 'unclear';
+    } else if (!statesDeed(reply.shown, deed) || !lastAsksFor(reply.shown, deed)) {
       return 'unclear';
     }
     const said = reply.text.trim();

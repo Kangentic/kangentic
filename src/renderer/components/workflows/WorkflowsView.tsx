@@ -22,7 +22,7 @@ import { WorkflowInspector } from './WorkflowInspector';
 import { DeleteWorkflowDialog, RemoveTaskDialog, RenameWorkflowDialog, StartWorkflowDialog } from './WorkflowDialogs';
 import { WorkflowCardMenu } from './WorkflowCardMenu';
 import { DeleteTaskDialog } from '../board/DeleteTaskDialog';
-import { findTask, firstInRunOrder } from './workflow-graph';
+import { DONE_COLOR_FALLBACK, findTask, firstInRunOrder } from './workflow-graph';
 import { NoWorkflowsIllustration } from './NoWorkflowsIllustration';
 import { requestWorkflowsDetail } from './useWorkflowsDetailOwnership';
 import { showProjectBoard } from './show-project-board';
@@ -200,11 +200,15 @@ export function WorkflowsView() {
     setFindQuery('');
   }
 
-  // The board Start creates the planned tasks on. Before a workflow is read, the project's first.
+  // The board Start creates the planned tasks on. Before a workflow is read, the home board.
   const homeBoardId = detail?.homeBoardId ?? swimlanes[0]?.board_id ?? null;
   const homeLanes = useMemo(() => swimlanes.filter((lane) => lane.board_id === homeBoardId), [swimlanes, homeBoardId]);
   const todoLane = useMemo(() => homeLanes.find((lane) => lane.role === 'todo') ?? null, [homeLanes]);
-  const doneColumnColor = useMemo(() => homeLanes.find((lane) => lane.role === 'done')?.color ?? 'var(--color-active)', [homeLanes]);
+  const homeDoneColor = useMemo(() => homeLanes.find((lane) => lane.role === 'done')?.color ?? null, [homeLanes]);
+  // The board store holds one project's columns, and the workflow may be another's.
+  const doneColumnColor = homeDoneColor
+    ?? (homeBoardId === null ? null : detail?.boardEnds[homeBoardId]?.done?.color)
+    ?? DONE_COLOR_FALLBACK;
 
   // Find a task: a card whose title or number matches stays, the rest hide
   // with their links. A planned task has no number yet, so only its title counts.
@@ -551,7 +555,7 @@ export function WorkflowsView() {
         <StartWorkflowDialog
           summary={selected}
           startedWaiters={startedWaiters}
-          boardNameOf={(projectId) => (projectId === homeProjectId ? null : detail?.projectNames[projectId] ?? null)}
+          otherProjectNameOf={(projectId) => (projectId === homeProjectId ? null : detail?.projectNames[projectId] ?? null)}
           sourceTaskLabel={sourceTaskLabel}
           onConfirm={() => { setDialog(null); void startWorkflow(startedWaiters.map((waiter) => waiter.taskId)); }}
           onCancel={() => setDialog(null)}

@@ -513,8 +513,8 @@ msgstr "Kapalıysa bu sütun atlanır."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
-msgid "Open on {otherBoardName}"
-msgstr "{otherBoardName} üzerinde aç"
+msgid "Open on {otherProjectName}"
+msgstr "{otherProjectName} üzerinde aç"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

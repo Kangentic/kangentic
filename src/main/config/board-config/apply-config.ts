@@ -23,7 +23,13 @@ import type { TextTranslator } from '../../../shared/i18n/text';
 import { AutomationRepository } from '../../db/repositories/automation-repository';
 import { configDeclaresAutomations, configIsAutomationAware, planColumnAutomations } from './apply-automations';
 import { boardPriorityLevels } from './priority-levels';
-import { claimBoardSections, columnIdsInFile, isUnknownBoardFile, UNKNOWN_BOARD_REASON } from './board-sections';
+import {
+  claimBoardSections,
+  columnIdsInFile,
+  isUnknownBoardFile,
+  UNKNOWN_BOARD_REASON,
+  withLocalColumnsOnTheirBoard,
+} from './board-sections';
 import { BoardRepository } from '../../db/repositories/board-repository';
 import { writeTransaction } from '../../db/transaction';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
@@ -38,6 +44,12 @@ import { createColumnFromConfig, firstMessageConditionWarning, readColumnRules }
  * rest the merge already carries the team value.
  */
 export type ColumnFieldResets = Map<string, Set<keyof BoardColumnConfig>>;
+
+/** A board the file's list left out, and the columns it had here. */
+export interface DroppedBoard {
+  id: string;
+  columnIds: string[];
+}
 
 /**
  * Apply a BoardConfig (already loaded + merged from kangentic.json and
@@ -72,23 +84,32 @@ export type ColumnFieldResets = Map<string, Set<keyof BoardColumnConfig>>;
  * `applied` is false when nothing reached the database (no config, or one the
  * validator rejected), so a caller can tell the `resetFields` it passed were
  * never used.
+ *
+ * `teamConfig` is the team's file before the local one was merged into
+ * `effectiveConfig`, which is what says whose board it is. Without it,
+ * `effectiveConfig` is read as the team's. `droppedBoards` are the boards the
+ * team's file no longer lists.
  */
 export function applyBoardConfigToDb(
   projectId: string,
   effectiveConfig: BoardConfig | null,
-  options: { resetFields?: ColumnFieldResets; translate?: TextTranslator } = {},
-): { warnings: string[]; applied: boolean } {
+  options: { resetFields?: ColumnFieldResets; translate?: TextTranslator; teamConfig?: BoardConfig | null } = {},
+): { warnings: string[]; applied: boolean; droppedBoards?: DroppedBoard[] } {
   const translate = options.translate ?? englishText;
   const warnings = collectBoardWarnings(translate);
   if (!effectiveConfig) return { warnings: warnings.lines, applied: false };
 
-  const fatalError = validateBoardConfig(effectiveConfig, translate);
+  const team = options.teamConfig ?? effectiveConfig;
+  let config = effectiveConfig;
+  if (validateBoardConfig(team) === null) {
+    if (isUnknownBoardFile(projectId, team)) return { warnings: [translate(UNKNOWN_BOARD_REASON)], applied: false };
+    if (team !== effectiveConfig) config = withLocalColumnsOnTheirBoard(projectId, team, effectiveConfig);
+  }
+  const fatalError = validateBoardConfig(config, translate);
   if (fatalError) {
     return { warnings: [fatalError], applied: false };
   }
 
-  const config = effectiveConfig;
-  if (isUnknownBoardFile(projectId, config)) return { warnings: [translate(UNKNOWN_BOARD_REASON)], applied: false };
   const resetFields: ColumnFieldResets = options.resetFields ?? new Map();
   const db = getProjectDb(projectId);
   const swimlaneRepo = new SwimlaneRepository(db);
@@ -123,10 +144,11 @@ export function applyBoardConfigToDb(
   const fileActions = actionsReadable ? (config.actions || []) : [];
   const fileTransitions = transitionsReadable ? (config.transitions || []) : [];
 
+  let dropped: DroppedBoard[] = [];
   const transaction = writeTransaction(db, () => {
     // An edit to a board this file does not list still has to reach a file.
     const boardsNeedingWrite = boardRepo.idsNeedingWrite();
-    const sections = claimBoardSections(boardRepo, swimlaneRepo.listAll(), config);
+    const sections = claimBoardSections(boardRepo, swimlaneRepo.listAll(), config, team);
     const existingLanes = swimlaneRepo.listAll();
     const existingById = new Map(existingLanes.map((lane) => [lane.id, lane]));
     const firstMessagePriorityLevels = boardPriorityLevels(projectId);
@@ -286,24 +308,28 @@ export function applyBoardConfigToDb(
           createColumnFromConfig(swimlaneRepo, boardId, columnConfig, index, rules);
         }
       }
+    }
 
-      // --- Reconcile automations ---
-      //
-      // Runs against the post-reconcile lanes, matched by NAME, because a
-      // hand-written config may carry no column ids at all and the create above
-      // has just minted them.
-      //
-      // Only when the config declares automations anywhere: the same
-      // additive-vs-destructive rule the columns and actions above use. A
-      // hand-written file that has never mentioned automations must not silently
-      // delete the ones a user built in the app.
-      // A column whose local file stopped declaring automations is replanned from
-      // what the merge now holds (the team list, or none), whatever the rest of
-      // the file says.
-      if (appliesAutomations) {
-        const lanesByName = new Map(swimlaneRepo.listForBoard(boardId).map((lane) => [lane.name, lane]));
+    // --- Reconcile automations ---
+    //
+    // Once every board's columns are in place, since a column can come from
+    // another board. A column with no id, in a hand-written config, is matched
+    // by name: the create above has just minted its id.
+    //
+    // Only when the config declares automations anywhere: the same
+    // additive-vs-destructive rule the columns and actions above use. A
+    // hand-written file that has never mentioned automations must not silently
+    // delete the ones a user built in the app.
+    // A column whose local file stopped declaring automations is replanned from
+    // what the merge now holds (the team list, or none), whatever the rest of
+    // the file says.
+    if (appliesAutomations) {
+      for (const { boardId, columns } of sections) {
+        const lanes = swimlaneRepo.listForBoard(boardId);
+        const lanesById = new Map(lanes.map((lane) => [lane.id, lane]));
+        const lanesByName = new Map(lanes.map((lane) => [lane.name, lane]));
         for (const columnConfig of columns) {
-          const lane = lanesByName.get(columnConfig.name);
+          const lane = columnConfig.id ? lanesById.get(columnConfig.id) : lanesByName.get(columnConfig.name);
           if (!lane) continue;
           // A legacy file speaks only for the columns that carry a message. Every
           // other column keeps what it has, because the file has said nothing
@@ -333,6 +359,10 @@ export function applyBoardConfigToDb(
       ? boardRepo.list().map((board) => board.id).filter((id) => !listedBoards.has(id))
       : [];
     for (const id of droppedBoards) reconciledBoards.add(id);
+    dropped = droppedBoards.map((id) => ({
+      id,
+      columnIds: existingLanes.filter((lane) => lane.board_id === id).map((lane) => lane.id),
+    }));
     if (reconciledBoards.size > 0) {
       for (const existing of existingLanes) {
         if (!reconciledBoards.has(existing.board_id) || fileColumnIds.has(existing.id)) continue;
@@ -465,7 +495,7 @@ export function applyBoardConfigToDb(
   });
 
   transaction();
-  return { warnings: warnings.lines, applied: true };
+  return { warnings: warnings.lines, applied: true, droppedBoards: dropped };
 }
 
 /** A top-level list an older file format wrote, in a file past it. */

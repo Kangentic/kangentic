@@ -1274,6 +1274,7 @@ describe('kangentic_move_task_to_project wiring', () => {
       isDefault: false,
     };
     return {
+      withFolderIfNameShared: (resolved: unknown) => resolved,
       resolveProject: vi.fn((selector: string | null | undefined) => {
         if (!selector) return defaultResolved;
         if (selector === 'Target') return targetResolved;

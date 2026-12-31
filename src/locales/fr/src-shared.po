@@ -34,6 +34,11 @@ msgstr "{columnName} s'exécute en mode plan ; une attente y vaut donc approbati
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, one {# tâche a déjà été supprimée.} many {# de tâches ont déjà été supprimées.} other {# tâches ont déjà été supprimées.}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, one {Un agent travaille sur {tasks}.} many {Des agents travaillent sur {tasks}.} other {Des agents travaillent sur {tasks}.}}"
 

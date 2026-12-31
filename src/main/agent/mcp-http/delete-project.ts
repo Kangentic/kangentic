@@ -103,11 +103,14 @@ export async function describeProjectDelete(
 /** The project's worktree folders, once none holds work that is nowhere else. */
 async function requireNothingToLose(project: Project, tasks: readonly Task[]): Promise<string[]> {
   const folders = await worktreeFoldersIn(project, tasks);
+  // Deleting a project leaves everything on its host where it is.
+  if (project.remote) return folders;
   const read = await Promise.all(folders.map(async (folder) => ({ name: path.basename(folder), loss: await readCheckoutLoss(folder) })));
   const named = (loss: (typeof read)[number]['loss']): string => read.filter((entry) => entry.loss === loss).map((entry) => entry.name).join(', ');
   const reasons = [
     { names: named('uncommitted'), text: 'have uncommitted files' },
     { names: named('commits-on-no-branch'), text: 'have commits that are on no branch' },
+    { names: named('own-repository'), text: 'are repositories of their own' },
     { names: named('unreadable'), text: 'could not be read' },
   ].filter((reason) => reason.names);
   if (reasons.length > 0) {
@@ -123,17 +126,16 @@ async function requireNothingToLose(project: Project, tasks: readonly Task[]): P
  * the ones on disk that no task does, such as one an agent made by hand or one
  * the orphan sweep set aside. A spare holds nobody's work.
  *
- * A project on a host has only stand-ins here, so its tasks name its worktrees,
- * and the host answers for each.
+ * A project on a host has only stand-ins here, so its tasks name its worktrees.
  */
 async function worktreeFoldersIn(project: Project, tasks: readonly Task[]): Promise<string[]> {
-  const recorded = tasks.flatMap((task) => (task.worktree_path ? [task.worktree_path] : [])); // host-value-ok: read through git, which asks the host for a stand-in
+  const recorded = tasks.flatMap((task) => (task.worktree_path ? [task.worktree_path] : [])); // host-value-ok: a remote project's are only counted
   // A folder that is gone may be on a drive that is not plugged in, so its worktrees are unread, not absent.
   if (project.remote || !fs.existsSync(project.path)) return recorded; // host-value-ok: tested only for a project on this computer
   const roots = [path.join(project.path, '.kangentic', 'worktrees'), setAsideRootFor(project.path, 'worktrees')]; // host-value-ok: a project on this computer
   const onDisk = (await Promise.all(roots.map(foldersWithContent))).flat();
   const elsewhere = recorded.filter((folder) => fs.existsSync(folder) && !onDisk.some((known) => isSamePath(known, folder)));
-  return [...onDisk, ...elsewhere];
+  return [...onDisk, ...await withContent(elsewhere)];
 }
 
 /** The folders in a folder that hold anything. A missing folder has none, and one that cannot be listed throws. */
@@ -146,7 +148,11 @@ async function foldersWithContent(root: string): Promise<string[]> {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
-  const folders = names.map((name) => path.join(root, name));
+  return withContent(names.map((name) => path.join(root, name)));
+}
+
+/** An empty folder is what a removal leaves while a program still holds it, and is no checkout. */
+async function withContent(folders: string[]): Promise<string[]> {
   const contents = await Promise.all(folders.map((folder) => fs.promises.readdir(folder)));
   return folders.filter((_folder, index) => contents[index].length > 0);
 }

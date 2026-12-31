@@ -35,16 +35,20 @@ interface TestLane {
   permission_mode: string | null;
   auto_spawn: boolean;
   is_ghost: boolean;
+  board_id: string;
 }
-const CODE_REVIEW: TestLane = { id: 'lane-review', name: 'Code Review', role: null, permission_mode: null, auto_spawn: true, is_ghost: false };
-const HUMAN_GATE: TestLane = { id: 'lane-gate', name: 'Sign-off', role: null, permission_mode: null, auto_spawn: false, is_ghost: false };
-const EXECUTING: TestLane = { id: 'lane-executing', name: 'Executing', role: null, permission_mode: null, auto_spawn: true, is_ghost: false };
-const DONE: TestLane = { id: 'lane-done', name: 'Done', role: 'done', permission_mode: null, auto_spawn: false, is_ghost: false };
+const CODE_REVIEW: TestLane = { id: 'lane-review', name: 'Code Review', role: null, permission_mode: null, auto_spawn: true, is_ghost: false, board_id: 'board-1' };
+const HUMAN_GATE: TestLane = { id: 'lane-gate', name: 'Sign-off', role: null, permission_mode: null, auto_spawn: false, is_ghost: false, board_id: 'board-1' };
+const EXECUTING: TestLane = { id: 'lane-executing', name: 'Executing', role: null, permission_mode: null, auto_spawn: true, is_ghost: false, board_id: 'board-1' };
+const DONE: TestLane = { id: 'lane-done', name: 'Done', role: 'done', permission_mode: null, auto_spawn: false, is_ghost: false, board_id: 'board-1' };
+/** The Done column of a second board: a lookup of "the Done column" finds DONE, not this one. */
+const OTHER_BOARD_DONE: TestLane = { ...DONE, id: 'lane-other-done', board_id: 'board-2' };
 const LANES = new Map([
   [EXECUTING.id, EXECUTING],
   [CODE_REVIEW.id, CODE_REVIEW],
   [HUMAN_GATE.id, HUMAN_GATE],
   [DONE.id, DONE],
+  [OTHER_BOARD_DONE.id, OTHER_BOARD_DONE],
 ]);
 
 type RecordedEntry = { at: string; origin: string; from_swimlane_id: string | null } | null;
@@ -311,6 +315,17 @@ describe('resumeTaskSession after the task entered its column paused', () => {
       expect(mockSpawnAgent).toHaveBeenCalledTimes(1);
       expect(mockSpawnAgent).toHaveBeenCalledWith(expect.objectContaining({
         fromSwimlaneId: DONE.id,
+        suppressAutoCommand: true,
+      }));
+    });
+
+    it('suppresses it for another board\'s Done column too', async () => {
+      entry = { at: ENTERED_AFTER_PAUSE, origin: 'agent', from_swimlane_id: OTHER_BOARD_DONE.id };
+
+      await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID });
+
+      expect(mockSpawnAgent).toHaveBeenCalledWith(expect.objectContaining({
+        fromSwimlaneId: OTHER_BOARD_DONE.id,
         suppressAutoCommand: true,
       }));
     });

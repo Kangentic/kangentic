@@ -688,6 +688,11 @@ msgstr "kangentic.json の board の値がオブジェクトではありませ�
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
+msgid "kangentic.json has a board whose name or id is not text."
+msgstr "kangentic.json に、名前または id がテキストではないボードがあります。"
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board with no name."
 msgstr "kangentic.json に名前のないボードがあります。"
 
@@ -738,11 +743,6 @@ msgstr "kangentic.json の actions の値がリストではありません。"
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
-msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr "kangentic.json で、列「{columnName}」が同じ id を持つ 2 つのボードにあります。コピーから id を削除してください。"
-
-#: src/main/config/board-config/config-helpers.ts
-#, fuzzy
 msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "kangentic.json でアクション名 \"{actionName}\" が重複しています。"
 
@@ -778,8 +778,8 @@ msgstr "kangentic.json にこのビルドでは読み込めないオートメー
 
 #: src/main/config/board-config/board-sections.ts
 #, fuzzy
-msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr "kangentic.json にはこのプロジェクトに存在しなくなったボードの列が含まれているため、適用されませんでした。ボードの編集内容はこのファイルに保存されません。"
+msgid "kangentic.json holds columns of a deleted board, so it was not applied and edits are not saved to it."
+msgstr "kangentic.json には削除されたボードの列が含まれているため、適用されませんでした。編集内容はこのファイルに保存されません。"
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
@@ -810,6 +810,11 @@ msgstr "kangentic.json は、ファイル形式 {version} では読み込まれ�
 #, fuzzy
 msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
 msgstr "kangentic.json は、ファイル形式 {version} では読み込まれなくなったショートカットの表示設定を使用しています。すべてのショートカットがヘッダーとメニューに表示されます。"
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json uses one column id for \"{columnName}\" on two boards. Remove the id from the copy."
+msgstr "kangentic.json では、2 つのボードの「{columnName}」に同じ列 id が使われています。コピーから id を削除してください。"
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy

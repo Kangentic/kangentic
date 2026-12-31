@@ -9,8 +9,8 @@ import type { ProjectBoard, ProjectBoardDeleteBlock } from '../types';
  */
 
 /**
- * What the first board is called once a project has a second one and nobody
- * named the first. Stored in the database and `kangentic.json`, so it is the
+ * What the home board is called once a project has a second one and nobody
+ * named it. Stored in the database and `kangentic.json`, so it is the
  * same word in every UI language, like a seeded column's name.
  */
 export const FIRST_BOARD_NAME = 'Default';
@@ -37,6 +37,11 @@ export function boardWithName<Board extends Pick<ProjectBoard, 'id' | 'name'>>(
 /** The line the dialog shows, and the refusal an agent gets, for a name another board has. */
 export function boardNameTakenMessage(name: string): MessageDescriptor {
   return msg`A board named "${{ name }}" already exists.`;
+}
+
+/** Said after the reason when a delete stopped part way. */
+export function tasksAlreadyDeletedMessage(count: number): MessageDescriptor {
+  return msg`${plural({ count }, { one: '# task was already deleted.', other: '# tasks were already deleted.' })}`;
 }
 
 /** Why a board was not deleted, naming what has to change first. */

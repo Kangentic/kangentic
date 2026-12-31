@@ -2,6 +2,7 @@ import { boardNameOf } from '../../../../shared/board/project-boards';
 import type { Project, ProjectBoardSummary, ProjectGroup } from '../../../../shared/types';
 import { GROUP_NAME_CLASS, GroupCounts } from './GroupHeader';
 import { SidebarRowCounts, type SidebarRowCountsProps } from './SidebarRowCounts';
+import { boardNameClass, boardRowIndent, projectNameClass, projectRowIndent } from './sidebar-row';
 import { useBoardRowCounts, useProjectBoardsShown, useProjectRowCounts } from './useSidebarRowCounts';
 
 interface SidebarDragGhostProps {
@@ -46,8 +47,8 @@ export function ProjectDragGhost({ project, isActive, isGrouped }: { project: Pr
   return (
     <SidebarDragGhost
       name={project.name}
-      nameClass={isSelected ? 'font-semibold text-fg-secondary' : 'font-medium text-fg-tertiary'}
-      boxClass={isGrouped ? 'mx-1 pl-[31px]' : 'mx-1 pl-[23px]'}
+      nameClass={projectNameClass(isSelected)}
+      boxClass={`mx-1 ${projectRowIndent(isGrouped)}`}
       isSelected={isSelected}
       counts={counts}
     />
@@ -83,8 +84,8 @@ export function BoardDragGhost({ projectId, board, isActive, isGrouped }: BoardD
   return (
     <SidebarDragGhost
       name={boardNameOf(board)}
-      nameClass={isActive ? 'font-semibold text-fg-secondary' : 'font-normal'}
-      boxClass={isGrouped ? 'pl-[39px]' : 'pl-[31px]'}
+      nameClass={boardNameClass(isActive)}
+      boxClass={boardRowIndent(isGrouped)}
       isSelected={isActive}
       counts={counts}
     />

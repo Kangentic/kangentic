@@ -22,9 +22,25 @@ export function namedBoardsOf(projectId: string): Array<{ id: string; name: stri
   }
 }
 
-/** Every board of this name in these projects. */
-export function findBoardsNamed(projects: readonly Pick<Project, 'id' | 'name'>[], name: string): BoardElsewhere[] {
-  return projects.flatMap((project) => namedBoardsOf(project.id)
+/** Every board of this name in these projects, which are all of them, but for the one the caller already looked in. */
+export function findBoardsNamed(
+  projects: readonly Pick<Project, 'id' | 'name'>[],
+  name: string,
+  exceptProjectId?: string,
+): BoardElsewhere[] {
+  return projects.filter((project) => project.id !== exceptProjectId).flatMap((project) => namedBoardsOf(project.id)
     .filter((board) => isSameBoardName(board.name, name))
-    .map((board) => ({ projectId: project.id, projectName: project.name, boardId: board.id, boardName: board.name })));
+    .map((board) => ({
+      projectId: project.id,
+      projectName: project.name,
+      isProjectNameShared: isNameShared(project, projects),
+      boardId: board.id,
+      boardName: board.name,
+    })));
+}
+
+/** Whether another project has this one's name, as a `project` argument is matched. */
+export function isNameShared(project: Pick<Project, 'id' | 'name'>, projects: readonly Pick<Project, 'id' | 'name'>[]): boolean {
+  const name = project.name.toLowerCase();
+  return projects.some((other) => other.id !== project.id && other.name.toLowerCase() === name);
 }

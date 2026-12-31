@@ -33,7 +33,7 @@ describe('readBoards', () => {
     boards.reorder([other.id, home.id]);
 
     expect(readBoards(db, [onHome.id, finished.id, 'gone'])).toEqual({
-      boards: [{ id: other.id, name: 'Bugfix', taskCount: 2 }, { id: home.id, name: null, taskCount: 1 }],
+      boards: [{ id: other.id, name: 'Bugfix', isHome: false, taskCount: 2 }, { id: home.id, name: null, isHome: true, taskCount: 1 }],
       boardIdByTaskId: { [onHome.id]: home.id, [finished.id]: other.id },
     });
   });
@@ -55,7 +55,7 @@ describe('readBoards', () => {
 
 describe('createProjectBoardsTracker', () => {
   const answerWith = (...names: string[]): ProjectBoards => ({
-    boards: names.map((name) => ({ id: name, name, taskCount: 0 })),
+    boards: names.map((name, index) => ({ id: name, name, isHome: index === 0, taskCount: 0 })),
     boardIdByTaskId: {},
   });
 
@@ -67,13 +67,15 @@ describe('createProjectBoardsTracker', () => {
       return answer;
     });
     const onReadFailure = vi.fn();
+    const openIds = new Set<string>();
     const created = createProjectBoardsTracker({
+      isOpen: (projectId) => openIds.has(projectId),
       listProjectIds: () => Object.keys(answers),
       listSessions: () => sessions,
       readBoards: read,
       onReadFailure,
     });
-    return { created, read, sessions, onReadFailure, answers };
+    return { created, read, sessions, onReadFailure, answers, openIds };
   }
 
   it('reads a project again only after a write there, or when the tasks with sessions change on several boards', async () => {
@@ -102,6 +104,19 @@ describe('createProjectBoardsTracker', () => {
     answers.one = answerWith('a', 'b');
     created.markChanged('one');
     expect(await created.current()).toEqual({ one: answerWith('a', 'b') });
+  });
+
+  it('reads a database from before boards again once its project is open, and only once', async () => {
+    const { created, read, answers, openIds } = tracker({ old: null });
+    await created.current();
+    await created.current();
+    expect(read).toHaveBeenCalledTimes(1);
+
+    openIds.add('old');
+    answers.old = answerWith('a');
+    expect(await created.current()).toEqual({ old: answerWith('a') });
+    await created.current();
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   it('drops a project that was deleted', async () => {

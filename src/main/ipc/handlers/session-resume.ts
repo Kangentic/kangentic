@@ -46,6 +46,8 @@ import { deliverOwedMessages, oweMessagesWhileQueued } from '../helpers/owed-mes
 import { claimHeldMessages, composeOpeningMessage, deferHeldUntilTurnEnd, deliverOpeningRemainder, type OpeningMessage } from '../../held-messages/held-messages';
 import type { SpawnOverrides } from '../../transition-engine/transition-engine';
 import { TaskMoveRepository } from '../../db/repositories/task-move-repository';
+import { columnsOnSameBoard } from '../../../shared/board/columns-on-board';
+import { doneColumn } from '../../../shared/workflows/workflow-route';
 import { firstMessageTemplateFor } from '../../../shared/automations/first-message';
 import { createFirstMessageGate } from '../../automations/first-message-gate';
 import { resolveProjectContext } from '../helpers/project-repos';
@@ -380,7 +382,7 @@ export function resumeTaskSession(
                 // recovery move: it ran no rows and sends the agent nothing, so
                 // this start sends it nothing either.
                 const enteredFromDone = entryWhilePaused.fromSwimlaneId !== null
-                  && swimlanes.getById(entryWhilePaused.fromSwimlaneId)?.role === 'done';
+                  && doneColumn(columnsOnSameBoard(swimlanes.listAll(), entryWhilePaused.fromSwimlaneId))?.id === entryWhilePaused.fromSwimlaneId;
                 await spawnAgent({
                   context, engine, tasks, sessionRepo, task: current,
                   fromSwimlaneId: entryWhilePaused.fromSwimlaneId ?? '*',

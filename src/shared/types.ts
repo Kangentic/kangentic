@@ -1777,7 +1777,7 @@ export interface ProjectBoard {
 /** A board that was just made. */
 export interface CreatedProjectBoard {
   board: ProjectBoard;
-  /** The project's first board had no name and took `FIRST_BOARD_NAME` for this. */
+  /** The project's home board had no name and took `FIRST_BOARD_NAME` for this. */
   namedFirstBoard: boolean;
   /** What a copy left out or may not run, in English for an agent's reply. */
   notes: string[];
@@ -1796,13 +1796,16 @@ export type ProjectBoardDeleteBlock =
 
 export type ProjectBoardDeleteResult =
   | { deleted: true; notSavedReason: string | null }
-  | { deleted: false; block: ProjectBoardDeleteBlock };
+  /** `deletedTaskCount` is how many tasks went before the delete stopped. The board is kept. */
+  | { deleted: false; block: ProjectBoardDeleteBlock; deletedTaskCount: number };
 
 /** A board as the project sidebar lists it. */
 export interface ProjectBoardSummary {
   id: string;
   /** Null for a lone board nobody named. */
   name: string | null;
+  /** The board a task or column goes to when nothing names one. Reordering the boards never changes it. */
+  isHome: boolean;
   /** Every task on it, the ones in Done included: what deleting the board deletes. */
   taskCount: number;
 }
@@ -6538,7 +6541,7 @@ export interface AppConfig {
   collapsedColumnsByProject?: Record<string, string[]>;
   /** The board each project was last left on, by project id. Per machine, and a
    *  dictionary path like `collapsedColumnsByProject`. A project with no entry,
-   *  or one naming a deleted board, opens on its first board. */
+   *  or one naming a deleted board, opens on its home board. */
   openBoardByProject?: Record<string, string>;
   /** The projects whose boards are folded away in the left panel, by project id. Per machine. */
   foldedProjects?: string[];
@@ -8122,7 +8125,7 @@ export interface WorkflowDraftTask extends WorkflowTaskRunSettings {
   project_id: string | null;
   /**
    * The board of that project it is created on (#1075); null is the project's
-   * first board, which is all a project with one board stores. A task taken in
+   * home board, which is all a project with one board stores. A task taken in
    * with `existing_task_id` is on whatever board it is on, so its is null.
    */
   board_id: string | null;
@@ -8637,14 +8640,14 @@ export interface WorkflowTaskInput extends Partial<WorkflowTaskRunSettings> {
   labels?: string[];
   priority?: number;
   /**
-   * The board it goes on; omitted is the workflow's home project. Fixed once
+   * The project it goes to; omitted is the workflow's home project. Fixed once
    * the task exists. Changing it on a planned task resets its route to every
-   * column of the new board, and its base branch and profile, which belong to
-   * the old one, unless the same edit sets them.
+   * column of the new project's home board, and its base branch and profile,
+   * which belong to the old one, unless the same edit sets them.
    */
   projectId?: string | null;
   /**
-   * The board of that project; omitted is its first. Changing it on a planned
+   * The board of that project; omitted is its home board. Changing it on a planned
    * task resets its route, as changing the project does.
    */
   boardId?: string | null;
@@ -11388,9 +11391,10 @@ export interface ElectronAPI {
     onChanged: (callback: (boards: BoardsByProject) => void) => () => void;
     /** A board with To Do and Done, or a copy of `sourceBoardId` without its tasks. */
     create: (projectId: string, input: { name: string; sourceBoardId?: string }) => Promise<CreatedProjectBoard>;
-    rename: (projectId: string, boardId: string, name: string) => Promise<ProjectBoard>;
+    /** `notSavedReason` says why `kangentic.json` was not written, or null. The change is made either way. */
+    rename: (projectId: string, boardId: string, name: string) => Promise<{ board: ProjectBoard; notSavedReason: string | null }>;
     /** `boardIds` is the whole new order. */
-    reorder: (projectId: string, boardIds: string[]) => Promise<void>;
+    reorder: (projectId: string, boardIds: string[]) => Promise<{ notSavedReason: string | null }>;
     /** Deletes the board's tasks with it. A refusal resolves with why. */
     delete: (projectId: string, boardId: string) => Promise<ProjectBoardDeleteResult>;
   };

@@ -1,3 +1,5 @@
+import { projectRowIndent } from './sidebar-row';
+
 export interface SidebarDropSlotProps {
   projectName: string;
   heightPx: number;
@@ -17,7 +19,7 @@ export function SidebarDropSlot({ projectName, heightPx, isGrouped }: SidebarDro
       aria-hidden
       data-testid="sidebar-drop-slot"
       style={{ height: heightPx, opacity: 0.4 }}
-      className={`mx-1 box-border flex items-center rounded-md pr-1 text-sm text-fg-muted ${isGrouped ? 'pl-[31px]' : 'pl-[23px]'}`}
+      className={`mx-1 box-border flex items-center rounded-md pr-1 text-sm text-fg-muted ${projectRowIndent(isGrouped)}`}
     >
       <span className="truncate font-medium min-w-0 select-none">{projectName}</span>
     </div>
