@@ -487,8 +487,9 @@ export const handleStartWorkflow: CommandHandler = async (params, context) => {
     // Start is where a Manual plan column becomes a card that stops for a
     // person, so the reply names those tasks rather than leave it to a read.
     const planApproval = await clauseAfterWrite('start_workflow', () => [describePlanApprovalForReply(view), describeRoutesForReply(view.tasks, false)].filter(Boolean).join(' '));
+    // A take-in counted as finished has no step left to judge.
     const automationAgent = await clauseAfterWrite('start_workflow', () =>
-      describeAutomationAgentForReply(runtime, view.tasks.map((task) => task.projectId)));
+      describeAutomationAgentForReply(runtime, view.tasks.filter((task) => task.place !== 'done').map((task) => task.projectId)));
     return {
       success: true,
       message: `Started "${result.workflow.title}": ${total} ${total === 1 ? 'task' : 'tasks'}, ${result.linkCount} ${result.linkCount === 1 ? 'link' : 'links'}. Tasks with nothing to wait for start as agent slots allow.${finishedClause}${superseded}${planApproval ? ` ${planApproval}` : ''}${automationAgent ? ` ${automationAgent}` : ''}`,

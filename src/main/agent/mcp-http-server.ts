@@ -479,7 +479,7 @@ export function buildConfiguredMcpServer(
   const callerTaskId = caller.taskId;
   resolver.setCallerTask(callerTaskId ?? null);
   const browserOwner = callerBrowserOwner(browser.projectId, caller);
-  const instructions = buildServerInstructions(resolver, browserAutomationEnabled, designRole, browserOwner);
+  const instructions = buildServerInstructions(resolver, { browserAutomationEnabled, designRole, browserOwner });
   const createdServer = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
     { instructions },
@@ -574,7 +574,7 @@ export function buildWorkflowAgentMcpServer(
   workflowId: string,
   toolArgumentNotices?: ToolArgumentNotices,
 ): McpServer {
-  const instructions = `${buildServerInstructions(resolver, false, 'unset', undefined, false)}\n\n`
+  const instructions = `${buildServerInstructions(resolver, { browserAutomationEnabled: false, canStartWorkflows: false })}\n\n`
     + 'You are planning one workflow. The workflow tools here act on it, so leave out `workflow`. '
     + 'You can read the code and the board, and change only this workflow\'s plan.\n\n'
     // Named here because Claude Code defers MCP tools when there are many: the

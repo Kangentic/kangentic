@@ -103,10 +103,11 @@ function userWaitEntries(task: WorkflowTaskView, withPlanWaits = true): string[]
  * The Wait clause the save, start and add replies end with: every Wait and
  * where it came from, and nothing else about Wait, so it gives the agent
  * nothing to turn into a question. `listedBoardWaits` are the columns an agent
- * put in a task's wait list that always wait anyway. Empty when nothing waits.
+ * put in a task's wait list that always wait anyway. A task already in Done
+ * waits nowhere. Empty when nothing waits.
  */
 export function describeWaitsForReply(tasks: readonly WorkflowTaskView[], isDraft: boolean, listedBoardWaits: readonly string[] = []): string {
-  const sentences = tasks.flatMap((task) => {
+  const sentences = tasks.filter((task) => task.place !== 'done').flatMap((task) => {
     const name = replyTaskName(task, isDraft);
     // The plan approval clause already names the tasks whose plans wait.
     return userWaitEntries(task, false).map((entry) => `${name} in ${entry}.`);
@@ -194,14 +195,15 @@ function waitingTaskLabel(task: WorkflowTaskView, isDraft: boolean, planApproval
  * Automatic still waits when a plan column on its route runs an agent
  * Kangentic cannot approve plans for, so it is named too. Empty when no
  * task's route has a plan column. Start is where a Manual plan column turns
- * into a card that stops, so the reply says so without a separate read.
+ * into a card that stops, so the reply says so without a separate read. A task
+ * already in Done is counted and never named, since it makes no plan.
  */
 export function describePlanApprovalForReply(view: WorkflowView): string {
   if (!view.tasks.some((task) => task.planApproval)) return '';
   const isDraft = view.workflow.state === 'draft';
   const waitingTasks = view.tasks.flatMap((task) => {
     const planApproval = task.planApproval;
-    if (!planApproval) return [];
+    if (!planApproval || task.place === 'done') return [];
     const waits = planApproval.value === 'manual' || planApproval.waitingAgentName !== null;
     return waits ? [waitingTaskLabel(task, isDraft, planApproval)] : [];
   });

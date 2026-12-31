@@ -133,7 +133,7 @@ describe('MCP instructions character cap', () => {
   it.each(['task_agent', 'outside'] as const)('still lists a typical setup for a %s caller, whose design line is a long one', (designRole) => {
     openPanes(1, 'http://localhost:5173/');
 
-    const instructions = buildServerInstructions(resolverWith(TYPICAL_PROJECT_NAMES), true, designRole);
+    const instructions = buildServerInstructions(resolverWith(TYPICAL_PROJECT_NAMES), { designRole });
 
     expect(instructions.length).toBeLessThanOrEqual(MCP_INSTRUCTIONS_CHARACTER_CAP);
     expect(instructions).toContain(designInstructionsLine(designRole));
@@ -142,17 +142,17 @@ describe('MCP instructions character cap', () => {
   });
 
   it.each(['drawer', 'unset'] as const)('tells a %s caller to draw, and never to send the design on', (designRole) => {
-    const instructions = buildServerInstructions(resolverWith(['alpha']), true, designRole);
+    const instructions = buildServerInstructions(resolverWith(['alpha']), { designRole });
 
     expect(instructions).toContain('For a design or a mockup, only draw.');
     expect(instructions).not.toContain('Design agent');
     // With no role named, the caller is one with no Design agent to send to.
-    expect(buildServerInstructions(resolverWith(['alpha']))).toBe(buildServerInstructions(resolverWith(['alpha']), true, 'unset'));
+    expect(buildServerInstructions(resolverWith(['alpha']))).toBe(buildServerInstructions(resolverWith(['alpha']), { designRole: 'unset' }));
   });
 
   // Without it an agent asked to "put these in a workflow" has no pointer to the tools.
   it.each(['task_agent', 'outside', 'drawer', 'unset'] as const)('names the workflow tools to a %s caller', (designRole) => {
-    const instructions = buildServerInstructions(resolverWith(['alpha']), true, designRole);
+    const instructions = buildServerInstructions(resolverWith(['alpha']), { designRole });
 
     const workflowsLine = instructions.split('\n').find((line) => line.startsWith('WORKFLOWS:'));
     expect(workflowsLine).toContain('kangentic_save_workflow');

@@ -131,12 +131,6 @@ function releaseCheckSlot(): void {
   if (next) next();
 }
 
-/** Why the Automation agent cannot run a check right now, or null when it can. */
-export async function automationAgentUnavailableReason(deps: ConditionCheckDeps): Promise<string | null> {
-  const resolved = await resolveCheckAgent(deps);
-  return resolved.ok ? null : resolved.reason;
-}
-
 /** Which agent answers, and with what. */
 function resolveCheckAgent(deps: ConditionCheckDeps): Promise<ResolvedAutomationAgent> {
   return resolveAutomationAgent(deps, 'check');

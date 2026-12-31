@@ -41,7 +41,7 @@ export const INSTRUCTIONS_PANE_LIST_CAP = 5;
 export const MCP_INSTRUCTIONS_CHARACTER_CAP = 4096;
 
 /** How a user's "put these in a workflow" maps to the workflow tools. */
-export const WORKFLOWS_LINE = 'WORKFLOWS: when the user asks to put board tasks in a workflow, or to run tasks in order, use kangentic_save_workflow (`existingTask` for a task already on the board), then kangentic_start_workflow once they ask to start. This is not your own multi-agent workflow feature.';
+const WORKFLOWS_LINE = 'WORKFLOWS: when the user asks to put board tasks in a workflow, or to run tasks in order, use kangentic_save_workflow (`existingTask` for a task already on the board), then kangentic_start_workflow once they ask to start. This is not your own multi-agent workflow feature.';
 
 /** A pane URL is cut to this many characters in the instructions. */
 const INSTRUCTIONS_PANE_URL_CAP = 80;
@@ -101,25 +101,33 @@ function buildBrowserSection(activeProjectId: string | null, browserOwner: strin
   return lines;
 }
 
-/**
- * @param browserAutomationEnabled When false, the BROWSER section
- *   is omitted because the `kangentic_browser_*` tools are not registered (the
- *   global policy blocks them). Keeps the instructions consistent with the
- *   advertised tool set and sheds the section's tokens for opt-out users.
- *   Defaults to true so callers that do not gate on the policy (e.g. tests) get
- *   the section as before.
- * @param browserOwner The caller's browser owner key (`callerBrowserOwner`). A
- *   Design agent's key gets the section for a hidden page of its own, and no
- *   other caller is told a Design agent's page exists.
- * @param canStartWorkflows False for a workflow's own planning agent, whose
- *   server has no kangentic_start_workflow, so the WORKFLOWS line is left out.
- */
+/** Who the instructions are for, and what that caller's server can do. */
+interface ServerInstructionsOptions {
+  /**
+   * When false, the BROWSER section is omitted because the
+   * `kangentic_browser_*` tools are not registered (the global policy blocks
+   * them). Keeps the instructions consistent with the advertised tool set and
+   * sheds the section's tokens for opt-out users. Defaults to true.
+   */
+  browserAutomationEnabled?: boolean;
+  /** Who draws a design for this caller. Defaults to `'unset'`. */
+  designRole?: DesignRole;
+  /**
+   * The caller's browser owner key (`callerBrowserOwner`). A Design agent's key
+   * gets the section for a hidden page of its own, and no other caller is told a
+   * Design agent's page exists.
+   */
+  browserOwner?: string;
+  /**
+   * False for a workflow's own planning agent, whose server has no
+   * kangentic_start_workflow, so the WORKFLOWS line is left out. Defaults to true.
+   */
+  canStartWorkflows?: boolean;
+}
+
 export function buildServerInstructions(
   resolver: RequestResolver,
-  browserAutomationEnabled = true,
-  designRole: DesignRole = 'unset',
-  browserOwner: string | undefined = undefined,
-  canStartWorkflows = true,
+  { browserAutomationEnabled = true, designRole = 'unset', browserOwner, canStartWorkflows = true }: ServerInstructionsOptions = {},
 ): string {
   const projects = resolver.listProjects();
   const active = projects.find((project) => project.isActive);

@@ -11,11 +11,11 @@ const NO_AUTOMATION_AGENT_SENTENCE =
  * The sentence for a workflow whose steps nothing can judge, or '' when an
  * Automation agent is ready. It runs the setup checks the step's own check
  * starts with (`automationAgentGap`), so the reply and the step never disagree.
- * Only `'unavailable'` counts: that is the cause that leaves a card for a
- * person, while a `'failed'` setup is tried again.
+ * Only `'unavailable'` counts, since it leaves a card for a person. A
+ * `'failed'` setup is tried again.
  *
- * Asked for each project the workflow has tasks in, since CLI paths are per
- * project.
+ * Asked for each project in `projectIds`, since CLI paths are per project. The
+ * caller leaves out a task already in Done, which has no step left to judge.
  */
 export async function describeAutomationAgentForReply(
   context: Pick<IpcContext, 'configManager' | 'projectRepo'>,

@@ -12,6 +12,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  automationAgentGap,
   resolveAutomationAgent,
   resetAutomationAgentCacheForTests,
   type AutomationAgentDeps,
@@ -96,6 +97,23 @@ describe('resolveAutomationAgent detection cache', () => {
     atElapsed(2 * MINUTE);
     await expect(resolveAutomationAgent(deps, 'check')).resolves.toMatchObject({ ok: true, effort: 'low' });
     expect(discover).toHaveBeenCalledTimes(2);
+  });
+
+  // A save or start reply asks for the gap, which discovers no effort. If it
+  // cached that, step checks would run with no effort for five minutes.
+  it('leaves the cache to the resolve when only the gap is asked, and reads it after', async () => {
+    const discover = vi.fn<Discover>().mockResolvedValue({ effortLevels: ['low', 'high'] });
+    const { deps, detect } = createFixture(discover);
+
+    await expect(automationAgentGap(deps, 'check')).resolves.toBeNull();
+    expect(discover).not.toHaveBeenCalled();
+
+    await expect(resolveAutomationAgent(deps, 'check')).resolves.toMatchObject({ ok: true, effort: 'low' });
+    expect(discover).toHaveBeenCalledTimes(1);
+
+    const detections = detect.mock.calls.length;
+    await expect(automationAgentGap(deps, 'check')).resolves.toBeNull();
+    expect(detect).toHaveBeenCalledTimes(detections);
   });
 
   it('does not re-run a discovery that succeeded at 31 seconds, only after five minutes', async () => {

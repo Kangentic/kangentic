@@ -125,14 +125,14 @@ export async function resolveAutomationAgent(deps: AutomationAgentDeps, job: Aut
   try {
     return await resolveAutomationAgentOrThrow(deps, job);
   } catch (error) {
-    // report-ok: handed to the caller as a 'failed' gap, whose reason it shows or records.
+    // report-ok: returned to the caller as a 'failed' gap, which carries the error's text.
     return setupFailedGap(job, error);
   }
 }
 
 /**
- * What keeps `job` from running, or null when an agent is ready: the first half
- * of `resolveAutomationAgent`, so the two never disagree. It skips effort
+ * What keeps `job` from running, or null when an agent is ready. It is the first
+ * half of `resolveAutomationAgent`, so the two never disagree. It skips effort
  * discovery, which starts the CLI (7 s measured for Claude on Windows), so a
  * caller that runs nothing does not wait for it.
  */
@@ -141,7 +141,8 @@ export async function automationAgentGap(deps: AutomationAgentDeps, job: Automat
     const located = await locateAutomationAgent(deps, job);
     return located.ok ? null : located;
   } catch (error) {
-    // report-ok: handed to the caller as a 'failed' gap, as above.
+    // report-ok: nothing runs on this answer. The job's own run repeats the setup, and a workflow
+    // step whose setup fails there records it as a failed check.
     return setupFailedGap(job, error);
   }
 }
