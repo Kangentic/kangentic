@@ -34,6 +34,10 @@ const GUEST_ID = 4343;
 // Wide enough that the header never folds the Browser/Changes pills into the kebab.
 const VIEWPORT = { width: 2560, height: 1440 };
 
+// How long the Browser badge stays on Play after a drive ends: AGENT_DRIVE_VEIL_LINK_MS in
+// useAgentDriveVeil.ts, which a spec cannot import (its stores use import.meta).
+const DRIVE_HOLD_MS = 5000;
+
 const PRECONFIG = `
   window.__mockPreConfigure(function (state) {
     var timestamp = new Date().toISOString();
@@ -72,10 +76,15 @@ test.afterEach(async () => {
   activeContext = null;
 });
 
-/** A fresh page on the mock, with extra init-script source run after the mock loads. */
-async function openFreshPage(extraInitScript = ''): Promise<Page> {
+/**
+ * A fresh page on the mock, with extra init-script source run after the mock loads. A test that
+ * moves page time (`page.clock.fastForward`) passes `useClock`, so the app's own timers are the
+ * fake ones from boot. Time still runs on its own.
+ */
+async function openFreshPage(extraInitScript = '', options: { useClock?: boolean } = {}): Promise<Page> {
   activeContext = await sharedBrowser.newContext({ viewport: VIEWPORT });
   const page = await activeContext.newPage();
+  if (options.useClock) await page.clock.install();
   await page.addInitScript({ path: MOCK_SCRIPT });
   await page.addInitScript(PRECONFIG);
   if (extraInitScript) await page.addInitScript(extraInitScript);
@@ -432,7 +441,9 @@ test.describe('Command Terminal Browser pane', () => {
   });
 
   test('the Running row globe follows a registered guest and goes away on Close browser', async () => {
-    const page = await openFreshPage();
+    // Both drive ends below sit behind the badge's hold. Waiting them out for real is two thirds
+    // of this tier's test timeout, so page time jumps over them.
+    const page = await openFreshPage('', { useClock: true });
     await seedUrl(page);
     await openPanel(page);
 
@@ -457,9 +468,10 @@ test.describe('Command Terminal Browser pane', () => {
       await expect(aliveDot).toHaveAttribute('data-badge', 'running');
       await expect(toggle).toHaveAccessibleDescription(/Agent is driving/);
 
-      // The run is held for about 5 s after the drive ends.
+      // The hold's timer is armed as the push commits, so the jump that follows covers it.
       await pushOffscreenSurfaces([{ taskId: OWNER_KEY, driving: false }]);
-      await expect(aliveDot).toHaveAttribute('data-badge', 'idle', { timeout: 10000 });
+      await page.clock.fastForward(DRIVE_HOLD_MS);
+      await expect(aliveDot).toHaveAttribute('data-badge', 'idle');
       await expect(toggle).toHaveAccessibleDescription(/Page kept/);
 
       await pushOffscreenSurfaces([]);
@@ -475,7 +487,8 @@ test.describe('Command Terminal Browser pane', () => {
     await page.evaluate((guestId: number) => { window.__mockBrowser?.emitAgentInput(guestId, true); }, GUEST_ID);
     await expect(aliveDot).toHaveAttribute('data-badge', 'running');
     await page.evaluate((guestId: number) => { window.__mockBrowser?.emitAgentInput(guestId, false); }, GUEST_ID);
-    await expect(aliveDot).toHaveAttribute('data-badge', 'idle', { timeout: 10000 });
+    await page.clock.fastForward(DRIVE_HOLD_MS);
+    await expect(aliveDot).toHaveAttribute('data-badge', 'idle');
 
     // Close browser from the kebab discards the guest.
     await page.getByTestId('command-terminal-window').getByRole('button', { name: 'Actions' }).click();
