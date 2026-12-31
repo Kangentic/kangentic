@@ -9,6 +9,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -121,7 +122,15 @@ describe('installUpdateAtLaunch', () => {
     ['the build has no update manifest', () => { mocks.manifest.exists = false; }],
     ['the package is gone', () => fs.rmSync(path.join(pendingFolder, 'app-1.1.0.exe'))],
     ['installing needs an administrator', () => writePending({ isAdminRightsRequired: true })],
-    ['the pending file name points outside its folder', () => writePending({ fileName: '../app-1.1.0.exe' })],
+    ['the pending file name points outside its folder', () => {
+      // A whole installer is there, so only the name check can refuse it.
+      fs.writeFileSync(path.join(pendingFolder, '..', 'app-1.1.0.exe'), PACKAGE_BYTES);
+      writePending({ fileName: '../app-1.1.0.exe' });
+    }],
+    ['the pending file is not an installer', () => {
+      fs.writeFileSync(path.join(pendingFolder, 'app-1.1.0.zip'), PACKAGE_BYTES);
+      writePending({ fileName: 'app-1.1.0.zip' });
+    }],
   ])('opens the app with no feed check when %s', async (_label, arrange) => {
     arrange();
     expect(await installUpdateAtLaunch(true)).toBe('open');
@@ -235,14 +244,31 @@ describe('opening the app again around an install', () => {
     expect(noteExists()).toBe(false);
   });
 
-  it('opens when the running installer cannot be asked, or has hung past the limit', async () => {
+  it('opens when the running installer cannot be asked to open the new version', async () => {
     silentInstallerIsRunning();
     vi.spyOn(fs.promises, 'writeFile').mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
     saveTrigger('quit', '1.1.0', 3_000);
     expect(await installUpdateAtLaunch(true)).toBe('open');
-    patchUpdateInstallRecord({ triedAtLaunch: '1.1.0' });
-    saveTrigger('quit', '1.1.0', INSTALLER_RUN_LIMIT_MS + 1);
+  });
+
+  // Only one installer may run, so a hung one leaves nothing to start and nothing to ask.
+  it.each<['quit' | 'restart']>([['quit'], ['restart']])('opens beside a %s installer still running past the limit, and keeps the try and the note', async (word) => {
+    saveTrigger(word, '1.1.0', INSTALLER_RUN_LIMIT_MS + 1);
+    silentInstallerIsRunning();
+    fs.writeFileSync(path.join(pendingFolder, REOPEN_NOTE_NAME), '');
     expect(await installUpdateAtLaunch(true)).toBe('open');
+    expect(mocks.spawn).not.toHaveBeenCalled();
+    expect(readUpdateInstallRecord().triedAtLaunch).toBeUndefined();
+    expect(noteExists()).toBe(true);
+  });
+
+  // Turning the switch off does not stop an installer that already runs.
+  it.each<['quit' | 'restart', boolean]>([['quit', true], ['restart', false]])('ends while a %s install is running with Automatic updates off', async (word, asksToReopen) => {
+    saveTrigger(word, '1.1.0', 3_000);
+    silentInstallerIsRunning();
+    expect(await installUpdateAtLaunch(false)).toBe('exit');
+    expect(noteExists()).toBe(asksToReopen);
+    expect(mocks.spawn).not.toHaveBeenCalled();
   });
 
   it('drops a note whose installer failed, so a later quit does not open the app again', async () => {
@@ -264,5 +290,93 @@ describe('opening the app again around an install', () => {
     saveTrigger('quit', '1.1.0', INSTALLER_RUN_LIMIT_MS + 1);
     expect(await installUpdateAtLaunch(true)).toBe('exit');
     expect(readUpdateInstallRecord().trigger?.word).toBe('launch');
+  });
+});
+
+/** The package is read while the feed answers, so neither may outlast the other. */
+describe('reading the package while the feed answers', () => {
+  /** A read that never ends by itself, and stops only when its signal aborts. */
+  function endlessRead(): { stream: Readable; signal: () => AbortSignal | undefined } {
+    let signal: AbortSignal | undefined;
+    const stream = new Readable({ read() {} });
+    vi.spyOn(fs, 'createReadStream').mockImplementation(((_file: unknown, options: { signal: AbortSignal }) => {
+      signal = options.signal;
+      signal.addEventListener('abort', () => stream.destroy(new Error('aborted')));
+      return stream;
+    }) as unknown as typeof fs.createReadStream);
+    return { stream, signal: () => signal };
+  }
+
+  /** Real event loop turns, which the fake timers leave alone. */
+  async function settle(): Promise<void> {
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  const unhandled: unknown[] = [];
+  const noteUnhandled = (reason: unknown): void => { unhandled.push(reason); };
+
+  beforeEach(() => {
+    unhandled.length = 0;
+    process.on('unhandledRejection', noteUnhandled);
+    // Never advanced unless a test says so, so the time limit cannot answer for the code.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+
+  afterEach(() => {
+    process.off('unhandledRejection', noteUnhandled);
+  });
+
+  it('tells electron-updater not to download before it asks the feed', async () => {
+    mocks.autoUpdater.autoDownload = true;
+    let downloadsWhenAsked: boolean | undefined;
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => {
+      downloadsWhenAsked = mocks.autoUpdater.autoDownload;
+      return { isUpdateAvailable: false };
+    });
+    await installUpdateAtLaunch(true);
+    expect(downloadsWhenAsked).toBe(false);
+  });
+
+  it('stops the read once the check runs out of time', async () => {
+    const read = endlessRead();
+    mocks.autoUpdater.checkForUpdates.mockReturnValue(new Promise(() => {}));
+    const result = installUpdateAtLaunch(true);
+    expect(read.signal()?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(LAUNCH_CHECK_LIMIT_MS);
+    expect(await result).toBe('open');
+    expect(read.signal()?.aborted).toBe(true);
+    await settle();
+    expect(unhandled).toEqual([]);
+  });
+
+  it('stops the read when the feed rejects', async () => {
+    const read = endlessRead();
+    mocks.autoUpdater.checkForUpdates.mockRejectedValue(new Error('net::ERR_INTERNET_DISCONNECTED'));
+    expect(await installUpdateAtLaunch(true)).toBe('open');
+    expect(read.signal()?.aborted).toBe(true);
+    await settle();
+    expect(unhandled).toEqual([]);
+  });
+
+  it('handles a read that fails while the feed is still answering', async () => {
+    const read = endlessRead();
+    let answerFeed: (value: unknown) => void = () => {};
+    mocks.autoUpdater.checkForUpdates.mockReturnValue(new Promise((resolve) => { answerFeed = resolve; }));
+    const result = installUpdateAtLaunch(true);
+    read.stream.destroy(Object.assign(new Error('EIO'), { code: 'EIO' }));
+    await settle();
+    expect(unhandled).toEqual([]);
+    answerFeed({ isUpdateAvailable: true, updateInfo: { version: '1.1.0', files: [{ sha512: PACKAGE_HASH }] } });
+    expect(await result).toBe('open');
+    expect(mocks.spawn).not.toHaveBeenCalled();
+  });
+
+  it('opens on a feed answer that rules the package out, without waiting for the read', async () => {
+    endlessRead();
+    mocks.autoUpdater.checkForUpdates.mockResolvedValue({ isUpdateAvailable: false });
+    let answer: string | undefined;
+    void installUpdateAtLaunch(true).then((value) => { answer = value; });
+    await settle();
+    expect(answer).toBe('open');
   });
 });

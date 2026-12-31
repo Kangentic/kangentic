@@ -107,6 +107,7 @@ vi.mock('electron', () => ({
     isPackaged: true,
     getVersion: mocks.getVersion,
     getPath: mocks.getPath,
+    on: vi.fn(),
   },
   BrowserWindow: class {
     isDestroyed() { return false; }

@@ -103,6 +103,8 @@ declare global {
     __mockInstallUpdateCalls?: unknown[];
     /** What `installUpdate()` answers; 'restarting' when unset. */
     __mockInstallUpdateAnswer?: import('../../src/shared/types').UpdateInstallAnswer;
+    /** When set, `installUpdate()` records the call and then rejects with this message. */
+    __mockInstallUpdateError?: string;
     /** Records `checkForUpdate()` calls (Check for updates button, the online event). */
     __mockCheckForUpdateCalls?: unknown[];
     /** Records `cancelInstall()` calls (Cancel while waiting for agents). */

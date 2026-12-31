@@ -240,7 +240,7 @@ describe('page and rows', () => {
     expect(useUpdaterStore.getState().pageOpen).toBe(false);
   });
 
-  it('reports a Restart to update that main rejects, and answers null so its toast stays', async () => {
+  it('reports a Restart to update that main rejects, and answers null for the caller', async () => {
     updaterApi.installUpdate.mockRejectedValue(new Error('gone'));
     expect(await useUpdaterStore.getState().restartToUpdate()).toBeNull();
     expect(mocks.reportRendererFailure).toHaveBeenCalledWith('updater', 'install', expect.any(Error));

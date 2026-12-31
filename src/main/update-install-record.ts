@@ -55,11 +55,12 @@ export function readUpdateInstallRecord(): UpdateInstallRecord {
   try {
     const parsed: unknown = JSON.parse(fs.readFileSync(recordFile(), 'utf-8'));
     if (typeof parsed !== 'object' || parsed === null) return {};
-    const { downloadedVersion, triedAtLaunch, trigger } = parsed as Record<string, unknown>;
+    const { downloadedVersion, triedAtLaunch, trigger: savedTrigger } = parsed as Record<string, unknown>;
+    const trigger = readTrigger(savedTrigger);
     return {
       ...(typeof downloadedVersion === 'string' ? { downloadedVersion } : {}),
       ...(typeof triedAtLaunch === 'string' ? { triedAtLaunch } : {}),
-      ...(readTrigger(trigger) ? { trigger: readTrigger(trigger) } : {}),
+      ...(trigger ? { trigger } : {}),
     };
   } catch {
     // report-ok: no file before the first download, and a torn one only skips the launch install

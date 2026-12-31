@@ -8459,6 +8459,8 @@
         // through to the IPC layer.
         if (!window.__mockInstallUpdateCalls) window.__mockInstallUpdateCalls = [];
         window.__mockInstallUpdateCalls.push(true);
+        // A message here makes the call reject, as a failed IPC call does.
+        if (window.__mockInstallUpdateError) throw new Error(window.__mockInstallUpdateError);
         // 'waiting' for a restart that waits for agents, as main answers.
         return window.__mockInstallUpdateAnswer || 'restarting';
       },
