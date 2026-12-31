@@ -384,7 +384,8 @@ docs figure carries, the maintainer description), the frame size (1600 by 1000),
 version, generated from the same registry the page boots, which is what kangentic.com reads at
 build time to embed a scene by name. `--base=<path>` on the CLI
 moves the base path; the GitHub Pages deploy (`.github/workflows/deploy-demo.yml`, called from
-the release graph after `publish-release`, and by `/demo-workflow` between releases) builds with `--base=/kangentic/`. `demo/README.md`
+the release graph after `publish-release`, and by `/demo-workflow`'s refresh card (`/refresh-demo`)
+between releases) builds with `--base=/kangentic/`. `demo/README.md`
 documents the URL contract, the scenes, the numbers, and the Electron-only surfaces that stay
 inert in a browser. A scene's scripted pointer is the dot kangentic.com's hero draws, read from
 `@kangentic/branding` (`assets/pointer/`) by `demo/pointer.ts`, and `demo/README.md` also documents
@@ -411,9 +412,9 @@ manifest also carries each poster's `focus` rect, which the rig measures on the 
 beside it as a `.focus.json` sidecar, and under its own `hero` key the landing page's hero at 1x
 and 2x (`hero.capture.ts`). The rig shoots in the full Chromium build with its scrollbars, once the
 frame stops changing, and in the faces the demo ships, so a set shot on any OS is the release set.
-`deploy-demo.yml` shoots the set, runs `npm run demo:poster-gate` on Windows, macOS and Linux, which
-fails when a live frame lays out differently from its poster, and deploys the demo with that set only
-when it passes. A rollback skips the gate, since that demo passed it before it was tagged. `npm run demo:compare` lists the stills that differ between a set and the live one, and
+`deploy-demo.yml` shoots the set, and its `gate` job (`demo-poster-gate.yml`) runs
+`npm run demo:poster-gate` on Windows, macOS and Linux, which fails when a live frame lays out
+differently from its poster. It deploys the demo with that set only when the gate passes. A rollback skips the gate, since that demo passed it before it was tagged. `npm run demo:compare` lists the stills that differ between a set and the live one, and
 writes a page showing them side by side; `demo/README.md`
 ("The poster set", "Fonts", "The poster gate") carries the manifest shape and the reasons.
 
