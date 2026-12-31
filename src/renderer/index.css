@@ -435,7 +435,7 @@
     border-top-color: var(--kng-edge);
     border-bottom: 1px solid var(--kng-edge);
   }
-  :is(.theme-light, .theme-clay, .theme-sand, .theme-mint, .theme-sky, .theme-peach) .sidebar-group-row + .sidebar-group-row {
+  :is(.theme-light, .theme-clay, .theme-sand, .theme-mint, .theme-sky, .theme-peach) .sidebar-group-block:has(> .sidebar-group-row:last-child) + .sidebar-group-block > .sidebar-group-row {
     border-top-width: 0;
   }
 }

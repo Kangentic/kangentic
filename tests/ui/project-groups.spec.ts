@@ -501,6 +501,76 @@ test.describe('Drag and drop', () => {
     return start;
   }
 
+  /** The group names the panel shows, top to bottom. */
+  function shownGroups(): Promise<string[]> {
+    return page.locator('[data-testid^="project-group-"]').allTextContents();
+  }
+
+  /** Drag a group by its header until the pointer is at `targetY()`, and run `whileHeld` before the drop. */
+  async function dragGroup(groupId: string, targetY: () => Promise<number>, whileHeld?: () => Promise<void>): Promise<void> {
+    const box = await page.getByTestId(`project-group-${groupId}`).boundingBox();
+    if (!box) throw new Error('Group header has no layout');
+    const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x, start.y + 10, { steps: 3 });
+    try {
+      await expect(page.getByTestId(`group-block-${groupId}`)).toHaveCSS('opacity', '0.4');
+      await page.mouse.move(start.x, await targetY(), { steps: 12 });
+      await whileHeld?.();
+    } finally {
+      await page.mouse.up();
+    }
+  }
+
+  test('a group dragged by its header takes its projects along and does not fold', async () => {
+    const seed = await seedGroups();
+    await expect.poll(shownGroups).toEqual(['GroupA', 'GroupB']);
+    const rowsBefore = await storeRows();
+    await countBridgeWrites();
+
+    const lastRow = await rowBox(seed.idByName.Delta);
+    await dragGroup(seed.groupA, async () => lastRow.y + lastRow.height, async () => {
+      // GroupB, header and rows, slides up as one block to make room.
+      await expect(page.getByTestId(`group-block-${seed.groupB}`)).not.toHaveCSS('transform', 'none');
+      await expect(page.getByTestId('sidebar-drag-ghost')).toHaveText('GroupA');
+      await expect(page.getByTestId('sidebar-drop-slot')).toHaveCount(0);
+    });
+
+    await expect.poll(shownGroups).toEqual(['GroupB', 'GroupA']);
+    await expect.poll(() => listedNames(seed.groupA)).toEqual(['Alpha', 'Beta']);
+    await expect.poll(() => listedNames(seed.groupB)).toEqual(['Gamma', 'Delta']);
+    // The drag writes the groups' order and nothing about the projects.
+    expect(await storeRows()).toEqual(rowsBefore);
+    expect(await bridgeWrites()).toEqual({ reorder: 0, setGroup: 0 });
+
+    // And back up, over the ungrouped row, which is no place for a group.
+    const ungrouped = await rowBox(seed.idByName.Epsilon);
+    await dragGroup(seed.groupA, async () => ungrouped.y + 5);
+    await expect.poll(shownGroups).toEqual(['GroupA', 'GroupB']);
+    await expect.poll(() => listedNames('ungrouped')).toEqual(['Epsilon']);
+  });
+
+  test('a group dragged under a search keeps the groups the search hides', async () => {
+    const seed = await seedGroups();
+    await page.evaluate(async () => {
+      const store = (window as unknown as {
+        __zustandStores: { project: { getState: () => { createGroup: (input: { name: string }) => Promise<unknown> } } };
+      }).__zustandStores.project;
+      await store.getState().createGroup({ name: 'GroupC' });
+    });
+    await expect.poll(shownGroups).toEqual(['GroupA', 'GroupB', 'GroupC']);
+    const search = page.getByTestId('project-sidebar-search');
+    await search.fill('ta');
+    await expect.poll(shownGroups).toEqual(['GroupA', 'GroupB']);
+
+    const lastRow = await rowBox(seed.idByName.Delta);
+    await dragGroup(seed.groupA, async () => lastRow.y + lastRow.height);
+    await expect.poll(shownGroups).toEqual(['GroupB', 'GroupA']);
+    await search.press('Escape');
+    await expect.poll(shownGroups).toEqual(['GroupB', 'GroupA', 'GroupC']);
+  });
+
   test('a project from the group below lands last in the group above', async () => {
     const seed = await seedGroups();
     await expect.poll(() => listedNames(seed.groupA)).toEqual(['Alpha', 'Beta']);

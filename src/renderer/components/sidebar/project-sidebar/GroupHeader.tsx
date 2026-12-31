@@ -1,5 +1,5 @@
-import React from 'react';
-import { useDroppable } from '@dnd-kit/core';
+import React, { useCallback } from 'react';
+import { useDroppable, type DraggableSyntheticListeners } from '@dnd-kit/core';
 import { ChevronDown, ChevronRight, Ellipsis } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { useShallow } from 'zustand/react/shallow';
@@ -25,9 +25,14 @@ export interface GroupHeaderProps {
   onContextMenu: (event: React.MouseEvent, group: ProjectGroup) => void;
   onCancelRename: () => void;
   onOpenCommandTerminals: (projectId: string) => void;
+  /** Makes the header what drags its group (`SidebarGroupBlock`). */
+  dragHandle: {
+    ref: (element: HTMLDivElement | null) => void;
+    listeners: DraggableSyntheticListeners;
+  };
 }
 
-const NAME_CLASS = 'text-xs font-semibold uppercase tracking-wider';
+export const GROUP_NAME_CLASS = 'text-xs font-semibold uppercase tracking-wider';
 
 export function GroupHeader({
   group,
@@ -40,10 +45,16 @@ export function GroupHeader({
   onContextMenu,
   onCancelRename,
   onOpenCommandTerminals,
+  dragHandle,
 }: GroupHeaderProps) {
   const { t } = useLingui();
   const groupName = group.name;
   const { setNodeRef, isOver } = useDroppable({ id: groupHeaderId(group.id) });
+  const { ref: setHandleRef, listeners } = dragHandle;
+  const setHeaderRef = useCallback((element: HTMLDivElement | null) => {
+    setNodeRef(element);
+    setHandleRef(element);
+  }, [setNodeRef, setHandleRef]);
 
   const handleRowClick = (event: React.MouseEvent) => {
     if (isRenaming) return;
@@ -56,7 +67,8 @@ export function GroupHeader({
     // select-none-ok: scoped to the group name span below, so it never reaches
     // the rename input this row swaps in.
     <div
-      ref={setNodeRef}
+      ref={setHeaderRef}
+      {...listeners}
       onClick={handleRowClick}
       onContextMenu={(event) => onContextMenu(event, group)}
       data-testid={`project-group-${group.id}`}
@@ -73,12 +85,12 @@ export function GroupHeader({
         {isRenaming ? (
           <SidebarRenameInput
             name={group.name}
-            textClass={NAME_CLASS}
+            textClass={GROUP_NAME_CLASS}
             onRename={(name) => onRename(group.id, name)}
             onCancel={onCancelRename}
           />
         ) : (
-          <span className={`min-w-0 text-fg truncate select-none ${NAME_CLASS}`}>{group.name}</span>
+          <span className={`min-w-0 text-fg truncate select-none ${GROUP_NAME_CLASS}`}>{group.name}</span>
         )}
       </div>
 
@@ -105,7 +117,7 @@ export function GroupHeader({
 }
 
 /** What is going on in a folded group: the counts its projects' rows would show, added up. */
-function GroupCounts({ groupName, projects, onOpenCommandTerminals }: {
+export function GroupCounts({ groupName, projects, onOpenCommandTerminals }: {
   groupName: string;
   projects: Project[];
   onOpenCommandTerminals: (projectId: string) => void;

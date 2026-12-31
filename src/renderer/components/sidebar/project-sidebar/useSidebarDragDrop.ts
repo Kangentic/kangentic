@@ -16,12 +16,15 @@ import {
 } from '@dnd-kit/core';
 import { POINTER_SENSOR_OPTIONS } from '../../../utils/dnd-sensor-options';
 import type { Project, ProjectGroup } from '../../../../shared/types';
-import type { ProjectRowDragData } from './ProjectListItem';
+import type { SidebarRowDragData } from './sidebar-row';
 import { groupSidebarProjects } from './sidebar-project-order';
 import {
   UNGROUPED_CONTAINER,
   currentOpenSlot,
+  groupBlockAt,
   groupHeaderId,
+  groupIdOfBlock,
+  groupOrderAfterDrop,
   isCrossContainerTarget,
   isInHeaderHold,
   resolveSidebarDrop,
@@ -50,12 +53,13 @@ function pinnedCollision(droppable: DroppableContainer): Collision[] {
 }
 
 /**
- * The height of the dragged project's own row. Its sortable block also holds
- * the boards under it, and the ghost is one row tall, so a drag is where that
- * row's middle is, not where the block's is.
+ * The height of the dragged project's own row, or the dragged group's header.
+ * The sortable block also holds the boards or projects under it, and the ghost
+ * is one row tall, so a drag is where that row's middle is, not where the
+ * block's is.
  */
 function draggedRowHeight(active: Active): number {
-  const { rowHeight } = (active.data.current ?? {}) as Partial<ProjectRowDragData>;
+  const { rowHeight } = (active.data.current ?? {}) as Partial<SidebarRowDragData>;
   return rowHeight?.() ?? active.rect.current.initial?.height ?? 0;
 }
 
@@ -64,6 +68,7 @@ export function useSidebarDragDrop(
   groups: ProjectGroup[],
   reorderProjects: (ids: string[]) => void,
   setProjectGroup: (projectId: string, groupId: string | null) => void,
+  reorderGroups: (ids: string[]) => void,
 ) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [dropPreview, setDropPreview] = useState<SidebarDropPreview | null>(null);
@@ -95,7 +100,8 @@ export function useSidebarDragDrop(
   const { sortedGroups, ungroupedProjects, groupedProjectsMap } = grouping;
   const containers = useMemo(() => sidebarContainers(grouping), [grouping]);
 
-  // Collision detection over static rects, in three steps:
+  // A dragged group only ever takes another group's place (`groupBlockAt`).
+  // For a dragged project, collision detection over static rects, in three steps:
   // - While the slot row shows, a point on screen is mapped to the coordinates
   //   dnd-kit measured the rows in (`toStaticY` says why). On the slot itself,
   //   the drop stays beside its anchor row.
@@ -114,6 +120,15 @@ export function useSidebarDragDrop(
       droppableRectsRef.current = args.droppableRects;
       const rowHeight = draggedRowHeight(args.active);
       const centerY = args.collisionRect.top + rowHeight / 2;
+      if (groupIdOfBlock(String(args.active.id)) !== null) {
+        const blocks = args.droppableContainers.flatMap((droppable) => {
+          const id = String(droppable.id);
+          const rect = args.droppableRects.get(droppable.id);
+          return rect && groupIdOfBlock(id) !== null ? [{ droppable, id, top: rect.top, height: rect.height }] : [];
+        });
+        const block = groupBlockAt(centerY, String(args.active.id), blocks);
+        return block ? pinnedCollision(block.droppable) : [];
+      }
       let staticY = centerY;
       const openSlotAnchor = openSlotRef.current;
       const openSlot = openSlotNow();
@@ -136,7 +151,8 @@ export function useSidebarDragDrop(
       }
       const spans = args.droppableContainers.flatMap((droppable) => {
         const rect = args.droppableRects.get(droppable.id);
-        return rect && String(droppable.id) !== ownGroupHeaderId
+        // A group's block lies under its header and rows, so it would take every hit.
+        return rect && String(droppable.id) !== ownGroupHeaderId && groupIdOfBlock(String(droppable.id)) === null
           ? [{ droppable, top: rect.top, height: rect.height }]
           : [];
       });
@@ -229,22 +245,31 @@ export function useSidebarDragDrop(
   }, [resetDropState]);
 
   const handleDragMove = useCallback((event: DragMoveEvent) => {
-    updateDropTarget(event);
+    if (groupIdOfBlock(String(event.active.id)) === null) updateDropTarget(event);
   }, [updateDropTarget]);
 
   // The drop writes what `sidebarDropWrites` says: the full visual order,
   // collapsed groups' projects included, and the group only when it changed.
   const handleDragEnd = useCallback((event: DragEndEvent) => {
+    const draggedId = String(event.active.id);
+    if (groupIdOfBlock(draggedId) !== null) {
+      clearDrag();
+      // Every group's id, the ones a search hides included.
+      const order = event.over
+        ? groupOrderAfterDrop(sortedGroups.map((group) => group.id), draggedId, String(event.over.id))
+        : null;
+      if (order) reorderGroups(order);
+      return;
+    }
     const target = updateDropTarget(event);
     clearDrag();
     if (!target) return;
 
-    const draggedId = String(event.active.id);
     const writes = sidebarDropWrites(grouping, containers, draggedId, target);
     if (!writes) return;
     if (writes.groupChange) setProjectGroup(draggedId, writes.groupChange.groupId);
     reorderProjects(writes.order);
-  }, [grouping, containers, updateDropTarget, clearDrag, reorderProjects, setProjectGroup]);
+  }, [grouping, containers, sortedGroups, updateDropTarget, clearDrag, reorderProjects, setProjectGroup, reorderGroups]);
 
   return {
     sensors,

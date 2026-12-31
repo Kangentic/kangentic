@@ -1,3 +1,4 @@
+import { arrayMove } from '@dnd-kit/sortable';
 import { sidebarVisualOrder, type SidebarProjectGrouping } from './sidebar-project-order';
 
 /**
@@ -21,6 +22,46 @@ export const GROUP_HEADER_PREFIX = 'group:';
 /** A group header's droppable id, which `GroupHeader` registers and `resolveSidebarDrop` parses. */
 export function groupHeaderId(groupId: string): string {
   return `${GROUP_HEADER_PREFIX}${groupId}`;
+}
+
+/** The prefix of a group block's sortable id (`groupBlockId`). */
+const GROUP_BLOCK_PREFIX = 'group-block:';
+
+/**
+ * The sortable id of a whole group, header and projects, which a drag of the
+ * group moves. Its own id, because the header stays a droppable for projects.
+ */
+export function groupBlockId(groupId: string): string {
+  return `${GROUP_BLOCK_PREFIX}${groupId}`;
+}
+
+/** The group a sortable id stands for, or null when it is not a group block's. */
+export function groupIdOfBlock(sortableId: string): string | null {
+  return sortableId.startsWith(GROUP_BLOCK_PREFIX) ? sortableId.slice(GROUP_BLOCK_PREFIX.length) : null;
+}
+
+/**
+ * The block whose place a dragged group takes: one place down for each other
+ * group whose middle its header has passed. Never the nearest middle: a tall
+ * open group's own middle is far below its header, so a small group above it
+ * would give way as soon as the header was picked up.
+ */
+export function groupBlockAt<Block extends VerticalSpan & { id: string }>(
+  headerCenterY: number,
+  activeId: string,
+  blocks: readonly Block[],
+): Block | null {
+  const inOrder = [...blocks].sort((first, second) => first.top - second.top);
+  const passed = inOrder.filter((block) => block.id !== activeId && block.top + block.height / 2 < headerCenterY);
+  return inOrder[passed.length] ?? null;
+}
+
+/** The groups in the order a drop leaves them, or null when it moves nothing. */
+export function groupOrderAfterDrop(groupIds: readonly string[], activeId: string, overId: string): string[] | null {
+  const fromIndex = groupIds.findIndex((groupId) => groupBlockId(groupId) === activeId);
+  const toIndex = groupIds.findIndex((groupId) => groupBlockId(groupId) === overId);
+  if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return null;
+  return arrayMove([...groupIds], fromIndex, toIndex);
 }
 
 export interface SidebarContainers {

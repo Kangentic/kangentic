@@ -73,7 +73,7 @@ function useRenderedHook() {
     makeProject('b1', 'B', 2),
     makeProject('b2', 'B', 3),
   ];
-  return useSidebarDragDrop(projects, [makeGroup('A', 0), makeGroup('B', 1)], () => {}, () => {});
+  return useSidebarDragDrop(projects, [makeGroup('A', 0), makeGroup('B', 1)], () => {}, () => {}, () => {});
 }
 
 /**
@@ -128,5 +128,18 @@ describe('useSidebarDragDrop collision detection with the slot open', () => {
       b2: rect(125),
     }));
     expect(collisions[0]?.id).toBe('group:B');
+  });
+});
+
+describe('useSidebarDragDrop collision detection around group blocks', () => {
+  it('keeps a dragged project off the block that lies under a group\'s header and rows', () => {
+    const hook = useRenderedHook();
+    const collisions = hook.collisionDetection(collisionArgs(60, {
+      'group-block:A': { ...rect(0), bottom: 120, height: 120 },
+      'group:A': rect(0),
+      a1: rect(40),
+      a2: rect(80),
+    }));
+    expect(collisions[0]?.id).toBe('a1');
   });
 });

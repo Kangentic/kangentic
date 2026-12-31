@@ -1,5 +1,6 @@
 import { boardNameOf } from '../../../../shared/board/project-boards';
-import type { Project, ProjectBoardSummary } from '../../../../shared/types';
+import type { Project, ProjectBoardSummary, ProjectGroup } from '../../../../shared/types';
+import { GROUP_NAME_CLASS, GroupCounts } from './GroupHeader';
 import { SidebarRowCounts, type SidebarRowCountsProps } from './SidebarRowCounts';
 import { useBoardRowCounts, useProjectBoardsShown, useProjectRowCounts } from './useSidebarRowCounts';
 
@@ -50,6 +51,23 @@ export function ProjectDragGhost({ project, isActive, isGrouped }: { project: Pr
       isSelected={isSelected}
       counts={counts}
     />
+  );
+}
+
+/** A dragged group's header: its name, and its counts while it is folded, each where the header has them. */
+export function GroupDragGhost({ group, projects, isExpanded }: { group: ProjectGroup; projects: Project[]; isExpanded: boolean }) {
+  return (
+    <div
+      aria-hidden
+      data-testid="sidebar-drag-ghost"
+      className="sidebar-group-row pointer-events-none flex items-center gap-1.5 py-2 pl-[5px] pr-3 shadow-lg ring-1 ring-edge"
+    >
+      {/* The chevron's room, then the menu button's below, so nothing shifts. */}
+      <span className="-mr-0.5 h-[18px] w-[18px] flex-shrink-0" />
+      <span className={`min-w-0 flex-1 truncate text-fg ${GROUP_NAME_CLASS}`}>{group.name}</span>
+      {!isExpanded && <GroupCounts groupName={group.name} projects={projects} onOpenCommandTerminals={IGNORE_OPEN} />}
+      <span className="h-[22px] w-[22px] flex-shrink-0" />
+    </div>
   );
 }
 
