@@ -39,6 +39,7 @@ vi.mock('../../../src/main/ipc/helpers/project-repos', () => ({
   getProjectRepos: () => ({
     tasks: { getById: mocks.getTask, list: () => [{}] },
     swimlanes: { getById: (id: string) => LANES[id], listForBoardOf: () => Object.values(LANES) },
+    boards: { list: () => [{ id: undefined }] },
   }),
 }));
 

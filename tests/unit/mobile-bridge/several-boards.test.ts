@@ -119,6 +119,15 @@ describe('a phone moving a task on another board', () => {
     expect(handleTaskMove.mock.calls[0][1]).toMatchObject({ taskId, targetSwimlaneId: ownDone });
   });
 
+  it('sends it to a Done that is not the first board\'s when that one is named', async () => {
+    const taskId = addTask('A feature', 'home', 'Planning');
+    const target = project.column('other', 'Done').id;
+
+    await move(taskId, target);
+
+    expect(handleTaskMove.mock.calls[0][1]).toMatchObject({ taskId, targetSwimlaneId: target });
+  });
+
   it('sends it to the very column named for any other', async () => {
     const taskId = addTask('A bug', 'other', 'Planning');
     const target = project.column('home', 'Executing').id;
