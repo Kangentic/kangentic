@@ -10,8 +10,11 @@
  * - A card about one thing (a task, a list, a workflow, a folder) opens it on
  *   a click and closes, unless it also has a button: then it stays, so the
  *   button is still there. A card that opens nothing stays click-through.
- * - While a dialog or the settings panel is open, no toast takes a click,
- *   including one opened by keyboard with the pointer resting on a toast.
+ * - While a dialog, the settings panel or the search palette is open, a toast's
+ *   X and Copy still work and leave focus where it was. Its card and its action
+ *   button do not, including under a panel opened by keyboard with the pointer
+ *   resting on a toast.
+ * - A press on a toast never closes the overlay whose backdrop is under it.
  * - With Animations off the line steps once a second instead of moving.
  * - A pop-out window shows toasts too.
  *
@@ -22,9 +25,9 @@
  * Tier: UI (headless Chromium). Every case owns its page.
  */
 import { test, expect, chromium } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import path from 'node:path';
-import { launchPage, toastCountRightNow, waitForViteReady, gotoVite } from './helpers';
+import { createProject, launchPage, toastCountRightNow, waitForBoard, waitForViteReady, gotoVite } from './helpers';
 import type { ToastInput } from '../../src/renderer/stores/toast-store';
 
 test.describe.configure({ mode: 'parallel' });
@@ -75,6 +78,65 @@ async function cardCentre(page: Page): Promise<{ x: number; y: number }> {
   if (!box) throw new Error('the toast has no bounding box');
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
+
+/** A real click at an element's centre, whatever is on top there. `locator.click()` would wait for a covered or disabled one instead. */
+async function clickCentre(page: Page, selector: string): Promise<void> {
+  const box = await page.locator(selector).first().boundingBox();
+  if (!box) throw new Error(`${selector} has no bounding box`);
+  await page.mouse.click(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2));
+}
+
+/** Open New Task on the To Do column and return its title field, focused. */
+async function openNewTask(page: Page): Promise<Locator> {
+  await page.locator('[data-swimlane-name="To Do"]').locator('text=Add task').click();
+  const title = page.locator('input[placeholder="Task title"]');
+  await expect(title).toBeVisible();
+  await title.click();
+  return title;
+}
+
+/** Whether a press at a point lands on the backdrop itself: an element around the overlay's content, or beside it, and no part of it. */
+async function backdropIsAt(page: Page, contentSelector: string, point: { x: number; y: number }): Promise<boolean> {
+  return page.evaluate(({ selector, x, y }) => {
+    const content = document.querySelector(selector);
+    const hit = document.elementFromPoint(x, y);
+    if (!content || !hit || content.contains(hit)) return false;
+    return hit.contains(content) || hit.matches('[data-testid="command-window-backdrop"]');
+  }, { selector: contentSelector, x: point.x, y: point.y });
+}
+
+/** Every overlay that closes on a click on its own backdrop. */
+const BACKDROP_OVERLAYS: Array<{ name: string; content: string; open: (page: Page) => Promise<void> }> = [
+  {
+    name: 'a dialog',
+    content: '[data-testid="new-task-dialog"]',
+    open: async (page) => { await openNewTask(page); },
+  },
+  {
+    name: 'the settings panel',
+    content: '[data-testid="settings-panel"]',
+    open: async (page) => {
+      await page.locator('[data-testid="settings-button"]').click();
+      await expect(page.getByTestId('settings-panel')).toBeVisible();
+    },
+  },
+  {
+    name: 'the search palette',
+    content: '[data-testid="search-palette-card"]',
+    open: async (page) => {
+      await page.getByTestId('open-search-button').click();
+      await expect(page.getByTestId('search-palette-card')).toBeVisible();
+    },
+  },
+  {
+    name: 'the Command Terminal',
+    content: '[data-testid="command-terminal-panel"]',
+    open: async (page) => {
+      await page.keyboard.press('Control+Shift+P');
+      await expect(page.getByTestId('command-terminal-panel')).toBeVisible();
+    },
+  },
+];
 
 test.describe('toast behavior', () => {
   test('a timed toast shows its title, its body and a countdown line, and no button', async () => {
@@ -325,7 +387,7 @@ test.describe('toast behavior', () => {
     }
   });
 
-  test('no toast takes a click while the settings panel is open, and they do again once it closes', async () => {
+  test('a card takes no click while the settings panel is open, its X does, and the card does again once it closes', async () => {
     const { browser, page } = await launchPage();
     try {
       await raiseToast(page, { title: 'Agent finished', message: '"Fix login redirect" is waiting on you.', durationMs: 60_000 }, '__opened');
@@ -336,12 +398,192 @@ test.describe('toast behavior', () => {
 
       await expect(page.locator('[data-toast-gate]')).toHaveAttribute('data-toast-gate', 'closed');
       expect(await hitTestable(page, '[data-testid="toast-body"]'), 'the card took a click under the settings panel').toBe(false);
-      expect(await hitTestable(page, '[data-testid="toast-dismiss"]'), 'the X took a click under the settings panel').toBe(false);
+      expect(await hitTestable(page, '[data-testid="toast-dismiss"]'), 'the X took no click under the settings panel').toBe(true);
 
       await page.keyboard.press('Escape');
       await expect(page.locator('h2:has-text("Settings")')).toHaveCount(0);
       await expect(page.locator('[data-toast-gate]')).toHaveAttribute('data-toast-gate', 'open');
-      expect(await hitTestable(page, '[data-testid="toast-dismiss"]')).toBe(true);
+      expect(await hitTestable(page, '[data-testid="toast-body"]')).toBe(true);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('the X and Copy work over a New Task with typed text, and typing carries on in the same field', async () => {
+    const { browser, page } = await launchPage();
+    try {
+      await page.evaluate(() => {
+        const copied: string[] = [];
+        (window as unknown as { __copiedTexts: string[] }).__copiedTexts = copied;
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: async (text: string) => { copied.push(text); } },
+        });
+      });
+      await createProject(page, `Toast X ${Date.now()}`);
+      await waitForBoard(page);
+      const title = await openNewTask(page);
+      await page.keyboard.type('Fix login');
+      await raiseToast(page, { title: 'Update failed', message: 'The download stopped.', variant: 'error', persistent: true });
+      await expect(page.getByTestId('toast')).toHaveCount(1);
+
+      await clickCentre(page, '[data-testid="toast-copy"]');
+      await expect
+        .poll(() => page.evaluate(() => (window as unknown as { __copiedTexts: string[] }).__copiedTexts))
+        .toEqual(['Update failed\nThe download stopped.']);
+      await page.keyboard.type(' redirect');
+
+      // A near miss on the X lands on the backdrop, and costs the field nothing.
+      const nearMiss = await cardCentre(page);
+      expect(await backdropIsAt(page, '[data-testid="new-task-dialog"]', nearMiss)).toBe(true);
+      await page.mouse.click(nearMiss.x, nearMiss.y);
+      await expect(title).toBeFocused();
+
+      await clickCentre(page, '[data-testid="toast-dismiss"]');
+      await expect.poll(() => toastCountRightNow(page), { timeout: 5000 }).toBe(0);
+      await page.keyboard.type(' loop');
+
+      await expect(title).toHaveValue('Fix login redirect loop');
+      await expect(title).toBeFocused();
+      await expect(page.getByText('Discard unsaved changes?')).toHaveCount(0);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // Each overlay reads a click on its backdrop as a click outside. A toast's
+  // text lets the press through to that backdrop, so without a check on the
+  // toast's own rect, a near miss on the X closed the dialog.
+  test("a click on a toast's text leaves the overlay under it open, and a click beside the toast closes it", async () => {
+    const { browser, page } = await launchPage();
+    try {
+      await createProject(page, `Toast Backdrop ${Date.now()}`);
+      await waitForBoard(page);
+      await raiseToast(page, { title: 'Update ready', message: 'Version 9.9.9 is ready.', persistent: true });
+      await expect(page.getByTestId('toast')).toHaveCount(1);
+
+      for (const overlay of BACKDROP_OVERLAYS) {
+        await test.step(overlay.name, async () => {
+          await overlay.open(page);
+
+          const onToast = await cardCentre(page);
+          // The overlay's fade has to end before its backdrop is what a click meets.
+          await expect.poll(() => backdropIsAt(page, overlay.content, onToast), { timeout: 5000 }).toBe(true);
+          await page.mouse.click(onToast.x, onToast.y);
+
+          // A close plays an exit animation first, so wait one out before reading
+          // that nothing happened. A fixed wait, because what is asserted is a
+          // non-event.
+          await page.waitForTimeout(600);
+          await expect(page.locator(overlay.content), `the click on the toast closed ${overlay.name}`).toBeVisible();
+
+          // The same backdrop, clear of the toast. It has to close now, or the
+          // click above proved nothing.
+          const besideToast = { x: onToast.x, y: 90 };
+          expect(await backdropIsAt(page, overlay.content, besideToast)).toBe(true);
+          await page.mouse.click(besideToast.x, besideToast.y);
+          await expect(page.locator(overlay.content)).toHaveCount(0, { timeout: 5000 });
+          expect(await toastCountRightNow(page)).toBe(1);
+        });
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // The preview is no BaseDialog: any click beside its image closes it.
+  test("a click on a toast's text leaves a full-size image preview open, and a click beside the toast closes it", async () => {
+    const { browser, page } = await launchPage();
+    try {
+      await createProject(page, `Toast Preview ${Date.now()}`);
+      await waitForBoard(page);
+      await openNewTask(page);
+      await page.getByTestId('task-description').evaluate((element) => {
+        const base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
+        const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+        element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer }));
+      });
+      await page.getByTestId('attachment-open').click();
+      const preview = page.getByTestId('attachment-preview-overlay');
+      await expect(preview).toBeVisible();
+      await raiseToast(page, { title: 'Update ready', message: 'Version 9.9.9 is ready.', persistent: true });
+      await expect(page.getByTestId('toast')).toHaveCount(1);
+
+      const onToast = await cardCentre(page);
+      await page.mouse.click(onToast.x, onToast.y);
+      // The preview closes with no animation, so a click that closed it already has.
+      await expect(preview).toBeVisible();
+      await page.mouse.click(onToast.x, 200);
+      await expect(preview).toHaveCount(0);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('the action button and the card do nothing while a dialog is open, by mouse or keyboard, and work again once it closes', async () => {
+    const { browser, page } = await launchPage();
+    try {
+      await createProject(page, `Toast Action ${Date.now()}`);
+      await waitForBoard(page);
+      await page.evaluate(() => {
+        const store = (window as unknown as { __zustandStores: { toast: ToastStoreHandle } }).__zustandStores.toast;
+        const flags = window as unknown as Record<string, boolean>;
+        store.getState().addToast({
+          title: 'Automation failed',
+          message: '"Fix login redirect": "Notify the channel" failed on Code Review.',
+          persistent: true,
+          onOpen: () => { flags.__opened = true; },
+          action: { label: 'Run again', icon: 'retry', onClick: () => { flags.__ranAgain = true; } },
+        });
+      });
+      const action = page.getByTestId('toast-action');
+      await expect(action).toBeVisible();
+      const restingOpacity = await action.evaluate((element) => Number(getComputedStyle(element).opacity));
+      expect(restingOpacity).toBe(1);
+
+      const title = await openNewTask(page);
+      await clickCentre(page, '[data-testid="toast-action"]');
+      await clickCentre(page, '[data-testid="toast-body"]');
+      await expect(title).toBeVisible();
+
+      const takesFocus = await action.evaluate((element) => {
+        (element as HTMLElement).focus();
+        return document.activeElement === element;
+      });
+      expect(takesFocus, 'the action button took focus under a dialog').toBe(false);
+      await expect.poll(() => action.evaluate((element) => Number(getComputedStyle(element).opacity))).toBeLessThan(1);
+      expect(await readFlag(page, '__ranAgain')).toBe(false);
+      expect(await readFlag(page, '__opened')).toBe(false);
+
+      await page.keyboard.press('Escape');
+      await expect(title).toHaveCount(0);
+      await page.getByTestId('toast-body').click();
+      await expect.poll(() => readFlag(page, '__opened')).toBe(true);
+      await action.click();
+      await expect.poll(() => readFlag(page, '__ranAgain')).toBe(true);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // A dialog a Settings tab opens is portaled to the body, so it comes after
+  // the toast stack in the DOM. At an equal z-index its backdrop covered the X.
+  test('the X works over a dialog portaled to the body', async () => {
+    const { browser, page } = await launchPage();
+    try {
+      await raiseToast(page, { title: 'Update ready', message: 'Version 9.9.9 is ready.', persistent: true });
+      await page.locator('[data-testid="settings-button"]').click();
+      await page.getByTestId('settings-tab-workflows').click();
+      await page.getByTestId('workflow-agent-prompt-expand').click();
+      const dialog = page.getByTestId('workflow-agent-prompt-dialog');
+      await expect(dialog).toBeVisible();
+
+      expect(await hitTestable(page, '[data-testid="toast-dismiss"]'), "the dialog's backdrop covers the X").toBe(true);
+      await clickCentre(page, '[data-testid="toast-dismiss"]');
+      await expect.poll(() => toastCountRightNow(page), { timeout: 5000 }).toBe(0);
+      await expect(dialog).toBeVisible();
     } finally {
       await browser.close();
     }

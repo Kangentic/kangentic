@@ -76,7 +76,7 @@ portaled sites (`LabelInput`, `KebabMenu`) rather than new:
   while a menu is open visually detaches it. Prefer a trigger that cannot scroll under an open
   menu; the `DataTable` sites partly self-heal, because virtualizing the anchor row out unmounts
   the popover with it.
-- **`z-[2147483646]` clears the toast layer too.** Toasts render at `z-[60]`
+- **`z-[2147483646]` clears the toast layer too.** Toasts render at `z-[65]`
   (`ToastContainer.tsx`), so a toast that fires while a portaled menu is open renders behind it.
 
 `mode: 'flyout'` is exempt while its parent never scrolls: without a `strategy` a flyout is

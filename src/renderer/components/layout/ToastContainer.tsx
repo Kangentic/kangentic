@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useToastStore } from '../../stores/toast-store';
+import { toastIdsAtPoint } from '../../utils/backdrop-press';
 import { useAnyOverlayOpen } from '../../utils/overlay-gate';
 import { ToastItem } from './ToastItem';
 
@@ -25,15 +26,7 @@ function useHoverHold(containerRef: React.RefObject<HTMLDivElement | null>, acti
     const apply = (): void => {
       const point = lastPointRef.current;
       const container = containerRef.current;
-      const next = new Set<string>();
-      if (point && container) {
-        for (const card of container.querySelectorAll<HTMLElement>('[data-toast-id]')) {
-          const box = card.getBoundingClientRect();
-          if (point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom) {
-            next.add(card.dataset.toastId ?? '');
-          }
-        }
-      }
+      const next = new Set(point && container ? toastIdsAtPoint(point, container) : []);
       const store = useToastStore.getState();
       const now = Date.now();
       for (const id of hoveredRef.current) if (!next.has(id)) store.releaseCountdown(id, now);
@@ -83,8 +76,9 @@ interface ToastContainerProps {
 export function ToastContainer({ bottomOffsetPx = MAIN_WINDOW_BOTTOM_OFFSET_PX }: ToastContainerProps) {
   const toasts = useToastStore((state) => state.toasts);
   const dismissToast = useToastStore((state) => state.dismissToast);
-  // While a dialog, the settings panel or the search palette is open, no
-  // toast takes a click: the stack sits over a centred dialog's footer.
+  // While a dialog, the settings panel or the search palette is open, a toast's
+  // card and action button take no click: the stack sits over a centred
+  // dialog's footer. Its X and Copy still do (ToastItem).
   const overlayOpen = useAnyOverlayOpen();
   const containerRef = useRef<HTMLDivElement>(null);
   // Only a timed toast has a countdown to hold, so a stack of persistent
@@ -100,18 +94,21 @@ export function ToastContainer({ bottomOffsetPx = MAIN_WINDOW_BOTTOM_OFFSET_PX }
     //
     // In the main window `bottom: 40px` clears the 36px status bar (`h-9`) by 4px.
     // Nothing else is clear of this corner, which is why a card that opens nothing
-    // is inert rather than interactive - the stack grows upward into a centred
-    // dialog's footer.
+    // is click-through - the stack grows upward into a centred dialog's footer.
     //
-    // `z-[60]` is pinned: popover-escapes-clipping.md justifies every portaled
-    // menu's `z-[2147483646]` by clearing this layer.
+    // Never `inert` here: a child cannot opt out of an ancestor's `inert`, so the
+    // X would stop working whenever a dialog is open.
+    //
+    // `z-[65]` clears the `z-[60]` dialogs. One portaled to the body comes after
+    // this stack in the DOM, so at an equal z-index its backdrop covered the X.
+    // It stays under the walkthrough (`z-[70]`) and every portaled menu
+    // (`z-[2147483646]`, popover-escapes-clipping.md).
     <div
       ref={containerRef}
       role="status"
       aria-live="polite"
-      inert={overlayOpen}
       data-toast-gate={overlayOpen ? 'closed' : 'open'}
-      className="pointer-events-none fixed right-3 z-[60] flex flex-col items-end gap-2"
+      className="pointer-events-none fixed right-3 z-[65] flex flex-col items-end gap-2"
       style={{ bottom: bottomOffsetPx }}
     >
       {toasts.map((toast) => (

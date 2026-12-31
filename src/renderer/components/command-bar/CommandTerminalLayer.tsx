@@ -59,6 +59,7 @@ import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
 import { useToastStore } from '../../stores/toast-store';
 import { useKeybinding } from '../../hooks/useKeybinding';
+import { useBackdropPress } from '../../utils/backdrop-press';
 import { getIsHmrReload } from '../../utils/hmr-flag';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
 import { claimArrivalFocus } from '../../utils/terminal-arrival-focus';
@@ -597,18 +598,14 @@ function CommandBridges({ onHide, onReady, onEmptied }: {
  *  `skipEnterOnHmr`), and on the reopen after a restart, which is a restore, not
  *  a user's open. */
 function CommandBackdrop({ onHide }: { onHide: () => void }) {
-  const pressedOnSelf = useRef(false);
+  const backdropPress = useBackdropPress(onHide);
   const [animateIn] = useState(() => !getIsHmrReload() && !isPanelEnterSkipped());
   useEffect(() => clearPanelEnterSkip(), []);
   return (
     <div
       className={`absolute inset-0 bg-black/60 pointer-events-auto ${animateIn ? 'overlay-backdrop-in' : ''}`}
       data-testid="command-window-backdrop"
-      onMouseDown={(event) => { pressedOnSelf.current = event.target === event.currentTarget; }}
-      onMouseUp={(event) => {
-        if (event.target === event.currentTarget && pressedOnSelf.current) onHide();
-        pressedOnSelf.current = false;
-      }}
+      {...backdropPress}
     />
   );
 }

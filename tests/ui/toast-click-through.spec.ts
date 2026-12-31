@@ -1,8 +1,8 @@
 /**
  * A toast must never absorb a click meant for the UI underneath it.
  *
- * ToastContainer is `fixed right-3`, `bottom: 40px`, `z-[60]` - above
- * BaseDialog's `z-50`, and in the corner where a centred dialog puts its footer.
+ * ToastContainer is `fixed right-3`, `bottom: 40px`, `z-[65]` - above every
+ * dialog, and in the corner where a centred dialog puts its footer.
  * ToastItem used to carry `pointer-events-auto` on the whole CARD, so a toast
  * stacked there covered Save and Cancel and ate every click aimed at them. The
  * card body has no onClick, so the click did nothing at all: not even dismiss

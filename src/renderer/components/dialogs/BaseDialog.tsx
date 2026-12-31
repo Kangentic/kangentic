@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { useKeybinding } from '../../hooks/useKeybinding';
 import { useOverlayPhase } from '../../hooks/useOverlayPhase';
+import { useBackdropPress } from '../../utils/backdrop-press';
 import { useRegisterOpenOverlay } from '../../utils/overlay-gate';
 import { Tooltip } from '../Tooltip';
 import { MaximizeOnDoubleClick } from './MaximizeOnDoubleClick';
@@ -171,9 +172,10 @@ export function BaseDialog({
     contentClassName: contentAnimClass,
     onAnimationEnd,
   } = useOverlayPhase(onClose, { variant: 'dialog' });
-  // While any dialog is open no toast takes a click: the toast stack sits over
-  // a centred dialog's footer (ToastContainer). The registration also orders
-  // the dialog among the open overlays, which the save key reads.
+  // While any dialog is open a toast's card and action button take no click:
+  // the toast stack sits over a centred dialog's footer (ToastContainer). The
+  // registration also orders the dialog among the open overlays, which the
+  // save key reads.
   const isTopmostOverlay = useRegisterOpenOverlay();
 
   // The save key, read through a ref refreshed on commit: the press blurs and
@@ -292,7 +294,15 @@ export function BaseDialog({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [requestClose, preventBackdropClose, onCloseRequest, requestCloseViaGuard, suppressEscape, escapeOnlyWhenOnTop, isTopmostOverlay]);
 
-  const backdropMouseDown = useRef(false);
+  const backdropPress = useBackdropPress(() => {
+    if (onCloseRequest) {
+      requestCloseViaGuard();
+    } else if (onBackdropClick) {
+      onBackdropClick();
+    } else if (!preventBackdropClose) {
+      requestClose();
+    }
+  });
 
   return (
     <div
@@ -304,19 +314,7 @@ export function BaseDialog({
       // Read by a host that dismisses on Escape (the Settings panel), so a
       // dialog open inside it takes the key alone.
       data-base-dialog
-      onMouseDown={(e) => { backdropMouseDown.current = e.target === e.currentTarget; }}
-      onMouseUp={(e) => {
-        if (e.target === e.currentTarget && backdropMouseDown.current) {
-          if (onCloseRequest) {
-            requestCloseViaGuard();
-          } else if (onBackdropClick) {
-            onBackdropClick();
-          } else if (!preventBackdropClose) {
-            requestClose();
-          }
-        }
-        backdropMouseDown.current = false;
-      }}
+      {...backdropPress}
     >
       <div
         ref={contentRef}

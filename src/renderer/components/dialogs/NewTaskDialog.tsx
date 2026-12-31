@@ -8,6 +8,7 @@ import { useSessionStore } from '../../stores/session-store';
 import { useToastStore } from '../../stores/toast-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
+import { isPressOnToast } from '../../utils/backdrop-press';
 import { projectCycleOrder } from '../../utils/cycle-targets';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
 import { reportRendererFailure } from '../../utils/renderer-failure';
@@ -747,7 +748,7 @@ export function NewTaskDialog({ swimlaneId, onClose, workflow }: NewTaskDialogPr
       {previewAttachment && isImageMediaType(previewAttachment.media_type) && (
         <div
           className="fixed inset-0 bg-black/80 flex flex-col items-center justify-center z-[60]"
-          onClick={() => setPreviewAttachment(null)}
+          onClick={(event) => { if (!isPressOnToast(event)) setPreviewAttachment(null); }}
           data-testid="attachment-preview-overlay"
         >
           <button

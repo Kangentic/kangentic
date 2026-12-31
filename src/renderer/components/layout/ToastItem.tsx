@@ -122,7 +122,7 @@ function CountdownLine({ toast }: { toast: Toast }) {
 interface ToastItemProps {
   toast: Toast;
   onDismiss: (id: string) => void;
-  /** False while a dialog or the settings panel is open: nothing on the card takes a click. */
+  /** False while a dialog, the settings panel or the search palette is open: only the X and Copy take a click. */
   interactive: boolean;
 }
 
@@ -204,29 +204,36 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
   }, [copied]);
 
   const opens = toast.onOpen !== undefined && interactive;
-  // Only the card's own controls opt back in, and only while no dialog is open.
-  const controlPointer = interactive ? 'pointer-events-auto' : 'pointer-events-none';
+  // The X and Copy act on the toast alone, so they work whatever is open.
+  const ownControlPointer = 'pointer-events-auto';
+  // The action button works only while no dialog is open, since what it does can
+  // cost the user the text in one. Off, it looks disabled, and `interactivity:
+  // inert` (Chromium 135) keeps it out of the tab order as well.
+  const controlPointer = interactive ? 'pointer-events-auto' : 'pointer-events-none opacity-50 [interactivity:inert]';
   const ActionIcon = toast.action?.icon ? ACTION_ICONS[toast.action.icon] : null;
   const styles = variantStyles[toast.variant];
 
   return (
-    // A card that opens nothing is inert, and only its buttons opt back in. Do
-    // not put `pointer-events-auto` on such a card. ToastContainer is `z-[60]`,
-    // above BaseDialog's `z-50`, and it sits bottom-right - exactly where a
-    // centred dialog's footer, the terminal panel, and the board all put live
-    // controls. A card that took clicks there with nothing to do on them
-    // swallowed them: that shipped as "Save in the Column Manager does nothing
-    // while agents are running".
+    // A card that opens nothing is click-through, and only its buttons opt back
+    // in. Do not put `pointer-events-auto` on such a card. ToastContainer is
+    // above every dialog, and it sits bottom-right - exactly where a centred
+    // dialog's footer, the terminal panel, and the board all put live controls.
+    // A card that took clicks there with nothing to do on them swallowed them:
+    // that shipped as "Save in the Column Manager does nothing while agents are
+    // running".
     //
     // A card that opens something (a task, a list, a workflow, a folder) does
-    // take its clicks, because a click on it now does something. While a dialog
-    // or the settings panel is open, no card and no button takes a click (the
-    // container is `inert` then, see ToastContainer), which is the case that bug
-    // came from. A held countdown comes from the container tracking the pointer,
-    // never from the card taking it, so a click-through card still holds.
+    // take its clicks, because a click on it now does something. While a dialog,
+    // the settings panel or the search palette is open, no card takes a click
+    // and the action button is off, which is the case that bug came from. The X
+    // and Copy still work there. A press on the card then reaches what is under
+    // it, and an overlay's backdrop does not count that press as a click outside
+    // (`useBackdropPress`). A held countdown comes from the container tracking
+    // the pointer, never from the card taking it, so a click-through card still
+    // holds.
     //
-    // An exiting toast is `opacity-0` for the whole transition, and an inert
-    // card keeps it from eating clicks while invisible.
+    // An exiting toast is `opacity-0` for the whole transition, and a
+    // click-through card keeps it from eating clicks while invisible.
     <div
       data-testid="toast"
       data-toast-id={toast.id}
@@ -260,7 +267,12 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
             </span>
           )}
           <span className="flex-1" />
-          <span className="flex h-5 shrink-0 items-center gap-2 self-start">
+          {/* The press is prevented so that focus stays where the user is typing,
+              a dialog's field among them, while they close or copy a toast. */}
+          <span
+            className="flex h-5 shrink-0 items-center gap-2 self-start"
+            onMouseDown={(event) => event.preventDefault()}
+          >
             {toast.variant === 'error' && (
               <Tooltip label={copied ? t`Message copied` : t`Copy message`}>
                 <button
@@ -268,7 +280,7 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
                   onClick={handleCopyClick}
                   data-testid="toast-copy"
                   aria-label={copied ? t`Message copied` : t`Copy message`}
-                  className={`${controlPointer} flex flex-shrink-0 p-0.5 text-fg-faint transition-colors hover:text-fg-tertiary`}
+                  className={`${ownControlPointer} flex flex-shrink-0 p-0.5 text-fg-faint transition-colors hover:text-fg-tertiary`}
                 >
                   {copied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
                 </button>
@@ -279,7 +291,7 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
               onClick={handleDismissClick}
               data-testid="toast-dismiss"
               aria-label={t`Dismiss`}
-              className={`${controlPointer} flex flex-shrink-0 p-0.5 text-fg-faint transition-colors hover:text-fg-tertiary`}
+              className={`${ownControlPointer} flex flex-shrink-0 p-0.5 text-fg-faint transition-colors hover:text-fg-tertiary`}
             >
               <X size={14} />
             </button>
