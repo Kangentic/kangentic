@@ -50,6 +50,7 @@ import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { ApprovalDeed } from '../../src/main/running-work-approval/owner-approval';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { WorkflowDraftTask } from '../../src/shared/types';
+import { verdictsOfYes } from './helpers/deed-verdicts';
 import { openTestDatabase } from './helpers/test-database';
 
 type ToolHandler = (args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
@@ -171,6 +172,7 @@ describe('kangentic_delete_project', () => {
         + 'The repository and its branches stay.\nDo you want to delete it?',
       );
       expect(deed).toMatchObject({ verb: 'delete', names: [{ kind: 'project', name: 'mobile' }, { kind: 'folder', path: mobilePath }] });
+      expect(verdictsOfYes(deed)).toEqual(['approved', 'approved']);
     });
 
     it('deletes that project alone once they say it, and the left panel is told', async () => {

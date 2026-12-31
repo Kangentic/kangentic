@@ -49,6 +49,7 @@ import type { CommandContext, TaskRunningWork } from '../../src/main/agent/comma
 import { SessionRepository } from '../../src/main/db/repositories/session-repository';
 import type { ApprovalDeed } from '../../src/main/running-work-approval/owner-approval';
 import type { Task } from '../../src/shared/types';
+import { verdictsOfYes } from './helpers/deed-verdicts';
 
 function makeContext(db: Database.Database, projectPath: string): CommandContext & {
   onTaskCreated: ReturnType<typeof vi.fn>;
@@ -487,6 +488,7 @@ describe('handleMoveTaskToProject', () => {
       expect(deed.question).toContain('a live agent, 3 commits on task/login not on main and 2 uncommitted files, which would be lost');
       expect(deed.verb).toBe('move');
       expect(deed.names).toEqual([{ kind: 'task', displayId: task.display_id }, { kind: 'project', name: 'storefront' }, { kind: 'project', name: 'mobile' }]);
+      expect(verdictsOfYes(deed)).toEqual(['approved', 'approved']);
     });
 
     it('is made again there and deleted here once they did', async () => {

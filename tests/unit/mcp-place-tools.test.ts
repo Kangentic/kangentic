@@ -59,6 +59,7 @@ import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { ApprovalDeed } from '../../src/main/running-work-approval/owner-approval';
 import { IPC } from '../../src/shared/ipc-channels';
+import { verdictsOfYes } from './helpers/deed-verdicts';
 import { openTestDatabase } from './helpers/test-database';
 
 type ToolResult = { content: Array<{ text: string }>; structuredContent?: Record<string, unknown> };
@@ -205,6 +206,7 @@ describe('the tools for boards, groups and a project\'s place', () => {
       const [deed] = asked();
       expect(deed.question).toContain('This deletes the board "Bugfix" in the project "storefront" and its 2 tasks');
       expect(deed.names).toEqual([{ kind: 'board', name: 'Bugfix' }, { kind: 'project', name: 'storefront' }]);
+      expect(verdictsOfYes(deed)).toEqual(['approved', 'approved']);
     });
 
     it('deletes the board and its tasks once they did, and nothing of another board', async () => {
@@ -272,6 +274,7 @@ describe('the tools for boards, groups and a project\'s place', () => {
       await expect(call('kangentic_delete_group', { group: 'Clients' })).rejects.toThrow('Ask them.');
       expect(groups.list()).toHaveLength(1);
       expect(asked()[0].question).toContain('This deletes the group "Clients". Its 1 project will be ungrouped');
+      expect(verdictsOfYes(asked()[0])).toEqual(['approved', 'approved']);
       await call('kangentic_delete_group', { group: 'Clients' });
       expect(groups.list()).toEqual([]);
       expect(panel()).toEqual(['storefront', 'mobile']);
