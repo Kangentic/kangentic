@@ -18,7 +18,7 @@ import {
 import { resolveForceFresh, resolveSessionTarget } from '../../transition-engine/session-isolation';
 import { boardNameOf } from '../../../shared/board/project-boards';
 import { boardIdOfTask, onBoardNote, requireBoard, type BoardElsewhere } from './board-resolver';
-import { planProjectMove, type ProjectMoveParams } from './project-move';
+import { planProjectMove, pullRequestStaysNote, type ProjectMoveParams } from './project-move';
 import { isBoardColumn, resolveColumn } from './column-resolver';
 import { resolveTask } from './task-resolver';
 import { MOVE_MESSAGE_MAX_CHARS } from './move-message-limit';
@@ -1200,7 +1200,8 @@ function parseSlotParam(value: unknown): { slot: number } | { error: string } | 
 
 /** What to call instead, for a move to a board that only other projects have. */
 function boardOfAnotherProject(matches: readonly BoardElsewhere[]): string {
-  const calls = matches.map((match) => `targetProject: "${matches.length === 1 ? match.projectName : match.projectId}" and board: "${match.boardName}"${matches.length === 1 ? '' : ` (${match.projectName})`}`);
+  const nameIsEnough = matches.length === 1 && !matches[0].isProjectNameShared;
+  const calls = matches.map((match) => `targetProject: "${nameIsEnough ? match.projectName : match.projectId}" and board: "${match.boardName}"${nameIsEnough ? '' : ` (${match.projectName})`}`);
   return `The task did not move. This project has no board of that name. To move it to another project, use kangentic_move_task_to_project with ${calls.join(', or ')}.`;
 }
 
@@ -1740,7 +1741,7 @@ export function handleMoveTaskToProject(
 
   return {
     success: true,
-    message: `Moved "${task.title}" (was #${task.display_id}) to the ${targetSwimlane.name} column${onBoardNote(onBoard)} (now #${newTask.display_id}, id: ${newTask.id}).`,
+    message: `Moved "${task.title}" (was #${task.display_id}) to the ${targetSwimlane.name} column${onBoardNote(onBoard)} (now #${newTask.display_id}, id: ${newTask.id}).${pullRequestStaysNote(task)}`,
     data: {
       sourceTaskId: task.id,
       sourceDisplayId: task.display_id,

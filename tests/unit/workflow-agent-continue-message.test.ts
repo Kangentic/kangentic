@@ -53,7 +53,7 @@ function plannedTask(title: string) {
     key: title.toLowerCase().replace(/\s+/g, '-'),
     title,
     column: 'To Do',
-    board: null,
+    otherProject: null,
     route: ['Planning', 'Executing'],
     wait: [],
     boardWait: [],

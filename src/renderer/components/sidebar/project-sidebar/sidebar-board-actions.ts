@@ -1,6 +1,6 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import { boardDeleteBlockMessage } from '../../../../shared/board/project-boards';
+import { boardDeleteBlockMessage, boardNameTakenMessage, boardWithName, tasksAlreadyDeletedMessage } from '../../../../shared/board/project-boards';
 import { ipcFailureToastFields } from '../../../lib/ipc-error';
 import { translateText } from '../../../i18n/translate';
 import { useBoardStore } from '../../../stores/board-store';
@@ -73,8 +73,19 @@ export async function createBoard(projectId: string, name: string, sourceBoardId
 }
 
 export async function renameBoard(projectId: string, boardId: string, name: string): Promise<void> {
+  // Asked here too, because main's refusal is in English.
+  const boards = useProjectStore.getState().boardsByProject[projectId]?.boards ?? [];
+  if (boardWithName(boards, name, boardId)) {
+    useToastStore.getState().addToast({
+      title: i18n._(msg`Couldn't rename board`),
+      message: translateText(boardNameTakenMessage(name.trim())),
+      variant: 'error',
+    });
+    return;
+  }
   try {
-    await useProjectStore.getState().renameBoard(projectId, boardId, name);
+    const result = await useProjectStore.getState().renameBoard(projectId, boardId, name);
+    toastFileNotSaved(result.notSavedReason);
   } catch (error) {
     // report-ok: main's IPC wrap reports the handler's rejection, and the toast shows its reason.
     toastBoardFailure(i18n._(msg`Couldn't rename board`), error);
@@ -83,7 +94,8 @@ export async function renameBoard(projectId: string, boardId: string, name: stri
 
 export async function reorderBoards(projectId: string, boardIds: string[]): Promise<void> {
   try {
-    await useProjectStore.getState().reorderBoards(projectId, boardIds);
+    const result = await useProjectStore.getState().reorderBoards(projectId, boardIds);
+    toastFileNotSaved(result.notSavedReason);
   } catch (error) {
     // report-ok: main's IPC wrap reports the handler's rejection, and the toast says the order did not save.
     toastBoardFailure(i18n._(msg`Couldn't reorder boards`), error);
@@ -97,9 +109,11 @@ export async function deleteBoard(projectId: string, boardId: string): Promise<v
     if (result.deleted) {
       toastFileNotSaved(result.notSavedReason);
     } else {
+      const reason = translateText(boardDeleteBlockMessage(result.block));
+      const { deletedTaskCount } = result;
       useToastStore.getState().addToast({
         title: i18n._(msg`Couldn't delete board`),
-        message: translateText(boardDeleteBlockMessage(result.block)),
+        message: deletedTaskCount > 0 ? `${reason} ${translateText(tasksAlreadyDeletedMessage(deletedTaskCount))}` : reason,
         variant: 'error',
       });
     }

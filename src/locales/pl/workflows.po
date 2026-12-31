@@ -513,8 +513,8 @@ msgstr "Wyłączenie pomija tę kolumnę."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
-msgid "Open on {otherBoardName}"
-msgstr "Otwórz na {otherBoardName}"
+msgid "Open on {otherProjectName}"
+msgstr "Otwórz na {otherProjectName}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

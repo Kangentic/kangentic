@@ -87,7 +87,7 @@ export class PendingAsks {
       && !newest.answered
       && newest.deed === null
       && now - newest.lastAddedAt <= ASK_JOIN_WINDOW_MS
-      // Two boards can each hold a #212, and a yes to one is not a yes to the other.
+      // Two projects can each hold a #212, and a yes to one is not a yes to the other.
       && !tasks.some((task) => [...newest.tasks.values()].some((held) => held.displayId === task.displayId));
     const ask: PendingAsk = joins
       ? newest
@@ -111,7 +111,7 @@ export class PendingAsks {
     return ask;
   }
 
-  /** The answer was used. A yes deletes one thing once. */
+  /** The answer was used. A yes covers one deed once. */
   useDeed(ask: PendingAsk): void {
     ask.answered = true;
     ask.deed = null;

@@ -236,8 +236,8 @@ export function WorkflowCanvas({
       canWait: canWait(task),
       canBlock: canBlock(task),
       editable: editable && !planHeld,
-      // Every card names its project, on one board or several, so a card has
-      // one shape whatever the workflow spans (sign-off 4b).
+      // Every card names its project, and its board when that project has
+      // several, so a card has one shape whatever the workflow spans.
       projectName: taskPlaceName(detail, task) ?? t`Another project`,
       doneColor: otherBoardDoneColor(detail, task),
       ends: (task.boardId === null ? null : detail.boardEnds[task.boardId]) ?? null,

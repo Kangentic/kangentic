@@ -287,7 +287,7 @@ vi.mock('../../src/main/ipc/helpers/tool-breakdown-repair', () => ({
 
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = () => [];
+    listAll = () => [];
   },
 }));
 

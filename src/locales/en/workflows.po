@@ -415,8 +415,8 @@ msgid "Off skips this column."
 msgstr "Off skips this column."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
-msgid "Open on {otherBoardName}"
-msgstr "Open on {otherBoardName}"
+msgid "Open on {otherProjectName}"
+msgstr "Open on {otherProjectName}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 msgid "Open on board"

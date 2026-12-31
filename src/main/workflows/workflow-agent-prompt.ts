@@ -75,33 +75,53 @@ function describeWait(lane: Swimlane, lanes: readonly Swimlane[], boardWait: boo
  * A project with several boards lists each board's columns under its name.
  */
 export function describeColumnsForPlanning(projectId: string): string {
-  return describeBoardColumns(() => getProjectDb(projectId));
+  return describeBoardColumns(() => getProjectDb(projectId)).inlined;
 }
+
+/**
+ * A project's lines, whole and short. The short ones keep the home board's
+ * columns and point at `kangentic_list_columns` for each other board.
+ */
+interface ProjectColumnLines {
+  inlined: string;
+  pointed: string;
+}
+
+const NO_COLUMN_LINES: ProjectColumnLines = { inlined: '', pointed: '' };
 
 /**
  * `describeColumnsForPlanning` on a project's database. `openDatabase` returns
  * null for a project whose database file is gone, and that one has no lines.
  */
-function describeBoardColumns(openDatabase: () => Database.Database | null): string {
+function describeBoardColumns(openDatabase: () => Database.Database | null): ProjectColumnLines {
   let database: Database.Database | null;
-  let boards: Array<{ name: string; lanes: Swimlane[] }>;
+  let boards: Array<{ name: string; isHome: boolean; lanes: Swimlane[] }>;
   try {
     database = openDatabase();
-    if (!database) return '';
+    if (!database) return NO_COLUMN_LINES;
     const swimlanes = new SwimlaneRepository(database);
-    boards = new BoardRepository(database).list().map((board) => ({ name: boardNameOf(board), lanes: swimlanes.listForBoard(board.id) }));
+    boards = new BoardRepository(database).list().map((board) => ({ name: boardNameOf(board), isHome: board.is_home, lanes: swimlanes.listForBoard(board.id) }));
   } catch (error) {
     // The workflow agent's first message then lists no columns, so it plans routes
     // against a board it was told nothing about.
     workflowEngineReporter.report(error, { tags: { stage: 'columns_read' } });
-    return '';
+    return NO_COLUMN_LINES;
   }
   const openedDatabase = database;
-  if (boards.length === 1) return describeLanes(openedDatabase, boards[0].lanes);
-  return [
-    'This project has several boards. Give each task the `board` it goes on. Its route uses that board\'s columns.',
-    ...boards.map(({ name, lanes }) => `Board "${escapeXml(name)}":\n${describeLanes(openedDatabase, lanes)}`),
-  ].join('\n');
+  if (boards.length === 1) {
+    const lines = describeLanes(openedDatabase, boards[0].lanes);
+    return { inlined: lines, pointed: lines };
+  }
+  const intro = 'This project has several boards. Give each task the `board` it goes on. Its route uses that board\'s columns.';
+  const sections = boards.map(({ name, isHome, lanes }) => {
+    const boardName = escapeXml(name);
+    const inlined = `Board "${boardName}":\n${describeLanes(openedDatabase, lanes)}`;
+    return { inlined, pointed: isHome ? inlined : `Board "${boardName}": read its columns with kangentic_list_columns, passing board "${boardName}".` };
+  });
+  return {
+    inlined: [intro, ...sections.map((section) => section.inlined)].join('\n'),
+    pointed: [intro, ...sections.map((section) => section.pointed)].join('\n'),
+  };
 }
 
 /** One board's lines. */
@@ -205,7 +225,7 @@ function columnsText(homeLines: string, otherBoards: readonly OtherBoard[], inli
       sections.push(`${otherBoardHeading(name)}: read them with kangentic_list_columns, passing project "${escapeXml(name)}".`);
       continue;
     }
-    const lines = describeBoardColumns(() => getExistingProjectDb(projectId));
+    const lines = describeBoardColumns(() => getExistingProjectDb(projectId)).inlined;
     if (lines) sections.push(`${otherBoardHeading(name)}, for tasks on that board:\n${lines}`);
   }
   return sections.filter(Boolean).join('\n');
@@ -263,20 +283,20 @@ export function buildWorkflowAgentFirstMessage(
 }
 
 /**
- * What the first message is built from, read once: its variables with the
- * other boards inlined, and the home board's lines and the other boards apart,
+ * What the first message is built from, read once: its variables with every
+ * board inlined, and the home project's short lines and the other boards apart,
  * so a render that has to point at the other boards reads no database again.
  */
 interface FirstMessageParts {
   variables: Record<(typeof WORKFLOW_AGENT_VARIABLE_NAMES)[number], string>;
-  homeLines: string;
+  homeLinesPointed: string;
   otherBoards: OtherBoard[];
 }
 
 function readFirstMessageParts(context: IpcContext, homeProjectId: string, workflow: Workflow): FirstMessageParts {
   const project = context.projectRepo.getById(homeProjectId);
   const projectPath = project ? resolveProjectRoot(project.path) : '';
-  const homeLines = describeColumnsForPlanning(homeProjectId);
+  const homeLines = describeBoardColumns(() => getProjectDb(homeProjectId));
   const otherBoards = otherBoardsOf(context, homeProjectId, workflow);
   return {
     variables: {
@@ -284,10 +304,10 @@ function readFirstMessageParts(context: IpcContext, homeProjectId: string, workf
       // The agent runs on a remote project's host, where the row's path is an empty stand-in on another machine.
       projectPath: escapeXml(project?.remote?.path ?? projectPath),
       baseBranch: escapeXml(projectPath ? resolveProjectDefaultBaseBranch(context, projectPath) : 'main'),
-      columns: columnsText(homeLines, otherBoards, true),
+      columns: columnsText(homeLines.inlined, otherBoards, true),
       brief_xml: briefXmlOf(homeProjectId, workflow),
     },
-    homeLines,
+    homeLinesPointed: homeLines.pointed,
     otherBoards,
   };
 }
@@ -300,8 +320,8 @@ function renderFirstMessage(parts: FirstMessageParts, template: string, reserved
   // becomes one line pointing at kangentic_list_columns. That is as short as
   // the other boards get: the template and the home board's lines stay whole,
   // so a message they fill past the budget by themselves stays past it.
-  if (parts.otherBoards.length === 0 || commandLineLength(message) + reservedChars <= INLINE_PROMPT_BUDGET) return message;
-  return interpolateTaskTemplate(template, { ...parts.variables, columns: columnsText(parts.homeLines, parts.otherBoards, false) });
+  if (commandLineLength(message) + reservedChars <= INLINE_PROMPT_BUDGET) return message;
+  return interpolateTaskTemplate(template, { ...parts.variables, columns: columnsText(parts.homeLinesPointed, parts.otherBoards, false) });
 }
 
 /**

@@ -42,9 +42,8 @@ export interface DeletedColumnReference {
   /**
    * The ids of the columns on its board. Another board can have a column of the
    * same name, so only these entries' `planExitTarget` is matched by name.
-   * Left out, every entry is.
    */
-  boardColumnIds?: ReadonlySet<string>;
+  boardColumnIds: ReadonlySet<string>;
 }
 
 export function pruneProfileReferencesForColumn(
@@ -77,7 +76,7 @@ export function pruneProfileReferencesForColumn(
       const pointsAtDeleted =
         typeof entry.planExitTarget === 'string'
         && entry.planExitTarget.trim().toLowerCase() === targetName
-        && (!column.boardColumnIds || column.boardColumnIds.has(swimlaneId));
+        && column.boardColumnIds.has(swimlaneId);
       if (pointsAtDeleted) {
         clearedPlanExitTargets += 1;
         // Drop the key rather than writing null: absent means "inherit the

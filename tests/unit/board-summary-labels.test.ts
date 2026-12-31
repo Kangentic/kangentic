@@ -30,6 +30,7 @@ vi.mock('../../src/main/db/repositories/task-repository', () => ({
   TaskRepository: class {
     list = mockTaskList;
     listArchived = mockTaskListArchived;
+    countArchived = () => mockTaskListArchived().length;
   },
 }));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({

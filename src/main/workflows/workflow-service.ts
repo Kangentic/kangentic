@@ -26,7 +26,7 @@ import type {
 import { resumeBlockReasonForTask, taskSessionStatesOf } from '../../shared/sessions/session-resume-eligibility';
 import { columnsOnSameBoard } from '../../shared/board/columns-on-board';
 import { routeCandidates, routeColumns, taskPlace, todoColumn, doneColumn, type RouteFields } from '../../shared/workflows/workflow-route';
-import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
+import { WORKFLOW_REFUSALS, workflowTaskLabel } from '../../shared/workflows/workflow-refusals';
 import { DEFAULT_RUN_SETTINGS, PERMISSION_MODES, RUN_MODES, hasRunSettings, isPermissionMode, isRunMode } from '../../shared/workflows/workflow-run-settings';
 import { isValidGitBranchName } from '../../shared/git/git-utils';
 import { getExistingProjectDb, getProjectDb } from '../db/database';
@@ -68,6 +68,7 @@ import { endWorkflowAgent } from './workflow-agent';
 import { hiddenBoardsOf, linkEndState, readWorkflowTasks, workflowTasks } from './workflow-tasks';
 import { isInWorkflow } from './workflow-home';
 import { boardNameReader, lanesOfPlanned, lanesOfTask, safeLanes } from './workflow-lanes';
+import { plannedOnItsBoard } from './workflow-board-remap';
 import { isNeverStarted } from './workflow-never-started';
 import { pausedWorkflowTasks } from './workflow-paused-tasks';
 import { isShownPausedByTasks } from '../../shared/workflows/workflow-shown-state';
@@ -131,10 +132,10 @@ export interface WorkflowTaskView {
   displayId: number | null;
   projectId: string;
   /**
-   * Its board's project name when that is not the workflow's own project, else
-   * null. Task numbers count per board, so two boards can each have a #7.
+   * Its project's name when that is not the workflow's own project, else null.
+   * Task numbers count per project, so two projects can each have a #7.
    */
-  board: string | null;
+  otherProject: string | null;
   /** The board it is on, by name, when its project has several (#1075). */
   boardName?: string | null;
   title: string;
@@ -321,15 +322,15 @@ export function startedWaiters(homeProjectId: string, draft: WorkflowDraft): Wor
 
 export function readWorkflow(context: IpcContext, homeProjectId: string, workflowId: string): WorkflowView {
   const workflow = adoptLegacyPlanApproval(context, homeProjectId, requireWorkflow(homeProjectId, workflowId));
-  // Asked once per task and once per link, of a few boards: each board's name
+  // Asked once per task and once per link, of a few projects: each one's name
   // is read from the projects table once.
-  const boardNames = new Map<string, string>();
-  const boardOf = (projectId: string): string | null => {
+  const projectNames = new Map<string, string>();
+  const otherProjectOf = (projectId: string): string | null => {
     if (projectId === homeProjectId) return null;
-    let name = boardNames.get(projectId);
+    let name = projectNames.get(projectId);
     if (name === undefined) {
-      name = boardNameOf(context, projectId);
-      boardNames.set(projectId, name);
+      name = projectNameOrId(context, projectId);
+      projectNames.set(projectId, name);
     }
     return name;
   };
@@ -338,9 +339,10 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
   const boardNameOn = boardNameReader();
   if (workflow.state === 'draft') {
     const draft = workflow.draft ?? { tasks: [], links: [] };
-    const tasks = draft.tasks.map((planned): WorkflowTaskView => {
-      const projectId = planned.project_id ?? homeProjectId;
-      const lanes = lanesOfPlanned(projectId, planned);
+    const tasks = draft.tasks.map((stored): WorkflowTaskView => {
+      const projectId = stored.project_id ?? homeProjectId;
+      const lanes = lanesOfPlanned(projectId, stored);
+      const { planned } = plannedOnItsBoard(projectId, stored, lanes);
       // A task taken in at Start is named, so the read shows the take-in held.
       const takenIn = planned.existing_task_id ? boardTask(projectId, planned.existing_task_id) : null;
       const takenInLane = takenIn ? lanes.find((lane) => lane.id === takenIn.swimlane_id) ?? null : null;
@@ -357,7 +359,7 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
         taskId: planned.existing_task_id,
         displayId: takenIn?.display_id ?? null,
         projectId,
-        board: boardOf(projectId),
+        otherProject: otherProjectOf(projectId),
         boardName: boardNameOn(projectId, lanes),
         title: planned.title,
         column,
@@ -387,13 +389,13 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
   const blockerKeys = (link: TaskLink): string[] => {
     const entry = created.find((candidate) => candidate.task.id === link.blocker_task_id);
     if (entry) {
-      const board = boardOf(entry.projectId);
-      return [board === null ? `#${entry.task.display_id}` : `#${entry.task.display_id} on "${board}"`];
+      const otherProject = otherProjectOf(entry.projectId);
+      return [otherProject === null ? `#${entry.task.display_id}` : `#${entry.task.display_id} on "${otherProject}"`];
     }
     const blocker = { projectId: link.blocker_project_id, taskId: link.blocker_task_id };
     if (linkEndState(context, blocker, workflowId, present, unreadProjectIds) === 'gone') return [];
-    const hiddenBoard = hiddenTasks.find((candidate) => candidate.projectId === link.blocker_project_id)?.board;
-    return [`a task on "${boardOf(link.blocker_project_id) ?? hiddenBoard ?? 'this board'}" that could not be read`];
+    const hiddenProject = hiddenTasks.find((candidate) => candidate.projectId === link.blocker_project_id)?.projectName;
+    return [`a task on "${otherProjectOf(link.blocker_project_id) ?? hiddenProject ?? 'this board'}" that could not be read`];
   };
   const stallOf = stallReader(workflow);
   const tasks = created.map(({ projectId, task }): WorkflowTaskView => {
@@ -408,7 +410,7 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
       taskId: task.id,
       displayId: task.display_id,
       projectId,
-      board: boardOf(projectId),
+      otherProject: otherProjectOf(projectId),
       boardName: boardNameOn(projectId, lanes),
       title: task.title,
       column: lane?.name ?? 'an unknown column',
@@ -428,8 +430,8 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
   return { workflow, homeProjectId, tasks, hiddenBoards: hiddenBoardsOf(hiddenTasks) };
 }
 
-/** How a task on another board names that board: its project's name, or its id when the project is gone. */
-function boardNameOf(context: IpcContext, projectId: string): string {
+/** How a task in another project names that project: by name, or by id when the project is gone. */
+function projectNameOrId(context: IpcContext, projectId: string): string {
   return context.projectRepo.getById(projectId)?.name ?? projectId;
 }
 
@@ -565,7 +567,7 @@ export interface PlannedTaskInput {
   project?: string | null;
   /**
    * The id of the board of that project it goes on, already chosen; omitted is
-   * the project's first. With `existingTask` it has to be the board that task is on.
+   * the project's home board. With `existingTask` it has to be the board that task is on.
    */
   boardId?: string | null;
   /** A board task to take in at Start (its number or id), instead of creating one. */
@@ -1080,15 +1082,16 @@ export function planStart(context: IpcContext, homeProjectId: string, workflowId
   // A taken-in task that reached Done since the plan was saved joins as finished.
   const finishedKeys = new Set<string>();
   const countedFinished: WorkflowFinishedTakeIn[] = [];
-  for (const planned of draft.tasks) {
-    const projectId = planned.project_id ?? homeProjectId;
+  for (const stored of draft.tasks) {
+    const projectId = stored.project_id ?? homeProjectId;
     // A plan outlives a board deleted after it was saved. Checked against the
     // registry, not the file, so a file a failed delete left behind gets no tasks.
     if (!context.projectRepo.getById(projectId)) {
-      throw new WorkflowRequestError(`"${planned.title}" goes on a board that is no longer in Kangentic. Save the plan again without it.`);
+      throw new WorkflowRequestError(`"${stored.title}" goes on a board that is no longer in Kangentic. Save the plan again without it.`);
     }
     const { tasks } = projectRepos(projectId);
-    const lanes = lanesOfPlanned(projectId, planned);
+    const lanes = lanesOfPlanned(projectId, stored);
+    const { planned, lostWaits } = plannedOnItsBoard(projectId, stored, lanes);
     if (planned.board_id && !new BoardRepository(getProjectDb(projectId)).getById(planned.board_id)) {
       throw new WorkflowRequestError(`"${planned.title}" goes on a board its project no longer has. Save the plan again with one it has.`);
     }
@@ -1121,6 +1124,10 @@ export function planStart(context: IpcContext, homeProjectId: string, workflowId
         ? null
         : startedRouteRefusal(existing, lanes, routeOfDraft(planned));
       if (routeRefusal) throw new WorkflowRequestError(`"${planned.title}": ${routeRefusal} Save the plan again with a route that does.`);
+      // Its card moved to another board since the plan was saved.
+      if (lostWaits.length > 0) {
+        throw new WorkflowRequestError(WORKFLOW_REFUSALS.waitNotOnBoard(workflowTaskLabel(existing.display_id, existing.title), lostWaits[0].name));
+      }
     }
     const group = byProject.get(projectId) ?? [];
     group.push(planned);
@@ -1709,9 +1716,9 @@ export type LinkEndSelector = string | { task: string; project?: string | null }
  * One end of a link, by number or id. A task of the workflow comes first, by
  * its id on any of its boards. Anything else is a board task the link takes
  * into the workflow, refused when it cannot join (`joinRefusal`). With no
- * project, a number names a task on the home board and an id names one on any
- * board; a number alone cannot name a task on another board, since numbers
- * count per board.
+ * project, a number names a task of the home project and an id names one in any
+ * project; a number alone cannot name a task of another project, since numbers
+ * count per project.
  */
 function resolveLinkEnd(context: IpcContext, homeProjectId: string, workflow: Workflow, selector: string, project?: string | null): LinkEnd {
   if (!project) {
@@ -2265,8 +2272,8 @@ export interface ReleasedWorkflowTask {
   projectId: string;
   taskId: string;
   displayId: number;
-  /** Its board's project name when that is not the workflow's own project, else null. */
-  board: string | null;
+  /** Its project's name when that is not the workflow's own project, else null. */
+  otherProject: string | null;
   /** It never started (`isNeverStarted`), so `deleteNeverStartedTasks` may delete it. */
   neverStarted: boolean;
 }
@@ -2297,7 +2304,7 @@ export function deleteWorkflow(context: IpcContext, homeProjectId: string, workf
         projectId,
         taskId: task.id,
         displayId: task.display_id,
-        board: projectId === homeProjectId ? null : boardNameOf(context, projectId),
+        otherProject: projectId === homeProjectId ? null : projectNameOrId(context, projectId),
         neverStarted: isNeverStarted(projectId, task, lanes),
       });
       announceBoardChange(context, projectId);

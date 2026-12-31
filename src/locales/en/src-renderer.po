@@ -1880,6 +1880,10 @@ msgstr "This action cannot be undone."
 msgid "This host is in use by another Kangentic installation ({ownerName})."
 msgstr "This host is in use by another Kangentic installation ({ownerName})."
 
+#: src/renderer/stores/project-store.ts
+msgid "This project is being deleted."
+msgstr "This project is being deleted."
+
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 msgid "This project is no longer in Kangentic."
 msgstr "This project is no longer in Kangentic."

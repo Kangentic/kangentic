@@ -84,6 +84,12 @@ vi.mock('../../src/main/ipc/helpers/index', () => ({
 import { handleTaskMove } from '../../src/main/ipc/handlers/task-move';
 import { runWorktreeCreation } from '../../src/main/git/worktree-creation-registry';
 
+vi.mock('../../src/main/workflows/workflow-home', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/workflows/workflow-home')>()),
+  // The lock then lets the move through, as for a workflow that is gone.
+  workflowOfTask: vi.fn(() => null),
+}));
+
 const SOURCE_LANE_ID = 'lane-todo';
 const TARGET_LANE_ID = 'lane-doing';
 const WORKTREE = '/mock/project/.kangentic/worktrees/1';
@@ -118,12 +124,12 @@ function makeHandle(): EarlyAgentHandle & { discard: ReturnType<typeof vi.fn> } 
   };
 }
 
-function setUp(options: { holdPrompt: boolean }) {
-  const task = makeTask();
-  const lanes = new Map([
-    [SOURCE_LANE_ID, makeSwimlane(SOURCE_LANE_ID, { role: 'todo' })],
-    [TARGET_LANE_ID, makeSwimlane(TARGET_LANE_ID)],
-  ]);
+function setUp(options: { holdPrompt: boolean; task?: Partial<Task>; lanes?: Swimlane[] }) {
+  const task = makeTask(options.task);
+  const lanes = new Map((options.lanes ?? [
+    makeSwimlane(SOURCE_LANE_ID, { role: 'todo' }),
+    makeSwimlane(TARGET_LANE_ID),
+  ]).map((lane) => [lane.id, lane]));
   // The row as the moves leave it: Phase 3 and the rollback read it back.
   const row: Task = { ...task };
   const taskRepo = {
@@ -132,6 +138,8 @@ function setUp(options: { holdPrompt: boolean }) {
     update: vi.fn(),
     list: vi.fn(() => [{ ...row }]),
     archive: vi.fn(),
+    setRoute: vi.fn((_taskId: string, route: Partial<Task>) => { Object.assign(row, route); }),
+    setWaits: vi.fn((_taskId: string, waits: string[]) => { row.wait_swimlane_ids = waits; }),
   };
   mockGetProjectRepos.mockReturnValue({
     tasks: taskRepo,
@@ -165,7 +173,7 @@ function setUp(options: { holdPrompt: boolean }) {
     terminalSubmitScheduler: { cancel: vi.fn(), scheduleKeystrokes: vi.fn() },
     projectRepo: { getById: vi.fn(() => ({ id: 'proj-test', default_agent: 'claude' })) },
   };
-  return { context, taskRepo, task };
+  return { context, taskRepo, task, row };
 }
 
 /** The forward move, then the revert to the source column that the outer catch's rollback makes. */
@@ -305,6 +313,29 @@ describe('handleTaskMove discards the early agent when the move fails after Phas
     expectRolledBackToSource(taskRepo);
     // The agent goes before the rollback reverts the task's column.
     expect(handle.discard.mock.invocationCallOrder[0]).toBeLessThan(taskRepo.move.mock.invocationCallOrder[1]);
+  });
+
+  it('a workflow task sent to another board gets its own board\'s route and waits back with its column', async () => {
+    const { context, taskRepo, row } = setUp({
+      holdPrompt: true,
+      task: {
+        workflow_id: 'workflow-1', route_start_swimlane_id: 'home-review', route_last_swimlane_id: null,
+        skipped_swimlane_ids: [], wait_swimlane_ids: ['home-review'],
+      },
+      lanes: [
+        makeSwimlane(SOURCE_LANE_ID, { role: 'todo', board_id: 'home' }),
+        makeSwimlane('home-review', { name: 'Review', position: 1, board_id: 'home' }),
+        makeSwimlane(TARGET_LANE_ID, { board_id: 'features' }),
+        makeSwimlane('features-review', { name: 'Review', position: 1, board_id: 'features' }),
+      ],
+    });
+    mockSpawnAgent.mockRejectedValueOnce(new Error('spawn failed: agent binary not found'));
+
+    await expect(handleTaskMove(context as never, MOVE_INPUT, 'renderer')).rejects.toThrow('spawn failed');
+
+    expectRolledBackToSource(taskRepo);
+    expect(taskRepo.setWaits).toHaveBeenNthCalledWith(1, MOVE_INPUT.taskId, ['features-review']);
+    expect(row).toMatchObject({ swimlane_id: SOURCE_LANE_ID, route_start_swimlane_id: 'home-review', wait_swimlane_ids: ['home-review'] });
   });
 
   it('a Phase 3 spawn aborted by a newer move: discards the agent once, makes no revert, and resolves', async () => {

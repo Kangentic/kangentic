@@ -523,6 +523,34 @@ describe('one deed, such as deleting a board', () => {
   });
 
   it.each([
+    'Delete the merged branch too?', 'Should I delete this branch first?', 'Can I delete the board "Feature" as well?',
+  ])('never takes a yes to "%s", which only shares the verb', async (question) => {
+    const both = `${bugBoard().question.split('\n')[0]} ${question}`;
+    expect((await afterAsking(() => { agentSays(both); ownerSays('yes'); })).kind).toBe('unapproved');
+    expect((await afterAsking(() => ownerPicks(both, 'Yes'))).kind).toBe('unapproved');
+  });
+
+  it.each([
+    'This deletes the board "Bug" in the project "kangentic". Should I delete the board "Bug"?',
+    'Delete the board "Bug" in the project "kangentic"?',
+    'This deletes the board "Bug" in the project "kangentic". Do you want me to delete it now?',
+  ])('takes a yes to "%s"', async (question) => {
+    expect((await afterAsking(() => { agentSays(question); ownerSays('yes'); })).kind).toBe('approved');
+  });
+
+  it('takes a yes in words about a task\'s move, and never one that names another task', async () => {
+    const move: ApprovalDeed = {
+      verb: 'move',
+      subject: 'project-move:kangentic:t12',
+      key: 'project-move:kangentic:t12',
+      names: [{ kind: 'task', displayId: 12 }, { kind: 'project', name: 'kangentic' }, { kind: 'project', name: 'mobile' }],
+      question: 'This moves task #12 "Login fails" from the project "kangentic" to the project "mobile".\nDo you want to move it?',
+    };
+    expect((await afterAsking(() => ownerPicks(move.question, 'yes, move the task'), move)).kind).toBe('approved');
+    expect((await afterAsking(() => ownerPicks(move.question, 'yes, move task #121'), move)).kind).toBe('unapproved');
+  });
+
+  it.each([
     'yes... no, cancel that', 'yes? which tasks are on it', 'Yes, delete Feature', 'yes, delete the project', 'yes I read that',
   ])('asks again on "%s"', async (answer) => {
     expect(replyOf(await afterAsking(() => ownerPicks(bugBoard().question, answer)))).toContain('not a yes or a no');

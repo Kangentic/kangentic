@@ -9,6 +9,7 @@ import type {
   BoardColumnConfig,
   BoardConfig,
   BoardProfile,
+  BoardSectionConfig,
   BoardServeConfig,
   ProjectBoard,
   ShortcutConfig,
@@ -46,8 +47,14 @@ import {
   atomicWriteJson,
   computeFingerprint,
 } from './board-config/atomic-write';
-import { applyBoardConfigToDb, type ColumnFieldResets } from './board-config/apply-config';
-import { isUnknownBoardFile, noteBoardsWritten, UNKNOWN_BOARD_REASON, withUnwrittenTeamBoards } from './board-config/board-sections';
+import { applyBoardConfigToDb, type ColumnFieldResets, type DroppedBoard } from './board-config/apply-config';
+import {
+  boardsNotWritten,
+  isUnknownBoardFile,
+  noteBoardsWritten,
+  UNKNOWN_BOARD_REASON,
+  withUnwrittenTeamBoards,
+} from './board-config/board-sections';
 import { getProjectDb } from '../db/database';
 import { BoardRepository } from '../db/repositories/board-repository';
 import { COLUMN_FIELD_DEFAULTS } from './board-config/column-field-defaults';
@@ -108,6 +115,8 @@ interface RemoteTeamState {
    * no apply of the host's older text runs first. Held for this run only.
    */
   unsavedEdit: boolean;
+  /** The boards whose changes are first in `content`, to note as written once the host has that text. */
+  boardsSent: { projectId: string; boardIds: string[] } | null;
   /** Pushes that failed in a row. Past the first, a resend waits longer each time. */
   writeFailures: number;
   /** When the poll may next resend an unsent edit. */
@@ -323,7 +332,7 @@ export class BoardConfigManager {
    *  `localFieldResets`). In memory only: a key removed while the app is
    *  closed is not seen, and the docs say so. */
   private readonly appliedLocalByProject = new Map<string, Partial<BoardConfig> | null>();
-  private onConfigApplied: (() => void) | null = null;
+
   private readonly appliedListeners: Array<(projectId: string) => void> = [];
   /**
    * Last known host team file, by this computer's shell folder for that
@@ -443,6 +452,7 @@ export class BoardConfigManager {
       tooLarge: false,
       applied: false,
       unsavedEdit: false,
+      boardsSent: null,
       writeFailures: 0,
       resendAt: 0,
       writeGeneration: 0,
@@ -691,7 +701,11 @@ export class BoardConfigManager {
     if (result === 'written') {
       state.confirmed = content;
       state.writeFailures = 0;
-      if (state.content === content) state.unsavedEdit = false;
+      if (state.content !== content) return;
+      state.unsavedEdit = false;
+      const sent = state.boardsSent;
+      state.boardsSent = null;
+      if (sent) noteBoardsWritten(sent.projectId, sent.boardIds);
       return;
     }
     if (result === 'conflict') {
@@ -724,6 +738,7 @@ export class BoardConfigManager {
   private async adoptHostTextAfterConflict(projectPath: string, state: RemoteTeamState): Promise<void> {
     state.pushEpoch += 1;
     state.unsavedEdit = false;
+    state.boardsSent = null;
     // A pull would drop its answer while this push counts as in flight, so
     // the host is read here directly.
     const snapshot = await readHostTeamFile(state.hostId, state.hostPath);
@@ -1071,11 +1086,18 @@ export class BoardConfigManager {
       ? localFieldResets(this.appliedLocalByProject.get(projectId) ?? null, currentLocal, this.loadTeamConfigForPath(projectPath))
       : new Map();
     const resetFields = mergeResets(removedKeyResets, localNullResets(currentLocal));
-    const result = applyBoardConfigToDb(projectId, config, { resetFields, translate });
+    const result = applyBoardConfigToDb(projectId, config, {
+      resetFields,
+      translate,
+      teamConfig: this.loadTeamConfigForPath(projectPath),
+    });
     // Only an apply that reached the database moves the snapshot. One the
     // validator rejected used none of the resets, and moving it anyway would
     // lose them for good.
-    if (localProblem === null && result.applied) this.appliedLocalByProject.set(projectId, currentLocal);
+    if (localProblem === null && result.applied) {
+      this.appliedLocalByProject.set(projectId, currentLocal);
+      this.keepLocalColumnsOfDroppedBoards(projectId, projectPath, currentLocal, result.droppedBoards ?? []);
+    }
     this.announceApplied(projectId);
     return { warnings: [...warnings, ...result.warnings], applied: result.applied };
   }
@@ -1123,7 +1145,8 @@ export class BoardConfigManager {
    * the board.
    *
    * Refuses nothing. A file that cannot be read or applied is one the write-back
-   * leaves alone too.
+   * leaves alone too. A host's text from before an edit that never reached it is
+   * not applied: it would undo the edit, and the write-back sends it now.
    */
   async catchUpWithFiles(projectId: string, projectPath: string): Promise<void> {
     if (this.isEphemeral || projectId === this.activeProjectId) return;
@@ -1131,21 +1154,17 @@ export class BoardConfigManager {
     await this.pullRemoteTeam(projectPath);
     // Opened while the host answered, which applied the file.
     if (projectId === this.activeProjectId) return;
+    if (this.remoteTeamOf(projectPath)?.unsavedEdit) return;
     this.applyConfig(projectId, projectPath);
   }
 
-  /** Called after a config reaches a database: a column's agent limit may have changed. */
-  setOnConfigApplied(listener: () => void): void {
-    this.onConfigApplied = listener;
-  }
-
-  /** Also called after a config reaches a database, with the project it was for. */
+  /** Called after a config reaches a database, with the project it was for: its columns and their agent limits may have changed. */
   onApplied(listener: (projectId: string) => void): void {
     this.appliedListeners.push(listener);
   }
 
   private announceApplied(projectId: string): void {
-    this.onConfigApplied?.();
+
     for (const listener of this.appliedListeners) listener(projectId);
   }
 
@@ -1726,10 +1745,11 @@ export class BoardConfigManager {
         this.writeTeamConfig(projectPath, split.team, isActive);
       }
       this.markRemoteTeamApplied(projectPath);
-      // A remote project's text has landed only once its host confirmed it. The
-      // next write-back clears the note when this one's push is still going.
-      if (split.team.boards && (!remote || (remote.pushesInFlight === 0 && remote.confirmed === remote.content))) {
-        noteBoardsWritten(projectId);
+      // A remote project's text has landed only once its host confirmed it, so
+      // the push clears the note when it is still going (`pushRemoteTeam`).
+      if (split.team.boards) {
+        if (!remote || (remote.pushesInFlight === 0 && remote.confirmed === remote.content)) noteBoardsWritten(projectId);
+        else remote.boardsSent = { projectId, boardIds: boardsNotWritten(projectId) };
       }
 
       // Only an existing local file is rewritten: the split returns columns
@@ -1809,14 +1829,19 @@ export class BoardConfigManager {
     return local;
   }
 
-  /** A board's columns as its team has them, with this computer's own settings left out. */
-  teamColumnsOfBoard(projectId: string, projectPath: string, board: ProjectBoard): TeamBoardColumns {
+  /** Throw when `kangentic.json` cannot be read. One a newer build wrote can. */
+  assertTeamFileReadable(projectPath: string): void {
     const problem = this.readProblem(projectPath, TEAM_FILE);
     if (problem !== null && !problem.newerFormat) throw new BoardConfigUnreadableError(TEAM_FILE, englishText(problem.reason));
+  }
+
+  /** A board's columns as its team has them, with this computer's own settings left out. */
+  teamColumnsOfBoard(projectId: string, projectPath: string, board: ProjectBoard): TeamBoardColumns {
+    this.assertTeamFileReadable(projectPath);
     return readTeamBoardColumns({
       projectId,
       board,
-      existingTeamConfig: this.loadTeamConfigForPath(projectPath),
+      existingTeamConfig: withUnwrittenTeamBoards(projectId, this.loadTeamConfigForPath(projectPath)),
       existingLocalOverrides: this.readAppliedLocalFile(projectId, projectPath, 'teamColumnsOfBoard'),
     });
   }
@@ -1839,7 +1864,8 @@ export class BoardConfigManager {
     copy: { boardId: string; columns: ReadonlyArray<{ sourceId: string; sourceName: string; id: string }> },
   ): void {
     const local = this.readAppliedLocalFile(projectId, projectPath, 'copyLocalColumns');
-    const entries = readObjectList<BoardColumnConfig>(localEntriesOf(local, source.id, source.is_home));
+    const sourceColumnIds = new Set(copy.columns.map((column) => column.sourceId));
+    const entries = readObjectList<BoardColumnConfig>(localEntriesOf(local, source.id, source.is_home, sourceColumnIds));
     const copied = entries.flatMap((entry) => {
       const column = copy.columns.find((candidate) => (entry.id ? candidate.sourceId === entry.id : candidate.sourceName === entry.name));
       return column ? [{ ...structuredClone(entry), id: column.id }] : [];
@@ -1857,6 +1883,47 @@ export class BoardConfigManager {
       });
     } finally {
       if (isActive) {
+        this.invalidateConfigCache();
+        if (this.isWritingBack) this.releaseWriteSuppressionSoon();
+      }
+    }
+  }
+
+  /**
+   * Put this computer's settings for a board `kangentic.json` no longer lists
+   * under that board's own id. The local file's top-level columns name no board,
+   * so left there the next open would add them to the board now at the top. Kept,
+   * not removed: another branch may still have the board. Best-effort, as
+   * `removeLocalColumns` is, because the apply already happened.
+   */
+  private keepLocalColumnsOfDroppedBoards(
+    projectId: string,
+    projectPath: string,
+    local: Partial<BoardConfig> | null,
+    droppedBoards: readonly DroppedBoard[],
+  ): void {
+    if (this.isEphemeral || local === null || !Array.isArray(local.columns)) return;
+    let columns = local.columns;
+    let boards: BoardSectionConfig[] = Array.isArray(local.boards) ? local.boards : [];
+    for (const dropped of droppedBoards) {
+      const isDropped = (entry: BoardColumnConfig): boolean =>
+        isJsonObject(entry) && entry.id !== undefined && dropped.columnIds.includes(entry.id);
+      const moved = columns.filter(isDropped);
+      if (moved.length === 0) continue;
+      columns = columns.filter((entry) => !isDropped(entry));
+      const section = boards.find((candidate) => isJsonObject(candidate) && candidate.id === dropped.id);
+      boards = section
+        ? boards.map((candidate) => (candidate === section ? { ...section, columns: [...readObjectList<BoardColumnConfig>(section.columns), ...moved] } : candidate))
+        : [...boards, { id: dropped.id, columns: moved }];
+    }
+    if (columns === local.columns) return;
+    try {
+      this.writeLocalOverrides(projectId, projectPath, { ...local, columns, boards });
+    } catch (error) {
+      console.warn('[BOARD_CONFIG] Moving a dropped board\'s settings in the local file failed:', error);
+      boardConfigReporter.report(error, { tags: { stage: 'local_dropped_board' } });
+    } finally {
+      if (projectId === this.activeProjectId && projectPath === this.activeProjectPath) {
         this.invalidateConfigCache();
         if (this.isWritingBack) this.releaseWriteSuppressionSoon();
       }

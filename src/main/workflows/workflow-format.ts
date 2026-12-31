@@ -59,7 +59,7 @@ export function formatWorkflow(view: WorkflowView, shownState?: WorkflowState): 
       const route = task.route.length > 0 ? task.route.join(' > ') : '(no columns: straight to Done)';
       const settings = workflow.state === 'draft' ? describeRunSettings(task) : '';
       // A planned task's board is in its settings, as save_workflow's `project` and `board`.
-      const board = workflow.state !== 'draft' ? onBoard(task.board, task.boardName, ' on board') : '';
+      const board = workflow.state !== 'draft' ? onBoard(task.otherProject, task.boardName, ' on board') : '';
       const stalled = task.stalled ? ` Stalled: ${task.stalled}` : '';
       // What happens and where it comes from, so an agent never reads a board's columns to learn it.
       const planApproval = ` ${taskPlanApprovalSentence(task.planApproval)}`;
@@ -125,20 +125,20 @@ export function describeWaitsForReply(tasks: readonly WorkflowTaskView[], isDraf
  * a purpose. Empty when no defaulted route reaches a gate with a purpose.
  */
 function describeDefaultRouteGatesForReply(tasks: readonly WorkflowTaskView[], isDraft: boolean): string {
-  const groups = new Map<string, { column: string; board: string | null; boardName?: string | null; purpose: string; names: string[] }>();
+  const groups = new Map<string, { column: string; otherProject: string | null; boardName?: string | null; purpose: string; names: string[] }>();
   for (const task of tasks) {
     const name = replyTaskName(task, isDraft);
     for (const gate of task.defaultRouteGates ?? []) {
       // Grouped per board: two boards can each have a column of that name, with different purposes.
-      const groupKey = JSON.stringify([task.board, task.boardName ?? null, gate.column, gate.purpose]);
-      const group = groups.get(groupKey) ?? { column: gate.column, board: task.board, boardName: task.boardName, purpose: gate.purpose, names: [] };
+      const groupKey = JSON.stringify([task.otherProject, task.boardName ?? null, gate.column, gate.purpose]);
+      const group = groups.get(groupKey) ?? { column: gate.column, otherProject: task.otherProject, boardName: task.boardName, purpose: gate.purpose, names: [] };
       group.names.push(name);
       groups.set(groupKey, group);
     }
   }
   if (groups.size === 0) return '';
   const stops = [...groups.values()].map((group) => {
-    const where = `${group.column}${onBoard(group.board, group.boardName, ' on')}`;
+    const where = `${group.column}${onBoard(group.otherProject, group.boardName, ' on')}`;
     // Unquoted, as `{{columns}}` prints it: a purpose often quotes words and ends its own sentence.
     const purpose = /[.!?]$/.test(group.purpose) ? group.purpose : `${group.purpose}.`;
     return `${listOf(group.names)} in ${where}. Its purpose: ${purpose}`;
@@ -161,7 +161,7 @@ export function describeRoutesForReply(tasks: readonly WorkflowTaskView[], isDra
 
 /** How a reply names a task: by key while it is only planned (it has no number yet), by number once started. */
 function replyTaskName(task: WorkflowTaskView, isDraft: boolean): string {
-  return isDraft || task.displayId === null ? `[${task.key}]` : boardTaskLabel(task.board, task.displayId);
+  return isDraft || task.displayId === null ? `[${task.key}]` : projectTaskLabel(task.otherProject, task.displayId);
 }
 
 /** "a", "a and b", or "a, b and c"; empty for no items. */
@@ -170,9 +170,9 @@ export function listOf(labels: string[]): string {
   return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
 }
 
-/** A started task's number: "#12" on the home board, `"kangentic-mobile" #3` on another. */
-export function boardTaskLabel(board: string | null, displayId: number): string {
-  return board === null ? `#${displayId}` : `"${board}" #${displayId}`;
+/** A started task's number: "#12" in the workflow's own project, `"kangentic-mobile" #3` in another. */
+export function projectTaskLabel(otherProject: string | null, displayId: number): string {
+  return otherProject === null ? `#${displayId}` : `"${otherProject}" #${displayId}`;
 }
 
 /**
@@ -239,7 +239,7 @@ function describePlanApproval(view: WorkflowView): string {
 function describeRunSettings(task: WorkflowTaskView): string {
   const settings = task.runSettings;
   const parts: string[] = [];
-  if (task.board !== null) parts.push(`project "${task.board}"`);
+  if (task.otherProject !== null) parts.push(`project "${task.otherProject}"`);
   // A task taken in is on the board it is on.
   if (task.boardName && !task.taskId) parts.push(`board "${task.boardName}"`);
   // A task the plan takes in at Start, by its id (an id names it on any board).

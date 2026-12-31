@@ -70,6 +70,7 @@ import {
   unlinkTasks,
   workflowTasks,
 } from './workflow-service';
+import { plannedOnItsBoard } from './workflow-board-remap';
 import { setTaskPlanApproval } from './workflow-task-plan-approval';
 import { askedWaits, boardWaitReader, type BoardWaitReader, refuseWaitIds, splitPlanStepWaits, waitsOnRoute } from './workflow-wait';
 
@@ -149,10 +150,11 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
 
   if (workflow.state === 'draft') {
     const draft = workflow.draft ?? { tasks: [], links: [] };
-    const tasks = draft.tasks.map((planned): WorkflowViewTask => {
-      const projectId = planned.project_id ?? homeProjectId;
+    const tasks = draft.tasks.map((stored): WorkflowViewTask => {
+      const projectId = stored.project_id ?? homeProjectId;
       noteProject(projectId);
-      const lanes = lanesOfPlanned(projectId, planned);
+      const lanes = lanesOfPlanned(projectId, stored);
+      const { planned } = plannedOnItsBoard(projectId, stored, lanes);
       const { planApproval, planSteps } = readPlannedTaskPlan(context, homeProjectId, planned, workflow.plan_approval, lanes);
       return {
         key: planned.key,
@@ -532,7 +534,10 @@ export function updatePlannedTask(context: IpcContext, homeProjectId: string, wo
       const stored = nextProjectId === homeProjectId ? null : nextProjectId;
       const projectChanges = stored !== planned.project_id;
       const before = lanesOfPlanned(planned.project_id ?? homeProjectId, planned)[0]?.board_id;
-      const boardId = input.boardId === undefined && !projectChanges ? planned.board_id : plannedBoardId(nextProjectId, input.boardId, '');
+      // No columns: the planned board was deleted, so the task goes to the home
+      // board, as the form showed it.
+      const keepsBoard = input.boardId === undefined && !projectChanges && before !== undefined;
+      const boardId = keepsBoard ? planned.board_id : plannedBoardId(nextProjectId, input.boardId, '');
       if (projectChanges || lanesOfPlanned(nextProjectId, { board_id: boardId })[0]?.board_id !== before) {
         if (planned.existing_task_id) throw new WorkflowRequestError('A task already on a board stays on its board.');
         planned.project_id = stored;
@@ -717,14 +722,20 @@ export function setViewRoute(context: IpcContext, homeProjectId: string, workflo
   if (workflow.state === 'draft') {
     editDraft(homeProjectId, workflowId, (draft) => {
       const planned = requirePlanned(draft, key);
-      const lanes = lanesOfPlanned(planned.project_id ?? homeProjectId, planned);
+      const projectId = planned.project_id ?? homeProjectId;
+      const lanes = lanesOfPlanned(projectId, planned);
+      const onItsBoard = plannedOnItsBoard(projectId, planned, lanes);
       const route = routeFromColumns(lanes, swimlaneIds);
       if (!route) throw new WorkflowRequestError(WORKFLOW_REFUSALS.routeEmpty);
       planned.route_start_swimlane_id = route.route_start_swimlane_id;
       planned.route_last_swimlane_id = route.route_last_swimlane_id;
       planned.skipped_swimlane_ids = route.skipped_swimlane_ids;
       // Run off clears that column's Wait.
-      planned.wait_swimlane_ids = waitsOnRoute(lanes, route, planned.wait_swimlane_ids);
+      // One the card's new board has no column for is kept, so Start still names it.
+      planned.wait_swimlane_ids = [
+        ...waitsOnRoute(lanes, route, onItsBoard.planned.wait_swimlane_ids),
+        ...onItsBoard.lostWaits.map((column) => column.id),
+      ];
     });
     return;
   }
@@ -751,6 +762,7 @@ export function setViewWait(context: IpcContext, homeProjectId: string, workflow
       const planned = requirePlanned(draft, key);
       const projectId = planned.project_id ?? homeProjectId;
       const lanes = lanesOfPlanned(projectId, planned);
+      Object.assign(planned, plannedOnItsBoard(projectId, planned, lanes).planned);
       refuseWaitIds(lanes, planned, waits, `"${planned.title}"`, '');
       // A plan step's Wait is the task's plan approval, never an Asked Wait (#1352).
       const split = splitPlanStepWaits(lanes, waits, readPlannedPlanStepIds(context, homeProjectId, planned, lanes), null, '');

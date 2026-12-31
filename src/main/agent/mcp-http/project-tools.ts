@@ -191,8 +191,9 @@ export function describeRegistration(outcome: RegisterProjectOutcome): string {
     board.source === 'kangentic.json'
       ? `Board: set up from kangentic.json. Columns: ${board.columns.join(', ')}.`
       : `Board: the default columns (${board.columns.join(', ')}).`,
-    ...(board.names ? [`Those are the first board's. Its boards: ${board.names.map((name) => `"${name}"`).join(', ')}.`] : []),
+    ...(board.names ? [`Those are the home board's. The project's boards: ${board.names.map((name) => `"${name}"`).join(', ')}.`] : []),
     ...(outcome.groupName ? [`Group: "${outcome.groupName}".`] : []),
+    ...(outcome.goneGroupName ? [`The group "${outcome.goneGroupName}" was deleted meanwhile, so the project is in no group.`] : []),
     `Base branch: ${baseBranch.effective} (from ${baseBranch.source}).`,
   ];
   if (baseBranch.overrodeTeamFile) {

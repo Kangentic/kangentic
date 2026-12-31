@@ -12,7 +12,7 @@ import { requireWorkflowRuntimeContext } from '../../workflows/workflow-runtime'
 import { requestWorkflowAgentProjectAccess } from '../../workflows/workflow-agent';
 import { agentPathsOf } from '../../remote/host-paths';
 import {
-  boardTaskLabel,
+  projectTaskLabel,
   describePlanApprovalForReply,
   describeRoutesForReply,
   describeState,
@@ -479,7 +479,7 @@ export const handleStartWorkflow: CommandHandler = async (params, context) => {
     // A take-in that reached Done before Start joined as finished, so its card
     // arrives in Done: the reply says which, or the agent reads it as a fault.
     const finishedLabels = result.countedFinished.map((takeIn) =>
-      boardTaskLabel(view.tasks.find((task) => task.taskId === takeIn.taskId)?.board ?? null, takeIn.displayId));
+      projectTaskLabel(view.tasks.find((task) => task.taskId === takeIn.taskId)?.otherProject ?? null, takeIn.displayId));
     const finishedClause = finishedLabels.length > 0 ? ` Already in Done, counted as finished: ${listOf(finishedLabels)}.` : '';
     // Start is where a Manual plan column becomes a card that stops for a
     // person, so the reply names those tasks rather than leave it to a read.
@@ -778,11 +778,11 @@ export const handleRequestProjectAccess: CommandHandler = (params, context) => {
  * that one task and not the numbers before it.
  */
 function releasedLabel(task: ReleasedWorkflowTask): string {
-  return boardTaskLabel(task.board, task.displayId);
+  return projectTaskLabel(task.otherProject, task.displayId);
 }
 
-function releasedRef(task: ReleasedWorkflowTask): { taskId: string; displayId: number; projectId: string; board: string | null } {
-  return { taskId: task.taskId, displayId: task.displayId, projectId: task.projectId, board: task.board };
+function releasedRef(task: ReleasedWorkflowTask): { taskId: string; displayId: number; projectId: string; otherProject: string | null } {
+  return { taskId: task.taskId, displayId: task.displayId, projectId: task.projectId, otherProject: task.otherProject };
 }
 
 export const handleDeleteWorkflow: CommandHandler = async (params, context) => {

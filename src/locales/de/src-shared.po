@@ -34,6 +34,11 @@ msgstr "{columnName} läuft im Planmodus, daher ist ein Wait dort eine manuelle 
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, one {# Aufgabe wurde bereits gelöscht.} other {# Aufgaben wurden bereits gelöscht.}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, one {Ein Agent arbeitet an {tasks}.} other {Agenten arbeiten an {tasks}.}}"
 

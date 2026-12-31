@@ -2,15 +2,16 @@ import React, { memo, useCallback, useMemo, useRef } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { SORTABLE_ATTRIBUTES } from '../../../utils/dnd-accessibility';
-import { ChevronDown, ChevronRight, Ellipsis } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { SidebarRowCounts } from './SidebarRowCounts';
-import { SIDEBAR_ROW_CLASS, type SidebarRowDragData } from './sidebar-row';
+import { SidebarRowMenuButton } from './SidebarRowMenuButton';
+import { activateRowOnKey, projectNameClass, projectRowIndent, SIDEBAR_ROW_CLASS, type SidebarRowDragData } from './sidebar-row';
 import { SidebarRenameInput } from './SidebarRenameInput';
 import { ProjectBoardList } from './ProjectBoardList';
 import { useProjectBoardsShown, useProjectRowCounts } from './useSidebarRowCounts';
 import { HostChip } from './HostChip';
-import { Tooltip } from '../../Tooltip';
+
 import { useConfigStore } from '../../../stores/config-store';
 import { useBoardStore } from '../../../stores/board-store';
 import { openBoardIdOf, savedOpenBoardId } from '../../../stores/board-store/open-board-slice';
@@ -100,7 +101,7 @@ function ProjectListItemImpl({
 
   const indentClass = hasSeveralBoards
     ? (isGrouped ? 'pl-[9px]' : 'pl-px')
-    : (isGrouped ? 'pl-[31px]' : 'pl-[23px]');
+    : projectRowIndent(isGrouped);
 
   return (
     <div
@@ -122,14 +123,7 @@ function ProjectListItemImpl({
         tabIndex={0}
         aria-expanded={hasSeveralBoards ? !isFolded : undefined}
         onClick={activateRow}
-        onKeyDown={(event) => {
-          // A key on a button inside the row is that button's.
-          if (event.target !== event.currentTarget) return;
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            activateRow();
-          }
-        }}
+        onKeyDown={(event) => activateRowOnKey(event, activateRow)}
         onContextMenu={(event) => onContextMenu(event, project)}
         data-testid={`project-row-${project.id}`}
         data-active={isActive ? 'true' : 'false'}
@@ -161,7 +155,7 @@ function ProjectListItemImpl({
                reaches the rename input the row swaps in above. Same placement as GroupHeader. */
             <span className="flex flex-1 min-w-0 items-center gap-1.5">
               <span
-                className={`truncate min-w-0 select-none ${isSelected ? 'font-semibold text-fg-secondary' : 'font-medium text-fg-tertiary'}`}
+                className={`truncate min-w-0 select-none ${projectNameClass(isSelected)}`}
                 data-testid={`project-name-${project.id}`}
               >
                 {project.name}
@@ -170,25 +164,12 @@ function ProjectListItemImpl({
             </span>
           )}
           <SidebarRowCounts {...counts} />
-          <Tooltip label={t`More options`}>
-            <button
-              type="button"
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation();
-                onContextMenu(event, project);
-              }}
-              className={`-ml-1 flex-shrink-0 p-1 rounded transition-[opacity,color,background-color] outline-none ${
-                isSelected
-                  ? 'opacity-100 text-fg-muted hover:text-fg hover:bg-surface-hover'
-                  : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-fg-disabled hover:text-fg-muted hover:bg-surface-hover/60'
-              }`}
-              data-testid={`project-menu-${project.id}`}
-              aria-label={t`Open menu for ${projectName}`}
-            >
-              <Ellipsis size={14} />
-            </button>
-          </Tooltip>
+          <SidebarRowMenuButton
+            isSelected={isSelected}
+            label={t`Open menu for ${projectName}`}
+            testId={`project-menu-${project.id}`}
+            onOpen={(event) => onContextMenu(event, project)}
+          />
         </div>
       </div>
       {showsBoards && (

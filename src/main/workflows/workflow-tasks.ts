@@ -7,11 +7,11 @@ import type { IpcContext } from '../ipc/ipc-context';
 import { lanesOfPlanned } from './workflow-lanes';
 import { workflowEngineReporter } from './workflow-report';
 
-/** A workflow's task on a board hidden because its SSH host was removed. */
+/** A workflow's task in a project hidden because its SSH host was removed. */
 export interface HiddenWorkflowTask {
   projectId: string;
-  /** The board's project name, which no other read answers for a hidden project. */
-  board: string;
+  /** The project's name, which no other read answers for a hidden project. */
+  projectName: string;
   task: Task;
 }
 
@@ -65,7 +65,7 @@ export function readWorkflowTasks(
   const hiddenTasks = context.projectRepo.listHidden().flatMap((project) => {
     const tasks = tasksOn(project);
     if (tasks.length > 0) unreadProjectIds.add(project.id);
-    return tasks.map((task) => ({ projectId: project.id, board: project.name, task }));
+    return tasks.map((task) => ({ projectId: project.id, projectName: project.name, task }));
   });
   return { tasks: found, unreadProjectIds, hiddenTasks };
 }
@@ -127,7 +127,7 @@ function draftsPlanning(homeProjectId: string, projectId: string, matches: (plan
 
 /** The names of the hidden boards among these tasks, each once. */
 export function hiddenBoardsOf(hiddenTasks: readonly HiddenWorkflowTask[]): string[] {
-  return [...new Set(hiddenTasks.map((entry) => entry.board))];
+  return [...new Set(hiddenTasks.map((entry) => entry.projectName))];
 }
 
 /**

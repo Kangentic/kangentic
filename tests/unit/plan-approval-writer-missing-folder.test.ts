@@ -28,7 +28,7 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({
   reportHandledError: hoisted.reportHandledError,
 }));
 vi.mock('../../src/main/plan-approval/read-decision', () => ({
-  newDecisionReadCache: () => ({ globalModes: new Map(), boards: new Map(), legacyAdoptionsTried: new Set() }),
+  newDecisionReadCache: () => ({ globalModes: new Map(), projects: new Map(), legacyAdoptionsTried: new Set() }),
   readPlanApprovalDecision: () => hoisted.decision,
 }));
 vi.mock('../../src/main/plan-approval/workflow-plan-approval', () => ({

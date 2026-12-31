@@ -74,7 +74,8 @@ export function checkWorkflowMove(
     toRole: toLane?.role ?? null,
     moverIsTaskAgent: args.moverIsTaskAgent,
     taskStopped,
-  }) ?? boardMoveWaitRefusal(task, swimlanes, args.toSwimlaneId);
+    // A finished workflow holds its cards for nobody, so its waits refuse nothing.
+  }) ?? (workflowState === 'done' ? null : boardMoveWaitRefusal(task, swimlanes, args.toSwimlaneId));
 }
 
 /**
@@ -125,7 +126,7 @@ export function checkWorkflowMoveForAgent(
       toRole: toLane?.role ?? null,
       moverIsTaskAgent,
       taskStopped: false,
-    }) ?? boardMoveWaitRefusal(task, lanes.listAll(), toSwimlaneId);
+    }) ?? (workflow.state === 'done' ? null : boardMoveWaitRefusal(task, lanes.listAll(), toSwimlaneId));
   } catch {
     // report-ok: fails open on purpose. The move path asks again inside the task lock
     // (checkWorkflowMove), with the same rule, and refuses there or reports its own

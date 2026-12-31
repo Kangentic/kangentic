@@ -14,7 +14,7 @@ import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repo
 import { resolveMoveTarget } from '../../src/main/automations/move-target';
 import { resolveColumn } from '../../src/main/agent/commands/column-resolver';
 import { teardownOfColumn } from '../../src/main/agent/commands/running-work-guard';
-import { boardMoveWaitRefusal, remapRouteToBoard } from '../../src/main/workflows/workflow-board-remap';
+import { boardMoveWaitRefusal, remapRouteToBoard, restoreRouteAfterRollback } from '../../src/main/workflows/workflow-board-remap';
 import { pruneProfileReferencesForColumn } from '../../src/shared/board/board-profile-references';
 import { openTwoBoards, type TwoBoards } from './helpers/two-boards';
 
@@ -184,6 +184,30 @@ describe('two boards with the same column names', () => {
       const columns = project.swimlanes.listAll();
       expect(boardMoveWaitRefusal(workflowTask(), columns, project.column('other', 'Planning').id)).toContain('Code Review');
       expect(boardMoveWaitRefusal(workflowTask(), columns, project.column('home', 'Executing').id)).toBeNull();
+    });
+
+    it('lets a card leave once its wait is behind it, unless the move takes it back to To Do', () => {
+      project.swimlanes.delete(project.column('other', 'Code Review').id);
+      const columns = project.swimlanes.listAll();
+      const reviewed = workflowTask({ swimlane_id: project.column('home', 'Testing').id });
+      expect(boardMoveWaitRefusal(reviewed, columns, project.column('other', 'Testing').id)).toBeNull();
+      expect(boardMoveWaitRefusal(reviewed, columns, project.column('other', 'Done').id)).toBeNull();
+      expect(boardMoveWaitRefusal(reviewed, columns, project.column('other', 'Planning').id)).toContain('Code Review');
+      expect(boardMoveWaitRefusal(reviewed, columns, project.column('other', 'To Do').id)).toContain('Code Review');
+    });
+
+    it('gives the card its own board\'s route and waits back when the move failed', () => {
+      const tasks = { setRoute: vi.fn(), setWaits: vi.fn() };
+      const task = workflowTask();
+      restoreRouteAfterRollback(tasks, task, project.swimlanes.listAll(), project.column('home', 'Executing').id);
+      expect(tasks.setRoute).not.toHaveBeenCalled();
+      restoreRouteAfterRollback(tasks, task, project.swimlanes.listAll(), project.column('other', 'Planning').id);
+      expect(tasks.setRoute).toHaveBeenCalledWith('task-1', {
+        route_start_swimlane_id: task.route_start_swimlane_id,
+        route_last_swimlane_id: task.route_last_swimlane_id,
+        skipped_swimlane_ids: task.skipped_swimlane_ids,
+      });
+      expect(tasks.setWaits).toHaveBeenCalledWith('task-1', task.wait_swimlane_ids);
     });
 
     it('writes nothing on a move that stays on its board, or for a task in no workflow', () => {

@@ -107,10 +107,6 @@ msgstr "Connecting…"
 msgid "Copies the columns from {sourceName}."
 msgstr "Copies the columns from {sourceName}."
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
-msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
 msgid "Couldn't create board"
 msgstr "Couldn't create board"
@@ -197,8 +193,7 @@ msgstr "Group options (or right-click)"
 msgid "Hide projects"
 msgstr "Hide projects"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarRowMenuButton.tsx
 msgid "More options"
 msgstr "More options"
 
@@ -238,6 +233,11 @@ msgstr "No projects match"
 msgid "No projects yet"
 msgstr "No projects yet"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+msgid "Open a project first"
+msgstr "Open a project first"
+
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 msgid "Open in Explorer"
@@ -254,6 +254,10 @@ msgstr "Open menu for {projectName}"
 #: src/renderer/components/sidebar/project-sidebar/GroupHeader.tsx
 msgid "Open menu for group {groupName}"
 msgstr "Open menu for group {groupName}"
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+msgid "Open this project first"
+msgstr "Open this project first"
 
 #: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 msgctxt "Agent status"
@@ -310,6 +314,10 @@ msgstr "Unreachable"
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 msgid "Use Add project below to open a folder"
 msgstr "Use Add project below to open a folder"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+msgid "Your current board will be {firstBoardName}, and this copies its columns."
+msgstr "Your current board will be {firstBoardName}, and this copies its columns."
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 msgid "Your current board will be called {firstBoardName}."

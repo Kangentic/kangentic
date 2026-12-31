@@ -302,6 +302,30 @@ describe('kangentic_delete_project', () => {
       await expectRefused('These could not be read: 3.');
     });
 
+    it('takes no notice of an empty folder a task still names, which a held removal leaves', async () => {
+      const empty = path.join(mobilePath, '.kangentic', 'worktrees', '5');
+      fs.mkdirSync(empty, { recursive: true });
+      new TaskRepository(dbOf(mobile)).update({ id: addTask(mobile, 'Held open'), worktree_path: empty });
+      expect(await remove()).toContain('Deleted project "mobile".');
+    });
+
+    it('counts the worktrees of a project on a host, and reads none of their stand-ins', async () => {
+      const standIn = path.join(mobilePath, '.kangentic', 'worktrees', '6');
+      fs.mkdirSync(standIn, { recursive: true });
+      new TaskRepository(dbOf(mobile)).update({ id: addTask(mobile, 'On the host'), worktree_path: standIn });
+      projectRepo.setRemote(mobile, { hostId: 'host-1', path: '/home/dev/mobile' });
+
+      expect(await remove()).toContain('Deleted project "mobile".');
+      expect(deeds()[0].question).toContain('1 worktree');
+    });
+
+    it('refuses a clone, whose branches would go with it', async () => {
+      const clone = path.join(mobilePath, '.kangentic', 'worktrees', 'clone');
+      git(mobilePath, 'clone', mobilePath, clone);
+      git(clone, 'commit', '--allow-empty', '-m', 'Only in the clone');
+      await expectRefused('These are repositories of their own: clone.');
+    });
+
     it('refuses when the project folder is missing and a task has a worktree', async () => {
       const taskId = addTask(mobile, 'On a drive');
       new TaskRepository(dbOf(mobile)).update({ id: taskId, worktree_path: path.join(mobilePath, '.kangentic', 'worktrees', '4') });

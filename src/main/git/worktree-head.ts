@@ -366,14 +366,18 @@ export async function readWorktreeWork(worktreePath: string, baseBranch: string)
 }
 
 /** What removing a checkout would destroy that is nowhere else. */
-export type CheckoutLoss = 'none' | 'uncommitted' | 'commits-on-no-branch' | 'unreadable';
+export type CheckoutLoss = 'none' | 'uncommitted' | 'commits-on-no-branch' | 'own-repository' | 'unreadable';
 
 /**
  * Whether removing this checkout loses work, with its repository and branches
  * kept. Ignored files do not count, as everywhere a worktree is removed.
  *
  * `--show-prefix` is empty only at the top of a checkout. Git climbs out of a
- * folder that is none, and would answer for the repository around it.
+ * folder that is none, and would answer for the repository around it. A clone
+ * holds its own branches, so they go with it: its two git directories are one.
+ *
+ * A git that was killed reads as an empty answer here, so each answer is checked
+ * for what git always prints. `status -b` always prints its `## ` line.
  *
  * Never throws, and what cannot be read is `unreadable`, never `none`.
  */
@@ -381,8 +385,13 @@ export async function readCheckoutLoss(directory: string): Promise<CheckoutLoss>
   return viaGitRead(async () => {
     try {
       const git = gitAt(directory);
+      const [gitDirectory, commonDirectory] = (await git.raw(['rev-parse', '--git-dir', '--git-common-dir'])).trim().split(/\r?\n/);
+      if (!gitDirectory || !commonDirectory) return 'unreadable';
       if ((await git.revparse(['--show-prefix'])).trim()) return 'unreadable';
-      if ((await git.status()).files.length > 0) return 'uncommitted';
+      if (gitDirectory === commonDirectory) return 'own-repository';
+      const [branchLine, ...changes] = (await git.raw(['status', '--porcelain', '-b', '-u', '--null'])).split('\0').filter(Boolean);
+      if (!branchLine?.startsWith('## ')) return 'unreadable';
+      if (changes.length > 0) return 'uncommitted';
       const unreachable = (await git.raw(['rev-list', '--count', 'HEAD', '--not', '--branches', '--remotes', '--tags'])).trim();
       if (!/^\d+$/.test(unreachable)) return 'unreadable';
       return unreachable === '0' ? 'none' : 'commits-on-no-branch';

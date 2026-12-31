@@ -4,7 +4,7 @@ import { getProjectDb } from '../../db/database';
 import { AutomationRepository } from '../../db/repositories/automation-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { planColumnAutomations } from './apply-automations';
-import { createColumnFromConfig, firstMessageConditionWarning, readColumnRules } from './column-from-config';
+import { createColumnFromConfig, readColumnRules } from './column-from-config';
 import { CURRENT_VERSION } from './config-helpers';
 import { boardPriorityLevels } from './priority-levels';
 
@@ -27,7 +27,9 @@ export function importBoardColumns(projectId: string, boardId: string, columns: 
   const idByName = new Map<string, string>();
   columns.forEach((column, position) => {
     const rules = readColumnRules(column, priorityLevels);
-    if (rules.firstMessageProblem) warnings.push(englishText(firstMessageConditionWarning(column.name, rules.firstMessageProblem)));
+    if (rules.firstMessageProblem) {
+      warnings.push(`The first message of "${column.name}" is off on the copy, because this project cannot read its Condition.`);
+    }
     const { id } = createColumnFromConfig(swimlanes, boardId, column, position, rules);
     columnIds.push(id);
     if (!idByName.has(column.name)) idByName.set(column.name, id);

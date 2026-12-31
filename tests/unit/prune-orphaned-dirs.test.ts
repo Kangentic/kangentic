@@ -52,7 +52,7 @@ vi.mock('../../src/main/db/repositories/action-repository', () => ({
   ActionRepository: class { getTransitionsFor = vi.fn(() => []); },
 }));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
-  SwimlaneRepository: class { list = vi.fn(() => []); getById = vi.fn(); },
+  SwimlaneRepository: class { listAll = vi.fn(() => []); getById = vi.fn(); },
 }));
 vi.mock('../../src/main/pty/session-manager', () => {
   const { EventEmitter } = require('node:events');

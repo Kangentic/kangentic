@@ -20,6 +20,7 @@ vi.mock('../../src/main/db/database', () => ({
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
+const { BoardRepository } = await import('../../src/main/db/repositories/board-repository');
 const { AutomationRepository } = await import('../../src/main/db/repositories/automation-repository');
 const { WorkflowRepository } = await import('../../src/main/db/repositories/workflow-repository');
 const { buildWorkflowAgentFirstMessage, describeColumnsForPlanning } = await import('../../src/main/workflows/workflow-agent-prompt');
@@ -356,6 +357,18 @@ describe('{{columns}}', () => {
         expect(message).toContain('read them with kangentic_list_columns, passing project "kangentic.com"');
         expect(commandLineLength(message)).toBeLessThanOrEqual(INLINE_PROMPT_BUDGET);
       }
+    });
+
+    it('points at the home project\'s other boards too, and keeps its home board\'s columns', () => {
+      const bugfix = new BoardRepository(db).create({ name: 'Bugfix' });
+      new SwimlaneRepository(db).create({ board_id: bugfix.id, name: 'Repairing' });
+
+      expect(columnsOf(workflowWith({}))).toContain('Repairing');
+
+      const text = columnsOf(workflowWith({}), INLINE_PROMPT_BUDGET);
+      expect(text).toContain('Executing: ');
+      expect(text).not.toContain('Repairing');
+      expect(text).toContain('Board "Bugfix": read its columns with kangentic_list_columns, passing board "Bugfix".');
     });
 
     it('points at kangentic_list_columns instead of inlining another board when asked to save room', () => {

@@ -21,7 +21,7 @@ import type { Project, Task, ValueLocation } from '../../../shared/types';
 import type { CommandContext } from '../commands';
 import { buildCommandContextForProject } from '../mcp-project-context';
 import { boardsElsewhereHint } from '../commands/board-resolver';
-import { findBoardsNamed, namedBoardsOf } from '../../project-boards/boards-by-name';
+import { findBoardsNamed, isNameShared, namedBoardsOf } from '../../project-boards/boards-by-name';
 import { agentPathsForProject } from '../../remote/host-paths';
 import { retrievalService } from '../../retrieval/retrieval-service';
 import type { Embedder } from '../../retrieval/types';
@@ -38,6 +38,8 @@ export interface ResolvedProject {
   projectName: string;
   /** True when the caller did NOT pass a `project` argument and we fell back to the URL-path project. */
   isDefault: boolean;
+  /** The project's folder, set only when another project has its name, for a question that has to tell them apart. */
+  folderIfNameShared?: string;
 }
 
 export interface ProjectSummary {
@@ -146,18 +148,27 @@ export class RequestResolver {
     };
   }
 
+  /** The project with its folder, for a question that must not be read as one about another project of its name. */
+  withFolderIfNameShared(resolved: ResolvedProject): ResolvedProject {
+    const projects = this.loadProjects();
+    const project = projects.find((candidate) => candidate.id === resolved.projectId);
+    if (!project || !isNameShared(project, projects)) return resolved;
+    return { ...resolved, folderIfNameShared: agentPathsForProject(project).projectFolder };
+  }
+
   /** What to pass instead, for a selector that names a group or a board. Null when it names neither. */
   private notAProject(selector: string, projects: readonly Project[]): string | null {
     const lower = selector.toLowerCase();
+    const boards = findBoardsNamed(projects, selector);
     const group = this.ipcContext.projectGroupRepo?.list()
       .find((candidate) => candidate.id === selector || candidate.name.trim().toLowerCase() === lower);
     if (group) {
       const members = projects.filter((project) => project.group_id === group.id).map((project) => `"${project.name}"`);
-      return members.length === 0
+      const asGroup = members.length === 0
         ? `"${group.name}" is a group with no projects in it. Pass the name of a project.`
         : `"${group.name}" is a group, not a project. Pass one of its projects: ${members.join(', ')}.`;
+      return boards.length === 0 ? asGroup : `${asGroup} It is a board's name too. ${boardsElsewhereHint(boards)}`;
     }
-    const boards = findBoardsNamed(projects, selector);
     return boards.length === 0 ? null : `"${selector}" is a board, not a project. ${boardsElsewhereHint(boards)}`;
   }
 

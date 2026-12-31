@@ -34,6 +34,8 @@ export function SidebarRenameInput({ name, textClass, onRename, onCancel }: Side
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         event.stopPropagation();
+        // The key that ends an IME composition is the composition's.
+        if (event.nativeEvent.isComposing) return;
         if (event.key === 'Enter') submit();
         if (event.key === 'Escape') onCancel();
       }}

@@ -87,10 +87,11 @@ export function buildSplitBoardConfigFromDb(params: {
   const rewritten = new Map<BoardColumnConfig, BoardColumnConfig>();
   const addedByBoard = new Map<string, BoardColumnConfig[]>();
   const team = exportBoards(plan, params.existingTeamConfig, params.fingerprint, (board, existingColumns, isTop) => {
+    const boardLanes = readBoardLanes(params.projectId, board.id);
     const split = splitBoardColumns(
-      readBoardLanes(params.projectId, board.id),
+      boardLanes,
       readObjectList<BoardColumnConfig>(existingColumns),
-      readObjectList<BoardColumnConfig>(localEntriesOf(local, board.id, isTop)),
+      readObjectList<BoardColumnConfig>(localEntriesOf(local, board.id, isTop, new Set(boardLanes.laneById.keys()))),
     );
     for (const [entry, next] of split.rewritten) rewritten.set(entry, next);
     if (split.added.length > 0) addedByBoard.set(board.id, split.added);
@@ -146,7 +147,9 @@ export function readTeamBoardColumns(params: {
   const split = splitBoardColumns(
     boardLanes,
     readObjectList<BoardColumnConfig>(fileColumnsOf(params.existingTeamConfig, board, board.is_home)),
-    readObjectList<BoardColumnConfig>(localEntriesOf(params.existingLocalOverrides, board.id, board.is_home)),
+    readObjectList<BoardColumnConfig>(
+      localEntriesOf(params.existingLocalOverrides, board.id, board.is_home, new Set(boardLanes.laneById.keys())),
+    ),
   );
   const teamIds = new Set(split.teamColumns.map((column) => column.id));
   const localIds = new Set([...split.rewritten.values(), ...split.added].map((entry) => entry.id));

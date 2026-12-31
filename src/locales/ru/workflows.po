@@ -513,8 +513,8 @@ msgstr "«Выкл.» пропускает этот столбец."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
-msgid "Open on {otherBoardName}"
-msgstr "Открыть на {otherBoardName}"
+msgid "Open on {otherProjectName}"
+msgstr "Открыть на {otherProjectName}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

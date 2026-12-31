@@ -192,7 +192,7 @@ vi.mock('../../src/main/ipc/helpers/tool-breakdown-repair', () => ({
 
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = () => [];
+    listAll = () => [];
   },
 }));
 
@@ -214,7 +214,7 @@ vi.mock('../../src/main/workflows/workflow-agent', async (importOriginal) => ({
 
 import { ipcMain } from 'electron';
 import { deleteProject, registerProjectHandlers } from '../../src/main/ipc/handlers/projects';
-import { IPC, PROJECT_NOT_FOUND_PREFIX } from '../../src/shared/ipc-channels';
+import { IPC, PROJECT_BEING_DELETED_PREFIX } from '../../src/shared/ipc-channels';
 import type { ProjectDeleteResult, ProjectFolderLeft } from '../../src/shared/types';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 
@@ -331,7 +331,7 @@ describe('project:delete answers for a remote project\'s shell folder', () => {
     const open = vi.mocked(ipcMain.handle).mock.calls.findLast(([channel]) => channel === IPC.PROJECT_OPEN)![1];
     // The row is still there while the delete stops the project's sessions.
     expect(projectRows.has(PROJECT_ID)).toBe(true);
-    await expect(open({} as Electron.IpcMainInvokeEvent, PROJECT_ID)).rejects.toThrow(PROJECT_NOT_FOUND_PREFIX);
+    await expect(open({} as Electron.IpcMainInvokeEvent, PROJECT_ID)).rejects.toThrow(PROJECT_BEING_DELETED_PREFIX);
 
     // Told once the row is gone, while the folder's removal still waits.
     await vi.waitFor(() => expect(removeProjectFolderMock).toHaveBeenCalled());

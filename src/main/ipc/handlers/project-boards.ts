@@ -20,7 +20,7 @@ import { handlerStepReporter } from '../helpers/handler-step-report';
 import type { IpcContext } from '../ipc-context';
 
 /** One board move emits several events back to back; this window makes them one build. */
-export const PROJECT_BOARDS_PUSH_DEBOUNCE_MS = 250;
+const PROJECT_BOARDS_PUSH_DEBOUNCE_MS = 250;
 
 export function registerProjectBoardHandlers(context: IpcContext): void {
   const tracker = createProjectBoardsTracker({
@@ -32,13 +32,13 @@ export function registerProjectBoardHandlers(context: IpcContext): void {
       console.error('[project-boards] Failed to read a project\'s boards:', error);
     },
   });
-  // Only the main window asks, since no pop-out has the sidebar.
+  /** What the main window last got. Only it is pushed to, so another window's read does not count. */
   let lastSentJson: string | null = null;
   let pushTimer: ReturnType<typeof setTimeout> | null = null;
 
-  ipcMain.handle(IPC.PROJECT_BOARDS_LIST, async (): Promise<BoardsByProject> => {
+  ipcMain.handle(IPC.PROJECT_BOARDS_LIST, async (event): Promise<BoardsByProject> => {
     const boards = await tracker.current();
-    lastSentJson = JSON.stringify(boards);
+    if (!context.mainWindow.isDestroyed() && event.sender === context.mainWindow.webContents) lastSentJson = JSON.stringify(boards);
     return boards;
   });
 
@@ -77,13 +77,13 @@ export function registerProjectBoardHandlers(context: IpcContext): void {
       : createProjectBoard(context, projectId, input.name)
   ));
 
-  ipcMain.handle(IPC.PROJECT_BOARDS_RENAME, async (_, projectId: string, boardId: string, name: string): Promise<ProjectBoard> => (
-    (await renameProjectBoard(context, projectId, boardId, name)).board
+  ipcMain.handle(IPC.PROJECT_BOARDS_RENAME, (_, projectId: string, boardId: string, name: string): Promise<{ board: ProjectBoard; notSavedReason: string | null }> => (
+    renameProjectBoard(context, projectId, boardId, name)
   ));
 
-  ipcMain.handle(IPC.PROJECT_BOARDS_REORDER, async (_, projectId: string, boardIds: string[]): Promise<void> => {
-    await reorderProjectBoards(context, projectId, boardIds);
-  });
+  ipcMain.handle(IPC.PROJECT_BOARDS_REORDER, (_, projectId: string, boardIds: string[]): Promise<{ notSavedReason: string | null }> => (
+    reorderProjectBoards(context, projectId, boardIds)
+  ));
 
   ipcMain.handle(IPC.PROJECT_BOARDS_DELETE, (_, projectId: string, boardId: string): Promise<ProjectBoardDeleteResult> => (
     deleteProjectBoard(context, projectId, boardId)

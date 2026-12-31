@@ -208,10 +208,116 @@ describe('the boards in kangentic.json', () => {
 
       const file = readText(teamPath());
       const before = rowsOf(project);
-      expect(project.open()).toEqual([expect.stringContaining('a board this project no longer has')]);
+      expect(project.open()).toEqual([expect.stringContaining('columns of a deleted board')]);
       expect(readText(teamPath())).toBe(file);
       expect(rowsOf(project)).toEqual(before);
     });
+  });
+
+  describe('the columns only this computer has', () => {
+    const localOf = (): Partial<BoardConfig> => JSON.parse(readText(localPath())) as Partial<BoardConfig>;
+    const boardNamed = (project: Install, name: string) => project.boards.list().find((board) => board.name === name)!;
+    const planningOn = (project: Install, name: string) =>
+      project.swimlanes.listForBoard(boardNamed(project, name).id).find((lane) => lane.name === 'Planning')!;
+
+    it('do not make a deleted board\'s file look like the board they are on', () => {
+      const project = twoBoards();
+      project.save();
+      const { board: _board, boards: _boards, ...older } = readTeam();
+      const [home, other] = project.boards.list();
+      project.boards.setHome(other.id);
+      for (const lane of project.swimlanes.listForBoard(home.id)) project.db.prepare('DELETE FROM swimlanes WHERE id = ?').run(lane.id);
+      expect(project.boards.deleteIfEmpty(home.id)).toBe(true);
+      write(teamPath(), { ...older, version: 1 });
+      write(localPath(), { columns: [{ id: planningOn(project, 'Bugfix').id, name: 'My planning' }] });
+
+      const before = rowsOf(project);
+      project.open();
+      expect(rowsOf(project)).toEqual(before);
+    });
+
+    it('stay off the board that takes the place of theirs, and come back with it', () => {
+      const project = twoBoards();
+      project.save();
+      const full = readTeam();
+      const planning = planningOn(project, 'Default');
+      const mine = { id: planning.id, name: 'My planning', description: 'Mine' };
+      write(localPath(), { columns: [mine] });
+      project.open();
+      expect(project.swimlanes.getById(planning.id)).toMatchObject({ name: 'My planning', description: 'Mine' });
+
+      // A teammate deleted Default, so Bugfix is at the top of the file.
+      const { columns, ...bugfix } = full.boards![0];
+      write(teamPath(), { ...full, board: bugfix, columns, boards: [] });
+      for (let opened = 0; opened < 2; opened += 1) {
+        project.open();
+        expect(project.names()).toEqual(['Bugfix']);
+        expect(project.columnNames('Bugfix')).toEqual(columns.map((column) => column.name));
+        expect(readTeam().columns.map((column) => column.name)).toEqual(columns.map((column) => column.name));
+      }
+      expect(localOf()).toEqual({ columns: [], boards: [{ id: full.board!.id, columns: [mine] }] });
+
+      write(teamPath(), full);
+      project.open();
+      expect(project.swimlanes.getById(planning.id)).toMatchObject({ name: 'My planning', description: 'Mine' });
+    });
+
+    it('keep their settings out of the team file when the file has another board at its top', () => {
+      const project = twoBoards();
+      project.save();
+      const full = readTeam();
+      const planning = planningOn(project, 'Default');
+      write(localPath(), { columns: [{ id: planning.id, description: 'Mine' }] });
+      project.open();
+
+      const { columns, ...bugfix } = full.boards![0];
+      write(teamPath(), { ...full, board: { ...bugfix, position: 1 }, columns, boards: [{ ...full.board, columns: full.columns }] });
+      project.open();
+      expect(project.boards.home().name).toBe('Bugfix');
+      expect(project.swimlanes.getById(planning.id)?.description).toBe('Mine');
+      expect(readText(teamPath())).not.toContain('Mine');
+    });
+  });
+
+  it('makes a home board of its own for a file that lists this project\'s home board among the others', () => {
+    const project = oneBoard();
+    project.open();
+    const { columns, ...rest } = readTeam();
+    const homeId = project.boards.home().id;
+    write(teamPath(), {
+      ...rest,
+      version: 7,
+      board: { name: 'Main' },
+      columns: [{ name: 'To Do', role: 'todo' }, { name: 'Done', role: 'done' }],
+      boards: [{ id: homeId, name: 'Older', columns }],
+    });
+    project.open();
+    expect(project.names()).toEqual(['Main', 'Older']);
+    expect(project.boards.home().name).toBe('Main');
+    expect(project.columnNames('Main')).toEqual(['To Do', 'Done']);
+    expect(project.columnNames('Older')).toEqual(columns.map((column) => column.name));
+  });
+
+  it('gives a new column its automations when the one it replaces moved to another board', () => {
+    const project = twoBoards();
+    project.save();
+    const team = readTeam();
+    const position = team.columns.findIndex((column) => column.name === 'Planning');
+    const say = (message: string) => ({ onEnter: [{ name: 'Say', type: 'send_message', message }] });
+    const [moved] = team.columns.splice(position, 1, { id: 'new-planning', name: 'Planning', automations: say('/plan') } as never);
+    team.boards![0].columns.splice(1, 0, { ...moved, name: 'Triage', automations: say('/triage') } as never);
+    write(teamPath(), team);
+    project.open();
+    const automations = new AutomationRepository(project.db);
+    expect(automations.listForColumn('new-planning').map((row) => row.config)).toEqual([expect.objectContaining({ message: '/plan' })]);
+    expect(automations.listForColumn(moved.id!).map((row) => row.config)).toEqual([expect.objectContaining({ message: '/triage' })]);
+  });
+
+  it('has nothing to write after the boards are put in the order they are in', () => {
+    const project = twoBoards();
+    project.save();
+    project.boards.reorder(project.boards.list().map((board) => board.id));
+    expect(project.boards.idsNeedingWrite()).toEqual([]);
   });
 
   describe('a board a teammate deleted', () => {
@@ -335,6 +441,9 @@ describe('the boards in kangentic.json', () => {
       ['a board has no name', file([{ id: 'b', columns: columns('b') }])],
       ['a board has no columns', file([{ id: 'b', name: 'Bugfix', columns: [] }])],
       ['two boards share a name, ignoring case', file([{ id: 'b', name: 'default', columns: columns('b') }])],
+      ['the home board\'s name is not text', file([], { id: 'home', name: 5 })],
+      ['a board\'s id is not text', file([{ id: 5, name: 'Bugfix', columns: columns('b') }])],
+      ['a board has the name the unnamed home board gets', file([{ id: 'b', name: 'Default', columns: columns('b') }], { id: 'home' })],
       ['two boards share an id', file([{ id: 'home', name: 'Bugfix', columns: columns('b') }])],
       ['a column id is on two boards', file([{ id: 'b', name: 'Bugfix', columns: columns('home') }])],
       ['a board has two columns of one name', file([{ id: 'b', name: 'Bugfix', columns: [...columns('b'), { id: 'x', name: 'Done' }] }])],

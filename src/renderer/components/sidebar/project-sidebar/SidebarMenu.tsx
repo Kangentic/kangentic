@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
+import { tipLabel } from '../../../utils/tooltip';
+import { Tooltip } from '../../Tooltip';
 
 /** The gap a menu keeps from the window's edge. */
 const EDGE_GAP_PX = 8;
@@ -77,23 +79,27 @@ export interface SidebarMenuItemProps {
   onSelect: () => void;
   children: React.ReactNode;
   disabled?: boolean;
+  /** Why it is disabled, in its tip. */
+  disabledReason?: string;
   danger?: boolean;
   testId?: string;
 }
 
-export function SidebarMenuItem({ icon: Icon, onSelect, children, disabled, danger, testId }: SidebarMenuItemProps) {
+export function SidebarMenuItem({ icon: Icon, onSelect, children, disabled, disabledReason, danger, testId }: SidebarMenuItemProps) {
   return (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={disabled}
-      onClick={onSelect}
-      className={`${ITEM_CLASS} ${danger ? DANGER_TONE_CLASS : ITEM_TONE_CLASS}`}
-      data-testid={testId}
-    >
-      <Icon size={14} className={danger ? 'flex-shrink-0' : 'flex-shrink-0 text-fg-faint'} />
-      <span className="min-w-0 truncate">{children}</span>
-    </button>
+    <Tooltip label={tipLabel({ disabled, disabledReason })} side="right">
+      <button
+        type="button"
+        role="menuitem"
+        disabled={disabled}
+        onClick={onSelect}
+        className={`${ITEM_CLASS} ${danger ? DANGER_TONE_CLASS : ITEM_TONE_CLASS}`}
+        data-testid={testId}
+      >
+        <Icon size={14} className={danger ? 'flex-shrink-0' : 'flex-shrink-0 text-fg-faint'} />
+        <span className="min-w-0 truncate">{children}</span>
+      </button>
+    </Tooltip>
   );
 }
 

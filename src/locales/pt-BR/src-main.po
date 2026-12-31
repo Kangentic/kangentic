@@ -688,6 +688,11 @@ msgstr "kangentic.json tem um valor de board que não é um objeto."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
+msgid "kangentic.json has a board whose name or id is not text."
+msgstr "kangentic.json tem um quadro cujo nome ou id não é texto."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board with no name."
 msgstr "kangentic.json tem um quadro sem nome."
 
@@ -738,11 +743,6 @@ msgstr "kangentic.json tem um valor de actions que não é uma lista."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
-msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr "kangentic.json tem a coluna \"{columnName}\" em dois quadros com o mesmo id. Remova o id da cópia."
-
-#: src/main/config/board-config/config-helpers.ts
-#, fuzzy
 msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "kangentic.json tem o nome de ação duplicado \"{actionName}\"."
 
@@ -778,8 +778,8 @@ msgstr "kangentic.json contém automações que esta compilação não consegue 
 
 #: src/main/config/board-config/board-sections.ts
 #, fuzzy
-msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr "O kangentic.json contém as colunas de um quadro que este projeto não tem mais, então ele não foi aplicado e as edições do quadro não são salvas nele."
+msgid "kangentic.json holds columns of a deleted board, so it was not applied and edits are not saved to it."
+msgstr "O kangentic.json contém colunas de um quadro excluído, então ele não foi aplicado e as edições não são salvas nele."
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
@@ -810,6 +810,11 @@ msgstr "kangentic.json usa {key}, que o formato de arquivo {version} não lê ma
 #, fuzzy
 msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
 msgstr "kangentic.json usa uma opção de exibição de atalho que o formato de arquivo {version} não lê mais. Todos os atalhos aparecem no cabeçalho e no menu."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json uses one column id for \"{columnName}\" on two boards. Remove the id from the copy."
+msgstr "kangentic.json usa o mesmo id de coluna para \"{columnName}\" em dois quadros. Remova o id da cópia."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy

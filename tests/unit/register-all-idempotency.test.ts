@@ -108,7 +108,7 @@ vi.mock('../../src/main/db/repositories/action-repository', () => ({
   ActionRepository: class { getTransitionsFor = vi.fn(() => []); },
 }));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
-  SwimlaneRepository: class { list = vi.fn(() => []); getById = vi.fn(); },
+  SwimlaneRepository: class { listAll = vi.fn(() => []); getById = vi.fn(); },
 }));
 vi.mock('../../src/main/pty/session-manager', () => {
   const { EventEmitter } = require('node:events');
@@ -250,7 +250,7 @@ vi.mock('../../src/main/config/board-config-manager', () => ({
     constructor() {}
     attach = vi.fn();
     detach = vi.fn();
-    setOnConfigApplied = vi.fn();
+
     onApplied = vi.fn();
   },
 }));
@@ -1204,7 +1204,7 @@ describe('registerAllIpc idempotency', () => {
     // directly, and the dependency is optional or a callback, so a call site
     // that stops handing it over breaks none of those suites. Registering for
     // real and then using what was handed over is the only check that sees it.
-    // Red-green: delete the `setOnConfigApplied(...)` line, the
+    // Red-green: delete the `boardConfigManager.onApplied(...)` line, the
     // `isSessionInOwnCall` option or the `stopBackgroundSession` property in
     // register-all.ts and the matching test fails; point any of them at a stub
     // and the behavior assertion fails. For `setTaskWindowLookup`, delete the
@@ -1279,12 +1279,12 @@ describe('registerAllIpc idempotency', () => {
       const { registerAllIpc, getSessionManager, getBoardConfigManager } = await import('../../src/main/ipc/register-all');
       registerAllIpc(makeMockWindow(1));
 
-      const registrations = vi.mocked(getBoardConfigManager().setOnConfigApplied).mock.calls;
+      const registrations = vi.mocked(getBoardConfigManager().onApplied).mock.calls;
       expect(registrations).toHaveLength(1);
       const onConfigApplied = registrations[0][0];
       expect(getSessionManager().drainQueue).not.toHaveBeenCalled();
 
-      onConfigApplied();
+      onConfigApplied('project-1');
 
       expect(getSessionManager().drainQueue).toHaveBeenCalledTimes(1);
     }, 30000);

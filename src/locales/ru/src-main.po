@@ -688,6 +688,11 @@ msgstr "В kangentic.json значение board не является объе�
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
+msgid "kangentic.json has a board whose name or id is not text."
+msgstr "В kangentic.json есть доска, у которой имя или id не является текстом."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board with no name."
 msgstr "В kangentic.json есть доска без имени."
 
@@ -738,11 +743,6 @@ msgstr "В kangentic.json значение actions не является спи�
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
-msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr "В kangentic.json столбец «{columnName}» есть на двух досках с одинаковым id. Удалите id из копии."
-
-#: src/main/config/board-config/config-helpers.ts
-#, fuzzy
 msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "В kangentic.json повторяется имя действия \"{actionName}\"."
 
@@ -778,8 +778,8 @@ msgstr "kangentic.json содержит автоматизации, которы
 
 #: src/main/config/board-config/board-sections.ts
 #, fuzzy
-msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr "kangentic.json содержит колонки доски, которой больше нет в этом проекте, поэтому файл не применён и изменения доски в него не сохраняются."
+msgid "kangentic.json holds columns of a deleted board, so it was not applied and edits are not saved to it."
+msgstr "kangentic.json содержит колонки удалённой доски, поэтому файл не применён и изменения в него не сохраняются."
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
@@ -810,6 +810,11 @@ msgstr "В kangentic.json используется {key}, но формат фа
 #, fuzzy
 msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
 msgstr "В kangentic.json задано отображение команды быстрого доступа, которое формат файла {version} больше не поддерживает. Все команды быстрого доступа отображаются в заголовке и меню."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json uses one column id for \"{columnName}\" on two boards. Remove the id from the copy."
+msgstr "В kangentic.json у колонки «{columnName}» на двух досках один и тот же id. Удалите id из копии."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy

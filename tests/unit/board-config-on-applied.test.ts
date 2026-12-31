@@ -4,14 +4,14 @@
  * A teammate who removes or raises a column's limit in kangentic.json reaches
  * this process as a config apply (file watcher, project open). No session exits
  * when that happens, so nothing else re-checks the queue, and tasks stay queued
- * behind a limit that no longer exists. `BoardConfigManager.setOnConfigApplied`
+ * behind a limit that no longer exists. `BoardConfigManager.onApplied`
  * is that re-check hook, and `register-all.ts` wires it to
  * `sessionManager.drainQueue()`. That second link is checked by registering the
  * app for real and running the listener it registered, in
  * register-all-idempotency.test.ts (its `registerAllIpc` runs under a mocked
  * electron, so nothing here needs a live Electron).
  *
- * Red-green: delete the `this.onConfigApplied?.()` call in `applyConfig` and four
+ * Red-green: delete the `announceApplied` call in `applyConfig` and four
  * of the five tests fail (all but the no-listener one).
  *
  * The DB modules the import graph pulls in are mocked and `applyBoardConfigToDb`
@@ -56,7 +56,7 @@ const validTeam = {
   columns: [{ id: 'lane-1', name: 'To Do', role: 'todo' }],
 };
 
-describe('BoardConfigManager setOnConfigApplied', () => {
+describe('BoardConfigManager onApplied', () => {
   let tempDir: string;
 
   beforeEach(() => {
@@ -82,7 +82,7 @@ describe('BoardConfigManager setOnConfigApplied', () => {
   it('runs the registered listener once when a config is applied', () => {
     const manager = attachedManager();
     const listener = vi.fn();
-    manager.setOnConfigApplied(listener);
+    manager.onApplied(listener);
 
     manager.applyConfig('project-1', tempDir);
 
@@ -96,7 +96,7 @@ describe('BoardConfigManager setOnConfigApplied', () => {
       order.push('applied');
       return { warnings: [] };
     });
-    manager.setOnConfigApplied(() => order.push('listener'));
+    manager.onApplied(() => order.push('listener'));
 
     manager.applyConfig('project-1', tempDir);
 
@@ -106,7 +106,7 @@ describe('BoardConfigManager setOnConfigApplied', () => {
   it('runs the listener on every apply, not only the first', () => {
     const manager = attachedManager();
     const listener = vi.fn();
-    manager.setOnConfigApplied(listener);
+    manager.onApplied(listener);
 
     manager.applyConfig('project-1', tempDir);
     manager.applyConfig('project-1', tempDir);
@@ -121,16 +121,16 @@ describe('BoardConfigManager setOnConfigApplied', () => {
     expect(hoisted.applyBoardConfigToDb).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps only the most recently registered listener', () => {
+  it('calls every registered listener with the project it was for', () => {
     const manager = attachedManager();
     const firstListener = vi.fn();
     const secondListener = vi.fn();
-    manager.setOnConfigApplied(firstListener);
-    manager.setOnConfigApplied(secondListener);
+    manager.onApplied(firstListener);
+    manager.onApplied(secondListener);
 
     manager.applyConfig('project-1', tempDir);
 
-    expect(firstListener).not.toHaveBeenCalled();
-    expect(secondListener).toHaveBeenCalledTimes(1);
+    expect(firstListener.mock.calls).toEqual([['project-1']]);
+    expect(secondListener.mock.calls).toEqual([['project-1']]);
   });
 });

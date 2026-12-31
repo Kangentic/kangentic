@@ -101,6 +101,8 @@ interface ConfigStore {
   setColumnCollapsed: (projectId: string, swimlaneId: string, collapsed: boolean) => void;
   /** Remember the board a project was left on (`openBoardByProject`). */
   setOpenBoard: (projectId: string, boardId: string) => void;
+  /** Forget it, for a project that is gone. */
+  clearOpenBoard: (projectId: string) => void;
   /** Fold a project's boards away in the left panel, or show them (`foldedProjects`). */
   setProjectFolded: (projectId: string, folded: boolean) => void;
   /** Persist the GLOBAL command-terminal window layout (one blob shared across all
@@ -482,6 +484,16 @@ const configStoreInitializer: StateCreator<ConfigStore> = (set, get) => {
         globalConfig: { ...state.globalConfig, collapsedColumnsByProject },
       }));
       window.electronAPI.config.set({ collapsedColumnsByProject });
+    },
+
+    clearOpenBoard: (projectId) => {
+      const { [projectId]: removedBoardId, ...openBoardByProject } = get().globalConfig.openBoardByProject ?? {};
+      if (removedBoardId === undefined) return;
+      set((state) => ({
+        config: { ...state.config, openBoardByProject },
+        globalConfig: { ...state.globalConfig, openBoardByProject },
+      }));
+      window.electronAPI.config.set({ openBoardByProject });
     },
 
     setOpenBoard: (projectId, boardId) => {

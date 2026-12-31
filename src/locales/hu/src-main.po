@@ -688,6 +688,11 @@ msgstr "A kangentic.json board értéke nem objektum."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
+msgid "kangentic.json has a board whose name or id is not text."
+msgstr "A kangentic.json egy olyan táblát tartalmaz, amelynek a neve vagy az azonosítója nem szöveg."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board with no name."
 msgstr "A kangentic.json egyik táblájának nincs neve."
 
@@ -738,11 +743,6 @@ msgstr "A kangentic.json actions értéke nem lista."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
-msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr "A kangentic.json „{columnName}” oszlopa két táblán is ugyanazzal az azonosítóval szerepel. Távolítsa el az azonosítót a másolatból."
-
-#: src/main/config/board-config/config-helpers.ts
-#, fuzzy
 msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "A kangentic.json ismétlődő műveletnevet tartalmaz: „{actionName}”."
 
@@ -778,8 +778,8 @@ msgstr "A kangentic.json olyan automatizálásokat tartalmaz, amelyeket ez a bui
 
 #: src/main/config/board-config/board-sections.ts
 #, fuzzy
-msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr "A kangentic.json egy olyan tábla oszlopait tartalmazza, amely már nem létezik ebben a projektben, ezért nem lett alkalmazva, és a tábla módosításai nem kerülnek bele mentésre."
+msgid "kangentic.json holds columns of a deleted board, so it was not applied and edits are not saved to it."
+msgstr "A kangentic.json egy törölt tábla oszlopait tartalmazza, ezért nem lett alkalmazva, és a módosítások nem kerülnek bele mentésre."
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
@@ -810,6 +810,11 @@ msgstr "A kangentic.json a következőt használja: {key}, amelyet a(z) {version
 #, fuzzy
 msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
 msgstr "A kangentic.json a parancsikonok display beállítását használja, amelyet a(z) {version} fájlformátum már nem olvas be. Minden parancsikon megjelenik a fejlécben és a menüben."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json uses one column id for \"{columnName}\" on two boards. Remove the id from the copy."
+msgstr "A kangentic.json ugyanazt az oszlopazonosítót használja a(z) „{columnName}” oszlophoz két táblán. Távolítsa el az azonosítót a másolatból."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy

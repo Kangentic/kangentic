@@ -131,11 +131,6 @@ msgstr "Conectando…"
 msgid "Copies the columns from {sourceName}."
 msgstr "Copia as colunas de {sourceName}."
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
-#, fuzzy
-msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr "Copia as colunas do seu quadro atual,<0/>que se chamará {firstBoardName}."
-
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
 #, fuzzy
 msgid "Couldn't create board"
@@ -242,8 +237,7 @@ msgstr "Opções do grupo (ou clique com o botão direito)"
 msgid "Hide projects"
 msgstr "Ocultar projetos"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarRowMenuButton.tsx
 #, fuzzy
 msgid "More options"
 msgstr "Mais opções"
@@ -292,6 +286,12 @@ msgstr "Nenhum projeto corresponde"
 msgid "No projects yet"
 msgstr "Nenhum projeto ainda"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
+#: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
+msgid "Open a project first"
+msgstr "Abra um projeto primeiro"
+
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #, fuzzy
@@ -312,6 +312,11 @@ msgstr "Abrir menu de {projectName}"
 #, fuzzy
 msgid "Open menu for group {groupName}"
 msgstr "Abrir menu do grupo {groupName}"
+
+#: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
+msgid "Open this project first"
+msgstr "Abra este projeto primeiro"
 
 #: src/renderer/components/sidebar/project-sidebar/PausedTaskList.tsx
 #, fuzzy
@@ -381,6 +386,11 @@ msgstr "Inacessível"
 #, fuzzy
 msgid "Use Add project below to open a folder"
 msgstr "Use Adicionar projeto abaixo para abrir uma pasta"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
+msgid "Your current board will be {firstBoardName}, and this copies its columns."
+msgstr "Seu quadro atual será {firstBoardName}, e as colunas dele são copiadas."
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy

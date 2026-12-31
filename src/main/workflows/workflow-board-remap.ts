@@ -1,7 +1,8 @@
-import type { Swimlane, Task } from '../../shared/types';
+import type { Swimlane, Task, WorkflowDraftTask } from '../../shared/types';
 import { WORKFLOW_REFUSALS, workflowTaskLabel } from '../../shared/workflows/workflow-refusals';
 import { columnNameKey } from '../automations/move-target';
 import type { TaskRepository } from '../db/repositories/task-repository';
+import { safeLanes } from './workflow-lanes';
 
 /**
  * A workflow task's route, skipped columns and Asked Waits name columns by id,
@@ -9,62 +10,107 @@ import type { TaskRepository } from '../db/repositories/task-repository';
  * at the column of the same name there.
  */
 
-type RemappedTask = Pick<
+type RouteAndWaits = Pick<
   Task,
-  | 'id' | 'display_id' | 'title' | 'workflow_id' | 'swimlane_id'
-  | 'route_start_swimlane_id' | 'route_last_swimlane_id' | 'skipped_swimlane_ids' | 'wait_swimlane_ids'
+  'route_start_swimlane_id' | 'route_last_swimlane_id' | 'skipped_swimlane_ids' | 'wait_swimlane_ids'
 >;
 
-interface BoardRemap {
-  routeStartId: string | null;
-  routeLastId: string | null;
-  skippedIds: string[];
-  waitIds: string[];
-  /** Names of the columns this task waits in that the new board does not have. */
-  lostWaitNames: string[];
+type RemappedTask = Pick<Task, 'id' | 'display_id' | 'title' | 'workflow_id' | 'swimlane_id'> & RouteAndWaits;
+
+type RouteWriter = Pick<TaskRepository, 'setRoute' | 'setWaits'>;
+
+/** The column of `boardId` that stands for `column` there: the one with its role, or its name. */
+function counterpartOn(columns: readonly Swimlane[], boardId: string, column: Swimlane): Swimlane | undefined {
+  // Already there: the same answer when a remap runs again after the write.
+  if (column.board_id === boardId) return column;
+  const onBoard = columns.filter((candidate) => candidate.board_id === boardId && !candidate.is_ghost);
+  if (column.role) return onBoard.find((candidate) => candidate.role === column.role);
+  return onBoard.find((candidate) => columnNameKey(candidate.name) === columnNameKey(column.name));
 }
 
-/** Null when nothing has to change: no workflow, or the move stays on its board. */
-function remapFor(task: RemappedTask, columns: readonly Swimlane[], toSwimlaneId: string): BoardRemap | null {
-  if (!task.workflow_id) return null;
+/**
+ * A route and its waits, pointed at the columns of one board. `lostWaits` are
+ * the wait columns that board has no counterpart for. A column gone from the
+ * project is dropped and is no lost wait: it held nothing before either.
+ */
+export function routeOnBoard(
+  source: RouteAndWaits,
+  columns: readonly Swimlane[],
+  boardId: string,
+): { route: RouteAndWaits; lostWaits: Swimlane[] } {
   const byId = new Map(columns.map((column) => [column.id, column]));
-  const from = byId.get(task.swimlane_id);
-  const to = byId.get(toSwimlaneId);
-  if (!from || !to || from.board_id === to.board_id) return null;
-
-  const destination = columns.filter((column) => column.board_id === to.board_id && !column.is_ghost);
   const match = (columnId: string): Swimlane | undefined => {
     const column = byId.get(columnId);
-    if (!column) return undefined;
-    // Already there: the same answer when this runs again after the write.
-    if (column.board_id === to.board_id) return column;
-    if (column.role) return destination.find((candidate) => candidate.role === column.role);
-    return destination.find((candidate) => columnNameKey(candidate.name) === columnNameKey(column.name));
+    return column && counterpartOn(columns, boardId, column);
   };
-
-  const start = task.route_start_swimlane_id ? match(task.route_start_swimlane_id) : undefined;
-  const last = task.route_last_swimlane_id ? match(task.route_last_swimlane_id) : undefined;
+  const start = source.route_start_swimlane_id ? match(source.route_start_swimlane_id) : undefined;
+  const last = source.route_last_swimlane_id ? match(source.route_last_swimlane_id) : undefined;
   // A board can hold the two columns in the other order. An open end is a route
   // that still runs; a last column before the first is one that never does.
   const inOrder = !start || !last || start.position <= last.position;
-  const waits = (task.wait_swimlane_ids ?? []).map((columnId) => ({ columnId, column: match(columnId) }));
+  const waits = source.wait_swimlane_ids ?? [];
   return {
-    routeStartId: start?.id ?? null,
-    routeLastId: inOrder ? (last?.id ?? null) : null,
-    skippedIds: (task.skipped_swimlane_ids ?? []).flatMap((columnId) => match(columnId)?.id ?? []),
-    waitIds: waits.flatMap((wait) => wait.column?.id ?? []),
-    // A wait whose own column is gone from the project held nothing before either.
-    lostWaitNames: waits.flatMap((wait) => (wait.column ? [] : byId.get(wait.columnId)?.name ?? [])),
+    route: {
+      route_start_swimlane_id: start?.id ?? null,
+      route_last_swimlane_id: inOrder ? (last?.id ?? null) : null,
+      skipped_swimlane_ids: (source.skipped_swimlane_ids ?? []).flatMap((columnId) => match(columnId)?.id ?? []),
+      wait_swimlane_ids: waits.flatMap((columnId) => match(columnId)?.id ?? []),
+    },
+    lostWaits: waits.flatMap((columnId) => (match(columnId) ? [] : byId.get(columnId) ?? [])),
   };
 }
 
 /**
+ * A planned task as its card stands now. A card a plan takes in may move to
+ * another board before Start, while the plan still names the columns of the
+ * board it left. `lanes` is the board it is on (`lanesOfPlanned`).
+ */
+export function plannedOnItsBoard(
+  projectId: string,
+  planned: WorkflowDraftTask,
+  lanes: readonly Swimlane[],
+): { planned: WorkflowDraftTask; lostWaits: Swimlane[] } {
+  const boardId = lanes[0]?.board_id;
+  if (!planned.existing_task_id || boardId === undefined) return { planned, lostWaits: [] };
+  const columns = safeLanes(projectId);
+  const named = [planned.route_start_swimlane_id, planned.route_last_swimlane_id, ...planned.skipped_swimlane_ids, ...planned.wait_swimlane_ids];
+  if (!columns.some((column) => column.board_id !== boardId && named.includes(column.id))) return { planned, lostWaits: [] };
+  const { route, lostWaits } = routeOnBoard(planned, columns, boardId);
+  return { planned: { ...planned, ...route }, lostWaits };
+}
+
+/** The two columns of a workflow task's move to another board, or null for a move that changes no route. */
+function boardChange(task: RemappedTask, columns: readonly Swimlane[], toSwimlaneId: string): { from: Swimlane; to: Swimlane } | null {
+  if (!task.workflow_id) return null;
+  const from = columns.find((column) => column.id === task.swimlane_id);
+  const to = columns.find((column) => column.id === toSwimlaneId);
+  return from && to && from.board_id !== to.board_id ? { from, to } : null;
+}
+
+/**
  * Why this task cannot move to another board, or null. A wait is a person's
- * gate, so it is never dropped in silence: the move is refused and names it.
+ * gate, so one the task has yet to reach is never dropped in silence: the move
+ * is refused and names it. A wait behind the task has done its work, unless the
+ * move takes the task back before it. To Do starts the route over, and Done
+ * ends it.
  */
 export function boardMoveWaitRefusal(task: RemappedTask, columns: readonly Swimlane[], toSwimlaneId: string): string | null {
-  const lost = remapFor(task, columns, toSwimlaneId)?.lostWaitNames[0];
-  return lost === undefined ? null : WORKFLOW_REFUSALS.waitNotOnBoard(workflowTaskLabel(task.display_id, task.title), lost);
+  const change = boardChange(task, columns, toSwimlaneId);
+  if (!change || change.to.role === 'done') return null;
+  const { from, to } = change;
+  const landsAt = counterpartOn(columns, from.board_id, to)?.position ?? from.position;
+  const reached = to.role === 'todo' ? -1 : Math.min(from.position, landsAt);
+  const lost = routeOnBoard(task, columns, to.board_id).lostWaits.find((column) => column.position > reached);
+  return lost === undefined ? null : WORKFLOW_REFUSALS.waitNotOnBoard(workflowTaskLabel(task.display_id, task.title), lost.name);
+}
+
+function writeRoute(tasks: RouteWriter, taskId: string, route: RouteAndWaits): void {
+  tasks.setRoute(taskId, {
+    route_start_swimlane_id: route.route_start_swimlane_id,
+    route_last_swimlane_id: route.route_last_swimlane_id,
+    skipped_swimlane_ids: route.skipped_swimlane_ids ?? [],
+  });
+  tasks.setWaits(taskId, route.wait_swimlane_ids ?? []);
 }
 
 /**
@@ -72,18 +118,12 @@ export function boardMoveWaitRefusal(task: RemappedTask, columns: readonly Swiml
  * from before the move. Synchronous, so it lands in the same tick as the move
  * and no reader sees a task on one board with a route on another.
  */
-export function remapRouteToBoard(
-  tasks: Pick<TaskRepository, 'setRoute' | 'setWaits'>,
-  task: RemappedTask,
-  columns: readonly Swimlane[],
-  toSwimlaneId: string,
-): void {
-  const remap = remapFor(task, columns, toSwimlaneId);
-  if (!remap) return;
-  tasks.setRoute(task.id, {
-    route_start_swimlane_id: remap.routeStartId,
-    route_last_swimlane_id: remap.routeLastId,
-    skipped_swimlane_ids: remap.skippedIds,
-  });
-  tasks.setWaits(task.id, remap.waitIds);
+export function remapRouteToBoard(tasks: RouteWriter, task: RemappedTask, columns: readonly Swimlane[], toSwimlaneId: string): void {
+  const change = boardChange(task, columns, toSwimlaneId);
+  if (change) writeRoute(tasks, task.id, routeOnBoard(task, columns, change.to.board_id).route);
+}
+
+/** Undo `remapRouteToBoard` for a move that failed and was taken back. `task` is the same row from before the move. */
+export function restoreRouteAfterRollback(tasks: RouteWriter, task: RemappedTask, columns: readonly Swimlane[], toSwimlaneId: string): void {
+  if (boardChange(task, columns, toSwimlaneId)) writeRoute(tasks, task.id, task);
 }

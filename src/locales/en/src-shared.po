@@ -28,6 +28,10 @@ msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. 
 msgstr "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
 
 #: src/shared/board/project-boards.ts
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+
+#: src/shared/board/project-boards.ts
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 

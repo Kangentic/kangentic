@@ -34,6 +34,11 @@ msgstr "Kolumna {columnName} działa w trybie planowania, więc oczekiwanie w ni
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, one {# zadanie zostało już usunięte.} few {# zadania zostały już usunięte.} many {# zadań zostało już usuniętych.} other {# zadania zostało już usunięte.}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, one {Agent pracuje nad: {tasks}.} few {Agenci pracują nad: {tasks}.} many {Agenci pracują nad: {tasks}.} other {Agenci pracują nad: {tasks}.}}"
 

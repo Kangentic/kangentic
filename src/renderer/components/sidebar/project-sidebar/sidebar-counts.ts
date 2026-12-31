@@ -13,7 +13,7 @@ import type { SessionStore } from '../../../stores/session-store/types';
  */
 
 /** Idle, working, terminals and paused, in that order. A row shows this many, so only paused is ever left out. */
-export const MAX_ROW_COUNTS = 3;
+const MAX_ROW_COUNTS = 3;
 
 type SessionActivity = Pick<SessionStore, 'sessions' | 'sessionActivity'>;
 

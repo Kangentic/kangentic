@@ -233,7 +233,8 @@ function routeOf(intervals: ReadonlyArray<Interval>, swimlanes: ReadonlyArray<Sw
     if (split.waitingMs !== null) entry.waitingMs = (entry.waitingMs ?? 0) + split.waitingMs;
     byColumn.set(interval.column.swimlaneId, entry);
   }
-  const positionOf = new Map(swimlanes.map((swimlane) => [swimlane.id, swimlane.position]));
+  // The order the columns come in, which is board by board. `position` restarts on each board.
+  const positionOf = new Map(swimlanes.map((swimlane, index) => [swimlane.id, index]));
   return [...byColumn.values()].sort((first, second) => (positionOf.get(first.swimlaneId) ?? 0) - (positionOf.get(second.swimlaneId) ?? 0));
 }
 

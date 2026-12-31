@@ -513,8 +513,8 @@ msgstr "Desactivado omite esta columna."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
-msgid "Open on {otherBoardName}"
-msgstr "Abrir en {otherBoardName}"
+msgid "Open on {otherProjectName}"
+msgstr "Abrir en {otherProjectName}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

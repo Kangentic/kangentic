@@ -406,7 +406,7 @@ export const handleBoardSummary: CommandHandler = async (
     // the same number the `Completed tasks:` line below reports; see
     // `TaskRepository.countArchived()` for why that stands in for the lane's own.
     const isDoneLane = swimlane.role === 'done';
-    const completed = read.several ? archivedTasks.filter((task) => task.swimlane_id === swimlane.id).length : archivedTasks.length;
+    const completed = isDoneLane ? taskRepo.countArchived(read.several ? swimlane.board_id : undefined) : 0;
     columnLines.push(isDoneLane
       ? `${indent}${swimlane.name}: ${completed} completed`
       : `${indent}${swimlane.name}: ${tasks.length} task(s)${sessionNote}`);
@@ -425,7 +425,7 @@ export const handleBoardSummary: CommandHandler = async (
   let tasksWithMetrics = 0;
 
   // One board's figures when the call named one, else the project's.
-  const summaries = params.board && read.several
+  const summaries = read.isOneOfSeveral
     ? Object.entries(allSummaries).filter(([taskId]) => coveredTaskIds.has(taskId)).map(([, summary]) => summary)
     : Object.values(allSummaries);
   for (const summary of summaries) {

@@ -12,6 +12,7 @@ import type {
   ShortcutConfig,
 } from '../../../shared/types';
 import { AUTOMATION_TRIGGER_FILE_KEYS } from '../../../shared/automations/automation-manifest';
+import { FIRST_BOARD_NAME } from '../../../shared/board/project-boards';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { boardFilterUsesModes } from '../../../shared/automations/automation-filter';
 import { englishText } from '../../../shared/i18n/english';
@@ -453,6 +454,11 @@ function columnListProblem(columns: unknown): MessageDescriptor | null {
   return null;
 }
 
+/** Are a board's `name` and `id`, each optional here, text? */
+function hasTextIdentity(board: Record<string, unknown>): boolean {
+  return [board.name, board.id].every((value) => value === undefined || value === null || typeof value === 'string');
+}
+
 /**
  * What is wrong with the file's `board` and `boards`, or null. One bad board
  * rejects the whole file: skipping only that one would read as its delete.
@@ -462,6 +468,9 @@ function boardListProblem(config: BoardConfig): MessageDescriptor | null {
   const boards: unknown = config.boards;
   if (home !== undefined && home !== null && !isJsonObject(home)) {
     return msg`kangentic.json has a board value that is not an object.`;
+  }
+  if (isJsonObject(home) && !hasTextIdentity(home)) {
+    return msg`kangentic.json has a board whose name or id is not text.`;
   }
   if (isMalformedList(boards)) {
     return msg`kangentic.json has a boards value that is not a list.`;
@@ -475,13 +484,13 @@ function boardListProblem(config: BoardConfig): MessageDescriptor | null {
   for (let index = 0; index < entries.length; index++) {
     const entry = entries[index];
     if (!isJsonObject(entry)) return msg`kangentic.json has a board that is not an object.`;
-    const boardName = typeof entry.name === 'string' ? entry.name.trim() : '';
-    // The home board may have no name yet.
-    if (boardName === '' && index > 0) return msg`kangentic.json has a board with no name.`;
-    if (boardName !== '') {
-      if (boardNames.has(boardName.toLowerCase())) return msg`kangentic.json has duplicate board name "${{ boardName }}".`;
-      boardNames.add(boardName.toLowerCase());
-    }
+    if (!hasTextIdentity(entry)) return msg`kangentic.json has a board whose name or id is not text.`;
+    const writtenName = typeof entry.name === 'string' ? entry.name.trim() : '';
+    if (writtenName === '' && index > 0) return msg`kangentic.json has a board with no name.`;
+    // The home board may have no name yet, and is given this one.
+    const boardName = writtenName || FIRST_BOARD_NAME;
+    if (boardNames.has(boardName.toLowerCase())) return msg`kangentic.json has duplicate board name "${{ boardName }}".`;
+    boardNames.add(boardName.toLowerCase());
     if (typeof entry.id === 'string') {
       if (boardIds.has(entry.id)) return msg`kangentic.json has two boards with the same id.`;
       boardIds.add(entry.id);
@@ -492,7 +501,7 @@ function boardListProblem(config: BoardConfig): MessageDescriptor | null {
       if (typeof column.id !== 'string') continue;
       if ((boardByColumnId.get(column.id) ?? index) !== index) {
         const columnName = column.name;
-        return msg`kangentic.json has column "${{ columnName }}" on two boards with the same id. Remove the id from the copy.`;
+        return msg`kangentic.json uses one column id for "${{ columnName }}" on two boards. Remove the id from the copy.`;
       }
       boardByColumnId.set(column.id, index);
     }
@@ -555,9 +564,18 @@ function renameTeamPointers(
 /**
  * The local file's entries for one board, as written. The home board's are the
  * top-level `columns`, plus any still under `boards` from before it was home.
+ * Another board's are its section's, plus any still at the top level from when
+ * it was home: those of `columnIds`, the columns the board has.
  */
-export function localEntriesOf(local: Partial<BoardConfig> | null, boardId: string | undefined, isTop: boolean): BoardColumnConfig[] {
-  const own = isTop ? local?.columns : undefined;
+export function localEntriesOf(
+  local: Partial<BoardConfig> | null,
+  boardId: string | undefined,
+  isTop: boolean,
+  columnIds: ReadonlySet<string | undefined>,
+): BoardColumnConfig[] {
+  const own = isTop
+    ? local?.columns
+    : readObjectList<BoardColumnConfig>(local?.columns).filter((entry) => entry.id !== undefined && columnIds.has(entry.id));
   const section = boardId === undefined ? undefined : otherBoardSections(local).find((candidate) => candidate.id === boardId);
   return [own, section?.columns].flatMap((entries) => (Array.isArray(entries) ? entries : []));
 }
@@ -641,10 +659,19 @@ function mergeColumns(teamColumns: BoardColumnConfig[], localEntries: BoardColum
 export function mergeBoardConfigs(team: BoardConfig, local: Partial<BoardConfig>): BoardConfig {
   const result: BoardConfig = { ...team };
 
-  result.columns = mergeColumns(team.columns, localEntriesOf(local, team.board?.id, true));
+  const columnIdsOf = (columns: unknown): Set<string | undefined> =>
+    new Set(readObjectList<BoardColumnConfig>(columns).map((column) => column.id).filter((id) => id !== undefined));
+  const otherBoardColumnIds = columnIdsOf(otherBoardSections(team).flatMap((section) => readObjectList(section.columns)));
+  result.columns = mergeColumns(
+    team.columns,
+    localEntriesOf(local, team.board?.id, true, columnIdsOf(team.columns))
+      .filter((entry) => !isJsonObject(entry) || !otherBoardColumnIds.has(entry.id)),
+  );
   if (Array.isArray(team.boards)) {
     result.boards = team.boards.map((section) => (
-      isJsonObject(section) ? { ...section, columns: mergeColumns(section.columns, localEntriesOf(local, section.id, false)) } : section
+      isJsonObject(section)
+        ? { ...section, columns: mergeColumns(section.columns, localEntriesOf(local, section.id, false, columnIdsOf(section.columns))) }
+        : section
     ));
   }
 

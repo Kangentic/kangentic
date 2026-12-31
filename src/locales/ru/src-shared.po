@@ -34,6 +34,11 @@ msgstr "Колонка {columnName} работает в режиме плана,
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, one {# задача уже удалена.} few {# задачи уже удалены.} many {# задач уже удалено.} other {# задачи уже удалено.}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, one {Агент работает над {tasks}.} few {Агенты работают над {tasks}.} many {Агенты работают над {tasks}.} other {Агенты работают над {tasks}.}}"
 

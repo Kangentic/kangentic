@@ -27,6 +27,7 @@ Move backlog tasks to the board, creating tasks in the specified column. The don
 |-----------|------|----------|-------------|
 | `itemIds` | array | Yes | Backlog task IDs to move |
 | `column` | string | No | Target column name. Defaults to To Do. |
+| `board` | string | No | Name or id of the board, when the project has several ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)). |
 
 Attachments on promoted backlog tasks are automatically copied to the new task. Find item IDs with `kangentic_list_backlog` or `kangentic_search_tasks` (with `scope: "backlog"`).
 

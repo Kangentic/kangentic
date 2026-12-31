@@ -16,7 +16,7 @@
  * AttachmentRepository, SessionRepository, BacklogRepository,
  * BacklogAttachmentRepository) so no database is opened - but
  * deliberately do NOT mock column-resolver. The real resolveColumn runs
- * against a mocked SwimlaneRepository.list() that includes a genuine Done
+ * against a mocked SwimlaneRepository.listAll() that includes a genuine Done
  * lane, so the assertions are on the handler's actual returned refusal text,
  * not on a mock's recorded call arguments.
  *

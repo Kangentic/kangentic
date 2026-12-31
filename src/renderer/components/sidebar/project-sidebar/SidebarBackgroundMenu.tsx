@@ -1,5 +1,5 @@
 import { FolderPlus, FolderTree, SquareKanban } from 'lucide-react';
-import { Trans } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
 import { AddBoardLabel } from './AddBoardLabel';
 import { SidebarMenu, SidebarMenuItem, type MenuPoint } from './SidebarMenu';
 
@@ -28,6 +28,7 @@ export function SidebarBackgroundMenu({
   onAddBoard,
   onClose,
 }: SidebarBackgroundMenuProps) {
+  const { t } = useLingui();
   const closeThen = (action: () => void) => () => { onClose(); action(); };
   return (
     <SidebarMenu position={position} onClose={onClose} testId="sidebar-background-menu">
@@ -40,6 +41,7 @@ export function SidebarBackgroundMenu({
       <SidebarMenuItem
         icon={SquareKanban}
         disabled={openProjectName === null}
+        disabledReason={t`Open a project first`}
         onSelect={closeThen(onAddBoard)}
         testId="sidebar-background-add-board"
       >

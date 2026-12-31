@@ -77,6 +77,7 @@ export class BoardRepository {
     if (ids.length !== known.size || new Set(ids).size !== ids.length || ids.some((id) => !known.has(id))) {
       throw new RefusalError('The new order must list every board of the project once.');
     }
+    if ([...known].every((id, index) => id === ids[index])) return;
     writeTransaction(this.db, () => {
       const update = this.db.prepare('UPDATE boards SET position = ? WHERE id = ?');
       ids.forEach((id, index) => update.run(index, id));
@@ -151,9 +152,18 @@ export class BoardRepository {
     }));
   }
 
-  /** Every board's changes reached the file. */
-  noteWritten(): void {
-    this.db.prepare('UPDATE boards SET needs_write = 0, unwritten_team_columns = NULL WHERE needs_write = 1 OR unwritten_team_columns IS NOT NULL').run();
+  /** The boards `noteWritten` has something to clear for. */
+  idsNotWritten(): string[] {
+    const rows = this.db.prepare('SELECT id FROM boards WHERE needs_write = 1 OR unwritten_team_columns IS NOT NULL').all();
+    return (rows as Array<{ id: string }>).map((row) => row.id);
+  }
+
+  /** These boards' changes reached the file. */
+  noteWritten(ids: readonly string[] = this.idsNotWritten()): void {
+    writeTransaction(this.db, () => {
+      const update = this.db.prepare('UPDATE boards SET needs_write = 0, unwritten_team_columns = NULL WHERE id = ?');
+      for (const id of ids) update.run(id);
+    })();
   }
 
   /**

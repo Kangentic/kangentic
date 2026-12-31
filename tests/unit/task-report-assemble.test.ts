@@ -133,6 +133,11 @@ describe('assembleTaskRoute (sessions.getTaskRoute)', () => {
   });
 
   it('reads only the moves and the columns: no sessions, ledger or index', () => {
+    // A second board's columns come after the first's, though their positions restart at 0.
+    const restarted = SWIMLANES.map((column, index) => ({ ...column, position: SWIMLANES.length - index }));
+    expect(assembleTaskRoute({ swimlanes: restarted, moves: MOVES_797, nowMs: T0 + 1_000 * MINUTE }))
+      .toEqual(assembleTaskRoute({ swimlanes: SWIMLANES, moves: MOVES_797, nowMs: T0 + 1_000 * MINUTE }));
+
     const route = assembleTaskRoute({ swimlanes: SWIMLANES, moves: MOVES_797, nowMs: T0 + 1_000 * MINUTE });
 
     expect(route.map((column) => column.name)).toEqual(['Planning', 'Executing', 'Code Review', 'Testing', 'Merge']);

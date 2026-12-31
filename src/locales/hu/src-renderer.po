@@ -2338,6 +2338,11 @@ msgstr "Ez a művelet nem vonható vissza."
 msgid "This host is in use by another Kangentic installation ({ownerName})."
 msgstr "Ezt a gazdagépet egy másik Kangentic-telepítés használja ({ownerName})."
 
+#: src/renderer/stores/project-store.ts
+#, fuzzy
+msgid "This project is being deleted."
+msgstr "A projekt törlése folyamatban van."
+
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 #, fuzzy
 msgid "This project is no longer in Kangentic."

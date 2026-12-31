@@ -25,6 +25,7 @@ List tasks, optionally filtered by column. Tasks come back in board order (top t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `column` | string | No | Filter by column name. If omitted, returns all tasks. |
+| `board` | string | No | Name or id of a board to narrow to. Omit to read every board of the project ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)). |
 
 This lists tasks on the board. Filtering by the done column resolves and returns nothing, since a
 task moved there is archived off the board; reach completed tasks with
@@ -106,7 +107,7 @@ Both parameters are optional: with neither, or when neither matches, it answers 
 
 Get a high-level board overview: task counts per column, the board's label vocabulary with each label's color, the label palette, the project's priority scale, active sessions, this computer's agent slots, completed tasks, and aggregate cost/token metrics.
 
-Its one parameter is the optional `project` selector.
+Its parameters are the optional `project` selector and the optional `board`, which narrows the counts to one board of a project with several ([which board a tool acts on](board-tools.md#which-board-a-tool-acts-on)).
 
 The agent slots line follows `Active sessions:`. It reads `Agent slots (this computer, all
 projects): N of CAP running, Q queued. Set by Max concurrent sessions (default 8).`, or `N running,

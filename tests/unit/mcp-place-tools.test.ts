@@ -36,8 +36,11 @@ vi.mock('../../src/main/running-work-approval/owner-approval', () => ({ resolveD
 vi.mock('../../src/main/ipc/helpers/task-delete', async () => {
   const { TaskRepository: Tasks } = await import('../../src/main/db/repositories/task-repository');
   return {
-    deleteTaskWithCleanup: async (_context: unknown, projectId: string, _path: string, taskId: string) => {
-      new Tasks(hoisted.databases.get(projectId) as Database.Database).delete(taskId);
+    deleteTaskWithCleanup: async (_context: unknown, projectId: string, _path: string, taskId: string, onlyIf?: (task: unknown) => boolean) => {
+      const tasks = new Tasks(hoisted.databases.get(projectId) as Database.Database);
+      const task = tasks.getById(taskId);
+      if (task && onlyIf && !onlyIf(task)) return false;
+      tasks.delete(taskId);
       return true;
     },
   };
@@ -156,7 +159,7 @@ describe('the tools for boards, groups and a project\'s place', () => {
       const reply = await call('kangentic_create_board', { name: 'Bugfix' });
       expect(reply).toContain('Created board "Bugfix" in "storefront"');
       expect(reply).toContain('Columns: To Do, Done.');
-      expect(reply).toContain('its first one is called "Default"');
+      expect(reply).toContain('the one it had is called "Default"');
       expect(boardNames(storefront)).toEqual(['Default', 'Bugfix']);
       expect(await call('kangentic_create_board', { name: 'Spike' })).not.toContain('first one');
     });
@@ -215,6 +218,22 @@ describe('the tools for boards, groups and a project\'s place', () => {
       expect(await call('kangentic_delete_board', { board: 'Bugfix' })).toContain('Deleted board "Bugfix" from "storefront" and its 1 task.');
       expect(boardNames(storefront)).toEqual(['Default']);
       expect(tasksIn(storefront).list().map((task) => task.id)).toEqual([kept]);
+    });
+
+    it('names the folder when another project is called the same', async () => {
+      const { path: folder } = projectRepo.getById(storefront)!;
+      projectRepo.rename(mobile, 'Storefront');
+      await call('kangentic_delete_board', { board: 'Bugfix' });
+      const [deed] = asked();
+      expect(deed.question).toContain(`This deletes the board "Bugfix" in the project "storefront" at ${folder}`);
+      expect(deed.names).toContainEqual({ kind: 'folder', path: folder });
+      expect(verdictsOfYes(deed)).toEqual(['approved', 'approved']);
+    });
+
+    it.each(['kangentic_delete_board', 'kangentic_update_board'])('%s takes a blank name for no board', async (tool) => {
+      await expect(call(tool, { board: ' ', name: 'New name' })).rejects.toThrow('The board\'s name is blank.');
+      expect(asked()).toEqual([]);
+      expect(boardNames(storefront)).toEqual(['Default', 'Bugfix']);
     });
 
     it('asks again when a task arrived while the yes was read', async () => {

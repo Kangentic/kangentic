@@ -513,8 +513,8 @@ msgstr "Se disattivata, questa colonna viene saltata."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
-msgid "Open on {otherBoardName}"
-msgstr "Apri in {otherBoardName}"
+msgid "Open on {otherProjectName}"
+msgstr "Apri in {otherProjectName}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

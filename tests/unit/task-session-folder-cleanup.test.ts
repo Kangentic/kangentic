@@ -159,6 +159,8 @@ const sessionManager = {
   remove: vi.fn(),
   removeByTaskId: vi.fn(() => Promise.resolve()),
   listSessions: vi.fn(() => liveSessions),
+  // Asked before a move to another project starts. A live session here is one that started after it.
+  hasLiveOrStartingSession: vi.fn(() => false),
 };
 
 function contextOf(projectId: string): CommandContext {

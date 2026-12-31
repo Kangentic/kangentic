@@ -139,9 +139,9 @@ describe('Workflows view Pause and Resume channels', () => {
  */
 describe('Workflows view Delete channel', () => {
   const released = [
-    { projectId: 'proj-1', taskId: 't-12', displayId: 12, board: null, neverStarted: false },
-    { projectId: 'proj-1', taskId: 't-14', displayId: 14, board: null, neverStarted: true },
-    { projectId: 'proj-2', taskId: 't-3', displayId: 3, board: 'kangentic-mobile', neverStarted: true },
+    { projectId: 'proj-1', taskId: 't-12', displayId: 12, otherProject: null, neverStarted: false },
+    { projectId: 'proj-1', taskId: 't-14', displayId: 14, otherProject: null, neverStarted: true },
+    { projectId: 'proj-2', taskId: 't-3', displayId: 3, otherProject: 'kangentic-mobile', neverStarted: true },
   ];
 
   beforeEach(() => {

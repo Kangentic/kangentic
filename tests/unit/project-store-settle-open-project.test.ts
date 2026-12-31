@@ -13,7 +13,7 @@ vi.mock('../../src/renderer/stores/session-lifecycle-hooks', () => ({
 }));
 vi.mock('../../src/renderer/stores/config-store', () => ({
   useConfigStore: {
-    getState: () => ({ config: {}, globalConfig: {}, setProjectFolded: () => {} }),
+    getState: () => ({ config: {}, globalConfig: {}, setProjectFolded: () => {}, clearOpenBoard: () => {} }),
     setState: vi.fn(),
   },
 }));

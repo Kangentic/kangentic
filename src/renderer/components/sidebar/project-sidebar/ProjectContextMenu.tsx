@@ -1,7 +1,7 @@
 import {
   ArrowDown, ArrowUp, CopyPlus, Folder, FolderOpen, FolderTree, Pencil, Settings, Settings2, SquareKanban, Trash2,
 } from 'lucide-react';
-import { Trans } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
 import type { Project, ProjectGroup } from '../../../../shared/types';
 import { SidebarMenu, SidebarMenuDivider, SidebarMenuFlyout, SidebarMenuItem, type MenuPoint } from './SidebarMenu';
 
@@ -11,6 +11,8 @@ export interface ProjectContextMenuProps {
   groups: ProjectGroup[];
   /** With several boards, Edit columns and Duplicate board are in each board's own menu. */
   hasSeveralBoards: boolean;
+  /** False while the project's boards are not known: its database is from before boards, and nobody has opened it since. */
+  canDuplicateBoard: boolean;
   isFirst: boolean;
   isLast: boolean;
   onRename: () => void;
@@ -32,6 +34,7 @@ export function ProjectContextMenu({
   project,
   groups,
   hasSeveralBoards,
+  canDuplicateBoard,
   isFirst,
   isLast,
   onRename,
@@ -46,6 +49,7 @@ export function ProjectContextMenu({
   onDelete,
   onClose,
 }: ProjectContextMenuProps) {
+  const { t } = useLingui();
   const closeThen = (action: () => void) => () => { onClose(); action(); };
   const otherGroups = groups.filter((group) => group.id !== project.group_id);
   return (
@@ -59,7 +63,15 @@ export function ProjectContextMenu({
       <SidebarMenuDivider />
       <SidebarMenuItem icon={SquareKanban} onSelect={closeThen(onAddBoard)}><Trans>Add board</Trans></SidebarMenuItem>
       {!hasSeveralBoards && (
-        <SidebarMenuItem icon={CopyPlus} onSelect={closeThen(onDuplicateBoard)}><Trans>Duplicate board</Trans></SidebarMenuItem>
+        <SidebarMenuItem
+          icon={CopyPlus}
+          disabled={!canDuplicateBoard}
+          disabledReason={t`Open this project first`}
+          onSelect={closeThen(onDuplicateBoard)}
+          testId="project-duplicate-board"
+        >
+          <Trans>Duplicate board</Trans>
+        </SidebarMenuItem>
       )}
       <SidebarMenuDivider />
       <SidebarMenuItem icon={ArrowUp} disabled={isFirst} onSelect={closeThen(onMoveUp)}><Trans>Move up</Trans></SidebarMenuItem>

@@ -513,8 +513,8 @@ msgstr "끄면 이 열을 건너뜁니다."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
-msgid "Open on {otherBoardName}"
-msgstr "{otherBoardName}에서 열기"
+msgid "Open on {otherProjectName}"
+msgstr "{otherProjectName}에서 열기"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

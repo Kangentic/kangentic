@@ -570,7 +570,7 @@ describe('project recovery pass failures', () => {
       '../../src/main/ipc/helpers/tool-breakdown-repair': () => ({
         repairToolBreakdownDurations: vi.fn(async () => ({ completed: true, scanned: 0, repaired: 0, unreadable: 0 })),
       }),
-      '../../src/main/db/repositories/swimlane-repository': () => ({ SwimlaneRepository: class { list = () => []; } }),
+      '../../src/main/db/repositories/swimlane-repository': () => ({ SwimlaneRepository: class { listAll = () => []; } }),
       '../../src/main/db/repositories/task-repository': () => ({ TaskRepository: class { countAll = () => 0; } }),
       '../../src/main/db/repositories/attachment-repository': () => ({ AttachmentRepository: class { healMovedFiles = () => 0; } }),
       '../../src/main/db/repositories/backlog-attachment-repository': () => ({

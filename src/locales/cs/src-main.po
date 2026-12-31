@@ -688,6 +688,11 @@ msgstr "Soubor kangentic.json obsahuje hodnotu board, která není objekt."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
+msgid "kangentic.json has a board whose name or id is not text."
+msgstr "Soubor kangentic.json obsahuje nástěnku, jejíž název nebo id není text."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board with no name."
 msgstr "Soubor kangentic.json obsahuje nástěnku bez názvu."
 
@@ -738,11 +743,6 @@ msgstr "Soubor kangentic.json obsahuje hodnotu actions, která není seznam."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
-msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr "Soubor kangentic.json obsahuje sloupec „{columnName}“ na dvou nástěnkách se stejným id. Odeberte id z kopie."
-
-#: src/main/config/board-config/config-helpers.ts
-#, fuzzy
 msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "Soubor kangentic.json obsahuje duplicitní název akce „{actionName}“."
 
@@ -778,8 +778,8 @@ msgstr "Soubor kangentic.json obsahuje automatizace, které toto sestavení nedo
 
 #: src/main/config/board-config/board-sections.ts
 #, fuzzy
-msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr "Soubor kangentic.json obsahuje sloupce nástěnky, kterou tento projekt již nemá, proto nebyl použit a úpravy nástěnky se do něj neukládají."
+msgid "kangentic.json holds columns of a deleted board, so it was not applied and edits are not saved to it."
+msgstr "Soubor kangentic.json obsahuje sloupce smazané nástěnky, proto nebyl použit a úpravy se do něj neukládají."
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
@@ -810,6 +810,11 @@ msgstr "Soubor kangentic.json používá {key}, což formát souboru {version} u
 #, fuzzy
 msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
 msgstr "Soubor kangentic.json používá zobrazení zkratky, které formát souboru {version} už nečte. Všechny zkratky se zobrazují v záhlaví i v nabídce."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json uses one column id for \"{columnName}\" on two boards. Remove the id from the copy."
+msgstr "Soubor kangentic.json používá stejné id sloupce „{columnName}“ na dvou nástěnkách. Odeberte id z kopie."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy

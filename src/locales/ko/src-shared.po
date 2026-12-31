@@ -34,6 +34,11 @@ msgstr "{columnName}은(는) 계획 모드로 실행되므로 이 열의 대기�
 
 #: src/shared/board/project-boards.ts
 #, fuzzy
+msgid "{count, plural, one {# task was already deleted.} other {# tasks were already deleted.}}"
+msgstr "{count, plural, other {작업 #개가 이미 삭제되었습니다.}}"
+
+#: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
 msgstr "{count, plural, other {에이전트가 {tasks} 작업 중입니다.}}"
 

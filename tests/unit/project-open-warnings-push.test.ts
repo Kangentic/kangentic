@@ -119,7 +119,7 @@ vi.mock('../../src/main/retrieval/retrieval-service', () => ({
 // the repositories keeps it from touching the fake database object.
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {
-    list = () => [] as Array<{ name: string }>;
+    listAll = () => [] as Array<{ name: string }>;
   },
 }));
 

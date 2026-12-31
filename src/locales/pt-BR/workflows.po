@@ -513,8 +513,8 @@ msgstr "Desativado pula esta coluna."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
-msgid "Open on {otherBoardName}"
-msgstr "Abrir em {otherBoardName}"
+msgid "Open on {otherProjectName}"
+msgstr "Abrir em {otherProjectName}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

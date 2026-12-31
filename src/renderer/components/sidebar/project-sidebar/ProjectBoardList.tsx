@@ -2,18 +2,19 @@ import React, { memo, useMemo, useState } from 'react';
 import { closestCenter, DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Ellipsis } from 'lucide-react';
+
 import { useLingui } from '@lingui/react/macro';
 import { boardNameOf } from '../../../../shared/board/project-boards';
 import type { Project, ProjectBoardSummary } from '../../../../shared/types';
 import { DND_ACCESSIBILITY, SORTABLE_ATTRIBUTES } from '../../../utils/dnd-accessibility';
 import { POINTER_SENSOR_OPTIONS } from '../../../utils/dnd-sensor-options';
 import { useHmrGeneration } from '../../../utils/hmr-generation';
-import { Tooltip } from '../../Tooltip';
+
 import { BoardDragGhost } from './SidebarDragGhost';
 import { SidebarRenameInput } from './SidebarRenameInput';
 import { SidebarRowCounts } from './SidebarRowCounts';
-import { SIDEBAR_ROW_CLASS } from './sidebar-row';
+import { SidebarRowMenuButton } from './SidebarRowMenuButton';
+import { activateRowOnKey, boardNameClass, boardRowIndent, SIDEBAR_ROW_CLASS } from './sidebar-row';
 import { useBoardRowCounts } from './useSidebarRowCounts';
 
 interface BoardListItemProps {
@@ -62,16 +63,11 @@ const BoardListItem = memo(function BoardListItem({
       role="button"
       tabIndex={0}
       onClick={() => onSelect(project, board.id)}
-      onKeyDown={(event) => {
-        // A key on the row's own menu button is that button's.
-        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) onSelect(project, board.id);
-      }}
+      onKeyDown={(event) => activateRowOnKey(event, () => onSelect(project, board.id))}
       onContextMenu={(event) => onContextMenu(event, project, board)}
       data-testid={`board-row-${board.id}`}
       data-active={isActive ? 'true' : 'false'}
-      className={`group ${SIDEBAR_ROW_CLASS} transition-colors cursor-pointer outline-none ${
-        isGrouped ? 'pl-[39px]' : 'pl-[31px]'
-      } ${
+      className={`group ${SIDEBAR_ROW_CLASS} transition-colors cursor-pointer outline-none ${boardRowIndent(isGrouped)} ${
         isActive
           ? 'bg-surface-hover text-fg'
           : 'text-fg-muted hover:bg-surface-hover/50 hover:text-fg-tertiary'
@@ -88,7 +84,7 @@ const BoardListItem = memo(function BoardListItem({
         ) : (
           <span className="flex flex-1 min-w-0 items-center gap-1.5">
             <span
-              className={`truncate min-w-0 select-none ${isActive ? 'font-semibold text-fg-secondary' : 'font-normal'}`}
+              className={`truncate min-w-0 select-none ${boardNameClass(isActive)}`}
               data-testid={`board-name-${board.id}`}
             >
               {boardName}
@@ -96,25 +92,12 @@ const BoardListItem = memo(function BoardListItem({
           </span>
         )}
         <SidebarRowCounts {...counts} />
-        <Tooltip label={t`More options`}>
-          <button
-            type="button"
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation();
-              onContextMenu(event, project, board);
-            }}
-            className={`-ml-1 flex-shrink-0 p-1 rounded transition-[opacity,color,background-color] outline-none ${
-              isActive
-                ? 'opacity-100 text-fg-muted hover:text-fg hover:bg-surface-hover'
-                : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-fg-disabled hover:text-fg-muted hover:bg-surface-hover/60'
-            }`}
-            data-testid={`board-menu-${board.id}`}
-            aria-label={t`Open menu for ${boardName}`}
-          >
-            <Ellipsis size={14} />
-          </button>
-        </Tooltip>
+        <SidebarRowMenuButton
+          isSelected={isActive}
+          label={t`Open menu for ${boardName}`}
+          testId={`board-menu-${board.id}`}
+          onOpen={(event) => onContextMenu(event, project, board)}
+        />
       </div>
     </div>
   );

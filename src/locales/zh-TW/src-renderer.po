@@ -1990,6 +1990,11 @@ msgstr "此動作無法復原。"
 msgid "This host is in use by another Kangentic installation ({ownerName})."
 msgstr "這台主機正在被另一份 Kangentic（{ownerName}）使用。"
 
+#: src/renderer/stores/project-store.ts
+#, fuzzy
+msgid "This project is being deleted."
+msgstr "此專案正在刪除。"
+
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 msgid "This project is no longer in Kangentic."
 msgstr "此專案已不在 Kangentic 中。"

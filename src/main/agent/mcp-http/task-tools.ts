@@ -140,8 +140,8 @@ const AUTOMATIONS_DISABLED_DESCRIPTION =
 /**
  * Where a default-project create lands, as far as the routing check cares:
  * To Do, where kangentic_move_task_to_project fixes a wrong guess in one call;
- * another board column, which may have spawned an agent and which that move
- * refuses; or the backlog, whose items no tool moves across projects.
+ * another board column, which may have started an agent, so that move
+ * needs the user's yes; or the backlog, whose items no tool moves across projects.
  */
 type RoutingDestination =
   | { kind: 'todo' }
@@ -211,7 +211,7 @@ function buildRoutingRefusal(
       break;
     case 'column':
       placement = `in the "${sanitizeProjectName(destination.columnName)}" column`;
-      reason = 'a task outside To Do cannot be moved to another project afterwards, and the column may start an agent';
+      reason = 'the column may start an agent, and moving a started task to another project needs the user\'s yes';
       break;
   }
   return `Routing check: this task was about to be created ${placement} of the active project "${safeActive}", but ${describeMentions(ordered)}. No task was created, because ${reason}. Re-run kangentic_create_task with project: ${selectorArgument(ordered[0].registeredName)} to file it there, or with project: ${selectorArgument(activeName)} to confirm the active project.`;
@@ -423,6 +423,12 @@ export function registerTaskTools(
           isError: true,
         });
       }
+      // Which board, before anything is checked against a column or reserved.
+      // The handler asks again, for a caller that skips this layer.
+      const onBoard = isBacklogColumn(column) ? null : requireBoard(ctx.getProjectDb(), ctx, board, 'No task was created.');
+      if (onBoard && 'error' in onBoard) {
+        return { content: [{ type: 'text' as const, text: onBoard.error }], isError: true };
+      }
       // Routing check: when the caller defaulted to the active project (no
       // explicit selector) but the task text names a DIFFERENT registered
       // project, the task is created and the response says so, with the one
@@ -438,12 +444,6 @@ export function registerTaskTools(
       // for an explicit selector that names the active project
       // (makeResolved short-circuits to the default context), so without
       // this clause an explicit self-targeting create would be flagged.
-      // Which board, before anything is checked against a column or reserved.
-      // The handler asks again, for a caller that skips this layer.
-      const onBoard = isBacklogColumn(column) ? null : requireBoard(ctx.getProjectDb(), ctx, board, 'No task was created.');
-      if (onBoard && 'error' in onBoard) {
-        return { content: [{ type: 'text' as const, text: onBoard.error }], isError: true };
-      }
       let routingMentions: ProjectMention[] = [];
       let destination: RoutingDestination = { kind: 'todo' };
       if (resolved.isDefault && (project === undefined || project.trim() === '')) {
@@ -1057,7 +1057,12 @@ export function registerTaskTools(
       }
       try {
         const describe = async (): Promise<ApprovalDeed | null> => {
-          const described = await describeProjectMove({ taskId, column, board }, sourceResolved, target, callerTaskId ?? null);
+          const described = await describeProjectMove(
+            { taskId, column, board },
+            resolver.withFolderIfNameShared(sourceResolved),
+            resolver.withFolderIfNameShared(target),
+            callerTaskId ?? null,
+          );
           if ('error' in described) throw new RefusalError(described.error);
           return described.deed;
         };

@@ -26,7 +26,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
-import { PROJECT_PATH_MISSING_PREFIX, PROJECT_NOT_FOUND_PREFIX } from '../../src/shared/ipc-channels';
+import { PROJECT_BEING_DELETED_PREFIX, PROJECT_PATH_MISSING_PREFIX, PROJECT_NOT_FOUND_PREFIX } from '../../src/shared/ipc-channels';
 
 vi.mock('../../src/renderer/stores/session-lifecycle-hooks', () => ({
   killTransientSessionForProject: vi.fn(),
@@ -132,6 +132,18 @@ describe('openProject: success', () => {
       variant: 'error',
     });
     expect(useProjectStore.getState().currentProject).toBeNull();
+  });
+});
+
+describe('openProject: PROJECT_BEING_DELETED', () => {
+  it('says the project is being deleted, and does not read it as a list out of sync', async () => {
+    projectsApi.open.mockRejectedValue(wrapped(PROJECT_BEING_DELETED_PREFIX + PROJECT_B.id));
+
+    expect(await useProjectStore.getState().openProject(PROJECT_B.id)).toBe('failed');
+
+    expect(projectsApi.list).not.toHaveBeenCalled();
+    expect(addToastSpy).toHaveBeenCalledTimes(1);
+    expect(addToastSpy.mock.calls[0][0]).toMatchObject({ title: "Couldn't open project", message: 'This project is being deleted.', variant: 'error' });
   });
 });
 

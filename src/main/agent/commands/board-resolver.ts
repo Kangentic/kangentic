@@ -51,6 +51,8 @@ function namedBoard(
 export interface BoardElsewhere {
   projectId: string;
   projectName: string;
+  /** Another project has the same name, so only the id reaches this one. */
+  isProjectNameShared: boolean;
   boardId: string;
   boardName: string;
 }
@@ -59,7 +61,7 @@ export interface BoardElsewhere {
 export function boardsElsewhereHint(matches: readonly BoardElsewhere[]): string {
   if (matches.length === 1) {
     const [match] = matches;
-    return `"${match.projectName}" has one: pass project: "${match.projectName}" and board: "${match.boardName}".`;
+    return `"${match.projectName}" has one: pass project: "${match.isProjectNameShared ? match.projectId : match.projectName}" and board: "${match.boardName}".`;
   }
   const choices = matches.map((match) => `project: "${match.projectId}" (${match.projectName}) with board: "${match.boardName}"`);
   return `Several projects have one: ${choices.join(', or ')}. Pass the one you mean, or ask the user.`;
@@ -77,7 +79,7 @@ export function boardIdOfTask(db: Database.Database, task: Pick<Task, 'swimlane_
  *
  * Two callers have a board without naming one. A task's agent that names no
  * project means the board its task is on (`ownBoardTaskId`), and a phone shows
- * the first board.
+ * the home board.
  *
  * `consequence` is a sentence saying what did not happen.
  */
@@ -106,6 +108,8 @@ export interface BoardsRead {
   boards: ProjectBoard[];
   /** Whether the project has more than one board, whatever this read covers. */
   several: boolean;
+  /** The caller named one of several boards, so this read leaves the others out. */
+  isOneOfSeveral: boolean;
   /** False only for a column of a board the caller left out. */
   covers: (columnId: string) => boolean;
   /** The board's name when the read covers several, for a line that would otherwise be ambiguous. */
@@ -120,7 +124,7 @@ export function boardsToRead(db: Database.Database, context: BoardContext, reque
   if (named && 'error' in named) return named;
   const boards = named ? [named] : allBoards;
   if (allBoards.length === 1) {
-    return { boards, several: false, covers: () => true, boardName: () => undefined, columnLabel: (_columnId, columnName) => columnName };
+    return { boards, several: false, isOneOfSeveral: false, covers: () => true, boardName: () => undefined, columnLabel: (_columnId, columnName) => columnName };
   }
   const boardIdByColumn = new Map(new SwimlaneRepository(db).listAll().map((column) => [column.id, column.board_id]));
   const nameById = new Map(boards.map((board) => [board.id, boardNameOf(board)]));
@@ -129,6 +133,7 @@ export function boardsToRead(db: Database.Database, context: BoardContext, reque
   return {
     boards,
     several: true,
+    isOneOfSeveral: named !== null && named !== undefined,
     covers: (columnId) => nameOfColumn(columnId) !== undefined,
     boardName,
     columnLabel: (columnId, columnName) => {

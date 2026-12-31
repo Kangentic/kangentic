@@ -688,6 +688,11 @@ msgstr "kangentic.json dosyasındaki board değeri bir nesne değil."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
+msgid "kangentic.json has a board whose name or id is not text."
+msgstr "kangentic.json dosyasında adı veya kimliği metin olmayan bir pano var."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board with no name."
 msgstr "kangentic.json dosyasında adı olmayan bir pano var."
 
@@ -738,11 +743,6 @@ msgstr "kangentic.json dosyasındaki actions değeri bir liste değil."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
-msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr "kangentic.json dosyasında \"{columnName}\" sütunu aynı kimliğe sahip iki panoda var. Kimliği kopyadan kaldırın."
-
-#: src/main/config/board-config/config-helpers.ts
-#, fuzzy
 msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "kangentic.json dosyasında yinelenen eylem adı var: \"{actionName}\"."
 
@@ -778,8 +778,8 @@ msgstr "kangentic.json bu sürümün okuyamadığı otomasyonlar içeriyor, bu n
 
 #: src/main/config/board-config/board-sections.ts
 #, fuzzy
-msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr "kangentic.json bu projede artık bulunmayan bir panonun sütunlarını içerdiğinden uygulanmadı ve pano düzenlemeleri bu dosyaya kaydedilmiyor."
+msgid "kangentic.json holds columns of a deleted board, so it was not applied and edits are not saved to it."
+msgstr "kangentic.json silinmiş bir panonun sütunlarını içerdiğinden uygulanmadı ve düzenlemeler bu dosyaya kaydedilmiyor."
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
@@ -810,6 +810,11 @@ msgstr "kangentic.json, {version} dosya biçiminin artık okumadığı {key} ana
 #, fuzzy
 msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
 msgstr "kangentic.json, {version} dosya biçiminin artık okumadığı bir kısayol görünümü kullanıyor. Tüm kısayollar üst bilgide ve menüde gösterilir."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json uses one column id for \"{columnName}\" on two boards. Remove the id from the copy."
+msgstr "kangentic.json iki panodaki \"{columnName}\" için aynı sütun kimliğini kullanıyor. Kimliği kopyadan kaldırın."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy

@@ -2338,6 +2338,11 @@ msgstr "Bu işlem geri alınamaz."
 msgid "This host is in use by another Kangentic installation ({ownerName})."
 msgstr "Bu ana bilgisayar başka bir Kangentic kurulumu tarafından kullanılıyor ({ownerName})."
 
+#: src/renderer/stores/project-store.ts
+#, fuzzy
+msgid "This project is being deleted."
+msgstr "Bu proje siliniyor."
+
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 #, fuzzy
 msgid "This project is no longer in Kangentic."

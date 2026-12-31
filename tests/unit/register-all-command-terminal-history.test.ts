@@ -151,7 +151,7 @@ vi.mock('../../src/main/db/repositories/action-repository', () => ({
   ActionRepository: class { getTransitionsFor = vi.fn(() => []); },
 }));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
-  SwimlaneRepository: class { list = vi.fn(() => []); getById = vi.fn(); },
+  SwimlaneRepository: class { listAll = vi.fn(() => []); getById = vi.fn(); },
 }));
 vi.mock('../../src/main/pty/session-manager', async () => {
   const { EventEmitter } = await import('node:events');
@@ -197,7 +197,7 @@ vi.mock('../../src/main/config/board-config-manager', () => ({
   BoardConfigManager: class {
     attach = vi.fn();
     detach = vi.fn();
-    setOnConfigApplied = vi.fn();
+
     onApplied = vi.fn();
   },
 }));

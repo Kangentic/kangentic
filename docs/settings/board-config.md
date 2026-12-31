@@ -273,13 +273,16 @@ them:
 - `boards` lists the others, in order, each with its own `columns` in the same shape. Column names
   only have to be unique within a board, and `planExitTarget` and a move row's `targetColumn` name a
   column of the same board.
-- A board matches one in the database by `id`, then by `name`. A teammate whose single board has no
-  name takes the file's id and name for it.
+- The home board matches one in the database by `id`, then by the columns it shares, then by `name`.
+  The others match by `id`, then by `name`. A teammate whose single board has no name takes the
+  file's id and name for it.
 - A file with no `boards` key says nothing about them, so checking out an older branch deletes no
   board, and opening it writes none into it. `"boards": []` says there are none, which is how a
   delete reaches a teammate. A board that still holds tasks is kept, as a column is.
 - `kangentic.local.json` takes a `boards` list too, with only the id and the columns it overrides.
-  A duplicated board's local values are copied there, never into the team file.
+  A duplicated board's local values are copied there, never into the team file. When the file drops
+  the home board and another takes its place, the dropped board's local columns move under its id in
+  that list, so they are not applied to the new home board.
 
 A build from before version 7 applies the home board and never writes the file. Its database drops
 the other boards' empty columns and keeps a column that holds a task as a ghost. They come back
