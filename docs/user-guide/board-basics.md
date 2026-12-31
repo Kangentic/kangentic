@@ -148,7 +148,7 @@ Monitor, Graph, Usage and News each open as a page beside the rail, so the rail 
 
 ### Multi-Project
 
-The sidebar shows all your projects. Click to switch between them. Each project has its own board, columns, and sessions. Drag projects to reorder them. A project dropped on a group's header goes to the top of that group. Dropped on a row in another group or among the ungrouped projects, it lands above or below that row, whichever half you hold it over, and a dimmed copy shows the spot before you let go. The order persists across app restarts. New projects appear at the top.
+The sidebar shows all your projects. Click to switch between them. Each project has its own board, columns, and sessions. Drag projects to reorder them. A project dropped on a group's header goes to the top of that group. Dropped on a row in another group or among the ungrouped projects, it lands above or below that row, whichever half you hold it over, and a dimmed copy shows the spot before you let go. Drag a group by its header to move it with its projects, or use **Move up** and **Move down** in its menu. The order persists across app restarts. New projects appear at the top.
 
 **Add project** is at the foot of the sidebar, and the caret beside it opens **Add group**. Right-clicking the list offers the same two. To hide the sidebar, click the panel icon at the right end of its header, click **Projects** on the app rail, or press `Mod+Shift+E`. Hidden, only the app rail shows, and Projects brings the sidebar back.
 

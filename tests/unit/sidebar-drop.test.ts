@@ -15,7 +15,10 @@ import {
   applySidebarDrop,
   containerGroupId,
   currentOpenSlot,
+  groupBlockAt,
+  groupBlockId,
   groupHeaderId,
+  groupOrderAfterDrop,
   isCrossContainerTarget,
   isInHeaderHold,
   openSlotFor,
@@ -65,6 +68,45 @@ function seed(options: { collapseB?: boolean; emptyGroup?: boolean } = {}) {
 
 /** A 40px row whose top is `top`. */
 const row = (top: number) => ({ top, height: 40 });
+
+describe('groupBlockAt', () => {
+  // A folded group, a tall open one, another folded one, under two ungrouped rows.
+  const blocks = [
+    { id: 'low', top: 480, height: 40 },
+    { id: 'high', top: 80, height: 40 },
+    { id: 'tall', top: 120, height: 360 },
+  ];
+
+  it('leaves a tall group where it is when its header is picked up, though the group above is nearer', () => {
+    expect(groupBlockAt(140, 'tall', blocks)?.id).toBe('tall');
+  });
+
+  it('takes a place once the header passes the middle of the group there', () => {
+    expect(groupBlockAt(99, 'tall', blocks)?.id).toBe('high');
+    expect(groupBlockAt(290, 'high', blocks)?.id).toBe('high');
+    expect(groupBlockAt(310, 'high', blocks)?.id).toBe('tall');
+    // Low in the tall group the header is nearer the group after it, and has not passed it.
+    expect(groupBlockAt(470, 'high', blocks)?.id).toBe('tall');
+    expect(groupBlockAt(501, 'high', blocks)?.id).toBe('low');
+  });
+
+  it('stays in the list above the first group and below the last', () => {
+    expect(groupBlockAt(0, 'low', blocks)?.id).toBe('high');
+    expect(groupBlockAt(2000, 'high', blocks)?.id).toBe('low');
+  });
+});
+
+describe('groupOrderAfterDrop', () => {
+  it('keeps every group, the ones between and around the two included', () => {
+    expect(groupOrderAfterDrop(['A', 'B', 'C', 'D'], groupBlockId('A'), groupBlockId('C'))).toEqual(['B', 'C', 'A', 'D']);
+    expect(groupOrderAfterDrop(['A', 'B', 'C', 'D'], groupBlockId('D'), groupBlockId('B'))).toEqual(['A', 'D', 'B', 'C']);
+  });
+
+  it('writes nothing on its own place or on a group that is gone', () => {
+    expect(groupOrderAfterDrop(['A', 'B'], groupBlockId('A'), groupBlockId('A'))).toBeNull();
+    expect(groupOrderAfterDrop(['A', 'B'], groupBlockId('A'), groupBlockId('gone'))).toBeNull();
+  });
+});
 
 describe('sidebarContainers', () => {
   it('lists the ungrouped rows, then each group by id, a collapsed group included', () => {

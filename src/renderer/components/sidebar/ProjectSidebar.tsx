@@ -26,10 +26,11 @@ import { moveProjectByStep, siblingProjects } from './project-sidebar/sidebar-pr
 import { SIDEBAR_ROW_LIST_CLASS } from './project-sidebar/sidebar-row';
 import {
   ProjectListItem,
-  GroupHeader,
+  SidebarGroupBlock,
   ProjectContextMenu,
   GroupContextMenu,
   BoardContextMenu,
+  GroupDragGhost,
   ProjectDragGhost,
   SidebarNameDialog,
   SidebarFooterActions,
@@ -37,6 +38,7 @@ import {
   useSidebarDragDrop,
   SidebarDropSlot,
   UNGROUPED_CONTAINER,
+  groupBlockId,
   type SidebarNameSubject,
 } from './project-sidebar';
 
@@ -98,7 +100,7 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
     handleDragMove,
     handleDragEnd,
     handleDragCancel,
-  } = useSidebarDragDrop(projects, groups, reorderProjects, setProjectGroup);
+  } = useSidebarDragDrop(projects, groups, reorderProjects, setProjectGroup, reorderGroups);
 
   // Re-key DndContext on HMR; see src/renderer/utils/hmr-generation.ts.
   const hmrGeneration = useHmrGeneration();
@@ -332,9 +334,9 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
     );
   };
 
-  const firstShownGroupId = sortedGroups.find((group) => (
-    !isSearching || (filteredGroupedProjects.get(group.id)?.length ?? 0) > 0
-  ))?.id;
+  // A search shows only the groups with a match, unfolded.
+  const shownGroups = sortedGroups.filter((group) => !isSearching || filteredGroupedProjects.has(group.id));
+  const isGroupExpanded = (group: ProjectGroup) => isSearching || !group.is_collapsed;
   const handleAddGroup = () => setNameSubject({ kind: 'group' });
   const handleAddBoard = () => {
     if (currentProject) setNameSubject({ kind: 'board', projectId: currentProject.id });
@@ -437,32 +439,36 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
           {filteredUngroupedProjects.length > 0 && renderContainerRows(UNGROUPED_CONTAINER, filteredUngroupedProjects, false)}
 
           {/* Groups with their projects */}
-          {sortedGroups.map((group) => {
-            const groupProjects = filteredGroupedProjects.get(group.id) || [];
-            if (isSearching && groupProjects.length === 0) return null;
-            const forceExpanded = isSearching && groupProjects.length > 0;
-            const isExpanded = forceExpanded || !group.is_collapsed;
-            return (
-              <React.Fragment key={group.id}>
-                <GroupHeader
+          <SortableContext items={shownGroups.map((group) => groupBlockId(group.id))} strategy={verticalListSortingStrategy}>
+            {shownGroups.map((group) => {
+              const groupProjects = filteredGroupedProjects.get(group.id) || [];
+              const isExpanded = isGroupExpanded(group);
+              return (
+                <SidebarGroupBlock
+                  key={group.id}
                   group={group}
                   projects={groupProjects}
                   isExpanded={isExpanded}
-                  isFirstRow={filteredUngroupedProjects.length === 0 && group.id === firstShownGroupId}
+                  isFirstRow={filteredUngroupedProjects.length === 0 && group.id === shownGroups[0].id}
                   isRenaming={renamingGroupId === group.id}
                   onToggleCollapsed={toggleGroupCollapsed}
                   onRename={handleGroupRenameSubmit}
                   onContextMenu={handleGroupContextMenu}
                   onCancelRename={() => setRenamingGroupId(null)}
                   onOpenCommandTerminals={handleOpenCommandTerminals}
-                />
-                {isExpanded && groupProjects.length > 0 && renderContainerRows(group.id, groupProjects, true)}
-              </React.Fragment>
-            );
-          })}
+                >
+                  {isExpanded && groupProjects.length > 0 && renderContainerRows(group.id, groupProjects, true)}
+                </SidebarGroupBlock>
+              );
+            })}
+          </SortableContext>
 
           <DragOverlay>
             {activeId && (() => {
+              const group = shownGroups.find((candidate) => groupBlockId(candidate.id) === activeId);
+              if (group) {
+                return <GroupDragGhost group={group} projects={filteredGroupedProjects.get(group.id) ?? []} isExpanded={isGroupExpanded(group)} />;
+              }
               const project = projects.find((p) => p.id === activeId);
               if (!project) return null;
               const isGrouped = !ungroupedProjects.some((candidate) => candidate.id === project.id);

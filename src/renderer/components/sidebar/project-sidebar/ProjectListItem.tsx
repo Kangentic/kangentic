@@ -5,7 +5,7 @@ import { SORTABLE_ATTRIBUTES } from '../../../utils/dnd-accessibility';
 import { ChevronDown, ChevronRight, Ellipsis } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { SidebarRowCounts } from './SidebarRowCounts';
-import { SIDEBAR_ROW_CLASS } from './sidebar-row';
+import { SIDEBAR_ROW_CLASS, type SidebarRowDragData } from './sidebar-row';
 import { SidebarRenameInput } from './SidebarRenameInput';
 import { ProjectBoardList } from './ProjectBoardList';
 import { useProjectBoardsShown, useProjectRowCounts } from './useSidebarRowCounts';
@@ -15,12 +15,6 @@ import { useConfigStore } from '../../../stores/config-store';
 import { useBoardStore } from '../../../stores/board-store';
 import { openBoardIdOf, savedOpenBoardId } from '../../../stores/board-store/open-board-slice';
 import type { Project, ProjectBoardSummary } from '../../../../shared/types';
-
-/** What a project's sortable carries, for where its drag is and the drop slot it opens. */
-export interface ProjectRowDragData {
-  /** The project's own row, without the boards under it. */
-  rowHeight: () => number | undefined;
-}
 
 export interface ProjectListItemProps {
   project: Project;
@@ -82,7 +76,7 @@ function ProjectListItemImpl({
   const counts = useProjectRowCounts(project, showsBoards, onOpenCommandTerminals);
 
   const rowRef = useRef<HTMLDivElement | null>(null);
-  const dragData = useMemo<ProjectRowDragData>(() => ({ rowHeight: () => rowRef.current?.offsetHeight }), []);
+  const dragData = useMemo<SidebarRowDragData>(() => ({ rowHeight: () => rowRef.current?.offsetHeight }), []);
   const {
     attributes,
     listeners,

@@ -1,12 +1,12 @@
 export { ProjectListItem } from './ProjectListItem';
-export { GroupHeader } from './GroupHeader';
+export { SidebarGroupBlock } from './SidebarGroupBlock';
 export { ProjectContextMenu } from './ProjectContextMenu';
 export { GroupContextMenu } from './GroupContextMenu';
 export { BoardContextMenu } from './BoardContextMenu';
-export { ProjectDragGhost } from './SidebarDragGhost';
+export { GroupDragGhost, ProjectDragGhost } from './SidebarDragGhost';
 export { SidebarNameDialog, type SidebarNameSubject } from './SidebarNameDialog';
 export { SidebarFooterActions } from './SidebarFooterActions';
 export { SidebarBackgroundMenu } from './SidebarBackgroundMenu';
 export { useSidebarDragDrop } from './useSidebarDragDrop';
 export { SidebarDropSlot } from './SidebarDropSlot';
-export { UNGROUPED_CONTAINER } from './sidebar-drop';
+export { UNGROUPED_CONTAINER, groupBlockId } from './sidebar-drop';
