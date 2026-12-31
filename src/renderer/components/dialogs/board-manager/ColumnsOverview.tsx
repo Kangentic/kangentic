@@ -36,6 +36,17 @@ import type { SwimlaneRole } from '../../../../shared/types';
  * setting exists and is off.
  */
 
+/** The names a new board gives its two fixed columns. They are stored, so they stay English. */
+const ROLE_COLUMN_NAMES: Record<SwimlaneRole, string> = { todo: 'To Do', done: 'Done' };
+
+/**
+ * Does the column's own name already say its role? Then the role pill says
+ * nothing more, and beside it the narrow cell cut the name to one letter.
+ */
+function isNamedForItsRole(name: string, role: SwimlaneRole): boolean {
+  return name.trim().toLowerCase() === ROLE_COLUMN_NAMES[role].toLowerCase();
+}
+
 /** One value cell: what it says, and whether anyone chose it. */
 export interface OverviewValue {
   /** The real value's own wording. Never a stand-in. */
@@ -238,7 +249,7 @@ export function ColumnsOverview({ rows, onSelect }: ColumnsOverviewProps) {
         <span className="flex items-center gap-2 min-w-0">
           <OverviewColumnIcon row={row} />
           <span className="truncate text-fg">{row.name || t`Untitled`}</span>
-          {row.role && (
+          {row.role && !isNamedForItsRole(row.name, row.role) && (
             <Pill size="sm" className="bg-surface-hover/60 text-fg-faint flex-shrink-0">
               {row.role === 'todo' ? t({ message: 'To Do', context: 'column role' }) : t({ message: 'Done', context: 'column role' })}
             </Pill>

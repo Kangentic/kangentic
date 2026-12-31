@@ -639,6 +639,15 @@ test.describe('BoardManagerDialog extended', () => {
     const rows = dialog.locator('[data-testid="board-manager-overview-row"]');
     await expect(rows).toHaveCount(tabCount);
     await expect(rows.filter({ hasText: 'Reviewed' })).toBeVisible();
+    // A column named for its role shows that name once. The role pill beside it
+    // took the narrow cell's room and cut the name to "T.".
+    await expect(rows.first().locator('td').first()).toHaveText('To Do');
+
+    // Renamed, the column needs the pill to say what it is.
+    await dialog.locator('[data-testid="board-manager-tab"]').filter({ hasText: 'Done' }).click();
+    await dialog.locator('[data-testid="board-manager-name"]').fill('Shipped');
+    await dialog.locator('[data-testid="board-manager-tab-all"]').click();
+    await expect(rows.filter({ hasText: 'Shipped' }).locator('td').first()).toHaveText('ShippedDone');
 
     // Clicking the row opens that column's detail with the draft value intact.
     await rows.filter({ hasText: 'Reviewed' }).click();
