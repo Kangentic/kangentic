@@ -53,10 +53,10 @@ function sameDirectory(left, right) {
   return normalize(left) === normalize(right);
 }
 
-/** The column a dataset task sits in, from its project's lanes. */
-function laneOf(dataset, task) {
+/** The column a dataset task sits in, from its project's lanes. A second board's Done has a slug of its own, so ask for the role. */
+export function laneOf(dataset, task) {
   const lane = (dataset.DEMO_LANES_BY_PROJECT[task.projectId] || []).find((candidate) => candidate.slug === task.lane);
-  if (!lane) throw new Error(`[mcp] ${task.id} sits in lane "${task.lane}", which its project's board does not have`);
+  if (!lane) throw new Error(`${task.id} sits in lane "${task.lane}", which its project does not have`);
   return lane;
 }
 
@@ -66,26 +66,29 @@ export function laneNameOf(dataset, task) {
 }
 
 /**
- * A project's boards with their columns, home board first. A dataset column names its board only
- * when that is not the home board, and only a project with several boards names them.
+ * A project's boards with their columns, home board first. A dataset column that names no board is
+ * on the home one, and only a project with several boards names them.
  */
 function boardsOf(dataset, projectId) {
   const lanes = dataset.DEMO_LANES_BY_PROJECT[projectId] || [];
   const named = dataset.DEMO_BOARDS_BY_PROJECT?.[projectId] ?? [{ id: null, name: null }];
-  return named.map((board, index) => ({ ...board, lanes: lanes.filter((lane) => (index === 0 ? !lane.board : lane.board === board.id)) }));
+  return named.map((board) => ({ ...board, lanes: lanes.filter((lane) => (lane.board ?? named[0].id) === board.id) }));
 }
 
 /**
  * The boards the preview is seeded with: the project's whole install (live tasks, the archived
  * history, the backlog), each task in its own column, and the recorded task at the worktree the
- * agent runs in. Another scene's scene-only task stays out: the recorded task's frame does not show
- * it, so a column count the agent prints would be one too high. A workflow agent records with no
- * task of its own (null), on a board with every scene-only task.
+ * agent runs in. A scene-only task with a later ticket stays out, so the recorded task is the last
+ * one the preview numbers. One with an earlier ticket stays in, because the preview numbers its
+ * tasks from 1 without a gap. The recorded task's frame does not show that card, so a column count
+ * the agent prints is one higher than the frame's in that card's column. A workflow agent records
+ * with no task of its own (null), on a board with every scene-only task.
  */
 export function seedPlanFor(dataset, project, root, recordedTask, worktree) {
-  const otherScenes = new Set(recordedTask ? dataset.DEMO_SCENE_TASKS.map((task) => task.id).filter((id) => id !== recordedTask.id) : []);
-  const tasks = dataset.DEMO_ALL_TASKS.filter((task) => task.projectId === project.id && !otherScenes.has(task.id));
-  const [homeBoard, ...otherBoards] = boardsOf(dataset, project.id);
+  const laterSceneTasks = new Set(recordedTask ? dataset.DEMO_SCENE_TASKS.filter((task) => task.display_id > recordedTask.display_id).map((task) => task.id) : []);
+  const tasks = dataset.DEMO_ALL_TASKS.filter((task) => task.projectId === project.id && !laterSceneTasks.has(task.id));
+  const boards = boardsOf(dataset, project.id);
+  const [homeBoard, ...otherBoards] = boards;
   return {
     projects: [{
       key: project.id,
@@ -109,22 +112,27 @@ export function seedPlanFor(dataset, project, root, recordedTask, worktree) {
           })),
         })),
       } : {}),
-      tasks: tasks.map((task) => ({
-        key: task.id,
-        title: task.title,
-        description: task.description,
-        labels: task.labels,
-        displayId: task.display_id,
-        done: laneOf(dataset, task).role === 'done',
-        archived: Boolean(task.archivedDaysAgo),
-        ...(laneOf(dataset, task).board ? { board: otherBoards.find((board) => board.id === laneOf(dataset, task).board).name } : {}),
-        lane: laneNameOf(dataset, task),
-        branchName: task.branch_name,
-        baseBranch: task.base_branch,
-        // Only the recorded task's worktree exists on this machine; the others' paths are the
-        // sample install's and name nothing here.
-        ...(recordedTask && task.id === recordedTask.id ? { worktreePath: worktree } : {}),
-      })),
+      tasks: tasks.map((task) => {
+        const lane = laneOf(dataset, task);
+        const board = boards.find((candidate) => candidate.lanes.includes(lane));
+        if (!board) throw new Error(`[mcp] ${task.id} sits on board "${lane.board}", which its project does not name`);
+        return {
+          key: task.id,
+          title: task.title,
+          description: task.description,
+          labels: task.labels,
+          displayId: task.display_id,
+          done: lane.role === 'done',
+          archived: Boolean(task.archivedDaysAgo),
+          ...(board === homeBoard ? {} : { board: board.name }),
+          lane: lane.name,
+          branchName: task.branch_name,
+          baseBranch: task.base_branch,
+          // Only the recorded task's worktree exists on this machine; the others' paths are the
+          // sample install's and name nothing here.
+          ...(recordedTask && task.id === recordedTask.id ? { worktreePath: worktree } : {}),
+        };
+      }),
       backlog: dataset.DEMO_BACKLOG
         .filter((item) => item.projectId === project.id)
         .map((item) => ({ title: item.title, description: item.description, priority: item.priority, labels: item.labels })),

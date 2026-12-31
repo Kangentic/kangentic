@@ -212,6 +212,8 @@ describe('seedKnowledgeGraphDemo refuses a plan before writing anything', () => 
     ['a second board while the home board has no name', { otherBoards: [buildBoard()] }, 'the plan carries 2 boards and names no home board'],
     ['two boards of one name', { homeBoardName: 'Bugfixes', otherBoards: [buildBoard()] }, 'the plan carries board "Bugfixes" twice'],
     ['a board with no Done column', { homeBoardName: 'Features', otherBoards: [buildBoard({ columns: buildBoard().columns.slice(0, 2) })] }, 'board "Bugfixes" has no done column'],
+    ['a board that carries one column name twice', { homeBoardName: 'Features', otherBoards: [buildBoard({ columns: [...buildBoard().columns, buildBoard().columns[1]] })] }, 'board "Bugfixes" carries column "Diagnose" twice'],
+    ['a board column naming an agent with no adapter', { homeBoardName: 'Features', otherBoards: [buildBoard({ columns: buildBoard().columns.map((column) => (column.name === 'Diagnose' ? { ...column, agent: 'no-such-agent' } : column)) })] }, 'the plan names agent "no-such-agent" on Diagnose, and no adapter is registered for it'],
   ])('refuses %s', (_label, overrides, message) => {
     const good = buildProjectPlan('refuse-board-good');
     const bad = buildProjectPlan('refuse-board-bad', overrides);
@@ -349,6 +351,8 @@ describe('seedKnowledgeGraphDemo seeds a project with a second board', () => {
     const columns = new SwimlaneRepository(getProjectDb(projectId)).listForBoard(boards[1].id);
     expect(columns.map((column) => column.name)).toEqual(['To Do', 'Diagnose', 'Done']);
     expect(columns.map((column) => column.role)).toEqual(['todo', null, 'done']);
+    // A Done column is archived on a board the desktop creates, and only Done is.
+    expect(columns.map((column) => column.is_archived)).toEqual([false, false, true]);
     expect(columns[1]).toMatchObject({ color: '#a16207', icon: 'stethoscope', description: 'Find the root cause.', permission_mode: 'plan', auto_spawn: true, agent_override: 'claude' });
   });
 

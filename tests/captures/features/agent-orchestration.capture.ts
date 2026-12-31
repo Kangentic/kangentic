@@ -32,7 +32,7 @@ test.describe('Agent Orchestration Captures', () => {
     await page.waitForTimeout(600);
 
     const planningColumn = page.locator('[data-swimlane-name="Planning"]');
-    await planningColumn.locator('text=Fix WebSocket reconnection').hover();
+    await planningColumn.locator('text=Onboarding empty states').hover();
     await page.waitForTimeout(600);
 
     const executingColumn = page.locator('[data-swimlane-name="Executing"]');

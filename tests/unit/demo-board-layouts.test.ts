@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   BOARD_CONTOSO_BUGFIXES, BOARD_CONTOSO_FEATURES, DEMO_BOARDS_BY_PROJECT, DEMO_LANES_BY_PROJECT, DEMO_TASKS,
-  PROJECT_CONTOSO, demoLanesByBoard,
+  PROJECT_CONTOSO, demoLaneId, demoLaneIds, demoLanesByBoard, demoMonitorTracksByLane,
 } from '../../tests/captures/helpers/demo-dataset';
 import { CORE_ICONS } from '../../src/renderer/utils/icon-registry';
 
@@ -35,6 +35,31 @@ describe('the sample install\'s boards', () => {
         const slugs = new Set(lanes.map((lane) => lane.slug));
         const cards = DEMO_TASKS.filter((task) => task.projectId === projectId && !task.archivedDaysAgo && slugs.has(task.lane));
         expect(cards.length, `live cards on ${boardId}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  // The Monitor's row track comes from this map, so a track built across both boards would draw a
+  // bug passing through Features' columns.
+  it('gives every column a Monitor track made of its own board\'s columns', () => {
+    const tracks = demoMonitorTracksByLane();
+    expect(Object.keys(tracks).sort()).toEqual(demoLaneIds().sort());
+
+    for (const projectId of Object.keys(DEMO_LANES_BY_PROJECT)) {
+      for (const { lanes } of demoLanesByBoard(projectId)) {
+        const idOfRole = (role: string) => demoLaneId(projectId, lanes.find((lane) => lane.role === role)?.slug ?? '');
+        const routeIds = lanes.filter((lane) => lane.role !== 'todo' && lane.role !== 'done').map((lane) => demoLaneId(projectId, lane.slug));
+        expect(routeIds.length).toBeGreaterThan(0);
+
+        for (const lane of lanes) {
+          const columnId = demoLaneId(projectId, lane.slug);
+          const track = tracks[columnId];
+          expect(track.steps.map((step) => step.swimlaneId), columnId).toEqual(routeIds);
+          expect([track.ends.todo?.swimlaneId, track.ends.done?.swimlaneId], columnId).toEqual([idOfRole('todo'), idOfRole('done')]);
+          expect(track.place, columnId).toBe(lane.role === 'todo' || lane.role === 'done' ? lane.role : 'working');
+          const current = track.steps.filter((step) => step.state === 'current').map((step) => step.swimlaneId);
+          expect(current, columnId).toEqual(routeIds.includes(columnId) ? [columnId] : []);
+        }
       }
     }
   });

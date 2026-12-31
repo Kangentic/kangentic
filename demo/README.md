@@ -1589,11 +1589,11 @@ real bugs in the scaffold the recordings run on (`scripts/demo-repos/contoso-web
 never reconnects, a failed load shown as 0 subscriptions, a rejected token retried three times, and
 a `ws://` socket an https page blocks. So never fix one in the scaffold without replacing its card.
 
-A project's lanes are one list in `DEMO_LANES_BY_PROJECT`, each naming its board, so a lane slug is
-unique within the project (`bugfixes-todo`) and code asks a lane for its role, never for the slug
-`todo` or `done`. The boards reach the mock through `__mockProjectBoards`. A scene's own seed of that
-key replaces the whole value, so `scene-registry.test.ts` fails a scene that leaves the install's
-boards out. With two boards, Kangentic's MCP tools name the board beside each column, so a recording
+A project's lanes are one list in `DEMO_LANES_BY_PROJECT`. A lane names its board only when that is
+not the home one, and its slug is unique within the project (`bugfixes-todo`). So code that reads
+every board asks a lane for its role, never for the slug `todo` or `done`. The boards reach the mock
+through `__mockProjectBoards`. A scene's own seed of that key replaces the whole value, so
+`scene-registry.test.ts` fails a scene that leaves the install's boards out. With two boards, Kangentic's MCP tools name the board beside each column, so a recording
 whose agent reads this board (the `mcp` entries, the `workflowAgents` and the `artifactSends`) prints
 those names, and changing a board, a column or a card here means recording them again. The capture
 seeds the preview with both boards (`seedPlanFor`).
@@ -1845,9 +1845,10 @@ marked `mcp`, and `scripts/lib/demo-mcp-capture.mjs` does four things before the
   dogfooding app, whose server answers from the recording machine's real projects. It seeds the
   preview with contoso-web as the scene paints it, through the Knowledge Graph capture's seeder in
   its lane placement mode: every task in its own column, each column's agent, the archived history,
-  no other scene's scene-only task, and the recorded task last, so the preview's allocator hands it the ticket the scene's card
-  carries. The project is never opened, because opening adds `.kangentic/` to the clone's
-  `.gitignore` and the agent would read that in its diff.
+  no scene-only task with a later ticket, and the recorded task last, so the preview's allocator
+  hands it the ticket the scene's card carries. A scene-only task with an earlier ticket is seeded
+  too, since the allocator leaves no gap. The project is never opened, because opening adds
+  `.kangentic/` to the clone's `.gitignore` and the agent would read that in its diff.
 - It points the preview's Claude CLI at the repo's mock, so the auto-spawn the move starts in the
   next column costs nothing.
 - It makes the task's worktree under the scratch clone, on the task's branch, with `node_modules`

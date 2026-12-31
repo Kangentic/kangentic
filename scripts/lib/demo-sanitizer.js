@@ -99,7 +99,11 @@ function compactText(text) {
  */
 function buildSanitizer(options) {
   const home = os.homedir();
-  const claudeConfigDir = options.claudeConfigDir ?? process.env.CLAUDE_CONFIG_DIR ?? null;
+  // Compared as text, not through path: the folder may be spelled with either slash and a trailing one.
+  const claudeConfigDir = forwardSlash(options.claudeConfigDir ?? process.env.CLAUDE_CONFIG_DIR ?? '').replace(/\/+$/, '');
+  const backslash = (value) => value.replace(/\//g, '\\');
+  // Claude prints a path under the home directory from "~", as it does the cwd's.
+  const claudeConfigRelative = claudeConfigDir.startsWith(`${forwardSlash(home)}/`) ? claudeConfigDir.slice(home.length + 1) : null;
   const user = os.userInfo().username;
   const host = os.hostname();
   const wsl = options.wsl || null;
@@ -159,9 +163,14 @@ function buildSanitizer(options) {
     [`~/${forwardSlash(tempRelative)}`, '~/AppData/Local/Temp'],
     // Ahead of the home directory, which the account folder sits in.
     ...(claudeConfigDir ? [
-      [claudeConfigDir, `${demoHome}\\.claude`],
-      [doubled(claudeConfigDir), doubled(`${demoHome}\\.claude`)],
-      [forwardSlash(claudeConfigDir), `${forwardSlash(demoHome)}/.claude`],
+      [backslash(claudeConfigDir), `${demoHome}\\.claude`],
+      [doubled(backslash(claudeConfigDir)), doubled(`${demoHome}\\.claude`)],
+      [claudeConfigDir, `${forwardSlash(demoHome)}/.claude`],
+    ] : []),
+    ...(claudeConfigRelative ? [
+      [`~\\${backslash(claudeConfigRelative)}`, '~\\.claude'],
+      [doubled(`~\\${backslash(claudeConfigRelative)}`), doubled('~\\.claude')],
+      [`~/${claudeConfigRelative}`, '~/.claude'],
     ] : []),
     [home, demoHome],
     [doubled(home), doubled(demoHome)],

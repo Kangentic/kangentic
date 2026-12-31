@@ -9031,7 +9031,7 @@
 
       // A board's columns, as main reads them from that project's own database.
       // Where the lanes are tagged by project (the web build's sample install
-      // seeds three boards), a project has only its own; untagged lanes (a UI
+      // seeds four boards), a project has only its own; untagged lanes (a UI
       // spec's one set) belong to every project.
       // Then one board of it: the task's own once it has a column, else the
       // one a planned task names, else the project's home board.

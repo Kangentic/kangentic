@@ -218,6 +218,24 @@ async function shownTexts(page: Page, selector: string): Promise<string[]> {
 }
 
 /**
+ * workflow-draft's agent pane, open on the recording's end: the agent idle after the save the canvas
+ * draws, which its terminal shows, the first save of one task above it. A still and a live frame
+ * each reach it by their own path in the seed, so both are read.
+ */
+async function expectWorkflowDraftAgentAtEnd(page: Page): Promise<void> {
+  const view = page.locator('[data-testid="workflows-view"]');
+  await expect(view.locator('[data-testid="workflow-agent-pane"]')).not.toHaveAttribute('data-collapsed', 'true');
+  const agentSessionId = await page.evaluate(async () => {
+    const sessions = await (window as unknown as DemoElectronWindow).electronAPI.sessions.list();
+    return sessions.find((session) => session.workflowId)?.id ?? null;
+  });
+  expect(agentSessionId, 'the pane opened the workflow agent').not.toBeNull();
+  const painted = stripAnsi(await page.evaluate((sessionId) => (window as unknown as DemoElectronWindow).electronAPI.sessions.getScrollback(sessionId), agentSessionId as string));
+  expect(painted).toContain(`Saved: ${INVOICE_PDF_PLAN.tasks.length} tasks, ${INVOICE_PDF_PLAN.links.length} link`);
+  expect(painted).toContain('kangentic_save_workflow (MCP)');
+}
+
+/**
  * Deeper assertions for the scenes other tests in this file build on, beyond the `ready` selector
  * every entry carries: the element a visitor would recognize the scene by, with the counts the
  * sample install fixes. Every bootable scene is booted below whether or not it has one of these.
@@ -456,17 +474,7 @@ const SCENE_MARKERS: Record<string, (page: Page) => Promise<void>> = {
     expect(await trackStopCounts(cards, 'data-workflow-task-key')).toEqual(
       Object.fromEntries(INVOICE_PDF_PLAN.tasks.map((task) => [task.key, CONTOSO_FULL_TRACK_STOPS])),
     );
-    // The agent pane is open on the recording's end: the agent idle after the save the canvas
-    // draws, which its terminal shows, the first save of one task above it.
-    await expect(view.locator('[data-testid="workflow-agent-pane"]')).not.toHaveAttribute('data-collapsed', 'true');
-    const agentSessionId = await page.evaluate(async () => {
-      const sessions = await (window as unknown as DemoElectronWindow).electronAPI.sessions.list();
-      return sessions.find((session) => session.workflowId)?.id ?? null;
-    });
-    expect(agentSessionId, 'the pane opened the workflow agent').not.toBeNull();
-    const painted = stripAnsi(await page.evaluate((sessionId) => (window as unknown as DemoElectronWindow).electronAPI.sessions.getScrollback(sessionId), agentSessionId as string));
-    expect(painted).toContain('kangentic_save_workflow (MCP)');
-    expect(painted).toContain(`Saved: ${INVOICE_PDF_PLAN.tasks.length} tasks, ${INVOICE_PDF_PLAN.links.length} link`);
+    await expectWorkflowDraftAgentAtEnd(page);
   },
   'board-workflow': async (page) => {
     // The four members still on the board carry the strip; the two done ones are archived.
@@ -3234,6 +3242,12 @@ for (const { scene, cycles } of CHOREOGRAPHED_SCENES) {
     }
     await gotoScene(page, { view: scene.name, embed: '1', loop: '1' });
     const root = page.locator('html');
+    if (scene.name === 'workflow-draft') {
+      // The still's marker never runs the seed's live path, where a recording with a second turn
+      // could leave this saved plan beside an agent still waiting on its first question. Read before
+      // the cycle, which fails on that too, but on a route switch that never names the pane.
+      await test.step('the live pane rests on the recording\'s end', () => expectWorkflowDraftAgentAtEnd(page));
+    }
     if (cycles) {
       // A cycle that ends anywhere but rest logs an error and stops, which the console check catches.
       await expect(root).toHaveAttribute('data-demo-choreography', 'playing', { timeout: 15_000 });
@@ -3966,7 +3980,7 @@ test('view=workflow-create types its recorded request: the agent asks, plans, th
   // and this reads that the terminal shows it.
   expect(WORKFLOW_DARK_MODE_REQUEST).toContain('choice to the user\'s account.');
   const rawStream = bytes.filter((entry) => entry.phase === 'none').map((entry) => entry.bytes).join('');
-  expect(rawStream, 'the apostrophe typed into the request is echoed in the input box').toContain('choice to the user\'s acc');
+  expect(rawStream, 'the apostrophe typed into the request shows in the agent\'s terminal').toContain('choice to the user\'s acc');
   expect(streamed, 'the recorded turn saves its plan').toContain('kangentic_save_workflow');
   expect(bytes.filter((entry) => entry.phase === 'in'), 'nothing reaches a terminal while the frame fades back in').toEqual([]);
   expect(cycle.rows.filter((row) => row.toLowerCase().includes('dark mode')), `the deleted draft ${WORKFLOW_DARK_MODE} is gone from the list`).toEqual([]);

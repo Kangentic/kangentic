@@ -41,7 +41,7 @@ import type { SessionActivityInterval } from '../../../src/main/activity-engine/
 import type { ActivityState, AutomationRun, GitTaskChangesResult, Swimlane, TaskMoveRecord, TaskReport } from '../../../src/shared/types';
 import contosoHistory from '../fixtures/demo/history/contoso-web.json';
 import {
-  DEMO_ARCHIVED_RUNS, DEMO_ARCHIVED_SUMMARIES, PROJECT_CONTOSO,
+  BOARD_CONTOSO_FEATURES, DEMO_ARCHIVED_RUNS, DEMO_ARCHIVED_SUMMARIES, PROJECT_CONTOSO,
   archivedSessionIdOf, archivedToolBreakdown, demoLaneId, demoLanesByBoard, type DemoArchivedSummary,
 } from './demo-dataset';
 
@@ -110,9 +110,9 @@ const SENT_BACK_CHECK_MS = FIRST_REVIEW.endMs - 6_000;
 /** The final review's first turn end, whose check found nothing more to send back. */
 const PASSED_CHECK_MS = 672_000;
 
-/** Every column of the contoso board, with the fields the assembler reads (id, name, color, icon, role, position). */
+/** Every column of contoso's Features board, with the fields the assembler reads (id, name, color, icon, role, position). */
 const SWIMLANES: Swimlane[] = demoLanesByBoard(PROJECT_CONTOSO)[0].lanes.map((lane, position) => ({
-  id: demoLaneId(PROJECT_CONTOSO, lane.slug), board_id: `${PROJECT_CONTOSO}-board`, name: lane.name, description: null, role: lane.role, position,
+  id: demoLaneId(PROJECT_CONTOSO, lane.slug), board_id: BOARD_CONTOSO_FEATURES, name: lane.name, description: null, role: lane.role, position,
   color: lane.color, icon: lane.icon, is_archived: lane.is_archived, is_ghost: false, permission_mode: null,
   auto_spawn: lane.auto_spawn, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null, plan_exit_target_id: null,
   plan_approval: 'manual', agent_override: lane.agent, model_override: null, effort_override: null, handoff_context: false,

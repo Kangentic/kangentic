@@ -171,7 +171,7 @@ describe('a capture in a WSL distro', () => {
   it('starts Claude on the classic renderer with no advisor notice, as a launch on this computer does', () => {
     // These cross into the distro only through WSLENV, so a launch that dropped one would record
     // the fullscreen renderer, which a replay cannot reproduce.
-    expect(WSL_AGENT_ENV).toMatchObject({ TERM: 'xterm-256color', CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1', CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' });
+    expect(WSL_AGENT_ENV).toMatchObject({ TERM: 'xterm-256color', CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1', CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1', CLAUDE_CODE_DISABLE_FEATURE_FLAGS: '1' });
   });
 });
 

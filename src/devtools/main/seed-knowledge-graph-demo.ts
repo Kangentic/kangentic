@@ -77,10 +77,12 @@ function readPlacedLanes(projectName: string, lanes: Swimlane[]): PlacedLanes {
  * history (that conversation drawn twice), a project, task or session key the plan carries twice
  * (the id maps would hand one key two rows), an agent with no adapter (a session's or a column's),
  * tickets not numbered 1 to n, a session naming a task the plan lacks, a second board with no name
- * for the home board, a board name the plan carries twice, a board with no To Do or Done column, a
- * task on a board the plan lacks, or a column its board does not have.
- * A throw after that (a new board with no To Do or Done column, the allocator numbering a task
- * other than the plan does) leaves the rows already written, so restart the preview to seed again.
+ * for the home board, a board name the plan carries twice, a planned board with no To Do or Done
+ * column or with one column name twice (the name is how a task finds its column), a task on a board
+ * the plan lacks, or a column its board does not have.
+ * A throw after that (a new project's home board with no To Do or Done column, the allocator
+ * numbering a task other than the plan does) leaves the rows already written, so restart the
+ * preview to seed again.
  */
 export function seedKnowledgeGraphDemo(context: Pick<IpcContext, 'projectRepo' | 'mcpServerHandle'>, plan: DevSeedKnowledgeGraphDemoPlan): DevSeedKnowledgeGraphDemoResult {
   // The plan arrives over IPC from a script, so its shape is checked once rather than trusted.
@@ -113,6 +115,8 @@ export function seedKnowledgeGraphDemo(context: Pick<IpcContext, 'projectRepo' |
       for (const role of ['todo', 'done']) {
         if (!board.columns.some((column) => column.role === role)) throw new Error(`${planned.name}: board "${board.name}" has no ${role} column`);
       }
+      const repeatedColumn = firstRepeat(board.columns.map((column) => column.name));
+      if (repeatedColumn !== undefined) throw new Error(`${planned.name}: board "${board.name}" carries column "${repeatedColumn}" twice`);
       for (const column of board.columns) {
         if (column.agent !== null && !agentRegistry.get(column.agent)) throw new Error(`${planned.name}: the plan names agent "${column.agent}" on ${column.name}, and no adapter is registered for it`);
       }

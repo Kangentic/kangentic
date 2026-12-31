@@ -257,6 +257,7 @@ function browserSendEntries() {
       ...send,
       agent: 'claude',
       mode: captureMode('claude', session.permissionMode),
+      model: send.model ?? session.model?.id,
       prompt: '',
       min: 5,
       idle: 6,

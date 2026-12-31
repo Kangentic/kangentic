@@ -30,7 +30,7 @@
  * completed-task report reaches main's assembler, whose import chain is Node-safe and side-effect
  * free. tests/unit/scene-registry.test.ts pins the shape.
  */
-import { BOARD_CONTOSO_BUGFIXES, BOARD_CONTOSO_FEATURES, DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, DEMO_SUBSCRIPTIONS_ARTIFACT, artifactAsOfVersion, SESSION_SUBSCRIPTIONS_LAYOUT, TASK_SUBSCRIPTIONS_LAYOUT, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
+import { BOARD_CONTOSO_BUGFIXES, BOARD_CONTOSO_FEATURES, DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, DEMO_SUBSCRIPTIONS_ARTIFACT, artifactAsOfVersion, SESSION_SUBSCRIPTIONS_LAYOUT, TASK_SUBSCRIPTIONS_LAYOUT, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId, demoLanesByBoard } from './helpers/demo-dataset';
 import { DEMO_COMPLETED_TASK_CHANGES, DEMO_COMPLETED_TASK_ID, DEMO_COMPLETED_TASK_REPORT } from './helpers/demo-task-report';
 import { DEMO_BROWSER_ANNOTATION_DRAFT } from './helpers/demo-browser-annotations';
 import { ADD_NOTE_FIELD } from '../../demo/add-note';
@@ -453,9 +453,9 @@ function redisWindowWorkspace() {
 
 const MCP_SCENE_AGENT_LIST = {
   // The context bar's version pill reads the agent list, so the scene reports the Claude Code its
-  // recording ran on (the terminal's own header prints 2.1.358), where the sample install's other
-  // Claude recordings were made on 2.1.270. The seed's map is replaced whole by a scene seed, so
-  // every other agent is restated from it unchanged.
+  // recording ran on (the terminal's own header prints 2.1.358). The sample install's pill reads
+  // 2.1.270, which most of its older Claude recordings print. The seed's map is replaced whole by a
+  // scene seed, so every other agent is restated from it unchanged.
   ...DEMO_AGENT_OVERRIDES,
   claude: { ...DEMO_AGENT_OVERRIDES.claude, version: '2.1.358' },
 };
@@ -868,10 +868,11 @@ interface RecordedWorkflowPlan {
   links: Array<{ blocker: string; blocked: string }>;
 }
 
-/** A contoso column's sample-install id, by the name a recorded plan gives it. */
+/** A Features column's sample-install id, by the name a recorded plan gives it. */
 function contosoLaneByName(name: string): string {
-  const lane = DEMO_LANES_BY_PROJECT[PROJECT_CONTOSO].find((candidate) => candidate.name === name);
-  if (!lane) throw new Error(`a recorded workflow plan names column "${name}", which contoso's board does not have`);
+  // The home board only: Bugfixes has a To Do and a Done too, and a recorded plan is on Features.
+  const lane = demoLanesByBoard(PROJECT_CONTOSO)[0].lanes.find((candidate) => candidate.name === name);
+  if (!lane) throw new Error(`a recorded workflow plan names column "${name}", which contoso's Features board does not have`);
   return demoLaneId(PROJECT_CONTOSO, lane.slug);
 }
 
@@ -1732,7 +1733,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     description: 'The contoso-web board with agents running across Planning, Executing, Code Review, and Testing, the bottom panel on the working auth-middleware session.',
     alt: 'The Kangentic board for contoso-web: columns from To Do to Testing, each card showing its agent, latest message, and context use, three projects in the sidebar, and the terminal panel along the bottom on the working auth-middleware agent.',
     // The panel picks its own first tab, and the app prefers whatever needs a human
-    // (derivePanelSessionId), which lands on the WebSocket session sitting at a prompt. That is
+    // (derivePanelSessionId), which lands on a Features session waiting on the user. That is
     // right for a desktop a user is returning to, and wrong for a frame someone is meeting the
     // product through: the panel is the largest thing on the page and it should show an agent
     // mid-turn. One click, the same one a visitor could make.
@@ -2042,7 +2043,7 @@ export const SCENES: Record<string, SceneDefinition> = {
   // scene-only row (DEMO_SCENE_TASKS), since a new contoso card would change every figure already
   // placed, and its recording was made against a preview seeded with this board
   // (scripts/lib/demo-mcp-capture.mjs), so every number and column the calls print is this frame's.
-  // The session opens once its first three calls have printed their results (its liveTailMs,
+  // The session opens once its first two calls have printed their results (its liveTailMs,
   // demo-dataset.ts), which is what a still paints, and the live frame plays the column check and
   // the move from there. The recording was cut where the move's result landed (the manifest's
   // stopWhen), so its end IS the move, and the timeline moves the card then, as main does.
