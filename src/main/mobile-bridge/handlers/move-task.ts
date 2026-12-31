@@ -9,11 +9,13 @@ import type { IpcContext } from '../../ipc/ipc-context';
 /**
  * The column a phone's move means. Archiving on a phone is a move to the Done
  * column it was sent, which is the first board's. A task on another board is
- * finished on its own board, whose Done list a person looks for it in.
+ * finished on its own board, whose Done list a person looks for it in. Any
+ * other board's Done was named on purpose, as the desktop's Move to allows.
  */
 function targetOnOwnBoard(context: IpcContext, projectId: string, taskId: string, targetSwimlaneId: string): string {
-  const { tasks, swimlanes } = getProjectRepos(context, projectId);
-  if (swimlanes.getById(targetSwimlaneId)?.role !== 'done') return targetSwimlaneId;
+  const { tasks, swimlanes, boards } = getProjectRepos(context, projectId);
+  const target = swimlanes.getById(targetSwimlaneId);
+  if (target?.role !== 'done' || target.board_id !== boards.list()[0].id) return targetSwimlaneId;
   const task = tasks.getById(taskId);
   const ownDone = task && swimlanes.listForBoardOf(task.swimlane_id).find((column) => column.role === 'done');
   return ownDone?.id ?? targetSwimlaneId;
