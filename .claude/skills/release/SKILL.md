@@ -295,7 +295,7 @@ Run these checks sequentially.
    tests in 38). At three workers each on 32 logical processors, v0.74.0's three shards ran 3,944 in
    16, and v0.75.0's ran 4,011 in 21. v0.75.1's took 28, 21 and 23 while another build held the CPU
    near 100%, and the first of those runs had 11 failures, so look at the CPU load before starting
-   and expect more triage when it is high. No smaller machine has been measured: if shards time out there, run
+   and expect more triage when it is high. v0.76.0's ran 4,036 in 20, from 12% CPU at the start. No smaller machine has been measured: if shards time out there, run
    `npx playwright test --project=ui` as one. Either way it passes the 10-minute cap on one tool
    call, so start it in the background with its output in a file. A pipe into another stage, such as
    `Select-Object -Last 40`, keeps that file empty until the run ends.
@@ -360,7 +360,8 @@ examples, not the rule:
   (`display-language.spec.ts`). v0.75.0 had two (`command-terminal-rename.spec.ts` and
   `model-picker-aliases.spec.ts`). None since v0.71.0 wrote an `error-context.md`, and each of the
   six passed when its file ran alone. v0.75.1's first two runs had nine more on a machine at full
-  load, and all nine passed on a scoped re-run.
+  load, and all nine passed on a scoped re-run. v0.76.0 had four in one run that started
+  at 12% CPU, and all four passed the same way, so a quiet start does not rule this shape out.
 - A run whose log holds only the two `npm notice` lines and then `exit -1073740791`, the same
   `0xC0000409` before any test started (v0.70.0). It ran nothing, so it is not a result: start the
   same background command again, unchanged.
@@ -457,7 +458,9 @@ unapplied.
    swimlane `projectId` (`board-channels.md`), three rows of `optional-properties.md`, the unread
    `.cmd` shim's exception (`shells-and-paths.md`), the cleanup that leaves another task's marked
    folder alone (`worktree-lifecycle.md`), and the Privacy tab's line on accounts that could not run a
-   start (`settings-panel.md`). Say which in the Step 7 report.
+   start (`settings-panel.md`). On v0.76.0 three were: the Privacy line on a stalled Design agent
+   (`docs/user-guide/settings.md`), the ended session ids an adapter keeps (`adapter-types.md`), and
+   the `reorder` contract (`docs/database/repositories.md`). Say which in the Step 7 report.
 
    A report that names anchors it did not check is not a pass, whether it ran out, skipped them, or
    left groups "not verified". The auditor lists them on its Summary's `Not checked:` line. A
@@ -483,6 +486,8 @@ unapplied.
    short enough to check by hand. v0.75.1's range of 24 commits took seven, cut the same way, and
    one round. Its SSH auditor called three things undocumented that `ssh-remote.md` describes without
    naming their constants, so tell each auditor to read the concept and not only search it for names.
+   v0.76.0's 83 commits took twelve and two follow-ups. After cutting the slices, list the range's
+   source files that no slice holds and give each one a slice: that list had five files on v0.76.0.
 
    Keep one list of the anchors still unchecked after the follow-ups, and empty it before Step 4:
    check each by hand or name it in the Step 7 report as not checked. v0.73.0 reached its commit with
@@ -529,7 +534,9 @@ unapplied.
 5. Run the tests that read the edited docs: `git grep -l "<doc file name>" -- tests/unit` for each,
    plus `okf-docs-conformance`, `docs-path-citations` and `writing-style-characters`. Do not match on
    `docs/` alone: on v0.74.0 that picked 166 files, and at full worker count four tests failed that
-   passed with `--maxWorkers=50%`.
+   passed with `--maxWorkers=50%`. Write the run's whole output to a file. On v0.76.0 two tests in
+   `error-reporting-remote-behavior.test.ts` failed once at 50% and passed on every later run, and
+   only the tail of the failing run had been kept, so its cause could not be read.
 6. Stage the changed doc files (e.g. `git add docs/<changed-doc>.md`). They ride into the
    release commit in Step 4.
 7. Report what was fixed: list the changed doc files. A large doc pass folded into the
@@ -827,6 +834,15 @@ have passed. On v0.73.0 `macos-26-intel` failed in "Build and publish" with `Fai
 notarytool` and `HTTPClientError.connectTimeout`, Apple's upload bucket not answering, while
 `macos-latest` got no runner. One rerun passed both. GitHub reruns nothing until the whole run has
 ended, so wait for the other legs first.
+
+A leg can also hang on a runner that stopped answering. When one is still going long after the
+others, read its steps (`gh run view <runId> --repo Kangentic/kangentic --json jobs`). `npm ci` takes
+one to two minutes on `macos-26-intel`. On v0.76.0 it sat there for 36, and the leg's own limit is 90.
+Once every other leg has finished and the release is still a draft, end the run with `gh run cancel
+<runId> --repo Kangentic/kangentic`. That runner ignored the cancel for over seven minutes, and
+`gh api -X POST repos/Kangentic/kangentic/actions/runs/<runId>/force-cancel` ended it. Then
+`--failed` as above: the leg got a new runner at once and the run published all 21 assets. Never
+cancel while another leg is uploading or after `publish-release` has started.
 
 ## Step 8 -- Mark the Sentry issues this release fixes
 
