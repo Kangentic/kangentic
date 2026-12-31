@@ -30,6 +30,7 @@ export const ANALYTICS_FEATURES = [
   'conversation_viewer',
   'board_integration',
   'pull_request',
+  'workflow',
 ] as const;
 
 export type AnalyticsFeature = (typeof ANALYTICS_FEATURES)[number];

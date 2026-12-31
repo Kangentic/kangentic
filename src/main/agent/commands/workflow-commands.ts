@@ -10,6 +10,7 @@ import { getExistingProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { requireWorkflowRuntimeContext } from '../../workflows/workflow-runtime';
 import { requestWorkflowAgentProjectAccess } from '../../workflows/workflow-agent';
+import { describeAutomationAgentForReply } from '../../workflows/workflow-automation-agent-reply';
 import { agentPathsOf } from '../../remote/host-paths';
 import {
   projectTaskLabel,
@@ -100,9 +101,9 @@ function listedBoardWaits(views: readonly WorkflowTaskView[], listed: ReadonlyAr
  * drops the clause and is reported, rather than turn a committed write into a
  * failed reply that an agent would retry into a second workflow or task.
  */
-function clauseAfterWrite(command: string, build: () => string): string {
+async function clauseAfterWrite(command: string, build: () => string | Promise<string>): Promise<string> {
   try {
-    return build();
+    return await build();
   } catch (error) {
     mcpCommandReporter.report(error, { tags: { command, stage: 'reply_clause' } });
     return '';
@@ -439,15 +440,17 @@ export const handleSaveWorkflow: CommandHandler = async (params, context) => {
     // Which tasks will stop for a person after planning, said here because the
     // agent that saves usually reports to the user who starts.
     // Then every Wait and where it came from, and a column the agent listed that always waits anyway.
-    const clauses = clauseAfterWrite('save_workflow', () => {
+    const clauses = await clauseAfterWrite('save_workflow', () => {
       const savedView = readWorkflow(runtime, context.projectId, saved.id);
       const listed = listedBoardWaits(savedView.tasks, tasks.map((task) => ({ key: task.key.trim(), wait: task.wait ?? [] })));
       // A route left out stops at every gate on it, so the route clause says what each is for (#1375).
       return [describePlanApprovalForReply(savedView), describeRoutesForReply(savedView.tasks, true, listed)].filter(Boolean).join(' ');
     });
+    const automationAgent = await clauseAfterWrite('save_workflow', () =>
+      describeAutomationAgentForReply(runtime, (saved.draft?.tasks ?? []).map((task) => task.project_id ?? context.projectId)));
     return {
       success: true,
-      message: `Saved: ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'}, ${linkCount} ${linkCount === 1 ? 'link' : 'links'}. "${saved.title}" (id ${saved.id}) is at revision ${saved.revision}.${clauses ? ` ${clauses}` : ''} The user starts the workflow when they are ready.`,
+      message: `Saved: ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'}, ${linkCount} ${linkCount === 1 ? 'link' : 'links'}. "${saved.title}" (id ${saved.id}) is at revision ${saved.revision}.${clauses ? ` ${clauses}` : ''}${automationAgent ? ` ${automationAgent}` : ''} The user starts the workflow when they are ready.`,
       data: { id: saved.id, revision: saved.revision },
     };
   } catch (error) {
@@ -483,10 +486,12 @@ export const handleStartWorkflow: CommandHandler = async (params, context) => {
     const finishedClause = finishedLabels.length > 0 ? ` Already in Done, counted as finished: ${listOf(finishedLabels)}.` : '';
     // Start is where a Manual plan column becomes a card that stops for a
     // person, so the reply names those tasks rather than leave it to a read.
-    const planApproval = clauseAfterWrite('start_workflow', () => [describePlanApprovalForReply(view), describeRoutesForReply(view.tasks, false)].filter(Boolean).join(' '));
+    const planApproval = await clauseAfterWrite('start_workflow', () => [describePlanApprovalForReply(view), describeRoutesForReply(view.tasks, false)].filter(Boolean).join(' '));
+    const automationAgent = await clauseAfterWrite('start_workflow', () =>
+      describeAutomationAgentForReply(runtime, view.tasks.map((task) => task.projectId)));
     return {
       success: true,
-      message: `Started "${result.workflow.title}": ${total} ${total === 1 ? 'task' : 'tasks'}, ${result.linkCount} ${result.linkCount === 1 ? 'link' : 'links'}. Tasks with nothing to wait for start as agent slots allow.${finishedClause}${superseded}${planApproval ? ` ${planApproval}` : ''}`,
+      message: `Started "${result.workflow.title}": ${total} ${total === 1 ? 'task' : 'tasks'}, ${result.linkCount} ${result.linkCount === 1 ? 'link' : 'links'}. Tasks with nothing to wait for start as agent slots allow.${finishedClause}${superseded}${planApproval ? ` ${planApproval}` : ''}${automationAgent ? ` ${automationAgent}` : ''}`,
       data: { id: result.workflow.id },
     };
   } catch (error) {
@@ -613,7 +618,7 @@ export const handleAddWorkflowTask: CommandHandler = async (params, context) => 
     // stops it as it would a task the plan started with: say so here. The
     // whole read resolves the task's board and the workflow's legacy value the
     // way kangentic_get_workflow does, so the two never disagree.
-    const planApproval = clauseAfterWrite('add_workflow_task', () => {
+    const planApproval = await clauseAfterWrite('add_workflow_task', () => {
       const addedTask = readWorkflow(runtime, context.projectId, workflow.id).tasks.find((task) => task.taskId === created.id);
       if (!addedTask) return '';
       const listed = listedBoardWaits([addedTask], [{ key: addedTask.key, wait: input.wait ?? [] }]);

@@ -234,7 +234,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/announcements-archive.ts': 3,
   'src/main/announcements.ts': 1,
   'src/main/artifacts/artifact-domain-report.ts': 1,
-  'src/main/automations/automation-agent.ts': 2,
+  'src/main/automations/automation-agent.ts': 1,
   'src/main/automations/automation-runner.ts': 1,
   'src/main/automations/condition-check/condition-check.ts': 2,
   'src/main/automations/stopped-mark.ts': 1,

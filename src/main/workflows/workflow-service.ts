@@ -29,6 +29,7 @@ import { routeCandidates, routeColumns, taskPlace, todoColumn, doneColumn, type 
 import { WORKFLOW_REFUSALS, workflowTaskLabel } from '../../shared/workflows/workflow-refusals';
 import { DEFAULT_RUN_SETTINGS, PERMISSION_MODES, RUN_MODES, hasRunSettings, isPermissionMode, isRunMode } from '../../shared/workflows/workflow-run-settings';
 import { isValidGitBranchName } from '../../shared/git/git-utils';
+import { trackFeatureUsed } from '../analytics/usage';
 import { getExistingProjectDb, getProjectDb } from '../db/database';
 import { AutomationRunRepository } from '../db/repositories/automation-run-repository';
 import { writeTransaction } from '../db/transaction';
@@ -1260,6 +1261,8 @@ export async function startWorkflow(
     }
   }
 
+  // The page and an agent's kangentic_start_workflow both start here.
+  trackFeatureUsed('workflow');
   wakeWorkflowEngine();
   notifyWorkflowChanged(homeProjectId, workflowId);
   return {

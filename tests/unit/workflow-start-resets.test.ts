@@ -32,6 +32,11 @@ const taskMove = vi.hoisted(() => ({ handleTaskMove: vi.fn() }));
 vi.mock('../../src/main/ipc/handlers/task-move', () => taskMove);
 vi.mock('../../src/main/ipc/handlers/session-pause', () => ({ pauseTaskSession: vi.fn() }));
 vi.mock('../../src/main/ipc/send-to-renderer', () => ({ sendToRenderer: vi.fn() }));
+const usage = vi.hoisted(() => ({ trackFeatureUsed: vi.fn() }));
+vi.mock('../../src/main/analytics/usage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/analytics/usage')>()),
+  trackFeatureUsed: usage.trackFeatureUsed,
+}));
 vi.mock('../../src/main/workflows/workflow-runtime', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/workflows/workflow-runtime')>()),
   requireWorkflowRuntimeContext: () => harness.runtime,
@@ -61,6 +66,7 @@ describe('starting a workflow that resets started waiters', () => {
   beforeEach(() => {
     harness.dbs.clear();
     taskMove.handleTaskMove.mockReset();
+    usage.trackFeatureUsed.mockClear();
     database('home');
     database('mobile');
     const projects = [
@@ -127,6 +133,7 @@ describe('starting a workflow that resets started waiters', () => {
         .rejects.toThrow('Start it again to confirm.');
 
       expect(movesSeen).toBe(1);
+      expect(usage.trackFeatureUsed).not.toHaveBeenCalled();
       expect(stateOf(workflow.id)).toBe('draft');
       expect(tasksOf('home').getById(waiter.id)?.workflow_id).toBeNull();
     });
@@ -150,6 +157,8 @@ describe('starting a workflow that resets started waiters', () => {
       await service.startWorkflow(context, 'home', workflow.id, { resetTaskIds: [waiter.id] });
 
       expect(stateOf(workflow.id)).toBe('running');
+      // One Start, though it plans a second time after the resets.
+      expect(usage.trackFeatureUsed.mock.calls).toEqual([['workflow']]);
       expect(tasksOf('home').getById(waiter.id)).toMatchObject({ workflow_id: workflow.id, swimlane_id: todoLane('home').id });
     });
 

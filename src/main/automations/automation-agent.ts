@@ -59,7 +59,14 @@ export type ResolvedAutomationAgent =
       /** The account the run goes on, or null for the agent's own login (task #1278). */
       account: AutomationRunAccount | null;
     }
-  | { ok: false; reason: string; cause: AutomationAgentGapCause };
+  | AutomationAgentGap;
+
+/** Why a job cannot run, as the sentence to show and the kind of gap it is. */
+export interface AutomationAgentGap {
+  ok: false;
+  reason: string;
+  cause: AutomationAgentGapCause;
+}
 
 const DETECTION_TTL_MS = 5 * 60_000;
 /** A discovery that threw (a probe timeout) is retried this soon, so one
@@ -118,12 +125,46 @@ export async function resolveAutomationAgent(deps: AutomationAgentDeps, job: Aut
   try {
     return await resolveAutomationAgentOrThrow(deps, job);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    return { ok: false, reason: REASONS[job].setupFailed(detail), cause: 'failed' };
+    // report-ok: handed to the caller as a 'failed' gap, whose reason it shows or records.
+    return setupFailedGap(job, error);
   }
 }
 
-async function resolveAutomationAgentOrThrow(deps: AutomationAgentDeps, job: AutomationAgentJob): Promise<ResolvedAutomationAgent> {
+/**
+ * What keeps `job` from running, or null when an agent is ready: the first half
+ * of `resolveAutomationAgent`, so the two never disagree. It skips effort
+ * discovery, which starts the CLI (7 s measured for Claude on Windows), so a
+ * caller that runs nothing does not wait for it.
+ */
+export async function automationAgentGap(deps: AutomationAgentDeps, job: AutomationAgentJob): Promise<AutomationAgentGap | null> {
+  try {
+    const located = await locateAutomationAgent(deps, job);
+    return located.ok ? null : located;
+  } catch (error) {
+    // report-ok: handed to the caller as a 'failed' gap, as above.
+    return setupFailedGap(job, error);
+  }
+}
+
+function setupFailedGap(job: AutomationAgentJob, error: unknown): AutomationAgentGap {
+  const detail = error instanceof Error ? error.message : String(error);
+  return { ok: false, reason: REASONS[job].setupFailed(detail), cause: 'failed' };
+}
+
+/** The chosen agent, able to do the job, with its CLI found. */
+interface LocatedAutomationAgent {
+  ok: true;
+  adapter: AgentAdapter;
+  agentName: string;
+  choice: ReturnType<typeof automationAgentChoice>;
+  cacheKey: string;
+  cliPath: string;
+  /** What is cached for this CLI, or null when nothing is or it went stale. */
+  cached: CachedCli | null;
+}
+
+/** The checks that decide whether `job` can run at all. */
+async function locateAutomationAgent(deps: AutomationAgentDeps, job: AutomationAgentJob): Promise<LocatedAutomationAgent | AutomationAgentGap> {
   const reasons = REASONS[job];
   const config = deps.loadConfig();
   const choice = automationAgentChoice(config.automation);
@@ -143,22 +184,33 @@ async function resolveAutomationAgentOrThrow(deps: AutomationAgentDeps, job: Aut
 
   const override = config.agent.cliPaths[agentName] ?? null;
   const cacheKey = `${agentName}\n${override ?? ''}`;
-  let cached = cliCache.get(cacheKey);
-  if (!cached || Date.now() - cached.at > cached.ttlMs) {
-    const info = await adapter.detect(override);
-    if (!info.found || !info.path) return { ok: false, reason: reasons.notFound(adapter.displayName), cause: 'unavailable' };
+  const known = cliCache.get(cacheKey);
+  if (known && Date.now() - known.at <= known.ttlMs) {
+    return { ok: true, adapter, agentName, choice, cacheKey, cliPath: known.path, cached: known };
+  }
+  const info = await adapter.detect(override);
+  if (!info.found || !info.path) return { ok: false, reason: reasons.notFound(adapter.displayName), cause: 'unavailable' };
+  return { ok: true, adapter, agentName, choice, cacheKey, cliPath: info.path, cached: null };
+}
+
+async function resolveAutomationAgentOrThrow(deps: AutomationAgentDeps, job: AutomationAgentJob): Promise<ResolvedAutomationAgent> {
+  const located = await locateAutomationAgent(deps, job);
+  if (!located.ok) return located;
+  const { adapter, agentName, choice, cacheKey, cliPath } = located;
+  let cached = located.cached;
+  if (!cached) {
     let effortLevels: string[] = [];
     let effortLevelsByModel: Record<string, string[]> | undefined;
     let discoveryFailed = false;
     if (adapter.answerCapabilities?.effort && adapter.discoverCapabilities) {
-      const discovered = await adapter.discoverCapabilities(info.path).catch(() => {
+      const discovered = await adapter.discoverCapabilities(cliPath).catch(() => {
         discoveryFailed = true;
         return undefined;
       });
       effortLevels = discovered?.effortLevels ?? [];
       effortLevelsByModel = discovered?.effortLevelsByModel;
     }
-    cached = { path: info.path, effortLevels, effortLevelsByModel, at: Date.now(), ttlMs: discoveryFailed ? FAILED_DISCOVERY_TTL_MS : DETECTION_TTL_MS };
+    cached = { path: cliPath, effortLevels, effortLevelsByModel, at: Date.now(), ttlMs: discoveryFailed ? FAILED_DISCOVERY_TTL_MS : DETECTION_TTL_MS };
     cliCache.set(cacheKey, cached);
   }
 

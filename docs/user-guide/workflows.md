@@ -108,6 +108,10 @@ deleted; a finished one stays. A plan with a task on that board refuses to start
 again without that task. A workflow deleted somewhere else (its agent, an MCP call, the other
 window) takes the page back to the list.
 
+**Tasks already on the board.** Ask an agent to link tasks you already have: "put #41 and #42 in a
+workflow, #42 waits for #41". Then say "start it", or press Start on the Workflows page. Cards move
+on by themselves once an Automation agent is set (Settings > Workflows).
+
 **The workflow agent.** The pane on the left is the workflow's own agent. It reads the code and the
 board and changes only this workflow's plan, through Kangentic's workflow tools. It runs on the
 agent, model and effort chosen in Settings > Workflows > Workflow agent, not on the project's

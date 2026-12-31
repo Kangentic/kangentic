@@ -40,6 +40,9 @@ export const INSTRUCTIONS_PANE_LIST_CAP = 5;
  */
 export const MCP_INSTRUCTIONS_CHARACTER_CAP = 4096;
 
+/** How a user's "put these in a workflow" maps to the workflow tools. */
+export const WORKFLOWS_LINE = 'WORKFLOWS: when the user asks to put board tasks in a workflow, or to run tasks in order, use kangentic_save_workflow (`existingTask` for a task already on the board), then kangentic_start_workflow once they ask to start. This is not your own multi-agent workflow feature.';
+
 /** A pane URL is cut to this many characters in the instructions. */
 const INSTRUCTIONS_PANE_URL_CAP = 80;
 
@@ -108,12 +111,15 @@ function buildBrowserSection(activeProjectId: string | null, browserOwner: strin
  * @param browserOwner The caller's browser owner key (`callerBrowserOwner`). A
  *   Design agent's key gets the section for a hidden page of its own, and no
  *   other caller is told a Design agent's page exists.
+ * @param canStartWorkflows False for a workflow's own planning agent, whose
+ *   server has no kangentic_start_workflow, so the WORKFLOWS line is left out.
  */
 export function buildServerInstructions(
   resolver: RequestResolver,
   browserAutomationEnabled = true,
   designRole: DesignRole = 'unset',
   browserOwner: string | undefined = undefined,
+  canStartWorkflows = true,
 ): string {
   const projects = resolver.listProjects();
   const active = projects.find((project) => project.isActive);
@@ -135,12 +141,13 @@ export function buildServerInstructions(
     `Tools that accept an optional \`project\` argument default to the active project above. Set \`project\` to the target project name whenever the user names a different registered project, however they phrase it. This includes phrase-embedded references: ${PROJECT_TARGETING_PHRASES.map((phrase) => `"${phrase}"`).join(', ')}. A create without \`project\` that names another project is still made here, flagged with the kangentic_move_task_to_project call that relocates it; a Backlog or non-To-Do create is refused instead.`,
     'A project can hold several boards, so "the X board" may mean a project or a board. A tool that needs one says so and lists them.',
     '',
-    'LABELS WITH A LONG DESCRIPTION (known limitation):',
-    'When a kangentic_create_task or kangentic_update_task call carries both a long description (roughly 1KB or more) and labels, the labels can be dropped before they reach the server. Set them in a separate labels-only kangentic_update_task call afterwards. Pass `labels: []` when the task should have no labels.',
+    'LABELS WITH A LONG DESCRIPTION: a create or update call with a description of about 1KB or more can lose its labels. Set them in a separate labels-only kangentic_update_task call. Pass `labels: []` for none.',
     '',
-    'EDITING A LONG TASK DESCRIPTION:',
-    'For an incremental change to a long task description, prefer kangentic_update_task\'s `descriptionEdits` (exact find/replace, like the file Edit tool) or `appendDescription` over resending the whole `description`. They cost far fewer tokens and cannot silently drop or alter untouched sections.',
+    'EDITING A LONG DESCRIPTION: use kangentic_update_task\'s `descriptionEdits` (exact find/replace) or `appendDescription`, not the whole `description` again.',
     '',
+    // Named here because an agent CLI that defers MCP tools shows only their names, and one with
+    // a workflow feature of its own reads "put these in a workflow" as a request for that.
+    ...(canStartWorkflows ? [WORKFLOWS_LINE, ''] : []),
     // Who draws a design depends on who is asking (#1449): a task's own agent sends it to the
     // task's Design agent, and a Design agent, or any agent where none is set, draws it.
     designInstructionsLine(designRole),

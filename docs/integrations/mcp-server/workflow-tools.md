@@ -6,6 +6,7 @@ tags: [mcp, workflows]
 sources:
   - resource: src/main/agent/mcp-http/workflow-tools.ts
   - resource: src/main/agent/commands/workflow-commands.ts
+  - resource: src/main/workflows/workflow-automation-agent-reply.ts
 ---
 # Workflow tools
 
@@ -254,6 +255,13 @@ has no closing punctuation of its own. A task on another board names it: `[site]
 clause already names. The reply quotes the board's own words and judges nothing: the caller decides
 whether the task is that work.
 
+When no Automation agent can judge a step, the reply then says so and names the setting: `No
+Automation agent is ready to judge steps, so cards may wait for the user to drag them on. Set one up
+in Settings > Workflows > Automation agent.` That covers no agent chosen, no model chosen, an agent
+that cannot answer checks, and a CLI that is not found for one of the projects the tasks are in. It
+runs the setup checks the step's own check starts with (`automationAgentGap`), so the two agree. The
+save goes through either way, and with an Automation agent ready the reply says nothing about it.
+
 ## kangentic_start_workflow
 
 Start a planned workflow: its tasks appear in To Do on their boards and each starts on its own when
@@ -286,6 +294,9 @@ It then ends with the save's clause for routes left at their default, naming tas
 leaving out a gate a task has already reached, with
 `kangentic_set_task_route` as the way to take a column off: `If a task is not that work, skip the
 column with kangentic_set_task_route, which changes any column the task has not reached.`
+
+It ends with the save's sentence about the Automation agent when none can judge a step. Start works
+without one: a person then drags each card on.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
