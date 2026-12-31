@@ -21,7 +21,8 @@
  *              rows still differ by OS (demo/README.md, The poster gate).
  *
  * A same-origin iframe's text (the Browser pane's guest page, demo/webview-shim.js) is kept as
- * boxes for the poster gate's pixel mask, in the page's coordinates. Monaco places its line
+ * boxes for the poster gate's pixel mask, in the page's coordinates. A sandboxed page inside it (a
+ * board in the Artifacts viewer) cannot be read, so the part of it on screen is one box. Monaco places its line
  * elements absolutely and reuses them, so their DOM order is not the order on screen; the lines of
  * its editor and its gutter are taken top to bottom, or two boots of one frame list the same lines
  * in two orders.
@@ -68,8 +69,8 @@ export interface FrameMeasure {
    * Text whose layout is not compared, kept as boxes for the poster gate's pixel mask
    * (poster-gate.ts, textMaskBoxes): a field's value or placeholder (its content box) and an
    * icon-font glyph (Monaco's codicons), neither of which is a text node, each line of a
-   * same-origin iframe's text, and a terminal covered from view. Absent from a sidecar written
-   * before it existed.
+   * same-origin iframe's text, a sandboxed page inside that iframe, and a terminal covered from
+   * view. Absent from a sidecar written before it existed.
    */
   unmeasuredText?: MeasuredBox[];
 }
@@ -284,12 +285,31 @@ export async function measureFrame(page: Page): Promise<FrameMeasure> {
       if (rect.width === 0 || rect.height === 0) continue;
       const scale = rect.width / frame.offsetWidth;
       const style = styleOf(frame);
-      measureDocument(inner, {
+      const origin: DocumentOrigin = {
         x: rect.left + (parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)) * scale,
         y: rect.top + (parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop)) * scale,
         scale,
         prefix: `${pathOf(frame)} >> `,
-      }, false);
+      };
+      measureDocument(inner, origin, false);
+      // A page in it with no origin of its own (an Artifacts board, sandboxed in the viewer page):
+      // no script here can reach its text, so the part of it on screen goes to the mask whole.
+      // Linux still compares every pixel of it. A board the viewer pans past its own edge is cut
+      // there, or the mask would hide the app around the viewer.
+      for (const sealed of Array.from(inner.querySelectorAll('iframe'))) {
+        if (sealed.contentDocument || !isShown(sealed)) continue;
+        const sealedRect = sealed.getBoundingClientRect();
+        const clip = clipOf(sealed.parentElement ?? sealed);
+        if (!paintsInside(sealedRect, clip)) continue;
+        const left = Math.max(sealedRect.left, clip.left);
+        const top = Math.max(sealedRect.top, clip.top);
+        unmeasuredText.push(box({
+          left,
+          top,
+          width: Math.min(sealedRect.right, clip.right) - left,
+          height: Math.min(sealedRect.bottom, clip.bottom) - top,
+        }, origin));
+      }
     }
 
     // Whether anything of a terminal shows. At each point of a grid over its rect, take the topmost
