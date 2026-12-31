@@ -8,14 +8,15 @@
  *                               and hero/ directories, the stills and their .layout.json sidecars.
  *                               Without it the file declares no case, so `npm run capture`, which
  *                               runs every capture file, does not run the gate.
- *   POSTER_GATE_OUTPUT=<dir>    where a failing case writes its frame, its diff and its layout
+ *   POSTER_GATE_OUTPUT=<dir>    where a failing case writes its frame, its diff and its layout, or the
+ *                               frame alone (.not-ready.png) when the scene never reported ready
  *
  * Each case launches the rig's own browser (launchCaptureBrowser: full Chromium, scrollbars on, the
  * scale forced) and opens the scene as the poster was opened. It measures the layout at ready, the
  * moment a host lifts its poster, and compares the pixels once the frame stops changing, as the
  * poster was shot.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { startDemoServer } from '../../../demo/static-server.mjs';
@@ -40,6 +41,22 @@ const pixelComparison = pixelComparisonFor(process.platform);
 
 type DemoServer = Awaited<ReturnType<typeof startDemoServer>>;
 let server: DemoServer;
+
+/** How long a frame that never reported ready gets to answer: it may have stopped answering at all. */
+const NOT_READY_READ_MS = 5_000;
+
+/**
+ * What to say of a scene that never reported ready: what its error card says, and the frame kept
+ * in the output directory. Nothing is compared for such a case, so without this the workflow had
+ * nothing to upload and the log named only the wait that ran out.
+ */
+async function describeNeverReady(page: Page, error: unknown, fileName: string): Promise<string> {
+  const card = await page.getByTestId('demo-error').textContent({ timeout: NOT_READY_READ_MS }).catch(() => null);
+  const kept = await page.screenshot({ type: 'png', path: path.join(OUTPUT_DIR, fileName), timeout: NOT_READY_READ_MS }).then(() => true, () => false);
+  const said = card === null ? 'It shows no error card.' : `Its error card says: ${card}`;
+  const frame = kept ? `Its frame is ${fileName}.` : 'It did not answer a screenshot either.';
+  return `The scene never reported ready. ${said} ${frame}\n${error instanceof Error ? error.message : String(error)}`;
+}
 
 test.describe('Poster gate', () => {
   // Each case is its own test group, so the workflow's --shard splits the cases between its legs.
@@ -68,14 +85,18 @@ test.describe('Poster gate', () => {
       try {
         reference = JSON.parse(fs.readFileSync(layoutPath, 'utf8')) as FrameMeasure;
       } catch (error) {
-        throw new Error(`${layoutPath} is not a layout the rig wrote (${error instanceof Error ? error.message : String(error)}): shoot the set again with "npm run demo:posters"`);
+        throw new Error(`${layoutPath} is not a layout the rig wrote (${error instanceof Error ? error.message : String(error)}): shoot the set again with "npm run demo:posters"`, { cause: error });
       }
       const resolution = { name: `gate-${gateCase.scale}x`, viewport: gateCase.viewport, scale: gateCase.scale };
       const { browser, page } = await launchCaptureBrowser({ resolution });
       try {
         await hideDevOnlyChrome(page);
         const stem = gateCase.title.replace(/[^a-z0-9.-]+/gi, '_');
-        await openScene(page, scene, { baseUrl: server.url, theme: gateCase.theme as SceneTheme, motion: gateCase.motion });
+        try {
+          await openScene(page, scene, { baseUrl: server.url, theme: gateCase.theme as SceneTheme, motion: gateCase.motion });
+        } catch (error) {
+          throw new Error(await describeNeverReady(page, error, `${stem}.not-ready.png`), { cause: error });
+        }
         // The layout at READY, which is the moment a host lifts its poster: a scene that paints
         // after ready (an editor still laying out) differs from its poster exactly then, and a
         // settled frame would hide it. The pixels are compared once the frame stops changing, as
