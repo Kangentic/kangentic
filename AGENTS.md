@@ -309,6 +309,7 @@ indexes it and Cursor gets no copy.
 - `spawn-entry-point-parity.md` - every agent spawn routes through `spawnAgent` / `prepareAgentSpawn` and `runSpawnPreamble`.
 - `project-folder-ownership.md` - only a database that proved it owns a folder sweeps it; a missing worktree never deletes a card; a read never copies settings into a project.
 - `linux-package-dependencies.md` - rpm dependencies are soname capabilities, never package names.
+- `linux-home-install.md` - the installed Linux package starts newer home folder versions, so its handoff and files are a contract.
 - `release-gates-fail-loudly.md` - a release-path step that guarantees something fails loudly when it cannot.
 - `scratch-probes.md` - a committed `scripts/probe-*` is named where its decision lives, or deleted; probe branches and runs on GitHub are cleaned up at merge and at release.
 - `task-template-vars-parity.md` - promptTemplate keywords are declared once in `TASK_TEMPLATE_VARS`.

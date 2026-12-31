@@ -296,6 +296,8 @@ function runDependencyPrebundle() {
  *  workers and the pty host. Each worker is built next to the main bundle so it
  *  resolves at __dirname in dev too, as in scripts/build.js. */
 const MAIN_BUNDLES = [
+  // What Electron starts (package.json `main`), which loads the main bundle.
+  { label: 'launch entry', entry: 'src/main/entry.ts', outfile: '.vite/build/entry.js' },
   { label: 'main', entry: 'src/main/index.ts', outfile: '.vite/build/index.js' },
   { label: 'preload', entry: 'src/preload/preload.ts', outfile: '.vite/build/preload.js' },
   // The Browser guest's preload (src/main/browser/guest-session-policy.ts).

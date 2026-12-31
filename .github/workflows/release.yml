@@ -685,7 +685,25 @@ jobs:
           docker run --rm -v "$PWD/out:/out:ro" ubuntu:24.04 sh -c \
             "apt-get update -qq && apt-get install -y \"/out/$(basename "$deb_file")\""
 
-      # The four steps above prove a FRESH install. Upgrading is the primary path
+      # An update unpacks into the home folder, and this package starts it from there with no
+      # password. That code stays in /opt while newer versions come and go, so a package that gets it
+      # wrong strands its users. Runs the package just built on this Ubuntu, with user namespaces
+      # restricted as its desktop has them, and fails when the update is not sandboxed or when the
+      # run cannot tell. See .claude/rules/linux-home-install.md.
+      - name: Verify the package starts an update from the home folder, sandboxed
+        if: startsWith(matrix.platform, 'linux')
+        env:
+          DEB_ARCH: ${{ matrix.deb_arch }}
+        run: |
+          set -euo pipefail
+          deb_file=$(ls out/kangentic_*_"$DEB_ARCH".deb)
+          echo "Testing $deb_file"
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb "./$deb_file"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          xvfb-run -a node scripts/verify-linux-home-launch.mjs --deb "$deb_file" --scratch "$RUNNER_TEMP/home-launch"
+
+      # The four distro installs above prove a FRESH install. Upgrading is the primary path
       # now that electron-updater installs the new package over the running one
       # (src/main/updater.ts no longer bails out on Linux), and an upgrade can
       # fail where a fresh install succeeds: file conflicts between versions,

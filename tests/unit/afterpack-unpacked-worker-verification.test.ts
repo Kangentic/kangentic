@@ -79,7 +79,7 @@ interface FakeVerifyUnpackedWorkerCall {
 /** electron-builder's AfterPackContext, narrowed to the fields afterPack.js
  *  actually reads. */
 interface FakeAfterPackContext {
-  packager: { appInfo: { productFilename: string }; executableName: string };
+  packager: { appInfo: { productFilename: string; version: string }; executableName: string };
   electronPlatformName: 'darwin' | 'win32' | 'linux';
   appOutDir: string;
   arch: number;
@@ -92,7 +92,7 @@ function buildFakeContext(overrides: {
   arch?: number;
 }): FakeAfterPackContext {
   return {
-    packager: { appInfo: { productFilename: 'Kangentic' }, executableName: 'kangentic' },
+    packager: { appInfo: { productFilename: 'Kangentic', version: '1.2.3' }, executableName: 'kangentic' },
     electronPlatformName: overrides.platform,
     appOutDir: overrides.appOutDir,
     // 1 => 'x64' in afterPack.js's own archMap; a recognized arch keeps the
@@ -426,6 +426,12 @@ describe('afterPack: the gates that read app.asar', () => {
       expect(verifyNoSourceMapsCalls).toEqual([path.join(appOutDir, ...resources, 'app.asar')]);
       expect(readBuildOriginCalls).toEqual([path.join(appOutDir, ...resources, 'app.asar')]);
       expect(console.log).toHaveBeenCalledWith('[afterPack] build origin: unofficial');
+      // Without it a Linux package never starts an update from the home folder, and every update asks for a password.
+      const baseManifest = path.join(appOutDir, ...resources, 'linux-base.json');
+      expect(fs.existsSync(baseManifest)).toBe(platform === 'linux');
+      if (platform === 'linux') {
+        expect(JSON.parse(fs.readFileSync(baseManifest, 'utf-8'))).toEqual({ version: '1.2.3', revision: expect.any(Number) });
+      }
     } finally {
       fakeFuses.restore();
       fakeVerify.restore();
@@ -765,6 +771,7 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
     try {
       const afterPack = await importAfterPack();
       const { appOutDir, unpackedRoot } = packedAppOutDir('linux', 'x64', false);
+      fs.mkdirSync(path.join(appOutDir, 'resources'), { recursive: true });
       await afterPack(buildFakeContext({ platform: 'linux', appOutDir, arch: 99 }));
 
       // The unmapped branch is what ran.

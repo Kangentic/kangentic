@@ -226,7 +226,7 @@ describe('Launcher Linux artifact selection', () => {
     it('runs sudo apt install when apt is present (.deb)', () => {
       mockAvailableCommands = ['apt'];
       launcherModule.installLinux(debArtifactPath);
-      expect(sudoInvocations).toEqual([['apt', 'install', '-y', debArtifactPath]]);
+      expect(sudoInvocations).toEqual([['apt', 'install', '-y', '--allow-downgrades', debArtifactPath]]);
     });
 
     it('falls back to sudo dpkg -i when apt is absent (.deb)', () => {
@@ -246,7 +246,7 @@ describe('Launcher Linux artifact selection', () => {
       // enforces Requires without resolving them - the exact install failure this change fixes.
       mockAvailableCommands = ['zypper'];
       launcherModule.installLinux(rpmArtifactPath);
-      expect(sudoInvocations).toEqual([['zypper', '--non-interactive', 'install', rpmArtifactPath]]);
+      expect(sudoInvocations).toEqual([['zypper', '--non-interactive', 'install', '--oldpackage', rpmArtifactPath]]);
     });
 
     it('falls back to sudo rpm -Uvh when neither dnf nor zypper is present (.rpm)', () => {
@@ -256,7 +256,7 @@ describe('Launcher Linux artifact selection', () => {
       // this branch could never perform an upgrade. --replacepkgs because the
       // app self-updates on Linux, so it can already be at the version the
       // launcher is installing while the launcher's version marker disagrees.
-      expect(sudoInvocations).toEqual([['rpm', '-Uvh', '--replacepkgs', rpmArtifactPath]]);
+      expect(sudoInvocations).toEqual([['rpm', '-Uvh', '--replacepkgs', '--oldpackage', rpmArtifactPath]]);
     });
   });
 

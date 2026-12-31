@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Deployment
-description: "How a release ships and installs update: auto-update per platform, Linux package-manager updates, the release.yml sequence (draft, build matrix, asset check, publish, npm, demo with its posters, package manager channels), shipping the web demo between releases, the Homebrew and winget channels and what the in-app updater does under each, signing secrets, the merged macOS update feed, rollback and cache clearing."
+description: "How a release ships and installs update: auto-update per platform, Linux updates in the home folder and through the package manager, the release.yml sequence (draft, build matrix, asset check, publish, npm, demo with its posters, package manager channels), shipping the web demo between releases, the Homebrew and winget channels and what the in-app updater does under each, signing secrets, the merged macOS update feed, rollback and cache clearing."
 tags: [release, auto-update, ci, signing]
 sources:
   - resource: .github/workflows/release.yml
@@ -29,6 +29,15 @@ sources:
   - resource: build/installer.nsh
   - resource: src/main/updater-release-history.ts
   - resource: src/main/updater-linux-command.ts
+  - resource: src/main/entry.ts
+  - resource: src/main/linux-home-install/home-install-record.ts
+  - resource: src/main/linux-home-install/launch-handoff.ts
+  - resource: src/main/linux-home-install/unpack-package.ts
+  - resource: src/main/linux-home-install/home-install.ts
+  - resource: src/main/linux-home-install/base-install.ts
+  - resource: src/main/linux-home-install/stable-install-path.ts
+  - resource: build/linux-base-manifest.js
+  - resource: scripts/verify-linux-home-launch.mjs
   - resource: src/main/updater-setting.ts
   - resource: src/renderer/components/updates/release-notes-sections.ts
   - resource: src/renderer/stores/updater-store.ts
@@ -66,7 +75,7 @@ This downloads the pre-built binary for your platform, installs it, and launches
 |----------|-----------------|-------------|
 | Windows | `electron-updater` (NSIS) | Click Restart to update, on the update toast or the Updates page, or quit normally while Automatic updates is on, which installs silently after the app closes. An update still waiting at the next launch installs before the app opens (below). |
 | macOS | `electron-updater` | Click Restart to update, on the update toast or the Updates page, or quit normally while Automatic updates is on. Requires code signing - see [macOS signing note](#macos-auto-update-requires-signing) - and the app must not be running from a read-only volume - see [macOS read-only volumes](#macos-read-only-volumes) - or from a copy re-signed after download - see [macOS signature mismatch](#macos-signature-mismatch). A user who cannot write to the app's folder needs an administrator to approve the install - see [macOS updates need an administrator](#macos-updates-need-an-administrator). |
-| Linux | `electron-updater` (deb/rpm) | Click Restart to update, on the update toast or the Updates page, then approve the system authentication prompt. Unlike the other platforms there is no install-on-quit - see [Linux auto-update](#linux-auto-update). |
+| Linux | `electron-updater` downloads the deb, and the app unpacks it into the home folder | Close and reopen the app while Automatic updates is on, or click Restart to update. Neither asks for a password. A few updates still go through the package manager, which does - see [Linux auto-update](#linux-auto-update). |
 
 **An update installs only while Kangentic is closed or opening, or when the user clicks Restart to update.** The app never restarts itself for an update. Versions through 0.76.0 did, once no agent was working and the computer had been idle for 15 minutes. One other restart installs too: the one a Graphics acceleration change asks for, when a quit would have installed the update (`quitAndInstallIfUpdatePending`).
 
@@ -80,7 +89,7 @@ Auto-update is implemented in `src/main/updater.ts`, and the renderer side is th
 
 **Restart to update waits for agents.** With an agent working, the restart waits (status `waiting`, "N agents are still working. Kangentic restarts when they finish.") and runs once every local agent is at a safe point (`quickSafePoint`) and has stayed there through a 3-second settle (`src/main/updater-restart-waiter.ts`). It counts again on each session event, on each task start's progress, and every 5 seconds, so a start that was aborted cannot hold the wait. Cancel stops the wait. A session on an SSH host does not hold it, since a quit leaves those running.
 
-**Automatic updates** (`autoUpdate`, on by default). On: a normal quit installs on Windows and macOS, and Windows also installs at launch (next). Linux does neither, because installing asks for a password. Off: it still checks and downloads, and installs only on Restart to update. The one exception is a Mac where the update downloaded while the setting was on. Squirrel already holds it and installs it on the next quit.
+**Automatic updates** (`autoUpdate`, on by default). On: a normal quit installs on Windows and macOS, and Windows also installs at launch (next). On Linux the update is in place once it is unpacked, and the next launch opens it. Off: it still checks and downloads, and installs only on Restart to update. The one exception is a Mac where the update downloaded while the setting was on. Squirrel already holds it and installs it on the next quit.
 
 electron-updater reads `autoInstallOnAppQuit` once, as a download finishes. An update that downloaded with the setting off was therefore never armed, and turning the setting on afterwards left a quit installing nothing on Windows and Restart to update doing nothing on macOS. `followAutoUpdateSetting` now announces the cached package again when the setting is turned on, so both work in the same run. `tests/unit/updater-late-auto-update.test.ts` drives the real updater classes through it.
 
@@ -114,7 +123,7 @@ Note the ordering: because `MacUpdater` announces the finished download before h
 
 ### A full disk
 
-An update that the disk has no room for fails after it downloads. On a Mac, Squirrel.Mac's `ditto` stops with `No space left on device` while it unpacks the update into ShipIt's cache. On Windows and Linux, the download's own write fails with `ENOSPC`. It is counted and never filed (DESKTOP-6P). The status turns `blocked`, and the Updates page header says "Free up disk space to install this update." in place of Restart to update, which could not install anything.
+An update that the disk has no room for fails after it downloads. On a Mac, Squirrel.Mac's `ditto` stops with `No space left on device` while it unpacks the update into ShipIt's cache. On Windows and Linux, the download's own write fails with `ENOSPC`, and on Linux so can the unpack into the home folder. It is counted and never filed (DESKTOP-6P). The status turns `blocked`, and the Updates page header says "Free up disk space to install this update." in place of Restart to update, which could not install anything.
 
 Unlike the read-only volume, the condition can clear, so the block ends by itself. Every scheduled check that finds the same version hands the cached update to Squirrel again. With Automatic updates on, MacUpdater unpacks each download at once, so the block ends when Electron's own updater reports the update unpacked, and Restart to update installs it. With the setting off, a Mac unpacks on the Restart to update click, so the check puts the button back and a click that still finds the disk full blocks again. On Windows and Linux the next finished download ends it. The decision and its one known gap are in the comment on `blockedForDiskSpace` (`src/main/updater.ts`).
 
@@ -141,17 +150,55 @@ The first must print nothing and exit 0. The second must show our `TeamIdentifie
 
 ### Linux auto-update
 
-Linux updates in place like the other platforms, through the same Updates page and the same Restart to update button, which carries a lock because installing asks for a password. Nothing extra is configured to make that work:
+An update needs no password. The deb or rpm in `/opt` stays as it was installed, and later versions unpack into `${XDG_DATA_HOME:-~/.local/share}/kangentic/versions/<version>`. The app in `/opt` starts the newest one that works.
+
+1. **Download.** The app downloads the deb on deb and rpm systems alike, since unpacking one needs no rpm tools. electron-updater checks it against the feed's `sha512`.
+2. **Unpack.** It unpacks in the background with `dpkg-deb`, or `tar` and `xz` where that is missing, checks that a program in it runs, and gives the folder its final name in one rename. Only then does the update show as ready, without the lock. The unpack took 8 seconds on a CI runner, and a version takes about 670 MB.
+3. **Open.** Any launch starts `/opt/Kangentic/kangentic`. Its launch entry (`src/main/entry.ts`) runs before the app is loaded, picks a version, saves that it is about to start it, and starts it with the same arguments. It waits, with no window, until that version says its own window is ready.
+4. **Fall back.** A version that crashes before its window is dropped after one try, or after three when it has opened before, and the version before it opens instead. A version that exits normally, or that a logout ends, is not counted.
+5. **Clean up.** A minute after a version opens, older ones are deleted except the one before it. A version some process still runs from stays.
+
+Nothing is replaced while the app runs, and a quit does no work. With Automatic updates off, the launch opens only a version that has run before or that Restart to update chose.
+
+**Why the app in `/opt` starts it.** Ubuntu 24.04 lets a program use Chromium's sandbox only when an AppArmor profile allows it, and the deb installs that profile for the file in `/opt`. A program that file starts keeps the profile. Measured on 2026-12-31 on an `ubuntu-24.04` runner with `kernel.apparmor_restrict_unprivileged_userns=1`:
+
+| How the copy in the home folder was started | Result |
+|---|---|
+| Directly, from a shell | Does not start |
+| By the app in `/opt` | Sandboxed |
+| By the app in `/opt`, with the copy's `chrome-sandbox` file deleted | Sandboxed |
+| Directly, with `CHROME_DEVEL_SANDBOX` naming a root-owned helper | Sandboxed |
+
+Every copy ships without `chrome-sandbox`, because Chromium stops when that file is there and is not root's. When the helper in `/opt` is root-owned and setuid, the launch names it as well, which covers systems with user namespaces turned off. The app never passes `--no-sandbox`. Unpacking without root worked on Debian 12, Ubuntu 24.04, Fedora and openSUSE Tumbleweed.
+
+**The first of these updates still asks for a password.** A release from before this one knows only the package manager, so each existing install approves one more.
+
+**When the package manager still installs an update:**
+
+- The release needs something only a package can put in place. `resources/linux-base.json` carries a base revision (`build/linux-base-manifest.js`), and a release with a higher one than the installed package is not unpacked.
+- The home folder cannot run programs (mounted `noexec`), the unpack failed, or the version would not start there.
+
+Restart to update then carries the lock. On an rpm system the downloaded deb is no use for that, so the next launch downloads the rpm.
+
+**What the system shows.** The package manager lists the version it installed, which can be older than the one that runs. Removing the package leaves the home folder versions behind (see [Uninstall](../user-guide/installation.md#linux-1)), and they no longer start. Installing any other package version by hand wins: the launch sees that `/opt` changed and forgets the versions in the home folder.
+
+**Agents get stable paths.** Hook files on disk name scripts inside the app, and a version's folder is deleted two updates later. Those paths go through `versions/current`, a link to whichever version runs.
+
+`app_launch` carries `installPlace` (`package` or `home`) on Linux packages, which is how we see whether this works. Before it, from 2026-12-10 on, 52 of 56 long Linux runs that ended after a newer release came back on the same version.
+
+#### Through the package manager
+
+This is the path for the cases above, and the only one for a release from before home folder updates. Nothing extra is configured to make it work:
 
 - `electron-updater` ships `DebUpdater`, `RpmUpdater`, and `PacmanUpdater` beside `AppImageUpdater`. Its `autoUpdater` export picks one by reading a `package-type` marker from `resourcesPath`.
 - `electron-builder` writes that marker, plus `app-update.yml`, into every fpm target in its `supportsAutoUpdate` list (`deb`, `rpm`, `pacman`). Both files are already inside the shipped `.deb` and `.rpm`.
 - Installing shells out to the system package manager. For rpm it prefers `zypper` / `dnf` / `yum` and falls back to `rpm -Uvh`, so dependencies resolve through the distro's own tooling. For deb it runs `dpkg -i` first and only calls `apt-get install -f -y` afterwards to repair missing dependencies, using `apt` directly just when `dpkg` is absent. Note this is the reverse of the launcher's own order, which prefers `apt` (see [packages/launcher/README.md](../../packages/launcher/README.md)).
 
-Two Linux-specific behaviors follow from that:
+Two behaviors follow from that:
 
 **A system authentication prompt appears on install.** The package manager always elevates. `electron-updater` prefers a graphical helper (`pkexec`, `gksudo`, `kdesudo`, `beesu`) and falls back to `sudo`. On a desktop with a polkit agent this is a normal password dialog.
 
-**There is no install-on-quit and no install at launch.** `autoInstallOnAppQuit` is forced to `false` on Linux (`src/main/updater.ts`), because an auth prompt raised as the window disappears is both confusing and liable to lose a race with session teardown. The update stays staged until the user explicitly restarts. Upstream made the same call for these targets in a later major.
+**The package manager never installs on quit or at launch.** `autoInstallOnAppQuit` is forced to `false` on Linux (`src/main/updater.ts`), because an auth prompt raised as the window disappears is both confusing and liable to lose a race with session teardown. The update stays staged until the user explicitly restarts. Upstream made the same call for these targets in a later major.
 
 **A desktop with no graphical elevator installs from a terminal.** When none of the four helpers is on PATH, `electron-updater` runs bare `sudo`, which has no terminal to ask on from a GUI app and exits 1 at once, so nothing quits. The updater's `error` handler runs `sudo -n true` in the pty host to confirm sudo needs a password. If it does, the status turns `blocked`, and the Updates page header shows "No graphical password prompt, such as pkexec, is installed." with the command that installs the package already downloaded, and a Copy button: `sudo apt install <file>` for a `.deb` (`dpkg -i` without apt), `sudo dnf install`, `zypper install` or `yum install <file>` for an `.rpm`. The file is the path electron-updater reports for the download (`src/main/updater-linux-command.ts`, which finds the manager by its file in the system bin folders and starts no process). With no manager for the package, the header links the release page instead. Every click is counted and none is filed. A host whose `sudo -n` succeeds reports the failure, because there the package manager itself failed, and so does one whose probe is inconclusive (killed, timed out, could not start, or the pty host gave no answer). The report says which, as `sudo_probe` and `sudo_probe_failure`. The user can fall back to `npx kangentic@latest`, which needs a package manager too. The launcher takes the `.rpm` only when `rpm` exists and `apt` does not, otherwise the `.deb`, and it runs `sudo dpkg -i` when there is no `apt`. So on a host with no `apt`, `dpkg` or `rpm`, the launcher fails as well.
 
@@ -161,7 +208,7 @@ That handler always logs the failure. It counts it as `app_error` unless `isTran
 
 **A `.deb` install with no package manager cannot update.** `electron-updater` reads the `deb` marker whatever unpacked the package, so a `.deb` extracted outside dpkg runs `DebUpdater` on a host with neither `dpkg` nor `apt`. The update downloads and Restart to update is offered as usual. A click then fails before any elevation with `Neither dpkg nor apt command found. Cannot install .deb package.`, so nothing quits. The status turns `blocked`, and the Updates page header shows that error word for word with a link to the release page. Unlike the macOS case, the block comes from the click rather than the download. Every click is counted and none is filed.
 
-**A pacman-owned install never starts the updater.** An Arch package that repackages our `.deb` keeps its `deb` marker, so it would land in the case above with pacman managing the same files. `isOwnedByPacman` (`src/main/updater.ts`) reads `/var/lib/pacman/local` at startup, and when the `files` list of a package named `kangentic` or `kangentic-*` names the running `resourcesPath`, `initUpdater` logs the skip and stops. No update downloads and no toast appears, the Updates page says this build does not update itself, and pacman delivers the update. It reads pacman's claim rather than dpkg's absence on purpose: a miss here leaves today's behavior, where a miss on a dpkg check would end updates on every Debian and Ubuntu install. A copy unpacked elsewhere on the same host is not claimed by that list, so it still takes the path above.
+**A pacman-owned install never starts the updater.** An Arch package that repackages our `.deb` keeps its `deb` marker, so it would land in the case above with pacman managing the same files. `isOwnedByPacman` (`src/main/updater.ts`) looks for the installed package, not a version in the home folder. It reads `/var/lib/pacman/local` at startup, and when the `files` list of a package named `kangentic` or `kangentic-*` names the running `resourcesPath`, `initUpdater` logs the skip and stops. No update downloads and no toast appears, the Updates page says this build does not update itself, and pacman delivers the update. It reads pacman's claim rather than dpkg's absence on purpose: a miss here leaves today's behavior, where a miss on a dpkg check would end updates on every Debian and Ubuntu install. A copy unpacked elsewhere on the same host is not claimed by that list, so it still takes the path above.
 
 #### What verifies a Linux update
 
@@ -169,6 +216,7 @@ Integrity is checked, authenticity is not signature-based:
 
 - **Checked:** the manifest is fetched over HTTPS from GitHub, and the downloaded package is verified against the `sha512` that manifest declares (`AppUpdater.executeDownload`). A tampered or truncated download is rejected before anything is installed.
 - **Not checked:** the package's own GPG signature. Our deb/rpm are unsigned (there is no Linux signing key, which is also why the CI install gate passes `--nogpgcheck`), and electron-updater installs them with `--nogpgcheck` / `--allow-unsigned-rpm` / `dpkg -i` accordingly.
+- **Writable by the user:** a version in the home folder can be changed by any program that user runs, as the per-user install on Windows can.
 
 That is more than the `npx kangentic` install path checks. The launcher trusts HTTPS to GitHub and hashes nothing it downloads. It is weaker than Windows, where electron-updater additionally checks the Authenticode signature against the publisher name embedded in `app-update.yml`.
 
@@ -184,7 +232,7 @@ The launcher version matches the app version. This downloads the exact matching 
 
 ### Rollback
 
-To roll back to a previous version, run `npx kangentic@X.Y.Z` with the desired version. On Windows, the NSIS installer will replace the current version. On macOS, the .app is replaced in `~/Applications/`.
+To roll back to a previous version, run `npx kangentic@X.Y.Z` with the desired version. On Windows, the NSIS installer will replace the current version. On macOS, the .app is replaced in `~/Applications/`. On Linux, the newer versions in the home folder are dropped, and the package manager runs only when the installed package is another version.
 
 ## For Maintainers
 
@@ -479,7 +527,10 @@ The four `latest*.yml` files are the update manifests `electron-updater` fetches
 missing one is broken for that platform even when its installer uploaded fine. The two macOS legs'
 feeds become one `latest-mac.yml` in `publish-release` (see
 [One macOS feed for both arches](#one-macos-feed-for-both-arches)). The Linux arm64 leg runs the
-same distro install and upgrade gates as x64, in arm64 containers. Its upgrade gates skip on the
+same distro install and upgrade gates as x64, in arm64 containers. Both legs also run
+`scripts/verify-linux-home-launch.mjs`, which installs the deb on the runner and requires that it
+starts an update from the home folder inside the sandbox, survives one that crashes, and rolls back.
+The upgrade gates skip on the
 first release that ships arm64, since no older release has an arm64 package to upgrade from, and
 never again after it: the skip counts arm64 packages across every older published release, not
 the baseline alone.
@@ -522,16 +573,30 @@ The installed app and `npm run dev` share the same data directory. Set `KANGENTI
 
 Run `npx kangentic@X.Y.Z` with the desired version to download and install that specific release.
 
-On Linux the package managers disagree about going backwards. `dnf install` of a local rpm performs
-the downgrade without complaint, which the release workflow's rpm upgrade gate measured on
-`fedora:latest`, so on Fedora `npx kangentic@X.Y.Z` rolls back on its own. `apt install` refuses
-(exit 100, "Packages were downgraded and -y was used without --allow-downgrades"), and so do
-`zypper install` and `rpm -U`. On those a rollback needs the distro's explicit downgrade command
-(`sudo dpkg -i <file>.deb`, `sudo zypper install --oldpackage <file>.rpm`, or
-`sudo rpm -Uvh --oldpackage <file>.rpm`) against the artifact downloaded from
+On Linux the launcher compares the version it was asked for with the installed package and the
+versions in the home folder (`planLinuxLaunch` in `packages/launcher/bin/kangentic.js`):
+
+| Asked for | What happens |
+|---|---|
+| The newest version there, or a newer one | The app opens. It updates itself to a newer one |
+| A newer one, when the app met an update it cannot start from the home folder | The package manager installs it. This is the way out when Restart to update cannot ask for a password |
+| The package's own version, with newer ones in the home folder | Those are dropped, with no password |
+| Any other older version | The package manager installs it, and the home folder versions are dropped |
+| An older version this launcher already ran once | The app opens, since npx keeps launchers in its cache and an old one must not undo updates. `--force` installs it |
+
+To drop them, the launcher leaves an empty `discard` file in the versions folder, and the next launch
+acts on it. Quit the app first. Turn Automatic updates off as well, or the app updates itself again.
+
+The package managers disagree about going backwards. `dnf install` of a local rpm performs the
+downgrade without complaint, which the release workflow's rpm upgrade gate measured on
+`fedora:latest`. `apt install`, `zypper install` and `rpm -U` refuse, so the launcher passes
+`--allow-downgrades` to the first and `--oldpackage` to the other two. Launchers up to 0.76.0 did
+not. By hand, use `sudo dpkg -i <file>.deb`, `sudo zypper install --oldpackage <file>.rpm` or
+`sudo rpm -Uvh --oldpackage <file>.rpm` with the file from
 [GitHub Releases](https://github.com/Kangentic/kangentic/releases).
 
 ### Clearing update cache
 
 - **Windows:** Delete `%LOCALAPPDATA%\Kangentic\packages\` and restart
 - **macOS:** Delete `~/Library/Caches/Kangentic/` and restart
+- **Linux:** Quit, delete `~/.local/share/kangentic/versions/`, and start the app, which opens the installed package

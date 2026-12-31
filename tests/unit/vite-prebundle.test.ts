@@ -229,6 +229,7 @@ describe('scripts/dev.js starts the esbuild builds ahead of Vite', () => {
     // staleness check all walk, so a bundle added there is built by every one of them.
     const body = extractFunctionBody(DEV_JS_CODE, 'buildMainBundles');
     const entries: Array<[string, string]> = [
+      ['src/main/entry.ts', '.vite/build/entry.js'],
       ['src/main/index.ts', '.vite/build/index.js'],
       ['src/preload/preload.ts', '.vite/build/preload.js'],
       ['src/main/retrieval/embedder/embed-worker.ts', '.vite/build/embed-worker.js'],

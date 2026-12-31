@@ -1347,6 +1347,13 @@ in one Sentry org, one triage surface.
     `updater_launch_install` (Windows: the installer of a downloaded update could not be started as
     the app opened, `src/main/updater-launch-install.ts`; tag `stage`: `start_installer`. A warning,
     since the app opens as usual and a quit or Restart to update can still install that version),
+    `updater_home_unpack` (Linux: a downloaded update could not be unpacked into the home folder,
+    `src/main/updater.ts`; the update then goes through the package manager. A full disk is counted
+    and shown instead; tag `stage`: `announce` when the step after the unpack threw),
+    `updater_home_install` (Linux: the record or the link beside the home folder versions could not be
+    saved, `src/main/linux-home-install/home-install.ts`; tag `stage`: `link_current`,
+    `save_auto_update`, `confirm`, `prune`, `needs_package`, `select`. All warnings, since the app
+    keeps running and at worst the next launch opens an older version),
     `updater_history` (the Updates page's release list from GitHub could not be read,
     `src/main/updater.ts`; a network failure is expected and skipped. Electron's `net.fetch` gives
     one as a plain `Error` whose whole message is `net::ERR_NAME_NOT_RESOLVED` or the like, with no

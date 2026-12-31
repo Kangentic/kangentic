@@ -30,7 +30,7 @@ sources:
 npx kangentic
 ```
 
-This downloads the pre-built binary for your platform, installs it, and launches the app. After the first run, the app updates itself. While Automatic updates is on (the default), Windows and macOS install a downloaded update when you quit, and Windows also installs one that is still waiting when you open the app. On every platform, **Restart to update**, on the update notice or the Updates page, installs it.
+This downloads the pre-built binary for your platform, installs it, and launches the app. After the first run, the app updates itself. While Automatic updates is on (the default), Windows and macOS install a downloaded update when you quit, Windows also installs one that is still waiting when you open the app, and Linux opens the new version the next time you start it. On every platform, **Restart to update**, on the update notice or the Updates page, installs it.
 
 The first launch after an update opens on the Updates page, so you can read what changed. One click or Escape takes you back to your project. See [Deployment](../releases/deployment.md).
 
@@ -125,10 +125,13 @@ sudo zypper install kangentic-X.Y.Z-1.x86_64.rpm
 and `rpm -i` (still supported) do not - a missing library fails with a raw dependency error
 instead of being installed.
 
-Linux has built-in auto-updates: the app downloads the new deb/rpm and installs it when you click
-"Restart to update", asking for your password once. Unlike Windows and macOS there is no
-install-on-quit. See [Linux auto-update](../releases/deployment.md#linux-auto-update). On an
-install pacman owns, the app leaves updates to pacman.
+The app updates itself without a password. It unpacks each new version into
+`~/.local/share/kangentic/versions/`, and the installed package starts the newest one the next time you
+open Kangentic. Your package manager keeps showing the version you installed. Now and then a release
+needs the package itself updated. **Restart to update** then shows a lock and asks for your password.
+Version 0.76.0 and older always ask. See
+[Linux auto-update](../releases/deployment.md#linux-auto-update). On an install pacman owns, the app
+leaves updates to pacman.
 
 ### WSL Note
 
@@ -220,6 +223,8 @@ sudo dpkg -r kangentic
 # Fedora/RHEL
 sudo rpm -e kangentic
 ```
+
+Then delete `~/.local/share/kangentic/`, where updates are unpacked.
 
 To remove all data: delete `~/.config/kangentic/`
 

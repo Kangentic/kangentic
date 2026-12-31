@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, ipcMain, net } from 'electron';
-import { autoUpdater, type Logger } from 'electron-updater';
+import { autoUpdater, DebUpdater, RpmUpdater, type AppUpdater, type Logger, type UpdateDownloadedEvent, type UpdateInfo } from 'electron-updater';
 import { msg } from '@lingui/core/runtime-macro';
 import { IPC } from '../shared/ipc-channels';
 import appleTeam from '../shared/release/apple-team-id.json';
@@ -23,6 +23,17 @@ import {
 } from './updater-mac-signing';
 import { RestartWaiter, type AgentActivitySource } from './updater-restart-waiter';
 import { linuxInstallCommand } from './updater-linux-command';
+import {
+  canInstallAtHome,
+  getHomeInstall,
+  hasVersionForPackageManager,
+  installAtHome,
+  isInstalledAtHome,
+  leaveToPackageManager,
+  noteAutoUpdateChoice,
+  relaunchOptions,
+  selectVersion,
+} from './linux-home-install/home-install';
 import { createReleaseHistory, type ReleaseHistory } from './updater-release-history';
 import { setAutoUpdateSettingListener } from './updater-setting';
 import { patchUpdateInstallRecord, type UpdateTriggerWord } from './update-install-record';
@@ -55,6 +66,43 @@ export interface UpdaterDeps {
 }
 
 let updaterDeps: UpdaterDeps | null = null;
+
+/**
+ * The updater a Linux app with a home install uses, or null for the one
+ * electron-updater picks itself. Chosen once per run, in `initUpdater`.
+ */
+let linuxUpdater: AppUpdater | null = null;
+/** This run downloads the deb and unpacks it into the home folder. */
+let unpacksAtHome = false;
+
+/** The updater of this run. Reading `autoUpdater` picks one, so nothing reads it before init. */
+function activeUpdater(): AppUpdater {
+  return linuxUpdater ?? autoUpdater;
+}
+
+const homeUnpackReporter = createChokepointReporter('updater_home_unpack');
+
+/** The version being unpacked into the home folder, so a check meanwhile does not download it again. */
+let unpackingVersion: string | null = null;
+
+/**
+ * Pick the updater for a Linux package that can start versions from the home
+ * folder. Those come from the deb on every system, since unpacking one needs no
+ * rpm tools. Only an rpm system with a version it could not run from there needs
+ * the rpm. The package's own type decides, never this copy's marker, which says
+ * `deb` on both.
+ */
+function pickLinuxUpdater(): AppUpdater | null {
+  const homeInstall = getHomeInstall();
+  unpacksAtHome = homeInstall !== null && !(homeInstall.base.packageType === 'rpm' && hasVersionForPackageManager());
+  if (!homeInstall) return null;
+  return unpacksAtHome ? new DebUpdater() : new RpmUpdater();
+}
+
+/** Whether `version` goes into the home folder, with no password. */
+function installsAtHome(version: string | undefined): boolean {
+  return version !== undefined && unpacksAtHome && canInstallAtHome(version);
+}
 
 /** The status a run starts with: no check yet, and no updater until init proves one. */
 function freshStatus(): UpdateStatus {
@@ -119,7 +167,7 @@ let blockedForDiskSpace = false;
 
 /** True when MacUpdater hands each download to Squirrel at once, so the unpack follows its `update-downloaded`. */
 function squirrelUnpacksOnDownload(): boolean {
-  return process.platform === 'darwin' && autoUpdater.autoInstallOnAppQuit;
+  return process.platform === 'darwin' && activeUpdater().autoInstallOnAppQuit;
 }
 
 /** @internal Exported for testing. */
@@ -302,10 +350,13 @@ export function pacmanFilesListDirectory(filesList: string, directory: string): 
  * the same reason, and an entry that cannot be read is a miss for that entry
  * alone, so a stale one cannot hide the entry that owns the install.
  *
+ * `resourcesFolder` is the installed package's: a version in the home folder is
+ * in nobody's list.
+ *
  * Lists one directory on the main thread, once at startup, and only on Linux,
  * then reads the file list of each Kangentic entry in it, which is usually none.
  */
-export function isOwnedByPacman(): boolean {
+export function isOwnedByPacman(resourcesFolder: string = process.resourcesPath): boolean {
   if (process.platform !== 'linux') return false;
   let entryNames: string[];
   try {
@@ -316,7 +367,7 @@ export function isOwnedByPacman(): boolean {
   return entryNames.filter(isKangenticPackageEntry).some((entryName) => {
     const filesPath = path.posix.join(PACMAN_LOCAL_DATABASE, entryName, 'files');
     try {
-      return pacmanFilesListDirectory(fs.readFileSync(filesPath, 'utf8'), process.resourcesPath);
+      return pacmanFilesListDirectory(fs.readFileSync(filesPath, 'utf8'), resourcesFolder);
     } catch { // report-ok: an unreadable entry is another package's stale record; a miss only leaves the updater running as before
       return false;
     }
@@ -998,17 +1049,18 @@ function quitMayInstall(): boolean {
  */
 export function followAutoUpdateSetting(enabled: boolean): void {
   autoUpdateEnabled = enabled;
+  noteAutoUpdateChoice(enabled);
   if (!status.supported) return;
   if (!downloadNeedsArming()) {
-    autoUpdater.autoInstallOnAppQuit = quitMayInstall();
+    activeUpdater().autoInstallOnAppQuit = quitMayInstall();
     return;
   }
   if (status.phase === 'blocked') return;
   console.log('[UPDATER] Automatic updates turned on: arming the downloaded update.');
-  autoUpdater.downloadUpdate()
+  activeUpdater().downloadUpdate()
     // Just after a download, electron-updater is still tidying its cache and
     // answers with that download, announcing nothing. Then ask once more.
-    .then(() => (downloadNeedsArming() && status.phase !== 'blocked' ? autoUpdater.downloadUpdate() : undefined))
+    .then(() => (downloadNeedsArming() && status.phase !== 'blocked' ? activeUpdater().downloadUpdate() : undefined))
     .catch(() => {
       // report-ok: electron-updater dispatched this rejection as an `error`
       // event before rejecting, and the error handler in initUpdater classifies it.
@@ -1034,17 +1086,18 @@ function saveUpdateTrigger(word: UpdateTriggerWord): void {
  */
 function noteInstallOnQuit(exitCode: number): void {
   if (exitCode !== 0 || installStarted || !updateDownloaded || !downloadInstallsOnQuit) return;
-  if (process.platform !== 'darwin' && !autoUpdater.autoInstallOnAppQuit) return;
+  if (process.platform !== 'darwin' && !activeUpdater().autoInstallOnAppQuit) return;
   saveUpdateTrigger('quit');
 }
 
 /**
- * Whether installing asks for a password: always on Linux (the package manager
- * elevates), and on macOS when the user cannot write the folder the app is in,
+ * Whether installing asks for a password: on Linux when the package manager does
+ * it and not when the update goes into the home folder, and on macOS when the user cannot write the folder the app is in,
  * where Squirrel asks for an administrator.
  */
 async function readPasswordRequired(): Promise<boolean> {
-  if (process.platform === 'linux') return true;
+  // A version of its own answers when its download ends (`announceDownload`).
+  if (process.platform === 'linux') return !unpacksAtHome;
   if (process.platform !== 'darwin') return false;
   const bundlePath = bundlePathFromExecutable(process.execPath);
   if (!bundlePath) return false;
@@ -1060,13 +1113,13 @@ async function readPasswordRequired(): Promise<boolean> {
 /** @internal Exported for testing. */
 export async function checkWithRetry(): Promise<void> {
   try {
-    await autoUpdater.checkForUpdates();
+    await activeUpdater().checkForUpdates();
   } catch {
     console.log('[UPDATER] Check failed, retrying in 30s...');
     checkRetrying = true;
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
     try {
-      await autoUpdater.checkForUpdates();
+      await activeUpdater().checkForUpdates();
     } catch (retryError) {
       console.error('[UPDATER] Check failed after retry:', retryError);
     } finally {
@@ -1078,13 +1131,13 @@ export async function checkWithRetry(): Promise<void> {
 /** @internal Exported for testing. */
 export async function downloadWithRetry(): Promise<void> {
   try {
-    await autoUpdater.downloadUpdate();
+    await activeUpdater().downloadUpdate();
   } catch (firstError) {
     console.log('[UPDATER] Download failed, retrying in 30s:', firstError);
     downloadRetrying = true;
     try {
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-      await autoUpdater.downloadUpdate();
+      await activeUpdater().downloadUpdate();
     } catch (retryError) {
       console.error('[UPDATER] Download failed after retry:', retryError);
     } finally {
@@ -1107,7 +1160,22 @@ function installAndQuit(): void {
   noteQuitBy('update');
   installStarted = true;
   saveUpdateTrigger('restart');
-  autoUpdater.quitAndInstall(true, true);
+  const relaunch = relaunchOptions();
+  if (status.version !== undefined && isInstalledAtHome(status.version)) {
+    // Already unpacked: the installed package starts it (linux-home-install/launch-handoff.ts).
+    selectVersion(status.version);
+    app.relaunch(relaunch);
+    app.quit();
+    return;
+  }
+  if (relaunch) {
+    // The package is being replaced from a home copy. electron-updater would bring
+    // back this copy, so ask for the package once it is installed.
+    nativeAutoUpdater.once('before-quit-for-update', () => app.relaunch(relaunch));
+    activeUpdater().quitAndInstall(true, false);
+    return;
+  }
+  activeUpdater().quitAndInstall(true, true);
 }
 
 /**
@@ -1122,7 +1190,7 @@ function installAndQuit(): void {
  * restart there never raises the package manager's password prompt.
  */
 export function quitAndInstallIfUpdatePending(): boolean {
-  if (!updateDownloaded || !autoUpdater.autoInstallOnAppQuit) return false;
+  if (!updateDownloaded || !activeUpdater().autoInstallOnAppQuit) return false;
   installAndQuit();
   return true;
 }
@@ -1149,6 +1217,8 @@ function registerNoOpUpdaterHandlers(): void {
  * resourcesPath. Our fpm targets (deb, rpm) are both in electron-builder's
  * supportsAutoUpdate list, so each packaged Linux build already carries that
  * marker AND an app-update.yml, exactly like the NSIS and DMG builds.
+ * A package that can start versions from the home folder picks its own updater
+ * instead (`pickLinuxUpdater`) and installs without the package manager.
  *
  * The one packaged install that stops here is a pacman-owned one, whose updates
  * come through pacman (see isOwnedByPacman).
@@ -1169,7 +1239,8 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
 
   // A normal state, so unlike the missing manifest below it counts nothing.
   // Before anything touches `autoUpdater`, whose first read picks an updater.
-  if (isOwnedByPacman()) {
+  const homeInstall = getHomeInstall();
+  if (isOwnedByPacman(homeInstall ? path.join(path.dirname(homeInstall.base.executable), 'resources') : undefined)) {
     console.log('[UPDATER] Skipping init: pacman owns this install.');
     registerNoOpUpdaterHandlers();
     return;
@@ -1182,6 +1253,9 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   installStarted = false;
   downloadedFile = null;
   blockedForDiskSpace = false;
+  unpackingVersion = null;
+  linuxUpdater = null;
+  unpacksAtHome = false;
   restartWaiter?.cancel();
   restartWaiter = null;
 
@@ -1204,15 +1278,19 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
     return;
   }
 
-  autoUpdater.logger = updaterLogger;
+  linuxUpdater = pickLinuxUpdater();
+  const updater = activeUpdater();
+  updater.logger = updaterLogger;
   setStatus({ supported: true });
 
   // We control the download -- don't auto-download on check
-  autoUpdater.autoDownload = false;
+  updater.autoDownload = false;
   // Install pending updates silently when the user quits normally, while
   // Automatic updates is on (followAutoUpdateSetting below).
   //
-  // Except on Linux, where "silently" is not available: DebUpdater and
+  // Except on Linux. A home folder update is in place once it is unpacked, and
+  // the next launch starts it. Through the package manager "silently" is not
+  // available: DebUpdater and
   // RpmUpdater shell out to the system package manager, which always
   // elevates (LinuxUpdater.determineSudoCommand picks pkexec / gksudo /
   // kdesudo, falling back to sudo). On the quit path that surfaces a
@@ -1243,7 +1321,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   // the flakiness. See MacUpdater.js:88-103 for the cached-zip read
   // path we are bypassing.
   if (process.platform === 'darwin') {
-    autoUpdater.disableDifferentialDownload = true;
+    updater.disableDifferentialDownload = true;
   }
 
   // IPC handlers for renderer
@@ -1258,18 +1336,24 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
 
   // A check draws over the rail only while nothing is waiting on the user: an
   // update that is ready, waiting or blocked keeps its state through a check.
-  autoUpdater.on('checking-for-update', () => {
+  updater.on('checking-for-update', () => {
     if (CHECK_PHASES.has(status.phase)) setStatus({ phase: 'checking' });
   });
 
-  autoUpdater.on('update-not-available', () => {
+  updater.on('update-not-available', () => {
     if (CHECK_PHASES.has(status.phase)) {
       setStatus({ phase: 'up-to-date', version: undefined, releaseNotes: undefined, releaseDate: undefined });
     }
   });
 
   // When an update is available, start downloading immediately (with retry).
-  autoUpdater.on('update-available', (info) => {
+  updater.on('update-available', (info) => {
+    if (unpackingVersion === info.version) return;
+    // Unpacked by an earlier run and not opened since, as with Automatic updates off.
+    if (!updateDownloaded && isInstalledAtHome(info.version)) {
+      announceDownload({ ...info, downloadedFile: null });
+      return;
+    }
     // Every check finds the version already downloaded again. Downloading it
     // again would hit the cache and fire update-downloaded, which would put a
     // blocked install back on Restart to update (and repeat its Squirrel
@@ -1280,7 +1364,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
       // check, so a disk that is still full costs one unpack per 15 minutes.
       if (blockedForDiskSpace) {
         console.log('[UPDATER] Retrying an update the disk had no room for.');
-        autoUpdater.downloadUpdate().catch(() => {
+        updater.downloadUpdate().catch(() => {
           // report-ok: electron-updater dispatched this rejection as an `error`
           // event before rejecting, and the error handler below classifies it.
         });
@@ -1295,7 +1379,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
     void downloadWithRetry().then(() => {
       // Both tries failed and nothing downloaded: leave Downloading, so the page
       // offers Check for updates again. The next check retries the download.
-      if (updateDownloaded || status.phase !== 'downloading') return;
+      if (updateDownloaded || unpackingVersion !== null || status.phase !== 'downloading') return;
       setStatus({
         phase: phaseBeforeDownload === 'checking' ? 'idle' : phaseBeforeDownload,
         version: undefined,
@@ -1305,15 +1389,15 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   });
 
   // When download completes, show it: the rail turns, the toast and the page follow.
-  autoUpdater.on('update-downloaded', (info) => {
+  const announceDownload = (info: UpdateInfo & { downloadedFile: string | null }): void => {
     // In the template, not a second argument: the breadcrumb policy drops
     // every string argument after the first.
     console.log(`[UPDATER] Update downloaded: ${info.version}`);
     updateDownloaded = true;
-    downloadedFile = info.downloadedFile ?? null;
+    downloadedFile = info.downloadedFile;
     // electron-updater reads the flag right after this event, and only then.
     downloadInstallsOnQuit = quitMayInstall();
-    autoUpdater.autoInstallOnAppQuit = downloadInstallsOnQuit;
+    updater.autoInstallOnAppQuit = downloadInstallsOnQuit;
     patchUpdateInstallRecord({ downloadedVersion: info.version });
     // The same version again keeps a blocked install blocked: nothing about
     // the reason changed. A block for disk space ends here unless Squirrel is
@@ -1329,7 +1413,48 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
       releaseNotes: normalizeReleaseNotes(info.releaseNotes),
       releaseDate: info.releaseDate,
       blocked: undefined,
+      // macOS answers for the folder the app is in, whatever the version.
+      ...(process.platform === 'linux' ? { passwordRequired: !installsAtHome(info.version) } : {}),
     });
+  };
+
+  /** Put a downloaded update in the home folder before offering it, or fall back to the package manager. */
+  const unpackDownload = async (info: UpdateDownloadedEvent): Promise<void> => {
+    if (unpackingVersion !== null) return;
+    unpackingVersion = info.version;
+    try {
+      const result = await installAtHome(info.version, info.downloadedFile);
+      console.log(`[UPDATER] Unpacked the update into the home folder: ${result}`);
+      if (result === 'needs_base') leaveToPackageManager(info.version);
+    } catch (error) {
+      if (error instanceof Error && isNoSpaceError(error)) {
+        // The host's condition: told, and tried again at the next check, as in the error handler below.
+        console.log('[UPDATER] No disk space to unpack the update.');
+        trackEvent('app_error', { source: 'updater', message: 'unpack_no_space' });
+        setStatus({ version: info.version });
+        notifyUpdateBlocked(NO_DISK_SPACE_MESSAGE);
+        blockedForDiskSpace = true;
+        return;
+      }
+      homeUnpackReporter.report(error);
+      leaveToPackageManager(info.version);
+    } finally {
+      unpackingVersion = null;
+    }
+    if (isInstalledAtHome(info.version) || getHomeInstall()?.base.packageType === 'deb') {
+      announceDownload(info);
+      return;
+    }
+    // An rpm system cannot install the deb. The next launch downloads the rpm (`pickLinuxUpdater`).
+    if (status.phase === 'downloading') setStatus({ phase: 'idle', version: undefined, releaseDate: undefined });
+  };
+
+  updater.on('update-downloaded', (info) => {
+    if (!installsAtHome(info.version)) {
+      announceDownload({ ...info, downloadedFile: info.downloadedFile ?? null });
+      return;
+    }
+    unpackDownload(info).catch((error: unknown) => homeUnpackReporter.report(error, { tags: { stage: 'announce' } }));
   });
 
   // Squirrel.Mac unpacked the update, so Restart to update will install it. The
@@ -1395,7 +1520,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   // (2026-04-16), so it is a telemetry decision rather than a cleanup.
   //
   // A NEW gate goes below trackEvent unless there is a reason to lose the count.
-  autoUpdater.on('error', (error) => {
+  updater.on('error', (error) => {
     console.error('[UPDATER] Error:', error);
     // An install that failed leaves the app open, so a later quit that installs is a
     // plain one. Not once the quit has begun: a check can still fail during a restart.
@@ -1592,6 +1717,9 @@ export function resetUpdaterStateForTests(): void {
   installStarted = false;
   autoUpdateEnabled = true;
   downloadedFile = null;
+  linuxUpdater = null;
+  unpacksAtHome = false;
+  unpackingVersion = null;
   checkInFlight = null;
   lastCheckSettledAt = 0;
   releaseHistory = null;

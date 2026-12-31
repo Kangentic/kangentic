@@ -21,6 +21,7 @@ const { verifyNoSourceMaps } = require('./verify-no-source-maps');
 const { readBuildOrigin } = require('./verify-build-origin');
 const { installSpawnHelper } = require('./install-spawn-helper');
 const { stageMsvcRuntime, verifyMsvcRuntimeBesideBinding } = require('./msvc-runtime');
+const { writeLinuxBaseManifest } = require('./linux-base-manifest');
 // The targets the local embedding model has no build for, shared with the app
 // (src/shared/retrieval/embedding-runtime.ts), which reports the Knowledge Graph
 // unavailable on them and never forks the embed worker there.
@@ -340,6 +341,13 @@ module.exports = async function afterPack(context) {
   // And it writes the raw transcripts on its transcript worker thread, which
   // loads better-sqlite3 itself: start that the same way and write one chunk.
   verifyTranscriptWorkerLoads({ unpackedRoot, electronBinaryPath });
+
+  // What this package can start from the home folder, for its own updates.
+  writeLinuxBaseManifest({
+    resourcesFolder: path.join(frameworkDir, resourcesDirName),
+    platform,
+    version: context.packager.appInfo.version,
+  });
 
   // strictlyRequireAllFuses makes flipFuses throw when the binary carries a fuse
   // this config does not set, so an Electron upgrade that adds one fails the
