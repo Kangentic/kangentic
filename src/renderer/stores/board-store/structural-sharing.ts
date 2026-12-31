@@ -252,6 +252,7 @@ function swimlaneContentsMatch(previous: Swimlane, next: Swimlane): boolean {
   if (previous === next) return true;
   return (
     previous.id === next.id &&
+    previous.board_id === next.board_id &&
     previous.name === next.name &&
     previous.description === next.description &&
     previous.role === next.role &&

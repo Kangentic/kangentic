@@ -292,6 +292,9 @@ async function launch(extraInitScript?: string): Promise<{ browser: Browser; pag
   await gotoVite(page, VITE_URL);
   await page.waitForLoadState('load');
   await page.waitForSelector('text=Kangentic', { timeout: 15000 });
+  // A stuck click or fill then fails with its own line and call log. With no limit of its own it
+  // ran into the test timeout, and CI reported neither.
+  page.setDefaultTimeout(8_000);
 
   return { browser, page };
 }

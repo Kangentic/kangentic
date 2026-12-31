@@ -280,6 +280,11 @@
   function mockBoardIdOfLane(lane, projectId) {
     return lane.board_id || mockHomeBoardIdOf(projectId);
   }
+  // A column as main returns it, always on a board. A seeded row that names none is on the home
+  // board of whichever project reads it, so the row itself is left without one.
+  function mockLaneRow(lane, projectId) {
+    return lane.board_id ? lane : Object.assign({}, lane, { board_id: mockHomeBoardIdOf(projectId) });
+  }
   // An untagged column or task belongs to the open project, as list() shows it.
   function mockLanesOfBoard(projectId, boardId) {
     return swimlanes.filter(function (lane) {
@@ -3678,9 +3683,7 @@
         }).sort(function (a, b) {
           return a.position - b.position;
         }).map(function (s) {
-          // Every column is on a board. A seeded row that names none is on the home board of
-          // whichever project reads it, so the row itself is left without one.
-          return s.board_id ? s : Object.assign({}, s, { board_id: mockHomeBoardIdOf(boardProjectId) });
+          return mockLaneRow(s, boardProjectId);
         });
       },
       create: async function (input, projectId) {
@@ -3735,7 +3738,8 @@
           });
           if (applied.first_message_filter !== undefined) applied.first_message_filter = mockNormalizeTaskFilter(applied.first_message_filter);
           swimlanes[idx] = Object.assign({}, swimlanes[idx], applied);
-          return swimlanes[idx];
+          // The row main returns names its board, or the saved column would leave the open one.
+          return mockLaneRow(swimlanes[idx], projectId || currentProjectId);
         }
         throw new Error('Swimlane not found: ' + input.id);
       },
