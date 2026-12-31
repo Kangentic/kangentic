@@ -350,7 +350,7 @@ function takeUnpostedQuotedIds(session: ManagedSession): { quotedSessionIds?: st
 export type RemoteSessionAdoption = SpawnSessionInput & {
   id: string;
   remote: SpawnRemote;
-  /** The prompt the agent was started with, from the record. A take-back has no command to read it from. */
+  /** The command and prompt the agent was started with, from the record. A take-back types neither. */
   openingText?: string | null;
   runSoFar?: { toolBreakdown: PerToolStat[]; compactionCount: number };
   /** The model the record last saw the agent report, shown until the agent reports one again. */
@@ -4142,14 +4142,16 @@ export class SessionManager extends EventEmitter {
    * its id yet. The terminal echoes it, so an id quoted in it must not be read
    * back as the session's own (GitHub #392). `write()` calls this for its own
    * system text; a caller that types through `writeRaw` calls it with the whole
-   * text first, since a piece can end inside an id. What a person types is left
-   * out on purpose: `/resume <id>` names the conversation they do go to.
+   * text first, since a piece can end inside an id. A person's keystrokes and
+   * the slash commands they send are left out on purpose, because
+   * `/resume <id>` names the conversation they do go to. An agent whose output
+   * is never scanned for an id has nothing to note.
    */
   noteSentText(sessionId: string, text: string): void {
     const session = this.registry.get(sessionId);
-    if (!session || this.telemetry.hasAgentSessionId(sessionId)) return;
+    if (!session?.agentParser?.runtime?.sessionId?.fromOutput || this.telemetry.hasAgentSessionId(sessionId)) return;
     const known = new Set(session.quotedSessionIds);
-    const added = quotedIdTokens(text).filter((token) => !known.has(token));
+    const added = quotedIdTokens(text, session.agentSessionId).filter((token) => !known.has(token));
     if (added.length === 0) return;
     session.quotedSessionIds = [...known, ...added];
     session.unpostedQuotedSessionIds = [...(session.unpostedQuotedSessionIds ?? []), ...added];
@@ -6267,14 +6269,14 @@ export class SessionManager extends EventEmitter {
       if (session.consoleCloseIsGraceful === true) await this.awaitAgentExitOf([session.taskId], '[SUSPEND]');
     }
 
-    // Last-resort: scan full scrollback for agent session ID if not yet
+    // Last-resort: scan this PTY's output for agent session ID if not yet
     // captured. Handles Gemini printing session ID at shutdown, Codex
     // startup header missed by streaming handler, etc. Uses raw (pre-TUI)
     // scrollback so startup headers remain in scope. Skipped once the id is
     // known, and bounded otherwise: a host that is down or restarting would
     // hold the caller's task lock, and the queue's freed slot, for the
-    // transport's whole request timeout. Own output only: a respawn carries the
-    // task's earlier ring over, and that agent's exit summary names its own id.
+    // transport's whole request timeout. Own output only, because a respawn carries
+    // the task's earlier ring over and that agent's exit summary names its own id.
     if (!this.telemetry.hasAgentSessionId(sessionId)) {
       // report-ok: a host that is down or slow, or an answer too large to send back,
       // gives no scrollback to scan. This is the last look for an agent session id,

@@ -104,6 +104,11 @@ export interface PasteOptions {
    * the paste (`artifact-answer-turns.ts`) needs this moment, not the resolve.
    */
   onEntered?: () => void;
+  /**
+   * The text is a slash command a person sent. Its ids are not kept out of the session-id scan,
+   * because `/resume <id>` names the conversation they go to (`SessionManager.noteSentText`).
+   */
+  personCommand?: boolean;
 }
 
 /** What `paste` takes: the options that apply to a paste with no Enter. */
@@ -347,13 +352,18 @@ function wirePackets(packets: readonly string[], bracketed: boolean): string[] {
   });
 }
 
-/** Write each packet in turn, chunked, with no settle between them. */
+/**
+ * Write each packet in turn, chunked, with no settle between them. The whole text is announced first,
+ * so an id quoted in it is never read back as the session's own, unless a person's command names it.
+ */
 async function writePackets(
   sessionManager: SessionManager,
   sessionId: string,
   packets: readonly string[],
   signal: AbortSignal,
+  personCommand = false,
 ): Promise<void> {
+  if (!personCommand) sessionManager.noteSentText(sessionId, packets.join(''));
   for (const [index, packet] of packets.entries()) {
     // The same yield as between chunks: ten paths written in one tick would be one 2 to 3 KB burst for ConPTY.
     if (index > 0) await new Promise<void>((resolve) => setImmediate(resolve));
@@ -626,8 +636,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         if (linkedSignal.aborted) throw new PasteSubmitError('aborted', 'paste-engine: aborted before write', { beforeWrite: true });
 
         const writeStart = Date.now();
-        sessionManager.noteSentText(sessionId, packets.join(''));
-        await writePackets(sessionManager, sessionId, packets, linkedSignal);
+        await writePackets(sessionManager, sessionId, packets, linkedSignal, options.personCommand);
         const writeMs = Date.now() - writeStart;
 
         const settleStart = Date.now();
@@ -769,7 +778,6 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
       try {
         await sessionManager.drain(sessionId);
         if (linkedSignal.aborted) throw new PasteSubmitError('aborted', 'paste-engine: aborted before write');
-        sessionManager.noteSentText(sessionId, packets.join(''));
         await writePackets(sessionManager, sessionId, packets, linkedSignal);
         const settle = await waitForPasteSettle(sessionManager, sessionId, totalLength, linkedSignal);
         console.log(

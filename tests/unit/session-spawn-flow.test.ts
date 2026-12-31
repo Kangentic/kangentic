@@ -361,12 +361,23 @@ describe('performSpawn - ids quoted in the prompt', () => {
     expect(context.registry.get(session.id)?.quotedSessionIds).toEqual([QUOTED_ID]);
   });
 
-  it('names none for a launch that has its id, whose command holds that id', async () => {
+  it('names none when the command holds only the id the launch already has', async () => {
     const context = makeContext();
 
     await performSpawn(makeInput({ command: `agent resume ${QUOTED_ID}`, agentSessionId: QUOTED_ID, agentParser: makeAdapter({}) }), context);
 
     expect(lastSpawnParams(context)).not.toHaveProperty('quotedSessionIds');
+  });
+
+  it('names the other quoted id, never its own, for a launch that has its id', async () => {
+    const context = makeContext();
+    const ownId = '4231e6aa-5409-4749-9272-270e9aab079b';
+    const resumeCommand = `agent resume ${ownId} 'the last run said session id: ${QUOTED_ID}'`;
+
+    const session = await performSpawn(makeInput({ command: resumeCommand, agentSessionId: ownId, agentParser: makeAdapter({}) }), context);
+
+    expect(lastSpawnParams(context).quotedSessionIds).toEqual([QUOTED_ID]);
+    expect(context.registry.get(session.id)?.quotedSessionIds).toEqual([QUOTED_ID]);
   });
 });
 

@@ -94,6 +94,25 @@ describe('TerminalSubmit', () => {
       expect(sessionManager.systemSubmitMarks).toEqual([]);
       sessionManager.dispose();
     });
+
+    const resume = '/resume 019d60ac-b67c-7a22-bcbb-af55c8295c38';
+
+    // GitHub #392: `/resume <id>` names the conversation the person goes to, so its id is not kept
+    // out of the session-id scan.
+    it.each([
+      { name: 'a person\'s slash command', text: resume, origin: 'person' as const, forwarded: { source: 'test', personCommand: true } },
+      { name: 'a person\'s prose', text: 'resume the work', origin: 'person' as const, forwarded: { source: 'test' } },
+      { name: 'a slash command with no origin', text: resume, origin: undefined, forwarded: { source: 'test' } },
+    ])('tells PasteEngine whether it carries a person\'s command: $name', async ({ text, origin, forwarded }) => {
+      const pasteEngine = new MockPasteEngine();
+      const sessionManager = new SimulatedSessionManager(SESSION_ID);
+      const submit = new TerminalSubmit(sessionManager as unknown as SessionManager, pasteEngine);
+
+      await submit.submitContent(SESSION_ID, text, { source: 'test', ...(origin ? { origin } : {}) });
+
+      expect(pasteEngine.calls[0].options).toEqual(forwarded);
+      sessionManager.dispose();
+    });
   });
 
   describe('pasteContent', () => {

@@ -3,6 +3,7 @@ import { SESSION_EXITED_REASON, type PasteEngine, type PasteOnlyOptions, type Pa
 import { sanitizeForPty } from '../shared/paths';
 import { EventType, IdleReason, PromptReason, type SessionEvent } from '../../shared/types';
 import { waitForOutputSettle } from './output-settle';
+import { isSlashCommand } from './slash-command';
 import { waitUntilAutomatedKeysClear } from './automated-keys-guard';
 import { sessionManagerReporter } from './session-manager-report';
 
@@ -368,7 +369,8 @@ export class TerminalSubmit {
   ): Promise<void> {
     // Pasted content is something sent into the conversation, whoever sent it.
     this.sessionManager.markUserInput(sessionId, { messageSent: true });
-    const { origin, ...pasteOptions } = opts;
+    const { origin, ...rest } = opts;
+    const pasteOptions: PasteOptions = origin === 'person' && isSlashCommand(text) ? { ...rest, personCommand: true } : rest;
     this.noteTyped(sessionId, [text], origin);
     try {
       return await this.pasteEngine.pasteAndSubmit(sessionId, text, pasteOptions);

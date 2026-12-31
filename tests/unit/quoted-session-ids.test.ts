@@ -147,6 +147,42 @@ describe('the host\'s output scan', () => {
     session.feed(`session id: ${QUOTED_NATIVE}\x1b[5;1HBuild\x1b[6;1Hsession id: ${OWN_NATIVE}\r\n`);
     expect(session.capturedIds()).toEqual([OWN_NATIVE]);
   });
+
+  it('passes over a glued native id that the command held right after a PowerShell newline', () => {
+    const command = `agent "The last run was\`n${QUOTED_NATIVE} before it died."`;
+    const session = startSession(adapterOf('opencode'), { quotedSessionIds: quotedIdTokens(command) });
+    session.feed(`session id: ${QUOTED_NATIVE}\x1b[5;1HBuild\x1b[6;1Hsession id: ${OWN_NATIVE}\r\n`);
+    expect(session.capturedIds()).toEqual([OWN_NATIVE]);
+  });
+
+  it('passes over a Codex thread id the prompt wrapped in Markdown backticks', () => {
+    const quotedThread = 'thr_quoted0123456789';
+    const screen = `codex resume ${quotedThread}\r\n`;
+
+    const control = startSession(adapterOf('codex'));
+    control.feed(screen);
+    expect(control.capturedIds()).toEqual([quotedThread]);
+
+    // The leading backtick and `t` read like an escaped tab, so the run is kept both ways.
+    const session = startSession(adapterOf('codex'), { quotedSessionIds: quotedIdTokens(`Run \`${quotedThread}\` again`) });
+    session.feed(screen);
+    expect(session.capturedIds()).toEqual([]);
+  });
+
+  it.each([16, 19, 22])('passes over a quoted native id the screen cut to %i characters with other text stuck to it', (kept) => {
+    const session = startSession(adapterOf('opencode'), { quotedSessionIds: quotedIdTokens(QUOTED_NATIVE) });
+    session.feed(`session id: ${QUOTED_NATIVE.slice(0, kept)}\x1b[5;1HBuild\x1b[6;1Hsession id: ${OWN_NATIVE}\r\n`);
+    expect(session.capturedIds()).toEqual([OWN_NATIVE]);
+  });
+
+  it('takes a native id that shares only its opening timestamp with a quoted one', () => {
+    // `ses_` and the 12 characters after it are alike, and nothing more. Real ids are all this long.
+    const sibling = `${QUOTED_NATIVE.slice(0, 16)}OwnZyXwVuTs987`;
+    expect(sibling).toHaveLength(QUOTED_NATIVE.length);
+    const session = startSession(adapterOf('opencode'), { quotedSessionIds: quotedIdTokens(QUOTED_NATIVE) });
+    session.feed(`session id: ${sibling}\r\n`);
+    expect(session.capturedIds()).toEqual([sibling]);
+  });
 });
 
 describe('the suspend-time scrollback scan', () => {
@@ -166,6 +202,10 @@ describe('quotedIdTokens', () => {
   it('keeps the runs that could be an id, once each, in lower case', () => {
     expect(quotedIdTokens(`see ${QUOTED_UUID.toUpperCase()} and ${QUOTED_UUID}, then ses_abcdefgh in a paragraph`))
       .toEqual([QUOTED_UUID, 'ses_abcdefgh']);
+  });
+
+  it('leaves out the session\'s own id and keeps another', () => {
+    expect(quotedIdTokens(`resume ${OWN_UUID} after ${QUOTED_UUID}`, OWN_UUID)).toEqual([QUOTED_UUID]);
   });
 
   it('finds none in plain prose', () => {

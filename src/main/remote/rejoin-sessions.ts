@@ -123,8 +123,10 @@ export function createRecordAdopter(context: RecordAdopterContext): (record: Ses
       shell: shellForTarget(launch.place) ?? undefined,
       cliTarget: toStoredCliTarget(launch.place),
       remote: launch.remote,
-      // An id quoted in the task is still on the agent's screen, and must not be read as its own.
-      openingText: record.prompt,
+      // An id quoted in the task is still on the agent's screen, and must not be read as its own. The
+      // command holds what the prompt column leaves out (a follow-up, a recap), and the prompt holds an
+      // opening too long for the command.
+      openingText: [record.command, record.prompt].filter(Boolean).join('\n'),
       // The same run goes on in the same record, whose counts are this run's.
       runSoFar: { toolBreakdown: parseToolBreakdown(record.tool_breakdown), compactionCount: record.compaction_count ?? 0 },
       // What the agent last reported, so its card and context bar open with a model and not a spinner.

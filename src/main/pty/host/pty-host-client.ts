@@ -759,7 +759,7 @@ export class PtyHostClient {
 
   /** The bytes this session's PTY produced, without the ring a respawn carried over. */
   getOwnRawOutput(sessionId: string): Promise<string> {
-    return this.transport.request('getRawScrollback', { sessionId, ownOutputOnly: true }, this.sessionWait(sessionId));
+    return this.getRawScrollback(sessionId, { ownOutputOnly: true });
   }
 
   getOutputPeek(sessionId: string): Promise<string[]> {

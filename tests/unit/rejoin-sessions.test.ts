@@ -151,6 +151,7 @@ describe('createRecordAdopter', () => {
         last_pty_rows: 40,
         tool_breakdown: JSON.stringify([{ toolName: 'Bash', callCount: 12, totalDurationMs: 900, interruptedCount: 1 }]),
         compaction_count: 2,
+        command: 'agent "a follow-up"',
         prompt: 'the task as it was sent',
       }),
     );
@@ -163,7 +164,7 @@ describe('createRecordAdopter', () => {
       projectId: 'proj-1',
       command: '',
       // Read only for the ids quoted in it (GitHub #392), never typed.
-      openingText: 'the task as it was sent',
+      openingText: 'agent "a follow-up"\nthe task as it was sent',
       agentSessionId: 'agent-rec-1',
       agentName: 'claude',
       startPath: 'startup_recovery',
@@ -174,6 +175,19 @@ describe('createRecordAdopter', () => {
     });
     expect(String(input.statusOutputPath).replace(/\\/g, '/')).toBe('/shell/.kangentic/sessions/rec-1/status.json');
     expect(String(input.eventsOutputPath).replace(/\\/g, '/')).toBe('/shell/.kangentic/sessions/rec-1/events.jsonl');
+  });
+
+  it('reads the command alone for a record with no prompt, as startup recovery writes one', async () => {
+    setRemoteLaunchResolver({ resolve: async () => ({ place, remote }) } as never);
+    const adoptRemoteSession = vi.fn(async () => null);
+    const sessionType = agentRegistry.get('claude')!.sessionType;
+
+    await createRecordAdopter({ sessionManager: { adoptRemoteSession } as never, projectId: 'proj-1', projectPath: '/shell' })(
+      record('rec-1', { session_type: sessionType, command: 'agent resume "a recap"', prompt: null }),
+    );
+
+    const input = (adoptRemoteSession.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+    expect(input.openingText).toBe('agent resume "a recap"');
   });
 
   it('passes the model the record last saw, and none when it saw none', async () => {
