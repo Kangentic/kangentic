@@ -26,7 +26,7 @@ vi.mock('../../src/main/git/git-client', () => ({
   gitAt: vi.fn(() => mockGit),
 }));
 
-import { readWorktreeHead, readWorktreeHeadUnqueued, hasCommitsAheadOfBase, isShaContainedInRef, readRefsPointingAtSha, readLocalBranchSha } from '../../src/main/git/worktree-head';
+import { readWorktreeHead, readWorktreeHeadUnqueued, hasCommitsAheadOfBase, isShaContainedInRef, readRefsPointingAtSha, readLocalBranchSha, readCheckoutLoss } from '../../src/main/git/worktree-head';
 import { viaGitRead } from '../../src/main/git/git-read-queue';
 import { gitAt } from '../../src/main/git/git-client';
 
@@ -766,6 +766,33 @@ describe('readRefsPointingAtSha', () => {
     }
     const results = await Promise.all(jobs);
     expect(results).toHaveLength(4);
+  });
+});
+
+/**
+ * What an agent's project delete asks of each worktree before it goes. The real
+ * answers run on real git in mcp-delete-project.test.ts, which cannot make git
+ * answer nothing.
+ */
+describe('readCheckoutLoss', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  // A killed git reads as an empty answer. Taken for a clean checkout, the
+  // delete would remove a worktree with uncommitted files.
+  it.each([
+    ['its branch line and no change', 'none', '## task-1\0'],
+    ['nothing at all', 'unreadable', ''],
+  ])('reads a status that printed %s as %s', async (_answer, expected, statusOutput) => {
+    mockGit.revparse.mockResolvedValue('');
+    mockGit.raw.mockImplementation(async (args: string[]) => {
+      if (args[0] === 'status') return statusOutput;
+      if (args[0] === 'rev-list') return '0\n';
+      return '/mock/repo/.git/worktrees/1\n/mock/repo/.git\n';
+    });
+
+    expect(await readCheckoutLoss('/mock/worktree')).toBe(expected);
   });
 });
 

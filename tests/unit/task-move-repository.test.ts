@@ -181,6 +181,19 @@ describe('TaskMoveRepository.currentVisit and visitStartedAt', () => {
     }
   });
 
+  // The To Do cleanup walks this list backwards for the restore that brought a
+  // task there. Read in another order, it deletes a restored task's worktree
+  // and branch.
+  it('lists one task\'s moves oldest first, a same-millisecond pair as inserted', () => {
+    recordMove('move-z-newest', otherColumnId, 'renderer', THIRD_INSTANT);
+    recordMove('move-b-tie-first', columnId, 'unarchive', FIRST_INSTANT);
+    recordMove('move-a-tie-second', otherColumnId, 'renderer', FIRST_INSTANT);
+    recordMove('move-other-task', columnId, 'agent', SECOND_INSTANT, otherTaskId);
+
+    expect(moves.listForTask(taskId).map((move) => move.id))
+      .toEqual(['move-b-tie-first', 'move-a-tie-second', 'move-z-newest']);
+  });
+
   // kangentic_move_task asks which column the task was in when its agent's turn
   // began, to refuse a "next" the task has since moved past (#929).
   describe('columnAt', () => {
