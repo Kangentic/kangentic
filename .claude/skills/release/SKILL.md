@@ -815,9 +815,12 @@ README images are still up together, so nothing is broken for a visitor. But kan
    difference. Its fix is an entry in `GATE_KNOWN_DIFFERENCES`
    (`tests/captures/helpers/poster-gate.ts`) and in the list in `demo/README.md`, "The poster gate".
    Anything else is a scene or a mask to correct.
-3. **A smoke test or the shoot itself failed.** Fix what its log names.
+3. **A scene never reported ready.** The gate's log says so and quotes the frame's error card, and the
+   uploaded frame ends in `.not-ready.png`. A retry that passed does not clear it: the scene can fail
+   the same way for a visitor. Find the race and fix it.
+4. **A smoke test or the shoot itself failed.** Fix what its log names.
 
-A fix for 2 or 3 is a commit, and the release tag cannot take one, so it ships as revision 1. Stop and
+A fix for 2, 3 or 4 is a commit, and the release tag cannot take one, so it ships as revision 1. Stop and
 tell the user the scene, the cause and the fix, and go on when they agree:
 
 1. Land the fix on main. A clean push goes through `/merge-back`. Anything under `src/` takes its own PR.

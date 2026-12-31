@@ -64,7 +64,7 @@ When a job failed, read its log before anything else (`gh run view <runId> --rep
 
 - **No runner took it, or a service outside the repo dropped the connection.** The job has no steps, or its error names the service. `gh run rerun <runId> --repo Kangentic/kangentic --failed`, and wait on the same id.
 - **`dispatch-ref` refused the ref.** Its `::error::` line says why and what to do. Do that, or stop on `Needs owner:`.
-- **A gate leg found a frame that differs from its poster, or a smoke test failed.** That is a real fault in what would ship. Fix it as step 6 says. When it is a known kind of difference, the entry in `GATE_KNOWN_DIFFERENCES` is the fix (`demo/README.md`, "The poster gate").
+- **A gate leg found a frame that differs from its poster or a scene that never reported ready, or a smoke test failed.** That is a real fault in what would ship, even when the retry passed. `gh run download <runId> --repo Kangentic/kangentic -n poster-gate-<os>-<shard> -D <new folder>` gets the frames. Fix it as step 6 says. When it is a known kind of difference, the entry in `GATE_KNOWN_DIFFERENCES` is the fix (`demo/README.md`, "The poster gate").
 
 ## 1. Find the commits
 

@@ -1370,7 +1370,8 @@ of the comparison while the rest of the frame is compared. Which counters moved 
 measure taken right after the shot, so a tick between ready and the shot cannot fail a case. Until
 v0.62.0 a moved counter skipped the whole frame's pixels, and a case that failed them passed on
 its retry when a clock ticked. The gate now runs with `--fail-on-flaky-tests`, so a case that
-passes only on its retry fails.
+passes only on its retry fails. A scene that never reports ready is compared to nothing, so its
+failure quotes the frame's error card and keeps the frame as `<case>.not-ready.png`.
 
 `GATE_KNOWN_DIFFERENCES` names what differs from the poster for a reason the gate knows, and each
 run prints it. A scene can name more than one, and each is skipped only where its own rule says:
