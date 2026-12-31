@@ -1348,12 +1348,15 @@ in one Sentry org, one triage surface.
     the app opened, `src/main/updater-launch-install.ts`; tag `stage`: `start_installer`. A warning,
     since the app opens as usual and a quit or Restart to update can still install that version),
     `updater_home_unpack` (Linux: a downloaded update could not be unpacked into the home folder,
-    `src/main/updater.ts`; the update then goes through the package manager. A full disk is counted
-    and shown instead; tag `stage`: `announce` when the step after the unpack threw),
+    `src/main/updater.ts`; tag `stage`: `unpack`, a warning, since the update then goes through the
+    package manager, or `announce` when the step after the unpack threw. A full disk is counted and
+    shown instead, once however many checks meet it. An unpack a quit cut short is not reported, and
+    one that failed for a passing reason only on its third try),
     `updater_home_install` (Linux: the record or the link beside the home folder versions could not be
-    saved, `src/main/linux-home-install/home-install.ts`; tag `stage`: `link_current`,
-    `save_auto_update`, `confirm`, `prune`, `needs_package`, `select`. All warnings, since the app
-    keeps running and at worst the next launch opens an older version),
+    saved, or the record could not be read, `src/main/linux-home-install/home-install.ts`; tag
+    `stage`: `link_current`, `save_auto_update`, `confirm`, `prune` (a delete that failed too),
+    `needs_package`, `select`. All warnings, since the run itself is unaffected and only that one
+    change is lost),
     `updater_history` (the Updates page's release list from GitHub could not be read,
     `src/main/updater.ts`; a network failure is expected and skipped. Electron's `net.fetch` gives
     one as a plain `Error` whose whole message is `net::ERR_NAME_NOT_RESOLVED` or the like, with no

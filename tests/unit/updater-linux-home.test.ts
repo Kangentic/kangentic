@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   quit: vi.fn(),
   unpack: vi.fn(),
   report: vi.fn(),
+  track: vi.fn(),
+  isShuttingDown: false,
 }));
 
 vi.mock('electron', () => ({
@@ -46,14 +48,16 @@ vi.mock('electron-updater', async () => {
     RpmUpdater: class extends FakeUpdater { constructor() { super('rpm'); } },
   };
 });
-vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent: vi.fn(), sanitizeErrorMessage: (input: string) => input }));
+vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent: mocks.track, sanitizeErrorMessage: (input: string) => input }));
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError: mocks.report }));
 vi.mock('../../src/main/update-install-record', () => ({ patchUpdateInstallRecord: vi.fn(() => true), updateTriggerFor: () => 'unknown' }));
+vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => mocks.isShuttingDown, setShuttingDown: vi.fn() }));
 vi.mock('../../src/main/linux-home-install/unpack-package', () => ({ unpackHomeVersion: mocks.unpack }));
 
 import { followAutoUpdateSetting, getUpdateStatus, initUpdater, resetUpdaterStateForTests } from '../../src/main/updater';
 import { initHomeInstall, leaveToPackageManager, resetHomeInstallForTests } from '../../src/main/linux-home-install/home-install';
-import { readHomeInstallRecord } from '../../src/main/linux-home-install/home-install-record';
+import { readBaseInstall } from '../../src/main/linux-home-install/base-install';
+import { readHomeInstallRecord, writeHomeInstallRecord } from '../../src/main/linux-home-install/home-install-record';
 import { IPC } from '../../src/shared/ipc-channels';
 
 interface FakeUpdater extends EventEmitter {
@@ -87,9 +91,23 @@ function startUpdater(): FakeUpdater {
 const release = (version: string): Record<string, unknown> => ({ version, releaseNotes: '', releaseDate: '' });
 const download = (updater: FakeUpdater, version: string): boolean => updater.emit('update-downloaded', { ...release(version), downloadedFile: '/cache/update.deb' });
 const clickRestart = (): unknown => mocks.handlers.get(IPC.UPDATE_INSTALL)?.();
+/** Long enough for a settled unpack to reach the status. */
+const settle = (): Promise<unknown> => new Promise((resolve) => setImmediate(resolve));
+/** What the unpack reporter sent, as its stage and level. */
+const unpackReports = (): unknown[] => mocks.report.mock.calls
+  .filter((call) => (call[1] as Record<string, string>).source === 'updater_home_unpack')
+  .map((call) => [(call[1] as Record<string, string>).stage, call[4]]);
+
+/** Run as the 1.1.0 copy the package started. */
+function runFromCopy(): void {
+  fs.mkdirSync(path.join(root, '1.1.0'), { recursive: true });
+  writeHomeInstallRecord(root, { base: readBaseInstall(executable) ?? undefined, versions: { '1.1.0': { confirmed: true } } });
+  initHomeInstall(path.join(root, '1.1.0', 'kangentic'));
+}
 
 beforeEach(() => {
-  sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-updater-home-'));
+  // Resolved, since macOS keeps its temp folder behind a link and the app knows itself by resolved paths.
+  sandbox = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-updater-home-')));
   process.env.XDG_DATA_HOME = path.join(sandbox, 'data');
   root = path.join(sandbox, 'data', 'kangentic', 'versions');
   executable = path.join(sandbox, 'opt', 'Kangentic', 'kangentic');
@@ -108,7 +126,8 @@ afterEach(() => {
   resetHomeInstallForTests();
   mocks.created.length = 0;
   mocks.handlers.clear();
-  for (const mock of [mocks.relaunch, mocks.quit, mocks.unpack, mocks.report, mocks.native.once]) mock.mockReset();
+  for (const mock of [mocks.relaunch, mocks.quit, mocks.unpack, mocks.report, mocks.track, mocks.native.once]) mock.mockReset();
+  mocks.isShuttingDown = false;
   vi.restoreAllMocks();
   Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
   Object.defineProperty(process, 'resourcesPath', { value: originalResourcesPath, configurable: true });
@@ -172,6 +191,93 @@ describe('an update into the home folder', () => {
     await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'ready', blocked: undefined }));
   });
 
+  it('restarts through the package from a copy too', async () => {
+    runFromCopy();
+    const updater = startUpdater();
+    download(updater, '1.2.0');
+    await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'ready', version: '1.2.0' }));
+    clickRestart();
+    expect(mocks.relaunch.mock.calls).toEqual([[{ execPath: executable, args: process.argv.slice(1) }]]);
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  // electron-updater empties its cache for a new download, which could delete the deb in use.
+  it('downloads nothing else while it unpacks, and takes a newer release once ready', async () => {
+    let finishUnpack = (): void => {};
+    mocks.unpack.mockImplementationOnce(({ version }: { version: string }) => new Promise((resolve) => {
+      finishUnpack = () => {
+        fs.mkdirSync(path.join(root, version), { recursive: true });
+        resolve('ready');
+      };
+    }));
+    const updater = startUpdater();
+    updater.emit('update-available', release('1.1.0'));
+    download(updater, '1.1.0');
+    await vi.waitFor(() => expect(mocks.unpack).toHaveBeenCalledTimes(1));
+    updater.emit('update-available', release('1.2.0'));
+    // Soft, so a failure still releases the unpack that later tests wait their turn behind.
+    expect.soft(updater.downloadUpdate).toHaveBeenCalledTimes(1);
+
+    finishUnpack();
+    await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'ready', version: '1.1.0' }));
+    updater.emit('update-available', release('1.2.0'));
+    expect(updater.downloadUpdate).toHaveBeenCalledTimes(2);
+    expect(getUpdateStatus()).toMatchObject({ phase: 'ready', version: '1.1.0' });
+    download(updater, '1.2.0');
+    await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'ready', version: '1.2.0', passwordRequired: false }));
+  });
+
+  it('counts one full disk once, however many checks meet it', async () => {
+    mocks.unpack.mockRejectedValue(new Error('tar: write error: No space left on device'));
+    const updater = startUpdater();
+    for (const attempt of [1, 2]) {
+      updater.emit('update-available', release('1.1.0'));
+      download(updater, '1.1.0');
+      await vi.waitFor(() => expect(mocks.unpack).toHaveBeenCalledTimes(attempt));
+      await settle();
+    }
+    expect(getUpdateStatus().phase).toBe('blocked');
+    expect(mocks.track.mock.calls.filter(([, properties]) => (properties as { message: string }).message === 'unpack_no_space')).toHaveLength(1);
+  });
+
+  // Each error is written on its own line, so the reporter's latch keys them apart.
+  it.each([
+    ['a timeout', Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' })],
+    ['a killed program', Object.assign(new Error('killed'), { killed: false, signal: 'SIGKILL' })],
+    ['too many open files', Object.assign(new Error('open'), { code: 'EMFILE' })],
+  ])('tries again after %s, and leaves it to the package manager the third time', async (_name, failure) => {
+    mocks.unpack.mockRejectedValue(failure);
+    const updater = startUpdater();
+    const check = async (attempt: number): Promise<void> => {
+      updater.emit('update-available', release('1.1.0'));
+      download(updater, '1.1.0');
+      await vi.waitFor(() => expect(mocks.unpack).toHaveBeenCalledTimes(attempt));
+      await settle();
+    };
+    for (const attempt of [1, 2]) {
+      await check(attempt);
+      expect(getUpdateStatus()).toMatchObject({ phase: 'idle', version: undefined });
+      expect(unpackReports()).toEqual([]);
+      expect(readHomeInstallRecord(root).versions['1.1.0']).toBeUndefined();
+    }
+    await check(3);
+    expect(getUpdateStatus()).toMatchObject({ phase: 'ready', passwordRequired: true });
+    expect(unpackReports()).toEqual([['unpack', 'warning']]);
+    expect(readHomeInstallRecord(root).versions['1.1.0']).toMatchObject({ needsPackage: true });
+  });
+
+  it('marks and reports nothing for an unpack the quit cut short', async () => {
+    mocks.unpack.mockRejectedValueOnce(new Error('unpack stopped'));
+    const updater = startUpdater();
+    mocks.isShuttingDown = true;
+    download(updater, '1.1.0');
+    await vi.waitFor(() => expect(mocks.unpack).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(unpackReports()).toEqual([]);
+    expect(readHomeInstallRecord(root).versions['1.1.0']).toBeUndefined();
+    expect(getUpdateStatus().phase).toBe('idle');
+  });
+
   it('mirrors the Automatic updates switch for the launch', () => {
     startUpdater();
     followAutoUpdateSetting(false);
@@ -220,6 +326,51 @@ describe('an update only the package manager can install', () => {
     expect(event).toBe('before-quit-for-update');
     relaunch();
     expect(mocks.relaunch).toHaveBeenCalledWith(expect.objectContaining({ execPath: executable }));
+  });
+
+  it('is not unpacked again when the record cannot be saved either', async () => {
+    mocks.unpack.mockRejectedValue(new Error('spawn EACCES'));
+    const realRename = fs.renameSync;
+    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(to).endsWith('state.json')) throw Object.assign(new Error('read only'), { code: 'EROFS' });
+      realRename(from, to);
+    });
+    const updater = startUpdater();
+    download(updater, '1.1.0');
+    await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'ready', passwordRequired: true }));
+    download(updater, '1.1.0');
+    await settle();
+    expect(mocks.unpack).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once for the relaunch, however often a declined password is retried', () => {
+    runFromCopy();
+    leaveToPackageManager('1.2.0');
+    const updater = startUpdater();
+    download(updater, '1.2.0');
+    clickRestart();
+    updater.emit('error', new Error('Command pkexec exited with code 126'));
+    clickRestart();
+    expect(updater.quitAndInstall).toHaveBeenCalledTimes(2);
+    expect(mocks.native.once).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['needs a newer package', () => mocks.unpack.mockResolvedValue('needs_base')],
+    ['cannot be unpacked', () => mocks.unpack.mockRejectedValue(new Error('spawn EPERM'))],
+  ])('is not downloaded again in this run on an rpm system when it %s', async (_name, arrange) => {
+    installPackage('rpm');
+    initHomeInstall(executable);
+    arrange();
+    const updater = startUpdater();
+    updater.emit('update-available', release('1.1.0'));
+    download(updater, '1.1.0');
+    await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'idle', version: undefined }));
+    updater.emit('update-available', release('1.1.0'));
+    download(updater, '1.1.0');
+    await settle();
+    expect([updater.downloadUpdate.mock.calls.length, mocks.unpack.mock.calls.length]).toEqual([1, 1]);
+    expect(getUpdateStatus()).toMatchObject({ phase: 'idle', version: undefined });
   });
 
   it('downloads the rpm at the next start on an rpm system, which cannot install the deb', async () => {

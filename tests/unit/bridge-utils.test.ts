@@ -29,14 +29,14 @@ const existingPaths = new Set<string>();
 
 vi.mock('node:fs', async (importOriginal) => {
   const realFs = await importOriginal<typeof import('node:fs')>();
-  return {
-    ...realFs,
-    existsSync: (filePath: string) => existingPaths.has(filePath),
-  };
+  const existsSync = (filePath: string): boolean => existingPaths.has(filePath);
+  // The default export too, which is the one bridge-utils imports.
+  return { ...realFs, existsSync, default: { ...realFs, existsSync } };
 });
 
 // ---- Import under test ----
 import { resolveBridgeScript, resolvePluginScript } from '../../src/main/agent/shared/bridge-utils';
+import { setLinkedFolder } from '../../src/main/linux-home-install/stable-install-path';
 
 // ---- Helpers ----
 
@@ -198,5 +198,31 @@ describe('resolvePluginScript', () => {
     expect(activityResult.endsWith('kangentic-activity.mjs')).toBe(true);
     expect(bridgeResult.endsWith('some-other-plugin.mjs')).toBe(true);
     expect(activityResult).not.toBe(bridgeResult);
+  });
+});
+
+// ── A Linux version in the home folder ─────────────────────────────────────
+
+// Some agents keep these paths between sessions, and the version's folder is deleted two updates later.
+describe('a script inside app.asar of a home folder version', () => {
+  const versions = path.resolve('/home/dev/versions');
+  const running = path.join(versions, '1.1.0');
+
+  afterEach(() => {
+    existingPaths.clear();
+    setLinkedFolder(null);
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['resolveBridgeScript', () => resolveBridgeScript('event-bridge'), ['src', 'main', 'agent', 'event-bridge.js']],
+    ['resolvePluginScript', () => resolvePluginScript('opencode', 'activity'), ['src', 'main', 'agent', 'adapters', 'opencode', 'plugin', 'activity.mjs']],
+  ])('is given by %s through the current link, unpacked', (_name, resolve, script) => {
+    // The third candidate is under the working folder, which is how a test puts one inside app.asar.
+    const archive = path.join(running, 'resources', 'app.asar');
+    vi.spyOn(process, 'cwd').mockReturnValue(archive);
+    existingPaths.add(path.join(archive, ...script));
+    setLinkedFolder(running);
+    expect(resolve()).toBe(path.join(versions, 'current', 'resources', 'app.asar.unpacked', ...script));
   });
 });

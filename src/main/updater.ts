@@ -82,8 +82,24 @@ function activeUpdater(): AppUpdater {
 
 const homeUnpackReporter = createChokepointReporter('updater_home_unpack');
 
-/** The version being unpacked into the home folder, so a check meanwhile does not download it again. */
+/** The version being unpacked into the home folder. No download starts meanwhile, since it could delete the deb in use. */
 let unpackingVersion: string | null = null;
+/** Unpacks of a version that failed for a passing reason in this run, by version. */
+const passingUnpackFailures = new Map<string, number>();
+/** This many passing failures, and a version goes to the package manager. */
+const UNPACK_TRY_LIMIT = 3;
+/** The restart through the package is asked for once a package install starts its quit. */
+let isPackageRelaunchArmed = false;
+
+/** Codes of a machine short of a resource for the moment. */
+const PASSING_UNPACK_CODES: ReadonlySet<string> = new Set(['EAGAIN', 'EMFILE', 'ENFILE', 'ENOMEM']);
+const PASSING_RUN_FAILURES: ReadonlySet<ExecFailureKind> = new Set(['timeout', 'signal', 'host_unavailable']);
+
+/** Whether an unpack failed for a reason that says nothing about the package or the home folder. */
+function isPassingUnpackFailure(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return (typeof code === 'string' && PASSING_UNPACK_CODES.has(code)) || PASSING_RUN_FAILURES.has(execRunFailureOf(error).kind);
+}
 
 /**
  * Pick the updater for a Linux package that can start versions from the home
@@ -102,6 +118,15 @@ function pickLinuxUpdater(): AppUpdater | null {
 /** Whether `version` goes into the home folder, with no password. */
 function installsAtHome(version: string | undefined): boolean {
   return version !== undefined && unpacksAtHome && canInstallAtHome(version);
+}
+
+/**
+ * Whether this run holds the wrong package for `version`: an rpm system that
+ * downloads debs, and a version only the rpm can install. The next launch
+ * downloads the rpm (`pickLinuxUpdater`).
+ */
+function needsRpmAtNextLaunch(version: string): boolean {
+  return unpacksAtHome && getHomeInstall()?.base.packageType === 'rpm' && !canInstallAtHome(version);
 }
 
 /** The status a run starts with: no check yet, and no updater until init proves one. */
@@ -147,8 +172,9 @@ let restartWaiter: RestartWaiter | null = null;
  *   the update unpacked and MacUpdater's `quitAndInstall` will install it.
  * - Anywhere else, electron-updater's `update-downloaded` ends it. With the
  *   setting off, a Mac unpacks on the Restart to update click, and a click that
- *   fails again blocks again. On Windows and Linux the download was the step
- *   that failed.
+ *   fails again blocks again. On Windows the download was the step that failed.
+ *   On Linux it was the download or the unpack into the home folder, and the
+ *   next check does both again.
  *
  * Squirrel.Mac takes a second `checkForUpdates()` in the same process: Electron's
  * updates tutorial runs it on an interval. The "A new update" toast is once per
@@ -1091,12 +1117,13 @@ function noteInstallOnQuit(exitCode: number): void {
 }
 
 /**
- * Whether installing asks for a password: on Linux when the package manager does
- * it and not when the update goes into the home folder, and on macOS when the user cannot write the folder the app is in,
- * where Squirrel asks for an administrator.
+ * Whether installing asks for a password. On Linux it does when the package
+ * manager installs, and not when the update goes into the home folder. On macOS
+ * it does when the user cannot write the folder the app is in, where Squirrel
+ * asks for an administrator.
  */
 async function readPasswordRequired(): Promise<boolean> {
-  // A version of its own answers when its download ends (`announceDownload`).
+  // Before any download. `announceDownload` answers for the version it announces.
   if (process.platform === 'linux') return !unpacksAtHome;
   if (process.platform !== 'darwin') return false;
   const bundlePath = bundlePathFromExecutable(process.execPath);
@@ -1171,7 +1198,11 @@ function installAndQuit(): void {
   if (relaunch) {
     // The package is being replaced from a home copy. electron-updater would bring
     // back this copy, so ask for the package once it is installed.
-    nativeAutoUpdater.once('before-quit-for-update', () => app.relaunch(relaunch));
+    // A declined password starts no quit and leaves the listener waiting, so it is added once.
+    if (!isPackageRelaunchArmed) {
+      isPackageRelaunchArmed = true;
+      nativeAutoUpdater.once('before-quit-for-update', () => app.relaunch(relaunch));
+    }
     activeUpdater().quitAndInstall(true, false);
     return;
   }
@@ -1254,6 +1285,8 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   downloadedFile = null;
   blockedForDiskSpace = false;
   unpackingVersion = null;
+  passingUnpackFailures.clear();
+  isPackageRelaunchArmed = false;
   linuxUpdater = null;
   unpacksAtHome = false;
   restartWaiter?.cancel();
@@ -1346,9 +1379,20 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
     }
   });
 
+  /** Take back an update this run cannot offer yet. One that is ready, or a restart that waits, stays. */
+  const dropUnfinishedUpdate = (): void => {
+    if (status.phase !== 'checking' && status.phase !== 'downloading' && !blockedForDiskSpace) return;
+    blockedForDiskSpace = false;
+    setStatus({ phase: 'idle', version: undefined, releaseDate: undefined, blocked: undefined });
+  };
+
   // When an update is available, start downloading immediately (with retry).
   updater.on('update-available', (info) => {
-    if (unpackingVersion === info.version) return;
+    if (unpackingVersion !== null) return;
+    if (needsRpmAtNextLaunch(info.version)) {
+      dropUnfinishedUpdate();
+      return;
+    }
     // Unpacked by an earlier run and not opened since, as with Automatic updates off.
     if (!updateDownloaded && isInstalledAtHome(info.version)) {
       announceDownload({ ...info, downloadedFile: null });
@@ -1414,7 +1458,8 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
       releaseDate: info.releaseDate,
       blocked: undefined,
       // macOS answers for the folder the app is in, whatever the version.
-      ...(process.platform === 'linux' ? { passwordRequired: !installsAtHome(info.version) } : {}),
+      // Linux asks what `installAndQuit` asks, so the lock never promises another install.
+      ...(process.platform === 'linux' ? { passwordRequired: !isInstalledAtHome(info.version) } : {}),
     });
   };
 
@@ -1427,29 +1472,40 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
       console.log(`[UPDATER] Unpacked the update into the home folder: ${result}`);
       if (result === 'needs_base') leaveToPackageManager(info.version);
     } catch (error) {
+      // The quit cut it short, and the next launch downloads and unpacks it again.
+      if (isShuttingDown()) return;
       if (error instanceof Error && isNoSpaceError(error)) {
         // The host's condition: told, and tried again at the next check, as in the error handler below.
         console.log('[UPDATER] No disk space to unpack the update.');
-        trackEvent('app_error', { source: 'updater', message: 'unpack_no_space' });
+        // One episode is one count, however many checks meet the same full disk.
+        if (!blockedForDiskSpace) trackEvent('app_error', { source: 'updater', message: 'unpack_no_space' });
         setStatus({ version: info.version });
         notifyUpdateBlocked(NO_DISK_SPACE_MESSAGE);
         blockedForDiskSpace = true;
         return;
       }
-      homeUnpackReporter.report(error);
+      const failures = (passingUnpackFailures.get(info.version) ?? 0) + 1;
+      if (isPassingUnpackFailure(error) && failures < UNPACK_TRY_LIMIT) {
+        passingUnpackFailures.set(info.version, failures);
+        console.log('[UPDATER] The unpack was cut short, trying again at the next check.');
+        dropUnfinishedUpdate();
+        return;
+      }
+      // report-warning: the update still installs, through the package manager
+      homeUnpackReporter.report(error, { level: 'warning', tags: { stage: 'unpack' } });
       leaveToPackageManager(info.version);
     } finally {
       unpackingVersion = null;
     }
-    if (isInstalledAtHome(info.version) || getHomeInstall()?.base.packageType === 'deb') {
-      announceDownload(info);
-      return;
-    }
-    // An rpm system cannot install the deb. The next launch downloads the rpm (`pickLinuxUpdater`).
-    if (status.phase === 'downloading') setStatus({ phase: 'idle', version: undefined, releaseDate: undefined });
+    if (needsRpmAtNextLaunch(info.version)) dropUnfinishedUpdate();
+    else announceDownload(info);
   };
 
   updater.on('update-downloaded', (info) => {
+    if (needsRpmAtNextLaunch(info.version)) {
+      dropUnfinishedUpdate();
+      return;
+    }
     if (!installsAtHome(info.version)) {
       announceDownload({ ...info, downloadedFile: info.downloadedFile ?? null });
       return;

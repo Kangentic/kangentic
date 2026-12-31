@@ -540,6 +540,8 @@ describe('release.yml job graph', () => {
     const script = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'verify-linux-home-launch.mjs'), 'utf8');
     expect(script).toContain("if (restriction !== '1') throw new Error(");
     expect(script).toContain("check('control: the copy does not start without the package', !control");
+    expect(script).toContain('const control = direct.exit === null || ');
+    expect(script).toContain('process.env.PATH = toolFolder;');
     expect(script).toContain('process.exit(1)');
   });
 

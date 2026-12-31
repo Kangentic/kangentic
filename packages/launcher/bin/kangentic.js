@@ -156,12 +156,13 @@ function getHomeVersionsRoot() {
   return path.join(base, 'kangentic', 'versions');
 }
 
-/** The installed package's version, or null for one that cannot start home folder versions. */
-function readLinuxBaseVersion(platformInfo) {
+/** The package installed at `installPath`, or null for one that cannot start home folder versions. */
+function readLinuxBase(installPath) {
   try {
-    const executable = fs.realpathSync(getInstallPath(platformInfo));
+    const executable = fs.realpathSync(installPath);
     const manifest = JSON.parse(fs.readFileSync(path.join(path.dirname(executable), 'resources', 'linux-base.json'), 'utf-8'));
-    return typeof manifest.version === 'string' ? manifest.version : null;
+    if (typeof manifest.version !== 'string') return null;
+    return { executable, version: manifest.version, modifiedMs: fs.statSync(executable).mtimeMs };
   } catch {
     // Not installed, or a release from before home folder updates.
     return null;
@@ -177,22 +178,36 @@ function cannotRunFromHome(state) {
 }
 
 /**
+ * The app's own record of its home folder versions, or an empty one when its next
+ * start forgets them: a rollback note is waiting, or the package was replaced since.
+ */
+function readLinuxRecord(root, base) {
+  if (fs.existsSync(path.join(root, DISCARD_NOTE_NAME))) return {};
+  try {
+    const record = JSON.parse(fs.readFileSync(path.join(root, 'state.json'), 'utf-8')) || {};
+    const saved = record.base || {};
+    const isSameBase = saved.executable === base.executable && saved.version === base.version && saved.modifiedMs === base.modifiedMs;
+    return isSameBase ? record : {};
+  } catch {
+    // No update has been unpacked here yet.
+    return {};
+  }
+}
+
+/**
  * `newestVersion`: the newest this computer can start, the package's or one in
  * the home folder. `isStuck`: the app met a newer one it cannot start from there,
  * so only the package manager gets this computer further.
  */
-function readLinuxVersions(baseVersion) {
+function readLinuxVersions(base) {
   const root = getHomeVersionsRoot();
-  let versions = {};
-  try {
-    versions = JSON.parse(fs.readFileSync(path.join(root, 'state.json'), 'utf-8')).versions || {};
-  } catch {
-    // No update has been unpacked here yet.
-  }
-  const known = Object.entries(versions).filter(([, state]) => state);
+  const record = readLinuxRecord(root, base);
+  const known = Object.entries(record.versions || {}).filter(([, state]) => state);
+  // With Automatic updates off, the app starts only what has run or what Restart to update chose.
+  const mayStart = ([version, state]) => record.autoUpdate !== false || state.confirmed === true || record.selectedVersion === version;
   const newestVersion = known
-    .filter(([version, state]) => !cannotRunFromHome(state) && fs.existsSync(path.join(root, version)))
-    .reduce((newest, [version]) => (compareVersions(version, newest) > 0 ? version : newest), baseVersion);
+    .filter((entry) => mayStart(entry) && !cannotRunFromHome(entry[1]) && fs.existsSync(path.join(root, entry[0])))
+    .reduce((newest, [version]) => (compareVersions(version, newest) > 0 ? version : newest), base.version);
   const isStuck = known.some(([version, state]) => cannotRunFromHome(state) && compareVersions(version, newestVersion) > 0);
   return { newestVersion, isStuck };
 }
@@ -204,9 +219,9 @@ function readLinuxVersions(baseVersion) {
  * copies go. `install`: an older version the package manager has to put back, or
  * a newer one the app cannot install by itself here.
  *
- * A launcher this computer has run before opens whatever is there. npx keeps a
- * launcher in its cache, and running that one again must not undo the updates
- * the app installed since. `--force` does.
+ * The launcher that ran last on this computer opens whatever is there. npx keeps
+ * it in its cache, and running it again must not undo the updates the app
+ * installed since. `--force` does.
  */
 function planLinuxLaunch({ launcherVersion, baseVersion, newestVersion, isStuck, lastLauncherVersion }) {
   if (isStuck && compareVersions(launcherVersion, newestVersion) > 0) return 'install';
@@ -223,11 +238,25 @@ function readVersionMarker() {
   }
 }
 
-/** Ask the app to drop its home folder versions at its next start. Only the app edits its own record. */
+/** The app drops its home folder versions when it finds this file (home-install-record.ts). */
+const DISCARD_NOTE_NAME = 'discard';
+
+/**
+ * Ask the app to drop its home folder versions at its next start. Only the app
+ * edits its own record. A note that cannot be left is said, and never read as a
+ * failed installation: the package is in place by then.
+ */
 function leaveDiscardNote() {
   const root = getHomeVersionsRoot();
-  if (!fs.existsSync(root)) return;
-  fs.writeFileSync(path.join(root, 'discard'), '');
+  if (!fs.existsSync(root)) return true;
+  try {
+    fs.writeFileSync(path.join(root, DISCARD_NOTE_NAME), '');
+    return true;
+  } catch (error) {
+    console.warn(`Warning: Could not drop the newer versions in ${root}: ${error.message}`);
+    console.warn('Kangentic may still open one of them. Delete that folder to go back.');
+    return false;
+  }
 }
 
 // --- Download URL construction ---
@@ -612,16 +641,15 @@ async function main() {
 
   // A Linux package that updates itself from the home folder is opened, not
   // reinstalled, so a newer launcher asks for no password.
-  const baseVersion = platformInfo.platform === 'linux' && !forceInstall ? readLinuxBaseVersion(platformInfo) : null;
-  if (baseVersion !== null) {
-    const { newestVersion, isStuck } = readLinuxVersions(baseVersion);
-    const plan = planLinuxLaunch({ launcherVersion: VERSION, baseVersion, newestVersion, isStuck, lastLauncherVersion: readVersionMarker() });
+  const base = platformInfo.platform === 'linux' && !forceInstall ? readLinuxBase(getInstallPath(platformInfo)) : null;
+  if (base !== null) {
+    const { newestVersion, isStuck } = readLinuxVersions(base);
+    const plan = planLinuxLaunch({ launcherVersion: VERSION, baseVersion: base.version, newestVersion, isStuck, lastLauncherVersion: readVersionMarker() });
     if (plan !== 'install') {
       if (plan === 'drop-updates') {
-        leaveDiscardNote();
-        console.log(`Going back to Kangentic v${VERSION}. If it is open, quit and reopen it.`);
+        if (leaveDiscardNote()) console.log(`Going back to Kangentic v${VERSION}. If it is open, quit and reopen it.`);
       } else if (compareVersions(VERSION, newestVersion) > 0) {
-        console.log(`Kangentic v${newestVersion} is installed and will update itself to the latest version.`);
+        console.log(`Kangentic v${newestVersion} is installed. The app installs newer versions itself.`);
       } else {
         const goBack = newestVersion === VERSION ? '' : ` To go back to v${VERSION}, run this again with --force.`;
         console.log(`Kangentic v${newestVersion} is already installed.${goBack}`);
@@ -633,7 +661,7 @@ async function main() {
   }
 
   // Check if already installed
-  if (!forceInstall && baseVersion === null && isInstalled(platformInfo)) {
+  if (!forceInstall && base === null && isInstalled(platformInfo)) {
     console.log(`Kangentic v${VERSION} is already installed.`);
     launch(platformInfo, targetDir, dataDir, extraArgs);
     return;
@@ -670,13 +698,13 @@ async function main() {
   try {
     install(platformInfo, artifactPath);
     writeVersionMarker();
-    // After the install, so a declined password leaves the newer versions in place.
-    if (platformInfo.platform === 'linux') leaveDiscardNote();
   } catch (error) {
     console.error(`\nInstallation failed: ${error.message}`);
     console.error(`\nTry installing manually. The downloaded file is at: ${artifactPath}`);
     process.exit(1);
   }
+  // After the install, so a declined password leaves the newer versions in place.
+  if (platformInfo.platform === 'linux') leaveDiscardNote();
 
   // Clean up downloaded artifact
   try {
@@ -728,6 +756,7 @@ module.exports = {
   getHomeVersionsRoot,
   leaveDiscardNote,
   planLinuxLaunch,
+  readLinuxBase,
   readLinuxVersions,
   isAppRunning,
   shouldAdviseReopen,

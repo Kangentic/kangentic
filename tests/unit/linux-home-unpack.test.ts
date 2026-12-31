@@ -2,7 +2,8 @@
  * Unpacking a downloaded deb into the home folder, and what the running app
  * keeps there. dpkg-deb and tar are stood in for, since neither is on every
  * system the suite runs on. The deb is a real `ar` archive, because splitting it
- * is our own code. The real tools run in the release workflow's Linux legs.
+ * is our own code. The real tools run in the release workflow's Linux legs, where
+ * scripts/verify-linux-home-launch.mjs unpacks the real deb by both routes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
@@ -16,10 +17,13 @@ const mocks = vi.hoisted(() => ({
   dataArchive: null as string | null,
   trigger: 'unknown',
   patched: [] as unknown[],
+  ran: [] as Array<{ file: string; language: string | undefined }>,
+  report: vi.fn(),
 }));
 
 vi.mock('../../src/main/utility-process/off-main-exec', () => ({
-  execFileAsync: async (file: string, commandArguments: string[]) => {
+  execFileAsync: async (file: string, commandArguments: string[], options?: { env?: Record<string, string> }) => {
+    mocks.ran.push({ file, language: options?.env?.LC_ALL });
     const { default: nodeFs } = await import('node:fs');
     const { default: nodePath } = await import('node:path');
     const unpackTo = (target: string): void => {
@@ -46,7 +50,7 @@ vi.mock('../../src/main/update-install-record', () => ({
   updateTriggerFor: () => mocks.trigger,
   patchUpdateInstallRecord: (patch: unknown) => { mocks.patched.push(patch); return true; },
 }));
-vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError: vi.fn() }));
+vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError: mocks.report }));
 
 import {
   canInstallAtHome,
@@ -59,11 +63,13 @@ import {
   isInstalledAtHome,
   leaveToPackageManager,
   noteAutoUpdateChoice,
+  pruneVersions,
   relaunchOptions,
   resetHomeInstallForTests,
 } from '../../src/main/linux-home-install/home-install';
 import { stableInstallPath } from '../../src/main/linux-home-install/stable-install-path';
 import { prepareHandoff } from '../../src/main/linux-home-install/launch-handoff';
+import { readBaseInstall } from '../../src/main/linux-home-install/base-install';
 import { readHomeInstallRecord, versionsRoot, withVersionState, writeHomeInstallRecord } from '../../src/main/linux-home-install/home-install-record';
 
 let sandbox: string;
@@ -91,18 +97,22 @@ function installPackage(version: string): void {
 }
 
 beforeEach(() => {
-  sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-home-install-'));
+  // Resolved, since macOS keeps its temp folder behind a link and the app knows itself by resolved paths.
+  sandbox = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-home-install-')));
   process.env.XDG_DATA_HOME = path.join(sandbox, 'data');
   root = path.join(sandbox, 'data', 'kangentic', 'versions');
   executable = path.join(sandbox, 'opt', 'Kangentic', 'kangentic');
   debFile = path.join(sandbox, 'update.deb');
-  Object.assign(mocks, { hasDpkg: true, hasRunnableHome: true, release: { version: '1.1.0', revision: 1 }, dataArchive: null, trigger: 'unknown', patched: [] });
+  Object.assign(mocks, { hasDpkg: true, hasRunnableHome: true, release: { version: '1.1.0', revision: 1 }, dataArchive: null, trigger: 'unknown', patched: [], ran: [] });
+  mocks.report.mockReset();
   installPackage('1.0.0');
   writeDeb([['debian-binary', '2.0\n'], ['control.tar.xz', 'odd'], ['data.tar.xz', 'the app']]);
   initHomeInstall(executable);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   resetHomeInstallForTests();
   if (originalDataHome === undefined) delete process.env.XDG_DATA_HOME;
   else process.env.XDG_DATA_HOME = originalDataHome;
@@ -123,6 +133,22 @@ describe('installAtHome', () => {
     mocks.hasDpkg = false;
     expect(await installAtHome('1.1.0', debFile)).toBe('ready');
     expect(mocks.dataArchive).toBe('the app');
+    // English messages, which is how a full disk is recognized in what either one prints.
+    expect(mocks.ran.slice(0, 2)).toEqual([{ file: 'dpkg-deb', language: 'C' }, { file: 'tar', language: 'C' }]);
+  });
+
+  // A full disk is tried again at every check, and an unpack that starts would fill it each time.
+  it('asks for free space before it writes or runs anything', async () => {
+    vi.spyOn(fs.promises, 'statfs').mockResolvedValue({ bavail: 10, bsize: 1 } as fs.StatsFs);
+    const makeFolder = vi.spyOn(fs.promises, 'mkdir');
+    await expect(installAtHome('1.1.0', debFile)).rejects.toMatchObject({ code: 'ENOSPC' });
+    expect(makeFolder.mock.calls.map(([folder]) => String(folder)).filter((folder) => folder.includes('.staging-'))).toEqual([]);
+    expect(mocks.ran).toEqual([]);
+  });
+
+  it('goes on where the file system cannot say how full it is', async () => {
+    vi.spyOn(fs.promises, 'statfs').mockRejectedValue(Object.assign(new Error('not supported'), { code: 'ENOSYS' }));
+    expect(await installAtHome('1.1.0', debFile)).toBe('ready');
   });
 
   it.each([
@@ -174,6 +200,20 @@ describe('a version running from the home folder', () => {
     expect(readHomeInstallRecord(root).versions['1.1.0']).toMatchObject({ confirmed: true, unconfirmedStarts: 0 });
     initHomeInstall(copyExecutable());
     expect(mocks.patched).toHaveLength(1);
+  });
+
+  it('leaves the trigger Restart to update saved', async () => {
+    mocks.trigger = 'restart';
+    await runCopy();
+    expect(mocks.patched).toEqual([]);
+  });
+
+  it('starts where the current link cannot be made, and says so as a warning', async () => {
+    await installAtHome('1.1.0', debFile);
+    vi.spyOn(fs, 'symlinkSync').mockImplementation(() => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); });
+    initHomeInstall(copyExecutable());
+    expect(installPlace()).toBe('home');
+    expect(mocks.report.mock.calls.map((call) => [(call[1] as Record<string, string>).stage, call[4]])).toEqual([['link_current', 'warning']]);
   });
 
   it('has no updates to offer once the package is gone', async () => {
@@ -234,5 +274,103 @@ describe('what the app saves for the launch', () => {
     installPackage('1.2.0');
     initHomeInstall(executable);
     expect(hasVersionForPackageManager()).toBe(false);
+  });
+});
+
+describe('deleting old versions', () => {
+  const folders = (): string[] => fs.readdirSync(root).filter((entry) => /^\d/.test(entry)).sort();
+
+  /** Stand in for /proc, with one process per program. Every other path is read for real. */
+  function stubProcesses(programs: string[]): () => number {
+    const realReaddir = fs.promises.readdir;
+    const realReadlink = fs.promises.readlink;
+    let scans = 0;
+    vi.spyOn(fs.promises, 'readdir').mockImplementation((async (...readArguments: Parameters<typeof fs.promises.readdir>) => {
+      if (readArguments[0] !== '/proc') return realReaddir(...readArguments);
+      scans += 1;
+      return programs.map((_program, index) => String(index + 100));
+    }) as typeof fs.promises.readdir);
+    vi.spyOn(fs.promises, 'readlink').mockImplementation((async (...readArguments: Parameters<typeof fs.promises.readlink>) => {
+      const index = programs.findIndex((_program, position) => readArguments[0] === path.join('/proc', String(position + 100), 'exe'));
+      return index < 0 ? realReadlink(...readArguments) : programs[index];
+    }) as typeof fs.promises.readlink);
+    return () => scans;
+  }
+
+  /** Three releases unpacked, none of which ran, so all but the newest go. */
+  function unpackThree(): void {
+    const versions = { '1.1.0': {}, '1.2.0': {}, '1.3.0': {} };
+    for (const version of Object.keys(versions)) fs.mkdirSync(path.join(root, version), { recursive: true });
+    writeHomeInstallRecord(root, { base: readBaseInstall(executable) ?? undefined, versions });
+  }
+
+  it('keeps the newest, and one a live process still runs from', async () => {
+    unpackThree();
+    stubProcesses([path.join(root, '1.1.0', 'kangentic')]);
+    await pruneVersions();
+    expect(folders()).toEqual(['1.1.0', '1.3.0']);
+    expect(Object.keys(readHomeInstallRecord(root).versions).sort()).toEqual(['1.1.0', '1.3.0']);
+  });
+
+  it('deletes no folder when the record cannot be saved', async () => {
+    unpackThree();
+    stubProcesses([]);
+    vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw Object.assign(new Error('full'), { code: 'ENOSPC' }); });
+    await pruneVersions();
+    expect(folders()).toEqual(['1.1.0', '1.2.0', '1.3.0']);
+  });
+
+  it('deletes no folder when the record cannot be read', async () => {
+    unpackThree();
+    stubProcesses([]);
+    const realRead = fs.readFileSync;
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((...readArguments: Parameters<typeof fs.readFileSync>) => {
+      if (readArguments[0] === path.join(root, 'state.json')) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+      return realRead(...readArguments);
+    }) as typeof fs.readFileSync);
+    await expect(pruneVersions()).rejects.toThrow('denied');
+    expect(folders()).toEqual(['1.1.0', '1.2.0', '1.3.0']);
+  });
+
+  it('happens a minute after the window is ready, and after an unpack', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const scans = stubProcesses([]);
+    fs.mkdirSync(root, { recursive: true });
+    confirmRunningVersion();
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(scans()).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scans()).toBe(1);
+
+    await installAtHome('1.1.0', debFile);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(scans()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scans()).toBe(2);
+    await pruneVersions();
+  });
+
+  // Between the rename and the listing, the new folder looks like one nothing knows.
+  it('waits for an unpack, so it never deletes the folder just put in place', async () => {
+    stubProcesses([]);
+    const realRemove = fs.promises.rm;
+    let finishUnpack = (): void => {};
+    let isHeld = false;
+    const released = new Promise<void>((resolve) => { finishUnpack = resolve; });
+    vi.spyOn(fs.promises, 'rm').mockImplementation(async (target, options) => {
+      if (String(target).endsWith('.staging-1.1.0')) {
+        isHeld = true;
+        await released;
+      }
+      return realRemove(target, options);
+    });
+    const installing = installAtHome('1.1.0', debFile);
+    await vi.waitFor(() => expect(isHeld).toBe(true));
+    const pruning = pruneVersions();
+    await Promise.race([pruning, new Promise((resolve) => setTimeout(resolve, 100))]);
+    finishUnpack();
+    await Promise.all([installing, pruning]);
+    expect(fs.existsSync(path.join(root, '1.1.0'))).toBe(true);
+    expect(isInstalledAtHome('1.1.0')).toBe(true);
   });
 });

@@ -9,7 +9,7 @@ import path from 'node:path';
 import type { BaseInstall, BasePackageType } from './home-install-record';
 
 /** `resources/linux-base.json`: this build's version, and the base a build like it needs. */
-export interface LinuxBaseManifest {
+interface LinuxBaseManifest {
   version: string;
   /**
    * Raised when a release needs something only the package manager can put in

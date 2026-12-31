@@ -1,7 +1,7 @@
 import { spawn, type SpawnOptions } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { resolveShellLaunch } from '../pty/spawn/shell-launch';
-import { withoutCrashpadPipeName } from '../shared/child-env';
+import { withoutOwnProcessVariables } from '../shared/child-env';
 import { childHasExited, killChildTreeByPid, killChildTreeNow } from '../shared/child-tree-stop';
 import { spawnOffMainCli, stopHostedCli, type CliChildProcess } from '../utility-process/off-main-cli';
 
@@ -139,7 +139,7 @@ export function spawnWithAbort(
   // Always passed, never inherited: git runs repository hooks and the init
   // script can start anything, so neither gets Crashpad's pipe name
   // (child-env.ts).
-  const env = withoutCrashpadPipeName(options.env ?? process.env);
+  const env = withoutOwnProcessVariables(options.env ?? process.env);
   return new Promise((resolve, reject) => {
     const controller = new AbortController();
     // Who stopped the child, decided when it was stopped: a tree kill settles

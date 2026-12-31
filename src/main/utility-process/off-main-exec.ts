@@ -20,7 +20,7 @@ import { promisify } from 'node:util';
 import type { HostExecFailure, HostExecOptions, HostExecRequest, HostExecResult } from '../pty/host/protocol';
 import { PtyHostExitedError, PtyHostTimeoutError } from '../pty/host/pty-host-request-errors';
 import { describeSpawnCaller } from '../diagnostics/spawn-caller';
-import { withoutCrashpadPipeName } from '../shared/child-env';
+import { withoutOwnProcessVariables } from '../shared/child-env';
 
 export interface OffMainExecOptions {
   cwd?: string;
@@ -68,7 +68,7 @@ function toLocalOptions(options: OffMainExecOptions): OffMainExecOptions {
 /** The caller's env, or main's current one, without Crashpad's pipe name and
  *  with unset entries dropped, so the host can receive it as plain data. */
 function childEnvironment(options: OffMainExecOptions): Record<string, string> {
-  return withoutCrashpadPipeName(options.env ?? process.env);
+  return withoutOwnProcessVariables(options.env ?? process.env);
 }
 
 /** Longest a request may wait on the host when the child has no timeout of

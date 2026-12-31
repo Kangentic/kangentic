@@ -17,7 +17,7 @@
 import type { EventEmitter } from 'node:events';
 import { describeSpawnCaller } from '../diagnostics/spawn-caller';
 import type { CliStopMode } from '../pty/host/protocol';
-import { withoutCrashpadPipeName } from '../shared/child-env';
+import { withoutOwnProcessVariables } from '../shared/child-env';
 
 export type { CliStopMode };
 
@@ -99,7 +99,7 @@ export function setOffMainCliSpawner(next: OffMainCliSpawner | null): void {
 export function spawnOffMainCli(command: string, args: string[], options: OffMainCliOptions): CliChildProcess | null {
   if (!spawner) return null;
   const caller = __KANGENTIC_DEV__ ? describeSpawnCaller() : undefined;
-  return spawner(command, args, { ...options, env: withoutCrashpadPipeName(options.env), ...(caller ? { caller } : {}) });
+  return spawner(command, args, { ...options, env: withoutOwnProcessVariables(options.env), ...(caller ? { caller } : {}) });
 }
 
 /**

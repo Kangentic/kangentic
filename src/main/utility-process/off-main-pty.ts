@@ -10,7 +10,7 @@
  * importing a probe never loads the native binding.
  */
 
-import { withoutCrashpadPipeName } from '../shared/child-env';
+import { withoutOwnProcessVariables } from '../shared/child-env';
 import { guardConsoleInput } from '../pty/spawn/exited-console-input';
 
 export interface OffMainPtyOptions {
@@ -61,7 +61,7 @@ export function setOffMainPtySpawner(next: OffMainPtySpawner | null): void {
 export async function spawnOffMainPty(file: string, args: string[] | string, requested: OffMainPtyOptions): Promise<OffMainPty> {
   // A probe drives an agent CLI, which can start anything, so its env never
   // carries Crashpad's pipe name (child-env.ts).
-  const options: OffMainPtyOptions = { ...requested, env: withoutCrashpadPipeName(requested.env) };
+  const options: OffMainPtyOptions = { ...requested, env: withoutOwnProcessVariables(requested.env) };
   const spawnInHost = spawner;
   if (spawnInHost) {
     try {

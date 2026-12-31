@@ -52,7 +52,7 @@ breaks on the next platform.
 - **A child's env comes from `src/main/shared/child-env.ts`.** On Windows main's `process.env`
   holds `CHROME_CRASHPAD_PIPE_NAME`, and an Electron program a child starts registers with our
   crash handler through it (Sentry DESKTOP-1S). Build an env with `childProcessEnv(overrides)`,
-  or pass a caller's through `withoutCrashpadPipeName(env)`, never `{ ...process.env }` or
+  or pass a caller's through `withoutOwnProcessVariables(env)`, never `{ ...process.env }` or
   `env: process.env`. Never delete the variable from main's own `process.env`. Kangentic's
   renderer, GPU and utility processes find the handler through it. A deliberate exception carries
   `// crashpad-env-ok: <reason>`. What still inherits it by decision is listed in

@@ -44,11 +44,11 @@ const OWN_SANDBOX_HELPER = /\/Kangentic\/chrome-sandbox$/;
 /**
  * A copy of `environment` without Crashpad's pipe name, matched
  * case-insensitively since Windows environment names are, and without the path
- * of our own sandbox helper. Unset values are
- * dropped too, as a spawn drops them, so the result is plain data the pty host
- * can receive. Never changes `environment`.
+ * of our own sandbox helper. Unset values are dropped too, as a spawn drops
+ * them, so the result is plain data the pty host can receive. Never changes
+ * `environment`.
  */
-export function withoutCrashpadPipeName(environment: NodeJS.ProcessEnv): Record<string, string> {
+export function withoutOwnProcessVariables(environment: NodeJS.ProcessEnv): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(environment)) {
     if (value === undefined) continue;
@@ -60,9 +60,10 @@ export function withoutCrashpadPipeName(environment: NodeJS.ProcessEnv): Record<
 }
 
 /**
- * Main's environment with `overrides` on top, without Crashpad's pipe name: the
- * environment for any child that can run code Kangentic did not write.
+ * Main's environment with `overrides` on top, without the variables only our own
+ * processes may read (`withoutOwnProcessVariables`): the environment for any
+ * child that can run code Kangentic did not write.
  */
 export function childProcessEnv(overrides?: NodeJS.ProcessEnv): Record<string, string> {
-  return withoutCrashpadPipeName({ ...process.env, ...overrides });
+  return withoutOwnProcessVariables({ ...process.env, ...overrides });
 }
