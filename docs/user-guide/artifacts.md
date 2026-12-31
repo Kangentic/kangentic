@@ -277,9 +277,10 @@ later design. It writes the rule in its own words and never asks you about it. A
 disagrees with is rewritten, so the latest preference wins. Picks, notes on the app itself and requests
 for one design ("show 5 options here") make no rule.
 
-A notification says what changed, in the main window and in the task's own window when it is popped out.
-Click it to see the rule in Settings. A note the task's agent passes on for you never makes a rule. You
-can also ask for one in a Command Terminal: "add this to the design guide".
+A notification says what changed, in the main window. When the change came from a note on a task, the
+task's own window shows it too while popped out. Click it to see the rule in Settings. A note the task's
+agent passes on for you never makes a rule. You can also ask for one in a Command Terminal: "add this to
+the design guide".
 
 Settings lists each change against Kangentic's own guide, with **Undo** beside it, and **Full text** is
 the whole guide to edit by hand. When an update brings a new default guide, your changes stay on top of it.

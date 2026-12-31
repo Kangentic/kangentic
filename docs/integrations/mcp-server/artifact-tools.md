@@ -785,9 +785,9 @@ read one line saying the tool is not theirs, so the tools they draw with read as
 ## kangentic_design_guide
 
 Keep what the owner said about how designs are presented as a rule in the design guide (#1510), so the
-next design follows it without being told again. A rule is about presenting any design ("Put the
-recommended option first after Current"), never about one screen or the project ("The sidebar is 240px
-wide").
+next design follows it without being told again. A rule is worded for presenting any design ("Put the
+recommended option first after Current"), even when the note that made it was about one canvas. It is
+never worded about one screen or the project ("The sidebar is 240px wide").
 
 The agent judges each note itself and never asks the owner about it. A note about how the canvas is
 presented (its order, its size, how much detail it holds, how options compare) makes a rule, even when it
