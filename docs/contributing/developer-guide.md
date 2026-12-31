@@ -360,7 +360,8 @@ per-commit diffs from `tests/captures/fixtures/demo/history/`, captured by
 `scripts/capture-demo-history.mjs` from the repo `scripts/lib/demo-scaffold-repo.mjs` builds
 out of the scaffold's `commits.json`, the Knowledge Graph each project's map draws from
 `tests/captures/fixtures/demo/graph/`, built by main's own pipeline in a preview through
-`scripts/capture-demo-knowledge-graph.mjs`, and the archived tasks' Completed Tasks rows from
+`scripts/capture-demo-knowledge-graph.mjs` (`--keep-maps` keeps the drawn maps and only updates
+which recorded sessions have no node), and the archived tasks' Completed Tasks rows from
 `tests/captures/fixtures/demo/archived/`, real headless runs recorded by
 `scripts/capture-demo-archived-runs.mjs`). The
 seed leaves out the recorded sessions of a scene-only row (frames, diff, peeks, trail, blame):
