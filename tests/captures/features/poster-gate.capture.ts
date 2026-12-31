@@ -1,7 +1,7 @@
 /**
  * The poster gate: every poster's scene, booted from the built demo on this OS at the display
  * scales a visitor has, against the poster set the release shot (tests/captures/helpers/poster-gate.ts
- * says what each case checks). demo/poster-gate.mjs runs it; release.yml runs that on Windows, macOS
+ * says what each case checks). demo/poster-gate.mjs runs it; deploy-demo.yml runs that on Windows, macOS
  * and Linux through .github/workflows/demo-poster-gate.yml, and a mismatch fails the job.
  *
  *   POSTER_GATE_SET=<dir>       the poster set's staging directory (dist/demo-posters): its scenes/

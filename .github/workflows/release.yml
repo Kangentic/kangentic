@@ -996,32 +996,24 @@ jobs:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: gh release edit "$RELEASE_TAG" --draft=false --notes-file RELEASE_NOTES.md --repo "$GITHUB_REPOSITORY"
 
-  # Redeploy the web demo from the tag that just shipped, so the demo at
-  # https://kangentic.github.io/kangentic/ always shows the released app.
+  # Ship the web demo of the tag that just shipped, its poster set and the README's
+  # board images, so https://kangentic.github.io/kangentic/ shows the released app.
   # deploy-demo.yml is a reusable workflow: a job that `uses:` one carries no
   # runs-on and no steps of its own, and the ref reaches it only through
   # `with:`, spelled exactly as publish-release spells its own checkout ref.
   #
+  # It shoots, smoke-tests and gates the set first, so the demo goes live about 40
+  # minutes after publish. Any of those failing leaves the previous demo, posters and
+  # README images up, turns this run red, and leaves the release standing. The fix ships
+  # as revision 1 without another release (demo/README.md, "Shipping a demo change
+  # between releases").
+  #
   # `!cancelled()` replaces the implied success() gate exactly as on
   # publish-npm below, so publish-release has to be named in the if: by hand,
   # or this job would deploy a demo for a release that failed to publish.
-  #
-  # A failure here (Pages not enabled, the github-pages environment refusing a
-  # tag ref) marks the run red AFTER the release is already published. That is
-  # deliberate: the release stands, and the run says the demo is stale.
-  #
-  # After demo-posters, because the same site serves every README's board image,
-  # taken from the release's poster zip (deploy-demo.yml, "Add the README board
-  # stills"). Deploying ahead of the shoot would publish the previous release's
-  # image until the next deploy. So the demo goes live when the shoot ends, up to
-  # 40 minutes after publish, and the demo and its poster zip carry one version.
-  # A FAILED shoot still deploys the demo: the step falls back to the newest older
-  # release with a zip, so the README keeps its previous image, and demo-posters
-  # has already turned the run red. Hence success OR failure in the if:, not
-  # success alone.
   deploy-demo:
-    needs: [publish-release, demo-posters]
-    if: ${{ !cancelled() && needs.publish-release.result == 'success' && (needs.demo-posters.result == 'success' || needs.demo-posters.result == 'failure') }}
+    needs: [publish-release]
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' }}
     uses: ./.github/workflows/deploy-demo.yml
     with:
       ref: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref }}
@@ -1031,49 +1023,26 @@ jobs:
       pages: write
       id-token: write
 
-  # Shoot the docs poster set from the tag that just shipped and attach it to the
-  # release as demo-posters-<version>.zip, which kangentic.com's figure sync reads
-  # by version: one 3200 by 2000 still per registry scene in the clay and rust
-  # themes, held gestures included, shot by the capture rig from the same dist/demo
-  # build the demo deploy publishes (demo/posters.mjs; demo/README.md, "The poster
-  # set"), plus the landing page's hero at 1x and 2x under the manifest's `hero`
-  # key. The demo ships its own faces (Roboto, Inconsolata and a cut of Noto
-  # symbols, scripts/lib/demo-fonts.mjs), so the runner needs no font of its own.
-  # It hands the set and the build it was shot from to poster-gate as an artifact.
+  # The same poster zip the demo now serves, on the release under its old name,
+  # demo-posters-<version>.zip. kangentic.com read posters there by version before the
+  # demo's scenes.json named its own set, and still falls back to it. Only after a
+  # successful deploy, so the release never offers a set the live demo does not match.
   #
-  # After publish-release on purpose: the release stands, and a failure here marks
-  # the run red while the site's own sync fails loudly on the missing asset.
-  # deploy-demo waits for this job, since the web demo's site serves the README's
-  # board image out of this zip. It is NOT in scripts/release-assets.js: that
-  # manifest is checked before this job runs (in publish-release, and in
-  # create-draft-release's re-run check), so listing the zip there as one more
-  # expected asset would fail every release.
+  # It is NOT in scripts/release-assets.js: that manifest is checked before this job
+  # runs (in publish-release, and in create-draft-release's re-run check), so listing
+  # the zip there as one more expected asset would fail every release.
   #
-  # The version chain is three links, none redundant: the tag must match
-  # package.json (the gate below), package.json must match dist/demo/scenes.json
-  # (demo/posters.mjs refuses a stale build), and the zip is named from
-  # scenes.json. --clobber keeps a re-run of a finished release green.
-  #
-  # `!cancelled()` replaces the implied success() gate exactly as on deploy-demo,
-  # so publish-release is named in the if: by hand.
-  demo-posters:
-    needs: [publish-release]
-    if: ${{ !cancelled() && needs.publish-release.result == 'success' }}
+  # The version chain needs no check here: deploy-demo refuses a tag whose package.json
+  # disagrees with it, demo/posters.mjs refuses a stale build, and the zip is named
+  # from that build. --clobber keeps a re-run of a finished release green.
+  attach-posters:
+    needs: [publish-release, deploy-demo]
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' && needs.deploy-demo.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref }}
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-
-      - run: npm ci
-
       - name: Determine version tag
         id: version
         shell: bash
@@ -1086,35 +1055,11 @@ jobs:
             echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
           fi
 
-      # Same judgement as deploy-demo.yml's version gate: a tag whose checkout
-      # carries another version would name the zip after one and stamp its
-      # manifest with the other, and the site refuses that. Both branches say
-      # which way they went.
-      - name: State the tag and version
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          set -euo pipefail
-          version=$(node -p "require('./package.json').version")
-          echo "Shooting the poster set for $TAG; package.json version is $version."
-          if [ "$version" != "${TAG#v}" ]; then
-            echo "::error::Tag $TAG names version ${TAG#v}, but its package.json says $version. Refusing to attach a poster set whose manifest would not match the tag. Check that the tag points at the release commit."
-            exit 1
-          fi
-          echo "Tag $TAG matches package.json; the asset will be demo-posters-$version.zip."
-
-      # --with-deps for the reason deploy-demo.yml gives: once per release, the
-      # apt install is a cheap guarantee the rig can launch at all.
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
-      # Default base: demo/static-server.mjs reads the base out of index.html, and
-      # the pixels do not depend on it. deploy-demo already smoke-tests this ref.
-      - name: Build the web demo
-        run: npm run build:demo
-
-      - name: Shoot, verify, and pack the poster set
-        run: npm run demo:posters
+      - name: Fetch the poster zip the demo was deployed with
+        uses: actions/download-artifact@v8
+        with:
+          name: demo-poster-zip
+          path: dist/
 
       - name: Attach the poster set to the release
         env:
@@ -1124,49 +1069,18 @@ jobs:
           set -euo pipefail
           asset="dist/demo-posters-${TAG#v}.zip"
           if [ ! -f "$asset" ]; then
-            echo "::error::demo/posters.mjs exited 0 but $asset does not exist. Its zip name comes from dist/demo/scenes.json, which the script checks against package.json, so this is a bug in the script rather than a version drift."
+            echo "::error::The demo-poster-zip artifact has no $(basename "$asset"). Its name comes from the version the demo was built at, so the deployed demo is not $TAG's."
             exit 1
           fi
           # A probe failure fails the step (set -e) rather than reading as "absent".
-          existing=$(gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name')
+          existing=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           if printf '%s\n' "$existing" | grep -qxF "$(basename "$asset")"; then
             echo "Replacing $(basename "$asset") on release $TAG (idempotent re-run)."
           else
             echo "Attaching $(basename "$asset") to release $TAG."
           fi
-          gh release upload "$TAG" "$asset" --clobber --repo "${{ github.repository }}"
+          gh release upload "$TAG" "$asset" --clobber --repo "$GITHUB_REPOSITORY"
           echo "Attached $(basename "$asset") to $TAG."
-
-      # The very bytes the set was shot from, and the set with the layout sidecars
-      # the zip leaves out, for poster-gate to boot and compare on every OS.
-      - name: Hand the set to the poster gate
-        uses: actions/upload-artifact@v7
-        with:
-          name: demo-poster-set
-          path: |
-            dist/demo/
-            dist/demo-posters/
-          if-no-files-found: error
-          retention-days: 7
-
-  # Does every poster match its live frame on Windows, macOS and Linux, at 1, 1.25,
-  # 1.5 and 2x (kangentic.com #137)? demo-poster-gate.yml boots each poster's scene
-  # from the artifact above and fails on a wrap, a moved line, a terminal on another
-  # grid, or a pixel that differs beyond antialiasing. After the attach on purpose:
-  # the release and its zip stand, and a mismatch turns the run red, naming the
-  # scene, the scale and the OS. It carries its own status function. The implied
-  # success() reads every job upstream, and create-tag is skipped on every tag push,
-  # so without one this job was skipped on every release through v0.60.0. Naming
-  # demo-posters keeps it from running when the shoot failed.
-  poster-gate:
-    needs: [demo-posters]
-    if: ${{ !cancelled() && needs.demo-posters.result == 'success' }}
-    uses: ./.github/workflows/demo-poster-gate.yml
-    with:
-      artifact: demo-poster-set
-      ref: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref }}
-    permissions:
-      contents: read
 
   # The Homebrew tap. winget and the AUR have no job here, because a community bot
   # or maintainer moves each of them. docs/releases/deployment.md, "Install

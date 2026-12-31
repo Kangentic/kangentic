@@ -146,9 +146,9 @@ three things staying in step, and each is enforced rather than remembered.
 - **The site learns the list from the build, never from a copy.** The build emits `scenes.json`
   unhashed beside `index.html`, generated from `SCENES`: name, reach, alt, description, and the
   app version. A vendored or packaged copy can lag what is deployed; a URL cannot. The poster set
-  the site's figures fall back to (`demo/posters.mjs`, attached to every release as
-  `demo-posters-<version>.zip`) is shot by the rig from that same build, and its `manifest.json`
-  carries that same `version`, so the site can refuse a set that is not the demo it deploys. It
+  the site's figures fall back to (`demo/posters.mjs`) is shot by the rig from that same build and
+  deployed with it. The deploy writes the set's address, hash and `revision` into `scenes.json`, and
+  its `manifest.json` carries that same `version`, so the site can refuse a set that is not the demo's. It
   also carries each poster's `focus` rect, measured through `boot.js`'s own
   `__demoBoot.focusRectOf`, so a poster crop and the live frame's ready message are one measure.
 - **The sample install is one dataset.** The marketing captures and the web build both seed
@@ -282,7 +282,13 @@ three things staying in step, and each is enforced rather than remembered.
   Its commits being authored, git holds neither, so the view's Changes tab is seeded with main's
   answer for that (`__mockTaskChanges`, not in this clone), derived from the history fixture so a
   commit plan that later carries them fails the build instead of showing a diff nobody committed.
-- **The `demo` Playwright tier stays green**, and it runs on the exact bytes a release deploys.
+- **Look at a scene playing before its PR merges**, with `/preview-demo <scene>`. A still cannot show
+  its motion.
+- **A demo change can ship between releases, and only through `/demo-workflow`.** It goes out from
+  `demo/<version>`, the release tag plus demo commits that already landed on `main`, with its own
+  posters and the owner's yes. `main` is never deployed (`demo/README.md`, Shipping a demo change
+  between releases).
+- **The `demo` Playwright tier stays green**, and it runs on the exact bytes that get deployed.
 
 ## Enforcement (self-maintaining)
 
@@ -529,10 +535,10 @@ three things staying in step, and each is enforced rather than remembered.
   face, and on boot.js running the terminal outside the shipped stack and line height.
   `tests/unit/poster-gate.test.ts` pins the gate's comparison (a different wrap fails, a box
   moved within the tolerance passes) and its case list (every scene at every scale, the hero
-  still and looping). `tests/unit/release-workflow-gates.test.ts` pins the `poster-gate` job and
-  its three-OS matrix. Run via `npm run test:unit`.
-- **Gate (release):** `.github/workflows/demo-poster-gate.yml`, called by `release.yml` after
-  the posters are attached and dispatchable on a branch, boots every poster's scene on Windows,
+  still and looping). `tests/unit/release-workflow-gates.test.ts` pins the gate in front of the
+  deploy and its three-OS matrix. Run via `npm run test:unit`.
+- **Gate (every demo deploy):** `.github/workflows/demo-poster-gate.yml`, called by
+  `deploy-demo.yml` before it deploys and dispatchable on a branch, boots every poster's scene on Windows,
   macOS and Linux at 1, 1.25, 1.5 and 2x and fails on different text, a different wrap, a
   terminal on another grid, a line box moved at a scale a poster was shot at, or a pixel beyond
   antialiasing: every pixel on Linux, where the posters are shot, and every pixel but the text's

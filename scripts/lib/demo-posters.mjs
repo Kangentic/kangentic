@@ -3,8 +3,7 @@
  * 2x, verified against the build's own scenes.json and zipped with a manifest. kangentic.com's
  * docs figures (AppFigure) render a poster before the demo frame boots, and instead of it in
  * print, under no JS, and on a phone.
- * demo/posters.mjs is the command, and release.yml's demo-posters job attaches its zip to every
- * release as demo-posters-<version>.zip. This module is the pure half, so
+ * demo/posters.mjs is the command, and deploy-demo.yml deploys its zip with the demo. This module is the pure half, so
  * tests/unit/demo-posters.test.ts can run it over fixtures without a browser.
  *
  * The contract the site implements (kangentic.com, src/utils/figure-posters.ts):
@@ -52,6 +51,12 @@ export const HERO_POSTER = {
   scales: [1, 2],
 };
 export const HERO_SHOTS_DIR = 'hero';
+
+/**
+ * Every entry's time in the zip. The file name on the site carries the zip's hash, so two shoots with
+ * equal pixels must give equal bytes. Local time, because a zip stores one with no zone.
+ */
+const ZIP_ENTRY_TIME = new Date(2020, 0, 1);
 
 const SCENES_MANIFEST = 'scenes.json';
 const POSTER_MANIFEST = 'manifest.json';
@@ -372,7 +377,7 @@ export function packPosterSet(scenesJson, shotsDir, focus = readPosterFocus(scen
   for (const still of expectedHeroStills()) {
     entries[still.file] = [fs.readFileSync(path.join(heroDir, still.file)), { level: 0 }];
   }
-  return zipSync(entries);
+  return zipSync(entries, { mtime: ZIP_ENTRY_TIME });
 }
 
 /** A JSON file's value, naming the file when it does not parse: a build cut off mid-write leaves one. */

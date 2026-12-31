@@ -81,6 +81,9 @@ function buildJob(raw: { name: string; lines: string[] }): WorkflowJob {
 
 const jobs = parseJobs(workflowSource);
 
+const deployDemoSource = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'deploy-demo.yml'), 'utf8').replace(/\r\n/g, '\n');
+const deployDemoJobs = parseJobs(deployDemoSource);
+
 /**
  * One step's block out of a job body. Steps open with `      - name: <name>` at six spaces and
  * run to the next line at that same indentation, so the returned text carries the step's `run:`
@@ -128,7 +131,7 @@ describe('release.yml job graph', () => {
     expect(names).toContain('release');
     expect(names).toContain('publish-release');
     expect(names).toContain('deploy-demo');
-    expect(names).toContain('demo-posters');
+    expect(names).toContain('attach-posters');
   });
 
   // buildJob reads `if:` with a single-line regex, so a condition folded onto
@@ -162,12 +165,11 @@ describe('release.yml job graph', () => {
   // a parse regression that stops recognizing one, fails rather than quietly reducing coverage.
   it('selects every job whose if: replaces the implied success() gate', () => {
     expect(selfGatedJobs.map((job) => job.name).sort()).toEqual([
+      'attach-posters',
       'build-host',
       'bump-homebrew',
       'create-draft-release',
-      'demo-posters',
       'deploy-demo',
-      'poster-gate',
       'publish-npm',
       'publish-release',
       'release',
@@ -196,7 +198,7 @@ describe('release.yml job graph', () => {
   // The implied success() reads every job upstream, not only the direct needs:, and a skipped
   // ancestor skips the job. create-tag runs only on workflow_dispatch, so it is skipped on every tag
   // push, and a job downstream of it with no status function of its own is skipped as well while
-  // the run still reads green. poster-gate shipped that way and ran on no release through v0.60.0.
+  // the run still reads green. The poster gate shipped that way and ran on no release through v0.60.0.
   it('gives every job downstream of the conditional create-tag a status function of its own', () => {
     const createTag = jobs.find((job) => job.name === 'create-tag');
     expect(createTag?.condition).toContain("github.event_name == 'workflow_dispatch'");
@@ -216,7 +218,7 @@ describe('release.yml job graph', () => {
 
     const downstream = jobs.filter((job) => ancestorsOf(job.name).has('create-tag'));
     // A parse that lost the needs: chain would leave nothing downstream and pass.
-    expect(downstream.map((job) => job.name)).toEqual(expect.arrayContaining(['create-draft-release', 'poster-gate']));
+    expect(downstream.map((job) => job.name)).toEqual(expect.arrayContaining(['create-draft-release', 'attach-posters']));
     for (const job of downstream) {
       expect(
         job.condition ?? '',
@@ -384,57 +386,31 @@ describe('release.yml job graph', () => {
     expect(deployDemo?.body).toContain(`      ref: ${checkoutRef}`);
   });
 
-  // The demo's site serves every README's board image out of the release's poster zip, so the
-  // deploy waits for the shoot: ahead of it, the README would show the previous release until the
-  // next deploy. A FAILED shoot must still deploy the demo (the stills step falls back to an older
-  // zip and the run is already red from demo-posters), so the condition admits failure, and a
-  // condition that only admitted success would leave the demo stale on every failed shoot.
-  it('deploys the web demo after the poster shoot, whether the shoot passed or failed', () => {
+  // deploy-demo.yml shoots, smokes and gates before it deploys, so the release graph only has to
+  // hand it a published release.
+  it('ships the web demo once the release is published, and only then', () => {
     const deployDemo = jobs.find((job) => job.name === 'deploy-demo');
-    expect(deployDemo?.needs).toEqual(['publish-release', 'demo-posters']);
-    expect(deployDemo?.condition).toContain("needs.publish-release.result == 'success'");
-    expect(deployDemo?.condition).toContain("needs.demo-posters.result == 'success'");
-    expect(deployDemo?.condition).toContain("needs.demo-posters.result == 'failure'");
-    // The three clauses above pass in any grouping. Without the parentheses, && binds tighter than
-    // ||, so the job would deploy for a failed publish whenever the shoot also failed. The exact
-    // string is the only thing that pins the grouping.
-    expect(deployDemo?.condition).toBe(
-      "${{ !cancelled() && needs.publish-release.result == 'success' && (needs.demo-posters.result == 'success' || needs.demo-posters.result == 'failure') }}",
-    );
+    expect(deployDemo?.needs).toEqual(['publish-release']);
+    expect(deployDemo?.condition).toBe("${{ !cancelled() && needs.publish-release.result == 'success' }}");
+    // No publish or rollback input: a release always publishes, as r0.
+    expect(deployDemo?.body).not.toMatch(/^ {6}(publish|rollback):/m);
   });
 
-  // The poster set kangentic.com's figures read is attached AFTER the release is published, from
-  // the same ref, and is deliberately absent from scripts/release-assets.js (that manifest is
-  // verified before this job runs). Four shapes keep it honest: the ref parity above, a version
-  // gate that fails rather than names the zip after the wrong version, an upload that replaces
-  // in place so a re-run of a finished release stays green, and both branches of that upload
-  // saying which one they took.
-  it('shoots the poster set after publishing, from the published ref, with leave to upload', () => {
-    const posters = jobs.find((job) => job.name === 'demo-posters');
-    const publishRelease = jobs.find((job) => job.name === 'publish-release');
-    expect(posters).toBeDefined();
-    expect(posters?.needs).toEqual(['publish-release']);
-    expect(posters?.condition).toContain("needs.publish-release.result == 'success'");
-    const checkoutRef = publishRelease?.body.match(/^ {10}ref: (.+)$/m)?.[1];
-    expect(checkoutRef).toBeDefined();
-    expect(posters?.body).toContain(`          ref: ${checkoutRef}`);
-    // Uploading needs contents: write; the sibling deploy-demo narrows to read, so a copy-paste
-    // of its permissions block would fail the upload at the end of a 10-minute shoot.
-    expect(posters?.body).toMatch(/^ {6}contents: write$/m);
-  });
+  // kangentic.com still falls back to the release's demo-posters-<version>.zip. The zip on the
+  // release has to be the one the live demo serves, so it is the same artifact, attached only after
+  // the deploy. It is deliberately absent from scripts/release-assets.js, which is verified before
+  // this job runs.
+  it('attaches the deployed poster zip to the release, only after the demo is live', () => {
+    const attach = jobs.find((job) => job.name === 'attach-posters');
+    expect(attach?.needs).toEqual(['publish-release', 'deploy-demo']);
+    expect(attach?.condition).toBe("${{ !cancelled() && needs.publish-release.result == 'success' && needs.deploy-demo.result == 'success' }}");
+    // Uploading needs contents: write; the sibling deploy-demo narrows to read.
+    expect(attach?.body).toMatch(/^ {6}contents: write$/m);
+    expect(stepBody('attach-posters', 'Fetch the poster zip the demo was deployed with')).toContain('name: demo-poster-zip');
 
-  it('gates the shoot on the tag naming the version package.json carries', () => {
-    const versionGate = stepBody('demo-posters', 'State the tag and version');
-    expect(versionGate).toContain('exit 1');
-    expect(versionGate).toContain('::error::');
-    expect(versionGate).toContain('matches package.json');
-
-    expect(stepBody('demo-posters', 'Shoot, verify, and pack the poster set')).toContain('npm run demo:posters');
-  });
-
-  it('uploads the poster set replacing in place, says which way it went, and stays out of the asset manifest', () => {
-    const upload = stepBody('demo-posters', 'Attach the poster set to the release');
+    const upload = stepBody('attach-posters', 'Attach the poster set to the release');
     expect(upload).toContain('set -euo pipefail');
+    expect(upload).toContain('exit 1');
     expect(upload).toContain('gh release upload');
     expect(upload).toContain('--clobber');
     expect(upload).toContain('Replacing');
@@ -443,47 +419,6 @@ describe('release.yml job graph', () => {
     // The comment carrying the "not an expected asset" decision is pinned against the whole file
     // because parseJobs files a job's header comment under the PRECEDING job's body.
     expect(workflowSource).toContain('It is NOT in scripts/release-assets.js');
-  });
-
-  // The poster gate (kangentic.com #137) must compare the very bytes the set was shot from, on
-  // all three OSes, and must fail the run rather than skip: an artifact that never arrived, a
-  // matrix that lost an OS, or a gate that ran a subset would each read as a green release.
-  it('gates the poster set on Windows, macOS and Linux against the build it was shot from', () => {
-    const gate = jobs.find((job) => job.name === 'poster-gate');
-    expect(gate).toBeDefined();
-    expect(gate?.needs).toEqual(['demo-posters']);
-    // It needs a status function of its own, or create-tag's skip removes it from every release.
-    // The condition also names the shoot, so a failed shoot still skips the gate.
-    expect(gate?.condition).toContain('!cancelled()');
-    expect(gate?.condition).toContain("needs.demo-posters.result == 'success'");
-    expect(gate?.body).toMatch(/^ {4}uses: \.\/\.github\/workflows\/demo-poster-gate\.yml$/m);
-    const artifact = gate?.body.match(/^ {6}artifact: (.+)$/m)?.[1];
-    expect(stepBody('demo-posters', 'Hand the set to the poster gate')).toContain(`name: ${artifact}`);
-    const posters = jobs.find((job) => job.name === 'demo-posters');
-    const shotRef = posters?.body.match(/^ {10}ref: (.+)$/m)?.[1];
-    expect(gate?.body).toContain(`      ref: ${shotRef}`);
-
-    const gateWorkflow = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'demo-poster-gate.yml'), 'utf8');
-    expect(gateWorkflow).toContain('os: [ubuntu-24.04, windows-latest, macos-latest]');
-    expect(gateWorkflow).toContain('fail-fast: false');
-    expect(gateWorkflow).toContain('name: ${{ inputs.artifact || \'demo-poster-set-dispatch\' }}');
-    expect(gateWorkflow).toContain('ref: ${{ inputs.ref || github.ref }}');
-    // Every shard runs: the shard count in the matrix is the one each leg passes to Playwright.
-    const shards = gateWorkflow.match(/^ {8}shard: \[(.+)\]$/m)?.[1]?.split(',').map((entry) => entry.trim());
-    expect(shards).toEqual(['1', '2']);
-    const compareStep = gateWorkflow.match(/- name: Compare every poster to its live frame\n((?: {8}.+\n)+)/)?.[1] ?? '';
-    expect(compareStep).toContain(`npm run demo:poster-gate -- --shard=\${{ matrix.shard }}/${shards?.length}`);
-    // bash on every leg: on Windows the default pwsh runs npm.ps1, which can drop the bare --.
-    expect(compareStep).toContain('shell: bash');
-    // And each shard gets cases: Playwright shards by test group, and a file in the default mode is
-    // one group, so the second shard would run nothing and exit 0.
-    const gateRig = fs.readFileSync(path.join(REPO_ROOT, 'tests', 'captures', 'features', 'poster-gate.capture.ts'), 'utf8');
-    expect(gateRig).toMatch(/test\.describe\.configure\(\{ mode: 'parallel' \}\)/);
-    // A case that passes only on its CI retry differed from its poster once, and must fail the leg.
-    // Read as text because the script runs its gate on import.
-    const gateScript = fs.readFileSync(path.join(REPO_ROOT, 'demo', 'poster-gate.mjs'), 'utf8');
-    expect(gateScript).toContain("const FAIL_ON_FLAKY = '--fail-on-flaky-tests';");
-    expect(gateScript).toMatch(/\[playwrightCli, 'test', '--project=captures', FAIL_ON_FLAKY, GATE_RIG, \.\.\.extraArguments\]/);
   });
 
   // electron-updater skips an update only when latest-mac.yml carries minimumSystemVersion, and
@@ -608,9 +543,10 @@ describe('release.yml job graph', () => {
   // have, which is the mismatch the shipped faces exist to remove. The job installs none, and the
   // demo's override decides the face because the renderer sets no font stack of its own.
   it('shoots in the faces the demo ships, installing none on the runner', () => {
-    const posters = jobs.find((job) => job.name === 'demo-posters');
-    expect(posters?.body).not.toContain('fonts-roboto');
-    expect(posters?.body).not.toContain('fc-match');
+    const shoot = deployDemoJobs.find((job) => job.name === 'shoot');
+    expect(shoot?.body).toContain('npm run demo:posters');
+    expect(shoot?.body).not.toContain('fonts-roboto');
+    expect(shoot?.body).not.toContain('fc-match');
 
     // demo/boot.js puts the shipped stack first through --font-sans and --font-mono. That holds
     // only while the renderer's CSS overrides neither the stack nor the body font, and every
@@ -1094,15 +1030,11 @@ describe.runIf(RUNNING_ON_CI)('release.yml upgrade baseline program, executed (C
   });
 });
 
-// Every README's hero is the board poster served from the web demo's Pages site, which each deploy
-// writes from a release's poster zip (#1180). A Pages deploy replaces the whole site, so a deploy
-// that skipped the step, or wrote another path, would break the README on every redeploy. The
-// release it reads from has the upgrade gates' trap: /releases/latest is the release under
-// construction, and a release is latest about 40 minutes before its posters exist.
-const DEPLOY_DEMO_PATH = path.join(REPO_ROOT, '.github', 'workflows', 'deploy-demo.yml');
-const deployDemoJobs = parseJobs(fs.readFileSync(DEPLOY_DEMO_PATH, 'utf8'));
-const STILLS_STEP = 'Add the README board stills';
-const stillsBody = stepBody('build', STILLS_STEP, deployDemoJobs, 'deploy-demo.yml');
+// deploy-demo.yml is the one way the demo, its posters and the README images reach Pages, for a
+// release and for a refresh between releases. Everything is shot, smoked and gated first, so a red
+// check leaves the previous site up whole. Before that, every release from v0.73.0
+// to v0.76.0 shipped a demo whose poster gate was red.
+const assembleSource = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'assemble-demo-site.mjs'), 'utf8');
 
 const README_FILES = [
   'README.md',
@@ -1112,92 +1044,154 @@ const README_FILES = [
     .map((name) => path.join('i18n', name)),
 ];
 
-describe('deploy-demo.yml carries the README board stills in every Pages deploy', () => {
-  it('adds them after the smoke and before the Pages artifact is uploaded', () => {
-    const buildBody = deployDemoJobs.find((job) => job.name === 'build')?.body ?? '';
-    const smokeAt = buildBody.indexOf('      - name: Smoke-test the built demo');
-    const stillsAt = buildBody.indexOf(`      - name: ${STILLS_STEP}`);
-    const uploadAt = buildBody.indexOf('uses: actions/upload-pages-artifact@');
-    expect(smokeAt).toBeGreaterThan(-1);
-    expect(uploadAt).toBeGreaterThan(-1);
-    expect(stillsAt).toBeGreaterThan(smokeAt);
-    expect(stillsAt).toBeLessThan(uploadAt);
+describe('deploy-demo.yml publishes only what was shot, smoked and gated', () => {
+  const demoJob = (name: string): WorkflowJob => {
+    const job = deployDemoJobs.find((candidate) => candidate.name === name);
+    if (!job) throw new Error(`deploy-demo.yml has no job named ${name}`);
+    return job;
+  };
+  type Result = 'success' | 'failure' | 'cancelled' | 'skipped';
+
+  /**
+   * Runs a job's own if: over a set of results. An Actions expression in this subset (needs reads,
+   * inputs, ==, &&, || and !cancelled()) is valid JavaScript once a dashed key is quoted.
+   */
+  const evaluate = (name: string, context: { needs: Record<string, { result: Result; outputs?: Record<string, string> }>; inputs?: Record<string, boolean>; cancelled?: boolean }): boolean => {
+    const expression = /^\$\{\{ (.+) \}\}$/.exec(demoJob(name).condition ?? '')?.[1];
+    if (!expression) throw new Error(`${name} has no one-line if:`);
+    const script = expression.replace(/needs\.([\w-]+)/g, "needs['$1']").replace(/([^=!])==([^=])/g, '$1===$2');
+    const run = new Function('needs', 'inputs', 'cancelled', `return Boolean(${script});`) as (needs: unknown, inputs: unknown, cancelled: () => boolean) => boolean;
+    return run(context.needs, context.inputs ?? {}, () => context.cancelled ?? false);
+  };
+
+  const results = (change: Partial<Record<'dispatch-ref' | 'shoot' | 'smoke' | 'gate', Result>>, gatePlan: string) => ({
+    'dispatch-ref': { result: change['dispatch-ref'] ?? 'success', outputs: { gate: gatePlan } },
+    shoot: { result: change.shoot ?? 'success' },
+    smoke: { result: change.smoke ?? 'success' },
+    gate: { result: change.gate ?? 'success' },
   });
 
-  it('fails rather than deploying without them, and never reads /releases/latest', () => {
-    expect(stillsBody).toContain('set -euo pipefail');
-    expect(stillsBody).toContain('::error::');
-    expect(stillsBody).toContain('exit 1');
-    expect(stillsBody).not.toContain('releases/latest');
-    // The ref is free text on a dispatch: env plus --arg, never spliced into the script or program.
-    expect(stillsBody).not.toContain('${{ inputs.ref }}"');
-    expect(stillsBody).toContain('REF: ${{ inputs.ref }}');
-    expect(stillsBody).toContain('--arg self "$self"');
-    // Quoted or not, a splice is the hole: the only occurrence is the env line, and nothing after
-    // `run: |` carries an expression at all.
-    expect(stillsBody.split('${{ inputs.ref }}')).toHaveLength(2);
-    const scriptText = stillsBody.slice(stillsBody.indexOf('run: |'));
-    expect(scriptText.length).toBeGreaterThan('run: |'.length);
-    expect(scriptText).not.toContain('${{');
+  it('has the jobs these cases read', () => {
+    expect(deployDemoJobs.map((job) => job.name)).toEqual(['dispatch-ref', 'shoot', 'smoke', 'gate', 'assemble', 'deploy']);
+    expect(demoJob('assemble').needs).toEqual(['dispatch-ref', 'shoot', 'smoke', 'gate']);
+    expect(demoJob('deploy').needs).toEqual(['assemble']);
   });
 
-  it('strips refs/tags/ and guards a v<digit> ref to a plain vX.Y.Z version', () => {
-    expect(stillsBody).toContain('tag="${REF#refs/tags/}"');
-    expect(stillsBody).toContain("grep -qE '^v[0-9]+[.][0-9]+[.][0-9]+$'");
-    expect(stillsBody).toContain('not a plain vX.Y.Z version');
-    expect(stillsBody).toContain('self="$tag"');
+  it('assembles after everything passed, and after a rollback whose gate the plan skipped', () => {
+    expect(evaluate('assemble', { needs: results({}, 'required') })).toBe(true);
+    expect(evaluate('assemble', { needs: results({ gate: 'skipped' }, 'skip') })).toBe(true);
   });
 
-  it('refuses a still that is not a PNG, and downloads exactly the zip it unzips', () => {
-    expect(stillsBody).toContain('"89504e470d0a1a0a"');
-    expect(stillsBody).toContain('is not a PNG');
-    expect(stillsBody).toContain('--pattern "demo-posters-$version.zip"');
-    expect(stillsBody).toContain('zip="$RUNNER_TEMP/readme-stills/demo-posters-$version.zip"');
-    expect(stillsBody).toContain('unzip -p "$zip"');
+  it.each([
+    ['a failed shoot, which skips the smoke and the gate', { shoot: 'failure', smoke: 'skipped', gate: 'skipped' }, 'required'],
+    ['a failed smoke', { smoke: 'failure' }, 'required'],
+    ['a failed gate', { gate: 'failure' }, 'required'],
+    ['a cancelled gate', { gate: 'cancelled' }, 'required'],
+    ['a gate skipped without the plan saying so', { gate: 'skipped' }, 'required'],
+    ['a gate skipped with no plan at all', { gate: 'skipped' }, ''],
+    ['a rollback whose shoot failed', { shoot: 'failure', smoke: 'skipped', gate: 'skipped' }, 'skip'],
+    ['a rollback whose smoke failed', { smoke: 'failure', gate: 'skipped' }, 'skip'],
+    ['a refused ref', { 'dispatch-ref': 'failure', shoot: 'skipped', smoke: 'skipped', gate: 'skipped' }, ''],
+  ] as const)('does not assemble after %s', (_label, change, gatePlan) => {
+    expect(evaluate('assemble', { needs: results(change, gatePlan) })).toBe(false);
   });
 
-  it('gives each failure branch its own error and exit', () => {
-    // Plain-version guard, no source release, bad PNG signature.
-    expect(stillsBody.match(/exit 1/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
-    expect(stillsBody.match(/::error::/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
-    expect(stillsBody).toContain('No published release');
-    for (const errorLine of stillsBody.split('\n').filter((line) => line.includes('::error::'))) {
-      expect(errorLine.trim().startsWith('echo "::error::')).toBe(true);
+  it('deploys only an assembled site, and never a preview', () => {
+    const deploy = (assemble: Result, publish: boolean): boolean => evaluate('deploy', { needs: { assemble: { result: assemble } }, inputs: { publish } });
+    expect(deploy('success', true)).toBe(true);
+    expect(deploy('success', false)).toBe(false);
+    expect(deploy('failure', true)).toBe(false);
+    expect(deploy('skipped', true)).toBe(false);
+  });
+
+  it('runs the gate whenever the plan asks, and reads the rollback input nowhere but in the plan', () => {
+    expect(demoJob('gate').condition).toBe("${{ needs.dispatch-ref.outputs.gate == 'required' }}");
+    const readers = deployDemoJobs.filter((job) => job.body.includes('inputs.rollback')).map((job) => job.name);
+    expect(readers).toEqual(['dispatch-ref']);
+    // The ref is free text on a dispatch: it reaches a script through env, never spliced into one.
+    for (const line of deployDemoSource.split('\n').filter((candidate) => candidate.includes('${{ inputs.'))) {
+      expect(line.trim(), 'an input is spliced into script text').toMatch(/^(REF|PUBLISH|ROLLBACK|group|if|run-name): /);
     }
-    const lines = stillsBody.split('\n');
-    lines.forEach((line, index) => {
-      if (line.includes('::error::')) expect(lines[index + 1].trim()).toBe('exit 1');
-    });
   });
 
-  it('says which release it took on every branch', () => {
-    expect(stillsBody).toContain('not a release tag');
-    expect(stillsBody).toContain('own poster set');
-    expect(stillsBody).toContain('::warning::');
+  it('gives a preview a concurrency group of its own, so it cannot hold or cancel a deploy', () => {
+    expect(deployDemoSource).toContain("group: ${{ inputs.publish && 'pages' || format('pages-preview-{0}', github.run_id) }}");
+    expect(deployDemoSource).toContain('cancel-in-progress: false');
   });
 
-  it('writes the dark README image from the rust poster and the light one from the clay poster', () => {
-    expect(stillsBody).toContain('unzip -p "$zip" board.rust.frame.png > dist/demo/readme/board-dark.png');
-    expect(stillsBody).toContain('unzip -p "$zip" board.clay.frame.png > dist/demo/readme/board-light.png');
+  it('builds once, at the Pages base, and hands the same bytes to the smoke, the gate and the site', () => {
+    expect(deployDemoSource.match(/npm run build:demo/g)).toHaveLength(1);
+    expect(demoJob('shoot').body).toContain('npm run build:demo -- --base=/kangentic/');
+    const setArtifact = stepBody('shoot', 'Hand on the build and the shots', deployDemoJobs, 'deploy-demo.yml');
+    expect(setArtifact).toContain('name: demo-poster-set');
+    expect(setArtifact).toContain('dist/demo-posters/');
+    expect(stepBody('smoke', 'Fetch the build', deployDemoJobs, 'deploy-demo.yml')).toContain('name: demo-poster-set');
+    expect(demoJob('gate').body).toMatch(/^ {6}artifact: demo-poster-set$/m);
+    expect(stepBody('assemble', 'Fetch the build and the shots', deployDemoJobs, 'deploy-demo.yml')).toContain('name: demo-poster-set');
+    expect(stepBody('shoot', 'Hand on the poster zip', deployDemoJobs, 'deploy-demo.yml')).toContain('name: demo-poster-zip');
+    expect(stepBody('assemble', 'Fetch the poster zip', deployDemoJobs, 'deploy-demo.yml')).toContain('name: demo-poster-zip');
+    const assembleBody = demoJob('assemble').body;
+    const assembleAt = assembleBody.indexOf('      - name: Assemble the site');
+    const uploadAt = assembleBody.indexOf('uses: actions/upload-pages-artifact@');
+    expect(assembleAt).toBeGreaterThan(-1);
+    expect(uploadAt).toBeGreaterThan(assembleAt);
+    expect(assembleBody.slice(uploadAt)).toMatch(/^\s+path: dist\/demo$/m);
   });
 
-  it('is what every README loads its board image from, and no README loads a committed copy', () => {
+  // The poster gate (kangentic.com #137) must compare the very bytes the set was shot from, on
+  // all three OSes, and must fail the run rather than skip: an artifact that never arrived, a
+  // matrix that lost an OS, or a gate that ran a subset would each read as a green deploy.
+  it('gates the poster set on Windows, macOS and Linux against the build it was shot from', () => {
+    const gate = demoJob('gate');
+    expect(gate.needs).toEqual(['dispatch-ref', 'shoot']);
+    expect(gate.body).toMatch(/^ {4}uses: \.\/\.github\/workflows\/demo-poster-gate\.yml$/m);
+    expect(gate.body).toContain('      ref: ${{ needs.dispatch-ref.outputs.sha }}');
+    expect(demoJob('shoot').body).toContain('          ref: ${{ needs.dispatch-ref.outputs.sha }}');
+
+    const gateWorkflow = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'demo-poster-gate.yml'), 'utf8');
+    expect(gateWorkflow).toContain('os: [ubuntu-24.04, windows-latest, macos-latest]');
+    expect(gateWorkflow).toContain('fail-fast: false');
+    expect(gateWorkflow).toContain('name: ${{ inputs.artifact || \'demo-poster-set-dispatch\' }}');
+    expect(gateWorkflow).toContain('ref: ${{ inputs.ref || github.ref }}');
+    // Every shard runs: the shard count in the matrix is the one each leg passes to Playwright.
+    const shards = gateWorkflow.match(/^ {8}shard: \[(.+)\]$/m)?.[1]?.split(',').map((entry) => entry.trim());
+    expect(shards).toEqual(['1', '2']);
+    const compareStep = gateWorkflow.match(/- name: Compare every poster to its live frame\n((?: {8}.+\n)+)/)?.[1] ?? '';
+    expect(compareStep).toContain(`npm run demo:poster-gate -- --shard=\${{ matrix.shard }}/${shards?.length}`);
+    // bash on every leg: on Windows the default pwsh runs npm.ps1, which can drop the bare --.
+    expect(compareStep).toContain('shell: bash');
+    // And each shard gets cases: Playwright shards by test group, and a file in the default mode is
+    // one group, so the second shard would run nothing and exit 0.
+    const gateRig = fs.readFileSync(path.join(REPO_ROOT, 'tests', 'captures', 'features', 'poster-gate.capture.ts'), 'utf8');
+    expect(gateRig).toMatch(/test\.describe\.configure\(\{ mode: 'parallel' \}\)/);
+    // A case that passes only on its CI retry differed from its poster once, and must fail the leg.
+    // Read as text because the script runs its gate on import.
+    const gateScript = fs.readFileSync(path.join(REPO_ROOT, 'demo', 'poster-gate.mjs'), 'utf8');
+    expect(gateScript).toContain("const FAIL_ON_FLAKY = '--fail-on-flaky-tests';");
+    expect(gateScript).toMatch(/\[playwrightCli, 'test', '--project=captures', FAIL_ON_FLAKY, GATE_RIG, \.\.\.extraArguments\]/);
+  });
+});
+
+// Every README's hero is the board poster served from the demo's Pages site (#1180). A Pages deploy
+// replaces the whole site, so a deploy that wrote another path would break every README at once.
+describe('the README board images come from the demo site', () => {
+  it('every README loads an image the assembled site writes, and none loads a committed copy', () => {
     expect(README_FILES.length).toBeGreaterThan(2);
+    const written = [...assembleSource.matchAll(/served: '([\w.-]+\.png)'/g)].map((match) => `readme/${match[1]}`);
+    expect(written).toEqual(['readme/board-dark.png', 'readme/board-light.png']);
     for (const readmeFile of README_FILES) {
       const text = fs.readFileSync(path.join(REPO_ROOT, readmeFile), 'utf8');
       expect(text, `${readmeFile} still loads a hand-committed board image`).not.toContain('docs/images/readme-board');
       const servedPaths = [...text.matchAll(/https:\/\/kangentic\.github\.io\/kangentic\/(readme\/[\w.-]+\.png)/g)].map((match) => match[1]);
       expect(servedPaths.length, `${readmeFile} shows no board image from the demo site`).toBeGreaterThan(0);
-      for (const servedPath of servedPaths) {
-        expect(stillsBody, `${readmeFile} loads ${servedPath}, which no deploy writes`).toContain(`> dist/demo/${servedPath}`);
-      }
+      for (const servedPath of servedPaths) expect(written, `${readmeFile} loads ${servedPath}, which no deploy writes`).toContain(servedPath);
     }
     expect(fs.existsSync(path.join(REPO_ROOT, 'docs', 'images', 'readme-board-dark.png'))).toBe(false);
     expect(fs.existsSync(path.join(REPO_ROOT, 'docs', 'images', 'readme-board-light.png'))).toBe(false);
   });
 
-  // The stills step writes the dark image from the rust poster, so a README that swapped the two
-  // sources would show a light board to a dark reader while every path above still resolved.
+  // The site writes the dark image from the rust poster, so a README that swapped the two sources
+  // would show a light board to a dark reader while every path above still resolved.
   it('loads the dark image for the dark scheme and the light image for the light scheme', () => {
     let pictureCount = 0;
     for (const readmeFile of README_FILES) {
@@ -1214,86 +1208,17 @@ describe('deploy-demo.yml carries the README board stills in every Pages deploy'
     }
     expect(pictureCount).toBeGreaterThan(2);
   });
-
-  it('uploads dist/demo as the Pages artifact, the directory the stills are written into', () => {
-    const buildBody = deployDemoJobs.find((job) => job.name === 'build')?.body ?? '';
-    const uploadAt = buildBody.indexOf('uses: actions/upload-pages-artifact@');
-    expect(uploadAt).toBeGreaterThan(-1);
-    expect(buildBody.slice(uploadAt)).toMatch(/^\s+path: dist\/demo$/m);
-    expect(stillsBody).toContain('> dist/demo/readme/board-dark.png');
-  });
 });
 
-describe.runIf(HAS_JQ)('deploy-demo.yml README stills release choice, executed', () => {
-  const program = extractProgram(stillsBody, 'source_tag=$(', 'max_by');
-  const sourceFor = (self: string, releases: ReleaseRow[]): string => runJq(program, releases, ['--arg', 'self', self]);
-  const withPosters = (tagName: string): ReleaseRow => published(tagName, [`kangentic-${tagName.slice(1)}.dmg`, `demo-posters-${tagName.slice(1)}.zip`]);
+// The /release-workflow release brief ends Step 7's wait at named jobs instead of the whole run, and
+// /refresh-demo's waits on a dispatched deploy-demo.yml. A renamed job leaves a wait matching
+// nothing, so the card holds until the whole run ends, or for good.
+describe('the release and refresh briefs wait only for jobs that exist', () => {
+  const skill = (name: string): string => fs.readFileSync(path.join(REPO_ROOT, '.claude', 'skills', name, 'SKILL.md'), 'utf8');
 
-  it('takes a release tag\'s own poster set when it is attached', () => {
-    expect(sourceFor('v0.63.0', [withPosters('v0.63.0'), withPosters('v0.62.0')])).toBe('v0.63.0');
-  });
-
-  it('keeps the previous release\'s stills when the shoot left no zip on this one', () => {
-    expect(sourceFor('v0.63.0', [published('v0.63.0', ['kangentic-0.63.0.dmg']), withPosters('v0.62.0')])).toBe('v0.62.0');
-  });
-
-  it('never takes a newer release\'s stills for a redeploy of an older tag', () => {
-    const releases = [withPosters('v0.63.0'), withPosters('v0.62.0'), withPosters('v0.61.0')];
-    expect(sourceFor('v0.61.0', releases)).toBe('v0.61.0');
-  });
-
-  it('counts only a zip named for its own release', () => {
-    const releases = [published('v0.63.0', ['demo-posters-0.62.0.zip']), withPosters('v0.61.0')];
-    expect(sourceFor('v0.63.0', releases)).toBe('v0.61.0');
-  });
-
-  it('takes the newest release, by number, for a ref that is not a release tag', () => {
-    expect(sourceFor('', [withPosters('v0.9.0'), withPosters('v0.10.0')])).toBe('v0.10.0');
-  });
-
-  it('falls back past a newer release and a missing own zip to the next older one with a zip', () => {
-    const releases = [withPosters('v0.63.0'), published('v0.62.0'), withPosters('v0.61.0')];
-    expect(sourceFor('v0.62.0', releases)).toBe('v0.61.0');
-  });
-
-  it('compares versions by number on the self side too, so v0.10.0 is above v0.9.0', () => {
-    expect(sourceFor('v0.10.0', [published('v0.10.0'), withPosters('v0.9.0')])).toBe('v0.9.0');
-  });
-
-  it('skips drafts, prereleases and tags that are not plain versions', () => {
-    const releases = [
-      { ...withPosters('v0.64.0'), draft: true },
-      { ...withPosters('v0.63.1'), prerelease: true },
-      published('v0.63.0-rc1', ['demo-posters-0.63.0-rc1.zip']),
-      // A zip named for it, so the tag-shape filter is what drops it, not a missing asset.
-      published('protocol-v1.2.0', ['demo-posters-1.2.0.zip']),
-      // No `assets` key at all, which the program's `.assets[]?` has to tolerate.
-      { tag_name: 'v0.62.5', draft: false, prerelease: false } satisfies ReleaseRow,
-      withPosters('v0.62.0'),
-    ];
-    expect(sourceFor('', releases)).toBe('v0.62.0');
-  });
-
-  it('returns nothing when no release carries a poster set, which the step fails on', () => {
-    expect(sourceFor('v0.63.0', [published('v0.63.0'), published('v0.62.0')])).toBe('');
-    expect(sourceFor('', [])).toBe('');
-  });
-});
-
-// The /release-workflow release brief ends Step 7's wait at three jobs instead of the whole run:
-// the ones kangentic.com's release gate reads (the published release, npm, and the deployed demo
-// whose scenes.json follows the poster zip). poster-gate runs on after them and only ever becomes a
-// line in the release summary. Two edits would break that without a word. A renamed job leaves the brief's wait
-// matching nothing, so the release card holds for the whole run again. A job that starts waiting
-// for poster-gate makes skipping it unsafe.
-const RELEASE_WORKFLOW_SKILL_PATH = path.join(REPO_ROOT, '.claude', 'skills', 'release-workflow', 'SKILL.md');
-
-describe('the /release-workflow brief waits only for jobs release.yml still has', () => {
-  const brief = fs.readFileSync(RELEASE_WORKFLOW_SKILL_PATH, 'utf8');
-
-  it('names publish-release, publish-npm and deploy-demo\'s deploy job, and each exists', () => {
-    expect(brief).toContain("@('publish-release', 'publish-npm', 'deploy-demo / deploy')");
-    for (const name of ['publish-release', 'publish-npm', 'deploy-demo']) {
+  it('the release brief names publish-release, publish-npm, the demo deploy and the poster attach', () => {
+    expect(skill('release-workflow')).toContain("@('publish-release', 'publish-npm', 'deploy-demo / deploy', 'attach-posters')");
+    for (const name of ['publish-release', 'publish-npm', 'deploy-demo', 'attach-posters']) {
       expect(jobs.find((job) => job.name === name), `release.yml has no job named ${name}`).toBeDefined();
     }
     // GitHub names a reusable workflow's job "<caller job> / <called job>", so the brief's
@@ -1301,10 +1226,12 @@ describe('the /release-workflow brief waits only for jobs release.yml still has'
     expect(deployDemoJobs.find((job) => job.name === 'deploy')).toBeDefined();
   });
 
-  it('leaves poster-gate with nothing waiting for it, which is what lets the brief skip it', () => {
-    expect(jobs.find((job) => job.name === 'poster-gate')?.needs).toEqual(['demo-posters']);
-    expect(jobs.filter((job) => job.needs.includes('poster-gate')).map((job) => job.name)).toEqual([]);
-    expect(deployDemoJobs.filter((job) => job.needs.includes('poster-gate')).map((job) => job.name)).toEqual([]);
+  it('the refresh skill reads assemble for a preview and deploy for a publish', () => {
+    const refresh = skill('refresh-demo');
+    for (const name of ['assemble', 'deploy']) {
+      expect(refresh).toContain(`the \`${name}\` job`);
+      expect(deployDemoJobs.find((job) => job.name === name), `deploy-demo.yml has no job named ${name}`).toBeDefined();
+    }
   });
 });
 

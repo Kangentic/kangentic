@@ -7,8 +7,8 @@
  *                               says what is compared). Extra arguments go to Playwright, so
  *                               `-- --shard=1/2` runs half.
  *
- * .github/workflows/demo-poster-gate.yml runs it on Windows, macOS and Linux after release.yml's
- * demo-posters job has shot the set, on the very bytes that job shot from. Every refusal exits
+ * .github/workflows/demo-poster-gate.yml runs it on Windows, macOS and Linux after deploy-demo.yml's
+ * shoot job has shot the set, on the very bytes that job shot from and before they deploy. Every refusal exits
  * non-zero naming its cause: a missing or stale build, a set with a missing still or sidecar, a
  * frame that differs from its poster. A failing case leaves its frame, its diff and its layout in
  * dist/poster-gate/ for the workflow to upload.

@@ -1,21 +1,29 @@
 # Deploy web demo
 #
-# Builds the static web build of the renderer (`npm run build:demo`, into
-# dist/demo/) and publishes it to GitHub Pages at
-# https://kangentic.github.io/kangentic/. The release graph (release.yml's
-# deploy-demo job) calls this after the release is published, so the web demo
-# always shows the shipped app and never a ref ahead of or behind it.
-# workflow_dispatch is for a manual redeploy of a tag or branch.
+# The one way the web demo reaches https://kangentic.github.io/kangentic/, with its
+# poster set and the README's board images. Two callers:
+#   release.yml        the deploy-demo job, once a release is published (r0)
+#   workflow_dispatch  a refresh of demo/<version> between releases (r1 and up), a
+#                      rollback to a demo-v<version>-r<N> tag, or a preview that
+#                      publishes nothing. /demo-workflow and /refresh-demo drive it
+#                      (demo/README.md, "Shipping a demo change between releases").
 #
-# The same site serves the README's board image (readme/board-dark.png and
-# readme/board-light.png), taken from a release's poster set. See the step
-# "Add the README board stills" for which release, and why every deploy
-# carries them.
+# The demo, its posters and the README images come from one shoot and go live in one
+# Pages deploy, or none of them do. A failed shoot, smoke or poster gate leaves the
+# previous site up whole.
+#
+# Which code runs where: shoot, smoke and gate run the ref's own. dispatch-ref,
+# assemble and deploy run this workflow's commit, so a demo branch cut from a
+# release older than these scripts ships the same way.
 #
 # The build base is /kangentic/ because a project Pages site serves under the
 # repository name. demo/vite.config.mts defaults to /demo/ for local runs, which
-# would 404 every asset on Pages, so the base is passed on the CLI here.
+# would 404 every asset on Pages, so the base is passed on the CLI here. The rigs and
+# the smoke read it back out of index.html (demo/static-server.mjs), so one build
+# serves every job.
 name: Deploy web demo
+# How /refresh-demo finds the run it dispatched.
+run-name: Web demo ${{ inputs.publish && 'publish' || 'preview' }} of ${{ inputs.ref }}
 
 on:
   workflow_call:
@@ -24,31 +32,48 @@ on:
         description: The tag or branch to build the demo from
         required: true
         type: string
+      publish:
+        description: Deploy the site. False builds, shoots and gates it only.
+        type: boolean
+        default: true
+      rollback:
+        description: Put back a demo that was already live. Takes its demo-v<version>-r<N> tag.
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       ref:
-        description: The tag or branch to build the demo from
+        description: demo/<version>, a release tag, or a demo-v<version>-r<N> tag to roll back to
         required: true
         type: string
+      publish:
+        description: Deploy the site. False builds, shoots and gates it only.
+        type: boolean
+        default: true
+      rollback:
+        description: Put back a demo that was already live. Takes its demo-v<version>-r<N> tag.
+        type: boolean
+        default: false
 
 # The OIDC token belongs to the deploy job alone, and Pages write to the jobs
-# that run only this workflow's own commit (dispatch-ref and deploy). The build
-# job runs the ref's own install scripts and build, so it holds nothing that
-# could publish a site. `ref` is free text, and a run dispatched on main has main's
-# cache scope, so the dispatch-ref job resolves it first
-# (scripts/verify-dispatch-ref.mjs) to a branch, a tag, or a commit one of them
-# reaches, and the build checks out that commit: a fork's pull ref or commit is
-# refused before anything from it runs. CodeQL credits no guard on a
-# workflow_dispatch run, so its cache-poisoning alerts on the build's npm steps
-# are dismissed with this guard as the reason.
+# that run only this workflow's own commit (dispatch-ref and deploy). The jobs that
+# run the ref's own install scripts and build hold nothing that could publish a
+# site. `ref` is free text, and a run dispatched on main has main's cache scope, so
+# the dispatch-ref job resolves it first (scripts/verify-dispatch-ref.mjs) to a
+# branch, a tag, or a commit one of them reaches, and every later checkout of the
+# ref takes that commit: a fork's pull ref or commit is refused before anything from
+# it runs. CodeQL credits no guard on a workflow_dispatch run, so its
+# cache-poisoning alerts on the npm steps are dismissed with this guard as the
+# reason.
 permissions:
   contents: read
 
 # One Pages deployment at a time. Not cancel-in-progress: a deployment that is
-# half-way through is left to finish and the next one queues behind it, so a
-# manual redeploy racing a release deploy cannot leave the site torn.
+# half-way through is left to finish and the next one queues behind it. A preview
+# deploys nothing, so it gets a group of its own: in the pages group it would hold a
+# release's deploy for half an hour, or be dropped from the queue by one.
 concurrency:
-  group: pages
+  group: ${{ inputs.publish && 'pages' || format('pages-preview-{0}', github.run_id) }}
   cancel-in-progress: false
 
 # A called workflow does not inherit release.yml's env, so it sets its own: no CUDA download
@@ -58,14 +83,14 @@ env:
 
 jobs:
   # The checkout is this workflow's own commit with every branch and tag (never
-  # refs/pull), and blobless, so it fetches only the two files the guard runs.
-  # release.yml hands over the full refs/tags/vX.Y.Z, which the guard accepts.
+  # refs/pull), and blobless, so it fetches only the files these two steps run.
+  # release.yml hands over the full refs/tags/vX.Y.Z, which both accept.
   #
   # configure-pages runs here, first, because it is the step that notices Pages
-  # is not enabled for the repository and fails the run, before the 20-minute
-  # build rather than after it. See the deploy job for why that failure is
+  # is not enabled for the repository and fails the run, before the build and the
+  # shoot rather than after them. See the deploy job for why that failure is
   # wanted. This job may hold Pages permission because it runs only this
-  # workflow's own commit, never the ref; the build reads none of its outputs
+  # workflow's own commit, never the ref; the build reads none of that step's outputs
   # (the base path is passed to the build on the CLI).
   dispatch-ref:
     name: Check the ref is this repository's
@@ -76,6 +101,9 @@ jobs:
       pages: write
     outputs:
       sha: ${{ steps.verify.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      revision: ${{ steps.plan.outputs.revision }}
+      gate: ${{ steps.plan.outputs.gate }}
     steps:
       - uses: actions/configure-pages@v6
 
@@ -85,6 +113,8 @@ jobs:
           filter: blob:none
           sparse-checkout: |
             scripts/verify-dispatch-ref.mjs
+            scripts/demo-refresh.mjs
+            scripts/lib/demo-refresh.mjs
             scripts/lib/is-entrypoint.mjs
           sparse-checkout-cone-mode: false
       - name: Resolve the ref to a commit of this repository
@@ -93,14 +123,79 @@ jobs:
           REF: ${{ inputs.ref }}
         run: node scripts/verify-dispatch-ref.mjs
 
-  build:
+      # Which revision this is, whether it may go live, and whether the poster gate has to
+      # pass (scripts/lib/demo-refresh.mjs, planDeploy). It refuses main, a version that is
+      # not the newest release, a commit that never landed on main, and a tag whose
+      # package.json disagrees with its name. Every input goes through env, never into the
+      # script text.
+      - name: Decide the revision and what it must pass
+        id: plan
+        env:
+          REF: ${{ inputs.ref }}
+          SHA: ${{ steps.verify.outputs.sha }}
+          PUBLISH: ${{ inputs.publish }}
+          ROLLBACK: ${{ inputs.rollback }}
+        run: node scripts/demo-refresh.mjs plan
+
+  # Builds the demo and shoots every poster from it on Linux. The later jobs take
+  # these bytes and never build again.
+  shoot:
     needs: [dispatch-ref]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.dispatch-ref.outputs.sha }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      # --with-deps, unlike ci.yml's UI job: that job caches the browser and
+      # relies on the runner image already shipping Chromium's libraries to save
+      # about two minutes per shard. This runs once per deploy, so the apt
+      # install is a cheap guarantee that the rig can launch at all. The demo ships
+      # its own faces (scripts/lib/demo-fonts.mjs), so the runner needs no font.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the web demo
+        run: npm run build:demo -- --base=/kangentic/
+
+      - name: Shoot, verify, and pack the poster set
+        run: npm run demo:posters
+
+      # The shots go with the layout sidecars the zip leaves out, which the gate compares.
+      - name: Hand on the build and the shots
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-poster-set
+          path: |
+            dist/demo/
+            dist/demo-posters/
+          if-no-files-found: error
+          retention-days: 7
+
+      # On its own, so the gate's six legs do not each download the same stills twice.
+      # release.yml's attach-posters and /refresh-demo's comparison read it too.
+      - name: Hand on the poster zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-poster-zip
+          path: dist/demo-posters-*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  smoke:
+    needs: [dispatch-ref, shoot]
     runs-on: ubuntu-24.04
     # The unsharded demo tier is most of this job: 11m38s of v0.73.1's 13m16s, and
     # tests/demo/site-embed.spec.ts adds about 20 percent to its test-seconds (343s on
-    # run 50145723579). A timeout here fails a release, so it keeps several minutes over
-    # the slowest run seen (14m53s). Re-measure it from the first release run that
-    # includes site-embed.spec.ts.
+    # run 50145723579). A timeout here holds the demo back, so it keeps several minutes
+    # over the slowest run seen (14m53s, with the build in it).
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -113,114 +208,75 @@ jobs:
 
       - run: npm ci
 
-      # A release tag whose checkout carries a different package.json version is
-      # a wrong ref (a tag that moved, or a hand-typed dispatch input off by
-      # one), and a demo that claims one version while running another is worse
-      # than no demo at all. So the version gate fails rather than warns, and
-      # both branches print which way they went.
-      #
-      # release.yml hands over github.ref on a tag push, which is the FULL ref
-      # (refs/tags/vX.Y.Z), so the refs/tags/ prefix is stripped before the
-      # release-tag test. Without that strip the gate would never fire on the
-      # release path, the one it exists for, and would skip in silence.
-      #
-      # The ref reaches the script through env rather than spliced into the
-      # script text, because a dispatch input is free text and a quote in it
-      # would otherwise rewrite the script instead of failing the comparison.
-      - name: State the ref and version
-        env:
-          REF: ${{ inputs.ref }}
-        run: |
-          set -euo pipefail
-          tag="${REF#refs/tags/}"
-          version=$(node -p "require('./package.json').version")
-          echo "Building the web demo from ref '$REF'; package.json version is $version."
-          if printf '%s' "$tag" | grep -qE '^v[0-9]'; then
-            if [ "$version" != "${tag#v}" ]; then
-              echo "::error::Ref $REF is a release tag, but its package.json version is $version rather than ${tag#v}. Refusing to deploy a demo that does not match the shipped app. Check that the tag points at the release commit, or dispatch with the ref that carries $version."
-              exit 1
-            fi
-            echo "Ref $REF is a release tag and its version matches package.json; deploying version $version."
-          else
-            echo "Ref $REF is not a release tag (no v<digit> prefix), so no version match is required; deploying version $version from it."
-          fi
-
-      # --with-deps, unlike ci.yml's UI job: that job caches the browser and
-      # relies on the runner image already shipping Chromium's libraries to save
-      # about two minutes per shard. This runs once per release, so the apt
-      # install is a cheap guarantee that the smoke below can launch at all.
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Build the web demo
-        run: npm run build:demo -- --base=/kangentic/
+      - name: Fetch the build
+        uses: actions/download-artifact@v8
+        with:
+          name: demo-poster-set
+          path: dist/
 
-      # The smoke runs against dist/demo as built above, so it exercises the
+      # The smoke runs against dist/demo as the shoot built it, so it exercises the
       # exact bytes at the exact base path that ship, not a separate dev build.
       # --fail-on-flaky-tests: a test that passes only on its CI retry fails the
       # smoke, as in ci.yml (see the note above ci.yml's UI shards run step).
       - name: Smoke-test the built demo
         run: npm run test:demo -- --fail-on-flaky-tests
 
-      # Every README (README.md, i18n/README.*.md, packages/launcher/README.md) loads its hero
-      # from this site, at readme/board-dark.png and readme/board-light.png. A Pages deploy replaces
-      # the whole site, so every deploy carries both, a manual one included, or the next redeploy
-      # breaks the README. They are the board scene's rust and clay posters out of a release's
-      # demo-posters-<version>.zip, copied as shot (3200 by 2000, about 400 KB each).
-      #
-      # Which release: the ref's own when it is a release tag and its zip is attached. When that zip
-      # is missing (the shoot failed, so demo-posters has already turned the release run red), the
-      # newest OLDER release that has one, so the README keeps the previous image instead of
-      # breaking. A ref that is not a release tag takes the newest release with a zip. Never
-      # /releases/latest: a release is latest before its posters are shot. Nothing found fails the
-      # deploy rather than publishing a site the README cannot load from. The ref reaches the script
-      # through env, and the jq takes it with --arg, as in the version step above.
-      - name: Add the README board stills
+  # Does every poster match its live frame on Windows, macOS and Linux
+  # (kangentic.com #137)? Skipped only when the plan says so, which it does for a
+  # rollback: that demo passed before it was tagged.
+  gate:
+    needs: [dispatch-ref, shoot]
+    if: ${{ needs.dispatch-ref.outputs.gate == 'required' }}
+    uses: ./.github/workflows/demo-poster-gate.yml
+    with:
+      artifact: demo-poster-set
+      ref: ${{ needs.dispatch-ref.outputs.sha }}
+    permissions:
+      contents: read
+
+  # Puts the site together from the tested bytes (scripts/assemble-demo-site.mjs): the
+  # poster zip under posters/, its address and the revision in scenes.json, and
+  # readme/board-dark.png and readme/board-light.png, which every README loads
+  # (README.md, i18n/README.*.md, packages/launcher/README.md). A Pages deploy replaces
+  # the whole site, so each one carries all of it.
+  #
+  # `!cancelled()` replaces the implied success(), so every needs: entry is named by
+  # hand. A skipped gate passes only on the plan's own word. A shoot that failed skips
+  # the gate as well, and there the plan still says required.
+  assemble:
+    needs: [dispatch-ref, shoot, smoke, gate]
+    if: ${{ !cancelled() && needs.dispatch-ref.result == 'success' && needs.shoot.result == 'success' && needs.smoke.result == 'success' && (needs.gate.result == 'success' || (needs.gate.result == 'skipped' && needs.dispatch-ref.outputs.gate == 'skip')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/assemble-demo-site.mjs
+            scripts/lib/demo-refresh.mjs
+            scripts/lib/is-entrypoint.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Fetch the build and the shots
+        uses: actions/download-artifact@v8
+        with:
+          name: demo-poster-set
+          path: dist/
+
+      - name: Fetch the poster zip
+        uses: actions/download-artifact@v8
+        with:
+          name: demo-poster-zip
+          path: dist/
+
+      - name: Assemble the site
         env:
-          GH_TOKEN: ${{ github.token }}
-          REF: ${{ inputs.ref }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          tag="${REF#refs/tags/}"
-          self=""
-          if printf '%s' "$tag" | grep -qE '^v[0-9]'; then
-            if ! printf '%s' "$tag" | grep -qE '^v[0-9]+[.][0-9]+[.][0-9]+$'; then
-              echo "::error::Ref $REF is a release tag but not a plain vX.Y.Z version, so no poster set can be matched to it. Dispatch with a vX.Y.Z tag or a branch."
-              exit 1
-            fi
-            self="$tag"
-          fi
-          gh api "repos/$REPOSITORY/releases?per_page=100" > /tmp/releases.json
-          source_tag=$(jq -r --arg self "$self" \
-            'def ver: ltrimstr("v") | split(".") | map(tonumber); [.[] | select(.draft == false and .prerelease == false) | select(.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$")) | select(if $self == "" then true else (.tag_name | ver) <= ($self | ver) end) | select(.tag_name as $release | any(.assets[]?; .name == "demo-posters-\($release | ltrimstr("v")).zip"))] | max_by(.tag_name | ver) | .tag_name // empty' \
-            /tmp/releases.json)
-          if [ -z "$source_tag" ]; then
-            echo "::error::No published release${self:+ at or below $self} carries a demo-posters-<version>.zip, so there are no README board stills to deploy. The API returned $(jq 'length' /tmp/releases.json) release(s). Re-run release.yml's demo-posters job for a release, then redeploy."
-            exit 1
-          fi
-          if [ -z "$self" ]; then
-            echo "Ref $REF is not a release tag; taking the README board stills from the newest release with a poster set, $source_tag."
-          elif [ "$source_tag" = "$self" ]; then
-            echo "Taking the README board stills from $self's own poster set."
-          else
-            echo "::warning::$self has no demo-posters zip attached, so the README keeps the board stills from $source_tag. Re-run demo-posters for $self, then redeploy."
-          fi
-          version="${source_tag#v}"
-          zip="$RUNNER_TEMP/readme-stills/demo-posters-$version.zip"
-          gh release download "$source_tag" --repo "$REPOSITORY" --pattern "demo-posters-$version.zip" --dir "$RUNNER_TEMP/readme-stills" --clobber
-          mkdir -p dist/demo/readme
-          unzip -p "$zip" board.rust.frame.png > dist/demo/readme/board-dark.png
-          unzip -p "$zip" board.clay.frame.png > dist/demo/readme/board-light.png
-          for still in board-dark.png board-light.png; do
-            file="dist/demo/readme/$still"
-            signature=$(head -c 8 "$file" | od -An -tx1 | tr -d ' \n')
-            if [ "$signature" != "89504e470d0a1a0a" ]; then
-              echo "::error::readme/$still taken from $source_tag's poster set is not a PNG (first bytes $signature). Refusing to deploy a README image that will not load."
-              exit 1
-            fi
-            echo "readme/$still: $(stat -c %s "$file") bytes from $source_tag."
-          done
+          VERSION: ${{ needs.dispatch-ref.outputs.version }}
+          REVISION: ${{ needs.dispatch-ref.outputs.revision }}
+        run: node scripts/assemble-demo-site.mjs dist
 
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -232,13 +288,17 @@ jobs:
   # GITHUB_TOKEN cannot enable Pages itself, so a run that could not publish
   # has to say so rather than exit green with nothing deployed.
   #
-  # The github-pages environment that Pages creates limits deployments to the
-  # default branch by default. release.yml calls this workflow from a tag ref,
-  # so that environment needs a `v*` tag rule under Settings -> Environments ->
-  # github-pages, or deploy-pages fails here naming the protection rule. Also
+  # The github-pages environment allows deployments from main and v* tags only
+  # (Settings -> Environments -> github-pages). release.yml calls this from a tag, and a
+  # refresh is dispatched on main with the demo branch as its input, so a run
+  # dispatched on any other branch fails here naming the protection rule. Also
   # loud, also correct.
+  #
+  # Its own status function too: a rollback skips the gate, and the implied success()
+  # reads every job upstream.
   deploy:
-    needs: [build]
+    needs: [assemble]
+    if: ${{ !cancelled() && needs.assemble.result == 'success' && inputs.publish }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

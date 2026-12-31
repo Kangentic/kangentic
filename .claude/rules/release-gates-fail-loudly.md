@@ -46,13 +46,17 @@ Any step in the release path that exists to guarantee something must fail when i
   replaces it, so a `needs:` entry missing from the condition lets the job run when its dependency
   FAILED. This is the specific shape that let three matrix legs race past a broken barrier. It is
   not only `always()`: `!cancelled()` reads like a cancellation guard and does the same thing, and
-  both publish jobs, the demo deploy, the poster job (`demo-posters`), the poster gate and the Homebrew tap job
+  both publish jobs, the demo deploy, the poster job (`attach-posters`) and the Homebrew tap job
   (`bump-homebrew`) use it.
 - **A job downstream of a conditional job carries a status function of its own.** The implied
   `success()` reads every job upstream, not only the direct `needs:`, and a skipped ancestor skips
   the job. `create-tag` runs only on a manual dispatch, so on every tag push it is skipped, and a
-  job below it with no status function is skipped too while the run reads green. `poster-gate` ran
+  job below it with no status function is skipped too while the run reads green. The poster gate ran
   on no release through v0.60.0 for exactly this reason.
+- **A gate runs before what it gates.** The poster gate ran after the web demo was already deployed,
+  so every release from v0.73.0 to v0.76.0 shipped a demo whose gate was red, and nothing stopped.
+  `deploy-demo.yml` now deploys only after its shoot, smoke and gate pass, and a gate it skips on
+  purpose (a rollback) is skipped on `plan`'s own output, never read from the raw input.
 - **A package manager channel fails visibly and blocks nothing.** `bump-homebrew` runs after
   `publish-release`, and nothing names it in `needs:`, so a failure cannot hold the release back. It
   carries no `continue-on-error`, which would hide the failure on every release after. A missing
@@ -69,20 +73,17 @@ Any step in the release path that exists to guarantee something must fail when i
   has no status function of its own, when the draft release stops depending
   on `preflight-symbols`, when that preflight stops being able to fail (`exit 1`) or acquires an
   `environment:` approval gate, or when `release` loses the clause it inherits the gate through.
-  It also pins the poster job (`demo-posters`): that it checks out the same ref `publish-release`
-  did, that its version gate can fail, that it uploads with `--clobber` and says whether it
-  attached or replaced, and that the file still carries the decision keeping the zip out of
-  `scripts/release-assets.js` (one more expected asset would fail the verify that runs before
-  the job). The job installs no font, since the demo ships its own faces, and no renderer
-  stylesheet may override the font stack the demo's override decides. The poster gate is
-  pinned too: `poster-gate` needs `demo-posters`, runs only when that shoot succeeded (so a failed
-  shoot skips it rather than gating nothing), checks out the ref the set was shot from, downloads the
-  artifact `demo-posters` uploaded, and runs every shard on all three OSes with `fail-fast: false`.
-  The demo deploy is pinned too: `deploy-demo` needs `demo-posters` and runs whether the shoot
-  passed or failed. `deploy-demo.yml`'s README stills step comes before the Pages upload, can
-  fail, never reads `/releases/latest`, and says which release it took. Its jq is run against
-  release lists in which the tag's own zip exists, the tag's zip is missing, and a newer release
-  exists. Every README must load its hero from the paths that step writes.
+  It also pins the web demo's deploy by evaluating `deploy-demo.yml`'s own `if:` expressions:
+  `assemble` cannot run after a failed or skipped shoot, smoke or gate, it does run for a rollback
+  whose gate `plan` skipped, and `deploy` runs only for an assembled site that is to be published.
+  The gate downloads the artifact the shoot uploaded, checks out the ref it was shot from, and runs
+  every shard on all three OSes with `fail-fast: false`. `attach-posters` runs only after a successful
+  deploy, uploads with `--clobber`, says whether it attached or replaced, and can fail. The file still
+  carries the decision keeping the zip out of `scripts/release-assets.js` (one more expected asset
+  would fail the verify that runs before the job). The shoot installs no font, since the demo ships
+  its own faces, and no renderer stylesheet may override the font stack the demo's override decides.
+  Every README must load its hero from the paths `scripts/assemble-demo-site.mjs` writes.
+  `tests/unit/demo-refresh.test.ts` pins every refusal of the `plan` step.
   It also pins the two shapes v0.39.0 and v0.40.0 broke:
   `create-draft-release` must be able to FAIL on a release that is already published and
   incomplete (rather than reusing it, which lets electron-builder skip every upload while the
