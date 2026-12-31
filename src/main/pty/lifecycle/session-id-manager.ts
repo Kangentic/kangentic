@@ -2,6 +2,7 @@ import path from 'node:path';
 import { stripAnsiEscapes } from '../buffer/transcript-writer';
 import { AGENT_START_CEILING_MS } from './agent-output-tracker';
 import { KILL_GRACE_MS } from './deferred-kill';
+import { matchUnquotedSessionId } from './quoted-session-ids';
 import type { AgentParser, FolderScanCandidate, StoredCliTarget } from '../../../shared/types';
 
 /**
@@ -30,22 +31,35 @@ export class SessionIdScanner {
   /**
    * Feed a raw PTY chunk. Returns the captured session ID on first match,
    * or null. Caller should stop invoking after a non-null return.
+   *
+   * `quotedSessionIds` are the ids Kangentic sent to the session, which its
+   * terminal echoes (`quotedIdTokens`). They are passed over in the text that
+   * is matched, never in the buffer, so an id that is only half in is judged
+   * again with the next chunk.
    */
-  scanChunk(data: string, fromOutput: (d: string) => string | null): string | null {
+  scanChunk(
+    data: string,
+    fromOutput: (d: string) => string | null,
+    quotedSessionIds: readonly string[] = [],
+  ): string | null {
     let combined = this.buffer + data;
     if (combined.length > this.bufferMax) {
       combined = combined.slice(combined.length - this.bufferMax);
     }
     this.buffer = combined;
-    return fromOutput(stripAnsiEscapes(combined));
+    return matchUnquotedSessionId(stripAnsiEscapes(combined), fromOutput, quotedSessionIds);
   }
 
   /**
    * Scan a full scrollback buffer once at suspend time. Does not mutate
    * the rolling buffer. Used as the last-resort fallback after the PTY exits.
    */
-  scanScrollback(scrollback: string, fromOutput: (d: string) => string | null): string | null {
-    return fromOutput(stripAnsiEscapes(scrollback));
+  scanScrollback(
+    scrollback: string,
+    fromOutput: (d: string) => string | null,
+    quotedSessionIds: readonly string[] = [],
+  ): string | null {
+    return matchUnquotedSessionId(stripAnsiEscapes(scrollback), fromOutput, quotedSessionIds);
   }
 
   /** Free the rolling buffer once a capture has succeeded. */
@@ -527,19 +541,21 @@ export class SessionIdManager {
    * Last-resort: scan the full scrollback for the agent session ID at
    * suspend time. Catches late prints (Gemini's on-exit banner) and
    * startup headers that the streaming scanner missed. No-op if the
-   * ID has already been captured.
+   * ID has already been captured. `quotedSessionIds` are the ids Kangentic
+   * sent to the session, passed over as in the streaming scan.
    */
   scanScrollback(
     sessionId: string,
     agentParser: AgentParser | undefined,
     rawScrollback: string,
+    quotedSessionIds: readonly string[] = [],
   ): void {
     const fromOutput = agentParser?.runtime?.sessionId?.fromOutput;
     if (!fromOutput) return;
     if (this.callbacks.hasAgentSessionId(sessionId)) return;
 
     const scanner = this.scanners.get(sessionId) ?? new SessionIdScanner();
-    const capturedId = scanner.scanScrollback(rawScrollback, fromOutput);
+    const capturedId = scanner.scanScrollback(rawScrollback, fromOutput, quotedSessionIds);
     if (capturedId) {
       this.callbacks.notifyAgentSessionId(sessionId, capturedId, 'scrollback');
     }

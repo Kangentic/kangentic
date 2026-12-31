@@ -7,6 +7,7 @@ import type { SessionRegistry, ManagedSession } from '../session-registry';
 import { toSession } from '../session-registry';
 import type { SessionTelemetry } from '../../activity-engine/session-telemetry';
 import type { SessionIdManager } from './session-id-manager';
+import { quotedIdTokens } from './quoted-session-ids';
 import type { SessionFileManager } from './session-file-manager';
 import { resetStatusFiles, type StatusFileReader } from '../readers/status-file-reader';
 import type { SessionHistoryReader } from '../readers/session-history-reader';
@@ -339,6 +340,8 @@ async function writeLauncher(launcher: NonNullable<TypedLaunch['launcher']>, ses
  */
 export interface RejoinSpawn {
   pty: PtyHandle;
+  /** The prompt the agent was started with, for the ids quoted in it: a rejoin has no command. */
+  openingText?: string | null;
 }
 
 /** A spawn's PTY: one the host started or a rejoin was handed, or the failure a placeholder reports. */
@@ -692,6 +695,11 @@ export async function performSpawn(
     if (context.isSpawnCancelled?.(id)) abandonCancelledSpawn(id, null, context);
   }
 
+  // The terminal echoes the command, and the host reads the agent's id from the output: an id quoted
+  // in the prompt must not be read back as this session's (GitHub #392). A launch that already has
+  // its id is not scanned, and its command holds that id.
+  const quotedSessionIds = input.agentSessionId ? [] : quotedIdTokens(rejoin ? rejoin.openingText ?? '' : input.command);
+
   // The host spawns the PTY (CreateProcess runs on its thread, not main's: 36
   // to 47 ms a spawn on Windows) and seeds the new ring. The adapter's name
   // lets it run the output detectors; a session with no adapter has none.
@@ -711,6 +719,7 @@ export async function performSpawn(
       rows: spawnRows,
       carryoverFromSessionId: carryoverSource?.id ?? null,
       agentSessionIdKnown: !!input.agentSessionId,
+      ...(quotedSessionIds.length > 0 ? { quotedSessionIds } : {}),
       exitSequence: input.exitSequence ?? ['\x03'],
       taskId: input.taskId,
       ...(remotePlan ? { hostId: remotePlan.hostId } : {}),
@@ -883,6 +892,7 @@ export async function performSpawn(
     // Known before launch (a caller-owned id, or a chat created for this
     // start). Capture still overwrites it when the agent reports another.
     ...(input.agentSessionId ? { agentSessionId: input.agentSessionId } : {}),
+    ...(quotedSessionIds.length > 0 ? { quotedSessionIds } : {}),
     cliTarget: input.cliTarget ?? null,
     lastPtyGrid: { cols: spawnCols, rows: spawnRows },
     typedLineBytes: typedLaunch?.typedLineBytes ?? null,

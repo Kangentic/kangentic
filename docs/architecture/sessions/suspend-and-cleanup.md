@@ -232,7 +232,7 @@ running. It is a warning so the log keeps it with Persist Console Logs off (Sent
    force-kill and wait up to 1500ms more for kill propagation. A session whose console close is
    its graceful exit (Claude on Windows and Linux) skips the keys and the first wait: the close is
    the ask, and the suspend then waits for the agent itself (`awaitAgentExit`, bounded)
-10. Last-resort scrollback scan for an agent session id not yet captured
+10. Last-resort scan of this PTY's own output, without the ring a respawn carried over, for an agent session id not yet captured
 11. **Emit `session-changed` again** - now carrying the post-shutdown session
 12. Notify the queue (slot freed)
 

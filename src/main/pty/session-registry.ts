@@ -269,6 +269,14 @@ export interface ManagedSession {
    * with `agentCliPath` instead.
    */
   typedLine?: string | null;
+  /**
+   * The runs of text Kangentic sent this session that could be a session id
+   * (`quotedIdTokens`): its command's, then each message's typed while its id is
+   * unknown. An id among them is never taken from its output, which echoes them.
+   */
+  quotedSessionIds?: string[];
+  /** Those of `quotedSessionIds` the host has not been told of. The next write carries them. */
+  unpostedQuotedSessionIds?: string[];
   /** The typed line sourced a launcher file instead of carrying the command. */
   launcherUsed?: boolean;
   /**

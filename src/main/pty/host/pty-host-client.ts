@@ -744,9 +744,16 @@ export class PtyHostClient {
     return this.transport.request('getSeedFrame', { sessionId, settle, scrollbackLines }, this.sessionWait(sessionId));
   }
 
-  /** `tailChars` asks for only the ring's end; a host program from before it sends the whole ring. */
-  getRawScrollback(sessionId: string, options: { timeoutMs?: number; tailChars?: number } = {}): Promise<string> {
-    const params = options.tailChars === undefined ? { sessionId } : { sessionId, tailChars: options.tailChars };
+  /**
+   * `tailChars` asks for only the ring's end, and `ownOutputOnly` leaves out the ring a respawn
+   * carried over; a host program from before either sends the whole ring.
+   */
+  getRawScrollback(sessionId: string, options: { timeoutMs?: number; tailChars?: number; ownOutputOnly?: true } = {}): Promise<string> {
+    const params = {
+      sessionId,
+      ...(options.tailChars === undefined ? {} : { tailChars: options.tailChars }),
+      ...(options.ownOutputOnly ? { ownOutputOnly: true as const } : {}),
+    };
     return this.transport.request('getRawScrollback', params, options.timeoutMs === undefined ? this.sessionWait(sessionId) : { timeoutMs: options.timeoutMs });
   }
 

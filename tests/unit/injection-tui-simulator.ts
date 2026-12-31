@@ -415,6 +415,9 @@ export class SimulatedSessionManager extends EventEmitter {
     this.write(sessionId, data);
   }
 
+  /** The real manager keeps the ids quoted in a sent text out of its id scan. No scan runs here. */
+  noteSentText(): void {}
+
   /** The real manager asks the pty host for a session's bytes; this one
    *  always emits 'data-tap', so a subscription changes nothing. */
   subscribeDataTap(): () => void {

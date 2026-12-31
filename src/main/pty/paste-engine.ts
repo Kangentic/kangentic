@@ -626,6 +626,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         if (linkedSignal.aborted) throw new PasteSubmitError('aborted', 'paste-engine: aborted before write', { beforeWrite: true });
 
         const writeStart = Date.now();
+        sessionManager.noteSentText(sessionId, packets.join(''));
         await writePackets(sessionManager, sessionId, packets, linkedSignal);
         const writeMs = Date.now() - writeStart;
 
@@ -768,6 +769,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
       try {
         await sessionManager.drain(sessionId);
         if (linkedSignal.aborted) throw new PasteSubmitError('aborted', 'paste-engine: aborted before write');
+        sessionManager.noteSentText(sessionId, packets.join(''));
         await writePackets(sessionManager, sessionId, packets, linkedSignal);
         const settle = await waitForPasteSettle(sessionManager, sessionId, totalLength, linkedSignal);
         console.log(
