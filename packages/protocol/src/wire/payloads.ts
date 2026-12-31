@@ -380,11 +380,37 @@ export interface ReadBoardProjectListResponsePayload {
   pushRegistered?: boolean;
 }
 
+/** One board of a project that has several: a name and its own columns. */
+export interface ReadBoardProjectBoard {
+  id: string;
+  name: string;
+  columns: BoardColumnWire[];
+}
+
 /** Returned when the request carries a projectId - a snapshot of that project's board. */
 export interface ReadBoardSnapshotResponsePayload {
   projectId: string;
+  /**
+   * The columns of the project's first board. A project with several boards
+   * sends each one's columns in `boards`, and a phone that does not read that
+   * field shows the first board alone.
+   */
   columns: BoardColumnWire[];
-  /** Non-archived tasks; filtered when `view` is 'sessions' (see ReadBoardView for which tasks it keeps). */
+  /**
+   * Every board of the project, in the order the desktop lists them, the first
+   * one included. Absent when the project has one board, and from a desktop
+   * that has no boards to tell apart: `columns` is then the whole board.
+   *
+   * Column ids are unique across boards, so a task's board is the one whose
+   * columns hold its `swimlane_id`. Two boards may have columns of the same
+   * name.
+   */
+  boards?: ReadBoardProjectBoard[];
+  /**
+   * The project's tasks on every board, so a task may sit in a column that
+   * `columns` does not list. A phone reads a task missing from a 'full'
+   * snapshot as closed, so none is left out for being on another board.
+   * Non-archived tasks; filtered when `view` is 'sessions' (see ReadBoardView for which tasks it keeps). */
   tasks: BoardTaskWire[];
   /** Absent whenever the request carried a `view` (protocol 0.9.0) - no phone has ever rendered it. */
   backlog?: BacklogItemWire[];
@@ -682,6 +708,7 @@ export function parseReadBoardResponsePayload(payload: JsonValue): ReadBoardResp
   return {
     projectId: payload.projectId,
     columns: payload.columns.map((column) => parseBoardColumnWire(column as JsonValue)),
+    ...(payload.boards !== undefined ? { boards: parseProjectBoards(payload.boards) } : {}),
     tasks: payload.tasks.map((task) => parseBoardTaskWire(task as JsonValue)),
     ...(payload.backlog !== undefined
       ? { backlog: payload.backlog.map((item) => parseBacklogItemWire(item as JsonValue)) }
@@ -708,6 +735,17 @@ export function parseReadBoardResponsePayload(payload: JsonValue): ReadBoardResp
     ...(grantedCapabilities !== undefined ? { grantedCapabilities } : {}),
     ...(priorities !== undefined ? { priorities } : {}),
   };
+}
+
+/** Narrows the boards of a project that has several. Strict, as the top-level `columns` are. */
+function parseProjectBoards(value: unknown): ReadBoardProjectBoard[] {
+  if (!Array.isArray(value)) throw new Error('read-board response has a non-array "boards"');
+  return value.map((board, index): ReadBoardProjectBoard => {
+    if (!isRecord(board) || typeof board.id !== 'string' || typeof board.name !== 'string' || !Array.isArray(board.columns)) {
+      throw new Error(`read-board board ${index} is malformed`);
+    }
+    return { id: board.id, name: board.name, columns: board.columns.map((column) => parseBoardColumnWire(column as JsonValue)) };
+  });
 }
 
 /** Narrows the 'sessions' view's per-column task counts; a malformed entry is dropped rather than failing the whole snapshot. */

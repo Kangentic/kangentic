@@ -1,5 +1,6 @@
 import {
   parseCapabilityRequestPayload,
+  type BoardColumnWire,
   type BoardTaskWire,
   type BoardTaskWorkflowWire,
   type CapabilityRequestMessage,
@@ -19,6 +20,7 @@ import type { IpcContext } from '../../ipc/ipc-context';
 import type { Session, StartBlockedReason, Task } from '../../../shared/types';
 import { isPausedTaskSession, isPauseOffered, isResumeOffered, taskSessionStatesOf } from '../../../shared/sessions/session-resume-eligibility';
 import { queuePlacesByTaskId } from '../../../shared/sessions/queue-place';
+import { boardNameOf } from '../../../shared/board/project-boards';
 import { agentSessionCap } from '../../../shared/agent/agent-session-cap';
 import { priorityScaleFrom } from '../../agent/commands/label-and-priority';
 import { readQueueSnapshot } from '../../ipc/helpers/queue-snapshot';
@@ -189,6 +191,7 @@ export async function handleReadBoard(
   // message for. A restart re-registers that row under a new id, and its
   // `session-changed` reaches the phone as a board event like any other edge.
   const swimlaneRows = repos.swimlanes.listAll();
+  const boards = repos.boards.list();
   const laneRoleById = new Map(swimlaneRows.map((swimlane) => [swimlane.id, swimlane.role]));
   const registrySessions = context.sessionManager.listSessions();
   const { liveTaskIds, pausedSessionIdByTaskId } = taskSessionStatesOf(registrySessions);
@@ -273,9 +276,20 @@ export async function handleReadBoard(
   const sessionTasksOnly = view === 'sessions';
   const backlog = view === undefined ? new BacklogRepository(getProjectDb(projectId)).list().map(toBacklogItemWire) : undefined;
 
+  // A phone that does not read `boards` draws the first board alone, the one
+  // its creates go to (`requireBoard`). The tasks are never narrowed to it: a
+  // phone takes a task missing from the full view as closed, and would drop
+  // the alert of an agent waiting on another board.
+  const columnsOfBoard = (boardId: string): BoardColumnWire[] =>
+    swimlaneRows.filter((column) => column.board_id === boardId).map(toBoardColumnWire);
   const responsePayload: ReadBoardSnapshotResponsePayload = {
     projectId,
-    columns: swimlaneRows.map(toBoardColumnWire),
+    ...(boards.length > 1
+      ? {
+          columns: columnsOfBoard(boards[0].id),
+          boards: boards.map((board) => ({ id: board.id, name: boardNameOf(board), columns: columnsOfBoard(board.id) })),
+        }
+      : { columns: swimlaneRows.map(toBoardColumnWire) }),
     tasks: sessionTasksOnly ? allTasks.filter(drawnOnAgentFeed) : allTasks,
     ...(backlog !== undefined ? { backlog } : {}),
     projectColor: deriveProjectAccentColor(projectId),

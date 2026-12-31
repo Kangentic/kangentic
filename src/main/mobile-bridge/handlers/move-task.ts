@@ -6,16 +6,30 @@ import { refuseMoveOverUnsavedWork } from './move-unsaved-work';
 import { mobileBridgeReporter } from '../mobile-bridge-report';
 import type { IpcContext } from '../../ipc/ipc-context';
 
+/**
+ * The column a phone's move means. Archiving on a phone is a move to the Done
+ * column it was sent, which is the first board's. A task on another board is
+ * finished on its own board, whose Done list a person looks for it in.
+ */
+function targetOnOwnBoard(context: IpcContext, projectId: string, taskId: string, targetSwimlaneId: string): string {
+  const { tasks, swimlanes } = getProjectRepos(context, projectId);
+  if (swimlanes.getById(targetSwimlaneId)?.role !== 'done') return targetSwimlaneId;
+  const task = tasks.getById(taskId);
+  const ownDone = task && swimlanes.listForBoardOf(task.swimlane_id).find((column) => column.role === 'done');
+  return ownDone?.id ?? targetSwimlaneId;
+}
+
 export async function handleMoveTask(
   request: CapabilityRequestMessage,
   context: IpcContext,
 ): Promise<CapabilityResponseMessage> {
-  const payload = parseCapabilityRequestPayload('move-task', request.payload);
-  const project = resolveKnownProject(context, payload.projectId);
+  const requested = parseCapabilityRequestPayload('move-task', request.payload);
+  const project = resolveKnownProject(context, requested.projectId);
   if (!project) {
-    return { type: 'capability-response', requestId: request.requestId, ok: false, error: `No such project: ${payload.projectId}` };
+    return { type: 'capability-response', requestId: request.requestId, ok: false, error: `No such project: ${requested.projectId}` };
   }
   const { projectId, projectPath } = project;
+  const payload = { ...requested, targetSwimlaneId: targetOnOwnBoard(context, projectId, requested.taskId, requested.targetSwimlaneId) };
 
   // Before anything changes: the desktop's own check runs in its window, which
   // a phone's move never passes through.

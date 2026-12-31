@@ -108,6 +108,7 @@ export {
   type ReadBoardView,
   type ReadBoardProjectSummary,
   type ReadBoardProjectGroup,
+  type ReadBoardProjectBoard,
   type ReadBoardProjectListResponsePayload,
   type ReadBoardSnapshotResponsePayload,
   type ReadBoardArchivedResponsePayload,
