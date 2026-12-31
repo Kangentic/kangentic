@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => {
       workflows: { listAll, get, onChanged },
       agents: subscriptions('onListChanged'),
       monitor: subscriptions('onChanged'),
-      localArtifacts: subscriptions('onChanged', 'onPublishEnded', 'onBuildEnded'),
+      localArtifacts: subscriptions('onChanged', 'onPublishEnded', 'onBuildEnded', 'onDesignGuideChanged'),
       sessions: subscriptions(
         'onStatus', 'onRemoved', 'onExit', 'onFirstOutput', 'onActivity', 'onUsage', 'onEvent', 'onMessageTrail', 'onQueueChanged',
       ),
