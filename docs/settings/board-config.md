@@ -215,6 +215,8 @@ occurs.
    it answers again, as long as nobody changed the file there meanwhile. When a teammate did,
    their file wins and is offered as a change, and settings only the file holds, such as a
    shortcut or the Stop script, go with it ([SSH remote](../platforms/ssh-remote.md)).
+4. **Before a board is added, changed or deleted in a project that is not open** (`catchUpWithFiles`),
+   so the export after the change does not write over a pull made since it was last open.
 
 The open-time apply is why a hand-edited `kangentic.json` sticks: the app is not merely writing
 to the file, it reads it back as the source of truth for column identity every time the project
@@ -229,7 +231,7 @@ path when you want a column retired without first emptying it.
 
 **But the file path does not clean up Board Profiles.** Deleting a column through the UI or
 `kangentic_delete_column` also prunes that column out of every profile: the uuid-keyed entry in
-`profiles[].columns`, and any `planExitTarget` naming it. (If `kangentic.json` cannot be read, the
+`profiles[].columns`, and any `planExitTarget` naming it on the same board. (If `kangentic.json` cannot be read, the
 delete still succeeds and the prune is skipped and logged, so the entries stay until the file is
 fixed. A prune whose write fails on disk is reported, and the delete succeeds too.) Removing the column by hand-editing the
 file (or letting an emptied ghost be reaped) does not - those entries are left pointing at a
@@ -279,6 +281,9 @@ them:
 - A file with no `boards` key says nothing about them, so checking out an older branch deletes no
   board, and opening it writes none into it. `"boards": []` says there are none, which is how a
   delete reaches a teammate. A board that still holds tasks is kept, as a column is.
+- A file with neither `board` nor `boards`, whose column ids match no board here, is from before a
+  board was deleted. In a project that has had a second board, Kangentic neither applies it nor
+  writes to it, and the board says so. A file with no column ids still goes to the home board.
 - `kangentic.local.json` takes a `boards` list too, with only the id and the columns it overrides.
   A duplicated board's local values are copied there, never into the team file. When the file drops
   the home board and another takes its place, the dropped board's local columns move under its id in
@@ -533,7 +538,7 @@ teammate who resets the row reaches every machine. A message equal to the defaul
 message. The reader (`readFirstMessageConfig`) takes `enabled`, `message`, `filter` and
 `condition`: anything but `false` is on, and a message that is not non-blank text is the default. A
 `filter` it cannot read, a priority level the project does not have, or a `condition` that is not
-text warns and keeps the column's current Condition, and the write-back leaves the file alone until
+text warns and keeps the column's current Condition (a new column has none, so its first message is off), and the write-back leaves the file alone until
 it reads (`fileHoldsUnreadableAutomations`). To Do and Done never carry it, and the apply resets theirs to the default.
 The database holds the value, so the export never carries the file's own `firstMessage` across as
 an unknown key. See [The column's first message](../architecture/automations/transition-engine.md#the-columns-first-message).
@@ -680,7 +685,10 @@ settings save writes on a project that had no `kangentic.json`.
 
 The file's own lists are stricter. A `columns`, `actions`, or `transitions` value that is not a
 list, an entry in one that is not an object, a column with no name, or a transition whose
-`actions` is not a list rejects the whole file, and the board loads from the local database. In
+`actions` is not a list rejects the whole file, and the board loads from the local database. So does
+a `board` that is not an object, a `boards` that is not a list of objects, a listed board with no
+name, a name or id that is not text, two boards with one name or id, and one column id on two
+boards. In
 `kangentic.local.json`, any of those values that is not a list is ignored instead, and so is any
 entry that is not an object. A `shortcuts` or `profiles` value that is not a list reads as none.
 

@@ -27,11 +27,11 @@ All stores in `src/renderer/stores/`. They call `window.electronAPI.*` for IPC a
 
 ## BoardStore (`board-store.ts`)
 
-State: `tasks`, `swimlanes`, `automations`, `automationsLoaded`, `boardProfiles`, `boardProfilesLoaded`, `archivedTasks`, `archivedTotalCount`, `olderLabelCounts`, `archivedFullyLoaded`, `loading`, `completingTask`, `completingTaskIds`, `completionGates`, `recentlyArchivedId`, `lanePins`, `pendingMoveConfirms` (with `pendingMoveConfirm` as its head)
+State: `tasks`, `swimlanes`, `automations`, `automationsLoaded`, `boardProfiles`, `boardProfilesLoaded`, `archivedTasks`, `archivedTotalCount`, `olderLabelCounts`, `olderCountByBoard`, `archivedFullyLoaded`, `loading`, `completingTask`, `completingTaskIds`, `completionGates`, `recentlyArchivedId`, `openBoardId`, `lanePins`, `pendingMoveConfirms` (with `pendingMoveConfirm` as its head)
 
 - **Optimistic updates** -- all mutations update UI immediately, then sync via IPC. Errors revert via full `loadBoard()`.
 - **Stale move protection** - per-task `moveGenerations` counters prevent older async reloads from clobbering newer moves of the same task.
-- **Several boards** - `tasks` and `swimlanes` hold the whole project, and `open-board-slice.ts` holds `boards` and the open board's id. What draws one board reads the filtered selectors there, never the raw lists. So switching boards is one `set` with no IPC, and an open task window or its Browser pane stays mounted. The open board is saved per project in `openBoardByProject`.
+- **Several boards** - `tasks` and `swimlanes` hold the whole project, and `open-board-slice.ts` holds the open board's id (`openBoardId`), read through `openBoardIdOf` because that board may be gone. The list of boards is the ProjectStore's `boardsByProject`. What draws one board reads the filtered selectors there, never the raw lists. So switching boards is one `set` with no IPC, and an open task window or its Browser pane stays mounted. The open board is saved per project in `openBoardByProject`.
 - **Lane pins** - `loadBoard()` has no staleness guard and `taskContentsMatch` compares `swimlane_id`, so a `tasks.list()` issued before a move's DB write reverts the optimistic lane when it resolves. A `lanePins` entry holds the card at its destination until a payload reports the task at neither the pre-move lane nor the pre-move `updated_at`. Read only at `KanbanBoard`'s `tasksPerLane`, the same chokepoint as `completingTaskIds`; every task payload applies through `applyTaskListPayload` so the reconcile is atomic with the write. See `.claude/rules/board-completing-task-chokepoint.md`.
 - **Move confirmations queue** - `pendingMoveConfirms` is FIFO. As a single slot, a second confirmation overwrote the first, and that move had already returned `ok` without calling the IPC, leaving an optimistic placement no write backed.
 - **Session cascade** -- after task move, reloads sessions to detect spawns/kills from transition engine. Auto-activates new sessions with toast notification.
@@ -66,9 +66,9 @@ State: `config` (AppConfig), `globalConfig`, `configLoaded`, `appVersion`, `agen
 
 ## ProjectStore (`project-store.ts`)
 
-State: `projects`, `currentProject`, `loading`, `pausedTasksByProject`
+State: `projects`, `currentProject`, `loading`, `pausedTasksByProject`, `boardsByProject`
 
-`pausedTasksByProject` is main's map of every project's paused cards, for the sidebar's paused count. `loadPausedTasks()` fetches it at boot and on an HMR re-sync, and `applyPausedTasks()` takes each `project:pausedTasksChanged` push. Both merge through `mergeByProject`, which keeps a project's array when its cards did not change, so a push re-renders only the rows that moved.
+`pausedTasksByProject` is main's map of every project's paused cards, for the sidebar's paused count. `loadPausedTasks()` fetches it at boot and on an HMR re-sync, and `applyPausedTasks()` takes each `project:pausedTasksChanged` push. Both merge through `mergeByProject`, which keeps a project's array when its cards did not change, so a push re-renders only the rows that moved. `boardsByProject`, every project's boards, is loaded and merged the same way (`loadProjectBoards()`, `applyProjectBoards()`).
 
 Standard CRUD. `setDefaultAgent()`, `setDefaultModel()`, and `setDefaultEffort()` write a project's defaults and apply main's returned row to both `projects` and `currentProject`, because `openProject()` copies its row from the list. `openProject()` triggers main process initialization (DB open, worktree pruning). Session recovery and reconciliation run in the background (fire-and-forget) so the board renders immediately; sessions appear reactively as PTYs come online via IPC status events.
 

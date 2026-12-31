@@ -213,7 +213,7 @@ Move a task to a different column, optionally placing it at a chosen slot in tha
 | `column` | string | Unless `board` names another board | Target column name (case-insensitive, e.g. `"Review"`, `"Done"`), or `"next"` for the column after the task's current one. A column literally named "next" wins. |
 | `position` | number | No | Zero-based ordinal slot among the column's tasks (not a raw stored position); the tasks at and below it shift down. Clamped to the column, so a value past the end lands last. Repositioning within the task's current column counts slots among the other tasks there, so 0 is the top. Omit to append to the end of the column, which is the default. It does nothing useful on a move into Done, which archives the task. |
 | `message` | string | No | A message for the agent in the destination column (up to 20,000 characters, line breaks kept). It is delivered once that agent's turn ends, after the column's own On task enter automations, so the move and its hand-off are one call: a separate `kangentic_send_session_message` cannot reach a session the move itself is suspending or starting. When no agent runs where the task lands (a column that starts none, a paused agent), the message is held for the task's next agent ([Held messages](../../architecture/sessions/held-messages.md)); a move into Done holds nothing and drops it. When the move resumes the task's main conversation after isolated column sessions, a message leaves those sessions' final messages out of the return recap, since it usually repeats the last one ([Resume](../../architecture/sessions/resume.md)). Refused on a move that stays in the task's column, except from the task's own agent (see below). |
-| `board` | string | No | Name or id of another board of the project to move the task to. Its id, number, worktree and conversation stay. Without `column` it lands in the column of the same name there. |
+| `board` | string | No | Name or id of another board of the project to move the task to. Its id, number, worktree and conversation stay. Without `column` it lands in the column of the same name there, or else of the same role (To Do or Done). With neither, the move is refused and the reply lists that board's columns. |
 | `project` | string | No | Project selector to target a different project |
 
 Naming the task's **current** column together with `position` repositions it in place. That path
@@ -335,7 +335,7 @@ Running work is any of these, read at the call from the session registry and git
 | Call | Refused for |
 |------|-------------|
 | `kangentic_delete_task` | All four |
-| `kangentic_move_task` to the To Do role column, renamed or not | All four, until [the owner approves it](#approving-a-reset) |
+| `kangentic_move_task` to the To Do role column, renamed or not, except from another board's To Do, which resets nothing | All four, until [the owner approves it](#approving-a-reset) |
 | [kangentic_send_workflow_task_to_todo](workflow-tools.md#kangentic_send_workflow_task_to_todo) | The same as a move to To Do |
 | [kangentic_start_workflow](workflow-tools.md#kangentic_start_workflow), when a started task in it waits for another | Any such task, until the owner approves it |
 | `kangentic_move_task` to Done | A live agent, uncommitted files, a worktree git cannot read. Not commits, counted or not: Done keeps the branch and the conversation, and moving the task back resumes it. |
@@ -366,7 +366,9 @@ Do you want to proceed?
 
 The agent asks, with its question tool when it has one, and makes the same call again. Kangentic reads the answer from the agent's transcript. It is never a tool parameter.
 
-Two callers may ask: a Command Terminal, and a task's agent in a turn its owner started. Kangentic must also be able to read the agent's messages back (`canReadTurnUserMessages`, Claude today). Every other caller gets the refusal above, and so does a delete, a move to Done or `kangentic_run_automation`.
+Two callers may ask: a Command Terminal, and a task's agent in a turn its owner started. Kangentic must also be able to read the agent's messages back (`canReadTurnUserMessages`, Claude today). Every other caller gets the refusal above, and so does a task's delete, a move to Done or `kangentic_run_automation`.
+
+The same reading of the owner's yes guards deleting a [board](board-tools.md#kangentic_delete_board), a [group](group-tools.md#kangentic_delete_group) or a [project](project-tools.md#kangentic_delete_project), and [moving a started task to another project](project-tools.md#kangentic_move_task_to_project). Each of those is a question of its own, which has to state that act.
 
 - **Where it reads.** The reply carries a random marker. Kangentic finds the tool result that holds it, in the last 4 MB of the transcript, and reads only what came after. Text Kangentic or another agent typed into the session never counts. The phone's and dictation's does.
 - **What counts as yes.** The owner's last reply decides. It has to be a plain yes, such as "yes, go ahead", and what the agent showed just before it has to name every task as `#212` and say "reset". In a box of several questions, only the question's own text counts. An answer to some other question box is skipped. A condition ("yes, but leave #214 running"), a question or a change of mind ("yes... no, cancel that") is not a yes, and the agent asks again.

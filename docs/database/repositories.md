@@ -70,9 +70,9 @@ Operates on a per-project DB.
 | `unarchive(id, targetSwimlaneId, position)` | Clear `archived_at`, move to target swimlane and position |
 | `clearArchived(id)` | Clear `archived_at` WITHOUT moving the task. The exact inverse of `archive(id)`, used by `task-move`s move-out-of-Done path, which has already placed the row and would fight `move()`s sibling reordering if it re-ran the placement |
 | `listArchived()` | All archived tasks ordered by `archived_at` DESC |
-| `listArchivedPreview(limit)` | The newest `limit` archived tasks, the total archived count, and `olderLabelCounts`: how many of the archived tasks it left out carry each label, as `[label, count]` pairs. Cheap hydration for the Done column (full list loads lazily via `listArchived`), and what keeps a label that is only on older Done cards in the Labels popover and the suggestions |
+| `listArchivedPreview(limit)` | The newest `limit` archived tasks of each board, the total archived count, `olderCountByBoard` (how many each board has past its newest `limit`), and `olderLabelCounts`: how many of the archived tasks it left out carry each label, as `[label, count]` pairs. Cheap hydration for the Done column (full list loads lazily via `listArchived`), and what keeps a label that is only on older Done cards in the Labels popover and the suggestions |
 | `countAll()` | Bare `COUNT(*)` over every task, active and archived. For a caller that needs only the number: `list()` materializes every row plus the attachment-count join just to take `.length` |
-| `countArchived()` | Bare `COUNT(*)` over archived tasks, the `listArchived()` counterpart of `countAll()`. `kangentic_list_columns` and `kangentic_get_column_detail` call it to report the done column's completed count (`kangentic_board_summary` prints the same number from the `listArchived()` it already loads for its label tally). A project-wide count stands in for one lane's because `archive()` has a single caller, the move-to-Done branch in `ipc/handlers/task-move.ts`, which runs only once the task's `swimlane_id` is the `role = 'done'` lane |
+| `countArchived(boardId?)` | Bare `COUNT(*)` over archived tasks, the `listArchived()` counterpart of `countAll()`, or one board's with `boardId`, for a project with several Done columns. `kangentic_list_columns` and `kangentic_get_column_detail` call it to report the done column's completed count (`kangentic_board_summary` prints the same number from the `listArchived()` it already loads for its label tally). A project-wide count stands in for one lane's because `archive()` has a single caller, the move-to-Done branch in `ipc/handlers/task-move.ts`, which runs only once the task's `swimlane_id` is the `role = 'done'` lane |
 | `delete(id)` | Hard delete with position shift in the owning swimlane. Deletes the task's `session_messages_sent` rows first, held ones included, in the same transaction, without relying on the cascade |
 
 ## BoardRepository
@@ -88,10 +88,11 @@ Operates on a per-project DB. The service behind create, duplicate, rename, reor
 | `rename(id, name)` | Set the name |
 | `reorder(ids)` | Set the order. The ids must be every board of the project. |
 | `setHome(id)` | Make another board the home board, before the current one is deleted |
-| `takeFileIdentity(currentId, identity)` | Give a board the id and name `kangentic.json` holds for it, and move its columns along |
-| `idsNeedingWrite()`, `setNeedingWrite(ids)`, `noteWritten()` | Which boards have a change the file does not hold yet |
+| `takeFileIdentity(currentId, identity)` | Give a board the id and name `kangentic.json` holds for it. Its columns, and the plans of workflows not started yet, follow the id |
+| `idsNeedingWrite()`, `setNeedingWrite(ids)` | Which boards have a change the file does not hold yet |
+| `idsNotWritten()`, `noteWritten(ids?)` | The boards with such a change or with unwritten team columns, and clearing both once the file has them (all of them by default) |
 | `setUnwrittenTeamColumns(id, columns)`, `unwrittenTeamSections()` | A duplicated board's team columns, kept until the file is written |
-| `deleteIfEmpty(id)` | Delete a board and its columns, only when no task is on them |
+| `deleteIfEmpty(id)` | Delete a board that has no columns left, never the home board |
 
 ## SwimlaneRepository
 

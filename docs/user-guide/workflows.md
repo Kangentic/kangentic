@@ -296,7 +296,8 @@ one length for the task's whole life. The stops it has passed are grey, where it
 and in its column's color, and the stops ahead are bars in their columns' colors, so even a task
 that has not started says which columns it will visit. On the Workflows canvas the strip names no
 column: where the task is shows as that column's icon on a tint of its color (a dot when the column
-has no icon), and hovering it names the column. The strip's left side names the task's project.
+has no icon), and hovering it names the column. The strip's left side names the task's project, and
+its board when the project has several.
 
 **A card's links.** Rest the pointer on a workflow card for a moment and lines fade in from what
 it waits for and to what waits for it, drawn as the Workflows canvas draws a selected card's; move

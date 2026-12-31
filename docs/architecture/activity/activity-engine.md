@@ -427,7 +427,8 @@ Antigravity and Droid declare it. Measured on agy 1.5.13: an Esc during a tool f
 ## Open work
 
 The engine's counters exist to paint the card, and a reset that is right for a card says nothing
-about whether the work ended: the background-shell hatch drops a shell after five quiet minutes, and
+about whether the work ended: the background-shell hatch drops a shell five minutes after it became
+the only thing holding the turn, unless something shows it alive, and
 a watchdog or a non-permission idle empties the pending tool stack. Overnight, three failures came
 from reading a reset as an end. A recovery nudge typed into a permission prompt the engine had
 lost. An automatic pause stopped agents whose own gate was still running in the background. The

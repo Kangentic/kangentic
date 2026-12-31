@@ -278,7 +278,8 @@ a ride: an aborted or superseded move, a row skipped by Condition or Frequency, 
 
 ## What clears them
 
-- A move to **Done** or **To Do**: `clearHeldMessages` in `handleTaskMove`'s commit block, in the
+- A move to **Done**, or to **To Do** from a column that is not a To Do: `clearHeldMessages` in
+  `handleTaskMove`'s commit block, in the
   tick that moves the task, before any await and before `supersedeMessageDeliveries`. A held
   message mid-delivery then finds its row already `cleared`, and the compare-and-swap keeps it so.
 - An unarchive into To Do (`resetSessionForTodoRestore`). Archiving happens only through the Done

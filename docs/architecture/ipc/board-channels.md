@@ -34,8 +34,8 @@ sources:
 |---------|---------|---------|
 | `project:list` | invoke | Fetch all projects (ordered by position) |
 | `project:create` | invoke | Create new project (inserted at position 0) |
-| `project:delete` | invoke | Delete project, close its task windows, reap its tasks' leftover processes, and clean up resources. Answers `{ folderLeft }`: null, or `{ path, reported, blockedPath? }` for a folder that stayed on disk after 30 seconds of retries, where `reported` says the failure went to error reporting and `blockedPath` names the entry inside that would not go, when it is known. The folder is the project's `.kangentic`, or, for an SSH project, Kangentic's own shell folder on this computer. Nothing on the host is touched |
-| `project:open` | invoke | Open project (init DB, recover sessions) |
+| `project:delete` | invoke | Delete project, close its task windows, reap its tasks' leftover processes, and clean up resources. A second delete of the same project joins the one under way. Answers `{ folderLeft }`: null, or `{ path, reported, blockedPath? }` for a folder that stayed on disk after 30 seconds of retries, where `reported` says the failure went to error reporting and `blockedPath` names the entry inside that would not go, when it is known. The folder is the project's `.kangentic`, or, for an SSH project, Kangentic's own shell folder on this computer. Nothing on the host is touched |
+| `project:open` | invoke | Open project (init DB, recover sessions). Refused with `PROJECT_BEING_DELETED_PREFIX` while the project is being deleted |
 | `project:getCurrent` | invoke | Get currently loaded project |
 | `project:openByPath` | invoke | Open project by filesystem path |
 | `project:probePath` | invoke | Inspect a folder before adding it (exists, is a directory, git state, suggested name, already-registered project id) |

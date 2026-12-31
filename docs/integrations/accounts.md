@@ -1085,8 +1085,9 @@ is still full. Usage is read on a schedule only for an agent with two or more ac
 would notice the last one's reset. The session then stays where it is until someone prompts it, and
 the idle timeout and workflow recovery treat it as any other.
 
-**A waiting session keeps running.** The idle timeout does not pause it, and workflow recovery sends
-it no step check and no nudge (`isWaitingAtLimit`, `limit-wait.ts`). Before this, the idle pause
+**A waiting session keeps running.** The idle timeout does not pause it, workflow recovery sends
+it no step check and no nudge, a resume's step check waits for it, and the hang check does not take
+it for a hung turn (`isWaitingAtLimit`, `limit-wait.ts`). Before this, the idle pause
 ended the session, the continuation dropped it, and nothing resumed it. The cost is that each
 waiting agent keeps its process and its place under `agent.maxConcurrentSessions` until an account
 frees, which for a weekly limit can be days. Pausing it by hand still works. A session waiting

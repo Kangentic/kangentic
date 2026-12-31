@@ -57,7 +57,7 @@ Click a row to select it, or use the checkboxes. The header checkbox selects/des
 
 Click the more-actions button at the end of a row, or right-click the row, to open its menu. It follows the board's task menu:
 - **Edit** - open the item for editing
-- **Move to** - every available column, to promote the item to the board
+- **Move to** - the open board's columns, then the project's other boards with theirs, to promote the item to a board
 - **Delete** - permanently remove the item
 
 The more-actions button acts on its own row only. When multiple items are selected and you right-click one of them, the menu operates on all selected items (e.g., "Move 5 items to", "Delete 3 items").
@@ -68,7 +68,7 @@ Drag rows by the grip handle on the left to manually reorder items, or Tab to th
 
 ## Promoting to the Board
 
-Select one or more items using the checkboxes, then click **Move to Board** in the bulk toolbar that appears at the bottom. Choose a target column and the items become board tasks. If the target column has auto-spawn enabled, an agent session starts immediately. You can also promote a single item from **Move to** in its row menu. When the project has several boards, both lists offer the open board's columns first, then each other board with its own.
+Select one or more items using the checkboxes, then click **Move to Board** in the bulk toolbar that appears at the bottom. Choose a target column and the items become board tasks. If the target column has auto-spawn enabled, an agent session starts immediately. You can also promote a single item from **Move to** in its row menu. When the project has several boards, both lists offer the open board's columns first, then each other board with its own. When you pick a column on a board that is not open, a toast says which column and board the item went to. For a single item, a click on it opens the task.
 
 ## Importing from External Sources
 

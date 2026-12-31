@@ -117,8 +117,9 @@ the line, the shell's "command not found" sets that stamp too, and a `.ps1` shim
 empty for a while after it. Claude gets neither event, because the pty host sends none for an agent
 read from its hooks alone.
 
-`hasAgentLeft`, asked before a paste, still counts a stand-in, and looks for a missing process for 5s
-before it says the agent is gone. A slow shell can take longer, so the callers that act on that
+`hasAgentLeft`, asked before a paste, still counts a stand-in. For a launch inside its start bound
+with no sign of its own, it looks for a missing process for 5s before it says the agent is gone. For
+any other it looks once. A slow shell can take longer than 5s, so the callers that act on that
 answer ask `isLaunchLinePending` first. They ask before the look, because the line can run during it. A
 Design agent's start whose line was pending waits for it up to the same bound (`awaitLateLaunchLine`),
 then waits for the input box again before it calls the agent exited. A message to a task's agent is

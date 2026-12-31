@@ -25,13 +25,13 @@ sources:
 
 ## Terminal Panel
 
-The bottom panel shows terminal output for running sessions.
+The bottom panel shows terminal output for running sessions on the open board.
 
 While the project has no session, the panel is hidden and the board takes its height. The first session that starts opens the panel at your saved height, or leaves it collapsed if you collapsed it.
 
 ### Session Tabs
 
-Each running session gets a tab. Click a tab to switch between sessions. The active tab is highlighted. Double-click a tab to open the corresponding task detail dialog.
+Each running session on the open board gets a tab. When the project has several boards, open another one to see its tabs. Click a tab to switch between sessions. The active tab is highlighted. Double-click a tab to open the corresponding task detail dialog.
 
 Opening a task's detail moves its terminal out of the panel, so that tab disappears while the detail is open - on the board and in the [Agent Monitor](agent-monitor.md#agent-monitor) alike. The other tabs stay where they are. Close the detail and the tab comes back, still selected. When the last tab goes because its detail is open, the panel closes completely and the board takes its space. It comes back when you close the detail.
 

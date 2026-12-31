@@ -991,7 +991,8 @@ in one Sentry org, one triage surface.
     that is not the active one), puts the returned reason into the tool's reply. A remote project's
     push happens after that return, so its failure reaches Sentry as `host_write` and not the reply. A
     second stage, `profile_prune`, is a `warning`: a column was deleted and the write that takes it out
-    of the Board Profiles failed (`pruneDeletedColumnFromProfiles`). A skipped write-back (a conflicted or newer file,
+    of the Board Profiles failed (`pruneDeletedColumnFromProfiles`). Another, `local_dropped_board`, is the
+    write that moves a dropped home board's columns under its id in `kangentic.local.json`. A skipped write-back (a conflicted or newer file,
     automations this build cannot read) is a decision, not a throw, and reports nothing. A remote
     project's `kangentic.json` lives on its host, and three more stages cover it: `host_read` (a
     read of the host's file failed), `host_write` (a push of the board to the host failed) and

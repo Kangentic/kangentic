@@ -202,7 +202,8 @@ and an SSH host included.
 Before this the `env` block was not read, so a Design agent waited at every start for an alternate
 screen its Claude never entered (Sentry DESKTOP-93). A variable set only in a shell profile still
 cannot be read ahead. `SessionManager.awaitInputReady` handles that one. It takes a Claude whose
-SessionStart ran 5 s ago, and that never entered the alternate screen, to be at a classic input box.
+SessionStart ran 5 s ago, and that never entered the alternate screen, to be at a classic input box
+once its screen, read each second, shows no prompt that waits for an answer.
 A Claude that said it ended, or is gone from the process tree, is not one, since a message would
 then run in the shell it left.
 

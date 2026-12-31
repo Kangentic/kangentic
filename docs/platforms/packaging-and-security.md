@@ -9,6 +9,7 @@ sources:
   - resource: build/verify-unpacked-worker.js
   - resource: build/msvc-runtime.js
   - resource: build/verify-no-source-maps.js
+  - resource: build/verify-build-origin.js
   - resource: build/installer.nsh
   - resource: src/main/updater.ts
   - resource: src/main/agent/shared/bridge-utils.ts
@@ -103,6 +104,10 @@ file. It also fails when the asar is missing or does not list `.vite/build/index
 path cannot read as a clean package. Running in `afterPack` stops a release leg before it signs or
 uploads anything to the draft. `package-smoke.yml` runs `npm run package` on a pull request that
 touches packaging, and that runs this check too.
+
+`afterPack` then prints whether the packaged app is marked as an official build, and fails when it
+cannot read the mark. The release legs require `official`
+([The official build mark](../releases/deployment.md#the-official-build-mark)).
 
 ## Security Fuses
 

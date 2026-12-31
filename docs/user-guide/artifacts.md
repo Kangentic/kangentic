@@ -182,7 +182,8 @@ marks. The fields clear at once, so you can write the next note while the agent 
 reach it in order. Notes you have not sent are kept when you close the task or restart Kangentic.
 
 If the agent is paused, your notes wait until it resumes. If it is still starting, it gets them once
-it is up. Notes sent while the agent is busy reach it in the turn it is in, or start its next turn.
+it is up. The Designer can refuse them until its shell is ready (see
+[The Design agent](#the-design-agent)). Notes sent while the agent is busy reach it in the turn it is in, or start its next turn.
 The version menu shows the version on its way until the turn that read them ends.
 
 ## Edit

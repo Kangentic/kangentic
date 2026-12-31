@@ -60,7 +60,7 @@ Rename a board, or move it among its project's boards.
 |-----------|------|----------|-------------|
 | `board` | string | Yes | Name or id of the board. |
 | `name` | string | No | New name. |
-| `position` | number | No | New place, 1 for the first. |
+| `position` | number | No | New place, 1 for the first. Pass `name`, `position` or both. |
 | `project` | string | No | Omit to target the active project. |
 
 ## kangentic_delete_board

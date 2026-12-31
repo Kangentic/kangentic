@@ -32,7 +32,7 @@ Rename a group, or move it among the groups.
 |-----------|------|----------|-------------|
 | `group` | string | Yes | Name or id of the group. |
 | `name` | string | No | New name. |
-| `position` | number | No | New place, 1 for the first. |
+| `position` | number | No | New place, 1 for the first. Pass `name`, `position` or both. |
 
 ## kangentic_delete_group
 

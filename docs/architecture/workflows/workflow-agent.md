@@ -77,6 +77,8 @@ started over), or on a plan no agent of the workflow has seen (`saved-elsewhere`
 session saved it over MCP, or the user planned by hand while the agent could not start). A plan
 that could not be read is not "nothing saved": the message then tells the agent to read the plan
 with `kangentic_get_workflow` before it saves anything, because a save replaces the whole plan.
+A plan too long for the command line (`INLINE_PROMPT_BUDGET`) is left out the same way, and the
+message tells the agent to read it first.
 It is not resumed at boot; the view's pane opens it. An open on a workflow with tasks and no agent ever
 recorded (`agent_name` null) starts nothing and answers `startsOnRequest`; the pane's Ask for
 changes starts it through the Resume path, so arrival never holds the plan. The rule is

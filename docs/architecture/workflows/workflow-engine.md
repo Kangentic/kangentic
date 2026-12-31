@@ -53,6 +53,9 @@ src/main/workflows/
   workflow-tasks.ts          # every created task of a workflow, across projects (a plain read), the other boards
                              #   it plans on (workflowBoardProjectIds), and linkEndState: whether a link's
                              #   missing end is gone or still holds
+  workflow-lanes.ts          # a project's columns, and the one board a task or a planned task is on
+  workflow-board-remap.ts    # a task's route and Asked Waits on the board it moves to, and the refusal of a move
+                             #   that would drop a Wait still ahead of it
   workflow-home.ts           # the workflow a task is in, read in its home, never creating a gone home's database,
                              #   and whether it is paused (isTaskWorkflowPaused) for the paths that start nothing then
   workflow-project-delete.ts # what a project delete does to the workflows it is part of

@@ -11,6 +11,7 @@ sources:
   - resource: src/renderer/pop-out/roots/PopOutWorkflowsRoot.tsx
   - resource: src/renderer/pop-out/surfaces/workflows-surface.tsx
   - resource: src/main/workflows/workflow-view-service.ts
+  - resource: src/main/workflows/workflow-lanes.ts
   - resource: src/renderer/components/board/WorkflowTaskCardBody.tsx
   - resource: src/renderer/components/board/WorkflowLinksOverlay.tsx
   - resource: src/renderer/utils/board-workflow.ts

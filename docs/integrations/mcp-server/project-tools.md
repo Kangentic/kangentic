@@ -80,7 +80,7 @@ The new project routes on the very next call, because every request reads the pr
 
 ### kangentic_update_project
 
-Rename a project, change its group, or move it in the left panel. The folder, the repository and the boards do not change. Every part is checked before the first write, so a refusal changes nothing.
+Rename a project, change its group, or move it in the left panel. The folder, the repository and the boards do not change. Every part is checked before the first write, so a refusal changes nothing. A call with no `name`, `group` or `position` is refused.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
