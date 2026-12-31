@@ -62,7 +62,7 @@ export function GroupHeader({
       data-testid={`project-group-${group.id}`}
       className={`sidebar-group-row group flex items-center gap-1.5 pl-[5px] pr-3 py-2 cursor-pointer transition-colors ${
         isFirstRow ? 'border-t-0' : ''
-      } ${isOver ? 'bg-accent/10 ring-1 ring-inset ring-accent/50' : 'hover:bg-surface-hover/40'}`}
+      } ${isOver ? 'bg-accent/10 ring-1 ring-inset ring-accent/50' : ''}`}
     >
       {/* Chevron indicator */}
       <span className="-mr-0.5 flex-shrink-0 p-0.5 text-fg-muted">

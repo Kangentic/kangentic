@@ -106,11 +106,6 @@ msgstr "¿Seguro que quieres eliminar <0>\"{projectName}\"</0>?"
 msgid "Board name"
 msgstr "Nombre del tablero"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
-#, fuzzy
-msgid "Boards of {projectName}"
-msgstr "Tableros de {projectName}"
-
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "Cancel"

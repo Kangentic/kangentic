@@ -106,11 +106,6 @@ msgstr "<0>\"{projectName}\"</0>을(를) 삭제하시겠습니까?"
 msgid "Board name"
 msgstr "보드 이름"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
-#, fuzzy
-msgid "Boards of {projectName}"
-msgstr "{projectName}의 보드"
-
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "Cancel"

@@ -106,11 +106,6 @@ msgstr "Opravdu chcete odstranit <0>„{projectName}“</0>?"
 msgid "Board name"
 msgstr "Název nástěnky"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
-#, fuzzy
-msgid "Boards of {projectName}"
-msgstr "Nástěnky projektu {projectName}"
-
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "Cancel"

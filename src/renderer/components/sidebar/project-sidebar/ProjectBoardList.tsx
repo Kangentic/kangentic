@@ -4,19 +4,17 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import { Ellipsis } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { useShallow } from 'zustand/react/shallow';
 import { boardNameOf } from '../../../../shared/board/project-boards';
 import type { Project, ProjectBoardSummary } from '../../../../shared/types';
-import { useProjectStore } from '../../../stores/project-store';
-import { useSessionStore } from '../../../stores/session-store';
 import { DND_ACCESSIBILITY, SORTABLE_ATTRIBUTES } from '../../../utils/dnd-accessibility';
 import { POINTER_SENSOR_OPTIONS } from '../../../utils/dnd-sensor-options';
 import { useHmrGeneration } from '../../../utils/hmr-generation';
 import { Tooltip } from '../../Tooltip';
-import { SidebarDragGhost } from './SidebarDragGhost';
+import { BoardDragGhost } from './SidebarDragGhost';
 import { SidebarRenameInput } from './SidebarRenameInput';
 import { SidebarRowCounts } from './SidebarRowCounts';
-import { countRunningAgents } from './sidebar-counts';
+import { SIDEBAR_ROW_CLASS } from './sidebar-row';
+import { useBoardRowCounts } from './useSidebarRowCounts';
 
 interface BoardListItemProps {
   project: Project;
@@ -43,15 +41,7 @@ const BoardListItem = memo(function BoardListItem({
 }: BoardListItemProps) {
   const { t } = useLingui();
   const boardName = boardNameOf(board);
-  const boardIdByTaskId = useProjectStore((store) => store.boardsByProject[project.id]?.boardIdByTaskId);
-  const { idleCount, thinkingCount } = useSessionStore(useShallow((store) => (
-    countRunningAgents(store, (session) => (
-      session.projectId === project.id && boardIdByTaskId?.[session.taskId] === board.id
-    ))
-  )));
-  const pausedTasks = useProjectStore(useShallow((store) => (
-    (store.pausedTasksByProject[project.id] ?? []).filter((task) => task.boardId === board.id)
-  )));
+  const counts = useBoardRowCounts(project.id, board.id);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: board.id,
     attributes: SORTABLE_ATTRIBUTES,
@@ -76,7 +66,7 @@ const BoardListItem = memo(function BoardListItem({
       onContextMenu={(event) => onContextMenu(event, project, board)}
       data-testid={`board-row-${board.id}`}
       data-active={isActive ? 'true' : 'false'}
-      className={`group mx-1 rounded-md text-left py-2 pr-1 text-sm transition-colors cursor-pointer outline-none ${
+      className={`group ${SIDEBAR_ROW_CLASS} transition-colors cursor-pointer outline-none ${
         isGrouped ? 'pl-[39px]' : 'pl-[31px]'
       } ${
         isActive
@@ -102,7 +92,7 @@ const BoardListItem = memo(function BoardListItem({
             </span>
           </span>
         )}
-        <SidebarRowCounts idleCount={idleCount} thinkingCount={thinkingCount} terminals={null} pausedTasks={pausedTasks} />
+        <SidebarRowCounts {...counts} />
         <Tooltip label={t`More options`}>
           <button
             type="button"
@@ -204,7 +194,9 @@ export function ProjectBoardList({
         </div>
       </SortableContext>
       <DragOverlay>
-        {draggedBoard && <SidebarDragGhost name={boardNameOf(draggedBoard)} isActive={draggedBoard.id === openBoardId} />}
+        {draggedBoard && (
+          <BoardDragGhost projectId={project.id} board={draggedBoard} isActive={draggedBoard.id === openBoardId} isGrouped={isGrouped} />
+        )}
       </DragOverlay>
     </DndContext>
   );

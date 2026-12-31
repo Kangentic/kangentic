@@ -92,6 +92,7 @@ function collisionArgs(centerY: number, rects: Record<string, ClientRect>): Para
   const droppableRects = new Map(Object.entries(rects));
   const droppableContainers = Object.keys(rects).map((id) => ({ id, rect: { current: rects[id] } }));
   return {
+    active: { id: 'b1', data: { current: undefined }, rect: { current: { initial: rect(160), translated: null } } },
     collisionRect: rect(centerY - 20),
     droppableRects,
     droppableContainers,

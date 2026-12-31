@@ -4,6 +4,7 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
+  type Active,
   type ClientRect,
   type Collision,
   type DragEndEvent,
@@ -27,6 +28,7 @@ import {
   sameDropTarget,
   sidebarContainers,
   sidebarDropWrites,
+  spanAt,
   toStaticY,
   type HeaderHold,
   type OpenSlotAnchor,
@@ -45,6 +47,16 @@ export interface SidebarDropPreview {
 /** A collision result that hands the drop to one droppable outright. */
 function pinnedCollision(droppable: DroppableContainer): Collision[] {
   return [{ id: droppable.id, data: { droppableContainer: droppable, value: 0 } }];
+}
+
+/**
+ * The height of the dragged project's own row. Its sortable block also holds
+ * the boards under it, and the ghost is one row tall, so a drag is where that
+ * row's middle is, not where the block's is.
+ */
+function draggedRowHeight(active: Active): number {
+  const { rowHeight } = (active.data.current ?? {}) as Partial<ProjectRowDragData>;
+  return rowHeight?.() ?? active.rect.current.initial?.height ?? 0;
 }
 
 export function useSidebarDragDrop(
@@ -89,8 +101,10 @@ export function useSidebarDragDrop(
   //   the drop stays beside its anchor row.
   // - A header that took the drop from a closing slot keeps it while the
   //   pointer stays in its held band.
-  // - The dragged project's own group header is skipped, so a reorder within
-  //   the group targets sibling rows instead of the header.
+  // - Then the droppable the point is in takes the drop (`spanAt`). The dragged
+  //   project's own group header is skipped, so a reorder within the group
+  //   targets sibling rows instead of the header. Among those siblings the
+  //   nearest middle wins, so a row parts once it is half passed.
   const activeContainer = activeId ? containers.containerByProjectId.get(activeId) : undefined;
   const collisionDetection: CollisionDetection = useMemo(() => {
     const ownGroupHeaderId = activeContainer && activeContainer !== UNGROUPED_CONTAINER
@@ -98,8 +112,9 @@ export function useSidebarDragDrop(
       : null;
     return (args) => {
       droppableRectsRef.current = args.droppableRects;
-      let collisionRect: ClientRect = args.collisionRect;
-      const centerY = collisionRect.top + collisionRect.height / 2;
+      const rowHeight = draggedRowHeight(args.active);
+      const centerY = args.collisionRect.top + rowHeight / 2;
+      let staticY = centerY;
       const openSlotAnchor = openSlotRef.current;
       const openSlot = openSlotNow();
       if (openSlot && openSlotAnchor) {
@@ -107,9 +122,8 @@ export function useSidebarDragDrop(
         if (staticCenterY === 'in-slot') {
           const anchor = args.droppableContainers.find((container) => container.id === openSlotAnchor.target.anchorId);
           if (anchor) return pinnedCollision(anchor);
-        } else if (staticCenterY !== centerY) {
-          const shift = centerY - staticCenterY;
-          collisionRect = { ...collisionRect, top: collisionRect.top - shift, bottom: collisionRect.bottom - shift };
+        } else {
+          staticY = staticCenterY;
         }
       }
       // Only reached with no slot open, so `centerY` is still the unshifted one.
@@ -120,15 +134,27 @@ export function useSidebarDragDrop(
         if (headerRect && header && isInHeaderHold(centerY, headerRect, hold)) return pinnedCollision(header);
         headerHoldRef.current = null;
       }
-      const collisions = closestCenter({ ...args, collisionRect });
-      if (!ownGroupHeaderId || collisions.length === 0) return collisions;
-      if (String(collisions[0].id) === ownGroupHeaderId) {
-        const filtered = collisions.filter((collision) => String(collision.id) !== ownGroupHeaderId);
-        if (filtered.length > 0) return filtered;
-      }
-      return collisions;
+      const spans = args.droppableContainers.flatMap((droppable) => {
+        const rect = args.droppableRects.get(droppable.id);
+        return rect && String(droppable.id) !== ownGroupHeaderId
+          ? [{ droppable, top: rect.top, height: rect.height }]
+          : [];
+      });
+      const hit = spanAt(staticY, spans)?.droppable;
+      if (!hit) return [];
+      const isSibling = (droppable: DroppableContainer) => (
+        activeContainer !== undefined && containers.containerByProjectId.get(String(droppable.id)) === activeContainer
+      );
+      if (hit.id === args.active.id || !isSibling(hit)) return pinnedCollision(hit);
+      const rowRect: ClientRect = {
+        ...args.collisionRect,
+        top: staticY - rowHeight / 2,
+        bottom: staticY + rowHeight / 2,
+        height: rowHeight,
+      };
+      return closestCenter({ ...args, collisionRect: rowRect, droppableContainers: args.droppableContainers.filter(isSibling) });
     };
-  }, [activeContainer, openSlotNow]);
+  }, [activeContainer, containers, openSlotNow]);
 
   /** Forget the drag's target, slot, rects and hold, and close the slot row. */
   const resetDropState = useCallback(() => {
@@ -157,7 +183,7 @@ export function useSidebarDragDrop(
       const ghost = active.rect.current.translated;
       let ghostCenterY: number | null = null;
       if (ghost) {
-        const staticCenterY = toStaticY(ghost.top + ghost.height / 2, openSlotNow());
+        const staticCenterY = toStaticY(ghost.top + draggedRowHeight(active) / 2, openSlotNow());
         // On the slot row: the drop stays where the slot is.
         if (staticCenterY === 'in-slot') return dropTargetRef.current;
         ghostCenterY = staticCenterY;
@@ -181,8 +207,7 @@ export function useSidebarDragDrop(
     if (target && anchorId !== null && over && isCrossContainerTarget(target, draggedId, containers)) {
       // The slot row takes the dragged project's own row height, without the
       // boards under it, and the static map moves everything below by the same.
-      const { rowHeight } = (active.data.current ?? {}) as Partial<ProjectRowDragData>;
-      const heightPx = rowHeight?.() ?? active.rect.current.initial?.height ?? 0;
+      const heightPx = draggedRowHeight(active);
       openSlotRef.current = { target: { ...target, anchorId }, heightPx, anchorRect: over.rect };
       setDropPreview({
         container: target.container,

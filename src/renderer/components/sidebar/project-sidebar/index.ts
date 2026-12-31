@@ -3,7 +3,7 @@ export { GroupHeader } from './GroupHeader';
 export { ProjectContextMenu } from './ProjectContextMenu';
 export { GroupContextMenu } from './GroupContextMenu';
 export { BoardContextMenu } from './BoardContextMenu';
-export { SidebarDragGhost } from './SidebarDragGhost';
+export { ProjectDragGhost } from './SidebarDragGhost';
 export { SidebarNameDialog, type SidebarNameSubject } from './SidebarNameDialog';
 export { SidebarFooterActions } from './SidebarFooterActions';
 export { SidebarBackgroundMenu } from './SidebarBackgroundMenu';

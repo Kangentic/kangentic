@@ -128,6 +128,28 @@ export function resolveSidebarDrop(input: {
   return { container: overContainer, anchorId: overId, side };
 }
 
+/**
+ * The span a point is in, or the nearest edge's when it is in the space between
+ * two. Never the nearest middle: a project showing its boards is several rows
+ * tall, so a point just inside it is nearer the middle of the header above. The
+ * slot row opened there, moved the point's static position, handed the drop to
+ * that header, closed, and opened again without end.
+ */
+export function spanAt<Span extends VerticalSpan>(centerY: number, spans: readonly Span[]): Span | null {
+  let nearest: Span | null = null;
+  let nearestDistance = Infinity;
+  for (const span of spans) {
+    const bottom = span.top + span.height;
+    const distance = centerY < span.top ? span.top - centerY : Math.max(0, centerY - bottom);
+    // A point on the edge two spans share is in the lower one, as `toStaticY` has it.
+    if (distance < nearestDistance || (distance === 0 && centerY === span.top)) {
+      nearest = span;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
 /** The slot row while it shows: where it opens in static coordinates, and its height. */
 export interface OpenDropSlot {
   top: number;
