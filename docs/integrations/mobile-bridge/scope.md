@@ -255,6 +255,16 @@ A phone's message to a starting agent is held, and what cannot be held says why.
 - Why: the text was pasted into a shell whose agent was not up, and lost (GitHub #1267). `unknown-session` and `upload-needs-live-session` would have told the person the session ended or the agent is not running.
 - The phone half is the mobile app's own change, gated on this package publishing: its record of every code stops compiling until the code is added, and the code belongs with the refusals it does not report as errors.
 
+## Next protocol release: a project's boards
+
+A project can hold several boards, and a phone can tell them apart.
+
+- Protocol: `ReadBoardSnapshotResponsePayload` gains `boards?`, a list of `ReadBoardProjectBoard` (`id`, `name`, `columns`) in the desktop's order. `columns` is the first board's. Additive; `PROTOCOL_VERSION` stays '3'. Absent means one board, or an older desktop.
+- Desktop: `read-board` sends `boards` only for a project with several, and the tasks of every board in both projections. `move-task` to Done uses the Done of the task's own board. The board tools take a `board` parameter, and a create or a promote that names none uses the first board. No phone tool makes, renames or deletes a board.
+- Grants: none. The field rides the board snapshot a phone already reads.
+- Why: today's phone app draws one board per project. Without this it would mix the columns of all of them, two To Do columns included.
+- The phone half (a board switcher) is the mobile app's own change, gated on this package publishing. Until then the phone's Board shows a project's first board. The Agents feed lists the agents of every board, with no column name on a task of another board.
+
 ## Out of scope: later phases
 
 - **Bridge Phase 3 remainder:** full desktop static-key rotation and re-provisioning of remaining paired devices on revoke; device grouping beyond rename, revoke and the permission levels.

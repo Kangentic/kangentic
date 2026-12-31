@@ -7,7 +7,7 @@ const backlogList = vi.fn();
 const workflowWireFacts = vi.fn();
 
 vi.mock('../../../src/main/ipc/helpers/project-repos', () => ({
-  getProjectRepos: vi.fn(() => ({ tasks: { list: tasksList, listArchivedPage: tasksListArchivedPage }, swimlanes: { listAll: swimlanesList } })),
+  getProjectRepos: vi.fn(() => ({ tasks: { list: tasksList, listArchivedPage: tasksListArchivedPage }, swimlanes: { listAll: swimlanesList }, boards: new BoardRepository() })),
 }));
 vi.mock('../../../src/main/db/database', () => ({
   getProjectDb: vi.fn(() => ({})),
@@ -46,6 +46,7 @@ vi.mock('../../../src/main/ipc/helpers/queue-snapshot', () => ({
 }));
 
 import type { CapabilityRequestMessage } from '@kangentic/protocol';
+import { BoardRepository } from '../helpers/one-board-mock';
 import { DEFAULT_PRIORITY_CONFIG, type QueueSnapshot } from '../../../src/shared/types';
 import type { BrowserWindow } from 'electron';
 import { handleReadBoard, startBlockedReasonsOf } from '../../../src/main/mobile-bridge/handlers/read-board';

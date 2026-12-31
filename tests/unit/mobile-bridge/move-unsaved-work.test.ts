@@ -38,7 +38,7 @@ const LANES: Record<string, { id: string; name: string; role: string | null }> =
 vi.mock('../../../src/main/ipc/helpers/project-repos', () => ({
   getProjectRepos: () => ({
     tasks: { getById: mocks.getTask, list: () => [{}] },
-    swimlanes: { getById: (id: string) => LANES[id] },
+    swimlanes: { getById: (id: string) => LANES[id], listForBoardOf: () => Object.values(LANES) },
   }),
 }));
 

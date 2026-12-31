@@ -29,8 +29,9 @@ vi.mock('../../../src/main/db/database', () => ({
 vi.mock('../../../src/main/ipc/helpers/project-repos', async () => {
   const { TaskRepository } = await import('../../../src/main/db/repositories/task-repository');
   const { SwimlaneRepository } = await import('../../../src/main/db/repositories/swimlane-repository');
+  const { BoardRepository } = await import('../../../src/main/db/repositories/board-repository');
   return {
-    getProjectRepos: () => ({ tasks: new TaskRepository(projectDatabase), swimlanes: new SwimlaneRepository(projectDatabase) }),
+    getProjectRepos: () => ({ tasks: new TaskRepository(projectDatabase), swimlanes: new SwimlaneRepository(projectDatabase), boards: new BoardRepository(projectDatabase) }),
   };
 });
 // No task here is in a workflow or a queue; both have their own tests.

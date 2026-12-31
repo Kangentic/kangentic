@@ -27,7 +27,7 @@ vi.mock('../../../src/main/ipc/handlers/task-move', () => ({
 /** The target column's live cards: the count the phone sends as "last". */
 let laneCards: unknown[] = [];
 vi.mock('../../../src/main/ipc/helpers/project-repos', () => ({
-  getProjectRepos: () => ({ tasks: { list: () => laneCards } }),
+  getProjectRepos: () => ({ tasks: { list: () => laneCards }, swimlanes: { getById: () => undefined } }),
 }));
 
 // Pinned on its own in move-unsaved-work.test.ts; here it only passes or refuses.
