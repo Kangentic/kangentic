@@ -2109,8 +2109,8 @@ msgstr "サインインするエージェントを導入すると、ここに表
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Install new versions on their own while no agent is working."
-msgstr "エージェントの非作業中に新バージョンを自動インストール。"
+msgid "Install new versions when you close or open Kangentic."
+msgstr "Kangentic の終了時・起動時に新バージョンをインストール。"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy

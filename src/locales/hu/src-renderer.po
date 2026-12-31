@@ -600,6 +600,11 @@ msgstr "Már a Done oszlopban: {tasks}."
 msgid "An unexpected error occurred."
 msgstr "Váratlan hiba történt."
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Asks for your password"
+msgstr "Jelszót kér"
+
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
 msgid "Auto-generated branch will be created from {basePill} in a new worktree"
@@ -1940,6 +1945,11 @@ msgctxt "Action"
 msgid "Restart"
 msgstr "Újraindítás"
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Restart to update"
+msgstr "Újraindítás a frissítéshez"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Resume now follows the agent's new conversation."
@@ -2032,11 +2042,6 @@ msgstr "Menti előbb a módosításokat?"
 #, fuzzy
 msgid "Searching files and folders..."
 msgstr "Fájlok és mappák keresése..."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See update"
-msgstr "Frissítés megtekintése"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy

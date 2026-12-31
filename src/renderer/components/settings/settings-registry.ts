@@ -199,7 +199,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   // ── Behavior > Updates ──
   // The Updates page header shows the same switch (task #1264, decision 11A);
   // this card is its home, where search finds it.
-  { id: 'autoUpdate', tabId: 'behavior', label: msg`Automatic updates`, description: msg`Install new versions on their own while no agent is working.`, scope: 'global', keywords: ['update', 'upgrade', 'auto update', 'install', 'restart', 'new version', 'release', 'download'] },
+  { id: 'autoUpdate', tabId: 'behavior', label: msg`Automatic updates`, description: msg`Install new versions when you close or open Kangentic.`, scope: 'global', keywords: ['update', 'upgrade', 'auto update', 'install', 'restart', 'new version', 'release', 'download'] },
 
   // ── Behavior > Sessions ──
   { id: 'autoFocusIdleSession', tabId: 'behavior', label: msg`Auto-focus idle sessions`, description: msg`Automatically switch the bottom panel to idle sessions. Idle tabs stay highlighted either way.`, scope: 'global', section: msg`Sessions`, keywords: ['switch', 'panel', 'attention'] },

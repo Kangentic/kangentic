@@ -70,13 +70,14 @@ test('a ready update leads from its toast to the Updates page, which shows each 
   try {
     const updatesPage = page.getByTestId('updates-page');
 
-    await test.step('the new-update toast says so once, and See update opens the page and takes the toast down', async () => {
+    await test.step('the new-update toast says so once, and a click on its card opens the page and takes the toast down', async () => {
       const toast = page.getByTestId('toast').filter({ hasText: 'A new update to Kangentic is available' });
       await expect(toast).toBeVisible();
       await expect(toast.getByTestId('toast-body')).toHaveText('Version 0.2.0 is ready to install.');
       await expect.poll(() => savedMarker(page, 'lastSeenReleaseNotesVersion')).toBe('0.2.0');
-      await toast.getByTestId('toast-action').click();
+      await toast.getByTestId('toast-body').click();
       await expect(updatesPage).toBeVisible();
+      expect(await mockCalls(page, '__mockInstallUpdateCalls')).toBe(0);
       // toast-count-ok: this toast is persistent, so the count reaches 0 only when it was dismissed.
       await expect(toast).toHaveCount(0);
     });
@@ -249,6 +250,54 @@ test('a newer ready version updates the one "A new update" toast in place, and o
     await page.waitForTimeout(500);
     // toast-count-ok: a late toast would be persistent, so it could not time out and pass this.
     await expect(toast).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Restart to update on the toast restarts from there, and opens the page only to show a wait', async () => {
+  test.setTimeout(60000);
+  const { browser, page } = await launchPage({});
+  try {
+    const toast = page.getByTestId('toast').filter({ hasText: 'A new update to Kangentic is available' });
+    const restart = toast.getByTestId('toast-action');
+    const updatesPage = page.getByTestId('updates-page');
+
+    await test.step('with no agent working it restarts, with no page in between', async () => {
+      await fireStatus(page, READY);
+      await expect(restart).toHaveText('Restart to update');
+      await restart.click();
+      await expect.poll(() => mockCalls(page, '__mockInstallUpdateCalls')).toBe(1);
+      // toast-count-ok: this toast is persistent, so the count reaches 0 only when it was dismissed.
+      await expect(toast).toHaveCount(0);
+      await expect(updatesPage).toHaveCount(0);
+    });
+
+    await test.step('with agents working it opens the page on the wait, and after Cancel the toast stays closed', async () => {
+      await page.evaluate(() => { window.__mockInstallUpdateAnswer = 'waiting'; });
+      await fireStatus(page, { ...READY, version: '0.2.1' });
+      await restart.click();
+      await expect(updatesPage).toBeVisible();
+      await fireStatus(page, { ...READY, version: '0.2.1', phase: 'waiting', waitingAgentCount: 1 });
+      await page.getByTestId('updates-cancel-restart').click();
+      await fireStatus(page, { ...READY, version: '0.2.1' });
+      await expect(page.getByTestId('updates-restart')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(updatesPage).toHaveCount(0);
+      // Intentional fixed wait: a toast that comes back cannot be polled for.
+      await page.waitForTimeout(500);
+      // toast-count-ok: a late toast would be persistent, so it could not time out and pass this.
+      await expect(toast).toHaveCount(0);
+    });
+
+    await test.step('an install that asks for a password says so, and one that gets blocked takes the toast down', async () => {
+      await fireStatus(page, { ...READY, version: '0.2.2', passwordRequired: true });
+      await expect(restart).toHaveAccessibleDescription('Asks for your password');
+      await fireStatus(page, { ...READY, version: '0.2.2', phase: 'blocked', blocked: { message: 'Free up disk space to install this update.' } });
+      // toast-count-ok: this toast is persistent, so the count reaches 0 only when it was dismissed.
+      await expect(toast).toHaveCount(0);
+      await expect(updatesPage).toHaveCount(0);
+    });
   } finally {
     await browser.close();
   }
@@ -692,11 +741,11 @@ test('an update still downloading is not told by leaving the landing, and every 
       expect(await savedMarker(page, 'lastSeenReleaseNotesVersion')).toBeFalsy();
     });
 
-    await test.step('the download finishing afterwards still toasts, and See update opens the page', async () => {
+    await test.step('the download finishing afterwards still toasts, and its card opens the page', async () => {
       await fireStatus(page, READY);
       const toast = newUpdateToast(page);
       await expect(toast).toBeVisible();
-      await toast.getByTestId('toast-action').click();
+      await toast.getByTestId('toast-body').click();
       await expect(updatesPage).toBeVisible();
     });
 

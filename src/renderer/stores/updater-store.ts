@@ -1,6 +1,6 @@
 import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore } from './hmr-store-pin';
-import type { ReleaseHistoryEntry, UpdateStatus } from '../../shared/types';
+import type { ReleaseHistoryEntry, UpdateInstallAnswer, UpdateStatus } from '../../shared/types';
 import { reportRendererFailure } from '../utils/renderer-failure';
 
 /** The status before main's first answer: nothing to show yet. */
@@ -65,7 +65,8 @@ interface UpdaterState {
   loadHistory: () => Promise<void>;
   toggleExpanded: (version: string) => void;
   checkNow: () => Promise<void>;
-  restartToUpdate: () => void;
+  /** Main's answer, or null when the call failed (already reported). */
+  restartToUpdate: () => Promise<UpdateInstallAnswer | null>;
   cancelRestart: () => void;
   setNewUpdateToastId: (toastId: string | null) => void;
 }
@@ -176,9 +177,13 @@ const updaterStoreInitializer: StateCreator<UpdaterState> = (set, get) => ({
     }
   },
 
-  restartToUpdate: () => {
-    void window.electronAPI.updater.installUpdate()
-      .catch((error: unknown) => { reportRendererFailure('updater', 'install', error); });
+  restartToUpdate: async () => {
+    try {
+      return await window.electronAPI.updater.installUpdate();
+    } catch (error) {
+      reportRendererFailure('updater', 'install', error);
+      return null;
+    }
   },
 
   cancelRestart: () => {

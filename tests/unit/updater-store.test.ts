@@ -7,7 +7,7 @@
  * the user asked for reports its progress and its failure.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReleaseHistoryResult, UpdateStatus } from '../../src/shared/types';
+import type { ReleaseHistoryResult, UpdateInstallAnswer, UpdateStatus } from '../../src/shared/types';
 
 const mocks = vi.hoisted(() => ({ reportRendererFailure: vi.fn() }));
 vi.mock('../../src/renderer/utils/renderer-failure', () => ({ reportRendererFailure: mocks.reportRendererFailure }));
@@ -15,7 +15,7 @@ vi.mock('../../src/renderer/utils/renderer-failure', () => ({ reportRendererFail
 const updaterApi = {
   getStatus: vi.fn<() => Promise<UpdateStatus>>(),
   checkForUpdate: vi.fn<() => Promise<void>>(),
-  installUpdate: vi.fn<() => Promise<void>>(),
+  installUpdate: vi.fn<() => Promise<UpdateInstallAnswer>>(),
   cancelInstall: vi.fn<() => Promise<void>>(),
   getReleaseHistory: vi.fn<() => Promise<ReleaseHistoryResult>>(),
 };
@@ -46,7 +46,7 @@ beforeEach(() => {
     landing: false,
     previousVersion: null,
   });
-  updaterApi.installUpdate.mockResolvedValue(undefined);
+  updaterApi.installUpdate.mockResolvedValue('restarting');
   updaterApi.cancelInstall.mockResolvedValue(undefined);
   updaterApi.checkForUpdate.mockResolvedValue(undefined);
 });
@@ -240,10 +240,10 @@ describe('page and rows', () => {
     expect(useUpdaterStore.getState().pageOpen).toBe(false);
   });
 
-  it('reports a Restart to update or a Cancel that main rejects', async () => {
+  it('reports a Restart to update that main rejects, and answers null so its toast stays', async () => {
     updaterApi.installUpdate.mockRejectedValue(new Error('gone'));
-    useUpdaterStore.getState().restartToUpdate();
-    await vi.waitFor(() => expect(mocks.reportRendererFailure).toHaveBeenCalledWith('updater', 'install', expect.any(Error)));
+    expect(await useUpdaterStore.getState().restartToUpdate()).toBeNull();
+    expect(mocks.reportRendererFailure).toHaveBeenCalledWith('updater', 'install', expect.any(Error));
   });
 
   it('reports a Cancel that main rejects', async () => {

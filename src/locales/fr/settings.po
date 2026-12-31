@@ -2109,8 +2109,8 @@ msgstr "Installez un agent avec connexion pour voir ses comptes ici."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Install new versions on their own while no agent is working."
-msgstr "Les mises à jour s'installent si aucun agent n'est actif."
+msgid "Install new versions when you close or open Kangentic."
+msgstr "Installer les mises à jour en fermant ou ouvrant Kangentic."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy

@@ -2109,8 +2109,8 @@ msgstr "Bejelentkező ügynök telepítése után a fiókjai itt jelennek meg."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Install new versions on their own while no agent is working."
-msgstr "Új verziók automatikus telepítése, ha nem dolgozik ügynök."
+msgid "Install new versions when you close or open Kangentic."
+msgstr "Új verziók telepítése a Kangentic zárásakor vagy nyitásakor."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy

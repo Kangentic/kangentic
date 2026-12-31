@@ -8459,6 +8459,8 @@
         // through to the IPC layer.
         if (!window.__mockInstallUpdateCalls) window.__mockInstallUpdateCalls = [];
         window.__mockInstallUpdateCalls.push(true);
+        // 'waiting' for a restart that waits for agents, as main answers.
+        return window.__mockInstallUpdateAnswer || 'restarting';
       },
       cancelInstall: async function () {
         if (!window.__mockCancelInstallCalls) window.__mockCancelInstallCalls = [];

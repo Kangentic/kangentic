@@ -377,6 +377,8 @@ process.on('unhandledRejection', (reason) => {
 });
 
 import { initUpdater, updateUpdaterWindow, stopUpdaterTimers, quitAndInstallIfUpdatePending, requestUpdateCheck } from './updater';
+import { installUpdateAtLaunch } from './updater-launch-install';
+import { updateTriggerFor } from './update-install-record';
 import { countWorkingLocalAgents, subscribeToAgentActivity, type AgentActivitySource } from './updater-restart-waiter';
 import { getInFlightSpawnProgress, onSpawnProgressChange } from './transition-engine/spawn-progress';
 import { initAnnouncements, updateAnnouncementsWindow, stopAnnouncementTimers } from './announcements';
@@ -592,9 +594,8 @@ const folderLeftDelivery = createFolderLeftDelivery<BrowserWindow>({
 });
 
 // The agents an update's restart would cut off, read when the updater asks: a
-// Restart to update waits for them, and Automatic updates restarts only once
-// there are none (task #1264). Read through the IPC context, so before it
-// exists there are no agents to wait for.
+// Restart to update waits for them (task #1264). Read through the IPC context,
+// so before it exists there are no agents to wait for.
 const updaterAgentActivity: AgentActivitySource = {
   countWorking: () => {
     const sessionManager = getOptionalIpcContext()?.sessionManager;
@@ -2082,6 +2083,17 @@ app.whenReady().then(async () => {
     console.error('[I18N] Failed to load the display language; staying in English:', error);
   }
 
+  // Windows: a downloaded update installs here, before anything below opens a
+  // database, a window or an agent (task #1565). Not app.quit(), for the reason
+  // at the global database dialog's exit: there is nothing to tear down yet. A
+  // launch that names a project folder (a preview, the CLI) opens it instead.
+  if (process.platform === 'win32' && app.isPackaged && !isEphemeral && !isE2ETest && getCwdArg() === null) {
+    if (await installUpdateAtLaunch(windowConfigManager.load().autoUpdate) === 'exit') {
+      app.exit(0);
+      return;
+    }
+  }
+
   // sqlite-vec is loaded by the retrieval worker alone, the only process that
   // reads or writes the index. While the worker is up it also checkpoints the
   // project databases' WAL, and main's own auto-checkpoint is off (see
@@ -2356,7 +2368,7 @@ app.whenReady().then(async () => {
   // update_outcome: an applied update or rollback is detected as a version
   // change between runs. An install's first run ever sends first_launch.
   initUsageAnalytics(path.join(PATHS.configDir, 'analytics-usage.json'));
-  trackUpdateOutcome(app.getVersion(), { globalDbExistedAtLaunch });
+  trackUpdateOutcome(app.getVersion(), { globalDbExistedAtLaunch, updateTrigger: updateTriggerFor(app.getVersion()) });
 
   // The previous run's uptime and exit kind, read now and reported on
   // app_launch below; this run's record starts at zero and is checkpointed

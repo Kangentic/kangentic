@@ -600,6 +600,11 @@ msgstr "Déjà dans Done : {tasks}."
 msgid "An unexpected error occurred."
 msgstr "Une erreur inattendue s'est produite."
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Asks for your password"
+msgstr "Demande votre mot de passe"
+
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
 msgid "Auto-generated branch will be created from {basePill} in a new worktree"
@@ -1940,6 +1945,11 @@ msgctxt "Action"
 msgid "Restart"
 msgstr "Redémarrer"
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Restart to update"
+msgstr "Redémarrer pour mettre à jour"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Resume now follows the agent's new conversation."
@@ -2032,11 +2042,6 @@ msgstr "Enregistrer d'abord les modifications ?"
 #, fuzzy
 msgid "Searching files and folders..."
 msgstr "Recherche de fichiers et de dossiers..."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See update"
-msgstr "Voir la mise à jour"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy

@@ -3,12 +3,11 @@ import path from 'node:path';
 
 const mocks = vi.hoisted(() => ({
   electronMock: {
-    app: { isPackaged: true, getVersion: () => '0.42.0' },
+    app: { isPackaged: true, getVersion: () => '0.42.0', on: vi.fn() },
     BrowserWindow: class {},
     ipcMain: { handle: vi.fn() },
-    // The release history's GitHub fetch, and the idle clock Automatic updates reads.
+    // The release history's GitHub fetch.
     net: { fetch: vi.fn() },
-    powerMonitor: { getSystemIdleTime: vi.fn() },
     // Electron's own updater (Squirrel.Mac), whose update-downloaded ends a
     // block for disk space on macOS.
     autoUpdater: { on: vi.fn() },
@@ -85,7 +84,8 @@ import {
   pacmanFilesListDirectory,
   updaterLogger,
 } from '../../src/main/updater';
-import { AUTO_RESTART_IDLE_SECONDS, AUTO_RESTART_POLL_MS, RESTART_SETTLE_MS } from '../../src/main/updater-restart-waiter';
+import { RESTART_SETTLE_MS } from '../../src/main/updater-restart-waiter';
+import { patchUpdateInstallRecord, readUpdateInstallRecord } from '../../src/main/update-install-record';
 import { IPC } from '../../src/shared/ipc-channels';
 import { filterBreadcrumb } from '../../src/shared/error-reporting/sentry-breadcrumbs';
 
@@ -101,7 +101,8 @@ const fakeWindow = {
 /**
  * A build that cannot update itself still answers every invoke the Updates page
  * makes, or each would reject with `No handler registered`. The status answers
- * `supported: false`; the three actions are no-ops.
+ * `supported: false`; a check and a Cancel do nothing, and Restart to update
+ * says it is unavailable.
  */
 function expectNoOpHandlers(): void {
   const handlerCalls = mocks.electronMock.ipcMain.handle.mock.calls;
@@ -113,9 +114,10 @@ function expectNoOpHandlers(): void {
     IPC.UPDATE_INSTALL,
     IPC.UPDATE_RELEASE_HISTORY,
   ].sort());
-  for (const channel of [IPC.UPDATE_CHECK, IPC.UPDATE_INSTALL, IPC.UPDATE_CANCEL_INSTALL]) {
+  for (const channel of [IPC.UPDATE_CHECK, IPC.UPDATE_CANCEL_INSTALL]) {
     expect(handlers.get(channel)?.()).toBeUndefined();
   }
+  expect(handlers.get(IPC.UPDATE_INSTALL)?.()).toBe('unavailable');
   expect(handlers.get(IPC.UPDATE_GET_STATUS)?.()).toMatchObject({ supported: false });
 }
 
@@ -496,7 +498,8 @@ describe('the Updates page flow', () => {
     mocks.electronMock.app.isPackaged = true;
     mocks.electronMock.ipcMain.handle.mockReset();
     mocks.electronMock.net.fetch.mockReset();
-    mocks.electronMock.powerMonitor.getSystemIdleTime.mockReset();
+    mocks.electronMock.app.on.mockReset();
+    patchUpdateInstallRecord({ downloadedVersion: undefined, trigger: undefined });
     mocks.historyReport.mockReset();
     mocks.autoUpdaterMock.on.mockReset();
     mocks.electronMock.autoUpdater.on.mockReset();
@@ -550,7 +553,7 @@ describe('the Updates page flow', () => {
     const agents = new FakeAgents();
     updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => true, agents });
     fireDownloaded();
-    ipcHandler(IPC.UPDATE_INSTALL)();
+    expect(ipcHandler(IPC.UPDATE_INSTALL)()).toBe('restarting');
     expect(mocks.autoUpdaterMock.quitAndInstall).toHaveBeenCalledWith(true, true);
     updater.stopUpdaterTimers();
   });
@@ -903,58 +906,77 @@ describe('the Updates page flow', () => {
     updater.stopUpdaterTimers();
   });
 
-  describe('Automatic updates restarts by itself', () => {
-    interface AutoRestartCase {
-      autoUpdateEnabled: boolean;
-      working: number;
-      idleSeconds: number;
-      downloaded: boolean;
-    }
-    const READY_AND_IDLE: AutoRestartCase = {
-      autoUpdateEnabled: true,
-      working: 0,
-      idleSeconds: AUTO_RESTART_IDLE_SECONDS,
-      downloaded: true,
-    };
+  it('never restarts by itself, however long an update waits with no agent working', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const updater = await import('../../src/main/updater');
+    updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => true, agents: new FakeAgents() });
+    fireDownloaded();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(mocks.autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled();
+    updater.stopUpdaterTimers();
+    logSpy.mockRestore();
+  });
 
-    async function runPollingMinute(overrides: Partial<AutoRestartCase>): Promise<void> {
-      const scenario = { ...READY_AND_IDLE, ...overrides };
+  /** What starts an install is on disk before the app exits, for `update_outcome` on the next launch. */
+  describe('the saved install trigger', () => {
+    async function initWith(platform: NodeJS.Platform, autoUpdateEnabled: boolean) {
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      vi.spyOn(console, 'log').mockImplementation(() => {});
       const updater = await import('../../src/main/updater');
-      const agents = new FakeAgents();
-      agents.working = scenario.working;
-      mocks.electronMock.powerMonitor.getSystemIdleTime.mockReturnValue(scenario.idleSeconds);
-      updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => scenario.autoUpdateEnabled, agents });
-      // readPasswordRequired is async; let it settle before the update lands.
-      await vi.advanceTimersByTimeAsync(0);
-      if (scenario.downloaded) fireDownloaded();
-      await vi.advanceTimersByTimeAsync(AUTO_RESTART_POLL_MS);
+      updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => autoUpdateEnabled, agents: new FakeAgents() });
       updater.stopUpdaterTimers();
+      return updater;
     }
 
-    it('restarts into a ready update once the setting is on, no agent works and the computer has been idle 15 minutes', async () => {
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      try {
-        await runPollingMinute({});
-        expect(mocks.autoUpdaterMock.quitAndInstall).toHaveBeenCalledWith(true, true);
-      } finally {
-        logSpy.mockRestore();
-      }
+    function quitWith(exitCode: number): void {
+      const call = mocks.electronMock.app.on.mock.calls.find((entry) => entry[0] === 'quit');
+      if (!call) throw new Error('no quit listener was registered');
+      (call[1] as (event: unknown, exitCode: number) => void)({}, exitCode);
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks();
     });
 
-    it.each<[string, Partial<AutoRestartCase>]>([
-      ['an agent is working', { working: 1 }],
-      ['the computer was used a second ago', { idleSeconds: AUTO_RESTART_IDLE_SECONDS - 1 }],
-      ['no update has downloaded', { downloaded: false }],
-    ])('does not restart when %s', async (_label, overrides) => {
-      await runPollingMinute(overrides);
-      expect(mocks.autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled();
+    it.each<NodeJS.Platform>(['win32', 'darwin'])('is quit when a normal quit installs, on %s', async (platform) => {
+      await initWith(platform, true);
+      fireDownloaded();
+      expect(readUpdateInstallRecord()).toEqual({ downloadedVersion: '9.9.9' });
+      quitWith(0);
+      expect(readUpdateInstallRecord().trigger).toMatchObject({ word: 'quit', version: '9.9.9' });
     });
 
-    it('does not restart with the setting off, and never reads the idle clock to find that out', async () => {
-      await runPollingMinute({ autoUpdateEnabled: false });
-      expect(mocks.autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled();
-      expect(mocks.electronMock.powerMonitor.getSystemIdleTime).not.toHaveBeenCalled();
+    it('is restart after Restart to update, and its own quit does not rename it', async () => {
+      await initWith('win32', true);
+      fireDownloaded();
+      ipcHandler(IPC.UPDATE_INSTALL)();
+      quitWith(0);
+      expect(readUpdateInstallRecord().trigger).toMatchObject({ word: 'restart', version: '9.9.9' });
     });
+
+    it.each<[string, NodeJS.Platform, boolean, boolean, number]>([
+      ['nothing downloaded', 'win32', true, false, 0],
+      ['the app quit with an error code', 'win32', true, true, 1],
+      ['Automatic updates is off', 'win32', false, true, 0],
+      ['Linux never installs on quit', 'linux', true, true, 0],
+    ])('is not saved when %s', async (_label, platform, autoUpdateEnabled, downloaded, exitCode) => {
+      await initWith(platform, autoUpdateEnabled);
+      if (downloaded) fireDownloaded();
+      quitWith(exitCode);
+      expect(readUpdateInstallRecord().trigger).toBeUndefined();
+    });
+
+    // Turned off after the download: Windows installs nothing, but Squirrel already holds the update.
+    it.each<[NodeJS.Platform, string | undefined]>([['win32', undefined], ['darwin', 'quit']])(
+      'follows what a quit installs once the switch goes off, on %s',
+      async (platform, word) => {
+        const updater = await initWith(platform, true);
+        fireDownloaded();
+        updater.followAutoUpdateSetting(false);
+        quitWith(0);
+        expect(readUpdateInstallRecord().trigger?.word).toBe(word);
+      },
+    );
   });
 
   describe('a blocked install', () => {
@@ -1002,7 +1024,7 @@ describe('the Updates page flow', () => {
         agents.working = 0;
         mocks.autoUpdaterMock.quitAndInstall.mockClear();
 
-        ipcHandler(IPC.UPDATE_INSTALL)();
+        expect(ipcHandler(IPC.UPDATE_INSTALL)()).toBe('unavailable');
         expect(mocks.autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled();
         expect(updater.getUpdateStatus().phase).toBe('blocked');
       } finally {

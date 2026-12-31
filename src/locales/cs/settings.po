@@ -2109,8 +2109,8 @@ msgstr "Nainstalujte agenta s přihlášením a jeho účty se zobrazí zde."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Install new versions on their own while no agent is working."
-msgstr "Instalovat nové verze samočinně, když agenti nepracují."
+msgid "Install new versions when you close or open Kangentic."
+msgstr "Instalovat nové verze při zavření či otevření Kangentic."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy

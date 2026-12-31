@@ -1833,8 +1833,8 @@ msgstr "安装需要登录的智能体后，其账户将显示在此处。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Install new versions on their own while no agent is working."
-msgstr "无智能体工作时自动安装新版本。"
+msgid "Install new versions when you close or open Kangentic."
+msgstr "在关闭或打开 Kangentic 时安装新版本。"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Installing the app, pairing a phone, and push notifications."

@@ -2109,8 +2109,8 @@ msgstr "Oturum açan bir ajan yükleyin, hesapları burada görünür."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Install new versions on their own while no agent is working."
-msgstr "Hiçbir ajan çalışmazken yeni sürümleri otomatik yükle."
+msgid "Install new versions when you close or open Kangentic."
+msgstr "Kangentic'i kapatırken veya açarken yeni sürümleri yükle."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy

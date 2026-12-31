@@ -1,18 +1,15 @@
 /**
- * Restart to update waits for working agents (task #1264, decision 4A), and
- * Automatic updates restarts by itself only when nothing would be cut off
- * (decision 9A). A restart that fires early kills an agent mid-turn, which is
- * the failure this feature exists to prevent.
+ * Restart to update waits for working agents (task #1264, decision 4A). A
+ * restart that fires early kills an agent mid-turn, which is the failure this
+ * feature exists to prevent.
  */
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  AUTO_RESTART_IDLE_SECONDS,
   RESTART_RECOUNT_MS,
   RESTART_SETTLE_MS,
   RestartWaiter,
   countWorkingLocalAgents,
-  shouldAutoRestart,
   subscribeToAgentActivity,
   type AgentActivitySource,
   type WorkingAgentReader,
@@ -218,28 +215,5 @@ describe('subscribeToAgentActivity', () => {
     detach();
     emitter.emit('activity');
     expect(onChange).toHaveBeenCalledTimes(5);
-  });
-});
-
-describe('shouldAutoRestart', () => {
-  const ready = {
-    phase: 'ready' as const,
-    autoUpdateEnabled: true,
-    passwordRequired: false,
-    systemIdleSeconds: AUTO_RESTART_IDLE_SECONDS,
-    workingAgents: 0,
-  };
-
-  it('restarts once the computer has been idle for 15 minutes with no agent working', () => {
-    expect(shouldAutoRestart(ready)).toBe(true);
-  });
-
-  it('holds for each condition that is not met', () => {
-    expect(shouldAutoRestart({ ...ready, autoUpdateEnabled: false })).toBe(false);
-    expect(shouldAutoRestart({ ...ready, passwordRequired: true })).toBe(false);
-    expect(shouldAutoRestart({ ...ready, systemIdleSeconds: AUTO_RESTART_IDLE_SECONDS - 1 })).toBe(false);
-    expect(shouldAutoRestart({ ...ready, workingAgents: 1 })).toBe(false);
-    expect(shouldAutoRestart({ ...ready, phase: 'waiting' })).toBe(false);
-    expect(shouldAutoRestart({ ...ready, phase: 'blocked' })).toBe(false);
   });
 });

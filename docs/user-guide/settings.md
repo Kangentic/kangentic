@@ -267,7 +267,7 @@ These are global-only settings that apply to the entire app.
 
 | Setting | Description |
 |---------|-------------|
-| Automatic updates | On by default. Kangentic restarts into a downloaded update by itself once no agent is working and the computer has had no input for 15 minutes, and installs it on a normal quit on Windows and macOS. Where installing asks for a password it waits for Restart to update. Off, it still checks and downloads, and installs only when you choose. The Updates page header shows the same switch. |
+| Automatic updates | On by default. Kangentic installs a downloaded update when you close it, on Windows and macOS. On Windows it also installs one that is still waiting when you open it. It never restarts by itself. On Linux, updates always wait for Restart to update. Off, it still checks and downloads, and installs only when you choose. The Updates page header shows the same switch. |
 | Auto-Focus Idle Sessions | Automatically switch the bottom panel to idle sessions. Idle tabs stay highlighted either way. |
 | Auto-Resume Agents on Restart | Resume agent sessions that were running when the project last closed. Turn off if resuming many at once slows your machine. |
 | Stop Leftover Processes | Stop what an agent left running in its folder when its task is done, moved back to To Do, or deleted, or when its Command Terminal ends. Off, nothing is stopped and the toast still lists what kept running. |

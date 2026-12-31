@@ -1705,8 +1705,8 @@ msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Install an agent that signs in, and its accounts show here."
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Install new versions on their own while no agent is working."
-msgstr "Install new versions on their own while no agent is working."
+msgid "Install new versions when you close or open Kangentic."
+msgstr "Install new versions when you close or open Kangentic."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Installing the app, pairing a phone, and push notifications."

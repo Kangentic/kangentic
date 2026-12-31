@@ -482,6 +482,10 @@ msgstr "Already in Done: {tasks}."
 msgid "An unexpected error occurred."
 msgstr "An unexpected error occurred."
 
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "Asks for your password"
+msgstr "Asks for your password"
+
 #: src/renderer/utils/worktree-placement.tsx
 msgid "Auto-generated branch will be created from {basePill} in a new worktree"
 msgstr "Auto-generated branch will be created from {basePill} in a new worktree"
@@ -1560,6 +1564,10 @@ msgctxt "Action"
 msgid "Restart"
 msgstr "Restart"
 
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "Restart to update"
+msgstr "Restart to update"
+
 #: src/renderer/App.tsx
 msgid "Resume now follows the agent's new conversation."
 msgstr "Resume now follows the agent's new conversation."
@@ -1634,10 +1642,6 @@ msgstr "Save changes first?"
 #: src/renderer/hooks/useDescriptionMentions.ts
 msgid "Searching files and folders..."
 msgstr "Searching files and folders..."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-msgid "See update"
-msgstr "See update"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Session"

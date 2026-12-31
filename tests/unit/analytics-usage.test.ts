@@ -29,9 +29,9 @@ import {
 } from '../../src/main/analytics/usage';
 
 /** A launch that found the global index.db already on disk: any install that ran before. */
-const EXISTING_INSTALL = { globalDbExistedAtLaunch: true };
+const EXISTING_INSTALL = { globalDbExistedAtLaunch: true, updateTrigger: 'unknown' as const };
 /** A launch that found no global index.db: nothing has run on this machine before. */
-const NEW_INSTALL = { globalDbExistedAtLaunch: false };
+const NEW_INSTALL = { globalDbExistedAtLaunch: false, updateTrigger: 'unknown' as const };
 
 let tempDir: string;
 let flagsPath: string;
@@ -242,11 +242,12 @@ describe('trackUpdateOutcome', () => {
 
     resetUsageAnalyticsForTests();
     initUsageAnalytics(flagsPath);
-    trackUpdateOutcome('1.3.0', EXISTING_INSTALL);
+    trackUpdateOutcome('1.3.0', { ...EXISTING_INSTALL, updateTrigger: 'launch' });
     expect(mocks.trackEvent).toHaveBeenCalledWith('update_outcome', {
       result: 'applied',
       fromVersion: '1.2.3',
       toVersion: '1.3.0',
+      trigger: 'launch',
     });
     trackUpdateOutcome('1.3.0', EXISTING_INSTALL);
     expect(mocks.trackEvent).toHaveBeenCalledTimes(1);
@@ -260,6 +261,7 @@ describe('trackUpdateOutcome', () => {
       result: 'rolled_back',
       fromVersion: '1.3.0',
       toVersion: '1.2.9',
+      trigger: 'unknown',
     });
   });
 });

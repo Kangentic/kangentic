@@ -38,6 +38,7 @@ sources:
   - resource: src/renderer/monaco-error-funnel.ts
   - resource: src/main/diagnostics/gpu-health.ts
   - resource: src/main/updater.ts
+  - resource: src/main/updater-launch-install.ts
   - resource: src/main/updater-mac-signing.ts
   - resource: src/shared/release/apple-team-id.json
   - resource: build/verify-signed-team-id.js
@@ -1343,6 +1344,9 @@ in one Sentry org, one triage surface.
     `src/main/browser/idle-browser-sweep.ts`; tag `stage`: `close` for one page that could not be
     closed, with its `surface` (`pane` or `lane`), and `pass` for a pass that threw. Both go out as
     a warning, since the page stays open and the next pass, a minute later, tries again),
+    `updater_launch_install` (Windows: the installer of a downloaded update could not be started as
+    the app opened, `src/main/updater-launch-install.ts`; tag `stage`: `start_installer`. A warning,
+    since the app opens as usual and a quit or Restart to update can still install that version),
     `updater_history` (the Updates page's release list from GitHub could not be read,
     `src/main/updater.ts`; a network failure is expected and skipped. Electron's `net.fetch` gives
     one as a plain `Error` whose whole message is `net::ERR_NAME_NOT_RESOLVED` or the like, with no

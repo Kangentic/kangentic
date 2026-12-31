@@ -1,5 +1,6 @@
 import { promises as fsPromises, readFileSync } from 'node:fs';
 import { trackEvent, getAnalyticsClientId } from './analytics';
+import type { UpdateTriggerWord } from '../update-install-record';
 
 /**
  * The curated feature vocabulary for adoption tracking. Deliberately curated:
@@ -246,11 +247,14 @@ export interface LaunchInstallState {
    *  Every release has opened it on every boot, so it marks an existing
    *  install from before the flags file (and lastRunVersion) existed. */
   globalDbExistedAtLaunch: boolean;
+  /** What started the install of the running version, saved before it ran (`updateTriggerFor`). */
+  updateTrigger: UpdateTriggerWord | 'unknown';
 }
 
 /**
  * Detect an applied update (or rollback) by comparing this run's version with
- * the persisted previous run's. Fired once per launch from index.ts. A failed
+ * the persisted previous run's. `trigger` is what started the install (`quit`,
+ * `restart`, `launch`), or `unknown` when the app did not start it. Fired once per launch from index.ts. A failed
  * update never reaches here; it reports through app_error `source: 'updater'`
  * (and Sentry). A first run ever records the baseline, and sends `first_launch`
  * when nothing an earlier run writes was on disk: no flags file and no global
@@ -268,6 +272,7 @@ export function trackUpdateOutcome(currentVersion: string, installState: LaunchI
       result: isVersionDowngrade(previousVersion, currentVersion) ? 'rolled_back' : 'applied',
       fromVersion: previousVersion,
       toVersion: currentVersion,
+      trigger: installState.updateTrigger,
     });
   } else if (usageFlagsFileWasMissing && !installState.globalDbExistedAtLaunch) {
     trackEvent('first_launch');
