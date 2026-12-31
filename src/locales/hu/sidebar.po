@@ -106,11 +106,6 @@ msgstr "Biztosan törli a következő projektet: <0>„{projectName}”</0>?"
 msgid "Board name"
 msgstr "Tábla neve"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
-#, fuzzy
-msgid "Boards of {projectName}"
-msgstr "Táblák: {projectName}"
-
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "Cancel"

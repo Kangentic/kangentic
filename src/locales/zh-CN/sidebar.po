@@ -94,11 +94,6 @@ msgstr "确定要删除<0>「{projectName}」</0>吗？"
 msgid "Board name"
 msgstr "看板名称"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
-#, fuzzy
-msgid "Boards of {projectName}"
-msgstr "{projectName} 的看板"
-
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 msgid "Cancel"
 msgstr "取消"

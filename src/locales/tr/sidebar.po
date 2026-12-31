@@ -106,11 +106,6 @@ msgstr "<0>\"{projectName}\"</0> projesini silmek istediğinizden emin misiniz?"
 msgid "Board name"
 msgstr "Pano adı"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
-#, fuzzy
-msgid "Boards of {projectName}"
-msgstr "{projectName} panoları"
-
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "Cancel"

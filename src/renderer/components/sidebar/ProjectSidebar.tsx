@@ -23,13 +23,14 @@ import { boardNameOf } from '../../../shared/board/project-boards';
 import type { Project, ProjectBoardSummary, ProjectGroup } from '../../../shared/types';
 import { createBoard, deleteBoard, editBoardColumns, openBoard, renameBoard, reorderBoards } from './project-sidebar/sidebar-board-actions';
 import { moveProjectByStep, siblingProjects } from './project-sidebar/sidebar-project-order';
+import { SIDEBAR_ROW_LIST_CLASS } from './project-sidebar/sidebar-row';
 import {
   ProjectListItem,
   GroupHeader,
   ProjectContextMenu,
   GroupContextMenu,
   BoardContextMenu,
-  SidebarDragGhost,
+  ProjectDragGhost,
   SidebarNameDialog,
   SidebarFooterActions,
   SidebarBackgroundMenu,
@@ -318,8 +319,7 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
       : null;
     return (
       <SortableContext items={containerProjects.map((project) => project.id)} strategy={verticalListSortingStrategy}>
-        {/* The ungrouped rows keep a small gap to the search line above and a group's band below. */}
-        <div data-sidebar-group-list={container} className={isGrouped ? undefined : 'py-1'}>
+        <div data-sidebar-group-list={container} className={SIDEBAR_ROW_LIST_CLASS}>
           {containerProjects.map((project) => (
             <React.Fragment key={project.id}>
               {slotRow && slot?.anchorId === project.id && slot.side === 'before' ? slotRow : null}
@@ -465,7 +465,8 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
             {activeId && (() => {
               const project = projects.find((p) => p.id === activeId);
               if (!project) return null;
-              return <SidebarDragGhost name={project.name} isActive={currentProject?.id === project.id} />;
+              const isGrouped = !ungroupedProjects.some((candidate) => candidate.id === project.id);
+              return <ProjectDragGhost project={project} isActive={currentProject?.id === project.id} isGrouped={isGrouped} />;
             })()}
           </DragOverlay>
         </DndContext>

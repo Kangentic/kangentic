@@ -106,11 +106,6 @@ msgstr "<0>「{projectName}」</0>を削除してもよろしいですか?"
 msgid "Board name"
 msgstr "ボード名"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
-#, fuzzy
-msgid "Boards of {projectName}"
-msgstr "{projectName} のボード"
-
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "Cancel"

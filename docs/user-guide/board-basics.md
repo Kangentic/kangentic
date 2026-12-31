@@ -162,7 +162,7 @@ A project starts with one board. Add another when some of its tasks need differe
 
 - **Add one** with **Add board** in the project's menu. It asks for a name, and starts with To Do and Done. The board you already had is called Default from then on, and you can rename it.
 - **Duplicate board** copies a board's columns, settings and automations. It never copies tasks.
-- **The boards are listed under their project.** Click one to open it, drag to reorder, and use the chevron on the project's row to fold them away. The title bar names the open board.
+- **The boards are listed under their project.** Click one to open it, drag to reorder, and click the project's row to fold them away, as on a group. The title bar names the open board.
 - **A board's menu** has Rename, Edit columns, Open in Explorer, Duplicate board, Move up, Move down and Delete.
 - **Delete** asks first, with the number of tasks, and deletes them too, the ones in Done included. It is refused while an agent works on one of them, and a project always keeps one board.
 - **Move a card to another board** with **Move to** in its menu. The task keeps its number, worktree and conversation, and the column it lands in decides what runs.

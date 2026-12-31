@@ -106,11 +106,6 @@ msgstr "Tem certeza de que deseja excluir <0>\"{projectName}\"</0>?"
 msgid "Board name"
 msgstr "Nome do quadro"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
-#, fuzzy
-msgid "Boards of {projectName}"
-msgstr "Quadros de {projectName}"
-
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "Cancel"

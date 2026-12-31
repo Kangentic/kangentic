@@ -132,9 +132,18 @@ test('lists group, project and board, and a click on a board shows it', async ()
 });
 
 test('a folded project and a folded group add up what is under them', async () => {
-  const fold = page.getByTestId(`project-fold-${STOREFRONT}`);
-  await expect(fold).toHaveAttribute('aria-expanded', 'true');
-  await fold.click();
+  await test.step('anywhere on the row folds it, without opening the project', async () => {
+    await projectRow(BLOG).click();
+    await expect(projectRow(BLOG)).toHaveAttribute('data-active', 'true');
+    await expect(projectRow(STOREFRONT)).toHaveAttribute('aria-expanded', 'true');
+    await page.getByTestId(`project-name-${STOREFRONT}`).click();
+    await expect(boardRow(BUGFIX)).toHaveCount(0);
+    await page.getByTestId(`project-fold-${STOREFRONT}`).click();
+    await expect(boardRow(BUGFIX)).toBeVisible();
+    await projectRow(STOREFRONT).press('Enter');
+    await expect(projectRow(STOREFRONT)).toHaveAttribute('aria-expanded', 'false');
+    await expect(projectRow(BLOG)).toHaveAttribute('data-active', 'true');
+  });
   await expect(boardRow(BUGFIX)).toHaveCount(0);
   await expect(projectRow(STOREFRONT).getByLabel('1 idle, 2 thinking')).toBeVisible();
   await expect(projectRow(STOREFRONT).getByTestId('sidebar-paused-count')).toBeVisible();
@@ -323,6 +332,102 @@ test('a backlog item is promoted to a column of any board', async () => {
   await expect(page.locator('[data-swimlane-name="Reproduce"]').getByText('Refund twice')).toBeVisible();
 });
 
+test('a project dragged past one that shows its boards moves through the list and drops in the group', async () => {
+  const blog = (await projectRow(BLOG).boundingBox())!;
+  const storefront = (await page.getByTestId(`project-block-${STOREFRONT}`).boundingBox())!;
+  const x = blog.x + 60;
+  const startY = blog.y + blog.height / 2;
+  await page.mouse.move(x, startY);
+  await page.mouse.down();
+  await page.mouse.move(x, startY + 8);
+  // Every pixel, because the slot row used to open and close without end at
+  // the few where the group's header is nearer than the tall project's middle.
+  for (let y = Math.round(startY) + 9; y <= storefront.y + 70; y += 1) await page.mouse.move(x, y);
+  await expect(page.getByText('Failed to load the sidebar')).toHaveCount(0);
+  await expect(page.getByTestId('sidebar-drop-slot')).toHaveCount(1);
+  await page.mouse.up();
+  await expect(page.getByTestId('sidebar-drop-slot')).toHaveCount(0);
+  await expect.poll(() => page.evaluate((id) => window.electronAPI.projects.list().then((projects) => projects.find((project) => project.id === id)?.group_id), BLOG)).toBe(SHOP_GROUP);
+});
+
+test('a project that shows its boards drags from its own row, up past the group and back', async () => {
+  const row = (await projectRow(STOREFRONT).boundingBox())!;
+  const blog = (await projectRow(BLOG).boundingBox())!;
+  const x = row.x + 60;
+  const startY = Math.round(row.y + row.height / 2);
+  await page.mouse.move(x, startY);
+  await page.mouse.down();
+  for (let y = startY - 1; y >= blog.y - 20; y -= 1) await page.mouse.move(x, y);
+  // On the ungrouped project's row, where the pointer is, not a block's height below it.
+  await page.mouse.move(x, blog.y + 6);
+  await expect(page.getByTestId('project-block-' + BLOG).locator('xpath=preceding-sibling::*[1]')).toHaveAttribute('data-testid', 'sidebar-drop-slot');
+  for (let y = Math.round(blog.y); y <= startY + 260; y += 1) await page.mouse.move(x, y);
+  await expect(page.getByText('Failed to load the sidebar')).toHaveCount(0);
+  await page.mouse.move(x, startY);
+  await expect(page.getByTestId('sidebar-drop-slot')).toHaveCount(0);
+  await page.mouse.up();
+  expect(await page.evaluate((id) => window.electronAPI.projects.list().then((projects) => projects.find((project) => project.id === id)?.group_id), STOREFRONT)).toBe(SHOP_GROUP);
+});
+
+test('a dragged board looks like its row, with its name and counts and no control', async () => {
+  const row = (await boardRow(BUGFIX).boundingBox())!;
+  const name = (await page.getByTestId(`board-name-${BUGFIX}`).boundingBox())!;
+  await page.mouse.move(row.x + 60, row.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(row.x + 60, row.y + 28);
+  const ghost = page.getByTestId('sidebar-drag-ghost');
+  await expect(ghost).toHaveText(/^Bugfix\s*1\s*1$/);
+  await expect(ghost.getByLabel('1 thinking')).toBeAttached();
+  await expect(ghost.locator('button')).toHaveCount(0);
+  await expect.poll(async () => Math.abs((await ghost.getByText('Bugfix').boundingBox())!.x - name.x)).toBeLessThan(2);
+  await page.mouse.up();
+  await expect(ghost).toHaveCount(0);
+});
+
+test('a hovered group header is a little lighter than itself, and stays darker than the panel', async () => {
+  const header = page.locator('.sidebar-group-row').first();
+  // The painted color on a canvas, since a mixed color is not reported as rgb().
+  const lightness = () => header.evaluate((element) => {
+    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const painted = (node: Element) => {
+      context.fillStyle = getComputedStyle(node).backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+      return (red + green + blue) / 3;
+    };
+    let panel = element.parentElement!;
+    while (getComputedStyle(panel).backgroundColor === 'rgba(0, 0, 0, 0)') panel = panel.parentElement!;
+    return { header: painted(element), panel: painted(panel) };
+  });
+  await page.mouse.move(1200, 500);
+  const atRest = await lightness();
+  await header.hover();
+  await expect.poll(async () => (await lightness()).header).toBeGreaterThan(atRest.header + 3);
+  await expect.poll(async () => (await header.evaluate((element) => element.getAnimations().length))).toBe(0);
+  expect((await lightness()).header).toBeLessThan(atRest.panel);
+});
+
+test('a row\'s tint keeps clear of the rows and headers around it', async () => {
+  // Rows touch, so there is no dead strip to click between them. The tint is
+  // painted inside the row's transparent top and bottom border.
+  const edges = await page.evaluate(() => (
+    [...document.querySelectorAll('[data-testid="sidebar-project-list"] :is([data-testid^="project-row-"], [data-testid^="board-row-"], [data-testid^="project-group-"])')].map((row) => {
+      const box = row.getBoundingClientRect();
+      const style = getComputedStyle(row);
+      const isTile = style.backgroundClip === 'padding-box';
+      return {
+        isTile,
+        top: box.top + (isTile ? parseFloat(style.borderTopWidth) : 0),
+        bottom: box.bottom - (isTile ? parseFloat(style.borderBottomWidth) : 0),
+      };
+    })
+  ));
+  expect(edges.filter((edge) => edge.isTile).length).toBeGreaterThan(3);
+  expect(edges.some((edge) => !edge.isTile)).toBe(true);
+  const gaps = edges.slice(1).map((edge, index) => ({ gap: edge.top - edges[index].bottom, hasTile: edge.isTile || edges[index].isTile }));
+  for (const { gap, hasTile } of gaps) if (hasTile) expect(gap).toBeGreaterThan(3);
+});
+
 test('the smallest window keeps both names, the board rows and the Move to flyout on screen', async () => {
   const longName = 'Customer support and refunds backlog cleanup';
   await page.setViewportSize({ width: 964, height: 600 });
@@ -367,7 +472,7 @@ test('opening a task shows its board, and coming back to the project does not', 
     await expect(page.getByTestId('task-title-text')).toHaveText('Fix totals');
     await projectRow(BLOG).click();
     await expect(openBoardName()).toHaveCount(0);
-    await projectRow(STOREFRONT).click();
+    await boardRow(FEATURES).click();
     await expect(page.getByTestId('task-title-text')).toHaveText('Fix totals');
     await expect(openBoardName()).toHaveText('Features');
   });

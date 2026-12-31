@@ -22,6 +22,7 @@ import {
   resolveSidebarDrop,
   sidebarContainers,
   sidebarDropWrites,
+  spanAt,
   toStaticY,
   type SidebarDropTarget,
 } from '../../src/renderer/components/sidebar/project-sidebar/sidebar-drop';
@@ -169,6 +170,33 @@ describe('isCrossContainerTarget', () => {
   it('is false for a header target, which opens no slot row, and for no target', () => {
     expect(isCrossContainerTarget({ container: 'B', anchorId: null, side: 'before' }, 'a1', containers)).toBe(false);
     expect(isCrossContainerTarget(null, 'a1', containers)).toBe(false);
+  });
+});
+
+describe('spanAt', () => {
+  // A group's header, a project showing three boards, then a one-row project.
+  const header = { name: 'header', top: 0, height: 40 };
+  const tall = { name: 'tall', top: 42, height: 160 };
+  const next = { name: 'next', top: 202, height: 40 };
+  const nameAt = (centerY: number) => spanAt(centerY, [header, tall, next])?.name;
+
+  it('is the block the point is in, however far its middle is', () => {
+    expect(nameAt(45)).toBe('tall');
+    expect(nameAt(200)).toBe('tall');
+    expect(nameAt(39)).toBe('header');
+  });
+
+  it('gives a shared edge to the lower block, in either order', () => {
+    expect(nameAt(202)).toBe('next');
+    expect(spanAt(202, [next, tall])?.name).toBe('next');
+  });
+
+  it('takes the nearest edge between two blocks and past the ends', () => {
+    expect(nameAt(40.5)).toBe('header');
+    expect(nameAt(41.5)).toBe('tall');
+    expect(nameAt(-50)).toBe('header');
+    expect(nameAt(900)).toBe('next');
+    expect(spanAt(10, [])).toBeNull();
   });
 });
 

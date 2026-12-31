@@ -87,10 +87,6 @@ msgstr "Are you sure you want to delete <0>\"{projectName}\"</0>?"
 msgid "Board name"
 msgstr "Board name"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
-msgid "Boards of {projectName}"
-msgstr "Boards of {projectName}"
-
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 msgid "Cancel"
 msgstr "Cancel"

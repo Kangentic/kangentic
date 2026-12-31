@@ -106,11 +106,6 @@ msgstr "Möchten Sie <0>„{projectName}“</0> wirklich löschen?"
 msgid "Board name"
 msgstr "Board-Name"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
-#, fuzzy
-msgid "Boards of {projectName}"
-msgstr "Boards von {projectName}"
-
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "Cancel"

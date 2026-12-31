@@ -416,12 +416,20 @@
 /* A group's row in the left panel (#1075). Dark themes draw it in the title
    bar's color under one faint line. The light themes' title bar is too close to
    the panel, so there it is a gray band with a line on each side, and folded
-   groups in a row share the line between them. In the components layer, so the
-   row's own utilities still win. */
+   groups in a row share the line between them. Hover steps from the band's own
+   color, never from the panel's, so a hovered header stays a band. The light
+   band sits nearer the hover color, so it takes a bigger share of it to show.
+   In the components layer, so the row's own utilities still win. */
 @layer components {
   .sidebar-group-row {
     background-color: var(--kng-surface-group);
     border-top: 1px solid color-mix(in srgb, var(--kng-edge) 50%, transparent);
+  }
+  .sidebar-group-row:hover {
+    background-color: color-mix(in srgb, var(--kng-surface-hover) 20%, var(--kng-surface-group));
+  }
+  :is(.theme-light, .theme-clay, .theme-sand, .theme-mint, .theme-sky, .theme-peach) .sidebar-group-row:hover {
+    background-color: color-mix(in srgb, var(--kng-surface-hover) 50%, var(--kng-surface-group));
   }
   :is(.theme-light, .theme-clay, .theme-sand, .theme-mint, .theme-sky, .theme-peach) .sidebar-group-row {
     border-top-color: var(--kng-edge);

@@ -2,28 +2,21 @@ import React, { memo, useCallback, useMemo, useRef } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { SORTABLE_ATTRIBUTES } from '../../../utils/dnd-accessibility';
-import { useShallow } from 'zustand/react/shallow';
 import { ChevronDown, ChevronRight, Ellipsis } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { SidebarRowCounts } from './SidebarRowCounts';
+import { SIDEBAR_ROW_CLASS } from './sidebar-row';
 import { SidebarRenameInput } from './SidebarRenameInput';
 import { ProjectBoardList } from './ProjectBoardList';
-import { countRunningAgents } from './sidebar-counts';
+import { useProjectBoardsShown, useProjectRowCounts } from './useSidebarRowCounts';
 import { HostChip } from './HostChip';
 import { Tooltip } from '../../Tooltip';
-import { useSessionStore } from '../../../stores/session-store';
-import { useProjectStore } from '../../../stores/project-store';
 import { useConfigStore } from '../../../stores/config-store';
 import { useBoardStore } from '../../../stores/board-store';
 import { openBoardIdOf, savedOpenBoardId } from '../../../stores/board-store/open-board-slice';
-import { selectCommandTerminalSummary } from '../../../stores/session-store/transient-session-slice';
-import type { Project, ProjectBoardSummary, ProjectPausedTask } from '../../../../shared/types';
+import type { Project, ProjectBoardSummary } from '../../../../shared/types';
 
-/** One stable empty list, so a project with no paused cards never re-renders its row. */
-const NO_PAUSED_TASKS: readonly ProjectPausedTask[] = Object.freeze([]);
-const NO_BOARDS: ProjectBoardSummary[] = [];
-
-/** What a project's sortable carries, for the drop slot a drag into another group opens. */
+/** What a project's sortable carries, for where its drag is and the drop slot it opens. */
 export interface ProjectRowDragData {
   /** The project's own row, without the boards under it. */
   rowHeight: () => number | undefined;
@@ -81,30 +74,12 @@ function ProjectListItemImpl({
 }: ProjectListItemProps) {
   const { t } = useLingui();
   const projectName = project.name;
-  const boards = useProjectStore((store) => store.boardsByProject[project.id]?.boards ?? NO_BOARDS);
-  const hasSeveralBoards = boards.length > 1;
-  const isFolded = useConfigStore((store) => store.globalConfig.foldedProjects?.includes(project.id) ?? false);
+  const { boards, hasSeveralBoards, isFolded, showsBoards } = useProjectBoardsShown(project.id);
   const setProjectFolded = useConfigStore((store) => store.setProjectFolded);
-  const showsBoards = hasSeveralBoards && !isFolded;
   const openBoardId = useOpenBoardId(project, isActive, boards);
   // With its boards in view, the open board's row is the selected one.
   const isSelected = isActive && !showsBoards;
-
-  // One subscription for every count, so the row re-renders only when its OWN values change,
-  // not on every activity transition of another project.
-  const { thinkingCount, idleCount, terminalCount, terminalTone } = useSessionStore(
-    useShallow((store) => {
-      const terminals = selectCommandTerminalSummary(store.sessions, store.sessionActivity, project.id);
-      return {
-        ...countRunningAgents(store, (session) => session.projectId === project.id),
-        terminalCount: terminals.count,
-        terminalTone: terminals.tone,
-      };
-    }),
-  );
-  // Main builds every project's paused cards (the renderer has no task rows for a board that
-  // is not open). The store keeps a project's array while its cards stay the same.
-  const pausedTasks = useProjectStore((store) => store.pausedTasksByProject[project.id] ?? NO_PAUSED_TASKS);
+  const counts = useProjectRowCounts(project, showsBoards, onOpenCommandTerminals);
 
   const rowRef = useRef<HTMLDivElement | null>(null);
   const dragData = useMemo<ProjectRowDragData>(() => ({ rowHeight: () => rowRef.current?.offsetHeight }), []);
@@ -121,6 +96,13 @@ function ProjectListItemImpl({
     rowRef.current = element;
     setActivatorNodeRef(element);
   }, [setActivatorNodeRef]);
+
+  // A project with several boards holds them the way a group holds projects, so
+  // its row folds and its boards are what a click opens.
+  const activateRow = () => {
+    if (hasSeveralBoards) setProjectFolded(project.id, !isFolded);
+    else onSelect(project.id);
+  };
 
   const indentClass = hasSeveralBoards
     ? (isGrouped ? 'pl-[9px]' : 'pl-px')
@@ -144,8 +126,16 @@ function ProjectListItemImpl({
         {...listeners}
         role="button"
         tabIndex={0}
-        onClick={() => onSelect(project.id)}
-        onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') onSelect(project.id); }}
+        aria-expanded={hasSeveralBoards ? !isFolded : undefined}
+        onClick={activateRow}
+        onKeyDown={(event) => {
+          // A key on a button inside the row is that button's.
+          if (event.target !== event.currentTarget) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            activateRow();
+          }
+        }}
         onContextMenu={(event) => onContextMenu(event, project)}
         data-testid={`project-row-${project.id}`}
         data-active={isActive ? 'true' : 'false'}
@@ -153,7 +143,7 @@ function ProjectListItemImpl({
         // no accent strip: the strip sat on the rail's 1px border and was the only
         // selected state on the page that used the accent (#1251, 1C). Hover is half
         // the fill with a dimmer name (`ui-conventions.md`).
-        className={`group mx-1 rounded-md text-left py-2 pr-1 text-sm transition-colors cursor-pointer outline-none ${indentClass} ${
+        className={`group ${SIDEBAR_ROW_CLASS} transition-colors cursor-pointer outline-none ${indentClass} ${
           isSelected
             ? 'bg-surface-hover text-fg'
             : 'text-fg-muted hover:bg-surface-hover/50 hover:text-fg-tertiary'
@@ -161,21 +151,9 @@ function ProjectListItemImpl({
       >
         <div className="flex items-center gap-2 min-w-0">
           {hasSeveralBoards && (
-            <button
-              type="button"
-              onPointerDown={(event) => event.stopPropagation()}
-              onKeyDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation();
-                setProjectFolded(project.id, !isFolded);
-              }}
-              className="-mr-1 flex-shrink-0 p-0.5 rounded text-fg-muted hover:text-fg transition-colors"
-              aria-expanded={!isFolded}
-              aria-label={t`Boards of ${projectName}`}
-              data-testid={`project-fold-${project.id}`}
-            >
+            <span className="-mr-1 flex-shrink-0 p-0.5 text-fg-muted" data-testid={`project-fold-${project.id}`}>
               {isFolded ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-            </button>
+            </span>
           )}
           {isRenaming ? (
             <SidebarRenameInput
@@ -197,20 +175,7 @@ function ProjectListItemImpl({
               {project.remote ? <HostChip hostId={project.remote.hostId} /> : null}
             </span>
           )}
-          {/* With its boards in view, their rows carry their own counts and this one keeps only
-              the Command Terminals, which are the project's. */}
-          <SidebarRowCounts
-            idleCount={showsBoards ? 0 : idleCount}
-            thinkingCount={showsBoards ? 0 : thinkingCount}
-            terminals={{
-              projectId: project.id,
-              ownerName: project.name,
-              count: terminalCount,
-              tone: terminalTone,
-              onOpen: onOpenCommandTerminals,
-            }}
-            pausedTasks={showsBoards ? NO_PAUSED_TASKS : pausedTasks}
-          />
+          <SidebarRowCounts {...counts} />
           <Tooltip label={t`More options`}>
             <button
               type="button"

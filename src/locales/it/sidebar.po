@@ -106,11 +106,6 @@ msgstr "Eliminare <0>\"{projectName}\"</0>?"
 msgid "Board name"
 msgstr "Nome bacheca"
 
-#: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
-#, fuzzy
-msgid "Boards of {projectName}"
-msgstr "Board di {projectName}"
-
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
 msgid "Cancel"
