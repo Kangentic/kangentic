@@ -8,6 +8,8 @@ sources:
 ---
 # Backlog
 
+A project has one backlog, shared by all its boards.
+
 The Backlog is a staging area for tasks before they reach the board. Switch between **Board** and **Backlog** views using the tabs at the top. The Backlog tab shows how many items the backlog holds, and no count when it is empty.
 
 Both views share one toolbar row, and it adapts to the space it has. As the window narrows or the
@@ -66,7 +68,7 @@ Drag rows by the grip handle on the left to manually reorder items, or Tab to th
 
 ## Promoting to the Board
 
-Select one or more items using the checkboxes, then click **Move to Board** in the bulk toolbar that appears at the bottom. Choose a target column and the items become board tasks. If the target column has auto-spawn enabled, an agent session starts immediately. You can also promote a single item from **Move to** in its row menu.
+Select one or more items using the checkboxes, then click **Move to Board** in the bulk toolbar that appears at the bottom. Choose a target column and the items become board tasks. If the target column has auto-spawn enabled, an agent session starts immediately. You can also promote a single item from **Move to** in its row menu. When the project has several boards, both lists offer the open board's columns first, then each other board with its own.
 
 ## Importing from External Sources
 

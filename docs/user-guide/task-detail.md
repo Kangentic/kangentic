@@ -105,7 +105,7 @@ Click a task card to open the detail dialog. From here you can:
   - **Commands & Skills** - submenu of available Claude Code commands and skills (same as the header popover)
   - **Show artifacts** / **Hide artifacts** - open or close the Artifacts view over the window body (see [Artifacts](artifacts.md))
   - **Pause / Resume session** - manually suspend or resume the agent (pausing closes the detail window, same as the header button)
-  - **Move to** - submenu listing all other columns as move targets. Picking one closes the window once the move lands. On the board, a refused or failed move still closes it and a toast says why, so the links a running workflow lights on the card are in view. In a task's own window or the Agent Monitor, the window stays open with the toast.
+  - **Move to** - submenu listing the board's other columns as move targets, and the project's other boards with theirs. Picking one closes the window once the move lands. On the board, a refused or failed move still closes it and a toast says why, so the links a running workflow lights on the card are in view. In a task's own window or the Agent Monitor, the window stays open with the toast.
   - **Archive** - move the task to Done and archive it
   - **Delete** - permanently delete the task, session, and worktree
 

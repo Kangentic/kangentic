@@ -1,16 +1,37 @@
 ---
 type: Reference
 title: Board tables
-description: Columns, defaults, indexes and write rules for the board tables, covering swimlanes, tasks (worktree, PR, override pins, workflow route), column_automations, automation_runs, background_calls, workflows, task_links, task_issue_links, task_moves, backlog, attachments, project_meta and remote_item_cache.
+description: Columns, defaults, indexes and write rules for the board tables, covering boards, swimlanes, tasks (worktree, PR, override pins, workflow route), column_automations, automation_runs, background_calls, workflows, task_links, task_issue_links, task_moves, backlog, attachments, project_meta and remote_item_cache.
 tags: [database, schema, tasks, swimlanes, automations]
 sources:
   - resource: src/main/db/migrations/project-schema.ts
     title: board, automation, workflow and backlog tables
   - resource: src/main/db/migrations/automations-migration.ts
+  - resource: src/main/db/migrations/boards-migration.ts
   - resource: src/main/db/repositories/remote-item-cache-repository.ts
   - resource: src/main/background-calls/record-background-call.ts
 ---
 # Board tables
+
+## boards table
+
+A project's boards. Each column is on one of them, through `swimlanes.board_id`. The backlog, labels, priorities, workflows and task numbers are the project's, so no other table names a board except a workflow's draft tasks.
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| id | TEXT | PRIMARY KEY | |
+| name | TEXT | | NULL |
+| position | INTEGER | NOT NULL | |
+| is_home | INTEGER | NOT NULL | 0 |
+| needs_write | INTEGER | NOT NULL | 0 |
+| unwritten_team_columns | TEXT | | NULL |
+| created_at | TEXT | NOT NULL | |
+
+Index: `idx_boards_home` on (is_home) UNIQUE WHERE `is_home = 1`.
+
+- `is_home` marks exactly one board: the one an older build knows about, and the one a column with no `board_id` is on. It is separate from `position`, so putting the boards in another order never moves a column.
+- `name` is null until the project has a second board, when the home board is named Default. It is never shown for a project with one board.
+- `needs_write` marks a board whose change has not reached `kangentic.json` yet, and `unwritten_team_columns` holds a duplicated board's team columns until they do. Both clear once the file is written.
 
 ## swimlanes table
 
@@ -43,6 +64,10 @@ sources:
 | first_message | TEXT | | NULL |
 | first_message_filter | TEXT | | NULL |
 | first_message_condition | TEXT | | NULL |
+| board_id | TEXT | | NULL (reads as the home board) |
+
+`board_id` declares no foreign key, because a teammate's board takes the id `kangentic.json` gives it, which rewrites
+`boards.id`. `position` counts within one board, and each board has its own To Do and Done.
 
 Valid role values: `todo`, `done`, or NULL (custom column). The column has no CHECK constraint, and
 roles that have since left the union (`planning`, `running`, `backlog`) genuinely shipped, so the
@@ -161,7 +186,7 @@ Per-column session model (two orthogonal axes; see `src/shared/types.ts` and [Is
 | created_at | TEXT | NOT NULL | |
 | updated_at | TEXT | NOT NULL | |
 
-Indexes: `idx_tasks_swimlane_position` on (swimlane_id, position), `idx_tasks_display_id` on (display_id) UNIQUE, `idx_tasks_session_id` on (session_id), `idx_tasks_external` on (external_source, external_id), `idx_tasks_workflow` on (workflow_id), `idx_tasks_archived` on (archived_at, id, labels) WHERE `archived_at IS NOT NULL`.
+Indexes: `idx_tasks_swimlane_position` on (swimlane_id, position), `idx_tasks_display_id` on (display_id) UNIQUE, `idx_tasks_session_id` on (session_id), `idx_tasks_external` on (external_source, external_id), `idx_tasks_workflow` on (workflow_id), `idx_tasks_archived` on (archived_at, id, labels) WHERE `archived_at IS NOT NULL`, `idx_tasks_archived_by_column` on (swimlane_id, archived_at, id) WHERE `archived_at IS NOT NULL`.
 
 Valid permission_mode values: `default`, `plan`, `acceptEdits`, `dontAsk`, `bypassPermissions`,
 `auto`, or NULL when the task pins none. A set value outranks the column's for the task's whole
