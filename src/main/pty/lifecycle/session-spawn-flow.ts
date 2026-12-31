@@ -340,7 +340,7 @@ async function writeLauncher(launcher: NonNullable<TypedLaunch['launcher']>, ses
  */
 export interface RejoinSpawn {
   pty: PtyHandle;
-  /** The prompt the agent was started with, for the ids quoted in it: a rejoin has no command. */
+  /** The command and prompt the agent was started with, for the ids quoted in them. A rejoin types neither. */
   openingText?: string | null;
 }
 
@@ -695,10 +695,10 @@ export async function performSpawn(
     if (context.isSpawnCancelled?.(id)) abandonCancelledSpawn(id, null, context);
   }
 
-  // The terminal echoes the command, and the host reads the agent's id from the output: an id quoted
-  // in the prompt must not be read back as this session's (GitHub #392). A launch that already has
-  // its id is not scanned, and its command holds that id.
-  const quotedSessionIds = input.agentSessionId ? [] : quotedIdTokens(rejoin ? rejoin.openingText ?? '' : input.command);
+  // The terminal echoes the command, and the agent's id is read from the output. An id quoted in the
+  // prompt must not be read back as this session's (GitHub #392). A launch that already has its id
+  // needs this too. The host does not scan it, but the suspend does until the agent reports one.
+  const quotedSessionIds = quotedIdTokens(rejoin ? rejoin.openingText ?? '' : input.command, input.agentSessionId);
 
   // The host spawns the PTY (CreateProcess runs on its thread, not main's: 36
   // to 47 ms a spawn on Windows) and seeds the new ring. The adapter's name

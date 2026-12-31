@@ -1105,8 +1105,16 @@ describe('an id quoted in text Kangentic sent', () => {
     return { manager: new SessionManager({ ptyHostTransport: transport }), transport };
   }
 
-  function spawnWith(manager: SessionManager, parser: AgentParser, command: string) {
-    return manager.spawn({ taskId: 'task-1', projectId: 'project-1', command, cwd: tmpDir, agentParser: parser, agentName: 'codex' });
+  function spawnWith(manager: SessionManager, parser: AgentParser, command: string, agentSessionId?: string) {
+    return manager.spawn({
+      taskId: 'task-1',
+      projectId: 'project-1',
+      command,
+      cwd: tmpDir,
+      agentParser: parser,
+      agentName: 'codex',
+      ...(agentSessionId ? { agentSessionId } : {}),
+    });
   }
 
   function feed(data: string, spawnIndex = 0): void {
@@ -1205,6 +1213,43 @@ describe('an id quoted in text Kangentic sent', () => {
     await suspend(manager, next.id);
 
     expect(registryRowOf(manager, next.id).agentSessionId).toBeUndefined();
+  });
+
+  it('stays on main\'s own list beside the command\'s, when a message typed later quotes another', async () => {
+    const parser = namingParser();
+    const { manager } = managerFor(parser, false);
+    const session = await spawnWith(manager, parser, `agent 'it said ${line(QUOTED_ID).trim()}'`);
+    const secondQuoted = QUOTED_ID.replace('019d', '029d');
+
+    manager.write(session.id, line(secondQuoted));
+    feed(`${line(QUOTED_ID)}${line(secondQuoted)}`);
+    await suspend(manager, session.id);
+
+    expect(registryRowOf(manager, session.id).agentSessionId).toBeUndefined();
+  });
+
+  it('does not replace the id a launch already has, when the suspend scans the echoed command', async () => {
+    const parser = namingParser();
+    const { manager } = managerFor(parser, false);
+    const session = await spawnWith(manager, parser, `agent 'it said ${line(QUOTED_ID).trim()}'`, OWN_ID);
+
+    feed(`$ agent 'it said ${line(QUOTED_ID)}'`);
+    await suspend(manager, session.id);
+
+    expect(registryRowOf(manager, session.id).agentSessionId).toBe(OWN_ID);
+  });
+
+  it('leaves a resume\'s own id off the list, though its command holds that id', async () => {
+    const parser = namingParser();
+    const { manager } = managerFor(parser, false);
+    const command = `agent resume ${OWN_ID} 'it said ${line(QUOTED_ID).trim()}'`;
+    const session = await spawnWith(manager, parser, command, OWN_ID);
+
+    feed(`${line(QUOTED_ID)}${line(OWN_ID)}`);
+    await suspend(manager, session.id);
+
+    expect(registryRowOf(manager, session.id).agentSessionId).toBe(OWN_ID);
+    expect(registryRowOf(manager, session.id).quotedSessionIds).toEqual([QUOTED_ID]);
   });
 });
 

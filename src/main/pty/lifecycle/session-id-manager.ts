@@ -39,7 +39,7 @@ export class SessionIdScanner {
    */
   scanChunk(
     data: string,
-    fromOutput: (d: string) => string | null,
+    fromOutput: (text: string) => string | null,
     quotedSessionIds: readonly string[] = [],
   ): string | null {
     let combined = this.buffer + data;
@@ -51,12 +51,12 @@ export class SessionIdScanner {
   }
 
   /**
-   * Scan a full scrollback buffer once at suspend time. Does not mutate
+   * Scan the PTY's own output once at suspend time. Does not mutate
    * the rolling buffer. Used as the last-resort fallback after the PTY exits.
    */
   scanScrollback(
     scrollback: string,
-    fromOutput: (d: string) => string | null,
+    fromOutput: (text: string) => string | null,
     quotedSessionIds: readonly string[] = [],
   ): string | null {
     return matchUnquotedSessionId(stripAnsiEscapes(scrollback), fromOutput, quotedSessionIds);
@@ -538,7 +538,7 @@ export class SessionIdManager {
   }
 
   /**
-   * Last-resort: scan the full scrollback for the agent session ID at
+   * Last-resort: scan the PTY's own output for the agent session ID at
    * suspend time. Catches late prints (Gemini's on-exit banner) and
    * startup headers that the streaming scanner missed. No-op if the
    * ID has already been captured. `quotedSessionIds` are the ids Kangentic

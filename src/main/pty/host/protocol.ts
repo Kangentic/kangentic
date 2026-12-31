@@ -63,7 +63,7 @@ export interface PtyHostSpawnParams {
    *  host need not scan the output for one. */
   agentSessionIdKnown: boolean;
   /** The runs of the launch command that could be a session id (`quotedIdTokens`),
-   *  which the output scan passes over: the terminal echoes the prompt, and an
+   *  which the output scan passes over. The terminal echoes the prompt, and an
    *  id quoted in it is not this session's. A host program from before it
    *  ignores the field, and main drops such an id as it arrives. */
   quotedSessionIds?: readonly string[];

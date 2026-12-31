@@ -1898,6 +1898,21 @@ describe('PasteEngine packets for dropped files', () => {
     await expect(submit).rejects.toThrow();
   });
 
+  it('pasteAndSubmit writes a person\'s command and announces none of it', async () => {
+    const command = '/resume ses_4f1c2b7a9d30QuotedAbCdEf12';
+    const stop = new AbortController();
+    const submit = engine.pasteAndSubmit('s1', command, { bracketed: false, signal: stop.signal, personCommand: true });
+    submit.catch(() => undefined);
+    await flushMicrotasks();
+    mockSessionManager.flushDrain();
+    await flushMicrotasks();
+
+    expect(mockSessionManager.writeRawCalls.map((call) => call.data).join('')).toBe(command);
+    expect(mockSessionManager.sentTexts).toEqual([]);
+    stop.abort();
+    await expect(submit).rejects.toThrow();
+  });
+
   it('paste writes raw packets when the program has bracketed paste off', async () => {
     const promise = engine.paste('s1', ['/tmp/a.txt'], { bracketed: false });
     mockSessionManager.flushDrain();
