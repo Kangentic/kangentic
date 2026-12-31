@@ -747,6 +747,45 @@ test.describe('Drag and drop', () => {
     expect(await bridgeWrites()).toEqual({ reorder: 1, setGroup: 1 });
   });
 
+  test('with every project in a group, one dragged to the top of the list leaves its group', async () => {
+    const seed = await seedGroups();
+    await page.evaluate(async ({ projectId, groupId }) => {
+      const store = (window as unknown as {
+        __zustandStores: { project: { getState: () => { setProjectGroup: (id: string, group: string) => Promise<void> } } };
+      }).__zustandStores.project;
+      await store.getState().setProjectGroup(projectId, groupId);
+    }, { projectId: seed.idByName.Epsilon, groupId: seed.groupB });
+    await expect(page.locator('[data-sidebar-group-list="ungrouped"]')).toHaveCount(0);
+    const firstHeader = await page.getByTestId(`project-group-${seed.groupA}`).boundingBox();
+    if (!firstHeader) throw new Error('GroupA header has no layout');
+
+    // Its own group's header is the one in the way, the harder of the two cases.
+    const pointer = await startDrag(seed.idByName.Alpha);
+    const slot = page.getByTestId('sidebar-drop-slot');
+    try {
+      await page.mouse.move(pointer.x, firstHeader.y + firstHeader.height * 0.25, { steps: 12 });
+      await expect(slot).toHaveCount(1);
+      const slotBox = await slot.boundingBox();
+      if (!slotBox) throw new Error('Drop slot has no layout');
+      expect(Math.abs(slotBox.y - firstHeader.y)).toBeLessThan(3);
+
+      // Back onto the rows closes it, and the list is where it was.
+      const beta = await rowBox(seed.idByName.Beta);
+      await page.mouse.move(pointer.x, beta.y + beta.height / 2, { steps: 8 });
+      await expect(slot).toHaveCount(0);
+
+      await page.mouse.move(pointer.x, firstHeader.y - 10, { steps: 12 });
+      await expect(slot).toHaveCount(1);
+    } finally {
+      await page.mouse.up();
+    }
+
+    await expect.poll(() => listedNames('ungrouped')).toEqual(['Alpha']);
+    await expect.poll(() => listedNames(seed.groupA)).toEqual(['Beta']);
+    await expect(slot).toHaveCount(0);
+    expect((await storeRows()).find((row) => row.name === 'Alpha')?.group_id).toBeNull();
+  });
+
   test('a drag under a search lands beside the visible row and keeps the hidden ones in place', async () => {
     const seed = await seedGroups();
     // "ta" matches Beta and Delta only (names and /mock/projects/<name> paths),

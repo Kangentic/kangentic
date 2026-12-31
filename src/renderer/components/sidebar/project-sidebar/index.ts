@@ -9,4 +9,5 @@ export { SidebarFooterActions } from './SidebarFooterActions';
 export { SidebarBackgroundMenu } from './SidebarBackgroundMenu';
 export { useSidebarDragDrop } from './useSidebarDragDrop';
 export { SidebarDropSlot } from './SidebarDropSlot';
+export { UngroupedDropSpot } from './UngroupedDropSpot';
 export { UNGROUPED_CONTAINER, groupBlockId } from './sidebar-drop';
