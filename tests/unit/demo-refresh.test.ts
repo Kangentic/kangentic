@@ -369,6 +369,28 @@ describe('planFromClone over real git', { timeout: GIT_TIMEOUT_MS }, () => {
     expect(noBranch.status).toBe(0);
   });
 
+  // /demo-workflow and /refresh-demo take the revision, the rollback tag and the missing-tag stop from
+  // these lines. planDeploy refuses a rollback to an older release's demo, so none may be offered.
+  it('next: names the revisions of the newest release only, and marks a live demo with no tag', () => {
+    const tags = ['demo-v1.0.0-r0', 'demo-v1.0.0-r1', 'demo-v1.0.0-r2', 'demo-v0.9.0-r0'];
+    try {
+      for (const tag of tags) git(clone, 'tag', tag, commits.release);
+      const current = runCommand('next', { version: '1.0.0', revision: 1 }, {});
+      expect(current.status, current.stderr).toBe(0);
+      expect(current.stdout).toContain('live: 1.0.0 r1\n');
+      expect(current.stdout).toContain('next refresh: 1.0.0 r3\n');
+      expect(current.stdout).toContain('rollback goes to: demo-v1.0.0-r0\n');
+
+      const older = runCommand('next', { version: '0.9.0', revision: 1 }, {});
+      expect(older.status, older.stderr).toBe(0);
+      expect(older.stdout).toContain('live: 0.9.0 r1 (no tag)\n');
+      expect(older.stdout).toContain('newest release: 1.0.0\n');
+      expect(older.stdout).toContain('rollback goes to: nothing');
+    } finally {
+      for (const tag of git(clone, 'tag', '--list', 'demo-v*').split('\n').filter(Boolean)) git(clone, 'tag', '-d', tag);
+    }
+  });
+
   const planEnvironment = (ref: string, outputPath: string) => ({ REF: ref, SHA: commits.landed, PUBLISH: 'true', ROLLBACK: 'false', GITHUB_OUTPUT: outputPath });
 
   it('plan: hands the later jobs the version, the revision, the gate and what was live', () => {
