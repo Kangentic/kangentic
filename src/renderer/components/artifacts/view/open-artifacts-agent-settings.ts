@@ -8,7 +8,7 @@ import { isPopOutWindow } from '../../../pop-out/read-descriptor';
 import { useConfigStore } from '../../../stores/config-store';
 
 /** Opens Settings > Artifacts in this window, which has to be the main one. */
-export function openArtifactsSettings(): void {
+function openArtifactsSettings(): void {
   const store = useConfigStore.getState();
   store.setLastSettingsTab('artifacts');
   store.setSettingsOpen(true);

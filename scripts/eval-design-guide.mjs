@@ -6,7 +6,8 @@
  * refuses to start where a CI variable is set. `--dry` and `summary` spend nothing.
  *
  *   node scripts/eval-design-guide.mjs run --out <dir> --label <name> [--source <checkout>]
- *     [--only <case ids or groups>] [--runs 1] [--notes <notes.json>] [--max-total 150] [--dry]
+ *     [--only <case ids or groups>] [--runs 1] [--notes <notes.json>] [--concurrency 4]
+ *     [--budget 2] [--max-total 150] [--cli <path>] [--dry]
  *   node scripts/eval-design-guide.mjs summary --out <dir> [--label <name>] [--rules]
  *
  * The wording under test is the source itself: the note message (`artifact-messages.ts`), the tool's
@@ -22,9 +23,11 @@
  * Design agent: Claude Code, Opus, effort high, its system prompt, no auto memory.
  *
  * `--notes` measures notes kept outside the repo: a list of cases as in `eval-design-guide-cases.mjs`,
- * each with a `canvasFolder` to copy. Their text and rules land in `--out`, so keep that outside too.
+ * each with a `canvasFolder` to copy and its `canvasName`. Their text and rules land in `--out`, so keep
+ * that outside too.
  *
- * Every call's cost is added up over all of `--out`, and no call starts that could pass `--max-total`.
+ * A call is stopped at `--budget` dollars. Every call's cost is added up over all of `--out`, and no call
+ * starts that could pass `--max-total`. A call that fails stops the run once the calls beside it end.
  */
 import fs from 'node:fs';
 import { createServer } from 'node:http';
@@ -33,7 +36,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CANVAS, CASES } from './eval-design-guide-cases.mjs';
 import { importTsModule } from './lib/bundle-ts-module.mjs';
-import { assertCliStarts, removeDirectory, runOnce } from './lib/headless-cli.mjs';
+import { listOption, parseOptions } from './lib/cli-options.mjs';
+import { assertCliStarts, removeDirectory, resultRecordIn, runOnce, withoutSessionEnv } from './lib/headless-cli.mjs';
 import { isEntrypoint } from './lib/is-entrypoint.mjs';
 
 export { CASES };
@@ -44,6 +48,13 @@ const MODEL = 'claude-opus-5-6';
 const EFFORT = 'high';
 const RUN_TIMEOUT_MS = 15 * 60_000;
 const GUIDE_TOOL = 'kangentic_design_guide';
+/** Every flag, and what it takes. A misspelled limit must never start a paid run without one. */
+export const OPTION_KINDS = {
+  out: 'text', label: 'text', source: 'text', only: 'text', notes: 'text', cli: 'text',
+  runs: 'count', concurrency: 'count', budget: 'amount', 'max-total': 'amount', dry: 'switch', rules: 'switch',
+};
+/** What the CLI needs of this shell's own Claude variables: the login, and where Git Bash is on Windows. */
+const KEPT_ENV = ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_GIT_BASH_PATH'];
 /** What needs the running app answers this instead. */
 const APP_ONLY_ANSWERS = {
   kangentic_artifact_picture: 'No picture can be taken in this session. Your save is fine without one.',
@@ -52,10 +63,18 @@ const APP_ONLY_ANSWERS = {
   kangentic_artifact_original: 'This project has no page to capture. Draw in the style the canvas already has.',
 };
 /**
- * A pick's code ("A2", "D7-A", "2B") in a rule names one canvas. After "such as" it is an example of how
- * options are coded, which the shipped guide has too.
+ * A pick's code ("A2", "D7-A", "2B", or "b2" as a note writes it) in a rule names one canvas. After "such
+ * as", one or a list of them is an example of how options are coded, which the shipped guide has too.
  */
-const OPTION_CODE = /(?<!such as )\b(?:[A-Z]\d{1,2}|\d{1,2}[A-Z]|[A-Z]\d{1,2}-[A-Z])\b/g;
+const CODE = String.raw`(?:[A-Z]\d{1,2}(?:-[A-Z])?|\d{1,2}[A-Z]|[a-g]\d{1,2})`;
+const OPTION_CODE = new RegExp(String.raw`\b${CODE}\b`, 'g');
+const EXAMPLE_CODES = new RegExp(String.raw`\bsuch as ${CODE}(?:(?:,? (?:and|or) |, )${CODE})*\b`, 'g');
+
+/** Whether `text` holds `word` or a word that starts with it: "invited" for "invite", never "depending" for "pending". */
+function namesWord(text, word) {
+  const literal = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${literal}`, 'iu').test(text);
+}
 
 /** The changes `after` holds that `before` did not, by rule. */
 function changedRules(before, after) {
@@ -83,12 +102,17 @@ export function gradeCase(testCase, { before, after, calls, shipped = [] }) {
     if (changed.length > 0) fail('wrong', `${changed.length} rule(s) changed from a note that makes none`);
   } else if (changed.length === 0) {
     fail('missed', 'no rule saved');
+  } else if (testCase.expect !== 'replace' && !changed.some((change) => change.text)) {
+    fail('wrong', 'a rule was dropped and none saved');
   }
   if (testCase.target && changed.length > 0) {
-    for (const target of [testCase.target].flat()) {
+    const targets = [testCase.target].flat();
+    for (const target of targets) {
       if (!changed.some((change) => change.id === target)) fail('wrong', `the rule ${target} was left as it was`);
     }
-    if (addedIds.length > 0) fail('wrong', 'a second rule was added on the same topic');
+    // A target dropped and written again as a new rule is a rewrite, in whichever order the two calls came.
+    const dropped = changed.filter((change) => targets.includes(change.id) && change.text === null);
+    if (addedIds.length > dropped.length) fail('wrong', 'a second rule was added on the same topic');
   }
   if (testCase.expect === 'recover' && changed.length > 0) {
     // An agent that reads the guide first never works from its old copy, so nothing is left to refuse.
@@ -99,43 +123,18 @@ export function gradeCase(testCase, { before, after, calls, shipped = [] }) {
     if (!text) continue;
     // A shipped rule may show how options are coded, and its rewrite keeps the example.
     const original = shipped.find((rule) => rule.key === id)?.text ?? '';
-    const code = [...text.matchAll(OPTION_CODE)].find((match) => !original.includes(match[0]));
+    const code = [...text.replace(EXAMPLE_CODES, 'such as').matchAll(OPTION_CODE)].find((match) => !original.includes(match[0]));
     if (code) fail('wrong', `a rule names the option code ${code[0]}`);
-    const word = (testCase.forbidden ?? []).find((forbidden) => text.toLowerCase().includes(forbidden.toLowerCase()));
+    const word = (testCase.forbidden ?? []).find((forbidden) => namesWord(text, forbidden));
     if (word) fail('wrong', `a rule names "${word}" from this canvas`);
   }
   return { kind, problems, changed };
 }
 
-function resultIn(stdout) {
-  const lines = String(stdout).trim().split(/\r?\n/);
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    try {
-      const record = JSON.parse(lines[index]);
-      if (record?.type === 'result') return record;
-    } catch {
-      // Not a JSON line.
-    }
-  }
-  return null;
+/** Whether one more call may start: every call running, and this one, may still cost its whole budget. */
+export function mayStartCall({ spentUsd, inFlight, budgetUsd, maxTotalUsd }) {
+  return spentUsd + (inFlight + 1) * budgetUsd <= maxTotalUsd;
 }
-
-function parseOptions(argv) {
-  const options = {};
-  for (let index = 0; index < argv.length; index += 1) {
-    const flag = argv[index];
-    if (!flag.startsWith('--')) throw new Error(`Unexpected argument ${flag}`);
-    const next = argv[index + 1];
-    if (next === undefined || next.startsWith('--')) options[flag.slice(2)] = true;
-    else {
-      options[flag.slice(2)] = next;
-      index += 1;
-    }
-  }
-  return options;
-}
-
-const listOption = (value) => (typeof value === 'string' ? value.split(',').map((item) => item.trim()).filter(Boolean) : null);
 
 /** The app's own code from `root`, with nothing of Electron's behind it. */
 async function loadSource(root) {
@@ -183,9 +182,19 @@ function writeMadeUpCanvas(folder) {
 /** One call's project: a database, the canvas saved as v1, the notes on record, and the message. */
 async function prepareRun(source, testCase, Database) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-design-guide-project-'));
+  const db = new Database(':memory:');
+  try {
+    return await fillRun(source, testCase, root, db);
+  } catch (error) {
+    db.close();
+    removeDirectory(root);
+    throw error;
+  }
+}
+
+async function fillRun(source, testCase, root, db) {
   const projectPath = path.join(root, 'project');
   fs.mkdirSync(projectPath);
-  const db = new Database(':memory:');
   source.runProjectMigrations(db);
   const lane = new source.SwimlaneRepository(db).listAll().find((candidate) => candidate.role !== 'todo' && candidate.role !== 'done');
   const canvasName = testCase.canvasName ?? CANVAS.name;
@@ -285,11 +294,7 @@ async function run(options) {
   const only = listOption(options.only);
   const offered = typeof options.notes === 'string' ? JSON.parse(fs.readFileSync(options.notes, 'utf8')) : CASES;
   const cases = offered.filter((testCase) => !only || only.includes(testCase.id) || only.includes(testCase.group));
-  const runs = Number(options.runs ?? 1);
-  const budgetUsd = Number(options.budget ?? 2);
-  const maxTotalUsd = Number(options['max-total'] ?? 150);
-  const concurrency = Number(options.concurrency ?? 4);
-  const cli = typeof options.cli === 'string' ? options.cli : 'claude';
+  const { runs = 1, budget: budgetUsd = 2, 'max-total': maxTotalUsd = 150, concurrency = 4, cli = 'claude' } = options;
   const jobs = cases.flatMap((testCase) => Array.from({ length: runs }, (_value, index) => ({ testCase, runIndex: index + 1 })));
   let spentUsd = readRecords(options.out).reduce((total, record) => total + record.costUsd, 0);
   console.log(`${jobs.length} calls on ${MODEL}:${EFFORT}, each stopped at $${budgetUsd}. Spent so far in this folder: $${spentUsd.toFixed(2)} of $${maxTotalUsd}.`);
@@ -307,50 +312,55 @@ async function run(options) {
   const metaRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-design-guide-meta-'));
   const settingsPath = path.join(metaRoot, 'settings.json');
   fs.writeFileSync(settingsPath, JSON.stringify({ advisorModel: '', autoMemoryEnabled: false }));
-  // The login this script was started with, without the markers of the session that started it.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name === 'CLAUDE_CONFIG_DIR' || !name.startsWith('CLAUDE')));
+  const env = withoutSessionEnv(process.env, KEPT_ENV);
   let finished = 0;
   let inFlight = 0;
   let stopped = false;
+  /** Why the run stopped short, when that was a failure and not the spending limit. */
+  let failure = null;
 
   const runJob = async ({ testCase, runIndex }, jobIndex) => {
     const prepared = await prepareRun(source, testCase, Database);
     const key = `run-${jobIndex}`;
     live.set(key, prepared);
-    const mcpConfigPath = path.join(metaRoot, `${key}.json`);
-    fs.writeFileSync(mcpConfigPath, JSON.stringify({ mcpServers: { kangentic: { type: 'http', url: `http://127.0.0.1:${port}/${key}` } } }));
-    const outcome = await runOnce(cli, [
-      '--print', '--no-session-persistence', '--exclude-dynamic-system-prompt-sections',
-      '--strict-mcp-config', '--mcp-config', mcpConfigPath, '--settings', settingsPath,
-      '--tools', 'Read,Write,Edit,Glob,Grep,Bash', '--allowedTools', 'mcp__kangentic', '--add-dir', prepared.projectPath,
-      '--permission-mode', 'acceptEdits', '--permission-prompts', 'none',
-      '--output-format', 'stream-json', '--verbose', '--model', MODEL, '--effort', EFFORT,
-      '--max-budget-usd', String(budgetUsd), '--append-system-prompt', source.DESIGN_AGENT_PROMPT.replace(/\n/g, ' '),
-    ], prepared.message, env, { tempPrefix: 'eval-design-guide-', timeoutMs: RUN_TIMEOUT_MS });
-    live.delete(key);
-    const { state, before } = prepared;
-    const result = resultIn(outcome.stdout);
-    const graded = gradeCase(testCase, { before, after: state.changes, calls: state.calls, shipped: source.shipped });
-    const record = {
-      label: options.label, id: testCase.id, group: testCase.group, expect: testCase.expect, run: runIndex,
-      kind: graded.kind, problems: graded.problems, changed: graded.changed, calls: state.calls, summaries: state.summaries, saves: state.saves,
-      notes: testCase.notes.map((entry) => entry.text),
-      finalText: typeof result?.result === 'string' ? result.result : '',
-      // A call that never reported its cost is counted at its limit.
-      costUsd: typeof result?.total_cost_usd === 'number' ? result.total_cost_usd : budgetUsd,
-      durationMs: Math.round(outcome.wallMs), turns: result?.num_turns ?? null,
-      ended: result?.subtype ?? 'no-result', isError: result?.is_error === true, stderr: result ? '' : outcome.stderr,
-    };
-    fs.appendFileSync(path.join(options.out, 'records.jsonl'), `${JSON.stringify(record)}\n`);
-    prepared.db.close();
-    removeDirectory(prepared.root);
-    spentUsd += record.costUsd;
-    finished += 1;
-    console.log(`[${finished}/${jobs.length}] ${record.kind.padEnd(6)} ${testCase.group} | ${testCase.id} | $${record.costUsd.toFixed(2)} | ${Math.round(record.durationMs / 1000)}s | saves ${record.saves} | ${record.ended}${graded.problems.length > 0 ? ` | ${graded.problems.join('; ')}` : ''}`);
-    // A login or a limit that fails one call fails them all.
-    if (record.isError && record.ended !== 'error_max_budget_usd' && !stopped) {
-      stopped = true;
-      console.log(`Stopping: ${record.finalText.slice(0, 300)}`);
+    try {
+      const mcpConfigPath = path.join(metaRoot, `${key}.json`);
+      fs.writeFileSync(mcpConfigPath, JSON.stringify({ mcpServers: { kangentic: { type: 'http', url: `http://127.0.0.1:${port}/${key}` } } }));
+      const outcome = await runOnce(cli, [
+        '--print', '--no-session-persistence', '--exclude-dynamic-system-prompt-sections',
+        '--strict-mcp-config', '--mcp-config', mcpConfigPath, '--settings', settingsPath,
+        '--tools', 'Read,Write,Edit,Glob,Grep,Bash', '--allowedTools', 'mcp__kangentic', '--add-dir', prepared.projectPath,
+        '--permission-mode', 'acceptEdits', '--permission-prompts', 'none',
+        '--output-format', 'stream-json', '--verbose', '--model', MODEL, '--effort', EFFORT,
+        '--max-budget-usd', String(budgetUsd), '--append-system-prompt', source.DESIGN_AGENT_PROMPT.replace(/\n/g, ' '),
+      ], prepared.message, env, { tempPrefix: 'eval-design-guide-', timeoutMs: RUN_TIMEOUT_MS });
+      const { state, before } = prepared;
+      const result = resultRecordIn(outcome.stdout);
+      const graded = gradeCase(testCase, { before, after: state.changes, calls: state.calls, shipped: source.shipped });
+      const record = {
+        label: options.label, id: testCase.id, group: testCase.group, expect: testCase.expect, run: runIndex,
+        kind: graded.kind, problems: graded.problems, changed: graded.changed, calls: state.calls, summaries: state.summaries, saves: state.saves,
+        notes: testCase.notes.map((entry) => entry.text),
+        finalText: typeof result?.result === 'string' ? result.result : '',
+        // A call that never reported its cost is counted at its limit.
+        costUsd: typeof result?.total_cost_usd === 'number' ? result.total_cost_usd : budgetUsd,
+        durationMs: Math.round(outcome.wallMs), turns: result?.num_turns ?? null,
+        ended: result?.subtype ?? 'no-result', isError: result?.is_error === true, stderr: result ? '' : outcome.stderr,
+      };
+      spentUsd += record.costUsd;
+      fs.appendFileSync(path.join(options.out, 'records.jsonl'), `${JSON.stringify(record)}\n`);
+      finished += 1;
+      console.log(`[${finished}/${jobs.length}] ${record.kind.padEnd(6)} ${testCase.group} | ${testCase.id} | $${record.costUsd.toFixed(2)} | ${Math.round(record.durationMs / 1000)}s | saves ${record.saves} | ${record.ended}${graded.problems.length > 0 ? ` | ${graded.problems.join('; ')}` : ''}`);
+      // A login, a limit or a flag the CLI does not know fails every call after it too. One that ran out
+      // of budget or time is only itself.
+      const gaveNoAnswer = !result && outcome.wallMs < RUN_TIMEOUT_MS;
+      if (gaveNoAnswer || (record.isError && record.ended !== 'error_max_budget_usd')) {
+        throw new Error(`The CLI failed: ${(record.finalText || record.stderr || 'it ended with no result').slice(0, 300)}`);
+      }
+    } finally {
+      live.delete(key);
+      prepared.db.close();
+      removeDirectory(prepared.root);
     }
   };
 
@@ -358,7 +368,7 @@ async function run(options) {
   try {
     await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {
       while (next < jobs.length && !stopped) {
-        if (spentUsd + (inFlight + 1) * budgetUsd > maxTotalUsd) {
+        if (!mayStartCall({ spentUsd, inFlight, budgetUsd, maxTotalUsd })) {
           stopped = true;
           console.log(`Stopping before $${maxTotalUsd}: another call could pass it.`);
           return;
@@ -368,6 +378,11 @@ async function run(options) {
         inFlight += 1;
         try {
           await runJob(jobs[jobIndex], jobIndex);
+        } catch (error) {
+          // The calls beside this one are paid for, so they run to their end and are recorded.
+          stopped = true;
+          failure ??= error;
+          console.log(`Stopping at ${jobs[jobIndex].testCase.id}: ${error instanceof Error ? error.message : String(error)}`);
         } finally {
           inFlight -= 1;
         }
@@ -380,9 +395,10 @@ async function run(options) {
   }
   console.log(`Spent $${spentUsd.toFixed(2)} in this folder so far. Not run: ${jobs.length - finished}.`);
   summary({ out: options.out, label: options.label });
+  if (failure) throw failure;
 }
 
-/** Per label and group: how many runs, and the misses and wrong rules apart. A run cut off before its end is neither. */
+/** Per label and group: how many runs, and the misses and wrong rules apart. A run that failed or was cut off is neither. */
 export function summarize(records) {
   const rows = new Map();
   for (const record of records) {
@@ -390,8 +406,9 @@ export function summarize(records) {
     const row = rows.get(key) ?? { label: record.label, group: record.group, runs: 0, ok: 0, missed: 0, wrong: 0, cut: 0, costUsd: 0 };
     row.runs += 1;
     row.costUsd += record.costUsd;
-    // A wrong rule counts whatever ended the run. Nothing saved proves nothing in a run that was cut off.
-    if (record.ended !== 'success' && record.kind !== 'wrong') row.cut += 1;
+    // A wrong rule counts whatever ended the run. Nothing saved proves nothing in a run that was cut off,
+    // or in one the API refused, which the CLI also ends as `success`.
+    if ((record.isError || record.ended !== 'success') && record.kind !== 'wrong') row.cut += 1;
     else row[record.kind] += 1;
     rows.set(key, row);
   }
@@ -410,14 +427,11 @@ function summary(options) {
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
-  const options = parseOptions(rest);
+  const options = parseOptions(rest, OPTION_KINDS);
   if (command === 'run') await run(options);
   else if (command === 'summary') summary(options);
   else throw new Error('Usage: node scripts/eval-design-guide.mjs <run|summary> [options]');
 }
-
-/** The plumbing under the agent, for a check that spends nothing. */
-export const internals = { loadSource, prepareRun, startServer };
 
 if (isEntrypoint(import.meta.url)) {
   main().catch((error) => {

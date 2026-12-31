@@ -22,11 +22,11 @@ const cacheDir = path.join(repoRoot, 'node_modules', '.cache', 'kangentic-ts-bun
 /**
  * A worktree's node_modules is a JUNCTION to the main checkout's, so this cache directory is shared
  * by every worktree on the machine. Several can run a capture or a backfill at once, and they would
- * otherwise write the same file while another process is importing it. Namespacing by the real
- * (un-junctioned) root keeps the bundle inside a resolution root for the externals while giving
- * each worktree its own file.
+ * otherwise write the same file while another process is importing it. Tagging the name with the real
+ * (un-junctioned) root and the entry's own path keeps the bundle inside a resolution root for the
+ * externals while giving each worktree its own file, and each checkout one script bundles from too.
  */
-const rootTag = createHash('sha256').update(repoRoot).digest('hex').slice(0, 8);
+const bundleTag = (entryPoint) => createHash('sha256').update(`${repoRoot}\n${path.resolve(entryPoint)}`).digest('hex').slice(0, 8);
 
 /**
  * Bundle `entryPoint` and return its module namespace.
@@ -41,7 +41,7 @@ const rootTag = createHash('sha256').update(repoRoot).digest('hex').slice(0, 8);
  */
 export async function importTsModule(entryPoint, { external = [], define = {}, alias = {} } = {}) {
   fs.mkdirSync(cacheDir, { recursive: true });
-  const outfile = path.join(cacheDir, `${path.basename(entryPoint, '.ts')}-${rootTag}.mjs`);
+  const outfile = path.join(cacheDir, `${path.basename(entryPoint, '.ts')}-${bundleTag(entryPoint)}.mjs`);
   await build({
     entryPoints: [entryPoint],
     outfile,

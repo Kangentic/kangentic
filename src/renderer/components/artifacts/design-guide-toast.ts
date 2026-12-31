@@ -14,7 +14,7 @@ export function receiveDesignGuideChanged(event: DesignGuideChangedEvent): void 
   showDesignGuideToast(event);
 }
 
-/** The toast alone, for a popped-out task: that window reads its config again on `config:changed`. */
+/** The toast alone, for a popped-out task. That window reads its config again on `config:changed`. */
 export function showDesignGuideToast({ summary }: DesignGuideChangedEvent): void {
   useToastStore.getState().addToast({
     title: i18n._(msg`Design guide updated`),

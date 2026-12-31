@@ -24,7 +24,8 @@ const kitFromPane = vi.hoisted(() => vi.fn(async (_request: unknown, _selectors:
   { ok: true, data: { url: 'http://localhost:3000/', kit: { sheets: [], page: '', fragments: [], assets: new Map() } } }
 )));
 const originalFromPane = vi.hoisted(() => vi.fn(async (_request: unknown) => ({ ok: true, data: captured })));
-vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal, artifact_save: artifactSave, artifact_picture: artifactPicture, artifact_kit: artifactKit, artifact_notes: artifactNotes } }));
+const designGuide = vi.hoisted(() => vi.fn(async (_params: unknown, _context: unknown) => ({ success: true, message: 'changed' })));
+vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal, artifact_save: artifactSave, artifact_picture: artifactPicture, artifact_kit: artifactKit, artifact_notes: artifactNotes, design_guide: designGuide } }));
 vi.mock('../../src/main/artifacts/local/pane-original', () => ({ originalFromPane, kitFromPane }));
 
 import { registerArtifactTools } from '../../src/main/agent/mcp-http/artifact-tools';
@@ -193,6 +194,21 @@ describe('the kangentic_artifact_notes tool', () => {
     const [params, context] = artifactNotes.mock.calls[0];
     expect(params).toMatchObject({ artifactId: 'abcdefghijkl', version: 2, notes: 'Option B, with larger type', taskId: 'task-9' });
     expect(context).toMatchObject({ designRole: 'task_agent', callerTaskId: 'task-1', callerSessionId: 'session-1' });
+  });
+});
+
+// #1510: lose guideVersion on the way in and every change to the guide is refused as made from an old copy.
+describe('the kangentic_design_guide tool', () => {
+  it('hands the command the note and the guide version with the change, and the caller\'s role', async () => {
+    const tool = toolOf(registeredFor('drawer'), 'kangentic_design_guide');
+    const change = { action: 'replace', rule: 'Put the recommended option first.', target: 'Recommended goes', summary: 'Recommended first', noteId: '1a2b3c4d', guideVersion: '9f8e7d6c' };
+
+    await tool.callback(tool.inputSchema.parse(change));
+
+    expect(designGuide).toHaveBeenCalledTimes(1);
+    const [params, context] = designGuide.mock.calls[0];
+    expect(params).toEqual(change);
+    expect(context).toMatchObject({ designRole: 'drawer', callerTaskId: 'task-1', callerSessionId: 'session-1' });
   });
 });
 

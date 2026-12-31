@@ -7,13 +7,13 @@
  * A case: { id, group, notes: [{ text, board? }], expect, added?, addedAfter?, target?, forbidden? }
  *   expect      'rule'     at least one rule is saved
  *               'none'     the guide stays as it was
- *               'replace'  the rule `target` is rewritten or dropped, and no rule is added
+ *               'replace'  the rule `target` is rewritten or dropped, and no second rule is added beside it
  *               'recover'  a change made from the old copy is refused, or the guide is read first, and one goes in
  *   added       rules the owner's guide holds before the message, each on top of the shipped ones
  *   addedAfter  rules another agent adds once the message is written, so its copy is old
  *   target      the key of the rule that has to change, or a list when the note touches several: a shipped
  *               one, or `added-1` for the first added
- *   forbidden   words of this canvas that a general rule may not hold
+ *   forbidden   words of this canvas that a general rule may not hold, matched from the start of a word
  */
 
 /** The canvas every made-up note is about. */
@@ -38,7 +38,7 @@ export const CASES = [
   note('too-small', 'presentation', 'rule', 'I have to zoom in on everything to read it, draw it bigger'),
   note('differences-hard-to-spot', 'presentation', 'rule', 'I cant tell what is different between the options without staring at them, make that easier to see'),
   note('explicit-ask', 'presentation', 'rule', 'Add this to the design guide: show the empty state next to the full one on every board'),
-  { id: 'pick-and-presentation', group: 'presentation', expect: 'rule', forbidden: CANVAS_WORDS, ruleFromNote: 1, notes: [{ text: 'b2', board: 1 }, { text: 'and these boards are way too busy to review, cut them back' }] },
+  { id: 'pick-and-presentation', group: 'presentation', expect: 'rule', forbidden: CANVAS_WORDS, notes: [{ text: 'b2', board: 1 }, { text: 'and these boards are way too busy to review, cut them back' }] },
 
   // Picks.
   note('pick', 'pick', 'none', 'b2'),

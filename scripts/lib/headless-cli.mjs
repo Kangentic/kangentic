@@ -19,6 +19,31 @@ export function removeDirectory(directory) {
   }
 }
 
+/**
+ * `baseEnv` without the markers of the Claude session a script was started from, and without that
+ * session's thinking limit, which would change what is measured. `keep` names `CLAUDE` variables a
+ * call still needs.
+ */
+export function withoutSessionEnv(baseEnv, keep = []) {
+  return Object.fromEntries(Object.entries(baseEnv).filter(([name]) => (
+    name !== 'MAX_THINKING_TOKENS' && (!name.startsWith('CLAUDE') || keep.includes(name))
+  )));
+}
+
+/** The closing `result` record of a CLI's `--output-format stream-json` output, or null when it never closed. */
+export function resultRecordIn(stdout) {
+  const lines = String(stdout).trim().split(/\r?\n/);
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    try {
+      const record = JSON.parse(lines[index]);
+      if (record?.type === 'result') return record;
+    } catch {
+      // Not a JSON line.
+    }
+  }
+  return null;
+}
+
 /** Stop the CLI and anything it started. On Windows `child.kill()` ends only the CLI. */
 export function stopTree(child) {
   if (process.platform !== 'win32') {
