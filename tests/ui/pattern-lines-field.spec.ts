@@ -19,7 +19,10 @@ let browser: Browser;
 let page: Page;
 
 test.beforeAll(async () => {
-  const result = await launchPage();
+  // Opening a section slides it, and the centred dialog moves with it: the Condition switch travels
+  // about 60px. A click aimed mid-slide can miss the switch and shut the card. Reduced motion drops
+  // the slide, which nothing here tests.
+  const result = await launchPage({ beforeLoad: (loading) => loading.emulateMedia({ reducedMotion: 'reduce' }) });
   browser = result.browser;
   page = result.page;
   await createProject(page, PROJECT_NAME);
