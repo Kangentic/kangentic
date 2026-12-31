@@ -79,10 +79,11 @@ unfinished workflow has tasks on it or, before it starts, plans one there.
 board, the project and the number of tasks. After the user answers, the agent makes the same call
 again. Kangentic reads the answer from the conversation, never from a parameter:
 
-- The question the user saw has to say it deletes, and show the quoted names whole. A yes about
-  "Bugfix" does not delete "Bug".
-- A yes with a condition ("yes, but keep #12") does not count, since nothing would carry the
-  condition out.
+- The question the user saw has to say it deletes this board, and show the quoted names whole. A yes
+  about "Bugfix" does not delete "Bug", and a yes about a board does not delete its project.
+- In a question box, the box's own text has to say it. Words above the box do not count.
+- Only a plain yes counts, such as "yes, go ahead". A condition ("yes, but keep #12"), a question or
+  a change of mind makes the agent ask again.
 - It is never one question with another delete, or with a reset of running tasks.
 - A yes covers the tasks that were on the board when it was asked. If they change, the agent has to
   ask again.

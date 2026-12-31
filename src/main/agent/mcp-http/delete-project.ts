@@ -94,7 +94,7 @@ export async function describeProjectDelete(
     verb: 'delete',
     subject,
     key: [subject, project.name, paths.projectFolder, ...boardIds.sort(), ...taskIds.sort(), ...backlogIds.sort(), ...[...worktrees].sort()].join('\n'),
-    names: [{ kind: 'project', name: project.name }],
+    names: [{ kind: 'project', name: project.name }, { kind: 'folder', path: paths.projectFolder }],
     question: `This deletes the project "${project.name}" at ${paths.projectFolder}, ${what}\nDo you want to delete it?`,
     projectName: project.name,
   };

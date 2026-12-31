@@ -12,7 +12,7 @@ import { BoardRepository } from '../db/repositories/board-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';
 import { writeTransaction } from '../db/transaction';
 import { handlerStepReporter } from '../ipc/helpers/handler-step-report';
-import { announceTaskBoardChange } from '../ipc/helpers/task-write-announce';
+import { announceTaskBoardChange, reloadInMainWindow } from '../ipc/helpers/task-write-announce';
 import type { IpcContext } from '../ipc/ipc-context';
 
 /**
@@ -46,9 +46,10 @@ export async function requireCurrentProject(context: IpcContext, projectId: stri
   return project;
 }
 
-/** Tell every listener that a project's boards or their columns changed. */
+/** Tell every listener, the main window too, that a project's boards or their columns changed. */
 export function announceBoards(context: IpcContext, projectId: string, columnIds: string[]): void {
   announceTaskBoardChange(context, projectId, { change: 'swimlane-updated', ids: columnIds });
+  reloadInMainWindow(context, projectId);
 }
 
 function requireFreeName(boards: BoardRepository, name: string, exceptBoardId?: string): string {

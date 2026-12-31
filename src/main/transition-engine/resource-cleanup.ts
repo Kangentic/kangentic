@@ -323,19 +323,25 @@ function workflowHomedElsewhereKeepsRuns(homeProjectId: string, workflowId: stri
 /**
  * Whether the task is in To Do because it was restored from Done. Moves between
  * boards' To Do columns are no reset, so they are looked through to the move
- * that first brought the task into a To Do.
+ * that first brought the task into a To Do. So is a move out of a column that is
+ * gone: a deleted board's To Do cannot be told from its other columns, and a
+ * wrong no here deletes the branch.
  */
 function wasRestoredIntoTodo(
   taskMoveRepo: Pick<TaskMoveRepository, 'currentVisit' | 'listForTask'>,
   task: Task,
   todoLaneIds: ReadonlySet<string>,
+  laneIds: ReadonlySet<string>,
 ): boolean {
+  const mayBeFromTodo = (laneId: string | null | undefined): boolean => (
+    typeof laneId === 'string' && (todoLaneIds.has(laneId) || !laneIds.has(laneId))
+  );
   const visit = taskMoveRepo.currentVisit(task.id, task.swimlane_id);
   if (visit?.origin === 'unarchive') return true;
-  if (!visit?.from_swimlane_id || !todoLaneIds.has(visit.from_swimlane_id)) return false;
+  if (!mayBeFromTodo(visit?.from_swimlane_id)) return false;
   for (const move of taskMoveRepo.listForTask(task.id).reverse()) {
     if (move.origin === 'unarchive') return true;
-    if (!move.from_swimlane_id || !todoLaneIds.has(move.from_swimlane_id)) return false;
+    if (!mayBeFromTodo(move.from_swimlane_id)) return false;
   }
   return false;
 }
@@ -361,7 +367,9 @@ async function cleanBacklogTaskResources(
   sessionRepo: SessionRepository,
   sessionManager: SessionManager,
 ): Promise<number> {
-  const todoLaneIds = new Set(swimlaneRepo.listAll().filter((lane) => lane.role === 'todo').map((lane) => lane.id));
+  const lanes = swimlaneRepo.listAll();
+  const laneIds = new Set(lanes.map((lane) => lane.id));
+  const todoLaneIds = new Set(lanes.filter((lane) => lane.role === 'todo').map((lane) => lane.id));
   const backlogTasks = [...todoLaneIds].flatMap((laneId) => taskRepo.list(laneId));
   let cleaned = 0;
 
@@ -406,7 +414,7 @@ async function cleanBacklogTaskResources(
       // the task arrived: an `unarchive` row opened this visit. A task moved out
       // and back in arrives by a move, which is a reset, and is cleaned below.
       // Only the session half of a restore cut short is finished here.
-      if (wasRestoredIntoTodo(taskMoveRepo, task, todoLaneIds)) {
+      if (wasRestoredIntoTodo(taskMoveRepo, task, todoLaneIds, laneIds)) {
         if (!task.session_id) return 'skipped';
         await endSession(task.session_id);
         endedSessionIds = sessionRepo.listIdsForTask(task.id);

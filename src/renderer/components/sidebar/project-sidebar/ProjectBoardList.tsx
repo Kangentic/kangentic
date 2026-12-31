@@ -62,7 +62,10 @@ const BoardListItem = memo(function BoardListItem({
       role="button"
       tabIndex={0}
       onClick={() => onSelect(project, board.id)}
-      onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') onSelect(project, board.id); }}
+      onKeyDown={(event) => {
+        // A key on the row's own menu button is that button's.
+        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) onSelect(project, board.id);
+      }}
       onContextMenu={(event) => onContextMenu(event, project, board)}
       data-testid={`board-row-${board.id}`}
       data-active={isActive ? 'true' : 'false'}

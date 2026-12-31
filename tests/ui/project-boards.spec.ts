@@ -384,7 +384,7 @@ test('a dragged board looks like its row, with its name and counts and no contro
   await expect(ghost).toHaveCount(0);
 });
 
-test('a hovered group header is a little lighter than itself, and stays darker than the panel', async () => {
+test('a hovered group header takes a small step in every theme, and stays a band in the panel', async () => {
   const header = page.locator('.sidebar-group-row').first();
   // The painted color on a canvas, since a mixed color is not reported as rgb().
   const lightness = () => header.evaluate((element) => {
@@ -399,12 +399,44 @@ test('a hovered group header is a little lighter than itself, and stays darker t
     while (getComputedStyle(panel).backgroundColor === 'rgba(0, 0, 0, 0)') panel = panel.parentElement!;
     return { header: painted(element), panel: painted(panel) };
   });
-  await page.mouse.move(1200, 500);
-  const atRest = await lightness();
-  await header.hover();
-  await expect.poll(async () => (await lightness()).header).toBeGreaterThan(atRest.header + 3);
-  await expect.poll(async () => (await header.evaluate((element) => element.getAnimations().length))).toBe(0);
-  expect((await lightness()).header).toBeLessThan(atRest.panel);
+  const settled = async () => {
+    await expect.poll(async () => (await header.evaluate((element) => element.getAnimations().length))).toBe(0);
+    return lightness();
+  };
+  // Lighter in a dark theme and darker in a light one, as every other row's hover is.
+  const steps = [
+    ...['dark', 'moon', 'forest', 'ocean', 'ember', 'rust'].map((theme) => ({ theme, direction: 1 })),
+    ...['light', 'clay', 'sand', 'mint', 'sky', 'peach'].map((theme) => ({ theme, direction: -1 })),
+  ];
+  for (const { theme, direction } of steps) {
+    await test.step(theme, async () => {
+      await page.mouse.move(1200, 500);
+      await page.evaluate((name) => {
+        const { classList } = document.documentElement;
+        [...classList].filter((className) => className.startsWith('theme-')).forEach((className) => classList.remove(className));
+        if (name !== 'dark') classList.add(`theme-${name}`);
+      }, theme);
+      const atRest = await settled();
+      await header.hover();
+      const stepTaken = async () => ((await lightness()).header - atRest.header) * direction;
+      await expect.poll(stepTaken, theme).toBeGreaterThan(2);
+      expect((await settled()).header, theme).toBeLessThan(atRest.panel);
+      expect(await stepTaken(), theme).toBeLessThan(15);
+    });
+  }
+});
+
+test('a key on a board\'s menu button opens the menu and not the board', async () => {
+  await page.getByTestId(`board-menu-${BUGFIX}`).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('board-context-menu')).toBeVisible();
+  await expect(boardRow(FEATURES)).toHaveAttribute('data-active', 'true');
+  await page.keyboard.press('Escape');
+
+  // The row itself still answers the key.
+  await boardRow(BUGFIX).focus();
+  await page.keyboard.press('Enter');
+  await expect(boardRow(BUGFIX)).toHaveAttribute('data-active', 'true');
 });
 
 test('a row\'s tint keeps clear of the rows and headers around it', async () => {

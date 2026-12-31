@@ -140,7 +140,10 @@ export class SwimlaneRepository {
   create(input: SwimlaneCreateInput & { id?: string; is_ghost?: boolean; role?: SwimlaneRole; position?: number }): Swimlane {
     const now = new Date().toISOString();
     const id = input.id ?? uuidv4();
-    const boardId = input.board_id ?? new BoardRepository(this.db).home().id;
+    const boards = new BoardRepository(this.db);
+    const boardId = input.board_id ?? boards.home().id;
+    // No foreign key says so, and a column of no board shows nowhere.
+    if (!boards.getById(boardId)) throw new RefusalError('This board no longer exists.');
 
     let insertPos: number;
     if (input.position !== undefined) {
