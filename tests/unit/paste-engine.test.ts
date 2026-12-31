@@ -44,6 +44,13 @@ class MockSessionManager extends EventEmitter {
     this.writeRawCalls.push({ id, data });
   }
 
+  /** The texts the engine announced, each with how many pieces had been written by then. */
+  sentTexts: Array<{ id: string; text: string; writtenBefore: number }> = [];
+
+  noteSentText(id: string, text: string): void {
+    this.sentTexts.push({ id, text, writtenBefore: this.writeRawCalls.length });
+  }
+
   /** Raw-output subscriptions the engine holds, by session. The real manager
    *  forwards 'data-tap' only while one is held. */
   readonly tapSubscriptions = new Map<string, number>();
@@ -1860,6 +1867,35 @@ describe('PasteEngine packets for dropped files', () => {
     await expect(promise).resolves.toBeUndefined();
     expect(mockSessionManager.writeCalls).toHaveLength(0);
     expect(mockSessionManager.tapSubscriptions.size).toBe(0);
+  });
+
+  // GitHub #392: the terminal echoes a paste, and a piece can end inside an id quoted in it.
+  it('paste and pasteAndSubmit announce the whole text before the first piece of it is written', async () => {
+    const quotedId = 'ses_4f1c2b7a9d30QuotedAbCdEf12';
+    // The first 1,024-character piece ends inside the id.
+    const text = `${'x'.repeat(1010)} ${quotedId}`;
+
+    const paste = engine.paste('s1', [text], { bracketed: false });
+    mockSessionManager.flushDrain();
+    await flushMicrotasks();
+    expect(mockSessionManager.writeRawCalls.length).toBeGreaterThan(1);
+    expect(mockSessionManager.sentTexts).toEqual([{ id: 's1', text, writtenBefore: 0 }]);
+    vi.advanceTimersByTime(3000);
+    await flushMicrotasks();
+    await paste;
+
+    mockSessionManager.sentTexts = [];
+    mockSessionManager.writeRawCalls = [];
+    const stop = new AbortController();
+    const leading = '"session-0123456789.md" ';
+    const submit = engine.pasteAndSubmit('s1', text, { bracketed: false, signal: stop.signal, leadingPackets: [leading] });
+    submit.catch(() => undefined);
+    await flushMicrotasks();
+    mockSessionManager.flushDrain();
+    await flushMicrotasks();
+    expect(mockSessionManager.sentTexts).toEqual([{ id: 's1', text: `${leading}${text}`, writtenBefore: 0 }]);
+    stop.abort();
+    await expect(submit).rejects.toThrow();
   });
 
   it('paste writes raw packets when the program has bracketed paste off', async () => {

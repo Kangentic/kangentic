@@ -151,6 +151,7 @@ describe('createRecordAdopter', () => {
         last_pty_rows: 40,
         tool_breakdown: JSON.stringify([{ toolName: 'Bash', callCount: 12, totalDurationMs: 900, interruptedCount: 1 }]),
         compaction_count: 2,
+        prompt: 'the task as it was sent',
       }),
     );
 
@@ -161,6 +162,8 @@ describe('createRecordAdopter', () => {
       taskId: 'task-rec-1',
       projectId: 'proj-1',
       command: '',
+      // Read only for the ids quoted in it (GitHub #392), never typed.
+      openingText: 'the task as it was sent',
       agentSessionId: 'agent-rec-1',
       agentName: 'claude',
       startPath: 'startup_recovery',

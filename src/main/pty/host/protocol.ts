@@ -62,6 +62,11 @@ export interface PtyHostSpawnParams {
   /** The agent's own session id is already known (caller-owned id), so the
    *  host need not scan the output for one. */
   agentSessionIdKnown: boolean;
+  /** The runs of the launch command that could be a session id (`quotedIdTokens`),
+   *  which the output scan passes over: the terminal echoes the prompt, and an
+   *  id quoted in it is not this session's. A host program from before it
+   *  ignores the field, and main drops such an id as it arrives. */
+  quotedSessionIds?: readonly string[];
   /** The adapter's exit sequence (keys and `{ delayMs }` pauses), the one
    *  main's kill and suspend write. The host writes it to an agent its shell
    *  left running (`dead-root-orphans.ts`), so that agent exits on its own. */
@@ -270,11 +275,14 @@ export interface RendererPort {
 
 export type PtyHostCommand =
   /** Straight to the PTY, ahead of anything queued: the exit sequence, a
-   *  bracketed-paste packet after a `drainWrites`, a probe's keys. */
-  | { type: 'write'; ptyId: number; data: string }
+   *  bracketed-paste packet after a `drainWrites`, a probe's keys.
+   *  `quotedSessionIds` adds to the spawn's own, for text sent after the start.
+   *  It rides the write because a host program from before it throws on a
+   *  command type it does not know, and ignores a field. */
+  | { type: 'write'; ptyId: number; data: string; quotedSessionIds?: readonly string[] }
   /** Through the PTY's write queue (4 KB chunks, a bracketed paste kept whole),
    *  which the renderer's keystrokes share, and into the prompt-draft ledger. */
-  | { type: 'enqueueWrite'; ptyId: number; data: string; origin: WriteOrigin }
+  | { type: 'enqueueWrite'; ptyId: number; data: string; origin: WriteOrigin; quotedSessionIds?: readonly string[] }
   /** Main took this PTY off its row (a kill, a suspend's end, a respawn): drop
    *  what a renderer types into it from here on, and anything still queued. */
   | { type: 'sealUserInput'; ptyId: number }

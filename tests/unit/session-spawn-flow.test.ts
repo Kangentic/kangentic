@@ -343,6 +343,33 @@ describe('performSpawn - a folder that is gone', () => {
   });
 });
 
+// GitHub #392: the terminal echoes the command, and the host reads the agent's id from the output.
+describe('performSpawn - ids quoted in the prompt', () => {
+  const QUOTED_ID = '019d60ac-b67c-7a22-bcbb-af55c8295c38';
+  const command = `agent 'the last run said session id: ${QUOTED_ID}'`;
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('names them to the host and keeps them on the row when the agent will mint its own id', async () => {
+    const context = makeContext();
+
+    const session = await performSpawn(makeInput({ command, agentParser: makeAdapter({}) }), context);
+
+    expect(lastSpawnParams(context).quotedSessionIds).toEqual([QUOTED_ID]);
+    expect(context.registry.get(session.id)?.quotedSessionIds).toEqual([QUOTED_ID]);
+  });
+
+  it('names none for a launch that has its id, whose command holds that id', async () => {
+    const context = makeContext();
+
+    await performSpawn(makeInput({ command: `agent resume ${QUOTED_ID}`, agentSessionId: QUOTED_ID, agentParser: makeAdapter({}) }), context);
+
+    expect(lastSpawnParams(context)).not.toHaveProperty('quotedSessionIds');
+  });
+});
+
 describe('performSpawn - a command too long to type', () => {
   // The launch that fails in the wild: a shell still in its startup files keeps
   // only the first 1024 bytes of a typed line on macOS, Enter lost. What the

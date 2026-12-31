@@ -1084,6 +1084,130 @@ describe('what a late report says about the hooks and the path', () => {
   });
 });
 
+// GitHub #392: a task that quoted an older session's id was linked to that session. The matcher and
+// the host's scan are quoted-session-ids.test.ts's; these run what SessionManager adds around them.
+describe('an id quoted in text Kangentic sent', () => {
+  const QUOTED_ID = '019d60ac-b67c-7a22-bcbb-af55c8295c38';
+  const OWN_ID = '4231e6aa-5409-4749-9272-270e9aab079b';
+  const line = (id: string) => `session id: ${id}\r\n`;
+
+  /** An agent that names its id in its output, read by the same matcher in the host and at the suspend. */
+  function namingParser(): AgentParser {
+    const parser = makeAgentParser();
+    (parser.runtime!.sessionId as { fromOutput: (text: string) => string | null }).fromOutput = (text) =>
+      /session id:\s+([0-9a-f-]{36})/.exec(text)?.[1] ?? null;
+    return parser;
+  }
+
+  /** `hostScans: false` is a host program whose scan found nothing, so only the suspend scan is left. */
+  function managerFor(parser: AgentParser, hostScans: boolean) {
+    const transport = new InProcessPtyHostTransport({ resolveAgent: () => (hostScans ? parser : undefined), transcriptSinkFor: () => null });
+    return { manager: new SessionManager({ ptyHostTransport: transport }), transport };
+  }
+
+  function spawnWith(manager: SessionManager, parser: AgentParser, command: string) {
+    return manager.spawn({ taskId: 'task-1', projectId: 'project-1', command, cwd: tmpDir, agentParser: parser, agentName: 'codex' });
+  }
+
+  function feed(data: string, spawnIndex = 0): void {
+    const mockPty = vi.mocked(pty.spawn).mock.results[spawnIndex].value as unknown as ReturnType<typeof createMockPty>;
+    const onData = (mockPty.onData.mock.calls as unknown[][])[0][0] as (data: string) => void;
+    onData(data);
+  }
+
+  async function suspend(manager: SessionManager, sessionId: string): Promise<void> {
+    const suspended = manager.suspend(sessionId);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await suspended;
+  }
+
+  it('is not recorded from the echoed command, and the agent\'s own id is', async () => {
+    const parser = namingParser();
+    const { manager } = managerFor(parser, true);
+    const session = await spawnWith(manager, parser, `agent 'it said ${line(QUOTED_ID).trim()}'`);
+
+    feed(`$ agent 'it said ${line(QUOTED_ID)}'`);
+    expect(registryRowOf(manager, session.id).agentSessionId).toBeUndefined();
+
+    feed(line(OWN_ID));
+    expect(registryRowOf(manager, session.id).agentSessionId).toBe(OWN_ID);
+  });
+
+  it('is not recorded from a message sent before the agent named its id, whole or in pieces', async () => {
+    const parser = namingParser();
+    const { manager } = managerFor(parser, true);
+    const session = await spawnWith(manager, parser, 'agent');
+
+    manager.write(session.id, line(QUOTED_ID));
+    feed(line(QUOTED_ID));
+    expect(registryRowOf(manager, session.id).agentSessionId).toBeUndefined();
+
+    const secondQuoted = QUOTED_ID.replace('019d', '029d');
+    manager.noteSentText(session.id, line(secondQuoted));
+    manager.writeRaw(session.id, line(secondQuoted).slice(0, 20));
+    manager.writeRaw(session.id, line(secondQuoted).slice(20));
+    feed(line(secondQuoted));
+    expect(registryRowOf(manager, session.id).agentSessionId).toBeUndefined();
+
+    feed(line(OWN_ID));
+    expect(registryRowOf(manager, session.id).agentSessionId).toBe(OWN_ID);
+  });
+
+  it('is still recorded when a person typed it, since `/resume <id>` goes to that conversation', async () => {
+    const parser = namingParser();
+    const { manager } = managerFor(parser, true);
+    const session = await spawnWith(manager, parser, 'agent');
+
+    manager.write(session.id, `/resume ${QUOTED_ID}`, 'user');
+    feed(line(QUOTED_ID));
+
+    expect(registryRowOf(manager, session.id).agentSessionId).toBe(QUOTED_ID);
+  });
+
+  it('is dropped when an older host program reports it', async () => {
+    const parser = namingParser();
+    const { manager } = managerFor(parser, false);
+    const session = await spawnWith(manager, parser, `agent 'it said ${line(QUOTED_ID).trim()}'`);
+    const report = (capturedId: string) => (manager as unknown as { handleHostEvent(event: unknown): void })
+      .handleHostEvent({ type: 'agentSessionId', sessionId: session.id, capturedId });
+
+    report(QUOTED_ID);
+    expect(registryRowOf(manager, session.id).agentSessionId).toBeUndefined();
+
+    report(OWN_ID);
+    expect(registryRowOf(manager, session.id).agentSessionId).toBe(OWN_ID);
+  });
+
+  it('is not recorded by the scan at the suspend, which still finds the agent\'s own', async () => {
+    const parser = namingParser();
+    const quotedOnly = managerFor(parser, false).manager;
+    const first = await spawnWith(quotedOnly, parser, `agent 'it said ${line(QUOTED_ID).trim()}'`);
+    feed(line(QUOTED_ID));
+    await suspend(quotedOnly, first.id);
+    expect(registryRowOf(quotedOnly, first.id).agentSessionId).toBeUndefined();
+
+    const both = managerFor(parser, false).manager;
+    const second = await spawnWith(both, parser, `agent 'it said ${line(QUOTED_ID).trim()}'`);
+    feed(`${line(QUOTED_ID)}${line(OWN_ID)}`, 1);
+    await suspend(both, second.id);
+    expect(registryRowOf(both, second.id).agentSessionId).toBe(OWN_ID);
+  });
+
+  it('is not the exit summary of the task\'s previous session, whose output the respawn carried over', async () => {
+    const parser = namingParser();
+    const { manager } = managerFor(parser, false);
+    const previous = await spawnWith(manager, parser, 'agent');
+    feed(line(QUOTED_ID));
+    await suspend(manager, previous.id);
+
+    const next = await spawnWith(manager, parser, 'agent');
+    feed('no id printed\r\n', 1);
+    await suspend(manager, next.id);
+
+    expect(registryRowOf(manager, next.id).agentSessionId).toBeUndefined();
+  });
+});
+
 describe('an id a host reports that is no plain name', () => {
   // The remote spawn needs the whole link stack, so the row is marked as a host's after a local spawn: the
   // guard in onAgentSessionId reads only `session.hostId`.

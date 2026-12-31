@@ -24,6 +24,7 @@ import { withRateLimitAgent } from '../activity-engine/rate-limit-ledger';
 import { forgetAutomatedKeysSession } from './automated-keys-guard';
 import type { TranscriptSink } from './buffer/transcript-writer';
 import { SessionIdManager } from './lifecycle/session-id-manager';
+import { isQuotedSessionId, quotedIdTokens } from './lifecycle/quoted-session-ids';
 import { SessionFileManager } from './lifecycle/session-file-manager';
 import { awaitSessionExit, gracefulPtyShutdown } from './shutdown/session-suspend';
 import { killAllSessions, writeExitSequence } from './shutdown/session-shutdown';
@@ -337,10 +338,20 @@ function noteHostStopResult(result: StopProcessResult, hostGapMark: HostScheduli
   });
 }
 
+/** The sent ids the host has not heard of, as the field a write command carries them in. Taken once. */
+function takeUnpostedQuotedIds(session: ManagedSession): { quotedSessionIds?: string[] } {
+  const unposted = session.unpostedQuotedSessionIds;
+  if (!unposted?.length) return {};
+  session.unpostedQuotedSessionIds = undefined;
+  return { quotedSessionIds: unposted };
+}
+
 /** A session a host kept running, and what its record counted of this run before the app last let go of it. */
 export type RemoteSessionAdoption = SpawnSessionInput & {
   id: string;
   remote: SpawnRemote;
+  /** The prompt the agent was started with, from the record. A take-back has no command to read it from. */
+  openingText?: string | null;
   runSoFar?: { toolBreakdown: PerToolStat[]; compactionCount: number };
   /** The model the record last saw the agent report, shown until the agent reports one again. */
   modelSoFar?: { id: string; displayName: string };
@@ -1695,6 +1706,9 @@ export class SessionManager extends EventEmitter {
       case 'agentSessionId':
         if (!this.registry.has(event.sessionId)) return;
         if (this.telemetry.hasAgentSessionId(event.sessionId)) return;
+        // A host program from before `quotedSessionIds` still reads one of these back. It stops
+        // scanning after one capture, so the hook or the suspend scan gives the real id.
+        if (isQuotedSessionId(event.capturedId, this.registry.get(event.sessionId)?.quotedSessionIds ?? [])) return;
         this.telemetry.notifyAgentSessionId(event.sessionId, event.capturedId, 'output');
         return;
       case 'streamTelemetry':
@@ -3848,13 +3862,13 @@ export class SessionManager extends EventEmitter {
     return adoption;
   }
 
-  private async takeBackRemoteSession({ runSoFar, modelSoFar, occupancySoFar, ...input }: RemoteSessionAdoption): Promise<Session | null> {
+  private async takeBackRemoteSession({ runSoFar, modelSoFar, occupancySoFar, openingText, ...input }: RemoteSessionAdoption): Promise<Session | null> {
     const grid = input.restoredGrid ?? { cols: DEFAULT_PTY_COLS, rows: DEFAULT_PTY_ROWS };
     const adopted = await this.host.adoptRemoteSessions(input.remote.hostId, [{ sessionId: input.id, cols: grid.cols, rows: grid.rows }]);
     const pty = adopted.get(input.id);
     if (!pty) return null;
     try {
-      const session = await this.doSpawn({ ...input, command: '', resuming: true, seedIdle: true }, { pty });
+      const session = await this.doSpawn({ ...input, command: '', resuming: true, seedIdle: true }, { pty, openingText });
       if (runSoFar) this.telemetry.restoreRunTotals(session.id, runSoFar.toolBreakdown, runSoFar.compactionCount);
       if (modelSoFar) this.telemetry.seedModelIfUnreported(session.id, modelSoFar);
       if (occupancySoFar !== undefined) this.telemetry.seedOccupancyIfUnknown(session.id, occupancySoFar);
@@ -4119,7 +4133,26 @@ export class SessionManager extends EventEmitter {
     // Into the PTY's write queue in the host, which a renderer's keystrokes
     // share: 4 KB chunks, a bracketed paste kept whole, FIFO across every
     // writer, so a key typed during a paste can never land inside it.
-    this.host.post({ type: 'enqueueWrite', ptyId: session.pty.ptyId, data, origin });
+    if (origin === 'system') this.noteSentText(sessionId, data);
+    this.host.post({ type: 'enqueueWrite', ptyId: session.pty.ptyId, data, origin, ...takeUnpostedQuotedIds(session) });
+  }
+
+  /**
+   * Text Kangentic is about to type into a session whose agent has not reported
+   * its id yet. The terminal echoes it, so an id quoted in it must not be read
+   * back as the session's own (GitHub #392). `write()` calls this for its own
+   * system text; a caller that types through `writeRaw` calls it with the whole
+   * text first, since a piece can end inside an id. What a person types is left
+   * out on purpose: `/resume <id>` names the conversation they do go to.
+   */
+  noteSentText(sessionId: string, text: string): void {
+    const session = this.registry.get(sessionId);
+    if (!session || this.telemetry.hasAgentSessionId(sessionId)) return;
+    const known = new Set(session.quotedSessionIds);
+    const added = quotedIdTokens(text).filter((token) => !known.has(token));
+    if (added.length === 0) return;
+    session.quotedSessionIds = [...known, ...added];
+    session.unpostedQuotedSessionIds = [...(session.unpostedQuotedSessionIds ?? []), ...added];
   }
 
   /**
@@ -4376,6 +4409,10 @@ export class SessionManager extends EventEmitter {
   writeRaw(sessionId: string, data: string): void {
     const session = this.registry.get(sessionId);
     if (!session?.pty || data.length === 0) return;
+    if (session.unpostedQuotedSessionIds?.length) {
+      this.host.post({ type: 'write', ptyId: session.pty.ptyId, data, ...takeUnpostedQuotedIds(session) });
+      return;
+    }
     session.pty.write(data);
   }
 
@@ -6236,13 +6273,14 @@ export class SessionManager extends EventEmitter {
     // scrollback so startup headers remain in scope. Skipped once the id is
     // known, and bounded otherwise: a host that is down or restarting would
     // hold the caller's task lock, and the queue's freed slot, for the
-    // transport's whole request timeout.
+    // transport's whole request timeout. Own output only: a respawn carries the
+    // task's earlier ring over, and that agent's exit summary names its own id.
     if (!this.telemetry.hasAgentSessionId(sessionId)) {
       // report-ok: a host that is down or slow, or an answer too large to send back,
       // gives no scrollback to scan. This is the last look for an agent session id,
       // and the suspend must not wait on it.
-      const rawScrollback = await this.host.getRawScrollback(sessionId, { timeoutMs: SUSPEND_SCROLLBACK_SCAN_TIMEOUT_MS }).catch(() => '');
-      this.sessionIdManager.scanScrollback(sessionId, session.agentParser, rawScrollback);
+      const rawScrollback = await this.host.getRawScrollback(sessionId, { timeoutMs: SUSPEND_SCROLLBACK_SCAN_TIMEOUT_MS, ownOutputOnly: true }).catch(() => '');
+      this.sessionIdManager.scanScrollback(sessionId, session.agentParser, rawScrollback, session.quotedSessionIds);
     }
 
     this.emit('session-changed', sessionId, toSession(session));

@@ -54,6 +54,7 @@ class StartingSession extends EventEmitter {
   markUserInput = () => undefined;
   subscribeDataTap = () => () => undefined;
   drain = async () => undefined;
+  noteSentText = () => undefined;
   writeRaw = (_sessionId: string, data: string) => { this.written.push(data); };
   write = (_sessionId: string, data: string) => {
     this.written.push(data);

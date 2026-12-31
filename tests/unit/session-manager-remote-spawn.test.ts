@@ -671,6 +671,24 @@ describe('taking back an agent a host kept running while the app was closed', ()
     expect(first.helperRig.fakes[0].write.mock.calls.length).toBe(typedBefore);
   });
 
+  // GitHub #392: the prompt is still on the agent's screen, and a take-back has no command to read it from.
+  it('knows the ids its record\'s prompt quotes, and drops one the host reads back', async () => {
+    const { second } = await relaunch();
+    const quotedId = '019d60ac-b67c-7a22-bcbb-af55c8295c38';
+    const ownId = '4231e6aa-5409-4749-9272-270e9aab079b';
+
+    await second.manager.adoptRemoteSession({ ...adoptInput(second), openingText: `it said session id: ${quotedId}` });
+
+    const internals = second.manager as unknown as {
+      handleHostEvent(event: unknown): void;
+      registry: { get(id: string): { agentSessionId?: string } | undefined };
+    };
+    internals.handleHostEvent({ type: 'agentSessionId', sessionId: 's1', capturedId: quotedId });
+    expect(internals.registry.get('s1')?.agentSessionId).toBeUndefined();
+    internals.handleHostEvent({ type: 'agentSessionId', sessionId: 's1', capturedId: ownId });
+    expect(internals.registry.get('s1')?.agentSessionId).toBe(ownId);
+  });
+
   it('leaves the files already on the host as they are, since a running CLI reads some of them', async () => {
     const { first, second } = await relaunch();
     const settings = path.join(first.hostSession, 'settings.json');

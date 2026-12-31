@@ -67,6 +67,14 @@ describe('PtyHostClient.getRawScrollback', () => {
     expect(requestOptions).toEqual({ timeoutMs: 5 });
   });
 
+  it('asks for this PTY\'s own output with a timeout, as the suspend scan does', async () => {
+    const { client, request } = fakeTransport();
+
+    await client.getRawScrollback('s', { timeoutMs: 5, ownOutputOnly: true });
+
+    expect(request).toHaveBeenCalledWith('getRawScrollback', { sessionId: 's', ownOutputOnly: true }, { timeoutMs: 5 });
+  });
+
   it('sends both when both are set', async () => {
     const { client, request } = fakeTransport();
 

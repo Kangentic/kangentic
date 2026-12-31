@@ -471,7 +471,8 @@ describe('SessionManager: suspend and the last-resort scrollback scan', () => {
 
     const requests = rawScrollbackRequests(transport);
     expect(requests).toHaveLength(1);
-    expect(requests[0].params).toEqual({ sessionId: session.id });
+    // Not the ring a respawn carried over: that agent's exit summary names its own id.
+    expect(requests[0].params).toEqual({ sessionId: session.id, ownOutputOnly: true });
     expect(requests[0].options).toEqual({ timeoutMs: SCAN_TIMEOUT_MS });
     expect(registryRow(manager, session.id)?.status).toBe('suspended');
   });

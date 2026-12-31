@@ -235,6 +235,8 @@ interface HostSession {
   /** The parser's status facts main was last sent, compared by identity. */
   programStatusSent?: ProgramStatusFacts;
   agentSessionIdKnown: boolean;
+  /** Ids main sent to this session, which its output scan passes over. */
+  quotedSessionIds: readonly string[];
   scanner: SessionIdScanner | null;
   activity: ActivityState | undefined;
   /** The PTY currently feeding this session, for pause/resume and the settle. */
@@ -537,6 +539,7 @@ export class PtyHostCore {
       agent: undefined,
       agentResolved: false,
       agentSessionIdKnown: params.agentSessionIdKnown,
+      quotedSessionIds: params.quotedSessionIds ?? [],
       scanner: null,
       activity: undefined,
       livePtyId: params.ptyId,
@@ -770,6 +773,14 @@ export class PtyHostCore {
       { onAutoDispose: () => { entry.writeQueue = null; } },
     );
     entry.writeQueue.enqueue(data);
+  }
+
+  /** Add ids main is about to type into a session, before their echo can be scanned. */
+  private noteQuotedSessionIds(sessionId: string, quotedSessionIds: readonly string[] | undefined): void {
+    if (!quotedSessionIds || quotedSessionIds.length === 0) return;
+    const session = this.sessions.get(sessionId);
+    if (!session || session.agentSessionIdKnown) return;
+    session.quotedSessionIds = [...session.quotedSessionIds, ...quotedSessionIds];
   }
 
   /** Input is about to reach this PTY, queued or direct. */
@@ -1008,6 +1019,7 @@ export class PtyHostCore {
       case 'write':
         if (this.withRawPty(command.ptyId, (rawPty) => rawPty.write(command.data))) return;
         this.withLivePty(command.ptyId, (entry) => {
+          this.noteQuotedSessionIds(entry.sessionId, command.quotedSessionIds);
           this.stampInput(entry, command.data);
           entry.pty.write(command.data);
         });
@@ -1015,6 +1027,7 @@ export class PtyHostCore {
       case 'enqueueWrite':
         // Main's queued writes; a sealed PTY takes only the direct ones (its exit sequence).
         this.withLivePty(command.ptyId, (entry) => {
+          this.noteQuotedSessionIds(entry.sessionId, command.quotedSessionIds);
           if (!entry.userInputSealed) this.enqueueWrite(entry, command.data, command.origin);
         });
         return;
@@ -1751,7 +1764,7 @@ export class PtyHostCore {
     const fromOutput = agent.runtime?.sessionId?.fromOutput;
     if (fromOutput && !session.agentSessionIdKnown) {
       session.scanner ??= new SessionIdScanner(SESSION_ID_SCAN_WINDOW);
-      const capturedId = session.scanner.scanChunk(data, fromOutput);
+      const capturedId = session.scanner.scanChunk(data, fromOutput, session.quotedSessionIds);
       if (capturedId) {
         session.agentSessionIdKnown = true;
         session.scanner = null;
