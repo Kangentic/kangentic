@@ -103,6 +103,10 @@ Profiles are authored in the Column Manager and stored under a `profiles` key in
 would leave teammates with tasks pointing at an id they cannot resolve. Boards with no profiles omit
 the key entirely. A profile may also carry an optional `description` string.
 
+A project with several boards still has one `profiles` list. An entry is keyed by column id, so one
+profile holds the settings of columns on any of the project's boards. Duplicating a board copies the
+entries of its columns to the new ones, and deleting a board removes them.
+
 ```json
 "profiles": [
   {

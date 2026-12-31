@@ -207,6 +207,14 @@ describe('project boards', () => {
         [planning.id]: { modelOverride: 'haiku' },
         [copy.id]: { modelOverride: 'haiku' },
       });
+      // The file keeps one profile list for the project. Its entries are keyed by
+      // column id, so a build that knows one board never looks up the others'.
+      const file = source.team();
+      expect(file.board).toEqual({ id: home.id, name: 'Default' });
+      expect(file.boards?.map((section) => section.id)).toEqual([board.id]);
+      expect(file.version).toBe(7);
+      expect(file.profiles?.map((profile) => Object.keys(profile.columns ?? {}))).toEqual([[planning.id, copy.id]]);
+      expect(file.boards?.[0]).not.toHaveProperty('profiles');
       expect(copied.flatMap((column) => source.tasks.listAllInSwimlane(column.id))).toEqual([]);
     });
 
@@ -327,6 +335,7 @@ describe('project boards', () => {
       expect(target.tasks.getById(finished.id)).toBeUndefined();
       expect(target.tasks.getById(kept.id)?.title).toBe('On the first board');
       expect(target.team().boards).toEqual([]);
+      expect(fs.readFileSync(path.join(target.path, TEAM_FILE), 'utf-8')).not.toContain(doomedPlanning.id);
       expect(manager.getBoardProfiles(target.path)[0].columns).toEqual({ [planning.id]: { modelOverride: 'haiku' } });
       expect(announced.find((event) => event.change === 'task-deleted')?.ids.sort()).toEqual([open.id, finished.id].sort());
       // Opening the project again does not bring the board back.

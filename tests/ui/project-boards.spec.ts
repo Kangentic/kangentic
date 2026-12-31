@@ -323,6 +323,34 @@ test('a backlog item is promoted to a column of any board', async () => {
   await expect(page.locator('[data-swimlane-name="Reproduce"]').getByText('Refund twice')).toBeVisible();
 });
 
+test('the smallest window keeps both names, the board rows and the Move to flyout on screen', async () => {
+  const longName = 'Customer support and refunds backlog cleanup';
+  await page.setViewportSize({ width: 964, height: 600 });
+  await page.evaluate(async ({ projectId, boardId, name }) => {
+    const bridge = window as unknown as { electronAPI: { projectBoards: { rename: (projectId: string, boardId: string, name: string) => Promise<unknown> } } };
+    await bridge.electronAPI.projectBoards.rename(projectId, boardId, name);
+  }, { projectId: STOREFRONT, boardId: BUGFIX, name: longName });
+  await expect(boardRow(BUGFIX)).toContainText(longName);
+  await boardRow(BUGFIX).click();
+  await expect(openBoardName()).toHaveText(longName);
+
+  const board = await openBoardName().boundingBox();
+  const actions = await page.getByTestId('titlebar-actions').boundingBox();
+  expect(board!.x + board!.width).toBeLessThanOrEqual(actions!.x);
+  expect(board!.width).toBeGreaterThan(60);
+  const row = await boardRow(BUGFIX).boundingBox();
+  const sidebar = await page.getByTestId('sidebar-footer').boundingBox();
+  expect(row!.x + row!.width).toBeLessThanOrEqual(sidebar!.x + sidebar!.width + 1);
+
+  await page.locator('[data-task-id="task-totals"]').first().click({ button: 'right' });
+  await page.getByTestId('move-to-board').first().hover();
+  await expect(flyout()).toBeVisible();
+  const menu = await flyout().boundingBox();
+  expect(menu!.x).toBeGreaterThanOrEqual(0);
+  expect(menu!.x + menu!.width).toBeLessThanOrEqual(964);
+  expect(menu!.y + menu!.height).toBeLessThanOrEqual(600);
+});
+
 test('opening a task shows its board, and coming back to the project does not', async () => {
   const setDetailTaskId = (taskId: string | null) => page.evaluate((id) => {
     const stores = (window as unknown as { __zustandStores: { session: { getState: () => { setDetailTaskId: (taskId: string | null) => void } } } }).__zustandStores;
