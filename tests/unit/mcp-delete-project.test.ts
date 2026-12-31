@@ -170,7 +170,7 @@ describe('kangentic_delete_project', () => {
         `This deletes the project "mobile" at ${mobilePath}, with its 1 board, 2 tasks, 1 backlog item, 1 worktree. `
         + 'The repository and its branches stay.\nDo you want to delete it?',
       );
-      expect(deed).toMatchObject({ verb: 'delete', names: [{ kind: 'project', name: 'mobile' }] });
+      expect(deed).toMatchObject({ verb: 'delete', names: [{ kind: 'project', name: 'mobile' }, { kind: 'folder', path: mobilePath }] });
     });
 
     it('deletes that project alone once they say it, and the left panel is told', async () => {

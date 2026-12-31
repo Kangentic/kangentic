@@ -48,6 +48,7 @@ import { runProjectMigrations } from '../../src/main/db/migrations/project-schem
 import { setRemoteProjectLookup } from '../../src/main/remote/host-paths';
 import { setRemoteTeamFileHost } from '../../src/main/remote/remote-board-config';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
+import { IPC } from '../../src/shared/ipc-channels';
 import { deleteProjectBoard } from '../../src/main/project-boards/project-board-delete';
 import {
   copyBoardToProject,
@@ -80,6 +81,7 @@ describe('project boards', () => {
   let context: IpcContext;
   let liveTaskIds: Set<string>;
   let announced: Array<{ projectId: string; change: string; ids: string[] }>;
+  let windowReloads: string[];
   const projects = new Map<string, TestProject>();
 
   beforeEach(() => {
@@ -89,6 +91,7 @@ describe('project boards', () => {
     manager = new BoardConfigManager({ ephemeral: false });
     liveTaskIds = new Set();
     announced = [];
+    windowReloads = [];
     const boardEvents = Object.assign(new EventEmitter(), {
       emitBoardChanged: (event: { projectId: string; change: string; ids: string[] }) => { announced.push(event); },
     });
@@ -97,6 +100,10 @@ describe('project boards', () => {
       boardConfigManager: manager,
       sessionManager: { hasLiveOrStartingSession: (taskId: string) => liveTaskIds.has(taskId) },
       boardEvents,
+      mainWindow: {
+        isDestroyed: () => false,
+        webContents: { send: (channel: string, projectId: string) => { if (channel === IPC.TASK_CHANGED_IN_OTHER_WINDOW) windowReloads.push(projectId); } },
+      },
     } as unknown as IpcContext;
   });
 
@@ -296,6 +303,36 @@ describe('project boards', () => {
     expect(only.team().boards?.map((entry) => entry.name)).toEqual(['BUGS']);
   });
 
+  // An agent makes these too, and the window that shows the project has not asked for them.
+  it('has the main window read the project again after a board is made, copied or deleted', async () => {
+    const target = project('storefront');
+    await createProjectBoard(context, target.id, 'Spike');
+    const { board } = await duplicateProjectBoard(context, target.id, target.boards.home().id, 'Bugfix');
+    expect(windowReloads).toEqual([target.id, target.id]);
+
+    windowReloads = [];
+    await deleteProjectBoard(context, target.id, board.id);
+    expect(windowReloads).toContain(target.id);
+  });
+
+  it('refuses a column for a board that is gone', () => {
+    const target = project('storefront');
+    expect(() => target.swimlanes.create({ name: 'Lost', board_id: 'deleted-board' })).toThrow('This board no longer exists.');
+  });
+
+  it('keeps a saved workflow plan on its board when the file gives the board another id', () => {
+    const target = project('storefront');
+    const board = target.boards.create({ name: 'Bugfix' });
+    target.db.prepare(`INSERT INTO workflows (id, title, brief, source_task_id, state, draft_json, color_slot, revision, created_at)
+      VALUES ('plan', 'Plan', '', NULL, 'draft', ?, 0, 1, '2026-12-01T00:00:00.000Z')`)
+      .run(JSON.stringify({ tasks: [{ title: 'One', board_id: board.id }, { title: 'Two', board_id: null }] }));
+
+    target.boards.takeFileIdentity(board.id, { id: 'from-the-file', name: 'Bugfix' });
+
+    const { draft_json: draft } = target.db.prepare("SELECT draft_json FROM workflows WHERE id = 'plan'").get() as { draft_json: string };
+    expect(JSON.parse(draft)).toEqual({ tasks: [{ title: 'One', board_id: 'from-the-file' }, { title: 'Two', board_id: null }] });
+  });
+
   describe('delete', () => {
     /** A project with a second board that holds one task in To Do and one in Done. */
     async function twoBoards() {
@@ -316,6 +353,14 @@ describe('project boards', () => {
         .toEqual({ deleted: false, block: { kind: 'tasks-added' } });
       expect(target.tasks.getById(open.id)).toBeDefined();
       expect(target.tasks.getById(finished.id)).toBeDefined();
+    });
+
+    it('has the main window read the project again when it stops part way', async () => {
+      const { target, board, finished } = await twoBoards();
+      windowReloads = [];
+      hoisted.deleteTask.current = (taskId) => { if (taskId === finished.id) throw new Error('locked'); };
+      expect((await deleteProjectBoard(context, target.id, board.id)).deleted).toBe(false);
+      expect(windowReloads).toEqual([target.id]);
     });
 
     it('deletes the board with every task on it, and nothing of another board', async () => {

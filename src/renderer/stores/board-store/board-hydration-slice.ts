@@ -6,7 +6,7 @@ import { applyTaskListPayload } from './lane-pins';
 import { ARCHIVED_PREVIEW_LIMIT } from './archived-tasks-slice';
 import { ensureIcons } from '../../utils/icon-registry';
 import { currentProjectId } from './current-project-id';
-import { savedOpenBoardId } from './open-board-slice';
+import { openBoardIdOf, savedOpenBoardId } from './open-board-slice';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 
 export interface BoardHydrationSlice {
@@ -72,7 +72,8 @@ export const createBoardHydrationSlice: StateCreator<BoardStore, [], [], BoardHy
         // write. Reconciling pins in the same set() keeps the two consistent.
         ...applyTaskListPayload(state, nextTasks),
         swimlanes: applySwimlaneStructuralSharing(state.swimlanes, nextSwimlanes),
-        openBoardId: savedOpenBoardId(projectId),
+        // With none ever picked, the board on screen stays when a reorder puts another one first.
+        openBoardId: savedOpenBoardId(projectId) ?? openBoardIdOf(state),
         // While a viewer holds the full archive, keep it (reconciled out-of-band
         // below); otherwise downgrade to the preview.
         // The same array when the preview did not change, so the Done column does

@@ -102,18 +102,26 @@ export function announceToMainWindow(
   // A call with no IPC event (a unit harness driving the handler directly) has
   // no sender, so there is no other window to speak for.
   const sender = event?.sender;
-  if (!projectId || !sender) return;
+  if (!projectId || !sender || context.mainWindow.isDestroyed()) return;
+  // A sender closed while its write was in flight (the pop-out shut mid-move)
+  // is not the live main window, and the write still happened. Asked first
+  // because a destroyed WebContents throws on `id`.
+  const fromMainWindow = !sender.isDestroyed() && sender.id === context.mainWindow.webContents.id;
+  if (!fromMainWindow) reloadInMainWindow(context, projectId);
+}
+
+/**
+ * Have the main window read a project again: its board when the project is open,
+ * its warm cache otherwise. Quiet, and for a write that window did not make or
+ * cannot have shown, such as an agent's change to a project's boards.
+ */
+export function reloadInMainWindow(context: IpcContext, projectId: string): void {
   // The user quit: the board is going away, and a reload would only hit a
   // closed database.
   if (isShuttingDown()) return;
   // Checked before reading `webContents`: a destroyed BrowserWindow throws on
   // that access, and this runs in handlers that may settle during shutdown.
   if (context.mainWindow.isDestroyed()) return;
-  // A sender closed while its write was in flight (the pop-out shut mid-move)
-  // is not the live main window, and the write still happened. Asked first
-  // because a destroyed WebContents throws on `id`.
-  const fromMainWindow = !sender.isDestroyed() && sender.id === context.mainWindow.webContents.id;
-  if (fromMainWindow) return;
   try {
     sendToRenderer(context.mainWindow, IPC.TASK_CHANGED_IN_OTHER_WINDOW, projectId);
   } catch (error) {

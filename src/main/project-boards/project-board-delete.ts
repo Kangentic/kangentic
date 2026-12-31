@@ -6,7 +6,7 @@ import { TaskRepository } from '../db/repositories/task-repository';
 import { writeTransaction } from '../db/transaction';
 import { handlerStepReporter } from '../ipc/helpers/handler-step-report';
 import { deleteTaskWithCleanup } from '../ipc/helpers/task-delete';
-import { announceTaskBoardChange } from '../ipc/helpers/task-write-announce';
+import { announceTaskBoardChange, reloadInMainWindow } from '../ipc/helpers/task-write-announce';
 import type { IpcContext } from '../ipc/ipc-context';
 import { workflowOfTask } from '../workflows/workflow-home';
 import { draftsPlannedOnBoard } from '../workflows/workflow-tasks';
@@ -132,6 +132,10 @@ async function deleteTasksOfBoard(
     }
   };
   await Promise.all(Array.from({ length: DELETE_CONCURRENCY }, worker));
-  if (attempted.length > 0) announceTaskBoardChange(context, projectId, { change: 'task-deleted', ids: attempted });
+  if (attempted.length > 0) {
+    announceTaskBoardChange(context, projectId, { change: 'task-deleted', ids: attempted });
+    // Here too, for a delete that stops part way.
+    reloadInMainWindow(context, projectId);
+  }
   return stopped;
 }

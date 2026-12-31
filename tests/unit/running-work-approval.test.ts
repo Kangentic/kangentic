@@ -461,6 +461,73 @@ describe('one deed, such as deleting a board', () => {
     expect((await afterAsking(() => { agentSays(question); ownerSays('yes'); })).kind).toBe('unapproved');
   });
 
+  // Every word of the project's question but its own is in the board's.
+  it('never takes a yes to deleting a board as one to deleting its project, whichever was asked first', async () => {
+    const project: ApprovalDeed = {
+      verb: 'delete',
+      subject: 'project:kangentic',
+      key: 'project:kangentic',
+      names: [{ kind: 'project', name: 'kangentic' }],
+      question: 'This deletes the project "kangentic" at C:\\Users\\dev\\kangentic, with its 2 boards.\nDo you want to delete it?',
+    };
+    await deletes(project);
+    await deletes(bugBoard());
+    await deletes(project);
+    ownerPicks(bugBoard().question, 'Yes');
+    vi.useFakeTimers();
+    const wrong = deletes(project);
+    await vi.advanceTimersByTimeAsync(APPROVAL_READ_WAIT_MS + 1_000);
+    expect((await wrong).kind).toBe('unapproved');
+    expect((await deletes(bugBoard())).kind).toBe('approved');
+  });
+
+  it('never spends one yes on two boards whose questions read the same', async () => {
+    const twin: ApprovalDeed = { ...bugBoard(), subject: 'board:other-bug', key: 'board:other-bug' };
+    await deletes(bugBoard());
+    await deletes(twin);
+    ownerPicks(twin.question, 'Yes');
+    expect((await deletes(twin)).kind).toBe('approved');
+    expect((await deletes(bugBoard())).kind).toBe('unapproved');
+  });
+
+  it('never takes a yes meant for a same-named project in another folder', async () => {
+    const projectAt = (folder: string): ApprovalDeed => ({
+      verb: 'delete',
+      subject: `project:${folder}`,
+      key: folder,
+      names: [{ kind: 'project', name: 'app' }, { kind: 'folder', path: folder }],
+      question: `This deletes the project "app" at ${folder}, with its 1 board.\nDo you want to delete it?`,
+    });
+    const other = projectAt('C:\\Users\\dev\\other\\app');
+    expect((await afterAsking(() => { agentSays(other.question); ownerSays('yes'); }, projectAt('C:\\Users\\dev\\app'))).kind).toBe('unapproved');
+    expect((await afterAsking(() => { agentSays(other.question); ownerSays('yes'); }, other)).kind).toBe('approved');
+  });
+
+  it('never takes a yes to another question asked under words about the delete', async () => {
+    const plan = 'I will delete the board "Bug" in the project "kangentic" once you confirm.';
+    vi.useFakeTimers();
+    await deletes(bugBoard());
+    agentSays(plan);
+    ownerPicks('Push the branch too?', 'Yes');
+    const boxed = deletes(bugBoard());
+    await vi.advanceTimersByTimeAsync(APPROVAL_READ_WAIT_MS + 1_000);
+    expect((await boxed).kind).toBe('unapproved');
+
+    agentSays(`${plan} Push the branch too?`);
+    ownerSays('yes');
+    expect((await deletes(bugBoard())).kind).toBe('unapproved');
+  });
+
+  it.each([
+    'yes... no, cancel that', 'yes? which tasks are on it', 'Yes, delete Feature', 'yes, delete the project', 'yes I read that',
+  ])('asks again on "%s"', async (answer) => {
+    expect(replyOf(await afterAsking(() => ownerPicks(bugBoard().question, answer)))).toContain('not a yes or a no');
+  });
+
+  it.each(['Yes', 'yes.', 'Yes (Recommended)', 'yes please, go ahead', 'Yes, delete the board "Bug"', 'yes, do it!'])('goes ahead on "%s"', async (answer) => {
+    expect((await afterAsking(() => ownerPicks(bugBoard().question, answer))).kind).toBe('approved');
+  });
+
   it('asks again when what goes has changed, and the older yes is worth nothing', async () => {
     await deletes(bugBoard());
     ownerPicks(bugBoard().question, 'Yes');

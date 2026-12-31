@@ -515,6 +515,36 @@ describe('cleanupStaleResources', () => {
     expect(taskRepo.update).toHaveBeenCalledTimes(expectedCleans);
   });
 
+  // The first board is gone with its columns, and the moves still name them.
+  it('keeps the worktree of a restored task whose first board was deleted', async () => {
+    const movedTask = createMockTask({
+      id: 'eeee7777-0000-0000-0000-000000000000',
+      title: 'Its first board was deleted',
+      worktree_path: '/home/dev/my-project/.kangentic/worktrees/18',
+      branch_name: 'its-first-board-was-deleted-eeee7777',
+    });
+    const { swimlaneRepo, taskRepo, sessionRepo, sessionManager } = createMockRepos([movedTask]);
+    mockExistsSync.mockImplementation((pathArg: string) => pathArg === '/home/dev/my-project/.kangentic/worktrees/18');
+    taskMoveRepo.currentVisit.mockReturnValueOnce({ at: '2026-10-15T13:00:00.000Z', origin: 'renderer', from_swimlane_id: 'lane-deleted-todo' });
+    taskMoveRepo.listForTask.mockReturnValueOnce([
+      { origin: 'unarchive', from_swimlane_id: 'lane-deleted-done' },
+      { origin: 'renderer', from_swimlane_id: 'lane-deleted-todo' },
+    ]);
+
+    await cleanupStaleResources(
+      ownershipOf(projectPath),
+      taskRepo as never,
+      taskMoveRepo as never,
+      swimlaneRepo as never,
+      sessionRepo as never,
+      sessionManager as never,
+    );
+
+    const gitCalls = mockExecFile.mock.calls.map((call) => (call[1] as string[]).join(' '));
+    expect(gitCalls.filter((args) => args.startsWith('worktree remove') || args.startsWith('branch -D'))).toEqual([]);
+    expect(taskRepo.update).not.toHaveBeenCalled();
+  });
+
   it('finishes the session reset of a restore cut short, and still keeps its checkout', async () => {
     const restoredTask = createMockTask({
       id: 'ffff6666-0000-0000-0000-000000000000',

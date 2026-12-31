@@ -8,7 +8,11 @@ export interface ApprovalTask {
 }
 
 /** A name the question has to show, so a yes to another question never answers it. */
-export type NamedInQuestion = { kind: 'board' | 'group' | 'project'; name: string } | { kind: 'task'; displayId: number };
+export type NamedInQuestion =
+  | { kind: 'board' | 'group' | 'project'; name: string }
+  | { kind: 'task'; displayId: number }
+  /** Tells two projects of one name apart. */
+  | { kind: 'folder'; path: string };
 
 /**
  * One thing a call would do that only the owner may decide, such as deleting a
@@ -21,7 +25,8 @@ export interface ApprovalDeed {
   subject: string;
   /** Everything the question states, such as the ids of the tasks that go. A yes counts for this alone. */
   key: string;
-  names: readonly NamedInQuestion[];
+  /** What it is done to comes first. */
+  names: readonly [Exclude<NamedInQuestion, { kind: 'folder' }>, ...NamedInQuestion[]];
   /** The words the agent is told to ask. */
   question: string;
 }
@@ -103,10 +108,10 @@ export class PendingAsks {
     return this.asksOf(sessionId, agentSessionId).find((ask) => ask.deed?.key === deed.key) ?? null;
   }
 
-  /** Ask about this alone. An older question about the same thing is dropped, answered or not. */
+  /** Ask about this alone. An older question about the same thing, or in the same words, is dropped, answered or not. */
   addDeed(sessionId: string, agentSessionId: string, deed: ApprovalDeed): PendingAsk {
     const ask: PendingAsk = { marker: newMarker(), agentSessionId, tasks: new Map(), askedIds: new Set(), deed, answered: false, lastAddedAt: Date.now() };
-    const kept = this.asksOf(sessionId, agentSessionId).filter((held) => isOpen(held) && held.deed?.subject !== deed.subject);
+    const kept = this.asksOf(sessionId, agentSessionId).filter((held) => isOpen(held) && held.deed?.subject !== deed.subject && held.deed?.question !== deed.question);
     this.asksBySession.set(sessionId, [...kept, ask]);
     return ask;
   }

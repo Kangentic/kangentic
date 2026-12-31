@@ -26,6 +26,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createBoardStore } from '../../src/renderer/stores/board-store';
+import { openBoardIdOf } from '../../src/renderer/stores/board-store/open-board-slice';
 import { useProjectStore } from '../../src/renderer/stores/project-store';
 import type {
   BoardProfile,
@@ -435,6 +436,19 @@ describe('board store reload identity', () => {
       expect(store.getState().swimlanes).toBe(afterFirstLoad);
       // The elements are the first load's too, not the second payload's copies.
       expect(store.getState().swimlanes[0]).toBe(afterFirstLoad[0]);
+    });
+
+    // With no board ever picked the first one shows, and a reorder must not swap the view.
+    it('keeps the board on screen when another becomes the first', async () => {
+      const { served, store } = harness();
+      const [template] = served.swimlanes;
+      served.swimlanes = ['default', 'bugfix'].map((boardId) => ({ ...template, id: `${boardId}-todo`, board_id: boardId }));
+      await loadBoardAndSettle(store);
+      expect(openBoardIdOf(store.getState())).toBe('default');
+
+      served.swimlanes.reverse();
+      await loadBoardAndSettle(store);
+      expect(openBoardIdOf(store.getState())).toBe('default');
     });
 
     it('replaces the array when one column was renamed and keeps the other column object', async () => {

@@ -92,14 +92,30 @@ export class BoardRepository {
     })();
   }
 
-  /** Give a board the id and name `kangentic.json` has for it. Its columns follow the id. */
+  /** Give a board the id and name `kangentic.json` has for it. Its columns and this project's saved workflow plans follow the id. */
   takeFileIdentity(currentId: string, identity: { id: string; name: string }): void {
     writeTransaction(this.db, () => {
       this.db.prepare('UPDATE boards SET id = ?, name = ? WHERE id = ?').run(identity.id, identity.name, currentId);
       if (identity.id !== currentId) {
         this.db.prepare('UPDATE swimlanes SET board_id = ? WHERE board_id = ?').run(identity.id, currentId);
+        this.moveSavedPlans(currentId, identity.id);
       }
     })();
+  }
+
+  /** A plan not started yet names its tasks' boards by id, and one that is gone refuses the start. */
+  private moveSavedPlans(fromId: string, toId: string): void {
+    this.db.prepare(`
+      UPDATE workflows SET draft_json = (
+        SELECT json_set(workflows.draft_json, '$.tasks', json_group_array(
+          json(CASE WHEN json_extract(task.value, '$.board_id') = @fromId THEN json_set(task.value, '$.board_id', @toId) ELSE task.value END)
+        ))
+        FROM json_each(workflows.draft_json, '$.tasks') AS task
+      )
+      WHERE CASE WHEN json_valid(draft_json) THEN EXISTS (
+        SELECT 1 FROM json_each(workflows.draft_json, '$.tasks') AS task WHERE json_extract(task.value, '$.board_id') = @fromId
+      ) ELSE 0 END
+    `).run({ fromId, toId });
   }
 
   /** The boards with a change that never reached `kangentic.json`. */

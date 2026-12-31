@@ -97,7 +97,7 @@ Delete a project from Kangentic, with its boards, tasks, backlog, attachments an
 |-----------|------|----------|-------------|
 | `project` | string | Yes | Project name or UUID. It has no default. |
 
-It needs the user's yes, read the same way as for [kangentic_delete_board](board-tools.md#kangentic_delete_board). The question gives the project's name and path, and how many boards, tasks, backlog items and worktrees it has.
+It needs the user's yes, read the same way as for [kangentic_delete_board](board-tools.md#kangentic_delete_board). The question gives the project's name and path, and how many boards, tasks, backlog items and worktrees it has. The path has to be in the question the user saw, since two projects can share a name.
 
 **What it refuses.** Every check runs before the question and again after the yes, and a check that cannot be answered refuses. The user can still delete the project in the left panel, which has none of these checks.
 

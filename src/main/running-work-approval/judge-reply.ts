@@ -19,46 +19,82 @@ function mentionsTask(said: string, displayId: number): boolean {
   return new RegExp(`(?<!\\d)${displayId}(?!\\d)`).test(said);
 }
 
-const VERB_SHOWN: Record<ApprovalDeed['verb'], RegExp> = {
-  delete: /\bdelet(?:e|es|ing)\b/i,
-  move: /\bmov(?:e|es|ing)\b/i,
-};
-
 /** What the agent showed, without what a client adds: bold, code marks and curly quotes. */
 function plainShown(shown: string): string {
   return shown.replace(/[\u201C\u201D]/g, '"').replace(/[*`]/g, '').replace(/\s+/g, ' ');
 }
 
-/**
- * Whether what the agent showed names a place, its kind and its whole quoted
- * name together: "Bug" is not read in "Bugfix", and a board never stands for a
- * project of its name.
- */
-function namesPlace(shown: string, place: NamedInQuestion): boolean {
-  if (place.kind === 'task') return namesTask(shown, place.displayId);
-  return plainShown(shown).toLowerCase().includes(plainShown(`${place.kind} "${place.name}"`).toLowerCase());
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** A yes with a condition is not a yes to the question: "yes, but keep #12". */
-const YES_WITH_A_CONDITION = /\b(?:but|except|unless|only|keep|leave|not|don't|first|after|before|until|wait)\b/i;
+/** A place as a question writes it, its kind and its whole quoted name together. Matched in lower case. */
+function placePattern(place: NamedInQuestion): string {
+  if (place.kind === 'task') return `task #${place.displayId}(?!\\d)`;
+  // A folder is not read in a longer path that starts or ends with it.
+  if (place.kind === 'folder') return `(?<![\\w\\\\/.-])${escapeRegExp(plainShown(place.path).toLowerCase())}(?!\\.?[\\w\\\\/-])`;
+  return escapeRegExp(plainShown(`${place.kind} "${place.name}"`).toLowerCase());
+}
 
 /**
- * `judgeOwnerReplies` for one deed that cannot be undone. The question shown
- * must use its verb and every name in it, and a yes that adds a condition is
- * `unclear`, since nothing here can carry the condition out.
+ * Whether what the agent showed names a place: "Bug" is not read in "Bugfix",
+ * and a board never stands for a project of its name.
+ */
+function namesPlace(shown: string, place: NamedInQuestion): boolean {
+  return new RegExp(placePattern(place)).test(plainShown(shown).toLowerCase());
+}
+
+const VERB_FORMS: Record<ApprovalDeed['verb'], string> = {
+  delete: 'delet(?:e|es|ing)',
+  move: 'mov(?:e|es|ing)',
+};
+
+/**
+ * Whether the text says it does this to this. The verb has to stand right
+ * before the thing: a question about deleting a board also names its project.
+ */
+function statesDeed(shown: string, deed: Pick<ApprovalDeed, 'verb' | 'names'>): boolean {
+  const deedStated = new RegExp(`\\b${VERB_FORMS[deed.verb]} (?:the )?${placePattern(deed.names[0])}`);
+  return deedStated.test(plainShown(shown).toLowerCase()) && deed.names.every((name) => namesPlace(shown, name));
+}
+
+/** Whether the last thing a message asks is about the verb, so "Push the branch too?" under it is not. */
+function lastAsksTo(shown: string, verb: ApprovalDeed['verb']): boolean {
+  const lastQuestion = /([^.!?\n]*)\?[^?]*$/.exec(shown)?.[1] ?? '';
+  return new RegExp(`\\b${VERB_FORMS[verb]}\\b`, 'i').test(lastQuestion);
+}
+
+/**
+ * Whether a reply is a yes and nothing else. Only listed words may follow it,
+ * since no list holds every way to add a condition, a question or a change of
+ * mind.
+ */
+function isPlainYes(said: string, deed: Pick<ApprovalDeed, 'verb' | 'names'>): boolean {
+  const [subject] = deed.names;
+  const place = placePattern(subject);
+  const named = subject.kind === 'task' ? place : `(?:${place}|${subject.kind})`;
+  const words = 'please|sure|ok|okay|go ahead|do (?:it|that|this|so)|proceed|confirm(?:ed)?|recommended|thanks|thank you'
+    + `|${deed.verb} (?:it|this|that|(?:the )?${named})`;
+  return new RegExp(`^yes(?:[ .,!()]+(?:${words}))*[ .,!()]*$`).test(plainShown(said).toLowerCase());
+}
+
+/**
+ * `judgeOwnerReplies` for one deed that cannot be undone. The question answered
+ * must state the deed itself. For a question box that is the box's own text,
+ * never the message above it. Anything but a plain yes or a no is `unclear`,
+ * which asks again.
  */
 export function judgeDeedReplies(replies: readonly OwnerReply[], deed: Pick<ApprovalDeed, 'verb' | 'names'>): ReplyVerdict {
   for (const reply of [...replies].reverse()) {
     if (reply.kind === 'interrupt') return 'unclear';
-    const asked = reply.kind === 'answer' ? `${reply.question}\n${reply.shown}` : reply.shown;
-    const asksThis = VERB_SHOWN[deed.verb].test(asked) && deed.names.every((name) => namesPlace(asked, name));
-    if (!asksThis) {
-      if (reply.kind === 'answer') continue;
+    if (reply.kind === 'answer') {
+      if (!statesDeed(reply.question, deed)) continue;
+    } else if (!statesDeed(reply.shown, deed) || !lastAsksTo(reply.shown, deed.verb)) {
       return 'unclear';
     }
     const said = reply.text.trim();
     if (/^no\b/i.test(said)) return 'declined';
-    return /^yes\b/i.test(said) && !YES_WITH_A_CONDITION.test(said.replace(/\u2019/g, "'")) ? 'approved' : 'unclear';
+    return isPlainYes(said, deed) ? 'approved' : 'unclear';
   }
   return 'none';
 }
