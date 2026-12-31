@@ -2810,6 +2810,31 @@ describe('BgShellWatcher', () => {
           watcher.dispose();
         });
 
+        it('picks neither of two lasting shells when a call moves, so the one left after the other call ends is adopted', async () => {
+          // Two foreground calls run side by side past the window, and nothing
+          // says which one moved. A picked one can be the call that then ends.
+          const context = await anchoredWatcher({ reportsShellEnds: true });
+          const { watcher, probe, pendingTools, log } = context;
+          pendingTools.set('s1', 2);
+          probe.alive.add(REAL_SHELL.pid);
+          probe.alive.add(7000); // a move adopts only a live memo
+          probe.trees.set(ROOT, [AGENT, hookShell(7000), REAL_SHELL]); // the other call's shell lists first
+          await watcher.pollNow();
+          vi.setSystemTime(Date.now() + 10 * 60_000);
+          await watcher.pollNow();
+          pendingTools.set('s1', 0);
+          nameShell(context, 'bgA', { movedFromForeground: true });
+          probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+          await watcher.pollNow();
+
+          // Only the hold's own PID confirms it with another shell beside it.
+          probe.trees.set(ROOT, [AGENT, REAL_SHELL, hookShell(7100)]);
+          const confirmed = log.observedAlive.length;
+          await watcher.pollNow();
+          expect(log.observedAlive.length).toBe(confirmed + 1);
+          watcher.dispose();
+        });
+
         it('leaves two new shells ambiguous for an agent that reports no ends', async () => {
           // With no notice, the exit of a wrongly picked PID would end the hold.
           const context = await anchoredWatcher();
