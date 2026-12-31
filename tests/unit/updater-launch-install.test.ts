@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -290,6 +291,74 @@ describe('opening the app again around an install', () => {
     saveTrigger('quit', '1.1.0', INSTALLER_RUN_LIMIT_MS + 1);
     expect(await installUpdateAtLaunch(true)).toBe('exit');
     expect(readUpdateInstallRecord().trigger?.word).toBe('launch');
+  });
+});
+
+/**
+ * The launch install reads electron-updater's cache by its own copy of the
+ * layout, and finding nothing there is silent. So here electron-updater's own
+ * code writes it: a bump that moves the folder or renames a field fails here
+ * instead of ending the launch install with no error.
+ */
+describe('the package electron-updater leaves on disk', () => {
+  const requireFromTest = createRequire(import.meta.url);
+
+  /** electron-updater's own download bookkeeping, used to write what a finished download leaves. */
+  interface DownloadHelper {
+    cacheDirForPendingUpdate: string;
+    setDownloadedFile(
+      downloadedFile: string,
+      packageFile: null,
+      versionInfo: { version: string },
+      fileInfo: { info: { sha512: string; isAdminRightsRequired?: boolean } },
+      updateFileName: string,
+      isSaveCache: boolean,
+    ): Promise<void>;
+  }
+
+  /** Finish a download the way electron-updater does, and return the installer it left. */
+  async function finishDownload(isAdminRightsRequired: boolean): Promise<string> {
+    // Nothing written by hand stays, so only the library's files can answer.
+    fs.rmSync(path.join(localAppData, 'app-updater'), { recursive: true, force: true });
+    const { DownloadedUpdateHelper } = requireFromTest('electron-updater/out/DownloadedUpdateHelper.js') as {
+      DownloadedUpdateHelper: new (cacheDir: string) => DownloadHelper;
+    };
+    const { getAppCacheDir } = requireFromTest('electron-updater/out/AppAdapter.js') as { getAppCacheDir: () => string };
+    const platform = process.platform;
+    let cacheRoot: string;
+    // It picks the folder by platform, and the launch install is Windows only.
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    try {
+      cacheRoot = getAppCacheDir();
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+    }
+    const helper = new DownloadedUpdateHelper(path.join(cacheRoot, 'app-updater'));
+    const file = path.join(helper.cacheDirForPendingUpdate, 'app-1.1.0.exe');
+    fs.mkdirSync(helper.cacheDirForPendingUpdate, { recursive: true });
+    fs.writeFileSync(file, PACKAGE_BYTES);
+    await helper.setDownloadedFile(
+      file,
+      null,
+      { version: '1.1.0' },
+      { info: { sha512: PACKAGE_HASH, isAdminRightsRequired } },
+      'app-1.1.0.exe',
+      true,
+    );
+    return file;
+  }
+
+  it('is found where the library wrote it, and installed', async () => {
+    const file = await finishDownload(false);
+    expect(await installUpdateAtLaunch(true)).toBe('exit');
+    expect(mocks.spawn).toHaveBeenCalledWith(file, expect.any(Array), expect.any(Object));
+  });
+
+  it('is left alone when the library marks it as needing an administrator', async () => {
+    await finishDownload(true);
+    expect(await installUpdateAtLaunch(true)).toBe('open');
+    expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+    expect(mocks.spawn).not.toHaveBeenCalled();
   });
 });
 
