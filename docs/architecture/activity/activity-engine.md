@@ -453,8 +453,8 @@ work ended closes an entry:
   agent that reports its shells' ends) or transcript drain the watcher applied, the
   transcript's notice even after the engine drained the shell on a guess (the watcher keeps asking
   about ledger-only ids), its own time limit a minute past (a `Monitor`'s `timeoutMs`, see
-  [Background shells](background-shells.md)), being marked a service (after the engine drained it
-  too), and the session's end. The hatch closes nothing.
+  [Background shells](background-shells.md)), being marked a service (also one the
+  engine no longer tracks), and the session's end. The hatch closes nothing.
 - **A subagent** opens on its `subagent_start` and closes on its named `subagent_stop`,
   `interrupted`, `turn_failed`, a `prompt` that ends a Ctrl+C window, and the session's end. One started before the main agent's latest
   turn end is background work.
