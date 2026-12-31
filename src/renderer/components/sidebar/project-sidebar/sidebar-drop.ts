@@ -16,6 +16,13 @@ import { sidebarVisualOrder, type SidebarProjectGrouping } from './sidebar-proje
 /** The container key of the projects in no group. Group containers are keyed by group id. */
 export const UNGROUPED_CONTAINER = 'ungrouped';
 
+/**
+ * The droppable above the first group while no ungrouped row shows
+ * (`UngroupedDropSpot`). As a drop's anchor it stands for the top of the
+ * ungrouped rows.
+ */
+export const UNGROUPED_SPOT_ID = 'ungrouped-spot';
+
 /** The prefix of a group header's droppable id (`groupHeaderId`). */
 export const GROUP_HEADER_PREFIX = 'group:';
 
@@ -102,12 +109,12 @@ export function containerGroupId(container: string): string | null {
 
 export interface SidebarDropTarget {
   container: string;
-  /** The row the project lands beside, or null for the top of the group (a header drop). */
+  /** The row the project lands beside, `UNGROUPED_SPOT_ID`, or null for the top of the group (a header drop). */
   anchorId: string | null;
   side: 'before' | 'after';
 }
 
-/** A drop beside a row, the only kind of target the slot row opens for. */
+/** A drop beside a row or on the ungrouped spot, the only kinds of target the slot row opens for. */
 export type SidebarRowDropTarget = SidebarDropTarget & { anchorId: string };
 
 export function sameDropTarget(first: SidebarDropTarget | null, second: SidebarDropTarget | null): boolean {
@@ -149,6 +156,7 @@ export function resolveSidebarDrop(input: {
     if (!containers.idsByContainer.has(container)) return null;
     return { container, anchorId: null, side: 'before' };
   }
+  if (overId === UNGROUPED_SPOT_ID) return { container: UNGROUPED_CONTAINER, anchorId: overId, side: 'after' };
   if (overId === activeId) return null;
   const overContainer = containers.containerByProjectId.get(overId);
   const activeContainer = containers.containerByProjectId.get(activeId);
@@ -278,7 +286,7 @@ export function applySidebarDrop(
     .filter((projectId) => projectId !== activeId);
 
   let insertAt: number;
-  if (target.anchorId !== null) {
+  if (target.anchorId !== null && target.anchorId !== UNGROUPED_SPOT_ID) {
     const anchorIndex = remaining.indexOf(target.anchorId);
     if (anchorIndex === -1) return null;
     insertAt = target.side === 'after' ? anchorIndex + 1 : anchorIndex;
@@ -288,7 +296,7 @@ export function applySidebarDrop(
     if (firstInContainer !== undefined) {
       insertAt = remaining.indexOf(firstInContainer);
     } else {
-      // An empty group: where its projects would start, after every earlier
+      // An empty container: where its projects would start, after every earlier
       // container's projects.
       const targetPosition = containers.containerOrder.indexOf(target.container);
       if (targetPosition === -1) return null;

@@ -20,6 +20,7 @@ import type { SidebarRowDragData } from './sidebar-row';
 import { groupSidebarProjects } from './sidebar-project-order';
 import {
   UNGROUPED_CONTAINER,
+  UNGROUPED_SPOT_ID,
   currentOpenSlot,
   groupBlockAt,
   groupHeaderId,
@@ -149,10 +150,15 @@ export function useSidebarDragDrop(
         if (headerRect && header && isInHeaderHold(centerY, headerRect, hold)) return pinnedCollision(header);
         headerHoldRef.current = null;
       }
+      // With no ungrouped row showing, the upper half of the first header and
+      // everything above it takes the project out of its group.
+      const spot = args.droppableContainers.find((container) => container.id === UNGROUPED_SPOT_ID);
+      const spotRect = spot && args.droppableRects.get(spot.id);
+      if (spot && spotRect && staticY < spotRect.top + rowHeight / 2) return pinnedCollision(spot);
       const spans = args.droppableContainers.flatMap((droppable) => {
         const rect = args.droppableRects.get(droppable.id);
         // A group's block lies under its header and rows, so it would take every hit.
-        return rect && String(droppable.id) !== ownGroupHeaderId && groupIdOfBlock(String(droppable.id)) === null
+        return rect && droppable.id !== UNGROUPED_SPOT_ID && String(droppable.id) !== ownGroupHeaderId && groupIdOfBlock(String(droppable.id)) === null
           ? [{ droppable, top: rect.top, height: rect.height }]
           : [];
       });

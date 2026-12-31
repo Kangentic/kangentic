@@ -12,6 +12,7 @@ import type { Project, ProjectGroup } from '../../src/shared/types';
 import { groupSidebarProjects } from '../../src/renderer/components/sidebar/project-sidebar/sidebar-project-order';
 import {
   UNGROUPED_CONTAINER,
+  UNGROUPED_SPOT_ID,
   applySidebarDrop,
   containerGroupId,
   currentOpenSlot,
@@ -105,6 +106,27 @@ describe('groupOrderAfterDrop', () => {
   it('writes nothing on its own place or on a group that is gone', () => {
     expect(groupOrderAfterDrop(['A', 'B'], groupBlockId('A'), groupBlockId('A'))).toBeNull();
     expect(groupOrderAfterDrop(['A', 'B'], groupBlockId('A'), groupBlockId('gone'))).toBeNull();
+  });
+});
+
+describe('the spot above the first group', () => {
+  const dropOnSpot = (projects: Project[]) => {
+    const grouping = groupSidebarProjects(projects, [makeGroup('A', 0), makeGroup('B', 1)]);
+    const containers = sidebarContainers(grouping);
+    const target = resolveSidebarDrop({ activeId: 'b1', overId: UNGROUPED_SPOT_ID, ghostCenterY: 0, overRect: { top: 0, height: 0 }, containers });
+    if (!target) throw new Error('The spot took no drop');
+    expect(isCrossContainerTarget(target, 'b1', containers)).toBe(true);
+    return sidebarDropWrites(grouping, containers, 'b1', target);
+  };
+
+  it('takes a project out of its group when every project is in one', () => {
+    expect(dropOnSpot([makeProject('a1', 'A', 0), makeProject('b1', 'B', 1), makeProject('b2', 'B', 2)]))
+      .toEqual({ groupChange: { groupId: null }, order: ['b1', 'a1', 'b2'] });
+  });
+
+  it('lands above the ungrouped projects a search hides', () => {
+    expect(dropOnSpot([makeProject('u1', null, 0), makeProject('a1', 'A', 1), makeProject('b1', 'B', 2)]))
+      .toEqual({ groupChange: { groupId: null }, order: ['b1', 'u1', 'a1'] });
   });
 });
 

@@ -37,6 +37,7 @@ import {
   SidebarBackgroundMenu,
   useSidebarDragDrop,
   SidebarDropSlot,
+  UngroupedDropSpot,
   UNGROUPED_CONTAINER,
   groupBlockId,
   type SidebarNameSubject,
@@ -307,6 +308,15 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
     );
   };
 
+  /** The slot row a drag opens in this container, or null. */
+  const renderSlotRow = (container: string, isGrouped: boolean) => {
+    if (dropPreview?.container !== container) return null;
+    const slotProject = projects.find((project) => project.id === dropPreview.projectId);
+    return slotProject
+      ? <SidebarDropSlot projectName={slotProject.name} heightPx={dropPreview.heightPx} isGrouped={isGrouped} />
+      : null;
+  };
+
   /**
    * One container's rows (a group's, or the ungrouped ones) in a SortableContext
    * of their own, so dnd-kit parts only the container a drag started in and no
@@ -314,19 +324,15 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
    * slot row here instead, beside the row it would land next to.
    */
   const renderContainerRows = (container: string, containerProjects: Project[], isGrouped: boolean) => {
-    const slot = dropPreview?.container === container ? dropPreview : null;
-    const slotProject = slot ? projects.find((project) => project.id === slot.projectId) : undefined;
-    const slotRow = slot && slotProject
-      ? <SidebarDropSlot projectName={slotProject.name} heightPx={slot.heightPx} isGrouped={isGrouped} />
-      : null;
+    const slotRow = renderSlotRow(container, isGrouped);
     return (
       <SortableContext items={containerProjects.map((project) => project.id)} strategy={verticalListSortingStrategy}>
         <div data-sidebar-group-list={container} className={SIDEBAR_ROW_LIST_CLASS}>
           {containerProjects.map((project) => (
             <React.Fragment key={project.id}>
-              {slotRow && slot?.anchorId === project.id && slot.side === 'before' ? slotRow : null}
+              {slotRow && dropPreview?.anchorId === project.id && dropPreview.side === 'before' ? slotRow : null}
               {renderProjectItem(project, isGrouped)}
-              {slotRow && slot?.anchorId === project.id && slot.side === 'after' ? slotRow : null}
+              {slotRow && dropPreview?.anchorId === project.id && dropPreview.side === 'after' ? slotRow : null}
             </React.Fragment>
           ))}
         </div>
@@ -436,7 +442,9 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
           onDragCancel={handleDragCancel}
         >
           {/* Ungrouped projects above every group */}
-          {filteredUngroupedProjects.length > 0 && renderContainerRows(UNGROUPED_CONTAINER, filteredUngroupedProjects, false)}
+          {filteredUngroupedProjects.length > 0
+            ? renderContainerRows(UNGROUPED_CONTAINER, filteredUngroupedProjects, false)
+            : <UngroupedDropSpot>{renderSlotRow(UNGROUPED_CONTAINER, false)}</UngroupedDropSpot>}
 
           {/* Groups with their projects */}
           <SortableContext items={shownGroups.map((group) => groupBlockId(group.id))} strategy={verticalListSortingStrategy}>
