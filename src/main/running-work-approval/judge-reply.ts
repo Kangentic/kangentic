@@ -14,11 +14,6 @@ function namesTask(shown: string, displayId: number): boolean {
   return new RegExp(`#${displayId}(?!\\d)`).test(shown);
 }
 
-/** Whether the owner's own words name a task, with or without the "#". */
-function mentionsTask(said: string, displayId: number): boolean {
-  return new RegExp(`(?<!\\d)${displayId}(?!\\d)`).test(said);
-}
-
 /** What the agent showed, without what a client adds: bold, code marks and curly quotes. */
 function plainShown(shown: string): string {
   return shown.replace(/[\u201C\u201D]/g, '"').replace(/[*`]/g, '').replace(/\s+/g, ' ');
@@ -67,16 +62,24 @@ function lastAsksTo(shown: string, verb: ApprovalDeed['verb']): boolean {
 /**
  * Whether a reply is a yes and nothing else. Only listed words may follow it,
  * since no list holds every way to add a condition, a question or a change of
- * mind.
+ * mind. `deedPattern` is the thing asked about in the owner's own words.
  */
-function isPlainYes(said: string, deed: Pick<ApprovalDeed, 'verb' | 'names'>): boolean {
+function isPlainYes(said: string, deedPattern: string): boolean {
+  const words = 'please|sure|ok|okay|go ahead|do (?:it|that|this|so)|proceed|confirm(?:ed)?|recommended|thanks|thank you'
+    + `|${deedPattern}`;
+  return new RegExp(`^yes(?:[ .,!()]+(?:${words}))*[ .,!()]*$`).test(plainShown(said).toLowerCase());
+}
+
+/** "delete it", "delete the board" or "delete the board "Bug"", for `isPlainYes`. */
+function deedInWords(deed: Pick<ApprovalDeed, 'verb' | 'names'>): string {
   const [subject] = deed.names;
   const place = placePattern(subject);
   const named = subject.kind === 'task' ? place : `(?:${place}|${subject.kind})`;
-  const words = 'please|sure|ok|okay|go ahead|do (?:it|that|this|so)|proceed|confirm(?:ed)?|recommended|thanks|thank you'
-    + `|${deed.verb} (?:it|this|that|(?:the )?${named})`;
-  return new RegExp(`^yes(?:[ .,!()]+(?:${words}))*[ .,!()]*$`).test(plainShown(said).toLowerCase());
+  return `${deed.verb} (?:it|this|that|(?:the )?${named})`;
 }
+
+/** Never a task's number: "yes, reset #214" may mean only that one. */
+const RESET_IN_WORDS = 'reset (?:it|this|that|them|these|those|both|(?:the|both|all) tasks?|all(?: of them)?)';
 
 /**
  * `judgeOwnerReplies` for one deed that cannot be undone. The question answered
@@ -94,7 +97,7 @@ export function judgeDeedReplies(replies: readonly OwnerReply[], deed: Pick<Appr
     }
     const said = reply.text.trim();
     if (/^no\b/i.test(said)) return 'declined';
-    return isPlainYes(said, deed) ? 'approved' : 'unclear';
+    return isPlainYes(said, deedInWords(deed)) ? 'approved' : 'unclear';
   }
   return 'none';
 }
@@ -107,15 +110,12 @@ export function judgeDeedReplies(replies: readonly OwnerReply[], deed: Pick<Appr
  * before it (its messages, and the question box's own text) must name every
  * task and say "reset". An answer to another question box is skipped.
  *
- * A yes that names a task of the question is `unclear`: "yes, but leave #214
- * running" and "yes, reset #214" read alike here, and only one of them may
- * reset it. `askedIds` is every task the question has named, which can be more
- * than the call's own `displayIds`.
+ * Anything but a plain yes or a no is `unclear`, which asks again: nothing here
+ * can carry out "yes, but leave #214 running".
  */
 export function judgeOwnerReplies(
   replies: readonly OwnerReply[],
   displayIds: readonly number[],
-  askedIds: readonly number[],
 ): ReplyVerdict {
   for (const reply of [...replies].reverse()) {
     if (reply.kind === 'interrupt') return 'unclear';
@@ -129,8 +129,7 @@ export function judgeOwnerReplies(
 
     const said = reply.text.trim();
     if (/^no\b/i.test(said)) return 'declined';
-    if (!/^yes\b/i.test(said)) return 'unclear';
-    return askedIds.some((displayId) => mentionsTask(said, displayId)) ? 'unclear' : 'approved';
+    return isPlainYes(said, RESET_IN_WORDS) ? 'approved' : 'unclear';
   }
   return 'none';
 }

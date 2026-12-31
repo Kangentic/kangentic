@@ -105,7 +105,7 @@ describe('a box of two questions', () => {
 
     // The text above a box of several questions could be about any of them, so no answer is given it.
     expect(replies.map((reply) => reply.shown)).toEqual(['', '']);
-    expect(judgeOwnerReplies(replies, [212], [212])).toBe('declined');
+    expect(judgeOwnerReplies(replies, [212])).toBe('declined');
   });
 });
 
@@ -123,7 +123,7 @@ describe('a box of one question', () => {
 
     expect(replies).toHaveLength(1);
     expect(replies[0]).toMatchObject({ kind: 'answer', text: 'Yes', shown: 'This resets Task #212. Any progress will be lost.' });
-    expect(judgeOwnerReplies(replies, [212], [212])).toBe('approved');
+    expect(judgeOwnerReplies(replies, [212])).toBe('approved');
   });
 });
 
@@ -139,7 +139,7 @@ describe('a note added to a pick', () => {
     const replies = await repliesAfter([markerLine(), firstBoxCall, withNote]);
 
     expect(replies[0]).toMatchObject({ kind: 'answer', text: 'Yes\nnot #212' });
-    expect(judgeOwnerReplies(replies, [212], [212])).toBe('unclear');
+    expect(judgeOwnerReplies(replies, [212])).toBe('unclear');
   });
 
   it('leaves a plain Yes to the same question approved', async () => {
@@ -149,6 +149,6 @@ describe('a note added to a pick', () => {
 
     const replies = await repliesAfter([markerLine(), firstBoxCall, plainYes]);
 
-    expect(judgeOwnerReplies(replies, [212], [212])).toBe('approved');
+    expect(judgeOwnerReplies(replies, [212])).toBe('approved');
   });
 });

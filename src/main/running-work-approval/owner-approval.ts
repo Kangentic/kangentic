@@ -139,7 +139,7 @@ interface Question {
   find: (agentSessionId: string) => PendingAsk | null;
   add: (agentSessionId: string) => PendingAsk;
   use: (ask: PendingAsk) => void;
-  judge: (replies: OwnerReply[], ask: PendingAsk) => ReplyVerdict;
+  judge: (replies: OwnerReply[]) => ReplyVerdict;
   text: (ask: PendingAsk) => string;
   /** What the first reply says before the question. */
   opening: string;
@@ -160,7 +160,7 @@ export function resolveOwnerApproval(
     find: (agentSessionId) => pendingAsks.find(callerSessionId, agentSessionId, tasks),
     add: (agentSessionId) => pendingAsks.add(callerSessionId, agentSessionId, tasks),
     use: (ask) => pendingAsks.use(ask, tasks),
-    judge: (replies, ask) => judgeOwnerReplies(replies, displayIds, [...ask.askedIds]),
+    judge: (replies) => judgeOwnerReplies(replies, displayIds),
     text: (ask) => questionText(ask, homeProjectId, deps.projectNameOf),
     opening: 'Nothing has changed yet. This resets running work, so the user has to say yes. '
       + 'If their request needs other calls that also reset running work, make those first. The last reply lists every task. '
@@ -197,7 +197,7 @@ async function settleQuestion(sessions: ApprovalSessions, callerSessionId: strin
   const found = question.find(facts.agentSessionId);
   if (!found) return askFirst(addToAsk());
 
-  const verdict = await readVerdict(sessions, callerSessionId, facts, found.marker, (replies) => question.judge(replies, found));
+  const verdict = await readVerdict(sessions, callerSessionId, facts, found.marker, question.judge);
   // A call beside this one used the answer, or moved the tasks, during the read.
   if (question.find(facts.agentSessionId) !== found) return askFirst(addToAsk());
 
