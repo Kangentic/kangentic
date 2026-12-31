@@ -3690,7 +3690,6 @@
         mockRefuseUnlessOpen(projectId);
         var swimlane = {
           id: uuid(),
-          board_id: input.board_id || mockHomeBoardIdOf(currentProjectId),
           name: input.name,
           description: input.description ?? null,
           role: null,
@@ -3720,8 +3719,12 @@
         };
         // On a board whose rows carry a projectId, a new column belongs to the open one.
         if (swimlanes.some(function (s) { return s.projectId; })) swimlane.projectId = currentProjectId;
+        // A row every project reads names no board when it is on the home board, as a seeded row
+        // does. Naming this project's would put it on a board of its own in the next one.
+        var boardId = input.board_id || mockHomeBoardIdOf(currentProjectId);
+        if (swimlane.projectId || boardId !== mockHomeBoardIdOf(currentProjectId)) swimlane.board_id = boardId;
         swimlanes.push(swimlane);
-        return swimlane;
+        return mockLaneRow(swimlane, currentProjectId);
       },
       update: async function (input, projectId) {
         mockRefuseUnlessOpen(projectId);

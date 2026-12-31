@@ -577,6 +577,8 @@ test('the Column Manager edits the open board, and a new column lands on it', as
   await expect(rows.filter({ hasText: 'Planning' })).toHaveCount(0);
 
   await page.getByTestId('board-manager-add-column').click();
+  // The dialog focuses and selects the name a frame after the click, so a key sent sooner is lost.
+  await expect(page.getByTestId('board-manager-name')).toBeFocused();
   await page.keyboard.type('Verify');
   await page.keyboard.press('ControlOrMeta+s');
   await expect(page.locator('[data-swimlane-name="Verify"]')).toBeVisible();
