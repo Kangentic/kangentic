@@ -58,7 +58,12 @@ vi.mock('../../src/main/workflows/workflow-changed', async (importOriginal) => (
   ...(await importOriginal<typeof import('../../src/main/workflows/workflow-changed')>()),
   notifyWorkflowChanged: vi.fn(),
 }));
+vi.mock('../../src/main/analytics/usage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/analytics/usage')>()),
+  trackFeatureUsed: vi.fn(),
+}));
 
+const { trackFeatureUsed } = await import('../../src/main/analytics/usage');
 const { handleTaskMove } = await import('../../src/main/ipc/handlers/task-move');
 const { pauseTaskSession } = await import('../../src/main/ipc/handlers/session-pause');
 const { resumeTaskSession } = await import('../../src/main/ipc/handlers/session-resume');
@@ -947,13 +952,16 @@ describe('workflow operations', () => {
     });
   });
 
-  it('refuses to start an empty workflow, or one already started', async () => {
+  it('refuses to start an empty workflow, or one already started, and counts only the Start that ran', async () => {
+    vi.mocked(trackFeatureUsed).mockClear();
     const empty = service.createWorkflow('home', {});
     await expect(service.startWorkflow(context, 'home', empty.id)).rejects.toThrow(/no tasks yet/);
     const workflow = service.createWorkflow('home', {});
     service.savePlan(context, 'home', workflow.id, plan());
+    expect(trackFeatureUsed).not.toHaveBeenCalled();
     await service.startWorkflow(context, 'home', workflow.id);
     await expect(service.startWorkflow(context, 'home', workflow.id)).rejects.toThrow(/already started/);
+    expect(vi.mocked(trackFeatureUsed).mock.calls).toEqual([['workflow']]);
   });
 
   // #1211: existingTask takes in a task already started, so a plan can wait on work in flight.
@@ -1233,11 +1241,13 @@ describe('workflow operations', () => {
       ['marking the workflow started', () => vi.spyOn(WorkflowRepository.prototype, 'markStarted')],
     ])('undoes both boards\' writes when the home write throws (%s), and a retry of Start succeeds', async (_label, spyOnWrite) => {
       const { workflow, takenIn, todoId } = plannedAcrossBoards();
+      vi.mocked(trackFeatureUsed).mockClear();
       const writeSpy = spyOnWrite().mockImplementation(() => {
         throw diskFull;
       });
 
       await expect(service.startWorkflow(context, 'home', workflow.id)).rejects.toBe(diskFull);
+      expect(trackFeatureUsed).not.toHaveBeenCalled();
 
       // Both boards had committed their tasks by then: the home board's and the second board's.
       expect(writeSpy).toHaveBeenCalled();

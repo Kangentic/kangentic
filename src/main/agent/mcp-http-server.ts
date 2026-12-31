@@ -574,7 +574,7 @@ export function buildWorkflowAgentMcpServer(
   workflowId: string,
   toolArgumentNotices?: ToolArgumentNotices,
 ): McpServer {
-  const instructions = `${buildServerInstructions(resolver, false)}\n\n`
+  const instructions = `${buildServerInstructions(resolver, false, 'unset', undefined, false)}\n\n`
     + 'You are planning one workflow. The workflow tools here act on it, so leave out `workflow`. '
     + 'You can read the code and the board, and change only this workflow\'s plan.\n\n'
     // Named here because Claude Code defers MCP tools when there are many: the

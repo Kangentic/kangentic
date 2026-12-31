@@ -150,6 +150,15 @@ describe('MCP instructions character cap', () => {
     expect(buildServerInstructions(resolverWith(['alpha']))).toBe(buildServerInstructions(resolverWith(['alpha']), true, 'unset'));
   });
 
+  // Without it an agent asked to "put these in a workflow" has no pointer to the tools.
+  it.each(['task_agent', 'outside', 'drawer', 'unset'] as const)('names the workflow tools to a %s caller', (designRole) => {
+    const instructions = buildServerInstructions(resolverWith(['alpha']), true, designRole);
+
+    const workflowsLine = instructions.split('\n').find((line) => line.startsWith('WORKFLOWS:'));
+    expect(workflowsLine).toContain('kangentic_save_workflow');
+    expect(workflowsLine).toContain('kangentic_start_workflow');
+  });
+
   it('lists all 20 typical projects with five panes open', () => {
     openPanes(INSTRUCTIONS_PANE_LIST_CAP, 'http://localhost:5173/settings/profile');
     const names = [...TYPICAL_PROJECT_NAMES, 'Docs-Site', 'Mobile-Shell', 'Data-Pipeline', 'Design-System'];

@@ -58,6 +58,11 @@ A workflow step reads `unavailable` as a human gate, said once a visit. It recor
 retries it on its recovery's schedule (see
 [Workflow engine](../workflows/workflow-engine.md)), and writes nothing for `stopped`.
 
+`automationAgentGap` answers only whether a job can run. It is the first half of
+`resolveAutomationAgent`, so it gives the same causes, and it skips effort discovery, which starts
+the CLI and took 7 seconds for Claude on Windows. The replies of `kangentic_save_workflow` and
+`kangentic_start_workflow` read it to say when no Automation agent can judge a step.
+
 ## The workflow step's asks
 
 Before any ask, a reply whose last line is `Needs owner: <question>` waits on the owner. It is

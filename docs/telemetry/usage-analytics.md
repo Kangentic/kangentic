@@ -137,7 +137,7 @@ The curated `feature` vocabulary is `ANALYTICS_FEATURES` in `src/main/analytics/
 `command_terminal`, `worktree_session`, `board_profile`, `popout_window`, `browser_pane`,
 `mcp_server`, `mobile_bridge`, `usage_dashboard`, `quick_find`, `settings`, `agent_monitor`,
 `semantic_memory`, `dictation`, `backlog`, `changes_panel`, `conversation_viewer`,
-`board_integration`, `pull_request`. Each feature adds at most one `feature_used` event per user
+`board_integration`, `pull_request`, `workflow`. Each feature adds at most one `feature_used` event per user
 per day, so the list is a budget decision, not a free enum. `dictation` counts a dictation that
 inserted text, including a stop that timed out and committed the live partial. Renderer-reported features cross one
 IPC channel (`analytics:trackFeatureUsed`) and are re-validated against this list in the main
@@ -147,8 +147,9 @@ the artifact domains already reported ([Error reporting](error-reporting.md));
 the run-duration checkpoint lives beside it in `analytics-run.json`, in its own file because it is
 rewritten once a minute and a torn write must never blank the lifetime flags. `semantic_memory`
 counts only a search whose query actually embedded (a lexical fallback is not a use),
-`board_integration` counts an import fetch or execute through any provider, and `pull_request`
-counts a PR actually linked to a task, never the automatic sweeps that find nothing.
+`board_integration` counts an import fetch or execute through any provider, `pull_request`
+counts a PR actually linked to a task, never the automatic sweeps that find nothing, and `workflow`
+counts a workflow that started, from the Workflows page or an agent, never one only saved.
 
 `first_launch` marks a new install: each install sends it at most once. The analytics dashboard does
 not count new users by it. It counts installs whose first event ever falls in the range, because `first_launch`

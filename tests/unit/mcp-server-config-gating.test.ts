@@ -368,6 +368,15 @@ describe('buildWorkflowAgentMcpServer - a workflow agent reads, and plans only i
       expect(buildServerInstructions(makeResolver(), false)).not.toContain('kangentic_request_project_access');
     });
 
+    it('do not send it to kangentic_start_workflow, which it does not have', async () => {
+      const { instructions, toolNames } = await readInstructions();
+
+      expect(toolNames).not.toContain('kangentic_start_workflow');
+      expect(instructions).not.toContain('kangentic_start_workflow');
+      // Every other caller is told.
+      expect(buildServerInstructions(makeResolver(), false)).toContain('kangentic_start_workflow');
+    });
+
     it('tell the agent not to search the disk for another project\'s folder', async () => {
       const { instructions } = await readInstructions();
 
