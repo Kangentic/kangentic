@@ -184,6 +184,21 @@ describe('the Automation agent sentence in the save and start replies', () => {
     for (const reply of [save, start]) expect(reply.message).not.toContain('Automation agent');
   });
 
+  // A probe that throws is a setup the step tries again, so it is no defect to report. It must
+  // not end the lookup either, or another project's missing CLI goes unsaid.
+  it('still warns for a second project when the first project\'s probe throws', async () => {
+    harness.cliPathOf.set('/projects/mobile', '/missing/checker');
+    harness.detect.mockImplementation(async (override: string | null) => {
+      if (override === '/missing/checker') return { found: false, path: null };
+      throw new Error('spawn failed');
+    });
+
+    const { save, start } = await saveAndStart(onBothBoards);
+
+    for (const reply of [save, start]) expect(reply.message).toContain(SENTENCE);
+    expect(harness.report).not.toHaveBeenCalled();
+  });
+
   // A take-in already in Done needs no judge. Without this, the user is told to set
   // up an agent for finished work.
   it('says nothing for a project whose only task reached Done before Start', async () => {
