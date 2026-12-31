@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   CRASHPAD_PIPE_NAME_ENV_KEY,
   childProcessEnv,
-  withoutCrashpadPipeName,
+  withoutOwnProcessVariables,
 } from '../../src/main/shared/child-env';
 
 const PIPE_NAME = '\\\\.\\pipe\\crashpad_1234_ABCDEFGHIJKLMNOP';
@@ -13,24 +13,32 @@ describe('CRASHPAD_PIPE_NAME_ENV_KEY', () => {
   });
 });
 
-describe('withoutCrashpadPipeName', () => {
+describe('withoutOwnProcessVariables', () => {
   it('drops the pipe name and keeps every other key', () => {
-    const environment = withoutCrashpadPipeName({ PATH: '/bin', HOME: '/home/dev', CHROME_CRASHPAD_PIPE_NAME: PIPE_NAME });
+    const environment = withoutOwnProcessVariables({ PATH: '/bin', HOME: '/home/dev', CHROME_CRASHPAD_PIPE_NAME: PIPE_NAME });
     expect(environment).toEqual({ PATH: '/bin', HOME: '/home/dev' });
   });
 
   it('matches the name case-insensitively, as Windows environment names are', () => {
-    const environment = withoutCrashpadPipeName({ Chrome_Crashpad_Pipe_Name: PIPE_NAME, OTHER: 'kept' });
+    const environment = withoutOwnProcessVariables({ Chrome_Crashpad_Pipe_Name: PIPE_NAME, OTHER: 'kept' });
     expect(environment).toEqual({ OTHER: 'kept' });
   });
 
   it('drops unset values, which a child never receives anyway', () => {
-    expect(withoutCrashpadPipeName({ SET: 'value', UNSET: undefined })).toEqual({ SET: 'value' });
+    expect(withoutOwnProcessVariables({ SET: 'value', UNSET: undefined })).toEqual({ SET: 'value' });
+  });
+
+  // The package names its own helper for the copy it starts. Another Chromium must not run ours.
+  it.each([
+    ['our own helper', '/opt/Kangentic/chrome-sandbox', undefined],
+    ['a helper the user set', '/usr/lib/chromium/chrome-sandbox', '/usr/lib/chromium/chrome-sandbox'],
+  ])('handles a sandbox helper path naming %s', (_name, value, kept) => {
+    expect(withoutOwnProcessVariables({ CHROME_DEVEL_SANDBOX: value }).CHROME_DEVEL_SANDBOX).toBe(kept);
   });
 
   it('returns a copy and leaves its input alone', () => {
     const input: NodeJS.ProcessEnv = { CHROME_CRASHPAD_PIPE_NAME: PIPE_NAME, OTHER: 'kept' };
-    const environment = withoutCrashpadPipeName(input);
+    const environment = withoutOwnProcessVariables(input);
     expect(environment).not.toBe(input);
     expect(input.CHROME_CRASHPAD_PIPE_NAME).toBe(PIPE_NAME);
   });

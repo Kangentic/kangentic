@@ -3,8 +3,9 @@
  * was started from, putting a new version in place, and saying that this one
  * works. The launch side is launch-handoff.ts.
  *
- * Every function is safe to call on any platform. Without a base that can start
- * home copies they do nothing, and the updater keeps to the package manager.
+ * Without a base that can start home copies there is no home install. Every
+ * question then answers no, every save does nothing, `installAtHome` throws, and
+ * the updater keeps to the package manager.
  */
 import path from 'node:path';
 import { compareVersions } from '../../shared/release/version-compare';
@@ -17,6 +18,7 @@ import {
   cannotRunFromHome,
   homeVersionOf,
   isSameBase,
+  loadHomeInstallRecord,
   readHomeInstallRecord,
   recordConfirmed,
   unpackedVersions,
@@ -45,6 +47,17 @@ export interface HomeInstall {
 }
 
 let homeInstall: HomeInstall | null = null;
+/** Versions this run left to the package manager. Kept here too, since saving that can fail with the folder that failed the update. */
+const leftToPackageManager = new Set<string>();
+let pruneTimer: ReturnType<typeof setTimeout> | null = null;
+/** The last work on the version folders. An unpack and a prune take turns, or the prune could delete a folder not listed yet. */
+let folderWork: Promise<void> = Promise.resolve();
+
+function inTurn<Result>(work: () => Promise<Result>): Promise<Result> {
+  const result = folderWork.then(work);
+  folderWork = result.then(() => undefined, () => undefined); // report-ok: `result` carries the failure to whoever asked for the work
+  return result;
+}
 
 /** The home install this run belongs to, or null where updates go through the package manager. */
 export function getHomeInstall(): HomeInstall | null {
@@ -53,10 +66,12 @@ export function getHomeInstall(): HomeInstall | null {
 
 /**
  * Read where this app runs from. Called once at startup, before anything writes a
- * path of ours to disk, on a packaged Linux app that is no preview and no test.
+ * path of ours to disk, on a packaged Linux app. It also points the `current`
+ * link at the folder this app runs from.
  */
 export function initHomeInstall(executable: string = process.execPath): void {
   homeInstall = null;
+  leftToPackageManager.clear();
   setLinkedFolder(null);
   const root = versionsRoot();
   const runningVersion = homeVersionOf(executable, root);
@@ -106,22 +121,22 @@ function noteFirstLaunch(root: string, version: string): void {
   patchUpdateInstallRecord({ trigger: { word: 'launch', version, startedAt: Date.now() } });
 }
 
-/** Change the record on disk. A failed save is reported and leaves the old one. */
+/** Change the record on disk. A failed save, or a record that cannot be read, is reported and leaves the old one. */
 function updateRecord(stage: string, change: (record: HomeInstallRecord) => HomeInstallRecord): boolean {
   if (!homeInstall) return false;
   try {
-    writeHomeInstallRecord(homeInstall.root, change(readRecordForBase(homeInstall)));
+    writeHomeInstallRecord(homeInstall.root, change(readRecordForBase(homeInstall, loadHomeInstallRecord)));
     return true;
   } catch (error) {
-    // report-warning: the app keeps running, and at worst the next launch opens an older version
+    // report-warning: this run is unaffected. What the next launch loses is this one change, which the stage names
     homeInstallReporter.report(error, { level: 'warning', tags: { stage } });
     return false;
   }
 }
 
 /** The saved record, without copies that belong to a package replaced since. */
-function readRecordForBase(install: HomeInstall): HomeInstallRecord {
-  const record = readHomeInstallRecord(install.root);
+function readRecordForBase(install: HomeInstall, read: (root: string) => HomeInstallRecord = readHomeInstallRecord): HomeInstallRecord {
+  const record = read(install.root);
   if (install.runningVersion !== null || isSameBase(record.base, install.base)) return record;
   return withoutVersions(record, install.base);
 }
@@ -141,12 +156,20 @@ export function confirmRunningVersion(): void {
   const { root, runningVersion } = homeInstall;
   if (runningVersion !== null) updateRecord('confirm', (record) => recordConfirmed(record, runningVersion));
   else if (!fs.existsSync(root)) return;
-  setTimeout(() => {
+  schedulePrune();
+}
+
+/** Delete the versions nothing needs in a minute, counted from the last ask. */
+function schedulePrune(): void {
+  if (pruneTimer) clearTimeout(pruneTimer);
+  pruneTimer = setTimeout(() => {
+    pruneTimer = null;
     pruneVersions().catch((error: unknown) => {
       // report-warning: an old version stays on disk until the next launch tries again
       homeInstallReporter.report(error, { level: 'warning', tags: { stage: 'prune' } });
     });
-  }, PRUNE_DELAY_MS).unref?.();
+  }, PRUNE_DELAY_MS);
+  pruneTimer.unref?.();
 }
 
 /** The folders a live process of this user was started from. */
@@ -158,19 +181,24 @@ async function foldersInUse(root: string): Promise<Set<string>> {
       const version = homeVersionOf(await fs.promises.readlink(path.join('/proc', processId, 'exe')), root);
       if (version !== null) versions.add(version);
     } catch {
-      // report-ok: another user's process, or one that has ended; neither runs a copy of ours
+      // report-ok: another user's process, one that has ended, or a sandboxed child of ours. That
+      // child's main process is readable, and names the same folder
     }
   }));
   return versions;
 }
 
 /** Delete the versions nothing needs. The record forgets each one first, so a cut-off delete is never started. */
-export async function pruneVersions(): Promise<void> {
+export function pruneVersions(): Promise<void> {
+  return inTurn(pruneVersionsNow);
+}
+
+async function pruneVersionsNow(): Promise<void> {
   if (!homeInstall) return;
   const { root, base, runningVersion } = homeInstall;
   const inUse = await foldersInUse(root);
   const unpacked = unpackedVersions(root);
-  const oldFolders = versionsToPrune(readRecordForBase(homeInstall), unpacked, runningVersion)
+  const oldFolders = versionsToPrune(readRecordForBase(homeInstall, loadHomeInstallRecord), unpacked, runningVersion)
     .filter((version) => !inUse.has(version));
   const isKept = (record: HomeInstallRecord, version: string): boolean => {
     if (unpacked.includes(version) && !oldFolders.includes(version)) return true;
@@ -189,7 +217,7 @@ export async function pruneVersions(): Promise<void> {
 
 /** Whether `version` can be put in the home folder, or only the package manager can install it. */
 export function canInstallAtHome(version: string): boolean {
-  return homeInstall !== null && !cannotRunFromHome(readRecordForBase(homeInstall), version);
+  return homeInstall !== null && !leftToPackageManager.has(version) && !cannotRunFromHome(readRecordForBase(homeInstall), version);
 }
 
 /** A newer version this computer could not run from the home folder. */
@@ -197,7 +225,8 @@ export function hasVersionForPackageManager(): boolean {
   if (!homeInstall) return false;
   const record = readRecordForBase(homeInstall);
   const running = homeInstall.runningVersion ?? homeInstall.base.version;
-  return Object.keys(record.versions).some((version) => compareVersions(version, running) > 0 && cannotRunFromHome(record, version));
+  return [...leftToPackageManager, ...Object.keys(record.versions).filter((version) => cannotRunFromHome(record, version))]
+    .some((version) => compareVersions(version, running) > 0);
 }
 
 /** True when `version` is unpacked and the next launch may start it. */
@@ -211,15 +240,23 @@ export function isInstalledAtHome(version: string): boolean {
 /** Unpack a downloaded deb and list it for the next launch. Throws when it cannot. */
 export async function installAtHome(version: string, debFile: string): Promise<UnpackResult> {
   if (!homeInstall) throw new Error('This install has no home folder to update');
-  const { root, base } = homeInstall;
-  const result = await unpackHomeVersion({ root, version, debFile, base });
-  // Listing it is part of the install: an unlisted folder is never started.
-  if (result === 'ready') writeHomeInstallRecord(root, withVersionState(readRecordForBase(homeInstall), version, {}));
-  return result;
+  const install = homeInstall;
+  const { root, base } = install;
+  return inTurn(async () => {
+    const result = await unpackHomeVersion({ root, version, debFile, base });
+    if (result === 'ready') {
+      // Listing it is part of the install: an unlisted folder is never started.
+      writeHomeInstallRecord(root, withVersionState(readRecordForBase(install, loadHomeInstallRecord), version, {}));
+      // The release this one replaces may never have run, and nothing else would delete it.
+      schedulePrune();
+    }
+    return result;
+  });
 }
 
 /** Leave `version` to the package manager from now on. */
 export function leaveToPackageManager(version: string): void {
+  leftToPackageManager.add(version);
   updateRecord('needs_package', (record) => withVersionState(record, version, { ...record.versions[version], needsPackage: true }));
 }
 
@@ -246,5 +283,9 @@ export function installPlace(): 'package' | 'home' | null {
 /** @internal Test-only. */
 export function resetHomeInstallForTests(): void {
   homeInstall = null;
+  leftToPackageManager.clear();
+  if (pruneTimer) clearTimeout(pruneTimer);
+  pruneTimer = null;
+  folderWork = Promise.resolve();
   setLinkedFolder(null);
 }

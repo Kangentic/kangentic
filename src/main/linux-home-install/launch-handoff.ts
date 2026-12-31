@@ -23,14 +23,17 @@ import {
   DISCARD_NOTE_NAME,
   homeVersionOf,
   isSameBase,
+  loadHomeInstallRecord,
   readHomeInstallRecord,
   recordClosedOnPurpose,
   recordCrashed,
   recordStart,
   unpackedVersions,
   versionFolder,
+  withoutCrashedStarts,
   withoutVersions,
   writeHomeInstallRecord,
+  type HomeInstallRecord,
 } from './home-install-record';
 
 /** How often the package looks for the copy's window. */
@@ -61,6 +64,16 @@ function setuidHelper(baseFolder: string): string | null {
   }
 }
 
+/** The record this launch goes by. A torn one starts over as empty. One that cannot be read throws, so it is never overwritten. */
+function loadRecordForLaunch(root: string): HomeInstallRecord {
+  try {
+    return loadHomeInstallRecord(root);
+  } catch (error) {
+    if (error instanceof SyntaxError) return { versions: {} };
+    throw error;
+  }
+}
+
 /**
  * The copy to start for this launch, its start already on record, or null when
  * the package opens itself: no copy, one that is already running this code, or a
@@ -72,7 +85,7 @@ export function prepareHandoff(options: { executable: string; root: string }): H
   const base = readBaseInstall(executable);
   if (!base) return null;
   try {
-    let record = readHomeInstallRecord(root);
+    let record = loadRecordForLaunch(root);
     const discardNote = path.join(root, DISCARD_NOTE_NAME);
     const isDiscarded = fs.existsSync(discardNote);
     if (isDiscarded || !isSameBase(record.base, base)) {
@@ -82,9 +95,21 @@ export function prepareHandoff(options: { executable: string; root: string }): H
       if (isDiscarded) fs.rmSync(discardNote, { force: true });
     }
     const version = chooseHomeVersion(record, unpackedVersions(root), base.version);
-    if (version === null) return null;
-    // Before the start: a copy that takes the computer down with it must not be tried forever.
-    writeHomeInstallRecord(root, recordStart(record, version));
+    if (version === null) {
+      // The package opens, which ends this launch: the next one tries the crashed copies again.
+      const cleared = withoutCrashedStarts(record);
+      if (cleared !== record) writeHomeInstallRecord(root, cleared);
+      return null;
+    }
+    try {
+      // Before the start: a copy that takes the computer down with it must not be tried forever.
+      writeHomeInstallRecord(root, recordStart(record, version));
+    } catch (error) {
+      // A full disk, say. The package may be many releases behind the databases a copy
+      // that has run here wrote, so that copy starts anyway. A new one needs a saved start.
+      if (!record.versions[version].confirmed) throw error;
+      console.error('[LAUNCH] Could not save the start of a version that has run before, starting it anyway:', error);
+    }
     const helper = setuidHelper(path.dirname(executable));
     return {
       root,
@@ -100,33 +125,24 @@ export function prepareHandoff(options: { executable: string; root: string }): H
 }
 
 /** What the waiting package does next: end, or start over so the next copy (or the package) gets its turn. */
-export type HandoffOutcome = 'exit' | 'relaunch';
+type HandoffOutcome = 'exit' | 'relaunch';
 
 /** Start the copy and wait until it has a window, ends, or takes too long. */
 export function runHandoff(handoff: Handoff, startArguments: readonly string[]): Promise<HandoffOutcome> {
   const { root, version } = handoff;
   return new Promise((resolve) => {
-    const child: ChildProcess = spawn(handoff.executable, [...startArguments], {
-      detached: true,
-      stdio: 'inherit',
-      env: handoff.environment,
-    });
-    const startedAt = Date.now();
+    // Both unset while the start itself can still throw.
+    let child: ChildProcess | null = null;
+    let poll: ReturnType<typeof setInterval> | null = null;
     let isSettled = false;
 
     const settle = (outcome: HandoffOutcome): void => {
       if (isSettled) return;
       isSettled = true;
-      clearInterval(poll);
-      child.unref();
+      if (poll) clearInterval(poll);
+      child?.unref();
       resolve(outcome);
     };
-
-    const poll = setInterval(() => {
-      // The copy clears its own count when its window is ready.
-      const isConfirmed = readHomeInstallRecord(root).versions[version]?.unconfirmedStarts === 0;
-      if (isConfirmed || Date.now() - startedAt > CONFIRM_LIMIT_MS) settle('exit');
-    }, CONFIRM_POLL_MS);
 
     const endedEarly = (isCrash: boolean): void => {
       if (isSettled) return;
@@ -138,21 +154,39 @@ export function runHandoff(handoff: Handoff, startArguments: readonly string[]):
         }
         settle(isCrash ? 'relaunch' : 'exit');
       } catch (error) {
-        // report-ok: the reporter is part of the app this runs before. The start is on
-        // record already, so ending here cannot start the same copy without limit.
+        // report-ok: the reporter is part of the app this runs before. Ending here
+        // cannot start the same copy without limit, whether or not its start was saved.
         console.error('[LAUNCH] Could not save how the update ended:', error);
         settle('exit');
       }
     };
-    child.once('error', (error) => {
+    const couldNotStart = (error: unknown): void => {
       console.error('[LAUNCH] Could not start the update, opening an earlier version:', error);
       endedEarly(true);
-    });
+    };
+
+    try {
+      child = spawn(handoff.executable, [...startArguments], { detached: true, stdio: 'inherit', env: handoff.environment });
+    } catch (error) {
+      // report-ok: the reporter is part of the app this runs before. Node throws here for
+      // most start failures, and emits `error` for a few such as ENOENT and EACCES.
+      couldNotStart(error);
+      return;
+    }
+    child.once('error', couldNotStart);
     child.once('exit', (exitCode, signal) => {
       const wasStoppedFromOutside = signal !== null && OUTSIDE_STOP_SIGNALS.has(signal);
       const isCrash = exitCode !== 0 && !wasStoppedFromOutside;
       if (isCrash) console.error(`[LAUNCH] The update ended before its window opened (${signal ?? exitCode}), opening an earlier version`);
       endedEarly(isCrash);
     });
+
+    const startedAt = Date.now();
+    poll = setInterval(() => {
+      // The copy clears its own count when its window is ready. A start that could
+      // not be saved may read as cleared already, and then nothing waits for it.
+      const isConfirmed = readHomeInstallRecord(root).versions[version]?.unconfirmedStarts === 0;
+      if (isConfirmed || Date.now() - startedAt > CONFIRM_LIMIT_MS) settle('exit');
+    }, CONFIRM_POLL_MS);
   });
 }

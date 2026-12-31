@@ -20,7 +20,7 @@
 import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
-import { withoutCrashpadPipeName } from '../shared/child-env';
+import { withoutOwnProcessVariables } from '../shared/child-env';
 import { killChildTreeNow, stopChildTree } from '../shared/child-tree-stop';
 import { spawnOffMainCli, stopHostedCli, type CliChildProcess, type CliOutput, type CliStdin, type CliStopMode } from './off-main-cli';
 
@@ -187,7 +187,7 @@ function spawnHere(command: string, args: readonly string[], options: OffMainSpa
 }
 
 export function spawnOffMain(command: string, args: readonly string[], options: OffMainSpawnOptions): OffMainChild {
-  const env = withoutCrashpadPipeName(options.env ?? process.env);
+  const env = withoutOwnProcessVariables(options.env ?? process.env);
   const hosted = spawnOffMainCli(command, [...args], {
     cwd: options.cwd,
     shell: options.shell === true,

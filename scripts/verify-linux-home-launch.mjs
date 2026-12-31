@@ -165,6 +165,27 @@ const startedUnpack = Date.now();
 const unpacked = await app.unpackHomeVersion({ root, version, debFile, base });
 if (unpacked !== 'ready') throw new Error(`Unpacking the package answered ${unpacked}`);
 console.log(`Unpacked ${version} in ${Math.round((Date.now() - startedUnpack) / 1000)} s`);
+
+// An rpm system has no dpkg-deb, so there our own ar reader and tar unpack this same
+// deb. Hidden from PATH here, since nothing else runs that route on a real package.
+const toolFolder = path.join(scratch, 'without-dpkg');
+fs.mkdirSync(toolFolder, { recursive: true });
+for (const tool of ['tar', 'xz']) {
+  const program = execFileSync('which', [tool], { encoding: 'utf8' }).trim();
+  fs.symlinkSync(fs.realpathSync(program), path.join(toolFolder, tool));
+}
+const fullPath = process.env.PATH;
+const tarRoot = path.join(scratch, 'tar-versions');
+try {
+  process.env.PATH = toolFolder;
+  const unpackedByTar = await app.unpackHomeVersion({ root: tarRoot, version, debFile, base });
+  if (unpackedByTar !== 'ready') throw new Error(`Unpacking the package without dpkg-deb answered ${unpackedByTar}`);
+} finally {
+  process.env.PATH = fullPath;
+}
+execFileSync('diff', ['-r', '--no-dereference', app.versionFolder(tarRoot, version), app.versionFolder(root, version)], { stdio: 'inherit' });
+fs.rmSync(tarRoot, { recursive: true, force: true });
+console.log('Unpacked the same files without dpkg-deb');
 const copyFolder = app.versionFolder(root, version);
 const copyExecutable = path.join(copyFolder, 'kangentic');
 const list = () => app.writeHomeInstallRecord(root, { base, versions: { [version]: {} } });
@@ -174,7 +195,8 @@ try {
   list();
   const direct = start(copyExecutable);
   await waitFor(() => direct.exit !== null, 20_000);
-  const control = processesIn(copyFolder).some((entry) => entry.type === 'renderer');
+  // A copy that is only slow has no renderer yet either, so it must also have ended.
+  const control = direct.exit === null || processesIn(copyFolder).some((entry) => entry.type === 'renderer');
   check('control: the copy does not start without the package', !control, `exit ${direct.exit}`);
   await stopAll(copyFolder);
 

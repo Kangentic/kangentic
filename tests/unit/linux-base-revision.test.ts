@@ -33,7 +33,7 @@ const DECIDED = {
   parts: {
     'package dependencies': 'd07054ef0dadc407',
     'install scripts and AppArmor profile': '9aa2e76a235a72d0',
-    'launch handoff': '54846790c6349dc6',
+    'launch handoff': 'cd4880ebba270140',
   } as Record<string, string>,
 };
 
@@ -65,6 +65,9 @@ const PARTS: Record<string, () => string> = {
     'src/main/linux-home-install/launch-handoff.ts',
     'src/main/linux-home-install/home-install-record.ts',
     'src/main/linux-home-install/base-install.ts',
+    // Bundled into the launch entry too.
+    'src/main/shared/child-env.ts',
+    'src/shared/release/version-compare.ts',
   ].map(codeOf).join('\n'),
 };
 

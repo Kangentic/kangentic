@@ -8,7 +8,7 @@ import { hasOptOutMarker } from './helpers/opt-out-marker';
 // that inherits it hands it to whatever it starts, and an Electron program among
 // those registers with our handler, so its crash lands in our database (Sentry
 // DESKTOP-1S). Every child env is built by childProcessEnv or
-// withoutCrashpadPipeName (src/main/shared/child-env.ts), which drop it.
+// withoutOwnProcessVariables (src/main/shared/child-env.ts), which drop it.
 //
 // Two checks keep that true:
 //   - no `...process.env` spread and no `env: process.env` outside child-env.ts,
@@ -81,7 +81,7 @@ describe('child processes never inherit Crashpad\'s pipe name', () => {
       offenders,
       'A copy of process.env carries CHROME_CRASHPAD_PIPE_NAME on Windows, and a child that inherits it can ' +
         'write its crash into our database. Build the env with childProcessEnv(overrides) or ' +
-        'withoutCrashpadPipeName(env) from src/main/shared/child-env.ts, or mark a deliberate exception ' +
+        'withoutOwnProcessVariables(env) from src/main/shared/child-env.ts, or mark a deliberate exception ' +
         `\`// ${MARKER}: <reason>\`.\nOffenders:\n${offenders.join('\n')}`,
     ).toEqual([]);
   });

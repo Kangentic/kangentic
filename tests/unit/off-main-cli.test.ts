@@ -4,7 +4,7 @@
  * an agent CLI or git, and either can start anything, so the env it ships never
  * carries Chromium's Crashpad pipe name (src/main/shared/child-env.ts), whatever
  * the caller built. `spawnCli` builds its env with `childProcessEnv` and
- * `spawn-with-abort.ts` strips a git run's with `withoutCrashpadPipeName`, so
+ * `spawn-with-abort.ts` strips a git run's with `withoutOwnProcessVariables`, so
  * their own tests stay green with the strip gone from the drop-in; these call
  * it directly with an env that carries the name.
  *

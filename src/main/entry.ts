@@ -16,8 +16,8 @@ import { prepareHandoff, runHandoff, type Handoff } from './linux-home-install/l
 
 function handoffForThisLaunch(): Handoff | null {
   if (process.platform !== 'linux' || !app.isPackaged) return null;
-  // A preview and a test run this exact build.
-  if (process.argv.includes('--ephemeral') || process.env.NODE_ENV === 'test') return null;
+  // A test runs this exact build.
+  if (process.env.NODE_ENV === 'test') return null;
   return prepareHandoff({ executable: process.execPath, root: versionsRoot() });
 }
 
@@ -37,5 +37,10 @@ if (handoff === null) {
   void runHandoff(handoff, process.argv.slice(1)).then((outcome) => {
     if (outcome === 'relaunch') app.relaunch();
     app.exit(0);
+  }).catch((error: unknown) => {
+    // report-ok: the reporter is part of the app this runs before. A relaunch could
+    // repeat this forever, and staying open would leave a process with no window.
+    console.error('[LAUNCH] Could not hand over to the update:', error);
+    app.exit(1);
   });
 }

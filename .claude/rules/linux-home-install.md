@@ -4,6 +4,8 @@ paths:
   - "src/main/entry.ts"
   - "src/main/updater.ts"
   - "src/main/shared/child-env.ts"
+  - "src/main/agent/shared/bridge-utils.ts"
+  - "src/shared/release/version-compare.ts"
   - "build/linux-base-manifest.js"
   - "build/afterPack.js"
   - "electron-builder.yml"
@@ -29,11 +31,16 @@ measured: [docs/releases/deployment.md](../../docs/releases/deployment.md), "Lin
 - **A copy never holds a `chrome-sandbox` file.** Chromium stops outright on one that is not root's
   and setuid. The handoff names the package's helper instead, when that one is usable.
 - **`state.json` and `linux-base.json` only gain fields.** A package many releases old reads and
-  writes them. Never rename a field, change what one means, or change the versions folder or the
-  `discard` note's name. The npx launcher reads both files too.
+  writes them, and saves a field it does not know back as it read it. Never rename a field, change
+  what one means, or change the versions folder or the `discard` note's name. A field about one
+  version goes in that version's entry, since a rollback empties `versions` and keeps the rest. The
+  npx launcher reads both files too.
+- **An unreadable `state.json` is not an empty one.** Code that saves or deletes by the record reads
+  it with `loadHomeInstallRecord`, which throws, so it never drops versions it could not see.
 - **A version is started only when `state.json` lists it,** and its start is saved before it runs.
   The copy confirms by setting `unconfirmedStarts` to 0 when its window is ready. Moving that later
-  than ready-to-show makes every old package give up on it.
+  than ready-to-show makes every old package give up on it. One exception: a copy that has run here
+  before starts even when that save fails, since the package may be far behind its databases.
 - **Raise `LINUX_BASE_REVISION` (`build/linux-base-manifest.js`) when a release needs something only
   the package manager can put in place:** a new library in `depends`, a changed install script or
   AppArmor profile, or a handoff change an old package cannot do. Every Linux user then approves one
@@ -46,8 +53,9 @@ measured: [docs/releases/deployment.md](../../docs/releases/deployment.md), "Lin
 ## Enforcement (self-maintaining)
 
 - **Test (mechanical, CI):** `tests/unit/linux-base-revision.test.ts` pins a hash of the `depends`
-  lists, electron-builder's install scripts and AppArmor profile, and the code of the handoff
-  without its comments. A change to any of them fails until the revision is decided again.
+  lists, electron-builder's install scripts and AppArmor profile, and the code of the handoff and
+  the shared modules bundled into it, without comments. A change to any of them fails until the
+  revision is decided again.
 - **Tests (mechanical, CI):** `linux-launch-handoff.test.ts` runs the version choice and every way a
   started version can end over real folders. `linux-home-unpack.test.ts`,
   `updater-linux-home.test.ts` and `launcher-linux-home.test.ts` do the same for the unpack, the

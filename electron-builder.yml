@@ -222,6 +222,9 @@ deb:
   # Pin filename to match the launcher and scripts/release-assets.js. Same reason
   # as mac.artifactName above: this was an inherited electron-builder default.
   artifactName: "${name}_${version}_${arch}.${ext}"
+  # The app unpacks this deb itself on systems without dpkg-deb, and looks for
+  # data.tar.xz (src/main/linux-home-install/unpack-package.ts).
+  compression: xz
   depends:
     - libnss3
     - libatk-bridge2.0-0

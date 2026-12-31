@@ -6997,7 +6997,7 @@ export interface UpdateStatus {
   waitingAgentCount?: number;
   /** While `blocked`. */
   blocked?: UpdateBlockedInfo;
-  /** The install asks for a password (Linux, or a Mac app folder the user cannot write). */
+  /** The install asks for a password (a Linux update through the package manager, or a Mac app folder the user cannot write). */
   passwordRequired: boolean;
   /** False for a build that cannot update itself at all (a dev run, a build with no update manifest). */
   supported: boolean;

@@ -22,6 +22,13 @@ const STAGING_PREFIX = '.staging-';
 const UNPACK_LIMIT_MS = 5 * 60_000;
 const RUN_CHECK_LIMIT_MS = 15_000;
 
+/**
+ * Free space an unpack asks for, in sizes of the deb. The app is about 3.5 times
+ * its deb, and the tar route also holds a copy of the deb's data. Asked first,
+ * because a full disk is tried again at every check, and each try would fill it.
+ */
+const FREE_SPACE_FACTOR = 5;
+
 /** Where in the package the app sits (electron-builder's own layout). */
 const APP_FOLDER_IN_PACKAGE = path.join('opt', 'Kangentic');
 
@@ -70,6 +77,22 @@ function isMissingProgram(error: unknown): boolean {
   return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
 }
 
+/** Throws `ENOSPC` when the disk cannot hold the unpacked app. */
+async function requireFreeSpace(debFile: string, folder: string): Promise<void> {
+  let freeBytes: number;
+  try {
+    const { bavail, bsize } = await fs.promises.statfs(folder);
+    freeBytes = bavail * bsize;
+  } catch {
+    // report-ok: a file system that cannot say how full it is gets the unpack, which finds out itself
+    return;
+  }
+  const { size } = await fs.promises.stat(debFile);
+  if (freeBytes < size * FREE_SPACE_FACTOR) {
+    throw Object.assign(new Error('Not enough free disk space to unpack the update'), { code: 'ENOSPC' });
+  }
+}
+
 async function extractPackage(debFile: string, target: string): Promise<void> {
   // English messages, so a full disk is recognized in what tar prints (isNoSpaceError).
   const options = { env: childProcessEnv({ LC_ALL: 'C' }), timeout: UNPACK_LIMIT_MS };
@@ -102,6 +125,7 @@ export async function unpackHomeVersion(options: { root: string; version: string
   for (const entry of await fs.promises.readdir(root)) {
     if (entry.startsWith(STAGING_PREFIX)) await fs.promises.rm(path.join(root, entry), { recursive: true, force: true });
   }
+  await requireFreeSpace(debFile, root);
   await fs.promises.mkdir(staging);
   try {
     await extractPackage(debFile, staging);

@@ -19,9 +19,12 @@ import { prepareHandoff, runHandoff, type Handoff } from '../../src/main/linux-h
 import {
   DISCARD_NOTE_NAME,
   homeVersionOf,
+  loadHomeInstallRecord,
   readHomeInstallRecord,
   recordConfirmed,
+  recordStart,
   versionsToPrune,
+  withoutVersions,
   writeHomeInstallRecord,
   type HomeInstallRecord,
   type HomeVersionState,
@@ -132,10 +135,35 @@ describe('the version a launch starts', () => {
     expect(prepare()).toBeNull();
   });
 
-  it('survives a torn record', () => {
+  it('starts a torn record over', () => {
     fs.mkdirSync(path.join(root, '1.1.0'), { recursive: true });
     fs.writeFileSync(path.join(root, 'state.json'), '{"versions": {"1.1');
     expect(prepare()).toBeNull();
+    expect(JSON.parse(fs.readFileSync(path.join(root, 'state.json'), 'utf-8'))).toMatchObject({ base: { version: '1.0.0' }, versions: {} });
+  });
+
+  // A record that cannot be read is not an empty one: saving over it would drop every version.
+  it('opens the package and writes nothing when the record cannot be read', () => {
+    saveRecord({ '1.1.0': { confirmed: true } });
+    const stateFile = path.join(root, 'state.json');
+    const saved = fs.readFileSync(stateFile, 'utf-8');
+    const realRead = fs.readFileSync;
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((...readArguments: Parameters<typeof fs.readFileSync>) => {
+      if (readArguments[0] === stateFile) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+      return realRead(...readArguments);
+    }) as typeof fs.readFileSync);
+    const write = vi.spyOn(fs, 'writeFileSync');
+    expect(prepare()).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    expect(fs.readFileSync(stateFile, 'utf-8')).toBe(saved);
+  });
+
+  // The other half of the case above: the package may be far behind this copy's databases.
+  it('is still a copy that has run here when its start cannot be saved', () => {
+    saveRecord({ '1.1.0': { confirmed: true } });
+    vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw Object.assign(new Error('full'), { code: 'ENOSPC' }); });
+    expect(prepare()?.version).toBe('1.1.0');
   });
 
   it.runIf(process.platform !== 'win32')('names the package\'s sandbox helper only when it is root\'s and setuid', () => {
@@ -185,6 +213,34 @@ describe('waiting for the version that was started', () => {
     expect(prepare()?.version).toBe('1.1.0');
   });
 
+  it('takes a start that throws at once for a crash', async () => {
+    saveRecord({ '1.1.0': {} });
+    const handoff = prepare();
+    if (!handoff) throw new Error('nothing to start');
+    spawnMock.mockImplementation(() => { throw Object.assign(new Error('spawn E2BIG'), { code: 'E2BIG' }); });
+    expect(await runHandoff(handoff, [])).toBe('relaunch');
+    expect(stateOf('1.1.0')).toMatchObject({ failed: true });
+  });
+
+  it('keeps waiting for the window when a second launch of the same version closes itself', async () => {
+    const { outcome } = start();
+    let isFirstSettled = false;
+    void outcome.then(() => { isFirstSettled = true; });
+    const second = prepare();
+    if (!second) throw new Error('nothing to start');
+    const secondChild = new FakeChild();
+    spawnMock.mockReturnValue(secondChild);
+    const secondOutcome = runHandoff(second, []);
+    expect(stateOf('1.1.0')?.unconfirmedStarts).toBe(2);
+    secondChild.emit('exit', 0, null);
+    expect(await secondOutcome).toBe('exit');
+    await vi.advanceTimersByTimeAsync(600);
+    expect([isFirstSettled, stateOf('1.1.0')?.unconfirmedStarts]).toEqual([false, 1]);
+    writeHomeInstallRecord(root, recordConfirmed(readHomeInstallRecord(root), '1.1.0'));
+    vi.advanceTimersByTime(300);
+    expect(await outcome).toBe('exit');
+  });
+
   it.each([
     ['an error code', (child: FakeChild) => child.emit('exit', 1, null)],
     ['a crash', (child: FakeChild) => child.emit('exit', null, 'SIGTRAP')],
@@ -196,11 +252,16 @@ describe('waiting for the version that was started', () => {
     expect(prepare()).toBeNull();
   });
 
-  it('tries a version that has run here before again, up to the limit', async () => {
+  // The machine may be what broke it, and the package may be far behind its databases.
+  it('skips a version that has run here before for the rest of the launch only, up to the limit', async () => {
     const { child, outcome } = start({ confirmed: true });
     child.emit('exit', 1, null);
     expect(await outcome).toBe('relaunch');
+    expect(stateOf('1.1.0')).toEqual({ confirmed: true, unconfirmedStarts: 1, crashedLastStart: true });
+    // The relaunch opens the package, and the next launch tries the version again.
+    expect([prepare(), prepare()?.version]).toEqual([null, '1.1.0']);
     expect(prepare()?.version).toBe('1.1.0');
+    expect(prepare()).toBeNull();
   });
 
   it('stops waiting for a version that neither opens nor ends', async () => {
@@ -219,6 +280,42 @@ describe('what the record says about a folder', () => {
     expect(homeVersionOf(path.join(sandbox, 'versions-old', '1.1.0', 'kangentic'), root)).toBeNull();
   });
 
+  // state.json is a contract with later releases, which may add fields anywhere in it.
+  it('saves back the fields it does not know, and drops a known field of the wrong type', () => {
+    const base = { ...readBaseInstall(executable), laterBase: 'kept' };
+    const saved = {
+      laterTop: { nested: 1 },
+      autoUpdate: 'no',
+      selectedVersion: 7,
+      base,
+      versions: { '1.1.0': { laterVersion: true, confirmed: 'yes', unconfirmedStarts: '2', failed: 1 } },
+    };
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(path.join(root, 'state.json'), JSON.stringify(saved));
+    writeHomeInstallRecord(root, recordStart(loadHomeInstallRecord(root), '1.1.0'));
+    expect(JSON.parse(fs.readFileSync(path.join(root, 'state.json'), 'utf-8'))).toEqual({
+      laterTop: { nested: 1 },
+      base,
+      versions: { '1.1.0': { laterVersion: true, unconfirmedStarts: 1 } },
+    });
+  });
+
+  it('keeps unknown fields and the Automatic updates switch when the versions are dropped', () => {
+    const base = readBaseInstall(executable);
+    if (!base) throw new Error('no package');
+    const record = { laterTop: 'kept', autoUpdate: false, selectedVersion: '1.1.0', versions: { '1.1.0': {} } };
+    writeHomeInstallRecord(root, withoutVersions(record, base));
+    expect(JSON.parse(fs.readFileSync(path.join(root, 'state.json'), 'utf-8'))).toEqual({ laterTop: 'kept', autoUpdate: false, base, versions: {} });
+  });
+
+  it('lets every crashed version start again once any version opens', () => {
+    const record: HomeInstallRecord = {
+      versions: { '1.1.0': { confirmed: true, crashedLastStart: true }, '1.2.0': { confirmed: true, crashedLastStart: true }, '1.3.0': {} },
+    };
+    const { versions } = recordConfirmed(record, '1.3.0');
+    expect(Object.values(versions).map((state) => state.crashedLastStart)).toEqual([undefined, undefined, undefined]);
+  });
+
   it('keeps the running version, the last one that worked and a newer one waiting', () => {
     const record: HomeInstallRecord = {
       versions: { '1.0.1': { confirmed: true }, '1.1.0': { confirmed: true }, '1.2.0': {}, '1.3.0': { confirmed: true }, '1.4.0': {}, '1.5.0': { failed: true } },
@@ -226,6 +323,8 @@ describe('what the record says about a folder', () => {
     const unpacked = [...Object.keys(record.versions), '1.6.0'];
     // 1.2.0 never ran, 1.5.0 is broken and 1.6.0 is not listed.
     expect(versionsToPrune(record, unpacked, '1.3.0')).toEqual(['1.0.1', '1.2.0', '1.5.0', '1.6.0']);
-    expect(versionsToPrune(record, unpacked, null)).toEqual(['1.5.0', '1.6.0']);
+    // From the package, 1.2.0 is a release that 1.3.0 and 1.4.0 replaced before it ran.
+    expect(versionsToPrune(record, unpacked, null)).toEqual(['1.2.0', '1.5.0', '1.6.0']);
+    expect(versionsToPrune({ ...record, selectedVersion: '1.2.0' }, unpacked, null)).toEqual(['1.5.0', '1.6.0']);
   });
 });
