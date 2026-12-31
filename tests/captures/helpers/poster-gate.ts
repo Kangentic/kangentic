@@ -64,8 +64,8 @@ export interface GateCase {
  *                     fractional advances, and draws a 1px border one device pixel thick (0.8 and
  *                     0.67 CSS px), which widens the box inside it. Its text is held only at
  *                     whole scales.
- *   pixels            something on the frame is drawn to the frame's running clock, so where it
- *                     ends depends on when the shot lands; its layout and terminals are held.
+ *   pixels            something on the frame is drawn to the frame's running clock, or in a face
+ *                     each OS picks for itself; its layout and terminals are held.
  */
 export type GateKnownDifference = 'graph-labels' | 'held-terminals' | 'fractional-wraps' | 'pixels';
 
@@ -88,13 +88,18 @@ const ANNOTATION_BADGES_REASON = 'the annotation badges draw their numbers in sy
 export interface GateKnownDifferenceEntry {
   kind: GateKnownDifference;
   reason: string;
+  /**
+   * Set when two shoots of one build on one OS differ here, so demo/compare-posters.mjs lists the
+   * scene last. A difference between OSes is not one: the sets it compares are both shot on Linux.
+   */
+  redrawnEachShoot?: true;
 }
 
 export const GATE_KNOWN_DIFFERENCES: Record<string, readonly GateKnownDifferenceEntry[]> = {
-  'knowledge-graph': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON }],
-  'knowledge-graph-contoso-web': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON }],
-  'knowledge-graph-spring-petclinic': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON }],
-  'knowledge-graph-online-boutique': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON }],
+  'knowledge-graph': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON, redrawnEachShoot: true }],
+  'knowledge-graph-contoso-web': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON, redrawnEachShoot: true }],
+  'knowledge-graph-spring-petclinic': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON, redrawnEachShoot: true }],
+  'knowledge-graph-online-boutique': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON, redrawnEachShoot: true }],
   changes: [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
   'changes-working': [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
   'changes-staged': [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
@@ -111,7 +116,7 @@ export const GATE_KNOWN_DIFFERENCES: Record<string, readonly GateKnownDifference
     { kind: 'pixels', reason: ANNOTATION_BADGES_REASON },
     { kind: 'held-terminals', reason: BROWSER_HELD_TERMINAL_REASON },
   ],
-  'activity-overlay': [{ kind: 'pixels', reason: 'the overlay draws each session\'s timeline up to the frame\'s running clock, so its bars end a few pixels further along on a slower runner (3 device px on macOS in run 45118082966); its text, clocks included, is held' }],
+  'activity-overlay': [{ kind: 'pixels', reason: 'the overlay draws each session\'s timeline up to the frame\'s running clock, so its bars end a few pixels further along on a slower runner (3 device px on macOS in run 45118082966); its text, clocks included, is held', redrawnEachShoot: true }],
   'ssh-remote-project': [{ kind: 'fractional-wraps', reason: 'the cut-short description on the "Fix flaky replication test on slow disks" card breaks one word later at 150 percent, where Chromium lays text out with fractional advances' }],
   'ssh-remote-host': [{ kind: 'fractional-wraps', reason: 'the redis board under the panel has the "Fix flaky replication test on slow disks" card, whose cut-short description breaks one word later at 150 percent, where Chromium lays text out with fractional advances' }],
 };

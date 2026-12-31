@@ -284,7 +284,8 @@ three things staying in step, and each is enforced rather than remembered.
   commit plan that later carries them fails the build instead of showing a diff nobody committed.
 - **Look at a scene playing before its PR merges**, with `/preview-demo <scene>`. A still cannot show
   its motion.
-- **A demo change can ship between releases, and only through `/demo-workflow`.** It goes out from
+- **A demo change can ship between releases, and only through `/demo-workflow`.** The one exception is
+  `/release` repairing its own demo as r1 when the first deploy failed. It goes out from
   `demo/<version>`, the release tag plus demo commits that already landed on `main`, with its own
   posters and the owner's yes. `main` is never deployed (`demo/README.md`, Shipping a demo change
   between releases).

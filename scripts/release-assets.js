@@ -30,8 +30,8 @@
  * hardcode (tests/unit/release-asset-manifest.test.ts, docs/releases/deployment.md,
  * .claude/skills/release/SKILL.md). Those say 20 BUILD assets (18 from the desktop
  * builds and 2 host archives), and the docs also
- * say a finished release carries 21: release.yml's demo-posters job attaches the
- * docs poster set after publishing, deliberately outside this list, since this
+ * say a finished release carries 21: release.yml's attach-posters job adds the
+ * docs poster set once the demo is live, deliberately outside this list, since this
  * manifest is verified before that job runs.
  */
 const MAC_ARCHES = ['arm64', 'x64'];

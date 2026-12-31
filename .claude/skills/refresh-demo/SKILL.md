@@ -34,7 +34,7 @@ git -C .kangentic/demo-refresh push origin HEAD:refs/heads/<branch>
 git worktree remove .kangentic/demo-refresh
 ```
 
-`-x` is not optional. It writes the line that says which commit on `main` each one came from, and the publish refuses a commit without it. A conflict in a file the demo does not build from (`docs/`, `.claude/`) takes the branch's own copy: `git -C .kangentic/demo-refresh checkout HEAD -- <file>`. The audit row a review commit adds conflicts this way. Resolve any other in that folder, `git add` the files, and run `git -C .kangentic/demo-refresh -c core.editor=true cherry-pick --continue`, which keeps the line. When the resolution is a guess about what a scene should show, stop on `Needs owner:`. Remove the checkout before the next step, whichever way it went. After a pick you gave up on, run `git -C .kangentic/demo-refresh cherry-pick --abort` first, since git refuses to remove a checkout with changes in it.
+`-x` is not optional. It writes the line that says which commit on `main` each one came from, and the publish refuses a commit without it. A conflict in a file the demo does not build from (`docs/`, `.claude/`) takes the branch's own copy: `git -C .kangentic/demo-refresh checkout HEAD -- <file>`, or `git -C .kangentic/demo-refresh rm <file>` when the branch has no such file. The audit row a review commit adds conflicts this way. Resolve any other in that folder, `git add` the files, and run `git -C .kangentic/demo-refresh -c core.editor=true cherry-pick --continue`, which keeps the line. When the resolution is a guess about what a scene should show, stop on `Needs owner:`. Remove the checkout before the next step, whichever way it went. After a pick you gave up on, run `git -C .kangentic/demo-refresh cherry-pick --abort` first, since git refuses to remove a checkout with changes in it.
 
 ### Waiting on a run
 
@@ -71,14 +71,14 @@ When a job failed, read its log before anything else (`gh run view <runId> --rep
 For each `#N`, read the card with `kangentic_find_task`. It must be in Done with its work on `main`. If it is not, stop on `Needs owner:`.
 
 - **With a PR:** `gh pr view <number> --repo Kangentic/kangentic --json mergeCommit,commits`. PRs here are rebase merges, so its commits on `main` end at `mergeCommit` under new hashes. List `git log -<count> --reverse --format="%H %s" <mergeCommit>` and take only the ones whose subjects are the PR's. The merge drops an empty commit, so the count can reach back into someone else's change.
-- **With no PR:** list `git log --reverse --format="%H %s" v<version>..origin/main -- demo tests/captures tests/demo` and match by subject. Name any match you are not sure of in step 5's question.
+- **With no PR:** list `git log --reverse --format="%H %s" v<version>..origin/main -- demo tests/captures tests/demo tests/ui/mock-electron-api.js scripts/build-demo.js "scripts/lib/demo-*"` and match by subject. Name any match you are not sure of in step 5's question.
 
 Then keep only the commits that change the demo. Read each one's files with `git show --stat --format="%h %s" <commit>` and drop:
 
 - one with no files. A cherry-pick stops on it;
-- one that touches only docs, `.claude/` or workflows, such as `/code-review`'s audit row.
+- one that touches only docs, `.claude/`, workflows or the deploy scripts (`scripts/lib/demo-refresh.mjs`), such as `/code-review`'s audit row.
 
-Name the dropped ones in the summary. Leave out a commit that is already on `origin/demo/<version>`: its `cherry picked from commit` line is in `git log v<version>..origin/demo/<version>`. Keep the rest in the order they have on `main`. This is the list every later step cherry-picks. If nothing is left, stop on `Needs owner:` and say these changes are already live.
+Name the dropped ones in the summary. Leave out a commit that is already on `origin/demo/<version>`: its `cherry picked from commit` line is in `git log v<version>..origin/demo/<version>`. Before the first refresh there is no such branch, so there is nothing to leave out. Keep the rest in the order they have on `main`. This is the list every later step cherry-picks. If nothing is left, stop on `Needs owner:` and say these changes are already live.
 
 ## 2. Make the candidate
 
@@ -94,10 +94,10 @@ Dispatch with `ref=demo-candidate/<version>` and `publish=false`, and wait. This
 
 ```
 gh run download <runId> --repo Kangentic/kangentic -n demo-poster-zip -D .kangentic/demo-compare/<runId>
-npm run demo:compare -- --candidate .kangentic/demo-compare/<runId>/demo-posters-<version>.zip --out .kangentic/demo-compare/page --first <scene,scene>
+node demo/compare-posters.mjs --candidate .kangentic/demo-compare/<runId>/demo-posters-<version>.zip --out .kangentic/demo-compare/page --first <scene,scene>
 ```
 
-`--first` takes the scenes the change is about. Both sets were shot on Linux, so every still it lists really changed, scenes nobody meant to change included. Look at the images of each one yourself. The last group, scenes every shoot draws a little differently, is worth a glance and no more. A named scene it reports as no different means the change did not take: find out why before asking anyone.
+`--first` takes the scenes the change is about. It is run with `node` because PowerShell can drop the bare `--` that `npm run` needs. Both sets were shot on Linux, so every still it lists differs from the live one, scenes nobody meant to change included. Look at the images of each one yourself. When only a clock or a counter moved, say so in the question. The last group, scenes every shoot draws a little differently, is worth a glance and no more. A named scene it reports as no different means the change did not take: find out why before asking anyone.
 
 ## 5. Ask
 
@@ -147,7 +147,7 @@ The command is the owner's yes, so ask nothing.
 
 1. `git fetch origin --prune --tags`, then `node scripts/demo-refresh.mjs next`. The target is `rN` when one was given, or the line `rollback goes to:`. With neither, stop on `Needs owner:`.
 2. Dispatch `ref=refs/tags/demo-v<version>-r<N>`, `publish=true` and `-f rollback=true`, and wait. The gate is skipped: that demo passed it before it was tagged.
-3. `node scripts/demo-refresh.mjs live <version>-r<N>`. No new tag: the old one names it.
+3. `node scripts/demo-refresh.mjs live <version>-r<N>`, with a 600000 timeout, a second time before calling it a failure. No new tag: the old one names it.
 4. Say in the summary that the change that was rolled back is still on `main` and on `demo/<version>`. It has to be fixed or reverted on `main` before the next refresh or release, or it ships again.
 
 ## The last line

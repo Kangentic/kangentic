@@ -21,6 +21,12 @@ const RELEASE_TAG = new RegExp(`^v(${VERSION})$`);
 const DEMO_TAG = new RegExp(String.raw`^demo-v(${VERSION})-r(\d+)$`);
 const DEMO_BRANCH = new RegExp(`^demo/(${VERSION})$`);
 
+/** The README images, by the still each is: the dark one is the board in rust, the light one in clay. */
+export const README_STILLS = [
+  { shot: 'board.rust.frame.png', served: 'readme/board-dark.png' },
+  { shot: 'board.clay.frame.png', served: 'readme/board-light.png' },
+];
+
 /** Hex characters of the zip's sha256 that go in its file name, so a new set never reuses a cached URL. */
 const POSTER_HASH_LENGTH = 12;
 
@@ -68,8 +74,8 @@ export function classifyRef(ref) {
   return { kind: 'other' };
 }
 
-/** Orders two x.y.z versions by number, so 0.10.0 is above 0.9.0. */
-export function compareVersions(left, right) {
+/** Orders two x.y.z versions by number, so 0.10.0 is above 0.9.0. Written out here because this file imports nothing. */
+function compareVersions(left, right) {
   const leftParts = left.split('.').map(Number);
   const rightParts = right.split('.').map(Number);
   for (let index = 0; index < 3; index += 1) {
@@ -85,7 +91,7 @@ export function newestReleaseVersion(tags) {
 }
 
 /** A version's tagged revisions, lowest first. */
-export function taggedRevisions(version, tags) {
+function taggedRevisions(version, tags) {
   return tags
     .map((tag) => DEMO_TAG.exec(tag))
     .filter((match) => match !== null && match[1] === version)
@@ -194,6 +200,24 @@ export function planDeploy({ ref, publish, rollback, version, tags, live, refMat
     return refuse(`${demoBranchName(version)} carries ${unlanded.length} commit(s) that have not landed on main, so the next release would lose them: ${listed}. Land each one, then cherry-pick the landed commit with -x.`);
   }
   return { accepted: true, revision, gate: 'required', reason: `Publishing ${version} r${revision} from ${demoBranchName(version)}.` };
+}
+
+/** What readLiveDemo read, as the `<version>-r<N>` the plan hands to the deploy job, or `none`. */
+export function liveName(live) {
+  return live === null ? 'none' : `${live.version}-r${live.revision}`;
+}
+
+/**
+ * Why a deploy must not go ahead on the plan it was given, or null. `gh run rerun --failed` keeps the
+ * first attempt's plan, so a release run repaired days later would put r0 back over a refresh. The
+ * deploy goes ahead only over the demo the plan saw, or over its own when an earlier attempt already
+ * got that far.
+ */
+export function stalePlanProblem({ plannedLive, live, version, revision }) {
+  const now = liveName(live);
+  const target = liveName({ version, revision });
+  if (now === plannedLive || now === target) return null;
+  return `This run was planned when ${plannedLive} was live, and ${now} is live now, so deploying ${target} could undo a later demo. A re-run of failed jobs keeps the old plan. Dispatch deploy-demo.yml again if ${target} should still go out.`;
 }
 
 const DEMO_PATHS = [
