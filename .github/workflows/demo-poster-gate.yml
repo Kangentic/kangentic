@@ -16,13 +16,13 @@ name: Demo poster gate
 # gutter or a text scaler that lays the frame out differently on Windows or macOS is
 # invisible to every other check.
 #
-# Cost: six legs (three OSes, two shards each), two of them macOS, once per release
-# after the posters are attached, and on demand. Never on a pull request, so it
-# takes no slot from one and is no required check.
+# Cost: six legs (three OSes, two shards each), two of them macOS, before each demo
+# deploy, on each preview of one, and on demand. Never on a pull request, so it
+# takes no slot from one and is no required check. A red leg stops the deploy.
 #
 # Two ways in:
-#   workflow_call      release.yml's poster-gate job, with the artifact its
-#                      demo-posters job uploaded (the build and the set it shot).
+#   workflow_call      deploy-demo.yml's gate job, with the artifact its shoot
+#                      job uploaded (the build and the set it shot).
 #   workflow_dispatch  a run on any branch before a tag: the shoot job builds the
 #                      demo and shoots the set on Linux first. This is also how a
 #                      budget in PIXEL_COMPARISON (tests/captures/helpers/poster-gate.ts)
@@ -84,7 +84,7 @@ jobs:
 
   gate:
     needs: [shoot]
-    # Called from release.yml the shoot job is skipped and the release's artifact
+    # Called from deploy-demo.yml the shoot job is skipped and the caller's artifact
     # is used; dispatched, the gate waits for the set the shoot job made.
     if: ${{ !cancelled() && (needs.shoot.result == 'success' || needs.shoot.result == 'skipped') }}
     strategy:

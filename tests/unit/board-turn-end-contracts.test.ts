@@ -334,6 +334,22 @@ describe('board turn-end contracts: Executing', () => {
     const releaseBrief = sectionOf(readRepositoryFile(skillPath), skillPath, '## The release brief');
     expectTextIn(releaseBrief, `${skillPath} release brief`, `\`${finalLineOf('Executing', 'On to Code Review')}\``);
   });
+
+  // The refresh card is the same shape. Its question to the owner must hold the card, because the
+  // step after a wrong "applied" is the kangentic.com sync to a demo nobody approved.
+  it('has the /demo-workflow refresh brief end on exactly the On to Code Review line, and hold on its question', () => {
+    const skillPath = '.claude/skills/demo-workflow/SKILL.md';
+    const refreshBrief = sectionOf(readRepositoryFile(skillPath), skillPath, '## The refresh brief');
+    expectTextIn(refreshBrief, `${skillPath} refresh brief`, `\`${finalLineOf('Executing', 'On to Code Review')}\``);
+
+    const refreshSkillPath = '.claude/skills/refresh-demo/SKILL.md';
+    const refreshSkill = readRepositoryFile(refreshSkillPath);
+    expectTextIn(sectionOf(refreshSkill, refreshSkillPath, '## The last line'), `${refreshSkillPath} last line`, `\n\`${finalLineOf('Executing', 'On to Code Review')}\`\n`);
+    const question = /^`(Needs owner: .+)`$/m.exec(sectionOf(refreshSkill, refreshSkillPath, '## 5. Ask'))?.[1] ?? '';
+    expect(needsOwnerQuestion(question), 'the approval question').toMatch(/^publish these scenes/);
+    expect(matchFinalLine(finalLineOf('Executing', 'Apply findings'), question).met, 'the approval question must not be nudged').toBe(false);
+    expect(matchFinalLine(finalLineOf('Executing', 'On to Code Review'), question).met, 'the approval question must not move the card').toBe(false);
+  });
 });
 
 describe('board turn-end contracts: Merge', () => {

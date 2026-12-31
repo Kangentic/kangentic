@@ -26,7 +26,8 @@ Every step operates on the MAIN checkout, even though the board usually hands th
 own worktree. Git is the easy half: pass `git -C <main> ...` everywhere. The cwd-sensitive commands
 are the trap, because a bare `cd` is reset by the harness between tool calls. Run each of
 `node scripts/verify-node-modules.js`, `npm ci`, `npm run typecheck`, `npx playwright test`,
-`npm version`, `node scripts/release-changelog.mjs` and `node scripts/sweep-orphan-workflow-runs.mjs`
+`npm version`, `node scripts/release-changelog.mjs`, `node scripts/demo-refresh.mjs` and
+`node scripts/sweep-orphan-workflow-runs.mjs`
 as one PowerShell call shaped
 `Push-Location <main>; <command>`. `npm ci` is the one
 that does damage rather than nothing: run it bare and it wipes the WORKTREE's `node_modules` while
@@ -276,6 +277,16 @@ PREVIOUS version. That is why Step 2 reads all three files back.
       and the user had to step in mid-release anyway.
    3. Resume `/release` once the PR is on main. Fast-forward main and start again at pre-flight
       step 1: the new HEAD needs its own green CI run, and the range Step 3 reads has grown.
+
+9. **Verify no demo change would be lost.** The web demo can ship between releases from `demo/<version>`
+   (`demo/README.md`, "Shipping a demo change between releases"). This release replaces it with
+   main's, so main must hold everything that is live. Run `git fetch origin --tags`, then:
+   - `node scripts/demo-refresh.mjs unlanded`. Exit 1 lists commits on that branch that are not on
+     main. Stop with: "These demo changes are live or ready and are not on main. Land them first."
+   - `node scripts/demo-refresh.mjs next`. When the live revision is lower than the newest
+     `demo-v<version>-r<N>` tag, a demo change was rolled back, and it is still on main unless
+     someone fixed or reverted it. Read `git log <live tag>..<newest tag>` for what it was, and stop
+     when main still has it as it was: this release would publish it again.
 
 Report the current version (from package.json), the bump type, and what the new version will be before proceeding.
 
@@ -754,46 +765,72 @@ Summarize the release:
 Kangentic/kangentic --workflow=release.yml --limit 1 --json databaseId,headBranch`, and check that
 `headBranch` is the new tag: right after the push the newest run listed can still be the previous
 release's, so ask again until it is not. Then wait on it with `gh run watch <runId>
---repo Kangentic/kangentic --exit-status` (run it in the background; it takes 30 to 45 minutes, or
-about an hour when a macOS leg waits for a runner,
-the last part the `demo-posters` job shooting the docs poster set after the release is already
-published, then the `poster-gate` job comparing every poster to its live frame on Windows, macOS
-and Linux). `deploy-demo` also waits for the shoot, because the web demo's site serves the
-README's board image out of that zip, so the live demo and the README hero show the previous
-release until `deploy-demo` finishes. A red `poster-gate` with everything else green means the
-release and its zip shipped and a live frame no longer matches its poster on some OS: read which
-scene, scale and OS its log names, and the frames it uploaded, before the next release. While other
-jobs of the run still go, `gh run view --log-failed` refuses with "logs will be available when it
-is complete". A finished job's log is there already: write `gh api --allow-escape-sequences
-repos/Kangentic/kangentic/actions/jobs/<jobId>/logs` to a file in PowerShell and search it for
-`differs from its poster`. Without that flag `gh` refuses a log with color codes in it and the file
-is empty. A scene that fails only at 1.25x and 1.5x, on its retry too, with a
-different wrap and nothing else, is a `fractional-wraps` known difference. Its fix is an entry in
-`GATE_KNOWN_DIFFERENCES` (`tests/captures/helpers/poster-gate.ts`) and in the list in
-`demo/README.md`, "The poster gate". That is test code, so it lands through its own PR: put the
-scene, the scales, the OS and the run in the report. `settings-workflows` failed that way on v0.70.0
-on every OS, and on Linux again on v0.71.0, before it was named. `settings-artifacts` did on
-v0.73.0 and again on v0.73.1, on Linux, at both scales.
-
-A pixel count at a whole scale is a different failure. `artifacts-canvas` and `artifacts-timeline`
-have failed that way at 2x, in both themes, on every release from v0.74.0 to v0.76.0. Each OS has its own
-`outside-text` counts, against a budget of 60: about 1,870 and 1,980 pixels on Windows, 2,840 and
-4,495 on macOS. v0.75.0's macOS leg was cancelled and compared nothing. Linux passed every time. The board is a sandboxed frame, and the gate's text mask probably misses the text in it. Until
-a PR settles that, the same scenes, scale and counts are this difference and not a new one. `gh run download <runId> --repo
-Kangentic/kangentic -n poster-gate-windows-latest-1 -D <new folder>` works while the run still goes,
-and its `.diff.png` showed glyph edges only, all in the text inside the canvas's board. Open the
-diff before you say what a red gate means. A gate leg that no runner took compared nothing.
+--repo Kangentic/kangentic --exit-status` (run it in the background; it takes about an hour and a
+quarter, longer when a macOS leg waits for a runner). The release is published and on npm after
+30 to 45 minutes. The rest is `deploy-demo`, which shoots the poster set, smoke-tests the demo and
+compares every poster to its live frame on Windows, macOS and Linux. Only when all of that passes
+does it deploy the demo, its posters and the README's board images together. `attach-posters` then
+puts the poster zip on the release. While other jobs of the run still go, `gh run view --log-failed`
+refuses with "logs will be available when it is complete". A finished job's log is there already:
+write `gh api --allow-escape-sequences repos/Kangentic/kangentic/actions/jobs/<jobId>/logs` to a
+file in PowerShell and search it. Without that flag `gh` refuses a log with color codes in it and
+the file is empty.
 
 **Then** verify the end state rather than trusting the exit code, and only after that give the
 user the link `https://github.com/Kangentic/kangentic/releases`. Never open it with `start`: a
 release card runs while the owner works, and a browser window taking the foreground interrupts
 them.
 
-- `gh api repos/Kangentic/kangentic/releases/tags/vX.Y.Z --jq '{draft, asset_count: (.assets | length)}'` must report `draft: false` and 21 assets: the 20 build assets `scripts/release-assets.js` lists (18 from the desktop builds, 2 host program archives from `build-host`), plus `demo-posters-X.Y.Z.zip` from the `demo-posters` job, which runs after the release is published. 20 after a green `gh run watch` means that job did not attach the poster set; read its log.
+- `gh api repos/Kangentic/kangentic/releases/tags/vX.Y.Z --jq '{draft, asset_count: (.assets | length)}'` must report `draft: false` and 21 assets: the 20 build assets `scripts/release-assets.js` lists (18 from the desktop builds, 2 host program archives from `build-host`), plus `demo-posters-X.Y.Z.zip` from the `attach-posters` job, which runs after the demo is live. 20 means the demo did not ship ("When the demo did not ship" below) or that job failed; read its log.
 - `npm view kangentic version` must report the new version.
 - `gh api repos/Kangentic/homebrew-tap/contents/Casks/kangentic.rb --jq .content` decodes (base64) to a cask at the new version.
+- `node scripts/demo-refresh.mjs live X.Y.Z-r0` must exit 0. It waits up to 9 minutes for GitHub's cache.
+
+**Then tag the demo and clear the old branch.** The release's own demo is revision 0:
+`git tag -a demo-vX.Y.Z-r0 "vX.Y.Z^{commit}" -m "Web demo X.Y.Z r0"` and
+`git push origin demo-vX.Y.Z-r0`. A later `/demo-workflow rollback` goes back to this tag, so it is
+made only after the live check. Then list `git ls-remote --heads origin "refs/heads/demo/*"
+"refs/heads/demo-candidate/*"`. For a `demo/<older version>`, delete it with `git push origin --delete
+demo/<older version>` when its tip carries a `demo-v` tag (`git tag --points-at
+origin/demo/<older version>`), which keeps every commit reachable. Report one whose tip has no tag, and
+leave it. Delete a `demo-candidate/<older version>` too: it only ever holds copies.
 
 A red `bump-homebrew` does not mean a failed release: the release is live and stands. Fix the cause, then repeat only that job with `gh run rerun <runId> --repo Kangentic/kangentic --job <jobId>`. That is safe because the job is idempotent, and it does not contradict the "Not `--failed`" warning below, which covers a draft that failed to publish.
+
+### When the demo did not ship
+
+A failed `shoot`, `smoke` or `gate` job under `deploy-demo` skips its `assemble` and `deploy`, and
+`attach-posters` with them. The app release is live and stands. The previous demo, its posters and the
+README images are still up together, so nothing is broken for a visitor. But kangentic.com's
+`/sync-release` waits for this version's demo and poster zip, so repair it before that starts.
+
+1. **No runner, or an outside service that dropped the connection.** The job has no steps, or its error
+   names the service. Once the run has ended, `gh run rerun <runId> --repo Kangentic/kangentic
+   --failed` runs it and the skipped jobs again. Wait on the same run id.
+2. **A frame differs from its poster.** The gate's log names the scene, scale and OS on the line
+   `differs from its poster`, and `gh run download <runId> --repo Kangentic/kangentic -n
+   poster-gate-<os>-<shard> -D <new folder>`, for example `poster-gate-windows-latest-1`, gets the
+   frames. Open the `.diff.png` before you say what it means. A scene that fails only at 1.25x and
+   1.5x, on its retry too, with a different wrap and nothing else, is a `fractional-wraps` known
+   difference. Its fix is an entry in `GATE_KNOWN_DIFFERENCES`
+   (`tests/captures/helpers/poster-gate.ts`) and in the list in `demo/README.md`, "The poster gate".
+   Anything else is a scene or a mask to correct.
+3. **A smoke test or the shoot itself failed.** Fix what its log names.
+
+A fix for 2 or 3 is a commit, and the release tag cannot take one, so it ships as revision 1. Stop and
+tell the user the scene, the cause and the fix, and go on when they agree:
+
+1. Land the fix on main. A clean push goes through `/merge-back`. Anything under `src/` takes its own PR.
+2. Build `demo/X.Y.Z` from `vX.Y.Z` in a throwaway checkout, with the landed commit cherry-picked by
+   `-x`, and push it. The commands are in `.claude/skills/refresh-demo/SKILL.md`, "The scratch
+   checkout".
+3. Publish it, check it and tag it as that skill's step 8 says: `ref=demo/X.Y.Z`, `publish=true`,
+   `live X.Y.Z-r1`, tag `demo-vX.Y.Z-r1`. There is no r0 tag, because r0 was never live.
+4. Put the poster set on the release under the name kangentic.com reads: `gh run download <runId> --repo
+   Kangentic/kangentic -n demo-poster-zip -D <new folder>`, then `gh release upload vX.Y.Z
+   <new folder>/demo-posters-X.Y.Z.zip --repo Kangentic/kangentic`.
+
+The release then has its 21 assets.
 
 Opening the releases page while the builds are still running is what caused the v0.39.0 failure
 below, so the order here is the guard, not a preference: it puts a draft and a Publish button in
@@ -822,7 +859,7 @@ vX.Y.Z --yes` (the tag survives), then a FULL re-run with `gh run rerun <runId>`
 
 A build leg no runner took is the opposite case, and `--failed` is its fix. The leg has no steps,
 its annotation reads "The job was not acquired by Runner of type hosted", the run ends `failure`,
-and `publish-release`, `publish-npm`, `demo-posters` and `deploy-demo` are skipped, so the release
+and `publish-release`, `publish-npm`, `deploy-demo` and `attach-posters` are skipped, so the release
 stays an unpublished draft holding the other legs' assets. `gh run rerun <runId> --repo
 Kangentic/kangentic --failed` builds that leg into the same draft and runs the skipped jobs after
 it. Wait on the same run id again. v0.68.0's `macos-latest` leg was cancelled this way with 16

@@ -45,6 +45,7 @@
     "demo:serve:fresh": "npm run build:demo && node demo/measure.mjs --serve",
     "demo:posters": "node demo/posters.mjs",
     "demo:poster-gate": "node demo/poster-gate.mjs",
+    "demo:compare": "node demo/compare-posters.mjs",
     "cursor:rules": "node scripts/cursor-rules.js",
     "check:integrations": "node scripts/check-integrations.mjs",
     "check:distribution": "node scripts/check-distribution.mjs",

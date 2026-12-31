@@ -1,8 +1,7 @@
 /**
  * scripts/lib/demo-posters.mjs is the pure half of `npm run demo:posters` (demo/posters.mjs),
  * which shoots every registry scene in the two product themes and zips the set with a manifest
- * for kangentic.com's docs figures; release.yml's demo-posters job attaches that zip to every
- * release. The site fails its build on a version that is not the deployed demo's, on a scene the
+ * for kangentic.com's docs figures; deploy-demo.yml deploys that zip with the demo. The site fails its build on a version that is not the deployed demo's, on a scene the
  * manifest lacks, and on a file that is absent, so the packer has to refuse each of those first,
  * and this pins that it does, over fixtures rather than a ten-minute rig run. It also pins the two
  * contracts the .mjs cannot import: the rig's resolution and file naming (tests/captures), and the
@@ -535,6 +534,22 @@ describe('packPosterSet', () => {
     expect(manifest.focus[FOCUS_SCENE].clay).toEqual(FOCUS_RECT);
     expect(manifest.focus.board.clay).toBeNull();
     expect(Buffer.from(unzipped['board.clay.frame.png'])).toEqual(pngFile(3200, 2000));
+  });
+
+  // The zip's hash is in its address on the demo's site, and kangentic.com caches by it. A set shot
+  // again with nothing changed must keep its name, whatever the clock said.
+  it('packs equal shots to equal bytes at any time of day', () => {
+    const shotsDir = scratchSet('pack-equal');
+    writeCompleteSet(shotsDir);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 0, 2, 3, 4, 5));
+      const first = Buffer.from(packPosterSet(FIXTURE_SCENES, shotsDir));
+      vi.setSystemTime(new Date(2026, 5, 7, 8, 9, 10));
+      expect(Buffer.from(packPosterSet(FIXTURE_SCENES, shotsDir)).equals(first)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('packs an already-read focus map instead of re-reading the sidecars, when the caller passes one', () => {

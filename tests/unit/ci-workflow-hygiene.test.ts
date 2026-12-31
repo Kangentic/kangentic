@@ -1134,7 +1134,7 @@ function formatUnguarded(unguarded: CheckoutRef[]): string {
 
 describe('a checkout never reads a workflow_dispatch input as its ref', () => {
   it('reads the dispatch inputs and checkout refs it is meant to check (proves the collectors still match)', () => {
-    expect(collectDispatchInputs('deploy-demo.yml', readWorkflowSource('deploy-demo.yml'))).toEqual(['ref']);
+    expect(collectDispatchInputs('deploy-demo.yml', readWorkflowSource('deploy-demo.yml'))).toEqual(['ref', 'publish', 'rollback']);
     expect(collectDispatchInputs('release.yml', readWorkflowSource('release.yml'))).toEqual(['version']);
     // Its ref input is declared under workflow_call only, and its dispatch declares none.
     expect(collectDispatchInputs('demo-poster-gate.yml', readWorkflowSource('demo-poster-gate.yml'))).toEqual([]);
@@ -1142,7 +1142,8 @@ describe('a checkout never reads a workflow_dispatch input as its ref', () => {
     const guarded = readWorkflows().flatMap((workflow) => collectCheckoutRefs(workflow.name, workflow.source))
       .filter((checkout) => checkout.ref === GUARDED_REF)
       .map((checkout) => checkout.file);
-    expect(guarded).toEqual(['deploy-demo.yml']);
+    // The shoot and the smoke. Its gate job hands the same commit to demo-poster-gate.yml.
+    expect(guarded).toEqual(['deploy-demo.yml', 'deploy-demo.yml']);
   });
 
   it('finds none unguarded in the real workflows', () => {
@@ -1164,7 +1165,8 @@ describe('a checkout never reads a workflow_dispatch input as its ref', () => {
   it('catches inputs.ref put back into the real deploy-demo.yml checkout', () => {
     const regressed = replaceExactly(readWorkflowSource('deploy-demo.yml'), `ref: ${GUARDED_REF}`, 'ref: ${{ inputs.ref }}');
     const unguarded = findUnguardedDispatchRefs({ name: 'deploy-demo.yml', source: regressed });
-    expect(unguarded.map((checkout) => checkout.ref)).toEqual(['${{ inputs.ref }}']);
+    // Both checkouts of the ref, the shoot's and the smoke's.
+    expect(unguarded.map((checkout) => checkout.ref)).toEqual(['${{ inputs.ref }}', '${{ inputs.ref }}']);
   });
 
   it('catches the guard step dropped from the real deploy-demo.yml', () => {

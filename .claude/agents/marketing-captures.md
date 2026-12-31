@@ -38,7 +38,7 @@ The capture framework lives in the `kangentic` app repo (NOT the site repo). It 
 | `playwright.config.ts` | `captures` project entry (workers: 1, chromium, headless, 60s per still, one CI retry) |
 | `tests/captures/helpers/resolutions.ts` | Viewport presets: frame (1600x1000@2x, the site's embed size and the scene captures' default), hero (1920x1080@2x), inline (1024x768@2x), thumbnail (640x480@2x) |
 | `tests/captures/scenes.ts` | The scene registry: one still per entry, shot from the BUILT web demo by `tests/captures/features/scenes.capture.ts` through `helpers/scene-page.ts` |
-| `demo/posters.mjs` | The docs poster set: drives `scenes.capture.ts` for every scene in `clay` and `rust` at `frame`, verifies the shots against `dist/demo/scenes.json`, zips them with a manifest (`scripts/lib/demo-posters.mjs`); `release.yml` attaches the zip to every release |
+| `demo/posters.mjs` | The docs poster set: drives `scenes.capture.ts` for every scene in `clay` and `rust` at `frame`, verifies the shots against `dist/demo/scenes.json`, zips them with a manifest (`scripts/lib/demo-posters.mjs`); `deploy-demo.yml` deploys the zip with the demo |
 | `tests/captures/helpers/capture-page.ts` | Page launcher: sets viewport, scale, theme, font, injects mock + fixture, waits for render |
 | `tests/captures/helpers/marketing-fixture.ts` | Deterministic seed data: project, swimlanes, tasks, sessions, activity states, usage, scrollback |
 | `tests/captures/features/*.capture.ts` | Individual capture specs |

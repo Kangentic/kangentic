@@ -82,9 +82,9 @@ scripts/          # Build and dev scripts
 - `npm run make` - Build installer (NSIS on Windows, DMG on macOS, deb/rpm on Linux)
 - `npm run build:demo` - Build the renderer for a plain browser into `dist/demo/` (the web demo
   the site and docs embed; see `demo/README.md`). `npm run test:demo` smoke-tests that build;
-  `npm run demo:serve` serves it for a manual look (open `/demo/stage.html`); `npm run demo:measure`
+  `npm run demo:serve` serves it, and `/preview-demo` opens its scenes for a look; `npm run demo:measure`
   reports its weight and boot timings; `npm run demo:posters` shoots the docs poster set from it
-  and zips it with a manifest (the `demo-posters-<version>.zip` release asset). This is the WEB
+  and zips it with a manifest. `/demo-workflow` ships a demo change between app releases. This is the WEB
   build, not `/preview`, which launches the Electron desktop app and serves none of it.
 
 **Worktrees need `npm install`:** Git worktrees do not share `node_modules/` with the main

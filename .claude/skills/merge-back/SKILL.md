@@ -33,6 +33,7 @@ All git commands below run from the **current working directory** - never use `c
    - Otherwise → **main repo mode**
 2. Get the current branch name: `git rev-parse --abbrev-ref HEAD`
    - If `HEAD` (detached) → warn the user and stop.
+   - If it starts with `demo/` or `demo-candidate/` → stop: "This is a demo branch, cut from a release tag. Land the fix from the card's own branch, then cherry-pick it onto the demo branch with `-x` (`/refresh-demo`)." A rebase onto main would put copies of commits main already has back on main.
 3. **Worktree mode only:** Derive the project root by walking up from the worktree path - the project root is two directories above `.kangentic/worktrees/<slug>/` (i.e., strip `.kangentic/worktrees/<slug>` from the worktree path).
 4. Determine the source branch:
    - **Worktree mode:** `git config kangentic.baseBranch` (fallback: `main`). A task based on a

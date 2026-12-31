@@ -36,6 +36,10 @@ npm run demo:posters                  # build first; every scene in clay and rus
                                       # the release asset the site's docs figures read
 ```
 
+`/preview-demo [scene ...]` does this for you: it builds, serves, and opens the scenes in the Kangentic
+browser, playing as a visitor sees them. With no scene named it opens the ones the branch changed, and
+`--site` shows them on their kangentic.com pages. Use it before a scene's PR merges.
+
 `demo:serve` prints a board URL. The one to open for a look is `stage.html`, the fixed-size host a
 direct visit lands on; `?view=` picks the scene and the rest of the URL contract is below.
 
@@ -45,14 +49,14 @@ http://127.0.0.1:<port>/demo/?view=monitor&embed=1&stage=0    the Agent Monitor,
 http://127.0.0.1:<port>/demo/?view=board&still=1&stage=0      no clock, what a capture shoots
 ```
 
-This is NOT `/preview`. That launches the Electron desktop app against its own scratch board and
+None of this is `/preview`. That launches the Electron desktop app against its own scratch board and
 serves none of this; the web build is a separate artifact and needs a static server.
 
 **A dataset change is not finished until the captures are re-run.** The web demo rebuilds itself on
 every release (`deploy-demo.yml`), and the marketing PNGs do not: no workflow runs `npm run capture`.
 The one set a workflow does shoot is the poster set (`npm run demo:posters`, driving only
-`scenes.capture.ts`; see "The poster set" below), which `release.yml` attaches to every release, so
-a docs figure's poster is as fresh as the release it names and never fresher. The scene stills are
+`scenes.capture.ts`; see "The poster set" below), which `deploy-demo.yml` shoots and deploys with
+the demo, so a docs figure's poster is always a still of the demo that is live. The scene stills are
 shot FROM the built demo (`tests/captures/features/scenes.capture.ts` opens each registry scene by
 URL and screenshots it), so they cannot describe a state the live embed does not, but a marketing
 PNG someone copied into the site stays as old as the day it was shot. The hover video
@@ -68,10 +72,12 @@ while exiting 0 (measured: the react-vendor chunk doubled to 383 KB).
 
 ## Where it runs
 
-`.github/workflows/deploy-demo.yml` builds and deploys `dist/demo/` to GitHub Pages. The release
-workflow calls it after `publish-release` and the poster shoot, so the web build always shows the
-shipped app; a `workflow_dispatch` redeploys any ref by hand. Every deploy also writes the README
-hero (The poster set, below). The page lives at
+`.github/workflows/deploy-demo.yml` builds `dist/demo/`, shoots its poster set, smoke-tests it, holds
+every poster to its live frame, and deploys the result to GitHub Pages. The demo, its posters and the
+README images go live in one deploy or none of them do. `release.yml` calls it after
+`publish-release`, and `/demo-workflow` drives it between releases ("Shipping a demo change between
+releases", below). `main` is never deployed: it would show visitors an app nobody has installed yet
+under the released version's number. The page lives at
 `https://kangentic.github.io/kangentic/` and the site and docs embed it as an iframe:
 
 ```html
@@ -99,8 +105,8 @@ fit (see Live replay below).
 
 Two one-time repository settings, both manual because the default token cannot make them:
 
-1. Settings, Pages, Source: GitHub Actions. Until then `configure-pages` fails the deploy job,
-   loudly, on every release.
+1. Settings, Pages, Source: GitHub Actions. Until then `configure-pages` fails the `dispatch-ref`
+   job, loudly, on every release.
 2. The auto-created `github-pages` environment limits deployments to the default branch. Add a
    deployment branch rule for `v*` tags, or the tag-driven deploy is refused.
 
@@ -1105,6 +1111,39 @@ and checks first that the same scan finds the frame's labels while it is still i
 Live, Restart now switches the frame to German, and the cut switches it back to English behind the
 veil, picker and prompt alike.
 
+### Shipping a demo change between releases
+
+`/demo-workflow` ships a demo change that is on `main`, under the app version already released. It
+builds a board workflow: a refresh card here (`/refresh-demo`), then a kangentic.com card. The refresh
+card shoots and gates the change without deploying, shows the owner every still that differs from the
+live set (`npm run demo:compare`) and opens those scenes playing (`/preview-demo`), and publishes on
+their yes. `/demo-workflow rollback` puts an earlier
+demo back.
+
+| Name | What it is |
+|---|---|
+| `demo/<version>` | The branch a refresh is built from: the tag `v<version>` plus demo commits from `main`. It only ever moves forward |
+| `demo-candidate/<version>` | The same commits for the preview run. Deleted once the refresh is live |
+| `demo-v<version>-r<N>` | A tag on the commit revision N was built from, made after it is checked live. A rollback needs it |
+| `posters/demo-posters-<version>-r<N>-<hash>.zip` | The poster set on the Pages site, with the first 12 characters of its sha256 |
+
+A release's own demo is revision 0. The next refresh takes the highest tag plus one, never the live
+number plus one, because a rollback lowers the live number.
+
+A commit counts as landed when its message has the `(cherry picked from commit ...)` line
+`git cherry-pick -x` writes and that commit is on `main`. The next release is built from `main`, so a
+demo change that never landed would disappear with it. `/release` checks this before it tags.
+
+`scripts/demo-refresh.mjs` answers the questions around a deploy (`next`, `paths`, `unlanded`,
+`live`), and `deploy-demo.yml` runs its `plan` first. That refuses a publish of anything but
+`demo/<version>` or a release's own tag, a version that is not the newest release, an unlanded commit,
+a live revision with no tag, and a release re-run that would replace a later revision. With
+`publish: false` it takes any ref and deploys nothing. The stamping and the deploy run from the
+workflow's own commit, so a demo branch cut from an older release needs none of these scripts.
+
+A demo branch carries `demo/`, `tests/captures/`, `tests/demo/` and the demo's unit tests.
+`paths` lists anything else that differs from the release, and the owner decides on it.
+
 ### scenes.json, the hand-off to the site
 
 The build emits `scenes.json` UNHASHED at the root, beside `index.html` and `stage.html`:
@@ -1124,12 +1163,23 @@ cannot lag the way a vendored package does, which is the failure `@kangentic/bra
 `scripts/sync-brand.mjs` is known for. Placing frames on pages is the site's job (kangentic.com
 #78 and #79); this file, the registry, and the poster set below are the whole app-side contract.
 
+A deploy adds two fields to the file (`scripts/assemble-demo-site.mjs`), always both:
+
+```json
+"revision": 1,
+"posters": { "file": "posters/demo-posters-0.76.0-r1-0123456789ab.zip", "sha256": "...", "bytes": 74858691 }
+```
+
+`file` is relative to the demo's address. A local build has neither field, and neither has a demo
+deployed before v0.76.0's first refresh. A reader takes a missing `revision` as 0 and a missing
+`posters` as the release asset `demo-posters-<version>.zip`.
+
 ### The poster set, the second hand-off
 
 A docs figure is an iframe of one scene, and before that frame boots, and instead of it in print,
 under no JS, on a phone, and in a browser without CSS trig functions, the figure shows a poster:
 a still of the same scene in the same theme. The site does not shoot its own (it would duplicate
-the rig); the rig shoots them here and every release attaches the set:
+the rig); the rig shoots them here, and every deploy of the demo carries the set:
 
 ```
 demo-posters-<version>.zip
@@ -1200,25 +1250,22 @@ rig writes `<scene>.<theme>.frame.layout.json` (`tests/captures/helpers/frame-me
 text node's wraps and line boxes and every terminal's grid and rect, which the poster gate
 compares the live frame against. The zip leaves it out.
 
-`release.yml`'s `demo-posters` job runs it after `publish-release` and attaches the zip with
-`gh release upload --clobber`, so a re-run of a finished release replaces the asset in place. It
-is deliberately not in `scripts/release-assets.js`: that manifest is verified before the job
-runs, and listing the zip there would fail every release. Being after publish also means the
-release stands when the job fails; the run goes red and the site's own sync fails on the missing
-asset.
+`deploy-demo.yml`'s `shoot` job runs it. Its `assemble` job then puts the zip on the Pages site under
+`posters/`, with its revision and hash in the name, and writes that address into `scenes.json`. The
+zip's own `manifest.json` does not carry the revision. After a release's deploy, `release.yml`'s
+`attach-posters` job also puts the same zip on the release as `demo-posters-<version>.zip`, the
+address kangentic.com read before the set moved to the demo's own site. That asset is deliberately not
+in `scripts/release-assets.js`: the manifest is verified before the job runs, and listing the zip
+there would fail every release. A failed shoot leaves the release standing and the previous demo and
+posters live.
 
-The set is also the README's hero. `deploy-demo` runs after this job, and its "Add the README
-board stills" step copies `board.rust.frame.png` and `board.clay.frame.png` as shot into the
-Pages site at `readme/board-dark.png` and `readme/board-light.png`. `README.md`, the translations
-in `i18n/`, and `packages/launcher/README.md` (the npm page) all load those two URLs, so the hero
-changes with each release and nothing in the repo holds a copy. Pages serves them with
-`Cache-Control: max-age=600`, and GitHub's image proxy takes its caching from that header
-(GitHub Docs, "About anonymized URLs"). The step takes the deployed tag's own zip. When that zip
-is missing because the shoot failed, it takes the newest older release that has one, so the
-README keeps its last image. It never reads `/releases/latest`, which names a release before its
-posters exist. A deploy with no zip to take from fails, since Pages would otherwise publish a
-site the README cannot load from. `tests/unit/release-workflow-gates.test.ts` runs the choice
-through jq and holds every README to those paths.
+The set is also the README's hero. `assemble` copies `board.rust.frame.png` and
+`board.clay.frame.png` as shot to `readme/board-dark.png` and `readme/board-light.png`. `README.md`,
+the translations in `i18n/`, and `packages/launcher/README.md` (the npm page) all load those two URLs,
+so the hero changes with each deploy and nothing in the repo holds a copy. Pages serves them with
+`Cache-Control: max-age=600`, and GitHub's image proxy takes its caching from that header (GitHub
+Docs, "About anonymized URLs"). `tests/unit/release-workflow-gates.test.ts` holds every README to
+those paths.
 
 The posters are shot in the faces the demo ships (Fonts, below), so the runner needs none of its
 own and a set shot on Windows lays out like the release set. The release job used to install
@@ -1424,9 +1471,15 @@ clipping ancestors. A text the clip cuts is marked, because the same drift that 
 rows can bring its last label a pixel into view at 125 percent where the poster shows none of it.
 Off a poster's scale such a node may be missing on either side; at a poster's scale it is held.
 
+An Artifacts board is a sandboxed frame inside the viewer's own frame, so the measure cannot read its
+text. The Windows and macOS comparison leaves text out by its measured boxes, and it was comparing the
+board's glyphs too: `artifacts-canvas` and `artifacts-timeline` failed at 2x on every release from
+v0.74.0 to v0.76.0. The measure now reports the visible part of a sealed frame as unmeasured text.
+Linux still compares every pixel in it.
+
 `.github/workflows/demo-poster-gate.yml` runs it on Windows, macOS and Linux, two shards each.
-`release.yml`'s `poster-gate` job calls it after `demo-posters` has attached the zip, on the build
-and set that job uploads, so a mismatch turns the release run red without pulling an asset. Run
+`deploy-demo.yml`'s `gate` job calls it on the build and set its `shoot` job uploads, and nothing
+deploys unless it passes. A rollback skips it, because that demo passed before it was tagged. Run
 it by hand (Actions, Demo poster gate, Run workflow) on a branch before a tag: it shoots the set
 on Linux first, and its numbers are the ones a budget is raised from. A failing case uploads its
 frame, its diff and its layout. If a per-OS difference survives, kangentic.com #137 names the

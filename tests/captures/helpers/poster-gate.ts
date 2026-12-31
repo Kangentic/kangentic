@@ -2,8 +2,8 @@
  * The poster gate's cases and its pixel comparison (tests/captures/features/poster-gate.capture.ts).
  *
  * Every poster in demo-posters-<version>.zip is a promise that the live frame shows the same thing
- * (kangentic.com #137). The release job therefore boots each poster's scene from the very bytes the
- * release deployed, on Windows, macOS and Linux, at the display scales a visitor has, and compares:
+ * (kangentic.com #137). deploy-demo.yml therefore boots each poster's scene from the very bytes it
+ * is about to deploy, on Windows, macOS and Linux, at the display scales a visitor has, and compares:
  *
  *   layout    every scene at 1, 1.25, 1.5 and 2 in rust, and in clay at the poster's own 2: every
  *             text node's text and wraps and every terminal's grid and rect at ready, against the
