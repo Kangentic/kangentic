@@ -776,9 +776,9 @@ on every OS, and on Linux again on v0.71.0, before it was named. `settings-artif
 v0.73.0 and again on v0.73.1, on Linux, at both scales.
 
 A pixel count at a whole scale is a different failure. `artifacts-canvas` and `artifacts-timeline`
-failed that way at 2x, in both themes, on Windows and macOS on v0.74.0 and on Windows again on
-v0.75.0 with the same counts (1,867 and 1,978 `outside-text` pixels, budget 60). Linux passed both
-times. The board is a sandboxed frame, and the gate's text mask probably misses the text in it. Until
+have failed that way at 2x, in both themes, on every release from v0.74.0 to v0.76.0. Each OS has its own
+`outside-text` counts, against a budget of 60: 1,867 and 1,978 pixels on Windows, about 2,840 and
+4,495 on macOS. v0.75.0's macOS leg was cancelled and compared nothing. Linux passed every time. The board is a sandboxed frame, and the gate's text mask probably misses the text in it. Until
 a PR settles that, the same scenes, scale and counts are this difference and not a new one. `gh run download <runId> --repo
 Kangentic/kangentic -n poster-gate-windows-latest-1 -D <new folder>` works while the run still goes,
 and its `.diff.png` showed glyph edges only, all in the text inside the canvas's board. Open the
