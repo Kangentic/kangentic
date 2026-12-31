@@ -77,8 +77,9 @@ msgid "\"{taskTitle}\" is back on the board."
 msgstr "「{taskTitle}」已回到看板。"
 
 #: src/renderer/utils/move-targets.ts
+#, fuzzy
 msgid "\"{taskTitle}\" is now in {columnName} on {boardName}."
-msgstr ""
+msgstr "“{taskTitle}”现已位于 {boardName} 的 {columnName} 中。"
 
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts

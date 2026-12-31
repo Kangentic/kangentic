@@ -335,8 +335,9 @@ msgid "If this task is resumed, the worktree will be recreated from the branch's
 msgstr "Ha a feladat folytatódik, a munkafa újra létrejön az ág utolsó commitjából."
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Its folder on the host isn't this task's. Resume says what to do."
-msgstr ""
+msgstr "A mappája a gazdagépen nem ehhez a feladathoz tartozik. A folytatás megmondja, mi a teendő."
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -379,8 +380,9 @@ msgid "Move to"
 msgstr "Áthelyezés ide"
 
 #: src/renderer/components/board/MoveToRows.tsx
+#, fuzzy
 msgid "Move to board"
-msgstr ""
+msgstr "Áthelyezés a táblára"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -737,8 +739,9 @@ msgid "Worktree missing"
 msgstr "Hiányzó munkafa"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Worktree taken"
-msgstr ""
+msgstr "Foglalt munkafa"
 
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 #, fuzzy

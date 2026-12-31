@@ -335,8 +335,9 @@ msgid "If this task is resumed, the worktree will be recreated from the branch's
 msgstr "Se questa attività viene ripresa, l'albero di lavoro verrà ricreato dall'ultimo commit del ramo."
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Its folder on the host isn't this task's. Resume says what to do."
-msgstr ""
+msgstr "La sua cartella sull'host non appartiene a questa attività. Riprendi indica cosa fare."
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -379,8 +380,9 @@ msgid "Move to"
 msgstr "Sposta in"
 
 #: src/renderer/components/board/MoveToRows.tsx
+#, fuzzy
 msgid "Move to board"
-msgstr ""
+msgstr "Sposta nella bacheca"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -737,8 +739,9 @@ msgid "Worktree missing"
 msgstr "Albero di lavoro mancante"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Worktree taken"
-msgstr ""
+msgstr "Albero di lavoro occupato"
 
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 #, fuzzy

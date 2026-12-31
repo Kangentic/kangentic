@@ -677,20 +677,24 @@ msgid "kangentic.json could not be read, so board edits are not saved to it unti
 msgstr "kangentic.json을 읽을 수 없어, 수정될 때까지 보드 편집 내용이 이 파일에 저장되지 않습니다. {reason}"
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board that is not an object."
-msgstr ""
+msgstr "kangentic.json에 객체가 아닌 보드가 있습니다."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board value that is not an object."
-msgstr ""
+msgstr "kangentic.json의 board 값이 객체가 아닙니다."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board with no name."
-msgstr ""
+msgstr "kangentic.json에 이름이 없는 보드가 있습니다."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a boards value that is not a list."
-msgstr ""
+msgstr "kangentic.json의 boards 값이 목록이 아닙니다."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -733,8 +737,9 @@ msgid "kangentic.json has an actions value that is not a list."
 msgstr "kangentic.json의 actions 값이 목록이 아닙니다."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr ""
+msgstr "kangentic.json의 두 보드에 ID가 같은 \"{columnName}\" 열이 있습니다. 복사본에서 ID를 제거하세요."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -742,8 +747,9 @@ msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "kangentic.json에 중복된 작업 이름 \"{actionName}\"이(가) 있습니다."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has duplicate board name \"{boardName}\"."
-msgstr ""
+msgstr "kangentic.json에 중복된 보드 이름 \"{boardName}\"이(가) 있습니다."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -761,8 +767,9 @@ msgid "kangentic.json has not been read from the host yet."
 msgstr "아직 호스트에서 kangentic.json을 읽지 않았습니다."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has two boards with the same id."
-msgstr ""
+msgstr "kangentic.json에 ID가 같은 보드가 두 개 있습니다."
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -770,8 +777,9 @@ msgid "kangentic.json holds automations this build cannot read, so board edits a
 msgstr "kangentic.json에 이 빌드에서 읽을 수 없는 자동화가 있어, 파일이 수정될 때까지 보드 편집 내용이 이 파일에 저장되지 않습니다."
 
 #: src/main/config/board-config/board-sections.ts
+#, fuzzy
 msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr ""
+msgstr "kangentic.json에 이 프로젝트에 더 이상 없는 보드의 열이 포함되어 있어 적용되지 않았으며, 보드 변경 사항이 이 파일에 저장되지 않습니다."
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy

@@ -335,8 +335,9 @@ msgid "If this task is resumed, the worktree will be recreated from the branch's
 msgstr "Jeśli to zadanie zostanie wznowione, drzewo robocze zostanie odtworzone z ostatniego commita gałęzi."
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Its folder on the host isn't this task's. Resume says what to do."
-msgstr ""
+msgstr "Folder na hoście nie należy do tego zadania. Wznowienie wskaże, co zrobić."
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -379,8 +380,9 @@ msgid "Move to"
 msgstr "Przenieś do"
 
 #: src/renderer/components/board/MoveToRows.tsx
+#, fuzzy
 msgid "Move to board"
-msgstr ""
+msgstr "Przenieś na tablicę"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -737,8 +739,9 @@ msgid "Worktree missing"
 msgstr "Brak drzewa roboczego"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Worktree taken"
-msgstr ""
+msgstr "Drzewo robocze zajęte"
 
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 #, fuzzy

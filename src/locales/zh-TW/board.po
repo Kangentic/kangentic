@@ -283,8 +283,9 @@ msgid "If this task is resumed, the worktree will be recreated from the branch's
 msgstr "若恢復此任務，將從分支的最新提交重新建立工作樹。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Its folder on the host isn't this task's. Resume says what to do."
-msgstr ""
+msgstr "其在主機上的資料夾不屬於此任務。恢復時會說明如何處理。"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -321,8 +322,9 @@ msgid "Move to"
 msgstr "移至"
 
 #: src/renderer/components/board/MoveToRows.tsx
+#, fuzzy
 msgid "Move to board"
-msgstr ""
+msgstr "移至看板"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Move to Done?"
@@ -631,8 +633,9 @@ msgid "Worktree missing"
 msgstr "工作樹缺失"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Worktree taken"
-msgstr ""
+msgstr "工作樹已被佔用"
 
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 msgid "You can move it back to the board later."

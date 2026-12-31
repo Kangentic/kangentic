@@ -33,12 +33,14 @@ msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. 
 msgstr "{columnName} はプラン モードで実行されるため、そこでの Wait は手動のプラン承認になります。planApproval に \"manual\" を指定するか、{columnName} を wait から外してください。"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
-msgstr ""
+msgstr "{count, plural, other {エージェントが {tasks} で作業中です。}}"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An unfinished workflow has} other {Unfinished workflows have}} tasks on this board: {titles}."
-msgstr ""
+msgstr "{count, plural, other {未完了のワークフローがこのボードにタスクを持っています: {titles}。}}"
 
 #: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
@@ -121,8 +123,9 @@ msgid "{label} is not in a workflow. Its column's Plan approval decides; change 
 msgstr "{label} はワークフローに含まれていません。列のプラン承認設定が適用されます。変更するには kangentic_update_column を使用してください。"
 
 #: src/shared/workflows/workflow-refusals.ts
+#, fuzzy
 msgid "{label} waits in {columnName}, and that board has no {columnName} column. Remove the wait first."
-msgstr ""
+msgstr "{label} は {columnName} で待機していますが、そのボードには {columnName} 列がありません。先に待機を解除してください。"
 
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
@@ -155,12 +158,14 @@ msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add th
 msgstr "{workflowTitle} には {boards} 上のタスクがありますが、その SSH ホストは削除されています。再開するにはホストを再度追加してください。"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "A board named \"{name}\" already exists."
-msgstr ""
+msgstr "「{name}」という名前のボードは既に存在します。"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "A project keeps at least one board."
-msgstr ""
+msgstr "プロジェクトには少なくとも 1 つのボードが必要です。"
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
@@ -178,8 +183,9 @@ msgid "A task visits at least one column."
 msgstr "タスクは少なくとも 1 つの列を通過します。"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "A task was added to this board while it was being deleted."
-msgstr ""
+msgstr "削除中にこのボードにタスクが追加されました。"
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1529,8 +1535,9 @@ msgid "Task"
 msgstr "タスク"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "Task #{displayId} could not be deleted. {reason}"
-msgstr ""
+msgstr "タスク #{displayId} を削除できませんでした。{reason}"
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy

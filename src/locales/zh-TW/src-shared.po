@@ -31,12 +31,14 @@ msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. 
 msgstr "{columnName} 以計畫模式執行，因此在該處 Wait 即為手動計畫核准。請傳入 planApproval \"manual\"，或將 {columnName} 移出 wait。"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
-msgstr ""
+msgstr "{count, plural, other {代理程式正在處理 {tasks}。}}"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An unfinished workflow has} other {Unfinished workflows have}} tasks on this board: {titles}."
-msgstr ""
+msgstr "{count, plural, other {未完成的工作流程在此看板上有任務：{titles}。}}"
 
 #: src/shared/workflows/workflow-waiting.ts
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
@@ -106,8 +108,9 @@ msgid "{label} is not in a workflow. Its column's Plan approval decides; change 
 msgstr "{label} 不在工作流程中，由其所在欄的計畫核准決定；請使用 kangentic_update_column 變更。"
 
 #: src/shared/workflows/workflow-refusals.ts
+#, fuzzy
 msgid "{label} waits in {columnName}, and that board has no {columnName} column. Remove the wait first."
-msgstr ""
+msgstr "{label} 正在等待進入「{columnName}」，但該看板沒有「{columnName}」欄。請先移除等待。"
 
 #: src/shared/automations/automation-describe.ts
 msgid "{maxRuns, plural, =1 {At most once until you move the task.} other {At most # times until you move the task.}}"
@@ -134,12 +137,14 @@ msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add th
 msgstr "{workflowTitle} 在 {boards} 上有任務，其 SSH 主機已被移除。請再次新增該主機以恢復。"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "A board named \"{name}\" already exists."
-msgstr ""
+msgstr "名為「{name}」的看板已存在。"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "A project keeps at least one board."
-msgstr ""
+msgstr "專案至少須保留一個看板。"
 
 #: src/shared/workflows/workflow-refusals.ts
 msgid "A task cannot wait for itself."
@@ -154,8 +159,9 @@ msgid "A task visits at least one column."
 msgstr "任務至少會經過一個欄。"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "A task was added to this board while it was being deleted."
-msgstr ""
+msgstr "刪除此看板期間有任務被加入。"
 
 #: src/shared/templates/task-template-vars.ts
 msgid "A workflow task's <workflow> block: its route, its neighbours, and how its turns are judged."
@@ -1293,8 +1299,9 @@ msgid "Task"
 msgstr "任務"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "Task #{displayId} could not be deleted. {reason}"
-msgstr ""
+msgstr "無法刪除任務 #{displayId}。{reason}"
 
 #: src/shared/templates/task-template-vars.ts
 msgid "Task description with a \": \" prefix when non-empty (PTY-sanitized)."

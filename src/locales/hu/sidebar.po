@@ -74,17 +74,20 @@ msgstr "{thinkingCount} gondolkodik"
 
 #: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Add board"
-msgstr ""
+msgstr "Tábla hozzáadása"
 
 #: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
+#, fuzzy
 msgid "Add board to <0>{projectName}</0>"
-msgstr ""
+msgstr "Tábla hozzáadása ehhez: <0>{projectName}</0>"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
 msgid "Add group"
-msgstr ""
+msgstr "Csoport hozzáadása"
 
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
@@ -99,12 +102,14 @@ msgid "Are you sure you want to delete <0>\"{projectName}\"</0>?"
 msgstr "Biztosan törli a következő projektet: <0>„{projectName}”</0>?"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Board name"
-msgstr ""
+msgstr "Tábla neve"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#, fuzzy
 msgid "Boards of {projectName}"
-msgstr ""
+msgstr "Táblák: {projectName}"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -127,24 +132,29 @@ msgid "Connecting…"
 msgstr "Csatlakozás…"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Copies the columns from {sourceName}."
-msgstr ""
+msgstr "Átmásolja az oszlopokat innen: {sourceName}."
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr ""
+msgstr "Átmásolja az oszlopokat a jelenlegi tábláról,<0/>amelynek új neve {firstBoardName} lesz."
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't create board"
-msgstr ""
+msgstr "Nem sikerült létrehozni a táblát"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Couldn't create group"
-msgstr ""
+msgstr "Nem sikerült létrehozni a csoportot"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't delete board"
-msgstr ""
+msgstr "Nem sikerült törölni a táblát"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -152,16 +162,19 @@ msgid "Couldn't delete project"
 msgstr "Nem sikerült törölni a projektet"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't rename board"
-msgstr ""
+msgstr "Nem sikerült átnevezni a táblát"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't reorder boards"
-msgstr ""
+msgstr "Nem sikerült átrendezni a táblákat"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't update kangentic.json"
-msgstr ""
+msgstr "Nem sikerült frissíteni a kangentic.json fájlt"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -177,16 +190,19 @@ msgid "Delete"
 msgstr "Törlés"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete <0>{boardName}</0> and its {taskCount, plural, one {# task} other {# tasks}}?"
-msgstr ""
+msgstr "{taskCount, plural, one {Törli a következő táblát és annak # feladatát: <0>{boardName}</0>?} other {Törli a következő táblát és annak # feladatát: <0>{boardName}</0>?}}"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete <0>{boardName}</0>?"
-msgstr ""
+msgstr "Törli a következő táblát: <0>{boardName}</0>?"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete board"
-msgstr ""
+msgstr "Tábla törlése"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -206,13 +222,15 @@ msgstr "Projekt törlése"
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Duplicate board"
-msgstr ""
+msgstr "Tábla duplikálása"
 
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Edit columns"
-msgstr ""
+msgstr "Oszlopok szerkesztése"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -248,8 +266,9 @@ msgid "Move down"
 msgstr "Mozgatás lefelé"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Move to group"
-msgstr ""
+msgstr "Áthelyezés csoportba"
 
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
@@ -259,8 +278,9 @@ msgid "Move up"
 msgstr "Mozgatás felfelé"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "New board"
-msgstr ""
+msgstr "Új tábla"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -284,8 +304,9 @@ msgid "Open in Explorer"
 msgstr "Megnyitás az Intézőben"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
+#, fuzzy
 msgid "Open menu for {boardName}"
-msgstr ""
+msgstr "{boardName} menüjének megnyitása"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
@@ -315,8 +336,9 @@ msgid "Project deleted"
 msgstr "Projekt törölve"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Project settings"
-msgstr ""
+msgstr "Projektbeállítások"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -366,5 +388,6 @@ msgid "Use Add project below to open a folder"
 msgstr "Mappa megnyitásához használja a lenti Projekt hozzáadása gombot"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Your current board will be called {firstBoardName}."
-msgstr ""
+msgstr "A jelenlegi tábla új neve {firstBoardName} lesz."

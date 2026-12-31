@@ -33,12 +33,14 @@ msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. 
 msgstr "{columnName}은(는) 계획 모드로 실행되므로 이 열의 대기는 수동 계획 승인입니다. planApproval에 \"manual\"을 전달하거나 {columnName}을(를) 대기 목록에서 제거하세요."
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An agent is working on} other {Agents are working on}} {tasks}."
-msgstr ""
+msgstr "{count, plural, other {에이전트가 {tasks} 작업 중입니다.}}"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "{count, plural, one {An unfinished workflow has} other {Unfinished workflows have}} tasks on this board: {titles}."
-msgstr ""
+msgstr "{count, plural, other {완료되지 않은 워크플로에 이 보드의 작업이 있습니다: {titles}.}}"
 
 #: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
@@ -121,8 +123,9 @@ msgid "{label} is not in a workflow. Its column's Plan approval decides; change 
 msgstr "{label}은(는) 워크플로에 속해 있지 않습니다. 해당 열의 계획 승인 설정이 적용되며, kangentic_update_column으로 변경할 수 있습니다."
 
 #: src/shared/workflows/workflow-refusals.ts
+#, fuzzy
 msgid "{label} waits in {columnName}, and that board has no {columnName} column. Remove the wait first."
-msgstr ""
+msgstr "{label}이(가) {columnName}에서 대기 중이지만 해당 보드에는 {columnName} 열이 없습니다. 먼저 대기를 제거하세요."
 
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
@@ -155,12 +158,14 @@ msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add th
 msgstr "{workflowTitle}에 SSH 호스트가 제거된 {boards}의 작업이 있습니다. 다시 시작하려면 호스트를 다시 추가하세요."
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "A board named \"{name}\" already exists."
-msgstr ""
+msgstr "이름이 \"{name}\"인 보드가 이미 있습니다."
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "A project keeps at least one board."
-msgstr ""
+msgstr "프로젝트에는 보드가 하나 이상 있어야 합니다."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
@@ -178,8 +183,9 @@ msgid "A task visits at least one column."
 msgstr "작업은 하나 이상의 열을 거쳐야 합니다."
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "A task was added to this board while it was being deleted."
-msgstr ""
+msgstr "이 보드를 삭제하는 동안 작업이 추가되었습니다."
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1529,8 +1535,9 @@ msgid "Task"
 msgstr "작업"
 
 #: src/shared/board/project-boards.ts
+#, fuzzy
 msgid "Task #{displayId} could not be deleted. {reason}"
-msgstr ""
+msgstr "작업 #{displayId}을(를) 삭제할 수 없습니다. {reason}"
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
