@@ -1067,10 +1067,20 @@ msgstr "Archiviata crittografata nel portachiavi del sistema operativo."
 msgid "Syncing..."
 msgstr "Sincronizzazione..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Task moved"
+msgstr "Attività spostata"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Task title"
 msgstr "Titolo dell'attività"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Tasks moved"
+msgstr "Attività spostate"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy

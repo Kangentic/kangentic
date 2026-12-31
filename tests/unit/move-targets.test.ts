@@ -4,7 +4,7 @@
  * so a list that mixed them would send a card to the wrong one.
  */
 import { describe, it, expect } from 'vitest';
-import { boardIdOfLane, hasMoveTargets, movedToBoardMessage, moveTargetsOf } from '../../src/renderer/utils/move-targets';
+import { arrivedOnBoardMessage, boardIdOfLane, hasMoveTargets, movedToBoardMessage, moveTargetsOf } from '../../src/renderer/utils/move-targets';
 import type { Swimlane } from '../../src/shared/types';
 
 function lane(id: string, boardId: string, name: string): Swimlane {
@@ -58,5 +58,19 @@ describe('movedToBoardMessage', () => {
   it('leaves a move inside the board, or to a column it cannot find, to the caller\'s own line', () => {
     expect(moved('home-build')).toBeNull();
     expect(moved('gone')).toBeNull();
+  });
+});
+
+describe('arrivedOnBoardMessage', () => {
+  const arrived = (taskTitles: string[], toLaneId: string) => arrivedOnBoardMessage({ taskTitles, fromBoardId: 'home', toLaneId, lanes: LANES, boards: BOARDS });
+
+  it('counts several tasks, and names one', () => {
+    expect(arrived(['Fix totals', 'Fix tax'], 'bugs-fix')).toBe('2 tasks are now in Fix on Bugfix.');
+    expect(arrived(['Fix totals'], 'bugs-fix')).toBe('"Fix totals" is now in Fix on Bugfix.');
+  });
+
+  it('says nothing for the board in view, or when no task was made', () => {
+    expect(arrived(['Fix totals'], 'home-build')).toBeNull();
+    expect(arrived([], 'bugs-fix')).toBeNull();
   });
 });

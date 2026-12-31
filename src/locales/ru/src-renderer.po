@@ -439,6 +439,11 @@ msgstr "{taskCount, plural, one {# задача снова в столбце {co
 msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are back on the board.}}"
 msgstr "{taskCount, plural, one {# задача снова на доске.} few {# задачи снова на доске.} many {# задач снова на доске.} other {# задачи снова на доске.}}"
 
+#: src/renderer/utils/move-targets.ts
+#, fuzzy
+msgid "{taskCount, plural, one {# task is now in {columnName} on {boardName}.} other {# tasks are now in {columnName} on {boardName}.}}"
+msgstr "{taskCount, plural, one {# задача теперь в колонке {columnName} на доске {boardName}.} few {# задачи теперь в колонке {columnName} на доске {boardName}.} many {# задач теперь в колонке {columnName} на доске {boardName}.} other {# задачи теперь в колонке {columnName} на доске {boardName}.}}"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"

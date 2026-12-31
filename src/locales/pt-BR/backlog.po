@@ -1066,10 +1066,20 @@ msgstr "Armazenada criptografada no chaveiro do sistema."
 msgid "Syncing..."
 msgstr "Sincronizando..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Task moved"
+msgstr "Tarefa movida"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Task title"
 msgstr "Título da tarefa"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Tasks moved"
+msgstr "Tarefas movidas"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy

@@ -1,5 +1,5 @@
 import { i18n } from '@lingui/core';
-import { msg } from '@lingui/core/runtime-macro';
+import { msg, plural } from '@lingui/core/runtime-macro';
 import type { ProjectBoard, Swimlane } from '../../shared/types';
 import { boardNameOf } from '../../shared/board/project-boards';
 
@@ -81,10 +81,28 @@ export function movedToBoardMessage({ taskTitle, fromLaneId, toLaneId, lanes, bo
   lanes: readonly Swimlane[];
   boards: readonly MoveBoard[];
 }): string | null {
+  return arrivedOnBoardMessage({ taskTitles: [taskTitle], fromBoardId: boardIdOfLane(lanes, fromLaneId), toLaneId, lanes, boards });
+}
+
+/** The same line for tasks that came from the backlog while `fromBoardId` was the board in view. */
+export function arrivedOnBoardMessage({ taskTitles, fromBoardId, toLaneId, lanes, boards }: {
+  taskTitles: readonly string[];
+  fromBoardId: string | null;
+  toLaneId: string;
+  lanes: readonly Swimlane[];
+  boards: readonly MoveBoard[];
+}): string | null {
   const target = lanes.find((lane) => lane.id === toLaneId);
-  const fromBoardId = boardIdOfLane(lanes, fromLaneId);
-  if (!target || fromBoardId === null || target.board_id === fromBoardId) return null;
+  if (!target || taskTitles.length === 0 || fromBoardId === null || target.board_id === fromBoardId) return null;
   const columnName = target.name;
   const boardName = boardNameOf(boards.find((board) => board.id === target.board_id) ?? { name: null });
-  return i18n._(msg`"${{ taskTitle }}" is now in ${{ columnName }} on ${{ boardName }}.`);
+  if (taskTitles.length === 1) {
+    const taskTitle = taskTitles[0];
+    return i18n._(msg`"${{ taskTitle }}" is now in ${{ columnName }} on ${{ boardName }}.`);
+  }
+  const taskCount = taskTitles.length;
+  return i18n._(msg`${plural({ taskCount }, {
+    one: msg`# task is now in ${{ columnName }} on ${{ boardName }}.`,
+    other: msg`# tasks are now in ${{ columnName }} on ${{ boardName }}.`,
+  })}`);
 }

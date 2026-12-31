@@ -1067,10 +1067,20 @@ msgstr "Przechowywany w postaci zaszyfrowanej w pęku kluczy systemu."
 msgid "Syncing..."
 msgstr "Synchronizowanie..."
 
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Task moved"
+msgstr "Przeniesiono zadanie"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Task title"
 msgstr "Tytuł zadania"
+
+#: src/renderer/components/backlog/BacklogView.tsx
+#, fuzzy
+msgid "Tasks moved"
+msgstr "Przeniesiono zadania"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
