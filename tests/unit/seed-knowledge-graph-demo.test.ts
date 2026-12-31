@@ -335,6 +335,7 @@ describe('seedKnowledgeGraphDemo seeds a project with a second board', () => {
       { ...task, key: 'bug-todo', title: 'On Bugfixes', displayId: 2, board: 'Bugfixes', lane: 'To Do' },
       { ...task, key: 'bug-diagnose', title: 'Being diagnosed', displayId: 3, board: 'Bugfixes', lane: 'Diagnose' },
       { ...task, key: 'bug-done', title: 'Fixed', displayId: 4, board: 'Bugfixes', lane: 'Done', done: true, archived: true },
+      { ...task, key: 'bug-unplaced', title: 'No column named', displayId: 5, board: 'Bugfixes' },
     ],
     sessions: [],
   });
@@ -370,6 +371,8 @@ describe('seedKnowledgeGraphDemo seeds a project with a second board', () => {
     expect(placeOf('On Bugfixes')).toEqual(['Bugfixes', 'To Do']);
     expect(placeOf('Being diagnosed')).toEqual(['Bugfixes', 'Diagnose']);
     expect(placeOf('Fixed')).toEqual(['Bugfixes', 'Done']);
+    // With no column named, a task still lands in its own board's To Do.
+    expect(placeOf('No column named')).toEqual(['Bugfixes', 'To Do']);
   });
 });
 
