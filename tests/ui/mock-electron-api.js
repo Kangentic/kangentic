@@ -1387,6 +1387,16 @@
   function hydrateSeededSwimlanePatches() {
     if (swimlanePatchesHydrated) return;
     swimlanePatchesHydrated = true;
+    // The columns of the boards window.__mockProjectBoards adds. A field a seed
+    // leaves out takes what a new column has.
+    (window.__mockAddedSwimlanes || []).forEach(function (lane, index) {
+      swimlanes.push(Object.assign({
+        role: null, color: '#6b7280', icon: null, is_archived: false, is_ghost: false,
+        permission_mode: null, permission_strategy: null, auto_spawn: false, auto_command: null,
+        plan_exit_target_id: null, plan_approval: 'manual', agent_override: null,
+        handoff_context: false, max_agents: null, position: index, created_at: new Date().toISOString(),
+      }, lane));
+    });
     var patches = window.__mockSwimlanePatches;
     if (!patches || typeof patches !== 'object') return;
     Object.keys(patches).forEach(function (swimlaneId) {
@@ -1591,6 +1601,7 @@
   //   - window.__mockAgentListOverrides: per-agent override of agents.list() entries
   //   - window.__mockAutomations: pre-seeded automation rows, hydrated on first automations.list()
   //   - window.__mockSwimlanePatches: per-column field overrides, applied on first swimlanes.list()
+  //   - window.__mockAddedSwimlanes: columns to add, for the boards __mockProjectBoards names
   //   - window.__mockTaskReports: a whole completed task report by task id, served by
   //     sessions.getTaskReport (re-anchored onto the archived row, with its summary) and, when
   //     its summary is written, by knowledgeGraph.taskSummary
@@ -2113,6 +2124,7 @@
 
     projectBoards: {
       list: async function () {
+        hydrateSeededSwimlanePatches();
         return mockBoardsByProject();
       },
       onChanged: function (callback) {

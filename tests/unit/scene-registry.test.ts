@@ -840,7 +840,20 @@ describe('scene registry', () => {
       const seeds = (scene.seeds ?? {}) as {
         __mockSwimlanePatches?: Record<string, unknown>;
         __mockAutomations?: Array<{ swimlane_id?: string }>;
+        __mockProjectBoards?: Record<string, Array<{ id: string }>>;
+        __mockAddedSwimlanes?: Array<{ id: string; projectId: string; board_id: string }>;
       };
+      // A scene with several boards brings their columns, each on a board it lists, and a card it
+      // moves goes to a column one of them has.
+      const addedLanes = seeds.__mockAddedSwimlanes ?? [];
+      for (const lane of addedLanes) {
+        expect(laneIds.has(lane.id), `${scene.name} adds ${lane.id}, which the install has`).toBe(false);
+        expect((seeds.__mockProjectBoards?.[lane.projectId] ?? []).map((board) => board.id), `${scene.name} adds ${lane.id} to no board`).toContain(lane.board_id);
+      }
+      for (const patch of scene.tasks ?? []) {
+        if (typeof patch.swimlane_id !== 'string') continue;
+        expect(laneIds.has(patch.swimlane_id) || addedLanes.some((lane) => lane.id === patch.swimlane_id), `${scene.name} moves ${patch.id} to unknown column ${patch.swimlane_id}`).toBe(true);
+      }
       for (const laneId of Object.keys(seeds.__mockSwimlanePatches ?? {})) {
         checked += 1;
         expect(laneIds.has(laneId), `${scene.name} patches unknown column ${laneId}`).toBe(true);

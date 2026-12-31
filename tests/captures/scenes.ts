@@ -1652,6 +1652,51 @@ const automationPickerType = (type: string): string => `[data-testid="column-aut
 const DICTATION_FIELD_LISTENING = '[data-testid="dictation-live-chip"][data-placement="below"] [data-testid="dictation-recording-dot"][data-tone="active"]';
 const WORKFLOW_AUTH_CARD = `[data-testid="workflow-canvas-card"][data-workflow-task-key="${TASK_AUTH}"]`;
 const AUTH_CARD = `[data-task-id="${TASK_AUTH}"]`;
+
+/**
+ * contoso-web with a board per kind of work, for the `project-boards` scene. The sample install
+ * keeps one board per project, so every figure already placed stays as it is. The Feature board is
+ * the install's own; the other two are the shorter paths a bug and a chore take. Their cards are
+ * the install's, moved by `tasks` patches, so each keeps its recorded session.
+ */
+const BOARD_FEATURE = `${PROJECT_CONTOSO}-board`;
+const BOARD_BUGFIX = 'board-cw-bugfix';
+const BOARD_CHORE = 'board-cw-chore';
+/** Slugs with a look the install's columns share, so one column reads the same on every board. */
+const BOARD_PATHS: Array<{ board: string; prefix: string; columns: Array<{ slug: string; like: string; name?: string; icon?: string; color?: string }> }> = [
+  {
+    board: BOARD_BUGFIX,
+    prefix: 'bugfix',
+    columns: [
+      { slug: 'todo', like: 'todo' },
+      { slug: 'debug', like: 'executing', name: 'Debug', icon: 'bug', color: '#ef4444' },
+      { slug: 'review', like: 'review' },
+      { slug: 'merge', like: 'merge' },
+      { slug: 'done', like: 'done' },
+    ],
+  },
+  {
+    board: BOARD_CHORE,
+    prefix: 'chore',
+    columns: [
+      { slug: 'todo', like: 'todo' },
+      { slug: 'executing', like: 'executing' },
+      { slug: 'merge', like: 'merge' },
+      { slug: 'done', like: 'done' },
+    ],
+  },
+];
+const addedLaneId = (prefix: string, slug: string): string => demoLaneId(PROJECT_CONTOSO, `${prefix}-${slug}`);
+const ADDED_BOARD_SWIMLANES = BOARD_PATHS.flatMap(({ board, prefix, columns }) => columns.map((column, position) => {
+  const like = DEMO_LANES_BY_PROJECT[PROJECT_CONTOSO].find((lane) => lane.slug === column.like);
+  if (!like) throw new Error(`contoso-web has no ${column.like} column`);
+  return {
+    id: addedLaneId(prefix, column.slug), projectId: PROJECT_CONTOSO, board_id: board, position,
+    name: column.name ?? like.name, role: like.role, color: column.color ?? like.color, icon: column.icon ?? like.icon,
+    is_archived: like.is_archived, auto_spawn: like.auto_spawn, permission_mode: like.permission_mode, agent_override: like.agent,
+  };
+}));
+const boardRow = (boardId: string): string => `[data-testid="board-row-${boardId}"]`;
 /** Where a drag takes hold of the task window: its title, since the title bar's own centre is under a header button. */
 const TASK_WINDOW_GRIP = '[data-testid="task-detail-titlebar"] [data-testid="task-title-text"]';
 /**
@@ -1733,6 +1778,33 @@ export const SCENES: Record<string, SceneDefinition> = {
     ready: '[data-session-id="sess-cw-middleware"]',
     steps: [{ click: '[data-session-id="sess-cw-middleware"]', waitFor: '[data-session-id="sess-cw-middleware"]' }],
     motion: 'The panel streams the middleware session, and Generate API client types flips from working to needs-you about 25 s into each cycle (its 25 s tail).',
+  },
+  'project-boards': {
+    name: 'project-boards',
+    reach: 'boot',
+    description: 'contoso-web with a board per kind of work, listed under it in the sidebar with their own counts: Feature (the install\'s columns), Bugfix and Chore, each with its own columns. The cards are the install\'s, moved to the board their work belongs on. Live, the pointer opens Bugfix, then Chore, then goes back to Feature.',
+    alt: 'contoso-web with three boards under it in the sidebar, Feature, Bugfix, and Chore, each counting its own agents. Feature is open, with columns from To Do to Testing, and the title bar names the project and the board.',
+    seeds: {
+      __mockProjectBoards: { [PROJECT_CONTOSO]: [{ id: BOARD_FEATURE, name: 'Feature' }, { id: BOARD_BUGFIX, name: 'Bugfix' }, { id: BOARD_CHORE, name: 'Chore' }] },
+      __mockAddedSwimlanes: ADDED_BOARD_SWIMLANES,
+    },
+    tasks: [
+      { id: TASK_WEBSOCKET, swimlane_id: addedLaneId('bugfix', 'debug'), position: 0 },
+      // Its linked issue reports that the public API has no request limits.
+      { id: TASK_RATE_LIMIT, swimlane_id: addedLaneId('bugfix', 'review'), position: 0, labels: ['bug'] },
+      { id: TASK_API_ERRORS, swimlane_id: addedLaneId('chore', 'todo'), position: 0 },
+      { id: 'task-cw-vite8', swimlane_id: addedLaneId('chore', 'merge'), position: 0 },
+    ],
+    ready: `${boardRow(BOARD_FEATURE)}[data-active="true"]`,
+    steps: [{ click: '[data-session-id="sess-cw-middleware"]', waitFor: '[data-session-id="sess-cw-middleware"]' }],
+    // Each board brings its own columns. The panel lists the open board's sessions, so the last
+    // click puts it back on the middleware session the frame opened on.
+    choreography: [
+      { click: boardRow(BOARD_BUGFIX), waitFor: '[data-swimlane-name="Debug"]', ms: 3200 },
+      { click: boardRow(BOARD_CHORE), waitFor: `${boardRow(BOARD_CHORE)}[data-active="true"]`, ms: 2800 },
+      { click: boardRow(BOARD_FEATURE), waitFor: '[data-swimlane-name="Planning"]', ms: 900 },
+      { click: '[data-session-id="sess-cw-middleware"]', waitFor: '[data-session-id="sess-cw-middleware"]', ms: 1800 },
+    ],
   },
   'board-filter': {
     name: 'board-filter',
