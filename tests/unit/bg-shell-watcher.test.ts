@@ -2761,6 +2761,8 @@ describe('BgShellWatcher', () => {
       // File reappears and grows: re-resolved, baseline, then growth.
       mockFiles.set('/mock/tmp/bgB.output', { sizeBytes: 50, mtimeMs: 3000 });
       await watcher.pollNow(); // re-baseline
+      // Red when the stale sample is kept: the newer mtime then reads as growth.
+      expect(log.observedAlive).not.toContain('s1');
       mockFiles.set('/mock/tmp/bgB.output', { sizeBytes: 80, mtimeMs: 4000 });
       await watcher.pollNow(); // growth
       expect(log.observedAlive).toContain('s1');
