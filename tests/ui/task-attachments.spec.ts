@@ -451,7 +451,7 @@ test.describe('Escape Key Protection', () => {
     await expect(textarea).not.toBeVisible();
   });
 
-  test('backdrop click on dirty form routes through onCloseRequest and shows discard confirm (not close)', async () => {
+  test('backdrop click on dirty form shows the discard confirm, and a drag from the form onto the backdrop does not', async () => {
     // BaseDialog.onCloseRequest precedence: backdrop click on a dirty dialog
     // must route through the consumer's guard, showing the discard confirm
     // instead of closing. This proves the backdrop path of onCloseRequest.
@@ -468,11 +468,25 @@ test.describe('Escape Key Protection', () => {
     });
     if (!contentBox) throw new Error('Content box not found');
 
+    const confirmHeading = page.locator('h3:has-text("Discard unsaved changes?")');
+    const backdropPoint = { x: 20, y: contentBox.top + contentBox.height / 2 };
+
+    // A text selection dragged out of the form ends on the backdrop, and is no
+    // click on it. The form is dirty, so a wrong close would raise the confirm
+    // as the button came up. The click below lands on the same point, so it
+    // also shows that the drag was released on the backdrop.
+    const titleBox = await titleInput.boundingBox();
+    if (!titleBox) throw new Error('Title input has no bounding box');
+    await page.mouse.move(titleBox.x + titleBox.width / 2, titleBox.y + titleBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(backdropPoint.x, backdropPoint.y, { steps: 5 });
+    await page.mouse.up();
+    await expect(confirmHeading).toHaveCount(0);
+
     // Click well outside the content box (20px from the left edge of the viewport).
-    await page.mouse.click(20, contentBox.top + contentBox.height / 2);
+    await page.mouse.click(backdropPoint.x, backdropPoint.y);
 
     // The discard confirm must appear because the form is dirty.
-    const confirmHeading = page.locator('h3:has-text("Discard unsaved changes?")');
     await expect(confirmHeading).toBeVisible();
 
     // The backdrop click must NOT have closed the dialog.
