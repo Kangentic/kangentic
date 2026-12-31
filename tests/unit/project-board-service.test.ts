@@ -93,7 +93,7 @@ describe('project boards', () => {
       emitBoardChanged: (event: { projectId: string; change: string; ids: string[] }) => { announced.push(event); },
     });
     context = {
-      projectRepo: { getById: (id: string) => projects.get(id) && { id, name: id, path: projects.get(id)?.path } },
+      projectRepo: { list: () => [...projects.keys()].map((id) => ({ id, name: id })), getById: (id: string) => projects.get(id) && { id, name: id, path: projects.get(id)?.path } },
       boardConfigManager: manager,
       sessionManager: { hasLiveOrStartingSession: (taskId: string) => liveTaskIds.has(taskId) },
       boardEvents,

@@ -50,6 +50,25 @@ export function otherBoardDoneColor(
   return detail.boardEnds[task.boardId]?.done?.color ?? DONE_COLOR_FALLBACK;
 }
 
+/** "storefront > Bugfix", or the one of the two there is. */
+export function placeName(projectName: string | null, boardName: string | null): string | null {
+  if (projectName === null || boardName === null) return projectName ?? boardName;
+  return `${projectName} > ${boardName}`;
+}
+
+/** Where a task's card is: its project, and its board when the project has several. */
+export function taskPlaceName(
+  detail: Pick<WorkflowDetail, 'projectNames' | 'boardNames'>,
+  task: Pick<WorkflowViewTask, 'projectId' | 'boardId'>,
+): string | null {
+  return placeName(detail.projectNames[task.projectId] ?? null, taskBoardName(detail, task));
+}
+
+/** Its board's name, or null in a project with one board. */
+export function taskBoardName(detail: Pick<WorkflowDetail, 'boardNames'>, task: Pick<WorkflowViewTask, 'boardId'>): string | null {
+  return task.boardId === null ? null : detail.boardNames[task.boardId] ?? null;
+}
+
 export function taskLabel(task: Pick<WorkflowViewTask, 'displayId' | 'title'>): string {
   return workflowTaskLabel(task.displayId, task.title);
 }

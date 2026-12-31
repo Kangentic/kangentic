@@ -463,6 +463,8 @@ function readDraftTask(value: unknown): WorkflowDraftTask[] {
     title: entry.title,
     description: typeof entry.description === 'string' ? entry.description : '',
     project_id: stringOrNull(entry.project_id),
+    // A draft saved before a project could have several boards has none.
+    board_id: stringOrNull(entry.board_id),
     existing_task_id: stringOrNull(entry.existing_task_id),
     route_start_swimlane_id: stringOrNull(entry.route_start_swimlane_id),
     route_last_swimlane_id: stringOrNull(entry.route_last_swimlane_id),

@@ -9,6 +9,7 @@ import { deleteTaskWithCleanup } from '../ipc/helpers/task-delete';
 import { announceTaskBoardChange } from '../ipc/helpers/task-write-announce';
 import type { IpcContext } from '../ipc/ipc-context';
 import { workflowOfTask } from '../workflows/workflow-home';
+import { draftsPlannedOnBoard } from '../workflows/workflow-tasks';
 import { announceBoards, pruneBoardFromProfiles, requireBoard, requireCurrentProject } from './project-board-service';
 
 /** The same two at a time a bulk delete runs, since git work queues per project anyway. */
@@ -35,7 +36,8 @@ export function boardDeleteBlock(context: IpcContext, projectId: string, boardId
     const workflow = workflowOfTask(task, projectId);
     if (workflow && workflow.state !== 'done') titleByWorkflow.set(workflow.id, workflow.title);
   }
-  return titleByWorkflow.size > 0 ? { kind: 'workflows', titles: [...titleByWorkflow.values()] } : null;
+  const titles = [...titleByWorkflow.values(), ...draftsPlannedOnBoard(context, projectId, boardId)];
+  return titles.length > 0 ? { kind: 'workflows', titles } : null;
 }
 
 /**

@@ -2,7 +2,9 @@ import type { Project, Task, Workflow } from '../../shared/types';
 import { getExistingProjectDb } from '../db/database';
 import { isSqliteError } from '../db/sqlite-error';
 import { TaskRepository } from '../db/repositories/task-repository';
+import { WorkflowRepository } from '../db/repositories/workflow-repository';
 import type { IpcContext } from '../ipc/ipc-context';
+import { lanesOfPlanned } from './workflow-lanes';
 import { workflowEngineReporter } from './workflow-report';
 
 /** A workflow's task on a board hidden because its SSH host was removed. */
@@ -84,6 +86,29 @@ export function workflowBoardProjectIds(context: IpcContext, homeProjectId: stri
   for (const projectId of workflow.agent_read_project_ids) projectIds.add(projectId);
   projectIds.delete(homeProjectId);
   return [...projectIds];
+}
+
+/**
+ * The titles of the workflows, not started yet, that plan a task on this board
+ * (#1075), whichever project they belong to. Their planned tasks are no rows on
+ * the board, so nothing on it shows them.
+ */
+export function draftsPlannedOnBoard(context: IpcContext, projectId: string, boardId: string): string[] {
+  return context.projectRepo.list().flatMap((project) => {
+    try {
+      const db = getExistingProjectDb(project.id);
+      if (!db) return [];
+      return new WorkflowRepository(db).listOpen()
+        .filter((workflow) => (workflow.draft?.tasks ?? []).some((planned) =>
+          (planned.project_id ?? project.id) === projectId && lanesOfPlanned(projectId, planned)[0]?.board_id === boardId))
+        .map((workflow) => workflow.title);
+    } catch (error) {
+      if (!isSqliteError(error)) throw error;
+      // A plan missed here is not lost: its Start refuses and names the deleted board.
+      workflowEngineReporter.report(error, { tags: { stage: 'drafts_read' } });
+      return [];
+    }
+  });
 }
 
 /** The names of the hidden boards among these tasks, each once. */

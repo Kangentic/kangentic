@@ -73,7 +73,7 @@ Delete a board with its columns and every task on it, Done ones included. The ba
 | `project` | string | No | Omit to target the active project. |
 
 Refused for the project's only board, while an agent works on one of its tasks, and while an
-unfinished workflow has tasks on it.
+unfinished workflow has tasks on it or, before it starts, plans one there.
 
 **The user's yes.** The first call changes nothing and returns the question to ask, with the
 board, the project and the number of tasks. After the user answers, the agent makes the same call

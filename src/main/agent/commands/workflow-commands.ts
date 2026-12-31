@@ -6,6 +6,7 @@ import { WORKFLOW_REFUSALS } from '../../../shared/workflows/workflow-refusals';
 import { workflowShownState } from '../../../shared/workflows/workflow-shown-state';
 import { summarizeWorkflow } from '../../workflows/workflow-view-service';
 import { WorkflowRepository } from '../../db/repositories/workflow-repository';
+import { getExistingProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { requireWorkflowRuntimeContext } from '../../workflows/workflow-runtime';
 import { requestWorkflowAgentProjectAccess } from '../../workflows/workflow-agent';
@@ -52,6 +53,7 @@ import {
   type WorkflowTaskView,
 } from '../../workflows/workflow-service';
 import { approveRunningWork, needsRunningWorkCheck, refuseUnapprovedReset } from './running-work-guard';
+import { requireBoard } from './board-resolver';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { LABELS_NOT_A_LIST, priorityScaleError, priorityScaleOf, splitLabelEntries } from './label-and-priority';
 import { HEX_LABEL_COLOR } from '../../../shared/board/label-palette';
@@ -314,6 +316,27 @@ function plannedOnHomeBoard(runtime: WorkflowRuntime, homeProjectId: string, pro
   return resolveProjectId(runtime, homeProjectId, project) === homeProjectId;
 }
 
+/**
+ * The board a task goes on, by id, from the `board` its caller named (#1075).
+ * Refused when its project has several and none was named, except for a task
+ * taken in, which is on the board it is on.
+ */
+function plannedBoardParam(
+  record: Record<string, unknown>,
+  context: CommandContext,
+  runtime: WorkflowRuntime,
+  task: { project: string | null; existingTask: string | null; label: string },
+): string | null {
+  const requested = plannedText(record, 'board', task.label);
+  if (task.existingTask && !requested?.trim()) return null;
+  const db = getExistingProjectDb(resolveProjectId(runtime, context.projectId, task.project));
+  // The plan's own checks say the project is gone.
+  if (!db) return null;
+  const onBoard = requireBoard(db, task.project ? { ...context, ownBoardTaskId: null } : context, requested, 'Nothing was saved.');
+  if ('error' in onBoard) throw new WorkflowRequestError(`${task.label}: ${onBoard.error}`);
+  return onBoard.board.id;
+}
+
 function plannedTasksParam(
   params: Record<string, unknown>,
   context: CommandContext,
@@ -338,6 +361,7 @@ function plannedTasksParam(
       const refusal = priorityScaleError(priority, scale);
       if (refusal !== null) throw new WorkflowRequestError(`${label}: ${refusal}`);
     }
+    const existingTask = plannedText(record, 'existingTask', label);
     const labels = plannedLabels(record, label);
     if (labels) Object.assign(labelColors, labels.colors);
     return {
@@ -347,7 +371,8 @@ function plannedTasksParam(
       title: typeof record.title === 'string' ? record.title : '',
       description: plannedText(record, 'description', label),
       project,
-      existingTask: plannedText(record, 'existingTask', label),
+      boardId: plannedBoardParam(record, context, runtime, { project, existingTask, label }),
+      existingTask,
       routeStart: plannedText(record, 'routeStart', label),
       routeLast: plannedText(record, 'routeLast', label),
       skip: plannedTextList(record, 'skip', label),
@@ -565,11 +590,13 @@ export const handleAddWorkflowTask: CommandHandler = async (params, context) => 
     // The run settings kangentic_save_workflow takes, through the same checks
     // and refusals, labelled as addWorkflowTask labels its own.
     const label = `"${title.trim()}"`;
+    const taskProject = stringParam(params, 'taskProject');
     const input: PlannedTaskInput & { waitsFor: LinkEndSelector[] | null } = {
       key: '',
       title,
       description: stringParam(params, 'description'),
-      project: stringParam(params, 'taskProject'),
+      project: taskProject,
+      boardId: plannedBoardParam(params, context, runtime, { project: taskProject, existingTask: null, label }),
       routeStart: stringParam(params, 'routeStart'),
       routeLast: stringParam(params, 'routeLast'),
       skip: stringListParam(params, 'skip'),

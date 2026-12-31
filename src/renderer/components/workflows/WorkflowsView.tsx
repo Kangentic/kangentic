@@ -602,8 +602,9 @@ export function WorkflowsView() {
             homeProjectId,
             title: t`Edit Task`,
             submitLabel: t`Save`,
-            // The planned row itself: its board and run settings open as stored.
-            initial: editing.planned,
+            // The planned row itself: its project and run settings open as stored,
+            // on the board its columns are read from.
+            initial: { ...editing.planned, board_id: editing.boardId },
             onSubmit: (input) => updateTask(editing.key, input),
           }}
         />

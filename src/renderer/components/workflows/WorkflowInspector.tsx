@@ -26,9 +26,12 @@ import {
   blockerCandidates,
   findTask,
   otherBoardDoneColor,
+  placeName,
   removeRefusal,
   runOrder,
   stepRefusal,
+  taskBoardName,
+  taskPlaceName,
   toggledRoute,
   unlinkRefusal,
   workflowColor,
@@ -461,12 +464,13 @@ const ADD_BLOCKER_ROW_CLASS = 'flex flex-col gap-0.5 w-full px-2.5 py-1.5 rounde
  * board outside the workflow. Picking one of those makes it wait for that
  * task, which joins the workflow where it is. Find narrows both lists.
  */
-function AddBlocker({ detail, task, refusal, onAdd, projectNameOf }: {
+function AddBlocker({ detail, task, refusal, onAdd, projectNameOf, acrossProjects }: {
   detail: WorkflowDetail;
   task: WorkflowViewTask;
   refusal: string | null;
   onAdd: (blockerKey: string) => void;
   projectNameOf: (viewTask: WorkflowViewTask) => string | null;
+  acrossProjects: boolean;
 }) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
@@ -482,7 +486,8 @@ function AddBlocker({ detail, task, refusal, onAdd, projectNameOf }: {
   const homeProjectId = detail.homeProjectId;
   const workflowId = detail.workflow.id;
   const boardProjectId = task.projectId;
-  const boardName = projectNameOf(task);
+  // These cards are in the task's project, on any of its boards.
+  const cardProjectName = acrossProjects ? detail.projectNames[boardProjectId] ?? null : null;
 
   useEffect(() => {
     if (!open) return;
@@ -595,7 +600,7 @@ function AddBlocker({ detail, task, refusal, onAdd, projectNameOf }: {
               <span className="flex-1 min-w-0 truncate text-[13px] text-fg">{candidate.title}</span>
               <span className="shrink-0 text-xs text-fg-muted">#{candidate.displayId}</span>
             </span>
-            <CandidateColumn candidate={candidate} projectName={boardName} />
+            <CandidateColumn candidate={candidate} projectName={placeName(cardProjectName, candidate.boardName)} />
           </button>
         ))}
         {boardTasks !== null && shownMembers.length === 0 && shownBoardTasks.length === 0 && (
@@ -733,8 +738,10 @@ function TaskPanel({
   onSetTaskPlanApproval,
 }: WorkflowInspectorProps & { task: WorkflowViewTask }) {
   const { t } = useLingui();
-  const acrossBoards = detail.tasks.some((other) => other.projectId !== detail.homeProjectId);
-  const projectNameOf = (viewTask: WorkflowViewTask): string | null => (acrossBoards ? detail.projectNames[viewTask.projectId] ?? null : null);
+  const acrossProjects = detail.tasks.some((other) => other.projectId !== detail.homeProjectId);
+  const acrossBoards = acrossProjects || detail.tasks.some((other) => taskBoardName(detail, other) !== null);
+  // Inside one project a board's own name is enough.
+  const projectNameOf = (viewTask: WorkflowViewTask): string | null => (acrossProjects ? taskPlaceName(detail, viewTask) : taskBoardName(detail, viewTask));
   const blockedBy = detail.links.filter((link) => link.blockedKey === task.key).map((link) => findTask(detail, link.blockerKey)).filter((linked): linked is WorkflowViewTask => linked !== null);
   const blocking = detail.links.filter((link) => link.blockerKey === task.key).map((link) => findTask(detail, link.blockedKey)).filter((linked): linked is WorkflowViewTask => linked !== null);
   const held = planHeld;
@@ -752,7 +759,7 @@ function TaskPanel({
     : detail.workflow.state === 'done'
       ? t`${workflowTitle} is complete.`
       : onOpenWorkflow ? null : t`Open the main window to see the workflow.`;
-  const boardName = detail.projectNames[task.projectId] ?? '';
+  const boardName = taskPlaceName(detail, task) ?? '';
   // The chip says what the list says: Paused once every working task is paused.
   const listedSummary = useWorkflowStore((state) => summaryOf(state.entries, detail.workflow.id));
   const shownState = listedSummary ? workflowShownState(listedSummary) : detail.workflow.state;
@@ -851,7 +858,7 @@ function TaskPanel({
           {/* Keyed on its refusal, so a list that empties (or a guard that
               lands) while the menu is open closes it rather than leaving an
               empty menu on screen. */}
-          <AddBlocker key={addRefusal ?? 'live'} detail={detail} task={task} refusal={addRefusal} onAdd={(blockerKey) => onSetLink(blockerKey, task.key, true)} projectNameOf={projectNameOf} />
+          <AddBlocker key={addRefusal ?? 'live'} detail={detail} task={task} refusal={addRefusal} onAdd={(blockerKey) => onSetLink(blockerKey, task.key, true)} projectNameOf={projectNameOf} acrossProjects={acrossProjects} />
         </section>
         {blocking.length > 0 && (
           <section className="px-4 py-3.5">

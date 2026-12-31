@@ -24,7 +24,7 @@ import { tipLabel } from '../../utils/tooltip';
 import { CLICK_DRAG_THRESHOLD_PX } from '../../window-manager/bridge/useClickOutsideToClose';
 import { Tooltip } from '../Tooltip';
 import { layoutWorkflow } from './workflow-layout';
-import { canBlock, canWait, findTask, linkRefusal, otherBoardDoneColor, taskLabel, waitingOf } from './workflow-graph';
+import { canBlock, canWait, findTask, linkRefusal, otherBoardDoneColor, taskLabel, taskPlaceName, waitingOf } from './workflow-graph';
 import { NO_MEASURED_HEIGHTS, estimatedCardHeight, withMeasuredHeights } from './canvas-card-heights';
 import { arrangeChange, arrangeStart, type ArrangeChange, type ArrangeStart } from './canvas-arrange';
 import { LINK_HINT_CLASS, WorkflowTaskNode, type WorkflowFlowNode, type WorkflowNodeData } from './WorkflowTaskNode';
@@ -238,7 +238,7 @@ export function WorkflowCanvas({
       editable: editable && !planHeld,
       // Every card names its project, on one board or several, so a card has
       // one shape whatever the workflow spans (sign-off 4b).
-      projectName: detail.projectNames[task.projectId] ?? t`Another project`,
+      projectName: taskPlaceName(detail, task) ?? t`Another project`,
       doneColor: otherBoardDoneColor(detail, task),
       ends: (task.boardId === null ? null : detail.boardEnds[task.boardId]) ?? null,
     },

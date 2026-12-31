@@ -6,11 +6,13 @@ import { getExistingProjectDb, getProjectDb } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { TaskMoveRepository } from '../db/repositories/task-move-repository';
 import { AutomationRepository } from '../db/repositories/automation-repository';
+import { BoardRepository } from '../db/repositories/board-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';
 import { buildBriefXml, escapeXml } from '../agent/shared/prompt-xml';
 import { INLINE_PROMPT_BUDGET, commandLineLength } from '../agent/shared/prompt-budget';
 import { interpolateTaskTemplate } from '../agent/shared/template-utils';
 import { resolveProjectDefaultBaseBranch } from '../ipc/helpers/default-base-branch';
+import { boardNameOf } from '../../shared/board/project-boards';
 import { resolveProjectRoot } from '../../shared/git/git-utils';
 import { doneColumn, routeCandidates } from '../../shared/workflows/workflow-route';
 import { isExpectedFailure } from '../analytics/handled-report';
@@ -65,33 +67,45 @@ function describeWait(lane: Swimlane, lanes: readonly Swimlane[], boardWait: boo
 }
 
 /**
- * One board's part of `{{columns}}`: one line per column a task can visit
+ * A project's part of `{{columns}}`: one line per column a task can visit
  * (those between To Do and Done), in board order, with what it runs, whether
  * only a person moves a card out of it, its purpose, its automations, and how
  * many of the last finished tasks went through it. The counts are left out
  * until any task has finished, so a new board says nothing it cannot back.
+ * A project with several boards lists each board's columns under its name.
  */
 export function describeColumnsForPlanning(projectId: string): string {
   return describeBoardColumns(() => getProjectDb(projectId));
 }
 
 /**
- * `describeColumnsForPlanning` on a board's database. `openDatabase` returns
- * null for a board whose database file is gone, and that board has no lines.
+ * `describeColumnsForPlanning` on a project's database. `openDatabase` returns
+ * null for a project whose database file is gone, and that one has no lines.
  */
 function describeBoardColumns(openDatabase: () => Database.Database | null): string {
   let database: Database.Database | null;
-  let lanes: Swimlane[];
+  let boards: Array<{ name: string; lanes: Swimlane[] }>;
   try {
     database = openDatabase();
     if (!database) return '';
-    lanes = new SwimlaneRepository(database).listHome();
+    const swimlanes = new SwimlaneRepository(database);
+    boards = new BoardRepository(database).list().map((board) => ({ name: boardNameOf(board), lanes: swimlanes.listForBoard(board.id) }));
   } catch (error) {
     // The workflow agent's first message then lists no columns, so it plans routes
     // against a board it was told nothing about.
     workflowEngineReporter.report(error, { tags: { stage: 'columns_read' } });
     return '';
   }
+  const openedDatabase = database;
+  if (boards.length === 1) return describeLanes(openedDatabase, boards[0].lanes);
+  return [
+    'This project has several boards. Give each task the `board` it goes on. Its route uses that board\'s columns.',
+    ...boards.map(({ name, lanes }) => `Board "${escapeXml(name)}":\n${describeLanes(openedDatabase, lanes)}`),
+  ].join('\n');
+}
+
+/** One board's lines. */
+function describeLanes(database: Database.Database, lanes: Swimlane[]): string {
   // The route's own helpers: Done is the board's archive lane (`is_archived`),
   // so a filter on that flag would lose it, and with it every count.
   const doneLane = doneColumn(lanes);

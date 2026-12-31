@@ -20,7 +20,7 @@ import type {
   WorkflowViewLink,
   WorkflowViewTask,
 } from '../../shared/types';
-import { lanesOfPlanned, lanesOfTask } from './workflow-lanes';
+import { boardNameReader, lanesOfPlanned, lanesOfTask } from './workflow-lanes';
 import { boardEnds, plannedRouteSteps, routeFromColumns, routeSteps, taskPlace } from '../../shared/workflows/workflow-route';
 import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
 import { DEFAULT_RUN_SETTINGS, hasRunSettings } from '../../shared/workflows/workflow-run-settings';
@@ -54,6 +54,7 @@ import {
   linkTasks,
   mergeRunSettings,
   parseRunSettingsInput,
+  plannedBoardId,
   plannedPlanApproval,
   plannedWaitRefusal,
   startedWaiters,
@@ -128,12 +129,18 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
   const projectNames: Record<string, string> = { [homeProjectId]: projectNameOf(context, homeProjectId) };
   // Each board's To Do and Done columns: the ends of its cards' tracks, and a Done card's color.
   const ends: Record<string, WorkflowBoardEnds> = {};
-  const noteBoard = (lanes: readonly Swimlane[]): string | null => {
+  const boardNames: Record<string, string> = {};
+  const boardNameOn = boardNameReader();
+  const noteBoard = (projectId: string, lanes: readonly Swimlane[]): string | null => {
     const boardId = lanes[0]?.board_id ?? null;
-    if (boardId !== null && !(boardId in ends)) ends[boardId] = boardEnds(lanes);
+    if (boardId !== null && !(boardId in ends)) {
+      ends[boardId] = boardEnds(lanes);
+      const name = boardNameOn(projectId, lanes);
+      if (name !== null) boardNames[boardId] = name;
+    }
     return boardId;
   };
-  const homeBoardId = noteBoard(lanesOfPlanned(homeProjectId, null));
+  const homeBoardId = noteBoard(homeProjectId, lanesOfPlanned(homeProjectId, {}));
   const noteProject = (projectId: string): void => {
     projectNames[projectId] ??= projectNameOf(context, projectId);
   };
@@ -145,12 +152,12 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
     const tasks = draft.tasks.map((planned): WorkflowViewTask => {
       const projectId = planned.project_id ?? homeProjectId;
       noteProject(projectId);
-      const lanes = lanesOfPlanned(projectId, planned.existing_task_id);
+      const lanes = lanesOfPlanned(projectId, planned);
       const { planApproval, planSteps } = readPlannedTaskPlan(context, homeProjectId, planned, workflow.plan_approval, lanes);
       return {
         key: planned.key,
         projectId,
-        boardId: noteBoard(lanes),
+        boardId: noteBoard(projectId, lanes),
         task: null,
         planned,
         title: planned.title,
@@ -166,7 +173,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
       };
     });
     const links = draft.links.map((link): WorkflowViewLink => ({ blockerKey: link.blocker, blockedKey: link.blocked }));
-    return { workflow, homeProjectId, tasks, links, projectNames, homeBoardId, boardEnds: ends, startedWaiters: startedWaiters(homeProjectId, draft) };
+    return { workflow, homeProjectId, tasks, links, projectNames, boardNames, homeBoardId, boardEnds: ends, startedWaiters: startedWaiters(homeProjectId, draft) };
   }
 
   const { tasks: created, unreadProjectIds } = readWorkflowTasks(context, homeProjectId, workflowId);
@@ -191,7 +198,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
     return {
       key: task.id,
       projectId,
-      boardId: noteBoard(lanes),
+      boardId: noteBoard(projectId, lanes),
       task,
       planned: null,
       title: task.title,
@@ -214,7 +221,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
   const links = linkRows
     .filter((link) => present.has(link.blocker_task_id) && present.has(link.blocked_task_id))
     .map((link): WorkflowViewLink => ({ blockerKey: link.blocker_task_id, blockedKey: link.blocked_task_id }));
-  return { workflow, homeProjectId, tasks, links, projectNames, homeBoardId, boardEnds: ends, startedWaiters: [] };
+  return { workflow, homeProjectId, tasks, links, projectNames, boardNames, homeBoardId, boardEnds: ends, startedWaiters: [] };
 }
 
 /**
@@ -471,11 +478,13 @@ export function addViewTask(context: IpcContext, homeProjectId: string, workflow
       labels: input.labels ?? [],
       priority: input.priority ?? 0,
       project: projectId,
+      boardId: input.boardId ?? null,
       runSettings,
     });
     return created.id;
   }
 
+  const boardId = plannedBoardId(projectId, input.boardId, '');
   let key = '';
   editDraft(homeProjectId, workflowId, (draft) => {
     if (draft.tasks.length >= MAX_WORKFLOW_TASKS) {
@@ -487,6 +496,7 @@ export function addViewTask(context: IpcContext, homeProjectId: string, workflow
       title,
       description: input.description ?? '',
       project_id: projectId === homeProjectId ? null : projectId,
+      board_id: boardId,
       existing_task_id: null,
       labels: input.labels ?? [],
       priority: input.priority ?? 0,
@@ -498,12 +508,13 @@ export function addViewTask(context: IpcContext, homeProjectId: string, workflow
 }
 
 /**
- * Edit a planned task (the Edit Task window before Start). A changed board
- * resets its route to every column there, and its base branch and profile,
- * which name the old board's, unless the same edit sets them.
+ * Edit a planned task (the Edit Task window before Start). A changed project
+ * or board resets its route to every column there. A changed project also resets
+ * its base branch and profile, which name the old one's, unless the same edit
+ * sets them.
  */
 export function updatePlannedTask(context: IpcContext, homeProjectId: string, workflowId: string, key: string, input: Partial<WorkflowTaskInput>): void {
-  const nextProjectId = input.projectId === undefined ? undefined : resolveProjectId(context, homeProjectId, input.projectId);
+  const requestedProjectId = input.projectId === undefined ? undefined : resolveProjectId(context, homeProjectId, input.projectId);
   const requestedSettings = parseRunSettingsInput(input);
   editDraft(homeProjectId, workflowId, (draft) => {
     const planned = requirePlanned(draft, key);
@@ -516,11 +527,16 @@ export function updatePlannedTask(context: IpcContext, homeProjectId: string, wo
     if (input.labels !== undefined) planned.labels = input.labels.filter((label) => typeof label === 'string');
     if (input.priority !== undefined) planned.priority = input.priority;
     let current = runSettingsOf(planned);
-    if (nextProjectId !== undefined) {
+    if (requestedProjectId !== undefined || input.boardId !== undefined) {
+      const nextProjectId = requestedProjectId ?? planned.project_id ?? homeProjectId;
       const stored = nextProjectId === homeProjectId ? null : nextProjectId;
-      if (stored !== planned.project_id) {
+      const projectChanges = stored !== planned.project_id;
+      const before = lanesOfPlanned(planned.project_id ?? homeProjectId, planned)[0]?.board_id;
+      const boardId = input.boardId === undefined && !projectChanges ? planned.board_id : plannedBoardId(nextProjectId, input.boardId, '');
+      if (projectChanges || lanesOfPlanned(nextProjectId, { board_id: boardId })[0]?.board_id !== before) {
         if (planned.existing_task_id) throw new WorkflowRequestError('A task already on a board stays on its board.');
         planned.project_id = stored;
+        planned.board_id = boardId;
         planned.route_start_swimlane_id = null;
         planned.route_last_swimlane_id = null;
         planned.skipped_swimlane_ids = [];
@@ -528,7 +544,7 @@ export function updatePlannedTask(context: IpcContext, homeProjectId: string, wo
         planned.wait_swimlane_ids = [];
         // Set against the old board's plan columns: it follows the new board's.
         planned.plan_approval = null;
-        current = { ...current, base_branch: null, profile_id: null };
+        if (projectChanges) current = { ...current, base_branch: null, profile_id: null };
       }
     }
     const next = mergeRunSettings(current, requestedSettings);
@@ -607,6 +623,7 @@ export function listJoinCandidates(context: IpcContext, homeProjectId: string, w
   const lanes = safeLanes(projectId);
   // A draft takes a task in at Start, so a task its plan already names is not offered twice.
   const planned = new Set((workflow.draft?.tasks ?? []).map((task) => task.existing_task_id).filter(Boolean));
+  const boardNameOn = boardNameReader();
   return new TaskRepository(db).list()
     .filter((task) => !planned.has(task.id) && joinRefusal(task, lanes, projectId) === null)
     .sort((first, second) => second.display_id - first.display_id)
@@ -619,6 +636,7 @@ export function listJoinCandidates(context: IpcContext, homeProjectId: string, w
         title: task.title,
         place: lane?.role === 'todo' ? 'todo' : 'working',
         column: { name: lane?.name ?? '', color: lane?.color ?? null, icon: lane?.icon ?? null },
+        boardName: boardNameOn(projectId, lane ? [lane] : []),
       };
     });
 }
@@ -642,8 +660,7 @@ export function addCardBlocker(
   const db = getExistingProjectDb(projectId);
   const card = db ? new TaskRepository(db).getById(cardTaskId) : undefined;
   if (!card) throw new WorkflowRequestError('That task is no longer on its board.');
-  const lanes = safeLanes(projectId);
-  const refusal = joinRefusal(card, lanes, projectId);
+  const refusal = joinRefusal(card, safeLanes(projectId), projectId);
   if (refusal) throw new WorkflowRequestError(refusal);
 
   if (workflow.state !== 'draft') {
@@ -673,6 +690,7 @@ export function addCardBlocker(
       title: card.title,
       description: '',
       project_id: boardProjectId,
+      board_id: null,
       existing_task_id: card.id,
       labels: [],
       priority: 0,
@@ -685,7 +703,7 @@ export function addCardBlocker(
         skipped_swimlane_ids: [],
         profile_id: card.profile_id,
         agent_override: card.agent_override,
-      }, card.plan_approval ?? null, lanes),
+      }, card.plan_approval ?? null, lanesOfTask(projectId, card)),
       ...DEFAULT_RUN_SETTINGS,
     }));
     draft.links.push({ blocker: key, blocked: blockedKey });
@@ -699,7 +717,7 @@ export function setViewRoute(context: IpcContext, homeProjectId: string, workflo
   if (workflow.state === 'draft') {
     editDraft(homeProjectId, workflowId, (draft) => {
       const planned = requirePlanned(draft, key);
-      const lanes = lanesOfPlanned(planned.project_id ?? homeProjectId, planned.existing_task_id);
+      const lanes = lanesOfPlanned(planned.project_id ?? homeProjectId, planned);
       const route = routeFromColumns(lanes, swimlaneIds);
       if (!route) throw new WorkflowRequestError(WORKFLOW_REFUSALS.routeEmpty);
       planned.route_start_swimlane_id = route.route_start_swimlane_id;
@@ -732,7 +750,7 @@ export function setViewWait(context: IpcContext, homeProjectId: string, workflow
     editDraft(homeProjectId, workflowId, (draft) => {
       const planned = requirePlanned(draft, key);
       const projectId = planned.project_id ?? homeProjectId;
-      const lanes = lanesOfPlanned(projectId, planned.existing_task_id);
+      const lanes = lanesOfPlanned(projectId, planned);
       refuseWaitIds(lanes, planned, waits, `"${planned.title}"`, '');
       // A plan step's Wait is the task's plan approval, never an Asked Wait (#1352).
       const split = splitPlanStepWaits(lanes, waits, readPlannedPlanStepIds(context, homeProjectId, planned, lanes), null, '');
