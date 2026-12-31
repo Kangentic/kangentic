@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { stableInstallPath } from '../../linux-home-install/stable-install-path';
 
 /**
  * Resolve a bridge script path using the standard 3-candidate pattern:
@@ -17,8 +18,9 @@ export function resolveBridgeScript(name: string): string {
   // Bridge scripts run in an external node process (Claude Code hooks), which
   // cannot read files inside an asar archive. In production builds the scripts
   // are unpacked via asarUnpack, so rewrite the path to the unpacked location.
+  // Some agents keep that path between sessions, so it must outlive this version.
   if (resolved.includes('app.asar')) {
-    return resolved.replace('app.asar', 'app.asar.unpacked');
+    return stableInstallPath(resolved.replace('app.asar', 'app.asar.unpacked'));
   }
   return resolved;
 }
@@ -63,7 +65,7 @@ export function resolvePluginScript(adapterName: string, name: string): string {
   ];
   const resolved = candidates.find(p => fs.existsSync(p)) || candidates[0];
   if (resolved.includes('app.asar')) {
-    return resolved.replace('app.asar', 'app.asar.unpacked');
+    return stableInstallPath(resolved.replace('app.asar', 'app.asar.unpacked'));
   }
   return resolved;
 }

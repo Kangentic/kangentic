@@ -518,6 +518,7 @@ describe('release.yml job graph', () => {
       'Verify rpm installs on openSUSE',
       'Verify deb installs on Debian',
       'Verify deb installs on Ubuntu',
+      'Verify the package starts an update from the home folder, sandboxed',
       'Verify rpm upgrades from the previous release',
       'Verify deb upgrades from the previous release',
     ]);
@@ -525,6 +526,21 @@ describe('release.yml job graph', () => {
       const body = stepBody('release', name);
       expect(body, `${name} still names an x64 package or directory`).not.toMatch(/x86_64|amd64|linux-unpacked/);
     }
+  });
+
+  // The code this runs stays in /opt for years. The gate is worth nothing unless the runner restricts
+  // user namespaces, which Ubuntu's server image may stop doing, so the step sets it and the script
+  // refuses to run without it.
+  it('runs the home folder update on a runner that restricts user namespaces', () => {
+    const step = stepBody('release', 'Verify the package starts an update from the home folder, sandboxed');
+    expect(step).toContain('set -euo pipefail');
+    expect(step).toContain('sysctl -w kernel.apparmor_restrict_unprivileged_userns=1');
+    expect(step).toContain('node scripts/verify-linux-home-launch.mjs --deb "$deb_file"');
+    expect(step).not.toMatch(/no-sandbox|continue-on-error|\|\| true/);
+    const script = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'verify-linux-home-launch.mjs'), 'utf8');
+    expect(script).toContain("if (restriction !== '1') throw new Error(");
+    expect(script).toContain("check('control: the copy does not start without the package', !control");
+    expect(script).toContain('process.exit(1)');
   });
 
   // A git ref name may contain `"`, `$` and a backtick, a dispatch's version input is free text,

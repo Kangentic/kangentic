@@ -54,6 +54,8 @@ on:
       - 'scripts/copy-external-scripts.js'
       - 'scripts/package-smoke.mjs'
       - 'scripts/check-ns-activity-options.mjs'
+      - 'src/main/entry.ts'
+      - 'src/main/linux-home-install/**'
       - 'src/main/pty/host/**'
       - 'src/main/pty/process-tag/**'
       - 'src/main/pty/spawn/**'

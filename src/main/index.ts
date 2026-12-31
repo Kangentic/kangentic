@@ -378,6 +378,7 @@ process.on('unhandledRejection', (reason) => {
 
 import { initUpdater, updateUpdaterWindow, stopUpdaterTimers, quitAndInstallIfUpdatePending, requestUpdateCheck } from './updater';
 import { installUpdateAtLaunch } from './updater-launch-install';
+import { confirmRunningVersion, initHomeInstall, installPlace, relaunchOptions } from './linux-home-install/home-install';
 import { updateTriggerFor } from './update-install-record';
 import { countWorkingLocalAgents, subscribeToAgentActivity, type AgentActivitySource } from './updater-restart-waiter';
 import { getInFlightSpawnProgress, onSpawnProgressChange } from './transition-engine/spawn-progress';
@@ -672,7 +673,8 @@ function restartApp(): void {
     // take the user's foreground for a restart an agent asked for.
     devRestartInBackground: __KANGENTIC_DEV__ && Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMinimized()),
     installPendingUpdateAndRelaunch: quitAndInstallIfUpdatePending,
-    relaunch: () => app.relaunch(),
+    // From a Linux home copy this goes through the installed package.
+    relaunch: () => app.relaunch(relaunchOptions()),
     quit: () => app.quit(),
     // sync-write-ok: dev.js looks for this file when Electron exits, so it
     // must be on disk before app.quit(). A throw rejects the invoke, and the
@@ -1210,6 +1212,10 @@ if (!isEphemeral && !isE2ETest) {
   if (!gotTheLock) {
     app.exit(0);
   } else {
+    // Linux: whether this is the installed package or a version it started from the
+    // home folder. Before any agent starts, since it decides the script paths they get.
+    if (process.platform === 'linux' && app.isPackaged) initHomeInstall();
+
     // Sentry DESKTOP-J: this used to be a bare `if (mainWindow)`. The 'closed'
     // handler never nulled the variable, so after the window closed it held a
     // DESTROYED BrowserWindow, isMinimized() threw, and the throw escaped a raw
@@ -1478,6 +1484,8 @@ const createWindow = () => {
       createdWindow.maximize();
     }
     createdWindow.show();
+    // Linux: this version opened, so the package that started it can stop waiting.
+    confirmRunningVersion();
   });
 
   // Debounced save of window bounds on move/resize
@@ -2731,12 +2739,15 @@ app.whenReady().then(async () => {
   // every event (see analytics.ts). The previous run's uptime and exit kind
   // ride along: there is no close event, because nothing sent from the quit
   // path can land (see analytics/run-uptime.ts).
+  const launchPlace = installPlace();
   trackEvent('app_launch', {
     platform: process.platform,
     arch: process.arch,
     clientId,
     ...previousRunProps,
     ...(await readOperatingSystemProps()),
+    // Linux packages only: whether updates install without a password there.
+    ...(launchPlace ? { installPlace: launchPlace } : {}),
   });
   // Once per run: which global settings differ from their defaults. Reads the
   // global config only, never a project's overrides, since there may be no

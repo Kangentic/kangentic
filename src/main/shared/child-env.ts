@@ -20,8 +20,12 @@
  * `tests/unit/child-env-parity.test.ts` fails on a `...process.env` spread
  * anywhere else in `src/main`.
  *
- * It runs on every platform. macOS and Linux never set the variable, so there
- * it changes no value.
+ * It runs on every platform. macOS and Linux never set the variable.
+ *
+ * On Linux it also drops `CHROME_DEVEL_SANDBOX` when it names our own sandbox
+ * helper, which the installed package sets for an update it starts from the home
+ * folder (linux-home-install/launch-handoff.ts). Another Chromium must not run
+ * ours. A value the user set for their own Chromium build passes through.
  *
  * It imports nothing: the pty host bundles it, and
  * `tests/unit/pty-host-boundary.test.ts` keeps main-only modules out of that
@@ -31,9 +35,16 @@
 /** The variable Chromium's Crashpad sets in the browser process on Windows. */
 export const CRASHPAD_PIPE_NAME_ENV_KEY = 'CHROME_CRASHPAD_PIPE_NAME';
 
+/** The variable Chromium on Linux reads the path of its setuid sandbox helper from. */
+export const SANDBOX_HELPER_ENV_KEY = 'CHROME_DEVEL_SANDBOX';
+
+/** Our own helper, wherever the package put it (electron-builder installs to `/opt/Kangentic`). */
+const OWN_SANDBOX_HELPER = /\/Kangentic\/chrome-sandbox$/;
+
 /**
  * A copy of `environment` without Crashpad's pipe name, matched
- * case-insensitively since Windows environment names are. Unset values are
+ * case-insensitively since Windows environment names are, and without the path
+ * of our own sandbox helper. Unset values are
  * dropped too, as a spawn drops them, so the result is plain data the pty host
  * can receive. Never changes `environment`.
  */
@@ -42,6 +53,7 @@ export function withoutCrashpadPipeName(environment: NodeJS.ProcessEnv): Record<
   for (const [key, value] of Object.entries(environment)) {
     if (value === undefined) continue;
     if (key.toUpperCase() === CRASHPAD_PIPE_NAME_ENV_KEY) continue;
+    if (key === SANDBOX_HELPER_ENV_KEY && OWN_SANDBOX_HELPER.test(value)) continue;
     result[key] = value;
   }
   return result;

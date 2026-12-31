@@ -657,6 +657,13 @@ async function build() {
     `[build] Building main + preload with esbuild (${uploadSourcemaps ? 'one bundle at a time, for the Sentry upload' : 'in parallel'})...`,
   );
   const bundleOptions = [
+    // What Electron starts (package.json `main`). It loads index.js, or on Linux
+    // starts an update from the home folder (src/main/entry.ts).
+    {
+      ...esbuildCommon,
+      entryPoints: [path.join(projectDir, 'src/main/entry.ts')],
+      outfile: path.join(projectDir, '.vite/build/entry.js'),
+    },
     {
       ...esbuildCommon,
       entryPoints: [path.join(projectDir, 'src/main/index.ts')],

@@ -22,7 +22,8 @@ import * as ts from 'typescript';
  */
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const MAIN_ENTRY = 'src/main/index.ts';
+/** The app, and the launch entry that loads it (package.json `main`). */
+const MAIN_ENTRIES = ['src/main/index.ts', 'src/main/entry.ts'];
 const CHILD_PROCESS_MODULE = /^(node:)?child_process$/;
 
 interface ClassifiedStart {
@@ -70,6 +71,10 @@ const CLASSIFIED_STARTS: Record<string, ClassifiedStart> = {
   'src/main/updater-launch-install.ts': {
     bindings: ['spawn'],
     reason: 'starts a downloaded update\'s installer before the pty host exists, and main exits right after',
+  },
+  'src/main/linux-home-install/launch-handoff.ts': {
+    bindings: ['spawn'],
+    reason: 'starts a home copy of the app from the launch entry on Linux, before the app is loaded, and that process then only waits',
   },
   'src/main/shutdown.ts': {
     bindings: ['*'],
@@ -171,7 +176,8 @@ async function bundleMainInputs(devBuild: boolean): Promise<esbuild.Metafile['in
       MAIN_WINDOW_VITE_NAME: JSON.stringify('main_window'),
       __KANGENTIC_DEV__: devBuild ? 'true' : 'false',
     },
-    entryPoints: [path.join(REPO_ROOT, MAIN_ENTRY)],
+    entryPoints: MAIN_ENTRIES.map((entry) => path.join(REPO_ROOT, entry)),
+    outdir: path.join(REPO_ROOT, '.vite', 'build'),
     write: false,
     metafile: true,
     logLevel: 'silent',
