@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { isPressOnToast } from '../../../utils/backdrop-press';
 
 interface ImagePreviewOverlayProps {
   url: string;
@@ -10,7 +11,7 @@ export function ImagePreviewOverlay({ url, filename, onClose }: ImagePreviewOver
   return (
     <div
       className="fixed inset-0 bg-black/80 flex flex-col items-center justify-center z-[60] overlay-backdrop-in"
-      onClick={onClose}
+      onClick={(event) => { if (!isPressOnToast(event)) onClose(); }}
     >
       <button
         className="absolute top-4 right-4 p-2 text-fg-muted hover:text-fg-secondary transition-colors"

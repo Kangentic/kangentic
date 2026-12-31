@@ -5,9 +5,10 @@ import { sharedModuleState } from '../stores/hmr-store-pin';
  * Which modal overlays are open, and in what order: a dialog (`BaseDialog`),
  * the settings panel, the search palette. Three readers:
  *
- * - The toast stack stops taking clicks while any is open. Toasts sit above
- *   dialogs in the bottom right, exactly where a centred dialog's footer is,
- *   and a card that took clicks there once swallowed the Board Manager's Save.
+ * - A toast's card and action button stop taking clicks while any is open, and
+ *   only its X and Copy still do. Toasts sit above dialogs in the bottom right,
+ *   exactly where a centred dialog's footer is, and a card that took clicks
+ *   there once swallowed the Board Manager's Save.
  * - A key that belongs to one overlay (BaseDialog's save key) acts only for the
  *   topmost. Listeners on one target run in registration order, so without the
  *   order the dialog underneath would see the key first.

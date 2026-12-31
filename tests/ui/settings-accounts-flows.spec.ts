@@ -146,8 +146,7 @@ test.describe('Settings > Accounts: key-file Add account failures', () => {
             (window as unknown as { __mockAccountKeyFileResult: unknown }).__mockAccountKeyFileResult = { ok: false, reason };
           }, failure.reason);
           await page.getByTestId('accounts-add-codex').click();
-          // Earlier answers' toasts are still up (the settings panel is open, so their cards
-          // are inert and cannot be dismissed), so pick this answer's toast by its own body.
+          // Earlier answers' toasts are still up, so pick this answer's toast by its own body.
           const toast = page.getByTestId('toast').filter({
             has: page.getByTestId('toast-body').filter({ hasText: failure.body }),
           });

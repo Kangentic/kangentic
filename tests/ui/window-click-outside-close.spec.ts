@@ -721,6 +721,46 @@ test.describe('window light-dismiss (click-outside-to-close)', () => {
     await pollWindowCount(page, 1);
   });
 
+  test("a click on a toast's text over the empty board does NOT dismiss", async () => {
+    await closeAllWindows(page);
+    await setPolicy(page, 'single');
+    await openWindow(page, 'Task Alpha');
+    await pollWindowCount(page, 1);
+
+    // The card lets the press through, so the board under it is the target and
+    // only the card's rect says the user pressed a toast. Dispatched on the
+    // column with the toast's coordinates, as `clickEmptyBoard` does.
+    await page.evaluate(() => {
+      const stores = (window as unknown as {
+        __zustandStores: { toast: { getState: () => { addToast: (toast: Record<string, unknown>) => string } } };
+      }).__zustandStores;
+      stores.toast.getState().addToast({ title: 'Update ready', message: 'Version 9.9.9 is ready.', persistent: true });
+    });
+    const toastBody = page.locator('[data-testid="toast-body"]');
+    await expect(toastBody).toBeVisible();
+    await page.evaluate(() => {
+      const column = document.querySelector('[data-swimlane-name]');
+      const box = document.querySelector('[data-testid="toast-body"]')?.getBoundingClientRect();
+      if (!column || !box) throw new Error('no column or no toast');
+      const init: PointerEventInit = {
+        bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1,
+        clientX: box.left + box.width / 2, clientY: box.top + box.height / 2,
+      };
+      column.dispatchEvent(new PointerEvent('pointerdown', init));
+      column.dispatchEvent(new PointerEvent('pointerup', { ...init, buttons: 0 }));
+    });
+
+    // Intentional fixed wait - cannot poll for non-occurrence.
+    await page.waitForTimeout(600);
+    await pollWindowCount(page, 1);
+
+    // Clear of the toast, the same column dismisses.
+    await clickEmptyBoard(page);
+    await pollWindowCount(page, 0);
+    await page.locator('[data-testid="toast-dismiss"]').click();
+    await expect(toastBody).toHaveCount(0);
+  });
+
   // -------------------------------------------------------------------------
   // Denylist inversion: shell regions that dismiss, and the exclusions that hold
   // -------------------------------------------------------------------------

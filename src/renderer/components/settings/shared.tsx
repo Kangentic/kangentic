@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useOverlayPhase } from '../../hooks/useOverlayPhase';
+import { useBackdropPress } from '../../utils/backdrop-press';
 import { useRegisterOpenOverlay } from '../../utils/overlay-gate';
 import { TIER_LABELS } from './settings-tabs';
 import type { SettingsTabTier } from './settings-tabs';
@@ -69,13 +70,14 @@ export function SettingsPanelShell({ onClose, children, projectSwitcher, tabs, a
     onClose,
     { variant: 'panel' },
   );
-  const backdropMouseDown = useRef(false);
+  const backdropPress = useBackdropPress(requestClose);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   // The dim stops at the status bar's top while it shows, and runs to the window's
   // bottom when the user hid it, as the pages the rail opens do.
   const statusBarVisible = useConfigStore((state) => state.config.statusBarVisible !== false);
-  // While the settings panel is open no toast takes a click (ToastContainer).
+  // While the settings panel is open a toast's card and action button take no
+  // click (ToastContainer).
   useRegisterOpenOverlay();
 
   useEffect(() => {
@@ -117,11 +119,7 @@ export function SettingsPanelShell({ onClose, children, projectSwitcher, tabs, a
     // so it comes out from the rail instead of passing over it.
     <div
       className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} overflow-hidden bg-black/50 z-50 ${backdropClassName}`}
-      onMouseDown={(event) => { backdropMouseDown.current = event.target === event.currentTarget; }}
-      onMouseUp={(event) => {
-        if (event.target === event.currentTarget && backdropMouseDown.current) requestClose();
-        backdropMouseDown.current = false;
-      }}
+      {...backdropPress}
     >
       <div
         ref={panelRef}

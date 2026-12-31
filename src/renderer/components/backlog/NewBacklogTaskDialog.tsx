@@ -22,6 +22,7 @@ import { compressClipboardImage } from '../dialogs/image-compress';
 import { formatRelativeTime } from '../../lib/datetime';
 import type { BacklogTask, BacklogTaskCreateInput, BacklogTaskUpdateInput } from '../../../shared/types';
 import { getProviderLabel } from './import-providers';
+import { isPressOnToast } from '../../utils/backdrop-press';
 import { isLocalNoteLink, openExternalIssueLink } from '../../utils/external-issue-link';
 
 interface PendingAttachment {
@@ -584,7 +585,7 @@ export function NewBacklogTaskDialog({ onClose, onCreate, editTask, onUpdate, on
         <div
           data-testid="attachment-preview-overlay"
           className="fixed inset-0 bg-black/80 flex flex-col items-center justify-center z-[60]"
-          onClick={() => setPreviewAttachment(null)}
+          onClick={(event) => { if (!isPressOnToast(event)) setPreviewAttachment(null); }}
         >
           <button
             className="absolute top-4 right-4 p-2 text-fg-muted hover:text-fg-secondary transition-colors"

@@ -12,6 +12,7 @@ import { useToastStore } from '../../stores/toast-store';
 import { useUpdaterStore } from '../../stores/updater-store';
 import { formatRelativeTime } from '../../lib/datetime';
 import { useOverlayPhase } from '../../hooks/useOverlayPhase';
+import { useBackdropPress } from '../../utils/backdrop-press';
 import { useRegisterOpenOverlay } from '../../utils/overlay-gate';
 import { usePopOut } from '../../pop-out/usePopOut';
 import { Tooltip } from '../Tooltip';
@@ -49,7 +50,8 @@ export function SearchPalette({ onClose }: SearchPaletteProps) {
     onClose,
     { variant: 'command-bar', skipEnterOnHmr: true },
   );
-  // While the palette is open no toast takes a click (ToastContainer).
+  // While the palette is open a toast's card and action button take no click
+  // (ToastContainer).
   useRegisterOpenOverlay();
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -70,7 +72,7 @@ export function SearchPalette({ onClose }: SearchPaletteProps) {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const backdropMouseDown = useRef(false);
+  const backdropPress = useBackdropPress(requestClose);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestSeq = useRef(0);
 
@@ -303,11 +305,7 @@ export function SearchPalette({ onClose }: SearchPaletteProps) {
   return (
     <div
       className={`fixed inset-0 bg-black/60 z-50 ${backdropClassName}`}
-      onMouseDown={(event) => { backdropMouseDown.current = event.target === event.currentTarget; }}
-      onMouseUp={(event) => {
-        if (event.target === event.currentTarget && backdropMouseDown.current) requestClose();
-        backdropMouseDown.current = false;
-      }}
+      {...backdropPress}
       onKeyDown={handleKeyDown}
       data-testid="search-palette"
     >

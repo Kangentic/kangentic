@@ -3,6 +3,7 @@ import { useConfigStore } from '../../stores/config-store';
 import { useLayerStore } from '../context';
 import { resolveLightDismissTargets } from '../light-dismiss/resolve-targets';
 import { requestWindowClose } from '../store/window-close-registry';
+import { isPressOnToast } from '../../utils/backdrop-press';
 import { isAnyOverlayOpen } from '../../utils/overlay-gate';
 
 /**
@@ -143,7 +144,8 @@ export function useClickOutsideToClose(scope: DismissScope): void {
     if (policy === 'off') return;
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (event.button !== 0 || !isDismissibleDeadArea(event.target, scope)) {
+      // A toast's card lets the press through, so the target is the board under it.
+      if (event.button !== 0 || !isDismissibleDeadArea(event.target, scope) || isPressOnToast(event)) {
         pendingRef.current = null;
         return;
       }
