@@ -677,20 +677,24 @@ msgid "kangentic.json could not be read, so board edits are not saved to it unti
 msgstr "kangentic.json okunamadı, bu nedenle düzeltilene kadar pano düzenlemeleri bu dosyaya kaydedilmez. {reason}"
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board that is not an object."
-msgstr ""
+msgstr "kangentic.json dosyasında nesne olmayan bir pano var."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board value that is not an object."
-msgstr ""
+msgstr "kangentic.json dosyasındaki board değeri bir nesne değil."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board with no name."
-msgstr ""
+msgstr "kangentic.json dosyasında adı olmayan bir pano var."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a boards value that is not a list."
-msgstr ""
+msgstr "kangentic.json dosyasındaki boards değeri bir liste değil."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -733,8 +737,9 @@ msgid "kangentic.json has an actions value that is not a list."
 msgstr "kangentic.json dosyasındaki actions değeri bir liste değil."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr ""
+msgstr "kangentic.json dosyasında \"{columnName}\" sütunu aynı kimliğe sahip iki panoda var. Kimliği kopyadan kaldırın."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -742,8 +747,9 @@ msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "kangentic.json dosyasında yinelenen eylem adı var: \"{actionName}\"."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has duplicate board name \"{boardName}\"."
-msgstr ""
+msgstr "kangentic.json dosyasında yinelenen pano adı var: \"{boardName}\"."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -761,8 +767,9 @@ msgid "kangentic.json has not been read from the host yet."
 msgstr "kangentic.json henüz ana makineden okunmadı."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has two boards with the same id."
-msgstr ""
+msgstr "kangentic.json dosyasında aynı kimliğe sahip iki pano var."
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -770,8 +777,9 @@ msgid "kangentic.json holds automations this build cannot read, so board edits a
 msgstr "kangentic.json bu sürümün okuyamadığı otomasyonlar içeriyor, bu nedenle dosya düzeltilene kadar pano düzenlemeleri bu dosyaya kaydedilmez."
 
 #: src/main/config/board-config/board-sections.ts
+#, fuzzy
 msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr ""
+msgstr "kangentic.json bu projede artık bulunmayan bir panonun sütunlarını içerdiğinden uygulanmadı ve pano düzenlemeleri bu dosyaya kaydedilmiyor."
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy

@@ -74,17 +74,20 @@ msgstr "思考中 {thinkingCount}"
 
 #: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Add board"
-msgstr ""
+msgstr "ボードを追加"
 
 #: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
+#, fuzzy
 msgid "Add board to <0>{projectName}</0>"
-msgstr ""
+msgstr "<0>{projectName}</0> にボードを追加"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
 msgid "Add group"
-msgstr ""
+msgstr "グループを追加"
 
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
@@ -99,12 +102,14 @@ msgid "Are you sure you want to delete <0>\"{projectName}\"</0>?"
 msgstr "<0>「{projectName}」</0>を削除してもよろしいですか?"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Board name"
-msgstr ""
+msgstr "ボード名"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#, fuzzy
 msgid "Boards of {projectName}"
-msgstr ""
+msgstr "{projectName} のボード"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -127,24 +132,29 @@ msgid "Connecting…"
 msgstr "接続中…"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Copies the columns from {sourceName}."
-msgstr ""
+msgstr "{sourceName} から列をコピーします。"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr ""
+msgstr "現在のボードから列をコピーします。<0/>現在のボードの名前は {firstBoardName} になります。"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't create board"
-msgstr ""
+msgstr "ボードを作成できませんでした"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Couldn't create group"
-msgstr ""
+msgstr "グループを作成できませんでした"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't delete board"
-msgstr ""
+msgstr "ボードを削除できませんでした"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -152,16 +162,19 @@ msgid "Couldn't delete project"
 msgstr "プロジェクトを削除できませんでした"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't rename board"
-msgstr ""
+msgstr "ボード名を変更できませんでした"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't reorder boards"
-msgstr ""
+msgstr "ボードを並べ替えできませんでした"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't update kangentic.json"
-msgstr ""
+msgstr "kangentic.json を更新できませんでした"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -177,16 +190,19 @@ msgid "Delete"
 msgstr "削除"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete <0>{boardName}</0> and its {taskCount, plural, one {# task} other {# tasks}}?"
-msgstr ""
+msgstr "{taskCount, plural, other {<0>{boardName}</0> とその # 件のタスクを削除しますか?}}"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete <0>{boardName}</0>?"
-msgstr ""
+msgstr "<0>{boardName}</0> を削除しますか?"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete board"
-msgstr ""
+msgstr "ボードを削除"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -206,13 +222,15 @@ msgstr "プロジェクトを削除"
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Duplicate board"
-msgstr ""
+msgstr "ボードを複製"
 
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Edit columns"
-msgstr ""
+msgstr "列を編集"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -248,8 +266,9 @@ msgid "Move down"
 msgstr "下へ移動"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Move to group"
-msgstr ""
+msgstr "グループへ移動"
 
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
@@ -259,8 +278,9 @@ msgid "Move up"
 msgstr "上へ移動"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "New board"
-msgstr ""
+msgstr "新しいボード"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -284,8 +304,9 @@ msgid "Open in Explorer"
 msgstr "エクスプローラーで開く"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
+#, fuzzy
 msgid "Open menu for {boardName}"
-msgstr ""
+msgstr "{boardName} のメニューを開く"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
@@ -315,8 +336,9 @@ msgid "Project deleted"
 msgstr "プロジェクトを削除しました"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Project settings"
-msgstr ""
+msgstr "プロジェクト設定"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -366,5 +388,6 @@ msgid "Use Add project below to open a folder"
 msgstr "下の [プロジェクトを追加] でフォルダーを開きます"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Your current board will be called {firstBoardName}."
-msgstr ""
+msgstr "現在のボードの名前は {firstBoardName} になります。"

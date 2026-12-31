@@ -335,8 +335,9 @@ msgid "If this task is resumed, the worktree will be recreated from the branch's
 msgstr "Si se reanuda esta tarea, el árbol de trabajo se volverá a crear a partir del último commit de la rama."
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Its folder on the host isn't this task's. Resume says what to do."
-msgstr ""
+msgstr "Su carpeta en el host no es de esta tarea. Al reanudar, se indica qué hacer."
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -379,8 +380,9 @@ msgid "Move to"
 msgstr "Mover a"
 
 #: src/renderer/components/board/MoveToRows.tsx
+#, fuzzy
 msgid "Move to board"
-msgstr ""
+msgstr "Mover al tablero"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -737,8 +739,9 @@ msgid "Worktree missing"
 msgstr "Falta el árbol de trabajo"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Worktree taken"
-msgstr ""
+msgstr "Árbol de trabajo ocupado"
 
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 #, fuzzy

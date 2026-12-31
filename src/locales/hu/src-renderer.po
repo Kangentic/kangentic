@@ -93,8 +93,9 @@ msgid "\"{taskTitle}\" is back on the board."
 msgstr "„{taskTitle}” ismét a táblán van."
 
 #: src/renderer/utils/move-targets.ts
+#, fuzzy
 msgid "\"{taskTitle}\" is now in {columnName} on {boardName}."
-msgstr ""
+msgstr "„{taskTitle}” most itt található: {columnName} ({boardName})."
 
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #: src/renderer/stores/board-store/task-slice.ts

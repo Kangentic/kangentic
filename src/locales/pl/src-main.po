@@ -677,20 +677,24 @@ msgid "kangentic.json could not be read, so board edits are not saved to it unti
 msgstr "Nie można odczytać pliku kangentic.json, więc zmiany na tablicy nie będą w nim zapisywane, dopóki nie zostanie naprawiony. {reason}"
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board that is not an object."
-msgstr ""
+msgstr "Plik kangentic.json zawiera tablicę, która nie jest obiektem."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board value that is not an object."
-msgstr ""
+msgstr "Plik kangentic.json zawiera wartość board, która nie jest obiektem."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board with no name."
-msgstr ""
+msgstr "Plik kangentic.json zawiera tablicę bez nazwy."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a boards value that is not a list."
-msgstr ""
+msgstr "Plik kangentic.json zawiera wartość boards, która nie jest listą."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -733,8 +737,9 @@ msgid "kangentic.json has an actions value that is not a list."
 msgstr "Plik kangentic.json zawiera wartość actions, która nie jest listą."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr ""
+msgstr "Plik kangentic.json zawiera kolumnę „{columnName}” na dwóch tablicach o tym samym identyfikatorze. Usuń identyfikator z kopii."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -742,8 +747,9 @@ msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "Plik kangentic.json zawiera zduplikowaną nazwę akcji „{actionName}”."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has duplicate board name \"{boardName}\"."
-msgstr ""
+msgstr "Plik kangentic.json zawiera zduplikowaną nazwę tablicy „{boardName}”."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -761,8 +767,9 @@ msgid "kangentic.json has not been read from the host yet."
 msgstr "Plik kangentic.json nie został jeszcze odczytany z hosta."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has two boards with the same id."
-msgstr ""
+msgstr "Plik kangentic.json zawiera dwie tablice o tym samym identyfikatorze."
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -770,8 +777,9 @@ msgid "kangentic.json holds automations this build cannot read, so board edits a
 msgstr "Plik kangentic.json zawiera automatyzacje, których ta kompilacja nie może odczytać, więc zmiany na tablicy nie będą w nim zapisywane, dopóki nie zostanie naprawiony."
 
 #: src/main/config/board-config/board-sections.ts
+#, fuzzy
 msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr ""
+msgstr "Plik kangentic.json zawiera kolumny tablicy, której ten projekt już nie ma, więc nie został zastosowany, a zmiany tablicy nie są w nim zapisywane."
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy

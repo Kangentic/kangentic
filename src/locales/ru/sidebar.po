@@ -74,17 +74,20 @@ msgstr "Думают: {thinkingCount}"
 
 #: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Add board"
-msgstr ""
+msgstr "Добавить доску"
 
 #: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
+#, fuzzy
 msgid "Add board to <0>{projectName}</0>"
-msgstr ""
+msgstr "Добавить доску в <0>{projectName}</0>"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
 msgid "Add group"
-msgstr ""
+msgstr "Добавить группу"
 
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
@@ -99,12 +102,14 @@ msgid "Are you sure you want to delete <0>\"{projectName}\"</0>?"
 msgstr "Удалить проект <0>«{projectName}»</0>?"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Board name"
-msgstr ""
+msgstr "Имя доски"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#, fuzzy
 msgid "Boards of {projectName}"
-msgstr ""
+msgstr "Доски проекта {projectName}"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -127,24 +132,29 @@ msgid "Connecting…"
 msgstr "Подключение…"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Copies the columns from {sourceName}."
-msgstr ""
+msgstr "Копирует столбцы из {sourceName}."
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr ""
+msgstr "Копирует столбцы из текущей доски,<0/>которая будет называться {firstBoardName}."
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't create board"
-msgstr ""
+msgstr "Не удалось создать доску"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Couldn't create group"
-msgstr ""
+msgstr "Не удалось создать группу"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't delete board"
-msgstr ""
+msgstr "Не удалось удалить доску"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -152,16 +162,19 @@ msgid "Couldn't delete project"
 msgstr "Не удалось удалить проект"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't rename board"
-msgstr ""
+msgstr "Не удалось переименовать доску"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't reorder boards"
-msgstr ""
+msgstr "Не удалось изменить порядок досок"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't update kangentic.json"
-msgstr ""
+msgstr "Не удалось обновить kangentic.json"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -177,16 +190,19 @@ msgid "Delete"
 msgstr "Удалить"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete <0>{boardName}</0> and its {taskCount, plural, one {# task} other {# tasks}}?"
-msgstr ""
+msgstr "{taskCount, plural, one {Удалить доску <0>{boardName}</0> и её # задачу?} few {Удалить доску <0>{boardName}</0> и её # задачи?} many {Удалить доску <0>{boardName}</0> и её # задач?} other {Удалить доску <0>{boardName}</0> и её # задачи?}}"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete <0>{boardName}</0>?"
-msgstr ""
+msgstr "Удалить доску <0>{boardName}</0>?"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete board"
-msgstr ""
+msgstr "Удалить доску"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -206,13 +222,15 @@ msgstr "Удалить проект"
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Duplicate board"
-msgstr ""
+msgstr "Дублировать доску"
 
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Edit columns"
-msgstr ""
+msgstr "Изменить столбцы"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -248,8 +266,9 @@ msgid "Move down"
 msgstr "Переместить вниз"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Move to group"
-msgstr ""
+msgstr "Переместить в группу"
 
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
@@ -259,8 +278,9 @@ msgid "Move up"
 msgstr "Переместить вверх"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "New board"
-msgstr ""
+msgstr "Новая доска"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -284,8 +304,9 @@ msgid "Open in Explorer"
 msgstr "Открыть в проводнике"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
+#, fuzzy
 msgid "Open menu for {boardName}"
-msgstr ""
+msgstr "Открыть меню доски {boardName}"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
@@ -315,8 +336,9 @@ msgid "Project deleted"
 msgstr "Проект удалён"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Project settings"
-msgstr ""
+msgstr "Настройки проекта"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -366,5 +388,6 @@ msgid "Use Add project below to open a folder"
 msgstr "Нажмите «Добавить проект» ниже, чтобы открыть папку"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Your current board will be called {firstBoardName}."
-msgstr ""
+msgstr "Текущая доска будет называться {firstBoardName}."

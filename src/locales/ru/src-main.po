@@ -677,20 +677,24 @@ msgid "kangentic.json could not be read, so board edits are not saved to it unti
 msgstr "Не удалось прочитать kangentic.json, поэтому изменения доски не сохраняются в этот файл, пока он не будет исправлен. {reason}"
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board that is not an object."
-msgstr ""
+msgstr "В kangentic.json есть доска, которая не является объектом."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board value that is not an object."
-msgstr ""
+msgstr "В kangentic.json значение board не является объектом."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a board with no name."
-msgstr ""
+msgstr "В kangentic.json есть доска без имени."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has a boards value that is not a list."
-msgstr ""
+msgstr "В kangentic.json значение boards не является списком."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -733,8 +737,9 @@ msgid "kangentic.json has an actions value that is not a list."
 msgstr "В kangentic.json значение actions не является списком."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has column \"{columnName}\" on two boards with the same id. Remove the id from the copy."
-msgstr ""
+msgstr "В kangentic.json столбец «{columnName}» есть на двух досках с одинаковым id. Удалите id из копии."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -742,8 +747,9 @@ msgid "kangentic.json has duplicate action name \"{actionName}\"."
 msgstr "В kangentic.json повторяется имя действия \"{actionName}\"."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has duplicate board name \"{boardName}\"."
-msgstr ""
+msgstr "В kangentic.json повторяется имя доски «{boardName}»."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -761,8 +767,9 @@ msgid "kangentic.json has not been read from the host yet."
 msgstr "Файл kangentic.json ещё не прочитан с хоста."
 
 #: src/main/config/board-config/config-helpers.ts
+#, fuzzy
 msgid "kangentic.json has two boards with the same id."
-msgstr ""
+msgstr "В kangentic.json есть две доски с одинаковым id."
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -770,8 +777,9 @@ msgid "kangentic.json holds automations this build cannot read, so board edits a
 msgstr "kangentic.json содержит автоматизации, которые эта сборка не может прочитать, поэтому изменения доски не сохраняются в этот файл, пока он не будет исправлен."
 
 #: src/main/config/board-config/board-sections.ts
+#, fuzzy
 msgid "kangentic.json holds the columns of a board this project no longer has, so it was not applied and board edits are not saved to it."
-msgstr ""
+msgstr "kangentic.json содержит колонки доски, которой больше нет в этом проекте, поэтому файл не применён и изменения доски в него не сохраняются."
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy

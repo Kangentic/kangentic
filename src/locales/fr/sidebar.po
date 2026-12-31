@@ -74,17 +74,20 @@ msgstr "{thinkingCount} en réflexion"
 
 #: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Add board"
-msgstr ""
+msgstr "Ajouter un tableau"
 
 #: src/renderer/components/sidebar/project-sidebar/AddBoardLabel.tsx
+#, fuzzy
 msgid "Add board to <0>{projectName}</0>"
-msgstr ""
+msgstr "Ajouter un tableau à <0>{projectName}</0>"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+#, fuzzy
 msgid "Add group"
-msgstr ""
+msgstr "Ajouter un groupe"
 
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarBackgroundMenu.tsx
@@ -99,12 +102,14 @@ msgid "Are you sure you want to delete <0>\"{projectName}\"</0>?"
 msgstr "Voulez-vous vraiment supprimer <0>« {projectName} »</0> ?"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Board name"
-msgstr ""
+msgstr "Nom du tableau"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
+#, fuzzy
 msgid "Boards of {projectName}"
-msgstr ""
+msgstr "Tableaux de {projectName}"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -127,24 +132,29 @@ msgid "Connecting…"
 msgstr "Connexion…"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Copies the columns from {sourceName}."
-msgstr ""
+msgstr "Copie les colonnes de {sourceName}."
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Copies the columns from your current board,<0/>which will be called {firstBoardName}."
-msgstr ""
+msgstr "Copie les colonnes de votre tableau actuel,<0/>qui s'appellera {firstBoardName}."
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't create board"
-msgstr ""
+msgstr "Impossible de créer le tableau"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Couldn't create group"
-msgstr ""
+msgstr "Impossible de créer le groupe"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't delete board"
-msgstr ""
+msgstr "Impossible de supprimer le tableau"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -152,16 +162,19 @@ msgid "Couldn't delete project"
 msgstr "Impossible de supprimer le projet"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't rename board"
-msgstr ""
+msgstr "Impossible de renommer le tableau"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't reorder boards"
-msgstr ""
+msgstr "Impossible de réorganiser les tableaux"
 
 #: src/renderer/components/sidebar/project-sidebar/sidebar-board-actions.ts
+#, fuzzy
 msgid "Couldn't update kangentic.json"
-msgstr ""
+msgstr "Impossible de mettre à jour kangentic.json"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -177,16 +190,19 @@ msgid "Delete"
 msgstr "Supprimer"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete <0>{boardName}</0> and its {taskCount, plural, one {# task} other {# tasks}}?"
-msgstr ""
+msgstr "{taskCount, plural, one {Supprimer <0>{boardName}</0> et # tâche associée ?} many {Supprimer <0>{boardName}</0> et # de tâches associées ?} other {Supprimer <0>{boardName}</0> et # tâches associées ?}}"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete <0>{boardName}</0>?"
-msgstr ""
+msgstr "Supprimer <0>{boardName}</0> ?"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
+#, fuzzy
 msgid "Delete board"
-msgstr ""
+msgstr "Supprimer le tableau"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -206,13 +222,15 @@ msgstr "Supprimer le projet"
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Duplicate board"
-msgstr ""
+msgstr "Dupliquer le tableau"
 
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Edit columns"
-msgstr ""
+msgstr "Modifier les colonnes"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -248,8 +266,9 @@ msgid "Move down"
 msgstr "Descendre"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Move to group"
-msgstr ""
+msgstr "Déplacer vers un groupe"
 
 #: src/renderer/components/sidebar/project-sidebar/BoardContextMenu.tsx
 #: src/renderer/components/sidebar/project-sidebar/GroupContextMenu.tsx
@@ -259,8 +278,9 @@ msgid "Move up"
 msgstr "Monter"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "New board"
-msgstr ""
+msgstr "Nouveau tableau"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
 #, fuzzy
@@ -284,8 +304,9 @@ msgid "Open in Explorer"
 msgstr "Ouvrir dans l'Explorateur"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectBoardList.tsx
+#, fuzzy
 msgid "Open menu for {boardName}"
-msgstr ""
+msgstr "Ouvrir le menu de {boardName}"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
@@ -315,8 +336,9 @@ msgid "Project deleted"
 msgstr "Projet supprimé"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectContextMenu.tsx
+#, fuzzy
 msgid "Project settings"
-msgstr ""
+msgstr "Paramètres du projet"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -366,5 +388,6 @@ msgid "Use Add project below to open a folder"
 msgstr "Utilisez Ajouter un projet ci-dessous pour ouvrir un dossier"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarNameDialog.tsx
+#, fuzzy
 msgid "Your current board will be called {firstBoardName}."
-msgstr ""
+msgstr "Votre tableau actuel s'appellera {firstBoardName}."
