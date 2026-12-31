@@ -51,7 +51,7 @@ function describeOutcome(entry: BackgroundShellServiceOutcome): string {
     case 'already-marked':
       return `${entry.shellId}: already marked as a service.`;
     case 'pending':
-      return `${entry.shellId}: Kangentic has not seen this shell start yet. It is marked as a service as soon as it does.`;
+      return `${entry.shellId}: Kangentic is not tracking this shell, so the task does not wait on it. If its start has not been read yet, it is marked as a service when it is.`;
   }
 }
 

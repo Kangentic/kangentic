@@ -78,7 +78,10 @@ export interface BgShellWatcherCallbacks {
    * untracked surplus).
    */
   onNaturalExit(sessionId: string, exitedCount: number): void;
-  /** Tier A: a tracked shell PID is no longer alive. */
+  /**
+   * Tier A: a tracked shell PID is no longer alive. Not called for a guessed PID
+   * when `reportsShellEnds` holds.
+   */
   onShellPidExited(sessionId: string, shellId: string): void;
   /**
    * A NAMED bg shell's terminal state was observed directly in the agent's
@@ -141,27 +144,28 @@ export interface BgShellWatcherCallbacks {
    */
   resolveShellOutputFile(sessionId: string, shellId: string): string | null;
   /**
-   * Report which of `shellIds` (a set of NAMED, PID-less tracked shells) have
-   * a terminal notification in the agent's durable transcript - definitive
+   * Report which of `shellIds` (NAMED shells with no PID or a guessed one, and
+   * the ledger's own) have a terminal notification in the agent's durable
+   * transcript - definitive
    * proof of completion (task #386). Returns the subset observed terminated.
    * Agent-specific transcript knowledge stays behind this generic callback
    * (agent-adapters-boundary); an agent without such a signal returns [].
    */
   reportTerminatedShellsFromTranscript(sessionId: string, shellIds: string[]): string[];
   /**
-   * Does this session's agent write every shell's end where
-   * `reportTerminatedShellsFromTranscript` reads it? Then the exit of a PID the
-   * watcher only guessed ends nothing: the guess can be another shell's, and the
-   * real end is reported anyway. Optional, default false: the exit of the
-   * guessed PID is the only end such an agent has.
+   * Does this session's agent report every shell's end, in the transcript
+   * `reportTerminatedShellsFromTranscript` reads or through an end hook? Then the
+   * exit of a PID the watcher only guessed ends nothing, because the guess can be
+   * another shell's and the real end is reported anyway. Optional, default false.
+   * Without it the exit of the guessed PID is the only end there is.
    */
   reportsShellEnds?(sessionId: string): boolean;
   /**
    * Shell ids the session's open-work ledger still holds that the engine no
    * longer tracks: drained by an engine-only guess (the escape hatch), so only
-   * their real end may close them. Asked about in the
-   * transcript beside the PID-less named shells, in the same read. Optional:
-   * a watcher built without a ledger asks nothing more.
+   * their real end may close them. Asked about in the transcript beside the named
+   * shells with no exact PID, in the same read. Optional: a watcher built without
+   * a ledger asks nothing more.
    */
   getLedgerOnlyShellIds?(sessionId: string): string[];
   /** The transcript reported a ledger-only shell's end (`getLedgerOnlyShellIds`). */
@@ -314,14 +318,14 @@ interface SessionWatchState {
    */
   pendingCaptures: Map<string, number>;
   /**
-   * A single new topmost shell-like PID observed while a foreground tool was
-   * running (`pendingTools > 0`). When that foreground tool auto-backgrounds
+   * The new topmost shell-like PID taken for a running foreground tool's shell
+   * (`pendingTools > 0`, `foregroundMemoPid`). When that tool auto-backgrounds
    * (Claude promotes a long `Bash`/`PowerShell` to a background shell), its
    * `background_shell_start` arrives via `noteBackgroundShellStarted` and we
    * adopt this memo as the shell's PID immediately - the empirical
    * auto-background path, where by promotion time app-under-test churn has
-   * made a fresh tree-diff ambiguous. Null when zero or several new shells
-   * are present (ambiguous), or after it is consumed.
+   * made a fresh tree-diff ambiguous. Null when the new shells do not say which
+   * one it is, or after it is consumed.
    */
   candidateForegroundShellPid: number | null;
   /**
@@ -623,10 +627,10 @@ export class BgShellWatcher {
    * too, because the CLI may move it to the background minutes later, and its
    * shell has to be the foreground memo by then.
    *
-   * Only for an agent that reports each shell's end. A helper that is really a
-   * helper makes the capture ambiguous, and with no PID and no notice a finished
-   * command is held to the cap. Simulated, that held finished commands longer for
-   * an agent without notices, even with its hooks on time.
+   * Only for an agent that reports each shell's end. Taking back a real helper
+   * leaves two candidates, so the command gets no PID. Without a notice either, it
+   * is then held to the cap after it finishes. In simulation an agent without
+   * notices had its finished commands held longer, even with every hook on time.
    */
   noteCommandAnnounced(sessionId: string): void {
     const state = this.states.get(sessionId);
@@ -710,6 +714,22 @@ export class BgShellWatcher {
 
   private reportsShellEnds(sessionId: string): boolean {
     return this.callbacks.reportsShellEnds?.(sessionId) ?? false;
+  }
+
+  /**
+   * Which of the new shells is the running foreground call's, or null when they
+   * do not say. A single new shell is. Several are ambiguous, except that a helper
+   * taken back for this call does not make it ambiguous for good: the one shell
+   * that was never filed and outlasted the window is the call's.
+   */
+  private foregroundMemoPid(sessionId: string, state: SessionWatchState, newPids: number[]): number | null {
+    if (newPids.length === 1) return newPids[0];
+    if (!this.reportsShellEnds(sessionId)) return null;
+    const oldestFirstLook = Date.now() - LATE_START_HOOK_WINDOW_MS;
+    const lastingPids = newPids.filter((pid) => (
+      !state.takenBackPids.has(pid) && (state.shellFirstSeenAt.get(pid) ?? Infinity) < oldestFirstLook
+    ));
+    return lastingPids.length === 1 ? lastingPids[0] : null;
   }
 
   /**
@@ -1252,7 +1272,7 @@ export class BgShellWatcher {
     // that spawns/kills its own app-under-test shells makes the count oscillate
     // (surplus then permanent deficit), but the named shell's own PID is the
     // ground truth. Refreshing the grace anchor here keeps it active until it
-    // actually exits (caught by the Tier A PID-exit drain above).
+    // actually exits, which the Tier A drain above or the shell's notice ends.
     let livenessConfirmed = false;
     if (namedIds.length > 0 && anonCount === 0) {
       const allNamedAlive = namedIds.every((shellId) => {
@@ -1312,15 +1332,10 @@ export class BgShellWatcher {
         // bash gets baked into pre-existing and we lose the ability
         // to detect its exit naturally.
         //
-        // Memoize a SINGLE new foreground shell PID so that, if Claude
-        // auto-backgrounds this tool, `noteBackgroundShellStarted` can adopt
-        // it as the bg shell's PID for Tier A liveness (the empirical
-        // auto-background path). Ambiguous (0 or >1 new) clears the memo.
-        // A helper taken back for this call does not make it ambiguous for good:
-        // the one shell that was never filed and outlasted the window is the call's.
-        const oldestFirstLook = Date.now() - LATE_START_HOOK_WINDOW_MS;
-        const lastingPids = !this.reportsShellEnds(sessionId) ? [] : newPids.filter((pid) => !state.takenBackPids.has(pid) && (state.shellFirstSeenAt.get(pid) ?? Infinity) < oldestFirstLook);
-        state.candidateForegroundShellPid = newPids.length === 1 ? newPids[0] : lastingPids.length === 1 ? lastingPids[0] : null;
+        // Memoize the call's shell so that, if Claude auto-backgrounds this
+        // tool, `noteBackgroundShellStarted` can adopt it as the bg shell's
+        // PID for Tier A liveness (the empirical auto-background path).
+        state.candidateForegroundShellPid = this.foregroundMemoPid(sessionId, state, newPids);
         // Keep a first look taken before this tool. An agent that runs tools
         // back to back rarely leaves two quiet polls in a row, and an unfiled
         // helper makes every capture and this memo ambiguous.
@@ -1442,9 +1457,12 @@ export class BgShellWatcher {
       //
       // Nor for an unnamed shell while a helper taken back from the count can be
       // what fills its slot: it would read as alive for as long as that helper
-      // lives. No notice ends a shell with no id, so the cap has to.
+      // lives. No notice ends a shell with no id, so the cap has to. One that a
+      // named shell has since adopted fills that shell's slot instead.
       state.consecutiveDeficitCycles = 0;
-      const countLeansOnTakenBackPid = anonCount > 0 && [...state.takenBackPids].some((pid) => !state.helperPids.has(pid));
+      const trackedPids = new Set(state.trackedShellPids.values());
+      const countLeansOnTakenBackPid = anonCount > 0
+        && [...state.takenBackPids].some((pid) => !state.helperPids.has(pid) && !trackedPids.has(pid));
       if (!livenessConfirmed && tracked > 0 && !countLeansOnTakenBackPid) {
         this.callbacks.onShellsObservedAlive(sessionId);
       }

@@ -203,9 +203,10 @@ interface SessionTelemetryCallbacks {
    */
   reportTerminatedBackgroundShells?(sessionId: string, shellIds: string[]): string[];
   /**
-   * Can `reportTerminatedBackgroundShells` answer for this session: its agent
-   * writes each shell's end, and the transcript to read is known? The bg-shell
-   * watcher then ends no hold at the exit of a PID it guessed. Default false.
+   * Does this session's agent report each shell's end, with its session id known
+   * so `reportTerminatedBackgroundShells` can look its transcript up? The bg-shell
+   * watcher then ends no hold at the exit of a PID it guessed. A transcript that
+   * cannot be read reports nothing, and the 5-min cap ends the hold. Default false.
    */
   reportsBackgroundShellEnds?(sessionId: string): boolean;
   /**
@@ -1503,8 +1504,8 @@ export class SessionTelemetry {
         if (event.shellOutputPath) this.noteReportedShellOutputPath(sessionId, startedShellId, event.shellOutputPath);
         this.bgShellWatcher?.noteBackgroundShellStarted(sessionId, startedShellId, { movedFromForeground });
       } else if (event.type === EventType.ToolStart || event.type === EventType.BackgroundShellStart) {
-        // The start of a command whose shell the watcher may have listed already:
-        // on a busy computer this hook is read seconds after the shell started.
+        // The watcher may have listed this command's shell already. On a busy
+        // computer the start hook is read seconds after the shell started.
         this.bgShellWatcher?.noteCommandAnnounced(sessionId);
       }
     }
@@ -1660,10 +1661,11 @@ export class SessionTelemetry {
   /** See `ActivityEngine.markBackgroundShellsAsServices`. Null for a session the engine does not track. */
   markBackgroundShellsAsServices(sessionId: string, shellIds: readonly string[]): BackgroundShellServiceOutcome[] | null {
     const outcomes = this.activityEngine.markBackgroundShellsAsServices(sessionId, shellIds);
-    // A service is left running on purpose: it is not work anyone waits on.
-    if (outcomes) {
-      this.openWork.closeShells(sessionId, outcomes.filter((entry) => entry.outcome !== 'pending').map((entry) => entry.shellId));
-    }
+    // A service is left running on purpose: it is not work anyone waits on. A
+    // `pending` id closes too: the engine's cap may have dropped the shell while
+    // the ledger kept it, and a workflow's nudge tells the agent to mark a shell
+    // that has already ended. One that has not started has no entry to close.
+    if (outcomes) this.openWork.closeShells(sessionId, shellIds);
     return outcomes;
   }
 

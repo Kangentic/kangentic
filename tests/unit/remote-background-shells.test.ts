@@ -204,9 +204,9 @@ async function makeRig() {
     links: () => helperRig.linkStreams.length,
     dropLink: () => helperRig.linkStreams[helperRig.linkStreams.length - 1].destroy(),
     /**
-     * The watcher asks which holders ran out as if this much later. Only that call sees the clock moved:
-     * the link reads the same clock to tell a dead peer, so moved for everything it can drop first, and a
-     * limit that runs out while the link is down is put off.
+     * The watcher asks which holders ran out as if this much later. Only that call sees the clock moved.
+     * The link reads the same clock to tell a dead peer. Moved for everything, it could drop the link
+     * first, and a limit that runs out while the link is down is put off.
      */
     checkExpiryAhead: (aheadMs: number) => {
       drained.mockImplementation((sessionId) => {

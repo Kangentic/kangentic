@@ -449,11 +449,12 @@ work ended closes an entry:
   detail of the call the CLI moved to the background (a foreground Bash at its timeout, a
   `Monitor`), carried by that call's own id so a parallel launch never lends it its command. It
   closes on an end that names it, a PID exit (except the one hold that stands for all of an agent's
-  background work, `BACKGROUND_HOLD_ID`) or transcript drain the watcher applied, the
+  background work, `BACKGROUND_HOLD_ID`, and [a guessed PID](background-shells.md#a-guessed-pid) of an
+  agent that reports its shells' ends) or transcript drain the watcher applied, the
   transcript's notice even after the engine drained the shell on a guess (the watcher keeps asking
   about ledger-only ids), its own time limit a minute past (a `Monitor`'s `timeoutMs`, see
-  [Background shells](background-shells.md)), being marked a service, and the session's end. The
-  hatch closes nothing.
+  [Background shells](background-shells.md)), being marked a service (after the engine drained it
+  too), and the session's end. The hatch closes nothing.
 - **A subagent** opens on its `subagent_start` and closes on its named `subagent_stop`,
   `interrupted`, `turn_failed`, a `prompt` that ends a Ctrl+C window, and the session's end. One started before the main agent's latest
   turn end is background work.

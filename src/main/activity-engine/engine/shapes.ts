@@ -770,8 +770,9 @@ export interface SessionEngineState {
  * What `ActivityEngine.markBackgroundShellsAsServices` did with one shell id:
  *   - `marked`         - it was holding the session and now does not.
  *   - `already-marked` - it was already exempt (flagged at launch, or marked before).
- *   - `pending`        - the engine has not seen it start yet; it lands exempt
- *                        when it does (`pendingServiceShellIds`).
+ *   - `pending`        - the engine does not track it: it has not seen it start,
+ *                        and it lands exempt when it does
+ *                        (`pendingServiceShellIds`), or it already let it go.
  */
 export interface BackgroundShellServiceOutcome {
   shellId: string;
