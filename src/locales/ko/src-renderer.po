@@ -600,6 +600,11 @@ msgstr "이미 완료 열에 있음: {tasks}."
 msgid "An unexpected error occurred."
 msgstr "예기치 않은 오류가 발생했습니다."
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Asks for your password"
+msgstr "암호를 묻습니다"
+
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
 msgid "Auto-generated branch will be created from {basePill} in a new worktree"
@@ -1940,6 +1945,11 @@ msgctxt "Action"
 msgid "Restart"
 msgstr "재시작"
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Restart to update"
+msgstr "다시 시작하여 업데이트"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Resume now follows the agent's new conversation."
@@ -2032,11 +2042,6 @@ msgstr "먼저 변경 내용을 저장할까요?"
 #, fuzzy
 msgid "Searching files and folders..."
 msgstr "파일 및 폴더 검색 중..."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See update"
-msgstr "업데이트 보기"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy

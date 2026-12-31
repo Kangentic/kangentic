@@ -1,12 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, ipcMain, net, powerMonitor } from 'electron';
+import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, ipcMain, net } from 'electron';
 import { autoUpdater, type Logger } from 'electron-updater';
 import { msg } from '@lingui/core/runtime-macro';
 import { IPC } from '../shared/ipc-channels';
 import appleTeam from '../shared/release/apple-team-id.json';
 import type { LocalizedText } from '../shared/i18n/text';
-import type { UpdatePhase, UpdateStatus } from '../shared/types';
+import type { UpdateInstallAnswer, UpdatePhase, UpdateStatus } from '../shared/types';
 import { trackEvent, sanitizeErrorMessage } from './analytics/analytics';
 import { reportHandledError } from './analytics/error-reporting';
 import { noteQuitBy } from './quit-cause';
@@ -20,15 +20,11 @@ import {
   readRunningAppSigning,
   type RunningAppSigning,
 } from './updater-mac-signing';
-import {
-  AUTO_RESTART_POLL_MS,
-  RestartWaiter,
-  shouldAutoRestart,
-  type AgentActivitySource,
-} from './updater-restart-waiter';
+import { RestartWaiter, type AgentActivitySource } from './updater-restart-waiter';
 import { linuxInstallCommand } from './updater-linux-command';
 import { createReleaseHistory, type ReleaseHistory } from './updater-release-history';
 import { setAutoUpdateSettingListener } from './updater-setting';
+import { patchUpdateInstallRecord, type UpdateTriggerWord } from './update-install-record';
 import { RELEASES_PAGE_URL, releasePageUrl } from '../shared/release/release-urls';
 
 /** How often a running app looks for a release (task #1264, decision 1A). */
@@ -43,7 +39,6 @@ export const CHECK_DEDUPE_MS = 60_000;
 
 let checkTimeout: ReturnType<typeof setTimeout> | null = null;
 let checkInterval: ReturnType<typeof setInterval> | null = null;
-let autoRestartInterval: ReturnType<typeof setInterval> | null = null;
 let updaterWindow: BrowserWindow | null = null;
 let checkRetrying = false;
 let downloadRetrying = false;
@@ -70,6 +65,16 @@ let status: UpdateStatus = freshStatus();
 
 /** Set once an update has finished downloading and is waiting for a quit. */
 let updateDownloaded = false;
+/** The Automatic updates switch, as init or the last config save left it. */
+let autoUpdateEnabled = true;
+/**
+ * The downloaded update installs on a normal quit: electron-updater read
+ * `autoInstallOnAppQuit` as true when the download finished. It reads the flag
+ * only then, so turning it on later arms nothing (see `followAutoUpdateSetting`).
+ */
+let downloadInstallsOnQuit = false;
+/** Restart to update has started the install, so its quit is not a plain one. */
+let installStarted = false;
 /** The package the last download left, for the Linux install command. */
 let downloadedFile: string | null = null;
 /** The check in flight, so a second ask joins it. */
@@ -942,14 +947,15 @@ export function requestUpdateCheck(reason: 'schedule' | 'wake' | 'network' | 'ma
 
 /**
  * Restart to update: at once when no agent works, else once none does
- * (task #1264, decision 4A). The page shows the wait, with Cancel.
+ * (task #1264, decision 4A). The page shows the wait, with Cancel. The answer
+ * tells the toast whether to open that page.
  */
-function requestRestart(): void {
-  if (!updateDownloaded || status.phase === 'blocked') return;
+function requestRestart(): UpdateInstallAnswer {
+  if (!updateDownloaded || status.phase === 'blocked') return 'unavailable';
   const agents = updaterDeps?.agents;
   if (!agents || agents.countWorking() === 0) {
     installAndQuit();
-    return;
+    return 'restarting';
   }
   restartWaiter ??= new RestartWaiter({
     agents,
@@ -957,6 +963,7 @@ function requestRestart(): void {
     onAllIdle: () => installAndQuit(),
   });
   restartWaiter.start();
+  return 'waiting';
 }
 
 /** Stop a waiting Restart to update. */
@@ -966,37 +973,70 @@ function cancelRestart(): void {
 }
 
 /**
- * Automatic updates' restart (task #1264, decision 9A): with the setting on, an
- * update ready, no password to ask for, no input for 15 minutes and no agent
- * working, restart into the update. Looked at once a minute.
+ * Whether a normal quit may install: on Windows and macOS while Automatic
+ * updates is on. Linux never installs on quit (see initUpdater).
  */
-function autoRestartIfIdle(): void {
-  if (!updaterDeps || !updateDownloaded) return;
-  // The cheap gates first: the idle time and the agent count are read only
-  // once nothing else rules the restart out.
-  if (status.phase !== 'ready' || status.passwordRequired || !updaterDeps.isAutoUpdateEnabled()) return;
-  const restart = shouldAutoRestart({
-    phase: status.phase,
-    autoUpdateEnabled: updaterDeps.isAutoUpdateEnabled(),
-    passwordRequired: status.passwordRequired,
-    systemIdleSeconds: powerMonitor.getSystemIdleTime(),
-    workingAgents: updaterDeps.agents.countWorking(),
-  });
-  if (!restart) return;
-  console.log('[UPDATER] Automatic updates: restarting into the downloaded update while idle.');
-  installAndQuit();
+function quitMayInstall(): boolean {
+  return autoUpdateEnabled && process.platform !== 'linux';
 }
 
 /**
- * Follow the `autoUpdate` setting. On Windows and macOS a normal quit installs a
- * downloaded update only while it is on; Linux never installs on quit (see
- * initUpdater). Called at init and, through `updater-setting.ts`, by
- * `applyRuntimeConfig` on every config save.
+ * Follow the `autoUpdate` setting. Called at init and, through
+ * `updater-setting.ts`, by `applyRuntimeConfig` on every config save.
+ *
+ * Turning it off takes effect at once, since electron-updater's quit handler
+ * reads the flag again. On macOS, Squirrel already holds an update that was
+ * downloaded while it was on, and still installs that one on quit.
+ *
+ * Turning it on cannot just set the flag once an update has downloaded with it
+ * off (task #1565). NsisUpdater never added its quit handler, so a quit
+ * installed nothing. MacUpdater never gave the zip to Squirrel, and with the
+ * flag on its `quitAndInstall` waits for that handoff, so Restart to update did
+ * nothing. So the cached package is announced again, and `update-downloaded`
+ * sets the flag just before electron-updater reads it. A blocked install is left
+ * alone: it cannot install, or its own retry announces it.
  * @internal Exported for testing.
  */
 export function followAutoUpdateSetting(enabled: boolean): void {
+  autoUpdateEnabled = enabled;
   if (!status.supported) return;
-  autoUpdater.autoInstallOnAppQuit = enabled && process.platform !== 'linux';
+  if (!downloadNeedsArming()) {
+    autoUpdater.autoInstallOnAppQuit = quitMayInstall();
+    return;
+  }
+  if (status.phase === 'blocked') return;
+  console.log('[UPDATER] Automatic updates turned on: arming the downloaded update.');
+  autoUpdater.downloadUpdate()
+    // Just after a download, electron-updater is still tidying its cache and
+    // answers with that download, announcing nothing. Then ask once more.
+    .then(() => (downloadNeedsArming() && status.phase !== 'blocked' ? autoUpdater.downloadUpdate() : undefined))
+    .catch(() => {
+      // report-ok: electron-updater dispatched this rejection as an `error`
+      // event before rejecting, and the error handler in initUpdater classifies it.
+    });
+}
+
+/** An update downloaded while a quit could not install it, and now a quit may. */
+function downloadNeedsArming(): boolean {
+  return quitMayInstall() && updateDownloaded && !downloadInstallsOnQuit;
+}
+
+/** Save what starts an install, before the app exits (`update_outcome`'s trigger). */
+function saveUpdateTrigger(word: UpdateTriggerWord): void {
+  if (!status.version) return;
+  patchUpdateInstallRecord({ trigger: { word, version: status.version, startedAt: Date.now() } });
+}
+
+/**
+ * A plain quit that installs the update names itself. The conditions are
+ * electron-updater's own: a clean exit code, an update armed to install, and no
+ * Restart to update. Windows also reads the switch as it quits, and macOS does
+ * not, because Squirrel already holds the update. Synchronous, as a quit must be.
+ */
+function noteInstallOnQuit(exitCode: number): void {
+  if (exitCode !== 0 || installStarted || !updateDownloaded || !downloadInstallsOnQuit) return;
+  if (process.platform !== 'darwin' && !autoUpdater.autoInstallOnAppQuit) return;
+  saveUpdateTrigger('quit');
 }
 
 /**
@@ -1066,6 +1106,8 @@ function installAndQuit(): void {
   // so the page goes back to Restart to update rather than staying on the wait.
   if (status.phase === 'waiting') setStatus({ phase: 'ready', waitingAgentCount: undefined });
   noteQuitBy('update');
+  installStarted = true;
+  saveUpdateTrigger('restart');
   autoUpdater.quitAndInstall(true, true);
 }
 
@@ -1095,7 +1137,7 @@ export function quitAndInstallIfUpdatePending(): boolean {
 function registerNoOpUpdaterHandlers(): void {
   registerStatusHandlers();
   ipcMain.handle(IPC.UPDATE_CHECK, () => {});
-  ipcMain.handle(IPC.UPDATE_INSTALL, () => {});
+  ipcMain.handle(IPC.UPDATE_INSTALL, (): UpdateInstallAnswer => 'unavailable');
   ipcMain.handle(IPC.UPDATE_CANCEL_INSTALL, () => {});
 }
 
@@ -1137,6 +1179,8 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   updaterWindow = mainWindow;
   runningAppSigning = null;
   updateDownloaded = false;
+  downloadInstallsOnQuit = false;
+  installStarted = false;
   downloadedFile = null;
   blockedForDiskSpace = false;
   restartWaiter?.cancel();
@@ -1167,9 +1211,8 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   // We control the download -- don't auto-download on check
   autoUpdater.autoDownload = false;
   // Install pending updates silently when the user quits normally, while
-  // Automatic updates is on (followAutoUpdateSetting below follows the setting).
-  autoUpdater.autoInstallOnAppQuit = true;
-
+  // Automatic updates is on (followAutoUpdateSetting below).
+  //
   // Except on Linux, where "silently" is not available: DebUpdater and
   // RpmUpdater shell out to the system package manager, which always
   // elevates (LinuxUpdater.determineSudoCommand picks pkexec / gksudo /
@@ -1180,11 +1223,9 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   // explicit, foreground moment where an auth prompt makes sense.
   // Upstream reached the same conclusion and made deferral the default for
   // these targets in a later major.
-  if (process.platform === 'linux') {
-    autoUpdater.autoInstallOnAppQuit = false;
-  }
-  if (updaterDeps) followAutoUpdateSetting(updaterDeps.isAutoUpdateEnabled());
+  followAutoUpdateSetting(updaterDeps?.isAutoUpdateEnabled() ?? true);
   setAutoUpdateSettingListener(followAutoUpdateSetting);
+  app.on('quit', (_event, exitCode) => noteInstallOnQuit(exitCode));
 
   void readPasswordRequired()
     .then((passwordRequired) => {
@@ -1211,9 +1252,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   // The renderer's network-return check names itself so it is deduped; a
   // click on Check for updates never is.
   ipcMain.handle(IPC.UPDATE_CHECK, (_event, reason: unknown) => requestUpdateCheck(reason === 'network' ? 'network' : 'manual'));
-  ipcMain.handle(IPC.UPDATE_INSTALL, () => {
-    requestRestart();
-  });
+  ipcMain.handle(IPC.UPDATE_INSTALL, () => requestRestart());
   ipcMain.handle(IPC.UPDATE_CANCEL_INSTALL, () => {
     cancelRestart();
   });
@@ -1273,6 +1312,10 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
     console.log(`[UPDATER] Update downloaded: ${info.version}`);
     updateDownloaded = true;
     downloadedFile = info.downloadedFile ?? null;
+    // electron-updater reads the flag right after this event, and only then.
+    downloadInstallsOnQuit = quitMayInstall();
+    autoUpdater.autoInstallOnAppQuit = downloadInstallsOnQuit;
+    patchUpdateInstallRecord({ downloadedVersion: info.version });
     // The same version again keeps a blocked install blocked: nothing about
     // the reason changed. A block for disk space ends here unless Squirrel is
     // unpacking now, in which case Electron's own update-downloaded ends it.
@@ -1511,11 +1554,6 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
       void requestUpdateCheck('schedule');
     }, CHECK_INTERVAL_MS);
   }, INITIAL_DELAY_MS);
-
-  // Automatic updates' idle restart, looked at once a minute.
-  if (updaterDeps) {
-    autoRestartInterval = setInterval(autoRestartIfIdle, AUTO_RESTART_POLL_MS);
-  }
 }
 
 /**
@@ -1538,10 +1576,6 @@ export function stopUpdaterTimers(): void {
     clearInterval(checkInterval);
     checkInterval = null;
   }
-  if (autoRestartInterval) {
-    clearInterval(autoRestartInterval);
-    autoRestartInterval = null;
-  }
   restartWaiter?.cancel();
 }
 
@@ -1552,6 +1586,9 @@ export function resetUpdaterStateForTests(): void {
   updaterDeps = null;
   updaterWindow = null;
   updateDownloaded = false;
+  downloadInstallsOnQuit = false;
+  installStarted = false;
+  autoUpdateEnabled = true;
   downloadedFile = null;
   checkInFlight = null;
   lastCheckSettledAt = 0;

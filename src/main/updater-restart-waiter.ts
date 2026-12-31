@@ -1,14 +1,11 @@
 /**
- * When an update may restart the app: the wait behind Restart to update while
- * agents work (task #1264, decision 4A), and the idle gate Automatic updates
- * restarts on by itself (decision 9A).
+ * The wait behind Restart to update while agents work (task #1264, decision 4A).
  *
  * Kept free of `electron` and `electron-updater`, so the unit tier drives it with
  * a fake session manager and fake timers.
  */
 
 import { quickSafePoint, type SafePointReader } from './pty/agent-safe-point';
-import type { UpdatePhase } from '../shared/types';
 
 /** What the count reads from main's session manager. */
 export type WorkingAgentReader = SafePointReader & {
@@ -27,8 +24,8 @@ export function countWorkingLocalAgents(reader: WorkingAgentReader, startsInFlig
   for (const sessionId of reader.localRunningSessionIds()) {
     // A session the activity engine has never reported on is not counted:
     // quickSafePoint reads it as mid-turn, and one such session would hold the
-    // restart until Cancel and keep Automatic updates from ever firing. A start
-    // that has not reached its agent yet is counted through startsInFlight.
+    // restart until Cancel. A start that has not reached its agent yet is counted
+    // through startsInFlight.
     if (activity[sessionId] === undefined) continue;
     if (quickSafePoint(reader, sessionId) !== 'idle') working += 1;
   }
@@ -181,32 +178,4 @@ export class RestartWaiter {
     clearTimeout(this.recountTimer);
     this.recountTimer = null;
   }
-}
-
-/** How long the computer must have had no input before Automatic updates restarts. */
-export const AUTO_RESTART_IDLE_SECONDS = 15 * 60;
-
-/** How often Automatic updates looks again while an update waits. */
-export const AUTO_RESTART_POLL_MS = 60_000;
-
-export interface AutoRestartInputs {
-  phase: UpdatePhase;
-  autoUpdateEnabled: boolean;
-  passwordRequired: boolean;
-  /** `powerMonitor.getSystemIdleTime()`: seconds since the last keyboard or mouse input anywhere. */
-  systemIdleSeconds: number;
-  workingAgents: number;
-}
-
-/**
- * Whether Automatic updates restarts into the downloaded update now: it is on,
- * an update is ready, the install asks for no password, nobody has touched the
- * computer for 15 minutes, and no agent works.
- */
-export function shouldAutoRestart(inputs: AutoRestartInputs): boolean {
-  return inputs.autoUpdateEnabled
-    && inputs.phase === 'ready'
-    && !inputs.passwordRequired
-    && inputs.systemIdleSeconds >= AUTO_RESTART_IDLE_SECONDS
-    && inputs.workingAgents === 0;
 }

@@ -5,11 +5,13 @@ import { refreshPinnedStore } from './hmr-store-pin';
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
 
 /** The icon on a persistent toast's button, one per kind of action. */
-export type ToastActionIcon = 'review' | 'settings' | 'retry' | 'update';
+export type ToastActionIcon = 'review' | 'settings' | 'retry' | 'update' | 'lock';
 
 export interface ToastAction {
   label: string;
   icon?: ToastActionIcon;
+  /** Hover text for what the label does not say, such as a password the button will ask for. */
+  tip?: string;
   onClick: () => void;
 }
 

@@ -600,6 +600,11 @@ msgstr "Zaten Done sütununda: {tasks}."
 msgid "An unexpected error occurred."
 msgstr "Beklenmeyen bir hata oluştu."
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Asks for your password"
+msgstr "Parolanızı ister"
+
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
 msgid "Auto-generated branch will be created from {basePill} in a new worktree"
@@ -1940,6 +1945,11 @@ msgctxt "Action"
 msgid "Restart"
 msgstr "Yeniden başlat"
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Restart to update"
+msgstr "Güncellemek için yeniden başlat"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Resume now follows the agent's new conversation."
@@ -2032,11 +2042,6 @@ msgstr "Önce değişiklikler kaydedilsin mi?"
 #, fuzzy
 msgid "Searching files and folders..."
 msgstr "Dosya ve klasörler aranıyor..."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See update"
-msgstr "Güncellemeyi gör"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy

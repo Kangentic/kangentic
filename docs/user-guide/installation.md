@@ -30,7 +30,7 @@ sources:
 npx kangentic
 ```
 
-This downloads the pre-built binary for your platform, installs it, and launches the app. After the first run, the app updates itself. While Automatic updates is on (the default), Windows and macOS also install a downloaded update when you quit. On every platform, **Restart to update** on the Updates page installs it.
+This downloads the pre-built binary for your platform, installs it, and launches the app. After the first run, the app updates itself. While Automatic updates is on (the default), Windows and macOS install a downloaded update when you quit, and Windows also installs one that is still waiting when you open the app. On every platform, **Restart to update**, on the update notice or the Updates page, installs it.
 
 The first launch after an update opens on the Updates page, so you can read what changed. One click or Escape takes you back to your project. See [Deployment](../releases/deployment.md).
 

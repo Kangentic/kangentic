@@ -37,7 +37,8 @@ Manager's Save. `addToast` (`stores/toast-store.ts`) now takes one shape, and th
   is about one thing, give it `onOpen`: the card opens that thing (a task through
   `openTaskFromNotification`, a list, a workflow, a folder) on a click.
 - **A toast with a button is `persistent: true`.** Its `action` carries a label and an icon
-  (`review`, `settings`, `retry`, `update`), drawn at the card's bottom right. A persistent toast
+  (`review`, `settings`, `retry`, `update`, `lock`), drawn at the card's bottom right, and an optional
+  `tip` for what the label does not say ("Asks for your password"). A persistent toast
   may also have no button (its card opens its subject, or it closes when what it reports ends).
   One with both `onOpen` and a button stays up after its card opens the subject, so the button is
   still there once the user has looked: an automation failure opens its task beside Run again.

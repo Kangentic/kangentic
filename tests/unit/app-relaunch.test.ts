@@ -24,7 +24,7 @@ import { DEV_RESTART_BACKGROUND_LINE } from '../../src/main/background-launch';
  */
 const updaterModuleMocks = vi.hoisted(() => ({
   electronMock: {
-    app: { isPackaged: true },
+    app: { isPackaged: true, on: vi.fn() },
     BrowserWindow: class {},
     ipcMain: { handle: vi.fn() },
   },

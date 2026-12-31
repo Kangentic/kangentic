@@ -520,6 +520,11 @@ msgstr "已位於 Done 欄：{tasks}。"
 msgid "An unexpected error occurred."
 msgstr "發生未預期的錯誤。"
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Asks for your password"
+msgstr "需要輸入密碼"
+
 #: src/renderer/utils/worktree-placement.tsx
 msgid "Auto-generated branch will be created from {basePill} in a new worktree"
 msgstr "自動產生的分支將在新的工作樹中從 {basePill} 建立"
@@ -1645,6 +1650,11 @@ msgctxt "Action"
 msgid "Restart"
 msgstr "重新啟動"
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Restart to update"
+msgstr "重新啟動以更新"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Resume now follows the agent's new conversation."
@@ -1723,11 +1733,6 @@ msgstr "要先儲存變更嗎？"
 #: src/renderer/hooks/useDescriptionMentions.ts
 msgid "Searching files and folders..."
 msgstr "正在搜尋檔案和資料夾..."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See update"
-msgstr "查看更新"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Session"

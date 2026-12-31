@@ -2109,8 +2109,8 @@ msgstr "Установите агента со входом, и его учёт�
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Install new versions on their own while no agent is working."
-msgstr "Устанавливать новые версии, когда агенты не работают."
+msgid "Install new versions when you close or open Kangentic."
+msgstr "Устанавливать новые версии при выходе или запуске Kangentic."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy

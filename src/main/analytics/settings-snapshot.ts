@@ -122,7 +122,7 @@ const browserAutomationDefaults = resolveBrowserAutomationConfig(undefined);
  * what we build: semantic memory (zero visibility), concurrency and session
  * lifecycle, the conservative security posture of browser automation, the
  * unproven mobile relay and dictation surfaces, and three contested UX defaults
- * (Automatic updates restarts the app by itself, so who turns it off matters).
+ * (Automatic updates installs without asking, so who turns it off matters).
  * Cosmetic settings, settings already carried by other events (permission
  * mode, worktrees, default agent and model on session_spawn), and every
  * free-text key stay out; `agent.executionMode` is project-scoped and needs

@@ -66,15 +66,26 @@ electron-builder handles platform-specific packaging via `electron-builder.yml`:
 | macOS | Disk image + ZIP | DMG |
 | Linux | Package | deb, rpm |
 
+### Windows installer script
+
+`build/installer.nsh` (`nsis.include`) does three jobs: the folder grant below, the
+installer window's text, and opening the new version after a quit's silent install when Kangentic was
+opened during it (`openAfterQuitUpdate`). While it installs an update with its window showing, that window reads
+"Updating Kangentic..." in the app's shipped languages (`customCheckAppRunning`). Only the install
+at launch shows a window; a quit and Restart to update install silently. A first install keeps
+electron-builder's own text. The macro replaces a hook in electron-builder's template, so
+`tests/unit/nsis-update-text.test.ts` pins the template parts it calls. See
+[Auto-Update Behavior](../releases/deployment.md#auto-update-behavior).
+
 ### Windows install-folder ACL grant
 
-The NSIS config includes `build/installer.nsh` (`nsis.include`). Its `customInstall` macro runs on
+The `customInstall` macro in `build/installer.nsh` runs on
 every install and every `--updated` auto-update, which recreates the folder, and on a per-user
 (`CurrentUser`) install it runs `icacls "$INSTDIR" /grant *S-1-15-2-1:(OI)(CI)(RX)` to give ALL
 APPLICATION PACKAGES read access. Electron 44.5 aborts at launch when the install folder's ACL
 carries an AppContainer entry without that one (electron/electron#51761). A failed `icacls` is
-logged and the install continues. Delete the file and the `include:` once electron-builder ships
-the grant itself (electron-builder#10242); `tests/unit/nsis-acl-grant.test.ts` fails when it does.
+logged and the install continues. Delete the grant once electron-builder ships
+it (electron-builder#10242); `tests/unit/nsis-acl-grant.test.ts` fails when it does.
 
 ## Linux System Dependencies
 

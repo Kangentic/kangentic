@@ -67,6 +67,10 @@ const CLASSIFIED_STARTS: Record<string, ClassifiedStart> = {
     bindings: ['execFile'],
     reason: 'reads the login shell environment at startup, before the pty host exists, on macOS and Linux only',
   },
+  'src/main/updater-launch-install.ts': {
+    bindings: ['spawn'],
+    reason: 'starts a downloaded update\'s installer before the pty host exists, and main exits right after',
+  },
   'src/main/shutdown.ts': {
     bindings: ['*'],
     reason: 'the hard quit failsafe: a synchronous taskkill of this process tree, the last thing main does',

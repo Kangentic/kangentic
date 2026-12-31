@@ -6354,7 +6354,7 @@ export interface AppConfig {
   lastSeenReleaseNotesVersion: string;
   /** The running version the user last saw the Updates page for. A launch on any
    *  other version opens on that page, and this is written when the user leaves
-   *  it, so an unattended restart does not count as seen. Its previous value is
+   *  it, so a quit with the page up does not count as seen. Its previous value is
    *  the version they came from, which the page counts New to you from.
    *
    *  Deliberately NOT `lastSeenReleaseNotesVersion`, which records the PENDING
@@ -6419,12 +6419,11 @@ export interface AppConfig {
    *  so Browser opens it again. A page on screen never closes. Off: no page closes
    *  for being idle. Settings > Performance. Default true. Global-only. */
   closeIdleBrowsers: boolean;
-  /** Automatic updates. On: Kangentic restarts into a downloaded update by itself
-   *  once no agent is working and the computer has had no input for 15 minutes,
-   *  except where the install asks for a password (Linux, a Mac app folder the user
-   *  cannot write), and a normal quit installs it on Windows and macOS. Off: it still
-   *  checks and downloads, and installs only on Restart to update. Settings >
-   *  Behavior and the Updates page header. Default true. Global-only. */
+  /** Automatic updates. On: a downloaded update installs on a normal quit on
+   *  Windows and macOS, and on Windows also as Kangentic opens. It never restarts an
+   *  open app. Off: it still checks and downloads, and installs only on Restart to
+   *  update, as Linux always does. Settings > Behavior and the Updates page header.
+   *  Default true. Global-only. */
   autoUpdate: boolean;
   /** Click-outside dismiss policy for modeless task-detail windows. Default `focused`. */
   windowLightDismiss: WindowLightDismiss;
@@ -6975,6 +6974,12 @@ export interface UpdateBlockedInfo {
   /** The release page to download from by hand, when no command applies. */
   downloadUrl?: string;
 }
+
+/**
+ * What Restart to update did: the app is restarting, it waits for working
+ * agents (phase `waiting`), or there is nothing it can install.
+ */
+export type UpdateInstallAnswer = 'restarting' | 'waiting' | 'unavailable';
 
 export interface UpdateStatus {
   phase: UpdatePhase;
@@ -12337,8 +12342,9 @@ export interface ElectronAPI {
     /**
      * Restart into the downloaded update. With agents working it waits for them
      * (status `waiting`) and restarts once none is; `cancelInstall` stops the wait.
+     * The answer says which.
      */
-    installUpdate: () => Promise<void>;
+    installUpdate: () => Promise<UpdateInstallAnswer>;
     cancelInstall: () => Promise<void>;
     /** Published releases, newest first, fetched once per run from GitHub. */
     getReleaseHistory: () => Promise<ReleaseHistoryResult>;

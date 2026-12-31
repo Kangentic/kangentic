@@ -1833,8 +1833,8 @@ msgstr "安裝需要登入的代理後，其帳戶會顯示於此。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Install new versions on their own while no agent is working."
-msgstr "沒有代理在工作時自動安裝新版本。"
+msgid "Install new versions when you close or open Kangentic."
+msgstr "在關閉或開啟 Kangentic 時安裝新版本。"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Installing the app, pairing a phone, and push notifications."

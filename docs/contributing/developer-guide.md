@@ -745,7 +745,7 @@ electron-builder handles platform-specific packaging via `electron-builder.yml`:
 | macOS | Disk image + ZIP | DMG |
 | Linux | Package | deb, rpm |
 
-The NSIS installer includes `build/installer.nsh`, which grants ALL APPLICATION PACKAGES read access on a per-user install folder; see [Windows install-folder ACL grant](../platforms/packaging-and-security.md#windows-install-folder-acl-grant).
+The NSIS installer includes `build/installer.nsh`, which names an update in the installer's window and grants ALL APPLICATION PACKAGES read access on a per-user install folder; see [Windows installer script](../platforms/packaging-and-security.md#windows-installer-script).
 
 Native modules:
 - `better-sqlite3` - Node-API (13+), shipping every platform's addon in the package as `prebuilds/<platform>-<arch>.node`, no rebuild needed. The same binary loads under Electron and under plain Node, which is what lets the unit tier open real databases with it. `build/afterPack.js` deletes every prebuild but the target's before its load probes run, and any `build/` folder, since 13.2.0 loads a compiled addon there ahead of a prebuild

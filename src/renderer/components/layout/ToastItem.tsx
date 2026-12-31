@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { X, Copy, Check, List, Settings, RotateCw, Download, Bug } from 'lucide-react';
+import { X, Copy, Check, List, Settings, RotateCw, Download, Lock, Bug } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { countdownRemaining, type Toast, type ToastActionIcon } from '../../stores/toast-store';
@@ -46,6 +46,7 @@ const ACTION_ICONS: Record<ToastActionIcon, LucideIcon> = {
   settings: Settings,
   retry: RotateCw,
   update: Download,
+  lock: Lock,
 };
 
 /**
@@ -303,15 +304,17 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
         )}
         {toast.action && (
           <div className="mt-1.5 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={toast.action.onClick}
-              data-testid="toast-action"
-              className={`${controlPointer} inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-[5px] border border-edge-input bg-surface-hover/45 px-2.5 text-xs text-fg-secondary transition-colors hover:bg-surface-hover`}
-            >
-              {ActionIcon ? <ActionIcon size={13} aria-hidden="true" /> : null}
-              {toast.action.label}
-            </button>
+            <Tooltip label={toast.action.tip ?? ''}>
+              <button
+                type="button"
+                onClick={toast.action.onClick}
+                data-testid="toast-action"
+                className={`${controlPointer} inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-[5px] border border-edge-input bg-surface-hover/45 px-2.5 text-xs text-fg-secondary transition-colors hover:bg-surface-hover`}
+              >
+                {ActionIcon ? <ActionIcon size={13} aria-hidden="true" /> : null}
+                {toast.action.label}
+              </button>
+            </Tooltip>
           </div>
         )}
       </div>

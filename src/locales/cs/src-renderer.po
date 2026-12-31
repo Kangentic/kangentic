@@ -600,6 +600,11 @@ msgstr "Již ve sloupci Done: {tasks}."
 msgid "An unexpected error occurred."
 msgstr "Došlo k neočekávané chybě."
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Asks for your password"
+msgstr "Vyžádá si heslo"
+
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
 msgid "Auto-generated branch will be created from {basePill} in a new worktree"
@@ -1940,6 +1945,11 @@ msgctxt "Action"
 msgid "Restart"
 msgstr "Restartovat"
 
+#: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
+msgid "Restart to update"
+msgstr "Restartovat a aktualizovat"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Resume now follows the agent's new conversation."
@@ -2032,11 +2042,6 @@ msgstr "Uložit nejprve změny?"
 #, fuzzy
 msgid "Searching files and folders..."
 msgstr "Vyhledávání souborů a složek..."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See update"
-msgstr "Zobrazit aktualizaci"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy

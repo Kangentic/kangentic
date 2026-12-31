@@ -13,6 +13,8 @@ sources:
   - resource: src/main/analytics/os-props.ts
   - resource: src/main/analytics/usage.ts
     title: ANALYTICS_FEATURES and ONBOARDING_MILESTONES
+  - resource: src/main/update-install-record.ts
+    title: UpdateTriggerWord
   - resource: src/main/analytics/run-uptime.ts
   - resource: src/main/analytics/client-id.ts
   - resource: src/main/analytics/settings-snapshot.ts
@@ -51,7 +53,7 @@ Twenty-one event types are tracked, all on critical-path actions only:
 | `feature_first_use` | Once per install per curated feature | feature, clientId |
 | `feature_used` | Once per curated feature per UTC day | feature |
 | `board_snapshot` | Once per project per app run, the first time the user views it (the boot auto-open or a sidebar switch); background activation of other projects does not count, and neither does the open that creates a project, whose board is still the default | columns, customColumns, taskBucket (`0` / `1-9` / `10-49` / `50-199` / `200+`), profiles |
-| `update_outcome` | Next launch after the app version changed | result (`applied` / `rolled_back`), fromVersion, toVersion |
+| `update_outcome` | Next launch after the app version changed | result (`applied` / `rolled_back`), fromVersion, toVersion, trigger (`quit`: a normal quit installed it; `restart`: Restart to update, or a restart to change Graphics acceleration; `launch`: Windows installed it as the app opened; `unknown`: Kangentic did not start the install, such as a manual one, or the older version did not record it) |
 | `first_launch` | An install's first run ever, once per install (see below). With analytics off on that run it is never sent later | (none) |
 | `spawn_failed` | An agent spawn failed (born-into-column create, MCP auto-spawn, any board-driven resume including a drag move, startup recovery) | agent, reason. A failed spawn reports one of `create_spawn`, `auto_spawn`, `resume`, `unknown_agent`, `cli_not_found`. Some starts fail before they have a PTY and stay out of Sentry: a prompt too long for its shell, a refusal from an SSH host's link, the user's own configuration. Those report the step they failed at: `agent_start`, `queued_start`, `command_terminal`, `workflow_agent`, `recovery_first_agent`, `recovery_discovery`, `recovery_prepare`, `recovery_spawn`, `checkout`, `batch_shim_unresolved`, or a worktree failure cause (`worktree_*`, `stale_directory`, or `project_folder_missing` for a project folder that was moved, deleted or is on a drive that is not connected, listed in [Error reporting](error-reporting.md)). An agent that stopped on the user's own setup also stays out of Sentry and reports `login_required` or `bad_configuration` |
 | `utility_worker_crashed` | A Kangentic utility process failed unexpectedly (it exited, failed to fork, never said ready, or stopped answering; not an idle recycle, a quit, or a line-count worker stopped because its last waiting request timed out, after which main counts the files itself): at most twice per service per app run, on the first crash and when the restart cap latches | service (`kangentic-embeddings`, `kangentic-line-count`, `kangentic-worktree-copy`, `kangentic-dictation`, `kangentic-retrieval`, `kangentic-pty-host`), exitCode (see below), cause (`exit` / `fork_failed` / `ready_timeout` / `request_timeout`), phase (`first` / `latched`) |
@@ -143,7 +145,8 @@ inserted text, including a stop that timed out and committed the live partial. R
 IPC channel (`analytics:trackFeatureUsed`) and are re-validated against this list in the main
 process. Onboarding milestones and feature first-use flags persist in
 `<configDir>/analytics-usage.json`, alongside the last-run version that powers `update_outcome` and
-the artifact domains already reported ([Error reporting](error-reporting.md));
+the artifact domains already reported ([Error reporting](error-reporting.md)). `update_outcome`'s
+`trigger` comes from `<configDir>/update-install.json`, saved just before each install starts;
 the run-duration checkpoint lives beside it in `analytics-run.json`, in its own file because it is
 rewritten once a minute and a torn write must never blank the lifetime flags. `semantic_memory`
 counts only a search whose query actually embedded (a lexical fallback is not a use),
