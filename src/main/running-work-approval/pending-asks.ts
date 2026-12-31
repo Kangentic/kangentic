@@ -39,8 +39,6 @@ export interface PendingAsk {
   readonly agentSessionId: string;
   /** The tasks no answer has been used for yet, by id. */
   readonly tasks: Map<string, ApprovalTask>;
-  /** Every task it has named, kept once one is used, since the owner answered them all together. */
-  readonly askedIds: Set<number>;
   /** What it asks about in place of tasks to reset, or null. Null too once its answer was used. */
   deed: ApprovalDeed | null;
   /** An answer to it has been read, so it takes no more tasks. */
@@ -93,11 +91,8 @@ export class PendingAsks {
       && !tasks.some((task) => [...newest.tasks.values()].some((held) => held.displayId === task.displayId));
     const ask: PendingAsk = joins
       ? newest
-      : { marker: newMarker(), agentSessionId, tasks: new Map(), askedIds: new Set(), deed: null, answered: false, lastAddedAt: now };
-    for (const task of tasks) {
-      ask.tasks.set(task.taskId, task);
-      ask.askedIds.add(task.displayId);
-    }
+      : { marker: newMarker(), agentSessionId, tasks: new Map(), deed: null, answered: false, lastAddedAt: now };
+    for (const task of tasks) ask.tasks.set(task.taskId, task);
     ask.lastAddedAt = now;
     this.asksBySession.set(sessionId, [...asks.filter((held) => held !== ask && isOpen(held)), ask]);
     return ask;
@@ -110,7 +105,7 @@ export class PendingAsks {
 
   /** Ask about this alone. An older question about the same thing, or in the same words, is dropped, answered or not. */
   addDeed(sessionId: string, agentSessionId: string, deed: ApprovalDeed): PendingAsk {
-    const ask: PendingAsk = { marker: newMarker(), agentSessionId, tasks: new Map(), askedIds: new Set(), deed, answered: false, lastAddedAt: Date.now() };
+    const ask: PendingAsk = { marker: newMarker(), agentSessionId, tasks: new Map(), deed, answered: false, lastAddedAt: Date.now() };
     const kept = this.asksOf(sessionId, agentSessionId).filter((held) => isOpen(held) && held.deed?.subject !== deed.subject && held.deed?.question !== deed.question);
     this.asksBySession.set(sessionId, [...kept, ask]);
     return ask;

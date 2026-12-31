@@ -184,7 +184,7 @@ describe('what the owner answers', () => {
     return agentCalls([TASK_212]);
   }
 
-  it.each(['yes', 'Yes (Recommended)', 'YES, go ahead', 'yes, but leave #215 running'])('goes ahead on "%s"', async (answer) => {
+  it.each(['yes', 'Yes (Recommended)', 'YES, go ahead', 'yes, reset it', 'Yes please, reset all of them.'])('goes ahead on "%s"', async (answer) => {
     expect((await afterAsking(() => ownerSays(answer))).kind).toBe('approved');
   });
 
@@ -199,8 +199,12 @@ describe('what the owner answers', () => {
     expect(replyOf(await afterAsking(() => ownerSays(answer)))).toContain('the user said no');
   });
 
-  // Only a yes is a yes. "go ahead" may answer something else the agent said.
-  it.each(['go ahead', 'yesterday was better', 'why #212?'])('asks again on "%s"', async (answer) => {
+  // Only a yes is a yes, and nothing can carry out a condition added to one.
+  // "go ahead" may answer something else the agent said.
+  it.each([
+    'go ahead', 'yesterday was better', 'why #212?', 'yes... no, cancel that', 'yes, but leave #215 running',
+    'yes, but wait for the tests', 'yes? what is lost', 'yes, reset #212',
+  ])('asks again on "%s"', async (answer) => {
     expect(replyOf(await afterAsking(() => ownerSays(answer)))).toContain('not a yes or a no');
   });
 
