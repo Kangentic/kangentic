@@ -493,7 +493,7 @@ export function buildConfiguredMcpServer(
   registerAutomationTools(mcpServer, resolver, callerTaskId ?? null);
   registerWorkflowTools(mcpServer, resolver, { taskId: callerTaskId ?? null, sessionId: browser.callerSessionId ?? null });
   registerSessionTools(mcpServer, resolver, callerTaskId ?? null);
-  registerProjectTools(mcpServer, resolver);
+  registerProjectTools(mcpServer, resolver, browser.callerSessionId ?? null);
   registerBoardTools(mcpServer, resolver, browser.callerSessionId ?? null);
   registerGroupTools(mcpServer, resolver, browser.callerSessionId ?? null);
   registerSearchTools(mcpServer, resolver);

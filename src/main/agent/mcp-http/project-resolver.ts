@@ -246,7 +246,7 @@ export class RequestResolver {
 
   /**
    * Run a change to groups, projects or boards (`board-tools.ts`,
-   * `group-tools.ts`, `kangentic_update_project`). The cached project list is
+   * `group-tools.ts`, `project-tools.ts`). The cached project list is
    * dropped after it, as for a registration.
    */
   async changePlaces<Result>(change: (context: IpcContext) => Promise<Result>): Promise<Result> {

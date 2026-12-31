@@ -160,6 +160,23 @@ describe('SessionManager: a session hidden until adopted', () => {
     expect(manager.isHiddenUntilAdopted(HIDDEN_ID)).toBe(true);
   });
 
+  it('counts as running in its project, as a visible one and a spawn in flight do, until it ends', () => {
+    // An agent's project delete is refused on this, and ends whatever it misses.
+    const isBusy = (projectId = PROJECT_ID): boolean => manager.hasLiveOrStartingSessionInProject(projectId);
+    const internals = manager as unknown as { registry: SessionRegistry; spawnsInFlight: Map<string, { taskId: string; projectId: string }> };
+    expect(isBusy()).toBe(false);
+    internals.spawnsInFlight.set('starting', { taskId: 'another-task', projectId: PROJECT_ID });
+    expect(isBusy()).toBe(true);
+    internals.spawnsInFlight.clear();
+
+    seedRow(HIDDEN_ID, true);
+    hide(HIDDEN_ID);
+    expect(isBusy()).toBe(true);
+    expect(isBusy('another-project')).toBe(false);
+    internals.registry.get(HIDDEN_ID)!.status = 'suspended';
+    expect(isBusy()).toBe(false);
+  });
+
   it('adopting it announces it once and makes it the task session', () => {
     seedRow(HIDDEN_ID, true);
     hide(HIDDEN_ID);

@@ -7,8 +7,10 @@
  *
  * `kangentic_register_project` adds a project: an existing git folder, where
  * the calling agent works (`register-project.ts`). `kangentic_update_project`
- * changes its name, its group and its place in the left panel. None is a
- * `commandHandlers` entry, so none is on a paired phone's allowlist.
+ * changes its name, its group and its place in the left panel, and
+ * `kangentic_delete_project` deletes one after the user's yes
+ * (`delete-project.ts`). None is a `commandHandlers` entry, so none is on a
+ * paired phone's allowlist.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod/v4';
@@ -16,13 +18,15 @@ import { MUTATING_ANNOTATIONS, READ_ONLY_ANNOTATIONS } from './annotations';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { notifyProjectListChanged } from '../../ipc/helpers/project-list-changed';
 import { answer } from './board-tools';
+import { describeProjectDelete } from './delete-project';
 import { projectOrderWith, requireGroup } from './left-panel-order';
+import { IN_THE_LEFT_PANEL, withOwnersYes } from './owner-deed';
 import type { RequestResolver } from './project-resolver';
 import { refuseTakenName, type RegisterProjectOutcome } from './register-project';
 import { mcpCommandReporter } from './tool-reporting';
 import { PROJECT_SELECTOR_DESCRIPTION, type McpToolResult } from './handler-helpers';
 
-export function registerProjectTools(server: McpServer, resolver: RequestResolver): void {
+export function registerProjectTools(server: McpServer, resolver: RequestResolver, callerSessionId: string | null = null): void {
   server.registerTool(
     'kangentic_list_projects',
     {
@@ -127,6 +131,52 @@ export function registerProjectTools(server: McpServer, resolver: RequestResolve
         ...(position === undefined ? [] : ['it moved in the left panel']),
       ];
       return answer([`Updated project "${projectName}": ${changes.join(', ')}.`]);
+    }),
+  );
+
+  server.registerTool(
+    'kangentic_delete_project',
+    {
+      description: 'Delete a project from Kangentic with its boards, tasks, backlog and worktrees. The repository and its branches stay. Refused for the project you work in or the one open in Kangentic, while anything runs in it or an unfinished workflow uses it, and when a worktree has uncommitted files or cannot be read. The user has to say yes first: the first call changes nothing and returns the question to ask them, and the same call after their yes deletes it.',
+      inputSchema: z.object({
+        project: z.string().min(1).describe('Name or id of the project to delete. There is no default.'),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    ({ project: selector }): Promise<McpToolResult> => resolver.changePlaces(async (context) => {
+      // A blank selector would resolve to the caller's own project.
+      if (!selector.trim()) throw new RefusalError('Nothing was deleted. Pass the project to delete.');
+      const resolved = resolver.resolveProject(selector);
+      if ('error' in resolved) throw new RefusalError(resolved.error);
+      const { projectId } = resolved;
+      const connection = resolver.resolveProject(undefined);
+      // The project the connection names, and the one the caller's session runs in. A caller
+      // whose session is not found cannot be answered for, so `withOwnersYes` refuses it.
+      const callerSession = callerSessionId ? context.sessionManager.getSession(callerSessionId) : undefined;
+      const callerProjectIds = new Set([
+        ...('error' in connection ? [] : [connection.projectId]),
+        ...(callerSession ? [callerSession.projectId] : []),
+      ]);
+      // Loaded here, not at the top: it reaches most of main, this server included. And before the
+      // checks, since a wait between the last of them and the delete would let something start.
+      const { deleteProject } = await import('../../ipc/handlers/projects');
+      return withOwnersYes(
+        context, callerSessionId, IN_THE_LEFT_PANEL,
+        () => describeProjectDelete(context, projectId, callerProjectIds),
+        async ({ projectName }) => {
+          try {
+            const { folderLeft } = await deleteProject(context, projectId, () => notifyProjectListChanged(context));
+            return answer([
+              `Deleted project "${projectName}".`,
+              ...(folderLeft ? [`Another program holds files in ${folderLeft.path} on the user's computer, so that folder is still there. Tell them.`] : []),
+            ]);
+          } catch (error) {
+            // The delete can stop partway, so the panel reads what is left.
+            notifyProjectListChanged(context);
+            throw error;
+          }
+        },
+      );
     }),
   );
 }

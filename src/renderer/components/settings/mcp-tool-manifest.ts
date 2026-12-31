@@ -135,6 +135,7 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   { name: 'kangentic_list_projects', label: 'List Projects', blurb: 'every Kangentic project registered on this machine', category: 'board' },
   { name: 'kangentic_register_project', label: 'Register Project', blurb: 'add an existing git folder as a new project', category: 'board' },
   { name: 'kangentic_update_project', label: 'Update Project', blurb: 'rename a project, reorder it, or move it between groups', category: 'board' },
+  { name: 'kangentic_delete_project', label: 'Delete Project', blurb: 'delete a project and keep its repository, once you say yes', category: 'board' },
   { name: 'kangentic_create_board', label: 'Create Board', blurb: 'add a board to a project, new or as a copy of another board', category: 'board' },
   { name: 'kangentic_update_board', label: 'Update Board', blurb: 'rename or reorder a board', category: 'board' },
   { name: 'kangentic_delete_board', label: 'Delete Board', blurb: 'delete a board and its tasks once you say yes', category: 'board' },

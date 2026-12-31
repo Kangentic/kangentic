@@ -285,7 +285,7 @@ describe('the board writes and automation read stamped with a project', () => {
     const base = makeContext();
     return {
       ...base,
-      boardConfigManager: { ...base.boardConfigManager, writeBack: vi.fn(), writeBackForProject: vi.fn(), removeLocalColumn: vi.fn() },
+      boardConfigManager: { ...base.boardConfigManager, writeBack: vi.fn(), writeBackForProject: vi.fn(), catchUpWithFiles: vi.fn(async () => {}), removeLocalColumn: vi.fn() },
       boardEvents: { emitBoardChanged: vi.fn() },
     };
   }
@@ -335,8 +335,12 @@ describe('the board writes and automation read stamped with a project', () => {
     expect(getProjectRepos).toHaveBeenLastCalledWith(context, 'other');
   });
 
-  it('automation:replaceForColumn writes back the file of a named project that is not open', () => {
-    invoke(IPC.AUTOMATION_REPLACE_FOR_COLUMN, 'lane-other', [], 'other');
+  it('automation:replaceForColumn reads the files of a named project that is not open, then writes them back', async () => {
+    const pending = invoke(IPC.AUTOMATION_REPLACE_FOR_COLUMN, 'lane-other', [], 'other');
+    // Read first: a closed project's file can hold more than its database, and the write-back would drop it.
+    expect(context.boardConfigManager.catchUpWithFiles).toHaveBeenCalledWith('other', '/repo/other');
+    expect(getProjectRepos).not.toHaveBeenCalled();
+    await pending;
 
     expect(getProjectRepos).toHaveBeenLastCalledWith(context, 'other');
     expect(context.boardConfigManager.writeBackForProject).toHaveBeenCalledWith('other', '/repo/other');

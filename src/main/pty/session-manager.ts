@@ -49,7 +49,7 @@ import { disposeAdapterAttachment, releaseCommandHold, removeAdapterHooks } from
 import { safeKillPty } from './lifecycle/pty-kill';
 import { DEFAULT_PTY_COLS, DEFAULT_PTY_ROWS, performSpawn, type RejoinSpawn } from './lifecycle/session-spawn-flow';
 import { waitForOutputSettle } from './output-settle';
-import { SessionRegistry, toSession, filterCacheByProject, isSyntheticSessionEvent, type AgentRanSignal, type ManagedSession, type ManagedSessionSummary, type SuspendedPlaceholderInput } from './session-registry';
+import { SessionRegistry, toSession, filterCacheByProject, isLiveSession, isSyntheticSessionEvent, type AgentRanSignal, type ManagedSession, type ManagedSessionSummary, type SuspendedPlaceholderInput } from './session-registry';
 import { AgentBatchShimUnresolvedError, AgentStartRefusedError } from './spawn/pty-spawn';
 import type { RemoteHostRequest, RemoteSessionRoute } from '../remote/protocol/messages';
 import type { RemoteSessionRelay } from '../remote/remote-session-relay';
@@ -7331,6 +7331,12 @@ export class SessionManager extends EventEmitter {
       if (inFlight.taskId === taskId) return true;
     }
     return false;
+  }
+
+  /** The same for a whole project: its tasks' agents, Command Terminals, shells, and hidden ones. */
+  hasLiveOrStartingSessionInProject(projectId: string): boolean {
+    if (this.registry.listSessions().some((session) => session.projectId === projectId && isLiveSession(session))) return true;
+    return [...this.spawnsInFlight.values()].some((inFlight) => inFlight.projectId === projectId);
   }
 
   /**

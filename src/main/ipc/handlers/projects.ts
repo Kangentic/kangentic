@@ -399,6 +399,49 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
   }, signal);
 }
 
+/** The deletes under way, by project, so a second one waits for the first. */
+const projectDeletions = new Map<string, Promise<ProjectDeleteResult>>();
+
+/**
+ * Delete a project: the left panel's delete, and `kangentic_delete_project`
+ * after the user's yes. `onRowDeleted` runs once the project is out of the
+ * list, which the folder's removal can outlast by 30 seconds.
+ */
+export function deleteProject(context: IpcContext, id: string, onRowDeleted?: () => void): Promise<ProjectDeleteResult> {
+  const underWay = projectDeletions.get(id);
+  if (underWay) return underWay;
+  const deletion = runProjectDelete(context, id, onRowDeleted).finally(() => projectDeletions.delete(id));
+  projectDeletions.set(id, deletion);
+  return deletion;
+}
+
+async function runProjectDelete(context: IpcContext, id: string, onRowDeleted?: () => void): Promise<ProjectDeleteResult> {
+  const project = context.projectRepo.getById(id);
+  if (!project) {
+    context.projectRepo.delete(id);
+    return { folderLeft: null };
+  }
+  return trackProjectDeletion(project.path, async (signal) => {
+    const removeFolder = await cleanupProject(context, id, project.path);
+    // The row goes before the folder, whose removal can wait 30 seconds for another program:
+    // a list read or a quit meanwhile must not bring back a project with no database.
+    context.projectRepo.delete(id);
+    onRowDeleted?.();
+    const folderLeft = await removeFolder(signal);
+    const admin = context.remoteHosting?.admin;
+    // A remote project's local folder is Kangentic's own shell folder, never the user's: it goes too.
+    // Nothing on the host is touched. A `.kangentic` that stayed is inside it, so it is not tried again.
+    if (folderLeft || !project.remote || !admin) return { folderLeft };
+    try {
+      return { folderLeft: await admin.removeShellFolder(project.path) };
+    } catch (error) {
+      // The deleted remote project's shell folder stays on this computer.
+      handlerStepReporter.report(error, { tags: { area: 'projects', step: 'shell_folder_remove' } });
+      return { folderLeft: { path: project.path, reported: wasSentToErrorReporting(error) } };
+    }
+  });
+}
+
 /**
  * Delete a project record from the global index DB.
  *
@@ -1347,31 +1390,7 @@ export function registerProjectHandlers(context: IpcContext): void {
     return createProjectFromInput(context, requested);
   });
 
-  ipcMain.handle(IPC.PROJECT_DELETE, async (_, id): Promise<ProjectDeleteResult> => {
-    const project = context.projectRepo.getById(id);
-    if (!project) {
-      context.projectRepo.delete(id);
-      return { folderLeft: null };
-    }
-    return trackProjectDeletion(project.path, async (signal) => {
-      const removeFolder = await cleanupProject(context, id, project.path);
-      // The row goes before the folder, whose removal can wait 30 seconds for another program:
-      // a list read or a quit meanwhile must not bring back a project with no database.
-      context.projectRepo.delete(id);
-      const folderLeft = await removeFolder(signal);
-      const admin = context.remoteHosting?.admin;
-      // A remote project's local folder is Kangentic's own shell folder, never the user's: it goes too.
-      // Nothing on the host is touched. A `.kangentic` that stayed is inside it, so it is not tried again.
-      if (folderLeft || !project.remote || !admin) return { folderLeft };
-      try {
-        return { folderLeft: await admin.removeShellFolder(project.path) };
-      } catch (error) {
-        // The deleted remote project's shell folder stays on this computer.
-        handlerStepReporter.report(error, { tags: { area: 'projects', step: 'shell_folder_remove' } });
-        return { folderLeft: { path: project.path, reported: wasSentToErrorReporting(error) } };
-      }
-    });
-  });
+  ipcMain.handle(IPC.PROJECT_DELETE, (_, id: string): Promise<ProjectDeleteResult> => deleteProject(context, id));
 
   ipcMain.handle(IPC.PROJECT_OPEN, async (_, id) => {
     const project = context.projectRepo.getById(id);
@@ -1380,7 +1399,8 @@ export function registerProjectHandlers(context: IpcContext): void {
     // or a dev-only boot prune) hit this and had no way to tell "gone" from
     // any other failure. The sentinel lets the renderer refetch its list
     // instead of surfacing a raw error with nothing to do about it.
-    if (!project) throw new RefusalError(PROJECT_NOT_FOUND_PREFIX + id);
+    // One being deleted still has its row, and opening it would make its database again.
+    if (!project || projectDeletions.has(id)) throw new RefusalError(PROJECT_NOT_FOUND_PREFIX + id);
 
     // The project folder was moved or renamed on disk. Bail before any
     // directory-creating side effect below recreates an empty folder at the

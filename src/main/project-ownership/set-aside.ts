@@ -22,7 +22,7 @@ const SET_ASIDE_KINDS = ['worktrees', 'tasks', 'artifacts'] as const;
 
 export type SetAsideKind = (typeof SET_ASIDE_KINDS)[number];
 
-function setAsideRootFor(projectPath: string, kind: SetAsideKind): string {
+export function setAsideRootFor(projectPath: string, kind: SetAsideKind): string {
   return path.join(projectPath, '.kangentic', SET_ASIDE_FOLDER, kind);
 }
 
