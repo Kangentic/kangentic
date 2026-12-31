@@ -271,11 +271,15 @@ and asks you to sign in at that address in the task's Browser pane, then tries a
 - a code sample for each option when options differ in code, one table when behavior depends on several conditions, and one board of every state for a screen with more than three
 - a live prototype for a decision about motion, which you run with Play. Its options are buttons above the view, and the agent checks it in a hidden page, never in your Browser pane
 
-The guide learns from your notes. When a note says how designs should be presented in general, such as
-"always put the recommended option first", the agent that draws also saves it as a rule, and a
-notification says what changed. Click it to see the rule in Settings. A note the task's agent passes on
-for you never makes a rule. You can also ask for one in a Command Terminal: "add this to the design
-guide".
+The guide learns from your notes. When a note is about how the canvas is presented, such as its order,
+its size or how much detail it holds, the agent that draws also saves the preference as a rule for every
+later design. It writes the rule in its own words and never asks you about it. A rule your note
+disagrees with is rewritten, so the latest preference wins. Picks, notes on the app itself and requests
+for one design ("show 5 options here") make no rule.
+
+A notification says what changed, in the main window and in the task's own window when it is popped out.
+Click it to see the rule in Settings. A note the task's agent passes on for you never makes a rule. You
+can also ask for one in a Command Terminal: "add this to the design guide".
 
 Settings lists each change against Kangentic's own guide, with **Undo** beside it, and **Full text** is
 the whole guide to edit by hand. When an update brings a new default guide, your changes stay on top of it.

@@ -36,8 +36,10 @@ const rootTag = createHash('sha256').update(repoRoot).digest('hex').slice(0, 8);
  * plain Node this tooling runs on. `external` adds more, for a package that cannot run bundled as
  * ESM: the TypeScript compiler reads `__filename` at load, which an ESM bundle does not have.
  * `define` sets build-time constants such as `__KANGENTIC_DEV__` for a graph that reaches app code.
+ * `alias` replaces a package, for a graph that names `electron` without calling it: its CommonJS
+ * stand-in under plain Node has no named exports, so the import itself fails.
  */
-export async function importTsModule(entryPoint, { external = [], define = {} } = {}) {
+export async function importTsModule(entryPoint, { external = [], define = {}, alias = {} } = {}) {
   fs.mkdirSync(cacheDir, { recursive: true });
   const outfile = path.join(cacheDir, `${path.basename(entryPoint, '.ts')}-${rootTag}.mjs`);
   await build({
@@ -47,8 +49,9 @@ export async function importTsModule(entryPoint, { external = [], define = {} } 
     platform: 'node',
     format: 'esm',
     target: 'node24',
-    external: ['better-sqlite3', 'electron', 'node-pty', ...external],
+    external: ['better-sqlite3', 'electron', 'node-pty', ...external].filter((name) => !(name in alias)),
     define,
+    alias,
     // ESM has no `require` binding, so a lazy `require(...)` in the graph (the OpenCode parser's
     // `loadBetterSqlite3` keeps the native binding lazy on purpose, and esbuild cannot rewrite a
     // dynamic require) throws ReferenceError and the caller sees the dependency reported as merely

@@ -592,6 +592,8 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
       IPC.ARTIFACTS_PUBLISH_ENDED,
       // The view stops showing a version being built once the turn that read the notes ends.
       IPC.ARTIFACTS_BUILD_ENDED,
+      // The owner reads "Design guide updated" where the canvas is, when this task's agent changed it (#1510).
+      IPC.ARTIFACTS_DESIGN_GUIDE_CHANGED,
       // The task row itself: its title, column, PR and session.
       IPC.MONITOR_CHANGED,
       // The workflow pane follows the task, whoever moves it (#1351).

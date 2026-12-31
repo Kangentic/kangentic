@@ -4,17 +4,22 @@ import type { DesignGuideChangedEvent } from '../../../shared/types';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { useConfigStore } from '../../stores/config-store';
 import { useToastStore } from '../../stores/toast-store';
-import { openArtifactsSettings } from './view/open-artifacts-agent-settings';
+import { openArtifactsAgentSettings } from './view/open-artifacts-agent-settings';
 
-/** An agent changed the design guide (#1510): read it again, and say what changed. Only the main window hears it. */
-export function receiveDesignGuideChanged({ summary }: DesignGuideChangedEvent): void {
+/** An agent changed the design guide (#1510): read it again, and say what changed. The main window hears every change. */
+export function receiveDesignGuideChanged(event: DesignGuideChangedEvent): void {
   useConfigStore.getState().loadConfig().catch((error: unknown) => {
     reportRendererFailure('settings', 'load', error);
   });
+  showDesignGuideToast(event);
+}
+
+/** The toast alone, for a popped-out task: that window reads its config again on `config:changed`. */
+export function showDesignGuideToast({ summary }: DesignGuideChangedEvent): void {
   useToastStore.getState().addToast({
     title: i18n._(msg`Design guide updated`),
     message: summary,
     variant: 'info',
-    onOpen: openArtifactsSettings,
+    onOpen: openArtifactsAgentSettings,
   });
 }

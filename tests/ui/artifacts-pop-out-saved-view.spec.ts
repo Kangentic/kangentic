@@ -6,6 +6,9 @@
  * - PopOutTaskDetailRoot hydrates the saved view first (loadTaskView), so a window opened with no
  *   artifact in its params still opens on the artifact and place the task last saved.
  *
+ * - The new window also says when this task's agent changed the design guide (#1510), since the owner
+ *   is looking at the canvas there and not at the main window.
+ *
  * Neighbour: artifacts-view.spec.ts ("Open in new window ..."), which pins the params the button
  * sends and the close read-back, not the order of save and open, nor the saved view as the source.
  */
@@ -203,4 +206,25 @@ test.describe('Popping a task out of its Artifacts view', () => {
       await expect(page.getByTestId(scenario.shows)).toBeVisible();
     });
   }
+});
+
+test('a popped-out task says its own agent changed the design guide, and a click asks main for Settings', async () => {
+  const page = await newPage(
+    {},
+    `window.electronAPI.popOut.descriptor = { kind: 'task-detail', params: { taskId: 'task-pop', projectId: '${PROJECT_ID}', taskDisplayId: 1, taskTitle: 'Pop out task' } };`,
+  );
+  await gotoVite(page, VITE_URL);
+  await expect(page.getByTestId('task-detail-dialog')).toBeVisible({ timeout: 15000 });
+  // Another task's change and a Command Terminal's come first, so a toast for either would be the one found.
+  await page.evaluate(() => {
+    const mock = window as unknown as { __mockDesignGuideChanged?: (changes: unknown[], summary: string, taskId?: string) => void };
+    mock.__mockDesignGuideChanged?.([], 'From another task', 'task-other');
+    mock.__mockDesignGuideChanged?.([], 'From a Command Terminal');
+    mock.__mockDesignGuideChanged?.([], 'Boards run top to bottom', 'task-pop');
+  });
+  await expect(page.getByTestId('toast-body')).toHaveText(['Boards run top to bottom']);
+  await expect(page.getByTestId('toast-title')).toHaveText('Design guide updated');
+
+  await page.getByTestId('toast-title').click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __mockArtifactsSettingsOpened?: boolean }).__mockArtifactsSettingsOpened ?? false)).toBe(true);
 });

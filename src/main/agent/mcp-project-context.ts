@@ -258,7 +258,7 @@ export function buildCommandContextForProject(
     // The owner's note as a design guide rule (#1510). The guide is the app's, so no project is named.
     designGuide: {
       changes: () => storedDesignGuideChanges(ipcContext),
-      save: (summary, change) => saveAgentGuideChange(ipcContext, summary, change),
+      save: (summary, change, taskId) => saveAgentGuideChange(ipcContext, summary, change, taskId),
       sourceOf: (sessionId) => designGuideSourceOf(ipcContext.sessionManager, sessionId),
     },
 

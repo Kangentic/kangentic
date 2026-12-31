@@ -12,6 +12,8 @@ import os from 'node:os';
 import type { SerializedWorkspace } from '../../src/shared/types';
 import { SHIPPED_DESIGN_GUIDES } from '../../src/main/config/shipped-design-guides';
 import { saveAgentGuideChange, saveEditedDesignGuide, type DesignGuideContext } from '../../src/main/artifacts/design-guide-store';
+import { popOutWindowManager } from '../../src/main/pop-out/pop-out-window-manager';
+import { POP_OUT_SURFACES } from '../../src/shared/pop-out/pop-out';
 import { IPC } from '../../src/shared/ipc-channels';
 import { DEFAULT_DESIGN_GUIDE, DEFAULT_DESIGN_GUIDE_RULES } from '../../src/shared/artifacts/design-guide';
 import { designGuideInEffect, withGuideRule } from '../../src/shared/artifacts/design-guide-changes';
@@ -33,6 +35,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   delete process.env.KANGENTIC_DATA_DIR;
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
@@ -111,6 +114,20 @@ describe('a design guide saved as one full copy (#1510)', () => {
     const context = { configManager: manager, mainWindow: { isDestroyed: () => false, webContents: { send } } } as unknown as DesignGuideContext;
     saveAgentGuideChange(context, 'Recommended goes first', (current) => withGuideRule(DEFAULT_DESIGN_GUIDE_RULES, current, null, 'A learned rule.', '2026-12-21T10:00:00.000Z'));
     expect(send).toHaveBeenCalledWith(IPC.ARTIFACTS_DESIGN_GUIDE_CHANGED, { summary: 'Recommended goes first' });
+  });
+
+  it('tells the task\'s own window too, and names the task so another one stays quiet', async () => {
+    const [main, popOut] = [vi.fn(), vi.fn()];
+    const open = (send: typeof main) => ({ isDestroyed: () => false, webContents: { send } });
+    // Only a kind that declares the channel hears it, as the real manager decides.
+    vi.spyOn(popOutWindowManager, 'windowsForChannel').mockImplementation((channel) => (
+      POP_OUT_SURFACES['task-detail'].channels.some((declared) => declared === channel) ? [open(popOut)] as never : []
+    ));
+    const context = { configManager: await createConfigManager(), mainWindow: open(main) } as unknown as DesignGuideContext;
+    saveAgentGuideChange(context, 'Recommended goes first', (current) => current, 'task-1');
+    for (const send of [main, popOut]) {
+      expect(send).toHaveBeenCalledWith(IPC.ARTIFACTS_DESIGN_GUIDE_CHANGED, { summary: 'Recommended goes first', taskId: 'task-1' });
+    }
   });
 });
 

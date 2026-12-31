@@ -321,7 +321,7 @@ describe('resolveTaskTemplateVars: {{design_guide}} carries the guide in its tag
   // delivery record reads a column's message the same way (`guideInText`).
   it('resolves to a block the delivery record reads the guide back from', () => {
     const vars = resolveTaskTemplateVars({ ...context, designGuide: 'One decision per board.\n' });
-    expect(vars.design_guide).toMatch(/^<design_guide>\n[^\n]+\nOne decision per board\.\n<\/design_guide>$/);
+    expect(vars.design_guide).toMatch(/^<design_guide>\n[^\n]+\nGuide version: [0-9a-f]{8}\nOne decision per board\.\n<\/design_guide>$/);
     expect(guideInText(`Design phase.\n\n${vars.design_guide}`)).toBe('One decision per board.');
   });
 
