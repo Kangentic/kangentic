@@ -500,7 +500,7 @@ Each entry in `recentTransitions` (the ring of 50 returned by `getStatsSnapshot`
 |---------|---------|
 | `event:<type>` | A hook event drove the transition, e.g. `event:tool_start`, `event:prompt`, `event:idle`. |
 | `event:<type>:<detail>` | A hook event with a detail qualifier, e.g. `event:idle:permission` (paused awaiting approval). |
-| `event:bg-shell-ended:<shellId>` | Id-keyed named drain - the watcher saw a named shell's OS process leave the tree (Tier A PID-exit). |
+| `event:bg-shell-ended:<shellId>` | Id-keyed named drain - the watcher saw a named shell's OS process leave the tree (Tier A PID-exit). Not for [a guessed PID](background-shells.md#a-guessed-pid) of an agent that reports its shells' ends. |
 | `event:bg-shell-ended:transcript` | Definitive drain - the watcher observed a tracked shell's own terminal `<task-notification>` directly in the durable session transcript (task #386). Fires independent of process-tree count or output-file state; distinct from the Tier A label above even though both are id-keyed. |
 | `event:bg-shell-ended:expired` | Time-limit drain - a held shell's own time limit (`SessionEvent.expiresAfterMs`, a Monitor's `timeoutMs`) passed a minute ago and no end notice closed it (`SessionTelemetry.endExpiredHolders`). |
 | `event:bg-shell-ended:watcher` | Tier B count-heuristic drain - an anonymous shell reclaimed by the descendant-count drop. |
@@ -546,7 +546,7 @@ The fuzz tests complement the deterministic replay fixtures by exercising input 
 The engine itself emits synthetic events into the activity log via the `onSyntheticEvent` callback for two cases:
 
 - **Watchdog Idle/Timeout:** when ANY of the five watchdog holds fires - `onTick` emits this uniformly for whichever hold `findActiveWatchdogHold` matched, before dispatching to that hold's compensation counter. That is the 180s stale-thinking watchdog, either bg-shell sole-holder hold (5-min named cap or 30s anonymous grace), the 5-min stuck-pending-tools hatch, or the 5-min stuck-subagent hatch. Pushed BEFORE the matching `onActivityChange` so the log entry appears before the state change.
-- **Natural-exit `BackgroundShellEnd`:** when the watcher infers a bg shell exited naturally. Detail is `IdleReason.NaturalExit` for `onNaturalExit` (anonymous count drain), or the shell_id for `onShellPidExited` (Tier A PID-exit, except the one hold of an agent that reports a single boolean, whose end the agent reports: [Background commands](../../integrations/agents/background-commands.md#an-agent-that-reports-one-boolean)).
+- **Natural-exit `BackgroundShellEnd`:** when the watcher infers a bg shell exited naturally. Detail is `IdleReason.NaturalExit` for `onNaturalExit` (anonymous count drain), or the shell_id for `onShellPidExited` (Tier A PID-exit, except [a guessed PID](background-shells.md#a-guessed-pid) of an agent that reports its shells' ends, and the one hold of an agent that reports a single boolean, whose end the agent reports: [Background commands](../../integrations/agents/background-commands.md#an-agent-that-reports-one-boolean)).
 
 ## Test infrastructure
 

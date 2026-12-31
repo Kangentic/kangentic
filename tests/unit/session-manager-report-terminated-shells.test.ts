@@ -66,6 +66,7 @@ vi.mock('../../src/main/analytics/analytics', () => ({
 let capturedCallbacks: {
   reportTerminatedBackgroundShells?: (sessionId: string, shellIds: string[]) => string[];
   resolveBackgroundShellOutputFile?: (sessionId: string, shellId: string) => string | null;
+  reportsBackgroundShellEnds?: (sessionId: string) => boolean;
 } | null = null;
 
 // The live usage the closure reads the agent's reported transcript path from.
@@ -219,6 +220,21 @@ describe('SessionManager reportTerminatedBackgroundShells wiring (task #386)', (
     const result = getCallback()('session-1', ['shell-a']);
 
     expect(result).toEqual([]);
+  });
+
+  // A true that is wrong holds a finished command to the cap, since nothing else ends it.
+  it.each([
+    { label: 'an agent that reports ends', agentSessionId: 'agent-session-id-xyz', reportTerminatedShells: () => [], expected: true },
+    { label: 'no agent session id yet, so no transcript to read', agentSessionId: null, reportTerminatedShells: () => [], expected: false },
+    { label: 'an agent that reports none', agentSessionId: 'agent-session-id-xyz', reportTerminatedShells: undefined, expected: false },
+  ])('says whether a shell\'s end will be reported: $label', ({ agentSessionId, reportTerminatedShells, expected }) => {
+    seedSession({
+      agentSessionId,
+      agentParser: {
+        runtime: { backgroundShells: { resolveOutputFile: () => null, reportTerminatedShells } },
+      } as unknown as ManagedSession['agentParser'],
+    });
+    expect(capturedCallbacks?.reportsBackgroundShellEnds?.('session-1')).toBe(expected);
   });
 
   it('hands the adapter the output path the agent reported, for the watcher and for the byte count', async () => {

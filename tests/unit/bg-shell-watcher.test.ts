@@ -8,6 +8,7 @@ import {
   BgShellWatcher,
   AGENT_ABSENCE_CONFIRM_CYCLES,
   AGENT_ABSENCE_REQUEST_CYCLES,
+  LATE_START_HOOK_WINDOW_MS,
   POLL_BACKOFF_STAGE_ONE_TREE_CYCLES,
   POLL_BACKOFF_STAGE_TWO_TREE_CYCLES,
   type BgShellWatcherCallbacks,
@@ -109,6 +110,8 @@ function makeWatcher(opts?: {
   agentAbsenceSweepIntervalMs?: number;
   /** Shell ids only the session's open-work ledger still holds (the engine drained them). */
   ledgerOnlyShellMap?: Map<string, string[]>;
+  /** The agent's transcript reports a shell's end, as Claude's does. Off by default. */
+  reportsShellEnds?: boolean;
 }) {
   const probe = new MockProcessTreeProbe();
   const log: CallbackLog = {
@@ -160,6 +163,9 @@ function makeWatcher(opts?: {
     reportTerminatedShellsFromTranscript(_sessionId, shellIds) {
       log.transcriptAsks.push([...shellIds]);
       return shellIds.filter((shellId) => terminatedShellIds.has(shellId));
+    },
+    reportsShellEnds() {
+      return opts?.reportsShellEnds ?? false;
     },
     getLedgerOnlyShellIds(sessionId) {
       return opts?.ledgerOnlyShellMap?.get(sessionId) ?? [];
@@ -2080,8 +2086,8 @@ describe('BgShellWatcher', () => {
       /** A hook or status line: a shell the agent starts and loses within a cycle. */
       const hookShell = (pid: number) => ({ pid, ppid: AGENT.pid, comm: 'bash' });
 
-      async function anchoredWatcher() {
-        const context = makeWatcher();
+      async function anchoredWatcher(options?: Parameters<typeof makeWatcher>[0]) {
+        const context = makeWatcher(options);
         context.rootPids.set('s1', ROOT);
         context.probe.alive.add(ROOT);
         context.probe.trees.set(ROOT, [AGENT]);
@@ -2537,6 +2543,295 @@ describe('BgShellWatcher', () => {
         await watcher.pollNow();
         expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
         watcher.dispose();
+      });
+
+      describe('a start hook read seconds after its shell started', () => {
+        type AnchoredWatcher = Awaited<ReturnType<typeof anchoredWatcher>>;
+
+        /** Two polls see the shell before anything announces it, so it is filed as a helper. */
+        async function fileAsHelper(context: AnchoredWatcher, shell: ProcessInfo) {
+          context.agentAbsenceCandidates.add('s1'); // makes the first look list processes
+          context.probe.alive.add(shell.pid);
+          context.probe.trees.set(ROOT, [AGENT, shell]);
+          await context.watcher.pollNow();
+          await context.watcher.pollNow();
+          context.agentAbsenceCandidates.delete('s1');
+        }
+
+        /** The id of a background command arrives. */
+        function nameShell(context: AnchoredWatcher, shellId: string, options?: { movedFromForeground?: boolean }) {
+          context.shellCounts.set('s1', 1);
+          context.namedShells.set('s1', [shellId]);
+          context.watcher.noteBackgroundShellStarted('s1', shellId, options);
+        }
+
+        /** A foreground call beside the hold: its shell runs through one poll, then exits. */
+        async function runForegroundCall(context: AnchoredWatcher, shell: ProcessInfo) {
+          context.pendingTools.set('s1', 1);
+          context.watcher.noteCommandAnnounced('s1');
+          context.probe.trees.set(ROOT, [AGENT, REAL_SHELL, shell]);
+          await context.watcher.pollNow();
+          context.pendingTools.set('s1', 0);
+          context.probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+          await context.watcher.pollNow();
+        }
+
+        /**
+         * The hold has this shell's PID: while it lives the hold is confirmed
+         * alive, and with it gone it is not. An adopted hook shell fails the first.
+         */
+        async function expectHoldFollows(context: AnchoredWatcher, shell: ProcessInfo) {
+          const { watcher, probe, log } = context;
+          probe.trees.set(ROOT, [AGENT, shell]);
+          let confirmed = log.observedAlive.length;
+          await watcher.pollNow();
+          expect(log.observedAlive.length).toBe(confirmed + 1);
+          probe.trees.set(ROOT, [AGENT]);
+          await watcher.pollNow();
+          confirmed = log.observedAlive.length;
+          await watcher.pollNow();
+          expect(log.observedAlive.length).toBe(confirmed);
+          expect(log.shellPidExited).toEqual([]);
+        }
+
+        /** With the command gone, a lasting helper beside it must not fill its slot and read as the live command. */
+        async function expectHelperNeverStandsIn(context: AnchoredWatcher, helper: ProcessInfo) {
+          const { watcher, probe, log } = context;
+          probe.trees.set(ROOT, [AGENT, helper, REAL_SHELL]);
+          await watcher.pollNow();
+          let confirmed = log.observedAlive.length;
+          await watcher.pollNow();
+          expect(log.observedAlive.length).toBe(confirmed + 1);
+          probe.trees.set(ROOT, [AGENT, helper]);
+          await watcher.pollNow();
+          confirmed = log.observedAlive.length;
+          await watcher.pollNow();
+          expect(log.observedAlive.length).toBe(confirmed);
+        }
+
+        it('keeps the hold when two polls saw the shell before its start, and a hook\'s shell beside it exits', async () => {
+          // The incident: the hook came 4.5 s after the shell, the shell was a
+          // helper by then, and the hook's shell was the only candidate left.
+          const context = await anchoredWatcher({ reportsShellEnds: true });
+          const { watcher, probe, shellCounts, log } = context;
+          await fileAsHelper(context, REAL_SHELL);
+
+          shellCounts.set('s1', 1);
+          watcher.noteCommandAnnounced('s1');
+          await watcher.pollNow();
+          nameShell(context, 'bgA');
+          probe.trees.set(ROOT, [AGENT, REAL_SHELL, hookShell(7000)]);
+          await watcher.pollNow();
+          probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+          await watcher.pollNow();
+          expect(log.shellPidExited).toEqual([]);
+          expect(log.naturalExits).toEqual([]);
+          await expectHoldFollows(context, REAL_SHELL);
+          watcher.dispose();
+        });
+
+        it('keeps the hold of a call the CLI moved to the background, through a later foreground call\'s exit', async () => {
+          // The second hold of the incident. The call's shell was a helper before
+          // its tool_start was read, so there was no memo to adopt at the move.
+          const context = await anchoredWatcher({ reportsShellEnds: true });
+          const { watcher, pendingTools, log } = context;
+          await fileAsHelper(context, REAL_SHELL);
+
+          pendingTools.set('s1', 1);
+          watcher.noteCommandAnnounced('s1');
+          await watcher.pollNow();
+          vi.setSystemTime(Date.now() + 10 * 60_000);
+          await watcher.pollNow();
+          pendingTools.set('s1', 0);
+          nameShell(context, 'bgA', { movedFromForeground: true });
+
+          await runForegroundCall(context, hookShell(7000));
+          expect(log.shellPidExited).toEqual([]);
+          await expectHoldFollows(context, REAL_SHELL);
+          watcher.dispose();
+        });
+
+        it('keeps the hold through a later call\'s exit when the hook came too late to take the shell back', async () => {
+          const context = await anchoredWatcher({ reportsShellEnds: true });
+          const { watcher, log } = context;
+          await fileAsHelper(context, REAL_SHELL);
+          vi.setSystemTime(Date.now() + LATE_START_HOOK_WINDOW_MS + 1);
+          watcher.noteCommandAnnounced('s1');
+          nameShell(context, 'bgA');
+          await watcher.pollNow(); // the real shell is a helper: no candidate
+
+          await runForegroundCall(context, hookShell(7000));
+          expect(log.shellPidExited).toEqual([]);
+          watcher.dispose();
+        });
+
+        it('leaves a helper older than the window filed, so the next launch is still adopted', async () => {
+          const context = await anchoredWatcher({ reportsShellEnds: true });
+          const { watcher } = context;
+          const persistentHelper = hookShell(7500);
+          await fileAsHelper(context, persistentHelper);
+          vi.setSystemTime(Date.now() + LATE_START_HOOK_WINDOW_MS + 1);
+
+          watcher.noteCommandAnnounced('s1');
+          nameShell(context, 'bgA');
+          await expectHelperNeverStandsIn(context, persistentHelper);
+          watcher.dispose();
+        });
+
+        it('counts the window from the first look, so back-to-back tools cannot keep a helper out for good', async () => {
+          const context = await anchoredWatcher({ reportsShellEnds: true });
+          const { watcher, pendingTools } = context;
+          const persistentHelper = hookShell(7500);
+          await fileAsHelper(context, persistentHelper);
+          for (let tool = 0; tool < 4; tool++) {
+            vi.setSystemTime(Date.now() + LATE_START_HOOK_WINDOW_MS / 3);
+            pendingTools.set('s1', 1);
+            watcher.noteCommandAnnounced('s1');
+            await watcher.pollNow();
+            pendingTools.set('s1', 0);
+            await watcher.pollNow();
+            await watcher.pollNow();
+          }
+
+          watcher.noteCommandAnnounced('s1');
+          nameShell(context, 'bgA');
+          await expectHelperNeverStandsIn(context, persistentHelper);
+          watcher.dispose();
+        });
+
+        it('adopts the call that moved, not a lasting helper that started just before it', async () => {
+          // The helper is taken back for the call, so two shells are new. Left
+          // ambiguous, the helper is adopted at the command's exit.
+          const context = await anchoredWatcher({ reportsShellEnds: true });
+          const { watcher, probe, pendingTools } = context;
+          const persistentHelper = hookShell(7500);
+          await fileAsHelper(context, persistentHelper);
+          probe.alive.add(REAL_SHELL.pid);
+          pendingTools.set('s1', 1);
+          watcher.noteCommandAnnounced('s1');
+          probe.trees.set(ROOT, [AGENT, persistentHelper, REAL_SHELL]);
+          await watcher.pollNow();
+          vi.setSystemTime(Date.now() + 10 * 60_000);
+          await watcher.pollNow();
+          pendingTools.set('s1', 0);
+          nameShell(context, 'bgA', { movedFromForeground: true });
+          await expectHelperNeverStandsIn(context, persistentHelper);
+          watcher.dispose();
+        });
+
+        it('does not confirm an unnamed shell alive from a helper it took back', async () => {
+          // The command ended before any poll saw it. No notice can name it, so
+          // a helper in its slot would hold the task for as long as it runs.
+          const context = await anchoredWatcher({ reportsShellEnds: true });
+          const { watcher, shellCounts, log } = context;
+          await fileAsHelper(context, hookShell(7500));
+          shellCounts.set('s1', 1);
+          watcher.noteCommandAnnounced('s1');
+          const confirmed = log.observedAlive.length;
+          for (let cycle = 0; cycle < 4; cycle++) await watcher.pollNow();
+          expect(log.observedAlive.length).toBe(confirmed);
+          watcher.dispose();
+        });
+
+        it('takes no helper back for an agent that reports no ends, so its next command still ends at its exit', async () => {
+          // With the helper unfiled the capture is ambiguous, and this agent has
+          // no notice to end the hold: a finished command waits for the cap.
+          const context = await anchoredWatcher();
+          const { watcher, probe, log } = context;
+          const persistentHelper = hookShell(7500);
+          await fileAsHelper(context, persistentHelper);
+          watcher.noteCommandAnnounced('s1');
+          nameShell(context, 'bgA');
+          probe.trees.set(ROOT, [AGENT, persistentHelper, REAL_SHELL]);
+          await watcher.pollNow();
+          probe.trees.set(ROOT, [AGENT, persistentHelper]);
+          await watcher.pollNow();
+          expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+          watcher.dispose();
+        });
+      });
+
+      describe('an agent whose transcript reports each shell\'s end', () => {
+        /** The tree diff finds one candidate, the wrong one: the real shell was never listed. */
+        async function holdWithWrongPid(options?: Parameters<typeof makeWatcher>[0]) {
+          const context = await anchoredWatcher(options);
+          context.shellCounts.set('s1', 1);
+          context.namedShells.set('s1', ['bgA']);
+          context.watcher.noteBackgroundShellStarted('s1', 'bgA');
+          context.probe.trees.set(ROOT, [AGENT, hookShell(7000)]);
+          await context.watcher.pollNow();
+          return context;
+        }
+
+        it('keeps the hold when a guessed PID exits, and ends it once on the notice', async () => {
+          const { watcher, probe, shellCounts, namedShells, terminatedShellIds, log } = await holdWithWrongPid({ reportsShellEnds: true });
+          probe.trees.set(ROOT, [AGENT]);
+          for (let cycle = 0; cycle < 5; cycle++) await watcher.pollNow();
+          expect(log.shellPidExited).toEqual([]);
+          expect(log.namedShellTerminated).toEqual([]);
+
+          terminatedShellIds.add('bgA');
+          await watcher.pollNow();
+          shellCounts.set('s1', 0);
+          namedShells.set('s1', []);
+          await watcher.pollNow();
+          expect(log.namedShellTerminated).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+          expect(log.shellPidExited).toEqual([]);
+          watcher.dispose();
+        });
+
+        it('stops looking for the PID of a shell its notice ended, so the next launch gets its own', async () => {
+          const { watcher, probe, shellCounts, namedShells, terminatedShellIds, log } = await anchoredWatcher();
+          shellCounts.set('s1', 1);
+          namedShells.set('s1', ['bgA']);
+          watcher.noteBackgroundShellStarted('s1', 'bgA');
+          terminatedShellIds.add('bgA'); // gone before any poll saw its shell
+          await watcher.pollNow();
+
+          namedShells.set('s1', ['bgB']);
+          watcher.noteBackgroundShellStarted('s1', 'bgB');
+          probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+          await watcher.pollNow();
+          probe.trees.set(ROOT, [AGENT]);
+          await watcher.pollNow();
+          expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgB' }]);
+          watcher.dispose();
+        });
+
+        it('ends the hold on the notice while a wrongly guessed PID lives on, with no second end at its exit', async () => {
+          const { watcher, probe, shellCounts, namedShells, terminatedShellIds, log } = await holdWithWrongPid({ reportsShellEnds: true });
+          terminatedShellIds.add('bgA');
+          await watcher.pollNow();
+          expect(log.namedShellTerminated).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+
+          shellCounts.set('s1', 0);
+          namedShells.set('s1', []);
+          probe.trees.set(ROOT, [AGENT]);
+          await watcher.pollNow();
+          expect(log.shellPidExited).toEqual([]);
+          watcher.dispose();
+        });
+
+        it('still ends the hold at the exit of a PID it was told', async () => {
+          const { watcher, probe, shellCounts, namedShells, log } = await anchoredWatcher({ reportsShellEnds: true });
+          shellCounts.set('s1', 1);
+          namedShells.set('s1', ['bgA']);
+          watcher.registerShellPid('s1', 'bgA', REAL_SHELL.pid);
+          probe.trees.set(ROOT, [AGENT, REAL_SHELL]);
+          await watcher.pollNow();
+          probe.trees.set(ROOT, [AGENT]);
+          await watcher.pollNow();
+          expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+          watcher.dispose();
+        });
+
+        it('ends the hold at a guessed PID\'s exit when the agent reports no ends: nothing else would', async () => {
+          const { watcher, probe, log } = await holdWithWrongPid();
+          probe.trees.set(ROOT, [AGENT]);
+          await watcher.pollNow();
+          expect(log.shellPidExited).toEqual([{ sessionId: 's1', shellId: 'bgA' }]);
+          watcher.dispose();
+        });
       });
     });
 

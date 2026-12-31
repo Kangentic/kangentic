@@ -18,12 +18,12 @@ import {
  * returns `session.pty.pid`). It infers from that tree when a
  * background shell has exited naturally. Two tiers compose for that:
  *
- * **Tier A (PID-aware)**: When `registerShellPid(sessionId, shellId, pid)`
- * is called (from a hook directive that extracted a real OS PID from
- * `tool_response`), the watcher tracks `shellId -> pid` and probes
- * `isAlive(pid)` per cycle. When dead, fires `onShellPidExited`.
- * Precise per-shell. Currently dormant - Subsystem C will populate
- * this when empirical capture confirms the PID-bearing field.
+ * **Tier A (PID-aware)**: the watcher tracks `shellId -> pid` and looks for
+ * the PID in the tree each cycle. A PID is exact when the CLI reported it
+ * (`registerShellPid`, or an id that is the PID) and a guess when it came from
+ * the foreground memo or the tree diff. When an exact PID is gone,
+ * `onShellPidExited` fires. When a guessed one is gone it fires only for an
+ * agent that reports no ends of its own (`reportsShellEnds`).
  *
  * **Tier B (count-based heuristic, always-on)**: At every background-
  * shell lifecycle event (the engine reports a tracked-shell-count
@@ -149,6 +149,14 @@ export interface BgShellWatcherCallbacks {
    */
   reportTerminatedShellsFromTranscript(sessionId: string, shellIds: string[]): string[];
   /**
+   * Does this session's agent write every shell's end where
+   * `reportTerminatedShellsFromTranscript` reads it? Then the exit of a PID the
+   * watcher only guessed ends nothing: the guess can be another shell's, and the
+   * real end is reported anyway. Optional, default false: the exit of the
+   * guessed PID is the only end such an agent has.
+   */
+  reportsShellEnds?(sessionId: string): boolean;
+  /**
    * Shell ids the session's open-work ledger still holds that the engine no
    * longer tracks: drained by an engine-only guess (the escape hatch), so only
    * their real end may close them. Asked about in the
@@ -255,6 +263,21 @@ interface SessionWatchState {
   preExistingHelpers: number | null;
   /** Tier A: per-shellId tracked OS PIDs. */
   trackedShellPids: Map<string, number>;
+  /** The `trackedShellPids` ids whose PID is the memo's or the tree diff's, not one the CLI reported. */
+  guessedPidShellIds: Set<string>;
+  /**
+   * When each topmost shell-like PID was first listed (epoch ms), for those that
+   * appeared after the first-cycle anchor. It never restarts while the PID
+   * lives, so a helper can be taken back only for `LATE_START_HOOK_WINDOW_MS`.
+   */
+  shellFirstSeenAt: Map<number, number>;
+  /**
+   * Helpers `noteCommandAnnounced` unfiled. One may be the shell of a command
+   * announced late, or a real helper that outlives every command. So it does
+   * not make the foreground memo ambiguous for good, and its being alive never
+   * confirms an unnamed shell, whose end no notice reports.
+   */
+  takenBackPids: Set<number>;
   /**
    * Topmost shell-like descendant PIDs that are NOT background work: the
    * pre-existing helpers captured at the first-cycle anchor (agent CLI's
@@ -286,8 +309,8 @@ interface SessionWatchState {
    * capture, mapped to remaining retry cycles. Resolved by tree-diff: when
    * exactly one topmost shell-like descendant is neither a helper nor
    * already tracked, it is that shell's PID. Cleared on capture, on giving
-   * up (retries exhausted or persistently ambiguous), or when the engine
-   * stops reporting the id.
+   * up (retries exhausted or persistently ambiguous), or when the transcript
+   * reports the end.
    */
   pendingCaptures: Map<string, number>;
   /**
@@ -340,6 +363,16 @@ const DEFAULT_POLL_INTERVAL_MS = 2_000;
  * the engine's 5-min named-shell cap.
  */
 const PID_CAPTURE_RETRY_CYCLES = 3;
+
+/**
+ * How long after its first look a filed helper can still turn out to be a
+ * command's shell. A start hook was read 4.5 s after its shell started on a
+ * computer busy with builds, two polls later, so the shell was a helper by
+ * then and the hook's own shell was adopted in its place. A hook later than
+ * this leaves the shell filed. The capture then finds no candidate or a wrong
+ * one, and the hold waits for the notice or the cap.
+ */
+export const LATE_START_HOOK_WINDOW_MS = 30_000;
 
 /**
  * The process id a background shell id spells, or null. A CLI that reports
@@ -514,6 +547,9 @@ export class BgShellWatcher {
       // Anchored on the first cycle from the live probe.
       preExistingHelpers: null,
       trackedShellPids: new Map(),
+      guessedPidShellIds: new Set(),
+      shellFirstSeenAt: new Map(),
+      takenBackPids: new Set(),
       helperPids: new Set(),
       heldBackHelperPids: new Set(),
       unsettledHelperPids: new Set(),
@@ -569,8 +605,43 @@ export class BgShellWatcher {
     if (!state || state.rootPid === null) return;
     if (!Number.isInteger(pid) || pid <= 0) return;
     state.trackedShellPids.set(shellId, pid);
+    state.guessedPidShellIds.delete(shellId);
+    state.pendingCaptures.delete(shellId);
     // A newly-tracked shell PID is a transition: poll at base while it settles.
     this.resetPollBackoff();
+  }
+
+  /**
+   * A tool or a background command was announced (its start hook was read). On a
+   * busy computer that hook can be seconds late, and two polls that saw the
+   * command's shell first have filed it as a helper. A filed helper is never a
+   * capture candidate, so another shell was adopted and its exit ended the hold.
+   *
+   * Every helper first seen within `LATE_START_HOOK_WINDOW_MS` is unfiled here:
+   * it gives its slot in the count back and waits for its second look again,
+   * which files a real helper on the next quiet poll. A foreground call counts
+   * too, because the CLI may move it to the background minutes later, and its
+   * shell has to be the foreground memo by then.
+   *
+   * Only for an agent that reports each shell's end. A helper that is really a
+   * helper makes the capture ambiguous, and with no PID and no notice a finished
+   * command is held to the cap. Simulated, that held finished commands longer for
+   * an agent without notices, even with its hooks on time.
+   */
+  noteCommandAnnounced(sessionId: string): void {
+    const state = this.states.get(sessionId);
+    if (!state || state.preExistingHelpers === null || state.helperPids.size === 0) return;
+    if (!this.reportsShellEnds(sessionId)) return;
+    const oldestFirstLook = Date.now() - LATE_START_HOOK_WINDOW_MS;
+    const recentHelperPids = [...state.helperPids].filter((pid) => (state.shellFirstSeenAt.get(pid) ?? 0) >= oldestFirstLook);
+    if (recentHelperPids.length === 0) return;
+    for (const pid of recentHelperPids) {
+      state.helperPids.delete(pid);
+      state.unsettledHelperPids.add(pid);
+      state.takenBackPids.add(pid);
+    }
+    state.preExistingHelpers = Math.max(0, state.preExistingHelpers - recentHelperPids.length);
+    this.logTransition(sessionId, `took back recent helper PIDs ${recentHelperPids.join(', ')} for an announced command`);
   }
 
   /**
@@ -611,9 +682,8 @@ export class BgShellWatcher {
     // adopt it, and read its exit as the launch's.
     const memoPid = options.movedFromForeground === true ? state.candidateForegroundShellPid : null;
     if (memoPid !== null && this.probe.isAlive(memoPid)) {
-      state.trackedShellPids.set(shellId, memoPid);
+      this.trackGuessedPid(sessionId, state, shellId, memoPid, 'the foreground call that moved');
       state.candidateForegroundShellPid = null;
-      state.pendingCaptures.delete(shellId);
       return;
     }
     state.pendingCaptures.set(shellId, PID_CAPTURE_RETRY_CYCLES);
@@ -637,6 +707,25 @@ export class BgShellWatcher {
   }
 
   // ==== Internal ====
+
+  private reportsShellEnds(sessionId: string): boolean {
+    return this.callbacks.reportsShellEnds?.(sessionId) ?? false;
+  }
+
+  /**
+   * One line per change in what a hold is tied to, never one per poll. A wrong
+   * PID leaves no other trace: the end it causes looks like the command's own.
+   */
+  private logTransition(sessionId: string, message: string): void {
+    console.debug(`[BG-SHELL] session ${sessionId.slice(0, 8)}: ${message}`);
+  }
+
+  private trackGuessedPid(sessionId: string, state: SessionWatchState, shellId: string, pid: number, source: string): void {
+    state.trackedShellPids.set(shellId, pid);
+    state.guessedPidShellIds.add(shellId);
+    state.pendingCaptures.delete(shellId);
+    this.logTransition(sessionId, `shell ${shellId} is PID ${pid}, guessed from ${source}`);
+  }
 
   private maybeStartPolling(): void {
     if (this.timer !== null) return;
@@ -900,7 +989,9 @@ export class BgShellWatcher {
   /**
    * Definitive drain (task #386): a NAMED shell whose OS PID was never
    * captured is invisible to Tier A (which only drains shells with a known
-   * PID). Ask the adapter whether that shell's terminal <task-notification>
+   * PID), and a guessed PID can be another shell's, one that outlives the
+   * command. So every named shell without an exact PID is asked about. Ask the
+   * adapter whether that shell's terminal <task-notification>
    * has appeared in the durable transcript - a signal a hook can never
    * deliver for it (Claude sends the notification as a queued_command
    * attachment, not a hooked user turn), but which IS definitive proof of
@@ -915,14 +1006,19 @@ export class BgShellWatcher {
    */
   private drainFromTranscript(sessionId: string, state: SessionWatchState): void {
     this.callbacks.endExpiredHolders?.(sessionId);
-    const pidlessNamedIds = this.callbacks
+    const unprovenNamedIds = this.callbacks
       .getNamedShellIds(sessionId)
-      .filter((shellId) => !state.trackedShellPids.has(shellId));
+      .filter((shellId) => !state.trackedShellPids.has(shellId) || state.guessedPidShellIds.has(shellId));
     const ledgerOnlyIds = this.callbacks.getLedgerOnlyShellIds?.(sessionId) ?? [];
-    if (pidlessNamedIds.length === 0 && ledgerOnlyIds.length === 0) return;
-    const terminatedIds = this.callbacks.reportTerminatedShellsFromTranscript(sessionId, [...pidlessNamedIds, ...ledgerOnlyIds]);
+    if (unprovenNamedIds.length === 0 && ledgerOnlyIds.length === 0) return;
+    const terminatedIds = this.callbacks.reportTerminatedShellsFromTranscript(sessionId, [...unprovenNamedIds, ...ledgerOnlyIds]);
     const ledgerOnly = new Set(ledgerOnlyIds);
     for (const shellId of terminatedIds) {
+      // Its PID may live on or exit next cycle. Neither may end the shell twice.
+      state.trackedShellPids.delete(shellId);
+      state.guessedPidShellIds.delete(shellId);
+      state.pendingCaptures.delete(shellId);
+      this.logTransition(sessionId, `shell ${shellId} ended: its notice is in the transcript`);
       if (ledgerOnly.has(shellId)) {
         this.callbacks.onLedgerShellTerminated?.(sessionId, shellId);
         continue;
@@ -953,8 +1049,8 @@ export class BgShellWatcher {
     // would suppress the drain during exactly the host-load spells that both
     // time out the probe AND leave a named shell PID-less (task #386's target
     // scenario). `trackedShellPids` still holds the previous cycle's captures
-    // here (Tier A prunes below); a shell that just exited is therefore
-    // excluded from this set but is drained by Tier A this same cycle, so
+    // here (Tier A prunes below); a shell with an exact PID that just exited is
+    // therefore not asked about, but Tier A drains it this same cycle, so
     // nothing is missed.
     this.drainFromTranscript(sessionId, state);
 
@@ -1050,16 +1146,35 @@ export class BgShellWatcher {
       }
     }
 
+    // Date each shell on its first look, whatever it turns out to be. A helper
+    // with no date was here at the anchor, so no start hook is still on its way.
+    for (const pid of [...state.shellFirstSeenAt.keys()]) {
+      if (liveDescendantPids.has(pid)) continue;
+      state.shellFirstSeenAt.delete(pid);
+      state.takenBackPids.delete(pid);
+    }
+    for (const { pid } of topmostShellLike) {
+      if (!state.shellFirstSeenAt.has(pid) && !state.helperPids.has(pid)) state.shellFirstSeenAt.set(pid, Date.now());
+    }
+
     // Tier A: check tracked shell PIDs. Each Tier A exit corresponds
     // to a shell-like descendant disappearing. Engine.tracked drops
     // accordingly when onShellPidExited fires (engine deletes the id),
     // so the next `expected` calculation reflects the change.
     if (state.trackedShellPids.size > 0) {
-      for (const [shellId, pid] of state.trackedShellPids.entries()) {
-        if (!liveDescendantPids.has(pid)) {
-          state.trackedShellPids.delete(shellId);
-          this.callbacks.onShellPidExited(sessionId, shellId);
+      for (const [shellId, pid] of [...state.trackedShellPids.entries()]) {
+        if (liveDescendantPids.has(pid)) continue;
+        state.trackedShellPids.delete(shellId);
+        const guessed = state.guessedPidShellIds.delete(shellId);
+        if (guessed && this.reportsShellEnds(sessionId)) {
+          // A hook's short-lived shell was adopted for a command that ran 45
+          // minutes more, and its exit idled the task. The notice says when the
+          // command really ends. Until then the shell is one with no PID.
+          this.logTransition(sessionId, `PID ${pid}, guessed for shell ${shellId}, exited: waiting for the shell's notice`);
+          continue;
         }
+        this.logTransition(sessionId, `shell ${shellId} ended: its ${guessed ? 'guessed' : 'reported'} PID ${pid} exited`);
+        this.callbacks.onShellPidExited(sessionId, shellId);
       }
     }
 
@@ -1093,10 +1208,6 @@ export class BgShellWatcher {
       const trackedPids = new Set(state.trackedShellPids.values());
       const candidatePids = unaccountedShellPids(state, topmostShellLike, descendants);
       for (const [shellId, retriesLeft] of [...state.pendingCaptures.entries()]) {
-        if (state.trackedShellPids.has(shellId)) {
-          state.pendingCaptures.delete(shellId);
-          continue;
-        }
         // Exact match first (task #859): an id that is the PID of a live
         // process in this session's tree is that shell, whatever else started
         // beside it, and even when the first-cycle anchor folded it into the
@@ -1109,13 +1220,14 @@ export class BgShellWatcher {
           state.trackedShellPids.set(shellId, reportedPid);
           trackedPids.add(reportedPid);
           state.pendingCaptures.delete(shellId);
+          this.logTransition(sessionId, `shell ${shellId} is PID ${reportedPid}, as the CLI reported`);
           continue;
         }
         if (state.pendingCaptures.size === 1 && candidatePids.length === 1) {
-          state.trackedShellPids.set(shellId, candidatePids[0]);
-          state.pendingCaptures.delete(shellId);
+          this.trackGuessedPid(sessionId, state, shellId, candidatePids[0], 'the process tree');
         } else if (retriesLeft <= 1) {
           state.pendingCaptures.delete(shellId);
+          this.logTransition(sessionId, `shell ${shellId} has no PID: ${candidatePids.length} candidates in the process tree`);
         } else {
           state.pendingCaptures.set(shellId, retriesLeft - 1);
         }
@@ -1204,7 +1316,11 @@ export class BgShellWatcher {
         // auto-backgrounds this tool, `noteBackgroundShellStarted` can adopt
         // it as the bg shell's PID for Tier A liveness (the empirical
         // auto-background path). Ambiguous (0 or >1 new) clears the memo.
-        state.candidateForegroundShellPid = newPids.length === 1 ? newPids[0] : null;
+        // A helper taken back for this call does not make it ambiguous for good:
+        // the one shell that was never filed and outlasted the window is the call's.
+        const oldestFirstLook = Date.now() - LATE_START_HOOK_WINDOW_MS;
+        const lastingPids = !this.reportsShellEnds(sessionId) ? [] : newPids.filter((pid) => !state.takenBackPids.has(pid) && (state.shellFirstSeenAt.get(pid) ?? Infinity) < oldestFirstLook);
+        state.candidateForegroundShellPid = newPids.length === 1 ? newPids[0] : lastingPids.length === 1 ? lastingPids[0] : null;
         // Keep a first look taken before this tool. An agent that runs tools
         // back to back rarely leaves two quiet polls in a row, and an unfiled
         // helper makes every capture and this memo ambiguous.
@@ -1291,6 +1407,7 @@ export class BgShellWatcher {
         // shells are governed by Tier A PID-exit + the 5-min named cap.
         const reported = Math.min(delta, anonCount);
         if (reported > 0) {
+          this.logTransition(sessionId, `${reported} unnamed shell(s) ended: ${shellLikeCount} shells in the process tree, ${expected} expected`);
           this.callbacks.onNaturalExit(sessionId, reported);
         }
       } else if (namedIds.length > 0) {
@@ -1322,8 +1439,13 @@ export class BgShellWatcher {
       // early) nor on a deficit (a possible exit must NOT refresh the grace).
       // Skipped when Tier A liveness already confirmed this cycle (above) so
       // the keep-alive is not double-fired.
+      //
+      // Nor for an unnamed shell while a helper taken back from the count can be
+      // what fills its slot: it would read as alive for as long as that helper
+      // lives. No notice ends a shell with no id, so the cap has to.
       state.consecutiveDeficitCycles = 0;
-      if (!livenessConfirmed && tracked > 0) {
+      const countLeansOnTakenBackPid = anonCount > 0 && [...state.takenBackPids].some((pid) => !state.helperPids.has(pid));
+      if (!livenessConfirmed && tracked > 0 && !countLeansOnTakenBackPid) {
         this.callbacks.onShellsObservedAlive(sessionId);
       }
     }
