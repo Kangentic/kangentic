@@ -51,12 +51,14 @@ Manager's Save. `addToast` (`stores/toast-store.ts`) now takes one shape, and th
   since what it does (a restart) can cost the text in the dialog. The X and Copy work and leave focus
   where it was. So the container is never `inert`, which no child can opt out of, and its `z-[65]`
   stays above the `z-[60]` dialogs. A new modal overlay registers in the gate.
-- **A press on a toast is never a click outside.** The card lets the press through, so over empty
-  space it lands on the backdrop or the board, and a near miss on the X once closed the dialog under
-  it. An overlay that closes on a backdrop click takes its handlers from `useBackdropPress`
-  (`utils/backdrop-press.ts`), never a mousedown check of its own, and the press leaves focus in the
-  overlay's field. Anything else that closes on a click outside (a task window, a full-size image
-  preview) asks `isPressOnToast` from the same file first.
+- **A press on a toast closes no overlay, window or card.** The card lets the press through, so over
+  empty space it lands on the backdrop or the board, and a near miss on the X once closed the dialog
+  under it. An overlay that closes on a backdrop click (a full-size image preview included) takes its
+  handlers from `useBackdropPress` (`utils/backdrop-press.ts`), never a mousedown check of its own,
+  and the press leaves focus in the overlay's field. A task window, and a card that a click outside
+  dismisses (the Artifacts view's intro), asks `isPressOnToast` from the same file first. A menu, a
+  popover or an empty inline field asks nothing: it closes on any press outside it, a toast
+  included, and opening it again costs one click.
 - **The countdown is the store's, not a keyframe's.** A timed toast's remaining time lives in the
   toast store (held while the pointer is over it, kept across a Fast Refresh); the bottom line only
   draws it. `.no-motion` zeroes CSS animation durations, so no CSS animation may be the clock.
@@ -75,6 +77,7 @@ Manager's Save. `addToast` (`stores/toast-store.ts`) now takes one shape, and th
   a toast over each of the four backdrops and over an image preview, the stepped line with
   Animations off, a toast in a pop-out);
   `tests/ui/window-click-outside-close.spec.ts` pins that a click on a toast closes no task window;
+  `tests/ui/artifacts-view.spec.ts` pins that closing a toast leaves the intro card up;
   `tests/ui/toast-click-through.spec.ts` pins that a card that opens nothing never eats a click on
   what is under it.
 - **Test (reported line):** `tests/unit/toast-reported-fields.test.ts` scans every renderer `.ts`
@@ -86,7 +89,8 @@ Manager's Save. `addToast` (`stores/toast-store.ts`) now takes one shape, and th
 - **Review:** the copy (one sentence, one line, "Couldn't") is judgment; `/code-review` checks it
   against [[writing-style]]. Whether a success is already visible on screen is judgment too, so a
   new success toast is review-only: `/code-review` asks where the result shows without it. So is a
-  new close on a click outside that uses neither `useBackdropPress` nor `isPressOnToast`.
+  new overlay, window or card that closes on a click outside and uses neither `useBackdropPress` nor
+  `isPressOnToast`.
 
 ## Scope
 

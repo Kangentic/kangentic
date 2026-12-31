@@ -27,8 +27,9 @@ export function toastIdsAtPoint(point: ViewportPoint, root: ParentNode = documen
 /**
  * Whether a mouse or pointer event landed on a toast. The card lets the press
  * through so that a dialog's Save or Cancel under it still works, so over empty
- * space the event's target is whatever is behind the toast. Anything that closes
- * on a click outside asks this first, or a near miss on a toast's X closes it.
+ * space the event's target is whatever is behind the toast. A window or card that
+ * closes on a click outside asks this first, or a near miss on a toast's X closes
+ * it. A menu does not ask: it closes on any press outside it, a toast included.
  */
 export function isPressOnToast(event: { clientX: number; clientY: number }): boolean {
   return toastIdsAtPoint({ x: event.clientX, y: event.clientY }).length > 0;

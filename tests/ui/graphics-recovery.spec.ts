@@ -278,9 +278,9 @@ test.describe('the graphics recovery toast', () => {
 
   test('opens Settings on Performance when the action is clicked', async () => {
     // omitProject: an open project raises the onboarding checklist (this spec
-    // seeds an empty onboardedProjectIds), and while any dialog is open no
-    // toast takes a click. Performance is a system tab and renders with no
-    // project open.
+    // seeds an empty onboardedProjectIds), and while any dialog is open a
+    // toast's action button is off. Performance is a system tab and renders
+    // with no project open.
     const { browser, page } = await launchWithState({ noticePending: true, softwareRendering: true, omitProject: true });
     try {
       await page.getByTestId('toast').getByRole('button', { name: 'Settings', exact: true }).click();

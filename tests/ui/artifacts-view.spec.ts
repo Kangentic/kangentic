@@ -357,6 +357,17 @@ test.describe('Artifacts view', () => {
     await expect(page.getByTestId('artifacts-intro-card')).toBeVisible();
     await expect(page.getByTestId('artifacts-intro-dismiss')).toBeFocused();
 
+    // Closing a toast is no click outside the card, which would put it away for good.
+    await page.evaluate(() => {
+      const stores = (window as unknown as {
+        __zustandStores: { toast: { getState: () => { addToast: (toast: Record<string, unknown>) => string } } };
+      }).__zustandStores;
+      stores.toast.getState().addToast({ title: 'Update ready', message: 'Version 9.9.9 is ready.', persistent: true });
+    });
+    await page.getByTestId('toast-dismiss').click();
+    await expect.poll(() => toastCountRightNow(page), { timeout: 5000 }).toBe(0);
+    await expect(page.getByTestId('artifacts-intro-card')).toBeVisible();
+
     // Escape takes the card and nothing else: the task window stays.
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('artifacts-intro')).toHaveCount(0);

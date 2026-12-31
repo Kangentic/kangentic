@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
-import { FolderOpen, Pencil, Plus, SquareKanban, X } from 'lucide-react';
+import { FolderOpen, Pencil, Plus, SquareKanban } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useBoardStore } from '../../stores/board-store';
 import { useConfigStore } from '../../stores/config-store';
@@ -8,7 +8,6 @@ import { useSessionStore } from '../../stores/session-store';
 import { useToastStore } from '../../stores/toast-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
-import { isPressOnToast } from '../../utils/backdrop-press';
 import { projectCycleOrder } from '../../utils/cycle-targets';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
 import { reportRendererFailure } from '../../utils/renderer-failure';
@@ -43,6 +42,7 @@ import { taskDescriptionOverage } from '../../../shared/board/task-description-l
 import { AttachmentChipStrip } from './AttachmentChipStrip';
 import { MAX_ATTACHMENT_BYTES, MEDIA_TYPE_EXT, resolveMediaType, isImageMediaType, pastedAttachmentPrefix, reserveNextPastedIndex } from './attachment-utils';
 import { compressClipboardImage } from './image-compress';
+import { ImagePreviewOverlay } from './task-detail/ImagePreviewOverlay';
 
 interface PendingAttachment {
   id: string;
@@ -746,25 +746,11 @@ export function NewTaskDialog({ swimlaneId, onClose, workflow }: NewTaskDialogPr
 
       {/* Full-size preview overlay (images only) */}
       {previewAttachment && isImageMediaType(previewAttachment.media_type) && (
-        <div
-          className="fixed inset-0 bg-black/80 flex flex-col items-center justify-center z-[60]"
-          onClick={(event) => { if (!isPressOnToast(event)) setPreviewAttachment(null); }}
-          data-testid="attachment-preview-overlay"
-        >
-          <button
-            className="absolute top-4 right-4 p-2 text-fg-muted hover:text-fg-secondary transition-colors"
-            onClick={() => setPreviewAttachment(null)}
-          >
-            <X size={24} />
-          </button>
-          <img
-            src={previewAttachment.previewUrl}
-            alt={previewAttachment.filename}
-            className="max-w-[90vw] max-h-[85vh] object-contain"
-            onClick={(event) => event.stopPropagation()}
-          />
-          <p className="mt-2 text-sm text-fg-muted">{previewAttachment.filename}</p>
-        </div>
+        <ImagePreviewOverlay
+          url={previewAttachment.previewUrl}
+          filename={previewAttachment.filename}
+          onClose={() => setPreviewAttachment(null)}
+        />
       )}
     </>
   );

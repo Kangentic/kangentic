@@ -285,6 +285,9 @@ test.describe('toast behavior', () => {
   });
 
   test('hovering a click-through toast holds its countdown until the pointer leaves', async () => {
+    // The hold and the countdown after it take 8.5 seconds on their own, over half
+    // of the tier's 15s limit before the page has booted.
+    test.slow();
     const { browser, page } = await launchPage();
     try {
       // Long enough that a starved CI worker still reaches the card before the
@@ -455,6 +458,9 @@ test.describe('toast behavior', () => {
   // text lets the press through to that backdrop, so without a check on the
   // toast's own rect, a near miss on the X closed the dialog.
   test("a click on a toast's text leaves the overlay under it open, and a click beside the toast closes it", async () => {
+    // Four overlays, each with its enter, a fixed 600ms wait and its exit: measured at
+    // 7 to 10 seconds, which leaves too little of the tier's 15s limit for a busy machine.
+    test.slow();
     const { browser, page } = await launchPage();
     try {
       await createProject(page, `Toast Backdrop ${Date.now()}`);
@@ -515,6 +521,14 @@ test.describe('toast behavior', () => {
       await page.mouse.click(onToast.x, onToast.y);
       // The preview closes with no animation, so a click that closed it already has.
       await expect(preview).toBeVisible();
+
+      // A press that starts on the toast and slips off it before the release.
+      await page.mouse.move(onToast.x, onToast.y);
+      await page.mouse.down();
+      await page.mouse.move(onToast.x, 200);
+      await page.mouse.up();
+      await expect(preview).toBeVisible();
+
       await page.mouse.click(onToast.x, 200);
       await expect(preview).toHaveCount(0);
     } finally {

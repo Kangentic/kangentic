@@ -758,6 +758,7 @@ test.describe('window light-dismiss (click-outside-to-close)', () => {
     await clickEmptyBoard(page);
     await pollWindowCount(page, 0);
     await page.locator('[data-testid="toast-dismiss"]').click();
+    // toast-count-ok: a persistent toast never times out, so the retry waits for the X to close it, not for a timer
     await expect(toastBody).toHaveCount(0);
   });
 
