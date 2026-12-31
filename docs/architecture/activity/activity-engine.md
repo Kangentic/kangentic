@@ -25,7 +25,7 @@ sources:
   - resource: src/renderer/components/board/useActivityReasonTip.ts
   - resource: src/renderer/components/terminal/TerminalPanel.tsx
   - resource: src/shared/types.ts
-    title: ActivityState, PermissionWaitKind, ActivityReason, ActivityDetectionStrategy, SessionEvent.toolId, SessionEvent.subagentId, SessionEvent.planMode, SessionEvent.waitKind, SessionEvent.launchesSubagent, SessionEvent.detailIsCommand, SessionEvent.expiresAfterMs, SessionEvent.urls, SessionEvent.urlsTitle, SessionEvent.urlsMissing
+    title: ActivityState, PermissionWaitKind, ActivityReason, ActivityDetectionStrategy, SessionEvent.toolId, SessionEvent.subagentId, SessionEvent.planMode, SessionEvent.waitKind, SessionEvent.launchesSubagent, SessionEvent.detailIsCommand, SessionEvent.expiresAfterMs, SessionEvent.shellOutputPath, SessionEvent.urls, SessionEvent.urlsTitle, SessionEvent.urlsMissing
 ---
 # Activity engine
 
@@ -118,7 +118,7 @@ Surrounding infrastructure:
 | `src/main/agent/adapters/claude/permission-rejection-transcript.ts` | Denial detector (task #640): reads an `is_error` `tool_result` for the awaited tool id from the durable transcript and the session's subagent transcripts, once it is 2.5 s old, whatever its wording. It covers a user's denial and the CLI's own, which no hook can report |
 | `src/main/activity-engine/plan-approval-gate.ts` | Runs first in `SessionTelemetry.ingestEvents`: drops or holds the permission idle of the plan prompt, and of an allowed tool the adapter's hook answers, for a plan Kangentic approves, and emits `plan_auto_approved` (see [Plan approval gate](event-types.md#plan-approval-gate)) |
 | `src/main/activity-engine/plan-mode-trail.ts` | Each session's reported plan-mode changes (`SessionEvent.planMode`), stamped at ingest, so the turn-end runner can ask whether a session had left plan mode by a past move |
-| `src/shared/types.ts` | `ActivityState`, `ActivityReason`, `EventType`, `SessionEvent.toolId`, `SessionEvent.subagentId`, `SessionEvent.planMode`, `SessionEvent.launchesSubagent`, `SessionEvent.detailIsCommand`, `SessionEvent.expiresAfterMs`, `SessionEvent.urls`, `SessionEvent.urlsTitle`, `SessionEvent.urlsMissing` |
+| `src/shared/types.ts` | `ActivityState`, `ActivityReason`, `EventType`, `SessionEvent.toolId`, `SessionEvent.subagentId`, `SessionEvent.planMode`, `SessionEvent.launchesSubagent`, `SessionEvent.detailIsCommand`, `SessionEvent.expiresAfterMs`, `SessionEvent.shellOutputPath`, `SessionEvent.urls`, `SessionEvent.urlsTitle`, `SessionEvent.urlsMissing` |
 
 ## ActivityState
 
@@ -452,7 +452,7 @@ work ended closes an entry:
   transcript's notice even after the engine drained the shell on a guess (the watcher keeps asking
   about ledger-only ids), its own time limit a minute past (a `Monitor`'s `timeoutMs`, see
   [Background shells](background-shells.md)), being marked a service, and the session's end. The
-  hatch and the output-quiescence reclaim close nothing.
+  hatch closes nothing.
 - **A subagent** opens on its `subagent_start` and closes on its named `subagent_stop`,
   `interrupted`, `turn_failed`, a `prompt` that ends a Ctrl+C window, and the session's end. One started before the main agent's latest
   turn end is background work.
@@ -499,8 +499,8 @@ Each entry in `recentTransitions` (the ring of 50 returned by `getStatsSnapshot`
 |---------|---------|
 | `event:<type>` | A hook event drove the transition, e.g. `event:tool_start`, `event:prompt`, `event:idle`. |
 | `event:<type>:<detail>` | A hook event with a detail qualifier, e.g. `event:idle:permission` (paused awaiting approval). |
-| `event:bg-shell-ended:<shellId>` | Id-keyed named drain - the watcher saw a named shell's OS process leave the tree (Tier A PID-exit), OR reclaimed a PID-less named shell whose output froze while it showed a persistent process-tree deficit (output-quiescence reclaim). |
-| `event:bg-shell-ended:transcript` | Definitive drain - the watcher observed a tracked shell's own terminal `<task-notification>` directly in the durable session transcript (task #386). Fires independent of process-tree count or output-file state; distinct from the Tier A / quiescence label above even though both are id-keyed. |
+| `event:bg-shell-ended:<shellId>` | Id-keyed named drain - the watcher saw a named shell's OS process leave the tree (Tier A PID-exit). |
+| `event:bg-shell-ended:transcript` | Definitive drain - the watcher observed a tracked shell's own terminal `<task-notification>` directly in the durable session transcript (task #386). Fires independent of process-tree count or output-file state; distinct from the Tier A label above even though both are id-keyed. |
 | `event:bg-shell-ended:expired` | Time-limit drain - a held shell's own time limit (`SessionEvent.expiresAfterMs`, a Monitor's `timeoutMs`) passed a minute ago and no end notice closed it (`SessionTelemetry.endExpiredHolders`). |
 | `event:bg-shell-ended:watcher` | Tier B count-heuristic drain - an anonymous shell reclaimed by the descendant-count drop. |
 | `event:bg-shells-adopted` | Resume reconciliation adopted living descendants as anonymous shells. |
@@ -545,7 +545,7 @@ The fuzz tests complement the deterministic replay fixtures by exercising input 
 The engine itself emits synthetic events into the activity log via the `onSyntheticEvent` callback for two cases:
 
 - **Watchdog Idle/Timeout:** when ANY of the five watchdog holds fires - `onTick` emits this uniformly for whichever hold `findActiveWatchdogHold` matched, before dispatching to that hold's compensation counter. That is the 180s stale-thinking watchdog, either bg-shell sole-holder hold (5-min named cap or 30s anonymous grace), the 5-min stuck-pending-tools hatch, or the 5-min stuck-subagent hatch. Pushed BEFORE the matching `onActivityChange` so the log entry appears before the state change.
-- **Natural-exit `BackgroundShellEnd`:** when the watcher infers a bg shell exited naturally. Detail is `IdleReason.NaturalExit` for `onNaturalExit` (anonymous count drain), or the shell_id for `onShellPidExited` (Tier A PID-exit, except the one hold of an agent that reports a single boolean, whose end the agent reports: [Background commands](../../integrations/agents/background-commands.md#an-agent-that-reports-one-boolean)) and `onNamedShellLikelyExited` (a PID-less named shell reclaimed by output quiescence in a persistent deficit).
+- **Natural-exit `BackgroundShellEnd`:** when the watcher infers a bg shell exited naturally. Detail is `IdleReason.NaturalExit` for `onNaturalExit` (anonymous count drain), or the shell_id for `onShellPidExited` (Tier A PID-exit, except the one hold of an agent that reports a single boolean, whose end the agent reports: [Background commands](../../integrations/agents/background-commands.md#an-agent-that-reports-one-boolean)).
 
 ## Test infrastructure
 

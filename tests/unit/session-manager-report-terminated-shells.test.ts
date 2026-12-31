@@ -28,9 +28,9 @@
  * every existing test. These tests close that gap by capturing the real
  * callback SessionManager constructs and driving it directly against a
  * registry entry, without needing a real PTY spawn or OS process probe
- * (which SessionManager does not expose a test seam to inject anyway - see
- * the sibling `resolveBackgroundShellOutputFile` callback, which has no
- * direct test either for the same reason).
+ * (which SessionManager does not expose a test seam to inject anyway). The
+ * sibling `resolveBackgroundShellOutputFile` callback is driven the same way at
+ * the end of the file.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -65,6 +65,7 @@ vi.mock('../../src/main/analytics/analytics', () => ({
 // duplicate SessionTelemetry's own internal logic.
 let capturedCallbacks: {
   reportTerminatedBackgroundShells?: (sessionId: string, shellIds: string[]) => string[];
+  resolveBackgroundShellOutputFile?: (sessionId: string, shellId: string) => string | null;
 } | null = null;
 
 // The live usage the closure reads the agent's reported transcript path from.
@@ -77,6 +78,9 @@ vi.mock('../../src/main/activity-engine/session-telemetry', () => {
     }
     getReportedTranscriptPath(sessionId: string) {
       return usageCache[sessionId]?.transcriptPath ?? null;
+    }
+    getReportedShellOutputPath(sessionId: string, shellId: string) {
+      return sessionId === 'session-1' && shellId === 'shell-a' ? '/mock/reported/tasks/shell-a.output' : null;
     }
   }
   return { SessionTelemetry: MockSessionTelemetry };
@@ -215,5 +219,21 @@ describe('SessionManager reportTerminatedBackgroundShells wiring (task #386)', (
     const result = getCallback()('session-1', ['shell-a']);
 
     expect(result).toEqual([]);
+  });
+
+  it('hands the adapter the output path the agent reported, for the watcher and for the byte count', async () => {
+    const cliTarget = { kind: 'wsl' as const, distro: 'Ubuntu' };
+    const resolveOutputFile = vi.fn(() => null);
+    seedSession({
+      cliTarget,
+      agentParser: { runtime: { backgroundShells: { resolveOutputFile } } } as unknown as ManagedSession['agentParser'],
+    });
+    const reported = { cwd: '/mock/project-cwd', shellId: 'shell-a', cliTarget, reportedPath: '/mock/reported/tasks/shell-a.output' };
+
+    capturedCallbacks?.resolveBackgroundShellOutputFile?.('session-1', 'shell-a');
+    expect(resolveOutputFile.mock.calls).toEqual([[reported]]);
+
+    await manager.getBackgroundShellOutputBytes('session-1', 'shell-a');
+    expect(resolveOutputFile.mock.calls).toEqual([[reported], [reported]]);
   });
 });

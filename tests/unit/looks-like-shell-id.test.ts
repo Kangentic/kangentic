@@ -6,7 +6,7 @@
  * wrongly passes would feed command strings into the named set (distinct
  * commands accumulating forever, identical commands colliding); a value that
  * wrongly fails would drop a real shell id into the anonymous count and lose
- * the per-shell quiescence reclaim.
+ * the per-shell output file and transcript checks.
  *
  * Positives are the real captured shell ids the replay fixtures use
  * (`bx6k8r2cr`, `beg7osflu`, `bash_1`). Negatives are the command-string

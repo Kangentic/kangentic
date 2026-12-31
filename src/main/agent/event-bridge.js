@@ -51,6 +51,9 @@
  *                              -> event.expiresAfterMs = Number(ctx[nested][field]) when
  *                                 ctx.tool_name === whenTool, the value is a positive
  *                                 number, and ctx[nested][unlessField] is not true.
+ *   extractShellOutputPath     { field, nested? }   -> event.shellOutputPath = the string at
+ *                                 ctx[nested][field]. Dropped when over the field cap: a cut
+ *                                 path names another file.
  *   setDetail                  { value }            -> event.detail = value
  *   setTypeWhen                { whenTool?, nested?:[p,f], field?, equals, to }
  *                                 -> if (no whenTool or ctx.tool_name===whenTool) AND
@@ -422,6 +425,12 @@ function transformHookEvent(options) {
         if (payload.unlessField && container[payload.unlessField] === true) break;
         const value = Number(container[payload.field]);
         if (Number.isFinite(value) && value > 0) event.expiresAfterMs = value;
+        break;
+      }
+      case 'extractShellOutputPath': {
+        const container = payload.nested ? (ctx && ctx[payload.nested]) : ctx;
+        const value = container && typeof container === 'object' ? container[payload.field] : undefined;
+        if (typeof value === 'string' && value.length > 0 && value.length <= FIELD_CAP) event.shellOutputPath = value;
         break;
       }
       case 'extractPlanMode': {

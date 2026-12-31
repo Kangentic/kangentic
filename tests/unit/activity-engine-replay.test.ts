@@ -272,12 +272,9 @@ describe('ActivityEngine replay tests', () => {
     // hook never fires - contrast `bhflp7qsn` (a later bg shell) which DID get
     // its end. The pure event stream therefore leaves the engine holding the
     // orphan with no end. The engine is CORRECT to hold a named shell it has no
-    // end for; detecting the DEAD OS process and draining it is the
-    // BgShellWatcher's job (the watcher path that reclaims a PID-less,
-    // output-quiescent named shell in deficit is covered in
-    // bg-shell-watcher.test.ts - the replay harness drives only the engine, not
-    // the watcher, so this fixture characterizes the engine's faithful hold of
-    // the false-active condition, it is NOT the fix's red-green).
+    // end for: the transcript's own end notice, read by the BgShellWatcher, or the
+    // five minute named cap releases it. The replay harness drives only the
+    // engine, so this fixture characterizes the engine's faithful hold.
     let result: ReplayResult;
     beforeEach(() => {
       const events = loadFixture('session-015-orphaned-named-bg-shell-no-pid.jsonl');

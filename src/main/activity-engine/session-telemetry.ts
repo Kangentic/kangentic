@@ -308,6 +308,13 @@ export class SessionTelemetry {
   private readonly planModeTrail = new PlanModeTrail();
   /** What each session still has open, from its hook events (`open-work-ledger.ts`). */
   private readonly openWork = new OpenWorkLedger();
+  /**
+   * The output file the agent named for each background command, by session then
+   * shell id (`SessionEvent.shellOutputPath`). Kept until the session is cleared:
+   * a shell the engine let go of can still be open in the ledger, and its output
+   * size is still asked about.
+   */
+  private readonly reportedShellOutputPaths = new Map<string, Map<string, string>>();
   private readonly planApprovalGate: PlanApprovalGate;
   /**
    * Live snapshot writer. Recreated on demand when the resolver returns a
@@ -519,26 +526,6 @@ export class SessionTelemetry {
             this.activityEngine.markBackgroundShellEnded(sessionId, shellId);
             // The shell's own process exited: a real end.
             this.openWork.closeShells(sessionId, [shellId]);
-          },
-          onNamedShellLikelyExited: (sessionId, shellId) => {
-            // Watcher reclaimed a PID-less named bg shell whose output file has
-            // been quiescent past the threshold while the OS process tree shows
-            // a persistent deficit (its `background_shell_end` hook was dropped).
-            // Drain it by id, same as a Tier A PID exit - the engine's named
-            // drain is identity-aware.
-            //
-            // The open-work ledger keeps it: a gate that prints nothing for
-            // minutes while other worktrees churn the process count reads the
-            // same way, and its real end closes it: the transcript's notice,
-            // which the watcher keeps asking about for ids only the ledger
-            // holds (`getLedgerOnlyShellIds`), or its own time limit.
-            const syntheticEvent: SessionEvent = {
-              ts: Date.now(),
-              type: EventType.BackgroundShellEnd,
-              detail: shellId,
-            };
-            this.pushEvent(sessionId, syntheticEvent);
-            this.activityEngine.markBackgroundShellEnded(sessionId, shellId);
           },
           onRootProcessDied: (sessionId) => {
             this.activityEngine.forceIdle(sessionId);
@@ -1202,6 +1189,7 @@ export class SessionTelemetry {
     this.activityEngine.deleteSession(sessionId);
     this.lastSeenOpenAt.delete(sessionId);
     this.openWork.forget(sessionId);
+    this.reportedShellOutputPaths.delete(sessionId);
     this.ptyTracker.clearSession(sessionId);
     // A suspend ends the agent's process; a resume reports its mode afresh.
     this.planModeTrail.removeSession(sessionId);
@@ -1222,6 +1210,7 @@ export class SessionTelemetry {
     this.activityEngine.deleteSession(sessionId);
     this.lastSeenOpenAt.delete(sessionId);
     this.openWork.forget(sessionId);
+    this.reportedShellOutputPaths.delete(sessionId);
     this.ptyTracker.clearSession(sessionId);
     this.eventCache.delete(sessionId);
     this.sessionParsers.delete(sessionId);
@@ -1504,6 +1493,7 @@ export class SessionTelemetry {
       // Agent-agnostic (keyed on the generic event shape, not an agent name).
       const startedShellId = event.type === EventType.BackgroundShellStart ? namedShellIdOf(event) : undefined;
       if (startedShellId !== undefined) {
+        if (event.shellOutputPath) this.noteReportedShellOutputPath(sessionId, startedShellId, event.shellOutputPath);
         this.bgShellWatcher?.noteBackgroundShellStarted(sessionId, startedShellId, { movedFromForeground });
       }
     }
@@ -1511,6 +1501,12 @@ export class SessionTelemetry {
       const trimmed = cached.slice(-MAX_EVENTS_PER_SESSION);
       this.eventCache.set(sessionId, trimmed);
     }
+  }
+
+  private noteReportedShellOutputPath(sessionId: string, shellId: string, outputPath: string): void {
+    const paths = this.reportedShellOutputPaths.get(sessionId) ?? new Map<string, string>();
+    paths.set(shellId, outputPath);
+    this.reportedShellOutputPaths.set(sessionId, paths);
   }
 
   /**
@@ -1582,6 +1578,11 @@ export class SessionTelemetry {
   /** The transcript path the session's agent last reported, or null. */
   getReportedTranscriptPath(sessionId: string): string | null {
     return this.usage.getSessionUsage(sessionId)?.transcriptPath ?? null;
+  }
+
+  /** The output file the agent named for a background command, as the agent wrote it, or null. */
+  getReportedShellOutputPath(sessionId: string, shellId: string): string | null {
+    return this.reportedShellOutputPaths.get(sessionId)?.get(shellId) ?? null;
   }
 
   /** See `UsageAccumulator.getFirstReportedEffort`. */

@@ -3645,6 +3645,17 @@ export interface SessionEvent {
    */
   expiresAfterMs?: number;
   /**
+   * On a named `background_shell_start`: the file the agent writes the
+   * command's output to, as the agent itself names it (a Linux path from a CLI in
+   * a WSL distro or on an SSH host). `SessionTelemetry` keeps it per shell and
+   * hands it to the adapter's `backgroundShells.resolveOutputFile`, which decides
+   * whether this computer may read it. Undefined means no report.
+   *
+   * Source: Claude's PostToolUse `tool_response.backgroundOutputPath`, from
+   * 2.1.334 on (`extractShellOutputPath`). Its Monitor reports none.
+   */
+  shellOutputPath?: string;
+  /**
    * On a `tool_end`: the links a publish tool's result carried, for a tool the
    * adapter's hooks name (Claude's `CLAUDE_ARTIFACT_PUBLISH_SPEC`). Main adds the recognised ones to
    * the task's artifacts (`Task.artifacts`). At most 10, each capped.
@@ -9726,8 +9737,13 @@ export interface AdapterRuntimeStrategy {
      * null when it cannot be found (no such file, agent uses a different
      * layout, or the path could not be resolved). The watcher treats null
      * as "unsupported" and falls back to the count heuristic and caps.
+     *
+     * `reportedPath` is the path the agent named when it started the command
+     * (`SessionEvent.shellOutputPath`), used before any path worked out from
+     * `cwd`. A file on an SSH host is never on this computer, so such a session
+     * is always null.
      */
-    resolveOutputFile(options: { cwd: string; shellId: string; cliTarget?: StoredCliTarget | null }): string | null;
+    resolveOutputFile(options: { cwd: string; shellId: string; cliTarget?: StoredCliTarget | null; reportedPath?: string | null }): string | null;
 
     /**
      * Report which of `shellIds` have a TERMINAL background-shell
@@ -9736,8 +9752,8 @@ export interface AdapterRuntimeStrategy {
      * (Claude delivers it as a `queued_command` attachment, which never
      * fires `UserPromptSubmit`) is still recorded in the transcript, so this
      * is the reliable drain path for a NAMED shell whose OS PID was never
-     * captured and whose output file stays quiescent without a process-tree
-     * deficit ever confirming exit (task #386). Matching against the
+     * captured and whose exit the process tree cannot show
+     * (task #386). Matching against the
      * caller's own tracked `shellIds` means an unrelated notification (e.g.
      * a subagent/Task completion, whose id is never a tracked shell) can
      * never match.
