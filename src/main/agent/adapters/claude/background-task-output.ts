@@ -20,9 +20,9 @@ import { cliPathForTarget, hostPathForTarget, isSshPlace, placeFromStored, type 
  * to 16 hex characters. One cwd keeps one name, but no SHA or MD5 hash of the cwd
  * tried gives it, so do not derive it. From 2.1.334 on the CLI
  * reports the whole path with the command it starts, and that path is used. A
- * version between the two gives no way to the file, and its shells stay on the
- * cap. Never list `<tmp>/claude` to find one: it held over 4,000 folders on one
- * computer, and a miss is asked again on every poll.
+ * version with the hex folders but older than 2.1.334 reports no path, so its
+ * shells stay on the cap. Never list `<tmp>/claude` to find one: it held over
+ * 4,000 folders on one computer, and a failed lookup runs again on every poll.
  */
 
 /** Shell ids are short word-char/dash slugs; bound the length defensively. */

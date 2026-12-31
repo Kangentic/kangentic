@@ -2,7 +2,7 @@
  * Boundary tests for `looksLikeShellId`, the shape check on a shell id, and
  * `namedShellIdOf`, which asks it and decides whether a
  * `background_shell_start` is tracked by identity (named set) or anonymously
- * (count). The shape check gates Fix f85166e6's named-shell reclaim path: a value that
+ * (count). The shape check gates tracking by identity: a value that
  * wrongly passes would feed command strings into the named set (distinct
  * commands accumulating forever, identical commands colliding); a value that
  * wrongly fails would drop a real shell id into the anonymous count and lose

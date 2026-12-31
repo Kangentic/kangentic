@@ -1298,10 +1298,10 @@ export class BgShellWatcher {
         // them exited. A command whose PID was missed shows the same deficit for
         // as long as it runs, and going quiet does not tell it from a dead one:
         // a `gh run watch` prints once a minute, a test run can print nothing
-        // for ten. A release on both signs together ran from task #225 until
-        // the output file was found again, and on a replay it let go of a live
-        // command after 60 s. The end is the transcript's notice
-        // (`drainFromTranscript`), Tier A, or the engine's 5-min named cap.
+        // for ten. Task #225 added a release that needed both signs. On a replay
+        // it ended a live command after 60 s, so it was removed. The end is the
+        // transcript's notice (`drainFromTranscript`), Tier A, or the engine's
+        // 5-min named cap.
         //
         // Nothing is rebased either. `preExistingHelpers` lowered here would
         // put the count back in sync and confirm a dead shell alive every cycle.

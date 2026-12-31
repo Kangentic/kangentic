@@ -336,8 +336,8 @@ describe('BgShellWatcher', () => {
   });
 
   describe('a shell only the open-work ledger still holds', () => {
-    // The engine drains a shell on a guess (a quiet output file, the escape
-    // hatch); only its real end may close the ledger's entry. The watcher used
+    // The engine drains a shell on a guess (the escape hatch); only its real
+    // end may close the ledger's entry. The watcher used
     // to ask the transcript only about ids the engine still tracked, so that
     // notice reached nobody, and a step check read the shell as running work
     // for hours.

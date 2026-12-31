@@ -642,7 +642,7 @@ describe('SessionTelemetry: a PID-less background command whose output file the 
     expect(activity()).toBe('idle');
   });
 
-  it('holds a command that prints nothing until the cap and no sooner, which also releases one whose end was lost', async () => {
+  it('holds a command that prints nothing until the cap, and the cap releases one whose end was lost', async () => {
     await vi.advanceTimersByTimeAsync(CAP_MS - 10_000);
     expect(activity()).toBe('thinking');
     expect(log.events.filter((entry) => entry.event.type === EventType.BackgroundShellEnd)).toEqual([]);
@@ -657,6 +657,22 @@ describe('SessionTelemetry: a PID-less background command whose output file the 
     expect(telemetry.getReportedShellOutputPath(SESSION_ID, SHELL_ID)).toBe(outputFile);
 
     telemetry.clearSessionTracking(SESSION_ID);
+    expect(telemetry.getReportedShellOutputPath(SESSION_ID, SHELL_ID)).toBeNull();
+  });
+
+  it('keeps the first command\'s path when a second one starts in the same session', () => {
+    const secondShellId = 'bq7m4kd2p';
+    const secondOutputFile = path.join(path.dirname(outputFile), `${secondShellId}.output`);
+    telemetry.ingestEvents(SESSION_ID, [
+      { ts: Date.now(), type: EventType.BackgroundShellStart, detail: secondShellId, shellOutputPath: secondOutputFile },
+    ]);
+    expect(telemetry.getReportedShellOutputPath(SESSION_ID, SHELL_ID)).toBe(outputFile);
+    expect(telemetry.getReportedShellOutputPath(SESSION_ID, secondShellId)).toBe(secondOutputFile);
+  });
+
+  it('forgets the reported path when the session is removed', () => {
+    expect(telemetry.getReportedShellOutputPath(SESSION_ID, SHELL_ID)).toBe(outputFile);
+    telemetry.removeSession(SESSION_ID);
     expect(telemetry.getReportedShellOutputPath(SESSION_ID, SHELL_ID)).toBeNull();
   });
 });
