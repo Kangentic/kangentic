@@ -8,6 +8,8 @@ body:
       value: |
         One bug per issue, please. For a feature idea or a question, start a [discussion](https://github.com/Kangentic/kangentic/discussions) instead.
 
+        Please write in English. Machine translation is fine, and you can add the original text below it.
+
   - type: dropdown
     id: os
     attributes:
@@ -52,10 +54,11 @@ body:
       required: false
 
   - type: input
-    id: claude-cli-version
+    id: agent-version
     attributes:
-      label: Claude Code CLI Version
-      placeholder: e.g. 1.0.16
+      label: Agent and Version
+      description: The agent CLI the task was running, if the bug involves one.
+      placeholder: e.g. Codex CLI 0.180.0
     validations:
       required: false
 

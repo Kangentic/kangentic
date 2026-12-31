@@ -6,6 +6,8 @@ Thank you for your interest in contributing to Kangentic! This guide covers ever
 
 Discussions are for discussing. Issues are concrete work: each one is a single feature or bug that someone can pick up.
 
+Please write issues, discussions and pull requests in English, so everyone can follow them. Machine translation is fine, and you can add the original text below it.
+
 - Feature requests start in [Discussions > Ideas](https://github.com/Kangentic/kangentic/discussions/categories/ideas). A post with several ideas is fine there. When we take an idea on, we open one issue for it and link it back to the discussion. A proposal for a feature, design, or architecture change starts here too, before any code (see [Propose before you build](#propose-before-you-build)).
 - Questions go in [Discussions > Q&A](https://github.com/Kangentic/kangentic/discussions/categories/q-a).
 - Bugs go in [Issues](https://github.com/Kangentic/kangentic/issues/new/choose), one bug per issue, through the Bug Report form.
