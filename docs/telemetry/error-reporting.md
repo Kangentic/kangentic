@@ -4035,8 +4035,8 @@ this".
 - **A denied elevation prompt is counted, not reported.** `isElevationDeniedError`
   (`src/main/updater.ts`) gates the same `reportHandledError` call from the same position, one
   branch below the one above. A Linux user on a `.deb` or `.rpm` install who presses "Restart to
-  update" and then dismisses the polkit dialog has declined the update, which is their own choice
-  and not a defect. The `app_error` counter still fires, so "how often is a Linux update declined"
+  update" on an update that goes through the package manager, and then dismisses the polkit
+  dialog, has declined the update, which is their own choice and not a defect. The `app_error` counter still fires, so "how often is a Linux update declined"
   stays answerable.
 
   It is a message pattern rather than a `UserConfigurationError` subclass, against that class's own

@@ -602,4 +602,4 @@ not. By hand, use `sudo dpkg -i <file>.deb`, `sudo zypper install --oldpackage <
 
 - **Windows:** Delete `%LOCALAPPDATA%\Kangentic\packages\` and restart
 - **macOS:** Delete `~/Library/Caches/Kangentic/` and restart
-- **Linux:** Quit, delete `~/.local/share/kangentic/versions/`, and start the app, which opens the installed package
+- **Linux:** Quit, delete `${XDG_DATA_HOME:-~/.local/share}/kangentic/versions/`, and start the app, which opens the installed package
