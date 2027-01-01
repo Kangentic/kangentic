@@ -926,6 +926,34 @@ describe('buildTypedLaunch', () => {
           expect(launch.typedLine).not.toContain('kilo.cmd');
         });
 
+        // Sentry DESKTOP-3Y on 0.77.0, read by the real shim reader against the spawn's environment.
+        it.each([
+          ['an ampersand under PowerShell', POWERSHELL, 'build&test'],
+          ['a pipe under PowerShell', POWERSHELL, 'a|b'],
+          ['an ampersand under Git Bash', GIT_BASH, 'build&test'],
+          ['a pipe under Git Bash', GIT_BASH, 'a|b'],
+          ['both around a double quote under Git Bash', GIT_BASH, 'Fix "a & b" | c'],
+        ])('starts a program its launcher names through a variable, for %s', (_label, shell, prompt) => {
+          const program = 'C:\\Program Files\\codex\\codex.exe';
+          const codexShim = 'C:\\tools\\codex.cmd';
+          const shimRest = ` -c model=x ${quoteArg(prompt, shell)}`;
+          const launchWith = (environment: Record<string, string>) => cmdLaunch(`${quoteArg(codexShim, shell)}${shimRest}`, {
+            shell,
+            batchShimLaunch: (shimPath) => directLaunchOfBatchShim(shimPath, {
+              readFile: () => '@echo off\r\n"%CODEX_FOLDER%\\codex.exe" %*\r\n',
+              fileExists: (candidate) => candidate === program,
+              environment,
+            }),
+          });
+          const launch = launchWith({ CODEX_FOLDER: 'C:\\Program Files\\codex' });
+          expect(launch.refusedFor).toBeNull();
+          expect(launch.route).toBe('shim_direct');
+          expect(launch.typedLine.endsWith(`codex.exe${shell === GIT_BASH ? "'" : '"'}${shimRest}`)).toBe(true);
+          expect(launch.typedLine).not.toContain('codex.cmd');
+
+          expect(launchWith({}).refusedFor).toBe('cmd_operator');
+        });
+
         it('starts it for a prompt holding a percent, which cmd would expand', () => {
           const prompt = quoteArg('Reach 50% of %PATH% coverage', POWERSHELL);
           const launch = cmdLaunch(`"${shim}" ${prompt}`, { shell: POWERSHELL, batchShimLaunch: direct });

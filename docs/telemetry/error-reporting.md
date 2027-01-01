@@ -2939,8 +2939,17 @@ in one Sentry org, one triage surface.
   With `unparsed`, `batch_shim_shape` says what the program line of the shim that gave up looked
   like (`batchShimShapeOf`), read from its text and never the text itself: `absolute_path` (a quoted
   target that names its drive or share), `env_var_path` (a quoted target under a `%NAME%` other than
-  the shim's folder), `unquoted_shim_folder`, `unquoted_program`, `calls_batch` (a `call`, or a
+  the shim's folder, a `.cmd` or `.bat` the line runs with no `call` included), `unquoted_shim_folder`, `unquoted_program`, `calls_batch` (a `call`, or a
   `.cmd` or `.bat` program), `no_program_line` (no line passes `%*` on) or `other`.
+  Each `%NAME%` in a wrapper's target is expanded as cmd would expand it (`expandedWrapperPath`), so
+  `env_var_path` names a refusal only where that was not enough. `unparsed` with `env_var_path` and no
+  `shim_target` means the target could not be known: a name with no value in the spawn's environment
+  or the shim's own `SET`s, `%NAME:~0,3%`, `%NAME:a=b%`, a `!NAME!` after the leading `%NAME%` (a target
+  that starts with `!NAME!` is `other`), a value that holds a `%` or a `"`, or a result that names no
+  drive or share. `own_setup` with `env_var_path` and no `shim_target` means a
+  `SET` of the shim's own could not be carried, which `batch_shim_variable` names. With `shim_target`,
+  the variables were expanded and the target was refused as an `absolute_path` one is. Before
+  this, DESKTOP-3Y came back on 0.77.0 as a Codex launcher that was `unparsed` with `env_var_path`.
   A `no_program_line` launcher adds three more (`launcherDetailOf`). `batch_shim_arguments` is how it
   hands its arguments on: `shift_loop` (a `SHIFT`, whatever else it reads), `numbered` (`%1` to
   `%9`) or `none`. `batch_shim_starts` is the first of these, in this order, that any of its commands
@@ -2948,12 +2957,12 @@ in one Sentry org, one triage surface.
   `exe` (a program named with its `.exe`), `other` (another batch file, a bare name or a `%NAME%`) or
   `none`. `batch_shim_lines` is how many of its lines are not blank (`0`, `1-9`, `10-49`, `50+`).
   DESKTOP-3Y came back on 0.72.0 as a Codex launcher that was `no_program_line` and nothing more.
-  An `absolute_path` wrapper is read further (`absoluteWrapperOutcome`) and keeps that shape on
-  whatever word it gives up with. When its target holds no `%`, it adds `shim_target` (`present` or
-  `missing`, one `existsSync` of the target it quotes) and `shim_target_kind` (`exe`, `script_js`,
+  An `absolute_path` or `env_var_path` wrapper is read further (`absoluteWrapperOutcome`) and keeps that
+  shape on whatever word it gives up with. When its target is known, it adds `shim_target` (`present` or
+  `missing`, one `existsSync` of the expanded target) and `shim_target_kind` (`exe`, `script_js`,
   `ps1`, `batch`, `extensionless` or `other`, by the target's extension). `unparsed` with
-  `absolute_path` then means a line this does not repeat exactly: a `%` in the target (with no
-  `shim_target` tags), a runner or a flag in front of the `.exe`, anything after `%*`, two
+  `absolute_path` then means a line this does not repeat exactly: a `%NAME%` inside the target that
+  cannot be expanded (with no `shim_target` tags), a runner or a flag in front of the `.exe`, anything after `%*`, two
   different starts, or a named `node.exe` that is not on disk.
   With `target_ps1`, `batch_shim_ps1` says which of `powerShellLaunchOf`'s refusals it was
   (`BatchShimPs1Refusal`): `own_variable` (a shim of the chain sets a variable of its own that

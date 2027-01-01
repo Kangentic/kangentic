@@ -391,6 +391,41 @@ describe.runIf(process.platform === 'win32')('launch.cmd through a real cmd', ()
       expect((await argvReceived(resultFile, output)).at(-1)).toBe(prompt);
     }, 30_000);
 
+    // Sentry DESKTOP-3Y on 0.77.0: a launcher that names its target through a variable. The plain prompt
+    // goes through the launcher, so real cmd says which path it starts, and the direct start has to agree.
+    it.each([
+      { prompt: 'plain', route: 'typed' },
+      { prompt: 'a<b&c|d^e', route: 'shim_direct' },
+    ])('delivers $prompt past a launcher whose target sits under a variable, as $route', async ({ prompt, route }) => {
+      const { directory, resultFile } = folderNamed(`stayed variable-${path.basename(shell)}-${route}`);
+      const shimPath = path.join(directory, 'agent.cmd');
+      fs.writeFileSync(shimPath, [
+        '@echo off',
+        'set "RECEIVER_FOLDER=%~dp0"',
+        // cmd expands a whole line before it runs any of it, so the start reads the folder set above.
+        `set "RECEIVER_FOLDER=C:\\not-there" & "${process.execPath}" "%receiver_folder%receiver.js" %*`,
+        '',
+      ].join('\r\n'));
+      const launch = buildTypedLaunch({
+        command: builtCommand(shimPath, { prompt, shell }),
+        shell,
+        sessionDirectory: path.join(directory, 'session'),
+        platform: 'win32',
+        batchShimLaunch: directLaunchOfBatchShim,
+      });
+      expect(launch.route).toBe(route);
+
+      const { output } = run(launch, resultFile, { program: shell, args, atPrompt: true });
+      let exited = false;
+      shells.at(-1)?.onExit(() => { exited = true; });
+
+      expect((await argvReceived(resultFile, output)).at(-1)).toBe(prompt);
+      // A shell killed while cmd still reads the launcher leaves that cmd holding the folder for a
+      // while, and the folder's removal fails. The shell takes this line once the launcher is done.
+      shells.at(-1)?.write('exit\r');
+      await waitFor(() => exited, () => `the shell to exit, with output: ${JSON.stringify(output().slice(-400))}`);
+    }, 30_000);
+
     it('delivers a prompt past a shim that runs a .ps1, with a command in the tail', async () => {
       const { directory, resultFile } = folderNamed(`stayed-ps1-${path.basename(shell)}`);
       const shimPath = path.join(directory, 'agent.cmd');

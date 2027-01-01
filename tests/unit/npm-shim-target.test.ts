@@ -140,9 +140,10 @@ describe('directLaunchOfBatchShim', () => {
       expect(batchShimShapeOf(wrapper(programLine))).toBe(shape);
     });
 
-    // An `absolute_path` wrapper is read further (`absolute_path wrappers` below).
+    // An `absolute_path` wrapper is read further (`absolute_path wrappers` below), and so is a target
+    // under a variable that has a value. None has one here.
     it.each(shapeRows.filter(([, , shape]) => shape !== 'absolute_path'))('gives up unparsed for %s', (_label, programLine, shape) => {
-      const dependencies = { readFile: () => wrapper(programLine), fileExists: () => true };
+      const dependencies = { readFile: () => wrapper(programLine), fileExists: () => true, environment: {} };
       expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'unparsed', shape });
       expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('unparsed');
     });
@@ -407,8 +408,8 @@ describe('directLaunchOfBatchShim', () => {
         expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
       });
 
-      it('reads no further a target with a %NAME% in it, which cmd would expand to another path', () => {
-        const dependencies = { readFile: () => wrapperOf('"C:\\%TOOLS%\\claude.exe" %*'), fileExists: () => true };
+      it('reads no further a target with a %NAME% in it that has no value', () => {
+        const dependencies = { readFile: () => wrapperOf('"C:\\%TOOLS%\\claude.exe" %*'), fileExists: () => true, environment: {} };
         expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'unparsed', shape: 'absolute_path' });
       });
     });
@@ -575,6 +576,172 @@ describe('directLaunchOfBatchShim', () => {
             script: spacedTarget,
           });
         });
+      });
+    });
+  });
+
+  // Sentry DESKTOP-3Y on 0.77.0: a Codex launcher whose program sits under a %NAME% was refused
+  // for a prompt holding a cmd operator. The name is read as cmd reads it, or the start is refused.
+  describe('wrappers that name their program through a variable', () => {
+    const LOCALAPPDATA = 'C:\\Users\\dev\\AppData\\Local';
+    const exeTarget = `${LOCALAPPDATA}\\Programs\\codex\\codex.exe`;
+    const exeLine = '"%LOCALAPPDATA%\\Programs\\codex\\codex.exe" %*';
+
+    /** The wrapper on a fake disk, read against only the variables named. */
+    function dependenciesOf(lines: string[], environment: Record<string, string>, onDisk: string[]) {
+      return { ...fakeDisk({ [shimPath]: ['@echo off', ...lines, ''].join('\r\n') }, onDisk), environment };
+    }
+
+    const startRows: Array<[string, string, Record<string, string>, string]> = [
+      ['the variable the spawn sets', exeLine, { LOCALAPPDATA }, exeTarget],
+      ['a name the shim spells in another case', exeLine.replace('LOCALAPPDATA', 'LocalAppData'), { LOCALAPPDATA }, exeTarget],
+      ['a variable that holds the whole path', '"%CODEX_BIN%" %*', { CODEX_BIN: exeTarget }, exeTarget],
+      ['a variable in the middle of the path', '"C:\\Users\\%USERNAME%\\codex.exe" %*', { USERNAME: 'dev' }, 'C:\\Users\\dev\\codex.exe'],
+      ['two variables', '"%ROOT%\\%EDITION%\\codex.exe" %*', { ROOT: 'D:\\tools', EDITION: 'stable' }, 'D:\\tools\\stable\\codex.exe'],
+      [
+        'a name with parentheses, and a path with spaces',
+        '"%ProgramFiles(x86)%\\Open AI\\codex.exe" %*',
+        { 'ProgramFiles(x86)': 'C:\\Program Files (x86)' },
+        'C:\\Program Files (x86)\\Open AI\\codex.exe',
+      ],
+      ['a folder on a share', '@"%TOOLS%\\codex.exe" %*', { TOOLS: '\\\\server\\share' }, '\\\\server\\share\\codex.exe'],
+    ];
+
+    it.each(startRows)('starts the program under %s', (_label, line, environment, program) => {
+      const dependencies = dependenciesOf([line], environment, [program]);
+      expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program, script: null });
+      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toBeNull();
+    });
+
+    it('reads a variable the shim sets itself over the inherited one, and carries it', () => {
+      const lines = ['setlocal', 'set "ROOT=D:\\shim"', '"%root%\\codex.exe" %*', 'exit /b %ERRORLEVEL%'];
+      const dependencies = dependenciesOf(lines, { Root: 'C:\\inherited' }, ['D:\\shim\\codex.exe', 'C:\\inherited\\codex.exe']);
+      expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({
+        program: 'D:\\shim\\codex.exe',
+        script: null,
+        environment: { Root: 'D:\\shim' },
+      });
+    });
+
+    // cmd expands a whole line before it runs any of it.
+    it('reads a variable set on the start line itself as it stood before the line', () => {
+      const line = 'set "ROOT=D:\\new" & "%ROOT%\\codex.exe" %*';
+      const onDisk = ['C:\\old\\codex.exe', 'D:\\new\\codex.exe'];
+      expect(directLaunchOfBatchShim(shimPath, dependenciesOf([line], { ROOT: 'C:\\old' }, onDisk)))
+        .toEqual({ program: 'C:\\old\\codex.exe', script: null, environment: { ROOT: 'D:\\new' } });
+      expect(batchShimGiveUpDetailOf(shimPath, dependenciesOf([line], {}, onDisk))).toEqual({ gaveUp: 'unparsed', shape: 'env_var_path' });
+    });
+
+    const refusedRows: Array<[string, string[], Record<string, string>, string]> = [
+      ['a variable with no value', [exeLine], {}, 'env_var_path'],
+      ['a variable set to nothing', ['"C:\\%EMPTY%\\codex.exe" %*'], { EMPTY: '' }, 'absolute_path'],
+      ['a variable the shim unset, though it is inherited', ['set LOCALAPPDATA=', exeLine], { LOCALAPPDATA }, 'env_var_path'],
+      ['a substring', ['"%ROOT:~0,3%codex.exe" %*'], { ROOT: 'C:\\tools' }, 'env_var_path'],
+      ['a substitution', ['"%ROOT:a=b%\\codex.exe" %*'], { ROOT: 'C:\\tools' }, 'env_var_path'],
+      ['delayed expansion', ['"!ROOT!\\codex.exe" %*'], { ROOT: 'C:\\tools' }, 'other'],
+      ['delayed expansion behind a variable', ['"%ROOT%\\!EDITION!\\codex.exe" %*'], { ROOT: 'C:\\tools', EDITION: 'stable' }, 'env_var_path'],
+      // cmd does not expand a value twice, so the path it starts holds the reference as text.
+      ['a value that begins with another reference', ['"%ROOT%\\codex.exe" %*'], { ROOT: '%DRIVE%\\tools', DRIVE: 'C:' }, 'env_var_path'],
+      ['a value that holds another reference', ['"%ROOT%\\codex.exe" %*'], { ROOT: 'C:\\%NAME%', NAME: 'tools' }, 'env_var_path'],
+      ['a value that holds a quote', ['"C:\\%ROOT%\\codex.exe" %*'], { ROOT: 'to"ols' }, 'absolute_path'],
+      ['a value that names no drive', ['"%ROOT%\\codex.exe" %*'], { ROOT: '\\tools' }, 'env_var_path'],
+      ['a relative value', ['"%ROOT%\\codex.exe" %*'], { ROOT: '..\\tools' }, 'env_var_path'],
+      ['a variable a generator sets for itself', ['"%NODE_PATH%\\codex.exe" %*'], { NODE_PATH: 'C:\\tools' }, 'env_var_path'],
+    ];
+
+    it.each(refusedRows)('refuses %s, naming the shape alone', (_label, lines, environment, shape) => {
+      const dependencies = { ...dependenciesOf(lines, environment, []), fileExists: () => true };
+      expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'unparsed', shape });
+    });
+
+    it('refuses a variable the shim may or may not set, naming why, and no target', () => {
+      const lines = ['if not defined ROOT set "ROOT=C:\\tools"', '"%ROOT%\\codex.exe" %*'];
+      const dependencies = dependenciesOf(lines, { ROOT: 'D:\\mine' }, ['D:\\mine\\codex.exe']);
+      expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+        gaveUp: 'own_setup',
+        shape: 'env_var_path',
+        variable: 'conditional',
+        variableName: 'other',
+      });
+    });
+
+    it.each([
+      ['a program that is gone', [exeLine], [], { gaveUp: 'target_missing', target: 'missing', targetKind: 'exe' }],
+      ['a folder change beside the start', ['cd /d C:\\work', exeLine], [exeTarget], { gaveUp: 'own_setup', target: 'present', targetKind: 'exe' }],
+      ['a flag before the arguments', [exeLine.replace('%*', 'exec %*')], [exeTarget], { gaveUp: 'unparsed', target: 'present', targetKind: 'exe' }],
+    ])('puts the expanded path through an absolute wrapper\'s checks, and refuses %s', (_label, lines, onDisk, expected) => {
+      expect(batchShimGiveUpDetailOf(shimPath, dependenciesOf(lines, { LOCALAPPDATA }, onDisk))).toEqual({ shape: 'env_var_path', ...expected });
+    });
+
+    describe('behind another program', () => {
+      const APPDATA = 'C:\\Users\\dev\\AppData\\Roaming';
+      const script = `${APPDATA}\\npm\\node_modules\\@openai\\codex\\bin\\codex.js`;
+      const scriptWord = '"%APPDATA%\\npm\\node_modules\\@openai\\codex\\bin\\codex.js"';
+      const node = 'C:\\Program Files\\nodejs\\node.exe';
+
+      it.each([
+        ['a bare node', 'node', 'node'],
+        ['a node.exe under a variable of its own', '"%ProgramFiles%\\nodejs\\node.exe"', node],
+        ['a variable that holds the path of node.exe', '"%NODE_EXE%"', node],
+      ])('starts a script with %s', (_label, nodeWord, program) => {
+        const environment = { APPDATA, ProgramFiles: 'C:\\Program Files', NODE_EXE: node };
+        const dependencies = dependenciesOf([`${nodeWord} ${scriptWord} %*`], environment, [script, node]);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program, script });
+      });
+
+      it('refuses a script whose node sits under a variable with no value', () => {
+        const dependencies = dependenciesOf([`"%NODE_HOME%\\node.exe" ${scriptWord} %*`], { APPDATA }, [script, node]);
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+          gaveUp: 'unparsed',
+          shape: 'env_var_path',
+          target: 'present',
+          targetKind: 'script_js',
+        });
+      });
+
+      it('starts a .ps1 through its PowerShell, both read with the shim\'s own variable over the inherited one', () => {
+        const lines = ['set "ROOT=D:\\shim"', '"%ROOT%\\pwsh.exe" -NoProfile -File "%ROOT%\\codex.ps1" %*'];
+        const onDisk = ['D:\\shim\\pwsh.exe', 'D:\\shim\\codex.ps1', 'C:\\inherited\\pwsh.exe'];
+        expect(directLaunchOfBatchShim(shimPath, dependenciesOf(lines, { ROOT: 'C:\\inherited' }, onDisk))).toEqual({
+          program: 'D:\\shim\\pwsh.exe',
+          programArguments: ['-NoProfile', '-File'],
+          script: 'D:\\shim\\codex.ps1',
+          environment: { ROOT: 'D:\\shim' },
+        });
+      });
+    });
+
+    describe('whose target is another shim', () => {
+      const innerShimPath = 'C:\\npm\\codex.cmd';
+      const program = 'C:\\codex\\codex.exe';
+      const innerShim = `@echo off\r\n"${program}" %*\r\n`;
+
+      function chainOf(lines: string[], inner = innerShim) {
+        return {
+          ...fakeDisk({ [shimPath]: ['@echo off', ...lines, ''].join('\r\n'), [innerShimPath]: inner }, [program]),
+          environment: { NPM: 'C:\\npm', CODEX_BIN: innerShimPath },
+        };
+      }
+
+      it.each([
+        ['a path under a variable', '"%NPM%\\codex.cmd" %*'],
+        ['a variable that holds the whole path', '"%CODEX_BIN%" %*'],
+      ])('starts what the inner shim starts, for %s, with the outer shim\'s variable', (_label, line) => {
+        expect(directLaunchOfBatchShim(shimPath, chainOf(['set "FOO=1"', line]))).toEqual({ program, script: null, environment: { FOO: '1' } });
+      });
+
+      it('gives up on one that is gone, one behind another program, and one that names itself', () => {
+        const detail = { shape: 'env_var_path', targetKind: 'batch' };
+        expect(batchShimGiveUpDetailOf(shimPath, chainOf(['"%NPM%\\gone.cmd" %*']))).toEqual({ ...detail, gaveUp: 'target_missing', target: 'missing' });
+        expect(batchShimGiveUpDetailOf(shimPath, chainOf(['cmd /c "%NPM%\\codex.cmd" %*']))).toEqual({ ...detail, gaveUp: 'target_batch', target: 'present' });
+        const loop = chainOf(['"%NPM%\\codex.cmd" %*'], '"%NPM%\\codex.cmd" %*\r\n');
+        expect(batchShimGiveUpDetailOf(shimPath, loop)).toEqual({ ...detail, gaveUp: 'target_batch', target: 'present' });
+      });
+
+      it('refuses one whose outer shim runs something else beside it', () => {
+        expect(batchShimGiveUpOf(shimPath, chainOf(['cd /d C:\\work', '"%NPM%\\codex.cmd" %*']))).toBe('own_setup');
       });
     });
   });
@@ -1473,13 +1640,17 @@ describe('directLaunchOfBatchShim', () => {
     });
 
     it('passes on why an inner shim gave up', () => {
-      const dependencies = filesOf({
+      const exePath = 'C:\\Local\\Programs\\claude\\claude.exe';
+      const files = filesOf({
         [shimPath]: npmDirectCmdShim('node_modules\\.bin\\claude.cmd'),
         [innerShimPath]: '@echo off\r\n"%LOCALAPPDATA%\\Programs\\claude\\claude.exe" %*\r\n',
+        [exePath]: '',
       });
-      expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('unparsed');
+      const noValue = { ...files, environment: {} };
+      expect(batchShimGiveUpOf(shimPath, noValue)).toBe('unparsed');
       // The shape is the inner shim's, the one that could not be read past.
-      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'unparsed', shape: 'env_var_path' });
+      expect(batchShimGiveUpDetailOf(shimPath, noValue)).toEqual({ gaveUp: 'unparsed', shape: 'env_var_path' });
+      expect(directLaunchOfBatchShim(shimPath, { ...files, environment: { LOCALAPPDATA: 'C:\\Local' } })).toEqual({ program: exePath, script: null });
     });
 
     it('passes on an inner wrapper\'s target, which is gone', () => {
@@ -1613,13 +1784,13 @@ describe('batchShimProgramsOf', () => {
   const directory = path.join(os.tmpdir(), 'shims');
   const outer = path.join(directory, 'claude.cmd');
   const inner = path.join(directory, 'node_modules', '.bin', 'claude.cmd');
-  const programsOf = (files: Record<string, string>, onDisk: string[] = []): string[] => batchShimProgramsOf(outer, {
+  const programsOf = (files: Record<string, string>, onDisk: string[] = [], environment: Record<string, string> = {}): string[] => batchShimProgramsOf(outer, {
     readFile: (candidate) => {
       if (files[candidate] === undefined) throw new Error('ENOENT');
       return files[candidate];
     },
     fileExists: (candidate) => files[candidate] !== undefined || onDisk.includes(candidate),
-    environment: {},
+    environment,
   });
 
   it('names a target that is not on disk', () => {
@@ -1638,9 +1809,16 @@ describe('batchShimProgramsOf', () => {
     expect(programsOf({ [outer]: npmCmdShim('cli.js') }, [script])).toEqual([script, 'node']);
   });
 
-  it('names the target a wrapper quotes in full, and none it roots at a variable', () => {
+  it('names the target a wrapper quotes in full, and none under a variable with no value', () => {
     expect(programsOf({ [outer]: '@echo off\r\n"C:\\tools\\claude.exe" %*\r\n' })).toEqual(['C:\\tools\\claude.exe']);
     expect(programsOf({ [outer]: '@echo off\r\n"C:\\%TOOLS%\\claude.exe" %*\r\n' })).toEqual([]);
+  });
+
+  it('names the program under a variable by the path cmd prints, a variable of the shim before it included', () => {
+    const underVariable = '"%TOOLS%\\claude.exe" %*\r\n';
+    expect(programsOf({ [outer]: underVariable }, [], { TOOLS: 'C:\\tools' })).toEqual(['C:\\tools\\claude.exe']);
+    const setsVariable = '@echo off\r\nset "TOOLS=D:\\shim"\r\n"%~dp0node_modules\\.bin\\claude.cmd" %*\r\n';
+    expect(programsOf({ [outer]: setsVariable, [inner]: underVariable }, [], { TOOLS: 'C:\\tools' })).toEqual([inner, 'D:\\shim\\claude.exe']);
   });
 
   it('ends at a shim that names itself, and names nothing for one it cannot read', () => {

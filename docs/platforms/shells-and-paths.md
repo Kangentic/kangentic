@@ -220,15 +220,30 @@ a batch file does not read a line the way a prompt does:
   **A wrapper that quotes its target in full** (`absolute_path`: scoop's, or a hand-written
   `"C:\tools\claude\claude.exe" %*`) has no target under its own folder, so it is read from its
   program line instead (`absoluteWrapperOutcome`). The DESKTOP-3Y recurrence on 0.65.0 was a
-  Claude wrapper of this shape, refused on every long prompt. The launch starts:
+  Claude wrapper of this shape, refused on every long prompt. One that quotes its target under a
+  variable (`env_var_path`: `"%LOCALAPPDATA%\Programs\codex\codex.exe" %*`) is read the same way once
+  the variable is expanded (below). The launch starts:
   - an `.exe` that is the line's program, with nothing else on the line;
   - a `.js`, `.mjs` or `.cjs` behind a bare `node`, or behind a `node.exe` the wrapper quotes in
-    full or beside the shim, which has to be on disk, and a script with no extension on such a line;
-  - a `.ps1` through the PowerShell the wrapper hands it to, by the rules below.
+    full, under a variable or beside the shim, which has to be on disk, and a script with no extension
+    on such a line;
+  - a `.ps1` through the PowerShell the wrapper hands it to, by the rules below;
+  - what a `.cmd` or `.bat` under a variable starts, when the line runs it with no `call`. It is read
+    in turn as the next shim of the chain. One written out in full, or called, keeps `calls_batch`.
 
   It is read past only where the wrapper says exactly what it starts. A runner or a flag in front of
   the program, a flag between node and its script, anything after `%*`, two different starts and a
-  `%NAME%` in the target each give up.
+  `%NAME%` that cannot be expanded each give up.
+
+  **A `%NAME%` in the target** is replaced as cmd would replace it (`expandedWrapperPath`). The
+  DESKTOP-3Y recurrence on 0.77.0 was a Codex launcher of this shape, refused for a prompt holding a
+  cmd operator. A name is matched without case and reads the shim's own `SET` first, then the
+  environment the agent is spawned with. cmd expands a whole line before it runs any of it, so a
+  `SET` earlier on the start line itself does not count. `cmd-launcher-round-trip.test.ts` runs such a
+  launcher through a real cmd and directly, and both reach the same script. The path is never
+  guessed. A name with no value, `%NAME:~0,3%`, `%NAME:a=b%`, `!NAME!`, a value that holds a `%` (cmd does
+  not expand a value twice) or a `"`, and a result that names no drive or share each refuse the start.
+
   A variable the wrapper sets, its own `PATHEXT` or `_prog` included, and one a shim before it sets
   other than the ones npm's and pnpm's shims set for themselves, is carried into the start when it
   can be (below), and gives up `own_setup` when it cannot. So does any other command beside its
@@ -248,7 +263,7 @@ a batch file does not read a line the way a prompt does:
   long for its shell gets, and the report names why the shim gave up (`batch_shim`, for one
   that did not parse `batch_shim_shape`, what its program line looked like, for one with no
   program line `batch_shim_arguments`, `batch_shim_starts` and `batch_shim_lines`, for a `.ps1`
-  target `batch_shim_ps1`, which refusal it was, for a wrapper `shim_target` and
+  target `batch_shim_ps1`, which refusal it was, for a wrapper whose target is known `shim_target` and
   `shim_target_kind`, whether its target is on disk and what kind of file it is, and for a `SET`
   it could not carry `batch_shim_variable` and `batch_shim_variable_name`). Sentry
   DESKTOP-3Q and DESKTOP-3R were such starts, which used to type the refusal below and show a
@@ -364,7 +379,7 @@ a batch file does not read a line the way a prompt does:
 
   **Known gap, by decision.** For an npm-shaped shim, a Node script or binary target behind a chain
   that sets a variable that cannot be carried still starts without the chain's variables. Only a
-  `.ps1` target, and a wrapper that quotes its target in full, gives up for one. Refusing it too was
+  `.ps1` target, and a wrapper that quotes its target in full or under a variable, gives up for one. Refusing it too was
   weighed and declined: a refusal would block every long prompt on such an install to keep one
   variable it may not need. A script with no extension follows the same rule. npm's shim for a first
   line that sets a variable writes its `@SET` after a `GOTO`, so it cannot be carried, and the
@@ -448,7 +463,7 @@ refuses an agent's command that does not fit
 ([A prompt too long for its command line](../architecture/sessions/spawn-flow.md#a-prompt-too-long-for-its-command-line)).
 It asks `launchRefusal`, which also refuses a launch past the typed budget whose `.cmd` shim cannot
 be read past, with the exception above for an agent's line past it only in bytes (`AgentBatchShimUnresolvedError`, with the `batch_shim` tag, `batch_shim_shape` for
-one that did not parse or a wrapper that quotes its target in full, `batch_shim_arguments`,
+one that did not parse or a wrapper that quotes its target in full or under a variable, `batch_shim_arguments`,
 `batch_shim_starts` and `batch_shim_lines` for one that never passes `%*` on, `batch_shim_ps1` for a
 `.ps1` target, `shim_target` and `shim_target_kind` for that wrapper, and `batch_shim_variable` and
 `batch_shim_variable_name` for a `SET` it could not carry), under any Windows shell.

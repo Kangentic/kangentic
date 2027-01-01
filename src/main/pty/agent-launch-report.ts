@@ -821,8 +821,8 @@ function errorShapeTags(error: unknown): Record<string, string> {
   // could not say which shim its user had). With `unparsed`, `batch_shim_shape`
   // says what the shim's program line looked like (DESKTOP-3Y named none), and
   // with `target_ps1`, `batch_shim_ps1` says which refusal it was. An
-  // `absolute_path` wrapper adds `shim_target` and `shim_target_kind`
-  // (DESKTOP-3Y again, on 0.65.0), and a `SET` that could not be carried adds
+  // `absolute_path` or `env_var_path` wrapper whose target is known adds
+  // `shim_target` and `shim_target_kind` (DESKTOP-3Y again, on 0.65.0), and a `SET` that could not be carried adds
   // `batch_shim_variable` and `batch_shim_variable_name` (again, on 0.66.0).
   if (error instanceof AgentBatchShimUnresolvedError) {
     Object.assign(tags, batchShimDetailTags(error.shimDetail()));
@@ -866,8 +866,9 @@ function gitFactTags(error: unknown): Record<string, string> {
 
 /**
  * The `batch_shim` tag and, when the shim named them, `batch_shim_shape`,
- * `batch_shim_ps1`, for an `absolute_path` wrapper `shim_target` (whether
- * the target it quotes is on disk) and `shim_target_kind`, and for a `SET` of
+ * `batch_shim_ps1`, for an `absolute_path` or `env_var_path` wrapper whose
+ * target is known `shim_target` (whether the target it quotes is on disk) and
+ * `shim_target_kind`, and for a `SET` of
  * the shim's own that could not be carried `batch_shim_variable` (its shape)
  * and `batch_shim_variable_name` (`path` or `other`). A launcher with no
  * program line adds `batch_shim_arguments`, `batch_shim_starts` and
