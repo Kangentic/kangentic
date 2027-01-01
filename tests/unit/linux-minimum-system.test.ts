@@ -90,13 +90,19 @@ function shippedFolders(): string[] {
   ];
 }
 
+/**
+ * The CUDA and TensorRT libraries onnxruntime-node may download on Linux x64.
+ * build/afterPack.js deletes them, so what they need says nothing about the app.
+ */
+const NEVER_SHIPPED = /^libonnxruntime_providers_(cuda|shared|tensorrt)\.so$/;
+
 interface NativeFile {
   name: string;
   needs: string[];
 }
 
 const nativeFiles: NativeFile[] = shippedFolders().flatMap((folder) => fs.readdirSync(folder, { recursive: true, encoding: 'utf-8' })
-  .filter((name) => /\.node$|\.so(\.\d+)*$/.test(name))
+  .filter((name) => /\.node$|\.so(\.\d+)*$/.test(name) && !NEVER_SHIPPED.test(path.basename(name)))
   .flatMap((name) => {
     const file = path.join(folder, name);
     const needs = versionNeedsOf(file);
