@@ -70,14 +70,17 @@ export function automatedKeysHoldReason(sessionManager: SessionManager, sessionI
   return sessionManager.automatedKeysBlocker(sessionId) ?? loggedRefusals.get(sessionId) ?? null;
 }
 
-/** How often a prompt on the screen is read again: closing one may fire no hook. */
+/**
+ * How often what main cannot see change is read again: a prompt on the screen, since closing one
+ * may fire no hook, and a shell that has not started the agent.
+ */
 export const SCREEN_RECHECK_MS = 1_000;
 
 /**
  * Wait until the session may take automated keys. Re-checks on every event
  * and activity change of the session, so it resolves the moment the open call
- * ends, and every `SCREEN_RECHECK_MS` while a prompt on the screen holds it.
- * Never types anything itself.
+ * ends, and every `SCREEN_RECHECK_MS` while a prompt on the screen, or a shell
+ * with no agent yet, holds it. Never types anything itself.
  */
 export function waitForAutomatedKeysClearance(
   sessionManager: SessionManager,

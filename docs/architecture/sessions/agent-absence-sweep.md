@@ -151,7 +151,7 @@ process, so the tree is empty until the shim starts something. So the bound is n
 ceiling and `LATE_LINE_START_GRACE_MS` (60s) after the shell ran the line (`agentOutputAt`).
 `launchStartBoundMs` in `session-manager.ts` is the one place that works it out. The candidate test,
 the output read, the look at the ceiling and the timer below all ask it. The bound can move after a
-timer was armed, so each timer asks again as it fires and waits out what is left.
+timer was armed, so each timer asks again as it fires, and every 5s from there until the bound is up.
 
 The grace is 60s and not the 30s spawn grace for two reasons. The launch above had already been
 silent for 24s, so 30s would have given it 6s more, where 60s is over 6 times what its retry took.
@@ -171,7 +171,8 @@ minutes is a judgment. `AgentOutputTracker` looks for the line for the same 4 mi
 
 A shell that has stopped will never run the line, and it is still judged at 2 minutes.
 `shellLineStateOf` (`launch-output-class.ts`) reads the launch's output and answers `stopped` for a
-bare prompt, a question, or a line the shell refused. Everything else is `waiting`: nothing printed,
+bare prompt, a question, or a line the shell refused. PowerShell quotes only the part of a refused
+line around the error, so that piece is compared with what was typed. Everything else is `waiting`: nothing printed,
 a banner, or the echoed line with no handoff after it. Once the handoff clear is there the line ran,
 so an agent's own question is never read as the shell's. An echoed line that wraps is matched
 against the line that was typed (`typedLineEcho`, kept in main and never sent), because a wrapped
@@ -186,10 +187,13 @@ reported no later than before. One that stops later is judged once its 60s are u
 cost is a launch that failed under a prompt the classifier does not recognize: it is reported after 4
 minutes, not 2.
 
-Past 2 minutes the card says "Starting agent..." (or "Resuming agent...") while the wait goes on
-(`Session.startSlow`, pushed on `session-changed`). A column that sets a model names it at the spawn,
-so without the flag the card showed that model at 0%. The flag clears when the line runs, the agent
-shows a sign, or the wait ends.
+Past 2 minutes the card says "Starting agent..." while the wait goes on (`Session.startSlow`, pushed
+on `session-changed`). On a resume the board card says "Resuming agent..." and the Agent Monitor's
+card keeps "Starting agent...", as each does before 2 minutes. A column that sets a model names it at
+the spawn, so without the flag the card showed that model at 0%. The flag clears when the line runs,
+the agent shows a sign, or the wait ends. It is not set while the agent's own program runs under the
+shell, which is an agent that started behind a clear the output scan did not recognize. A paired
+phone gets no such flag and still shows the named model at 0%.
 
 The stale-thinking watchdog, due after 3 minutes of silence, is held until the line runs or the
 wait ends (`isActivityHeld`), or the task would read idle before its agent started. An
@@ -558,7 +562,7 @@ retired before the drop, and the `agent-never-started` listener owns its pause, 
 leaves it alone rather than kill the agent under that pause.
 
 **Known gaps.** A host launch from an adapter that reports its start, whose output names no cause
-and whose prompt never came back, is reported at the ceiling and left running. An adapter with no start signal is neither judged nor
+and whose prompt never came back, is reported at its start bound and left running. An adapter with no start signal is neither judged nor
 reported there. A host agent that exits after it ran keeps a `running` row, since only the sweep notices
 that. The host's own pty core can list its processes (`listProcesses`, `ps`), but nothing routes
 that request to a host (`REQUEST_ROUTES.listProcesses` is `core`), the handle drops the host's pid

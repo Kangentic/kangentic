@@ -686,6 +686,8 @@ function textBeforeNewestTypedLine(rows: readonly string[], typedLineEcho: strin
   let after = '';
   for (let rowIndex = rows.length - 1; rowIndex >= 0 && after.length <= typed.length; rowIndex--) {
     const row = rows[rowIndex];
+    // zsh wraps by drawing the next row's first key alone, then the row over it.
+    if (row.length === 1 && rows[rowIndex + 1]?.startsWith(row)) continue;
     const startAt = typedLineStartOn(row);
     if (startAt !== -1 && typed.startsWith(withoutWhitespace(row.slice(startAt)) + after)) return row.slice(0, startAt).trim();
     after = withoutWhitespace(row) + after;
@@ -718,12 +720,25 @@ function newestLineOf(rawScrollback: string, typedLineEcho?: string | null): New
   return PROMPT_END_MARK.test(shown) && !PERCENTAGE_END.test(shown) ? 'bare_prompt' : 'text';
 }
 
+/** A row PowerShell quotes a line on: `+ ...` in an error record, `1 | ...` in PowerShell 7's short report. */
+const POWERSHELL_QUOTED_ROW = /^(?:\+|\d+ \|)\s+(.*)$/;
+
+/** The marks PowerShell puts where it cut a quoted line, at either end. */
+const POWERSHELL_QUOTE_CUTS = /^\s*(?:\.\.\.|…)|(?:\.\.\.|…)\s*$/g;
+
 /**
- * The row PowerShell quotes our own typed line on when it could not run it: `+ Clear-Host; ...`
- * in an error record, `1 | Clear-Host; ...` in PowerShell 7's short report. A record with no
- * such row is a profile's own, and a slow profile can print one after our line was echoed.
+ * Whether a row is PowerShell quoting our own typed line, which it does when it could not run it.
+ * It quotes the part around the error, so a line refused near its end shows no `Clear-Host`, and
+ * the piece shown is compared with what was typed. A quote of anything else is a profile's own
+ * error, and a slow profile can print one after our line was echoed.
  */
-const POWERSHELL_QUOTED_TYPED_LINE = /^(?:\+|\d+ \|)\s+.*Clear-Host; /;
+function quotesTypedLine(row: string, typedLineEcho: string | null | undefined): boolean {
+  const quoted = POWERSHELL_QUOTED_ROW.exec(row)?.[1];
+  if (quoted === undefined) return false;
+  if (quoted.includes(POWERSHELL_TYPED_LINE_START)) return true;
+  const piece = withoutWhitespace(quoted.replace(POWERSHELL_QUOTE_CUTS, ''));
+  return piece.length >= TYPED_LINE_PIECE_CHARACTERS && withoutWhitespace(typedLineEcho ?? '').includes(piece);
+}
 
 /**
  * Whether a shell that was not seen to run the typed line may still run it.
@@ -742,7 +757,7 @@ export function shellLineStateOf(rawScrollback: string, typedLineEcho?: string |
   const newestLine = newestLineOf(rawScrollback, typedLineEcho);
   if (newestLine === 'question' || newestLine === 'bare_prompt') return 'stopped';
   const tailRows = readableLines(rawScrollback.slice(-FINAL_OUTPUT_TAIL_CHARACTERS));
-  return tailRows.some((row) => POWERSHELL_QUOTED_TYPED_LINE.test(row)) ? 'stopped' : 'waiting';
+  return tailRows.some((row) => quotesTypedLine(row, typedLineEcho)) ? 'stopped' : 'waiting';
 }
 
 /**

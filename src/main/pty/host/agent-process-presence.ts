@@ -34,6 +34,39 @@ export function agentProcessPresenceOf(rows: readonly HostProcessInfo[], shellPi
   return hasNoNonConsoleDescendants(walkDescendants([...rows], shellPid)) ? 'absent' : 'present';
 }
 
+/** Linux keeps this much of a process name, so a longer one is listed cut. */
+const LINUX_COMM_CHARACTERS = 15;
+
+/**
+ * The name a launched program is listed under, the way the table writes one: no folder, no
+ * Windows extension, lowercased. Both separators are read, since the path can come from either
+ * kind of computer.
+ */
+function listedNameOf(programPath: string): string {
+  const fileName = programPath.split(/[\\/]/).at(-1) ?? '';
+  return fileName.replace(/\.(?:exe|cmd|bat|ps1)$/i, '').toLowerCase();
+}
+
+/**
+ * Whether the program a launch typed runs under the shell. Narrower than
+ * `agentProcessPresenceOf`, for a shell that may still be in its profile: a prompt theme, conda
+ * or git it starts there is a process under it too, and so is the bash a Git Bash launcher starts.
+ *
+ * Only the program's own name counts. A CLI that runs as `node` is not found, because a profile
+ * runs `node` as well.
+ */
+export function isLaunchedProgramUnder(
+  rows: readonly HostProcessInfo[],
+  shellPid: number,
+  programPath: string | null | undefined,
+): boolean {
+  const listedName = listedNameOf(programPath ?? '');
+  if (listedName === '') return false;
+  return walkDescendants([...rows], shellPid).some(
+    (row) => row.comm === listedName || row.comm === listedName.slice(0, LINUX_COMM_CHARACTERS),
+  );
+}
+
 /**
  * Mark the direct children of a shell that is gone from the listing. Windows
  * keeps a dead parent's pid on its children and hands the pid out again, so a
