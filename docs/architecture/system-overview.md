@@ -33,7 +33,7 @@ sources:
 
 Electron app with two processes:
 
-- **Main process** -- Node.js runtime. Owns the database migrations and project-data writes, the session registry and activity engine, git operations, file I/O, and IPC handlers. Entry point: `src/main/index.ts`.
+- **Main process** -- Node.js runtime. Owns the database migrations and project-data writes, the session registry and activity engine, git operations, file I/O, and IPC handlers. Entry point: `src/main/entry.ts`, which loads `src/main/index.ts`. On an installed Linux package it can first start a newer version from the home folder ([Linux auto-update](../releases/deployment.md#linux-auto-update)).
 - **Renderer process** -- Chromium window running React. Communicates exclusively through `window.electronAPI` (context bridge). Entry point: `src/renderer/index.tsx`.
 - **Preload script** -- Bridges main↔renderer via `contextBridge.exposeInMainWorld()`. Exposes typed `electronAPI` object. Entry point: `src/preload/preload.ts`.
 
