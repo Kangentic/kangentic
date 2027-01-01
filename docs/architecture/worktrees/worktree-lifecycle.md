@@ -669,8 +669,8 @@ folders do, with `unlink` for `rmdir`:
 | The `uchg` flag on it or on its parent | `EPERM` | `EPERM` | `EPERM` |
 | A read-only parent (`0555`) | `EACCES` | ok | |
 
-The events say `EACCES` after the `chmod`, which only the two rules answer. That shows a rule causes
-this error, not that the reporting computer had one.
+The events say `EACCES` after the `chmod`. Of these cases, only the two rules answer that way. That
+shows a rule causes this error, not that the reporting computer had one.
 
 So when the walk of a copy ends on `EACCES` on macOS, `deleteRemovedCopy` clears the rules on what is
 left of that copy and walks it once more. The first walk removed everything that would go, so this is
