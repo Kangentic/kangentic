@@ -567,15 +567,20 @@ describe('KimiAdapter', () => {
 
     it('reads a WSL install in its distro\'s home, never in this computer\'s', async () => {
       const distroKimiHome = path.join(distroHome, '.kimi-code');
-      fs.mkdirSync(distroKimiHome);
       const wslTarget: StoredCliTarget = {
         kind: 'wsl', distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: distroHome, uncRoot: '\\\\wsl.localhost\\Ubuntu',
       };
+      // A distro with no home folder yet, while this computer has one.
+      await expect(evidence({ cliTarget: wslTarget })).resolves.toBe('unknown');
+
+      fs.mkdirSync(distroKimiHome);
       saveCredential(home);
+      fs.writeFileSync(path.join(home, 'config.toml'), DEFAULT_MODEL);
       process.env.KIMI_MODEL_NAME = 'example-model';
       await expect(evidence({ cliTarget: wslTarget })).resolves.toBe('signed_out');
 
       fs.rmSync(path.join(home, 'credentials'), { recursive: true, force: true });
+      fs.rmSync(path.join(home, 'config.toml'), { force: true });
       delete process.env.KIMI_MODEL_NAME;
       saveCredential(distroKimiHome);
       await expect(evidence({ cliTarget: wslTarget })).resolves.toBe('signed_in');
