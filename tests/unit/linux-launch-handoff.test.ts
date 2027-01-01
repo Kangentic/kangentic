@@ -264,6 +264,14 @@ describe('waiting for the version that was started', () => {
     expect(prepare()).toBeNull();
   });
 
+  // A copy that has run here starts even unsaved, so a relaunch on a full disk would never end.
+  it('ends, and does not start over, when a crash cannot be saved', async () => {
+    const { child, outcome } = start({ confirmed: true });
+    vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw Object.assign(new Error('full'), { code: 'ENOSPC' }); });
+    child.emit('exit', 1, null);
+    expect(await outcome).toBe('exit');
+  });
+
   it('stops waiting for a version that neither opens nor ends', async () => {
     const { outcome } = start();
     vi.advanceTimersByTime(121_000);

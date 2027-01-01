@@ -312,6 +312,17 @@ describe('deleting old versions', () => {
     expect(Object.keys(readHomeInstallRecord(root).versions).sort()).toEqual(['1.1.0', '1.3.0']);
   });
 
+  // A forgotten one would be downloaded and unpacked again at the next check.
+  it('remembers a newer version that cannot run here after deleting its folder', async () => {
+    const versions = { '1.1.0': {}, '1.2.0': { failed: true } };
+    for (const version of Object.keys(versions)) fs.mkdirSync(path.join(root, version), { recursive: true });
+    writeHomeInstallRecord(root, { base: readBaseInstall(executable) ?? undefined, versions });
+    stubProcesses([]);
+    await pruneVersions();
+    expect(folders()).toEqual(['1.1.0']);
+    expect([canInstallAtHome('1.2.0'), hasVersionForPackageManager()]).toEqual([false, true]);
+  });
+
   it('deletes no folder when the record cannot be saved', async () => {
     unpackThree();
     stubProcesses([]);

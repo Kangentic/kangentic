@@ -154,8 +154,15 @@ describe('what the launcher shares with the app', () => {
    * file is evaluated with its modules stood in for: nothing is downloaded,
    * installed or started, and every file it writes is under the sandbox.
    */
-  async function runLauncher(argumentList: string[]): Promise<{ commands: string[]; downloads: number; launched: number }> {
-    const executable = installPackage({ version: '1.0.0', revision: 1 });
+  async function runLauncher(
+    argumentList: string[],
+    setup: { packageVersion?: string; arrange?: (installed: BaseInstall) => void } = {},
+  ): Promise<{ commands: string[]; downloads: number; launched: number }> {
+    const executable = installPackage({ version: setup.packageVersion ?? '1.0.0', revision: 1 });
+    // After the install, since the record names the package file's own time.
+    const installed = readBaseInstall(fs.realpathSync(executable));
+    if (!installed) throw new Error('no package');
+    setup.arrange?.(installed);
     const inSandbox = (target: string): string => (target === '/usr/bin/kangentic' ? executable : target);
     const commands: string[] = [];
     let downloads = 0;
@@ -212,6 +219,31 @@ describe('what the launcher shares with the app', () => {
     fs.mkdirSync(versionsRoot(), { recursive: true });
     expect(await runLauncher(['--force'])).toEqual({ commands: ['apt install'], downloads: 1, launched: 1 });
     expect(fs.existsSync(path.join(versionsRoot(), DISCARD_NOTE_NAME))).toBe(true);
+  });
+
+  it('rolls back to the version of the package with the note alone', async () => {
+    const outcome = await runLauncher([], {
+      packageVersion: '1.2.0',
+      arrange: (installed) => {
+        writeHomeInstallRecord(versionsRoot(), { base: installed, versions: { '1.3.0': { confirmed: true } } });
+        fs.mkdirSync(path.join(versionsRoot(), '1.3.0'));
+      },
+    });
+    expect(outcome).toEqual({ commands: [], downloads: 0, launched: 1 });
+    expect(fs.existsSync(path.join(versionsRoot(), DISCARD_NOTE_NAME))).toBe(true);
+  });
+
+  // The way out of a stuck update, after an earlier run of this launcher only opened the app.
+  it('installs the release the app gave up on, though this launcher ran before', async () => {
+    const outcome = await runLauncher([], {
+      arrange: (installed) => {
+        writeHomeInstallRecord(versionsRoot(), { base: installed, versions: { '1.2.0': { failed: true } } });
+        const marker = path.join(sandbox, 'config', 'kangentic', 'launcher', 'installed-version');
+        fs.mkdirSync(path.dirname(marker), { recursive: true });
+        fs.writeFileSync(marker, '1.2.0\n');
+      },
+    });
+    expect(outcome).toEqual({ commands: ['apt install'], downloads: 1, launched: 1 });
   });
 
   it('orders versions as the app does', () => {
