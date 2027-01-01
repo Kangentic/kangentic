@@ -2,23 +2,24 @@
 /**
  * Refuses a dispatch `ref` input that is not this repository's own code, before anything from it runs.
  *
- * A workflow_dispatch run gets the cache scope of the branch it was dispatched on, normally main. A
- * job that checks out a free-text `ref` and runs its install scripts or build lets that tree write
- * main-scope cache entries, which ci.yml and publish-protocol.yml restore later. actions/checkout
- * fetches more than this repository's branches: a fork's `refs/pull/N/head`, or a fork commit by its
- * SHA, since a fork's objects are reachable through the parent's network. So the ref is resolved
- * here against a clone that holds only this repository's branches and tags, and the job checks out
- * the commit this prints, never the input.
+ * A job that checks out a free-text `ref` runs that tree's install scripts and build. In
+ * deploy-demo.yml that tree can become the live demo, and a workflow_dispatch run also gets the cache
+ * scope of the branch it was dispatched on, normally main, unless the workflow sets
+ * `cache-mode: none`, as deploy-demo.yml does. actions/checkout fetches more than this repository's
+ * branches: a fork's `refs/pull/N/head`, or a fork commit by its SHA, since a fork's objects are
+ * reachable through the parent's network. So the ref is resolved here against a clone that holds
+ * only this repository's branches and tags, and the job checks out the commit this prints, never the
+ * input.
  *
  * Accepted: a branch (`name` or `refs/heads/name`), a tag (`name` or `refs/tags/name`), or a hex
  * commit of 7 to 40 characters that a branch or tag reaches. Anything else is refused, and so is a
  * value git could read as an option. What is left trusts write access: pushing a branch or tag here
  * and dispatching the workflow both need it.
  *
- * CodeQL's actions/cache-poisoning query credits no guard on a workflow_dispatch run, so its alert
- * on the guarded step stays and is dismissed with this guard as the reason. The guard is pinned by
- * tests/unit/verify-dispatch-ref.test.ts, and its use on every dispatch checkout by
- * tests/unit/ci-workflow-hygiene.test.ts.
+ * CodeQL's actions/cache-poisoning/poisonable-step rule credits neither this guard nor `cache-mode`
+ * on a workflow_dispatch run, so codeql.yml excludes it and says when to put it back. The guard is
+ * pinned by tests/unit/verify-dispatch-ref.test.ts, and its use on every dispatch checkout, with
+ * `cache-mode: none` beside it, by tests/unit/ci-workflow-hygiene.test.ts.
  *
  * Usage, in a checkout made with fetch-depth: 0 (every branch and tag, never refs/pull):
  *   REF=<input> node scripts/verify-dispatch-ref.mjs

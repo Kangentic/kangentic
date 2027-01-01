@@ -58,15 +58,21 @@ on:
 # The OIDC token belongs to the deploy job alone, and Pages write to the jobs
 # that run only this workflow's own commit (dispatch-ref and deploy). The jobs that
 # run the ref's own install scripts and build hold nothing that could publish a
-# site. `ref` is free text, and a run dispatched on main has main's cache scope, so
-# the dispatch-ref job resolves it first (scripts/verify-dispatch-ref.mjs) to a
-# branch, a tag, or a commit one of them reaches, and every later checkout of the
-# ref takes that commit: a fork's pull ref or commit is refused before anything from
-# it runs. CodeQL credits no guard on a workflow_dispatch run, so its
-# cache-poisoning alerts on the npm steps are dismissed with this guard as the
-# reason.
+# site. `ref` is free text, so the dispatch-ref job resolves it first
+# (scripts/verify-dispatch-ref.mjs) to a branch, a tag, or a commit one of them
+# reaches, and every later checkout of the ref takes that commit: a fork's pull ref
+# or commit is refused before anything from it runs.
 permissions:
   contents: read
+
+# No job here may read or write the Actions cache. A run dispatched on main would
+# otherwise have main's cache scope, and the ref's code could write entries that
+# ci.yml and publish-protocol.yml restore. GitHub enforces this through the job's
+# cache token, and it carries into demo-poster-gate.yml, which runs the ref's code
+# too. Nothing here used a cache, so it costs no time. CodeQL does not read
+# cache-mode yet, so codeql.yml excludes the cache-poisoning rule that flags the npm
+# steps. tests/unit/ci-workflow-hygiene.test.ts (pin 6) holds this line.
+cache-mode: none
 
 # One Pages deployment at a time. Not cancel-in-progress: a deployment that is
 # half-way through is left to finish and the next one queues behind it. A preview
