@@ -40,7 +40,7 @@ import path from 'node:path';
 //    workflow's `dispatch-ref` job resolved with scripts/verify-dispatch-ref.mjs instead, and that
 //    workflow sets `cache-mode: none`. A dispatch run has main's cache scope, and a free-text ref can
 //    name a fork's pull ref or commit, whose install scripts could then write cache entries ci.yml and
-//    publish-protocol.yml restore. CodeQL's cache-poisoning/poisonable-step rule cannot hold this:
+//    publish-protocol.yml restore. CodeQL's cache-poisoning/poisonable-step rule cannot hold this.
 //    codeql.yml excludes it, because it credits neither the guard nor cache-mode. Even switched on, it
 //    skips any job with a write permission (deploy-demo's build held Pages write and went unflagged),
 //    and codeql.yml has no pull_request trigger, so it sees a new workflow only after it merges.
@@ -1130,14 +1130,15 @@ interface CacheMode {
   value: string;
 }
 
-/** Every `cache-mode:` key in a workflow, the workflow's own and each job's. */
-function collectCacheModes(source: string): CacheMode[] {
+/** Every `cache-mode:` key in a workflow, the workflow's own and each job's, quoted or not. */
+function collectCacheModes(file: string, source: string): CacheMode[] {
   return normalizeLineEndings(source)
     .split('\n')
-    .filter((line) => !isBlankOrComment(line))
-    .flatMap((line) => {
-      const key = /^\s*cache-mode:\s*(.*)$/.exec(line);
-      return key ? [{ indent: indentOf(line), value: cleanScalar(key[1]) }] : [];
+    .flatMap((line, index) => {
+      if (isBlankOrComment(line) || !line.includes('cache-mode')) return [];
+      const key = /^\s*(['"]?)cache-mode\1\s*:\s+(.*)$/.exec(line);
+      if (!key) throw new Error(`${file}:${index + 1}: a cache-mode line this collector cannot read: ${line.trim()}`);
+      return [{ indent: indentOf(line), value: cleanScalar(key[2]) }];
     });
 }
 
@@ -1145,7 +1146,7 @@ function collectCacheModes(source: string): CacheMode[] {
  * A workflow that checks out the guarded ref must define the job that produces it, running the guard,
  * and give no job the cache.
  */
-function findMissingGuardJobs(workflow: WorkflowFile): string[] {
+function findGuardProblems(workflow: WorkflowFile): string[] {
   const checkouts = collectCheckoutRefs(workflow.name, workflow.source).filter((checkout) => checkout.ref === GUARDED_REF);
   if (checkouts.length === 0) return [];
   const problems: string[] = [];
@@ -1154,7 +1155,7 @@ function findMissingGuardJobs(workflow: WorkflowFile): string[] {
   if (!workflow.source.includes('sha: ${{ steps.verify.outputs.sha }}')) problems.push(`${workflow.name}: dispatch-ref does not output steps.verify.outputs.sha`);
   // The guard step's own env: a later step reads the same input under the same name.
   if (!stepWithId(workflow.source, 'verify').includes('REF: ${{ inputs.ref }}')) problems.push(`${workflow.name}: the guard step does not read inputs.ref as REF`);
-  const cacheModes = collectCacheModes(workflow.source);
+  const cacheModes = collectCacheModes(workflow.name, workflow.source);
   if (!cacheModes.some((mode) => mode.indent === 0 && mode.value === 'none')) problems.push(`${workflow.name}: no top-level cache-mode: none`);
   // A job's own key overrides the workflow's.
   if (cacheModes.some((mode) => mode.indent > 0 && mode.value !== 'none')) problems.push(`${workflow.name}: a job sets a cache-mode other than none`);
@@ -1165,7 +1166,8 @@ function formatUnguarded(unguarded: CheckoutRef[]): string {
   return [
     'An actions/checkout ref: reads a workflow_dispatch input. A dispatch run has main\'s cache scope, and a',
     'free-text ref can name a fork\'s pull ref or commit. Add a dispatch-ref job that runs',
-    `scripts/verify-dispatch-ref.mjs and check out ${GUARDED_REF} (see deploy-demo.yml):`,
+    `scripts/verify-dispatch-ref.mjs, check out ${GUARDED_REF}, and set a top-level`,
+    'cache-mode: none (see deploy-demo.yml):',
     ...unguarded.map((checkout) => `  ${checkout.file}:${checkout.line} ref: ${checkout.ref}`),
   ].join('\n');
 }
@@ -1190,7 +1192,7 @@ describe('a checkout never reads a workflow_dispatch input as its ref', () => {
   });
 
   it('finds the guard job beside every guarded checkout', () => {
-    expect(readWorkflows().flatMap(findMissingGuardJobs)).toEqual([]);
+    expect(readWorkflows().flatMap(findGuardProblems)).toEqual([]);
   });
 
   it('still matches every allowlisted ref, so a stale entry cannot linger', () => {
@@ -1209,7 +1211,7 @@ describe('a checkout never reads a workflow_dispatch input as its ref', () => {
 
   it('catches the guard step dropped from the real deploy-demo.yml', () => {
     const regressed = replaceExactly(readWorkflowSource('deploy-demo.yml'), GUARD_COMMAND, 'run: echo "sha=$REF" >> "$GITHUB_OUTPUT"');
-    expect(findMissingGuardJobs({ name: 'deploy-demo.yml', source: regressed })).toEqual([
+    expect(findGuardProblems({ name: 'deploy-demo.yml', source: regressed })).toEqual([
       `deploy-demo.yml: nothing runs ${GUARD_COMMAND}`,
     ]);
   });
@@ -1221,26 +1223,32 @@ describe('a checkout never reads a workflow_dispatch input as its ref', () => {
       'id: verify\n        env:\n',
     );
     expect(regressed).toContain('REF: ${{ inputs.ref }}');
-    expect(findMissingGuardJobs({ name: 'deploy-demo.yml', source: regressed })).toEqual([
+    expect(findGuardProblems({ name: 'deploy-demo.yml', source: regressed })).toEqual([
       'deploy-demo.yml: the guard step does not read inputs.ref as REF',
     ]);
   });
 
   it('catches the cache given back to the real deploy-demo.yml, for the workflow or for one job', () => {
     const source = readWorkflowSource('deploy-demo.yml');
-    const problemsOf = (regressed: string) => findMissingGuardJobs({ name: 'deploy-demo.yml', source: regressed });
+    const problemsOf = (regressed: string) => findGuardProblems({ name: 'deploy-demo.yml', source: regressed });
     expect(problemsOf(replaceExactly(source, '\ncache-mode: none\n', '\n'))).toEqual(['deploy-demo.yml: no top-level cache-mode: none']);
     expect(problemsOf(replaceExactly(source, '\ncache-mode: none\n', '\ncache-mode: write\n'))).toEqual(['deploy-demo.yml: no top-level cache-mode: none']);
-    expect(problemsOf(replaceExactly(source, '\n  shoot:\n', '\n  shoot:\n    cache-mode: write\n'))).toEqual([
-      'deploy-demo.yml: a job sets a cache-mode other than none',
-    ]);
+    // YAML takes the key quoted, or with a space before its colon.
+    for (const jobKey of ['cache-mode: write', '"cache-mode": write', "'cache-mode': write", 'cache-mode : write']) {
+      expect(problemsOf(replaceExactly(source, '\n  shoot:\n', `\n  shoot:\n    ${jobKey}\n`)), jobKey).toEqual([
+        'deploy-demo.yml: a job sets a cache-mode other than none',
+      ]);
+    }
+    expect(() => problemsOf(replaceExactly(source, '\n  shoot:\n', '\n  shoot: { cache-mode: write }\n'))).toThrow(
+      /a cache-mode line this collector cannot read/,
+    );
   });
 
-  it('asks for no cache in the workflow deploy-demo.yml calls, which GitHub would refuse to start', () => {
+  it('declares no cache-mode but none in demo-poster-gate.yml, since GitHub starts no run whose called workflow asks for more than its caller', () => {
     // A called workflow that declares more than its caller allows fails the whole run at startup, and
     // release.yml reaches this one through deploy-demo.yml.
     expect(readWorkflowSource('deploy-demo.yml')).toContain('uses: ./.github/workflows/demo-poster-gate.yml');
-    const declared = collectCacheModes(readWorkflowSource('demo-poster-gate.yml'));
+    const declared = collectCacheModes('demo-poster-gate.yml', readWorkflowSource('demo-poster-gate.yml'));
     expect(declared.filter((mode) => mode.value !== 'none')).toEqual([]);
   });
 

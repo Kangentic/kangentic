@@ -93,20 +93,22 @@ jobs:
           # query-filters drops one rule, and only the `actions` leg has it. It
           # flags the npm steps in deploy-demo.yml that run the dispatched ref's
           # code, though that workflow sets `cache-mode: none` and has no cache
-          # to poison: CodeQL does not read cache-mode yet (github/codeql issue
-          # 23006). Dismissing did not last: splitting the workflow in PR 1418
+          # to poison. CodeQL does not read cache-mode yet (github/codeql issue
+          # 23006). Dismissing did not last. Splitting the workflow in PR 1418
           # opened the same alerts under new numbers, and the next restructure
           # could too. Remove the filter once github/codeql pull request 22613
-          # is in the released CodeQL.
+          # is in the released CodeQL. The filter's test in
+          # tests/unit/repo-hygiene.test.ts lists what to change with it.
           #
-          # The cost: the rule goes quiet in every workflow. It reports only
+          # The cost is that the rule goes quiet in every workflow. It reports only
           # workflow_dispatch and schedule runs, and workflows they call, since
           # GitHub made the cache read-only for pull_request_target,
           # workflow_run and issue_comment. Pin 6 in
           # tests/unit/ci-workflow-hygiene.test.ts covers a checkout that reads
           # a dispatch input. Nothing covers a `git fetch` of untrusted code in
           # a `run:` step, an unchecked input passed through another job's
-          # output, or an untrusted artifact that a job downloads and runs.
+          # output or through `with:` to a called workflow, or an untrusted
+          # artifact that a job downloads and runs.
           config: |
             paths-ignore:
               # Test code. Mock session ids and per-run suffixes from
