@@ -93,7 +93,7 @@ export interface NpmShimTargetDependencies {
   readFile?: (candidatePath: string) => string;
   /** Default: `fs.existsSync`. */
   fileExists?: (candidatePath: string) => boolean;
-  /** What a `%NAME%` in a shim's program path stands for. Default: `process.env`. */
+  /** What a `%NAME%` in a shim's program or target path stands for. Default: `process.env`. */
   environment?: Record<string, string | undefined>;
 }
 
@@ -273,8 +273,9 @@ export type BatchShimGiveUp =
   | 'unreadable'
   /**
    * No quoted target rooted at the shim's own folder. `BatchShimShape` says
-   * what it had instead. An `absolute_path` wrapper also gives up this way for
-   * a target with a `%` in it, or a line this does not repeat exactly
+   * what it had instead. A wrapper that quotes its target in full, or under a
+   * variable, also gives up this way for a `%` reference that cannot be known
+   * (`expandedWrapperPath`), or a line this does not repeat exactly
    * (`absoluteWrapperOutcome`).
    */
   | 'unparsed'
@@ -282,7 +283,7 @@ export type BatchShimGiveUp =
   | 'target_missing'
   /**
    * A chain of `.cmd` or `.bat` shims longer than `MAX_SHIM_HOPS`, or one that
-   * loops, or a `.cmd` or `.bat` a wrapper quotes in full behind another program.
+   * loops, or a `.cmd` or `.bat` a wrapper hands to another program.
    */
   | 'target_batch'
   /**
@@ -317,8 +318,8 @@ export type BatchShimGiveUp =
   | 'own_setup';
 
 /**
- * What kind of file the target of an `absolute_path` wrapper is, by its
- * extension. Sent as the `shim_target_kind` tag, so a wrapper that is still
+ * What kind of file the target of an `absolute_path` or `env_var_path` wrapper
+ * is, by its extension. Sent as the `shim_target_kind` tag, so a wrapper that is still
  * refused names what it starts: Sentry DESKTOP-3Y recurred on 0.65.0 as an
  * `absolute_path` Claude wrapper and said nothing of its target.
  */
@@ -346,7 +347,13 @@ export type BatchShimShape =
    * says, and keeps this shape on whatever give-up it ends in.
    */
   | 'absolute_path'
-  /** The target is quoted and rooted at a `%NAME%` other than the shim's own folder (`%LOCALAPPDATA%`). */
+  /**
+   * The target is quoted and rooted at a `%NAME%` other than the shim's own folder
+   * (`%LOCALAPPDATA%`). Read as an `absolute_path` one once its variables are expanded
+   * (`expandedWrapperPath`). With no target beside it, the give-up is that they could not
+   * be: a name with no value, or a form this does not expand. Sentry DESKTOP-3Y recurred on
+   * 0.77.0 as a Codex launcher of this shape, before any was expanded.
+   */
   | 'env_var_path'
   /** The shim's own folder with no quotes around it (`node %~dp0cli.js %*`). */
   | 'unquoted_shim_folder'
@@ -469,8 +476,9 @@ export type BatchShimVariableName = 'path' | 'other';
 
 /**
  * Why a shim was not read past, with the shape of one that did not parse and
- * the refusal of a `.ps1`. An `absolute_path` wrapper adds whether the target
- * it quotes is on disk and what kind of file it is, when its path holds no `%`.
+ * the refusal of a `.ps1`. An `absolute_path` or `env_var_path` wrapper adds
+ * whether the target it quotes is on disk and what kind of file it is, when every
+ * `%` reference in its path could be expanded.
  * A give-up for a `SET` that could not be carried adds its shape and whether
  * it sets `PATH`. A `no_program_line` launcher adds how it passes its arguments,
  * what it starts and how long it is.
@@ -552,9 +560,13 @@ const FULLY_QUALIFIED_WINDOWS_PATH = /^(?:[a-z]:[\\/]|[\\/]{2})/i;
  * first `SET` of its own that could not be carried. Each shim inherits the one
  * before it, so the state passes from hop to hop.
  */
-type ChainVariables =
-  | CarriedVariables
-  | { refused: BatchShimVariableShape; name: BatchShimVariableName };
+type ChainVariables = CarriedVariables | RefusedVariable;
+
+/** The first `SET` of a chain that could not be carried. */
+interface RefusedVariable {
+  refused: BatchShimVariableShape;
+  name: BatchShimVariableName;
+}
 
 /**
  * What a chain has set and unset so far. `unset` is keyed by the lower-case name,
@@ -563,6 +575,16 @@ type ChainVariables =
 interface CarriedVariables {
   environment: Record<string, string>;
   unset: Record<string, string>;
+}
+
+/**
+ * What a chain has set and unset once one shim of it has been read, with the
+ * variables as they stood when that shim's start line began. cmd expands a line
+ * before it runs any of it, so a `%NAME%` on that line reads these, never what a
+ * `SET` earlier on the same line gave it.
+ */
+interface ShimVariables extends CarriedVariables {
+  startEnvironment: Record<string, string | undefined>;
 }
 
 /** A chain that has set nothing yet. */
@@ -636,6 +658,21 @@ function entryIgnoringCase(environment: Record<string, string | undefined>, name
     if (key.toLowerCase() === wanted && value !== undefined) return [key, value];
   }
   return null;
+}
+
+/**
+ * The variables a shim's line is read against: the inherited ones, with what the
+ * chain set over them and what it unset taken out. A generator's own variable is
+ * left out too, since what it holds is not known.
+ */
+function environmentUnder(
+  inherited: Record<string, string | undefined>,
+  carried: CarriedVariables,
+  generatorVariables: ReadonlySet<string>,
+): Record<string, string | undefined> {
+  const replaced = new Set([...generatorVariables, ...Object.keys(carried.unset), ...Object.keys(carried.environment).map((name) => name.toLowerCase())]);
+  const kept = Object.entries(inherited).filter(([name]) => !replaced.has(name.toLowerCase()));
+  return { ...Object.fromEntries(kept), ...carried.environment };
 }
 
 /**
@@ -756,13 +793,15 @@ function setCommandOf(command: string): SetAssignment | null {
  * An `ENDLOCAL` drops what was set and unset since its `SETLOCAL`, as cmd does.
  * The name takes the spelling the inherited environment gives it (`Path`), so it
  * replaces that variable rather than add a second one beside it.
+ *
+ * `startEnvironment` is what a reference on the start line itself reads.
  */
 function chainVariablesAfter(
   shim: { path: string; content: string },
   before: ChainVariables,
   generatorVariables: ReadonlySet<string>,
   inherited: Record<string, string | undefined>,
-): ChainVariables {
+): ShimVariables | RefusedVariable {
   if ('refused' in before) return before;
   const environment = { ...before.environment };
   const unset = { ...before.unset };
@@ -771,6 +810,7 @@ function chainVariablesAfter(
   const programLineIndex = programLinesOf(lines).at(-1)?.index;
   const lastLine = programLineIndex ?? lines.length - 1;
   const setlocalStack: CarriedVariables[] = [];
+  let startEnvironment: Record<string, string | undefined> | null = null;
   let depth = 0;
   let jumped = false;
 
@@ -787,6 +827,7 @@ function chainVariablesAfter(
     depth = split.depth;
     // The start itself is the program line's last command; only what runs before it counts.
     const commands = isProgramLine ? split.commands.slice(0, -1) : split.commands;
+    if (isProgramLine) startEnvironment = environmentUnder(inherited, { environment, unset }, generatorVariables);
     const atLineStart = { ...environment };
     const unsetAtLineStart = new Set(Object.keys(unset));
     // A generator's own variable is skipped where it is set, so what it holds is not known. One the
@@ -868,7 +909,7 @@ function chainVariablesAfter(
       if (!generatorVariables.has(match[1].toLowerCase())) return { refused: 'conditional', name: variableNameOf(match[1]) };
     }
   }
-  return { environment, unset };
+  return { environment, unset, startEnvironment: startEnvironment ?? environmentUnder(inherited, { environment, unset }, generatorVariables) };
 }
 
 /** `%~dp0` as cmd expands it: the shim's folder, ending in exactly one separator (`C:\` at a drive's root). */
@@ -962,8 +1003,11 @@ const NON_PROGRAM_COMMAND = /^@?\s*(?:echo(?!\w)|rem(?:\s|$)|::)/i;
 /** A word that is the shim's own folder. */
 const SHIM_FOLDER_REFERENCE = new RegExp(SHIM_FOLDER_ROOT, 'i');
 
-/** A word rooted at a `%NAME%`. Group 1 is the name. */
-const VARIABLE_ROOT = /^%(~?\w+)%/;
+/**
+ * A word rooted at a `%NAME%`. Group 1 is what sits between the signs: a name cmd allows
+ * (`ProgramFiles(x86)`), with its substring or substitution when it has one (`NAME:~0,3`).
+ */
+const VARIABLE_ROOT = /^%([^\s%~*\d][^%]*)%/;
 
 /**
  * The command a line hands its arguments to: the text before its last `%*`,
@@ -1137,10 +1181,11 @@ function launcherDetailOf(content: string): Pick<BatchShimGiveUpDetail, 'launche
   };
 }
 
-/** What an `absolute_path` program line says beyond its shape, for `absoluteWrapperOutcome`. */
-interface AbsoluteProgramLine {
-  /** The last quoted word before `%*`, with its quotes off. */
-  target: string;
+/** What an `absolute_path` or `env_var_path` program line says beyond its shape, for `absoluteWrapperOutcome`. */
+interface WrapperProgramLine {
+  shape: 'absolute_path' | 'env_var_path';
+  /** The last quoted word before `%*`, with its quotes off, as the line writes it: its `%NAME%`s are not expanded. */
+  writtenTarget: string;
   /** The words of the command that passes the arguments on, as `lastCommandWords` reads them. */
   commandWords: string[];
   /** Whether the line holds anything after its last `%*`: an argument, a redirect, a second command. */
@@ -1157,11 +1202,15 @@ interface AbsoluteProgramLine {
 }
 
 /**
- * The shape of a shim's program line, and for an `absolute_path` one what
- * `absoluteWrapperOutcome` reads of it. The one reading of the line, so the
- * shape and the wrapper's start cannot disagree.
+ * The shape of a shim's program line, and for an `absolute_path` or
+ * `env_var_path` one what `absoluteWrapperOutcome` reads of it. The one reading
+ * of the line, so the shape and the wrapper's start cannot disagree.
+ *
+ * A `.cmd` or `.bat` the line runs with no `CALL`, quoted under a variable and
+ * alone on its line, is an `env_var_path` too, since it can be read in turn. One
+ * that is called, or written out in full, is `calls_batch`.
  */
-function programLineOf(content: string): { shape: BatchShimShape; absolute?: AbsoluteProgramLine } {
+function programLineOf(content: string): { shape: BatchShimShape; wrapper?: WrapperProgramLine } {
   const lines = batchLinesOf(content).map((line) => line.trim());
   const programLines = programLinesOf(lines);
   const programLine = programLines.at(-1);
@@ -1170,7 +1219,8 @@ function programLineOf(content: string): { shape: BatchShimShape; absolute?: Abs
 
   const commandWords = lastCommandWords(programCommand);
   const programWord = unquoted((commandWords[0] ?? '').replace(/^@/, ''));
-  if (/^call$/i.test(programWord) || isWindowsBatchShim(programWord)) return { shape: 'calls_batch' };
+  const runsVariableTarget = commandWords.length === 1 && commandWords[0].startsWith('"') && isUnderVariable(programWord);
+  if (/^call$/i.test(programWord) || (isWindowsBatchShim(programWord) && !runsVariableTarget)) return { shape: 'calls_batch' };
   // A `set ARGS=%*` keeps the arguments for a later line that names no `%*`.
   if (/^set$/i.test(programWord)) return { shape: 'other' };
 
@@ -1178,23 +1228,52 @@ function programLineOf(content: string): { shape: BatchShimShape; absolute?: Abs
   if (quotedWord === undefined) {
     return { shape: commandWords.some((word) => SHIM_FOLDER_REFERENCE.test(word)) ? 'unquoted_shim_folder' : 'unquoted_program' };
   }
-  const target = unquoted(quotedWord);
-  if (FULLY_QUALIFIED_WINDOWS_PATH.test(target)) {
-    const afterArguments = programLine.line.slice(programLine.line.lastIndexOf('%*') + 2);
-    return {
-      shape: 'absolute_path',
-      absolute: {
-        target,
-        commandWords,
-        textAfterArguments: afterArguments.trim() !== '',
-        singleStart: programLines.every(({ command }) => command === programCommand),
-        nothingElseRuns: nothingElseRunsBeside(lines, programLine),
-      },
-    };
-  }
-  const variable = VARIABLE_ROOT.exec(target);
-  if (variable && !/^~?dp0$/i.test(variable[1])) return { shape: 'env_var_path' };
-  return { shape: 'other' };
+  const writtenTarget = unquoted(quotedWord);
+  const namesDrive = FULLY_QUALIFIED_WINDOWS_PATH.test(writtenTarget);
+  if (!namesDrive && !isUnderVariable(writtenTarget)) return { shape: 'other' };
+  const shape = namesDrive ? 'absolute_path' : 'env_var_path';
+  const afterArguments = programLine.line.slice(programLine.line.lastIndexOf('%*') + 2);
+  return {
+    shape,
+    wrapper: {
+      shape,
+      writtenTarget,
+      commandWords,
+      textAfterArguments: afterArguments.trim() !== '',
+      singleStart: programLines.every(({ command }) => command === programCommand),
+      nothingElseRuns: nothingElseRunsBeside(lines, programLine),
+    },
+  };
+}
+
+/** Whether a path is rooted at a `%NAME%` other than the shim's own folder. */
+function isUnderVariable(writtenPath: string): boolean {
+  const variable = VARIABLE_ROOT.exec(writtenPath);
+  return variable !== null && variable[1].toLowerCase() !== 'dp0';
+}
+
+/**
+ * A path a wrapper quotes, with each `%NAME%` replaced as cmd replaces it, or
+ * null when what cmd would start cannot be known. A path with no `%` is returned
+ * as it is.
+ *
+ * A name is read from the variables as they stood when the start line began
+ * (`ShimVariables.startEnvironment`), so the shim's own `SET` wins over the
+ * inherited value, without regard to case. Null for a name with no value, for
+ * `%NAME:~0,3%`, `%NAME:a=b%` and `!NAME!` (`expandedSetValue`), for a path still
+ * holding a `%` (cmd does not expand a value twice) or a `"`, and for one that
+ * does not name its drive or share. Never a guess: a null refuses the start.
+ */
+function expandedWrapperPath(writtenPath: string, shimPath: string, variables: ShimVariables | RefusedVariable): string | null {
+  if (!writtenPath.includes('%')) return writtenPath;
+  if ('refused' in variables) return null;
+  const expanded = expandedSetValue(
+    writtenPath,
+    batchShimFolderOf(shimPath),
+    (name) => entryIgnoringCase(variables.startEnvironment, name)?.[1] || null,
+  );
+  if ('refused' in expanded || /[%"]/.test(expanded.value)) return null;
+  return FULLY_QUALIFIED_WINDOWS_PATH.test(expanded.value) ? expanded.value : null;
 }
 
 /**
@@ -1269,23 +1348,30 @@ function targetKindOf(target: string): BatchShimTargetKind {
  * The node a wrapper names in front of its script, or null when the word is
  * not one this can start in its place. A bare `node` or `node.exe` is `node`,
  * found on PATH as cmd finds it. A `node.exe` beside the shim, or written out
- * in full, is that file when it is on disk, and null when it is not: a bare
- * `node` would be another node.
+ * in full or under a variable, is that file when it is on disk, and null when it
+ * is not: a bare `node` would be another node.
  */
-function wrapperNodeOf(word: string, shimPath: string, fileExists: (candidatePath: string) => boolean): string | null {
+function wrapperNodeOf(
+  word: string,
+  shimPath: string,
+  variables: ShimVariables | RefusedVariable,
+  fileExists: (candidatePath: string) => boolean,
+): string | null {
   const spelling = unquoted(word.replace(/^@/, ''));
   if (/^node(?:\.exe)?$/i.test(spelling)) return 'node';
-  const nodePath = namedNodePathOf(spelling, shimPath);
+  // With no quotes around it, a value with a space in it would be two words to cmd.
+  if (spelling.includes('%') && !ROOTED_PROGRAM_PATH.test(spelling) && !word.startsWith('"')) return null;
+  const nodePath = namedNodePathOf(spelling, shimPath, variables);
   if (nodePath === null || path.win32.basename(nodePath).toLowerCase() !== 'node.exe') return null;
   return fileExists(nodePath) ? nodePath : null;
 }
 
-/** The path a program word names: beside the shim, or written out in full with no `%NAME%` in it. Null for any other spelling. */
-function namedNodePathOf(spelling: string, shimPath: string): string | null {
+/** The path a program word names: beside the shim, or in full once its variables are expanded. Null for any other spelling. */
+function namedNodePathOf(spelling: string, shimPath: string, variables: ShimVariables | RefusedVariable): string | null {
   const besideShim = ROOTED_PROGRAM_PATH.exec(spelling);
   if (besideShim) return underShimFolder(shimPath, besideShim[1]);
-  if (spelling.includes('%') || !FULLY_QUALIFIED_WINDOWS_PATH.test(spelling)) return null;
-  return spelling;
+  const expanded = expandedWrapperPath(spelling, shimPath, variables);
+  return expanded !== null && FULLY_QUALIFIED_WINDOWS_PATH.test(expanded) ? expanded : null;
 }
 
 /** A pattern for a quoted path as a shim writes it, matched without case, as Windows matches paths. */
@@ -1295,21 +1381,26 @@ function quotedPathPattern(target: string): RegExp {
 
 /**
  * What a wrapper whose program line quotes its target in full (`absolute_path`)
- * starts, or why that cannot be known. Scoop and hand-written wrappers write
- * these, and Sentry DESKTOP-3Y recurred on 0.65.0 as one: every Claude launch
- * past cmd's typed budget was refused, on each restart.
+ * or under a variable (`env_var_path`) starts, or why that cannot be known. Scoop
+ * and hand-written wrappers write these. Sentry DESKTOP-3Y recurred on 0.65.0 as
+ * the first, every Claude launch past cmd's typed budget refused on each restart,
+ * and on 0.77.0 as the second, a Codex one.
  *
  * Started only where the wrapper's own line says exactly what it starts:
  * - an `.exe` that is itself the program, with nothing between it and `%*`;
  * - a Node script behind a node (`wrapperNodeOf`), with nothing else on the
  *   line. A target with no extension is one when that is its line;
- * - a `.ps1`, through the PowerShell the wrapper hands it to (`powerShellLaunchOf`).
+ * - a `.ps1`, through the PowerShell the wrapper hands it to (`powerShellLaunchOf`);
+ * - a `.cmd` or `.bat` that is itself the program, read in turn as the next shim
+ *   of the chain. Only a target under a variable gets here as one: `programLineOf`
+ *   calls one written out in full `calls_batch`.
  *
- * Anything else gives up, and keeps the `absolute_path` shape. A `%` in the
- * target means cmd would start another path than the one written, so it is not
- * read further. Otherwise the give-up says whether the target is on disk and
- * what kind of file it is. A target that is not a program, a Node script or a
- * `.ps1` gives up with its kind's word. For the three this could start:
+ * Anything else gives up, and keeps its line's shape. A `%NAME%` in the target is
+ * replaced as cmd would replace it (`expandedWrapperPath`). One that cannot be
+ * gives up `unparsed`, or `own_setup` when a `SET` of the shim's own is why, and
+ * names no target. Otherwise the give-up says whether the target is on disk and
+ * what kind of file it is. A target that is none of the above gives up with its
+ * kind's word. For those this could start:
  * - a variable the chain sets for what it starts is carried into the launch
  *   (`chainVariablesAfter`). One that cannot be carried gives up `own_setup`
  *   (a `.ps1` says `target_ps1` with `own_variable`), with its shape, since a
@@ -1325,51 +1416,53 @@ function quotedPathPattern(target: string): RegExp {
  */
 function absoluteWrapperOutcome(
   shim: { path: string; content: string },
-  wrapper: AbsoluteProgramLine,
-  chain: { setsNodePath: boolean; variables: ChainVariables },
-  fileExists: (candidatePath: string) => boolean,
-  environment: Record<string, string | undefined>,
+  wrapper: WrapperProgramLine,
+  chain: ShimChainStep,
+  dependencies: Required<NpmShimTargetDependencies>,
 ): BatchShimOutcome {
-  const shape = 'absolute_path';
-  const { target } = wrapper;
-  if (target.includes('%')) return { gaveUp: 'unparsed', shape };
+  const { shape, writtenTarget, commandWords } = wrapper;
+  const { fileExists } = dependencies;
+  const variables = chainVariablesAfter(shim, chain.variables, WRAPPER_GENERATOR_VARIABLES, dependencies.environment);
+  const target = expandedWrapperPath(writtenTarget, shim.path, variables);
+  if (target === null) {
+    return 'refused' in variables ? { gaveUp: 'own_setup', shape, ...variableDetailOf(variables) } : { gaveUp: 'unparsed', shape };
+  }
   const targetKind = targetKindOf(target);
   const present = fileExists(target);
   const targetDetail = { shape, target: present ? 'present' : 'missing', targetKind } as const;
   if (!present) return { gaveUp: 'target_missing', ...targetDetail };
-  const variables = chainVariablesAfter(shim, chain.variables, WRAPPER_GENERATOR_VARIABLES, environment);
   const carried = launchVariablesOf(variables);
 
   if (targetKind === 'ps1') {
     if ('refused' in variables) return { gaveUp: 'target_ps1', ps1: 'own_variable', ...targetDetail, ...variableDetailOf(variables) };
-    const targetPattern = quotedPathPattern(target);
+    const targetPattern = quotedPathPattern(writtenTarget);
     const powerShell = powerShellLaunchOf(
       { path: shim.path, content: shim.content, targetArgumentsIn: (line) => line.matchAll(targetPattern) },
       fileExists,
-      environment,
+      variables.startEnvironment,
     );
     if ('refused' in powerShell) return { gaveUp: 'target_ps1', ps1: powerShell.refused, ...targetDetail };
-    if (chain.setsNodePath) return { gaveUp: 'node_path', ...targetDetail };
+    if (chain.nodePathSet) return { gaveUp: 'node_path', ...targetDetail };
     if (!wrapper.nothingElseRuns) return { gaveUp: 'own_setup', ...targetDetail };
     return { launch: { ...powerShell.launch, script: target, ...carried } };
   }
-  if (targetKind === 'batch') return { gaveUp: 'target_batch', ...targetDetail };
+  const quotedTarget = `"${writtenTarget}"`;
+  const targetIsProgram = commandWords.length === 1 && commandWords[0] === quotedTarget;
+  if (targetKind === 'batch' && (!targetIsProgram || chain.hop >= MAX_SHIM_HOPS)) return { gaveUp: 'target_batch', ...targetDetail };
   if (targetKind === 'other') return { gaveUp: 'target_other', ...targetDetail };
-  const quotedTarget = `"${target}"`;
-  const { commandWords } = wrapper;
   const scriptBehindProgram = commandWords.length === 2 && commandWords[1] === quotedTarget;
-  const node = scriptBehindProgram ? wrapperNodeOf(commandWords[0], shim.path, fileExists) : null;
+  const node = scriptBehindProgram ? wrapperNodeOf(commandWords[0], shim.path, variables, fileExists) : null;
   if (targetKind === 'extensionless' && node === null) return { gaveUp: 'target_extensionless', ...targetDetail };
 
   if ('refused' in variables) return { gaveUp: 'own_setup', ...targetDetail, ...variableDetailOf(variables) };
   if (!wrapper.singleStart || wrapper.textAfterArguments) return { gaveUp: 'unparsed', ...targetDetail };
   if (!wrapper.nothingElseRuns) return { gaveUp: 'own_setup', ...targetDetail };
+  if (targetKind === 'batch') return shimChainOutcome(target, dependencies, { hop: chain.hop + 1, nodePathSet: chain.nodePathSet, variables });
   if (targetKind === 'exe') {
-    const targetIsProgram = commandWords.length === 1 && commandWords[0] === quotedTarget;
     return targetIsProgram ? { launch: { program: target, script: null, ...carried } } : { gaveUp: 'unparsed', ...targetDetail };
   }
   if (node === null) return { gaveUp: 'unparsed', ...targetDetail };
-  return chain.setsNodePath ? { gaveUp: 'node_path', ...targetDetail } : { launch: { program: node, script: target, ...carried } };
+  return chain.nodePathSet ? { gaveUp: 'node_path', ...targetDetail } : { launch: { program: node, script: target, ...carried } };
 }
 
 /**
@@ -1564,7 +1657,7 @@ function interpreterLaunchOf(
  * chain reaches the script, since each shim inherits the one before it.
  *
  * A shim with no target rooted at its own folder whose program line quotes its
- * target in full (scoop's, a hand-written wrapper) is read by
+ * target in full or under a variable (scoop's, a hand-written wrapper) is read by
  * `absoluteWrapperOutcome`, at any hop of the chain.
  */
 function batchShimLaunchOutcome(
@@ -1574,17 +1667,18 @@ function batchShimLaunchOutcome(
   return shimChainOutcome(shimPath, dependencies, { hop: 1, nodePathSet: false, variables: NO_CHAIN_VARIABLES });
 }
 
-/**
- * One step of `batchShimLaunchOutcome`'s walk down a chain of shims. `hop` is
- * this shim's place in the chain, the outermost being 1. `nodePathSet` says a
- * shim before it set `NODE_PATH`, and `variables` what the shims before it set
- * for what they start, or the first that could not be carried.
- */
-function shimChainOutcome(
-  shimPath: string,
-  dependencies: NpmShimTargetDependencies,
-  chain: { hop: number; nodePathSet: boolean; variables: ChainVariables },
-): BatchShimOutcome {
+/** Where `shimChainOutcome` is in its walk down a chain of shims. */
+interface ShimChainStep {
+  /** This shim's place in the chain, the outermost being 1. */
+  hop: number;
+  /** A shim of the chain set `NODE_PATH`. */
+  nodePathSet: boolean;
+  /** What the shims before this one set for what they start, or the first that could not be carried. */
+  variables: ChainVariables;
+}
+
+/** One step of `batchShimLaunchOutcome`'s walk down a chain of shims. */
+function shimChainOutcome(shimPath: string, dependencies: NpmShimTargetDependencies, chain: ShimChainStep): BatchShimOutcome {
   const fileExists = dependencies.fileExists ?? fs.existsSync;
   const readFile = dependencies.readFile ?? readShimFromDisk;
   let content: string;
@@ -1602,16 +1696,15 @@ function shimChainOutcome(
     if (relativeTarget === null || target === null) {
       // The shape of the shim that gave up, an inner one of a chain included.
       const programLine = programLineOf(content);
-      if (programLine.absolute === undefined) {
+      if (programLine.wrapper === undefined) {
         const launcher = programLine.shape === 'no_program_line' ? launcherDetailOf(content) : {};
         return { gaveUp: 'unparsed', shape: programLine.shape, ...launcher };
       }
       return absoluteWrapperOutcome(
         { path: shimPath, content },
-        programLine.absolute,
-        { setsNodePath, variables: chain.variables },
-        fileExists,
-        environment,
+        programLine.wrapper,
+        { ...chain, nodePathSet: setsNodePath },
+        { readFile, fileExists, environment },
       );
     }
     const variables = chainVariablesAfter({ path: shimPath, content }, chain.variables, GENERATOR_VARIABLES, environment);
@@ -1678,9 +1771,9 @@ export function batchShimGiveUpOf(shimPath: string, dependencies: NpmShimTargetD
 
 /**
  * Why `directLaunchOfBatchShim` gave up on a shim, with the shape of one that
- * did not parse, the refusal of a `.ps1` target, and for an `absolute_path`
- * wrapper its shape, whether its target is on disk and what kind of file it
- * is (`BatchShimGiveUpDetail`), or null when it did not.
+ * did not parse, the refusal of a `.ps1` target, and for an `absolute_path` or
+ * `env_var_path` wrapper its shape, whether its target is on disk and what kind
+ * of file it is (`BatchShimGiveUpDetail`), or null when it did not.
  */
 export function batchShimGiveUpDetailOf(
   shimPath: string,
@@ -1692,11 +1785,11 @@ export function batchShimGiveUpDetailOf(
 
 /**
  * The programs a `.cmd` or `.ps1` shim's chain names, on disk or not, outermost first: each
- * target rooted at a shim's folder or quoted in full by a wrapper, then the
- * program the last one runs through (`node`, `pwsh`). A launch report compares
+ * target rooted at a shim's folder or quoted by a wrapper, in full or under a
+ * variable (expanded, as cmd prints it), then the program the last one runs through (`node`, `pwsh`). A launch report compares
  * cmd's "is not recognized" term with them, since cmd names the shim's own
  * program there and never the shim (Sentry DESKTOP-76 and 3Q on 0.72.0). Empty
- * for a shim that cannot be read, or whose target holds a `%`, which cmd expands.
+ * for a shim that cannot be read, or whose target holds a `%` that cannot be expanded.
  */
 export function batchShimProgramsOf(shimPath: string, dependencies: NpmShimTargetDependencies = {}): string[] {
   const readFromDisk = dependencies.readFile ?? readShimFromDisk;
@@ -1707,7 +1800,9 @@ export function batchShimProgramsOf(shimPath: string, dependencies: NpmShimTarge
     contents.set(candidatePath, content);
     return content;
   };
+  const environment = dependencies.environment ?? process.env;
   const programs: string[] = [];
+  let variables: ChainVariables = NO_CHAIN_VARIABLES;
   let current = shimPath;
   for (let hop = 1; hop <= MAX_SHIM_HOPS; hop += 1) {
     let content: string;
@@ -1718,7 +1813,17 @@ export function batchShimProgramsOf(shimPath: string, dependencies: NpmShimTarge
       break;
     }
     const relativeTarget = parseNpmShimTarget(content);
-    const target = relativeTarget === null ? programLineOf(content).absolute?.target ?? null : underShimFolder(current, relativeTarget);
+    const shim = { path: current, content };
+    const generatorVariables = relativeTarget === null ? WRAPPER_GENERATOR_VARIABLES : GENERATOR_VARIABLES;
+    const shimVariables: ShimVariables | RefusedVariable = chainVariablesAfter(shim, variables, generatorVariables, environment);
+    variables = shimVariables;
+    let target: string | null;
+    if (relativeTarget === null) {
+      const writtenTarget = programLineOf(content).wrapper?.writtenTarget;
+      target = writtenTarget === undefined ? null : expandedWrapperPath(writtenTarget, current, shimVariables);
+    } else {
+      target = underShimFolder(current, relativeTarget);
+    }
     if (target === null || target.includes('%') || programs.includes(target)) break;
     programs.push(target);
     if (!isWindowsBatchShim(target)) break;

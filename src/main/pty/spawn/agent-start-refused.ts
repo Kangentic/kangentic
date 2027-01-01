@@ -123,7 +123,7 @@ const BATCH_SHIM_REFUSALS: Readonly<Record<BatchShimRefusedFor, { reason: StartB
  * looked like, read from its text and never the text itself (Sentry DESKTOP-3Y).
  * For a `.ps1` target, `shimPs1` (the `batch_shim_ps1` tag) says which of its
  * refusals it was (DESKTOP-3Y again, on 0.64.0). For a wrapper that quotes its
- * target in full, `shimTarget` and `shimTargetKind` (the `shim_target` and
+ * target in full, or under a variable that could be expanded, `shimTarget` and `shimTargetKind` (the `shim_target` and
  * `shim_target_kind` tags) say whether that target is on disk and what kind of
  * file it is (DESKTOP-3Y again, on 0.65.0). For a `SET` of the shim's own that
  * could not be carried into the direct start, `shimVariable` and
