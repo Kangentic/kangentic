@@ -1,7 +1,7 @@
 /**
- * The oldest Linux the app runs on, read from the native files it ships. Nothing
- * named it once, and Ubuntu 20.04 installed an app that could not open its
- * database (Sentry DESKTOP-98). The packages, the npx launcher, the app and the
+ * The oldest Linux the app runs on, read from the native files it ships. Until
+ * Sentry DESKTOP-98 nothing named it, and Ubuntu 20.04 installed an app that
+ * could not open its database. The packages, the npx launcher, the app and the
  * docs must all name the same one, so an upgrade that raises it fails here.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import path from 'node:path';
 import { compareVersions } from '../../src/shared/release/version-compare';
 import linuxMinimum from '../../src/shared/release/linux-minimum.json';
 import { isGlibcTooOld, systemGlibcVersion } from '../../src/main/platform/system-glibc';
+import { electronBuilderEntries } from './helpers/electron-builder-entries';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const NODE_MODULES = path.join(REPO_ROOT, 'node_modules');
@@ -73,7 +74,11 @@ function versionNeedsOf(file: string): string[] | null {
   }
 }
 
-/** Folders whose native files go into a Linux package. Only this computer's own platform packages are installed. */
+/**
+ * Folders whose native files go into a Linux package. npm installs the scoped ones for this
+ * computer's platform and CPU only, so CI's x64 unit tier never sees the arm64 ones. The nightly
+ * arm64 leg of package-smoke.yml runs this file too.
+ */
 function shippedFolders(): string[] {
   const scoped = (scope: string, pattern: RegExp): string[] => {
     const folder = path.join(NODE_MODULES, scope);
@@ -119,12 +124,6 @@ function highestNeed(prefix: 'GLIBC' | 'GLIBCXX'): string {
 
 const read = (file: string): string => fs.readFileSync(path.join(REPO_ROOT, file), 'utf-8').replace(/\r\n/g, '\n');
 
-/** The list entries of a top-level block of electron-builder.yml, comments left out. */
-function builderEntries(section: 'deb' | 'rpm'): string[] {
-  const block = new RegExp(`\\n${section}:\\n((?:[ \\t].*\\n|\\n)*)`).exec(read('electron-builder.yml'))?.[1] ?? '';
-  return [...block.matchAll(/^ {4}- (.+)$/gm)].map((entry) => entry[1].trim());
-}
-
 describe('the oldest Linux the app runs on', () => {
   it('is read from the native files of both CPUs', () => {
     // A scan that found nothing would agree with anything.
@@ -135,16 +134,22 @@ describe('the oldest Linux the app runs on', () => {
     expect({ glibc: highestNeed('GLIBC'), glibcxx: highestNeed('GLIBCXX') }).toEqual(linuxMinimum);
   });
 
+  it('is read again on each CPU by the packaging workflow', () => {
+    expect(read('.github/workflows/package-smoke.yml')).toContain(
+      "if: runner.os == 'Linux'\n        run: npx vitest run tests/unit/linux-minimum-system.test.ts\n",
+    );
+  });
+
   it('is what the deb asks for before it replaces an older version', () => {
     const gcc = GCC_OF_GLIBCXX[linuxMinimum.glibcxx];
     if (!gcc) throw new Error(`GCC_OF_GLIBCXX has no row for GLIBCXX ${linuxMinimum.glibcxx}`);
-    const entries = builderEntries('deb');
+    const entries = electronBuilderEntries('deb');
     const preDepends = entries.filter((_entry, index) => entries[index - 1] === '--deb-pre-depends');
     expect(preDepends).toEqual([`libc6 (>= ${linuxMinimum.glibc})`, `libstdc++6 (>= ${gcc})`]);
   });
 
   it('is what the rpm asks for', () => {
-    expect(builderEntries('rpm')).toEqual(expect.arrayContaining([
+    expect(electronBuilderEntries('rpm')).toEqual(expect.arrayContaining([
       `libc.so.6(GLIBC_${linuxMinimum.glibc})(64bit)`,
       `libstdc++.so.6(GLIBCXX_${linuxMinimum.glibcxx})(64bit)`,
     ]));
@@ -180,7 +185,14 @@ describe('the npx launcher on Linux', () => {
 });
 
 describe('reading the system glibc', () => {
-  afterEach(() => vi.restoreAllMocks());
+  // Node 24 has the property and its published types do not.
+  const report = process.report as NodeJS.ProcessReport & { excludeNetwork: boolean };
+  const originalExcludeNetwork = report.excludeNetwork;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    report.excludeNetwork = originalExcludeNetwork;
+  });
 
   const reportHeader = (header: object): void => {
     vi.spyOn(process.report, 'getReport').mockReturnValue({ header } as unknown as ReturnType<typeof process.report.getReport>);
@@ -196,6 +208,28 @@ describe('reading the system glibc', () => {
     expect([systemGlibcVersion(), readGlibcVersion()]).toEqual([null, null]);
     vi.spyOn(process.report, 'getReport').mockImplementation(() => { throw new Error('no report'); });
     expect([systemGlibcVersion(), readGlibcVersion()]).toEqual([null, null]);
+  });
+
+  // The network part of a report looks up host names, which can block.
+  it.each([
+    ['returns', () => ({ header: {} })],
+    ['throws', () => { throw new Error('no report'); }],
+  ])('leaves the network out of a report that %s, and the app puts the switch back', (_name, outcome) => {
+    // Recorded and asserted outside the mock: both readers catch whatever it throws.
+    const seen: boolean[] = [];
+    vi.spyOn(process.report, 'getReport').mockImplementation(() => {
+      seen.push(report.excludeNetwork);
+      return outcome() as unknown as ReturnType<typeof process.report.getReport>;
+    });
+    for (const earlier of [false, true]) {
+      report.excludeNetwork = earlier;
+      systemGlibcVersion();
+      expect(report.excludeNetwork).toBe(earlier);
+    }
+    // The launcher exits soon after, so it does not put the switch back.
+    report.excludeNetwork = false;
+    readGlibcVersion();
+    expect(seen).toEqual([true, true, true]);
   });
 
   it('calls only a known, lower version too old', () => {

@@ -121,6 +121,11 @@ jobs:
       - name: Check the App Nap options value against the SDK (macOS)
         if: runner.os == 'macOS'
         run: node scripts/check-ns-activity-options.mjs
+      # npm installs native packages for the runner's own CPU, so ci.yml's x64 unit
+      # tier cannot see an arm64 one that needs a newer glibc than the packages declare.
+      - name: Check the oldest Linux against this CPU's native files (Linux)
+        if: runner.os == 'Linux'
+        run: npx vitest run tests/unit/linux-minimum-system.test.ts
       # Sentry tokens empty on purpose: a local-shaped build, and build.js
       # prints that it skipped the symbol upload.
       - name: Package (electron-builder --dir)

@@ -562,7 +562,7 @@ describe('the startup gate is wired into src/main/index.ts', () => {
     expect(
       bail,
       'startup must ACT on ensureGlobalDbReadable(): a false answer is the user choosing Quit, and it has to stop the startup body rather than fall through into createWindow',
-    ).toContain('app.exit(0);');
+    ).toContain('app.exit(globalDbReady.exitCode);');
     expect(
       bail,
       'the give-up must still be counted. This whole cluster was noticed only because it reached Sentry as an unhandled rejection, so a gate that handles it silently trades one blind spot for another.',

@@ -1,6 +1,8 @@
 ---
 paths:
   - "electron-builder.yml"
+  - "src/shared/release/linux-minimum.json"
+  - "scripts/verify-old-linux-refused.sh"
 ---
 # Rule: rpm dependencies are sonames, and both packages name the oldest system
 
@@ -19,10 +21,11 @@ recommends for this exact class of bug
 ## The rule
 
 - **`rpm.depends` entries are soname capabilities**, in the form `<soname>()(64bit)`
-  (e.g. `libxshmfence.so.1()(64bit)`), never a bare package name (`libXShmfence`, `nss`,
-  `gtk3`, ...). Get the exact soname string empirically - `rpm -q --provides <package>` on a
-  real Fedora/RHEL system, filtered to the `()(64bit)` capability lines - never type one from
-  memory or copy it from another project's config.
+  (e.g. `libxshmfence.so.1()(64bit)`), with a symbol version in the first parentheses only for the
+  oldest-system entries below, never a bare package name (`libXShmfence`, `nss`, `gtk3`, ...).
+  Get the exact soname string empirically - `rpm -q --provides <package>` on a real Fedora/RHEL system,
+  filtered to the `()(64bit)` capability lines - never type one from memory or copy it from another
+  project's config.
 - If a soname genuinely cannot express the dependency, fall back to RPM's rich-dependency
   boolean form (`(libXtst or libXtst6)`), which is electron-builder's own default style for
   exactly this situation. Do not fall back to a plain package name.
@@ -32,10 +35,10 @@ recommends for this exact class of bug
   and breaking the other release.
 - **Both packages refuse a system the binaries cannot run on.** The rpm names the symbol version in
   the first parentheses (`libc.so.6(GLIBC_2.34)(64bit)`), and the deb uses `Pre-Depends` through
-  `deb.fpm`. Never move those two to `deb.depends`: electron-updater's `dpkg -i` then overwrites the
-  installed version, and its `apt-get install -f` removes it. When an upgrade raises what a
-  binary needs, change `src/shared/release/linux-minimum.json` and everything the test below names.
-  Raising it drops systems, so the owner decides.
+  `deb.fpm`. Never move `libc6` and `libstdc++6` to `deb.depends`. There, electron-updater's
+  `dpkg -i` overwrites the installed version, and its `apt-get install -f` removes it. When an
+  upgrade raises what a binary needs, change `src/shared/release/linux-minimum.json`
+  and everything the test below names. Raising it drops systems, so the owner decides.
 - Do not hand-derive a new dependency list from memory or from another Electron app's config.
   If you need to add or audit an entry, verify it against the actual built payload (see the
   Linux-CI install gate below) or a real distro package database - both `rpm -q --provides` and
@@ -50,10 +53,12 @@ recommends for this exact class of bug
   correctness check.
 - **Test (the minimum):** `tests/unit/linux-minimum-system.test.ts` reads the glibc and libstdc++
   versions the shipped Linux binaries need, and fails unless the deb, the rpm, the npx launcher and
-  the three user docs name the same minimum.
+  the three user docs name the same minimum. npm installs some of those binaries for one CPU only,
+  so `package-smoke.yml` runs it again on arm64 every night.
 - **CI (the refusal):** two steps of the `release` workflow install the packages on Ubuntu 20.04 and
   AlmaLinux 8 (`scripts/verify-old-linux-refused.sh`). They fail unless the install is refused for
-  the C library and leaves an older version in place.
+  the C library and installs nothing. The deb step also requires that an older version already
+  there survives the refused update.
 - **CI (correctness):** the `release` workflow's Linux job actually installs the built `.rpm`
   and `.deb` via `dnf` / `zypper` / `apt-get install` in clean Fedora, openSUSE, Debian, and
   Ubuntu containers after building, one step per distro so all four report independently. A
@@ -72,6 +77,7 @@ approach without also covering `dlopen`'d dependencies.
 
 ## Scope
 
-`electron-builder.yml`'s `linux`, `rpm`, and `deb` sections. Does not cover the launcher's
+`electron-builder.yml`'s `linux`, `rpm`, and `deb` sections, and the oldest system named in
+`src/shared/release/linux-minimum.json` and everything held to it. Does not cover the launcher's
 choice of installer command (`packages/launcher/bin/kangentic.js`) or which packages Electron
-itself requires at runtime - only how already-decided dependencies are named.
+itself requires at runtime. For those it covers only how already-decided dependencies are named.

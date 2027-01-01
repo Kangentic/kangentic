@@ -31,8 +31,10 @@ import { dataDirFailureOf, type DataDirFailure, type DataDirState } from '../con
  * created, because `getGlobalDb()` runs `ensureDirs()` before it opens anything.
  * There is no database in that case and no program holding it, so it has its own copy.
  *
- * Sentry DESKTOP-98: a native library that will not load is not the file's fault either, and
- * no Retry can load it, so that one offers Quit alone.
+ * Sentry DESKTOP-98: a native library that will not load is not the file's fault either. A system
+ * too old for it gets Quit alone, since no Retry can help there. Any other load failure keeps
+ * Retry: on Windows a scan can hold the library too, and a second load in the same run works once
+ * it lets go (measured).
  *
  * Always the async `dialog.showMessageBox`, never `showMessageBoxSync`: a sync
  * dialog blocks the main process, which would freeze every live PTY.
@@ -62,6 +64,7 @@ function dataDirCause(state: DataDirState): string | null {
 interface DialogCopy {
   message: string;
   detail: string[];
+  canRetry: boolean;
 }
 
 // In both, the path and the failure text stay as written; the sentences are ours.
@@ -75,6 +78,7 @@ function databaseCopy(error: unknown): DialogCopy {
       '',
       translateText(msg`This usually means another program is holding the file: an antivirus scan, a OneDrive or Dropbox sync, or a failing drive.`),
     ],
+    canRetry: true,
   };
 }
 
@@ -83,6 +87,7 @@ function dataDirCopy(error: unknown, failure: DataDirFailure): DialogCopy {
   return {
     message: translateText(msg`Kangentic can't create its data folder`),
     detail: [failure.path, '', describeSqliteFailure(error), ...(cause ? ['', cause] : [])],
+    canRetry: true,
   };
 }
 
@@ -94,11 +99,13 @@ function libraryCopy(error: unknown): DialogCopy {
     return {
       message: translateText(msg`Kangentic can't run on this system`),
       detail: [translateText(msg`It needs glibc ${{ minimum }} or later. This system has glibc ${{ version }}.`)],
+      canRetry: false,
     };
   }
   return {
     message: translateText(msg`Kangentic can't load its database library`),
     detail: [describeSqliteFailure(error)],
+    canRetry: true,
   };
 }
 
@@ -109,15 +116,14 @@ function copyFor(error: unknown): DialogCopy {
 }
 
 async function askRetryOrQuit(error: unknown, parent: BrowserWindow | null): Promise<boolean> {
-  const copy = copyFor(error);
-  const canRetry = !isLibraryLoadFailure(error);
+  const { message, detail, canRetry } = copyFor(error);
   const quitLabel = translateText(msg`Quit`);
 
   const options: Electron.MessageBoxOptions = {
     type: 'error',
     title: 'Kangentic',
-    message: copy.message,
-    detail: copy.detail.join('\n'),
+    message,
+    detail: detail.join('\n'),
     buttons: canRetry ? [translateText(msg({ message: 'Retry', context: 'Action' })), quitLabel] : [quitLabel],
     defaultId: 0,
     cancelId: canRetry ? 1 : 0,
@@ -185,7 +191,7 @@ let notified = false;
 
 /**
  * Report a global-database read that degraded while the app was already
- * running, and offer the same Retry / Quit choice.
+ * running, in the same dialog with the same buttons.
  *
  * Fire-and-forget and once per incident: the failure is a standing condition,
  * and a second dialog for the same one teaches nothing. A successful Retry

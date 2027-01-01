@@ -130,11 +130,12 @@ the same modal with its own copy: "Kangentic can't create its data folder", the 
 (the config, projects or models directory), the raw error, and the cause when
 `src/main/config/data-dir-failure.ts` can name one (a missing drive, a dangling link, an invalid
 character). A native library that will not
-load (`ERR_DLOPEN_FAILED`, Sentry DESKTOP-98) is not about the file, and no Retry can load it. Its
-copy names the glibc the system has and the one it needs, or the loader's own error when the system
-is new enough, and Quit is the only button. Quit counts an `app_error` and calls `app.exit(0)`, or
-`app.exit(1)` for that library, so the Linux package opens an earlier version instead of starting the
-same home folder version at every launch. `app.exit` is correct rather than `app.quit()` because `registerAllIpc` has not run yet and
+load (`ERR_DLOPEN_FAILED`, Sentry DESKTOP-98) is not about the database file. On a system known to be
+too old, its copy names the glibc the system has and the one it needs, and Quit is the only button.
+Anywhere else it shows the loader's own error and keeps Retry, since a scan on Windows can hold the
+library too, and a second load works once the scan lets go. Quit counts an `app_error` and calls
+`app.exit(0)`, or `app.exit(1)` for that library, so the Linux package opens an
+earlier version instead of starting the same home folder version at every launch. `app.exit` is correct rather than `app.quit()` because `registerAllIpc` has not run yet and
 `performShutdown` would throw reaching for a board config manager that does not exist. Under
 `NODE_ENV=test` the dialog is skipped so the E2E tier never hangs on a modal nobody can click.
 

@@ -45,10 +45,10 @@ measured: [docs/releases/deployment.md](../../docs/releases/deployment.md), "Lin
   the package manager can put in place:** a new library in `depends`, a changed install script or
   AppArmor profile, or a handoff change an old package cannot do. Every Linux user then approves one
   password, so do not raise it for a change old packages do without.
-- **A release a system is too old to run goes nowhere.** `glibc` in `linux-base.json` is checked before
-  the base revision, and `unsupported_system` is never left to the package manager, whose package
-  would ask for a password and then refuse. A raised minimum is no reason to raise
-  `LINUX_BASE_REVISION`.
+- **A release a system is too old to run goes nowhere.** The unpack checks `glibc` in
+  `linux-base.json` before the base revision, and the updater never leaves `unsupported_system` to
+  the package manager, whose package would ask for a password and then refuse. A raised minimum is no
+  reason to raise `LINUX_BASE_REVISION`.
 - **`src/main/entry.ts` stays small and reads no user data.** It runs in a package that may be far
   older than the config and the databases beside it.
 - **A path of ours that is written to disk or given to an agent goes through `stableInstallPath`,**

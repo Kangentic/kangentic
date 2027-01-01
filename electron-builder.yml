@@ -235,7 +235,7 @@ deb:
     - libxshmfence1
   # The oldest system the app runs on, from what its Linux binaries need
   # (src/shared/release/linux-minimum.json). Pre-Depends, because electron-updater runs
-  # `dpkg -i` and then `apt-get install -f`: with a plain Depends the first overwrites the
+  # `dpkg -i` and then `apt-get install -f`. With a plain Depends the first overwrites the
   # installed version and the second removes it, so raising the minimum would delete an app
   # that works. Measured on Ubuntu 20.04.
   # tests/unit/linux-minimum-system.test.ts holds these to the binaries.
