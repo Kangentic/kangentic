@@ -13,6 +13,12 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+
+// The macOS job installs without the Electron binary, and importing the real package downloads it.
+vi.mock('electron', () => ({
+  app: { getPath: () => os.tmpdir(), isPackaged: false, getVersion: () => '0.0.0', on: () => undefined },
+}));
+
 import {
   removedWorktreesRootFor,
   scheduleRemovedWorktreeDeletion,

@@ -54,7 +54,7 @@ const { fsControl, shutdownControl, initScriptControl, execControl } = vi.hoiste
   shutdownControl: { shuttingDown: false },
   initScriptControl: { releases: [] as Array<() => void> },
   execControl: {
-    calls: [] as Array<{ file: string; args: readonly string[] }>,
+    calls: [] as Array<{ file: string; args: readonly string[]; options: unknown }>,
     answer: (() => undefined) as () => void,
   },
 }));
@@ -84,8 +84,8 @@ vi.mock('../../src/main/git/original-fs', async () => {
 
 vi.mock('../../src/main/utility-process/off-main-exec', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/utility-process/off-main-exec')>()),
-  execFileAsync: async (file: string, args: readonly string[] = []) => {
-    execControl.calls.push({ file, args });
+  execFileAsync: async (file: string, args: readonly string[] = [], options?: unknown) => {
+    execControl.calls.push({ file, args, options });
     execControl.answer();
     return { stdout: '', stderr: '' };
   },
@@ -125,6 +125,9 @@ import {
 
 // Real files, and a few polls: give the file room under a loaded run.
 vi.setConfig({ testTimeout: 30_000 });
+
+/** The confirm wait plus the slack its timer adds. */
+const PAST_CONFIRM_MS = REFUSAL_CONFIRM_MS + 2_000;
 
 const realPlatform = process.platform;
 const realPlatformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
@@ -387,9 +390,6 @@ describe('the removed-worktrees drain', () => {
 });
 
 describe('telling the user about a copy access is refused to', () => {
-  /** The confirm wait plus the slack its timer adds. */
-  const PAST_CONFIRM_MS = REFUSAL_CONFIRM_MS + 2_000;
-
   /** One set-aside copy with one entry whose `readlink` answers `code` until `allow` is called. */
   function makeRefusedCopy(code: string, asideAt = Date.now()): {
     projectPath: string; copy: string; blockedPath: string; allow: () => void; told: unknown[]; reported: ReturnType<typeof vi.spyOn>;
@@ -450,22 +450,20 @@ describe('telling the user about a copy access is refused to', () => {
     expect(reported).not.toHaveBeenCalled();
   });
 
-  it('says nothing about a copy another program holds, or one set aside in an earlier run', async () => {
-    const held = makeRefusedCopy('EBUSY');
-    await openProject(held.projectPath);
-    await passConfirmWait(held.projectPath);
-    await openProject(held.projectPath);
-    expect(fs.existsSync(held.copy)).toBe(true);
-    expect(held.told).toEqual([]);
+  it.each([
+    ['another program holds', 'EBUSY', 0],
+    ['fails with an error that is no refusal', 'EIO', 0],
+    ['was set aside in an earlier run', 'EPERM', 24 * 60 * 60 * 1000],
+  ])('says nothing about a copy that %s', async (_label, code, ageMs) => {
+    const { projectPath, copy, told, reported } = makeRefusedCopy(code, Date.now() - ageMs);
 
-    vi.useRealTimers();
-    fs.rmSync(scratch, { recursive: true, force: true });
-    const earlier = makeRefusedCopy('EPERM', Date.now() - 24 * 60 * 60 * 1000);
-    await openProject(earlier.projectPath);
-    await passConfirmWait(earlier.projectPath);
-    await openProject(earlier.projectPath);
-    expect(fs.existsSync(earlier.copy)).toBe(true);
-    expect(earlier.told).toEqual([]);
+    await openProject(projectPath);
+    await passConfirmWait(projectPath);
+    await openProject(projectPath);
+
+    expect(fs.existsSync(copy)).toBe(true);
+    expect(told).toEqual([]);
+    expect(reported).not.toHaveBeenCalled();
   });
 
   it('looks again at a copy a drain still running has already failed on', async () => {
@@ -521,7 +519,7 @@ describe('telling the user about a copy access is refused to', () => {
     expect(reported).not.toHaveBeenCalled();
 
     // Past the first look's timer, and well short of one planned by the second refusal.
-    await vi.advanceTimersByTimeAsync(REFUSAL_CONFIRM_MS + 2_000 - 20_000);
+    await vi.advanceTimersByTimeAsync(PAST_CONFIRM_MS - 20_000);
     await _whenRemovedWorktreeDeletionIdleForTests(projectPath);
     expect(told).toHaveLength(1);
 
@@ -677,7 +675,7 @@ describe('a copy macOS access rules protect (the platform is stubbed, so it runs
   }
 
   async function passConfirmWait(projectPath: string): Promise<void> {
-    await vi.advanceTimersByTimeAsync(REFUSAL_CONFIRM_MS + 2_000);
+    await vi.advanceTimersByTimeAsync(PAST_CONFIRM_MS);
     await settleOnFakeClock(_whenRemovedWorktreeDeletionIdleForTests(projectPath));
   }
 
@@ -696,6 +694,7 @@ describe('a copy macOS access rules protect (the platform is stubbed, so it runs
     expect(execControl.calls).toEqual([{
       file: '/usr/bin/find',
       args: ['-x', copy, '(', '-type', 'd', '-o', '-type', 'f', '-links', '1', ')', '-exec', '/bin/chmod', '-h', '-N', '{}', '+'],
+      options: { timeout: expect.any(Number) },
     }]);
     // The link and the files went first, so the command met only the refused folder and its parent.
     expect(leftWhenCleared).toEqual(['node_modules', path.join('node_modules', 'locked')]);
@@ -703,6 +702,39 @@ describe('a copy macOS access rules protect (the platform is stubbed, so it runs
     expect(fs.readFileSync(path.join(linkTarget, 'keep.txt'), 'utf8')).toBe('keep\n');
     expect(told).toEqual([]);
     expect(reported).not.toHaveBeenCalled();
+  });
+
+  it('clears them when an earlier entry refused with EPERM, which the walk rejects with', async () => {
+    const { projectPath, copy, allow } = makeProtectedCopy('darwin');
+    execControl.answer = allow;
+    // The copy's own files go before anything under node_modules, so this refusal comes first.
+    const keptFile = path.join(copy, 'file-00.txt');
+    fsControl.interceptors.unlink = (targetPath) => (path.resolve(targetPath) === keptFile
+      ? Promise.reject(Object.assign(simulatedError('EPERM'), { syscall: 'unlink', path: keptFile }))
+      : undefined);
+
+    await runDrain(projectPath);
+
+    expect(execControl.calls).toHaveLength(1);
+    expect(fs.readdirSync(copy)).toEqual(['file-00.txt']);
+  });
+
+  it('runs nothing when a code defect ends the walk after an EACCES', async () => {
+    const { projectPath, copy, lockedPath, told, reported } = makeProtectedCopy('darwin');
+    // Sorts after node_modules, so the walk meets it once the EACCES is recorded.
+    const defectFile = path.join(copy, 'z-later', 'defect.txt');
+    fs.mkdirSync(path.dirname(defectFile));
+    fs.writeFileSync(defectFile, '\n');
+    const defect = new TypeError('a defect, not the filesystem');
+    fsControl.interceptors.unlink = (targetPath) =>
+      (path.resolve(targetPath) === defectFile ? Promise.reject(defect) : undefined);
+
+    await runDrain(projectPath);
+
+    expect(callsOn('rmdir', lockedPath).length).toBeGreaterThan(0);
+    expect(execControl.calls).toEqual([]);
+    expect(reported.mock.calls).toEqual([[defect, { tags: { stage: 'removed_entry' }, level: 'warning' }]]);
+    expect(told).toEqual([]);
   });
 
   it('a project delete clears them too', async () => {

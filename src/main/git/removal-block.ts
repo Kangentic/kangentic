@@ -11,15 +11,16 @@ import fs from './original-fs';
  *   this never means "will not go away".
  * - `no_delete`: it can be read and not deleted. Its rights say so, or a program
  *   is running from it (a running `.exe`, a loaded `.node`).
- * - `no_delete_cleared`: the same, after its macOS access rules were cleared, so
- *   no rule on it was the cause. The exception is a file with a second name
- *   elsewhere, whose rules are left alone (`access-rules.ts`).
+ * - `no_delete_cleared`: the same, after the macOS access rules on the copy were
+ *   cleared, so no rule the clear reaches was the cause. It leaves three alone: one
+ *   on a file with a second name elsewhere, one on a link itself, and one on the
+ *   folder the copy is in (`access-rules.ts`).
  * - `held`: another program has it open.
  * - `other`: anything else.
  */
 export type RemovalBlock = 'no_access' | 'no_delete' | 'no_delete_cleared' | 'held' | 'other';
 
-/** Errors of a delete that ran after the access rules were cleared: the errno cannot say so. */
+/** Errors of a delete that ran after the access rules were cleared. Their errno cannot say so. */
 const errorsAfterRulesCleared = new WeakSet<object>();
 
 /** Note that `error` came from a delete that ran after the access rules were cleared. */

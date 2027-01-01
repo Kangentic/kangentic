@@ -187,6 +187,8 @@ interface TreeDeletion {
   /** Resolves false to stop before the next batch. */
   beforeBatch: () => Promise<boolean>;
   onRemoved: () => void;
+  /** Told the errno of each failure the walk goes on past, not only the one it rejects with. */
+  onKept?: (code: string | undefined) => void;
 }
 
 /** One walk: what it was asked, and what it could not remove so far. */
@@ -222,6 +224,7 @@ function isFilesystemError(error: unknown): error is NodeJS.ErrnoException {
  */
 function recordFailure(walk: TreeWalk, entryPath: string, error: unknown): void {
   if (!isFilesystemError(error)) throw error;
+  walk.onKept?.(error.code);
   if (walk.failure && (isAccessRefusal(walk.failure.code) || !isAccessRefusal(error.code))) return;
   error.path ??= entryPath;
   walk.failure = error;
@@ -395,10 +398,12 @@ export async function deleteTreeWithoutFollowingLinks(
 }
 
 /**
- * Delete one copy in this project's removed-worktrees folder. On macOS, when that
- * ends on `EACCES`, clear the access rules on what is left of the copy and delete
- * once more (Sentry DESKTOP-8B). The first walk removed everything that would go,
- * so that is a few folders and one command, however many of them a rule denies.
+ * Delete one copy in this project's removed-worktrees folder. On macOS, when any
+ * entry of it answers `EACCES`, clear the access rules on what is left of the copy
+ * and delete once more (Sentry DESKTOP-8B). The first walk removed everything that
+ * would go, so that is a few folders and one command, however many of them a rule
+ * denies. The walk may reject with another entry's `EPERM`, so its error alone
+ * does not say whether one answered `EACCES`.
  *
  * Only for these copies, never in the walker itself: it also deletes folders
  * Kangentic did not set aside, whose rules are not ours to change.
@@ -409,10 +414,15 @@ async function deleteRemovedCopy(
   deletion: TreeDeletion,
 ): Promise<'deleted' | 'stopped'> {
   assertRemovedWorktreeEntry(projectPath, entryPath);
+  let accessDenied = false;
+  const onKept = (code: string | undefined): void => { accessDenied ||= code === 'EACCES'; };
   try {
-    return await deleteTreeWithoutFollowingLinks(entryPath, deletion);
+    return await deleteTreeWithoutFollowingLinks(entryPath, { ...deletion, onKept });
   } catch (error) {
-    if (process.platform !== 'darwin' || errorCode(error) !== 'EACCES') throw error;
+    // A refusal to remove the copy's own folder ends the walk, so it is only in the error.
+    onKept(errorCode(error));
+    // A code defect ends the walk with its own error, whatever was refused before it.
+    if (process.platform !== 'darwin' || !accessDenied || !isAccessRefusal(errorCode(error))) throw error;
   }
   if (!(await deletion.beforeBatch())) return 'stopped';
   const cleared = await clearAccessRules(entryPath);
