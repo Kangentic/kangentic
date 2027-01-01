@@ -101,7 +101,7 @@ const PROMPT = `${AWKWARD} ${FILLER}${AWKWARD} ${INJECTION}<task> </task> END`;
 describe.runIf(process.platform === 'win32')('launch.cmd through a real cmd', () => {
   let root: string;
   const shells: IPty[] = [];
-  const promptPolls: NodeJS.Timeout[] = [];
+  const promptWaits: NodeJS.Timeout[] = [];
 
   beforeAll(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'cmd-launcher-'));
@@ -109,7 +109,7 @@ describe.runIf(process.platform === 'win32')('launch.cmd through a real cmd', ()
   });
 
   afterEach(() => {
-    for (const poll of promptPolls.splice(0)) clearInterval(poll);
+    for (const promptWait of promptWaits.splice(0)) clearTimeout(promptWait);
     for (const shell of shells.splice(0)) {
       try {
         shell.kill();
@@ -174,7 +174,9 @@ describe.runIf(process.platform === 'win32')('launch.cmd through a real cmd', ()
    * 400, 800 and 1500 ms), always that count, with nothing printed. Typed as the prompt
    * appeared it arrived whole in 18 of 18, and at 100 ms, before bash reads anything,
    * which is when a spawn types, in 18 of 18. Windows PowerShell lost nothing at any
-   * delay.
+   * delay. Typed from the output that brings the prompt and not from a poll: again in
+   * Git Bash, 50 ms or more after the prompt lost the same 1088 characters in 3 of 60
+   * tries, and 25 ms or less lost nothing in 60.
    */
   function run(
     launch: TypedLaunch,
@@ -201,20 +203,18 @@ describe.runIf(process.platform === 'win32')('launch.cmd through a real cmd', ()
     });
     shells.push(shell);
     let output = '';
-    shell.onData((chunk) => { output += chunk; });
-    const type = (): void => shell.write(`${launch.typedLine}\r`);
-    if (atPrompt) {
-      const startedAt = Date.now();
-      const poll = setInterval(() => {
-        // A prompt this does not recognize still gets its line, as the fixed wait gave it.
-        if (!endsAtPrompt(output) && Date.now() - startedAt < PROMPT_WAIT_MS) return;
-        clearInterval(poll);
-        type();
-      }, POLL_MS);
-      promptPolls.push(poll);
-    } else {
-      setTimeout(type, 100);
-    }
+    let typed = false;
+    const type = (): void => {
+      if (typed) return;
+      typed = true;
+      shell.write(`${launch.typedLine}\r`);
+    };
+    shell.onData((chunk) => {
+      output += chunk;
+      if (atPrompt && !typed && endsAtPrompt(output)) type();
+    });
+    // A prompt this does not recognize still gets its line, as the fixed wait gave it.
+    promptWaits.push(setTimeout(type, atPrompt ? PROMPT_WAIT_MS : 100));
     return { output: () => output };
   }
 
