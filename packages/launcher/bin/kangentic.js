@@ -24,6 +24,10 @@ const MAX_REDIRECTS = 5;
 // tests/unit/launcher-macos-floor.test.ts keeps the two in step.
 const MINIMUM_DARWIN_MAJOR = 22;
 
+// The oldest glibc the app's Linux binaries run on. The deb and the rpm declare the
+// same one; tests/unit/linux-minimum-system.test.ts keeps them in step.
+const MINIMUM_GLIBC = '2.34';
+
 // --- Platform detection ---
 
 /**
@@ -37,6 +41,31 @@ function isUnsupportedMacOS(platform, osRelease) {
   if (platform !== 'darwin') return false;
   const darwinMajor = Number.parseInt(String(osRelease).split('.')[0], 10);
   return Number.isFinite(darwinMajor) && darwinMajor < MINIMUM_DARWIN_MAJOR;
+}
+
+/** This system's glibc version, or null where it cannot be read, as on musl. */
+function readGlibcVersion() {
+  try {
+    // The network part of a report looks up host names, which can block.
+    process.report.excludeNetwork = true;
+    return process.report.getReport().header.glibcVersionRuntime || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether this Linux system is too old for the app. Checked before anything
+ * downloads, as for macOS above. A version that does not parse is not refused,
+ * so a system that would work is never locked out.
+ */
+function isUnsupportedGlibc(platform, glibcVersion) {
+  if (platform !== 'linux') return false;
+  const match = /^(\d+)\.(\d+)/.exec(String(glibcVersion));
+  if (!match) return false;
+  const [minimumMajor, minimumMinor] = MINIMUM_GLIBC.split('.').map(Number);
+  const major = Number(match[1]);
+  return major < minimumMajor || (major === minimumMajor && Number(match[2]) < minimumMinor);
 }
 
 // The Linux arches a release ships, under electron-builder's per-format names
@@ -639,6 +668,14 @@ async function main() {
     process.exit(1);
   }
 
+  if (process.platform === 'linux') {
+    const glibcVersion = readGlibcVersion();
+    if (isUnsupportedGlibc(process.platform, glibcVersion)) {
+      console.error(`Kangentic requires Linux with glibc ${MINIMUM_GLIBC} or later. This system has ${glibcVersion}.`);
+      process.exit(1);
+    }
+  }
+
   // A Linux package that updates itself from the home folder is opened, not
   // reinstalled, so a newer launcher asks for no password.
   const base = platformInfo.platform === 'linux' && !forceInstall ? readLinuxBase(getInstallPath(platformInfo)) : null;
@@ -762,4 +799,7 @@ module.exports = {
   shouldAdviseReopen,
   isUnsupportedMacOS,
   MINIMUM_DARWIN_MAJOR,
+  isUnsupportedGlibc,
+  readGlibcVersion,
+  MINIMUM_GLIBC,
 };

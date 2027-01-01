@@ -86,6 +86,8 @@ const homeUnpackReporter = createChokepointReporter('updater_home_unpack');
 let unpackingVersion: string | null = null;
 /** Unpacks of a version that failed for a passing reason in this run, by version. */
 const passingUnpackFailures = new Map<string, number>();
+/** Releases this Linux system is too old to run, found in this run. Neither the home folder nor the package manager gets them. */
+const unsupportedVersions = new Set<string>();
 /** This many passing failures, and a version goes to the package manager. */
 const UNPACK_TRY_LIMIT = 3;
 /** The restart through the package is asked for once a package install starts its quit. */
@@ -1286,6 +1288,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   blockedForDiskSpace = false;
   unpackingVersion = null;
   passingUnpackFailures.clear();
+  unsupportedVersions.clear();
   isPackageRelaunchArmed = false;
   linuxUpdater = null;
   unpacksAtHome = false;
@@ -1389,7 +1392,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   // When an update is available, start downloading immediately (with retry).
   updater.on('update-available', (info) => {
     if (unpackingVersion !== null) return;
-    if (needsRpmAtNextLaunch(info.version)) {
+    if (unsupportedVersions.has(info.version) || needsRpmAtNextLaunch(info.version)) {
       dropUnfinishedUpdate();
       return;
     }
@@ -1469,7 +1472,13 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
     unpackingVersion = info.version;
     try {
       const result = await installAtHome(info.version, info.downloadedFile);
-      console.log(`[UPDATER] Unpacked the update into the home folder: ${result}`);
+      console.log(`[UPDATER] Unpack of the update for the home folder: ${result}`);
+      if (result === 'unsupported_system') {
+        // This version keeps running. Once per run, or every check would unpack it again.
+        unsupportedVersions.add(info.version);
+        dropUnfinishedUpdate();
+        return;
+      }
       if (result === 'needs_base') leaveToPackageManager(info.version);
     } catch (error) {
       // The quit cut it short, and the next launch downloads and unpacks it again.
@@ -1502,7 +1511,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   };
 
   updater.on('update-downloaded', (info) => {
-    if (needsRpmAtNextLaunch(info.version)) {
+    if (unsupportedVersions.has(info.version) || needsRpmAtNextLaunch(info.version)) {
       dropUnfinishedUpdate();
       return;
     }

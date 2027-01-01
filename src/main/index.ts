@@ -2247,12 +2247,12 @@ app.whenReady().then(async () => {
     // is no IPC context, no window, no PTY and no open database to tear down -
     // and performShutdown's first act is to reach for the board config manager,
     // which throws "IPC not initialized" and aborts the rest of the teardown.
-    // app.exit(0) is what the single-instance-lock bail above already uses for
+    // app.exit is what the single-instance-lock bail above already uses for
     // the same "give up before startup built anything" case.
     //
     // The gate stays shut deliberately: no window, and no dock-click recovery
     // into a state that cannot work.
-    app.exit(0);
+    app.exit(globalDbReady.exitCode);
     return;
   }
 

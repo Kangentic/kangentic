@@ -109,7 +109,7 @@ winget install Kangentic.Kangentic     # Windows
 
 **Requirements**
 
-- Windows x64, macOS 13 or later on Apple Silicon or Intel, or Linux x64 or arm64 (`.deb` or `.rpm`).
+- Windows x64, macOS 13 or later on Apple Silicon or Intel, or Linux x64 or arm64 with glibc 2.34 or later (`.deb` or `.rpm`).
 - Node.js 20 or later for `npx`, and Git 2.26 or later.
 - At least one [supported agent CLI](#supported-agents), installed and signed in.
 

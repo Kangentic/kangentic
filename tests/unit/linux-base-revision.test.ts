@@ -25,13 +25,16 @@ const { LINUX_BASE_REVISION, LINUX_BASE_MANIFEST_NAME } = createRequire(import.m
  * - A new library in `depends`, or an install script a new version relies on:
  *   raise the revision. Every Linux user then approves one password.
  * - A handoff change that an older package does without: keep the revision.
+ * - A minimum version of a library every supported system already has: keep the
+ *   revision. Nothing new is put in place. The updater checks the system itself
+ *   before it unpacks (`glibc` in linux-base.json). Decided for glibc 2.34.
  *
  * Then paste the new hash.
  */
 const DECIDED = {
   revision: 1,
   parts: {
-    'package dependencies': 'd07054ef0dadc407',
+    'package dependencies': 'd9612844a08b9e75',
     'install scripts and AppArmor profile': '9aa2e76a235a72d0',
     'launch handoff': 'cd4880ebba270140',
   } as Record<string, string>,
@@ -40,7 +43,7 @@ const DECIDED = {
 const read = (file: string): string => fs.readFileSync(path.join(REPO_ROOT, file), 'utf-8').replace(/\r\n/g, '\n');
 const hash = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
-/** The `depends` lists only, without comments, so a renamed artifact is no base change. */
+/** The `depends` lists and the deb's fpm arguments, without comments, so a renamed artifact is no base change. */
 function dependencyLists(): string {
   const config = read('electron-builder.yml');
   return ['deb', 'rpm'].map((section) => {
@@ -87,6 +90,11 @@ describe('the Linux base revision', () => {
   });
 
   it('leaves no install script of ours outside the pinned parts', () => {
-    expect(read('electron-builder.yml')).not.toMatch(/^\s+(afterInstall|afterRemove|appArmorProfile|fpm):/m);
+    const config = read('electron-builder.yml');
+    const keys = [...config.matchAll(/^\s+(afterInstall|afterRemove|appArmorProfile|fpm):/gm)].map((match) => match[1]);
+    // fpm takes install scripts as well, so only the deb's minimum versions may use it.
+    expect(keys).toEqual(['fpm']);
+    const flags = [...config.matchAll(/^\s+- (--\S+)/gm)].map((match) => match[1]);
+    expect(new Set(flags)).toEqual(new Set(['--deb-pre-depends']));
   });
 });

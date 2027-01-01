@@ -13,7 +13,8 @@ import path from 'node:path';
 // needed - that is the Linux release-CI install gate's job, not this test's.
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const SONAME_CAPABILITY_PATTERN = /^lib[\w.-]+\.so(?:\.\d+)*\(\)\(64bit\)$/;
+// The first parentheses are empty, or hold the symbol version the library must have.
+const SONAME_CAPABILITY_PATTERN = /^lib[\w.+-]+\.so(?:\.\d+)*\((?:[A-Z]+_\d+(?:\.\d+)*)?\)\(64bit\)$/;
 const RICH_DEPENDENCY_BOOLEAN_PATTERN = /^\(.+ or .+\)$/;
 
 /** Extract the full indented body of a top-level YAML key - every line following "<key>:\n"
@@ -82,6 +83,12 @@ describe('electron-builder.yml rpm.depends', () => {
       `rpm.depends has bare package name(s), which do not resolve on every RPM distro:\n${invalid.join('\n')}\n` +
         'Use a soname capability (e.g. libxshmfence.so.1()(64bit)) instead. See .claude/rules/linux-package-dependencies.md',
     ).toEqual([]);
+  });
+
+  it('reads a package name, with or without a version, as no soname', () => {
+    for (const entry of ['glibc', 'glibc >= 2.34', 'libstdc++', 'libstdc++ >= 11', 'libc.so.6']) {
+      expect(SONAME_CAPABILITY_PATTERN.test(entry), entry).toBe(false);
+    }
   });
 
   it('includes the xshmfence soname (the originally-reported dependency)', () => {

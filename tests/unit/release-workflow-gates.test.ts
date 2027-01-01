@@ -518,6 +518,8 @@ describe('release.yml job graph', () => {
       'Verify rpm installs on openSUSE',
       'Verify deb installs on Debian',
       'Verify deb installs on Ubuntu',
+      'Verify the rpm is refused on a system that is too old',
+      'Verify the deb is refused on a system that is too old',
       'Verify the package starts an update from the home folder, sandboxed',
       'Verify rpm upgrades from the previous release',
       'Verify deb upgrades from the previous release',
@@ -526,6 +528,24 @@ describe('release.yml job graph', () => {
       const body = stepBody('release', name);
       expect(body, `${name} still names an x64 package or directory`).not.toMatch(/x86_64|amd64|linux-unpacked/);
     }
+  });
+
+  // A refusal passes for any failed install unless the reason is read, and a dead mirror fails too.
+  it('requires an old system to refuse the packages for its C library', () => {
+    for (const [name, image, packageType] of [
+      ['Verify the rpm is refused on a system that is too old', 'almalinux:8', 'rpm'],
+      ['Verify the deb is refused on a system that is too old', 'ubuntu:20.04', 'deb'],
+    ]) {
+      const step = stepBody('release', name);
+      expect(step).toContain('set -euo pipefail');
+      expect(step).toContain(image);
+      expect(step).toContain(`bash /scripts/verify-old-linux-refused.sh ${packageType} `);
+      expect(step).not.toMatch(/continue-on-error|\|\| true/);
+    }
+    const script = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'verify-old-linux-refused.sh'), 'utf8');
+    expect(script).toContain('[ "$status" -ne 0 ] || fail');
+    expect(script).toContain('grep -qE "$reason" <<< "$output" || fail');
+    expect(script).toContain("= 'install ok installed 0.0.1' ] || fail");
   });
 
   // The code this runs stays in /opt for years. The gate is worth nothing unless the runner restricts

@@ -45,6 +45,10 @@ measured: [docs/releases/deployment.md](../../docs/releases/deployment.md), "Lin
   the package manager can put in place:** a new library in `depends`, a changed install script or
   AppArmor profile, or a handoff change an old package cannot do. Every Linux user then approves one
   password, so do not raise it for a change old packages do without.
+- **A release a system is too old to run goes nowhere.** `glibc` in `linux-base.json` is checked before
+  the base revision, and `unsupported_system` is never left to the package manager, whose package
+  would ask for a password and then refuse. A raised minimum is no reason to raise
+  `LINUX_BASE_REVISION`.
 - **`src/main/entry.ts` stays small and reads no user data.** It runs in a package that may be far
   older than the config and the databases beside it.
 - **A path of ours that is written to disk or given to an agent goes through `stableInstallPath`,**
@@ -53,7 +57,7 @@ measured: [docs/releases/deployment.md](../../docs/releases/deployment.md), "Lin
 ## Enforcement (self-maintaining)
 
 - **Test (mechanical, CI):** `tests/unit/linux-base-revision.test.ts` pins a hash of the `depends`
-  lists, electron-builder's install scripts and AppArmor profile, and the code of the handoff and
+  lists and the deb's fpm arguments, electron-builder's install scripts and AppArmor profile, and the code of the handoff and
   the shared modules bundled into it, without comments. A change to any of them fails until the
   revision is decided again.
 - **Tests (mechanical, CI):** `linux-launch-handoff.test.ts` runs the version choice and every way a

@@ -23,6 +23,7 @@ sources:
 - **Node.js 20 or later** to run `npx kangentic`. The app itself does not need Node.
 - **Git 2.26+** -- required for worktree support. Run `git --version` to check.
 - **macOS 13 (Ventura) or later** on a Mac. Electron 44 and later do not start on macOS 12.
+- **glibc 2.34 or later** on Linux, such as Ubuntu 22.04, Debian 12 or RHEL 9. The packages and `npx kangentic` refuse to install on an older system. Run `ldd --version` to check.
 
 ## Quick Install (Recommended)
 

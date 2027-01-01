@@ -2,7 +2,7 @@
 paths:
   - "electron-builder.yml"
 ---
-# Rule: rpm dependencies are sonames, not package names
+# Rule: rpm dependencies are sonames, and both packages name the oldest system
 
 `electron-builder.yml`'s `rpm.depends` declared `libXShmfence`, the package name Chromium's
 own build scripts use. No RPM distro has ever shipped a package by that exact name: Fedora and
@@ -30,6 +30,12 @@ recommends for this exact class of bug
   through fpm. Where a distro has renamed a package (Ubuntu 24.04+ renamed `libasound2` to
   `libasound2t64`), use alternation (`libasound2t64 | libasound2`) rather than picking one name
   and breaking the other release.
+- **Both packages refuse a system the binaries cannot run on.** The rpm names the symbol version in
+  the first parentheses (`libc.so.6(GLIBC_2.34)(64bit)`), and the deb uses `Pre-Depends` through
+  `deb.fpm`. Never move those two to `deb.depends`: electron-updater's `dpkg -i` then overwrites the
+  installed version, and its `apt-get install -f` removes it. When an upgrade raises what a
+  binary needs, change `src/shared/release/linux-minimum.json` and everything the test below names.
+  Raising it drops systems, so the owner decides.
 - Do not hand-derive a new dependency list from memory or from another Electron app's config.
   If you need to add or audit an entry, verify it against the actual built payload (see the
   Linux-CI install gate below) or a real distro package database - both `rpm -q --provides` and
@@ -42,6 +48,12 @@ recommends for this exact class of bug
   string. Runs in CI via `npm run test:unit`. This catches a package name creeping back in, but
   cannot catch a soname that is spelled wrong or genuinely absent - it is a shape check, not a
   correctness check.
+- **Test (the minimum):** `tests/unit/linux-minimum-system.test.ts` reads the glibc and libstdc++
+  versions the shipped Linux binaries need, and fails unless the deb, the rpm, the npx launcher and
+  the three user docs name the same minimum.
+- **CI (the refusal):** two steps of the `release` workflow install the packages on Ubuntu 20.04 and
+  AlmaLinux 8 (`scripts/verify-old-linux-refused.sh`). They fail unless the install is refused for
+  the C library and leaves an older version in place.
 - **CI (correctness):** the `release` workflow's Linux job actually installs the built `.rpm`
   and `.deb` via `dnf` / `zypper` / `apt-get install` in clean Fedora, openSUSE, Debian, and
   Ubuntu containers after building, one step per distro so all four report independently. A

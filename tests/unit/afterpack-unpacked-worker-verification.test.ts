@@ -41,6 +41,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import linuxMinimum from '../../src/shared/release/linux-minimum.json';
 // The REAL enum and reader, through the ESM loader, which the require.cache fake below does not
 // touch. The fake hands afterPack.js this same enum, so a fuse added to @electron/fuses is a fuse
 // the config is checked against.
@@ -430,7 +431,7 @@ describe('afterPack: the gates that read app.asar', () => {
       const baseManifest = path.join(appOutDir, ...resources, 'linux-base.json');
       expect(fs.existsSync(baseManifest)).toBe(platform === 'linux');
       if (platform === 'linux') {
-        expect(JSON.parse(fs.readFileSync(baseManifest, 'utf-8'))).toEqual({ version: '1.2.3', revision: expect.any(Number) });
+        expect(JSON.parse(fs.readFileSync(baseManifest, 'utf-8'))).toEqual({ version: '1.2.3', revision: expect.any(Number), glibc: linuxMinimum.glibc });
       }
     } finally {
       fakeFuses.restore();

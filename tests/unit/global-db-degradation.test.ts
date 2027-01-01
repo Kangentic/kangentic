@@ -32,7 +32,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { IPC } from '../../src/shared/ipc-channels';
 
 // ---------------------------------------------------------------------------
@@ -530,6 +532,70 @@ describe('ensureGlobalDbReadable', () => {
     expect(lines[0]).toBe('/mock/gone/kangentic');
     expect(lines[3]).toBe('');
     expect(lines[4]).toBe(sentence);
+  });
+
+  // Sentry DESKTOP-98: Ubuntu 20.04 was told to look for an antivirus scan and offered a Retry.
+  describe('when the database library cannot load', () => {
+    const LOADER_TEXT = "/lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.34' not found (required by linux-x64.node)";
+
+    function failLibraryLoad(systemGlibc: string | undefined): void {
+      vi.spyOn(process.report, 'getReport').mockReturnValue({ header: { glibcVersionRuntime: systemGlibc } } as unknown as ReturnType<typeof process.report.getReport>);
+      openDatabase.mockImplementation(() => { throw Object.assign(new Error(LOADER_TEXT), { code: 'ERR_DLOPEN_FAILED' }); });
+      // The only button. It has index 0, as Retry has in the other dialog.
+      showMessageBoxMock.mockResolvedValueOnce({ response: 0 }).mockRejectedValue(new Error('asked again'));
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('says what an old system lacks, and offers Quit alone', async () => {
+      failLibraryLoad('2.31');
+      const { ensureGlobalDbReadable } = await freshModules();
+
+      const result = await ensureGlobalDbReadable();
+
+      const [options] = showMessageBoxMock.mock.calls[0];
+      expect(options).toMatchObject({
+        message: "Kangentic can't run on this system",
+        detail: 'It needs glibc 2.34 or later. This system has glibc 2.31.',
+        buttons: ['Quit'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      expect(openDatabase).toHaveBeenCalledTimes(1);
+      // 0 would have the Linux package start the same home folder version at every launch.
+      expect(result).toMatchObject({ ok: false, exitCode: 1, error: { code: 'ERR_DLOPEN_FAILED' } });
+    });
+
+    it.each([['a new enough system', '2.39'], ['a system that does not say', undefined]])('shows the loader\'s own words on %s', async (_name, systemGlibc) => {
+      failLibraryLoad(systemGlibc);
+      const { ensureGlobalDbReadable } = await freshModules();
+      await ensureGlobalDbReadable();
+      expect(showMessageBoxMock.mock.calls[0][0]).toMatchObject({
+        message: "Kangentic can't load its database library",
+        detail: LOADER_TEXT,
+        buttons: ['Quit'],
+      });
+    });
+
+    it('quits from the same dialog while the app runs', async () => {
+      failLibraryLoad('2.31');
+      const { getGlobalDb, notifyGlobalDbUnavailable } = await freshModules();
+      let failure: unknown;
+      try { getGlobalDb(); } catch (error) { failure = error; }
+      notifyGlobalDbUnavailable(failure, 'project:list');
+      await vi.waitFor(() => expect(appQuitMock).toHaveBeenCalledTimes(1));
+      expect(openDatabase).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('leaves the app closed on purpose after a real read failure', async () => {
+    openDatabase.mockReturnValue(ioErrorOnPragma());
+    showMessageBoxMock.mockResolvedValue({ response: QUIT });
+    const { ensureGlobalDbReadable } = await freshModules();
+    expect(await ensureGlobalDbReadable()).toMatchObject({ ok: false, exitCode: 0 });
+    // index.ts cannot be imported here, and a fixed 0 there would undo the exit code above.
+    const entrySource = readFileSync(join(__dirname, '../../src/main/index.ts'), 'utf8');
+    expect(entrySource).toContain('app.exit(globalDbReady.exitCode);');
   });
 
   it('reopens for real on Retry and succeeds once the lock clears', async () => {
