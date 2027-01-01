@@ -342,7 +342,8 @@ export function launchTagsOf(session: ManagedSession, now: number = Date.now()):
     first_output_s: typeof firstOutputAt === 'number' ? secondsBucket(firstOutputAt - startedAtMs) : 'none',
     session_age_s: secondsBucket(now - startedAtMs),
     typed_line_bytes: String(session.typedLineBytes ?? 0),
-    // A person typed into the session, so its last output may answer them (DESKTOP-7Q).
+    // Someone typed into the session or something was pasted, by Kangentic too, so its last
+    // output may answer that (DESKTOP-7Q).
     user_input: userInputTag(session),
     overlay_ceiling: typeof session.readyCeilingAt === 'number' ? 'tripped' : 'no',
     // The mode and the account kind: a Claude folder account whose settings lost its
@@ -1974,7 +1975,7 @@ async function settleTimeStoreEvidence(pending: PendingSessionIdReport): Promise
  *   five Codex launches in one burst, both `id_store=present`). `hasUserInput` is
  *   the direct fact: any key or paste sets it, and a resumed terminal starts with
  *   it. A board session also needs `hasSystemSubmit` unset, because a column's
- *   injected command is typed as the system's and never sets `hasUserInput`. A
+ *   command typed as keystrokes is the system's and never sets `hasUserInput`. A
  *   Command Terminal (`transient`) is judged on `hasUserInput` alone.
  *   Only for an agent that declares `conversationStartsAtFirstPrompt`: one that
  *   makes its conversation at launch (Claude) has a real miss when its store
@@ -1994,8 +1995,8 @@ function explainedByUnusedSession(
   if (session.hasUserInput === true || !pending.conversationStartsAtFirstPrompt) return false;
   // A Command Terminal is judged on `hasUserInput` alone.
   if (session.transient === true) return true;
-  // A board session also needs no system submit, because a column's auto_command is typed as
-  // the system's and never sets `hasUserInput`.
+  // A board session also needs no system submit, because a column's auto_command typed as
+  // keystrokes is the system's and never sets `hasUserInput`.
   return session.hasSystemSubmit !== true;
 }
 
@@ -2601,9 +2602,10 @@ export function reportSessionIdCaptureOutcome(
       // Whether anyone typed into it or anything was pasted, Kangentic's own paste included, the fact
       // an untouched session is judged on (DESKTOP-36). So `yes` does not mean a person typed.
       user_input: userInputTag(session),
-      // Whether Kangentic typed a command into it as keystrokes (a one-line auto_command or opening),
-      // the fact an untouched board session is judged on beside `user_input` (DESKTOP-36). A multi-line
-      // one is pasted and sets only `user_input`, so `no` does not mean no prompt went in (DESKTOP-6Z).
+      // Whether Kangentic typed a command into it as keystrokes (a short one-line auto_command or
+      // opening, or any slash command), the fact an untouched board session is judged on beside
+      // `user_input` (DESKTOP-36). Text `shouldPaste` picks is pasted and sets only `user_input`,
+      // so `no` does not mean no prompt went in (DESKTOP-6Z).
       system_submit: session.hasSystemSubmit === true ? 'yes' : 'no',
       // Which sign said the agent ran: `synthetic_event` is a stand-in for any shell output,
       // which a cmd error line that ran nothing also feeds (DESKTOP-4Z).

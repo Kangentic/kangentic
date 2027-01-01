@@ -1680,12 +1680,15 @@ in one Sentry org, one triage surface.
     captures late its report. Codex's store used to be no help here, because it answered `present`
     whenever a rollout folder for today or yesterday existed, so an earlier run that day said
     nothing about this session. It now answers about this session (below), but a late id does not
-    need it. Kimi Code answers `login` too, because of DESKTOP-6Z: a 2.12.0 on Kangentic 0.72.0
+    need it. The screen's own text is not what decides it: ConPTY
+    draws that screen as cursor moves, which read as one run-on line, so
+    `identifyUserSetupFailure`'s whole-line patterns cannot match it.
+    Kimi Code answers `login` too, because of DESKTOP-6Z: a 2.12.0 on Kangentic 0.72.0
     whose prompt was typed in and never seen, with `id_store` `absent` and `login` `unknown`. A
     Kimi with no model set refuses its prompt and makes no session, which fits that event but was
-    not proven for it. The screen's own text is not what decides it: ConPTY
-    draws that screen as cursor moves, which read as one run-on line, so
-    `identifyUserSetupFailure`'s whole-line patterns cannot match it. A never-captured session
+    not proven for it. Kimi's prompt event comes from a file found by the id, so a Kimi with no id
+    always reads `prompt_seen` `no`, and it answers `signed_out` only when it has no login file and
+    no model at all. A never-captured session
     whose agent died at start goes to the launch report instead, as stage `agent_exited` with
     cause `no_conversation`, carrying every tag below, the launch tags every launch report sends,
     and what the launch printed and how it ended (`output_class`, `other_from`, `clear_shape`,
@@ -1837,8 +1840,8 @@ in one Sentry org, one triage surface.
     now with `user_input` `yes`.
     The second 0.65.0 event was a board task, not a terminal: a Codex 0.172.0 on zsh that startup
     recovery started with no prompt, still running at the ceiling, `absent` at the window and
-    `present` at the settle, with no keystroke in a terminal on its trail. A board task's injected
-    command is typed as the system's and never sets `hasUserInput`, so for a board session the rule
+    `present` at the settle, with no keystroke in a terminal on its trail. A board task's command
+    typed as keystrokes is the system's and never sets `hasUserInput`, so for a board session the rule
     also needs `hasSystemSubmit` unset. `TerminalSubmit.submitKeystrokes` sets it as it types a
     command (a column's auto_command, a typed opening, a recap), and a paste sets `hasUserInput`
     instead. So a board session nothing was submitted to is explained, and one its column typed
@@ -1934,7 +1937,8 @@ in one Sentry org, one triage surface.
     session or anything was pasted, Kangentic's own paste included, the fact an untouched session is
     judged on, DESKTOP-36), `system_submit`
     (`yes`, `no`: whether Kangentic typed a command into it as keystrokes, the fact an untouched
-    board session is judged on beside `user_input`. A multi-line opening prompt is pasted, so it
+    board session is judged on beside `user_input`. Text of more than one line or over 1,000
+    characters is pasted unless it is a slash command, so such an opening prompt
     reads `user_input` `yes` and `system_submit` `no`), `agent_ran_by`
     (which sign first said the agent ran: `alt_screen`, `hook`, `session_id`, `synthetic_event`
     for an event Kangentic made with no hook behind it, the PTY tracker's stand-in for any shell
@@ -1976,7 +1980,8 @@ in one Sentry org, one triage surface.
     runs `codex login status` only when there is none. Antigravity runs `agy login --status` when
     its `--help` lists `login`, and reads `signed_out` only on agy's own sentence. The command
     prints the account's email, which is never logged or sent. Kimi Code reads its home folder, in
-    a distro too, for a login file or a default model, and sends the name of neither. Every other
+    a distro too, for a login file or a default model, and `KIMI_MODEL_NAME` for a CLI on this
+    computer, and sends the name of none. A model list with no default reads `unknown`. Every other
     agent, a Codex or Antigravity in a distro, any CLI on a host, a session whose account is no
     longer known, and a check that gave no answer within 25 s read `unknown`), and `hook_load` (`events`, `setup`, `none`, `replaced`, `unknown`: whether the
     agent's hook layer loaded in this session, from the adapter's `sessionId.hookLoadEvidence`,
@@ -2466,8 +2471,8 @@ in one Sentry org, one triage surface.
   extension and nothing else), `command_head_since_detection` (`same`,
   `changed`, `unknown`, below), `shell_printed` (`none`, `before_launch`,
   `after_launch`, around the spawn's clear), `first_output_s`, `session_age_s` (both buckets),
-  `typed_line_bytes`, `user_input` (`yes`, `no`: whether a person typed into the session, as on the
-  capture report), `overlay_ceiling`, `permission_mode` (the session's resolved mode, or `none`)
+  `typed_line_bytes`, `user_input` (`yes`, `no`: whether anyone typed into the session or anything
+  was pasted, Kangentic's own paste included, as on the capture report), `overlay_ceiling`, `permission_mode` (the session's resolved mode, or `none`)
   and `account_kind` (`default`, `folder`, `key-file`, or `none` with no account). Either of the
   last two reads `other` for a value that is not one of its known words, so no free text is sent.
   They came with Sentry DESKTOP-2J, whose launches could not say they ran in bypass mode on a

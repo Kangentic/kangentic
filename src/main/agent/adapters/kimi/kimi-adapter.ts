@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { AgentDetector } from '../../shared/agent-detector';
@@ -16,10 +15,10 @@ import { kimiTranscriptToolCounts, kimiTranscriptUsage } from './transcript-usag
 import { discoverKimiCapabilities } from './capability-discovery';
 import { KIMI_WSL_HOOK_COPY_NAME, kimiProjectMcpConfigProblem, kimiRelayRuns, removeKimiProjectMcpConfig } from './mcp-config';
 import { findKimiSessionDir, kimiSessionDeleted, kimiSessionIdsInFolder } from './session-index';
-import { kimiCredentialsDir, kimiMainWirePath, kimiSessionIndexPath } from './kimi-home';
+import { kimiMainWirePath, kimiSessionIndexPath } from './kimi-home';
 import { KIMI_SUBAGENT_TOOL, parseKimiSubagentUsage, statKimiSubagentTranscripts } from './subagent-transcripts';
 import { kimiModelByAlias, readKimiCodeConfig } from './config-toml';
-import { kimiLoginEvidence } from './login-evidence';
+import { hasKimiCredential, kimiLoginEvidence } from './login-evidence';
 import { contentPartsText } from './wire-parser';
 import type {
   AgentAdapter,
@@ -222,10 +221,11 @@ export class KimiAdapter implements AgentAdapter {
   }
 
   /**
-   * Whether Kimi Code can reach a model: a `/login` credential in
-   * `credentials/<name>.json`, or a model the user configured in
+   * Whether the user set Kimi Code up, for the sign-in hint: a `/login`
+   * credential in `credentials/<name>.json`, or any model configured in
    * `config.toml` (`en/configuration/data-locations.md`,
-   * `config-files.md`). A WSL install is read in its distro's home.
+   * `config-files.md`). A WSL install is read in its distro's home. Whether
+   * Kimi would take a prompt is stricter: `kimiLoginEvidence`.
    */
   async probeAuth(cliPath: string): Promise<boolean | null> {
     let place: CliPlace | null;
@@ -235,10 +235,10 @@ export class KimiAdapter implements AgentAdapter {
       return null;
     }
     try {
-      const credentials = fs.readdirSync(kimiCredentialsDir(place)).filter((entry) => entry.endsWith('.json'));
-      if (credentials.length > 0) return true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return null;
+      if (await hasKimiCredential(place)) return true;
+    } catch {
+      // report-ok: a credentials folder that cannot be read is the answer null, which shows no sign-in hint.
+      return null;
     }
     return readKimiCodeConfig(place).models.length > 0;
   }

@@ -3333,16 +3333,6 @@ describe('the session id capture reports', () => {
       expect(reportHandledError).not.toHaveBeenCalled();
     });
 
-    // Sentry DESKTOP-97: a Kimi Code whose index line, and so its id, came with its first message.
-    it('is counted and not reported for a Kimi Code whose id came from its index', async () => {
-      const target = session({ agentName: 'kimi', resuming: false, openingPrompt: 'typed', promptObservedAt: PROMPT_AT });
-      noteSessionIdCaptureWindowPassed(target, null, null, null, { conversationStartsAtFirstPrompt: true });
-      reportSessionIdCaptureOutcome(target.id, { ...capturedAt(PROMPT_AT + 700), capturedBy: 'filesystem' }, 'running');
-      await vi.waitFor(() => expect(trackEvent).toHaveBeenCalledWith('app_error', COUNTED));
-      expect(trackEvent).toHaveBeenCalledWith('app_error', expect.objectContaining({ agent: 'kimi', opening_prompt: 'typed' }));
-      expect(reportHandledError).not.toHaveBeenCalled();
-    });
-
     it('is counted once per agent per run, and leaves the late report for a real one a second after the prompt', async () => {
       outcomeOf({ promptObservedAt: PROMPT_AT }, PROMPT_AT);
       await vi.waitFor(() => expect(trackEvent).toHaveBeenCalledWith('app_error', COUNTED));
@@ -3376,6 +3366,8 @@ describe('the session id capture reports', () => {
   });
 
   // A typed opening is a prompt Kangentic typed, and its turn reaches the row like a command-line one.
+  // Sentry DESKTOP-97 was a Kimi Code of this shape: its index line, and so its id, came with its
+  // first message, and the prompt event comes from the file that id names.
   describe('a late capture waiting for the prompt of a typed opening', () => {
     const PROMPT_AT = STARTED_AT_MS + 60_000;
     const lateByHook = { kind: 'late', capturedAfterMs: 60_000, capturedAt: PROMPT_AT, capturedBy: 'hook', filesystemScan: 'none' } as const;
@@ -5039,8 +5031,9 @@ describe('the session id capture reports', () => {
 
     // Sentry DESKTOP-6Z on 0.72.0: a Kimi Code 2.12.0 the board started, its opening prompt typed in
     // (`user_input=yes`, which Kangentic's own paste of a multi-line opening sets), no prompt seen,
-    // still running at the ceiling with `id_store=absent` and `login=unknown`. With no current model Kimi answers a prompt with "LLM not set, send /login to
-    // login" and makes no session. The real Kimi checks run over a sandboxed KIMI_CODE_HOME.
+    // still running at the ceiling with `id_store=absent` and `login=unknown`. With no current model
+    // Kimi answers a prompt with "LLM not set, send /login to login" and makes no session. The real
+    // Kimi checks run over a sandboxed KIMI_CODE_HOME.
     describe('a Kimi Code the board started and prompted', () => {
       const originalKimiHome = process.env.KIMI_CODE_HOME;
       const originalKimiModel = process.env.KIMI_MODEL_NAME;
@@ -5072,7 +5065,7 @@ describe('the session id capture reports', () => {
         const { KimiAdapter } = await import('../../src/main/agent/adapters/kimi/kimi-adapter');
         const sessionId = new KimiAdapter().runtime.sessionId;
         const { storeEvidence, loginEvidence } = sessionId ?? {};
-        if (!storeEvidence) throw new Error('Kimi declares no store evidence');
+        if (!storeEvidence || !loginEvidence) throw new Error('Kimi declares no store or login evidence');
         const checks: Array<Promise<unknown>> = [];
         const held = <Answer>(answer: Promise<Answer>): Promise<Answer> => {
           checks.push(answer);
@@ -5082,13 +5075,13 @@ describe('the session id capture reports', () => {
         noteSessionIdCaptureWindowPassed(
           pastWindow,
           () => held(storeEvidence({ cwd: kimiHome, spawnedAt: new Date(STARTED_AT_MS), claimedSessionIds: new Set() })),
-          loginEvidence ? () => held(loginEvidence({ cliPath: '/usr/bin/kimi', cliTarget: null, accountHome: null })) : null,
+          () => held(loginEvidence({ cliPath: '/usr/bin/kimi', cliTarget: null, accountHome: null })),
           null,
           { conversationStartsAtFirstPrompt: sessionId?.conversationStartsAtFirstPrompt === true },
         );
         reportSessionIdCaptureOutcome(pastWindow.id, atCeiling, 'running');
         // The store is read at the window and again at the outcome, the login once.
-        await vi.waitFor(() => expect(checks.length).toBeGreaterThanOrEqual(loginEvidence ? 3 : 2));
+        await vi.waitFor(() => expect(checks.length).toBeGreaterThanOrEqual(3));
         await Promise.all(checks);
         await flushReportChain();
       }
