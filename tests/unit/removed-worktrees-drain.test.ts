@@ -719,6 +719,22 @@ describe('a copy macOS access rules protect (the platform is stubbed, so it runs
     expect(fs.readdirSync(copy)).toEqual(['file-00.txt']);
   });
 
+  it('clears them when only the copy\'s own folder refuses, which is in no entry the walk went on past', async () => {
+    const { projectPath, copy, told } = makeProtectedCopy('darwin');
+    let allowed = false;
+    // Everything inside goes. Only the last rmdir, of the copy itself, is refused.
+    fsControl.interceptors.rmdir = (targetPath) => (!allowed && path.resolve(targetPath) === copy
+      ? Promise.reject(Object.assign(simulatedError('EACCES'), { syscall: 'rmdir', path: copy }))
+      : undefined);
+    execControl.answer = () => { allowed = true; };
+
+    await runDrain(projectPath);
+
+    expect(execControl.calls).toHaveLength(1);
+    expect(fs.existsSync(copy)).toBe(false);
+    expect(told).toEqual([]);
+  });
+
   it('runs nothing when a code defect ends the walk after an EACCES', async () => {
     const { projectPath, copy, lockedPath, told, reported } = makeProtectedCopy('darwin');
     // Sorts after node_modules, so the walk meets it once the EACCES is recorded.
