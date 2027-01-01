@@ -538,6 +538,11 @@ same distro install and upgrade gates as x64, in arm64 containers. Both legs als
 `scripts/verify-linux-home-launch.mjs`, which installs the deb on the runner and requires that it
 starts an update from the home folder inside the sandbox, survives one that crashes, and rolls back.
 It also unpacks that deb with `dpkg-deb` hidden, as on an rpm system, and compares the two results.
+Both legs also install the packages on a system that is too old (the rpm on AlmaLinux 8, the deb on
+Ubuntu 20.04) and fail unless the install is refused for the C library, with an older deb left in
+place (`scripts/verify-old-linux-refused.sh`). The minimum itself is read from the native files in
+`node_modules` by `tests/unit/linux-minimum-system.test.ts`, which the unit tier runs on x64 and
+`package-smoke.yml` runs on each Linux leg, so arm64 is read too.
 The upgrade gates skip on the
 first release that ships arm64, since no older release has an arm64 package to upgrade from, and
 never again after it: the skip counts arm64 packages across every older published release, not

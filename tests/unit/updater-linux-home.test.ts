@@ -55,6 +55,7 @@ vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => mocks.is
 vi.mock('../../src/main/linux-home-install/unpack-package', () => ({ unpackHomeVersion: mocks.unpack }));
 
 import { followAutoUpdateSetting, getUpdateStatus, initUpdater, resetUpdaterStateForTests } from '../../src/main/updater';
+import { RESTART_RECOUNT_MS, RESTART_SETTLE_MS } from '../../src/main/updater-restart-waiter';
 import { initHomeInstall, leaveToPackageManager, resetHomeInstallForTests } from '../../src/main/linux-home-install/home-install';
 import { readBaseInstall } from '../../src/main/linux-home-install/base-install';
 import { readHomeInstallRecord, writeHomeInstallRecord } from '../../src/main/linux-home-install/home-install-record';
@@ -83,8 +84,8 @@ function installPackage(packageType: 'deb' | 'rpm'): void {
   Object.defineProperty(process, 'resourcesPath', { value: resources, configurable: true });
 }
 
-function startUpdater(): FakeUpdater {
-  initUpdater({ isDestroyed: () => true } as unknown as Electron.BrowserWindow);
+function startUpdater(deps?: Parameters<typeof initUpdater>[1]): FakeUpdater {
+  initUpdater({ isDestroyed: () => true } as unknown as Electron.BrowserWindow, deps);
   return mocks.created.at(-1) as FakeUpdater;
 }
 
@@ -328,6 +329,32 @@ describe('an update this Linux system is too old to run', () => {
     await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'idle', version: undefined }));
     expect(clickRestart()).toBe('unavailable');
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('ends a Restart to update that was waiting on agents for the replaced package', async () => {
+    mocks.unpack.mockResolvedValueOnce('needs_base').mockResolvedValueOnce('unsupported_system');
+    let working = 0;
+    const agents = { countWorking: () => working, subscribe: () => () => {} };
+    const updater = startUpdater({ isAutoUpdateEnabled: () => true, agents });
+    download(updater, '1.1.0');
+    await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'ready', version: '1.1.0' }));
+
+    // Only the waiter's timers. The unpack and `settle` stay on the real event loop.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      working = 1;
+      expect(clickRestart()).toBe('waiting');
+      updater.emit('update-available', release('1.2.0'));
+      download(updater, '1.2.0');
+      await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'idle', version: undefined, waitingAgentCount: undefined }));
+
+      // A waiter still running would find no agent working and install the refused package.
+      working = 0;
+      await vi.advanceTimersByTimeAsync(RESTART_RECOUNT_MS + RESTART_SETTLE_MS);
+      expect([updater.quitAndInstall.mock.calls.length, mocks.relaunch.mock.calls.length, mocks.quit.mock.calls.length]).toEqual([0, 0, 0]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps an offered update that is already in the home folder', async () => {
