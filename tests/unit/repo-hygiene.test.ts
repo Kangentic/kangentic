@@ -40,6 +40,18 @@ function stripComments(source: string): string[] {
   return source.split('\n').filter((line) => !/^\s*#/.test(line));
 }
 
+/** The non-blank lines nested under the key at `keyIndex`, up to the first line back at its indent. */
+function linesUnderKey(lines: string[], keyIndex: number): string[] {
+  const keyIndent = lines[keyIndex].search(/\S/);
+  const nested: string[] = [];
+  for (const line of lines.slice(keyIndex + 1)) {
+    if (line.trim() === '') continue;
+    if (line.search(/\S/) <= keyIndent) break;
+    nested.push(line);
+  }
+  return nested;
+}
+
 describe('CODE_OF_CONDUCT.md', () => {
   const codeOfConductPath = join(REPO_ROOT, 'CODE_OF_CONDUCT.md');
 
@@ -222,15 +234,11 @@ describe('.github/workflows/codeql.yml', () => {
 
     // A line scan, matching the rest of this file: no YAML parser is a direct
     // dependency, and these are `- value` entries at a fixed indent under the
-    // key. Collect them until the indent falls back to the key's own level.
-    const keyIndent = lines[pathsIgnoreIndex].search(/\S/);
-    const ignoredPaths: string[] = [];
-    for (const line of lines.slice(pathsIgnoreIndex + 1)) {
-      if (line.trim() === '') continue;
-      if (line.search(/\S/) <= keyIndent) break;
+    // key.
+    const ignoredPaths = linesUnderKey(lines, pathsIgnoreIndex).flatMap((line) => {
       const entry = /^\s*-\s*(\S+)\s*$/.exec(line);
-      if (entry) ignoredPaths.push(entry[1]);
-    }
+      return entry ? [entry[1]] : [];
+    });
 
     expect(
       ignoredPaths,
@@ -248,11 +256,15 @@ describe('.github/workflows/codeql.yml', () => {
   /**
    * The one rule switched off, pinned exactly for the same reason as the paths
    * above. A second `exclude` silences a rule in every file, and a typo in the
-   * id silences nothing, with the workflow green either way.
+   * id silences nothing, with the workflow green either way. So does a block
+   * outside `config:`, which the action takes as an input it does not know.
    *
    * This rule flags deploy-demo.yml's steps although that workflow has no cache
    * access, because CodeQL does not read `cache-mode` yet. Delete the filter and
-   * this test once github/codeql pull request 22613 is released.
+   * this test once github/codeql pull request 22613 is released. Four comments
+   * say the rule is excluded and change with it: deploy-demo.yml above
+   * `cache-mode`, scripts/verify-dispatch-ref.mjs, its unit test, and pin 6 in
+   * ci-workflow-hygiene.test.ts.
    */
   it('excludes the one rule that cannot read cache-mode, and no other', () => {
     const lines = stripComments(readFileSync(codeqlPath, 'utf8'));
@@ -263,16 +275,18 @@ describe('.github/workflows/codeql.yml', () => {
       'The `query-filters` block on the Initialize CodeQL step is gone. If CodeQL now reads `cache-mode`, delete this test with it. If not, its alerts on deploy-demo.yml come back.',
     ).toBeGreaterThan(-1);
 
-    const keyIndent = lines[filtersIndex].search(/\S/);
-    const filterLines: string[] = [];
-    for (const line of lines.slice(filtersIndex + 1)) {
-      if (line.trim() === '') continue;
-      if (line.search(/\S/) <= keyIndent) break;
-      filterLines.push(line.trim());
-    }
+    // The top-level keys of the inline config, which is the only place CodeQL reads either block.
+    const configIndex = lines.findIndex((line) => /^\s*config:\s*\|\s*$/.test(line));
+    expect(configIndex, 'The inline `config: |` on the Initialize CodeQL step is gone.').toBeGreaterThan(-1);
+    const configLines = linesUnderKey(lines, configIndex);
+    const configIndent = configLines[0].search(/\S/);
+    expect(
+      configLines.filter((line) => line.search(/\S/) === configIndent).map((line) => line.trim()),
+      'Keep `query-filters` inside the `config: |` block, level with `paths-ignore`. Anywhere else CodeQL never reads it, and the workflow stays green.',
+    ).toEqual(['paths-ignore:', 'query-filters:']);
 
     expect(
-      filterLines,
+      linesUnderKey(lines, filtersIndex).map((line) => line.trim()),
       'Keep the query-filters list exact. Excluding a rule hides it in every file, which is a decision that belongs in its own change, with its reason in codeql.yml.',
     ).toEqual(['- exclude:', 'id: actions/cache-poisoning/poisonable-step']);
   });
