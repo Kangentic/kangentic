@@ -219,7 +219,7 @@ a batch file does not read a line the way a prompt does:
 
   **A wrapper that quotes its target in full** (`absolute_path`: scoop's, or a hand-written
   `"C:\tools\claude\claude.exe" %*`) has no target under its own folder, so it is read from its
-  program line instead (`absoluteWrapperOutcome`). The DESKTOP-3Y recurrence on 0.65.0 was a
+  program line instead (`wrapperOutcome`). The DESKTOP-3Y recurrence on 0.65.0 was a
   Claude wrapper of this shape, refused on every long prompt. One that quotes its target under a
   variable (`env_var_path`: `"%LOCALAPPDATA%\Programs\codex\codex.exe" %*`) is read the same way once
   the variable is expanded (below). The launch starts:
@@ -228,8 +228,9 @@ a batch file does not read a line the way a prompt does:
     full, under a variable or beside the shim, which has to be on disk, and a script with no extension
     on such a line;
   - a `.ps1` through the PowerShell the wrapper hands it to, by the rules below;
-  - what a `.cmd` or `.bat` under a variable starts, when the line runs it with no `call`. It is read
-    in turn as the next shim of the chain. One written out in full, or called, keeps `calls_batch`.
+  - what a `.cmd` or `.bat` quoted under a variable starts, when it is the only word before `%*`. It
+    is read in turn as the next shim of the chain. One that is called, given a flag or written out in
+    full keeps `calls_batch`, and one handed to `cmd /c` gives up `target_batch`.
 
   It is read past only where the wrapper says exactly what it starts. A runner or a flag in front of
   the program, a flag between node and its script, anything after `%*`, two different starts and a
@@ -238,11 +239,13 @@ a batch file does not read a line the way a prompt does:
   **A `%NAME%` in the target** is replaced as cmd would replace it (`expandedWrapperPath`). The
   DESKTOP-3Y recurrence on 0.77.0 was a Codex launcher of this shape, refused for a prompt holding a
   cmd operator. A name is matched without case and reads the shim's own `SET` first, then the
-  environment the agent is spawned with. cmd expands a whole line before it runs any of it, so a
-  `SET` earlier on the start line itself does not count. `cmd-launcher-round-trip.test.ts` runs such a
-  launcher through a real cmd and directly, and both reach the same script. The path is never
-  guessed. A name with no value, `%NAME:~0,3%`, `%NAME:a=b%`, `!NAME!`, a value that holds a `%` (cmd does
-  not expand a value twice) or a `"`, and a result that names no drive or share each refuse the start.
+  environment the agent is spawned with. That environment is read before the shell starts, so a value
+  the shell's own startup file (a PowerShell profile, a `.bashrc`) changes is not seen. cmd expands a
+  whole line before it runs any of it, so a `SET` earlier on the start line itself does not count.
+  `cmd-launcher-round-trip.test.ts` runs such a launcher through a real cmd and directly, and both
+  reach the same script. The path is never guessed. A name with no value, `%NAME:~0,3%`,
+  `%NAME:a=b%`, a `!` or `^` anywhere in the written path, a value that holds a `%` (cmd does not
+  expand a value twice) or a `"`, and a result that names no drive or share each refuse the start.
 
   A variable the wrapper sets, its own `PATHEXT` or `_prog` included, and one a shim before it sets
   other than the ones npm's and pnpm's shims set for themselves, is carried into the start when it
@@ -297,8 +300,10 @@ a batch file does not read a line the way a prompt does:
   shape is a hand-written trampoline such as
   `powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0claude.ps1" %*`. A trampoline may
   also name its PowerShell by a full path, literal or through a variable
-  (`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"`): each `%NAME%` is read from
-  the app's environment as cmd would read it, and the file has to be on disk. A shim this cannot
+  (`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"`), and the file has to be on disk.
+  Each `%NAME%` is read by the same rules as one in a wrapper's target (`pathInFull`, above), the
+  chain's own `SET`s first. A program that is one variable (`"%PS%"`) is the value that variable holds
+  when the start line begins, never expanded a second time (`programsNamedBy`). A shim this cannot
   repeat exactly keeps `target_ps1`:
   - one that calls the script with no program, as npm's does for a `.ps1` with no shebang (cmd
     hands that to the `.ps1` file association, which is not a PowerShell this can name),
@@ -307,7 +312,7 @@ a batch file does not read a line the way a prompt does:
   - a flag that would need quoting or that holds a `/` (Git Bash rewrites a word that starts with
     one, such as `/NoProfile`, into a path), an argument or a second command of the shim's own
     after the script, a script inside a longer quoted string (`-Command "& ... %*"`), or a program
-    path that is relative, names no drive, is not on disk, or holds a name that is not set,
+    path that is relative, names no drive, is not on disk, or holds a name that cannot be expanded,
   - a shim that sets a variable of its own that cannot be carried (below), or one reached through a
     shim that does. Its `batch_shim_ps1` is `own_variable`.
 

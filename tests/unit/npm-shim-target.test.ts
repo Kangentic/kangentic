@@ -128,6 +128,8 @@ describe('directLaunchOfBatchShim', () => {
       ['a batch file behind an echo-off at sign', '@"C:\\tools\\claude.bat" %*', 'calls_batch'],
       ['a call behind an echo-off at sign', '@call "%APPDATA%\\npm\\claude.cmd" %*', 'calls_batch'],
       ['a call in upper case', 'CALL "C:\\tools\\claude.cmd" %*', 'calls_batch'],
+      ['a batch file under a variable with no quotes', '%NPM%\\codex.cmd %*', 'calls_batch'],
+      ['a batch file under a variable given a word before the arguments', '"%NPM%\\codex.cmd" exec %*', 'calls_batch'],
       ['the shim folder spelled %dp0% with no quotes', 'node %dp0%\\cli.js %*', 'unquoted_shim_folder'],
       ['two program lines, where the last one wins', '"C:\\a\\first.exe" %*\r\n"..\\b\\second.exe" %*', 'other'],
       ['an echo-off before an ampersand, where the program gets the arguments', '@echo off & "C:\\tools\\claude.exe" %*', 'absolute_path'],
@@ -691,8 +693,12 @@ describe('directLaunchOfBatchShim', () => {
         expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program, script });
       });
 
-      it('refuses a script whose node sits under a variable with no value', () => {
-        const dependencies = dependenciesOf([`"%NODE_HOME%\\node.exe" ${scriptWord} %*`], { APPDATA }, [script, node]);
+      it.each<[string, string, Record<string, string>]>([
+        ['sits under a variable with no value', '"%NODE_HOME%\\node.exe"', {}],
+        // With no quotes around it, cmd would split the value at its space.
+        ['is a variable with no quotes around it', '%NODE_EXE%', { NODE_EXE: node }],
+      ])('refuses a script whose node %s', (_label, nodeWord, environment) => {
+        const dependencies = dependenciesOf([`${nodeWord} ${scriptWord} %*`], { APPDATA, ...environment }, [script, node]);
         expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
           gaveUp: 'unparsed',
           shape: 'env_var_path',
@@ -711,6 +717,39 @@ describe('directLaunchOfBatchShim', () => {
           environment: { ROOT: 'D:\\shim' },
         });
       });
+
+      // The program itself sits in a variable, so what cmd starts is the value that variable holds.
+      describe('a PowerShell held in a variable', () => {
+        const ps1Script = 'C:\\tools\\codex.ps1';
+        const siblingPwsh = path.join(directory, 'pwsh.exe');
+
+        function powerShellOf(lines: string[], environment: Record<string, string>, word: string) {
+          const onDisk = [ps1Script, 'C:\\old\\pwsh.exe', 'D:\\new\\pwsh.exe', 'C:\\Power Shell\\pwsh.exe', siblingPwsh];
+          const dependencies = dependenciesOf([...lines, `${word} -File "${ps1Script}" %*`], environment, onDisk);
+          return directLaunchOfBatchShim(shimPath, dependencies)?.program ?? batchShimGiveUpDetailOf(shimPath, dependencies)?.ps1;
+        }
+
+        it.each([
+          ['read as its SET left it, though a name in it changed later', ['set "PS=%ROOT%\\pwsh.exe"', 'set "ROOT=D:\\new"'], { ROOT: 'C:\\old' }, 'C:\\old\\pwsh.exe'],
+          ['expanded once when it is set from itself', ['set "PS=%PS%\\pwsh.exe"'], { PS: 'C:\\old' }, 'C:\\old\\pwsh.exe'],
+          ['of the shim\'s own over the inherited one', ['set "PS=D:\\new\\pwsh.exe"'], { PS: 'C:\\old\\pwsh.exe' }, 'D:\\new\\pwsh.exe'],
+          ['it inherits', [], { PS: 'C:\\Power Shell\\pwsh.exe' }, 'C:\\Power Shell\\pwsh.exe'],
+          ['that is a bare name', ['set "PS=pwsh"'], {}, 'pwsh'],
+          ['in a wrapper\'s own _prog, as its SET left it', ['set "_prog=%ROOT%\\pwsh.exe"', 'set "ROOT=D:\\new"'], { ROOT: 'C:\\old' }, 'C:\\old\\pwsh.exe', '"%_prog%"'],
+          ['beside the shim', ['set "PS=%~dp0pwsh.exe"'], {}, siblingPwsh],
+        ])('starts one %s', (_label, lines, environment, program, word = '"%PS%"') => {
+          expect(powerShellOf(lines, environment, word)).toBe(program);
+        });
+
+        it.each([
+          ['set on the start line itself, which cmd expands before it sets it', [], {}, 'set "PS=pwsh" & "%PS%"', 'unset_variable'],
+          ['whose value holds another reference, which cmd does not expand', [], { PS: '%ROOT%\\pwsh.exe', ROOT: 'C:\\old' }, '"%PS%"', 'program_not_full_path'],
+          ['with a space in it and no quotes around it', [], { PS: 'C:\\Power Shell\\pwsh.exe' }, '%PS%', 'program_not_full_path'],
+          ['the shim unset', ['set PS='], { PS: 'C:\\old\\pwsh.exe' }, '"%PS%"', 'unset_variable'],
+        ])('answers one %s', (_label, lines, environment, word, expected) => {
+          expect(powerShellOf(lines, environment, word)).toBe(expected);
+        });
+      });
     });
 
     describe('whose target is another shim', () => {
@@ -718,9 +757,9 @@ describe('directLaunchOfBatchShim', () => {
       const program = 'C:\\codex\\codex.exe';
       const innerShim = `@echo off\r\n"${program}" %*\r\n`;
 
-      function chainOf(lines: string[], inner = innerShim) {
+      function chainOf(lines: string[], inner = innerShim, onDisk = [program]) {
         return {
-          ...fakeDisk({ [shimPath]: ['@echo off', ...lines, ''].join('\r\n'), [innerShimPath]: inner }, [program]),
+          ...fakeDisk({ [shimPath]: ['@echo off', ...lines, ''].join('\r\n'), [innerShimPath]: inner }, onDisk),
           environment: { NPM: 'C:\\npm', CODEX_BIN: innerShimPath },
         };
       }
@@ -742,6 +781,70 @@ describe('directLaunchOfBatchShim', () => {
 
       it('refuses one whose outer shim runs something else beside it', () => {
         expect(batchShimGiveUpOf(shimPath, chainOf(['cd /d C:\\work', '"%NPM%\\codex.cmd" %*']))).toBe('own_setup');
+      });
+
+      // The outer shim's own line is judged before the inner shim is read, which would drop what it adds.
+      it.each([
+        ['passes a flag after the arguments', ['"%NPM%\\codex.cmd" %* --full-auto']],
+        ['has two different starts', ['"C:\\other\\codex.exe" %*', '"%NPM%\\codex.cmd" %*']],
+      ])('refuses one whose outer shim %s', (_label, lines) => {
+        const dependencies = chainOf(lines);
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+          gaveUp: 'unparsed',
+          shape: 'env_var_path',
+          target: 'present',
+          targetKind: 'batch',
+        });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+      });
+
+      it('refuses a Node script behind it when the outer shim sets NODE_PATH, which the script may read', () => {
+        const script = 'C:\\codex\\cli.js';
+        const lines = ['set "NODE_PATH=C:\\lib"', '"%NPM%\\codex.cmd" %*'];
+        const dependencies = chainOf(lines, `@echo off\r\nnode "${script}" %*\r\n`, [script]);
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+          gaveUp: 'node_path',
+          shape: 'absolute_path',
+          target: 'present',
+          targetKind: 'script_js',
+        });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+      });
+
+      describe('and the inner one is rooted at its own folder', () => {
+        /** The outer shim sets `setLine` and runs the inner one, with both old and new programs on disk. */
+        function startOf(setLine: string, inner: string, file: string, environment: Record<string, string>) {
+          const script = path.join(path.dirname(innerShimPath), file);
+          const outer = ['@echo off', setLine, '"%NPM%\\codex.cmd" %*', ''].join('\r\n');
+          const programs = ['C:\\old\\pwsh.exe', 'D:\\new\\pwsh.exe', 'C:\\old\\node.exe', 'D:\\new\\node.exe'];
+          const disk = fakeDisk({ [shimPath]: outer, [innerShimPath]: inner }, [script, ...programs]);
+          return { script, launch: directLaunchOfBatchShim(shimPath, { ...disk, environment: { NPM: 'C:\\npm', ...environment } }) };
+        }
+
+        it.each([
+          ['a .ps1', 'codex.ps1', 'pwsh.exe'],
+          ['a script with no extension', 'codex', 'node.exe'],
+        ])('reads the program it hands %s to with the outer shim\'s variable over the inherited one', (_label, file, program) => {
+          const inner = `"%PROGRAMS%\\${program}" "%~dp0${file}" %*\r\n`;
+          const { script, launch } = startOf('set "PROGRAMS=D:\\new"', inner, file, { PROGRAMS: 'C:\\old' });
+          expect(launch).toEqual({ program: `D:\\new\\${program}`, script, environment: { PROGRAMS: 'D:\\new' } });
+        });
+
+        it.each([
+          ['inherited', 'rem', {}],
+          ['the outer shim set', 'set "_prog=D:\\new\\pwsh.exe"', { environment: { _prog: 'D:\\new\\pwsh.exe' } }],
+        ])('reads npm\'s own _prog from the inner shim, never one %s', (_label, setLine, carried) => {
+          const inner = npmCmdShim('codex.ps1', { program: 'pwsh' });
+          const { script, launch } = startOf(setLine, inner, 'codex.ps1', { _prog: 'C:\\old\\pwsh.exe' });
+          expect(launch).toEqual({ program: 'pwsh', script, ...carried });
+        });
+
+        // A `SET` after a jump may never run, so no value of the chain's is known.
+        it('reads the inherited environment for a script with no extension when a SET could not be carried', () => {
+          const inner = `goto start\r\n:start\r\nset "FOO=1"\r\n"%PROGRAMS%\\node.exe" "%~dp0codex" %*\r\n`;
+          const { script, launch } = startOf('rem', inner, 'codex', { PROGRAMS: 'C:\\old' });
+          expect(launch).toEqual({ program: 'C:\\old\\node.exe', script });
+        });
       });
     });
   });
@@ -1819,6 +1922,12 @@ describe('batchShimProgramsOf', () => {
     expect(programsOf({ [outer]: underVariable }, [], { TOOLS: 'C:\\tools' })).toEqual(['C:\\tools\\claude.exe']);
     const setsVariable = '@echo off\r\nset "TOOLS=D:\\shim"\r\n"%~dp0node_modules\\.bin\\claude.cmd" %*\r\n';
     expect(programsOf({ [outer]: setsVariable, [inner]: underVariable }, [], { TOOLS: 'C:\\tools' })).toEqual([inner, 'D:\\shim\\claude.exe']);
+  });
+
+  // A hand-written wrapper's `_prog` is its own, though npm's shims set one for themselves.
+  it('names the program under a wrapper\'s own _prog', () => {
+    const wrapper = '@echo off\r\nset "_prog=C:\\tools"\r\n"%_prog%\\claude.exe" %*\r\n';
+    expect(programsOf({ [outer]: wrapper })).toEqual(['C:\\tools\\claude.exe']);
   });
 
   it('ends at a shim that names itself, and names nothing for one it cannot read', () => {

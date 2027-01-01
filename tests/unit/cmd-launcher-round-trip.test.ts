@@ -424,7 +424,8 @@ describe.runIf(process.platform === 'win32')('launch.cmd through a real cmd', ()
       // while, and the folder's removal fails. The shell takes this line once the launcher is done.
       shells.at(-1)?.write('exit\r');
       await waitFor(() => exited, () => `the shell to exit, with output: ${JSON.stringify(output().slice(-400))}`);
-    }, 30_000);
+      // Two waits of up to `DEADLINE_MS` each, and the prompt's, so each can say what it waited for.
+    }, 50_000);
 
     it('delivers a prompt past a shim that runs a .ps1, with a command in the tail', async () => {
       const { directory, resultFile } = folderNamed(`stayed-ps1-${path.basename(shell)}`);
