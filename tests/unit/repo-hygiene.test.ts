@@ -244,4 +244,36 @@ describe('.github/workflows/codeql.yml', () => {
       ).toBe(true);
     }
   });
+
+  /**
+   * The one rule switched off, pinned exactly for the same reason as the paths
+   * above. A second `exclude` silences a rule in every file, and a typo in the
+   * id silences nothing, with the workflow green either way.
+   *
+   * This rule flags deploy-demo.yml's steps although that workflow has no cache
+   * access, because CodeQL does not read `cache-mode` yet. Delete the filter and
+   * this test once github/codeql pull request 22613 is released.
+   */
+  it('excludes the one rule that cannot read cache-mode, and no other', () => {
+    const lines = stripComments(readFileSync(codeqlPath, 'utf8'));
+    const filtersIndex = lines.findIndex((line) => /^\s*query-filters:\s*$/.test(line));
+
+    expect(
+      filtersIndex,
+      'The `query-filters` block on the Initialize CodeQL step is gone. If CodeQL now reads `cache-mode`, delete this test with it. If not, its alerts on deploy-demo.yml come back.',
+    ).toBeGreaterThan(-1);
+
+    const keyIndent = lines[filtersIndex].search(/\S/);
+    const filterLines: string[] = [];
+    for (const line of lines.slice(filtersIndex + 1)) {
+      if (line.trim() === '') continue;
+      if (line.search(/\S/) <= keyIndent) break;
+      filterLines.push(line.trim());
+    }
+
+    expect(
+      filterLines,
+      'Keep the query-filters list exact. Excluding a rule hides it in every file, which is a decision that belongs in its own change, with its reason in codeql.yml.',
+    ).toEqual(['- exclude:', 'id: actions/cache-poisoning/poisonable-step']);
+  });
 });

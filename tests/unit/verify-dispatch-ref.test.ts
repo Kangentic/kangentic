@@ -6,9 +6,9 @@ import path from 'node:path';
 import { resolveDispatchRef } from '../../scripts/verify-dispatch-ref.mjs';
 
 // The guard in front of every checkout of a workflow_dispatch `ref` input (deploy-demo.yml). Its one
-// property is that a fork's code never gets built in a run with main's
-// cache scope, and nothing else would notice it gone: CodeQL flags the guarded step either way,
-// because it credits no guard on a dispatch run.
+// property is that a fork's code never gets built in a dispatched run, and nothing else would notice
+// it gone: CodeQL credits no guard on a dispatch run, and codeql.yml excludes the rule that flagged
+// the guarded steps.
 //
 // The fixture is a real origin with a branch, a feature branch, an annotated tag, and a commit only
 // `refs/pull/1/head` reaches (a fork's pull request), cloned the way actions/checkout clones with

@@ -33,8 +33,8 @@
 # and offers no way to turn that off.
 #
 # Scan SCOPE is narrowed by the inline `config:` on the Initialize CodeQL step
-# below, which excludes tests, scripts, and src/devtools. The reasoning for each
-# exclusion lives next to it.
+# below, which excludes tests, scripts, and src/devtools, and one rule. The
+# reasoning for each exclusion lives next to it.
 name: CodeQL
 
 on:
@@ -85,10 +85,28 @@ jobs:
           # attacker-reachable. Dismissing the alerts one by one is not durable:
           # the next Math.random() in a new spec opens a new one.
           #
-          # paths-ignore only applies to the interpreted analysis, so this is
+          # paths-ignore only applies to the interpreted analysis, so it is
           # inert for the `actions` leg, which scans this directory. The entries
           # are bare directory names because the pattern syntax forbids mixing
           # `**` with other characters.
+          #
+          # query-filters drops one rule, and only the `actions` leg has it. It
+          # flags the npm steps in deploy-demo.yml that run the dispatched ref's
+          # code, though that workflow sets `cache-mode: none` and has no cache
+          # to poison: CodeQL does not read cache-mode yet (github/codeql issue
+          # 23006). Dismissing did not last: splitting the workflow in PR 1418
+          # opened the same alerts under new numbers, and the next restructure
+          # could too. Remove the filter once github/codeql pull request 22613
+          # is in the released CodeQL.
+          #
+          # The cost: the rule goes quiet in every workflow. It reports only
+          # workflow_dispatch and schedule runs, and workflows they call, since
+          # GitHub made the cache read-only for pull_request_target,
+          # workflow_run and issue_comment. Pin 6 in
+          # tests/unit/ci-workflow-hygiene.test.ts covers a checkout that reads
+          # a dispatch input. Nothing covers a `git fetch` of untrusted code in
+          # a `run:` step, an unchecked input passed through another job's
+          # output, or an untrusted artifact that a job downloads and runs.
           config: |
             paths-ignore:
               # Test code. Mock session ids and per-run suffixes from
@@ -103,6 +121,9 @@ jobs:
               # eliminated, so it never reaches a packaged app. See
               # .claude/rules/dev-tooling-build-exclusion.md.
               - src/devtools
+            query-filters:
+              - exclude:
+                  id: actions/cache-poisoning/poisonable-step
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v4
