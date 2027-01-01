@@ -2806,7 +2806,7 @@ in one Sentry org, one triage surface.
   `60-300` bucket does not tell a line that ran at 72 s from one at 100 s.
   `never_started` adds `start_wait_s`, the time from the spawn to the judgment: `under_120`, `120_150`,
   `150_180`, `180_240`, `over_240` or `unknown`. A launch whose shell never ran the line is judged at 4
-  minutes (`over_240`), or from 2 minutes once its output shows the shell stopped
+  minutes (`over_240`), or from 2 minutes once its output shows the shell stopped and has been quiet for 60 s
   ([Agent absence sweep](../architecture/sessions/agent-absence-sweep.md#a-board-launchs-start-bound)).
   The seconds buckets above read both as one value. It is one `error`, sent when the wait ends. Nothing is
   sent at 2 minutes for a launch still being waited on.
