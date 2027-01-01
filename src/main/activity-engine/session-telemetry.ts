@@ -174,9 +174,9 @@ interface SessionTelemetryCallbacks {
    */
   isTaskOpen?(sessionId: string): boolean;
   /**
-   * Nothing can reach the engine for this session right now, so its silence proves nothing: it runs
-   * on an SSH host and the link is down (#913). The stale-thinking watchdog waits instead of forcing
-   * idle. Optional: a missing answer means the watchdog applies.
+   * This session's silence proves nothing right now: it runs on an SSH host and the link is down
+   * (#913), or its shell has not run the line that starts the agent. The stale-thinking watchdog
+   * waits instead of forcing idle. Optional: a missing answer means the watchdog applies.
    */
   isActivityHeld?(sessionId: string): boolean;
   /**

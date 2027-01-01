@@ -1802,8 +1802,8 @@ in one Sentry org, one triage surface.
     nobody captured can still read as this session's, which only moves the answer toward
     `present`. The filesystem scan finds a match ambiguous in that same case: the same agent in the
     same folder with a sibling launched within 60 s of this session's span from spawn to launch,
-    or one whose typed line has not run yet and could still launch there (up to the 120 s agent
-    start ceiling). What a Codex scan then does with the match is below. A launch is
+    or one whose typed line has not run yet and could still launch there (up to the 4 minutes such a
+    line is waited on, `UNRUN_LINE_CEILING_MS`). What a Codex scan then does with the match is below. A launch is
     when the shell ran the typed line (the session's `agentOutputAt`), or the spawn while that is
     not known. For an agent whose scan can match a session however late it
     was made (Kimi Code's), the match is dropped at any distance in time when the sibling is still
@@ -2444,7 +2444,7 @@ in one Sentry org, one triage surface.
   | `pause_declined` | The failed launch was not parked, because the task had moved on |
   | `pause_failed` | Parking it, or a step before the retry was decided, threw |
   | `resume_miss` | A resume whose CLI found no conversation was left unmarked, so a retry would get the same answer |
-  | `not_allowed` | `mayRetryLaunch` said no. `attempt` and `output_class` say why |
+  | `not_allowed` | `mayRetryLaunch` said no. `attempt` and `output_class` say why, or the launch had already waited out its 4 minutes with the line never run (`typed_line_s` `not_run`, and its `never_started` report says `start_wait_s` `over_240`) |
   | `other_start` | Another start owned the task by then, or the retry found its session running |
   | `stopped` | A person's own action on the task ended the retry before it was made |
 
@@ -2765,9 +2765,9 @@ in one Sentry org, one triage surface.
   while an earlier launch of it had run its line at 19 s. That count is `app_error` with `source:
   agent_launch` and `reason: stopped_before_shells_usual_line`. The slowest time is kept per shell
   path, place and host, in memory for the run, and never sent. A line that ran at or past the 120 s
-  start ceiling is not kept, since it waited on something other than the profile (a machine asleep
-  after the spawn) and would keep every later stop of that shell from reporting. With no earlier launch of the shell
-  to compare against, the stop reports as before. A launch nobody stops still reaches
+  start ceiling is not kept. It came from a very slow shell or a machine that slept after the spawn,
+  the time cannot say which, and it would keep later stops of that shell from reporting. With no
+  earlier launch of the shell to compare against, the stop reports as before. A launch nobody stops still reaches
   `never_started` at its start bound, so a shell that never runs its line is not hidden,
   and a quit is judged as before.
   A report of a session's launch, and its `recovered` report, add `network`: this computer's
@@ -2802,9 +2802,14 @@ in one Sentry org, one triage surface.
   2E's launch is not yet known.
   `never_started`, the `recovered` report of its retry and every `retry_outcome` carry `typed_line_s`, the time from the
   spawn to the shell running the typed line (`agent_session_id` above has its buckets, `not_run` for
-  a line that never ran). It says whether a launch was judged at the ceiling or a minute after a late
-  line. It was added because DESKTOP-2E on 0.74.0 could only be read off its breadcrumbs. Its
+  a line that never ran). It was added because DESKTOP-2E on 0.74.0 could only be read off its breadcrumbs. Its
   `60-300` bucket does not tell a line that ran at 72 s from one at 100 s.
+  `never_started` adds `start_wait_s`, the time from the spawn to the judgment: `under_120`, `120_150`,
+  `150_180`, `180_240`, `over_240` or `unknown`. A launch whose shell never ran the line is judged at 4
+  minutes (`over_240`), or from 2 minutes once its output shows the shell stopped
+  ([Agent absence sweep](../architecture/sessions/agent-absence-sweep.md#a-board-launchs-start-bound)).
+  The seconds buckets above read both as one value. It is one `error`, sent when the wait ends. Nothing is
+  sent at 2 minutes for a launch still being waited on.
   `never_started` adds `judge` (`sweep`, `timer`, `prompt_back`, `id_ceiling`). `id_ceiling` is a launch the session-id report found still running at its ceiling with its typed line never run, which also carries that report's tags and `host_gap` (`agent_session_id` above, Sentry DESKTOP-36 on 0.69.0 and 0.75.0). A launch on an SSH host judged on its output sends `sweep` though no sweep ran, with no `agent_process` tag and a `typed_line_bytes` of 0. One judged because its output read `other` and the shell's prompt came back after the typed line (`other_from=agent_exited`, Sentry DESKTOP-2E) sends `prompt_back`. An `agent_exited` report with cause
   `no_conversation` carries this list, read when the report is made and before its output is read, with the `agent_session_id` report's
   tags over it, which win where both name a fact (`agent`, `agent_cli_version`, `start_path`,

@@ -129,7 +129,7 @@ import { SessionManager } from '../../src/main/pty/session-manager';
 import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
 import { trackEvent } from '../../src/main/analytics/analytics';
 import { waitForAutomatedKeysClearance } from '../../src/main/pty/automated-keys-guard';
-import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
+import { UNRUN_LINE_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
 import { PTY_HOST_LOST_EXIT_CODE } from '../../src/main/pty/host/pty-host-client';
 import type { ManagedSession } from '../../src/main/pty/session-registry';
 import type { SessionIdCaptureSource } from '../../src/main/pty/lifecycle/session-id-manager';
@@ -210,7 +210,7 @@ describe('SessionManager agent-absence wiring', () => {
       status: 'running',
       shell: 'pwsh',
       cwd: '/mock/project-cwd',
-      startedAt: new Date(Date.now() - (AGENT_START_CEILING_MS + 5_000)).toISOString(),
+      startedAt: new Date(Date.now() - (UNRUN_LINE_CEILING_MS + 5_000)).toISOString(),
       exitCode: null,
       resuming: false,
       transient: false,
@@ -321,7 +321,7 @@ describe('SessionManager agent-absence wiring', () => {
       seedSession({ startedAt: new Date().toISOString() });
       const settled = vi.fn();
       const ran = manager.awaitLateLaunchLine('session-1', signal).then((answer) => { settled(); return answer; });
-      await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS - 1_000);
+      await vi.advanceTimersByTimeAsync(UNRUN_LINE_CEILING_MS - 1_000);
       expect(settled).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(2_000);
       expect(await ran).toBe(false);
@@ -333,7 +333,7 @@ describe('SessionManager agent-absence wiring', () => {
       { label: 'whose output named why it failed', overrides: { launchFailureIdentifiedAt: 1 }, answer: false },
       { label: 'whose shell is gone', overrides: { pty: null }, answer: false },
       { label: 'that has exited', overrides: { status: 'exited' }, answer: false },
-      { label: 'past its bound', overrides: { startedAt: new Date(Date.now() - (AGENT_START_CEILING_MS + 1)).toISOString() }, answer: false },
+      { label: 'past its bound', overrides: { startedAt: new Date(Date.now() - (UNRUN_LINE_CEILING_MS + 1)).toISOString() }, answer: false },
     ])('answers $answer at once for a launch $label', async ({ overrides, answer }) => {
       seedSession({ startedAt: new Date().toISOString(), ...overrides });
       expect(manager.isLaunchLinePending('session-1')).toBe(false);
@@ -1686,7 +1686,7 @@ describe('SessionManager agent-absence wiring', () => {
       manager.on('agent-never-started', neverStarted);
       seedSession({ reportsAgentStart: true });
       armCheck();
-      vi.advanceTimersByTime(AGENT_START_CEILING_MS);
+      vi.advanceTimersByTime(UNRUN_LINE_CEILING_MS);
       expect(reportHandledError).toHaveBeenCalledTimes(1);
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ stage: 'never_started', judge: 'timer' });
       expect(neverStarted).not.toHaveBeenCalled();
@@ -1696,16 +1696,60 @@ describe('SessionManager agent-absence wiring', () => {
     // timer waits the start ceiling, not the 30 s grace, so a profile that runs
     // for a minute does not read as a launch that never started.
     //
-    // Red-green: arm the timer at the spawn grace instead of AGENT_START_CEILING_MS
+    // Red-green: arm the timer at the spawn grace instead of UNRUN_LINE_CEILING_MS
     // in armUnjudgedLaunchCheck and this fails.
     it('reports nothing until the ceiling, then reports', () => {
       sweep.available = false;
-      seedSession({ reportsAgentStart: true });
+      seedSession({ reportsAgentStart: true, startedAt: new Date().toISOString() });
       armCheck();
-      vi.advanceTimersByTime(AGENT_START_CEILING_MS - 1);
+      vi.advanceTimersByTime(UNRUN_LINE_CEILING_MS - 1);
       expect(reportHandledError).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
       expect(reportHandledError).toHaveBeenCalledTimes(1);
+    });
+
+    // The line waits on a slow shell here as it does where the sweep judges (#1424), and a shell
+    // that stopped short of it is reported at two minutes as before. The look reads the output
+    // itself, since `checkPendingLaunchOutput` reads nothing under WSL or with the watcher off.
+    describe.each([
+      { label: 'with the watcher off', seed: (): Partial<ManagedSession> => { sweep.available = false; return {}; } },
+      { label: 'under WSL', seed: (): Partial<ManagedSession> => ({ shell: 'wsl -d Ubuntu' }) },
+      { label: 'on an SSH host', seed: (): Partial<ManagedSession> => ({ hostId: 'host-1', shell: '/bin/bash', pty: hostPty() }) },
+    ])('$label', ({ seed }) => {
+      const TWO_MINUTES_MS = 120_000;
+      const ECHOED_LINE = 'dev@box:~$ clear; claude --resume';
+
+      function armFreshLaunch(printed: string): void {
+        vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(printed);
+        seedSession({
+          reportsAgentStart: true,
+          startedAt: new Date().toISOString(),
+          firstOutputAt: Date.now(),
+          lastOutputAt: Date.now(),
+          typedLineEcho: 'clear; claude --resume',
+          ...seed(),
+        });
+        armCheck();
+        (manager as unknown as { armUnrunLineLook(id: string): void }).armUnrunLineLook('session-1');
+      }
+
+      it('waits on a shell that has echoed the line, and reports once at the bound', async () => {
+        armFreshLaunch(ECHOED_LINE);
+        await vi.advanceTimersByTimeAsync(UNRUN_LINE_CEILING_MS - 1);
+        expect(reportHandledError).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ judge: 'timer', start_wait_s: 'over_240' });
+      });
+
+      it('reports a shell stopped at its bare prompt at two minutes', async () => {
+        armFreshLaunch('dev@box:~$ ');
+        await vi.advanceTimersByTimeAsync(TWO_MINUTES_MS - 1);
+        expect(reportHandledError).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ judge: 'timer', start_wait_s: '120_150' });
+      });
     });
 
     // Red-green: report at the ceiling whatever `agentOutputAt` says and this fails.
@@ -1725,14 +1769,14 @@ describe('SessionManager agent-absence wiring', () => {
     it('reports a WSL shell, which the sweep never judges', () => {
       seedSession({ reportsAgentStart: true, shell: 'wsl -d Ubuntu' });
       armCheck();
-      vi.advanceTimersByTime(AGENT_START_CEILING_MS);
+      vi.advanceTimersByTime(UNRUN_LINE_CEILING_MS);
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ judge: 'timer', shell: 'other' });
     });
 
     it('reports a launch on an SSH host, which the sweep has no tree for', () => {
       seedSession({ reportsAgentStart: true, hostId: 'host-1', shell: '/bin/bash', pty: hostPty() });
       armCheck();
-      vi.advanceTimersByTime(AGENT_START_CEILING_MS);
+      vi.advanceTimersByTime(UNRUN_LINE_CEILING_MS);
       expect(reportHandledError).toHaveBeenCalledTimes(1);
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ judge: 'timer' });
     });
@@ -1741,7 +1785,7 @@ describe('SessionManager agent-absence wiring', () => {
       seedSession({ reportsAgentStart: true, hostId: 'host-1', shell: '/bin/bash', pty: hostPty() });
       armCheck();
       (manager as unknown as { hostsWithLinkDown: Set<string> }).hostsWithLinkDown.add('host-1');
-      vi.advanceTimersByTime(AGENT_START_CEILING_MS);
+      vi.advanceTimersByTime(UNRUN_LINE_CEILING_MS);
       expect(reportHandledError).not.toHaveBeenCalled();
     });
 
@@ -1750,7 +1794,7 @@ describe('SessionManager agent-absence wiring', () => {
       const session = seedSession({ reportsAgentStart: true });
       armCheck();
       session.agentStartObservedAt = Date.now();
-      vi.advanceTimersByTime(AGENT_START_CEILING_MS);
+      vi.advanceTimersByTime(UNRUN_LINE_CEILING_MS);
       expect(reportHandledError).not.toHaveBeenCalled();
     });
 
@@ -1764,14 +1808,14 @@ describe('SessionManager agent-absence wiring', () => {
       const session = seedSession({ reportsAgentStart: true });
       armCheck();
       undo(session);
-      vi.advanceTimersByTime(AGENT_START_CEILING_MS);
+      vi.advanceTimersByTime(UNRUN_LINE_CEILING_MS);
       expect(reportHandledError).not.toHaveBeenCalled();
     });
 
     it('arms nothing where the sweep can judge', () => {
       seedSession({ reportsAgentStart: true });
       armCheck();
-      vi.advanceTimersByTime(AGENT_START_CEILING_MS);
+      vi.advanceTimersByTime(UNRUN_LINE_CEILING_MS);
       expect(reportHandledError).not.toHaveBeenCalled();
     });
   });
@@ -1804,7 +1848,7 @@ describe('SessionManager agent-absence wiring', () => {
       seedSession({
         transient: true,
         reportsAgentStart: true,
-        startedAt: new Date(Date.now() - (AGENT_START_CEILING_MS + 1)).toISOString(),
+        startedAt: new Date(Date.now() - (UNRUN_LINE_CEILING_MS + 1)).toISOString(),
       });
       retire();
       expect(reportHandledError).toHaveBeenCalledTimes(1);
@@ -1875,7 +1919,7 @@ describe('SessionManager agent-absence wiring', () => {
       seedSession({
         transient: true,
         reportsAgentStart: true,
-        startedAt: new Date(Date.now() - (AGENT_START_CEILING_MS + 1)).toISOString(),
+        startedAt: new Date(Date.now() - (UNRUN_LINE_CEILING_MS + 1)).toISOString(),
       });
 
       retire();
@@ -1934,7 +1978,7 @@ describe('SessionManager agent-absence wiring', () => {
     it('judges the same launch once the start ceiling has passed, as before', () => {
       const neverStarted = vi.fn();
       manager.on('agent-never-started', neverStarted);
-      seedSession({ reportsAgentStart: true, startedAt: new Date(Date.now() - (AGENT_START_CEILING_MS + 1)).toISOString() });
+      seedSession({ reportsAgentStart: true, startedAt: new Date(Date.now() - (UNRUN_LINE_CEILING_MS + 1)).toISOString() });
 
       expect(isCandidate()).toBe(true);
       retire();
@@ -2133,7 +2177,7 @@ describe('SessionManager agent-absence wiring', () => {
       expect(read).toHaveBeenCalledTimes(1);
       expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
 
-      await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS - SPAWN_GRACE_MS);
+      await vi.advanceTimersByTimeAsync(UNRUN_LINE_CEILING_MS - SPAWN_GRACE_MS);
       expect(requestAgentAbsenceCheck).toHaveBeenCalledWith('session-1');
       expect(isCandidate()).toBe(true);
     });
@@ -2164,7 +2208,7 @@ describe('SessionManager agent-absence wiring', () => {
       armStartBound();
       await vi.advanceTimersByTimeAsync(10_000);
       session.agentStartObservedAt = Date.now();
-      await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS);
+      await vi.advanceTimersByTimeAsync(UNRUN_LINE_CEILING_MS);
 
       expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
     });
@@ -2175,7 +2219,7 @@ describe('SessionManager agent-absence wiring', () => {
       const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue('zsh: no such file or directory: /opt/claude\r\n');
 
       armStartBound();
-      await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS);
+      await vi.advanceTimersByTimeAsync(UNRUN_LINE_CEILING_MS);
 
       expect(read).not.toHaveBeenCalled();
       expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
@@ -2188,7 +2232,7 @@ describe('SessionManager agent-absence wiring', () => {
       const SILENCE_IDLE = { standIn: 'the silence idle', type: 'idle', detail: IdleReason.Silence };
       const OUTPUT_PROMPT = { standIn: 'the first-output prompt', type: 'prompt', detail: PromptReason.PtyActivity };
       const standIns = [SILENCE_IDLE, OUTPUT_PROMPT];
-      const pastBound = (): string => new Date(Date.now() - (AGENT_START_CEILING_MS + 1)).toISOString();
+      const pastBound = (): string => new Date(Date.now() - (UNRUN_LINE_CEILING_MS + 1)).toISOString();
 
       /** Past the grace, short of the bound, with shell output, one stand-in and no line run. */
       function seedStandInOnly(overrides: Partial<ManagedSession> = {}, { type, detail } = SILENCE_IDLE): ManagedSession {
@@ -2262,7 +2306,7 @@ describe('SessionManager agent-absence wiring', () => {
         await vi.advanceTimersByTimeAsync(SPAWN_GRACE_MS);
         expect(read).toHaveBeenCalledTimes(1);
         expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
-        await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS - SPAWN_GRACE_MS);
+        await vi.advanceTimersByTimeAsync(UNRUN_LINE_CEILING_MS - SPAWN_GRACE_MS);
         expect(requestAgentAbsenceCheck).toHaveBeenCalledWith('session-1');
         expect(isCandidate()).toBe(true);
       });
@@ -2705,7 +2749,7 @@ describe('SessionManager agent-absence wiring', () => {
     it('never judges a host launch past the ceiling on silence, where a local one is judged by the tree', async () => {
       const neverStarted = vi.fn();
       manager.on('agent-never-started', neverStarted);
-      const session = seedHostResume({ startedAt: new Date(Date.now() - (AGENT_START_CEILING_MS + 5_000)).toISOString() });
+      const session = seedHostResume({ startedAt: new Date(Date.now() - (UNRUN_LINE_CEILING_MS + 5_000)).toISOString() });
       const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue('[dev@host project]$ ');
 
       outputSeen();
@@ -2792,7 +2836,7 @@ describe('SessionManager agent-absence wiring', () => {
       armStartBound();
       await vi.advanceTimersByTimeAsync(SPAWN_GRACE_MS);
       expect(read).toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS);
+      await vi.advanceTimersByTimeAsync(UNRUN_LINE_CEILING_MS);
 
       expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
     });
@@ -3003,7 +3047,7 @@ describe('SessionManager agent-absence wiring', () => {
     it('judges a Command Terminal with no evidence once the start ceiling has passed', () => {
       // A launch that failed (the CLI missing) and a PTY-only adapter both
       // report nothing; without the ceiling either would stay a bare shell.
-      seedSession({ transient: true, startedAt: new Date(Date.now() - (AGENT_START_CEILING_MS + 1)).toISOString() });
+      seedSession({ transient: true, startedAt: new Date(Date.now() - (UNRUN_LINE_CEILING_MS + 1)).toISOString() });
       expect(isCandidate()).toBe(true);
     });
 
@@ -3013,7 +3057,7 @@ describe('SessionManager agent-absence wiring', () => {
     ])('still refuses $label with no evidence just short of the start ceiling', ({ overrides }) => {
       // The lower side of the ceiling. The 1 s margin keeps real timers from
       // flaking the check.
-      seedSession({ ...overrides, startedAt: new Date(Date.now() - (AGENT_START_CEILING_MS - 1_000)).toISOString() });
+      seedSession({ ...overrides, startedAt: new Date(Date.now() - (UNRUN_LINE_CEILING_MS - 1_000)).toISOString() });
       expect(isCandidate()).toBe(false);
     });
 

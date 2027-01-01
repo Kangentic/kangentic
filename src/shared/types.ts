@@ -2450,6 +2450,12 @@ export interface Session {
    * first prompt the agent reports taking.
    */
   startStalled?: boolean;
+  /**
+   * True while a start has waited two minutes and its shell has still not run the agent's command
+   * (#1424). The card then says the agent is starting, even where the model's name is already known.
+   * Cleared when the command runs, the agent shows a sign, or the wait ends.
+   */
+  startSlow?: boolean;
   /** The permission mode it spawned under. Absent for a Command Terminal. */
   permissionMode?: PermissionMode | null;
   /**
@@ -5547,6 +5553,8 @@ export interface MonitorSessionRow {
    * board card's footer says "Starting agent..." instead of a model name.
    */
   modelReported: boolean;
+  /** Its shell is slow to run the agent's command (`Session.startSlow`), so the card says it is starting. */
+  startSlow?: boolean;
   /** Why this row's start never reached an agent, for the card's footer. */
   startBlockedReason: StartBlockedReason | null;
   /** Who paused this row (`Session.suspendedBy`), for the card's footer. */

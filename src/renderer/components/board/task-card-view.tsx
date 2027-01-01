@@ -188,6 +188,8 @@ export interface TaskCardViewModel {
   sessionId: string | undefined;
   isHighlighted: boolean;
   isResuming: boolean;
+  /** Its shell is slow to run the agent's command (`Session.startSlow`), so the footer says it is starting. */
+  isStartSlow: boolean;
   activityReason: ActivityReason | undefined;
   displayState: SessionDisplayState;
   browserAlive: boolean;
@@ -243,7 +245,7 @@ export function useTaskCardViewModel(task: Task): TaskCardViewModel {
   // trail rides here for the same reason: main pushes a session's trail array
   // only when a line is new, so its reference is stable between pushes and the
   // shallow compare skips every other card's write.
-  const { sessionId, isActiveSession, isResuming, activityReason, designAgentWorks, messageTrail } = useSessionStore(
+  const { sessionId, isActiveSession, isResuming, isStartSlow, activityReason, designAgentWorks, messageTrail } = useSessionStore(
     useShallow(
       useCallback(
         (s: ReturnType<typeof useSessionStore.getState>) => {
@@ -253,6 +255,7 @@ export function useTaskCardViewModel(task: Task): TaskCardViewModel {
             sessionId: resolvedSessionId,
             isActiveSession: !!resolvedSessionId && resolvedSessionId === s.activeSessionId,
             isResuming: s._sessionByTaskId.get(task.id)?.resuming ?? false,
+            isStartSlow: s._sessionByTaskId.get(task.id)?.startSlow ?? false,
             activityReason: shownSessionId ? s.sessionActivityReason[shownSessionId] : undefined,
             designAgentWorks: workingDesignAgentId(s, task.id) !== null,
             messageTrail: resolvedSessionId ? s.sessionMessageTrails[resolvedSessionId] : undefined,
@@ -345,6 +348,7 @@ export function useTaskCardViewModel(task: Task): TaskCardViewModel {
       sessionId,
       isHighlighted,
       isResuming,
+      isStartSlow,
       activityReason,
       displayState,
       browserAlive,
@@ -367,7 +371,7 @@ export function useTaskCardViewModel(task: Task): TaskCardViewModel {
       liveTelemetryUnsupported,
     }),
     [
-      sessionId, isHighlighted, isResuming, activityReason, displayState, browserAlive, browserCrash, isIdle, isThinking,
+      sessionId, isHighlighted, isResuming, isStartSlow, activityReason, displayState, browserAlive, browserCrash, isIdle, isThinking,
       activityMark, activityMarkTone, shownTrail, trailMode, labelColors, shownLabels, shownPriority, showArtifacts, showIssues,
       showPullRequest, archivedRelativeTime, cardDensity, showTaskNumbers, liveTelemetryUnsupported,
     ],
@@ -749,9 +753,12 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter, s
 }
 
 function TaskCardFooter({ view, idleFooter, divider }: { view: TaskCardViewModel; idleFooter?: React.ReactNode; divider: boolean }) {
-  const { displayState, isResuming, liveTelemetryUnsupported } = view;
+  const { displayState, isResuming, isStartSlow, liveTelemetryUnsupported } = view;
   switch (displayState.kind) {
     case 'running': {
+      // The spawn-time model seed below names a model before the shell has run
+      // the agent's command, so a slow start would read as an agent at 0%.
+      if (isStartSlow) return <PendingFooter state={isResuming ? 'resuming' : 'starting'} divider={divider} />;
       // Footer model label is the human name (e.g. "Opus 4.8"). We
       // deliberately do NOT fall back to the raw configured model id
       // (e.g. "claude-opus-4-8") - a user doesn't know what that means.

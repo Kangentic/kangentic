@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { stripAnsiEscapes } from '../buffer/transcript-writer';
-import { AGENT_START_CEILING_MS } from './agent-output-tracker';
+import { UNRUN_LINE_CEILING_MS } from './agent-output-tracker';
 import { KILL_GRACE_MS } from './deferred-kill';
 import { matchUnquotedSessionId } from './quoted-session-ids';
 import type { AgentParser, FolderScanCandidate, StoredCliTarget } from '../../../shared/types';
@@ -751,7 +751,7 @@ export class SessionIdManager {
   /**
    * When a sibling launched, or the span it may still launch in. Its line's run
    * when known. While its line has not run and the agent-output tracker still
-   * watches for it (`AGENT_START_CEILING_MS`), any time from its spawn to now,
+   * watches for it (`UNRUN_LINE_CEILING_MS`), any time from its spawn to now,
    * since its agent may be running before its first output. Otherwise its spawn,
    * as for a manager given no `typedLineRanAt`. The tracker counts its ceiling
    * from the session's first chunk, a little after this spawn, so a line run in
@@ -767,7 +767,7 @@ export class SessionIdManager {
     if (ranAtMs !== null) return { earliest: ranAtMs, latest: ranAtMs };
     // A departed spawn launched by the time it closed, if at all.
     const until = spawnEntry.departure?.at ?? now;
-    const lineMayHaveRun = this.callbacks.typedLineRanAt !== undefined && until - spawnEntry.spawnedAt < AGENT_START_CEILING_MS;
+    const lineMayHaveRun = this.callbacks.typedLineRanAt !== undefined && until - spawnEntry.spawnedAt < UNRUN_LINE_CEILING_MS;
     return { earliest: spawnEntry.spawnedAt, latest: lineMayHaveRun ? Math.max(spawnEntry.spawnedAt, until) : spawnEntry.spawnedAt };
   }
 }

@@ -215,6 +215,7 @@ function makeManagedSummary(overrides: {
   commandTerminalLabel?: string | null;
   startBlockedReason?: ManagedSessionSummary['startBlockedReason'];
   suspendedBy?: ManagedSessionSummary['suspendedBy'];
+  startSlow?: boolean;
   shellFor?: ManagedSessionSummary['shellFor'];
   designAgentFor?: string | null;
 }): ManagedSessionSummary {
@@ -222,6 +223,7 @@ function makeManagedSummary(overrides: {
     ...(overrides.designAgentFor !== undefined ? { designAgentFor: overrides.designAgentFor } : {}),
     startBlockedReason: overrides.startBlockedReason ?? null,
     suspendedBy: overrides.suspendedBy ?? null,
+    startSlow: overrides.startSlow,
     shellFor: overrides.shellFor ?? null,
     id: overrides.id,
     projectId: overrides.projectId,
@@ -1390,6 +1392,17 @@ describe('buildMonitorSnapshot', () => {
       expect(rowsById.get('session-starting')?.modelDisplayName).toBe('claude-opus-4-8');
       expect(rowsById.get('session-starting')?.modelReported).toBe(false);
       expect(rowsById.get('session-reported')?.modelReported).toBe(true);
+    });
+
+    it('carries a slow start beside a model that is already known', async () => {
+      registerHealthyProject('project-a', { tasksById: new Map([['task-a', makeTask('task-a')]]) });
+      const context = makeContext(
+        [makeManagedSummary({ id: 'session-a', projectId: 'project-a', taskId: 'task-a', startSlow: true })],
+        {},
+        { 'session-a': makeSessionUsage({ model: { displayName: 'Opus 4.8' } }) },
+      );
+
+      expect((await buildMonitorSnapshot(context, makeSources())).rows[0]).toMatchObject({ startSlow: true, modelReported: true });
     });
 
     it('does not report the model when usage is cached but its displayName is still empty', async () => {

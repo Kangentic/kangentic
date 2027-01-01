@@ -225,6 +225,8 @@ export function ContextBar({ sessionId, agentFallback = null }: ContextBarProps)
     (state) => state.projects.some((project) => project.id === sessionProjectId && project.remote != null),
   );
   const isResuming = session?.resuming ?? false;
+  // The model can be known from the spawn while a slow shell has yet to run the agent's command.
+  const isStartSlow = session?.startSlow ?? false;
   const injectTransientSettings = useSessionStore((s) => s.injectTransientSettings);
   // Resolve via the session's own taskId, not the task's forward session_id: a
   // model/effort restart (column edit or manual override) respawns the session
@@ -315,14 +317,14 @@ export function ContextBar({ sessionId, agentFallback = null }: ContextBarProps)
   // One row: what does not fit folds into the +N list, held while the list is open.
   const barRef = useRef<HTMLDivElement>(null);
   const [overflowOpen, setOverflowOpen] = useState(false);
-  const folded = useContextBarFold(barRef, { active: !!usage && !!resolvedModelName, frozen: overflowOpen });
+  const folded = useContextBarFold(barRef, { active: !!usage && !!resolvedModelName && !isStartSlow, frozen: overflowOpen });
 
-  if (!usage || !resolvedModelName) {
+  if (!usage || !resolvedModelName || isStartSlow) {
     // Adapter-declared "no live telemetry" branch. The spinner would otherwise
     // display forever for these agents - show the adapter's static affordance
     // instead. Branching on a generic capability flag (not agent name) keeps
     // agent-specific copy inside src/main/agent/adapters/<agent>/.
-    if (agentLiveTelemetryUnsupported) {
+    if (agentLiveTelemetryUnsupported && !isStartSlow) {
       return (
         <div
           className={containerClass}

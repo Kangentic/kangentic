@@ -514,6 +514,9 @@ describe('SessionManager', { timeout: 30_000 }, () => {
       promptHoldingKeys: () => 'a prompt is open',
     } as unknown as AgentParser;
     const session = await manager.spawn(spawnInput({ agentParser }));
+    // The shell ran the line that starts the agent, so only the screen is left to ask.
+    const { registry } = manager as unknown as { registry: { get(id: string): { agentOutputAt?: number } | undefined } };
+    registry.get(session.id)!.agentOutputAt = Date.now();
     return manager.automatedKeysScreenBlocker(session.id);
   }
 

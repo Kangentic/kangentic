@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SessionIdManager, type SessionIdCaptureSource } from '../../src/main/pty/lifecycle/session-id-manager';
-import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
+import { UNRUN_LINE_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
 import { KILL_GRACE_MS } from '../../src/main/pty/lifecycle/deferred-kill';
 import type { AgentParser, StoredCliTarget } from '../../src/shared/types';
 
@@ -539,24 +539,24 @@ describe('SessionIdManager', () => {
 
     // The sibling spawned 100 s before this session, so its spawn lies outside this session's window
     // (own spawn minus 60 s). It reads as launched there only once the tracker has stopped watching
-    // for its line, which is AGENT_START_CEILING_MS after its spawn.
-    it('drops the match while a sibling whose line never ran is still under the agent start ceiling', async () => {
+    // for its line, which is UNRUN_LINE_CEILING_MS after its spawn.
+    it('drops the match while a sibling whose line never ran is still under the unrun line ceiling', async () => {
       startCodex('other');
       await vi.advanceTimersByTimeAsync(100_000);
       const resolveOwn = startCodex('s1');
-      await vi.advanceTimersByTimeAsync(10_000);
-      // The sibling is 110 s old here.
-      expect(110_000).toBeLessThan(AGENT_START_CEILING_MS);
+      await vi.advanceTimersByTimeAsync(100_000);
+      // The sibling is 200 s old here, and a line may still run then (#1424).
+      expect(200_000).toBeLessThan(UNRUN_LINE_CEILING_MS);
       resolveOwn('found-id');
       await vi.advanceTimersByTimeAsync(0);
       expect(capturedIds.has('s1')).toBe(false);
     });
 
-    it('keeps the match once a sibling whose line never ran is past the agent start ceiling', async () => {
+    it('keeps the match once a sibling whose line never ran is past the unrun line ceiling', async () => {
       startCodex('other');
       await vi.advanceTimersByTimeAsync(100_000);
       const resolveOwn = startCodex('s1');
-      await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS - 100_000 + 10_000);
+      await vi.advanceTimersByTimeAsync(UNRUN_LINE_CEILING_MS - 100_000 + 10_000);
       resolveOwn('found-id');
       await vi.advanceTimersByTimeAsync(0);
       expect(capturedIds.get('s1')).toBe('found-id');

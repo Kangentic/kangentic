@@ -649,24 +649,100 @@ const CHOICE_END = /[[(]\w{1,6}(?:\/\w{1,6})+[\])]$/;
 /** A number and `%`, which is progress and no csh or zsh prompt. */
 const PERCENTAGE_END = /\d\s*%$/;
 
+/** Text with its whitespace out, so a line reads the same however a terminal wrapped it. */
+function withoutWhitespace(text: string): string {
+  return text.replace(/\s+/g, '');
+}
+
+/** The shortest piece of the typed line, whitespace out, that says a row is part of it once its start is gone. */
+const TYPED_LINE_PIECE_CHARACTERS = 12;
+
+/**
+ * How much output to read for the echoed typed line: the usual tail, and room for the line
+ * with the escapes a terminal draws it with. A long line pushes its own start out of the
+ * tail alone.
+ */
+function typedLineTailCharacters(typedLineEcho: string | null | undefined): number {
+  return FINAL_OUTPUT_TAIL_CHARACTERS + 4 * (typedLineEcho?.length ?? 0);
+}
+
+/** Where the first of `TYPED_LINE_STARTS` is on a row, or -1. */
+function typedLineStartOn(row: string): number {
+  const found = TYPED_LINE_STARTS.map((start) => row.indexOf(start)).filter((index) => index !== -1);
+  return found.length === 0 ? -1 : Math.min(...found);
+}
+
+/**
+ * The text in front of the typed line when the newest row is part of it, or null when it is
+ * not. A line wider than the terminal wraps, so its last row holds none of `TYPED_LINE_STARTS`
+ * and can end in anything the task's prompt does, a `?` included. So the rows from its start
+ * on are joined and compared with what was typed, whitespace out. With nothing to compare
+ * (`typedLineEcho`), only a newest row that holds the start counts.
+ */
+function textBeforeNewestTypedLine(rows: readonly string[], typedLineEcho: string | null | undefined): string | null {
+  const newest = rows.at(-1);
+  if (newest === undefined) return null;
+  const typed = withoutWhitespace(typedLineEcho ?? '');
+  let after = '';
+  for (let rowIndex = rows.length - 1; rowIndex >= 0 && after.length <= typed.length; rowIndex--) {
+    const row = rows[rowIndex];
+    const startAt = typedLineStartOn(row);
+    if (startAt !== -1 && typed.startsWith(withoutWhitespace(row.slice(startAt)) + after)) return row.slice(0, startAt).trim();
+    after = withoutWhitespace(row) + after;
+  }
+  const startOnNewest = typedLineStartOn(newest);
+  if (startOnNewest !== -1) return newest.slice(0, startOnNewest).trim();
+  // The ring trimmed the line's start away: the newest row is still a piece of it.
+  const piece = withoutWhitespace(newest);
+  return piece.length >= TYPED_LINE_PIECE_CHARACTERS && typed.includes(piece) ? '' : null;
+}
+
 /**
  * The shape of the newest line of output that holds no handoff clear (`NewestLine`).
- * A typed line is cut off its row first, since the terminal echoes it after a
+ * A typed line is cut off its rows first, since the terminal echoes it after a
  * question that does not read yet: what stands in front of it is the question. Every
  * shape was read off a real zsh 5.9 stopped in its startup files
  * (`launch-output-captures.json`, `zshStartupSource`).
  */
-function newestLineOf(rawScrollback: string): NewestLine {
-  const tail = withoutSteppedBackKeys(rawScrollback.slice(-FINAL_OUTPUT_TAIL_CHARACTERS).replace(ZSH_MISSING_NEWLINE_MARK, ''));
-  const newest = readableLines(tail).at(-1);
+function newestLineOf(rawScrollback: string, typedLineEcho?: string | null): NewestLine {
+  const tail = withoutSteppedBackKeys(rawScrollback.slice(-typedLineTailCharacters(typedLineEcho)).replace(ZSH_MISSING_NEWLINE_MARK, ''));
+  const rows = readableLines(tail);
+  const newest = rows.at(-1);
   if (newest === undefined) return 'none';
-  const typedAt = Math.min(...TYPED_LINE_STARTS.map((start) => newest.indexOf(start)).filter((index) => index !== -1));
-  const holdsTypedLine = Number.isFinite(typedAt);
-  const shown = holdsTypedLine ? newest.slice(0, typedAt).trim() : newest;
+  const beforeTypedLine = textBeforeNewestTypedLine(rows, typedLineEcho);
+  const holdsTypedLine = beforeTypedLine !== null;
+  const shown = beforeTypedLine ?? newest;
   const cursorAfterIt = holdsTypedLine || !/[\r\n]\s*$/.test(readableTerminalText(tail));
   if (shown.endsWith('?') || CHOICE_END.test(shown) || (shown.endsWith(':') && cursorAfterIt)) return 'question';
   if (holdsTypedLine) return 'typed_line';
   return PROMPT_END_MARK.test(shown) && !PERCENTAGE_END.test(shown) ? 'bare_prompt' : 'text';
+}
+
+/**
+ * The row PowerShell quotes our own typed line on when it could not run it: `+ Clear-Host; ...`
+ * in an error record, `1 | Clear-Host; ...` in PowerShell 7's short report. A record with no
+ * such row is a profile's own, and a slow profile can print one after our line was echoed.
+ */
+const POWERSHELL_QUOTED_TYPED_LINE = /^(?:\+|\d+ \|)\s+.*Clear-Host; /;
+
+/**
+ * Whether a shell that was not seen to run the typed line may still run it.
+ *
+ * - `stopped`: it sits at a question or at its bare prompt with our line gone, or it refused
+ *   the line. It will not run it now.
+ * - `waiting`: anything else, no output included. A shell busy in its profile can show our
+ *   line, a banner or nothing (Sentry DESKTOP-2E on 0.77.0). Output that holds the handoff
+ *   clear is `waiting` too: the line ran, and a question after it is the agent's.
+ */
+export type ShellLineState = 'waiting' | 'stopped';
+
+/** See `ShellLineState`. `typedLineEcho` is what the spawn typed, compared here and never sent. */
+export function shellLineStateOf(rawScrollback: string, typedLineEcho?: string | null): ShellLineState {
+  if (findSpawnHandoffClear(rawScrollback, false)) return 'waiting';
+  const newestLine = newestLineOf(rawScrollback, typedLineEcho);
+  if (newestLine === 'question' || newestLine === 'bare_prompt') return 'stopped';
+  const tailRows = readableLines(rawScrollback.slice(-FINAL_OUTPUT_TAIL_CHARACTERS));
+  return tailRows.some((row) => POWERSHELL_QUOTED_TYPED_LINE.test(row)) ? 'stopped' : 'waiting';
 }
 
 /**
@@ -917,6 +993,8 @@ function namesHead(term: string, head: string): boolean {
 export interface TypedInput {
   /** Main's copy of the spawn's line (`ManagedSession.typedLine`). Null for a launcher file or an SSH host. */
   typedLine?: string | null;
+  /** The line as the terminal echoes it, for every launch (`ManagedSession.typedLineEcho`). */
+  typedLineEcho?: string | null;
   /**
    * The command the launch runs (`ManagedSession.agentCliPath`), compared with a refused term
    * where there is no typed line. On an SSH host it is the CLI's path there.
@@ -1126,7 +1204,7 @@ export function launchOutputDetailTags(
       : read;
     const otherTags: Record<string, string> = { other_from: otherFrom, clear_shape: spawnClearShapeOf(rawScrollback) };
     if (unknownBy) otherTags.other_unknown_by = unknownBy;
-    if (unknownBy === 'no_handoff') otherTags.newest_line = newestLineOf(rawScrollback);
+    if (unknownBy === 'no_handoff') otherTags.newest_line = newestLineOf(rawScrollback, typed.typedLineEcho);
     if (startupRefusalsOf(rawScrollback, wholeTailLinesOf(rawScrollback), typed).size > 0) otherTags.startup_refused = 'yes';
     return otherTags;
   }

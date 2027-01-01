@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { AgentOutputTracker, AGENT_READY_CEILING_MS, AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
+import { AgentOutputTracker, AGENT_READY_CEILING_MS, UNRUN_LINE_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
 
 /**
  * Byte shapes taken from real Command Terminal boots (Claude Code 2.1.308 in a
@@ -186,7 +186,7 @@ describe('AgentOutputTracker', () => {
     });
   });
 
-  describe('the AGENT_START_CEILING_MS bound', () => {
+  describe('the UNRUN_LINE_CEILING_MS bound', () => {
     // Date is faked along with the timers, which is what the tracker reads.
     afterEach(() => {
       vi.useRealTimers();
@@ -206,12 +206,24 @@ describe('AgentOutputTracker', () => {
         .toEqual([false, false, false, false, true]);
     });
 
+    // The launch waits this long for the line (#1424). A scan that stopped at two minutes would
+    // never say it ran, so the slow shell the wait is for would still be judged as failed.
+    it('fires for a line a slow shell runs at 150 s', () => {
+      vi.useFakeTimers();
+      const tracker = new AgentOutputTracker();
+      expect(tracker.consume('s1', CONPTY_INIT)).toBe(false);
+
+      vi.advanceTimersByTime(150_000);
+      expect(feed(tracker, [POWERSHELL_PROMPT, POWERSHELL_ECHO, CLEAR_HOST, CLAUDE_SETUP, CLAUDE_FRAME]))
+        .toEqual([false, false, false, false, true]);
+    });
+
     it('never fires for a session whose first chunk is older than the ceiling, even on a full handoff after it', () => {
       vi.useFakeTimers();
       const tracker = new AgentOutputTracker();
       expect(tracker.consume('s1', POWERSHELL_PROMPT)).toBe(false);
 
-      vi.advanceTimersByTime(AGENT_START_CEILING_MS + 1);
+      vi.advanceTimersByTime(UNRUN_LINE_CEILING_MS + 1);
       // Past the ceiling the launch is judged whatever the stream shows, so
       // the clear and the agent text that follow must not fire the latch.
       expect(tracker.consume('s1', CLEAR_HOST)).toBe(false);
@@ -224,7 +236,7 @@ describe('AgentOutputTracker', () => {
       const tracker = new AgentOutputTracker();
       expect(tracker.consume('s1', POWERSHELL_PROMPT)).toBe(false);
 
-      vi.advanceTimersByTime(AGENT_START_CEILING_MS + 1);
+      vi.advanceTimersByTime(UNRUN_LINE_CEILING_MS + 1);
       // s1 is past its ceiling. s2 first spoke just now, so it is inside its own.
       expect(tracker.consume('s1', CLEAR_HOST + 'AGENT READY')).toBe(false);
       expect(tracker.consume('s2', POWERSHELL_PROMPT + CLEAR_HOST + 'AGENT READY')).toBe(true);
@@ -239,7 +251,7 @@ describe('AgentOutputTracker', () => {
       const tracker = new AgentOutputTracker();
       expect(tracker.consume('s1', POWERSHELL_PROMPT)).toBe(false);
 
-      vi.advanceTimersByTime(AGENT_START_CEILING_MS - 1);
+      vi.advanceTimersByTime(UNRUN_LINE_CEILING_MS - 1);
       expect(tracker.consume('s1', CLEAR_HOST)).toBe(false);
       expect(tracker.consume('s1', 'AGENT READY')).toBe(true);
     });

@@ -435,6 +435,7 @@ function MonitorCardFooter({ row, divider }: { row: MonitorSessionRow; divider: 
       />
     );
   }
+  if (row.status === 'running' && row.startSlow) return <PendingFooter state="starting" divider={divider} testId="monitor-card-usage" />;
   if (row.status === 'running' && row.modelReported === false) {
     return (
       <NoModelFooter liveTelemetryUnsupported={liveTelemetryUnsupported} resuming={false} divider={divider} testId="monitor-card-usage" />

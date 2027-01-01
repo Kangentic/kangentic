@@ -7,10 +7,13 @@
  * (`performSpawn`), long before a heavy profile has finished. This probe tells
  * a LATE line (it runs once the shell gets to it) from a LOST one (it never
  * runs), and times both, which is the evidence behind the agent-absence
- * sweep's start bound (`AGENT_START_CEILING_MS` in lifecycle/agent-output-tracker.ts,
+ * sweep's start bound (`AGENT_START_CEILING_MS` and `UNRUN_LINE_CEILING_MS` in
+ * lifecycle/agent-output-tracker.ts,
  * docs/architecture/sessions/agent-absence-sweep.md, "A board launch's start
  * bound"). It also feeds every chunk through the real `AgentOutputTracker`, to
- * see whether the typed-line detector notices a line that runs late.
+ * see whether the typed-line detector notices a line that runs late, and reads the
+ * output through the real `shellLineStateOf` every 10 s, as the start bound does: a
+ * `stopped` while the shell is only slow would end a launch that still runs its line.
  *
  * Each cell spawns `powershell.exe -NoLogo` through node-pty, as the app does,
  * types a line built by the app's own `buildTypedLaunch` (the Clear-Host
@@ -27,10 +30,11 @@
  *
  * Usage:
  *   node scripts/probe-powershell-slow-shell-typed-line.js [--cells real,0,20,40] [--bytes 7649]
- *        [--length-cells 1552,7649,15769] [--out <results.json>]
+ *        [--length-cells 1552,7649,15769] [--out <results.json>] [--raw <folder>]
  *
  * A cell is `profile:<seconds|real>@<bytes>`. The defaults run the profile axis
- * at 7649 bytes and the length axis with no profile delay.
+ * at 7649 bytes and the length axis with no profile delay. `--length-cells none` skips the
+ * length axis, and `--raw` saves each cell's chunks with their times.
  */
 const path = require('node:path');
 const fs = require('node:fs');
@@ -47,8 +51,9 @@ function argument(name, fallback) {
 const repoRoot = path.resolve(__dirname, '..');
 const profileCells = argument('cells', 'real,0,20,40').split(',').filter(Boolean);
 const profileAxisBytes = Number(argument('bytes', '7649'));
-const lengthCells = argument('length-cells', '1552,7649,15769').split(',').filter(Boolean).map(Number);
+const lengthCells = argument('length-cells', '1552,7649,15769').split(',').filter((cell) => cell !== '' && cell !== 'none').map(Number);
 const outPath = argument('out', null);
+const rawDir = argument('raw', null);
 
 /** How long past the profile a line may take before the cell calls it lost. */
 const LOST_AFTER_PROFILE_MS = 60_000;
@@ -56,6 +61,8 @@ const LOST_AFTER_PROFILE_MS = 60_000;
 const AFTER_START_READ_MS = 3_000;
 /** The app's delay before it types the line (`performSpawn`, no cwd fixup). */
 const TYPE_AFTER_SPAWN_MS = 100;
+/** How often to read the output as the start bound does. */
+const LINE_STATE_READ_MS = 10_000;
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-slow-shell-probe-'));
 
@@ -65,7 +72,8 @@ const esbuild = require('esbuild');
 const helperBundle = esbuild.buildSync({
   stdin: {
     contents: [
-      "export { AgentOutputTracker, AGENT_START_CEILING_MS } from './src/main/pty/lifecycle/agent-output-tracker';",
+      "export { AgentOutputTracker, UNRUN_LINE_CEILING_MS } from './src/main/pty/lifecycle/agent-output-tracker';",
+      "export { shellLineStateOf } from './src/main/pty/launch-output-class';",
       "export { buildTypedLaunch } from './src/main/pty/spawn/typed-launch';",
       "export { quoteArg } from './src/main/shared/paths';",
     ].join('\n'),
@@ -82,7 +90,7 @@ const helperBundle = esbuild.buildSync({
 });
 const helperPath = path.join(workDir, 'helpers.cjs');
 fs.writeFileSync(helperPath, helperBundle.outputFiles[0].text);
-const { AgentOutputTracker, AGENT_START_CEILING_MS, buildTypedLaunch, quoteArg } = require(helperPath);
+const { AgentOutputTracker, UNRUN_LINE_CEILING_MS, buildTypedLaunch, quoteArg, shellLineStateOf } = require(helperPath);
 
 const nodePtyDir = path.dirname(require.resolve('node-pty/package.json'));
 const pty = require(nodePtyDir);
@@ -174,6 +182,8 @@ async function runCell(profile, targetBytes) {
 
   const deadline = spawnedAt + profileMs + LOST_AFTER_PROFILE_MS;
   let marker = null;
+  const lineStates = [];
+  const readLineState = () => lineStates.push({ atMs: Date.now() - spawnedAt, state: shellLineStateOf(chunks.map((chunk) => chunk.data).join(''), launch.typedLine) });
   while (Date.now() < deadline && exited === null) {
     if (fs.existsSync(markerPath)) {
       try {
@@ -183,7 +193,12 @@ async function runCell(profile, targetBytes) {
         // Written as we read it; read again.
       }
     }
+    if (Date.now() - spawnedAt >= (lineStates.length + 1) * LINE_STATE_READ_MS) readLineState();
     await sleep(100);
+  }
+  if (rawDir) {
+    fs.mkdirSync(rawDir, { recursive: true });
+    fs.writeFileSync(path.join(rawDir, `${profile}-${targetBytes}.json`), JSON.stringify({ typedLine: launch.typedLine, chunks }, null, 1));
   }
   if (marker) await sleep(AFTER_START_READ_MS);
   try { shell.kill(); } catch { /* already gone */ }
@@ -212,9 +227,10 @@ async function runCell(profile, targetBytes) {
     promptLengthReceived: marker ? marker.promptLength : null,
     firstOutputMs,
     trackerFiredMs,
-    trackerCeilingMs: AGENT_START_CEILING_MS,
+    lineStates,
+    trackerCeilingMs: UNRUN_LINE_CEILING_MS,
     trackerMissedPastCeiling: marker !== null && trackerFiredMs === null && firstOutputMs !== null
-      && marker.startedAt - spawnedAt - firstOutputMs > AGENT_START_CEILING_MS,
+      && marker.startedAt - spawnedAt - firstOutputMs > UNRUN_LINE_CEILING_MS,
     shellExit: exited,
     outputTail: marker ? null : chunks.map((chunk) => chunk.data).join('').slice(-600),
   };
@@ -231,6 +247,7 @@ async function main() {
     const result = await runCell(profile, bytes);
     results.push(result);
     console.log(`${result.outcome} agentStart=${result.agentStartMs}ms firstOutput=${result.firstOutputMs}ms tracker=${result.trackerFiredMs ?? 'never'}ms typed=${result.typedLineBytes}B`);
+    console.log(`  line state: ${result.lineStates.map(({ atMs, state }) => `${Math.round(atMs / 1000)}s ${state}`).join(', ') || 'ran before the first read'}`);
     if (result.outputTail) console.log(`  output tail: ${JSON.stringify(result.outputTail)}`);
     if (result.firstDifference) console.log(`  first difference at ${result.firstDifference.index}:\n    sent     ${result.firstDifference.sent}\n    received ${result.firstDifference.received}`);
   }

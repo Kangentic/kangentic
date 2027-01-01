@@ -900,6 +900,7 @@ export async function performSpawn(
     // session keeps neither its line nor its launcher's path here: the path is the host's, and the
     // relay removes that file when the session is released.
     typedLine: !remotePlan && typedLaunch && typedLaunch.launcher === null ? typedLaunch.typedLine : null,
+    typedLineEcho: typedLaunch?.typedLine ?? null,
     launcherUsed: typedLaunch !== null && typedLaunch.launcher !== null,
     typedRoute: typedLaunch?.route ?? null,
     launcherPath: remotePlan ? null : typedLaunch?.launcher?.filePath ?? null,

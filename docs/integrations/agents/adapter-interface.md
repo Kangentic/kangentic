@@ -9,7 +9,7 @@ sources:
   - resource: src/main/agent/agent-registry.ts
   - resource: src/main/transition-engine/agent-resolver.ts
   - resource: src/main/pty/lifecycle/agent-output-tracker.ts
-    title: AGENT_START_CEILING_MS
+    title: UNRUN_LINE_CEILING_MS
   - resource: src/main/agent/shared/prompt-xml.ts
     title: task_xml envelope
 ---
@@ -250,7 +250,7 @@ map. It fires once, on the first of:
   launched from GNU screen) sends neither erase the handoff test matches. That pair is left out on
   purpose: it is plain cursor-home plus erase-below, and no shell's redraws before the typed
   command runs were measured free of it. The pty host keeps scanning past it, to
-  `AGENT_START_CEILING_MS` (2 minutes), because the same `agentOutput` is how the launch report
+  `UNRUN_LINE_CEILING_MS` (4 minutes), because the same `agentOutput` is how the launch report
   knows the shell ran the typed line, and a slow Windows PowerShell profile runs it after 15 s
   ([Agent absence sweep](../../architecture/sessions/agent-absence-sweep.md#a-board-launchs-start-bound)).
 
@@ -265,7 +265,7 @@ Command Terminal went from spawn to Claude's TUI in 3.0 to 3.1 s under Windows P
 the terminal hidden, the same as with it showing the prompt, so no boot query waits on a reply
 from the hidden terminal.
 
-An adapter whose agent always shows it started, by a SessionStart hook at launch or its first alt-screen entry, declares `reportsAgentStart`. Claude Code and Droid do. A session of such an agent that the sweep retires with no sign it ran reports a launch that never started, pauses, and gets one retry ([Agent absence sweep](../../architecture/sessions/agent-absence-sweep.md#cadence-and-what-a-retirement-does)). The flag is read at spawn, so it has to hold for every way the adapter launches, print and resume included. Leave it unset for an agent that may run without showing either, or a hook that waits for the first prompt: its silence proves nothing.
+An adapter whose agent always shows it started, by a SessionStart hook at launch or its first alt-screen entry, declares `reportsAgentStart`. Claude Code and Droid do. A session of such an agent that the sweep retires with no sign it ran reports a launch that never started, pauses, and gets one retry, unless it waited out the whole 4 minutes ([Agent absence sweep](../../architecture/sessions/agent-absence-sweep.md#cadence-and-what-a-retirement-does)). The flag is read at spawn, so it has to hold for every way the adapter launches, print and resume included. Leave it unset for an agent that may run without showing either, or a hook that waits for the first prompt: its silence proves nothing.
 
 ## Exit Sequences
 
