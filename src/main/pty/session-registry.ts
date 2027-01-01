@@ -167,10 +167,12 @@ export interface ManagedSession {
   designAgentLastTurnMs?: number | null;
   /**
    * Kangentic typed a command into this session as keystrokes
-   * (`TerminalSubmit.submitKeystrokes`: a column's auto_command, a typed opening, a recap), which
-   * writes with the `system` origin and never sets `hasUserInput`. Set once by
-   * `SessionManager.markSystemSubmit`. Main-only: the session-id capture report reads it to tell
-   * a board session nothing was submitted to from one whose column typed into it (DESKTOP-36).
+   * (`TerminalSubmit.submitKeystrokes`: a one-line auto_command, opening or recap), which
+   * writes with the `system` origin and never sets `hasUserInput`. Text `shouldPaste` picks, such as
+   * a multi-line opening, goes through `submitContent` instead, which sets `hasUserInput` and not
+   * this, so unset does not mean nothing was submitted (DESKTOP-6Z). Set once by
+   * `SessionManager.markSystemSubmit`. Main-only: the session-id capture report reads it beside
+   * `hasUserInput` to tell a board session nothing was submitted to (DESKTOP-36).
    */
   hasSystemSubmit?: boolean;
   /**

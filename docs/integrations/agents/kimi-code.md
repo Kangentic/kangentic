@@ -15,6 +15,7 @@ sources:
   - resource: src/main/agent/adapters/kimi/transcript-usage.ts
   - resource: src/main/agent/adapters/kimi/subagent-transcripts.ts
   - resource: src/main/agent/adapters/kimi/config-toml.ts
+  - resource: src/main/agent/adapters/kimi/login-evidence.ts
   - resource: src/main/agent/adapters/kimi/mcp-config.ts
   - resource: src/main/agent/shared/kangentic-mcp-server.ts
   - resource: src/main/agent/mcp-relay-bridge.js
@@ -85,7 +86,7 @@ A Command Terminal has no opening prompt, so its first message, and its index li
 
 An index match can be another session's. The scan passes over an id a sibling claimed, and `SessionIdManager` drops one that a session in the folder already holds, or any match while another Kimi session with no id started there within 60 s, or is still scanning, or dropped its own match less than 5 minutes after its spawn. A scan that waits minutes for a first message can see a sibling's session however far apart the two started, so two Kimi terminals in one folder that both have no id take no id from the index while either still scans. Those sessions get their id from the exit hint, or stay with none. Per-task worktrees keep that rare.
 
-For the never-captured report, `sessionId.storeEvidence` answers whether the index holds this session: `present` for a session of this cwd made since the spawn whose id no other session claimed, `absent` for a clean miss or no index at all, and `unknown` when the index cannot be opened or the session is on an SSH host. The adapter declares `conversationStartsAtFirstPrompt`, so a Command Terminal nobody typed into, or one where text was typed and never sent, reports nothing ([Error reporting](../../telemetry/error-reporting.md)).
+For the never-captured report, `sessionId.storeEvidence` answers whether the index holds this session: `present` for a session of this cwd made since the spawn whose id no other session claimed, `absent` for a clean miss or no index at all, and `unknown` when the index cannot be opened or the session is on an SSH host. The adapter declares `conversationStartsAtFirstPrompt`, so a Command Terminal nobody typed into, or one where text was typed and never sent, reports nothing ([Error reporting](../../telemetry/error-reporting.md)). `sessionId.loginEvidence` says whether Kimi was signed in ([Authentication](#authentication)). A signed-out Kimi that took no prompt and made no session reports nothing either.
 
 ## Session history
 
@@ -166,6 +167,18 @@ A live model swap has nothing to type: `/model <alias>` opens the picker rather 
 
 `probeAuth` answers `true` for a `credentials/*.json` from `/login`, or a model configured in `config.toml`, and `false` for neither. It reads a WSL install in its distro's home. A row of its `AGENT_LIST` result drives the sign-in hint in the welcome grid and Settings > Agent. The welcome grid marks it with the attention color only when no other agent is ready; beside a ready agent it is a plain **Copy login** link.
 
+A Kimi with no current model refuses a prompt with "LLM not set, send /login to login" and makes no session, so no id ever comes. The current model is `--model`, else `KIMI_MODEL_NAME`, else `default_model`. Kimi never picks one from `[models]`, so a list with no default is refused too (2.12.0 source, `hydrateLazyConfigDefaults` and `sendNormalUserInput` in `apps/kimi-code/src/tui/kimi-tui.ts`).
+
+`loginEvidence` (`login-evidence.ts`) answers that for the missed session id report. It is stricter than `probeAuth`, because `signed_out` can drop the report:
+
+| Answer | When |
+|--------|------|
+| `signed_in` | A `credentials/*.json`, a `default_model`, or `KIMI_MODEL_NAME` in Kangentic's own environment |
+| `signed_out` | The home folder is there and holds none of them |
+| `unknown` | A file that cannot be read, no home folder (Kimi makes one at every interactive launch, so its home is somewhere else), or a session on an SSH host |
+
+It is not told a column's `--model`, and it cannot see a `KIMI_MODEL_NAME` set in a distro or only in a shell profile. Such a Kimi reads `signed_out` while it works. An id that never came then still reports once a prompt was seen or the index holds the session, and a late id only once a prompt was seen.
+
 ## Accounts
 
 Kimi has no accounts in Settings > Accounts yet ([accounts](../accounts.md)). `KIMI_CODE_HOME` moves everything, and by Kimi Code's source an account folder could link `sessions` back to the user's home. It was not built because nothing could be measured (no Kimi Code 2.x on the dev machine) and three parts need care first: `config.toml` holds the login's own provider and model entries beside the user's settings, so it can be neither copied nor left out; `session_index.jsonl` stores absolute paths through whichever home wrote them, which Kangentic's own index reads; and the session locks and the local database have never been run through a folder link on Windows.
@@ -177,7 +190,7 @@ Kimi has no accounts in Settings > Accounts yet ([accounts](../accounts.md)). `K
 
 ## WSL
 
-`supportsWslCli` is set: Kimi Code ships Linux glibc builds. The command head is the distro's path, the MCP entry is the folder's copy of the hook transport's script, which needs no node in the distro, and the home, index and credentials are read through the distro's share. An index `workDir` is compared with the path the distro sees. Not yet run against a Kimi Code installed in a distro.
+`supportsWslCli` is set: Kimi Code ships Linux glibc builds. The command head is the distro's path, the MCP entry is the folder's copy of the hook transport's script, which needs no node in the distro, and the home, index and credentials are read through the distro's share, for `loginEvidence` too. An index `workDir` is compared with the path the distro sees. Not yet run against a Kimi Code installed in a distro.
 
 ## SSH
 
@@ -186,7 +199,7 @@ A Kimi Code on a remote host over SSH (#913) runs as `kimi`, found by the host's
 - **Synced files.** `remoteFiles()` declares the project's `.kimi-code/mcp.json` and `.kangentic/kimi-wsl-hook.sh`, the script its Kangentic entry runs. The entry is merged beside the user's servers, the URL and token stay in the session's environment, and both files are restored when the session releases. A file that is not JSON Kangentic can merge into is left as written.
 - **Trust and the first prompt.** `KIMI_CODE_TRUST_WORKSPACE`, `KIMI_CODE_NO_AUTO_UPDATE` and `KIMI_SHARE_DIR` ride the spawn environment, as locally.
 - **Transcript and id.** `remoteTranscriptIndex()` tails `session_index.jsonl` into the host's home mirror from the session's start, and `remoteTranscriptFiles()` names the wire once the index says where it is ([SSH remote hosts](../../platforms/ssh-remote.md#transcripts)). A fresh session's line appears on its first message, and a line past the index's size at spawn, in the session's folder, gives its id. That id is provisional, so the exit hint still lands and replaces it if the two differ. Two sessions waiting in one folder take no id from it and keep the exit hint. On a resume the id is in the command and the welcome box. The wire is named from the index and not `locateKimiWireFile`, which wants the file on disk. The viewer, the index and the ledger then read the wire as they read a local one. Subagent wires are not carried.
-- **Unavailable over SSH.** The live model, the filesystem id scan, which would otherwise poll for up to 5 minutes, and the store evidence, which reads `unknown`. Activity is the terminal's.
+- **Unavailable over SSH.** The live model, the filesystem id scan, which would otherwise poll for up to 5 minutes, and the store and login evidence, which both read `unknown`. Activity is the terminal's.
 
 ## What needs a live probe
 
