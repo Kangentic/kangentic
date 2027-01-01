@@ -233,6 +233,17 @@ deb:
     - libasound2t64 | libasound2
     - libdrm2
     - libxshmfence1
+  # The oldest system the app runs on, from what its Linux binaries need
+  # (src/shared/release/linux-minimum.json). Pre-Depends, because electron-updater runs
+  # `dpkg -i` and then `apt-get install -f`: with a plain Depends the first overwrites the
+  # installed version and the second removes it, so raising the minimum would delete an app
+  # that works. Measured on Ubuntu 20.04.
+  # tests/unit/linux-minimum-system.test.ts holds these to the binaries.
+  fpm:
+    - --deb-pre-depends
+    - libc6 (>= 2.34)
+    - --deb-pre-depends
+    - libstdc++6 (>= 11)
 
 rpm:
   # Pin filename to match what the launcher (packages/launcher/bin/kangentic.js) expects.
@@ -253,6 +264,9 @@ rpm:
     - libasound.so.2()(64bit)
     - libdrm.so.2()(64bit)
     - libxshmfence.so.1()(64bit)
+    # The oldest system the app runs on, as for the deb above.
+    - libc.so.6(GLIBC_2.34)(64bit)
+    - libstdc++.so.6(GLIBCXX_3.4.29)(64bit)
 
 publish:
   provider: github

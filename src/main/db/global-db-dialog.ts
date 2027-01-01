@@ -3,10 +3,12 @@ import { msg } from '@lingui/core/runtime-macro';
 
 import { translateText } from '../i18n/main-i18n';
 import { PATHS } from '../config/paths';
+import { isGlibcTooOld, systemGlibcVersion } from '../platform/system-glibc';
+import linuxMinimum from '../../shared/release/linux-minimum.json';
 import { IPC } from '../../shared/ipc-channels';
 import { getGlobalDb, resetGlobalDb } from './database';
 import { dbReporter } from './db-report';
-import { describeSqliteFailure } from './sqlite-error';
+import { describeSqliteFailure, isLibraryLoadFailure } from './sqlite-error';
 import { dataDirFailureOf, type DataDirFailure, type DataDirState } from '../config/data-dir-failure';
 
 /**
@@ -28,6 +30,9 @@ import { dataDirFailureOf, type DataDirFailure, type DataDirState } from '../con
  * Sentry DESKTOP-2B/2C: the same dialog catches a data folder that could not be
  * created, because `getGlobalDb()` runs `ensureDirs()` before it opens anything.
  * There is no database in that case and no program holding it, so it has its own copy.
+ *
+ * Sentry DESKTOP-98: a native library that will not load is not the file's fault either, and
+ * no Retry can load it, so that one offers Quit alone.
  *
  * Always the async `dialog.showMessageBox`, never `showMessageBoxSync`: a sync
  * dialog blocks the main process, which would freeze every live PTY.
@@ -81,18 +86,41 @@ function dataDirCopy(error: unknown, failure: DataDirFailure): DialogCopy {
   };
 }
 
-async function askRetryOrQuit(error: unknown, parent: BrowserWindow | null): Promise<boolean> {
+/** What the system lacks when that is known, and the loader's own words when it is not. */
+function libraryCopy(error: unknown): DialogCopy {
+  const version = systemGlibcVersion();
+  const minimum = linuxMinimum.glibc;
+  if (isGlibcTooOld(version, minimum)) {
+    return {
+      message: translateText(msg`Kangentic can't run on this system`),
+      detail: [translateText(msg`It needs glibc ${{ minimum }} or later. This system has glibc ${{ version }}.`)],
+    };
+  }
+  return {
+    message: translateText(msg`Kangentic can't load its database library`),
+    detail: [describeSqliteFailure(error)],
+  };
+}
+
+function copyFor(error: unknown): DialogCopy {
+  if (isLibraryLoadFailure(error)) return libraryCopy(error);
   const failure = dataDirFailureOf(error);
-  const copy = failure ? dataDirCopy(error, failure) : databaseCopy(error);
+  return failure ? dataDirCopy(error, failure) : databaseCopy(error);
+}
+
+async function askRetryOrQuit(error: unknown, parent: BrowserWindow | null): Promise<boolean> {
+  const copy = copyFor(error);
+  const canRetry = !isLibraryLoadFailure(error);
+  const quitLabel = translateText(msg`Quit`);
 
   const options: Electron.MessageBoxOptions = {
     type: 'error',
     title: 'Kangentic',
     message: copy.message,
     detail: copy.detail.join('\n'),
-    buttons: [translateText(msg({ message: 'Retry', context: 'Action' })), translateText(msg`Quit`)],
-    defaultId: RETRY_BUTTON,
-    cancelId: 1,
+    buttons: canRetry ? [translateText(msg({ message: 'Retry', context: 'Action' })), quitLabel] : [quitLabel],
+    defaultId: 0,
+    cancelId: canRetry ? 1 : 0,
     noLink: true,
   };
 
@@ -100,10 +128,21 @@ async function askRetryOrQuit(error: unknown, parent: BrowserWindow | null): Pro
     ? await dialog.showMessageBox(parent, options)
     : await dialog.showMessageBox(options);
 
-  return result.response === RETRY_BUTTON;
+  // A lone Quit is button 0 too, so the response alone would read as Retry.
+  return canRetry && result.response === RETRY_BUTTON;
 }
 
-export type GlobalDbReadyResult = { ok: true } | { ok: false; error: unknown };
+export type GlobalDbReadyResult = { ok: true } | { ok: false; error: unknown; exitCode: number };
+
+/**
+ * What the app exits with after giving up. On Linux the installed package waits for a version
+ * it started from the home folder, and reads 0 as closed on purpose, so it would start the same
+ * one at every launch. A version whose library cannot load here says so, and the package opens
+ * an earlier one (linux-home-install/launch-handoff.ts).
+ */
+function exitCodeFor(error: unknown): number {
+  return isLibraryLoadFailure(error) ? 1 : 0;
+}
 
 /**
  * Prove the global database is readable before startup builds anything on it.
@@ -134,8 +173,9 @@ export async function ensureGlobalDbReadable(): Promise<GlobalDbReadyResult> {
       // report-ok: getGlobalDb reports the failed open through notifyOpenFailure, and the
       // dialog below shows it to the user.
       console.error('[db] Global database is unreadable at startup:', error);
-      if (dialogsSuppressed()) return { ok: false, error };
-      if (!await askRetryOrQuit(error, null)) return { ok: false, error };
+      const givenUp = { ok: false as const, error, exitCode: exitCodeFor(error) };
+      if (dialogsSuppressed()) return givenUp;
+      if (!await askRetryOrQuit(error, null)) return givenUp;
       resetGlobalDb();
     }
   }

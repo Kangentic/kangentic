@@ -13,7 +13,7 @@ import path from 'node:path';
 const mocks = vi.hoisted(() => ({
   hasDpkg: true,
   hasRunnableHome: true,
-  release: { version: '1.1.0', revision: 1 } as { version: string; revision: number } | null,
+  release: { version: '1.1.0', revision: 1 } as { version: string; revision: number; glibc?: string } | null,
   dataArchive: null as string | null,
   trigger: 'unknown',
   patched: [] as unknown[],
@@ -86,6 +86,11 @@ function writeDeb(members: Array<[string, string]>): void {
     return header + contents + (size % 2 === 1 ? '\n' : '');
   });
   fs.writeFileSync(debFile, `!<arch>\n${parts.join('')}`);
+}
+
+/** Undefined is what musl reports. */
+function stubSystemGlibc(version: string | undefined): void {
+  vi.spyOn(process.report, 'getReport').mockReturnValue({ header: { glibcVersionRuntime: version } } as unknown as ReturnType<typeof process.report.getReport>);
 }
 
 function installPackage(version: string): void {
@@ -170,6 +175,28 @@ describe('installAtHome', () => {
     mocks.hasRunnableHome = false;
     await expect(installAtHome('1.1.0', debFile)).rejects.toThrow('EACCES');
     expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  // Sent to the package manager instead, a deb or rpm of it would ask for a password and then refuse.
+  it.each([
+    ['as it is', { version: '1.1.0', revision: 1, glibc: '2.34' }],
+    ['with a newer package too', { version: '1.1.0', revision: 2, glibc: '2.34' }],
+  ])('refuses a release this system is too old to run, %s', async (_name, release) => {
+    mocks.release = release;
+    stubSystemGlibc('2.31');
+    expect(await installAtHome('1.1.0', debFile)).toBe('unsupported_system');
+    expect(fs.readdirSync(root)).toEqual([]);
+    expect(prepareHandoff({ executable, root })).toBeNull();
+  });
+
+  it.each([
+    ['the system is new enough', '2.34', '2.34'],
+    ['the system does not say', undefined, '2.34'],
+    ['the release does not say', '2.31', undefined],
+  ])('goes on where %s', async (_name, systemGlibc, glibc) => {
+    mocks.release = { version: '1.1.0', revision: 1, glibc };
+    stubSystemGlibc(systemGlibc);
+    expect(await installAtHome('1.1.0', debFile)).toBe('ready');
   });
 
   it('refuses a package holding another version than the feed names', async () => {

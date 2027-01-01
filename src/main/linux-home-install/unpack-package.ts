@@ -13,7 +13,8 @@ import { pipeline } from 'node:stream/promises';
 import fs from '../git/original-fs';
 import { execFileAsync } from '../utility-process/off-main-exec';
 import { childProcessEnv } from '../shared/child-env';
-import { readLinuxBaseManifest } from './base-install';
+import { isGlibcTooOld, systemGlibcVersion } from '../platform/system-glibc';
+import { LINUX_BASE_MANIFEST_NAME, readLinuxBaseManifest } from './base-install';
 import { versionFolder, type BaseInstall } from './home-install-record';
 
 const STAGING_PREFIX = '.staging-';
@@ -34,9 +35,10 @@ const APP_FOLDER_IN_PACKAGE = path.join('opt', 'Kangentic');
 
 /**
  * `ready`: the version can start from the home folder. `needs_base`: it asks for
- * a newer base than this computer's. Every other failure throws.
+ * a newer base than this computer's. `unsupported_system`: this Linux is too old
+ * to run it at all, from the home folder or the package. Every other failure throws.
  */
-export type UnpackResult = 'ready' | 'needs_base';
+export type UnpackResult = 'ready' | 'needs_base' | 'unsupported_system';
 
 const AR_MAGIC = '!<arch>\n';
 const AR_HEADER_BYTES = 60;
@@ -116,6 +118,23 @@ async function checkPrograms(appFolder: string): Promise<void> {
   await execFileAsync(path.join(appFolder, 'chrome_crashpad_handler'), ['--version'], { timeout: RUN_CHECK_LIMIT_MS });
 }
 
+/**
+ * Whether the release says it needs a newer glibc than this system has. Read here
+ * and not by base-install.ts, which is frozen in the installed package. A release
+ * that names none is let through.
+ */
+function isSystemTooOld(resourcesFolder: string): boolean {
+  let minimum: unknown;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(resourcesFolder, LINUX_BASE_MANIFEST_NAME), 'utf-8')) as { glibc?: unknown } | null;
+    minimum = parsed?.glibc;
+  } catch {
+    // report-ok: a release with no readable manifest goes to the package manager, which checks the same minimum
+    return false;
+  }
+  return typeof minimum === 'string' && isGlibcTooOld(systemGlibcVersion(), minimum);
+}
+
 /** Unpack `debFile` as `version`, for `base` to start. The staging folder never outlives a call. */
 export async function unpackHomeVersion(options: { root: string; version: string; debFile: string; base: BaseInstall }): Promise<UnpackResult> {
   const { root, version, debFile, base } = options;
@@ -130,7 +149,9 @@ export async function unpackHomeVersion(options: { root: string; version: string
   try {
     await extractPackage(debFile, staging);
     const appFolder = path.join(staging, APP_FOLDER_IN_PACKAGE);
-    const manifest = readLinuxBaseManifest(path.join(appFolder, 'resources'));
+    const resourcesFolder = path.join(appFolder, 'resources');
+    if (isSystemTooOld(resourcesFolder)) return 'unsupported_system';
+    const manifest = readLinuxBaseManifest(resourcesFolder);
     if (!manifest || manifest.revision > base.revision) return 'needs_base';
     if (manifest.version !== version) throw new Error('The update package holds another version than its feed names');
     // A helper that is not root's and setuid stops Chromium outright when it cannot

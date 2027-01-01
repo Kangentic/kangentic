@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { glibc: MINIMUM_GLIBC } = require('../src/shared/release/linux-minimum.json');
 
 /**
  * What an installed Linux package can start from the user's home folder.
@@ -23,9 +24,10 @@ function writeLinuxBaseManifest({ resourcesFolder, platform, version, log = cons
     return;
   }
   if (!version) throw new Error(`[afterPack] ${LINUX_BASE_MANIFEST_NAME}: no app version to write`);
-  const manifest = { version, revision: LINUX_BASE_REVISION };
+  // `glibc` lets a running app refuse a release its system is too old for (unpack-package.ts).
+  const manifest = { version, revision: LINUX_BASE_REVISION, glibc: MINIMUM_GLIBC };
   fs.writeFileSync(path.join(resourcesFolder, LINUX_BASE_MANIFEST_NAME), `${JSON.stringify(manifest)}\n`);
-  log(`[afterPack] ${LINUX_BASE_MANIFEST_NAME}: version ${version}, base revision ${LINUX_BASE_REVISION}`);
+  log(`[afterPack] ${LINUX_BASE_MANIFEST_NAME}: version ${version}, base revision ${LINUX_BASE_REVISION}, glibc ${MINIMUM_GLIBC} or later`);
 }
 
 module.exports = { LINUX_BASE_MANIFEST_NAME, LINUX_BASE_REVISION, writeLinuxBaseManifest };

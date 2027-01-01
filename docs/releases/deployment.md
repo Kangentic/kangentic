@@ -37,6 +37,9 @@ sources:
   - resource: src/main/linux-home-install/base-install.ts
   - resource: src/main/linux-home-install/stable-install-path.ts
   - resource: build/linux-base-manifest.js
+  - resource: src/main/platform/system-glibc.ts
+  - resource: src/shared/release/linux-minimum.json
+  - resource: scripts/verify-old-linux-refused.sh
   - resource: scripts/verify-linux-home-launch.mjs
   - resource: src/main/updater-setting.ts
   - resource: src/renderer/components/updates/release-notes-sections.ts
@@ -181,6 +184,8 @@ Every copy ships without `chrome-sandbox`, because Chromium stops when that file
 - The home folder cannot run programs (mounted `noexec`), the unpack failed, or the version would not start there.
 
 Restart to update then carries the lock. On an rpm system the downloaded deb is no use for that, so the next launch downloads the rpm.
+
+**A release this Linux system is too old to run** is not installed at all. `linux-base.json` also names the oldest glibc the release runs on (`glibc`, from `src/shared/release/linux-minimum.json`). The app compares it with its own system after unpacking and before the base revision. When the system is older, the app deletes the unpacked files, logs it and stays on its version. It shows nothing, never hands the release to the package manager, and leaves that version alone for the rest of the run. A glibc that cannot be read blocks nothing. A release from before home folder updates relies on the package's own refusal instead (see [Linux System Dependencies](../platforms/packaging-and-security.md#linux-system-dependencies)): it keeps offering the update, each try fails, and the installed version stays.
 
 **What the system shows.** The package manager lists the version it installed, which can be older than the one that runs. Removing the package leaves the home folder versions behind (see [Uninstall](../user-guide/installation.md#linux-1)), and they no longer start. Installing any other package version by hand wins: the launch sees that `/opt` changed and forgets the versions in the home folder.
 

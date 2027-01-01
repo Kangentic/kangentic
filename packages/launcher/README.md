@@ -32,7 +32,7 @@ The app updates itself. On Windows and macOS a downloaded update installs when y
 
 ## Requirements
 
-- Windows x64, macOS 13 or later on Apple Silicon or Intel, or Linux x64 or arm64.
+- Windows x64, macOS 13 or later on Apple Silicon or Intel, or Linux x64 or arm64 with glibc 2.34 or later.
 - Node.js 20 or later, and Git 2.26 or later.
 - At least one supported agent CLI, such as Claude Code, Codex CLI, or Gemini CLI, installed and signed in.
 

@@ -37,6 +37,15 @@ export function isSqliteBusy(error: unknown): boolean {
   return isSqliteError(error) && error.code === 'SQLITE_BUSY';
 }
 
+/**
+ * True when the driver's own native library would not load, so no database was ever opened
+ * (Sentry DESKTOP-98: a Linux system older than the library supports). Trying again in the
+ * same run cannot help.
+ */
+export function isLibraryLoadFailure(error: unknown): boolean {
+  return error instanceof Error && (error as NodeJS.ErrnoException).code === 'ERR_DLOPEN_FAILED';
+}
+
 /** SQLite codes that say our statement was wrong, not that the machine refused it. */
 const STATEMENT_DEFECT_CODE = /^SQLITE_(ERROR|MISUSE|RANGE|MISMATCH|CONSTRAINT)(_|$)/;
 

@@ -624,13 +624,25 @@ msgid "It may be lost on restart."
 msgstr "重启后可能会丢失。"
 
 #: src/main/db/global-db-dialog.ts
+msgid "It needs glibc {minimum} or later. This system has glibc {version}."
+msgstr ""
+
+#: src/main/db/global-db-dialog.ts
 #, fuzzy
 msgid "Kangentic can't create its data folder"
 msgstr "Kangentic 无法创建数据文件夹"
 
 #: src/main/db/global-db-dialog.ts
+msgid "Kangentic can't load its database library"
+msgstr ""
+
+#: src/main/db/global-db-dialog.ts
 msgid "Kangentic can't read its database"
 msgstr "Kangentic 无法读取数据库"
+
+#: src/main/db/global-db-dialog.ts
+msgid "Kangentic can't run on this system"
+msgstr ""
 
 #: src/main/workflows/workflow-agent.ts
 #, fuzzy

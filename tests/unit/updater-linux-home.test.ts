@@ -285,6 +285,39 @@ describe('an update into the home folder', () => {
   });
 });
 
+describe('an update this Linux system is too old to run', () => {
+  it.each(['deb', 'rpm'] as const)('leaves a %s install on its version, offers nothing and unpacks once a run', async (packageType) => {
+    installPackage(packageType);
+    initHomeInstall(executable);
+    mocks.unpack.mockResolvedValue('unsupported_system');
+    const updater = startUpdater();
+    for (let check = 0; check < 2; check += 1) {
+      updater.emit('update-available', release('1.1.0'));
+      download(updater, '1.1.0');
+      await vi.waitFor(() => expect(mocks.unpack).toHaveBeenCalledTimes(1));
+      await settle();
+      expect(getUpdateStatus()).toMatchObject({ phase: 'idle', version: undefined });
+    }
+    expect(updater.downloadUpdate).toHaveBeenCalledTimes(1);
+    clickRestart();
+    expect([updater.quitAndInstall.mock.calls.length, mocks.relaunch.mock.calls.length, mocks.quit.mock.calls.length]).toEqual([0, 0, 0]);
+    // Not the package manager's either, at the next launch.
+    expect(readHomeInstallRecord(root).versions['1.1.0']).toBeUndefined();
+    expect(mocks.report).not.toHaveBeenCalled();
+  });
+
+  it('does not stand in the way of a later release it can run', async () => {
+    mocks.unpack.mockResolvedValueOnce('unsupported_system');
+    const updater = startUpdater();
+    download(updater, '1.1.0');
+    await vi.waitFor(() => expect(mocks.unpack).toHaveBeenCalledTimes(1));
+    await settle();
+    updater.emit('update-available', release('1.2.0'));
+    download(updater, '1.2.0');
+    await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'ready', version: '1.2.0' }));
+  });
+});
+
 describe('an update only the package manager can install', () => {
   it.each([
     ['needs a newer package', () => mocks.unpack.mockResolvedValueOnce('needs_base'), 0],
