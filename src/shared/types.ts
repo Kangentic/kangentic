@@ -9467,7 +9467,8 @@ export interface AdapterRuntimeStrategy {
      * where a PowerShell or Git Bash launch ran its sibling), and `accountHome` the folder its account keeps
      * its login in (null for the agent's own home), so the answer is about the
      * login that session read. A fixed word, and `unknown` for a CLI this
-     * computer cannot ask (a distro, a host), a session whose account home
+     * computer cannot ask (one on a host, or in a distro unless the adapter
+     * reads its files there, as Kimi does), a session whose account home
      * cannot be told, or a CLI that gave no answer. Read only by the session-id
      * capture reports; an adapter without it reports `unknown`.
      */

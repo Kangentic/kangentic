@@ -272,7 +272,7 @@ function shellPrintedTag(session: ManagedSession): string {
   return typeof session.firstOutputAt === 'number' ? 'before_launch' : 'none';
 }
 
-/** Whether a person typed into the session (`Session.hasUserInput`). */
+/** Whether anyone typed into the session or anything was pasted, by Kangentic too (`Session.hasUserInput`). */
 function userInputTag(session: ManagedSession): string {
   return session.hasUserInput === true ? 'yes' : 'no';
 }
@@ -2598,10 +2598,12 @@ export function reportSessionIdCaptureOutcome(
       // Read now too, over the window's answer: a hook that spoke between the two is a late
       // hook, and one that never did is `hook_finding` (DESKTOP-4C on 0.73.1).
       hook_seen: observedTag(session.agentHookLineAt),
-      // Whether anyone typed or pasted into it, the fact an untouched session is judged on (DESKTOP-36).
+      // Whether anyone typed into it or anything was pasted, Kangentic's own paste included, the fact
+      // an untouched session is judged on (DESKTOP-36). So `yes` does not mean a person typed.
       user_input: userInputTag(session),
-      // Whether Kangentic typed a command into it (an auto_command, a typed opening), the fact an
-      // untouched board session is judged on beside `user_input` (DESKTOP-36).
+      // Whether Kangentic typed a command into it as keystrokes (a one-line auto_command or opening),
+      // the fact an untouched board session is judged on beside `user_input` (DESKTOP-36). A multi-line
+      // one is pasted and sets only `user_input`, so `no` does not mean no prompt went in (DESKTOP-6Z).
       system_submit: session.hasSystemSubmit === true ? 'yes' : 'no',
       // Which sign said the agent ran: `synthetic_event` is a stand-in for any shell output,
       // which a cmd error line that ran nothing also feeds (DESKTOP-4Z).

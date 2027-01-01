@@ -15,7 +15,7 @@ import { KimiCommandBuilder, kimiPermissionFlags } from '../../src/main/agent/ad
 import { lastAssistantText, parseKimiVersion } from '../../src/main/agent/adapters/kimi/kimi-adapter';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { HookNodeState } from '../../src/main/agent/shared/hook-node';
-import { EventType, type PermissionMode } from '../../src/shared/types';
+import { EventType, type PermissionMode, type SessionIdLoginEvidence, type StoredCliTarget } from '../../src/shared/types';
 import {
   agentDisplayName,
   agentShortName,
@@ -479,6 +479,98 @@ describe('KimiAdapter', () => {
       await expect(adapter.probeAuth('/usr/bin/kimi')).resolves.toBe(false);
       fs.writeFileSync(path.join(home, 'config.toml'), '[models.mine]\nmodel = "x"\n');
       await expect(adapter.probeAuth('/usr/bin/kimi')).resolves.toBe(true);
+    });
+  });
+
+  // What the missed session id report's `login` tag says (Sentry DESKTOP-6Z). `signed_out` can drop
+  // that report, so it must be proven, and everything else this cannot tell is `unknown`.
+  describe('runtime.sessionId.loginEvidence', () => {
+    const MODEL_WITH_NO_DEFAULT = '[models.mine]\nmodel = "x"\n';
+    const DEFAULT_MODEL = `default_model = "mine"\n${MODEL_WITH_NO_DEFAULT}`;
+    let savedModelName: string | undefined;
+    let distroHome: string;
+
+    beforeEach(() => {
+      savedModelName = process.env.KIMI_MODEL_NAME;
+      delete process.env.KIMI_MODEL_NAME;
+      distroHome = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-kimi-distro-'));
+    });
+
+    afterEach(() => {
+      if (savedModelName === undefined) delete process.env.KIMI_MODEL_NAME;
+      else process.env.KIMI_MODEL_NAME = savedModelName;
+      fs.rmSync(distroHome, { recursive: true, force: true });
+    });
+
+    function evidence(options: { cliPath?: string | null; cliTarget?: StoredCliTarget | null } = {}): Promise<SessionIdLoginEvidence> {
+      const check = adapter.runtime.sessionId?.loginEvidence;
+      if (!check) throw new Error('Kimi declares no login evidence');
+      return check({ cliPath: '/usr/bin/kimi', cliTarget: null, accountHome: null, ...options });
+    }
+
+    function saveCredential(kimiHome: string): void {
+      fs.mkdirSync(path.join(kimiHome, 'credentials'), { recursive: true });
+      fs.writeFileSync(path.join(kimiHome, 'credentials', 'kimi-code.json'), '{}');
+    }
+
+    it('is signed_out with no credential and no current model, which is when Kimi refuses a prompt', async () => {
+      await expect(evidence()).resolves.toBe('signed_out');
+      // An MCP server's own login sits in a subfolder and is not Kimi's.
+      fs.mkdirSync(path.join(home, 'credentials', 'mcp'), { recursive: true });
+      fs.writeFileSync(path.join(home, 'credentials', 'mcp', 'server.json'), '{}');
+      await expect(evidence()).resolves.toBe('signed_out');
+      // Kimi picks no model from the list by itself, so a list with no default is refused too.
+      fs.writeFileSync(path.join(home, 'config.toml'), MODEL_WITH_NO_DEFAULT);
+      await expect(evidence()).resolves.toBe('signed_out');
+    });
+
+    it.each<[string, () => void]>([
+      ['a credential', () => saveCredential(home)],
+      ['a default model', () => fs.writeFileSync(path.join(home, 'config.toml'), DEFAULT_MODEL)],
+      ['a model named in the environment', () => { process.env.KIMI_MODEL_NAME = 'example-model'; }],
+    ])('is signed_in with %s', async (_label, arrange) => {
+      arrange();
+      await expect(evidence()).resolves.toBe('signed_in');
+    });
+
+    it.each<[string, () => void]>([
+      ['the credentials folder', () => fs.writeFileSync(path.join(home, 'credentials'), 'not a folder')],
+      ['config.toml', () => fs.mkdirSync(path.join(home, 'config.toml'))],
+    ])('is unknown when %s cannot be read', async (_label, arrange) => {
+      arrange();
+      await expect(evidence()).resolves.toBe('unknown');
+    });
+
+    // Every interactive launch makes the home folder, so a missing one means the CLI's is elsewhere.
+    it('is unknown when the home folder is not there', async () => {
+      process.env.KIMI_CODE_HOME = path.join(home, 'elsewhere');
+      await expect(evidence()).resolves.toBe('unknown');
+    });
+
+    it('is unknown with no CLI to speak for, and for a session on an SSH host', async () => {
+      await expect(evidence({ cliPath: null })).resolves.toBe('unknown');
+      const sshTarget: StoredCliTarget = { kind: 'ssh', hostId: 'host-1', home: '/home/dev', shellName: 'bash', localHome: distroHome, roots: [] };
+      fs.mkdirSync(path.join(distroHome, '.kimi-code'));
+      await expect(evidence({ cliTarget: sshTarget })).resolves.toBe('unknown');
+    });
+
+    it('reads a WSL install in its distro\'s home, never in this computer\'s', async () => {
+      const distroKimiHome = path.join(distroHome, '.kimi-code');
+      fs.mkdirSync(distroKimiHome);
+      const wslTarget: StoredCliTarget = {
+        kind: 'wsl', distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: distroHome, uncRoot: '\\\\wsl.localhost\\Ubuntu',
+      };
+      saveCredential(home);
+      process.env.KIMI_MODEL_NAME = 'example-model';
+      await expect(evidence({ cliTarget: wslTarget })).resolves.toBe('signed_out');
+
+      fs.rmSync(path.join(home, 'credentials'), { recursive: true, force: true });
+      delete process.env.KIMI_MODEL_NAME;
+      saveCredential(distroKimiHome);
+      await expect(evidence({ cliTarget: wslTarget })).resolves.toBe('signed_in');
+
+      // A distro stored without its homes cannot be read, and this computer's home is no answer for it.
+      await expect(evidence({ cliTarget: { kind: 'wsl', distro: 'Ubuntu' } })).resolves.toBe('unknown');
     });
   });
 

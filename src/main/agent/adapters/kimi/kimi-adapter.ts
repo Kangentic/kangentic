@@ -19,6 +19,7 @@ import { findKimiSessionDir, kimiSessionDeleted, kimiSessionIdsInFolder } from '
 import { kimiCredentialsDir, kimiMainWirePath, kimiSessionIndexPath } from './kimi-home';
 import { KIMI_SUBAGENT_TOOL, parseKimiSubagentUsage, statKimiSubagentTranscripts } from './subagent-transcripts';
 import { kimiModelByAlias, readKimiCodeConfig } from './config-toml';
+import { kimiLoginEvidence } from './login-evidence';
 import { contentPartsText } from './wire-parser';
 import type {
   AgentAdapter,
@@ -312,6 +313,7 @@ export class KimiAdapter implements AgentAdapter {
       },
       fromFilesystem: KimiSessionHistoryParser.captureSessionIdFromFilesystem,
       storeEvidence: KimiSessionHistoryParser.storeEvidence,
+      loginEvidence: kimiLoginEvidence,
       // Kimi makes its session, and so its id, at the first message ("No session yet - one will
       // be created on your first message", the TUI's startup notice). So an untouched Command
       // Terminal's `present` store is another Kimi's session in the folder.

@@ -1680,7 +1680,10 @@ in one Sentry org, one triage surface.
     captures late its report. Codex's store used to be no help here, because it answered `present`
     whenever a rollout folder for today or yesterday existed, so an earlier run that day said
     nothing about this session. It now answers about this session (below), but a late id does not
-    need it. The screen's own text is not what decides it: ConPTY
+    need it. Kimi Code answers `login` too, because of DESKTOP-6Z: a 2.12.0 on Kangentic 0.72.0
+    whose prompt was typed in and never seen, with `id_store` `absent` and `login` `unknown`. A
+    Kimi with no model set refuses its prompt and makes no session, which fits that event but was
+    not proven for it. The screen's own text is not what decides it: ConPTY
     draws that screen as cursor moves, which read as one run-on line, so
     `identifyUserSetupFailure`'s whole-line patterns cannot match it. A never-captured session
     whose agent died at start goes to the launch report instead, as stage `agent_exited` with
@@ -1927,10 +1930,12 @@ in one Sentry org, one triage surface.
     arrived, read when the outcome is known, so a prompt typed after the window counts; with no
     opening prompt and none seen, the agent may never have made a conversation to resume; PTY
     output standing in for a prompt, which the tracker pushes for a session's first frame, does
-    not count, and used to), `user_input` (`yes`, `no`: whether anyone typed or pasted into the
-    session, the fact an untouched session is judged on, DESKTOP-36), `system_submit`
+    not count, and used to), `user_input` (`yes`, `no`: whether anyone typed into the
+    session or anything was pasted, Kangentic's own paste included, the fact an untouched session is
+    judged on, DESKTOP-36), `system_submit`
     (`yes`, `no`: whether Kangentic typed a command into it as keystrokes, the fact an untouched
-    board session is judged on beside `user_input`), `agent_ran_by`
+    board session is judged on beside `user_input`. A multi-line opening prompt is pasted, so it
+    reads `user_input` `yes` and `system_submit` `no`), `agent_ran_by`
     (which sign first said the agent ran: `alt_screen`, `hook`, `session_id`, `synthetic_event`
     for an event Kangentic made with no hook behind it, the PTY tracker's stand-in for any shell
     output and a history parser's hint among them, which an adapter that reports its start sends only
@@ -1970,9 +1975,10 @@ in one Sentry org, one triage surface.
     session ran in, its account's folder or the agent's own. Codex reads `auth.json` there and
     runs `codex login status` only when there is none. Antigravity runs `agy login --status` when
     its `--help` lists `login`, and reads `signed_out` only on agy's own sentence. The command
-    prints the account's email, which is never logged or sent. Every other agent, a CLI in a distro or on
-    a host, a session whose account is no longer known, and a check that gave no answer within
-    25 s read `unknown`), and `hook_load` (`events`, `setup`, `none`, `replaced`, `unknown`: whether the
+    prints the account's email, which is never logged or sent. Kimi Code reads its home folder, in
+    a distro too, for a login file or a default model, and sends the name of neither. Every other
+    agent, a Codex or Antigravity in a distro, any CLI on a host, a session whose account is no
+    longer known, and a check that gave no answer within 25 s read `unknown`), and `hook_load` (`events`, `setup`, `none`, `replaced`, `unknown`: whether the
     agent's hook layer loaded in this session, from the adapter's `sessionId.hookLoadEvidence`,
     asked at the window and again when the outcome is known, each read told which it is (`phase`). The outcome's answer wins, so a layer
     that loaded after the window counts, and the window's answer stands in when the outcome's is
