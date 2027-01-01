@@ -36,18 +36,25 @@ src/main/workflows/
   workflow-step.ts           # a workflow task's own step at a turn end (the Automation agent judges it), and its verdict
   workflow-step-condition.ts # the step's built-in condition, told the route (the last column asks only "waiting on you?"),
                              #   the second ask of what a stalled agent is stuck on, and the column's exit rows' verdict
+  workflow-automation-agent-reply.ts # the sentence the save and start replies add when no Automation agent can judge a step
   workflow-wait.ts           # where a task's card waits for the user: Board Waits read from the rows, Asked Waits
                              #   stored on the task, waitsAt, and the checks on a wait list
   workflow-recovery.ts       # a task whose step did not finish: re-judge, nudge, or one notice, on a schedule that ends
   workflow-recovery-state.ts # the tasks under recovery, with no imports, for the move path, the idle sweep and Pause
   workflow-memory-gate.ts    # one queue for nudges: none while memory reads low, one at a time, paced
+  workflow-paused-tasks.ts   # the working tasks whose agent a person or the idle timeout paused, which workflowShownState reads
+  workflow-needs-owner.ts    # the `Needs owner:` line that stops a task and notifies the owner, and its matcher
+  workflow-no-changes.ts     # the `No changes needed:` line that takes a clean, empty branch straight to Done, and its matcher
   workflow-hang-check.ts     # a turn shown working that has written nothing past its agent's limit: interrupt, or tell
   workflow-service.ts        # create, save the plan, start, pause, resume, link, route, remove, send back, delete
+  workflow-requests.ts       # WorkflowRequestError, the refusal a request throws, and the checks most requests start with
+  workflow-task-plan-approval.ts # a started task's own plan approval, apart so the MCP server loads no session handlers
   workflow-reopen.ts         # a person's move out of Done: the pause around it, its undo, and the resume once it is back
   workflow-never-started.ts  # a task in To Do with no session, worktree or move out, which a delete may take along
   workflow-limits.ts         # MAX_WORKFLOW_TASKS, imported by the service and the MCP save tool's schema
   workflow-view-service.ts   # the view's read model (detail, summaries) and planned-workflow edits by key
   workflow-changed.ts        # the coalesced workflow:changed push, to every window that shows a workflow, and the onWorkflowChanged listener
+  workflow-session-refresh.ts # tells the Workflows view when a task session's status changes or its row goes
   workflow-complete.ts       # the workflow:completed push, and the phone's workflow-complete push
   workflow-prompt-facts.ts   # what {{workflow_xml}} tells a workflow task's agent
   workflow-tasks.ts          # every created task of a workflow, across projects (a plain read), the other boards
@@ -59,6 +66,7 @@ src/main/workflows/
   workflow-home.ts           # the workflow a task is in, read in its home, never creating a gone home's database,
                              #   and whether it is paused (isTaskWorkflowPaused) for the paths that start nothing then
   workflow-project-delete.ts # what a project delete does to the workflows it is part of
+  workflow-hidden-project.ts # pauses each running workflow a project is part of as the project is hidden
   workflow-agent.ts          # the workflow's own agent: open, resume, pause, end, start over on a lost resume,
                              #   read access to other projects, its spend captured for Stats
   workflow-agent-record.ts   # a SessionRecord built from the workflow row, so transcript readers reach its conversation
@@ -69,6 +77,7 @@ src/main/workflows/
                              #   and the plan approval, Waits and default-route gate clauses the Save, Start and Add replies end with
   workflow-agent-effort.ts   # the effort it started at, for its Stats rows when the status line reports none
   workflow-runtime.ts        # the IPC context the operations act through
+  workflow-report.ts         # the one error reporter for this folder (`workflow_engine`)
   workflow-wake.ts           # wake the engine from a write that does not wake it itself (a task or link delete, a project delete, a workflow started, resumed or edited)
   workflow-catch-up.ts       # Resume's ask that the turn-end runner judge a live agent's last reply, as a resume does
 ```

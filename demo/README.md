@@ -33,7 +33,12 @@ npm run capture                       # build, then one still per scene and them
                                       # video and walkthrough), into a gitignored captures/<timestamp>/
 npm run demo:posters                  # build first; every scene in clay and rust at 2x, verified and
                                       # zipped with a manifest into dist/demo-posters-<version>.zip,
-                                      # the release asset the site's docs figures read
+                                      # the set a deploy serves with the demo (scenes.json names
+                                      # it) and attach-posters copies onto the release
+npm run demo:poster-gate              # after the posters: each scene's live frame against its poster,
+                                      # at 1, 1.25, 1.5 and 2x
+npm run demo:compare -- --candidate <zip> --out <folder>   # a page of the stills that differ from
+                                      # the live set, old beside new
 ```
 
 `/preview-demo [scene ...]` does this for you: it builds, serves, and opens the scenes in the Kangentic

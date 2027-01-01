@@ -27,7 +27,8 @@ that keeps them apart, where the MCP server says it, and the measurements that p
 - When a request could be either, the agent routes it as a design if it reads as one, and asks the
   owner otherwise.
 - The owner's word wins. "Draw it yourself" is followed.
-- No artifact tool is refused. The rule is taught by text, and a save by the task's agent is logged
+- No artifact tool is refused, except a rule change through `kangentic_design_guide`, which the
+  task's agent cannot make while the task has a Design agent. The rule is taught by text, and a save by the task's agent is logged
   (`[ARTIFACTS] design saved by the task's agent`) so a miss can be counted.
 
 The message goes one way. The Design agent never answers the task's agent, and the owner reviews

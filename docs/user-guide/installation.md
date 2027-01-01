@@ -46,6 +46,9 @@ To install a specific version:
 npx kangentic@0.2.0
 ```
 
+On Linux, this can open a newer version that is already installed, and it says so. To go back to the older one,
+add `--force`. See [Rollback](../releases/deployment.md#rollback-1).
+
 ## Package managers
 
 ```bash
@@ -126,7 +129,8 @@ and `rpm -i` (still supported) do not - a missing library fails with a raw depen
 instead of being installed.
 
 The app updates itself without a password. It unpacks each new version into
-`~/.local/share/kangentic/versions/`, and the installed package starts the newest one the next time you
+`~/.local/share/kangentic/versions/` (under `XDG_DATA_HOME` instead when that is set to an absolute
+path), and the installed package starts the newest one the next time you
 open Kangentic. Your package manager keeps showing the version you installed. Now and then a release
 needs the package itself updated. **Restart to update** then shows a lock and asks for your password.
 Version 0.76.0 and older always ask. See
@@ -224,7 +228,8 @@ sudo dpkg -r kangentic
 sudo rpm -e kangentic
 ```
 
-Then delete `~/.local/share/kangentic/`, where updates are unpacked.
+Then delete `~/.local/share/kangentic/`, or `$XDG_DATA_HOME/kangentic/` when you set that, where
+updates are unpacked.
 
 To remove all data: delete `~/.config/kangentic/`
 

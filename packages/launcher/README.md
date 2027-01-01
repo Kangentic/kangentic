@@ -16,7 +16,7 @@ The launcher downloads the release that matches its own version from [GitHub Rel
 
 - **Windows.** A per-user install to `%LOCALAPPDATA%\Programs\Kangentic`.
 - **macOS.** `Kangentic.app` in `~/Applications`. An x64 Node running under Rosetta on Apple Silicon still gets the Apple Silicon build.
-- **Linux.** The `.rpm` package (dnf, zypper, or rpm) or the `.deb` package (apt or dpkg). This asks for your password.
+- **Linux.** The `.rpm` package (dnf, zypper, or rpm) or the `.deb` package (apt or dpkg). Installing it asks for your password.
 
 To open a project directly:
 
@@ -24,11 +24,11 @@ To open a project directly:
 npx kangentic /path/to/your/project
 ```
 
-To install a specific release, run `npx kangentic@<version>`. The launcher version matches the app version.
+To install a specific release, run `npx kangentic@<version>`. The launcher version matches the app version. On Linux, add `--force` to go back to an older release than the one installed.
 
 ## Updates
 
-The app updates itself. On Windows and macOS a downloaded update installs when you quit. On Linux the new version opens the next time you start the app, with no password. A few updates change the installed package, and those ask for it when you click **Restart to update**. If that fails, run `npx kangentic@latest`, then quit and reopen the app. That needs a package manager too, so it also fails on a host with no `apt`, `dpkg` or `rpm`.
+The app updates itself. On Windows and macOS a downloaded update installs when you quit. Windows also installs one that is still waiting when you open the app. On Linux the new version opens the next time you start the app, with no password. A few updates change the installed package, and those ask for it when you click **Restart to update**. If that fails, run `npx kangentic@latest`, then quit and reopen the app. That needs a package manager too, so it also fails on a host with no `apt`, `dpkg` or `rpm`.
 
 ## Requirements
 

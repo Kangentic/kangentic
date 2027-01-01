@@ -65,7 +65,8 @@ A Board Wait listed in `wait` is accepted and not stored, and the reply says so:
 `Code Review always waits: only a person moves a card out of it.` The save, start and add replies,
 and the route reply, end with a clause that names every Wait and where it came from, by key before
 Start and by number after: `Waits: [api] in Code Review (only a person moves a card out of it).
-[api] in Testing (asked).` A workflow where nothing waits gets no clause.
+[api] in Testing (asked).` A task already in Done is left out. A workflow where nothing waits gets no
+clause.
 
 An agent that decides its task needs no change ends its final message with the line
 `No changes needed: <why>`. Kangentic checks the branch (no commits ahead of its base, a clean
@@ -260,7 +261,9 @@ Automation agent is ready to judge steps, so cards may wait for the user to drag
 in Settings > Workflows > Automation agent.` That covers no agent chosen, no model chosen, an agent
 that cannot answer checks, and a CLI that is not found for one of the projects the tasks are in. It
 runs the setup checks the step's own check starts with (`automationAgentGap`), so the two agree. The
-save goes through either way, and with an Automation agent ready the reply says nothing about it.
+save goes through either way, and with an Automation agent ready the reply says nothing about it. Nor
+does it when the setup failed for another reason, such as a probe that timed out, since the step's
+own check tries that again.
 
 ## kangentic_start_workflow
 
@@ -289,6 +292,8 @@ for you after their plans: #12 (Planning) and "kangentic-mobile" #3 (Planning).
 kangentic_get_workflow says why.` Start is when a Manual plan column becomes a card that stops in
 its terminal, so this is the reply that has to say so. A workflow with no plan column on any route
 gets no clause. A take-in counted as finished is in the counts and is never named as waiting.
+
+The save's `Waits:` clause comes next, naming tasks by number.
 
 It then adds the save's clause for routes left at their default, naming tasks by number and
 leaving out a gate a task has already reached, with

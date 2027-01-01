@@ -267,11 +267,11 @@ These are global-only settings that apply to the entire app.
 
 | Setting | Description |
 |---------|-------------|
-| Automatic updates | On by default. Kangentic installs a downloaded update when you close it, on Windows and macOS. On Windows it also installs one that is still waiting when you open it. It never restarts by itself. On Linux, updates always wait for Restart to update. Off, it still checks and downloads, and installs only when you choose. The Updates page header shows the same switch. |
+| Automatic updates | On by default. Kangentic installs a downloaded update when you close it, on Windows and macOS. On Windows it also installs one that is still waiting when you open it. It never restarts by itself. On Linux, the new version opens the next time you start Kangentic, and only an update that changes the installed package waits for Restart to update. Off, it still checks and downloads, and installs only when you choose. The Updates page header shows the same switch. |
 | Auto-Focus Idle Sessions | Automatically switch the bottom panel to idle sessions. Idle tabs stay highlighted either way. |
 | Auto-Resume Agents on Restart | Resume agent sessions that were running when the project last closed. Turn off if resuming many at once slows your machine. |
 | Stop Leftover Processes | Stop what an agent left running in its folder when its task is done, moved back to To Do, or deleted, or when its Command Terminal ends. Off, nothing is stopped and the toast still lists what kept running. |
-| Close on Outside Click | Click empty space outside a task window to close it, on the board, the Agent Monitor, the Knowledge Graph, or the Workflows canvas. Controls, task cards, and running terminals still act on the first click, and dragging to pan the canvas never closes anything. An edit form with unsaved changes asks to save first. Closing a window does not kill its session. |
+| Close on Outside Click | Click empty space outside a task window to close it, on the board, the Agent Monitor, the Knowledge Graph, or the Workflows canvas. Controls, task cards, and running terminals still act on the first click, and neither dragging to pan the canvas nor a click on a toast closes anything. An edit form with unsaved changes asks to save first. Closing a window does not kill its session. |
 | Restore Window Position | Remember window size and position between launches |
 | Click opens links in | Which browser a click on a link opens: your default browser (the default) or the Kangentic browser beside the task's terminal. Ctrl click (Cmd on macOS) opens the other one. Applies to terminal links, PR pills and a task's artifacts, except a link on a board card, which always opens your default browser. |
 

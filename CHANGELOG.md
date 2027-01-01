@@ -6,6 +6,54 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 <!-- releases -->
 
+## [v0.77.0] - 2026-12-31
+
+### Features
+- Update Linux in the home folder, with no password (fed75193)
+- Show two different board layouts on contoso-web (5bb3b502)
+- Seed a project's other boards for demo recordings (41d6709e)
+- Let the Design agent learn guide rules from canvas notes (5be7747e)
+- Ship demo scenes and posters between app releases (212589d0)
+- Install only while closed, while opening, or on Restart (f8bc15ad)
+- Say when no Automation agent can judge a workflow's steps (1c9f8ca4)
+
+### Fixes
+- Keep Linux home folder updates recoverable (2be3db2f)
+- Seed MCP captures without a ticket gap, and tidy the two-board demo (04ea79bc)
+- Correct the design guide evaluation's grading, limits and tests (fabfbb64)
+- Stop the service mark from saying an untracked shell holds nothing (e7402d24)
+- Close a drained shell's open work when the agent marks it a service (c99cf0bf)
+- Keep a background hold when the start hook is read seconds late (60355ac9)
+- Stop a stale demo deploy and close the demo refresh gaps (43045a7d)
+- Raise the board config dialog only once the board is up (29499aea)
+- Leave a sandboxed board's text out of the poster gate's mask (9f1b4916)
+- Keep the Artifacts intro and image previews open on a toast press (77293234)
+- Keep the X and Copy working over an open dialog (42b83f08)
+- Keep the app opening beside a hung installer (2c04d234)
+- Leave finished tasks out of the start reply's waiting clauses (3dace695)
+
+### Other
+- Cover the launch entry, stable script paths and the xz deb (60c59cfa)
+- Cover the failed save, the kept record and the npx way out (f8d8b680)
+- Name where Linux versions live and when polkit appears (91feb366)
+- Pin where a second-board task with no column lands (57a73b0c)
+- Cover the recording seeder's extra boards and --keep-maps (208be4fc)
+- Stub the design guide push in the task window's workflow test (99bee130)
+- Say when a popped-out task window shows the design guide toast (f2eda871)
+- Bring two lines up to date with guessed PIDs and service marks (709785d3)
+- Pin that two lasting shells are left ambiguous at a move (18cafaab)
+- Say a service mark also closes a shell the engine no longer tracks (bb26cc14)
+- Say the demo preview run takes the candidate branch as its ref (2c48f8ea)
+- Pin what demo-refresh next offers to roll back to (cb88965f)
+- Name the refresh card as what dispatches a demo deploy (87db780a)
+- Keep the frame of a gate case that never reported ready (075393aa)
+- Pin that a drag from a form onto the backdrop closes nothing (ae0d36bf)
+- Read the package electron-updater leaves on disk (5d3ff4ed)
+- Pin the warning past a failed probe in another project (50a9acc6)
+- Round the poster gate's known pixel counts (04d7f80d)
+- Give the poster gate's known counts for each OS (3a566ab4)
+- Say how to end a build leg that hangs on a dead runner (d07a1092)
+
 ## [v0.76.0] - 2026-12-31
 
 ### Features

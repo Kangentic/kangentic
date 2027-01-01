@@ -50,8 +50,8 @@ a canvas is always about that canvas, so the agents only ever read the guide.
 `scripts/eval-design-guide.mjs` sends a real agent a real note message and reads what it did to the
 guide. It is manual only, since every run is a paid call, and it refuses to start in CI. The agent
 runs as the app starts a Design agent: Claude Code, Opus, high effort, with its system prompt. The
-guide is a list in memory that starts as the shipped one, so no settings file and no project is
-touched.
+guide is a list in memory that starts as the shipped one. The settings, MCP config and database a run
+needs are made in temporary folders, so the app's own settings and projects are not touched.
 
 The cases are in `scripts/eval-design-guide-cases.mjs`, on a made-up canvas:
 
@@ -137,7 +137,9 @@ node scripts/eval-design-guide.mjs summary --out <dir> --label <name> --rules
 ```
 
 `--only` takes case ids or groups, `--dry` prints the calls and spends nothing, and `--source` runs the
-wording of another checkout as a baseline. Keep `--out` outside the repository. Two runs at once do not
+wording of another checkout as a baseline. `--budget` is the most dollars one call may spend (2 by
+default) and `--max-total` the most for the folder (150). `--concurrency` is how many calls run at once
+(4), and `--cli` names the Claude executable (`claude`). Keep `--out` outside the repository. Two runs at once do not
 see each other's spending, so split the ceiling between them.
 
 A wording ships when `pick`, `app`, `either` and `one-off` change nothing on every run, every
