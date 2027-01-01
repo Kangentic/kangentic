@@ -66,6 +66,18 @@ async function launch(): Promise<{ browser: Browser; page: Page }> {
   return { browser, page };
 }
 
+/** Main saying on `session-changed` that the start is slow, or no longer is (`Session.startSlow`). */
+async function setStartSlow(page: Page, startSlow: boolean): Promise<void> {
+  await page.evaluate(({ sessionId, slow }) => {
+    const host = window as unknown as {
+      __zustandStores: { session: { getState: () => { sessions: Array<{ id: string }> } } };
+      __mockFireStatus: (id: string, session: unknown) => void;
+    };
+    const row = host.__zustandStores.session.getState().sessions.find((session) => session.id === sessionId);
+    host.__mockFireStatus(sessionId, { ...row, startSlow: slow });
+  }, { sessionId: SESSION_ID, slow: startSlow });
+}
+
 async function pushUsage(page: Page): Promise<void> {
   await page.evaluate((sessionId: string) => {
     const stores = (window as unknown as {
@@ -90,7 +102,12 @@ test.describe('Context bar fold', () => {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
       const bar = page.locator('[data-testid="usage-bar"].min-h-8');
       await expect(bar).toBeVisible({ timeout: 10000 });
+      // The model arrives while a slow shell still holds the start, so the bar's row is first
+      // drawn once that ends. It must still measure and fold from there.
+      await setStartSlow(page, true);
       await pushUsage(page);
+      await expect(bar).toHaveText('Starting agent...');
+      await setStartSlow(page, false);
       await expect.poll(async () => bar.textContent(), { timeout: 5000 }).toMatch(/Sonnet 5\.5/);
       const more = bar.getByTestId('context-bar-overflow');
 

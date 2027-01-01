@@ -49,6 +49,7 @@ vi.mock('../../src/main/analytics/error-reporting', async (importOriginal) => ({
 let capturedCallbacks: {
   isAgentAbsenceCandidate?: (sessionId: string) => boolean;
   isActivityHeld?: (sessionId: string) => boolean;
+  onEvent?: (sessionId: string, event: SessionEvent) => void;
 } | null = null;
 const requestAgentAbsenceCheck = vi.fn();
 
@@ -104,7 +105,7 @@ import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
 import { AGENT_START_CEILING_MS, UNRUN_LINE_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
 import type { ManagedSession } from '../../src/main/pty/session-registry';
 import { reportHandledError } from '../../src/main/analytics/error-reporting';
-import { ActivityDetection, type AgentParser, type Session } from '../../src/shared/types';
+import { ActivityDetection, EventType, IdleReason, type AgentParser, type Session, type SessionEvent } from '../../src/shared/types';
 import { spawn as spawnPty } from 'node-pty';
 
 /** Mirrors AGENT_SPAWN_GRACE_MS in session-manager.ts (module-private). */
@@ -971,6 +972,19 @@ describe('SessionManager start bound', () => {
         session.agentHookLineAt = Date.now();
         await advanceTo(session, 130_000 + LOOK_INTERVAL_MS);
         expect(changes).toEqual([true, undefined]);
+      });
+
+      // An agent that reports no start (Codex) counts a stand-in as its run, and the shell's own
+      // output can make one while the line still waits. The card must not flip to a model at 0%.
+      it('keeps saying so when a stand-in lands for an agent that reports no start', async () => {
+        const session = armLaunch(ECHOED_LINE, { reportsAgentStart: false });
+        const changes = slowChanges();
+        await advanceTo(session, 130_000);
+
+        capturedCallbacks?.onEvent?.(session.id, { ts: Date.now(), type: EventType.Idle, detail: IdleReason.Silence });
+
+        expect(session.agentRanBy).toBe('synthetic_event');
+        expect(changes).toEqual([true]);
       });
 
       it('takes it back when the wait ends', async () => {
