@@ -174,7 +174,8 @@ PREVIOUS version. That is why Step 2 reads all three files back.
    and compare `headSha` against `git rev-parse HEAD`. The `--json` fields are the point: the
    default table prints no SHA, so without them the step cannot check the half that matters. Ask by
    commit, not with `--branch main --limit 1`: on v0.75.1 that form still gave a five-day-old run
-   about 90 seconds after a push, while HEAD's own run existed.
+   about 90 seconds after a push, while HEAD's own run existed. Give the full SHA: a short one returns `[]`
+   and no error.
 
    Require `conclusion: success` AND `headSha` equal to HEAD. On `failure`, stop: the code does
    not pass its own gate. If `status` is not `completed`, wait for it. If the list is still empty
@@ -306,7 +307,8 @@ Run these checks sequentially.
    tests in 38). At three workers each on 32 logical processors, v0.74.0's three shards ran 3,944 in
    16, and v0.75.0's ran 4,011 in 21. v0.75.1's took 28, 21 and 23 while another build held the CPU
    near 100%, and the first of those runs had 11 failures, so look at the CPU load before starting
-   and expect more triage when it is high. v0.76.0's ran 4,036 in 20, from 12% CPU at the start. No smaller machine has been measured: if shards time out there, run
+   and expect more triage when it is high. v0.76.0's ran 4,036 in 20, from 12% CPU at the start, and v0.77.0's
+   4,045 in 21, from 34%. No smaller machine has been measured: if shards time out there, run
    `npx playwright test --project=ui` as one. Either way it passes the 10-minute cap on one tool
    call, so start it in the background with its output in a file. A pipe into another stage, such as
    `Select-Object -Last 40`, keeps that file empty until the run ends.
@@ -372,7 +374,8 @@ examples, not the rule:
   `model-picker-aliases.spec.ts`). None since v0.71.0 wrote an `error-context.md`, and each of the
   six passed when its file ran alone. v0.75.1's first two runs had nine more on a machine at full
   load, and all nine passed on a scoped re-run. v0.76.0 had four in one run that started
-  at 12% CPU, and all four passed the same way, so a quiet start does not rule this shape out.
+  at 12% CPU, and all four passed the same way, so a quiet start does not rule this shape out. v0.77.0
+  had two (`command-terminal.spec.ts` and `combobox-escape-layering.spec.ts`), and both passed too.
 - A run whose log holds only the two `npm notice` lines and then `exit -1073740791`, the same
   `0xC0000409` before any test started (v0.70.0). It ran nothing, so it is not a result: start the
   same background command again, unchanged.
@@ -471,7 +474,10 @@ unapplied.
    folder alone (`worktree-lifecycle.md`), and the Privacy tab's line on accounts that could not run a
    start (`settings-panel.md`). On v0.76.0 three were: the Privacy line on a stalled Design agent
    (`docs/user-guide/settings.md`), the ended session ids an adapter keeps (`adapter-types.md`), and
-   the `reorder` contract (`docs/database/repositories.md`). Say which in the Step 7 report.
+   the `reorder` contract (`docs/database/repositories.md`). On v0.77.0 five were: the two `build/`
+   gates that name `index.js`, the janitor path in `developer-guide.md`, `designGuideBlock` in
+   `artifact-tools.md`, `--notes` in `design-guide-rules.md`, and the note on `discard`. Say which in the
+   Step 7 report.
 
    A report that names anchors it did not check is not a pass, whether it ran out, skipped them, or
    left groups "not verified". The auditor lists them on its Summary's `Not checked:` line. A
@@ -499,6 +505,7 @@ unapplied.
    naming their constants, so tell each auditor to read the concept and not only search it for names.
    v0.76.0's 83 commits took twelve and two follow-ups. After cutting the slices, list the range's
    source files that no slice holds and give each one a slice: that list had five files on v0.76.0.
+   v0.77.0's 40 commits took eight, of 7 to 27 files each, and one round of 2.5 to 4 minutes.
 
    Keep one list of the anchors still unchecked after the follow-ups, and empty it before Step 4:
    check each by hand or name it in the Step 7 report as not checked. v0.73.0 reached its commit with
@@ -818,7 +825,11 @@ poster zip, so repair it before that starts.
    Anything else is a scene or a mask to correct.
 3. **A scene never reported ready.** The gate's log says so and quotes the frame's error card, and the
    uploaded frame ends in `.not-ready.png`. A retry that passed does not clear it: the scene can fail
-   the same way for a visitor. Find the race and fix it.
+   the same way for a visitor. Find the race and fix it. On v0.77.0 `artifacts-canvas` did this once, on
+   macOS at 1.5x. Its boards post their height from inside sandboxed frames, and Chromium renders no frame
+   for one out of view, so a board that loads before its first layout can stay silent. Sixty repeats on
+   Windows all passed. What showed it was the built demo with one board's box held back after its load
+   (`page.route` over the board files), which is faster than hoping for the timing.
 4. **A smoke test or the shoot itself failed.** Fix what its log names.
 5. **`dispatch-ref`, `assemble` or `deploy` failed.** Its `::error::` line says why and what to
    do. A `deploy` that says another demo is live now is right to stop, and a re-run stops there again.
@@ -826,13 +837,15 @@ poster zip, so repair it before that starts.
 A fix for 2, 3 or 4 is a commit, and the release tag cannot take one, so it ships as revision 1. Stop and
 tell the user the scene, the cause and the fix, and go on when they agree:
 
-1. Land the fix on main. A clean push goes through `/merge-back`. Anything under `src/` takes its own PR.
+1. Land the fix on main. A clean push goes through `/merge-back`. Anything under `src/` takes its own PR,
+   so the question to the owner names its merge too.
 2. Build `demo/X.Y.Z` from `vX.Y.Z` in a throwaway checkout, with the landed commit cherry-picked by
    `-x`, and push it. The commands are in `.claude/skills/refresh-demo/SKILL.md`, "The scratch
    checkout".
 3. Publish it, check it and tag it as that skill's step 8 says: `ref=demo/X.Y.Z`, `publish=true`,
    `live X.Y.Z-r1`, tag `demo-vX.Y.Z-r1`. There is no r0 tag, because r0 was never live.
-4. Put the poster set on the release under the name kangentic.com reads: `gh run download <runId> --repo
+4. Put a copy of the poster set on the release. kangentic.com reads the deployed set that `scenes.json`
+   names, and its release gate checks for this asset: `gh run download <runId> --repo
    Kangentic/kangentic -n demo-poster-zip -D <new folder>`, then `gh release upload vX.Y.Z
    <new folder>/demo-posters-X.Y.Z.zip --repo Kangentic/kangentic`.
 
