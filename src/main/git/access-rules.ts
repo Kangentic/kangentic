@@ -28,8 +28,9 @@ export async function clearAccessRules(folderPath: string): Promise<boolean> {
     ], { timeout: CLEAR_TIMEOUT_MS });
     return true;
   } catch (error) {
-    // report-ok: the caller deletes again, and a delete still refused then is reported with
-    // `blocked_by: no_delete`, which says the rules were not cleared.
+    // report-ok: the caller deletes again, and treats a refusal then like any other. A project
+    // delete reports it. The drain reports a copy set aside in this run that is still refused on
+    // the second look, and retries an older one with a log line.
     const { kind, exitCode } = execRunFailureOf(error);
     console.warn(`[REMOVED-WORKTREES] Could not clear access rules (${kind}${exitCode === null ? '' : ` ${exitCode}`})`);
     return false;

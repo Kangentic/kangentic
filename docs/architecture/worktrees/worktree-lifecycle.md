@@ -672,8 +672,9 @@ folders do, with `unlink` for `rmdir`:
 The events say `EACCES` after the `chmod`. Of these cases, only the two rules answer that way. That
 shows a rule causes this error, not that the reporting computer had one.
 
-So when the walk of a copy ends on `EACCES` on macOS, `deleteRemovedCopy` clears the rules on what is
-left of that copy and walks it once more. The first walk removed everything that would go, so this is
+So when any entry of a copy answers `EACCES` on macOS, `deleteRemovedCopy` clears the rules on what is
+left of that copy and walks it once more. It does so also when the walk rejects with another entry's
+`EPERM`, which no clear ends. The first walk removed everything that would go, so this is
 one command and one more walk a pass, however many folders carry a rule. The command
 (`src/main/git/access-rules.ts`) changes nothing outside the copy:
 
@@ -685,8 +686,9 @@ one command and one more walk a pass, however many folders carry a rule. The com
 
 Only the copies in `removed-worktrees/` get this, from the deleter and from a project delete. The
 walker never does it for its other callers (artifacts, uploads, `set-aside/`, the `.kangentic/`
-removal). A worktree whose own folder denies `delete` never gets here: macOS refuses to rename it, so
-the Done move falls back to the in-place removal, which clears no rules. A rule that denies listing a folder also stays, since `chmod` has to open it.
+removal). A worktree whose own folder denies `delete` never gets here. macOS refuses to rename it, so
+the Done move falls back to the in-place removal, which clears no rules. A rule that denies listing a
+folder also stays, since `chmod` has to open it.
 
 A rename fails when something still holds the directory (Windows refuses to rename a folder with a
 file open in it). Then the worktree is removed in place as before, with the scheduled retries
