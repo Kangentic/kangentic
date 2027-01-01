@@ -118,18 +118,19 @@ test.afterEach(async () => {
 
 test.describe('Popping a task out of its Artifacts view', () => {
   test('a view change inside the save debounce is on the task before the window is asked for', async () => {
-    // Every save and every open is logged in the order main would see it. The save is held 300 ms so
-    // an open that did not wait for it would be logged first.
+    // The open and the save of the view change are logged in the order main would see them. Only a
+    // save that holds the view change (zoom 0.4) is logged, so a save the toggle or the card left on
+    // its debounce or in flight adds nothing. Every save is held 300 ms, so an open that did not wait
+    // for the logged one would come before its save-end.
     const page = await newPage({}, `
       window.__orderLog = [];
-      window.__savedBlobs = [];
       var originalSave = window.electronAPI.tasks.setDetailViewState;
       window.electronAPI.tasks.setDetailViewState = function (taskId, state, projectId) {
-        window.__orderLog.push('save-start');
-        window.__savedBlobs.push(state);
+        var holdsViewChange = !!(state && state.artifactsPlace && state.artifactsPlace.zoom === 0.4);
+        if (holdsViewChange) window.__orderLog.push('save-start');
         return new Promise(function (resolve) { setTimeout(resolve, 300); })
           .then(function () { return originalSave(taskId, state, projectId); })
-          .then(function () { window.__orderLog.push('save-end'); });
+          .then(function () { if (holdsViewChange) window.__orderLog.push('save-end'); });
       };
       var originalOpen = window.electronAPI.popOut.open;
       window.electronAPI.popOut.open = function () {
@@ -144,21 +145,34 @@ test.describe('Popping a task out of its Artifacts view', () => {
     await page.getByTestId('artifacts-view-toggle').click();
     await page.getByTestId('artifacts-view-card').first().click();
     await stubViewer(page);
-    // Let the toggle and card saves go out, so the log holds only what the view change adds.
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __orderLog: string[] }).__orderLog.at(-1)), { timeout: 5000 }).toBe('save-end');
-    await page.evaluate(() => { (window as unknown as { __orderLog: string[]; __savedBlobs: unknown[] }).__orderLog.length = 0; (window as unknown as { __savedBlobs: unknown[] }).__savedBlobs.length = 0; });
+    const popOutButton = page.getByTestId('pop-out-button-task-detail');
+    await expect(popOutButton).toBeVisible();
 
-    await page.evaluate(() => (window as unknown as { __pushViewerEvent: (event: unknown) => void }).__pushViewerEvent({ type: 'view', x: 7, y: 9, zoom: 0.4 }));
-    await expect.poll(() => page.evaluate(() => {
-      const stores = (window as unknown as { __zustandStores: { session: { getState: () => { artifactsPlace: Record<string, { zoom: number }> } } } }).__zustandStores;
-      return stores.session.getState().artifactsPlace['task-pop']?.zoom ?? null;
-    })).toBe(0.4);
-    await page.getByTestId('pop-out-button-task-detail').click();
+    // The view change and the click are one step in the page. As separate steps, a loaded runner could
+    // let the 500 ms debounce run out between them, and the open would then have no pending save to
+    // wait for.
+    await popOutButton.evaluate(async (button: HTMLElement) => {
+      type PlaceState = { artifactsPlace: Record<string, { zoom: number }> };
+      const host = window as unknown as {
+        __pushViewerEvent: (event: unknown) => void;
+        __zustandStores: { session: { subscribe: (listener: (state: PlaceState) => void) => () => void } };
+      };
+      await new Promise<void>((resolve, reject) => {
+        const giveUp = setTimeout(() => reject(new Error('The view change never reached the store')), 5000);
+        const unsubscribe = host.__zustandStores.session.subscribe((state) => {
+          if (state.artifactsPlace['task-pop']?.zoom !== 0.4) return;
+          unsubscribe();
+          clearTimeout(giveUp);
+          // The store schedules the save right after this listener returns, so the click waits a turn.
+          resolve();
+        });
+        host.__pushViewerEvent({ type: 'view', x: 7, y: 9, zoom: 0.4 });
+      });
+      button.click();
+    });
 
     await expect.poll(() => page.evaluate(() => (window as unknown as { __orderLog: string[] }).__orderLog.includes('open')), { timeout: 5000 }).toBe(true);
     expect(await page.evaluate(() => (window as unknown as { __orderLog: string[] }).__orderLog)).toEqual(['save-start', 'save-end', 'open']);
-    const saved = await page.evaluate(() => (window as unknown as { __savedBlobs: unknown[] }).__savedBlobs);
-    expect(JSON.stringify(saved[0])).toContain('"zoom":0.4');
   });
 
   test('a window opened with no artifact in its params opens on the place the task last saved', async () => {
