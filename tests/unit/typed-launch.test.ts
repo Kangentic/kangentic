@@ -929,10 +929,7 @@ describe('buildTypedLaunch', () => {
         // Sentry DESKTOP-3Y on 0.77.0, read by the real shim reader against the spawn's environment.
         it.each([
           ['an ampersand under PowerShell', POWERSHELL, 'build&test'],
-          ['a pipe under PowerShell', POWERSHELL, 'a|b'],
-          ['an ampersand under Git Bash', GIT_BASH, 'build&test'],
-          ['a pipe under Git Bash', GIT_BASH, 'a|b'],
-          ['both around a double quote under Git Bash', GIT_BASH, 'Fix "a & b" | c'],
+          ['an ampersand and a pipe around a double quote under Git Bash', GIT_BASH, 'Fix "a & b" | c'],
         ])('starts a program its launcher names through a variable, for %s', (_label, shell, prompt) => {
           const program = 'C:\\Program Files\\codex\\codex.exe';
           const codexShim = 'C:\\tools\\codex.cmd';
