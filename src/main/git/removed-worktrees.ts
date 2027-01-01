@@ -1,11 +1,12 @@
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { Stats } from 'node:fs';
+import { clearAccessRules } from './access-rules';
 import fs from './original-fs';
 import { renameWithRetry, TRANSIENT_HANDLE_CODES } from '../fs/directory-move';
 import { gitWorktreeReporter } from './git-worktree-report';
 import { isLinkEntry } from './link-check';
-import { blockedPathInside, isAccessRefusal, removalBlockOf } from './removal-block';
+import { blockedPathInside, isAccessRefusal, markRulesCleared, removalBlockOf } from './removal-block';
 import { isAnyInitScriptRunning, whenNoInitScriptRuns } from './run-init-script';
 import { isShuttingDown } from '../shutdown-state';
 import { wasSentToErrorReporting } from '../analytics/handled-report';
@@ -393,6 +394,36 @@ export async function deleteTreeWithoutFollowingLinks(
   return 'deleted';
 }
 
+/**
+ * Delete one copy in this project's removed-worktrees folder. On macOS, when that
+ * ends on `EACCES`, clear the access rules on what is left of the copy and delete
+ * once more (Sentry DESKTOP-8B). The first walk removed everything that would go,
+ * so that is a few folders and one command, however many of them a rule denies.
+ *
+ * Only for these copies, never in the walker itself: it also deletes folders
+ * Kangentic did not set aside, whose rules are not ours to change.
+ */
+async function deleteRemovedCopy(
+  projectPath: string,
+  entryPath: string,
+  deletion: TreeDeletion,
+): Promise<'deleted' | 'stopped'> {
+  assertRemovedWorktreeEntry(projectPath, entryPath);
+  try {
+    return await deleteTreeWithoutFollowingLinks(entryPath, deletion);
+  } catch (error) {
+    if (process.platform !== 'darwin' || errorCode(error) !== 'EACCES') throw error;
+  }
+  if (!(await deletion.beforeBatch())) return 'stopped';
+  const cleared = await clearAccessRules(entryPath);
+  try {
+    return await deleteTreeWithoutFollowingLinks(entryPath, deletion);
+  } catch (error) {
+    if (cleared) markRulesCleared(error);
+    throw error;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Per-project drain
 // ---------------------------------------------------------------------------
@@ -487,7 +518,7 @@ async function noteRefusedCopy(drain: ProjectDrain, entryPath: string, name: str
   const setAsideAt = asideTimeOf(name);
   if (setAsideAt === null || setAsideAt < RUN_STARTED_AT_MS) return;
   const blockedBy = await removalBlockOf(error);
-  if (blockedBy !== 'no_access' && blockedBy !== 'no_delete') return;
+  if (blockedBy === 'held' || blockedBy === 'other') return;
   if (drain.stopRequested || isShuttingDown()) return;
 
   const blockedPath = blockedPathInside(entryPath, error);
@@ -629,8 +660,7 @@ export async function deleteRemovedWorktreesNow(projectPath: string): Promise<bo
   for (const name of await listRemovedWorktrees(root)) {
     const entryPath = path.join(root, name);
     try {
-      assertRemovedWorktreeEntry(projectPath, entryPath);
-      await deleteTreeWithoutFollowingLinks(entryPath, { beforeBatch: async () => true, onRemoved: () => undefined });
+      await deleteRemovedCopy(projectPath, entryPath, { beforeBatch: async () => true, onRemoved: () => undefined });
     } catch (error) {
       gitWorktreeReporter.report(error, {
         tags: { stage: 'removed_delete' },
@@ -703,8 +733,7 @@ async function deleteOneEntry(drain: ProjectDrain, entryPath: string, name: stri
     return !shouldStop();
   };
   try {
-    assertRemovedWorktreeEntry(drain.projectPath, entryPath);
-    const outcome = await deleteTreeWithoutFollowingLinks(entryPath, {
+    const outcome = await deleteRemovedCopy(drain.projectPath, entryPath, {
       beforeBatch,
       onRemoved: () => { drain.removedEntries += 1; },
     });

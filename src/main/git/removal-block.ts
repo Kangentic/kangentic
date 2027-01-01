@@ -11,10 +11,21 @@ import fs from './original-fs';
  *   this never means "will not go away".
  * - `no_delete`: it can be read and not deleted. Its rights say so, or a program
  *   is running from it (a running `.exe`, a loaded `.node`).
+ * - `no_delete_cleared`: the same, after its macOS access rules were cleared, so
+ *   no rule on it was the cause. The exception is a file with a second name
+ *   elsewhere, whose rules are left alone (`access-rules.ts`).
  * - `held`: another program has it open.
  * - `other`: anything else.
  */
-export type RemovalBlock = 'no_access' | 'no_delete' | 'held' | 'other';
+export type RemovalBlock = 'no_access' | 'no_delete' | 'no_delete_cleared' | 'held' | 'other';
+
+/** Errors of a delete that ran after the access rules were cleared: the errno cannot say so. */
+const errorsAfterRulesCleared = new WeakSet<object>();
+
+/** Note that `error` came from a delete that ran after the access rules were cleared. */
+export function markRulesCleared(error: unknown): void {
+  if (error instanceof Error) errorsAfterRulesCleared.add(error);
+}
 
 /** The calls that only read an entry, so a refusal of one is a refusal to read it. */
 const READING_SYSCALLS: ReadonlySet<string> = new Set(['readlink', 'scandir', 'opendir', 'lstat', 'stat']);
@@ -37,6 +48,12 @@ function filesystemErrorOf(error: unknown): NodeJS.ErrnoException | undefined {
  * this computer, so never call it with a path on an SSH host.
  */
 export async function removalBlockOf(error: unknown): Promise<RemovalBlock> {
+  const block = await classifyRemoval(error);
+  const failure = filesystemErrorOf(error);
+  return block === 'no_delete' && failure && errorsAfterRulesCleared.has(failure) ? 'no_delete_cleared' : block;
+}
+
+async function classifyRemoval(error: unknown): Promise<RemovalBlock> {
   const failure = filesystemErrorOf(error);
   if (failure?.code === 'EBUSY') return 'held';
   if (!isAccessRefusal(failure?.code)) return 'other';

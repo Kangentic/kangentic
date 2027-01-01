@@ -11,7 +11,7 @@
  * any OS by stubbing `process.platform`), a read-only parent on macOS and
  * Linux, and the name check for a child whose name starts with two dots.
  *
- * Three modules are replaced, each a pass-through unless a test says
+ * Four modules are replaced, each a pass-through unless a test says
  * otherwise:
  * - `original-fs` records every call the walker makes and lets a test answer
  *   one for a path (fail it, hold it, count it). `readdir` is sorted so the
@@ -20,6 +20,9 @@
  * - `spawn-with-abort` returns a promise the test holds, so an init script is
  *   "running" for exactly as long as the test wants, with no child process to
  *   clean up. `runInitScript` itself, and so `isAnyInitScriptRunning`, is real.
+ * - `off-main-exec` records each program the deleter runs and answers it from the
+ *   test, so the macOS access rules can be tested on any OS. What the real `find`
+ *   and `chmod` do is in `removed-worktrees-macos-acl.test.ts`.
  *
  * Nothing waits on real time: every wait polls a condition with a bound, rides a
  * deferred the test controls, or moves a fake clock (the 30 second notice).
@@ -42,7 +45,7 @@ interface RecordedFsCall {
   extraArguments: unknown[];
 }
 
-const { fsControl, shutdownControl, initScriptControl } = vi.hoisted(() => ({
+const { fsControl, shutdownControl, initScriptControl, execControl } = vi.hoisted(() => ({
   fsControl: {
     actual: null as typeof nodeFs | null,
     calls: [] as RecordedFsCall[],
@@ -50,6 +53,10 @@ const { fsControl, shutdownControl, initScriptControl } = vi.hoisted(() => ({
   },
   shutdownControl: { shuttingDown: false },
   initScriptControl: { releases: [] as Array<() => void> },
+  execControl: {
+    calls: [] as Array<{ file: string; args: readonly string[] }>,
+    answer: (() => undefined) as () => void,
+  },
 }));
 
 vi.mock('../../src/main/git/original-fs', async () => {
@@ -75,6 +82,15 @@ vi.mock('../../src/main/git/original-fs', async () => {
   return { default: { ...actual, promises } };
 });
 
+vi.mock('../../src/main/utility-process/off-main-exec', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/utility-process/off-main-exec')>()),
+  execFileAsync: async (file: string, args: readonly string[] = []) => {
+    execControl.calls.push({ file, args });
+    execControl.answer();
+    return { stdout: '', stderr: '' };
+  },
+}));
+
 vi.mock('../../src/main/shutdown-state', () => ({
   isShuttingDown: () => shutdownControl.shuttingDown,
   setShuttingDown: () => { shutdownControl.shuttingDown = true; },
@@ -94,6 +110,7 @@ import { gitWorktreeReporter } from '../../src/main/git/git-worktree-report';
 import { isAnyInitScriptRunning, runInitScript } from '../../src/main/git/run-init-script';
 import {
   assertRemovedWorktreeEntry,
+  deleteRemovedWorktreesNow,
   deleteTreeWithoutFollowingLinks,
   REFUSAL_CONFIRM_MS,
   removedWorktreesRootFor,
@@ -135,6 +152,8 @@ afterEach(async () => {
   await Promise.allSettled(startedInitScripts.splice(0));
   fsControl.interceptors = {};
   fsControl.calls.length = 0;
+  execControl.calls.length = 0;
+  execControl.answer = () => undefined;
   _setRemovedWorktreeBatchHookForTests(null);
   if (currentProject) await _whenRemovedWorktreeDeletionIdleForTests(currentProject);
   _resetRemovedWorktreeDeletionForTests();
@@ -613,6 +632,147 @@ describe('telling the user about a copy access is refused to', () => {
     expect(fs.existsSync(nextCopy)).toBe(false);
     expect(reported.mock.calls).toEqual([[defect, { tags: { stage: 'removed_entry' }, level: 'warning' }]]);
     expect(told).toEqual([]);
+  });
+});
+
+describe('a copy macOS access rules protect (the platform is stubbed, so it runs on any OS)', () => {
+  /** A copy whose 'node_modules/locked' folder refuses rmdir until 'allow' is called, beside a link out of the copy. */
+  function makeProtectedCopy(platform: NodeJS.Platform, code = 'EACCES'): {
+    projectPath: string; copy: string; lockedPath: string; link: string; linkTarget: string; allow: () => void; told: unknown[]; reported: ReturnType<typeof vi.spyOn>;
+  } {
+    const projectPath = makeProject();
+    const copy = makeCopy(projectPath, `42-${Date.now().toString(36)}-0a1b2c`, 3);
+    const lockedPath = path.join(copy, 'node_modules', 'locked');
+    fs.mkdirSync(lockedPath, { recursive: true });
+    const linkTarget = path.join(scratch, 'outside');
+    fs.mkdirSync(linkTarget);
+    fs.writeFileSync(path.join(linkTarget, 'keep.txt'), 'keep\n');
+    const link = path.join(copy, 'node_modules', 'link');
+    fs.symlinkSync(linkTarget, link, realPlatform === 'win32' ? 'junction' : 'dir');
+    let allowed = false;
+    fsControl.interceptors.rmdir = (targetPath) => (!allowed && path.resolve(targetPath) === lockedPath
+      ? Promise.reject(Object.assign(simulatedError(code), { syscall: 'rmdir', path: lockedPath }))
+      : undefined);
+    const told: unknown[] = [];
+    setRemovedWorktreeLeftListener((folderLeft) => { told.push(folderLeft); });
+    const reported = vi.spyOn(gitWorktreeReporter, 'report').mockImplementation(() => undefined);
+    pretendPlatform(platform);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
+    return { projectPath, copy, lockedPath, link, linkTarget, allow: () => { allowed = true; }, told, reported };
+  }
+
+  /** Move the fake clock until the work is done, so no retry waits in real time. */
+  async function settleOnFakeClock<T>(work: Promise<T>): Promise<T> {
+    const tracked = track(work);
+    while (!tracked.settled()) {
+      await new Promise((resolve) => setImmediate(resolve));
+      await vi.advanceTimersByTimeAsync(50);
+    }
+    return tracked.promise;
+  }
+
+  async function runDrain(projectPath: string): Promise<void> {
+    scheduleRemovedWorktreeDeletion(projectPath);
+    await settleOnFakeClock(_whenRemovedWorktreeDeletionIdleForTests(projectPath));
+  }
+
+  async function passConfirmWait(projectPath: string): Promise<void> {
+    await vi.advanceTimersByTimeAsync(REFUSAL_CONFIRM_MS + 2_000);
+    await settleOnFakeClock(_whenRemovedWorktreeDeletionIdleForTests(projectPath));
+  }
+
+  it('clears the rules on what is left of the copy once, and the copy goes', async () => {
+    const { projectPath, copy, link, linkTarget, allow, told, reported } = makeProtectedCopy('darwin');
+    let leftWhenCleared: string[] = [];
+    execControl.answer = () => {
+      leftWhenCleared = fs.readdirSync(copy, { recursive: true }).map(String).sort();
+      allow();
+    };
+
+    await runDrain(projectPath);
+    await passConfirmWait(projectPath);
+
+    expect(fs.existsSync(copy)).toBe(false);
+    expect(execControl.calls).toEqual([{
+      file: '/usr/bin/find',
+      args: ['-x', copy, '(', '-type', 'd', '-o', '-type', 'f', '-links', '1', ')', '-exec', '/bin/chmod', '-h', '-N', '{}', '+'],
+    }]);
+    // The link and the files went first, so the command met only the refused folder and its parent.
+    expect(leftWhenCleared).toEqual(['node_modules', path.join('node_modules', 'locked')]);
+    expect(callsWithin('readdir', link)).toEqual([]);
+    expect(fs.readFileSync(path.join(linkTarget, 'keep.txt'), 'utf8')).toBe('keep\n');
+    expect(told).toEqual([]);
+    expect(reported).not.toHaveBeenCalled();
+  });
+
+  it('a project delete clears them too', async () => {
+    const { projectPath, copy, allow, reported } = makeProtectedCopy('darwin');
+    execControl.answer = allow;
+
+    await expect(settleOnFakeClock(deleteRemovedWorktreesNow(projectPath))).resolves.toBe(false);
+
+    expect(fs.existsSync(copy)).toBe(false);
+    expect(execControl.calls).toHaveLength(1);
+    expect(reported).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the rules were cleared', 'no_delete_cleared', () => undefined],
+    ['clearing them failed', 'no_delete', () => { throw Object.assign(new Error('Command failed'), { code: 1 }); }],
+  ])('tells the user once when the folder still will not go after %s, with one clear a pass', async (_label, blockedBy, answer) => {
+    const { projectPath, copy, lockedPath, told, reported } = makeProtectedCopy('darwin');
+    execControl.answer = answer;
+
+    await runDrain(projectPath);
+    expect(execControl.calls).toHaveLength(1);
+    // The walk and the one after the clear.
+    expect(callsOn('readdir', copy)).toHaveLength(2);
+    await passConfirmWait(projectPath);
+
+    expect(execControl.calls).toHaveLength(2);
+    expect(told).toEqual([{ path: copy, blockedPath: lockedPath, reported: false }]);
+    expect(reported).toHaveBeenCalledTimes(1);
+    expect(reported.mock.calls[0][0]).toMatchObject({ code: 'EACCES', syscall: 'rmdir', path: lockedPath });
+    expect(reported.mock.calls[0][1]).toEqual({ tags: { stage: 'removed_drain' }, detailTags: { blocked_by: blockedBy } });
+  });
+
+  it('runs nothing when a stop comes before the clear', async () => {
+    const { projectPath, copy, told } = makeProtectedCopy('darwin');
+    let batchesSeen = 0;
+    _setRemovedWorktreeBatchHookForTests(async () => {
+      batchesSeen += 1;
+      // Two batches empty the copy and node_modules. The third ask is the one before the clear.
+      if (batchesSeen === 3) shutdownControl.shuttingDown = true;
+    });
+
+    await runDrain(projectPath);
+
+    expect(batchesSeen).toBe(3);
+    expect(execControl.calls).toEqual([]);
+    expect(fs.existsSync(copy)).toBe(true);
+    expect(told).toEqual([]);
+  });
+
+  it.each([
+    ['win32', 'EACCES'],
+    ['linux', 'EACCES'],
+    // Not an access rule: an immutable flag answers EPERM, and no clear ends it.
+    ['darwin', 'EPERM'],
+  ] as const)('runs nothing on %s for %s', async (platform, code) => {
+    const { projectPath, copy } = makeProtectedCopy(platform, code);
+
+    await runDrain(projectPath);
+
+    expect(fs.existsSync(copy)).toBe(true);
+    expect(execControl.calls).toEqual([]);
+  });
+
+  it('the walker alone never clears them: its other callers delete folders Kangentic did not set aside', async () => {
+    const { copy } = makeProtectedCopy('darwin');
+
+    await expect(settleOnFakeClock(deleteTreeWithoutFollowingLinks(copy, noStop))).rejects.toMatchObject({ code: 'EACCES' });
+
+    expect(execControl.calls).toEqual([]);
   });
 });
 

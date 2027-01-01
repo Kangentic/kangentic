@@ -24,6 +24,7 @@ sources:
   - resource: src/main/ipc/helpers/session-folders.ts
   - resource: src/main/git/removed-worktrees.ts
   - resource: src/main/git/removal-block.ts
+  - resource: src/main/git/access-rules.ts
   - resource: src/main/git/remove-folder-within-budget.ts
   - resource: src/main/ipc/helpers/project-folder-removal.ts
   - resource: src/main/project-ownership/project-ownership.ts
@@ -614,7 +615,8 @@ targets under the worktree's old path, which a restored worktree re-creates. On 
 `readlink` answers EINVAL (not a link); on any other error it is not entered and not deleted. On macOS and Linux it makes a
 read-only parent writable before it removes an entry, except for the folder the delete was asked
 for: that folder's parent is outside the tree (a project delete's is the user's own project
-folder), so its mode is never changed. Measured on Windows over 6,239 entries, it
+folder), so its mode is never changed. On macOS it also clears access rules, for its own copies only
+([below](#a-folder-a-macos-access-rule-protects)). Measured on Windows over 6,239 entries, it
 takes about 1.5 times as long as `fs.promises.rm`, and nothing waits on it.
 
 An entry that will not go keeps only itself and its parents. The walk notes it, removes everything
@@ -628,7 +630,7 @@ so the one that reaches the three can pass it by up to seven.
 
 One such folder used to end the walk at its first batch, so everything after it stayed, and a
 project delete then left all of `.kangentic/` behind (Sentry DESKTOP-86, DESKTOP-96). Kangentic
-never changes the rights or the owner of a folder to force a delete.
+never changes the rights or the owner of a Windows folder to force a delete.
 
 Measured on Windows 11 with Electron 45.8.2, what each call answers:
 
@@ -650,6 +652,41 @@ window open, as on macOS after the last one closes, the push waits for the next 
 quit drops what still waits, and a later run retries that folder with a log line only. A copy
 another program holds, and one set aside in an earlier run, are retried at each project open with a
 log line only. There is no backoff, since what is left of such a copy is a few folders.
+
+#### A folder a macOS access rule protects
+
+macOS folders can carry an access control list beside their mode. A rule that denies deleting keeps a
+folder on disk, and `chmod` with a mode leaves the rule in place, so a set-aside copy stayed and the
+user was told about it (Sentry DESKTOP-8B, GitHub #1427).
+
+Measured on macOS 26.7.3 with Node 24, as a user who owns everything in the table. Files answer as
+folders do, with `unlink` for `rmdir`:
+
+| What protects the folder | `rmdir` | After `chmod 0700` on its parent | After `chmod -h -N` on both |
+|---|---|---|---|
+| A rule on it that denies `delete` | `EACCES` | `EACCES` | ok |
+| A rule on its parent that denies `delete_child` | `EACCES` | `EACCES` | ok |
+| The `uchg` flag on it or on its parent | `EPERM` | `EPERM` | `EPERM` |
+| A read-only parent (`0555`) | `EACCES` | ok | |
+
+The events say `EACCES` after the `chmod`, which only the two rules answer. That shows a rule causes
+this error, not that the reporting computer had one.
+
+So when the walk of a copy ends on `EACCES` on macOS, `deleteRemovedCopy` clears the rules on what is
+left of that copy and walks it once more. The first walk removed everything that would go, so this is
+one command and one more walk a pass, however many folders carry a rule. The command
+(`src/main/git/access-rules.ts`) changes nothing outside the copy:
+
+- `find` enters no link and stays on the volume. `chmod -h` acts on a link itself. Without `-h`,
+  `chmod -N` on a link cleared the rule on the folder it points at.
+- A rule belongs to the file, not to its name, and pnpm hard-links files from its store. So only
+  files with one name are cleared. A file with another name elsewhere that carries its own rule stays,
+  and the user is told.
+
+Only the copies in `removed-worktrees/` get this, from the deleter and from a project delete. The
+walker never does it for its other callers (artifacts, uploads, `set-aside/`, the `.kangentic/`
+removal). A worktree whose own folder denies `delete` never gets here: macOS refuses to rename it, so
+the Done move falls back to the in-place removal, which clears no rules. A rule that denies listing a folder also stays, since `chmod` has to open it.
 
 A rename fails when something still holds the directory (Windows refuses to rename a folder with a
 file open in it). Then the worktree is removed in place as before, with the scheduled retries

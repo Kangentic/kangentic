@@ -10,7 +10,7 @@ const readlink = vi.hoisted(() => vi.fn<(target: string) => Promise<string>>());
 
 vi.mock('../../src/main/git/original-fs', () => ({ default: { promises: { readlink } } }));
 
-import { blockedPathInside, removalBlockOf } from '../../src/main/git/removal-block';
+import { blockedPathInside, markRulesCleared, removalBlockOf } from '../../src/main/git/removal-block';
 
 const FOLDER = path.resolve(path.join('/', 'mock', 'project', '.kangentic'));
 const ENTRY = path.join(FOLDER, 'worktrees', '42', 'cache');
@@ -37,6 +37,17 @@ describe('removalBlockOf', () => {
   it('a refused delete is no_delete when the entry can be read', async () => {
     readlink.mockRejectedValue(filesystemError('EINVAL', 'readlink', ENTRY));
     expect(await removalBlockOf(filesystemError('EPERM', 'rmdir', ENTRY))).toBe('no_delete');
+  });
+
+  it('a refused delete is no_delete_cleared once the access rules were cleared, and no other word changes', async () => {
+    readlink.mockRejectedValue(filesystemError('EINVAL', 'readlink', ENTRY));
+    const refused = filesystemError('EACCES', 'rmdir', ENTRY);
+    const unreadable = filesystemError('EACCES', 'scandir', ENTRY);
+    const busy = filesystemError('EBUSY', 'rmdir', ENTRY);
+    for (const error of [refused, unreadable, busy]) markRulesCleared(error);
+    expect(await removalBlockOf(refused)).toBe('no_delete_cleared');
+    expect(await removalBlockOf(unreadable)).toBe('no_access');
+    expect(await removalBlockOf(busy)).toBe('held');
   });
 
   it('a busy entry is held, also inside the error a timed-out removal wraps it in', async () => {

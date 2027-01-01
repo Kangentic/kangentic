@@ -3819,6 +3819,10 @@ this".
     ([measured](../architecture/worktrees/worktree-lifecycle.md#a-folder-windows-denies-access-to)),
     so this word never means the folder will stay for good.
   - `no_delete`: it can be read and not deleted. Its rights say so, or a program is running from it.
+  - `no_delete_cleared`: the same on macOS, after the access rules on a set-aside copy were cleared, so
+    a rule was not the cause. A file hard-linked from outside the copy is the exception, since its
+    rules are left alone. Only `removed_drain` and `removed_delete` send it, and a plain `no_delete`
+    with `EACCES` there means the clear itself failed (DESKTOP-8B).
   - `held`: another program has it open (`EBUSY`).
   - `other`: any other error, or an entry that was gone by the time it was looked at.
 
