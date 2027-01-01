@@ -86,7 +86,7 @@ A Command Terminal has no opening prompt, so its first message, and its index li
 
 An index match can be another session's. The scan passes over an id a sibling claimed, and `SessionIdManager` drops one that a session in the folder already holds, or any match while another Kimi session with no id started there within 60 s, or is still scanning, or dropped its own match less than 5 minutes after its spawn. A scan that waits minutes for a first message can see a sibling's session however far apart the two started, so two Kimi terminals in one folder that both have no id take no id from the index while either still scans. Those sessions get their id from the exit hint, or stay with none. Per-task worktrees keep that rare.
 
-For the never-captured report, `sessionId.storeEvidence` answers whether the index holds this session: `present` for a session of this cwd made since the spawn whose id no other session claimed, `absent` for a clean miss or no index at all, and `unknown` when the index cannot be opened or the session is on an SSH host. The adapter declares `conversationStartsAtFirstPrompt`, so a Command Terminal nobody typed into, or one where text was typed and never sent, reports nothing ([Error reporting](../../telemetry/error-reporting.md)). `sessionId.loginEvidence` says whether Kimi was signed in ([Authentication](#authentication)). A signed-out Kimi that took no prompt and made no session reports nothing either.
+For the never-captured report, `sessionId.storeEvidence` answers whether the index holds this session: `present` for a session of this cwd made since the spawn whose id no other session claimed, `absent` for a clean miss or no index at all, and `unknown` when the index cannot be opened or the session is on an SSH host. The adapter declares `conversationStartsAtFirstPrompt`, so a Command Terminal nobody typed into, or one where text was typed and never sent, reports nothing ([Error reporting](../../telemetry/error-reporting.md)). `sessionId.loginEvidence` says whether Kimi was signed in ([Authentication](#authentication)). A signed-out Kimi whose index holds no session reports nothing either.
 
 ## Session history
 
@@ -167,17 +167,17 @@ A live model swap has nothing to type: `/model <alias>` opens the picker rather 
 
 `probeAuth` answers `true` for a `credentials/*.json` from `/login`, or a model configured in `config.toml`, and `false` for neither. It reads a WSL install in its distro's home. A row of its `AGENT_LIST` result drives the sign-in hint in the welcome grid and Settings > Agent. The welcome grid marks it with the attention color only when no other agent is ready; beside a ready agent it is a plain **Copy login** link.
 
-A Kimi with no current model refuses a prompt with "LLM not set, send /login to login" and makes no session, so no id ever comes. The current model is `--model`, else `KIMI_MODEL_NAME`, else `default_model`. Kimi never picks one from `[models]`, so a list with no default is refused too (2.12.0 source, `hydrateLazyConfigDefaults` and `sendNormalUserInput` in `apps/kimi-code/src/tui/kimi-tui.ts`).
+A Kimi with no current model refuses a prompt with "LLM not set, send /login to login" and makes no session, so no id ever comes. The current model is `--model`, else `KIMI_MODEL_NAME`, else `default_model`. Kimi never picks one from `[models]`, so a list with no default is refused too unless `--model` names an entry (2.12.0 source, `hydrateLazyConfigDefaults` and `sendNormalUserInput` in `apps/kimi-code/src/tui/kimi-tui.ts`).
 
 `loginEvidence` (`login-evidence.ts`) answers that for the missed session id report. It is stricter than `probeAuth`, because `signed_out` can drop the report:
 
 | Answer | When |
 |--------|------|
-| `signed_in` | A `credentials/*.json`, a `default_model`, or `KIMI_MODEL_NAME` in Kangentic's own environment |
-| `signed_out` | The home folder is there and holds none of them |
-| `unknown` | A file that cannot be read, no home folder (Kimi makes one at every interactive launch, so its home is somewhere else), or a session on an SSH host |
+| `signed_in` | A `credentials/*.json` whatever the model, a `default_model`, or, for a CLI on this computer, `KIMI_MODEL_NAME` in Kangentic's own environment |
+| `signed_out` | The home folder is there, and it holds none of them and no configured model |
+| `unknown` | Models configured with no default, since a column's `--model` may name one and `loginEvidence` is not told it. A file that cannot be read. No home folder, since Kimi makes one at every interactive launch, so its home is somewhere else. A session on an SSH host |
 
-It is not told a column's `--model`, and it cannot see a `KIMI_MODEL_NAME` set in a distro or only in a shell profile. Such a Kimi reads `signed_out` while it works. An id that never came then still reports once a prompt was seen or the index holds the session, and a late id only once a prompt was seen.
+Two working setups can still read `signed_out`: a `KIMI_MODEL_NAME` set in a distro or only in a shell profile, and a `KIMI_CODE_HOME` set only in a shell profile while an old `~/.kimi-code` is still there. An id that never came then reports only if the index holds the session, and a late id only once a prompt was seen. No prompt is ever seen without an id, because Kimi's prompt event comes from `wire.jsonl`, which is found by the id.
 
 ## Accounts
 
@@ -211,6 +211,7 @@ Run these against a real install before trusting the adapter:
 - Whether any session keeps its turns only as `context.append_message` records, as the CLI's compaction sample does. The transcript parsers read `turn.prompt` and loop events, not those.
 - The exit sequence (Esc, a pause, `/exit`). It ends in Enter, which must not answer an open dialog. In the source Esc rejects an approval dialog (`tui/components/dialogs/approval-panel.ts`), so the Enter reaches the editor, but check with `scripts/probe-agent-dialog-exit.js`, including a second approval that opens inside the pause.
 - `detectFirstOutput` and the PTY prompt regex. `transcript-cleanup.ts` has no real capture behind it.
+- A Kimi with no login file and no model: that it refuses the typed prompt and writes no `session_index.jsonl` line. `loginEvidence` rests on the 2.12.0 source for it.
 - A first message sent minutes after launch. DESKTOP-6Z was a 2.9.0 Command Terminal whose scan gave up empty. 2.9.1 still writes `session_index.jsonl` with `sessionId`, `sessionDir` and `workDir`, so a changed index format is unlikely.
 - The MCP relay in a WSL distro and on an SSH host, which only tests with a fake place and a fake host have run.
 - Whether a relocated project's sessions resume. The folder name hashes the path, a resume from another directory fails, and the workspace registry was not traced, so `onProjectRelocated` is not implemented.

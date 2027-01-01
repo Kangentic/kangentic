@@ -513,15 +513,18 @@ describe('KimiAdapter', () => {
       fs.writeFileSync(path.join(kimiHome, 'credentials', 'kimi-code.json'), '{}');
     }
 
-    it('is signed_out with no credential and no current model, which is when Kimi refuses a prompt', async () => {
+    it('is signed_out with no credential and no model, which is when Kimi refuses a prompt', async () => {
       await expect(evidence()).resolves.toBe('signed_out');
       // An MCP server's own login sits in a subfolder and is not Kimi's.
       fs.mkdirSync(path.join(home, 'credentials', 'mcp'), { recursive: true });
       fs.writeFileSync(path.join(home, 'credentials', 'mcp', 'server.json'), '{}');
       await expect(evidence()).resolves.toBe('signed_out');
-      // Kimi picks no model from the list by itself, so a list with no default is refused too.
+    });
+
+    // Kimi picks no model from the list by itself, but a column's `--model` may name one of them.
+    it('is unknown when models are configured with no default', async () => {
       fs.writeFileSync(path.join(home, 'config.toml'), MODEL_WITH_NO_DEFAULT);
-      await expect(evidence()).resolves.toBe('signed_out');
+      await expect(evidence()).resolves.toBe('unknown');
     });
 
     it.each<[string, () => void]>([
@@ -544,6 +547,14 @@ describe('KimiAdapter', () => {
     // Every interactive launch makes the home folder, so a missing one means the CLI's is elsewhere.
     it('is unknown when the home folder is not there', async () => {
       process.env.KIMI_CODE_HOME = path.join(home, 'elsewhere');
+      await expect(evidence()).resolves.toBe('unknown');
+    });
+
+    // Windows answers ENOENT for a path under a file, which would read as an empty home.
+    it('is unknown when the home is a file', async () => {
+      const homeFile = path.join(home, 'home-file');
+      fs.writeFileSync(homeFile, 'not a folder');
+      process.env.KIMI_CODE_HOME = homeFile;
       await expect(evidence()).resolves.toBe('unknown');
     });
 

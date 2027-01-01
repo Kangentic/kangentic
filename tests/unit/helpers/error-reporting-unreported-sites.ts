@@ -141,7 +141,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/agent/adapters/grok/trust-manager.ts': 5,
   'src/main/agent/adapters/kimi/cached-file.ts': 1,
   'src/main/agent/adapters/kimi/capability-discovery.ts': 2,
-  'src/main/agent/adapters/kimi/kimi-adapter.ts': 3,
+  'src/main/agent/adapters/kimi/kimi-adapter.ts': 2,
   'src/main/agent/adapters/kimi/mcp-config.ts': 4,
   'src/main/agent/adapters/kimi/session-history-parser.ts': 3,
   'src/main/agent/adapters/kimi/subagent-transcripts.ts': 2,
