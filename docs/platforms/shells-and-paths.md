@@ -244,7 +244,7 @@ a batch file does not read a line the way a prompt does:
   whole line before it runs any of it, so a `SET` earlier on the start line itself does not count.
   `cmd-launcher-round-trip.test.ts` runs such a launcher through a real cmd and directly, and both
   reach the same script. The path is never guessed. A name with no value, `%NAME:~0,3%`,
-  `%NAME:a=b%`, a `!` or `^` anywhere in the written path, a value that holds a `%` (cmd does not
+  `%NAME:a=b%`, a `!` or `^` in a path that holds a `%`, a value that holds a `%` (cmd does not
   expand a value twice) or a `"`, and a result that names no drive or share each refuse the start.
 
   A variable the wrapper sets, its own `PATHEXT` or `_prog` included, and one a shim before it sets

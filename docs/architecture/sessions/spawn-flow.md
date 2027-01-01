@@ -280,10 +280,12 @@ blocks its `.ps1` or the sibling is missing. So:
    unset (`TypedLaunch.unset`), and `performSpawn` takes that name off the PTY's environment (the
    same issue again, on 0.72.0). Emptying `PATH`, `SystemRoot`, `ComSpec` or `windir` refuses the
    start instead (`empty_value`), and `KANGENTIC_TASK_ID` and `KANGENTIC_EVENTS_PATH` are never
-   removed. A wrapper that quotes its target in full (scoop's, or
-   a hand-written `"C:\tools\claude\claude.exe" %*`) starts that `.exe`, Node script or `.ps1`
-   when its line says exactly what it starts, and is refused otherwise (the same issue again, on
-   0.65.0; see [Shells and paths](../../platforms/shells-and-paths.md)). The shim refusal is reported, unlike a
+   removed. A wrapper that quotes its target in full, or under a `%NAME%` (scoop's, a
+   hand-written `"C:\tools\claude\claude.exe" %*`, or
+   `"%LOCALAPPDATA%\Programs\codex\codex.exe" %*`) starts that `.exe`, Node script or `.ps1`, or
+   follows a `.cmd` or `.bat` under a variable, when its line says exactly what it starts, and is
+   refused otherwise (the same issue again, on 0.65.0, and on 0.77.0 for the variable; see
+   [Shells and paths](../../platforms/shells-and-paths.md)). The shim refusal is reported, unlike a
    prompt too long, because a shim the launcher cannot resolve is the launcher's gap; a queued
    promotion reports it too, since no caller does. A prompt too long is never reported, on any path:
    `reportPreflightFailure` counts it (and counts nothing once a quit has begun) and returns before it spends a key (Sentry DESKTOP-3Z).
