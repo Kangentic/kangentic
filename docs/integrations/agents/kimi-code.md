@@ -175,7 +175,7 @@ A Kimi with no current model refuses a prompt with "LLM not set, send /login to 
 |--------|------|
 | `signed_in` | A `credentials/*.json` whatever the model, a `default_model`, or, for a CLI on this computer, `KIMI_MODEL_NAME` in Kangentic's own environment |
 | `signed_out` | The home folder is there, and it holds none of them and no configured model |
-| `unknown` | Models configured with no default, since a column's `--model` may name one and `loginEvidence` is not told it. A file that cannot be read. No home folder, since Kimi makes one at every interactive launch, so its home is somewhere else. A session on an SSH host |
+| `unknown` | Models configured with no default, since a column's `--model` may name one and `loginEvidence` is not told it. A file that cannot be read. No home folder, or a file in its place, since Kimi makes one at every interactive launch, so its home is somewhere else. No CLI path, or a distro stored without its homes. A session on an SSH host |
 
 Two working setups can still read `signed_out`: a `KIMI_MODEL_NAME` set in a distro or only in a shell profile, and a `KIMI_CODE_HOME` set only in a shell profile while an old `~/.kimi-code` is still there. An id that never came then reports only if the index holds the session, and a late id only once a prompt was seen. No prompt is ever seen without an id, because Kimi's prompt event comes from `wire.jsonl`, which is found by the id.
 
