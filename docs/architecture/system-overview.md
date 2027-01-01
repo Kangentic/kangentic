@@ -338,6 +338,7 @@ Shell-specific adaptations:
 | LATE_LINE_START_GRACE_MS | 60000 ms | How long such a launch gets after the shell ran its typed line, when that ends later than `AGENT_START_CEILING_MS` (`src/main/pty/session-manager.ts`) |
 | AGENT_READY_CEILING_MS | 15000 ms | The launch overlay's backstop when no evidence the agent is on screen arrives (`src/main/pty/lifecycle/agent-output-tracker.ts`) |
 | LAUNCH_OUTPUT_CHECK_INTERVAL_MS | 2000 ms | The shortest wait before the start bound reads a pending launch's own output again; it grows to half the time spent past the grace (`src/main/pty/session-manager.ts`) |
+| SHELL_STOPPED_QUIET_MS | 60000 ms | How long a shell whose output looks stopped must print nothing before the wait for its typed line ends (`src/main/pty/session-manager.ts`) |
 | Idle timeout check | 60000 ms | Polling interval for `checkIdleTimeouts()` |
 
 Stale-thinking detection is no longer a `SessionManager` constant. It now lives in the activity engine watchdog (`src/main/activity-engine/engine/`), which emits a synthetic idle transition after `DEFAULT_STALE_THINKING_TIMEOUT_MS` (180000 ms) of no activity signal while in the "thinking" state. The engine is event-driven, so there is no separate polling timer. See [Activity watchdog](activity/watchdog.md#3-stale-thinking-watchdog-180s).
