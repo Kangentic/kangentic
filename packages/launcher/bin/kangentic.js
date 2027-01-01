@@ -61,11 +61,8 @@ function readGlibcVersion() {
  */
 function isUnsupportedGlibc(platform, glibcVersion) {
   if (platform !== 'linux') return false;
-  const match = /^(\d+)\.(\d+)/.exec(String(glibcVersion));
-  if (!match) return false;
-  const [minimumMajor, minimumMinor] = MINIMUM_GLIBC.split('.').map(Number);
-  const major = Number(match[1]);
-  return major < minimumMajor || (major === minimumMajor && Number(match[2]) < minimumMinor);
+  const match = /^\d+\.\d+/.exec(String(glibcVersion));
+  return match !== null && compareVersions(match[0], MINIMUM_GLIBC) < 0;
 }
 
 // The Linux arches a release ships, under electron-builder's per-format names

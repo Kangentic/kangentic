@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as ts from 'typescript';
 import { LINUX_BASE_MANIFEST_NAME as NAME_THE_APP_READS } from '../../src/main/linux-home-install/base-install';
+import { electronBuilderEntries } from './helpers/electron-builder-entries';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const { LINUX_BASE_REVISION, LINUX_BASE_MANIFEST_NAME } = createRequire(import.meta.url)('../../build/linux-base-manifest.js') as {
@@ -27,7 +28,8 @@ const { LINUX_BASE_REVISION, LINUX_BASE_MANIFEST_NAME } = createRequire(import.m
  * - A handoff change that an older package does without: keep the revision.
  * - A minimum version of a library every supported system already has: keep the
  *   revision. Nothing new is put in place. The updater checks the system itself
- *   before it unpacks (`glibc` in linux-base.json). Decided for glibc 2.34.
+ *   once it has unpacked a release and before it compares the revision (`glibc`
+ *   in linux-base.json). Decided for glibc 2.34.
  *
  * Then paste the new hash.
  */
@@ -45,13 +47,7 @@ const hash = (text: string): string => createHash('sha256').update(text).digest(
 
 /** The `depends` lists and the deb's fpm arguments, without comments, so a renamed artifact is no base change. */
 function dependencyLists(): string {
-  const config = read('electron-builder.yml');
-  return ['deb', 'rpm'].map((section) => {
-    const block = new RegExp(`\\n${section}:\\n((?:[ \\t].*\\n|\\n)*)`).exec(config)?.[1] ?? '';
-    const entries = [...block.matchAll(/^ {4}- (.+)$/gm)].map((entry) => entry[1].trim()).sort();
-    if (entries.length === 0) throw new Error(`electron-builder.yml has no ${section} depends list`);
-    return `${section}: ${entries.join(', ')}`;
-  }).join('\n');
+  return (['deb', 'rpm'] as const).map((section) => `${section}: ${electronBuilderEntries(section).sort().join(', ')}`).join('\n');
 }
 
 /** Code without comments, so rewording one asks nothing. */

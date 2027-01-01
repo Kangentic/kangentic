@@ -316,6 +316,34 @@ describe('an update this Linux system is too old to run', () => {
     download(updater, '1.2.0');
     await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'ready', version: '1.2.0' }));
   });
+
+  // The download took the offered package's place, so a restart would ask for a password to install the refused one.
+  it('takes back an offered update that only its replaced package could install', async () => {
+    mocks.unpack.mockResolvedValueOnce('needs_base').mockResolvedValueOnce('unsupported_system');
+    const updater = startUpdater();
+    download(updater, '1.1.0');
+    await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'ready', version: '1.1.0', passwordRequired: true }));
+    updater.emit('update-available', release('1.2.0'));
+    download(updater, '1.2.0');
+    await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'idle', version: undefined }));
+    expect(clickRestart()).toBe('unavailable');
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('keeps an offered update that is already in the home folder', async () => {
+    const updater = startUpdater();
+    download(updater, '1.1.0');
+    await vi.waitFor(() => expect(getUpdateStatus()).toMatchObject({ phase: 'ready', version: '1.1.0' }));
+    mocks.unpack.mockResolvedValueOnce('unsupported_system');
+    updater.emit('update-available', release('1.2.0'));
+    download(updater, '1.2.0');
+    await vi.waitFor(() => expect(mocks.unpack).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(getUpdateStatus()).toMatchObject({ phase: 'ready', version: '1.1.0', passwordRequired: false });
+    clickRestart();
+    expect(readHomeInstallRecord(root).selectedVersion).toBe('1.1.0');
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
 });
 
 describe('an update only the package manager can install', () => {

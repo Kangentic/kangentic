@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { compareVersions } from '../../src/shared/release/version-compare';
+import linuxMinimum from '../../src/shared/release/linux-minimum.json';
 import { readBaseInstall } from '../../src/main/linux-home-install/base-install';
 import { prepareHandoff } from '../../src/main/linux-home-install/launch-handoff';
 import { DISCARD_NOTE_NAME, UNCONFIRMED_START_LIMIT, versionsRoot, writeHomeInstallRecord, type BaseInstall } from '../../src/main/linux-home-install/home-install-record';
@@ -156,8 +157,8 @@ describe('what the launcher shares with the app', () => {
    */
   async function runLauncher(
     argumentList: string[],
-    setup: { packageVersion?: string; arrange?: (installed: BaseInstall) => void } = {},
-  ): Promise<{ commands: string[]; downloads: number; launched: number }> {
+    setup: { packageVersion?: string; arrange?: (installed: BaseInstall) => void; glibcVersion?: string } = {},
+  ): Promise<{ commands: string[]; downloads: number; launched: number; exitCode?: number; errors?: string[] }> {
     const executable = installPackage({ version: setup.packageVersion ?? '1.0.0', revision: 1 });
     // After the install, since the record names the package file's own time.
     const installed = readBaseInstall(fs.realpathSync(executable));
@@ -196,19 +197,33 @@ describe('what the launcher shares with the app', () => {
     };
     const launcherModule = { exports: {} };
     const load = Object.assign((name: string) => modules[name], { main: launcherModule });
+    const errors: string[] = [];
+    let exitCode: number | undefined;
     const fakeProcess = {
       platform: 'linux',
       arch: 'x64',
       argv: ['node', 'kangentic.js', ...argumentList],
       env: { XDG_DATA_HOME: sandbox, XDG_CONFIG_HOME: path.join(sandbox, 'config') },
       stdout: { write: () => true },
-      exit: (code: number) => { throw new Error(`the launcher exited with ${code}`); },
+      // With a glibc version the case expects a refusal. The first exit throws to stop main(),
+      // and main().catch exits again, which must not throw or it goes unhandled.
+      exit: (code: number) => {
+        if (setup.glibcVersion !== undefined && exitCode !== undefined) return;
+        exitCode = code;
+        throw new Error(`the launcher exited with ${code}`);
+      },
+      report: setup.glibcVersion === undefined ? undefined : { getReport: () => ({ header: { glibcVersionRuntime: setup.glibcVersion } }) },
     };
     const source = fs.readFileSync(new URL('../../packages/launcher/bin/kangentic.js', import.meta.url), 'utf-8');
     new Function('require', 'module', 'process', 'console', source.replace(/^#!.*/, ''))(
-      load, launcherModule, fakeProcess, { log: () => {}, warn: () => {}, error: () => {} });
-    await vi.waitFor(() => expect(launch).toHaveBeenCalled());
-    return { commands, downloads, launched: launch.mock.calls.length };
+      load, launcherModule, fakeProcess, { log: () => {}, warn: () => {}, error: (message: string) => { errors.push(message); } });
+    if (setup.glibcVersion === undefined) {
+      await vi.waitFor(() => expect(launch).toHaveBeenCalled());
+      return { commands, downloads, launched: launch.mock.calls.length };
+    }
+    // A launch also ends the wait, so a launcher that does not refuse fails on the outcome.
+    await vi.waitFor(() => expect(exitCode !== undefined || launch.mock.calls.length > 0).toBe(true));
+    return { commands, downloads, launched: launch.mock.calls.length, exitCode, errors };
   }
 
   it('opens the app, and installs nothing, for a release the app installs itself', async () => {
@@ -244,6 +259,15 @@ describe('what the launcher shares with the app', () => {
       },
     });
     expect(outcome).toEqual({ commands: ['apt install'], downloads: 1, launched: 1 });
+  });
+
+  it.each([
+    ['a plain run', []],
+    ['--force', ['--force']],
+  ])('refuses a system too old for the app before it downloads, installs or opens anything: %s', async (_name, argumentList) => {
+    const outcome = await runLauncher(argumentList, { glibcVersion: '2.31' });
+    expect(outcome).toMatchObject({ exitCode: 1, commands: [], downloads: 0, launched: 0 });
+    expect(outcome.errors).toContainEqual(expect.stringContaining(`glibc ${linuxMinimum.glibc} or later. This system has 2.31.`));
   });
 
   it('orders versions as the app does', () => {

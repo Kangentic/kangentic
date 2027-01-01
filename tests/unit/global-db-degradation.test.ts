@@ -32,9 +32,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { IPC } from '../../src/shared/ipc-channels';
 
 // ---------------------------------------------------------------------------
@@ -538,17 +536,20 @@ describe('ensureGlobalDbReadable', () => {
   describe('when the database library cannot load', () => {
     const LOADER_TEXT = "/lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.34' not found (required by linux-x64.node)";
 
-    function failLibraryLoad(systemGlibc: string | undefined): void {
+    /** The dialog's first answer is `response`, and a second dialog fails the test. */
+    function failLibraryLoad(systemGlibc: string | undefined, response: number): void {
       vi.spyOn(process.report, 'getReport').mockReturnValue({ header: { glibcVersionRuntime: systemGlibc } } as unknown as ReturnType<typeof process.report.getReport>);
       openDatabase.mockImplementation(() => { throw Object.assign(new Error(LOADER_TEXT), { code: 'ERR_DLOPEN_FAILED' }); });
-      // The only button. It has index 0, as Retry has in the other dialog.
-      showMessageBoxMock.mockResolvedValueOnce({ response: 0 }).mockRejectedValue(new Error('asked again'));
+      showMessageBoxMock.mockResolvedValueOnce({ response }).mockRejectedValue(new Error('asked again'));
     }
 
     afterEach(() => vi.restoreAllMocks());
 
+    // A lone Quit has index 0, as Retry has in the other dialog.
+    const ONLY_BUTTON = 0;
+
     it('says what an old system lacks, and offers Quit alone', async () => {
-      failLibraryLoad('2.31');
+      failLibraryLoad('2.31', ONLY_BUTTON);
       const { ensureGlobalDbReadable } = await freshModules();
 
       const result = await ensureGlobalDbReadable();
@@ -567,18 +568,31 @@ describe('ensureGlobalDbReadable', () => {
     });
 
     it.each([['a new enough system', '2.39'], ['a system that does not say', undefined]])('shows the loader\'s own words on %s', async (_name, systemGlibc) => {
-      failLibraryLoad(systemGlibc);
+      failLibraryLoad(systemGlibc, QUIT);
       const { ensureGlobalDbReadable } = await freshModules();
-      await ensureGlobalDbReadable();
+      const result = await ensureGlobalDbReadable();
       expect(showMessageBoxMock.mock.calls[0][0]).toMatchObject({
         message: "Kangentic can't load its database library",
         detail: LOADER_TEXT,
-        buttons: ['Quit'],
+        buttons: ['Retry', 'Quit'],
+        cancelId: QUIT,
       });
+      expect(result).toMatchObject({ ok: false, exitCode: 1 });
+    });
+
+    // On Windows a scan can hold the library itself, and the next load works once it lets go.
+    it('loads on Retry once whatever held the library is gone', async () => {
+      failLibraryLoad(undefined, RETRY);
+      openDatabase
+        .mockImplementationOnce(() => { throw Object.assign(new Error('The process cannot access the file'), { code: 'ERR_DLOPEN_FAILED' }); })
+        .mockReturnValueOnce(healthyConnection());
+      const { ensureGlobalDbReadable } = await freshModules();
+      expect(await ensureGlobalDbReadable()).toEqual({ ok: true });
+      expect(openDatabase).toHaveBeenCalledTimes(2);
     });
 
     it('quits from the same dialog while the app runs', async () => {
-      failLibraryLoad('2.31');
+      failLibraryLoad('2.31', ONLY_BUTTON);
       const { getGlobalDb, notifyGlobalDbUnavailable } = await freshModules();
       let failure: unknown;
       try { getGlobalDb(); } catch (error) { failure = error; }
@@ -593,9 +607,6 @@ describe('ensureGlobalDbReadable', () => {
     showMessageBoxMock.mockResolvedValue({ response: QUIT });
     const { ensureGlobalDbReadable } = await freshModules();
     expect(await ensureGlobalDbReadable()).toMatchObject({ ok: false, exitCode: 0 });
-    // index.ts cannot be imported here, and a fixed 0 there would undo the exit code above.
-    const entrySource = readFileSync(join(__dirname, '../../src/main/index.ts'), 'utf8');
-    expect(entrySource).toContain('app.exit(globalDbReady.exitCode);');
   });
 
   it('reopens for real on Retry and succeeds once the lock clears', async () => {

@@ -1389,6 +1389,21 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
     setStatus({ phase: 'idle', version: undefined, releaseDate: undefined, blocked: undefined });
   };
 
+  /**
+   * Take back an offered update whose package is gone: a later download replaced the
+   * file, and electron-updater would install that one. One unpacked in the home folder
+   * needs no package, so it stays.
+   */
+  const withdrawReplacedUpdate = (): void => {
+    if (!updateDownloaded || (status.version !== undefined && isInstalledAtHome(status.version))) return;
+    restartWaiter?.cancel();
+    updateDownloaded = false;
+    downloadInstallsOnQuit = false;
+    downloadedFile = null;
+    blockedForDiskSpace = false;
+    setStatus({ phase: 'idle', version: undefined, releaseNotes: undefined, releaseDate: undefined, blocked: undefined, waitingAgentCount: undefined });
+  };
+
   // When an update is available, start downloading immediately (with retry).
   updater.on('update-available', (info) => {
     if (unpackingVersion !== null) return;
@@ -1476,6 +1491,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
       if (result === 'unsupported_system') {
         // This version keeps running. Once per run, or every check would unpack it again.
         unsupportedVersions.add(info.version);
+        withdrawReplacedUpdate();
         dropUnfinishedUpdate();
         return;
       }

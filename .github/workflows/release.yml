@@ -685,7 +685,7 @@ jobs:
           docker run --rm -v "$PWD/out:/out:ro" ubuntu:24.04 sh -c \
             "apt-get update -qq && apt-get install -y \"/out/$(basename "$deb_file")\""
 
-      # The reverse of the four above: a system older than src/shared/release/linux-minimum.json must
+      # The reverse of the four above. A system older than src/shared/release/linux-minimum.json must
       # be refused, or the app installs there and cannot open its database. The refusal has to name
       # the C library, because an unreachable mirror or a bad package also exits non-zero, and has
       # to leave nothing installed.

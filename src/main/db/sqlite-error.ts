@@ -39,8 +39,7 @@ export function isSqliteBusy(error: unknown): boolean {
 
 /**
  * True when the driver's own native library would not load, so no database was ever opened
- * (Sentry DESKTOP-98: a Linux system older than the library supports). Trying again in the
- * same run cannot help.
+ * (Sentry DESKTOP-98: a Linux system older than the library supports).
  */
 export function isLibraryLoadFailure(error: unknown): boolean {
   return error instanceof Error && (error as NodeJS.ErrnoException).code === 'ERR_DLOPEN_FAILED';
