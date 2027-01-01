@@ -908,6 +908,25 @@ describe('directLaunchOfBatchShim', () => {
       expect(batchShimGiveUpDetailOf(shimPath, disk)).toBeNull();
     });
 
+    // A `SET` that cannot be carried leaves no value of the chain's known, so a program held in a
+    // variable is read from what the shim's own text sets it to.
+    it('reads npm\'s _prog from its text, never an inherited one, when the first line sets a variable', () => {
+      const lines = npmCmdShim(extensionlessTarget).split('\r\n');
+      const callIndex = lines.indexOf('CALL :find_dp0');
+      expect(callIndex).toBeGreaterThan(0);
+      // The line cmd-shim 8.0.0 adds there for `#!/usr/bin/env -S NODE_NO_WARNINGS=1 node`.
+      lines.splice(callIndex + 1, 0, '@SET NODE_NO_WARNINGS=1');
+      const inheritedNode = 'C:\\old\\node.exe';
+      const disk = { ...fakeDisk({ [shimPath]: lines.join('\r\n') }, [scriptPath, siblingNode, inheritedNode]), environment: { _prog: inheritedNode } };
+      expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program: siblingNode, script: scriptPath });
+    });
+
+    it('reads a wrapper\'s node variable from its text when a SET could not be carried', () => {
+      const shim = `@echo off\r\nset /a COUNT=1\r\nset "NODE_EXE=node"\r\n"%NODE_EXE%" "%~dp0${extensionlessTarget}" %*\r\n`;
+      const disk = { ...fakeDisk({ [shimPath]: shim }, [scriptPath]), environment: {} };
+      expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program: 'node', script: scriptPath });
+    });
+
     it('refuses it when the shim sets NODE_PATH, because the script may read it', () => {
       const disk = fakeDisk({ [shimPath]: pnpmCmdShim(extensionlessTarget, { nodeScript: true, nodePath: NODE_PATH }) }, [scriptPath]);
       expect(directLaunchOfBatchShim(shimPath, disk)).toBeNull();
