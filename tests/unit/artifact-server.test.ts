@@ -121,7 +121,7 @@ describe('withBoardHeightReporter', () => {
     const style = { paddingBottom: '28px', borderBottomWidth: '0px', marginBottom: '0px' };
 
     /** Runs the reporter in a framed page whose body is `page`, and returns what it posted and watched. */
-    function report(page: object, frame = { rootWidth: 900, clientHeight: 800 }): { posted: unknown[]; observed: unknown[]; fire: (type: string) => void; runTimers: () => void; pageState: { readyState: string; fonts: { status: string; ready: Promise<void> } }; layOut: (size: { rootWidth: number; clientHeight: number }) => void } {
+    function report(page: object, frame = { rootWidth: 900, clientHeight: 800 }): { posted: unknown[]; observed: unknown[]; fire: (type: string) => void; runTimers: () => void; pageState: { readyState: string; fonts: { status: string; ready: Promise<void> } }; layOut: (size: { rootWidth: number; clientHeight: number }) => void; layOutUnrendered: (size: { rootWidth: number; clientHeight: number }) => void } {
       const script = /^<script>([\s\S]*)<\/script>$/.exec(boardHeightReporter(origin))?.[1];
       if (!script) throw new Error('the reporter is not one script');
       const posted: unknown[] = [];
@@ -148,12 +148,16 @@ describe('withBoardHeightReporter', () => {
         timers = [];
         for (const task of due) task();
       };
-      const layOut = (size: { rootWidth: number; clientHeight: number }): void => {
+      /** Gives the page its boxes and tells it nothing, as Chromium does for a frame it does not render. */
+      const layOutUnrendered = (size: { rootWidth: number; clientHeight: number }): void => {
         frameWindow.rootWidth = size.rootWidth;
         root.clientHeight = size.clientHeight;
+      };
+      const layOut = (size: { rootWidth: number; clientHeight: number }): void => {
+        layOutUnrendered(size);
         fire('resize');
       };
-      return { posted, observed, fire, runTimers, pageState, layOut };
+      return { posted, observed, fire, runTimers, pageState, layOut, layOutUnrendered };
     }
 
     it('measures once for all the animations that start together, and once at the load', () => {
@@ -195,6 +199,19 @@ describe('withBoardHeightReporter', () => {
       expect(posted).toEqual([]);
       bottom = 62;
       layOut({ rootWidth: 480, clientHeight: 300 });
+      expect(posted).toEqual([{ kngBoardHeight: 90 }, { kngBoardColor: null }]);
+    });
+
+    it('looks again by itself for its boxes, so a board out of view that loaded with none still says its height', () => {
+      // Chromium renders no frame for it: no observer call and no resize ever come, and timers still run.
+      const line = { getBoundingClientRect: () => ({ bottom: 62, height: 24 }) };
+      const { posted, fire, runTimers, pageState, layOutUnrendered } = report({ ...box(800, 800), getElementsByTagName: () => [line] }, { rootWidth: 0, clientHeight: 300 });
+      pageState.readyState = 'complete';
+      fire('load');
+      runTimers();
+      expect(posted).toEqual([]);
+      layOutUnrendered({ rootWidth: 480, clientHeight: 300 });
+      runTimers();
       expect(posted).toEqual([{ kngBoardHeight: 90 }, { kngBoardColor: null }]);
     });
 
