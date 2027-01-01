@@ -178,7 +178,7 @@ so an agent's own question is never read as the shell's. An echoed line that wra
 against the line that was typed (`typedLineEcho`, kept in main and never sent), because a wrapped
 row can end on the prompt's own question mark.
 
-`armUnrunLineLook` asks from 110s, then every 5s. It takes `stopped` only from output that has been
+`armUnrunLineLook` asks from 110s, then every 5s, and again when the bound or the quiet window moves. It takes `stopped` only from output that has been
 quiet for 60s (`SHELL_STOPPED_QUIET_MS`). PowerShell draws its prompt before it reads the line
 waiting for it, 2.7s and 3.4s before in the measurement below, on a fast computer. A shell that
 stopped in its first minute has been quiet that long by 2 minutes, so an ordinary failure is

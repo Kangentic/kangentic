@@ -288,6 +288,7 @@ them on exactly the slow path where the later read matters most.
 | LATE_LINE_START_GRACE_MS | 60000 ms | How long such a launch gets after the shell ran its typed line, when that ends later than `AGENT_START_CEILING_MS` (`launchStartBoundMs`, `src/main/pty/session-manager.ts`) |
 | AGENT_READY_CEILING_MS | 15000 ms | The launch overlay's backstop when no evidence the agent is on screen arrives, and the age past which a person stopping a silent launch counts as giving up (`src/main/pty/lifecycle/agent-output-tracker.ts`) |
 | LAUNCH_OUTPUT_CHECK_INTERVAL_MS | 2000 ms | The shortest wait before the start bound reads a pending launch's own output again. The wait grows to half the time spent past the grace (`src/main/pty/session-manager.ts`) |
+| SHELL_STOPPED_QUIET_MS | 60000 ms | How long a shell whose output looks stopped must print nothing before the wait for its typed line ends (`src/main/pty/session-manager.ts`) |
 | LATE_ALT_SCREEN_MS | 5000 ms | How long after its SessionStart an agent judged fullscreen may still enter the alternate screen, before `awaitInputReady` reads it as one that draws outside it (`src/main/pty/session-manager.ts`) |
 | CLASSIC_SCREEN_READ_MS | 1000 ms | How often `awaitInputReady` reads the screen of such an agent (`src/main/pty/session-manager.ts`) |
 | STOP_SCRIPT_PAUSE_TIMEOUT_MS | 120000 ms | A Stop script after a pause, outside the task lock (`src/main/stop-script/run-stop-script.ts`) |
