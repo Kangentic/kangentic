@@ -180,7 +180,7 @@ const SECONDS_BUCKETS: ReadonlyArray<{ below: number; label: string }> = [
   { below: 300, label: '60-300' },
 ];
 
-/** When a launch can be judged as never started, finer than `SECONDS_BUCKETS`, which reads 124 s and 240 s alike. */
+/** How long a launch was waited on when it was judged never started. `SECONDS_BUCKETS` is too coarse: it reads 124 s and 240 s alike. */
 const START_WAIT_BUCKETS: ReadonlyArray<{ belowMs: number; label: string }> = [
   { belowMs: 120_000, label: 'under_120' },
   { belowMs: 150_000, label: '120_150' },
@@ -1279,8 +1279,8 @@ export function reportSessionLaunchFailure(failure: SessionLaunchFailure): void 
   session.launchFailureNoted = true;
   // `never_started` says when the shell ran the line and how long the launch was waited on,
   // since both move when it is judged (`launchStartBoundMs`, Sentry DESKTOP-2E).
-  const typedLine: LaunchTags = stage === 'never_started' ? { typed_line_s: typedLineTag(session), start_wait_s: startWaitTag(session) } : {};
-  const tags = { ...launchTagsOf(session), ...typedLine, ...extraTags };
+  const neverStartedTags: LaunchTags = stage === 'never_started' ? { typed_line_s: typedLineTag(session), start_wait_s: startWaitTag(session) } : {};
+  const tags = { ...launchTagsOf(session), ...neverStartedTags, ...extraTags };
   // Checked at the judgment, beside the ring's read. With no ring to read the
   // report goes at once, so it takes the last answer instead (`networkAtJudgeTags`).
   const networkAtJudge = readOutput ? networkAtJudgeTags() : null;

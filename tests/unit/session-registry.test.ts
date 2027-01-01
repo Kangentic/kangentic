@@ -73,6 +73,22 @@ describe('toSession', () => {
   });
 });
 
+// Only a running session has a start to be slow: a row that ended still carries the field.
+describe('startSlow as it leaves main', () => {
+  it.each([
+    { status: 'running' as const, expected: true },
+    { status: 'exited' as const, expected: undefined },
+    { status: 'suspended' as const, expected: undefined },
+  ])('is $expected for a $status session that carries it', ({ status, expected }) => {
+    const registry = new SessionRegistry();
+    const managed = makeManagedSession({ status, startSlow: true });
+    registry.set(managed.id, managed);
+
+    expect(toSession(managed).startSlow).toBe(expected);
+    expect(registry.listManagedSummaries()[0].startSlow).toBe(expected);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // hasLiveSessionForTask
 // ---------------------------------------------------------------------------

@@ -9,6 +9,9 @@
  * rows are seeded into the private registry, and `getLaunchOutput` is spied.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 vi.mock('node-pty', () => ({
   spawn: vi.fn(),
@@ -49,10 +52,37 @@ let capturedCallbacks: {
 } | null = null;
 const requestAgentAbsenceCheck = vi.fn();
 
+/** Set for a test that runs a real spawn, which calls telemetry methods this stub does not list. */
+const telemetryStub = vi.hoisted(() => ({ answersEveryCall: false }));
+
+/** Set to make `shellLineStateOf` throw. Everything else in the module stays real. */
+const classifierFault = vi.hoisted(() => ({ throws: false }));
+
+vi.mock('../../src/main/pty/launch-output-class', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/pty/launch-output-class')>();
+  return {
+    ...actual,
+    shellLineStateOf: (rawScrollback: string, typedLineEcho?: string | null) => {
+      if (classifierFault.throws) throw new TypeError('classifier exploded');
+      return actual.shellLineStateOf(rawScrollback, typedLineEcho);
+    },
+  };
+});
+
 vi.mock('../../src/main/activity-engine/session-telemetry', () => {
+  /** Any method not defined on `target` does nothing and returns undefined. */
+  function withEveryMethod<Target extends object>(target: Target): Target {
+    return new Proxy(target, {
+      get: (object, property) => (property in object ? Reflect.get(object, property) : () => undefined),
+    });
+  }
   class MockSessionTelemetry {
     constructor(callbacks: typeof capturedCallbacks) {
       capturedCallbacks = callbacks;
+      if (telemetryStub.answersEveryCall) {
+        Object.assign(this, { activityEngine: withEveryMethod(this.activityEngine) });
+        return withEveryMethod(this);
+      }
     }
     get hasAgentAbsenceSweep(): boolean {
       return true;
@@ -74,7 +104,8 @@ import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
 import { AGENT_START_CEILING_MS, UNRUN_LINE_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
 import type { ManagedSession } from '../../src/main/pty/session-registry';
 import { reportHandledError } from '../../src/main/analytics/error-reporting';
-import type { AgentParser, Session } from '../../src/shared/types';
+import { ActivityDetection, type AgentParser, type Session } from '../../src/shared/types';
+import { spawn as spawnPty } from 'node-pty';
 
 /** Mirrors AGENT_SPAWN_GRACE_MS in session-manager.ts (module-private). */
 const SPAWN_GRACE_MS = 30_000;
@@ -84,6 +115,8 @@ const STOPPED_QUIET_MS = 60_000;
 const LOOK_INTERVAL_MS = 5_000;
 /** Mirrors LATE_LINE_START_GRACE_MS in session-manager.ts (module-private). */
 const LATE_LINE_GRACE_MS = 60_000;
+/** Mirrors UNRUN_LINE_FIRST_LOOK_MS in session-manager.ts (module-private). */
+const UNRUN_LINE_LOOK_AT_MS = AGENT_START_CEILING_MS - 10_000;
 const NO_SUCH_FILE_OUTPUT = 'zsh: no such file or directory: /opt/claude\r\n';
 const BAD_INTERPRETER_OUTPUT = 'bash: /opt/claude: /usr/bin/node: bad interpreter: No such file or directory\r\n';
 const QUIET_OUTPUT = 'PS C:\\Users\\dev> ';
@@ -96,6 +129,8 @@ describe('SessionManager start bound', () => {
     requestAgentAbsenceCheck.mockClear();
     vi.mocked(reportHandledError).mockClear();
     resetLaunchReports();
+    telemetryStub.answersEveryCall = false;
+    classifierFault.throws = false;
     manager = new SessionManager();
   });
 
@@ -385,19 +420,27 @@ describe('SessionManager start bound', () => {
     });
 
     const PROMPT = 'PS C:\\Users\\dev> ';
-    const TYPED_LINE = 'Clear-Host; & \"C:\\tools\\claude.exe\" --settings \"C:\\project\\settings.json\" \"Fix the slow start. Ready?\"';
+    const TYPED_LINE = 'Clear-Host; & "C:\\tools\\claude.exe" --settings "C:\\project\\settings.json" "Fix the slow start. Ready?"';
     const BANNER = 'Windows PowerShell\r\nCopyright (C) Microsoft Corporation. All rights reserved.\r\n\r\n';
     const ECHOED_LINE = `${BANNER}${PROMPT}${TYPED_LINE}`;
     const QUESTION = '[oh-my-zsh] Would you like to update? [Y/n] ';
 
+    // A row's name arrives lowercased with no `.exe`, as the host's table writes it.
+    const SHELL_ROW = { pid: 4242, ppid: 1, comm: 'powershell' };
+
     /** What the shell shows, read by the real classifier. */
     let shown = '';
+
+    function listsProcesses(rows: object[]): void {
+      (manager as unknown as { host: { listProcesses: () => Promise<object[]> } }).host.listProcesses = async () => rows;
+    }
 
     function armLaunch(firstOutput: string, overrides: Partial<ManagedSession> = {}): ManagedSession {
       vi.useFakeTimers();
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       shown = firstOutput;
       vi.spyOn(manager, 'getLaunchOutput').mockImplementation(async () => shown);
+      listsProcesses([SHELL_ROW]);
       const session = seedSession({ firstOutputAt: undefined, lastOutputAt: undefined, typedLineEcho: TYPED_LINE, ...overrides }, 0);
       if (firstOutput !== '') outputSeen();
       armStartBound();
@@ -423,8 +466,6 @@ describe('SessionManager start bound', () => {
       { label: 'printed nothing', output: '' },
     ])('keeps the first shell when it $label and runs it at 150 s', async ({ output }) => {
       const session = armLaunch(output);
-      const agentRan = vi.fn();
-      manager.on('agent-ran', agentRan);
 
       await advanceTo(session, AGENT_START_CEILING_MS + 4_000);
       expect(isCandidate()).toBe(false);
@@ -505,6 +546,22 @@ describe('SessionManager start bound', () => {
       expect(isCandidate()).toBe(true);
       expect(requestAgentAbsenceCheck).toHaveBeenCalledTimes(1);
       expect(session.startSlow).toBe(false);
+    });
+
+    // The read owed to a late line's output comes before its grace ends only while the cooldown is capped.
+    it('reads what a line that ran at 200 s printed before that line is judged', async () => {
+      vi.useFakeTimers();
+      const session = seedSession({}, 199_000);
+      const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(QUIET_OUTPUT);
+      outputSeen();
+      await vi.advanceTimersByTimeAsync(500);
+      session.agentOutputAt = Date.now();
+      read.mockResolvedValue(NO_SUCH_FILE_OUTPUT);
+      outputSeen();
+
+      await vi.advanceTimersByTimeAsync(LATE_LINE_GRACE_MS - 1);
+
+      expect(session.launchFailureIdentifiedBy).toBe('named_cause');
     });
 
     // PowerShell draws its prompt 3 s before it reads the waiting line on a fast computer
@@ -592,26 +649,14 @@ describe('SessionManager start bound', () => {
       expect(capturedCallbacks?.isActivityHeld?.('session-1')).toBe(false);
     });
 
-    // A column's message waits in the automated keys guard, so it is never typed into the shell.
-    it('holds automated keys for as long as the line has not run', async () => {
-      const session = armLaunch(ECHOED_LINE);
-      Object.assign((manager as unknown as { telemetry: object }).telemetry, {
-        getSessionActivity: () => 'thinking',
-        getOpenWork: () => ({ toolCalls: [] }),
-      });
-      await advanceTo(session, 200_000);
-      expect(manager.automatedKeysBlocker('session-1')).toBe('the agent has not shown it started');
-    });
-
     // Codex and others report no start, so the sync hold above never applies to them, and a
     // column's message was typed into the shell about 15 s after the spawn.
     describe('automated keys for an agent that reports no start', () => {
-      const SHELL_ROW = { pid: 4242, ppid: 1, comm: 'powershell.exe' };
-      const AGENT_ROW = { pid: 4243, ppid: 4242, comm: 'codex.exe' };
+      const AGENT_ROW = { pid: 4243, ppid: 4242, comm: 'codex' };
 
       function armSilentAgent(rows: object[], overrides: Partial<ManagedSession> = {}): ManagedSession {
-        const session = armLaunch(ECHOED_LINE, { reportsAgentStart: false, ...overrides });
-        (manager as unknown as { host: { listProcesses: () => Promise<object[]> } }).host.listProcesses = async () => rows;
+        const session = armLaunch(ECHOED_LINE, { reportsAgentStart: false, agentCliPath: 'C:\\tools\\codex.cmd', ...overrides });
+        listsProcesses(rows);
         return session;
       }
 
@@ -643,6 +688,260 @@ describe('SessionManager start bound', () => {
         expect(await blocker()).toBe('the shell has not started the agent');
         await advanceTo(session, UNRUN_LINE_CEILING_MS);
         expect(await blocker()).toBeNull();
+      });
+
+      // A slow profile runs programs of its own under the shell, so "some process" proves nothing.
+      it.each([
+        { label: 'a prompt theme', shellComm: 'powershell', helperComm: 'oh-my-posh' },
+        { label: 'conda', shellComm: 'powershell', helperComm: 'conda' },
+        { label: 'git', shellComm: 'powershell', helperComm: 'git' },
+        { label: 'node', shellComm: 'powershell', helperComm: 'node' },
+        { label: 'the bash a Git Bash launcher starts', shellComm: 'bash', helperComm: 'bash' },
+      ])('holds them while only $label runs under the shell, until the wait ends', async ({ shellComm, helperComm }) => {
+        const session = armSilentAgent([
+          { ...SHELL_ROW, comm: shellComm },
+          { pid: 4243, ppid: SHELL_ROW.pid, comm: helperComm },
+        ]);
+
+        await advanceTo(session, 150_000);
+        expect(await blocker()).toBe('the shell has not started the agent');
+
+        await advanceTo(session, UNRUN_LINE_CEILING_MS);
+        expect(await blocker()).toBeNull();
+      });
+
+      it('lets them go when the launched program runs under an intermediate process', async () => {
+        const session = armSilentAgent([
+          SHELL_ROW,
+          { pid: 4243, ppid: SHELL_ROW.pid, comm: 'cmd' },
+          { pid: 4244, ppid: 4243, comm: 'codex' },
+        ]);
+
+        await advanceTo(session, 20_000);
+
+        expect(await blocker()).toBeNull();
+      });
+
+      it('holds them for the wait when the launch has no CLI path to look for', async () => {
+        const session = armSilentAgent([SHELL_ROW, AGENT_ROW], { agentCliPath: undefined });
+
+        await advanceTo(session, 150_000);
+        expect(await blocker()).toBe('the shell has not started the agent');
+
+        await advanceTo(session, UNRUN_LINE_CEILING_MS);
+        expect(await blocker()).toBeNull();
+      });
+
+      // A listing read there shows only the shell for ever, so it would say "no agent" for ever.
+      it.each<{ label: string; overrides: Partial<ManagedSession>; watcherOff?: boolean }>([
+        { label: 'under WSL', overrides: { shell: 'wsl.exe -d Ubuntu' } },
+        { label: 'with the background-shell watcher off', overrides: {}, watcherOff: true },
+        { label: 'on an SSH host whose listing holds the shell pid', overrides: { hostId: 'host-1' } },
+      ])('holds them no longer than the wait $label', async ({ overrides, watcherOff }) => {
+        if (watcherOff) {
+          const { telemetry } = manager as unknown as { telemetry: { hasAgentAbsenceSweep: boolean } };
+          vi.spyOn(telemetry, 'hasAgentAbsenceSweep', 'get').mockReturnValue(false);
+        }
+        const session = armSilentAgent([SHELL_ROW], overrides);
+
+        await advanceTo(session, 150_000);
+        expect(await blocker()).toBe('the shell has not started the agent');
+
+        await advanceTo(session, UNRUN_LINE_CEILING_MS);
+        expect(await blocker()).toBeNull();
+      });
+
+      it('holds nothing for a session with no agent', async () => {
+        const session = armSilentAgent([SHELL_ROW], { agentParser: undefined });
+
+        await advanceTo(session, 20_000);
+
+        expect(await blocker()).toBeNull();
+      });
+
+      it('holds nothing when the line runs during the process listing', async () => {
+        const session = armSilentAgent([SHELL_ROW]);
+        await advanceTo(session, 20_000);
+        const answers: Array<(rows: object[]) => void> = [];
+        (manager as unknown as { host: { listProcesses: () => Promise<object[]> } }).host.listProcesses =
+          () => new Promise<object[]>((resolve) => { answers.push(resolve); });
+
+        const verdict = blocker();
+        await vi.advanceTimersByTimeAsync(0);
+        typedLineRan();
+        answers[0]([SHELL_ROW]);
+
+        expect(await verdict).toBeNull();
+      });
+    });
+
+    describe('the look at a line that has not run', () => {
+      /** Arms the look alone, so its reads and its answers are the only ones. */
+      function armLook(overrides: Partial<ManagedSession> = {}): ManagedSession {
+        vi.useFakeTimers();
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        listsProcesses([SHELL_ROW]);
+        const session = seedSession({ firstOutputAt: undefined, lastOutputAt: undefined, typedLineEcho: TYPED_LINE, ...overrides }, 0);
+        (manager as unknown as { armUnrunLineLook(id: string): void }).armUnrunLineLook(session.id);
+        return session;
+      }
+
+      /** Output the shell has just printed, with no read by the start bound beside the look's. */
+      function printedNow(session: ManagedSession): void {
+        session.lastOutputAt = Date.now();
+      }
+
+      it('ignores an answer that new output overtook, and reads again once that is quiet', async () => {
+        const session = armLook();
+        printedNow(session);
+        const { answers, read } = deferredReads();
+        await advanceTo(session, UNRUN_LINE_LOOK_AT_MS);
+        expect(read).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(1_000);
+        printedNow(session);
+        answers[0](`${BANNER}${PROMPT}`);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(session.lineWaitOver).toBeUndefined();
+
+        await vi.advanceTimersByTimeAsync(STOPPED_QUIET_MS + LOOK_INTERVAL_MS);
+        expect(read).toHaveBeenCalledTimes(2);
+        answers[1](`${BANNER}${PROMPT}`);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(session.lineWaitOver).toBe(true);
+      });
+
+      it('does not end the wait when the line ran during its read', async () => {
+        const session = armLook();
+        printedNow(session);
+        const { answers, read } = deferredReads();
+        await advanceTo(session, UNRUN_LINE_LOOK_AT_MS);
+        expect(read).toHaveBeenCalledTimes(1);
+
+        typedLineRan();
+        answers[0](`${BANNER}${PROMPT}`);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(session.lineWaitOver).toBeUndefined();
+      });
+
+      it('reads quiet output that has not changed only once', async () => {
+        const session = armLook();
+        printedNow(session);
+        const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(ECHOED_LINE);
+
+        await advanceTo(session, 200_000);
+
+        expect(read).toHaveBeenCalledTimes(1);
+      });
+
+      it('reads nothing from a shell that printed nothing', async () => {
+        const session = armLook();
+        const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(`${BANNER}${PROMPT}`);
+
+        await advanceTo(session, 200_000);
+
+        expect(read).not.toHaveBeenCalled();
+        expect(session.lineWaitOver).toBeUndefined();
+      });
+
+      it.each([
+        { label: 'down', linkDown: true, reads: 0, waitOver: undefined },
+        { label: 'up', linkDown: false, reads: 1, waitOver: true },
+      ])('reads a host launch $reads times while its link is $label', async ({ linkDown, reads, waitOver }) => {
+        const session = armLook({ hostId: 'host-1' });
+        printedNow(session);
+        if (linkDown) (manager as unknown as { hostsWithLinkDown: Set<string> }).hostsWithLinkDown.add('host-1');
+        const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(`${BANNER}${PROMPT}`);
+
+        await advanceTo(session, UNRUN_LINE_LOOK_AT_MS);
+
+        expect(read).toHaveBeenCalledTimes(reads);
+        expect(session.lineWaitOver).toBe(waitOver);
+      });
+
+      it('reads again after a failed read and reports nothing', async () => {
+        const session = armLook();
+        printedNow(session);
+        const read = vi.spyOn(manager, 'getLaunchOutput')
+          .mockRejectedValueOnce(new Error('host restarting'))
+          .mockResolvedValue(`${BANNER}${PROMPT}`);
+
+        await advanceTo(session, UNRUN_LINE_LOOK_AT_MS + LOOK_INTERVAL_MS);
+
+        expect(read).toHaveBeenCalledTimes(2);
+        expect(session.lineWaitOver).toBe(true);
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      it('reports a classifier that throws once, and goes on waiting on the launch', async () => {
+        classifierFault.throws = true;
+        const session = armLook();
+        printedNow(session);
+        const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(`${BANNER}${PROMPT}`);
+        await advanceTo(session, UNRUN_LINE_LOOK_AT_MS);
+        printedNow(session);
+
+        await advanceTo(session, UNRUN_LINE_LOOK_AT_MS + STOPPED_QUIET_MS + 2 * LOOK_INTERVAL_MS);
+
+        expect(read).toHaveBeenCalledTimes(2);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(vi.mocked(reportHandledError).mock.calls[0])).toContain('shell_line_state');
+        expect(session.lineWaitOver).toBeUndefined();
+        expect(session.startSlow).toBe(true);
+        expect(isCandidate()).toBe(false);
+      });
+    });
+
+    describe('a shell on the unjudged path that stops late', () => {
+      it('is reported once its wait ends, near 200 s, not at the longer ceiling', async () => {
+        vi.useFakeTimers();
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        let output = BANNER;
+        vi.spyOn(manager, 'getLaunchOutput').mockImplementation(async () => output);
+        const session = seedSession({ shell: 'wsl.exe -d Ubuntu', lastOutputAt: undefined, typedLineEcho: TYPED_LINE }, 0);
+        const armed = manager as unknown as { armUnjudgedLaunchCheck(id: string): void; armUnrunLineLook(id: string): void };
+        armed.armUnjudgedLaunchCheck(session.id);
+        armed.armUnrunLineLook(session.id);
+
+        await advanceTo(session, 140_000);
+        output = `${BANNER}${QUESTION}`;
+        session.lastOutputAt = Date.now();
+        await advanceTo(session, 140_000 + STOPPED_QUIET_MS - 1);
+        expect(reportHandledError).not.toHaveBeenCalled();
+
+        await advanceTo(session, 140_000 + STOPPED_QUIET_MS + 3 * LOOK_INTERVAL_MS);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('retiring a launch that never showed its agent', () => {
+      // `unrunLineCeilingPassed` refuses the retry, so it is only for a shell that had the whole wait.
+      it.each<{ label: string; elapsedMs: number; overrides: () => Partial<ManagedSession> }>([
+        { label: 'its wait ended early', elapsedMs: UNRUN_LINE_CEILING_MS + 10_000, overrides: () => ({ lineWaitOver: true }) },
+        {
+          label: 'its line ran at 200 s',
+          elapsedMs: 200_000 + LATE_LINE_GRACE_MS,
+          overrides: () => ({ agentOutputAt: Date.now() - LATE_LINE_GRACE_MS }),
+        },
+        {
+          label: 'its output named a cause before the longer ceiling',
+          elapsedMs: 150_000,
+          overrides: () => ({ launchFailureIdentifiedAt: Date.now(), launchFailureIdentifiedBy: 'named_cause' as const }),
+        },
+      ])('still retries a launch when $label', async ({ elapsedMs, overrides }) => {
+        vi.useFakeTimers();
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(QUIET_OUTPUT);
+        const session = seedSession(overrides(), elapsedMs);
+        const neverStarted = vi.fn();
+        manager.on('agent-never-started', neverStarted);
+
+        manager.retireAgentlessSession(session.id);
+
+        expect(neverStarted).toHaveBeenCalledTimes(1);
+        expect(session.unrunLineCeilingPassed).toBeUndefined();
+        expect(await manager.mayRetryLaunch(session.id)).toBe(true);
       });
     });
 
@@ -679,6 +978,93 @@ describe('SessionManager start bound', () => {
         const changes = slowChanges();
         await advanceTo(session, UNRUN_LINE_CEILING_MS);
         expect(changes).toEqual([true, undefined]);
+      });
+
+      it('takes it back at once when the agent draws its first frame', async () => {
+        const session = armLaunch(ECHOED_LINE);
+        const changes = slowChanges();
+        await advanceTo(session, 130_000);
+        expect(changes).toEqual([true]);
+
+        (manager as unknown as { handleHostEvent(event: { type: 'altScreen'; sessionId: string; inAltScreen: boolean }): void })
+          .handleHostEvent({ type: 'altScreen', sessionId: session.id, inAltScreen: true });
+
+        expect(changes).toEqual([true, undefined]);
+      });
+
+      it.each<{ label: string; end: (session: ManagedSession) => void }>([
+        { label: 'lost its pty', end: (session) => { session.pty = null; } },
+        { label: 'exited', end: (session) => { session.status = 'exited'; } },
+        { label: 'was replaced in the registry', end: (session) => { getRegistry().set(session.id, { ...session, startSlow: undefined }); } },
+      ])('pushes nothing more for a row that $label', async ({ end }) => {
+        const session = armLaunch(ECHOED_LINE);
+        const changes = slowChanges();
+        await advanceTo(session, 130_000);
+        expect(changes).toEqual([true]);
+
+        end(session);
+        await advanceTo(session, 130_000 + 2 * LOOK_INTERVAL_MS);
+
+        expect(session.startSlow).toBe(false);
+        expect(changes).toEqual([true]);
+      });
+
+      // A shell whose clear is not recognized never shows the line, with the agent up in it.
+      it.each([
+        { label: 'its own program', comm: 'claude', expected: [] },
+        { label: 'only a profile helper', comm: 'oh-my-posh', expected: [true] },
+      ])('says a start is slow or not with $label under the shell', async ({ comm, expected }) => {
+        const session = armLaunch(ECHOED_LINE, { agentCliPath: 'C:\\tools\\claude.exe' });
+        listsProcesses([SHELL_ROW, { pid: 4243, ppid: SHELL_ROW.pid, comm }]);
+        const changes = slowChanges();
+
+        await advanceTo(session, 200_000);
+
+        expect(changes).toEqual(expected);
+      });
+
+      it('is told of a slow start by a real spawn', async () => {
+        vi.useFakeTimers();
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        telemetryStub.answersEveryCall = true;
+        manager = new SessionManager();
+        vi.mocked(spawnPty).mockReturnValue({
+          pid: SHELL_ROW.pid,
+          cols: 120,
+          rows: 30,
+          onData: () => ({ dispose: () => {} }),
+          onExit: () => ({ dispose: () => {} }),
+          write: () => {},
+          resize: () => {},
+          kill: () => {},
+        } as unknown as ReturnType<typeof spawnPty>);
+        listsProcesses([SHELL_ROW]);
+        const changes = slowChanges();
+        const projectFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-slow-start-'));
+        try {
+          const spawned = await manager.spawn({
+            taskId: 'task-spawned',
+            projectId: 'project-1',
+            command: 'claude --model haiku',
+            cwd: projectFolder,
+            agentParser: {
+              name: 'slow-agent',
+              detectFirstOutput: () => false,
+              runtime: { activity: ActivityDetection.hooks(), reportsTurnEnd: true },
+              removeHooks: () => undefined,
+            } as unknown as AgentParser,
+          });
+          expect(spawned.status).toBe('running');
+
+          await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS - 1_000);
+          expect(changes).not.toContain(true);
+          await vi.advanceTimersByTimeAsync(1_000 + LOOK_INTERVAL_MS);
+
+          expect(changes).toContain(true);
+        } finally {
+          fs.rmSync(projectFolder, { recursive: true, force: true });
+        }
       });
     });
   });

@@ -71,7 +71,7 @@ interface ContextWindowPatch {
  * agent..." spinner on first render (model.displayName present from the
  * initial load, not injected post-mount).
  */
-function makePreConfig(contextWindow: ContextWindowPatch): string {
+function makePreConfig(contextWindow: ContextWindowPatch, laneIndex = 0): string {
   return `
     window.__mockPreConfigure(function (state) {
       var ts = new Date().toISOString();
@@ -87,7 +87,7 @@ function makePreConfig(contextWindow: ContextWindowPatch): string {
       });
 
       state.DEFAULT_SWIMLANES.forEach(function (s, i) {
-        var id = i === 0 ? '${SWIMLANE_ID}' : state.uuid();
+        var id = i === ${laneIndex} ? '${SWIMLANE_ID}' : state.uuid();
         state.swimlanes.push({
           id: id,
           name: s.name,
@@ -301,35 +301,93 @@ test.describe('TaskCard context-window render gate', () => {
     }
   });
 
-  // A column that sets a model names it at the spawn, so a shell still waiting to run the agent\'s
+  // A column that sets a model names it at the spawn, so a shell still waiting to run the agent's
   // command drew an agent at 0% (#1424).
   test('a slow start reads as starting in the card and the task window, then gives way to the model', async () => {
+    // Lane 1, not To Do: a To Do task shows no terminal or context bar for an exited row.
     const { browser, page } = await launchWithState(makePreConfig({
       usedPercentage: 0, usedTokens: 0, cacheTokens: 0, totalInputTokens: 0, totalOutputTokens: 0, contextWindowSize: 200000,
-    }));
-    const setStartSlow = (startSlow: boolean | undefined): Promise<void> => page.evaluate(({ sessionId, slow }) => {
+    }, 1));
+    const patchRow = (patch: Record<string, unknown>): Promise<void> => page.evaluate(({ sessionId, changes }) => {
       const host = window as unknown as {
         __zustandStores: { session: { getState: () => { sessions: Array<{ id: string }> } } };
         __mockFireStatus: (id: string, session: unknown) => void;
       };
       const row = host.__zustandStores.session.getState().sessions.find((session) => session.id === sessionId);
-      host.__mockFireStatus(sessionId, { ...row, startSlow: slow });
-    }, { sessionId: SESSION_ID, slow: startSlow });
+      host.__mockFireStatus(sessionId, { ...row, ...changes });
+    }, { sessionId: SESSION_ID, changes: patch });
     try {
-      const card = page.locator(`[data-swimlane-name="To Do"] [data-task-id="${TASK_ID}"]`);
+      const card = page.locator(`[data-swimlane-name] [data-task-id="${TASK_ID}"]`);
       const cardFooter = card.locator('[data-testid="usage-bar"]');
-      await expect(cardFooter).toContainText('Opus 4.8', { timeout: 15000 });
-
-      await setStartSlow(true);
-      await expect(cardFooter).toHaveText('Starting agent...');
-
-      await card.click();
       const windowBar = page.locator('#window-layer-root [data-testid="usage-bar"]');
-      await expect(windowBar).toHaveText('Starting agent...');
 
-      await setStartSlow(undefined);
-      await expect(windowBar).toContainText('Opus 4.8');
-      await expect(cardFooter).toContainText('Opus 4.8');
+      await test.step('slow start, then the model', async () => {
+        await expect(cardFooter).toContainText('Opus 4.8', { timeout: 15000 });
+        await patchRow({ startSlow: true });
+        await expect(cardFooter).toHaveText('Starting agent...');
+
+        await card.click();
+        await expect(windowBar).toHaveText('Starting agent...');
+
+        await patchRow({ startSlow: undefined });
+        await expect(windowBar).toContainText('Opus 4.8');
+        await expect(cardFooter).toContainText('Opus 4.8');
+      });
+
+      await test.step('a slow resume reads as resuming on the card and the window', async () => {
+        await patchRow({ startSlow: true, resuming: true });
+        await expect(cardFooter).toHaveText('Resuming agent...');
+        await expect(windowBar).toHaveText('Resuming agent...');
+        await patchRow({ startSlow: undefined, resuming: false });
+        await expect(windowBar).toContainText('Opus 4.8');
+      });
+
+      await test.step('an exited row that still says slow shows its usage', async () => {
+        await patchRow({ startSlow: true });
+        await expect(windowBar).toHaveText('Starting agent...');
+        await patchRow({ status: 'exited', exitCode: 0 });
+        await expect(windowBar).toContainText('Opus 4.8');
+        await expect(windowBar).not.toContainText('Starting agent...');
+        // The flag is still on the row, so the bar ignored it rather than lost it.
+        const row = await page.evaluate((sessionId) => {
+          const host = window as unknown as {
+            __zustandStores: { session: { getState: () => { sessions: Array<{ id: string; status: string; startSlow?: boolean }> } } };
+          };
+          const found = host.__zustandStores.session.getState().sessions.find((session) => session.id === sessionId);
+          return { status: found?.status, startSlow: found?.startSlow };
+        }, SESSION_ID);
+        expect(row).toEqual({ status: 'exited', startSlow: true });
+        await patchRow({ status: 'running', exitCode: null, startSlow: undefined });
+      });
+
+      await test.step('a slow start outranks an agent with no live telemetry', async () => {
+        // Such an agent reports no usage, and its adapter says so on its agent list entry.
+        await page.evaluate((sessionId) => {
+          const host = window as unknown as {
+            __zustandStores: {
+              session: { setState: (update: (state: { sessionUsage: Record<string, unknown> }) => { sessionUsage: Record<string, unknown> }) => void };
+              config: { setState: (update: (state: { agentList: Array<{ name: string }> }) => { agentList: Array<{ name: string }> }) => void };
+            };
+          };
+          host.__zustandStores.config.setState((state) => ({
+            agentList: state.agentList.map((agent) => (agent.name === 'claude'
+              ? { ...agent, liveTelemetryUnsupported: { unavailableLabel: 'Telemetry: none', unavailableTitle: 'No live telemetry.' } }
+              : agent)),
+          }));
+          host.__zustandStores.session.setState((state) => {
+            const sessionUsage = { ...state.sessionUsage };
+            delete sessionUsage[sessionId];
+            return { sessionUsage };
+          });
+        }, SESSION_ID);
+        await expect(windowBar).toHaveText('Telemetry: none');
+
+        await patchRow({ startSlow: true });
+        await expect(windowBar).toHaveText('Starting agent...');
+
+        await patchRow({ startSlow: undefined });
+        await expect(windowBar).toHaveText('Telemetry: none');
+      });
     } finally {
       await browser.close();
     }

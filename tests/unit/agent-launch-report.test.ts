@@ -1886,8 +1886,8 @@ describe('reportSessionLaunchFailure', () => {
       'PS C:\\project> ',
     ].join('\r\n');
 
-    async function sentTags(output: string): Promise<Record<string, string>> {
-      reportSessionLaunchFailure({ session: session(), stage: 'never_started', readOutput: async () => output });
+    async function sentTags(output: string, overrides: Partial<ManagedSession> = {}): Promise<Record<string, string>> {
+      reportSessionLaunchFailure({ session: session(overrides), stage: 'never_started', readOutput: async () => output });
       await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
       return reportHandledError.mock.calls[0][1];
     }
@@ -2063,6 +2063,49 @@ describe('reportSessionLaunchFailure', () => {
         for (const text of ['theme', 'plugins', 'Installing', 'launch.sh', 'dev-host', 'kcap', 'Password', 'Update']) expect(sent).not.toContain(text);
       });
 
+      // A 1.6 KB line echoed at 58 columns: ConPTY sends it as one row with no newline, and
+      // PSReadLine draws it three times on that row. Cut before the clear that runs it.
+      it('reads a long line ConPTY drew as one row as the typed line', async () => {
+        const capture = launchCaptures.powershell51TargetMissingNarrow;
+        const cutAt = capture.indexOf('\x1b[H\x1b[K');
+        expect(cutAt).toBeGreaterThan(0);
+        const output = capture.slice(0, cutAt);
+        const typedLineEcho = launchCaptures.shimTargetTypedLines.powershell;
+
+        expect(shellLineStateOf(output, typedLineEcho)).toBe('waiting');
+        expect(await sentTags(output, { typedLineEcho })).toMatchObject({ newest_line: 'typed_line' });
+      });
+
+      // zsh breaks its echo with `\r` and an erase, so the last row holds none of the line's start.
+      it.each([
+        ['with what was typed', true, 'typed_line'],
+        ['with nothing to compare', false, 'text'],
+      ])('reads the last row of a line zsh wrapped, %s', async (_name, hasTypedLine, newestLine) => {
+        const cutAt = launchCaptures.wrappedZshHolding.indexOf('\x1b[?2004l');
+        expect(cutAt).toBeGreaterThan(0);
+        const typedLineEcho = 'clear; \'/tmp/kcap/a-project-folder-with-a-long-name-so-the-typed-line-wraps-the-terminal/agent\' --append-system-prompt \'a policy long enough to wrap the line once more\'';
+
+        const tags = await sentTags(launchCaptures.wrappedZshHolding.slice(0, cutAt), hasTypedLine ? { typedLineEcho } : {});
+
+        expect(tags).toMatchObject({ newest_line: newestLine });
+      });
+
+      // The ring trimmed the front of the output, the line's start included. The last draw of
+      // the same capture, cut from inside its task prompt.
+      it.each([
+        ['a long last row as the typed line', 'Fix the export', 'typed_line'],
+        ['a last row under 12 characters as plain text', 'changed."', 'text'],
+      ])('reads %s once the line\'s start is gone', async (_name, cutFrom, newestLine) => {
+        const capture = launchCaptures.powershell51TargetMissingNarrow;
+        const end = capture.indexOf('\x1b[H\x1b[K');
+        const start = capture.lastIndexOf(cutFrom, end);
+        expect(start).toBeGreaterThan(0);
+
+        const tags = await sentTags(capture.slice(start, end), { typedLineEcho: launchCaptures.shimTargetTypedLines.powershell });
+
+        expect(tags).toMatchObject({ newest_line: newestLine });
+      });
+
       it('is sent beside no other answer', () => {
         for (const output of [launchCaptures.cmdNoEchoHolding, launchCaptures.zshOneCharPrompt, launchCaptures.wrappedZshHolding]) {
           expect(launchOutputDetailTags(output, 'other')).not.toHaveProperty('newest_line');
@@ -2080,7 +2123,11 @@ describe('reportSessionLaunchFailure', () => {
       const FIRST_KEY_ECHOED = '\x1b[?25l\x1b[93mC\x1b[?25h';
       const WINDOWS_LINE = 'Clear-Host; & "C:\\Users\\dev\\claude.exe" --session-id x "Is the export button on the invoices page broken? Say what changed and why it broke"';
 
-      /** The line echoed after a prompt, cut into rows the width a terminal wrapped it to. */
+      /**
+       * The line echoed after a prompt, cut into rows the width a terminal wrapped it to. Written
+       * here, to end a row on the prompt's question mark. Real terminals do not all wrap this way:
+       * ConPTY sends a wrapped echo as one row, and zsh breaks it with `\r` and an erase.
+       */
       function echoedOver(columns: number, typedLine: string): string {
         const drawn = `PS C:\\Users\\dev> ${typedLine}`;
         const rows: string[] = [];
@@ -2107,8 +2154,8 @@ describe('reportSessionLaunchFailure', () => {
         expect(shellLineStateOf(output)).toBe(state);
       });
 
-      // A wrapped row ends wherever the terminal cut it, here on the prompt\'s own question mark.
-      // Red-green: drop `typedLineEcho` from the call and the row reads as the shell\'s question.
+      // A wrapped row ends wherever the terminal cut it, here on the prompt's own question mark.
+      // Red-green: drop `typedLineEcho` from the call and the row reads as the shell's question.
       it('reads a line that wraps on its own question mark as the line, not a question', () => {
         const upToTheQuestion = WINDOWS_LINE.slice(0, WINDOWS_LINE.indexOf('?') + 1);
         const output = echoedOver(60, upToTheQuestion);
@@ -2116,8 +2163,101 @@ describe('reportSessionLaunchFailure', () => {
         expect(shellLineStateOf(output, WINDOWS_LINE)).toBe('waiting');
       });
 
+      // The same zsh echo, with what stands at its two ends replaced. zsh drew the second row's `s`
+      // alone before the row, and that stray row kept the line from being joined.
+      it.each([
+        ['a question in front of it', 'dev-host% ', 'Update the theme now? [Y/n] ', 'stem-prompt', 'stem-prompt', 'stopped'],
+        ['a short last row that ends on its own question mark', 'dev-host% ', 'dev-host% ', 'stem-prompt', 'stem?', 'waiting'],
+      ])('joins a line zsh wrapped, with %s', (_name, prompt, promptShown, lastRowStart, lastRowShown, state) => {
+        const capture = launchCaptures.wrappedZshHolding;
+        const lastRowAt = capture.lastIndexOf(lastRowStart);
+        expect(lastRowAt).toBeGreaterThan(0);
+        expect(capture).toContain(prompt);
+        const output = (capture.slice(0, lastRowAt) + lastRowShown).replace(prompt, promptShown);
+        const typedLineEcho = `clear; '/tmp/kcap/a-project-folder-with-a-long-name-so-the-typed-line-wraps-the-terminal/agent' --append-sy${lastRowShown} 'a policy'`;
+
+        expect(shellLineStateOf(output, typedLineEcho)).toBe(state);
+      });
+
       it('still reads a question asked under a wrapped line', () => {
         expect(shellLineStateOf(`${echoedOver(60, WINDOWS_LINE)}\r\nUpdate the profile now? `, WINDOWS_LINE)).toBe('stopped');
+      });
+
+      // The refusals PowerShell printed under ConPTY, each cut before the prompt that followed, which
+      // alone would read `stopped`. A parse error quotes only the piece around it, with no Clear-Host.
+      const PARSE_REFUSED_LINE = 'Clear-Host; & "C:\\Program Files\\nodejs\\node.exe" \'C:\\Users\\Public\\kcap\\printsAndExits.cjs\' \'--prompt\' \'short\' )';
+
+      function beforeTrailingPrompt(capture: string): string {
+        const cutAt = capture.lastIndexOf('PS C:\\Users\\Public\\kcap>');
+        expect(cutAt).toBeGreaterThan(0);
+        return capture.slice(0, cutAt);
+      }
+
+      it.each([
+        ['PowerShell 7', launchCaptures.pwsh7ParseRefused, '1 | ', '    '],
+        ['Windows PowerShell', launchCaptures.powershell51ParseRefused, '+ ... e.exe"', 'e.exe"'],
+      ])('knows the piece of our line %s quoted as refused', (_name, capture, quoteMark, unquoted) => {
+        const output = beforeTrailingPrompt(capture);
+        expect(output).toContain(quoteMark);
+
+        expect(shellLineStateOf(output, PARSE_REFUSED_LINE)).toBe('stopped');
+        expect(shellLineStateOf(output.replace(quoteMark, unquoted), PARSE_REFUSED_LINE)).toBe('waiting');
+        expect(shellLineStateOf(output, 'Clear-Host; claude "another task"')).toBe('waiting');
+      });
+
+      // A splice: each capture's echoed line, then its error record. As captured, these lines ran
+      // their Clear-Host before the error, which reads `waiting` at the handoff.
+      it.each([
+        ['PowerShell 7 on a file that is no program', launchCaptures.pwsh7NotAProgram],
+        ['Windows PowerShell on a file that is no program', launchCaptures.powershell51NotAProgram],
+        ['Windows PowerShell on a missing program', launchCaptures.powershell51MissingHead],
+      ])('knows the whole line quoted by %s, with nothing to compare', (_name, capture) => {
+        const echoEnd = capture.search(/\r\n|\x1b\[m\x1b\[H/);
+        const recordStart = capture.indexOf('At line:1');
+        const recordEnd = capture.lastIndexOf('PS C:\\');
+        expect(echoEnd).toBeGreaterThan(0);
+        expect(recordStart).toBeGreaterThan(echoEnd);
+        expect(recordEnd).toBeGreaterThan(recordStart);
+        expect(shellLineStateOf(capture.slice(0, recordEnd))).toBe('waiting');
+        const output = `${capture.slice(0, echoEnd)}\r\n${capture.slice(recordStart, recordEnd)}`;
+        expect(output).toContain('+ Clear-Host; ');
+
+        expect(shellLineStateOf(output)).toBe('stopped');
+        expect(shellLineStateOf(output.replace('+ Clear-Host; ', 'Clear-Host; '))).toBe('waiting');
+      });
+
+      // A slow profile can fail after our line was echoed, and its record quotes its own line.
+      it.each([
+        ['a profile\'s own failing line', '+ Import-Module posh-git'],
+        ['an npm shim\'s line', '+   & "$basedir/node_modules/@anthropic-ai/claude-code/bin/claude.exe"  ...'],
+        ['a piece of our line too short to tell apart', '+ ... \'short\' )'],
+      ])('keeps waiting when PowerShell quotes %s', (_name, quotedRow) => {
+        const output = `PS C:\\Users\\dev> ${PARSE_REFUSED_LINE}\r\nAt C:\\Users\\dev\\profile.ps1:3 char:1\r\n${quotedRow}\r\n+ ~~~~\r\n    + CategoryInfo          : ObjectNotFound\r\n`;
+
+        expect(shellLineStateOf(output, PARSE_REFUSED_LINE)).toBe('waiting');
+      });
+
+      // The line's start lies further back than the usual tail, so only a tail sized to the line
+      // finds the question it was echoed after.
+      it('finds the question in front of a line longer than the tail', () => {
+        const typedLineEcho = `clear; eval "$(cat '/tmp/kcap/session/launch.sh')" '${'fix the export button '.repeat(1_100)}'`;
+        expect(typedLineEcho.length).toBeGreaterThan(20_000);
+        const output = launchCaptures.zshQuestionThenTypedLine.replace(/clear; .*/, () => typedLineEcho);
+        expect(output.length).toBeGreaterThan(typedLineEcho.length);
+
+        expect(shellLineStateOf(output, typedLineEcho)).toBe('stopped');
+      });
+
+      // Output whose start the ring trimmed away holds no Clear-Host, only a piece of the line.
+      it.each([
+        ['a long piece of the line that ends on a question mark', 'Is the export button', 'waiting'],
+        ['a piece under 12 characters as the shell\'s question', 'page broken?', 'stopped'],
+      ])('reads %s once the line\'s start is gone', (_name, cutFrom, state) => {
+        const upToTheQuestion = WINDOWS_LINE.slice(0, WINDOWS_LINE.indexOf('?') + 1);
+        const start = upToTheQuestion.indexOf(cutFrom);
+        expect(start).toBeGreaterThan(0);
+
+        expect(shellLineStateOf(upToTheQuestion.slice(start), WINDOWS_LINE)).toBe(state);
       });
     });
 

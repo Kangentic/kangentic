@@ -442,6 +442,8 @@ describe('performSpawn - a command too long to type', () => {
     expect(session?.typedLineBytes).toBe(Buffer.byteLength(line));
     // A launcher's line is a fixed `eval`, not the command, so no line is kept for it.
     expect(session?.typedLine).toBeNull();
+    // The shell still echoes it, and the start bound reads the screen against that.
+    expect(session?.typedLineEcho).toBe(line.replace(/\r$/, ''));
   });
 
   it('keeps the typed line, without its Enter, on the row of a plain typed launch', async () => {
@@ -454,6 +456,7 @@ describe('performSpawn - a command too long to type', () => {
     expect(session?.launcherUsed).toBe(false);
     expect(session?.typedLine).toBe(line.replace(/\r$/, ''));
     expect(session?.typedLine).toContain('echo hello');
+    expect(session?.typedLineEcho).toBe(line.replace(/\r$/, ''));
   });
 
   // The typed launch gets the real `.cmd` reader, bound to the spawn's environment:
@@ -858,6 +861,7 @@ describe('performSpawn - a command too long to type', () => {
     const session = context.registry.get('input-session-id-0000-000000000000');
     expect(session?.typedLineBytes).toBeNull();
     expect(session?.typedLine).toBeNull();
+    expect(session?.typedLineEcho).toBeNull();
     expect(session?.launcherUsed).toBe(false);
     expect(session?.typedRoute).toBeNull();
   });
@@ -3223,6 +3227,22 @@ describe('performSpawn - a session on a remote host (#913)', () => {
       }));
       expect(context.host.spawn).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('keeps the line a host launch types for its echo only, since its terms are the host\'s', async () => {
+    const context = makeContext();
+
+    await performSpawn(remoteInput({ command: 'claude --session-id abc', agentParser: makeAdapter({}) }), context);
+
+    const write = await vi.waitFor(() => {
+      const written = ptySpawnMock.mock.results[0]?.value.write as ReturnType<typeof vi.fn>;
+      expect(written).toHaveBeenCalled();
+      return written;
+    });
+    const session = context.registry.get(makeInput().id!);
+    expect(session?.typedLine).toBeNull();
+    expect(session?.typedLineEcho).toContain('claude --session-id abc');
+    expect(write.mock.calls[0][0]).toBe(`${session?.typedLineEcho}\r`);
   });
 
   describe('the host\'s session folder', () => {

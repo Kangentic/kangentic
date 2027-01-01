@@ -140,7 +140,7 @@ import type { HostProcessInfo } from '../../src/main/pty/host/protocol';
 /** Mirrors AGENT_SPAWN_GRACE_MS in session-manager.ts (module-private). */
 const SPAWN_GRACE_MS = 30_000;
 /**
- * Past the grace, short of the start ceiling: where the sweep judged install
+ * Past the grace, short of the start bound: where the sweep judged install
  * A's launches before the start bound (DESKTOP-2E).
  */
 const insideStartBound = (): string => new Date(Date.now() - (SPAWN_GRACE_MS + 4_000)).toISOString();
@@ -194,7 +194,7 @@ describe('SessionManager agent-absence wiring', () => {
    * agentParser, startedAt) are exactly what a fixture must vary.
    *
    * The defaults describe a judgeable task agent: running, non-transient, with
-   * an adapter, a live PTY, and past the start ceiling, so the sweep judges it
+   * an adapter, a live PTY, and past the start bound, so the sweep judges it
    * whether or not it ever showed its agent ran. Inside the ceiling a launch with
    * no such sign is judged only once its output names a cause (the start bound).
    */
@@ -1693,11 +1693,11 @@ describe('SessionManager agent-absence wiring', () => {
     });
 
     // A shell that is merely slow to reach its agent is not a failed launch. The
-    // timer waits the start ceiling, not the 30 s grace, so a profile that runs
+    // timer waits the whole start bound, not the 30 s grace, so a profile that runs
     // for a minute does not read as a launch that never started.
     //
-    // Red-green: arm the timer at the spawn grace instead of UNRUN_LINE_CEILING_MS
-    // in armUnjudgedLaunchCheck and this fails.
+    // Red-green: have launchStartBoundMs answer the spawn grace for a line that has
+    // not run and this fails.
     it('reports nothing until the ceiling, then reports', () => {
       sweep.available = false;
       seedSession({ reportsAgentStart: true, startedAt: new Date().toISOString() });
@@ -1975,7 +1975,7 @@ describe('SessionManager agent-absence wiring', () => {
       expect(killedPtys).toEqual([]);
     });
 
-    it('judges the same launch once the start ceiling has passed, as before', () => {
+    it('judges the same launch once the start bound has passed, as before', () => {
       const neverStarted = vi.fn();
       manager.on('agent-never-started', neverStarted);
       seedSession({ reportsAgentStart: true, startedAt: new Date(Date.now() - (UNRUN_LINE_CEILING_MS + 1)).toISOString() });
@@ -3005,7 +3005,7 @@ describe('SessionManager agent-absence wiring', () => {
       expect(isCandidate()).toBe(true);
     });
 
-    it('accepts a task agent with no sign it ran once the start ceiling has passed', () => {
+    it('accepts a task agent with no sign it ran once the start bound has passed', () => {
       seedSession();
       expect(isCandidate()).toBe(true);
     });
@@ -3044,7 +3044,7 @@ describe('SessionManager agent-absence wiring', () => {
       expect(isCandidate()).toBe(true);
     });
 
-    it('judges a Command Terminal with no evidence once the start ceiling has passed', () => {
+    it('judges a Command Terminal with no evidence once the start bound has passed', () => {
       // A launch that failed (the CLI missing) and a PTY-only adapter both
       // report nothing; without the ceiling either would stay a bare shell.
       seedSession({ transient: true, startedAt: new Date(Date.now() - (UNRUN_LINE_CEILING_MS + 1)).toISOString() });
@@ -3054,7 +3054,7 @@ describe('SessionManager agent-absence wiring', () => {
     it.each([
       { label: 'a Command Terminal', overrides: { transient: true } },
       { label: 'a task', overrides: {} },
-    ])('still refuses $label with no evidence just short of the start ceiling', ({ overrides }) => {
+    ])('still refuses $label with no evidence just short of the start bound', ({ overrides }) => {
       // The lower side of the ceiling. The 1 s margin keeps real timers from
       // flaking the check.
       seedSession({ ...overrides, startedAt: new Date(Date.now() - (UNRUN_LINE_CEILING_MS - 1_000)).toISOString() });

@@ -896,9 +896,10 @@ export async function performSpawn(
     cliTarget: input.cliTarget ?? null,
     lastPtyGrid: { cols: spawnCols, rows: spawnRows },
     typedLineBytes: typedLaunch?.typedLineBytes ?? null,
-    // Not a launcher's line, which runs a file and holds no head to compare a term with. A host
-    // session keeps neither its line nor its launcher's path here: the path is the host's, and the
-    // relay removes that file when the session is released.
+    // Not a launcher's line, which runs a file and holds no head to compare a term with, and not
+    // a host session's. `launcherPath` is null for a host session too: the path is the host's, and
+    // the relay removes that file when the session is released. `typedLineEcho` is kept for every
+    // launch, since each of these lines is echoed on a screen main reads.
     typedLine: !remotePlan && typedLaunch && typedLaunch.launcher === null ? typedLaunch.typedLine : null,
     typedLineEcho: typedLaunch?.typedLine ?? null,
     launcherUsed: typedLaunch !== null && typedLaunch.launcher !== null,

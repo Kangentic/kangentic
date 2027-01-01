@@ -226,7 +226,7 @@ export function ContextBar({ sessionId, agentFallback = null }: ContextBarProps)
   );
   const isResuming = session?.resuming ?? false;
   // The model can be known from the spawn while a slow shell has yet to run the agent's command.
-  const isStartSlow = session?.startSlow ?? false;
+  const isStartSlow = session?.status === 'running' && session.startSlow === true;
   const injectTransientSettings = useSessionStore((s) => s.injectTransientSettings);
   // Resolve via the session's own taskId, not the task's forward session_id: a
   // model/effort restart (column edit or manual override) respawns the session

@@ -23,7 +23,7 @@ export const AGENT_READY_CEILING_MS = 15_000;
  * How long a launch may go without showing its agent ran before it is judged
  * the way any launch is. Until then the agent-absence sweep judges it only
  * when its output already names a cause (`SessionManager.isAgentAbsenceCandidate`),
- * and this tracker keeps watching for the typed line to run.
+ * and this tracker keeps watching for the typed line to run, to `UNRUN_LINE_CEILING_MS`.
  *
  * A slow shell takes the typed line late, never loses it. Measured through a
  * real ConPTY on Windows PowerShell 5.1 (`scripts/probe-powershell-slow-shell-typed-line.js`):
