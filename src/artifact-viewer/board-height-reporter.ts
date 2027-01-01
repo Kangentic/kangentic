@@ -16,6 +16,8 @@ const WHEEL_DELTA_LINE = 1;
 const WHEEL_LINE_PIXELS = 16;
 /** The longest a board waits for what is arriving before it looks again at what still is. */
 const ARRIVAL_CHECK_MS = 1000;
+/** How soon a board with no box looks for one again. The wait doubles each time, up to `ARRIVAL_CHECK_MS`. */
+const BOX_CHECK_MS = 50;
 
 /** What a click on a live page works, and what takes typing once clicked. */
 const CONTROLS = 'a[href],button,input,select,textarea,summary,label,option,[contenteditable]:not([contenteditable=false]),'
@@ -159,12 +161,15 @@ export function boardHeightReporter(origin: string, options: { gestures: boolean
   // where `load` can run before the first layout: the window has its size, every box is 0, and the
   // report of 0 shrank the board. The sizing then stopped wherever the next reports left it, so the
   // same board opened at one height and then another. The first layout measures it, through the
-  // observer. A page still loading is not measured empty or without its web font either.
+  // observer. Chromium renders no frame for a board out of view, so its observer never runs, and it
+  // stayed silent and the canvas never read `laid-out`. A timer runs there, so it looks again on one.
+  // A page still loading is not measured empty or without its web font either.
   //
   // A height that changed while the frame kept its own is the content's own change (a font or a
   // picture that loaded), which `acceptBoardHeight` takes as it is. The frame's height is the one
   // its layout used: `innerHeight` can change before `vh` does.
-  const post = `let last=-1;let lastColor;let lastFrame=-1;const post=()=>{const frame=(document.scrollingElement||document.documentElement).clientHeight;if(frame===0||document.documentElement.getBoundingClientRect().width===0)return;`
+  const post = `let last=-1;let lastColor;let lastFrame=-1;let boxWait=${BOX_CHECK_MS};let boxTimer=0;const lookAgain=()=>{if(last>=0||boxTimer)return;boxTimer=setTimeout(()=>{boxTimer=0;post();},boxWait);boxWait=Math.min(boxWait*2,${ARRIVAL_CHECK_MS});};`
+    + `const post=()=>{const frame=(document.scrollingElement||document.documentElement).clientHeight;if(frame===0||document.documentElement.getBoundingClientRect().width===0)return lookAgain();`
     + `const {bottom,wide}=measure();const height=Math.round(bottom);if(document.readyState!=='complete'&&(height===0||document.fonts?.status==='loading'))return;const own=last>=0&&frame===lastFrame;lastFrame=frame;`
     + `if(height!==last){last=height;const message={kngBoardHeight:height};if(own)message.kngOwnChange=true;window.parent.postMessage(message,${target});}`
     + `const color=fillColor(bottom,wide);if(color!==lastColor){lastColor=color;window.parent.postMessage({kngBoardColor:color},${target});}};`;
